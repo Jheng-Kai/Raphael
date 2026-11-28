@@ -13,8 +13,8 @@ import { describeError } from "./format";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
-import type { BrainSettings, ServiceOption, ServicesStatus } from "./types";
-import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, headerCloseButton, leave, st, tg, toaster } from "./ui";
+import type { BrainSettings, ServiceOption, ServicesStatus, SpeechStatus } from "./types";
+import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, headerCloseButton, leave, openMenu, row, sel, st, tg, toaster } from "./ui";
 
 /** The capabilities, in the order of the list. */
 export const CAPABILITIES = [
@@ -349,6 +349,30 @@ function dialogHTML(v: ServicesView, visionPicker: string, brain: BrainSettings 
   );
 }
 
+function speechChoices(speech: SpeechStatus, brain: BrainSettings | null) {
+  const provider = brain?.speech_provider ?? speech.provider;
+  const voiceKey: "speech_edge_voice" | "speech_openai_voice" = provider === "edge" ? "speech_edge_voice" : "speech_openai_voice";
+  const available = speech.providers[provider];
+  const providers = (["edge", "openai"] as const).filter(id => speech.providers[id]).map(value => ({
+    value, label: t(value === "edge" ? "speech.edge" : "speech.openai"),
+  }));
+  const voices = (available?.voices ?? []).map(value => ({
+    value, label: value.slice(value.lastIndexOf("-") + 1).replace(/Neural$/, "").replace(/^./, letter => letter.toUpperCase()),
+  }));
+  if (provider === "edge") voices.unshift({ value: "", label: t("speech.automatic") });
+  return { provider, providers, voices, voiceKey, available,
+    voice: brain?.[voiceKey] || (provider === "edge" ? "" : available?.default_voice ?? "") };
+}
+
+function speechRow(speech: SpeechStatus, brain: BrainSettings | null, busy: boolean): string {
+  const choices = speechChoices(speech, brain);
+  const attrs = (key: string): string => ` data-svc="speech-${key}" data-k="speech-${key}"${busy ? " disabled" : ""}`;
+  const provider = sel([...choices.providers, { value: "", label: t("speech.provider") }],
+    choices.available ? choices.provider : "", t("speech.provider"), attrs("provider"));
+  const voice = choices.available ? sel(choices.voices, choices.voice, t("speech.voice"), attrs("voice")) : "";
+  return row(t("speech.output"), choices.available ? "" : t("speech.noKey"), provider + voice);
+}
+
 /**
  * The section and, when one is open, the dialog of a capability. `visionPicker` is the button of the
  * 看圖片 picker (`modelPickerHTML`), which the settings draw with the catalog they hold; it is in the
@@ -356,7 +380,9 @@ function dialogHTML(v: ServicesView, visionPicker: string, brain: BrainSettings 
  * (`status` is loading or failed).
  */
 export function servicesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
-  const rows = CAPABILITIES.map((entry) => itemHTML(entry, v, brain, names)).join("");
+  const speech = loaded(v)?.speech;
+  const rows = CAPABILITIES.map((entry) => itemHTML(entry, v, brain, names)).join("") +
+    (speech ? speechRow(speech, brain, v.busy !== null) : "");
   const failed = v.status === "failed" && !v.open ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
   return (
     `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${failed}</section>` +
@@ -621,6 +647,22 @@ export function createServices(host: ServicesHost): ServicesPanel {
     const id = button.dataset.id ?? "";
     const service = button.dataset.service ?? "";
     switch (button.dataset.svc) {
+      case "speech-provider":
+      case "speech-voice": {
+        const speech = current()?.speech;
+        if (!speech || busy !== null) return true;
+        const choices = speechChoices(speech, host.brain());
+        const provider = button.dataset.svc === "speech-provider";
+        const key = provider ? "speech_provider" : choices.voiceKey;
+        const value = provider ? choices.provider : choices.voice;
+        openMenu(button, provider ? choices.providers : choices.voices, value, next => {
+          if (busy !== null || next === value) return;
+          busy = "speech";
+          redraw();
+          void set(key, next).finally(() => { busy = null; redraw(); });
+        });
+        return true;
+      }
       case "open":
         if (capability(id)) openDialog(id as Capability);
         return true;

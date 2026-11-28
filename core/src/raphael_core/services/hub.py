@@ -136,8 +136,10 @@ class ServiceHub:
         resolver: Resolver = system_resolver,
         transcribe: Transcribe | None = None,
         openrouter_ready: Callable[[], bool] | None = None,
+        speech_output=None,
     ) -> None:
         self._transcribe = transcribe
+        self._speech_output = speech_output
         # Whether an OpenRouter key is stored: the one service whose key the brain holds, not `keys`.
         self._openrouter_ready = openrouter_ready or (lambda: False)
         self._provider = client
@@ -540,7 +542,10 @@ class ServiceHub:
     async def _status(self, params: dict) -> dict:
         if "include_backends" in params and type(params["include_backends"]) is not bool:
             raise invalid_params("include_backends must be a boolean")
-        return self.status(include_backends=params.get("include_backends", False))
+        result = self.status(include_backends=params.get("include_backends", False))
+        if self._speech_output is not None:
+            result["speech"] = self._speech_output.status()
+        return result
 
     @staticmethod
     def _service(params: dict) -> str:

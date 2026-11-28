@@ -2,6 +2,18 @@ import { tourZhCN } from "./tour-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const zhCN = {
+  "speech.output": "语音输出",
+  "speech.read": "朗读",
+  "speech.stop": "停止朗读",
+  "speech.edge": "Edge 免费语音",
+  "speech.openai": "OpenAI",
+  "speech.provider": "服务商",
+  "speech.voice": "声音",
+  "speech.automatic": "跟随界面语言",
+  "speech.network": "无法连接语音服务。",
+  "speech.refused": "语音服务拒绝了请求。",
+  "speech.noKey": "尚未设置 OpenAI 密钥。",
+  "speech.failed": "无法播放语音。",
   "browser.tabs": "浏览器标签页",
   "browser.newTab": "新建标签页",
   "browser.closeTab": "关闭标签页",

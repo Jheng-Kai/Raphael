@@ -2,6 +2,12 @@
 
 Dictation, the microphone, paste, text tidy and voice keys. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Speech output
+
+| Rule | Date | What must hold | Check | Gate | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-TTS-01 | 2026-11-29 | A completed reply offers a bare Read aloud action that speaks the reply's visible words. One reply plays at a time and a second press stops it. Edge TTS starts free without a key and follows the interface language until a voice is picked. OpenAI is offered only with a stored key. Spoken audio is reused by text, provider and voice. Members can make an MP3 in their own workspace through the gated text_to_speech tool. | pytest, vitest | hard | core/tests/services/test_speech_output.py::test_speech_defaults_language_and_cache; core/tests/services/test_speech_output.py::test_speech_provider_availability_and_named_failures; core/tests/services/test_speech_output.py::test_member_speech_tool_places_audio_in_its_workspace; app/src/main/reply-speech.test.ts::read aloud plays visible text, stops on a second press and keeps one reply playing; app/src/main/speech-settings.test.ts::Tools saves the speech provider and a separate voice for each provider |
+
 ## The 聽寫 overview answers the pointer, and nothing of it is cut at the right
 
 A heatmap day said its words only when pressed (the scene was `dictation-heat-press`), and part of the 聽寫 page was sometimes cut off at the right.

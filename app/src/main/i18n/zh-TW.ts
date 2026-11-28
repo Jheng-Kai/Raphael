@@ -5,6 +5,18 @@ import { reviewZh } from "./review-catalogs";
 import { missingZh } from "./missing-catalogs";
 // Traditional Chinese is the source catalogue. Placeholders are interpolated by t().
 export const zhTW = {
+  "speech.output": "語音輸出",
+  "speech.read": "朗讀",
+  "speech.stop": "停止朗讀",
+  "speech.edge": "Edge 免費語音",
+  "speech.openai": "OpenAI",
+  "speech.provider": "供應商",
+  "speech.voice": "聲音",
+  "speech.automatic": "依介面語言",
+  "speech.network": "無法連上語音服務。",
+  "speech.refused": "語音服務拒絕了請求。",
+  "speech.noKey": "尚未設定 OpenAI 金鑰。",
+  "speech.failed": "無法播放語音。",
   "browser.tabs": "瀏覽器分頁",
   "browser.newTab": "新增分頁",
   "browser.closeTab": "關閉分頁",

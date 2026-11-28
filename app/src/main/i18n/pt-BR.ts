@@ -2,6 +2,18 @@ import { tourPtBR } from "./tour-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ptBR = {
+  "speech.output": "Saída de voz",
+  "speech.read": "Ler em voz alta",
+  "speech.stop": "Parar leitura",
+  "speech.edge": "Edge TTS (grátis)",
+  "speech.openai": "OpenAI",
+  "speech.provider": "Provedor",
+  "speech.voice": "Voz",
+  "speech.automatic": "Seguir o idioma da interface",
+  "speech.network": "Não foi possível conectar ao serviço de voz.",
+  "speech.refused": "O serviço de voz recusou a solicitação.",
+  "speech.noKey": "É necessária uma chave da OpenAI.",
+  "speech.failed": "Não foi possível reproduzir a voz.",
   "browser.tabs": "Abas do navegador",
   "browser.newTab": "Nova aba",
   "browser.closeTab": "Fechar aba",

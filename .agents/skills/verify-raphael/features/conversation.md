@@ -3608,3 +3608,9 @@ Run the emblem at other ratios with `--scale 1.25` and `--scale 1.5`.
 ```powershell
 npm run look -- composer-row-narrow composer-row-owner composer-row-language composer-emblem-ratio panel-widest panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes room composer-model-small polish-effort-composer --theme both --width 1120,720,1920x1080
 ```
+
+## Speech output
+
+R-TTS-01 covers the Read aloud action beside completed replies from Raphael and members, including group chats and side threads. Settings ? Tools ? Speech output uses the existing pickers and saves a voice separately for each provider. The core publishes cached audio through the attachment media route and the gated member tool writes a copy into the member workspace.
+
+Offline coverage is in reply-speech.test.ts, speech-settings.test.ts and test_speech_output.py. Representative visual scenes are chat, rich-member and rich-room plus tools. A live Edge call and playback through the desktop media protocol exercise separate boundaries.

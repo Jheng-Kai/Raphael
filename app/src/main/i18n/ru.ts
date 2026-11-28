@@ -2,6 +2,18 @@ import { tourRu } from "./tour-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ru = {
+  "speech.output": "Озвучивание",
+  "speech.read": "Читать вслух",
+  "speech.stop": "Остановить чтение",
+  "speech.edge": "Edge TTS (бесплатно)",
+  "speech.openai": "OpenAI",
+  "speech.provider": "Поставщик",
+  "speech.voice": "Голос",
+  "speech.automatic": "По языку интерфейса",
+  "speech.network": "Не удалось подключиться к сервису озвучивания.",
+  "speech.refused": "Сервис озвучивания отклонил запрос.",
+  "speech.noKey": "Требуется ключ OpenAI.",
+  "speech.failed": "Не удалось воспроизвести речь.",
   "browser.tabs": "Вкладки браузера",
   "browser.newTab": "Новая вкладка",
   "browser.closeTab": "Закрыть вкладку",

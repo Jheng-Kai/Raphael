@@ -2,6 +2,18 @@ import { tourEs } from "./tour-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const es = {
+  "speech.output": "Salida de voz",
+  "speech.read": "Leer en voz alta",
+  "speech.stop": "Detener lectura",
+  "speech.edge": "Edge TTS (gratis)",
+  "speech.openai": "OpenAI",
+  "speech.provider": "Proveedor",
+  "speech.voice": "Voz",
+  "speech.automatic": "Según el idioma de la interfaz",
+  "speech.network": "No se pudo conectar con el servicio de voz.",
+  "speech.refused": "El servicio de voz rechazó la solicitud.",
+  "speech.noKey": "Se necesita una clave de OpenAI.",
+  "speech.failed": "No se pudo reproducir la voz.",
   "browser.tabs": "Pestañas del navegador",
   "browser.newTab": "Nueva pestaña",
   "browser.closeTab": "Cerrar pestaña",

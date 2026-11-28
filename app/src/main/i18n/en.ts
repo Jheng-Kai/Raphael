@@ -6,6 +6,18 @@ import { missingEn } from "./missing-catalogs";
 import type { Messages } from './zh-TW';
 
 export const en = {
+  "speech.output": "Speech output",
+  "speech.read": "Read aloud",
+  "speech.stop": "Stop reading",
+  "speech.edge": "Edge TTS (free)",
+  "speech.openai": "OpenAI",
+  "speech.provider": "Provider",
+  "speech.voice": "Voice",
+  "speech.automatic": "Match interface language",
+  "speech.network": "Could not reach the speech service.",
+  "speech.refused": "The speech service refused the request.",
+  "speech.noKey": "An OpenAI key is required.",
+  "speech.failed": "Could not play speech.",
   "browser.tabs": "Browser tabs",
   "browser.newTab": "New tab",
   "browser.closeTab": "Close tab",
