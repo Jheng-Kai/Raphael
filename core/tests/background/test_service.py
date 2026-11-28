@@ -172,8 +172,9 @@ async def test_retracting_a_running_turn_cannot_write_its_late_report_into_a_reu
     await asyncio.wait_for(entered.wait(), 5)
     await rig.service.cancel_session("s1")
     history.delete(old)
+    # Force the collision that ordinary arrival allocation now prevents.
     new = history.add(session_id="new", question="New", route="chat", prefix="",
-                      text="New answer", status="done")
+                      text="New answer", status="done", place=(old, rig.wall()))
     assert new == old
     await until(lambda: rig.task(task_id).state == "cancelled")
     assert history.get(new).text == "New answer"

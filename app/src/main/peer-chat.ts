@@ -3,6 +3,7 @@
 // coloured name, day dividers, and 「關閉對話」 where the composer was. A hand-off is two messages: what one member sent
 // (`request`) and what the other answered (`result`, with its files); an unfinished one ends on the other's state.
 import { bindNavLayer } from "./nav-layers";
+import { threadOrder } from "./conversation";
 import { dayLabel } from "./format";
 import { getLocale, t } from "./i18n";
 import { messageHTML } from "./message-content";
@@ -22,6 +23,8 @@ const REASONS = { missing_artifact: "handoff.missingArtifact", artifact_changed:
   cancelled: "handoff.cancelled" } as const;
 
 export const peerKey = (task: HandoffView): string => String(task.task_id ?? `x${task.work_turn_id}`);
+const peerOrder = (tasks: readonly HandoffView[]): HandoffView[] =>
+  threadOrder(tasks.map(task => ({ id: task.work_turn_id, task }))).map(({ task }) => task);
 
 /**
  * Work a member handed to itself (the core's `own_work`), as a speaker in a group chat starts tool work: there is no
@@ -38,8 +41,7 @@ export function peerStateWords(task: HandoffView): string {
 /** Both sides of `tasks`, oldest first: each request from its sender, then the answer or the state it stands at. */
 export function peerLines(tasks: readonly HandoffView[]): PeerLine[] {
   const lines: PeerLine[] = [];
-  const ordered = [...new Map(tasks.filter(task => !ownWork(task)).map(task => [peerKey(task), task])).values()]
-    .sort((a, b) => a.created_at_ms - b.created_at_ms || (a.task_id ?? 0) - (b.task_id ?? 0));
+  const ordered = peerOrder([...new Map(tasks.filter(task => !ownWork(task)).map(task => [peerKey(task), task])).values()]);
   for (const task of ordered) {
     const key = peerKey(task);
     const asked = task.request?.trim() ?? "";
@@ -111,8 +113,7 @@ export function peerTasks(keys: string, all: readonly HandoffView[]): { tasks: H
   const picked = exchanges.filter(task => wanted.has(peerKey(task)));
   if (!picked.length) return null;
   const pairs = new Set(picked.map(task => `${task.from_member_id}:${task.member_id}`));
-  const between = exchanges.filter(task => pairs.has(`${task.from_member_id}:${task.member_id}`))
-    .sort((a, b) => a.created_at_ms - b.created_at_ms || (a.task_id ?? 0) - (b.task_id ?? 0));
+  const between = peerOrder(exchanges.filter(task => pairs.has(`${task.from_member_id}:${task.member_id}`)));
   const sessions: HandoffView[][] = [];
   let moved = Number.NEGATIVE_INFINITY;
   for (const task of between) {
@@ -121,7 +122,7 @@ export function peerTasks(keys: string, all: readonly HandoffView[]): { tasks: H
     moved = Math.max(moved, lastMoved(task));
   }
   const tasks = sessions.filter(session => session.some(task => wanted.has(peerKey(task)))).flat();
-  return { tasks, host: picked[0]!.from_member_id };
+  return { tasks, host: peerOrder(picked)[0]!.from_member_id };
 }
 
 export interface PeerChatView { readonly el: HTMLElement; update(): void; close(): void }

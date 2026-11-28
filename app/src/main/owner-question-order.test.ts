@@ -44,4 +44,13 @@ describe("an owner question card in a turn", () => {
     expect(answered).toBeLessThan(reply!);
     expect(waiting).toBeGreaterThan(reply!);
   });
+
+  test("a stored reply sequence places the card even when the clock goes backwards", () => {
+    const card = question({ created_at_ms: 1500, after_turn_id: 7, after_message_seq: 1 });
+    const html = turnHTML(turn({ owner_questions: [card] }), emptyTimelineState(), false, LOOK);
+    const [first, between, second] = order(html, 'data-seq="1"', 'data-owner-question="q1"', 'data-seq="2"');
+    expect(first).toBeGreaterThan(-1);
+    expect(first).toBeLessThan(between!);
+    expect(between).toBeLessThan(second!);
+  });
 });

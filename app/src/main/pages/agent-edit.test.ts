@@ -402,8 +402,8 @@ describe("the message being edited is gone from the conversation", () => {
 
 test("an edit of a split owner turn shows one pending bubble in the original message slot", async () => {
   const message = turn(8, { question: "Also test mobile", text: "Mobile passed." });
-  const work = turn(7, { status: "superseded", text: "", messages: [
-    { seq: 1, kind: "reply", text: "I will test the whole page.", at_ms: message.created_at_ms + 100 },
+  const work = turn(7, { status: "done", text: "", messages: [
+    { seq: 1, kind: "reply", text: "I will test the whole page.", at_ms: message.created_at_ms + 100, after_turn_id: 8 },
   ] });
   api.agentAskText.mockReturnValue(new Promise(() => {}));
   const agent = mount([message, work]); await flush(); await pickMember(3);

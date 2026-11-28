@@ -2497,6 +2497,61 @@ def _fold_raphael_conversations(conn):
 _MIGRATIONS[102] = _fold_raphael_conversations
 
 
+# Turns use their ids as history cursors, including across deletion of the newest turn.
+NEXT_AGENT_TURN_ID = "(SELECT last_id + 1 FROM agent_turn_sequence)"
+_MIGRATIONS[103] = """
+BEGIN;
+CREATE TABLE agent_turn_sequence (last_id INTEGER NOT NULL);
+INSERT INTO agent_turn_sequence SELECT COALESCE(MAX(id), 0) FROM agent_turns;
+CREATE TRIGGER track_agent_turn_id AFTER INSERT ON agent_turns BEGIN
+    UPDATE agent_turn_sequence SET last_id = NEW.id WHERE last_id < NEW.id;
+END;
+
+ALTER TABLE agent_messages ADD COLUMN after_turn_id INTEGER;
+CREATE TRIGGER place_agent_message AFTER INSERT ON agent_messages
+WHEN NEW.after_turn_id IS NULL BEGIN
+    UPDATE agent_messages SET after_turn_id = (SELECT last_id FROM agent_turn_sequence)
+    WHERE turn_id = NEW.turn_id AND seq = NEW.seq;
+END;
+
+ALTER TABLE owner_questions ADD COLUMN after_turn_id INTEGER;
+ALTER TABLE owner_questions ADD COLUMN after_message_seq INTEGER;
+CREATE TRIGGER place_owner_question AFTER INSERT ON owner_questions BEGIN
+    UPDATE owner_questions SET after_turn_id = (SELECT last_id FROM agent_turn_sequence),
+        after_message_seq = (SELECT COALESCE(MAX(seq), -1) FROM agent_messages WHERE turn_id = NEW.turn_id)
+    WHERE id = NEW.id;
+END;
+
+CREATE TABLE room_arrival_sequence (last_id INTEGER NOT NULL);
+INSERT INTO room_arrival_sequence SELECT COALESCE(MAX(id), 0) FROM room_messages;
+ALTER TABLE room_messages ADD COLUMN arrival_id INTEGER;
+UPDATE room_messages SET arrival_id = id;
+CREATE INDEX room_message_arrivals ON room_messages(room_id, arrival_id);
+CREATE TRIGGER place_room_message AFTER INSERT ON room_messages BEGIN
+    UPDATE room_arrival_sequence SET last_id = last_id + 1;
+    UPDATE room_messages SET arrival_id = (SELECT last_id FROM room_arrival_sequence) WHERE id = NEW.id;
+END;
+
+-- The running placeholder is visible before there is a reply. Give the reply its own arrival
+-- position while keeping the room message id used by quotes, reactions and side threads.
+CREATE TRIGGER place_finished_room_reply AFTER UPDATE OF status ON agent_turns
+WHEN NEW.scope = 'room' AND NEW.status = 'done' AND OLD.status <> 'done'
+    AND EXISTS (SELECT 1 FROM room_messages WHERE turn_id = NEW.id AND kind <> 'report') BEGIN
+    UPDATE room_arrival_sequence SET last_id = last_id + 1;
+    UPDATE room_messages SET arrival_id = (SELECT last_id FROM room_arrival_sequence)
+    WHERE turn_id = NEW.id AND kind <> 'report';
+END;
+
+ALTER TABLE worker_tasks ADD COLUMN after_room_message_id INTEGER;
+CREATE TRIGGER place_room_handoff AFTER UPDATE OF report_room_id ON worker_tasks
+WHEN NEW.report_room_id IS NOT NULL AND NEW.after_room_message_id IS NULL BEGIN
+    UPDATE worker_tasks SET after_room_message_id = (SELECT last_id FROM room_arrival_sequence) WHERE id = NEW.id;
+END;
+PRAGMA user_version = 103;
+COMMIT;
+"""
+
+
 LATEST_VERSION = max(_MIGRATIONS)
 
 

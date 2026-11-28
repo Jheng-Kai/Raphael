@@ -452,9 +452,15 @@ async def test_reflection_discards_changed_source_turns(memory, history, model, 
     source = add_turn(history, "Withdraw this fact")
 
     def retract_during_request(**_):
+        original = history.get(source)
         history.delete(source)
         if reuse_id:
-            assert add_turn(history, "Different words") == source
+            replacement = history.add(
+                session_id=original.session_id, question="Different words", route=original.route,
+                prefix=original.prefix, text=original.text, status=original.status,
+                place=(source, original.created_at_ms),
+            )
+            assert replacement == source
         return PLAN
 
     model.replies.append(retract_during_request)

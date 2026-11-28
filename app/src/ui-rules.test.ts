@@ -30,6 +30,24 @@ test("copy controls use the shared in-place feedback", () => {
     expect(read(file), rel(file)).not.toMatch(/\bcopyText\s*\(/);
   }
 });
+
+test("conversation renderers use shared arrival ordering", () => {
+  const methods = new Set(["sort", "toSorted", "reverse", "toReversed"]);
+  for (const path of ["pages/agent.ts", "conversation.ts", "group-chats.ts", "room-thread.ts", "peer-chat.ts", "timeline.ts", "permission-card.ts"]) {
+    const source = ts.createSourceFile(path, read(join(MAIN, path)), ts.ScriptTarget.Latest, true);
+    const violations: number[] = [];
+    function visit(node: ts.Node): void {
+      if (path === "conversation.ts" && ts.isFunctionDeclaration(node) &&
+          (node.name?.text === "threadOrder" || node.name?.text === "turnMessageOrder" || node.name?.text === "turnQuestionOrder")) return;
+      const name = ts.isPropertyAccessExpression(node) ? node.name.text
+        : ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression) ? node.argumentExpression.text : "";
+      if (methods.has(name)) violations.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+    expect(violations, path).toEqual([]);
+  }
+});
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`) && !f.endsWith(".test.ts"));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {

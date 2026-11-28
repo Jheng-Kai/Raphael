@@ -70,13 +70,16 @@ async def test_retraction_cannot_target_a_different_thread_or_session(rig):
     assert len((await rig.call("agent.history.list", {}))["turns"]) == 1
 
 
-async def test_retraction_detaches_old_worker_history_before_sqlite_reuses_an_id(rig, conn):
+async def test_retraction_detaches_old_worker_history_before_an_id_is_reused(rig, conn):
     old = rig.history.add(session_id="old", question="Old", route="delegate", prefix="", text="Done", status="done")
+    created_at_ms = rig.history.get(old).created_at_ms
     tasks = TaskStore(conn)
     task = tasks.create(session_id="old", text="Old task", language="en")
     tasks.attach_turn(task, old)
     await rig.call("agent.history.retract", {"session_id": "old", "turn_id": old, "member_id": 0})
-    new = rig.history.add(session_id="new", question="New", route="chat", prefix="", text="New answer", status="done")
+    new = rig.history.add(session_id="new", question="New", route="chat", prefix="", text="New answer", status="done",
+                          place=(old, created_at_ms))
+    assert new == old
     assert tasks.for_turns([new]) == {}
 
 

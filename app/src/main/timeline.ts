@@ -32,7 +32,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 
 import { plainReplies } from "../shared/anime";
 import { messageExpandHTML } from "./message-preview";
-import { TYPED, VOICE, delegatedTurn, exchangeTurn, hasDetail, highlightHTML, sourceOf, type TurnPart } from "./conversation";
+import { TYPED, VOICE, delegatedTurn, exchangeTurn, hasDetail, highlightHTML, newestMatch, sourceOf, turnLineArrival, turnMessageOrder, type TurnPart } from "./conversation";
 import { receivedLineHTML } from "./exchange-line";
 import { isBotRename, isSettledDraftTurn, settledDraftHTML } from "./member-draft";
 import { fileLinkStamp, linkedText, messageHTML, ownerMessageHTML, replyContentHTML, type KnownFiles } from "./message-content";
@@ -966,7 +966,7 @@ const plainLine = (text: string): string => plainReplies([text])[0];
 export function latestProgress(turn: AgentTurn): string | undefined {
   const action = liveAction(turn);
   if (action) return composioText(action, composioAction(turn));
-  const text = [...(turn.messages ?? [])].reverse().find(m => m.kind === "progress")?.text;
+  const text = newestMatch(turnMessageOrder(turn), m => m.kind === "progress")?.text;
   const progress = turn.task?.progress ? plainLine(turn.task.progress) : text && plainLine(text);
   return progress && composioText(progress, composioAction(turn));
 }
@@ -1084,34 +1084,34 @@ export function mediaCardHTML(payload: MediaPayload, query: string, seq?: number
  * stretch of it (`part`): which reply is the first or the last is the whole turn's, and only the last stretch ends the turn.
  */
 function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, settled = "", fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart): string {
-  const ordered = [...(turn.messages ?? [])].sort((a, b) => a.seq - b.seq);
+  const ordered = turnMessageOrder(turn);
   const replies = ordered.filter(m => m.kind === "reply");
   const said = new Map(plainReplies(replies.map(m => m.text)).map((text, index) => [replies[index].seq, text.trim()]));
-  const lastReply = [...replies].reverse().find(m => said.get(m.seq))?.seq;
+  const lastReply = newestMatch(replies, m => !!said.get(m.seq))?.seq;
   const until = part?.until, ends = until === undefined;
   const work = ends ? workSectionHTML(turn, state, query, revealing, waitingForOwner) : "";
   const settledDraft = isSettledDraftTurn(turn);
-  // A question the owner has settled stands where it was asked, among the replies (permission-card.ts settledQuestions).
-  const asked = settledQuestions(turn);
-  // Those settled before this stretch stand in the one before it.
-  if (part?.from !== undefined) asked(part.from - 1);
-  const inStretch = (at: number): boolean => (part?.from === undefined || at >= part.from) && (until === undefined || at < until);
+  const inStretch = (line: { after_turn_id?: number }): boolean => {
+    const arrival = turnLineArrival(turn, line);
+    return (part?.from === undefined || arrival >= part.from) && (until === undefined || arrival < until);
+  };
+  const asked = settledQuestions(turn, inStretch, replies.filter(reply => inStretch(reply) && said.get(reply.seq)));
   const inline = publicEventsHTML(turn, true, "inline");
-  return settled + ordered.filter(message => inStretch(message.at_ms) && ((message.kind === "reply" && !(settledDraft && said.get(message.seq) === turn.text.trim())) || message.kind === "media" || (message.kind === "event" && inline.has(message.seq)))).map(message => {
-    if (message.kind === "event") return inline.get(message.seq) ?? "";
+  return settled + ordered.filter(message => inStretch(message) && ((message.kind === "reply" && !(settledDraft && said.get(message.seq) === turn.text.trim())) || message.kind === "media" || (message.kind === "event" && inline.has(message.seq)))).map(message => {
+    const cards = asked(message.seq);
+    if (message.kind === "event") return cards + (inline.get(message.seq) ?? "");
     const text = message.kind === "reply" ? said.get(message.seq) ?? "" : message.text.trim();
-    if (!text) return "";
+    if (!text) return cards;
     if (message.kind === "media") {
       // Under a reply that speaks, a missing setup is only its repair, drawn below the reply (prerequisitesHTML).
-      if (replySpeaks(turn) && mediaMissing(text)) return "";
+      if (replySpeaks(turn) && mediaMissing(text)) return cards;
       const artifact = artifactHTML(text, message.seq, false, { actions: messageActionsHTML(message.at_ms, false, undefined, !earlierVersion(turn)), reactions: turn.reactions?.[String(message.seq)] });
-      if (artifact) return artifact;
+      if (artifact) return cards + artifact;
       const media = parseMediaPayload(text);
-      return media ? `<div class="chat-message" data-message="${message.seq}">${mediaCardHTML(media, query, message.seq)}</div>` : "";
+      return cards + (media ? `<div class="chat-message" data-message="${message.seq}">${mediaCardHTML(media, query, message.seq)}</div>` : "");
     }
-    // A card asked in the same millisecond as a reply (the words that come with it) stands after it.
-    return asked(message.at_ms - 1) + `<div data-seq="${message.seq}">${messageBlockHTML(turn, String(message.seq), text, message.at_ms, query, state, true, regenerate && message.seq === lastReply, message.seq === replies.find(reply => said.get(reply.seq))?.seq, message.seq === lastReply, latestFailure)}</div>`;
-  }).join("") + asked(until === undefined ? Infinity : until - 1) + (ends && !replies.length ? fallback : "") + work;
+    return cards + `<div data-seq="${message.seq}">${messageBlockHTML(turn, String(message.seq), text, message.at_ms, query, state, true, regenerate && message.seq === lastReply, message.seq === replies.find(reply => said.get(reply.seq))?.seq, message.seq === lastReply, latestFailure)}</div>`;
+  }).join("") + asked(Infinity) + (ends && !replies.length ? fallback : "") + work;
 }
 
 /**
@@ -1161,7 +1161,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     "calendar.created": "event.calendar.created", "calendar.updated": "event.calendar.updated", "calendar.deleted": "event.calendar.deleted",
   } as const satisfies Record<string, MessageKey>;
   const groups: { kind: string; lines: string[]; names: Map<string, {name: string; face: string}>; seq: number }[] = [];
-  for (const message of [...(turn.messages ?? [])].sort((a,b) => a.seq - b.seq)) {
+  for (const message of turnMessageOrder(turn)) {
     if (message.kind !== "event") { groups.push({kind: "break", lines: [], names: new Map(), seq: message.seq}); continue; }
     let event: {type?: string; action?: string; id?: number; name?: string; date?: string; member_id?: number} = {};
     try { event = JSON.parse(message.text); } catch { /* Historical events remain readable without a guessed target. */ }

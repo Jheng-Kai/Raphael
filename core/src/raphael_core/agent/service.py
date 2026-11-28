@@ -6664,12 +6664,6 @@ class AgentService:
         pages = self.pages.store.shown_in(ids)
         reactions = private_reactions_for_turns(self._conn, ids)
         questions = self._background.owner_questions.for_turns(ids) if hasattr(self._background, "owner_questions") else {}
-        if questions:
-            # When each was asked: a card stands among the replies at its place in time, not before them all.
-            from ..brain.db import rows_for_turns
-            asked_at = {row["id"]: row["created_at_ms"] for row in rows_for_turns(self._conn, "owner_questions", list(questions))}
-            questions = {turn: [{**item, "created_at_ms": asked_at[item["id"]]} if item["id"] in asked_at else item for item in items]
-                         for turn, items in questions.items()}
         handoffs_by_turn = self._background.handoff_views_for_turns(ids)
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
         # An owner's message edited after it was answered: the turn is its newest version, of these many.
@@ -6698,6 +6692,7 @@ class AgentService:
                 {
                     "id": turn.id,
                     "created_at_ms": turn.created_at_ms,
+                    **({"admitted": True} if turn.admitted else {}),
                     **self._exchange_order(turn, works=works, messages=messages.get(turn.id, [])),
                     "session_id": turn.session_id,
                     "source": turn.source,
@@ -6785,7 +6780,7 @@ class AgentService:
                 "result": (exchange.detail or exchange.text) if state == "done" else "",
                 "evidence": [], "completion_state": state,
             })
-        return sorted(views, key=lambda view: view["created_at_ms"])
+        return sorted(views, key=lambda view: (view["work_turn_id"] or 0, view["task_id"] or 0))
 
     async def _history_clear(self, params: dict) -> dict:
         """Clear the conversations: every thread, with every summary (each member's too), what

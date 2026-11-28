@@ -79,7 +79,8 @@
 :root[data-sidebar-collapsed] .sidebar-app-marks { display: none; }
 :root[data-sidebar-collapsed] .side-foot .nav-t { display: none; }
 :root[data-sidebar-collapsed] .sidebar-apps-icon { display: inline-flex; }
-:root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn { width: 36px; height: 36px; padding: 0; justify-content: center; border-color: transparent; }
+:root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn { border-color: transparent; }
+:root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn[data-update-ready] { border-radius: var(--r-pill); }
 :root[data-sidebar-collapsed] .side .side-foot .sidebar-update-act { display: none; }
 :root[data-sidebar-narrow] .side-edge { display: none; }
 /* Where a dragged row lands: one line between two rows, the row itself dimmed in its place. */
@@ -112,11 +113,14 @@
 .side .btn.icon.mb-tool[data-col]:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .side .btn.icon.mb-tool[data-col]:active:not(:disabled) { background: var(--pressed); color: var(--text); }
 .side .btn.icon.mb-tool[data-col] .i { width: 18px; height: 18px; }
-/* A new version, above Connect apps: the same quiet row, its version on the left and 更新 on the right. */
+/* The restart action sits after Raphael's blue download icon, above Connect apps. */
 .side .side-foot .sidebar-update[hidden] { display: none; }
 .side .side-foot .sidebar-update-btn { width: 100%; height: 40px; border: 1px solid var(--line); border-radius: var(--r-pill); padding-inline: 12px; background: transparent; color: var(--text); }
 .side .side-foot .sidebar-update-btn:is(:hover, :active):not(:disabled) { background: var(--hover); }
-.side .side-foot .sidebar-update-btn .nav-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.side .side-foot .sidebar-update-btn[data-update-ready] { min-height: 40px; height: auto; font-size: var(--fs-sm); font-weight: var(--weight-medium); }
+.side .side-foot .sidebar-update-btn[data-update-ready] > .i { color: var(--raphael-icon); }
+.side .side-foot .sidebar-update-btn[data-update-ready] .nav-t { overflow-wrap: anywhere; }
+.side .side-foot .sidebar-update-btn:not([data-update-ready]) .nav-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
 .side .side-foot .sidebar-update-act { flex: none; font-size: var(--fs-xs); font-weight: var(--weight-semibold); color: var(--accent-text); }
 /* The pill: its words and the connected apps' marks form one group centred in it, the marks right after the words, each on its own
    small white tile and the tiles touching at rest (one strip). The words never wrap; the marks drop first when the row is narrow

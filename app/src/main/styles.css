@@ -76,6 +76,8 @@
   --computer-active: #7138bd;
   /* Raphael's blue: its own colour, and the usage bars'. */
   --raphael-color: #1f9fe8;
+  /* Raphael's blue, dark enough for icons on light hover and pressed surfaces. */
+  --raphael-icon: #0a7cc4;
   --meter: var(--raphael-color);
   --ans-edge: #ececec;
   --btn: #ffffff; --btn-edge: #d4d4d4; --key: #f7f7f7; --key-edge: #d4d4d4;
@@ -138,6 +140,7 @@
   --wait: #ff9f43;
   --computer-active: #b98aff;
   --raphael-color: #5cc4ff;
+  --raphael-icon: var(--raphael-color);
   --meter: var(--raphael-color);
   /* A member's reply keeps the faintest hairline, a step above its fill. */
   --ans-edge: #1f1f1f;

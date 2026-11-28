@@ -10,6 +10,7 @@
 
 import { cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML } from "./card";
 import { composioText, isComposioTool } from "./composio-result";
+import { turnQuestionOrder } from "./conversation";
 import { getLocale, t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
 import { linkedText } from "./message-content";
@@ -125,19 +126,16 @@ export function permissionCardsHTML(turn: AgentTurn, answerable: (id: string) =>
 
 /** Owner questions share the conversation card, with choices instead of permission controls. */
 /**
- * The cards of the questions a turn's owner has settled, in the order they were asked, as a function from a time to the
- * cards due by then: the replies of a turn are drawn in turn, and before each one the cards asked before it. A card
- * whose time is not known (the core does not send it yet, see OwnerQuestion.created_at_ms) was asked before the replies it led
- * to, the way a settled permission card is; the call with `Infinity` gives the cards asked after the last reply.
+ * Draw settled questions before the next reply sequence. The core supplies the questions in insertion order.
+ * Older cards use the first reply after the time they were asked. `Infinity` drains the remaining cards.
  */
-export function settledQuestions(turn: AgentTurn): (until: number) => string {
+export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuestion) => boolean, replies: readonly { seq: number; at_ms: number }[]): (beforeSeq: number) => string {
   const quiet = stoppedTurn(turn);
-  const pending = (turn.owner_questions ?? []).filter(question => question.state !== "asked" && (question.kind === "ask_owner" || question.kind === "show_page"))
-    .map((question, index) => ({ question, index, at: question.created_at_ms ?? -Infinity }))
-    .sort((a, b) => (a.at === b.at ? a.index - b.index : a.at < b.at ? -1 : 1));
-  return until => {
+  const pending = turnQuestionOrder((turn.owner_questions ?? [])
+    .filter(question => within(question) && question.state !== "asked" && (question.kind === "ask_owner" || question.kind === "show_page")), replies);
+  return beforeSeq => {
     const due: string[] = [];
-    while (pending.length && pending[0]!.at <= until) due.push(ownerQuestionHTML(pending.shift()!.question, quiet));
+    while (pending.length && pending[0]!.before <= beforeSeq) due.push(ownerQuestionHTML(pending.shift()!.question, quiet));
     return due.join("");
   };
 }

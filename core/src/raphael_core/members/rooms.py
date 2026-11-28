@@ -9,6 +9,7 @@ import logging
 import re
 from dataclasses import replace
 
+from ..brain.db import NEXT_AGENT_TURN_ID
 from ..brain.model_ref import cli_name
 from ..agent.history import AgentHistory
 from ..agent.persona import normalize_language, phrase
@@ -229,7 +230,7 @@ class RoomsService:
         for row in self._conn.execute("SELECT * FROM rooms ORDER BY pinned DESC, id"):
             room = self._view(row)
             room.update(preview="", last_at=None, unread=False, waiting=room["id"] in waiting)
-            for message in self._conn.execute("SELECT * FROM room_messages WHERE room_id=? ORDER BY id DESC", (room["id"],)):
+            for message in self._conn.execute("SELECT * FROM room_messages WHERE room_id=? ORDER BY arrival_id DESC", (room["id"],)):
                 visible = self._message(message)
                 if visible["member_id"] is not None and (visible["status"] != "done" or is_pass(visible["text"])):
                     continue
@@ -239,7 +240,7 @@ class RoomsService:
                 break
             room["unread"] = any(
                 (visible := self._message(message))["status"] == "done" and not is_pass(visible["text"])
-                for message in self._conn.execute("SELECT * FROM room_messages WHERE room_id=? AND id>? AND member_id IS NOT NULL", (room["id"], room["read_message_id"]))
+                for message in self._conn.execute("SELECT * FROM room_messages WHERE room_id=? AND arrival_id>? AND member_id IS NOT NULL", (room["id"], room["read_message_id"]))
             )
             # What the news is: a meeting that finished since the owner read is `done`, any other new words are a `message`.
             room["unread_kind"] = None if not room["unread"] else "done" if self._meeting_ended(room["id"], room["read_message_id"]) else "message"
@@ -251,7 +252,7 @@ class RoomsService:
         return self._conn.execute(
             "SELECT 1 FROM room_exchanges e WHERE e.room_id=? AND e.meeting=1 AND e.state='done' AND EXISTS ("
             "SELECT 1 FROM room_exchange_turns x JOIN room_messages m ON m.turn_id=x.turn_id"
-            " WHERE x.origin_message_id=e.origin_message_id AND m.id>?) LIMIT 1", (room_id, read_message_id)).fetchone() is not None
+            " WHERE x.origin_message_id=e.origin_message_id AND m.arrival_id>?) LIMIT 1", (room_id, read_message_id)).fetchone() is not None
 
     async def _create(self, params, *, in_transaction=False):
         request_id = params.get("request_id")
@@ -297,12 +298,15 @@ class RoomsService:
             if key in params and type(params[key]) is not bool:
                 raise invalid_params(f"{key} must be boolean")
         if params.get("read"):
-            last = self._conn.execute("SELECT COALESCE(MAX(id),0) FROM room_messages WHERE room_id=?", (room["id"],)).fetchone()[0]
+            last = self._conn.execute("SELECT COALESCE(MAX(arrival_id),0) FROM room_messages WHERE room_id=?", (room["id"],)).fetchone()[0]
             if "read_through" in params:
                 through = params["read_through"]
-                if type(through) is not int or through < 0 or (through and not self._conn.execute("SELECT 1 FROM room_messages WHERE room_id=? AND id=?", (room["id"], through)).fetchone()):
+                if type(through) is not int or through < 0:
                     raise invalid_params("read_through must identify a message in this room")
-                last = max(room["read_message_id"], through)
+                arrival = self._conn.execute("SELECT arrival_id FROM room_messages WHERE room_id=? AND id=?", (room["id"], through)).fetchone()
+                if through and arrival is None:
+                    raise invalid_params("read_through must identify a message in this room")
+                last = max(room["read_message_id"], arrival[0] if arrival else 0)
             if last == room["read_message_id"] and set(params) <= {"room_id", "read", "read_through"}:
                 return {"room": self._view(room)}
             room["read_message_id"] = last
@@ -546,7 +550,8 @@ class RoomsService:
                 logger.warning("A room wrap-up names %d internal identifier(s)", len(leaked))
             with self._conn:
                 chief_id = self._members.primary_id()
-                turn=self._conn.execute("INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,source,member_id,scope,room_id,thread_id) VALUES (?,?,'','room','','','running','room',?,'room',?,?)",
+                turn=self._conn.execute("INSERT INTO agent_turns(id,created_at_ms,session_id,question,route,prefix,text,status,source,member_id,scope,room_id,thread_id)"
+                                        f" VALUES ({NEXT_AGENT_TURN_ID},?,?,'','room','','','running','room',?,'room',?,?)",
                     (self._now(),f'room-stop:{origin}',chief_id,room_id,owner['thread_id'])).lastrowid
                 self._history.publish_terminal(turn,prefix='',text=text,detail=None,status='done',cost_usd=0,replies=[text],model=None)
                 self._conn.execute("INSERT INTO room_messages(room_id,thread_id,member_id,text,created,turn_id,origin_message_id,kind) VALUES (?,?,?,?,?,?,?,'wrapup')",
@@ -567,7 +572,8 @@ class RoomsService:
         text = words['frame'].format(cause=words[cause].format(n=count))
         with self._conn:
             chief_id = self._members.primary_id()
-            turn = self._conn.execute("INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,source,member_id,scope,room_id,thread_id) VALUES (?,?,'','room','','','running','room',?,'room',?,?)",
+            turn = self._conn.execute("INSERT INTO agent_turns(id,created_at_ms,session_id,question,route,prefix,text,status,source,member_id,scope,room_id,thread_id)"
+                                      f" VALUES ({NEXT_AGENT_TURN_ID},?,?,'','room','','','running','room',?,'room',?,?)",
                 (self._now(), f'room-breaker:{thread_id}:{last}', chief_id, room['id'], thread_id)).lastrowid
             self._history.publish_terminal(turn, prefix='', text=text, detail=None, status='done', cost_usd=0, replies=[text], model=None)
             self._conn.execute("INSERT INTO room_messages(room_id,thread_id,member_id,text,created,turn_id,origin_message_id,kind,request_id) VALUES (?,?,?,?,?,?,?,'wrapup',?)",
@@ -773,9 +779,16 @@ class RoomsService:
         if before is not None and (type(before) is not int or before < 1):
             raise invalid_params("before must be a positive message id")
         messages, cursor = [], before
+        if before is not None:
+            anchor = self._conn.execute(
+                "SELECT arrival_id FROM room_messages WHERE id=? AND room_id=? AND (? IS NULL OR thread_id=?)",
+                (before, room["id"], thread_id, thread_id),
+            ).fetchone()
+            cursor = anchor[0] if anchor else before
         while len(messages) < 100:
             rows = self._conn.execute(
-                "SELECT * FROM room_messages WHERE room_id = ? AND (? IS NULL OR thread_id=?) AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 100",
+                "SELECT * FROM room_messages WHERE room_id = ? AND (? IS NULL OR thread_id=?)"
+                " AND (? IS NULL OR arrival_id < ?) ORDER BY arrival_id DESC LIMIT 100",
                 (room["id"], thread_id, thread_id, cursor, cursor),
             ).fetchall()
             for row in rows:
@@ -789,7 +802,7 @@ class RoomsService:
                         break
             if len(rows) < 100:
                 break
-            cursor = rows[-1]["id"]
+            cursor = rows[-1]["arrival_id"]
         questions = getattr(self._background, "owner_questions", None)
         parent = self._conn.execute('SELECT m.* FROM room_threads t JOIN room_messages m ON m.id=t.parent_message_id AND m.room_id=t.room_id WHERE t.id=? AND t.room_id=?', (thread_id, room['id'])).fetchone()
         return {"parent": self._message(parent) if parent else None, "messages":list(reversed(messages)), "exchange":self._exchanges.latest(room["id"],thread_id),

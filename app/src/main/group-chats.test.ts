@@ -11,6 +11,18 @@ import { setAvatar } from './avatar';
 import { stepOpenLayer } from "./dismissals";
 import { installNavInput } from "./nav-input";
 import { memberColor } from "./owner-bubble";
+import { roomOrder } from "./room-order";
+
+test("room order keeps existing messages in place through a refresh and an older page", () => {
+ const first = { id: 2, created: 100 };
+ const incoming = { id: 3, created: 50 };
+ const report = { id: 4, created: 10 };
+ const shown = roomOrder([incoming, first]);
+ expect(shown).toEqual([first, incoming]);
+ expect(roomOrder([report, first, incoming])).toEqual([...shown, report]);
+ const older = { id: 1, created: 200 };
+ expect(roomOrder([report, ...shown, older])).toEqual([older, ...shown, report]);
+});
 
 test('an avatar repaint uses the loaded room and roster without IPC reads', async () => {
   const section=createRoomsSection();document.body.append(section);await flush();
@@ -217,9 +229,45 @@ test("a deleted room drops its stored words and reply target", async () => {
  expect(JSON.parse(localStorage.getItem('raphael.composer.drafts')??'{}')['room:1']).toBeUndefined();
 });
 
+test("a room report with an older timestamp appears after bubbles already shown", async () => {
+ const owner = { id: 12, member_id: null, created: 100, text: "Owner message", status: "done" };
+ const peer = { id: 13, member_id: 1, created: 200, text: "Member reply", status: "done" };
+ api.roomMessages.mockResolvedValue({ messages: [owner, peer] });
+ const view = await pane();
+ const rows = () => [...view.el.querySelectorAll<HTMLElement>("[data-room-message]")];
+ const before = rows();
+ const report = { id: 14, member_id: 1, created: 10, text: "Report delivered", kind: "report", status: "done" };
+ api.roomMessages.mockResolvedValue({ messages: [report, owner, peer] });
+ await view.refresh();
+ expect(rows().map(row => row.dataset.roomMessage)).toEqual(["12", "13", "14"]);
+ expect(rows()[0]).toBe(before[0]);
+ expect(rows()[1]).toBe(before[1]);
+ view.close();
+});
+
+test("a running room member shows progress below new bubbles and publishes its reply there", async () => {
+ const first = { id: 12, member_id: null, created: 100, text: "First", status: "done" };
+ const work = { id: 13, member_id: 1, created: 110, text: "", status: "running" };
+ const second = { id: 14, member_id: null, created: 120, text: "Second", status: "done" };
+ api.roomMessages.mockResolvedValue({ messages: [first, work] });
+ const view = await pane();
+ const rows = () => [...view.el.querySelectorAll<HTMLElement>("[data-room-message]")];
+ const before = rows()[0];
+ api.roomMessages.mockResolvedValue({ messages: [first, work, second] });
+ await view.refresh();
+ expect(rows().map(row => row.dataset.roomMessage)).toEqual(["12", "14", "13"]);
+ expect(rows()[2].querySelector(".live-presence")).not.toBeNull();
+ api.roomMessages.mockResolvedValue({ messages: [first, second, { ...work, text: "The work is ready.", status: "done", arrival_id: 15 }] });
+ await view.refresh();
+ expect(rows().map(row => row.dataset.roomMessage)).toEqual(["12", "14", "13"]);
+ expect(rows()[0]).toBe(before);
+ expect(rows()[2].textContent).toContain("The work is ready.");
+ view.close();
+});
+
 test("only consecutive room receipts fold, and an arriving receipt keeps the line and the intervening message", async () => {
  const task = (id:number, created:number):HandoffView => ({task_id:id,source_turn_id:1,work_turn_id:100+id,member_id:1,member_name:"Alice",from_member_id:0,
-  stage_id:"",mode:"work",state:"done",reason:null,created_at_ms:created,ready_at_ms:created,dispatch_policy:"immediate",result:"Sample result",evidence:[]});
+  stage_id:"",mode:"work",state:"done",reason:null,created_at_ms:created,ready_at_ms:created,after_room_message_id:id===1||id===2 ? 0 : 1,dispatch_policy:"immediate",result:"Sample result",evidence:[]});
  const history={messages:[{id:1,member_id:0,text:"A separating message",created:5,status:"done"}],handoffs:[task(1,1),task(2,2),task(3,7),task(4,8)]};
  api.roomMessages.mockResolvedValue(history);
  const view=await pane();
@@ -227,8 +275,10 @@ test("only consecutive room receipts fold, and an arriving receipt keeps the lin
  expect([...view.el.querySelectorAll('.au-room-thread > li')].map(row=>row.classList.contains('handoff-row'))).toEqual([true,false,true]);
  expect(groups[0].textContent).toContain('2 messages');
  const message=view.el.querySelector('[data-room-message="1"]'); history.handoffs.push(task(5,3)); await view.refresh();
- expect(view.el.querySelector('[data-handoff-group]')).toBe(groups[0]);
- expect(groups[0].textContent).toContain('3 messages'); expect(view.el.querySelector('[data-room-message="1"]')).toBe(message);
+ const refreshed=view.el.querySelectorAll('[data-handoff-group]');
+ expect(refreshed[0]).toBe(groups[0]);
+ expect(refreshed[0].textContent).toContain('2 messages');
+ expect(refreshed[1].textContent).toContain('3 messages'); expect(view.el.querySelector('[data-room-message="1"]')).toBe(message);
  view.close();
 });
 

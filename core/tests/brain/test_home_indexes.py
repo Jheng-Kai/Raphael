@@ -17,7 +17,7 @@ def test_v78_adds_completion_indexes_and_preserves_existing_history(tmp_path, mo
         db.migrate(conn)
         db.migrate(conn)
         assert conn.execute("PRAGMA user_version").fetchone()[0] >= 78
-        assert [tuple(row) for row in conn.execute("SELECT * FROM worker_tasks")] == before
+        assert [tuple(row) for row in conn.execute("SELECT * FROM worker_tasks")] == [(*row, None) for row in before]
         assert conn.execute("SELECT text FROM agent_turns WHERE id=1").fetchone()[0] == "Original report"
         indexes = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
         assert {"routine_runs_turn", "routine_runs_home_finished", "worker_tasks_home_finished", "agent_turns_home_status"} <= indexes

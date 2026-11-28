@@ -814,15 +814,16 @@ export function installMock(fixture, config = {}, target = window) {
       pairings: [{ id: "pair-late", platform: "slack", member_id: 1, code: "SL9X4M", who: "Sam", expires_at_ms: data.now + 600000, state: "pending" }] }));
   }
   // A turn with two replies, the computer's card and one question: it stands at the end only while it waits
-  // ("asked"); "answered" it stands where it was asked, before the replies it led to. The core does not send its time yet.
+  // ("asked"); "answered" it stands where it was asked, before either reply was published.
   if (variant.ownerQuestionOrder) {
     const question = structuredClone(data.ownerQuestionCard), waiting = variant.ownerQuestionOrder === "asked";
+    Object.assign(question, { after_turn_id: question.turn_id, after_message_seq: -1 });
     const base = structuredClone(data.turns.find(turn => turn.member_id === 1 && turn.conversation_id === 11));
     if (!waiting) Object.assign(question, { state: "answered", result: { state: "answered", answer: "星期二" } });
     data.turns = [{ ...base, id: question.turn_id, session_id: "owner-question-order", question: "請幫我整理並寄出報告。", route: "delegate", source: "app",
       text: "報告已經寄出。", detail: null, status: "done", steps: [], handoffs: [], permissions: [], drafts: [], connectors: [], secrets: [], pages: [], task: null,
       messages: [{ seq: 1, kind: "reply", text: "已經整理好報告，寄出前想先問你日期。", at_ms: data.now - 60000 }, { seq: 2, kind: "reply", text: "報告已經寄出。", at_ms: data.now - 20000 }],
-      computers: [{ id: "order-computer", seq: 3, reason: "other", app: "", state: "done", error: null, note: null, expires_at_ms: data.now }], owner_questions: [question] }];
+      computers: [{ id: "order-computer", seq: 3, reason: "other", app: "", state: "control", error: null, note: null, expires_at_ms: data.now }], owner_questions: [question] }];
   }
   if (variant.ownerQuestion) {
     const question = structuredClone(data.ownerQuestionCard);

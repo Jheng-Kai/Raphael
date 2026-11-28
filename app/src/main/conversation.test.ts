@@ -10,6 +10,7 @@ import {
   refreshTurns,
   sourceOf,
   threadItems,
+  threadOrder,
   turnMatches,
 } from "./conversation";
 import type { AgentTurn } from "./types";
@@ -45,6 +46,33 @@ const NEWEST_FIRST = [
 ];
 
 describe("one thread", () => {
+  test("a Telegram message received after app messages stays at the bottom despite its older timestamp", () => {
+    const first = turn(1, "2026-10-20T09:00:00+08:00", { source: "app", member_id: 2 });
+    const second = turn(2, "2026-10-20T09:02:00+08:00", { source: "app", member_id: 2 });
+    const latest = turn(3, "2026-10-20T09:01:00+08:00", { source: "telegram", member_id: 2 });
+    const shown = (turns: AgentTurn[]): number[] => threadItems(turns, now).flatMap(item => item.kind === "turn" ? [item.turn.id] : []);
+    expect(shown([second, first])).toEqual([1, 2]);
+    expect(shown([latest, second, first])).toEqual([1, 2, 3]);
+  });
+
+  test("thread order is stable through refreshes and pages with overlapping history", () => {
+    const rows = [
+      turn(1, "2026-10-20T09:04:00+08:00"),
+      turn(2, "2026-10-20T09:03:00+08:00", { source: "app" }),
+      turn(3, "2026-10-19T09:02:00+08:00", { source: "telegram" }),
+      turn(4, "2026-10-18T09:01:00+08:00", { source: "routine" }),
+    ];
+    const ids = (turns: readonly AgentTurn[]) => turns.map(turn => turn.id);
+    const shown = threadOrder([rows[2], rows[1]]);
+    expect(ids(shown)).toEqual([2, 3]);
+    const updated = { ...rows[2], text: "A reply", created_at_ms: now };
+    const refreshed = refreshTurns(shown, [rows[3], updated, rows[1]], 3).turns;
+    expect(ids(refreshed)).toEqual([2, 3, 4]);
+    expect(refreshed[1]).toBe(updated);
+    expect(ids(mergeTurns(refreshed, [rows[1], rows[0]]))).toEqual([1, 2, 3, 4]);
+    expect(ids(shown)).toEqual([2, 3]);
+  });
+
   test("the same colleague several times in a row on one day is one line; another colleague, the owner or a new day starts a new one", () => {
     const ask = (id: number, when: string, peer: number, more: Partial<AgentTurn> = {}) => turn(id, when, { source: "member", scope: "exchange", peer_id: peer, ...more });
     const items = threadItems([
@@ -107,55 +135,55 @@ describe("one thread", () => {
 
   test("a message that joined running work stands inside its line where it was sent, and words with nothing after them stay below", () => {
     const start = at("2026-10-20T09:00:00+08:00");
-    const said = (seq: number, minutes: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000 });
+    const said = (seq: number, minutes: number, after_turn_id: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000, after_turn_id });
     const joined = (id: number, minutes: number, more: Partial<AgentTurn> = {}) =>
       turn(id, "2026-10-20T09:00:00+08:00", { created_at_ms: start + minutes * 60_000, route: "owner_input", text: "", source: "app", ...more });
     const lines = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => item.kind === "turn" ? [[item.key, item.part ?? null]] : []);
-    const work = turn(1, "2026-10-20T09:00:00+08:00", { messages: [said(1, 1), said(2, 5), said(3, 9)] });
+    const work = turn(1, "2026-10-20T09:00:00+08:00", { messages: [said(1, 1, 1), said(2, 5, 2), said(3, 9, 3)] });
     // Two messages joined the work: each stands between what the work said before it and what it said after.
     expect(lines([joined(3, 6), work, joined(2, 3)])).toEqual([
-      ["turn:1", { until: start + 3 * 60_000 }],
+      ["turn:1", { until: 2 }],
       ["turn:2", null],
-      ["turn:1:after:2", { from: start + 3 * 60_000, until: start + 6 * 60_000, after: 2 }],
+      ["turn:1:after:2", { from: 2, until: 3, after: 2 }],
       ["turn:3", null],
-      ["turn:1:after:3", { from: start + 6 * 60_000, after: 3 }],
+      ["turn:1:after:3", { from: 3, after: 3 }],
     ]);
     // A message the work has said nothing after yet (it is still being read) stays below the whole line.
     expect(lines([work, joined(2, 3), joined(4, 10)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:1:after:2", "turn:4"]);
     // While the work runs, only something shown after the message (a reply, a file) breaks the line: its steps alone do not.
-    const step = { seq: 4, kind: "progress" as const, text: "Working", at_ms: start + 4 * 60_000 };
-    const running = { ...work, status: "running", messages: [said(1, 1), step] };
+    const step = { seq: 4, kind: "progress" as const, text: "Working", at_ms: start + 4 * 60_000, after_turn_id: 2 };
+    const running = { ...work, status: "running", messages: [said(1, 1, 1), step] };
     expect(lines([running, joined(2, 3)]).map(([key]) => key)).toEqual(["turn:1", "turn:2"]);
     expect(lines([{ ...running, status: "done" }, joined(2, 3)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:1:after:2"]);
-    // Waiting words keep later owner input out of earlier work and stay at the tail themselves.
-    expect(lines([work, joined(5, 2, { route: "answer", status: "queued" }), joined(6, 3)])).toEqual([["turn:1", null], ["turn:6", null], ["turn:5", null]]);
+    // Waiting words keep later owner input out of earlier work and retain their own arrival position.
+    expect(lines([work, joined(5, 2, { route: "answer", status: "queued" }), joined(6, 3)])).toEqual([["turn:1", null], ["turn:5", null], ["turn:6", null]]);
     // A colleague's question is no work of the owner's to join.
-    const asked = turn(7, "2026-10-20T09:00:00+08:00", { source: "member", scope: "exchange", peer_id: 2, messages: [said(1, 1), said(2, 5)] });
+    const asked = turn(7, "2026-10-20T09:00:00+08:00", { source: "member", scope: "exchange", peer_id: 2, messages: [said(1, 1, 7), said(2, 5, 8)] });
     expect(lines([asked, joined(8, 3)]).map(([key]) => key)).toEqual(["turn:7", "turn:8"]);
   });
 
   test("a message taken by older work still under way stands last, with that work's answer under it, below the turns since", () => {
     const start = at("2026-10-20T09:00:00+08:00");
-    const said = (seq: number, minutes: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000 });
+    const said = (seq: number, minutes: number, after_turn_id: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000, after_turn_id });
     const lines = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => item.kind === "turn" ? [[item.key, item.part ?? null]] : []);
     // A task that still works in the background (issue 231), the owner's next request answered meanwhile, then a message the
     // core handed to that task: the task's answer to it comes after the message, so it stands under it, not up in the task's line.
-    const task = turn(1, "2026-10-20T09:00:00+08:00", { status: "running", messages: [said(1, 1), said(2, 12)] });
-    const asked = turn(2, "2026-10-20T09:04:00+08:00", { messages: [said(1, 6)] });
+    const task = turn(1, "2026-10-20T09:00:00+08:00", { status: "running", messages: [said(1, 1, 1), said(2, 12, 3)] });
+    const asked = turn(2, "2026-10-20T09:04:00+08:00", { messages: [said(1, 6, 2)] });
     const message = turn(3, "2026-10-20T09:10:00+08:00", { route: "owner_input", text: "", source: "app" });
     expect(lines([message, asked, task])).toEqual([
-      ["turn:1", { until: start + 4 * 60_000 }],
+      ["turn:1", { until: 2 }],
       ["turn:2", { owner: "question" }],
-      ["turn:1:after:2", { from: start + 4 * 60_000, until: start + 10 * 60_000, after: 2 }],
+      ["turn:1:after:2", { from: 2, until: 3, after: 2 }],
       ["turn:2:answer", { owner: "answer" }],
       ["turn:3", null],
-      ["turn:1:after:3", { from: start + 10 * 60_000, after: 3 }],
+      ["turn:1:after:3", { from: 3, after: 3 }],
     ]);
     // The newer work answering it is the one that took it, even when the older one also said something since.
-    const answered = { ...asked, messages: [said(1, 6), said(2, 11)] };
+    const answered = { ...asked, messages: [said(1, 6, 2), said(2, 11, 3)] };
     expect(lines([task, answered, message]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:1:after:2", "turn:2:answer", "turn:3", "turn:2:after:3"]);
     // Work that has said nothing since the message took nothing of it: the message stays below every line.
-    expect(lines([{ ...task, messages: [said(1, 1)] }, asked, message]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:3"]);
+    expect(lines([{ ...task, messages: [said(1, 1, 1)] }, asked, message]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:3"]);
   });
 
   describe("an owner's own answer turn during earlier work", () => {
@@ -166,13 +194,13 @@ describe("one thread", () => {
       turn(id, "2026-10-20T20:41:08+08:00", { created_at_ms: time, member_id: 2, conversation_id: 4, source: "app", ...more });
     const work = row(2072, start, { status: "superseded", messages: [
       { seq: 1, kind: "reply", at_ms: start + 1000, text: "I opened the site." },
-      { seq: 2, kind: "reply", at_ms: later, text: "I will check the whole page." },
+      { seq: 2, kind: "reply", at_ms: later, after_turn_id: 2073, text: "I will check the whole page." },
     ] });
     const answer = row(2073, sent);
     const keys = (...turns: AgentTurn[]) => threadItems(turns, now).filter(item => item.kind === "turn").map(item => item.key);
 
-    test("send now puts the owner's message ahead of the earlier work's later words and keeps its own answer below them", () => {
-      expect(keys(answer, work)).toEqual(["turn:2072", "turn:2073", "turn:2072:after:2073", "turn:2073:answer"]);
+    test("send now keeps the queued bubble after the earlier work's words", () => {
+      expect(keys(answer, work)).toEqual(keys(work, { ...answer, status: "queued" }));
     });
 
     test("a separate message after work ended keeps its intact turn in the same conversation", () => {
@@ -186,15 +214,16 @@ describe("one thread", () => {
     test("a queued bubble stays below all work until it starts", () => {
       const waiting = row(2074, sent - 1, { status: "queued", text: "" });
       expect(keys(work, { ...answer, status: "queued" })).toEqual(["turn:2072", "turn:2073"]);
-      expect(keys(waiting, answer, work)).toEqual(["turn:2072", "turn:2073", "turn:2072:after:2073", "turn:2073:answer", "turn:2074"]);
+      expect(keys(waiting, answer, work)).toEqual(["turn:2072", "turn:2073", "turn:2074"]);
     });
 
     test("owner input, a colleague exchange and an independent owner turn divide the same work", () => {
-      const input = row(2074, sent - 20_000, { route: "owner_input", text: "" });
-      const exchange = row(2075, sent - 10_000, { route: "exchange", scope: "exchange", source: "member", peer_id: 3 });
-      expect(keys(answer, work, exchange, input)).toEqual([
-        "turn:2072", "turn:2074", "turn:2072:after:2074", "turn:2075",
-        "turn:2072:after:2075", "turn:2073", "turn:2072:after:2073", "turn:2073:answer",
+      const input = row(2073, sent - 20_000, { route: "owner_input", text: "" });
+      const exchange = row(2074, sent - 10_000, { route: "exchange", scope: "exchange", source: "member", peer_id: 3 });
+      const busy = { ...work, status: "running", messages: work.messages?.map(line => line.seq === 2 ? { ...line, after_turn_id: 2075 } : line) };
+      expect(keys({ ...answer, id: 2075 }, busy, exchange, input)).toEqual([
+        "turn:2072", "turn:2073", "turn:2072:after:2073", "turn:2074",
+        "turn:2072:after:2074", "turn:2075", "turn:2072:after:2075", "turn:2075:answer",
       ]);
     });
   });
@@ -202,18 +231,18 @@ describe("one thread", () => {
   describe("a colleague's exchange that came while the member worked stands inside that work, where it came", () => {
     const start = at("2026-10-20T09:00:00+08:00");
     const min = (minutes: number) => start + minutes * 60_000;
-    const said = (seq: number, minutes: number, kind: "reply" | "progress" | "event" = "reply") => ({ seq, kind, text: `Said ${seq}`, at_ms: min(minutes) });
-    const work = (more: Partial<AgentTurn> = {}) => turn(1, "2026-10-20T09:00:00+08:00", { status: "running", messages: [said(1, 1)], ...more });
+    const said = (seq: number, minutes: number, after_turn_id: number, kind: "reply" | "progress" | "event" = "reply") => ({ seq, kind, text: `Said ${seq}`, at_ms: min(minutes), after_turn_id });
+    const work = (more: Partial<AgentTurn> = {}) => turn(1, "2026-10-20T09:00:00+08:00", { status: "running", messages: [said(1, 1, 1)], ...more });
     const exchange = (id: number, minutes: number, more: Partial<AgentTurn> = {}) =>
       turn(id, "2026-10-20T09:00:00+08:00", { created_at_ms: min(minutes), source: "member", scope: "exchange", route: "exchange", peer_id: 2, ...more });
     const lines = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => item.kind === "turn"
       ? [[item.key, item.part ?? null, (item.together ?? []).map(earlier => earlier.id)]] : []);
 
     test("running work: what it said before stays above the exchange line, and the rest of it, its live line, below", () => {
-      expect(lines([exchange(2, 3), work({ messages: [said(1, 1), said(2, 4, "progress")] })])).toEqual([
-        ["turn:1", { until: min(3) }, []],
+      expect(lines([exchange(2, 3), work({ messages: [said(1, 1, 1), said(2, 4, 2, "progress")] })])).toEqual([
+        ["turn:1", { until: 2 }, []],
         ["turn:2", null, []],
-        ["turn:1:after:2", { from: min(3), after: 2 }, []],
+        ["turn:1:after:2", { from: 2, after: 2 }, []],
       ]);
       // Work waiting at a card or a background task under way is at work too.
       expect(lines([work({ status: "confirm" }), exchange(2, 3)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:1:after:2"]);
@@ -222,67 +251,67 @@ describe("one thread", () => {
     });
 
     test("finished work: the reply it gave after the exchange stays under the exchange line", () => {
-      expect(lines([work({ status: "done", messages: [said(1, 1), said(2, 6)] }), exchange(2, 3)])).toEqual([
-        ["turn:1", { until: min(3) }, []],
+      expect(lines([work({ status: "done", messages: [said(1, 1, 1), said(2, 6, 2)] }), exchange(2, 3)])).toEqual([
+        ["turn:1", { until: 2 }, []],
         ["turn:2", null, []],
-        ["turn:1:after:2", { from: min(3), after: 2 }, []],
+        ["turn:1:after:2", { from: 2, after: 2 }, []],
       ]);
       // Work that was over before the colleague wrote takes nothing of it: the exchange stands under the whole line.
-      expect(lines([work({ status: "done", messages: [said(1, 1), said(2, 2)] }), exchange(2, 3)])).toEqual([["turn:1", null, []], ["turn:2", null, []]]);
+      expect(lines([work({ status: "done", messages: [said(1, 1, 1), said(2, 2, 1)] }), exchange(2, 3)])).toEqual([["turn:1", null, []], ["turn:2", null, []]]);
     });
 
     test("two exchanges with the same colleague are one line while the work says nothing between them, and two when it does", () => {
-      expect(lines([work({ messages: [said(1, 1), said(2, 4, "progress")] }), exchange(2, 3), exchange(3, 5)])).toEqual([
-        ["turn:1", { until: min(3) }, []],
+      expect(lines([work({ messages: [said(1, 1, 1), said(2, 4, 2, "progress")] }), exchange(2, 3), exchange(3, 5)])).toEqual([
+        ["turn:1", { until: 2 }, []],
         ["turn:3", null, [2]],
-        ["turn:1:after:3", { from: min(3), after: 3 }, []],
+        ["turn:1:after:3", { from: 2, after: 3 }, []],
       ]);
-      expect(lines([work({ messages: [said(1, 1), said(2, 4)] }), exchange(2, 3), exchange(3, 5)])).toEqual([
-        ["turn:1", { until: min(3) }, []],
+      expect(lines([work({ messages: [said(1, 1, 1), said(2, 4, 2)] }), exchange(2, 3), exchange(3, 5)])).toEqual([
+        ["turn:1", { until: 2 }, []],
         ["turn:2", null, []],
-        ["turn:1:after:2", { from: min(3), until: min(5), after: 2 }, []],
+        ["turn:1:after:2", { from: 2, until: 3, after: 2 }, []],
         ["turn:3", null, []],
-        ["turn:1:after:3", { from: min(5), after: 3 }, []],
+        ["turn:1:after:3", { from: 3, after: 3 }, []],
       ]);
       // A hand-off just before the work it started, the work showing nothing yet, and the colleague's next question: one line,
       // the work going on under it.
-      const handed = work({ question: "", route: "worker", source: "worker", peer_id: 2, member_id: 5, messages: [said(1, 4, "event")] });
-      expect(lines([exchange(2, -1, { status: "running", text: "" }), handed, exchange(3, 3)])).toEqual([
-        ["turn:3", null, [2]],
-        ["turn:1:after:3", { after: 3 }, []],
+      const handed = work({ id: 2, question: "", route: "worker", source: "worker", peer_id: 2, member_id: 5, messages: [said(1, 4, 3, "event")] });
+      expect(lines([exchange(1, -1, { status: "running", text: "" }), handed, exchange(3, 3)])).toEqual([
+        ["turn:3", null, [1]],
+        ["turn:2:after:3", { after: 3 }, []],
       ]);
     });
 
     test("an exchange before any work stands where it came, and the work after it is one line", () => {
-      expect(lines([exchange(2, -5), work()])).toEqual([["turn:2", null, []], ["turn:1", null, []]]);
+      expect(lines([exchange(1, -5), work({ id: 2 })])).toEqual([["turn:1", null, []], ["turn:2", null, []]]);
     });
 
     test("owner messages and an exchange in the same work each stand at their own moment inside it", () => {
       const input = (id: number, minutes: number) => turn(id, "2026-10-20T09:00:00+08:00", { created_at_ms: min(minutes), route: "owner_input", text: "", source: "app" });
-      const busy = work({ messages: [said(1, 1), said(2, 3), said(3, 6), said(4, 8)] });
+      const busy = work({ messages: [said(1, 1, 1), said(2, 3, 2), said(3, 6, 3), said(4, 8, 4)] });
       expect(lines([busy, input(2, 2), exchange(3, 5), input(4, 7)])).toEqual([
-        ["turn:1", { until: min(2) }, []],
+        ["turn:1", { until: 2 }, []],
         ["turn:2", null, []],
-        ["turn:1:after:2", { from: min(2), until: min(5), after: 2 }, []],
+        ["turn:1:after:2", { from: 2, until: 3, after: 2 }, []],
         ["turn:3", null, []],
-        ["turn:1:after:3", { from: min(5), until: min(7), after: 3 }, []],
+        ["turn:1:after:3", { from: 3, until: 4, after: 3 }, []],
         ["turn:4", null, []],
-        ["turn:1:after:4", { from: min(7), after: 4 }, []],
+        ["turn:1:after:4", { from: 4, after: 4 }, []],
       ]);
       // A message the work has said nothing after yet still stays below every line, the exchange's stretch included.
       expect(lines([work(), exchange(3, 5), input(4, 7)]).map(([key]) => key)).toEqual(["turn:1", "turn:3", "turn:1:after:3", "turn:4"]);
     });
 
     test("older work still under way takes the exchange past finished turns, and queued words keep the exchange out of it", () => {
-      const between = turn(2, "2026-10-20T09:02:00+08:00", { messages: [said(1, 2.5)] });
+      const between = turn(2, "2026-10-20T09:02:00+08:00", { messages: [said(1, 2.5, 2)] });
       expect(lines([work(), between, exchange(3, 4)])).toEqual([
-        ["turn:1", { until: min(4) }, []],
+        ["turn:1", { until: 3 }, []],
         ["turn:2", null, []],
         ["turn:3", null, []],
-        ["turn:1:after:3", { from: min(4), after: 3 }, []],
+        ["turn:1:after:3", { from: 3, after: 3 }, []],
       ]);
       const queued = turn(2, "2026-10-20T09:02:00+08:00", { status: "queued", route: "answer", text: "", source: "app" });
-      expect(lines([work(), queued, exchange(3, 4)]).map(([key]) => key)).toEqual(["turn:1", "turn:3", "turn:2"]);
+      expect(lines([work(), queued, exchange(3, 4)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:3"]);
     });
   });
 
@@ -323,10 +352,10 @@ describe("detail", () => {
 });
 
 describe("paging back", () => {
-  test("older turns are added to the loaded ones, newest first, none twice", () => {
+  test("older turns are added to the loaded ones in arrival order, none twice", () => {
     const loaded = [NEWEST_FIRST[0], NEWEST_FIRST[1], NEWEST_FIRST[2]];
     const merged = mergeTurns(loaded, [NEWEST_FIRST[2], NEWEST_FIRST[3], NEWEST_FIRST[4]]);
-    expect(merged.map((t) => t.id)).toEqual([5, 4, 3, 2, 1]);
+    expect(merged.map((t) => t.id)).toEqual([1, 2, 3, 4, 5]);
     expect(mergeTurns([], [])).toEqual([]);
   });
 
@@ -342,14 +371,14 @@ describe("paging back", () => {
     const ids = (turns: AgentTurn[]): number[] => turns.map((t) => t.id);
     // 1..50 loaded, 51..60 written meanwhile: the page 11..60 overlaps them, so 1..10 stay
     const joined = refreshTurns(span(1, 50), span(11, 60), 50);
-    expect(ids(joined.turns)).toEqual(ids(span(1, 60)));
+    expect(ids(joined.turns)).toEqual(ids(threadOrder(span(1, 60))));
     expect(joined.keptOlder).toBe(true);
     // 1..50 loaded, 51..150 written meanwhile: 101..150 do not reach 1..50, which would leave a gap
     const apart = refreshTurns(span(1, 50), span(101, 150), 50);
-    expect(ids(apart.turns)).toEqual(ids(span(101, 150)));
+    expect(ids(apart.turns)).toEqual(ids(threadOrder(span(101, 150))));
     expect(apart.keptOlder).toBe(false);
     // a page shorter than a page is the whole history; an empty one is no history
-    expect(refreshTurns(span(1, 50), span(40, 60), 50)).toEqual({ turns: span(40, 60), keptOlder: false });
+    expect(refreshTurns(span(1, 50), span(40, 60), 50)).toEqual({ turns: threadOrder(span(40, 60)), keptOlder: false });
     expect(refreshTurns(span(1, 50), [], 50)).toEqual({ turns: [], keptOlder: false });
   });
 });

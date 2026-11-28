@@ -49,6 +49,7 @@ import { handoffRun, roomHandoffHTML } from "./handoff-line";
 import { memberColor, nameAccent } from "./owner-bubble";
 import { openPeerChat, type PeerChatView } from "./peer-chat";
 import type { WireAttachment, HandoffView } from "./types";
+import { roomArrival, roomOrder } from "./room-order";
 import type { AppContext, MembersList, Room, RoomMessage, RoomExchange, MainEvent } from "./types";
 import { btn, closeMenu, copyButton, esc, ico, iconButton, openMenu, openPopover, patchHTML, sel, toaster } from "./ui";
 import "./automations.css";
@@ -363,13 +364,14 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     for(;;){
       const result=await api.roomMessages(id,before);
       if(!current()||!opened||roomId!==id)return;
-      all.push(...result.messages);
-      const next=result.messages[0]?.id;
+      const page=roomOrder(result.messages);
+      all.push(...page);
+      const next=page[0]?.id;
       if(result.messages.length<100||next===before)break;
       before=next;
     }
     const height=scroll.scrollHeight,top=scroll.scrollTop;
-    messages=[...new Map([...all,...messages].map(message=>[message.id,message])).values()].sort((a,b)=>a.id-b.id);canOlder=false;draw();
+    messages=roomOrder([...new Map([...all,...messages].map(message=>[message.id,message])).values()]);canOlder=false;draw();
     scroll.scrollTop=top+scroll.scrollHeight-height;
   }});
   const sendingRooms=new Set<number>(),pendingStops=new Set<number>();
@@ -451,10 +453,16 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     const spoke=(origin:number)=>messages.some(m=>(m.origin_message_id??m.id)===origin&&m.member_id!==null&&m.kind!=="wrapup"&&m.text.trim()!=="");
     const blocked=(exchange?.reply_intents??[]).filter(intent=>intent.state==="blocked"&&!(intent.reason==="owner"&&spoke(intent.origin_message_id))).flatMap(intent=>{
       const anchor=messages.filter(m=>(m.origin_message_id??m.id)===intent.origin_message_id&&m.kind!=="wrapup").pop();
-      return anchor?[{created:anchor.created,order:1,intent}]:[];
+      return anchor?[{id:intent.id,afterMessage:roomArrival(anchor),phase:2,intent}]:[];
     });
-    const entries=[...messages.map(message=>({created:message.created,order:0,message})),...handoffs.filter(task=>!messages.some(message=>message.report?.task_id===task.task_id)).map(task=>({created:task.created_at_ms,order:0,task})),...blocked]
-      .sort((a,b)=>a.created-b.created||a.order-b.order);
+    const roomTail=Math.max(0,...messages.map(roomArrival),...handoffs.map(task=>task.after_room_message_id??0));
+    const thinking=(message:RoomMessage)=>message.member_id!==null&&message.status==="running"&&!message.text.trim()&&(!message.turn||!waitsAtCard(message.turn));
+    const entries=roomOrder([
+      ...messages.map(message=>({id:message.id,arrival_id:message.arrival_id,message,...(thinking(message)?{afterMessage:roomTail,phase:3}:{})})),
+      ...handoffs.filter(task=>!messages.some(message=>message.report?.task_id===task.task_id))
+        .map(task=>({id:task.task_id??task.work_turn_id,afterMessage:task.after_room_message_id??0,phase:1,task})),
+      ...blocked,
+    ]);
     const addressable=mentionTargets(list);
     // What a quote shows of a message: its first words as plain text, without Markdown's marks (two lines are drawn).
     const quoteWords = (message: RoomMessage): string => {
@@ -506,7 +514,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       }
       const m=entry.message;
       if (m.kind === "report" && m.report) return `<li class="tn" data-room-message="${m.id}">${roomReportHTML(m)}</li>`;
-      if(m.member_id!==null&&m.status==="running"&&!m.text.trim()&&(!m.turn||!waitsAtCard(m.turn))) {
+      if(thinking(m)) {
         const member=person(m.member_id);
         return `<li class="tn au-room-thinking" data-room-message="${m.id}" role="status"><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${livePresenceHTML({face:()=>member?faceHTML(member,28,{moving:true}):"",activityLabel:member?.activity_label},m.turn?latestProgress(m.turn):undefined)}</div></li>`;
       }
@@ -552,10 +560,16 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       const history=await (fromEvent ? eventRead(`rooms.messages:${id}`,()=>api.roomMessages(id),context) : api.roomMessages(id));if(mine!==generation||!opened)return;
       list=people;rosterDirty=false;room=found;exchange=history.exchange;
       pendingQuestions={room:id,questions:history.pending_questions??[]};floatingQuestions.sync();
-      if (found.unread && !el.closest("[hidden]")) await api.roomsUpdate(id, { read: true, read_through: history.messages[history.messages.length - 1]?.id ?? 0 });
+      const page=roomOrder(history.messages);
+      if (found.unread && !el.closest("[hidden]")) {
+        const read = page.filter(message => message.status !== "running").pop();
+        if (read) await api.roomsUpdate(id, { read: true, read_through: read.id });
+      }
       if (mine!==generation||!opened) return;
       handoffs=history.handoffs??[]; decisions=history.decisions??[];
-      const first=history.messages[0]?.id??Infinity;messages=[...messages.filter(m=>m.id<first),...history.messages];
+      const first=page[0] ? roomArrival(page[0]) : Infinity;
+      const refreshed=new Set(page.map(message=>message.id));
+      messages=[...messages.filter(message=>roomArrival(message)<first&&!refreshed.has(message.id)),...page];
       const next = roomStamp();
       if (!sameWire(next, snapshot)) { snapshot = next; draw(); }
     }catch(error){
@@ -573,7 +587,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       const result = await api.roomMessages(id, messages[0]!.id);
       if (mine !== generation || !opened) return;
       canOlder = result.messages.length === 100;
-      messages = [...new Map([...result.messages, ...messages].map(message => [message.id, message])).values()].sort((a,b) => a.id-b.id);
+      messages = roomOrder([...new Map([...result.messages, ...messages].map(message => [message.id, message])).values()]);
     } catch (error) { toaster.info(describeError(error)); }
     finally { loadingOlder = false; if (opened) draw(); }
   }

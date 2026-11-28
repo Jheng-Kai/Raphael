@@ -1436,15 +1436,35 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name === "sidebar-update") {
-    // R-APP-UPDATE-01: the sidebar's release says what a press does, 重新啟動以更新 (its words in every language), whole
-    // beside the version number.
-    const button = document.querySelector(".side .sidebar-update-btn"), act = button?.querySelector(".sidebar-update-act"), label = button?.querySelector(".nav-t");
-    const zh = document.documentElement.lang === "zh-TW";
-    require(visible(button) && (!zh || button.getAttribute("aria-label") === "新版本 1.1.0 重新啟動以更新"), "the sidebar shows the release and names it and its press whole to a screen reader");
-    if (visible(act)) {
-      const box = button.getBoundingClientRect(), actBox = act.getBoundingClientRect();
-      require((!zh || act.textContent === "重新啟動以更新") && act.scrollWidth <= act.clientWidth + 1 && actBox.right <= box.right + 0.5, "the restart action stands whole inside the button");
-      require(label.textContent === "1.1.0" && label.scrollWidth <= label.clientWidth + 1, "the version number beside it is whole");
+    // R-APP-UPDATE-01: the blue download icon leads the restart action and stands alone on the rail.
+    const button = document.querySelector(".side .sidebar-update-btn"), act = button?.querySelector(".nav-t"), icon = button?.querySelector("svg.i");
+    const root = document.documentElement, zh = root.lang === "zh-TW", collapsed = root.hasAttribute("data-sidebar-collapsed");
+    require(visible(button) && visible(icon), "the update button and download icon are visible");
+    require(!button.hasAttribute("title"), "the update button has no tooltip");
+    require(!zh || button.getAttribute("aria-label") === "新版本 1.1.0 重新啟動以更新", "the accessible name includes the release version and the restart action");
+    const color = document.createElement("span");
+    color.style.color = "var(--raphael-icon)";
+    document.body.append(color);
+    const blue = getComputedStyle(color).color;
+    color.remove();
+    require(getComputedStyle(icon).color === blue, "the download icon uses Raphael's blue");
+
+    const words = button.innerText.trim(), box = button.getBoundingClientRect(), iconBox = icon.getBoundingClientRect();
+    require(!words.includes("1.1.0"), "the version is absent from the visible text");
+    if (innerWidth === 720) require(collapsed, "the sidebar is collapsed at 720px");
+    if (collapsed) {
+      require(!visible(act) && words === "", "only the download icon is visible on the rail");
+      require(box.width === 36 && box.height === 36 &&
+        Math.abs(iconBox.left + iconBox.right - box.left - box.right) <= 1 &&
+        Math.abs(iconBox.top + iconBox.bottom - box.top - box.bottom) <= 1, "the icon is centered in the 36px rail button");
+    } else {
+      require(visible(act) && words === (zh ? "重新啟動以更新" : act.textContent), `only the restart action is visible (saw "${words}")`);
+      const range = document.createRange();
+      range.selectNodeContents(act);
+      const text = range.getBoundingClientRect(), actBox = act.getBoundingClientRect();
+      require(act.scrollWidth <= act.clientWidth + 1 && text.left >= Math.max(box.left, iconBox.right) - 0.5 &&
+        text.right <= Math.min(box.right, actBox.right) + 0.5 && text.top >= box.top - 0.5 && text.bottom <= box.bottom + 0.5,
+        "the whole restart action fits after the icon and inside the button");
     }
     return {check:name};
   }
@@ -5114,15 +5134,15 @@ export function checkRendered(name, context = {}) {
   if (name === "owner-sendnow-order") {
     const thread = document.querySelector(".thread");
     const nodes = [
-      thread.querySelector('.tn[data-id="2072"]:not([data-after]) [data-reply] .message-text'),
+      thread.querySelector('.tn[data-id="2072"] [data-seq="1"] [data-reply] .message-text'),
+      thread.querySelector('.tn[data-id="2072"] [data-seq="2"] [data-reply] .message-text'),
       thread.querySelector('.tn[data-id="2073"] .owner-message .message-text'),
-      thread.querySelector('.tn[data-id="2072"][data-after="2073"] [data-reply] .message-text'),
       thread.querySelector('.tn[data-id="2073"] [data-reply] .message-text'),
     ];
     const words = nodes.map(node => node?.textContent.trim());
-    require(words.join("|") === "我已經打開網站。|也請測試手機版。|我會實測整頁。|手機版測試通過。", `the public words are kept: ${words}`);
+    require(words.join("|") === "我已經打開網站。|我會實測整頁。|也請測試手機版。|手機版測試通過。", `the public words are kept: ${words}`);
     require(nodes.every((node, index) => visible(node) && (!index || node.getBoundingClientRect().top >= nodes[index - 1].getBoundingClientRect().bottom)),
-      "the earlier start, owner's bubble, earlier later words and new answer are visible in that order");
+      "the earlier replies, owner's bubble and new answer are visible in that order");
     require(![...thread.querySelectorAll('[data-reply] .message-text')].some(reply => reply.textContent.trim() === "已取消。") &&
       !thread.querySelector('.tn[data-status="cancelled"], .tn[data-status="denied"], .tn.is-latest-failure'),
       "send now leaves no stopped reply or styling");

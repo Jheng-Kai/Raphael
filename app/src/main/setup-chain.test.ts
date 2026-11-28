@@ -9,7 +9,8 @@ import type { AgentTurn, OwnerQuestion } from "./types";
 
 const LOOK: TurnLook = { face: () => "<i></i>" };
 const card = (over: Partial<OwnerQuestion> = {}): OwnerQuestion => ({ id: "first", task_id: 7, turn_id: 7, member_id: 1, kind: "ask_owner", card_id: "",
-  question: "你想先讓我接手哪一件事？", options: ["整理信件", "安排行程"], free_text: true, state: "asked", result: null, created_at_ms: 5000, ...over });
+  question: "你想先讓我接手哪一件事？", options: ["整理信件", "安排行程"], free_text: true, state: "asked", result: null, created_at_ms: 5000,
+  after_message_seq: 1, ...over });
 const greeting = (over: Partial<AgentTurn> = {}): AgentTurn => ({ id: 7, member_id: 1, created_at_ms: 1000, question: "", route: "greeting", prefix: "", source: "greeting",
   text: "嗨，我是小晴。", detail: null, status: "done", steps: [], task: null, messages: [{ seq: 1, kind: "reply", text: "嗨，我是小晴。", at_ms: 5000 }], ...over });
 const step = (over: Partial<AgentTurn> = {}): AgentTurn => ({ id: 8, member_id: 1, created_at_ms: 9000, question: "整理信件", route: "answer", prefix: "", source: "app", setup: true,

@@ -19,6 +19,7 @@ import { carryMail } from "./mail-card";
 import { faceHTML } from "./members";
 import { mountMessageMetadata, reactionControlHTML, withReactions } from "./message-metadata";
 import type { AppContext, MembersList, RoomMessage } from "./types";
+import { roomOrder } from "./room-order";
 import { copyButton, esc, headerCloseButton, toaster } from "./ui";
 
 /** One side thread, carried by the existing room worker and composer. */
@@ -48,11 +49,12 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     const mine = ++generation;
     const history = await api.roomMessages(roomId, undefined, result.thread_id);
     if (!alive || mine !== generation) return;
-    messages = [...(history.parent ? [history.parent] : []), ...history.messages];
+    const page = roomOrder(history.messages);
+    messages = [...(history.parent ? [history.parent] : []), ...page];
     if (!origin.firstElementChild) origin.innerHTML = '<ol class="thread"></ol>';
     const line = (message: RoomMessage) => ({ key: String(message.id), html: render(message) });
     patchThread(origin.firstElementChild as HTMLElement, history.parent ? [line(history.parent)] : [], drawn, { carry: carryTranscript });
-    patchThread(thread, history.messages.map(line), drawn, { carry: carryTranscript });
+    patchThread(thread, page.map(line), drawn, { carry: carryTranscript });
     media.sync();
     composer.setTaskState(history.messages.some(message => message.status === "running") || ["queued", "running"].includes(history.exchange?.state ?? "") ? "running" : "idle");
     await questions.load();

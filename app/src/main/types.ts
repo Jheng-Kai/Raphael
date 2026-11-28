@@ -288,6 +288,8 @@ export interface HistoryItem {
 export type TurnMessageKind = "thinking" | "progress" | "reply" | "event" | "media";
 
 export interface TurnMessage {
+  /** The newest turn already admitted when this line was stored. */
+  after_turn_id?: number;
   seq: number;
   kind: TurnMessageKind;
   text: string;
@@ -306,6 +308,8 @@ export interface MediaPayload {
 
 /** A turn of the conversation with Raphael (`agent.history.list`, newest first). */
 export interface AgentTurn {
+  /** Whether this turn entered the conversation through its durable owner queue. */
+  admitted?: boolean;
   /** What kind of failure ended the turn and which brain it came from; null for a turn that did not fail. */
   failure?: { kind: string; provider: string; resets_at: number | null; cause?: "expired" | "signed_out" | "not_installed" } | null;
   reactions?: Record<string, string[]>;
@@ -395,16 +399,15 @@ export interface AgentTurn {
 }
 
 export interface OwnerQuestion {
+  after_turn_id?: number;
+  after_message_seq?: number;
   id: string; task_id: number; turn_id: number; member_id: number; kind: string; card_id: string;
   question: string; options: string[]; free_text: boolean; state: "asked" | "answered" | "cancelled";
   /** The card's grey line under the title, a grey line per option (parallel to `options`, "" for none), several rows may be chosen, a skip row. */
   subtitle?: string; descriptions?: string[]; multiple?: boolean; skip?: boolean;
   /** How it ended: the chosen words (a list on a several-choice card), a skip, or a card closed by the owner writing something else (`by`). */
   result: { state: string; answer?: string | string[]; skipped?: boolean; by?: string; said?: string } | null;
-  /**
-   * When it was asked. The core keeps it (`owner_questions.created_at_ms`, which orders a turn's questions) but `view` in
-   * agent/owner_questions.py does not send it yet, so a card without it stands before the turn's replies (settledQuestions).
-   */
+  /** Display time of the question. Its placement comes from the stored sequence. */
   created_at_ms?: number;
 }
 
@@ -1186,6 +1189,8 @@ export interface Room {
   roles?: Record<string, string>;
 }
 export interface RoomMessage {
+  /** Publication order. A reply takes its position when it replaces live progress. */
+  arrival_id?: number;
   reactions?: string[];
   reply_thread_id?: number;
   reply_count?: number;
@@ -1218,6 +1223,8 @@ export interface DelegateView {
 }
 
 export interface HandoffView {
+  /** The last room message already stored when this hand-off was queued. */
+  after_room_message_id?: number;
   started_at_ms?: number | null;
   finished_at_ms?: number | null;
   conversation_id?: number | null;
