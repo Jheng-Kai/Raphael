@@ -253,8 +253,12 @@ def test_migration_85_widens_both_kinds_and_keeps_what_was_saved(monkeypatch, tm
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 84)
         conn = db.connect(path)
-    turn = AgentHistory(conn).add(session_id="s", question="q", route="answer", prefix="", text="", status="running", source="app", member_id=0)
     with conn:
+        turn = conn.execute(
+            "INSERT INTO agent_turns (created_at_ms, session_id, question, route, prefix, text, status, source, member_id, conversation_id)"
+            " SELECT 1, 's', 'q', 'answer', '', '', 'running', 'app', 0, id"
+            " FROM conversations WHERE member_id = 0 AND is_default = 1"
+        ).lastrowid
         conn.execute("INSERT INTO secret_cards VALUES ('c1',?,0,NULL,'srv','env','TOKEN','Weather','en','pending','',0,'[]',1,1,2,NULL)", (turn,))
         conn.execute("INSERT INTO vault_entries VALUES ('v1','login','Mail','hint','https://mail.example','[0]','computer-entry:v1')")
     with pytest.raises(Exception):
