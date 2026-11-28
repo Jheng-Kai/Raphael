@@ -3371,6 +3371,15 @@
     }
   },
   "serviceStatus": {
+    "speech": {
+      "provider": "edge",
+      "providers": {
+        "edge": {
+          "voices": ["zh-TW-HsiaoChenNeural", "en-US-AriaNeural"],
+          "default_voice": "zh-TW-HsiaoChenNeural"
+        }
+      }
+    },
     "search": {
       "enabled": true,
       "service": "builtin",

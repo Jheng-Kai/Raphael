@@ -677,6 +677,8 @@ export const copyAttachment = (id: string, name?: string): Promise<void> => invo
  * media-cache.ts (`mediaUrl`), which asks once a session.
  */
 export const attachmentSource = async (id: string): Promise<string> => convertFileSrc(await invoke<string>("attachment_source", { id }), "raphael-media");
+export const speechSay = (text: string, language: string): Promise<{ id?: string; error?: string }> =>
+  core("speech.say", { text, language });
 
 export interface UpdateView { state: "idle" | "checking" | "found" | "downloading" | "ready" | "waiting" | "installing" | "error"; version: string; notes: string; error: string; installed?: string; }
 export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel"): Promise<UpdateView> => invoke("update_control", { action });

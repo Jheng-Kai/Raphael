@@ -30,6 +30,27 @@ async def test_the_services_methods_are_registered(app):
     assert brave["has_key"] is True and "a-key" not in str(status)
 
 
+async def test_speech_output_uses_owner_settings_and_attachment_media(app):
+    async def synthesize(text, voice, key):
+        assert (text, voice, key) == ("Hello", "nova", "synthetic-owner-key")
+        return b"ID3synthetic"
+
+    assert "speech.say" in app.methods()
+    status = (await app.call("services.status", {}))["speech"]
+    assert status["provider"] == "edge" and list(status["providers"]) == ["edge"]
+    await app.call("settings.set", {"key": "speech_provider", "value": "openai"})
+    assert await app.call("speech.say", {"text": "Hello"}) == {"error": "missing_secret"}
+    await app.call("services.set_key", {"service": "openai", "key": "synthetic-owner-key"})
+    await app.call("settings.set", {"key": "speech_openai_voice", "value": "nova"})
+    app.speech_output.backends["openai"] = synthesize
+    spoken = await app.call("speech.say", {"text": "Hello"})
+    assert set(spoken) == {"id"}
+    assert (await app.call("attachments.get", spoken))["mime"] == "audio/mpeg"
+    status = (await app.call("services.status", {}))["speech"]
+    assert "openai" in status["providers"]
+    assert "synthetic-owner-key" not in str(status)
+
+
 async def test_new_members_skip_a_disconnected_saved_model(app):
     app.keys.clear()
     app.providers.cli_brains.commands = {}

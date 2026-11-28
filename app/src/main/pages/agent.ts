@@ -63,6 +63,7 @@ import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messagePlainText } from "../message-content";
+import { playReplySpeech, stopReplySpeech } from "../reply-speech";
 import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll } from "../message-rich";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
 import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
@@ -2143,6 +2144,7 @@ export function createAgent(app: AppContext, places?: {
    * closes, the composer and the card become that thread's, and nothing of the last thread moves in.
    */
   function switchThread(): void {
+    stopReplySpeech(el);
     turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); renderedThread = [];
     unreadFrom = unreadFromIn(members.member(), conversationId());
     unreadCaptured = true;
@@ -3005,6 +3007,11 @@ export function createAgent(app: AppContext, places?: {
       case "copy-message":
         void copyMessage(act);
         break;
+      case "read-aloud": {
+        const source = messageSource(act);
+        if (source?.markdown) void playReplySpeech(act, messagePlainText(source.text, true, composioAction(source.turn), true));
+        break;
+      }
       case "reply-message":
         replyMessage(act);
         break;
@@ -3568,6 +3575,7 @@ export function createAgent(app: AppContext, places?: {
       if (settingsFor !== null && settingsFor === members.current()) { if (roomPane.active) roomPane.close(); members.openSettings(); }
     },
     hide() {
+      stopReplySpeech(el);
       unreadStatusVisit = undefined;
       releasePointer();
       if (heldKey !== null) releaseKey();

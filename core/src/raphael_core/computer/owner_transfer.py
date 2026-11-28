@@ -91,14 +91,14 @@ def place_copy(source, root, name):
         partial.unlink(missing_ok=True)
 
 
-async def place_remote(vm, target, source, name):
+async def place_remote(vm, target, source, name, *, folder=SHARED):
     """A file for a computer on another machine, which has no folder on this PC: one write over the engine each name tried."""
     size = await asyncio.to_thread(lambda: Path(source).stat().st_size)
     if size > REMOTE_FILE_MAX:
         raise VmError("file_too_large")
     data = base64.b64encode(await asyncio.to_thread(Path(source).read_bytes)).decode("ascii")
     for candidate in numbered(name):
-        answer = await vm.file_request(target, {"action": "write", "path": f"{SHARED}/{candidate}", "data": data, "expected": "absent"})
+        answer = await vm.file_request(target, {"action": "write", "path": f"{folder}/{candidate}", "data": data, "expected": "absent"})
         if answer.get("error") == "changed":
             continue
         if "error" in answer:

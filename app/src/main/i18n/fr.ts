@@ -2,6 +2,18 @@ import { tourFr } from "./tour-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const fr = {
+  "speech.output": "Sortie vocale",
+  "speech.read": "Lire à voix haute",
+  "speech.stop": "Arrêter la lecture",
+  "speech.edge": "Edge TTS (gratuit)",
+  "speech.openai": "OpenAI",
+  "speech.provider": "Fournisseur",
+  "speech.voice": "Voix",
+  "speech.automatic": "Selon la langue de l’interface",
+  "speech.network": "Impossible de joindre le service vocal.",
+  "speech.refused": "Le service vocal a refusé la demande.",
+  "speech.noKey": "Une clé OpenAI est nécessaire.",
+  "speech.failed": "Impossible de lire l’audio.",
   "browser.tabs": "Onglets du navigateur",
   "browser.newTab": "Nouvel onglet",
   "browser.closeTab": "Fermer l’onglet",

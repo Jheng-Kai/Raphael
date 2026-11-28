@@ -2,6 +2,18 @@ import { tourId } from "./tour-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const id = {
+  "speech.output": "Keluaran suara",
+  "speech.read": "Bacakan",
+  "speech.stop": "Hentikan bacaan",
+  "speech.edge": "Edge TTS (gratis)",
+  "speech.openai": "OpenAI",
+  "speech.provider": "Penyedia",
+  "speech.voice": "Suara",
+  "speech.automatic": "Ikuti bahasa antarmuka",
+  "speech.network": "Tidak dapat terhubung ke layanan suara.",
+  "speech.refused": "Layanan suara menolak permintaan.",
+  "speech.noKey": "Kunci OpenAI diperlukan.",
+  "speech.failed": "Tidak dapat memutar suara.",
   "browser.tabs": "Tab browser",
   "browser.newTab": "Tab baru",
   "browser.closeTab": "Tutup tab",

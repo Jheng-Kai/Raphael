@@ -2,6 +2,18 @@ import { tourVi } from "./tour-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const vi = {
+  "speech.output": "Đầu ra giọng nói",
+  "speech.read": "Đọc thành tiếng",
+  "speech.stop": "Dừng đọc",
+  "speech.edge": "Edge TTS (miễn phí)",
+  "speech.openai": "OpenAI",
+  "speech.provider": "Nhà cung cấp",
+  "speech.voice": "Giọng đọc",
+  "speech.automatic": "Theo ngôn ngữ giao diện",
+  "speech.network": "Không kết nối được với dịch vụ giọng nói.",
+  "speech.refused": "Dịch vụ giọng nói đã từ chối yêu cầu.",
+  "speech.noKey": "Cần có khóa OpenAI.",
+  "speech.failed": "Không thể phát giọng nói.",
   "browser.tabs": "Thẻ trình duyệt",
   "browser.newTab": "Thẻ mới",
   "browser.closeTab": "Đóng thẻ",

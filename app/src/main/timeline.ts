@@ -190,6 +190,7 @@ export function stepTitle(step: AgentStep): string {
   if (step.kind === "computer") return plain(COMPUTER_TITLES[step.tool] ?? "agent.computer.other");
   if (step.server === "media" && step.tool === "image_generate") return t("media.image");
   if (step.server === "media" && step.tool === "video_generate") return t("media.video");
+  if (step.server === "media" && step.tool === "text_to_speech") return t("speech.output");
   if (!step.server || step.server === RAPHAEL) {
     return plain(BUILTIN_TITLES[step.tool] ?? (builtinAccess(step.tool) === "read" ? "agent.tool.readOnly" : "agent.tool.changeOnly"));
   }
@@ -735,6 +736,8 @@ function action(icon: Parameters<typeof iconBtn>[0], label: string, act: string)
   return iconBtn(icon, label, ` data-act="${act}"`).replace(" title=", " data-tooltip=");
 }
 
+export const readAloudActionHTML = (): string => action("volume2", t("speech.read"), "read-aloud");
+
 /**
  * A room's row of actions as it stands beside a member's picture (R-UI-156): the row of the message the picture belongs to,
  * whose Copy copies the picture itself. A private conversation's picture has the row of a reply, with 複製圖片 in its ⋯.
@@ -755,7 +758,8 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
     withReactions(reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`, turn.reactions?.[key]) +
     (reply && last && !earlier ? usageActionHTML(turn) + signinActionHTML(turn, state, latestFailure) : "") +
     // Its links are chips in its words, with no row of cards under it.
-    messageActionsHTML(time, regenerate, undefined, reply && !earlier, reply ? retry : "") + `</div>`;
+    messageActionsHTML(time, regenerate, undefined, reply && !earlier,
+      reply ? retry + (text.trim() && turn.status !== "running" ? readAloudActionHTML() : "") : "") + `</div>`;
 }
 
 /** The plans whose usage page the app knows: ChatGPT's, which Codex signs in with too. */
