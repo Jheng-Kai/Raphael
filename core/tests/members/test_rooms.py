@@ -211,6 +211,30 @@ async def test_hidden_passes_do_not_truncate_visible_history_pages(rig, rooms):
     older = (await rig.call("rooms.messages", {"room_id":room["id"], "before":page[0]["id"]}))["messages"]
     assert [m["text"] for m in older] == ["0"]
 
+
+async def test_a_room_reply_publishes_after_messages_received_during_its_work(rig, rooms):
+    room = await create(rig, [0])
+    room_id = room["id"]
+    thread = rooms._thread(room)
+    history = AgentHistory(rig.conn, rig.wall)
+    with rig.conn:
+        first = rig.conn.execute("INSERT INTO room_messages(room_id,thread_id,text,created) VALUES (?,?,'First',100)",
+                                 (room_id, thread)).lastrowid
+        turn = history.add(session_id="running-room-reply", question="", route="room", prefix="", text="", status="running",
+                           scope="room", room_id=room_id, thread_id=thread, in_transaction=True)
+        reply = rig.conn.execute("INSERT INTO room_messages(room_id,thread_id,member_id,text,created,turn_id) VALUES (?,?,0,'',50,?)",
+                                 (room_id, thread, turn)).lastrowid
+        second = rig.conn.execute("INSERT INTO room_messages(room_id,thread_id,text,created) VALUES (?,?,'Second',200)",
+                                  (room_id, thread)).lastrowid
+    history.resolve(turn, prefix="", text="The work is ready.", status="done")
+    page = (await rig.call("rooms.messages", {"room_id": room_id}))["messages"]
+    assert [message["id"] for message in page] == [first, second, reply]
+    assert page[-1]["text"] == "The work is ready."
+    assert page[-1]["created"] < page[-2]["created"]
+    older = (await rig.call("rooms.messages", {"room_id": room_id, "before": reply}))["messages"]
+    assert [message["id"] for message in older] == [first, second]
+
+
 async def test_group_mentions_members_and_duplicate_requests(rig, rooms):
     member = (await rig.call("members.create", {"name":"Alice"}))["member"]
     room = await create(rig, [0,member["id"]])

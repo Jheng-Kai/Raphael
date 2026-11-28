@@ -79,7 +79,7 @@ import { RAPHAEL_ID, faceHTML, memberPlaceholder, unreadFromIn } from "../member
 import { createMembers } from "../members-shell";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
-import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, oldestId, refreshTurns, sourceOf, threadItems, visibleTurn } from "../conversation";
+import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, threadItems, threadOrder, turnMessageOrder, visibleTurn } from "../conversation";
 import { carryTyped } from "../secret-card";
 import { carryEditor, lastOwnerTurnId, ownerEditOf, type OwnerEdit } from "../message-edit";
 import { chatCardAction } from "../chat-cards";
@@ -913,7 +913,7 @@ export function createAgent(app: AppContext, places?: {
 
   /** A bot whose setup waits for its token in this conversation (the card's platform), newest first; null for none. */
   function waitingSetup(): string | null {
-    for (const turn of [...turns].reverse()) for (const card of turn.secrets ?? []) {
+    for (let index = turns.length - 1; index >= 0; index--) for (const card of turns[index]!.secrets ?? []) {
       if (card.platform && card.secret === "bot_token" && (card.state === "pending" || card.state === "failed")) return card.platform;
     }
     return null;
@@ -1044,7 +1044,7 @@ export function createAgent(app: AppContext, places?: {
     if (composer.parentElement !== home) home.append(composer);
     if (!quotaHost.hidden && quotaHost.nextElementSibling !== composer) home.insertBefore(quotaHost, composer);
     const asking = question !== null;
-    const waitingTurn = [...turns].reverse().find((turn) => turn.status === "confirm");
+    const waitingTurn = newestMatch(turns, turn => turn.status === "confirm");
     const inline = asking && waitingTurn ? thread.querySelector<HTMLElement>(`[data-question-turn="${waitingTurn.id}"]`) : null;
     const cardHome = inline ?? home;
     if (asking && hasDrafts(question)) {
@@ -1127,8 +1127,7 @@ export function createAgent(app: AppContext, places?: {
 
   /** The owner's last message in the open conversation (`lastOwnerTurnId`): none while something they sent is still on its way. */
   function lastOwnerId(): number | undefined {
-    const chronological = [...turns].sort((a, b) => a.created_at_ms - b.created_at_ms || a.id - b.id);
-    return lastOwnerTurnId(chronological, outgoing.some(sent => belongs(sent) && !sent.replaces));
+    return lastOwnerTurnId(turns, outgoing.some(sent => belongs(sent) && !sent.replaces));
   }
 
   /** How 編輯 edits this message now (`ownerEditOf`): asked when its ⋯ opens and again when 編輯 is chosen. */
@@ -1139,25 +1138,20 @@ export function createAgent(app: AppContext, places?: {
   let presentationVersion = 0;
   function lines(): { key: string; html: string; turnId?: number }[] {
     const shape = look();
-    const active = [...turns].reverse().find(turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
+    const active = newestMatch(turns, turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
     // An edit stands in the place of its message, not at the end: the old message holds its place while the edit is on its way.
     const placed = new Map(outgoing.filter(sent => belongs(sent) && sent.replaces).map(sent => [sent.replaces!.id, sent]));
     const sentHere = outgoing.filter(sent => belongs(sent) && !placed.has(sent.replaces?.id ?? -1));
     const additions = sentHere.length > 1 || active && (sentHere.length > 0 || turns.some(turn => turn.id > active.id && (turn.route === "owner_input" || turn.status === "queued")));
     // The history may have dropped the old message already (the core removes it before it writes the edit): its place is kept.
     const held = [...placed.values()].map(sent => sent.replaces!).filter(old => !turns.some(turn => turn.id === old.id));
-    const chronological = [...turns, ...held].sort((a, b) => a.created_at_ms - b.created_at_ms || a.id - b.id);
+    const chronological = threadOrder([...turns, ...held]);
     // One member shows at most one working slime in its conversation (R-SLIME-03): the tail of the thread (what the owner just sent,
     // or is saying) takes it as the newest thing there is, else the newest turn that is at work, a task line with its words before a
     // face that only waits.
     // The files of this conversation are what a reply's `attachment:<id>` links may open (R-MSG-LINK-01).
     state.files = knownFiles(chronological);
     const hearingHere = hearingBelongs();
-    const tail = additions || sentHere.length > 0 || hearingHere;
-    const standing = standingPresence(chronological, shape);
-    const turnLook = { ...shape, deferPresence: additions, presenceTurnId: tail ? null : standing?.id ?? null };
-    // What the slime at the tail says: the words of the turn that stands, or the plain thinking line when none works yet.
-    const tailWords = { progress: standing ? latestProgress(standing) : undefined, words: !standing || presenceWant(standing, shape) === "words" };
     // A first unseen turn inside the newest window leaves that window alone (unreadInTail); a farther one centres it.
     const unseen = openingThread && unreadFrom !== null ? chronological.findIndex(turn => turn.id >= unreadFrom!) : -1;
     const openingTarget = targetTurn ?? (unseen >= 0 && !unreadInTail(unseen, chronological.length) ? chronological[unseen]!.id : undefined);
@@ -1165,11 +1159,21 @@ export function createAgent(app: AppContext, places?: {
       turnWindow.focus(String(openingTarget), chronological.map(turn => String(turn.id))); openingWindowTarget = openingTarget;
     }
     const mounted = turnWindow.select(chronological, turn => String(turn.id), drawingFollows && !searching);
-    const latestFailedTurnId = [...chronological].reverse().find(turn => turn.status === "error" || turn.task && ["failed", "interrupted", "cancelled", "limit"].includes(turn.task.state))?.id;
+    const items = threadItems(mounted, state.nowMs);
+    const last = newestMatch(items, item => item.kind === "turn");
+    const standing = standingPresence(chronological, shape);
+    const standingWants = standing ? presenceWant(standing, shape) : null;
+    const tailPresence = additions || standing && !sentHere.length && !hearingHere && last?.kind === "turn" && last.turn.id !== standing.id &&
+      standingWants === "words" && mounted.some(turn => turn.id === standing.id);
+    const tail = tailPresence || sentHere.length > 0 || hearingHere;
+    const turnLook = { ...shape, deferPresence: tailPresence, presenceTurnId: tail ? null : standing?.id ?? null };
+    // What the slime at the tail says: the words of the turn that stands, or the plain thinking line when none works yet.
+    const tailWords = { progress: standing ? latestProgress(standing) : undefined, words: !standing || standingWants === "words" };
+    const latestFailedTurnId = newestMatch(chronological, turn => turn.status === "error" || !!turn.task && ["failed", "interrupted", "cancelled", "limit"].includes(turn.task.state))?.id;
     // A sign-in button stands only under the failed reply that is also the newest answered one: older failures are history.
     const signinTurnId = latestAnsweredId();
     windowMount.sync();
-    const out = threadItems(mounted, state.nowMs).map((item) =>
+    const out = items.map((item) =>
       item.kind === "day"
         ? { key: item.key, html: dayHTML(item.label) }
         // Eligibility belongs to the turn; the menu checks which reply is latest when opened.
@@ -1192,7 +1196,7 @@ export function createAgent(app: AppContext, places?: {
             turnLook.presenceTurnId === turn.id, fileLinks(turn, state.files), live ? shape.activityLabel : "", live ? members.member().activity ?? "" : "", turn.permissions?.some(card => shape.answerable?.(card.id)), turn.id === latestFailedTurnId, turn.id === signinTurnId,
             item.together?.map(earlier => `${earlier.id}:${earlier.status}:${earlier.messages?.length ?? 0}`).join(",") ?? "",
             state.editingTurnId === turn.id ? "editing" : "", editing, shown.version ?? 0,
-            item.part ? `${item.part.from ?? ""}-${item.part.until ?? ""}-${item.part.owner ?? ""}` : ""],
+            item.part ? `${item.part.from ?? ""}-${item.part.until ?? ""}-${item.part.owner ?? ""}` : "", tailPresence],
             () => turnHTML(view, state, details.has(turn.id), { ...turnLook, regenerateTurnId: turn.id, latestFailedTurnId, signinTurnId, exchangeTogether: item.together, part: item.part }));
         })(), turnId: item.turn.id },
     // A stretch of a turn with nothing in it yet (owner messages or exchanges that joined its work, threadItems) has no line.
@@ -1206,11 +1210,11 @@ export function createAgent(app: AppContext, places?: {
     }
     // What is on its way stands under the day its turn will have, so it does not move when the turn comes.
     const pendingAt = sentHere[0]?.sentAt ?? (hearingBelongs() ? hearing!.since : undefined);
-    const lastAt = Math.max(0, ...turns.map(turn => turn.created_at_ms));
+    const lastAt = newestMatch(chronological, visibleTurn)?.created_at_ms;
     if (pendingAt !== undefined && (!lastAt || new Date(pendingAt).toDateString() !== new Date(lastAt).toDateString())) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(dayLabel(pendingAt, state.nowMs)) });
     for (const sent of sentHere) out.push({ key: sent.key, html: pendingTurnHTML(sent.text, TYPED, shape, sent.files, { id: sent.requestId, time: sent.sentAt, quote: sent.quote }, state.nowMs, state.expandedMessages.has(`pending:${sent.requestId}:question`), !additions && !hearingHere, tailWords) });
     if (hearingBelongs()) out.push({ key: "hearing", html: pendingTurnHTML(null, VOICE, shape, [], { time: hearing!.since }, state.nowMs, false, !additions, tailWords) });
-    if (additions) out.push({ key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words)}</div></div></li>` });
+    if (tailPresence) out.push({ key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words)}</div></div></li>` });
     return out;
   }
 
@@ -1538,7 +1542,7 @@ export function createAgent(app: AppContext, places?: {
     } else if (delta) {
       pending = false;
       const updates = new Map(got.map(turn => [turn.id, turn]));
-      turns = [...turns.filter(turn => !removed.includes(turn.id)).map(turn => updates.get(turn.id) ?? turn), ...got.filter(turn => !turns.some(old => old.id === turn.id))].sort((a, b) => b.id - a.id);
+      turns = mergeTurns(turns.filter(turn => !removed.includes(turn.id)).map(turn => updates.get(turn.id) ?? turn), got);
     } else {
       pending = false;
       // The newest page replaces what it covers; what was paged back to beyond it stays while it
@@ -2024,7 +2028,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   const finder = mountConversationFind({ bar: find, thread, scroll: scroller,
-    records: () => turnWindow.before || turnWindow.after ? [...turns].sort((a,b) => a.created_at_ms-b.created_at_ms || a.id-b.id).map(turn => ({ key: `turn:${turn.id}`,
+    records: () => turnWindow.before || turnWindow.after ? turns.map(turn => ({ key: `turn:${turn.id}`,
       texts: [turn.question, ...(turn.messages?.length ? turn.messages.filter(message => ["reply", "event"].includes(message.kind)).map(message => messagePlainText(message.text, true, composioAction(turn))) : [messagePlainText(turn.text, true, composioAction(turn))])] })) : undefined,
     reveal: key => { if (turnWindow.focus(key.replace(/^turn:/, ""))) render(); },
     revealWork: id => {
@@ -2048,7 +2052,7 @@ export function createAgent(app: AppContext, places?: {
       before = next;
     }
     const height = scroller.scrollHeight, top = scroller.scrollTop;
-    turns = [...new Map([...gathered, ...turns].map(turn => [turn.id,turn])).values()].sort((a,b) => a.id-b.id);
+    turns = threadOrder([...new Map([...gathered, ...turns].map(turn => [turn.id,turn])).values()]);
     canLoadEarlier = false;
     render();
     scroller.scrollTop = top + scroller.scrollHeight - height;
@@ -2289,7 +2293,7 @@ export function createAgent(app: AppContext, places?: {
     }
     const markdown = key === "reply" || message?.kind === "reply";
     // Copy and quote take the words as the thread shows them, without Raphael's 《prefix。…》.
-    const replies = (turn.messages ?? []).filter(item => item.kind === "reply").sort((a, b) => a.seq - b.seq);
+    const replies = turnMessageOrder(turn).filter(item => item.kind === "reply");
     const text = message?.kind === "reply" ? plainReplies(replies.map(item => item.text))[replies.indexOf(message)] : plainReplies([message?.text ?? turn.text])[0];
     return { turn, key, text, markdown };
   }
@@ -2690,7 +2694,7 @@ export function createAgent(app: AppContext, places?: {
     const member = memberId();
     // Speaking: the button ends the recording and sends it, so it is not Stop (that comes once something has been sent); Esc cancels.
     if(listening&&voiceMember===member)return {key:`listening:${listeningRun}`,state:"recording" as const,stop:()=>api.cancelSession()};
-    const turn = [...own()].reverse().find(turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
+    const turn = newestMatch(own(), turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
     const task = turn?.task;
     if (task && (isLive(task) || task.state === "waiting")) return { key: `task:${task.id}`, state: "running" as const, stop: async () => {
       const result = turn?.session_id ? await api.agentStop(turn.session_id, member) : undefined;
@@ -3315,7 +3319,7 @@ export function createAgent(app: AppContext, places?: {
       if (member !== memberId() || conversation !== conversationId()) return;
       turns = mergeTurns(turns, page.turns);
     }
-    const keys = [...turns].sort((a,b) => a.created_at_ms-b.created_at_ms || a.id-b.id).map(turn => String(turn.id));
+    const keys = turns.map(turn => String(turn.id));
     if (turnWindow.focus(String(id), keys)) { drawingFollows = false; render(); }
   }
 
@@ -3323,7 +3327,7 @@ export function createAgent(app: AppContext, places?: {
     const quotedAt = Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id), quote = turns.find(turn => turn.id === quotedAt)?.quote;
     if (!quote) return;
     const member = memberId(), conversation = conversationId();
-    const source = (): AgentTurn | undefined => [...turns].sort((a,b) => b.id-a.id).find(turn => turn.id < quotedAt &&
+    const source = (): AgentTurn | undefined => newestMatch(turns, turn => turn.id < quotedAt &&
       [messagePlainText(turn.question), ...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)).map(text => messagePlainText(text, true, composioAction(turn))), messagePlainText(turn.text, true, composioAction(turn)),
         ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })].some(text => text.includes(quote.text)));
     let target = source();

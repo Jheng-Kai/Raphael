@@ -6,7 +6,7 @@
 
 import { esc } from "./ui";
 import { dayLabel } from "./format";
-import type { AgentTurn } from "./types";
+import type { AgentTurn, OwnerQuestion } from "./types";
 import { publicEventText } from "./public-event";
 
 /** A question said to the emblem (the key and the overlay): the core's default source. */
@@ -17,11 +17,40 @@ export const TYPED = "app";
 /** Where a turn came from: `voice`, `app` (typed in the page) or the chat app (`telegram`). */
 export const sourceOf = (turn: AgentTurn): string => turn.source || VOICE;
 
+/** Stored turn ids are admission order. A page or refresh can arrive in either direction. */
+export function threadOrder<T extends Pick<AgentTurn, "id">>(turns: readonly T[]): T[] {
+  return [...turns].sort((a, b) => a.id - b.id);
+}
+
+/** Find the newest match in a list already in arrival order. */
+export function newestMatch<T>(ordered: readonly T[], matches: (item: T) => boolean): T | undefined {
+  for (let index = ordered.length - 1; index >= 0; index--) {
+    const item = ordered[index]!;
+    if (matches(item)) return item;
+  }
+  return undefined;
+}
+
+/** Within one turn, each persisted line has its own sequence. */
+export function turnMessageOrder(turn: Pick<AgentTurn, "messages">): NonNullable<AgentTurn["messages"]> {
+  return [...(turn.messages ?? [])].sort((a, b) => a.seq - b.seq);
+}
+
+/** Place settled questions at their stored reply boundary, with timestamps for legacy records. */
+export function turnQuestionOrder(questions: readonly OwnerQuestion[], replies: readonly { seq: number; at_ms: number }[]) {
+  return questions.map(question => {
+    if (question.after_message_seq !== undefined) return { question, before: question.after_message_seq + 1, at: 0 };
+    const at = question.created_at_ms ?? -Infinity;
+    const before = at === -Infinity ? -Infinity : replies.find(reply => reply.at_ms > at)?.seq ?? Infinity;
+    return { question, before, at };
+  }).sort((a, b) => (a.before === b.before ? a.at - b.at : a.before - b.before));
+}
+
 /**
  * The stretch of a turn's messages one line draws when owner messages or a colleague's exchanges joined that turn's work
- * (`joinedWork`): from `from`, the moment the turn it follows (`after`) came, until `until`, the moment the next one did. A
- * line without `from` holds the turn's own question, one without `until` everything that ends the turn (its cards, its work,
- * its slime). An owner turn with its own answer can split its question from the rest without a time cutoff.
+ * (`joinedWork`): from the arrival id it follows until the next arrival id. A line without `from` holds the turn's
+ * own question, and one without `until` holds what ends the turn. An owner turn with its own answer can split its
+ * question from the rest without an arrival cutoff.
  */
 export interface TurnPart {
   from?: number;
@@ -29,6 +58,9 @@ export interface TurnPart {
   after?: number;
   owner?: "question" | "answer";
 }
+
+/** Older records without an arrival marker stay with their parent turn. */
+export const turnLineArrival = (turn: AgentTurn, line: { after_turn_id?: number }): number => line.after_turn_id ?? turn.id;
 
 /** One line of the thread: the heading of a day, a turn (or a stretch of it), or what one colleague asked in a row. */
 export type ThreadItem =
@@ -78,7 +110,7 @@ const stoppedQuietly = (turn: AgentTurn): boolean => turn.task?.state === "cance
 /** Whether `work` has shown something since the owner's message `input`: a reply or a file, or anything once it is over. */
 const shownSince = (work: AgentTurn, input: AgentTurn): boolean => {
   const over = work.status !== "running" && work.status !== "confirm";
-  return (work.messages ?? []).some(message => message.at_ms >= input.created_at_ms && (over || message.kind === "reply" || message.kind === "media"));
+  return (work.messages ?? []).some(message => turnLineArrival(work, message) >= input.id && (over || message.kind === "reply" || message.kind === "media"));
 };
 
 /** Whether a turn is at work now: running, at a card, or a background task under way or waiting (the page's `active`). */
@@ -101,7 +133,7 @@ const working = (turn: AgentTurn): boolean => turn.status === "running" || turn.
  * here waits on the work reading it: it only happened while the work ran. Work over before it came takes nothing of it.
  *
  * An owner message answered as its own turn can also come during earlier work. Once it starts, its question stands before
- * any later output of that work, and its own answer follows. A waiting bubble stays at the end of the thread.
+ * any later output of that work, and its own answer follows. A queued message keeps its arrival position after earlier work.
  */
 function joinedWork(oldestFirst: readonly AgentTurn[]): Map<number, AgentTurn[]> {
   const joined = new Map<number, AgentTurn[]>();
@@ -119,8 +151,9 @@ function joinedWork(oldestFirst: readonly AgentTurn[]): Map<number, AgentTurn[]>
       }
       const joins = ownAnswer
         ? (work.member_id ?? 0) === (turn.member_id ?? 0) && work.conversation_id === turn.conversation_id &&
-          (stretchShows(work, { from: turn.created_at_ms + 1 }) ||
-            work.messages?.some(message => message.kind === "progress" && message.at_ms > turn.created_at_ms && message.text.trim()))
+          work.status !== "superseded" && (!turn.admitted || !!work.task) &&
+          (stretchShows(work, { from: turn.id }) ||
+            work.messages?.some(message => message.kind === "progress" && turnLineArrival(work, message) >= turn.id && message.text.trim()))
         : (exchange && working(work)) || shownSince(work, turn);
       if (joins) {
         joined.set(work.id, [...joined.get(work.id) ?? [], turn]);
@@ -142,12 +175,15 @@ const inlineEvent = (text: string): boolean => {
  * resumed setup, a card). It may say yes for a stretch that ends up empty, never no for one that draws something.
  */
 function stretchShows(turn: AgentTurn, part: TurnPart): boolean {
-  const inside = (at: number): boolean => (part.from === undefined || at >= part.from) && (part.until === undefined || at < part.until);
+  const inside = (line: { after_turn_id?: number }): boolean => {
+    const arrival = turnLineArrival(turn, line);
+    return (part.from === undefined || arrival >= part.from) && (part.until === undefined || arrival < part.until);
+  };
   if (part.from === undefined && (turn.question.trim() || turn.attachments?.length || turn.handoffs?.length || turn.drafts?.length ||
     turn.permissions?.length || turn.resumed_apps?.length || turn.resumed_secrets?.length || turn.resumed_computers?.length)) return true;
-  return (turn.messages ?? []).some(message => inside(message.at_ms) && message.text.trim() !== "" &&
+  return (turn.messages ?? []).some(message => inside(message) && message.text.trim() !== "" &&
       (message.kind === "reply" || message.kind === "media" || (message.kind === "event" && inlineEvent(message.text)))) ||
-    (turn.owner_questions ?? []).some(question => question.state !== "asked" && inside(question.created_at_ms ?? -Infinity));
+    (turn.owner_questions ?? []).some(question => question.state !== "asked" && inside(question));
 }
 
 /**
@@ -162,7 +198,7 @@ function stretchShows(turn: AgentTurn, part: TurnPart): boolean {
  * line the same way, so the work's live line and its answer stay under the exchange line.
  */
 export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadItem[] {
-  const oldestFirst = [...turns].sort((a, b) => a.created_at_ms - b.created_at_ms || a.id - b.id).filter(visibleTurn);
+  const oldestFirst = threadOrder(turns).filter(visibleTurn);
   const joined = joinedWork(oldestFirst);
   const workOf = new Map([...joined].flatMap(([work, inputs]) => inputs.map(input => [input.id, work] as const)));
   const byId = new Map(oldestFirst.map(turn => [turn.id, turn]));
@@ -180,13 +216,16 @@ export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadI
     const work = byId.get(workOf.get(turn.id) ?? -1);
     if (!work) return;
     const taken = joined.get(work.id)!;
-    const until = taken[taken.indexOf(turn) + 1]?.created_at_ms;
+    const until = taken[taken.indexOf(turn) + 1]?.id;
     items.push({ kind: "turn", key: `turn:${work.id}:after:${turn.id}`, turn: work,
       part: { ...(from === undefined ? {} : { from }), ...(until === undefined ? {} : { until }), after: turn.id } });
   };
   for (const turn of oldestFirst) {
-    if (turn.status === "queued") continue;
     dated(turn);
+    if (turn.status === "queued") {
+      items.push({ kind: "turn", key: `turn:${turn.id}`, turn });
+      continue;
+    }
     // The same colleague again, right after its last exchange on the same day: one line 「與 X 的 4 則訊息」. A stretch of the
     // work this exchange joined that shows nothing between the two does not part them: it goes on under the one line.
     const last = items[items.length - 1];
@@ -196,24 +235,19 @@ export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadI
     if (line?.kind === "turn" && bareExchange(turn) && bareExchange(line.turn) && (line.turn.peer_id ?? 0) === (turn.peer_id ?? 0)) {
       if (quiet) items.pop();
       items[items.length - 1] = { kind: "turn", key: `turn:${turn.id}`, turn, together: [...(line.together ?? []), line.turn] };
-      stretchAfter(turn, quiet ? quiet.part?.from : turn.created_at_ms);
+      stretchAfter(turn, quiet ? quiet.part?.from : turn.id);
       continue;
     }
     const inputs = joined.get(turn.id);
-    const until = inputs?.[0]?.created_at_ms;
+    const until = inputs?.[0]?.id;
     if (workOf.has(turn.id) && turn.route !== "owner_input" && !exchangeTurn(turn)) {
       items.push({ kind: "turn", key: `turn:${turn.id}`, turn, part: { owner: "question" } });
-      stretchAfter(turn, turn.created_at_ms);
+      stretchAfter(turn, turn.id);
       items.push({ kind: "turn", key: `turn:${turn.id}:answer`, turn, part: { owner: "answer", until } });
     } else {
       items.push({ kind: "turn", key: `turn:${turn.id}`, turn, part: until === undefined ? undefined : { until } });
-      stretchAfter(turn, turn.created_at_ms);
+      stretchAfter(turn, turn.id);
     }
-  }
-  for (const turn of oldestFirst) {
-    if (turn.status !== "queued") continue;
-    if (previous === null || turn.created_at_ms >= previous) dated(turn);
-    items.push({ kind: "turn", key: `turn:${turn.id}`, turn });
   }
   return items;
 }
@@ -257,7 +291,7 @@ export function hasDetail(turn: AgentTurn): turn is AgentTurn & { detail: string
 /** The older turns that `page` (newest first) brings, added to the ones already loaded, without a turn twice. */
 export function mergeTurns(loaded: readonly AgentTurn[], page: readonly AgentTurn[]): AgentTurn[] {
   const known = new Set(loaded.map((turn) => turn.id));
-  return [...loaded, ...page.filter((turn) => !known.has(turn.id))].sort((a, b) => b.id - a.id);
+  return threadOrder([...loaded, ...page.filter((turn) => !known.has(turn.id))]);
 }
 
 /**

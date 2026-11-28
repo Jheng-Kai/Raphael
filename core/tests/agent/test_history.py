@@ -123,6 +123,20 @@ def test_turns_made_in_the_same_millisecond_keep_their_order(history, clock):
     assert [t.id for t in history.list()] == ids[::-1]
 
 
+def test_arrival_ids_survive_clock_rollback_and_deletion_of_the_latest_turn(history, clock):
+    app = add(history, clock, "From the app", status="running", source="app")
+    assert history.add_message(app, "reply", "First update")
+    telegram = add(history, clock, "From Telegram", advance=-500, source="telegram")
+    assert history.add_message(app, "reply", "Later update")
+    assert [t.id for t in history.list()] == [telegram, app]
+    assert history.get(telegram).created_at_ms < history.get(app).created_at_ms
+    assert [line["after_turn_id"] for line in history.messages([app])[app]] == [app, telegram]
+    assert history.delete(telegram)
+    latest = add(history, clock, "New Telegram turn", advance=-500, source="telegram")
+    assert latest > telegram
+    assert [t.id for t in history.after(telegram)] == [latest]
+
+
 def test_list_pages_by_the_id_of_the_last_turn_seen(history, clock):
     ids = [add(history, clock, f"q{i}") for i in range(5)]
     first = history.list(limit=2)

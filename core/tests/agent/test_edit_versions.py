@@ -151,9 +151,14 @@ async def test_versions_go_with_their_turn_and_never_reach_a_turn_given_its_id_l
     assert len(rig.history.versions(first["turn_id"])) == 1
     await rig.call("agent.history.delete", {"turn_id": first["turn_id"], "member_id": rig.member, "conversation_id": rig.conversation})
     assert rig.history.versions(first["turn_id"]) == []
-    # SQLite gives a deleted newest row's id to the next row: that turn has no versions of the one that was there.
+    # Explicit placement can still assign an old id, as it does for an edit.
+    reused = rig.history.add(session_id="reused", question="A replacement question", route="chat", prefix="",
+                             text="A replacement answer", status="done", member_id=rig.member,
+                             conversation_id=rig.conversation, place=(first["turn_id"], rig.wall()))
+    assert reused == first["turn_id"] and rig.history.version_counts([reused]) == {}
+    assert rig.history.delete(reused)
     again = await say(rig, client, "three", "A new question", "A new answer")
-    assert again["turn_id"] == first["turn_id"]
+    assert again["turn_id"] > first["turn_id"]
     [turn] = (await listed(rig))["turns"]
     assert "versions" not in turn
     await say(rig, client, "four", "A new question, said better", "Better answer", replace_turn_id=again["turn_id"])

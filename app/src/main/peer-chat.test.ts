@@ -39,6 +39,12 @@ test("an exchange is two messages: what one member sent, then the other's answer
   expect(files[1]!.files).toEqual(["report.html"]);
 });
 
+test("an exchange recorded later stays after the previous exchange despite an older timestamp", () => {
+  const older = task(1);
+  const latest = task(2, { created_at_ms: older.created_at_ms - 10_000 });
+  expect(peerLines([latest, older]).map(line => line.text)).toEqual(["Question 1", "Answer 1", "Question 2", "Answer 2"]);
+});
+
 test("the view takes the exchanges between the same members at the same time, oldest first, and none with others", () => {
   const MIN = 60_000;
   const all = [task(3), task(2, { created_at_ms: NOW - 20 * MIN, finished_at_ms: NOW - 15 * MIN }), task(1, { created_at_ms: NOW - 2 * DAY, finished_at_ms: NOW - 2 * DAY }), task(5, { member_id: 7, member_name: "Other" })];

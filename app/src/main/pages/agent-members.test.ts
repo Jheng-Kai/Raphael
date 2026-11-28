@@ -2153,7 +2153,7 @@ function editingCore(initial: AgentTurn[], where: "in place" | "at the end") {
 }
 const routineTurn = (id: number, question: string): AgentTurn => turn(id, { member_id: 3, source: "routine", route: "routine", prefix: "", question, text: `${question} done` });
 /** The lines of the thread, in order: a turn by its id, a message on its way as "pending". */
-const lineIds = (): string[] => [...document.querySelectorAll<HTMLElement>(".thread > .tn")].map(line => line.classList.contains("is-pending") ? "pending" : line.dataset.id ?? "?");
+const lineIds = (): string[] => [...document.querySelectorAll<HTMLElement>(".thread > .tn:not(.tn-presence)")].map(line => line.classList.contains("is-pending") ? "pending" : line.dataset.id ?? "?");
 const settle = async (): Promise<void> => { await new Promise(resolve => setTimeout(resolve, 600)); await flush(); };
 
 /**

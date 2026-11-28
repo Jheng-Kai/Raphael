@@ -304,11 +304,32 @@ test("a single live presence stays below additions without changing on an unchan
  expect($(".thread .live-presence")).toBe(presence);
 });
 
-test("send now moves the owner's message above the earlier work's later words without a cancellation reply", async () => {
+test.each([[0, 1], [3, 31]])("a queued Telegram message stays after the running reply in member %i", async (member_id, conversation_id) => {
+ const work = live({ member_id, conversation_id });
+ const incoming = live({ id: 12, session_id: "phone", source: "telegram", admitted: true, member_id, conversation_id,
+  question: "Later Telegram message", created_at_ms: work.created_at_ms - 5000, status: "queued" });
+ turns = [work];
+ mount(); await flush(); await choose(member_id, conversation_id);
+ const ids = () => [...document.querySelectorAll<HTMLElement>(".thread > li[data-id]")].map(row => row.dataset.id);
+ turns = [incoming, work];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id });
+ expect(ids()).toEqual(["11", "12"]);
+ expect($(".thread > li:last-child").querySelector(".live-presence")).not.toBeNull();
+ const reply = { seq: 1, kind: "reply" as const, text: "The running reply", at_ms: work.created_at_ms - 10_000, after_turn_id: 12 };
+ turns = [{ ...work, status: "done", text: reply.text, messages: [reply] }, { ...incoming, status: "running" }];
+ await refresh({ type: "AgentTurn", turn_id: 11, member_id });
+ await vi.advanceTimersByTimeAsync(5000); await flush();
+ expect(ids()).toEqual(["11", "12"]);
+ expect([...document.querySelectorAll(".thread .message-text")].map(bubble => bubble.textContent)).toEqual([
+  work.question, reply.text, incoming.question,
+ ]);
+});
+
+test("send now leaves the owner's queued bubble after the earlier work without a cancellation reply", async () => {
  const start = Date.now() - 150_000;
  const old = live({ id: 2072, created_at_ms: start, messages: [
    { seq: 1, kind: "reply", text: "I opened the site.", at_ms: start + 1000 },
-   { seq: 2, kind: "reply", text: "I will test the whole page.", at_ms: start + 133_000 },
+   { seq: 2, kind: "reply", text: "I will test the whole page.", at_ms: start + 133_000, after_turn_id: 2073 },
  ] });
  const next = live({ id: 2073, session_id: "queued-mobile", created_at_ms: start + 76_000, status: "queued", question: "Also test mobile" });
  turns = [old, next];
@@ -323,14 +344,16 @@ test("send now moves the owner's message above the earlier work's later words wi
  await flush();
  await refresh({ type: "AgentTurn", turn_id: 2072, member_id: 0 });
  expect(api.agentSendNow).toHaveBeenCalledExactlyOnceWith("queued-mobile", 0, 2073);
- expect(pieces()).toEqual(["Please prepare the report", "I opened the site.", "Also test mobile", "I will test the whole page.", "The mobile checks passed."]);
+ expect(pieces()).toEqual(["Please prepare the report", "I opened the site.", "I will test the whole page.", "Also test mobile", "The mobile checks passed."]);
  expect($(".thread").textContent).not.toContain("已取消");
  expect(document.querySelector('.tn[data-id="2072"][data-status="cancelled"], .tn[data-id="2072"].is-latest-failure')).toBeNull();
 });
 
 test("a message sent while the work runs stands where it was sent and the reply that answers it follows", async () => {
  const start = Date.now();
- const said = (seq: number, kind: TurnMessage["kind"], text: string, after: number): TurnMessage => ({ seq, kind, text, at_ms: start + after });
+ const said = (seq: number, kind: TurnMessage["kind"], text: string, after: number): TurnMessage => ({
+  seq, kind, text, at_ms: start + after, after_turn_id: seq > 2 ? 12 : 11,
+ });
  const before = [said(1, "progress", "Laying out the poster", 1000), said(2, "reply", "A first layout is ready.", 2000)];
  const file = said(3, "media", JSON.stringify({ attachment: { id: `${"a".repeat(32)}.txt`, name: "poster-notes.txt", mime: "text/plain", size: 7 } }), 6000);
  const addition = live({ id: 12, session_id: "steered-12", route: "owner_input", status: "done", question: "Generate a picture instead", text: "", created_at_ms: start + 3000 });
@@ -365,7 +388,9 @@ test("a message sent while the work runs stands where it was sent and the reply 
 
 test("a colleague's exchange that came while the member worked stands above its live line, and above its reply once done", async () => {
  const start = Date.now();
- const said = (seq: number, kind: TurnMessage["kind"], text: string, after: number): TurnMessage => ({ seq, kind, text, at_ms: start + after });
+ const said = (seq: number, kind: TurnMessage["kind"], text: string, after: number): TurnMessage => ({
+  seq, kind, text, at_ms: start + after, after_turn_id: seq > 1 ? 12 : 11,
+ });
  const before = [said(1, "reply", "Checking the site first.", 1000)];
  const asked = live({ id: 12, session_id: "exchange-12", route: "exchange", scope: "exchange", source: "member", peer_id: 3, status: "done",
   question: "Any findings yet?", text: "Two so far.", created_at_ms: start + 3000 });

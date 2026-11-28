@@ -1682,8 +1682,14 @@ class BackgroundService:
         result = []
         for row in rows:
             task = self._store.get(row[0])
+            room_anchor = self._metrics_conn.execute(
+                "SELECT COALESCE(w.after_room_message_id, (SELECT MAX(m.arrival_id) FROM room_messages m"
+                " WHERE m.turn_id=w.source_turn_id AND m.room_id=? AND m.thread_id IS COALESCE(w.report_thread_id,w.thread_id)), 0)"
+                " FROM worker_tasks w WHERE w.id=?", (room_id, task.id),
+            ).fetchone()[0] if room_id is not None else None
             withheld = self._metrics_conn.execute("SELECT 1 FROM task_outbox WHERE task_id=? AND disposition='withheld'",(task.id,)).fetchone()
             result.append({'task_id':task.id,'source_turn_id':task.source_turn_id,'work_turn_id':task.turn_id,
+                **({'after_room_message_id': room_anchor} if room_anchor is not None else {}),
                 **({'waiting_owner': count} if (count := max(sum(q['state']=='asked' for q in self.owner_questions.for_turn(task.turn_id)),
                    int(task.id in self._paused and self._paused[task.id].answer is None))) else {}),
                 'member_name':(self._speaker(task.member_id).name if self._speaker(task.member_id) else '') or f'#{task.member_id}',

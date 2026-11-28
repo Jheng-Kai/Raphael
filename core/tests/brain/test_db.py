@@ -435,7 +435,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 102
+LATEST = 103
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -771,8 +771,17 @@ SCHEMA_V98 = {**SCHEMA_V94, "members": [*SCHEMA_V94["members"], "computer_mode T
                              "state TEXT NOT NULL DEFAULT 'pending'", "installed INTEGER NOT NULL"]}
 
 SCHEMA_V100 = {**SCHEMA_V98, "computer_suggestions": [*SCHEMA_V98["computer_suggestions"], "target TEXT NOT NULL DEFAULT 'docker'"]}
+SCHEMA_V103 = {
+    **SCHEMA_V100,
+    "agent_turn_sequence": ["last_id INTEGER NOT NULL"],
+    "agent_messages": [*SCHEMA_V100["agent_messages"], "after_turn_id INTEGER"],
+    "owner_questions": [*SCHEMA_V100["owner_questions"], "after_turn_id INTEGER", "after_message_seq INTEGER"],
+    "room_arrival_sequence": ["last_id INTEGER NOT NULL"],
+    "room_messages": [*SCHEMA_V100["room_messages"], "arrival_id INTEGER"],
+    "worker_tasks": [*SCHEMA_V100["worker_tasks"], "after_room_message_id INTEGER"],
+}
 
-PENDING_UPGRADES = (63, 64, *range(67, 103))
+PENDING_UPGRADES = (63, 64, *range(67, 104))
 
 
 def test_upgrade_preserves_computer_choice_and_removes_desktop_control(monkeypatch, tmp_path):
@@ -841,7 +850,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
     db.migrate(conn)
     assert steps == expected_steps
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V100.items():
+    for table, columns in SCHEMA_V103.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry = conn.execute("SELECT kind,label,hint,origin,members,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1010,7 +1019,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V100) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V103) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1029,9 +1038,10 @@ def test_connect_creates_the_latest_schema(conn):
         "agent_inbox_scope",
         "agent_inbox_started",
         "one_standard_conversation",
+        "room_message_arrivals",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V100.items():
+    for table, columns in SCHEMA_V103.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [
@@ -1042,17 +1052,18 @@ def test_connect_creates_the_latest_schema(conn):
 
 def test_unread_migration_keeps_turn_and_manual_marks_after_read_only_preflight(tmp_path, monkeypatch):
     from raphael_core.agent.conversations import Conversations
-    from raphael_core.agent.history import AgentHistory
 
     path = tmp_path / "unread.db"
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 93)
         with closing(db.connect(path)) as conn:
             quick = Conversations(conn).main(0)
-            turn = AgentHistory(conn).add(session_id="raphael", question="Question", route="answer", prefix="",
-                                          text="Reply", status="done", conversation_id=quick, member_id=0)
-            missing_turn = turn + 1
             with conn:
+                turn = conn.execute(
+                    "INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,conversation_id,member_id)"
+                    " VALUES(1,'raphael','Question','answer','','Reply','done',?,0)", (quick,),
+                ).lastrowid
+                missing_turn = turn + 1
                 conn.executemany("INSERT INTO member_unread(member_id, unread_from) VALUES (?, ?)",
                                  [(0, turn), (2, None), (3, missing_turn)])
 
@@ -1768,8 +1779,9 @@ def test_v18_preserves_live_messages_and_their_order_and_cascade(tmp_path):
     raw.close()
     migrated = db.connect(path)
     assert [tuple(row) for row in migrated.execute("SELECT seq, kind, text FROM agent_messages ORDER BY seq")] == [(0, "progress", "Checking"), (1, "reply", "Done")]
-    migrated.execute("INSERT INTO agent_messages VALUES (1, 2, 'thinking', 'A public decision', 3)")
-    migrated.execute("INSERT INTO agent_messages VALUES (1, 3, 'media', '{}', 4)")
+    migrated.execute("INSERT INTO agent_messages(turn_id,seq,kind,text,at_ms) VALUES (1, 2, 'thinking', 'A public decision', 3)")
+    migrated.execute("INSERT INTO agent_messages(turn_id,seq,kind,text,at_ms) VALUES (1, 3, 'media', '{}', 4)")
+    assert [row[0] for row in migrated.execute("SELECT after_turn_id FROM agent_messages ORDER BY seq")] == [None, None, 1, 1]
     migrated.execute("PRAGMA foreign_keys = ON")
     migrated.commit()
     migrated.execute("PRAGMA foreign_keys = ON")
@@ -2032,8 +2044,11 @@ def test_migration_preserves_existing_handbacks_and_allows_them_to_be_cancelled(
         conn = db.connect(":memory:")
     try:
         history = AgentHistory(conn)
-        identifier = history.add(session_id="handback", question="Sign in", route="answer", prefix="",
-                                 text="", status="done", member_id=0)
+        with conn:
+            identifier = conn.execute(
+                "INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,member_id)"
+                " VALUES(1,'handback','Sign in','answer','','','done',0)",
+            ).lastrowid
         store = HandbackStore(conn)
         card = store.open(turn_id=identifier, member_id=0, conversation_id=None, run_id="browser", reason="sign_in",
                           app="Browser", language="en")

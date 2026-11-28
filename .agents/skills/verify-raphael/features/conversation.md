@@ -2240,7 +2240,7 @@ turn id goes with it as its ticket, and the message is settled when the task's m
 it, or comes back as a turn of its own when the task stops running first (R-QUEUE-11).
 Accepted owner-only history rows use owner_input and render no empty member reply.
 Such a row stands where it was sent, inside the line of the work it joined (R-QUEUE-09,
-conversation.ts threadItems): the work's line breaks at the row's time into stretches
+conversation.ts threadItems): the work's line breaks at the row's arrival id into stretches
 (`TurnPart`), what the work said before it above and what it made or said after it,
 the reply included, below; the turn's question opens its first stretch and only the last
 holds its cards, work, slime and after-lines. Each stretch is a `.tn` with the turn's
@@ -2253,16 +2253,19 @@ the reply that answered it. `owner-addition-answered` checks the finished order.
 The work that took the message is the newest owner's work before it that has shown something
 since (`joinedWork`): usually the turn just before, but the core also hands it to older work
 still under way, a background task, with other turns between. Each message and the stretch
-after it stand in the message's own place in time, so that work's answer stands under the
+after it stand in the message's stored arrival position, so that work's answer stands under the
 message, below the turns between, never up in the work's first line (issue 231).
 `owner-addition-older-work` checks that order.
 A colleague's exchange that comes while the work goes on breaks its line the same way, in the same list of the work's
 stretches (see Where an exchange stands in work that goes on, R-EXCHANGE-01).
-An owner message with its own answer also stands at its send time once it starts if earlier work
-in the same member's conversation showed something later. The earlier work's later words and any
-live line stand below the owner bubble, followed by the new answer. A bubble that is still queued
-waits at the tail. `owner-sendnow-order` drives the button and checks this order and the absence of
-a cancellation line or stopped styling.
+R-MSG-ORDER-01 uses stored arrival ids for private and room bubbles, including late Telegram inputs
+and room reports. The same order drives the transcript window, search and quote jumps. Loaded older
+pages prepend history. Overlapping refreshes preserve the order of existing bubbles. An owner message
+waiting for its own turn stands after the running reply and holds its place when it starts.
+`owner-sendnow-order` checks that place and the absence of a cancellation line or stopped styling.
+`exchange-mid-work` and `exchange-mid-work-answered` exercise the live line and the stored output
+that follows a newer arrival. Room replies take a publication position when they finish.
+Room coverage uses `room-text`, `room-thread-open`, and `conversation-room-up`.
 CLI handoffs preserve accepted input in their saved continuation.
 Room messages use that inbox for a single active recipient in the same room and
 thread. Several addressees, files or a sealed inbox start a new room turn without

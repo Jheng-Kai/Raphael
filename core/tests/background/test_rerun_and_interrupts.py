@@ -313,8 +313,9 @@ async def test_a_rerun_waiting_for_its_files_starts_nothing_for_a_new_task_that_
     await asyncio.wait_for(reading.wait(), 5)
     history.delete(old_turn)
     rig.service._store.delete(old)
+    # Force turn-id reuse to keep testing the stale rerun guard after arrival allocation changed.
     reused_turn = history.add(session_id="s2", question="another message", route="delegate", prefix="Understood", text=phrase("en", "handoff"),
-                              status="done", source="voice")
+                              status="done", source="voice", place=(old_turn, rig.wall()))
     reused = rig.submit("another task")
     rig.service.attach_turn(reused, reused_turn)
     rig.service._queue.clear()

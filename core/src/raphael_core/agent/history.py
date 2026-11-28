@@ -54,6 +54,7 @@ import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from ..brain.db import NEXT_AGENT_TURN_ID
 from ..clock import wall_clock_ms
 from ..protocol import RpcError
 from ..memory.terms import QueryWord, fts_quote, index_terms, query_words
@@ -110,6 +111,7 @@ class Turn:
     card_outcomes: list[str] = field(default_factory=list)
     failure: dict | None = None
     colleague_answers: list[Turn] = field(default_factory=list, repr=False)
+    admitted: bool = False
 
 
 def is_unfinished(turn: Turn) -> bool:
@@ -164,7 +166,9 @@ _VERSION_COLUMNS = (
 _VERSION_KINDS = ("reply", "media", "event")
 # The statuses of work an edit stopped: the version it leaves behind is one that did not finish.
 _STOPPED_BY_EDIT = ("running", "confirm", "queued")
-_TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(","))
+_ADMITTED_COLUMN = "EXISTS (SELECT 1 FROM agent_inbox WHERE turn_id = {}.id) AS admitted"
+_TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(",")) + ", " + _ADMITTED_COLUMN.format("t")
+_COLUMNS += ", " + _ADMITTED_COLUMN.format("agent_turns")
 # The most turns a search returns to the model (the conversation page asks for more).
 SEARCH_MAX = 10
 
@@ -196,6 +200,8 @@ def _failure_json(value, status):
 
 def _to_turn(row: sqlite3.Row) -> Turn:
     data = dict(row)
+    if "admitted" in data:
+        data["admitted"] = bool(data["admitted"])
     data["attachments"] = _attachments(data.get("attachments"))
     try:
         data["failure"] = public_failure(json.loads(data["failure"])) if data.get("failure") and data["status"] == "error" else None
@@ -350,7 +356,7 @@ class AgentHistory:
             cursor = self._conn.execute(
                 "INSERT INTO agent_turns (id, created_at_ms, session_id, question, route, prefix,"
                 " text, detail, status, cost_usd, source, model, attachments, member_id, peer_id, quote, conversation_id, scope, room_id, thread_id, source_turn_id, failure)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                f" VALUES (COALESCE(?, {NEXT_AGENT_TURN_ID}), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     place[0] if place else None,
                     place[1] if place else self._now_ms(),
@@ -521,12 +527,14 @@ class AgentHistory:
         for start in range(0, len(ids), 500):
             chunk = ids[start : start + 500]
             rows = self._conn.execute(
-                "SELECT turn_id, seq, kind, text, at_ms FROM agent_messages"
+                "SELECT turn_id, seq, kind, text, at_ms, after_turn_id FROM agent_messages"
                 f" WHERE turn_id IN ({','.join('?' * len(chunk))}) ORDER BY turn_id, seq",
                 chunk,
             )
             for row in rows:
                 data = dict(row)
+                if data["after_turn_id"] is None:
+                    del data["after_turn_id"]
                 found.setdefault(data.pop("turn_id"), []).append(data)
         return found
 
@@ -897,7 +905,7 @@ class AgentHistory:
         """`turn` as a version of its message: its words, files and quote, and the lines its member answered it with,
         kept when an edit takes its place. Work that the edit stopped is kept as a turn that did not finish."""
         lines = [
-            {"seq": item["seq"], "kind": item["kind"], "text": item["text"], "at_ms": item["at_ms"]}
+            item
             for item in self.messages([turn.id or 0]).get(turn.id or 0, [])
             if item["kind"] in _VERSION_KINDS
         ]
@@ -950,8 +958,9 @@ class AgentHistory:
             )
             self._insert_versions(turn_id, versions)
             self._conn.executemany(
-                "INSERT INTO agent_messages(turn_id, seq, kind, text, at_ms) VALUES (?,?,?,?,?)",
-                [(turn_id, line["seq"], line["kind"], line["text"], line["at_ms"]) for line in json.loads(last["messages"])],
+                "INSERT INTO agent_messages(turn_id, seq, kind, text, at_ms, after_turn_id) VALUES (?,?,?,?,?,?)",
+                [(turn_id, line["seq"], line["kind"], line["text"], line["at_ms"], line.get("after_turn_id", turn_id))
+                 for line in json.loads(last["messages"])],
             )
             self.reindex(turn_id)
             return True

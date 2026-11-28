@@ -36,6 +36,7 @@ from pathlib import Path
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
+from ..brain.db import NEXT_AGENT_TURN_ID
 from ..clock import wall_clock_ms
 from ..paths import local_storage_root
 from ..agent.conversations import Conversations
@@ -351,9 +352,9 @@ class TaskStore:
             if mode == 'work' and assignee != source.member_id:
                 exchange_id = self._work_exchange(task_id, source, assignee, request, model, conversation, now)
             work_at = max(now, source.created_at_ms) + 1 if mode == 'work' else now
-            cursor = self._conn.execute("INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,"
+            cursor = self._conn.execute("INSERT INTO agent_turns(id,created_at_ms,session_id,question,route,prefix,text,status,"
                 "source,member_id,peer_id,scope,room_id,thread_id,source_turn_id,model,conversation_id) "
-                "VALUES (?,?,?,?, '','','running',?,?,?,?,?,?,?,?,?)",
+                f"VALUES ({NEXT_AGENT_TURN_ID},?,?,?,?, '','','running',?,?,?,?,?,?,?,?,?)",
                 (work_at,f'work:{task_id}','' if mode == 'work' else request,'worker' if lane else 'exchange','worker' if lane else 'member',
                  assignee,source.member_id,'private' if lane else 'exchange',None,None,source.id,model,conversation))
             self._conn.execute("UPDATE worker_tasks SET turn_id=? WHERE id=?", (cursor.lastrowid,task_id))
@@ -408,9 +409,9 @@ class TaskStore:
 
     def _work_exchange(self, task_id, source, assignee, request, model, conversation, now):
         """A separate audit of the brief, inserted before the owner's work turn."""
-        cursor = self._conn.execute("INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,"
+        cursor = self._conn.execute("INSERT INTO agent_turns(id,created_at_ms,session_id,question,route,prefix,text,status,"
             "source,member_id,peer_id,scope,source_turn_id,model,conversation_id) "
-            "VALUES (?,?,?,'exchange','','','running','member',?,?,'exchange',?,?,?)",
+            f"VALUES ({NEXT_AGENT_TURN_ID},?,?,?,'exchange','','','running','member',?,?,'exchange',?,?,?)",
             (max(now, source.created_at_ms),f'handoff-pending:{task_id}',request,assignee,source.member_id,source.id,model,conversation))
         return cursor.lastrowid
 

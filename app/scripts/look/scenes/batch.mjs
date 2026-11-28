@@ -15,8 +15,8 @@ const drawn = { id: `${"c".repeat(32)}.png`, name: "chart.png", mime: "image/png
 const steered = [
   turn(1, { question: "請把開放日的公告做成一張海報。", text: "海報做好了，照你說的改用生成圖片。", messages: [
     {seq: 1, kind: "progress", text: "先排版面。", at_ms: 1792807156000},
-    {seq: 2, kind: "media", text: JSON.stringify({attachment: drawn}), at_ms: 1792807170000},
-    {seq: 3, kind: "reply", text: "海報做好了，照你說的改用生成圖片。", at_ms: 1792807172000}] }),
+    {seq: 2, kind: "media", text: JSON.stringify({attachment: drawn}), at_ms: 1792807170000, after_turn_id: 810},
+    {seq: 3, kind: "reply", text: "海報做好了，照你說的改用生成圖片。", at_ms: 1792807172000, after_turn_id: 810}] }),
   turn(1, { id: 810, session_id: "look-steer", route: "owner_input", question: "生成一張圖片就好，不用自己排。", text: "", messages: [], created_at_ms: 1792807160000 }),
 ];
 // Work still going in the background, the owner's next request answered meanwhile, then a message the core handed to that
@@ -24,7 +24,7 @@ const steered = [
 const olderWork = [
   turn(1, { question: "把桌面上 4 號和 5 號的筆記連截圖一起放進 Notion。", text: "", status: "running", messages: [
     {seq: 1, kind: "reply", text: "好，我先把截圖一張張上傳。", at_ms: 1792807156000},
-    {seq: 2, kind: "reply", text: "4 號和 5 號的筆記已經建好，截圖也上傳完了。我先檢查哪裡重複，再把 11 號補進去。", at_ms: 1792807200000}] }),
+    {seq: 2, kind: "reply", text: "4 號和 5 號的筆記已經建好，截圖也上傳完了。我先檢查哪裡重複，再把 11 號補進去。", at_ms: 1792807200000, after_turn_id: 811}] }),
   turn(1, { id: 805, session_id: "look-between", created_at_ms: 1792807170000, question: "每天 18:00 幫我問學習群組今天做了什麼。",
     text: "每天 18:00 的詢問設好了。", messages: [{seq: 1, kind: "reply", text: "每天 18:00 的詢問設好了。", at_ms: 1792807180000}] }),
   turn(1, { id: 811, session_id: "look-older-steer", route: "owner_input", question: "等一下，你重複了，11 號也可以放進去。", text: "", messages: [], created_at_ms: 1792807190000 }),
@@ -37,8 +37,8 @@ const asked = { id: 812, session_id: "look-mid-exchange", member_id: 1, peer_id:
 const midWork = (done) => [
   turn(1, { question: "請測試新網站的每一頁能不能正常打開。", text: done ? "測試完了，三個頁面都能正常打開。" : "", status: done ? "done" : "running", messages: [
     {seq: 1, kind: "reply", text: "好，我先在電腦上打開網站的資料夾。", at_ms: 1792807156000},
-    {seq: 2, kind: "progress", text: "正在電腦上執行 cd", at_ms: 1792807185000},
-    ...done ? [{seq: 3, kind: "reply", text: "測試完了，三個頁面都能正常打開。", at_ms: 1792807200000}] : []] }),
+    {seq: 2, kind: "progress", text: "正在電腦上執行 cd", at_ms: 1792807185000, after_turn_id: 812},
+    ...done ? [{seq: 3, kind: "reply", text: "測試完了，三個頁面都能正常打開。", at_ms: 1792807200000, after_turn_id: 812}] : []] }),
   asked,
 ];
 const sendNowOrder = [
@@ -68,9 +68,9 @@ export default [
     {running: "fresh", runningMember: 1, queuedOwner: true}),
   scene("composer-queued-sendnow", "Send Now lets the queued message take over without withdrawing anything", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), click('.tn[data-id="901"] [data-act="send-now"]'), waitGone('.tn[data-id="901"] .queued-send-now'), check("composer-queued-sendnow")],
     {running: "fresh", runningMember: 1, queuedOwner: true}),
-  scene("owner-sendnow-order", "Send Now puts the owner's message above the earlier work's later words and its own answer below them", [
+  scene("owner-sendnow-order", "Send Now keeps the queued owner's message after the earlier work", [
     member(1), wait('.tn[data-id="2073"] .queued-send-now'), click('.tn[data-id="2073"] [data-act="send-now"]'),
-    wait('.tn[data-id="2072"][data-after="2073"] [data-reply]'), wait('.tn[data-id="2073"] [data-reply]'), check("owner-sendnow-order"),
+    wait('.tn[data-id="2072"] [data-seq="2"] [data-reply]'), wait('.tn[data-id="2073"] [data-reply]'), check("owner-sendnow-order"),
   ], { turns: sendNowOrder, sendNowAnswer: "手機版測試通過。" }),
   scene("composer-queued-sendnow-menu", "A queued bubble has 取消 and 立即送出 below it, with neither repeated in its menu", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), click('.tn[data-id="901"] [data-act="more-message"]'), wait('#app-popover [data-pick="copy"]'), check("composer-queued-sendnow-menu")],
     {running: "fresh", runningMember: 1, queuedOwner: true}),

@@ -104,7 +104,9 @@ class OwnerQuestions:
     def view(self, row):
         return {"id": row["id"], "task_id": row["task_id"], "turn_id": row["turn_id"],
                 "member_id": row["member_id"], "kind": row["kind"], "card_id": row["card_id"],
-                **json.loads(row["payload"]), "state": "asked" if row["result"] is None else
+                **json.loads(row["payload"]),
+                **{key: row[key] for key in ("after_turn_id", "after_message_seq") if key in row.keys() and row[key] is not None},
+                "state": "asked" if row["result"] is None else
                 ("cancelled" if json.loads(row["result"]).get("state") == "cancelled" else "answered"),
                 "result": json.loads(row["result"]) if row["result"] else None}
 
@@ -118,8 +120,8 @@ class OwnerQuestions:
     def for_turns(self, turn_ids):
         from ..brain.db import rows_for_turns
         found = {}
-        for row in rows_for_turns(self.conn, "owner_questions", turn_ids, order="created_at_ms, rowid"):
-            found.setdefault(row["turn_id"], []).append(self.view(row))
+        for row in rows_for_turns(self.conn, "owner_questions", turn_ids):
+            found.setdefault(row["turn_id"], []).append({**self.view(row), "created_at_ms": row["created_at_ms"]})
         return found
 
     def pending(self):
@@ -144,7 +146,8 @@ class OwnerQuestions:
             if existing:
                 return self.view(existing)
             identifier = secrets.token_hex(12)
-            self.conn.execute("INSERT INTO owner_questions VALUES (?,?,?,?,?,?,?,?,?)",
+            self.conn.execute("INSERT INTO owner_questions(id,task_id,turn_id,member_id,kind,card_id,payload,result,created_at_ms)"
+                              " VALUES (?,?,?,?,?,?,?,?,?)",
                 (identifier, task.id, task.turn_id, task.member_id, kind, card_id, json.dumps(payload, ensure_ascii=False), None, self.now_ms()))
         return self.get(identifier)
 

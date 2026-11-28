@@ -358,11 +358,11 @@ test("a live turn renders public replies while unfinished work receipts stay out
 test("a live turn broken by a turn that came while it worked keeps its live line and later words in the stretch after it", () => {
   const work = turn(1, { status: "running", text: "", messages: [
     { seq: 1, kind: "reply", text: "Before the exchange", at_ms: T0 + 1_000 },
-    { seq: 2, kind: "progress", text: "Running cd on the computer", at_ms: T0 + 4_000 },
-    { seq: 3, kind: "reply", text: "After the exchange", at_ms: T0 + 5_000 },
+    { seq: 2, kind: "progress", text: "Running cd on the computer", at_ms: T0 - 4_000, after_turn_id: 2 },
+    { seq: 3, kind: "reply", text: "After the exchange", at_ms: T0 - 5_000, after_turn_id: 2 },
   ] });
-  const before = turnHTML(work, emptyTimelineState(), false, { ...LOOK, part: { until: T0 + 3_000 } });
-  const after = turnHTML(work, emptyTimelineState(), false, { ...LOOK, part: { from: T0 + 3_000, after: 2 } });
+  const before = turnHTML(work, emptyTimelineState(), false, { ...LOOK, part: { until: 2 } });
+  const after = turnHTML(work, emptyTimelineState(), false, { ...LOOK, part: { from: 2, after: 2 } });
   expect(visible(before)).toContain("Before the exchange");
   expect(visible(before)).not.toContain("After the exchange");
   expect(before).toContain("owner-message");
@@ -400,8 +400,8 @@ describe("an owner message with its own answer during earlier work", () => {
     const permissions: AgentTurn["permissions"] = [{ id: "unapproved", source: "ask", kind: "tool", service: "Sample",
       tool: "send", summary: "Send a review", reason: null, digest: "digest", always: false, state: "cancelled", expires_at_ms: 0 }];
     const list = render({ ...work, permissions }, answer);
-    expect(words(list)).toEqual(["Test every page", "I opened the site.", "Also test mobile", "I will test the whole page.", "The mobile checks passed."]);
-    expect(list.querySelector('[data-id="2072"][data-after="2073"] .work-sentences li')?.textContent).toBeTruthy();
+    expect(words(list)).toEqual(["Test every page", "I opened the site.", "I will test the whole page.", "Also test mobile", "The mobile checks passed."]);
+    expect(list.querySelector('[data-id="2072"] .work-sentences li')?.textContent).toBeTruthy();
     expect(list.querySelector('[data-status="cancelled"], .is-latest-failure')).toBeNull();
     const card = list.querySelector(".permission-card");
     expect(card?.textContent).toContain("Send a review");
@@ -432,13 +432,14 @@ describe("an owner message with its own answer during earlier work", () => {
   });
 
   test("owner input, a colleague exchange and an independent owner message each come before the later work", () => {
-    const input = turn(2074, { created_at_ms: T0 + 30_000, question: "Keep the screenshots", route: "owner_input", text: "" });
-    const exchange = turn(2075, { created_at_ms: T0 + 40_000, scope: "exchange", route: "exchange", source: "member", peer_id: 3 });
-    const list = render({ ...work, status: "running" }, input, exchange, answer);
-    expect(messages(list).map(message => message.closest(".tn")?.getAttribute("data-id"))).toEqual(["2072", "2072", "2074", "2075", "2073", "2072", "2073"]);
-    expect(list.querySelector('[data-id="2072"][data-after="2073"] .live-presence')).not.toBeNull();
+    const input = turn(2073, { created_at_ms: T0 + 30_000, question: "Keep the screenshots", route: "owner_input", text: "" });
+    const exchange = turn(2074, { created_at_ms: T0 + 40_000, scope: "exchange", route: "exchange", source: "member", peer_id: 3 });
+    const busy = { ...work, status: "running", messages: work.messages?.map(message => message.seq === 2 ? { ...message, after_turn_id: 2075 } : message) };
+    const list = render(busy, input, exchange, { ...answer, id: 2075 });
+    expect(messages(list).map(message => message.closest(".tn")?.getAttribute("data-id"))).toEqual(["2072", "2072", "2073", "2074", "2075", "2072", "2075"]);
+    expect(list.querySelector('[data-id="2072"][data-after="2075"] .live-presence')).not.toBeNull();
     const onlyProgress = render({ ...work, status: "running",
-      messages: [say(1, "I opened the site.", 10), { ...say(2, "Checking the whole page", 133), kind: "progress" }] }, answer);
+      messages: [say(1, "I opened the site.", 10), { ...say(2, "Checking the whole page", 133), kind: "progress", after_turn_id: 2073 }] }, answer);
     const presence = onlyProgress.querySelector('[data-id="2072"][data-after="2073"] .live-presence');
     expect(presence?.textContent).toContain("Checking the whole page");
     expect(presence?.closest(".tn")?.nextElementSibling?.textContent).toContain("The mobile checks passed.");

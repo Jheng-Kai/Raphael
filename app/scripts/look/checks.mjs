@@ -5134,15 +5134,15 @@ export function checkRendered(name, context = {}) {
   if (name === "owner-sendnow-order") {
     const thread = document.querySelector(".thread");
     const nodes = [
-      thread.querySelector('.tn[data-id="2072"]:not([data-after]) [data-reply] .message-text'),
+      thread.querySelector('.tn[data-id="2072"] [data-seq="1"] [data-reply] .message-text'),
+      thread.querySelector('.tn[data-id="2072"] [data-seq="2"] [data-reply] .message-text'),
       thread.querySelector('.tn[data-id="2073"] .owner-message .message-text'),
-      thread.querySelector('.tn[data-id="2072"][data-after="2073"] [data-reply] .message-text'),
       thread.querySelector('.tn[data-id="2073"] [data-reply] .message-text'),
     ];
     const words = nodes.map(node => node?.textContent.trim());
-    require(words.join("|") === "我已經打開網站。|也請測試手機版。|我會實測整頁。|手機版測試通過。", `the public words are kept: ${words}`);
+    require(words.join("|") === "我已經打開網站。|我會實測整頁。|也請測試手機版。|手機版測試通過。", `the public words are kept: ${words}`);
     require(nodes.every((node, index) => visible(node) && (!index || node.getBoundingClientRect().top >= nodes[index - 1].getBoundingClientRect().bottom)),
-      "the earlier start, owner's bubble, earlier later words and new answer are visible in that order");
+      "the earlier replies, owner's bubble and new answer are visible in that order");
     require(![...thread.querySelectorAll('[data-reply] .message-text')].some(reply => reply.textContent.trim() === "已取消。") &&
       !thread.querySelector('.tn[data-status="cancelled"], .tn[data-status="denied"], .tn.is-latest-failure'),
       "send now leaves no stopped reply or styling");
