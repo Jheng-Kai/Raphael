@@ -1436,15 +1436,35 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name === "sidebar-update") {
-    // R-APP-UPDATE-01: the sidebar's release says what a press does, 重新啟動以更新 (its words in every language), whole
-    // beside the version number.
-    const button = document.querySelector(".side .sidebar-update-btn"), act = button?.querySelector(".sidebar-update-act"), label = button?.querySelector(".nav-t");
-    const zh = document.documentElement.lang === "zh-TW";
-    require(visible(button) && (!zh || button.getAttribute("aria-label") === "新版本 1.1.0 重新啟動以更新"), "the sidebar shows the release and names it and its press whole to a screen reader");
-    if (visible(act)) {
-      const box = button.getBoundingClientRect(), actBox = act.getBoundingClientRect();
-      require((!zh || act.textContent === "重新啟動以更新") && act.scrollWidth <= act.clientWidth + 1 && actBox.right <= box.right + 0.5, "the restart action stands whole inside the button");
-      require(label.textContent === "1.1.0" && label.scrollWidth <= label.clientWidth + 1, "the version number beside it is whole");
+    // R-APP-UPDATE-01: the blue download icon leads the restart action and stands alone on the rail.
+    const button = document.querySelector(".side .sidebar-update-btn"), act = button?.querySelector(".nav-t"), icon = button?.querySelector("svg.i");
+    const root = document.documentElement, zh = root.lang === "zh-TW", collapsed = root.hasAttribute("data-sidebar-collapsed");
+    require(visible(button) && visible(icon), "the update button and download icon are visible");
+    require(!button.hasAttribute("title"), "the update button has no tooltip");
+    require(!zh || button.getAttribute("aria-label") === "新版本 1.1.0 重新啟動以更新", "the accessible name includes the release version and the restart action");
+    const color = document.createElement("span");
+    color.style.color = "var(--raphael-icon)";
+    document.body.append(color);
+    const blue = getComputedStyle(color).color;
+    color.remove();
+    require(getComputedStyle(icon).color === blue, "the download icon uses Raphael's blue");
+
+    const words = button.innerText.trim(), box = button.getBoundingClientRect(), iconBox = icon.getBoundingClientRect();
+    require(!words.includes("1.1.0"), "the version is absent from the visible text");
+    if (innerWidth === 720) require(collapsed, "the sidebar is collapsed at 720px");
+    if (collapsed) {
+      require(!visible(act) && words === "", "only the download icon is visible on the rail");
+      require(box.width === 36 && box.height === 36 &&
+        Math.abs(iconBox.left + iconBox.right - box.left - box.right) <= 1 &&
+        Math.abs(iconBox.top + iconBox.bottom - box.top - box.bottom) <= 1, "the icon is centered in the 36px rail button");
+    } else {
+      require(visible(act) && words === (zh ? "重新啟動以更新" : act.textContent), `only the restart action is visible (saw "${words}")`);
+      const range = document.createRange();
+      range.selectNodeContents(act);
+      const text = range.getBoundingClientRect(), actBox = act.getBoundingClientRect();
+      require(act.scrollWidth <= act.clientWidth + 1 && text.left >= Math.max(box.left, iconBox.right) - 0.5 &&
+        text.right <= Math.min(box.right, actBox.right) + 0.5 && text.top >= box.top - 0.5 && text.bottom <= box.bottom + 0.5,
+        "the whole restart action fits after the icon and inside the button");
     }
     return {check:name};
   }

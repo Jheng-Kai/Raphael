@@ -86,7 +86,8 @@ npm run look -- profile appearance dictation tools safety models about settings-
 ## Signed updates
 
 Time zone and project folders keep their regrouped owner rows. Updates are available in About and the sidebar.
-The sidebar's release row names its press 重新啟動以更新 (Restart to update in every locale), whole beside the version.
+The sidebar's release row shows only 重新啟動以更新 (Restart to update in every locale) after a download icon in Raphael's blue.
+Screen readers also hear the version. The collapsed sidebar shows the blue icon alone.
 A newer database also offers an update directly from its startup notice.
 
 ```powershell
