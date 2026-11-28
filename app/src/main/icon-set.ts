@@ -63,6 +63,7 @@ export const ICON = {
   smile: "<path d=\"M15 10V9\"/><path d=\"M16.472 15a6 6 0 01-8.943 0\"/><path d=\"M9 10V9\"/><circle cx=\"12\" cy=\"12\" r=\"10\"/>",
   smilePlus: "<path d=\"M13.267 2.08a10 10 0 108.653 8.653\"/><path d=\"M15 10V9\"/><path d=\"M16 5h6\"/><path d=\"M16.472 15a6 6 0 01-8.943 0\"/><path d=\"M19 2v6\"/><path d=\"M9 10V9\"/>",
   play: "<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>",
+  volume2: "<path d=\"M11 4.7a.7.7 0 0 0-1.2-.5L5 9H3a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2l4.8 4.8a.7.7 0 0 0 1.2-.5z\"/><path d=\"M16 9a4.2 4.2 0 0 1 0 6\"/><path d=\"M19 5a9.9 9.9 0 0 1 0 14\"/>",
   pause: "<rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/>",
   external: "<path d=\"M15 3h6v6\"/><path d=\"M10 14 21 3\"/><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/>",
   minus: "<path d=\"M5 12h14\"/>",

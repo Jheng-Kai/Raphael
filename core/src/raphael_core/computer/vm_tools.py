@@ -32,7 +32,7 @@ from ..folders import choice, path_key
 from .vm import GUEST, SHARED, SKILLS, VmError, engine_start_allowed
 from .vm_bridge import CuaBridge, call_driver_tool
 from .owner_files import KEPT_WORDS, MAC_PRIVATE, kept_place, place as owner_place
-from .owner_transfer import REMOTE_FILE_MAX, hand_over, safe_name
+from .owner_transfer import REMOTE_FILE_MAX, hand_over, place_copy, place_remote, safe_name
 from .vm_catalog import DRIVER_TOOLS, FRESH_READS, NATIVE_INPUT_TOOLS, NOTICES, PAGE_TOOLS, READS, SCREEN_READS, SHARED_ARGUMENTS, BROWSER_APPS, definition as driver_definition, offline_catalog, shared_argument_paths, shared_native_input
 from .takeover import TAKEOVER, TAKEOVER_REASON_REQUIRED, owner_waiting_result, takeover_detail
 from .suggestions import ComputerSuggestions, OTHER, SUGGEST_COMPUTER, SUGGEST_COMPUTER_KEY, SUGGEST_THIS_PC
@@ -720,6 +720,29 @@ class VmTools:
             return self.vm.settings.get("raphael_computer_mode")
         row = self.conn.execute("SELECT computer_mode FROM members WHERE id=?", (member,)).fetchone() if self.conn else None
         return row[0] if row else "host"
+
+    async def place_speech_file(self, member, source):
+        from ..paths import local_storage_root
+        from ..services.common import ServiceError
+
+        name = "speech.mp3"
+        docker = self.vm.enabled and self.computer_mode(member) == "docker"
+        try:
+            if docker:
+                target = self.vm.target(member)
+                guest = self.vm.guest_workspace(target)
+                if target.remote:
+                    await self.vm.start(target)
+                    placed = await place_remote(self.vm, target, source, name, folder=guest)
+                    return f"{guest}/{placed}"
+                workspace = self.vm.member_workspace(target)
+            else:
+                workspace, _ = self.vm.local_folders(member)
+            root = local_storage_root(workspace)
+            placed = await asyncio.to_thread(place_copy, source, root, name)
+            return f"{guest}/{placed}" if docker else str(root / placed)
+        except (OSError, ValueError, VmError):
+            raise ServiceError("storage") from None
 
     def library_path(self, member):
         """Where the team's skill library is for `member`'s commands: its guest path (`SKILLS`) when the member works in a Docker

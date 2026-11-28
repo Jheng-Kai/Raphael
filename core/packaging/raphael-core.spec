@@ -35,6 +35,8 @@ hiddenimports = [
     "opencc.clib.opencc_clib", "sherpa_onnx.lib._sherpa_onnx",
     # soundfile (the audio decoder of voice messages) loads libsndfile from _soundfile_data.
     "_soundfile",
+    # The speech output backend is imported on the first synthesis request.
+    "edge_tts",
 ]
 for package in ("sherpa_onnx", "numpy", "soxr", "opencc", "_soundfile_data"):
     binaries += collect_dynamic_libs(package)

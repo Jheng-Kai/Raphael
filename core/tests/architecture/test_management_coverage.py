@@ -94,6 +94,12 @@ def test_chat_metadata_rpcs_remain_owner_interactions_without_model_authority():
     assert not methods & ({item.rpc for item in ACTIONS} | READ_ONLY_RPCS | OWNER_ONLY.keys())
 
 
+def test_speech_playback_is_an_owner_interaction_and_settings_are_owner_only():
+    assert "speech.say" in INTERACTION_RPCS
+    assert "speech.say" not in {item.rpc for item in ACTIONS}
+    assert {"speech_provider", "speech_edge_voice", "speech_openai_voice"} <= OWNER_ONLY_SETTINGS.keys()
+
+
 def test_primary_native_offer_stays_bounded_with_all_management_areas():
     from raphael_core.agent.speaker import Speaker
     from raphael_core.agent.team import TEAM_TOOLS

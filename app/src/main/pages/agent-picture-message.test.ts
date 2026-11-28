@@ -66,11 +66,15 @@ test("a picture the member sent stands as a message with the actions of a reply 
   expect(pictures.map(picture => picture.dataset.message)).toEqual(["1", "2"]);
   const reply = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-reply]')!;
   // The same bare buttons, in the same order, as beside the reply's words: react, reply and ⋯.
-  expect(acts(reply)).toEqual(["react-message", "reply-message", "more-message"]);
+  expect(acts(reply)).toEqual(["read-aloud", "react-message", "reply-message", "more-message"]);
   for (const picture of pictures) {
-    expect(acts(picture)).toEqual(acts(reply));
+    expect(acts(picture)).toEqual(acts(reply).filter(act => act !== "read-aloud"));
     // The very same markup, but for the message each button belongs to (its focus key) and the reply's Regenerate flag.
-    const row = (message: Element): string => message.querySelector(":scope > .message-actions")!.innerHTML.replace(/data-regenerate="\w+"/, "").replace(/(data-focus="[\w-]+:turn:7:)\d+:/g, "$1");
+    const row = (message: Element): string => {
+      const actions = message.querySelector(":scope > .message-actions")!.cloneNode(true) as Element;
+      actions.querySelector('[data-act="read-aloud"]')?.remove();
+      return actions.innerHTML.replace(/data-regenerate="\w+"/, "").replace(/(data-focus="[\w-]+:turn:7:)\d+:/g, "$1");
+    };
     expect(row(picture)).toBe(row(reply));
     expect(picture.querySelector(":scope > .attachment-image .attachment-picture[data-act='attachment-image'] img[data-attachment]")).not.toBeNull();
   }
@@ -159,7 +163,7 @@ test("a video the member sent is a message with react, reply and ⋯ beside our 
   const agent = await open();
   const video = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-video][data-message="1"]')!;
   const reply = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-reply]')!;
-  expect(acts(video)).toEqual(acts(reply));
+  expect(acts(video)).toEqual(acts(reply).filter(act => act !== "read-aloud"));
   // Our player, never the browser's, with no button to open it elsewhere; its reaction stands on its corner.
   const player = video.querySelector<HTMLElement>(':scope > .attachment-video.mp[data-mp="video"]')!;
   expect(player.querySelector("video[controls]")).toBeNull();

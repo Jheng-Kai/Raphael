@@ -593,6 +593,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "services.status",
     "links.preview",
     "attachments.get",
+    "speech.say",
     "attachments.upload",
     "attachments.info",
     "services.set_key",
@@ -3889,6 +3890,7 @@ mod tests {
             "services.status",
             "services.set_key",
             "services.clear_key",
+            "speech.say",
             "members.list",
             "members.create",
             "members.update",
@@ -3950,6 +3952,7 @@ mod tests {
             "xtoolsets.list",
             "audio.set_device", // goes through device_settings_set
             "audio.start",
+            "speech.",
             "pricing.get", // gone: models.catalog has every price
             "core.hello",
             "xhistory.list",

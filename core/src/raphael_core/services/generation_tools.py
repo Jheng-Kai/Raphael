@@ -14,12 +14,23 @@ from ..brain.model_ref import split_api_ref
 from ..brain.settings import SettingsStore
 from .common import ServiceError
 
+SPEECH_KEY = tool_key("media", "text_to_speech")
+SPEECH_TOOL = PluginTool(
+    SPEECH_KEY, "media", "text_to_speech",
+    "Turn text into an MP3 in your own workspace using the owner's speech provider. Returns the file path.",
+    {"type": "object", "properties": {"text": {"type": "string", "minLength": 1}},
+     "required": ["text"], "additionalProperties": False},
+    Tier.T1, pinned=True,
+)
+
 
 class GenerationTools:
-    def __init__(self, delegate, service, conn=None):
+    def __init__(self, delegate, service, conn=None, *, speech=None, speech_file=None):
         self.delegate, self.service = delegate, service
         self.conn = conn
         self.audit = AuditLog(conn) if conn is not None else None
+        self.speech = speech
+        self.speech_file = speech_file
 
     def __getattr__(self, name):
         return getattr(self.delegate, name)
@@ -49,13 +60,15 @@ class GenerationTools:
                            "Generate a video in an existing background task; delegate this long job first. Task Stop cancels polling and delivery. ")
             description += "Uses only the owner's explicit media model setting, independent of the conversational brain. The selected source bills API or subscription usage. If unset or unavailable, call once to show the existing media model row; never choose or substitute a model."
             tools.append(PluginTool(tool_key("media", kind + "_generate"), "media", kind + "_generate", description, schema, Tier.T1, pinned=True))
+        if self.speech is not None:
+            tools.append(SPEECH_TOOL)
         return [*self.delegate.offered_for(member), *tools]
 
     def offered(self):
         return self.offered_for(0)
 
     def tier_of(self, key):
-        return Tier.T1 if key in (tool_key("media", "image_generate"), tool_key("media", "video_generate")) else self.delegate.tier_of(key)
+        return Tier.T1 if key in (tool_key("media", "image_generate"), tool_key("media", "video_generate"), SPEECH_KEY) else self.delegate.tier_of(key)
 
     def tier_for_call(self, key, arguments):
         return self.tier_of(key) if key.startswith("mcp:media/") else self.delegate.tier_for_call(key, arguments)
@@ -85,6 +98,23 @@ class GenerationTools:
             return PluginResult(False, "bad_arguments")
         if approver == "none":
             return PluginResult(False, "blocked")
+        if key == SPEECH_KEY:
+            from ..computer.local_tools import _CONTEXT
+            member = row[0] if task_id else _CONTEXT.get()[5]
+            answer = await self.speech.say(arguments)
+            error = answer.get("error")
+            if error:
+                result = PluginResult(False, error, f"Speech generation failed ({error}).")
+            else:
+                try:
+                    path = await self.speech_file(member, self.speech.attachments.path(answer["id"]))
+                    result = PluginResult(True, text=json.dumps({"path": path}))
+                except ServiceError as error:
+                    result = PluginResult(False, error.kind, "Could not place the audio in your workspace.")
+            if self.audit:
+                self.audit.add(server="media", tool=tool.name, tier="T1", approver=approver,
+                               outcome="ok" if result.ok else "error", task_id=task_id)
+            return result
         kind = tool.name.removesuffix("_generate")
         selected = self.selected_model(kind)
         if kind == "video" and not task_id and self.choices_for("video", selected):

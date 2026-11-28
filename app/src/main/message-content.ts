@@ -527,11 +527,12 @@ export const rememberedUrls = (text: string): string[] => {
 };
 
 /** Copy rendered Markdown as text, preserving full addresses even when their labels are short. */
-export function messagePlainText(text: string, markdown = false, action?: string): string {
+export function messagePlainText(text: string, markdown = false, action?: string, spoken = false): string {
   text = publicEventText(text);
   if (!markdown) return text;
   return parseMessageBlocks(composioText(text, action)).map(block => {
-    if (block.type === "text") return plainTextBlock(block.source);
+    if (block.type === "text") return plainTextBlock(block.source, spoken);
+    if (spoken && block.type === "table") return [block.headers, ...block.rows].map(row => row.map(cell => plainTextBlock(cell, true)).join(", ")).join("\n");
     if (block.type === "code" && block.complete) {
       const form = parseAnswerForm(block.info, block.source);
       if (form) return answerFormText(form);
@@ -540,11 +541,12 @@ export function messagePlainText(text: string, markdown = false, action?: string
   }).join("\n");
 }
 
-function plainTextBlock(source: string): string {
+function plainTextBlock(source: string, spoken: boolean): string {
   const el = document.createElement("div"); el.innerHTML = textHTML(source, "", new Set());
   el.querySelectorAll("button").forEach(button => button.remove());
-  for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(document.createTextNode(math.classList.contains("math-display") ? `$$\n${math.dataset.math}\n$$` : `$${math.dataset.math}$`));
+  for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(document.createTextNode(spoken ? math.dataset.math ?? "" : math.classList.contains("math-display") ? `$$\n${math.dataset.math}\n$$` : `$${math.dataset.math}$`));
   for (const link of el.querySelectorAll<HTMLAnchorElement>("a")) {
+    if (spoken) continue;
     const url = link.dataset.url!;
     // A bare address copies as itself, whatever its chip says on screen (its site, or the page's title once read).
     link.textContent = link.hasAttribute("data-link-bare") || link.textContent === url || link.textContent === shortUrl(url) ? url : `${link.textContent} (${url})`;
@@ -553,9 +555,10 @@ function plainTextBlock(source: string): string {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
     if (!(node instanceof Element)) return "";
     if (node.tagName === "BR") return "\n";
-    if (node.tagName === "INPUT") return node.hasAttribute("checked") ? "[x] " : "[ ] ";
+    if (node.tagName === "INPUT") return spoken ? "" : node.hasAttribute("checked") ? "[x] " : "[ ] ";
     const content = [...node.childNodes].map(read).join("");
     if (node.tagName === "LI") {
+      if (spoken) return content + "\n";
       const parent = node.parentElement;
       const number = parent?.tagName === "OL" ? Number(parent.getAttribute("start") || 1) + [...parent.children].indexOf(node) : null;
       return `${number === null ? "-" : `${number}.`} ${content}\n`;

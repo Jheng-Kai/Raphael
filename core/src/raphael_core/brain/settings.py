@@ -65,6 +65,9 @@ DEFAULTS: dict[str, Any] = {
     # or "local" (the engine on this computer only; no audio leaves it). Read at the start of each
     # dictation.
     "stt_engine": "cloud",
+    "speech_provider": "edge",
+    "speech_edge_voice": "",
+    "speech_openai_voice": "alloy",
     # Which of the catalogue's models (device/models.py) the local engine is. The one Raphael has
     # always used, so that nobody who runs locally needs a new download.
     "stt_local_model": "qwen3-asr",
@@ -164,6 +167,7 @@ _CHOICES: dict[str, tuple[Any, ...]] = {
     "local_commands_mode": ("ask", "always", "never"),
     "action_mode": ("ask", "direct", "plan", "bypass"),
     "stt_engine": STT_ENGINES,
+    "speech_provider": ("edge", "openai"),
     "stt_local_model": tuple(entry.name for entry in LOCAL_STT_MODELS),
     "web_search_service": WEB_SEARCH_SERVICES,
     "web_read_service": WEB_READ_SERVICES,
@@ -325,6 +329,10 @@ def checked(key: str, value: Any) -> tuple[str, Any]:
     if value is None and key in (*_NULLABLE, *_OPTIONAL_AMOUNTS):
         return key, None
     value = _allowed(key, _checked(key, value))
+    if key in ("speech_edge_voice", "speech_openai_voice") and value:
+        from ..services.speech_output import VOICES
+        if value not in VOICES[key.split("_")[1]]:
+            raise ValueError("Unknown speech voice")
     if key in _OPTIONAL_AMOUNTS and value < 0:
         raise ValueError(f"Setting {key!r} cannot be negative; null is no limit")
     if key in ("memory_threshold_tokens_cap", "memory_max_unused_days") and value < 0:

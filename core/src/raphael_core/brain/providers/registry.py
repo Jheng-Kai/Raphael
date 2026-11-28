@@ -112,6 +112,16 @@ class ProviderRegistry:
     def _secret(self, pid):
         return self.keys if pid == "openrouter" else self._credential(pid)
 
+    def openai_api_key(self, *, check_only=False):
+        """Use an existing, enabled OpenAI API connection with the official endpoint."""
+        for pid, config in self._configs.items():
+            if (config["enabled"] and config["kind"] == "openai"
+                    and config["base_url"].rstrip("/") == "https://api.openai.com/v1"):
+                key = self._has_credential(pid, config) if check_only else self._secret(pid).get()
+                if key:
+                    return key
+        return None
+
     def ids(self):
         chatgpt = ["chatgpt"] if self.chatgpt.auth._state().get("accounts") else []
         return ["openrouter", *chatgpt, *(pid for pid in self._configs if pid not in ("openrouter", "chatgpt"))]

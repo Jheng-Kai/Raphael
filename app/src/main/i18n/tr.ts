@@ -2,6 +2,18 @@ import { tourTr } from "./tour-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const tr = {
+  "speech.output": "Ses çıkışı",
+  "speech.read": "Sesli oku",
+  "speech.stop": "Okumayı durdur",
+  "speech.edge": "Edge TTS (ücretsiz)",
+  "speech.openai": "OpenAI",
+  "speech.provider": "Sağlayıcı",
+  "speech.voice": "Ses",
+  "speech.automatic": "Arayüz dilini kullan",
+  "speech.network": "Ses hizmetine ulaşılamadı.",
+  "speech.refused": "Ses hizmeti isteği reddetti.",
+  "speech.noKey": "OpenAI anahtarı gerekli.",
+  "speech.failed": "Ses oynatılamadı.",
   "browser.tabs": "Tarayıcı sekmeleri",
   "browser.newTab": "Yeni sekme",
   "browser.closeTab": "Sekmeyi kapat",

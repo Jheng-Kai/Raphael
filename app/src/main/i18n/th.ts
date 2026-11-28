@@ -2,6 +2,18 @@ import { tourTh } from "./tour-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const th = {
+  "speech.output": "เสียงพูด",
+  "speech.read": "อ่านออกเสียง",
+  "speech.stop": "หยุดอ่าน",
+  "speech.edge": "Edge TTS (ฟรี)",
+  "speech.openai": "OpenAI",
+  "speech.provider": "ผู้ให้บริการ",
+  "speech.voice": "เสียง",
+  "speech.automatic": "ตามภาษาของหน้าจอ",
+  "speech.network": "เชื่อมต่อบริการเสียงไม่ได้",
+  "speech.refused": "บริการเสียงปฏิเสธคำขอ",
+  "speech.noKey": "ต้องใช้คีย์ OpenAI",
+  "speech.failed": "เล่นเสียงไม่ได้",
   "browser.tabs": "แท็บเบราว์เซอร์",
   "browser.newTab": "แท็บใหม่",
   "browser.closeTab": "ปิดแท็บ",

@@ -900,6 +900,19 @@ class App(Router):
         # every one of them is offline: a run of the tests reaches no network.
         self.attachment_store = AttachmentStore(data_dir)
         self.attachment_store.register(self)
+        from .services.speech_output import SpeechOutput, edge_speech, openai_speech
+
+        async def offline_speech(*args):
+            raise TimeoutError
+
+        self.speech_output = SpeechOutput(
+            self.attachment_store, SettingsStore(self._conn), lambda: configured_language(data_dir),
+            lambda: service_keys.get("openai") or self.providers.openai_api_key(),
+            has_openai_key=lambda: service_keys.has("openai") or self.providers.openai_api_key(check_only=True),
+            edge=offline_speech if fake_llm else edge_speech,
+            openai=offline_speech if fake_llm else openai_speech,
+        )
+        self.register("speech.say", self.speech_output.say)
         self.services = ServiceHub(
             self._conn,
             self.client,
@@ -908,6 +921,7 @@ class App(Router):
             transcribe=self._transcribe_from_messaging,
             transport=offline_transport() if fake_llm else None,
             openrouter_ready=lambda: self.brain._has_key_or_none() is True,
+            speech_output=self.speech_output,
         )
         self.services.register(self)
         if agent_actions is None:
@@ -973,7 +987,8 @@ class App(Router):
             subscription_images=CodexImages(brains=CliBrains(commands={}) if fake_llm else None, settings=self.providers.settings),
             fetcher=PageFetcher(media=True, media_types=("image/png", "image/jpeg", "image/webp", "video/mp4"), max_bytes=MAX_FILE_BYTES, max_seconds=120,
                                 transport=offline_transport() if fake_llm else None))
-        self.tool_hub = GenerationTools(self.tool_hub, self.generation, self._conn)
+        self.tool_hub = GenerationTools(self.tool_hub, self.generation, self._conn,
+                                        speech=self.speech_output, speech_file=self.vm_tools.place_speech_file)
         # The one gate every tool call goes through, the assistant's and the worker's.
         self.gate = ToolGate(
             self.tool_hub,
