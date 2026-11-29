@@ -718,6 +718,9 @@ without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. 回到原
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
 or in Raphael's. Both conversations have pill and open scenes. The member's collapse scene checks the waiting state, the
 restored 取消 label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint.
+A waiting question read out of sight also has its own row at the top (R-OWNER-03), in the band the pill takes: while the
+row is shown the pill stands under it (R-CARD-FLOAT-02), so nothing stands on the row. The `owner-question-pending*`
+scenes (member, room, room row) fail when a pill overlaps the row or a press on the row would land on the pill.
 
 ```powershell
 npm run look -- card-float-pill card-float-open card-float-collapse card-float-back card-float-raphael-pill card-float-raphael-open computer-key-card --theme both --width 1120,720,1920x1080

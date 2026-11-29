@@ -1221,12 +1221,31 @@ export function checkRendered(name, context = {}) {
     }
     // The computer lives in the third tab only: no Details view of any member has a row, heading, press or screen for it.
     if (tab === 'details') require(!panel.querySelector('.mb-tab-body [class*="computer"], .mb-tab-body [data-det^="computer"], .mb-tab-body [data-k*="computer"], .mb-tab-body [data-computer-thumb]') && ![...panel.querySelectorAll('.mb-tab-body .mb-dh')].some(node => node.textContent === '電腦'), 'Details has no computer row, heading or screen: the computer is the third tab');
-    if (tab === 'details') for (const section of panel.querySelectorAll('.mb-tab-body > section')) {
-      const head = section.querySelector(':scope > .mb-dh'), list = section.querySelector('.mb-rts, .conversation-rows, :scope > .mp-empty');
-      if (!visible(head) || !visible(list)) continue;
-      const pad = node => node ? parseFloat(getComputedStyle(node).paddingLeft) : 0, row = list.querySelector('.mb-rt, .conversation-open');
-      const inner = list.getBoundingClientRect().left + pad(list) + pad(row), start = head.getBoundingClientRect().left + pad(head);
-      require(Math.abs(inner - start) <= 1 && getComputedStyle(list).backgroundColor !== 'rgba(0, 0, 0, 0)', `a panel heading starts where the text of its tinted list starts (${Math.round(start)} vs ${Math.round(inner)})`);
+    // R-PANEL-12: every section of every tab is a muted label over ONE rounded card of the same width, frame, fill and padding,
+    // whose rows have the same side inset and least height, and the label starts where the row text starts.
+    if (tab !== 'computer') {
+      const sections = [...panel.querySelectorAll('.mb-tab-body > section, .mb-tab-body .lib-group')].filter(visible), cards = [];
+      require(tab !== 'details' || sections.length >= 1, 'Details has its sections');
+      for (const section of sections) {
+        const head = section.querySelector(':scope > .mb-dh'), card = section.querySelector(':scope > .mb-card');
+        require(visible(head) && visible(card) && [...section.children].map(node => node === head ? 'label' : node === card ? 'card' : 'other').join() === 'label,card', `a section is its label over its one card (${[...section.children].map(node => node.className)})`);
+        cards.push([head, card]);
+      }
+      const edge = cards[0]?.[1].getBoundingClientRect(), first = cards[0] && getComputedStyle(cards[0][1]);
+      for (const [head, card] of cards) {
+        const box = card.getBoundingClientRect(), style = getComputedStyle(card), row = card.querySelector('.mb-rt, .slist > .row, .lib-row');
+        require(Math.abs(box.left - edge.left) <= 1 && Math.abs(box.right - edge.right) <= 1, `the cards are one width (${Math.round(box.left)}-${Math.round(box.right)} vs ${Math.round(edge.left)}-${Math.round(edge.right)})`);
+        require(style.backgroundColor === first.backgroundColor && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.borderTopWidth === first.borderTopWidth && parseFloat(style.borderTopWidth) === 1 && style.borderTopColor === first.borderTopColor && style.borderTopLeftRadius === first.borderTopLeftRadius && parseFloat(style.borderTopLeftRadius) >= 11, 'the cards share one frame, fill and corner');
+        require(Math.abs(parseFloat(style.paddingLeft) - 8) <= 1 || card.matches('.mp-empty, .mb-card-wait'), `a card has 8 px inside (${style.paddingLeft})`);
+        const rowPad = row ? parseFloat(getComputedStyle(row).paddingLeft) : 0, inner = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) + rowPad;
+        const start = head.getBoundingClientRect().left + parseFloat(getComputedStyle(head).paddingLeft);
+        require(Math.abs(inner - start) <= 1, `a label starts where its card's row text starts (${Math.round(start)} vs ${Math.round(inner)})`);
+        if (row) require(rowPad === 8, `a row has 8 px of its own inside the card (${rowPad})`);
+        if (!card.querySelector('.lib-row')) for (const item of card.querySelectorAll('.mb-routine-row, .slist > .row')) require(item.getBoundingClientRect().height >= 44 - 1, `a row of a card is at least 44 px tall (${Math.round(item.getBoundingClientRect().height)})`);
+        require(card.scrollWidth <= card.clientWidth + 1, 'a card holds its rows without overflow');
+      }
+      const heights = [...panel.querySelectorAll('.mb-tab-body .mb-card:not(.lib-card):not(.mp-empty):not(.mb-card-wait) :is(.mb-routine-row, .slist > .row)')].map(node => node.getBoundingClientRect().height);
+      require(heights.every(height => height >= Math.min(...heights) - 1), 'the rows of the cards stand at least as tall as the least');
     }
     if (tab === 'computer') {
       const live = visible(panel.querySelector('.desktop-screen iframe'));
@@ -2145,6 +2164,9 @@ export function checkRendered(name, context = {}) {
       require(row.getBoundingClientRect().bottom < host.querySelector('.composer').getBoundingClientRect().top, "the floating row never covers the composer");
       // The stage reaches the window's top under the header: a row left there ran under the name pill and a press on it opened the details instead.
       const press = row.querySelector('button').getBoundingClientRect(), hit = document.elementFromPoint(press.left + press.width / 2, press.top + press.height / 2);
+      // The floating pill of a waiting card (card-float.ts) stands in the same band: it never names the question this row names.
+      const pill = host.querySelector('.card-float');
+      require(!pill || !visible(pill) || pill.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1 || pill.getBoundingClientRect().bottom <= row.getBoundingClientRect().top + 1, 'no floating pill stands on the question row');
       const crowded = [...host.querySelectorAll(':scope > .page-head button, :scope > .page-head h1')].filter(visible).filter(item => { const box = item.getBoundingClientRect(); return box.bottom > press.top && box.top < press.bottom && box.right > press.left && box.left < press.right; });
       require(!crowded.length && row.contains(hit), `the row stands below the top row, so a press on it lands on it (under it: ${crowded.map(item => item.className || item.localName).join(', ') || 'nothing'}; hit ${hit?.className || hit?.localName})`);
       const composer = host.querySelector('.composer').getBoundingClientRect();

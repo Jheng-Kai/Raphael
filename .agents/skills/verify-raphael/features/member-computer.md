@@ -1312,6 +1312,12 @@ R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and 
 
 Each thing is said once. Sleeping, starting, waking, updating, repairing, stopped Docker Desktop, missing installation, named remote failure and missing image show the full sentence only inside the screen. The header keeps the existing short preparation and maintenance words. A normally running computer shows no status word in the header. Buttons sit after the sentence in normal flow; every offline state has the existing member slime. Only a live screen offers Enlarge and Take control underneath, with no repeated name caption. Details keeps the outer conversation heading and suppresses the list's internal heading. Owner engine recovery starts only the installed local app and reports readiness without implicitly creating a computer (a member's own tool call also starts the installed Docker Desktop and waits up to 120 s, see R-PANEL-04; reads and the viewer still never do); selecting the location recovery opens the existing control. No administrator/app-update advice is shown for a stopped engine.
 
+Every section of Details and of Library is one pattern (R-PANEL-12): a small muted label over one rounded card of the panel's width
+that groups its rows (routines, the chat platforms in one card, the Library's recency groups), each state of a section (empty line,
+notice, waiting spinner) inside its card, the rows with one side inset and one least height, the label starting where the row text
+starts. `member-panel-*` checks measure the cards' width, frame, fill, padding, label start and row heights at every size; Details
+still carries no computer (R-PANEL-06), the computer is the third tab and its preview is not a Details row.
+
 Consistency comparisons use the existing ui.tabs plain variant, shared fileChipHTML, btn and openMenu. The three member tabs fill the panel to keep equal navigation targets; Connections retains its compact counted tabs within Settings. Work menus have only the applicable action, while maintenance retains its wider descriptive rows and takeover retains its icons. These contextual differences reuse the existing components and tokens. Engine readiness uses the existing viewer notice with role=status and neutral text; failures retain role=alert. Offline recovery buttons retain the screen's existing dark contrast treatment over the wallpaper, while Enlarge and Take control use ordinary panel buttons below it.
 
 ```powershell

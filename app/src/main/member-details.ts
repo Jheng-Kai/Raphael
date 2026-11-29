@@ -131,14 +131,16 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     );
   }
 
+  // Every section of the panel is one pattern (R-PANEL-12): a small muted label over one rounded card that groups its
+  // rows, whatever the card holds (rows, a waiting spinner, a notice or the one line of an empty list).
   function routinesHTML(): string {
     // No plus: a routine is made by asking the member in the conversation, as the empty line says.
     const head = `<div class="mb-dh"><span>${esc(t("members.routines"))}</span></div>`;
-    if (routines === "loading") return head + `<span class="spin" role="status" aria-label="${esc(t("common.loading"))}"></span>`;
-    if (routines === "failed") return head + noticeHTML("routines");
-    // An empty list is one quiet line outside the tinted list, with a prompt to set a routine in chat.
-    if (!routines.length) return head + `<p class="mp-empty">${esc(t("members.profile.noRoutines"))}</p>`;
-    return head + `<div class="mb-rts">${routines.map(routineRowHTML).join("")}</div>`;
+    if (routines === "loading") return head + `<div class="mb-card mb-card-wait"><span class="spin" role="status" aria-label="${esc(t("common.loading"))}"></span></div>`;
+    if (routines === "failed") return head + `<div class="mb-card mb-card-wait">${noticeHTML("routines")}</div>`;
+    // An empty list is one line in its card, with a prompt to set a routine in chat.
+    if (!routines.length) return head + `<p class="mb-card mp-empty">${esc(t("members.profile.noRoutines"))}</p>`;
+    return head + `<div class="mb-rts mb-card">${routines.map(routineRowHTML).join("")}</div>`;
   }
 
   // 訊息平台: the member's own Telegram, Slack and Discord bots, Raphael's too (Settings no longer holds them). One that is
@@ -157,7 +159,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   const channelViews = (memberId: number): (readonly [MessagingKind, ReturnType<Messaging["view"]>])[] => KINDS.map((kind) => [kind, channelsOf(memberId)[kind].view()] as const);
   function suggestHTML(): string {
     const id = host.member().id;
-    return `<div class="mb-dh"><span>${esc(t("settings.paneMessaging"))}</span></div><div class="member-msg">${chatChannelsHTML(channelViews(id), (intent) => askPending(id, intent))}</div>`;
+    return `<div class="mb-dh"><span>${esc(t("settings.paneMessaging"))}</span></div><div class="member-msg mb-card">${chatChannelsHTML(channelViews(id), (intent) => askPending(id, intent))}</div>`;
   }
   // A press the member is working on draws its button busy; the end of it frees the button (chat-ask.ts).
   onAskPending(() => { if (!el.hidden) draw(); });

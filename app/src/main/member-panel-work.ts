@@ -71,6 +71,6 @@ export function panelLibraryHTML(work: PanelWork | null, failed: boolean, now = 
   if (!files.length) return bar + `<p class="mp-empty">${esc(t(failed ? "members.panelReadFailed" : work ? EMPTY_KEYS[shown] : "common.loading"))}</p>`;
   return bar + GROUPS.map(group => {
     const items = files.filter(item => groupOf(item.at_ms, now) === group.id);
-    return items.length ? `<section class="lib-group" data-group="${group.id}"><div class="mb-dh">${esc(group.label())}</div><div class="lib-card">${items.map(rowHTML).join("")}</div></section>` : "";
+    return items.length ? `<section class="lib-group" data-group="${group.id}"><div class="mb-dh">${esc(group.label())}</div><div class="lib-card mb-card">${items.map(rowHTML).join("")}</div></section>` : "";
   }).join("");
 }
