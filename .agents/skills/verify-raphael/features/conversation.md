@@ -2420,6 +2420,11 @@ after the words changed), so drafts, history, dictation, the @ and / menus, the 
 bubble, in a conversation, a group and a side thread, draws the owner's Markdown as a reply does (`ownerMessageHTML`); a reply
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`).
 
+Sending, changing conversations, restoring a draft or recalling history starts a fresh editor state. Empty words give one
+plain paragraph and clear the bar's active formats. A restored draft keeps the headings and marks in its Markdown. An
+empty heading can still take typed words in the current message, and it adds no words to a saved draft. The field,
+toolbar and paste unit tests cover resetting a formatted composer and continuing with plain typing or paste.
+
 How to get to it: open a conversation and type `# `, `- `, `1. `, `[] `, `> `, `>> ` (a toggle), three backticks and a space, `$$ ` or
 `---` at the start of a line; Shift+Enter in a numbered list starts the next number; paste a reply copied from the app, a web page,
 Notion, Word or Google Docs. The look driver's `typing` step presses real keys (`{Shift+Enter}`, `{Tab}`, `{Backspace}`), since a

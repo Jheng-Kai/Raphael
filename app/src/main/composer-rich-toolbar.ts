@@ -15,7 +15,7 @@ import { shortcutText } from "./keys";
 import { t } from "./i18n";
 import { messageUrl } from "./markdown-text";
 import type { MessageKey } from "./i18n/zh-TW";
-import { type Choice, closeMenu, ico, type IconName, iconButton, openMenu } from "./ui";
+import { type Choice, closeMenu, ico, type IconName, iconButton, menuIsOpenFor, openMenu } from "./ui";
 
 /** A message without slots, whichever of the plain ones it is. */
 const word = t as (key: MessageKey) => string;
@@ -95,6 +95,7 @@ export interface ComposerToolbar {
   extension: Extension;
   /** Mod+K: the link editor for the words selected (or the word or link the caret is in). Whether it opened. */
   openLink(): boolean;
+  reset(): void;
   destroy(): void;
 }
 
@@ -151,7 +152,7 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
     return BLOCKS[0]!;
   };
   const sync = (): void => {
-    if (!editor || !shown) return;
+    if (!editor) return;
     const { $from } = editor.state.selection, codeLike = $from.parent.type.spec.code === true;
     bar.querySelector<HTMLElement>(".cmp-fmt-kind")!.textContent = kindOf().label();
     for (const format of FORMATS) {
@@ -394,6 +395,13 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
 
   return {
     extension, openLink,
+    reset() {
+      if ([...bar.querySelectorAll<HTMLElement>('[aria-haspopup="menu"]')].some(menuIsOpenFor)) closeMenu();
+      cancelAnimationFrame(pending);
+      dismissed = false;
+      close();
+      sync();
+    },
     destroy() { closeMenu(); close(); bar.remove(); host.removeEventListener("focusout", later); host.removeEventListener("focusin", later); },
   };
 }

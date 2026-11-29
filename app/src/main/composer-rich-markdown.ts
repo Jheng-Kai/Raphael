@@ -628,6 +628,9 @@ function flatten(lines: Line[]): Written {
 
 /** The document as Markdown, with the map between its positions and the text's offsets. */
 export function serializeMarkdown(doc: PMNode): Written {
+  const first = doc.firstChild;
+  // An empty heading with only the editor's trailing paragraph has no draft words.
+  if (first?.type.name === "heading" && !first.content.size && (doc.childCount === 1 || (doc.childCount === 2 && isBlankLine(doc.lastChild!)))) return flatten([]);
   return inSchema(doc.type.schema, () => flatten(blocksLines(doc, 0)));
 }
 

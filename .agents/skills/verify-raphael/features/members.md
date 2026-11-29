@@ -353,6 +353,10 @@ A draft stands in place of a waiting question's gold line. `sidebar-draft` types
 `sidebar-draft-cleared` empties the composer and waits for the last line to come back, `sidebar-draft-room` does the same in a group chat.
 Gotcha: the line follows the kept draft, so it changes 300 ms after typing stops, not on each key.
 
+The last-message preview in both kinds of row uses `plainLine` to remove Markdown and HTML even if the source was cut
+inside an emphasis span, code span, link destination or tag. It keeps the link or image label and any truncation ellipsis.
+`members.test.ts` covers clipped previews, HTML text and literal punctuation in words.
+
 ```
 npm run look -- sidebar-draft sidebar-draft-cleared sidebar-draft-room --theme both --width 1120,720,1920x1080
 ```

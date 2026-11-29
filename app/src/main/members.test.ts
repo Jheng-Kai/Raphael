@@ -99,7 +99,7 @@ describe("primary display order", () => {
   test("a preview says what a message says, without its Markdown", () => {
     expect(plainLine("### 結論\n先完成 **測試**，再看 [上線清單](https://example.test) 與 `npm run look`。\n\n### 下一步\n- 小晴：檢查")).toBe("結論 先完成 測試，再看 上線清單 與 npm run look。 下一步 小晴：檢查");
     expect(plainLine("C# 與 issue #5 不變")).toBe("C# 與 issue #5 不變");
-    expect(plainLine("1. [Unfinished [Vendor](https://example.test/)\n2. Still readable.")).toBe("1. Unfinished Vendor 2. Still readable.");
+    expect(plainLine("1. [Unfinished [Vendor](https://example.test/)\n2. Still readable.")).toBe("Unfinished Vendor Still readable.");
     expect(plainLine("[Unfinished label (https://example.test/)")).toBe("Unfinished label (https://example.test/)");
     expect(plainLine("Use a literal [bracket.")).toBe("Use a literal [bracket.");
     expect(plainLine("比較如下\n| 方案 | 費用 |\n|---|:--:|\n| A | 10 |\n```mermaid\nflowchart TD\n A-->B\n```\n結束")).toBe("比較如下 方案 費用 A 10 結束");
@@ -132,6 +132,23 @@ describe("a row's preview", () => {
   test("otherwise the last message, on one line", () => {
     expect(previewOf(member(1), "明天\n10:00 有會議")).toEqual({ text: "明天 10:00 有會議", waiting: false });
     expect(previewOf(member(1), undefined)).toEqual({ text: "", waiting: false });
+  });
+
+  test.each([
+    ["Decision: **Keep testing\u2026", "Decision: Keep testing\u2026"],
+    ["Start with __bold__, ~~old~~, *italic*, then _check\u2026", "Start with bold, old, italic, then check\u2026"],
+    ["Open [the guide](https://example.com/long-p\u2026", "Open the guide\u2026"],
+    ["Read [the guide](https://example.com/p(v2)) now.", "Read the guide now."],
+    ["See ![release chart](https://example.com/char", "See release chart"],
+    ["Run `npm test\u2026", "Run npm test\u2026"],
+    ["See `the command` `", "See the command"],
+    ['<p>Read <strong title="x > y">this</strong><br>next</p>', "Read this next"],
+    ['Read <b>this</b> <span title="half\u2026', "Read this\u2026"],
+    ["<i>Write &lt;b&gt; here</i>", "Write &lt;b&gt; here"],
+    ["## Plan\n> 1. First\n- [ ] Second", "Plan First Second"],
+    ["Use snake_case, prod*test, 2*3 or 2 * 3.", "Use snake_case, prod*test, 2*3 or 2 * 3."],
+  ])("reads %j as plain preview text", (preview, expected) => {
+    expect(previewOf(member(1), preview)).toEqual({ text: expected, waiting: false });
   });
 });
 
