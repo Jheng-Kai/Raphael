@@ -3616,8 +3616,13 @@ R-TTS-01 covers Read aloud beside completed replies from Raphael and members, in
 and side threads. Turn Speech output off in Settings > Tools to remove the action, stop playback and
 remove the member's `text_to_speech` tool. The switch starts on.
 
-Open Settings > Tools > Speech output to choose a provider. The provider's page uses the shared key
-setup and saves that provider's voice. Edge is free and follows the interface language by default.
+Open Settings > Tools > Speech output to choose a provider. The provider's page is the structure every
+service page has (R-SVC-PAGE-01): a card whose key row holds the field and its save, or the muted
+"set" words with the replace icon and the red unplug icon, with the test result as one line under that
+row; a second card with the model and voice rows; and at the foot the one primary use action, or the
+quiet in-use words. The page saves that provider's voice. A step back goes from the provider to the list
+and out of the capability, and a step forward reopens each in turn. Edge is free and follows the interface
+language by default.
 OpenAI offers gpt-4o-mini-tts and tts-1. ElevenLabs loads voices when its keyed page is opened and
 caches the list in the core for five minutes per key. Fish Audio accepts a voice model ID. Leaving it
 empty lets the provider select the voice. Google Gemini uses a prebuilt voice and produces WAV
@@ -3625,10 +3630,17 @@ from 24 kHz mono PCM. The other providers produce MP3. The attachment media rout
 The member tool writes a copy into its workspace.
 
 Compare the Speech output row with Web search in Tools, its chooser with the onboarding ability
-chooser, and the OpenAI key entry with a keyed search provider. Check both themes and all three sizes.
+chooser, and the OpenAI key entry with a keyed search provider: the same card, the same row height, the
+labels on one left edge and the controls on one right edge. The `service-alignment` check reads that from
+the page for `tools`, `tools-speech-providers`, `tools-speech-openai`, `tools-speech-openai-set`,
+`tools-search-provider` (key not stored), `tools-search-provider-set` (key stored, in use),
+`tools-search-address` (SearXNG), `tools-read-provider` (Jina's optional key), `tools-vision-provider`
+(the image model row), `onboarding-abilities-choice` and `onboarding-abilities-still`. `tools-forward`
+steps back twice from a provider's page with the side button and forward twice, and fails unless the
+provider's page is back. Check both themes and all three sizes.
 
 ```powershell
-npm run look -- tools tools-speech-providers tools-speech-openai onboarding-abilities chat rich-member rich-room --theme both --width 1120,720,1920x1080
+npm run look -- tools tools-speech-providers tools-speech-openai tools-speech-openai-set tools-search-provider tools-search-provider-set tools-search-address tools-read-provider tools-vision-provider tools-forward onboarding-abilities-choice onboarding-abilities-still chat rich-member rich-room --theme both --width 1120,720,1920x1080
 ```
 
 Offline coverage lives in reply-speech.test.ts, speech-settings.test.ts, group-chats.test.ts and

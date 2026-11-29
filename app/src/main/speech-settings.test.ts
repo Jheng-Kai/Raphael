@@ -264,3 +264,54 @@ test("a provider with one model shows no model menu, and a provider without a ke
   expect(speechVoices).not.toHaveBeenCalled();
   services.reset();
 });
+
+/** Each card of the provider's page as the rows it holds: a row by its label, a line under a row by its class. */
+const cardRows = (): string[][] => [...document.querySelectorAll("#svc-dialog .svc-card")].map(card =>
+  [...card.children].map(child => child.matches(".row") ? child.querySelector(":scope > .lbl")!.textContent ?? "" : child.className));
+
+test("a keyed provider's page is two cards: the key row with its test result under it, then the model and voice rows", async () => {
+  const openai = option({
+    id: "openai", name: "OpenAI", voices: [{ id: "alloy", name: "Alloy" }], default_voice: "alloy", models: ["gpt-4o-mini-tts", "tts-1"],
+  });
+  const { services, click, openPage } = setup([openai]);
+  vi.mocked(servicesSetKey).mockImplementation(async () => { openai.has_key = openai.has_service_key = true; return { ok: true }; });
+  vi.mocked(speechTest).mockResolvedValue({ ok: true });
+  await openPage("openai");
+  expect(cardRows()).toEqual([["API key"], ["Model", "Voice"]]);
+  document.querySelector<HTMLInputElement>("#svc-key-openai")!.value = "synthetic-key";
+  click('[data-svc="save"]');
+  await vi.waitFor(() => expect(document.querySelector("#svc-dialog .svc-tested.ok")).not.toBeNull());
+  // the result is a line under the key's row in its card, never a block of its own
+  expect(cardRows()).toEqual([["API key", "svc-tested ok"], ["Model", "Voice"]]);
+  const key = document.querySelector('.svc-card > .row[data-svc-line="openai"] > .ctl')!;
+  expect([...key.children].map(child => child.className)).toEqual(["val", "btn icon row", "btn icon danger row svc-remove"]);
+  // the foot holds the one primary action, and the page holds no other
+  expect(document.querySelectorAll("#svc-dialog .btn.pri")).toHaveLength(1);
+  expect(document.querySelector("#svc-dialog .svc-acts > .btn.pri")?.textContent).toBe("Use OpenAI");
+  services.reset();
+});
+
+test("a key that comes from another service can be replaced here but not removed", async () => {
+  const gemini = option({ id: "gemini", name: "Google Gemini", has_key: true, has_service_key: false, voices: [{ id: "Kore", name: "Kore" }], models: ["gemini-3-flash-preview-tts"] });
+  const { services, openPage } = setup([gemini]);
+  await openPage("gemini");
+  expect(document.querySelector('[data-svc="replace"]')).not.toBeNull();
+  expect(document.querySelector('[data-svc="clear"]')).toBeNull();
+  services.reset();
+});
+
+test("Fish Audio puts Save beside the voice ID field and Edge shows its fixed model without a key card", async () => {
+  const fish = option({ id: "fish_audio", name: "Fish Audio", has_key: true, has_service_key: true, models: ["s2-pro"] });
+  const first = setup([fish]);
+  await first.openPage("fish_audio");
+  expect(cardRows()).toEqual([["API key"], ["Model", "Voice model ID"]]);
+  const voice = document.querySelector("#svc-speech-voice-id")!.closest(".ctl")!;
+  expect([...voice.children].map(child => child.tagName + "." + child.className)).toEqual(["LABEL.field", "BUTTON.btn"]);
+  first.services.reset();
+  const edge = option({ id: "edge", name: "Edge TTS", needs_key: false, models: ["edge-tts"], voices: [{ id: "en-US-AriaNeural", name: "en-US-AriaNeural" }] });
+  const second = setup([edge]);
+  await second.openPage("edge");
+  expect(cardRows()).toEqual([["Model", "Voice"]]);
+  expect(document.querySelector("#svc-dialog .svc-card .val")?.textContent).toBe("edge-tts");
+  second.services.reset();
+});

@@ -982,6 +982,8 @@ export const tr = {
   "providers.backToModels": "Modellere dön",
   "providers.remove": "Kaldır",
   "services.remove": "Kaldır",
+  "services.removeKeyTitle": "{p0} anahtarı kaldırılsın mı?",
+  "services.removeKeyHint": "Anahtar bu bilgisayardan silinir. {p0} hizmetini yeniden kullanmak için anahtarı yeniden yapıştırmak gerekir.",
   "vault.remove": "Kaldır",
   "providers.removeHint": "Modellerini tekrar kullanmak için bu sağlayıcıyı yeniden ekleyin.",
   "providers.close": "Kapat",

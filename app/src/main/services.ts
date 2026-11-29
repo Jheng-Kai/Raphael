@@ -3,11 +3,11 @@
 // services.set_key and never retained in view state. The core returns configuration status only.
 // servicesHTML draws snapshots; createServices owns actions.
 
-import { rememberLayerBack } from "./nav-history";
 import { keepEditedField } from "./nav-layers";
 import { noticeHTML } from "./missing";
 import * as api from "./api";
 import { isTopLayer } from "./dismissals";
+import { confirmDelete } from "./member-dialogs";
 import { iconHTML } from "./connections";
 import { describeError } from "./format";
 import { t } from "./i18n";
@@ -15,7 +15,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
 import { speechFailure } from "./reply-speech";
 import type { BrainSettings, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
-import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, openMenu, row, sel, st, tg, toaster } from "./ui";
+import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, row, sel, st, tg, toaster } from "./ui";
 
 /** The capabilities, in the order of the list. */
 export const CAPABILITIES = [
@@ -61,10 +61,18 @@ const NAMES: Record<string, string> = {
 const MARKS: Record<string, ServiceIconId> = {
   openrouter: "openrouter", brave: "brave", tavily: "tavily", exa: "exa",
   searxng: "searxng", jina: "jina", firecrawl: "firecrawl",
+  openai: "openai", elevenlabs: "elevenlabs", gemini: "googlegemini",
 };
 
-/** App-owned pictures for local reading and the two model choices. */
-const LOCAL_ICONS: Record<string, IconName> = { builtin: "monitor", same: "sparkle", model: "bot" };
+/** App-owned icons for choices without a bundled provider mark. */
+const LOCAL_ICONS: Record<string, IconName> = {
+  builtin: "monitor", same: "sparkle", model: "bot", edge: "volume2", fish_audio: "volume2",
+};
+
+function serviceMark(id: string, name: string): string {
+  const local = LOCAL_ICONS[id];
+  return local ? `<span class="mono md" aria-hidden="true">${ico(local)}</span>` : iconHTML(name, MARKS[id] ?? null, "md");
+}
 
 /**
  * What choosing a service means, in one line: what it costs and what it needs. Shown under the service in the list and at the top of its page.
@@ -248,40 +256,46 @@ function itemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: 
   );
 }
 
-/** The line of a service's key: paste and save, or 「已設定」 and 「移除」. Jina's key is optional: its field says so. */
-function keyLineHTML(option: ServiceOption, v: ServicesView, speech?: SpeechOption): string {
+/**
+ * The page of a service is cards, one per group. A card's rows stand at one height with a hairline between: the name of what the
+ * row holds at the left, its value or its control at the right, so every label starts at one edge and every control ends at one.
+ */
+const cardHTML = (rows: string): string => (rows ? `<div class="svc-card">${rows}</div>` : "");
+const settingRow = (label: string, control: string, attrs = ""): string => row(esc(label), "", control, { cls: "svc-row", attrs });
+
+/** Removing a stored key: the unplugged plug the connected accounts have, red (the key is a stored secret), asked in the shared dialog. */
+const removeButton = (name: string, attrs: string): string =>
+  iconButton("unplug", `${t("services.remove")} ${name}`, attrs, "row svc-remove", { danger: true });
+
+/**
+ * The row of a service's key: the field and its save, or 「已設定」 in muted words with two small icon buttons, to replace the key
+ * (the field opens in the row) and to remove it. Jina's key is optional: its row says so.
+ */
+function keyRowHTML(option: ServiceOption, v: ServicesView, speech?: SpeechOption): string {
   const name = speech?.name ?? serviceName(option.id);
   const off = v.busy !== null ? " disabled" : "";
+  const label = t(option.needs_key ? "services.key" : "services.keyOptional");
+  const attrs = ` data-svc-line="${esc(option.id)}"`;
   if (option.has_key && v.replaceKey !== option.id) {
-    return `<div data-svc-line="${esc(option.id)}">` + actionRow({
-      cls: "svc-line",
-      secondary: `<span class="val">${esc(t("services.keySet"))}</span>`,
-      primary: speech ? { label: esc(t("providers.replace")), attrs: ' data-svc="replace"' + off } : undefined,
-      destructive: !speech || speech.has_service_key ? { label: esc(t("services.remove")), attrs: ` data-svc="clear" data-service="${esc(option.id)}"${off}` } : undefined,
-    }) + `</div>`;
+    const removable = !speech || speech.has_service_key;
+    return settingRow(label,
+      `<span class="val">${esc(t("services.keySet"))}</span>` +
+      iconBtn("pencil", t("providers.replace"), ` data-svc="replace" data-k="svc-replace"${off}`) +
+      (removable ? removeButton(name, ` data-svc="clear" data-service="${esc(option.id)}" data-k="svc-remove"${off}`) : ""), attrs);
   }
-  const placeholder = option.needs_key ? t("services.key") : t("services.keyOptional");
-  return (
-    `<div class="svc-line" data-svc-line="${esc(option.id)}">` +
-    fieldHTML(placeholder, "", { id: keyInputId(option.id), type: "password", label: t("services.keyLabel", { p0: name }), disabled: !!off }) +
-    actionRow({
-      primary: { label: esc(t("services.save")), attrs: ` data-svc="save" data-service="${esc(option.id)}"${off}` },
-      secondary: v.replaceKey === option.id ? btn(esc(t("common.cancel")), "", ' data-svc="cancel-replace"') : "",
-    }) +
-    `</div>`
-  );
+  return settingRow(label,
+    fieldHTML("", "", { id: keyInputId(option.id), type: "password", label: t("services.keyLabel", { p0: name }), disabled: !!off }) +
+    btn(esc(t("services.save")), "", ` data-svc="save" data-service="${esc(option.id)}"${off}`) +
+    (v.replaceKey === option.id ? iconBtn("x", t("common.cancel"), ' data-svc="cancel-replace" data-k="svc-cancel-replace"') : ""), attrs);
 }
 
 /** SearXNG's address, as the settings have it (no secret: it is shown in its field to be changed). */
-function urlLineHTML(option: ServiceOption, v: ServicesView, url: string): string {
+function urlRowHTML(option: ServiceOption, v: ServicesView, url: string): string {
   const name = serviceName(option.id);
   const off = v.busy === option.id ? " disabled" : "";
-  return (
-    `<div class="svc-line" data-svc-line="${esc(option.id)}">` +
+  return settingRow(t("services.url", { p0: name }),
     fieldHTML("https://…", url, { id: URL_INPUT_ID, label: t("services.url", { p0: name }), disabled: v.busy === option.id }) +
-    actionRow({ primary: { label: esc(t("services.save")), attrs: ` data-svc="url" data-service="${esc(option.id)}"${off}` } }) +
-    `</div>`
-  );
+    btn(esc(t("services.save")), "", ` data-svc="url" data-service="${esc(option.id)}"${off}`), ` data-svc-line="${esc(option.id)}"`);
 }
 
 /** The dialog's first view: the services of the capability, under 「已安裝」. */
@@ -301,8 +315,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
   }
   const rows = serviceRows(entry.kind, status, brain, names)
     .map((row) => {
-      const local = entry.kind === "speech" ? entry.icon : LOCAL_ICONS[row.id];
-      const mark = row.mark || !local ? iconHTML(row.name, row.mark, "md") : `<span class="mono md" aria-hidden="true">${ico(local)}</span>`;
+      const mark = serviceMark(row.id, row.name);
       const why = whyOf(entry.kind, row.id);
       return (
         `<div class="cs-item svc-srv" data-svc="service" data-service="${esc(row.id)}">` +
@@ -330,27 +343,28 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   const head =
     `<div class="cs-dlg-head svc-head sub">` +
     backButton(t("conn.back"), ' data-svc="back" data-k="svc-back" data-nav-back data-page-back') +
-    `<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
+    `<span class="ic">${serviceMark(service, name)}</span><h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
     pageClose +
     `</div>`;
-  let fields = "";
+  let cards = "";
   if (entry.kind === "vision") {
-    if (service === VISION_MODEL) fields = `<div class="svc-pick">${visionPicker}</div>`;
+    if (service === VISION_MODEL) cards = cardHTML(settingRow(t("speech.model"), `<div class="svc-pick">${visionPicker}</div>`));
   } else if (option) {
-    if (option.id === "searxng") fields = urlLineHTML(option, v, brain?.searxng_url ?? "");
-    else if (option.needs_key || option.key_optional) fields = keyLineHTML(option, v, speech);
-    if (speech) fields += speechFields(speech, v, brain);
+    if (option.id === "searxng") cards = cardHTML(urlRowHTML(option, v, brain?.searxng_url ?? ""));
+    else if (option.needs_key || option.key_optional) cards = cardHTML(keyRowHTML(option, v, speech) + (speech ? speechTestHTML(v) : ""));
+    if (speech) cards += speechCardHTML(speech, v, brain);
   }
-  const inUse = !!row?.chosen && on;
+  const inUse = !!row?.chosen && on && !!row.usable;
   const idle = v.busy !== null;
   const why = whyOf(entry.kind, service);
-  // The button says what it does: 「改用 Brave」, or 「使用中」 once it is the one. The page is short, so the row is
-  // not sticky: a sticky bar stood as a box of another colour above the dialog's edge.
-  const acts = actionRow({
-    cls: "svc-acts",
-    primary: { label: esc(inUse ? t("services.inUse") : t("services.useThis", { p0: name })), attrs: ` data-svc="use" data-service="${esc(service)}" data-k="svc-use"${inUse || !row?.usable || idle ? " disabled" : ""}` },
-  });
-  return head + (why ? `<p class="cs-desc svc-why">${esc(why)}</p>` : "") + fields + (entry.kind === "vision" && service === VISION_SAME && !row?.usable ? noticeHTML("sameVision") : "") + acts;
+  // The footer offers Use until the provider is active, then shows its status.
+  const acts = inUse
+    ? `<div class="action-row svc-acts"><span class="svc-inuse" role="status" data-k="svc-use">${ico("check")}<span>${esc(t("services.inUse"))}</span></span></div>`
+    : actionRow({
+      cls: "svc-acts",
+      primary: { label: esc(t("services.useThis", { p0: name })), attrs: ` data-svc="use" data-service="${esc(service)}" data-k="svc-use"${!row?.usable || idle ? " disabled" : ""}` },
+    });
+  return head + (why ? `<p class="cs-desc svc-why">${esc(why)}</p>` : "") + cards + (entry.kind === "vision" && service === VISION_SAME && !row?.usable ? noticeHTML("sameVision") : "") + acts;
 }
 
 /**
@@ -363,8 +377,10 @@ function pageHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | 
   if (!open || !entry) return "";
   const inner = open.service === null ? listViewHTML(entry, v, brain, names, pageClose) : subViewHTML(entry, open.service, v, visionPicker, brain, names, pageClose);
   const slide = v.slide === "in" ? " slide-in" : v.slide === "out" ? " slide-out" : "";
+  // The page names what it shows (the same words as `navView`), so that a step forward can reopen it after a step back.
+  const shown = open.service === null ? open.kind : `${open.kind}:${open.service}`;
   return (
-    `<section class="svc-page" id="svc-dialog" data-svc-page="${entry.kind}" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">` +
+    `<section class="svc-page" id="svc-dialog" data-svc-page="${entry.kind}" data-page-forward="${esc(shown)}" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">` +
     `<div class="svc-view${slide}">${inner}</div></section>`
   );
 }
@@ -396,25 +412,24 @@ function modelChoices(option: SpeechOption, brain: BrainSettings | null, listed?
 }
 
 /**
- * What a provider's page holds below its key: its model (when it has more than one) and its voice, both chosen from a
- * menu (Fish Audio's voice is a model id pasted in). A key or a voice id that is saved is tested at once: the line
- * under it says it works, with a small mark, or says why not. There is no button to test.
+ * The speech card shows the model and voice. A fixed model is shown as a value.
+ * Fish Audio accepts a voice ID in a field with its own Save button.
  */
-function speechFields(option: SpeechOption, v: ServicesView, brain: BrainSettings | null): string {
+function speechCardHTML(option: SpeechOption, v: ServicesView, brain: BrainSettings | null): string {
   const choices = voiceChoices(option, v, brain);
   const disabled = v.busy !== null ? " disabled" : "";
   const models = modelChoices(option, brain, v.speechModels);
   const model = t("speech.model");
-  const modelField = models.options.length > 1
-    ? row(model, "", sel(models.options, models.value, model, ' data-svc="speech-model" data-k="speech-model"' + disabled)) : "";
+  const modelRow = models.value ? settingRow(model, models.options.length > 1
+    ? sel(models.options, models.value, model, ' data-svc="speech-model" data-k="speech-model"' + disabled)
+    : `<span class="val">${esc(models.value)}</span>`) : "";
   const voice = t("speech.voice");
-  const voiceField = option.id === "fish_audio" ?
-    `<div class="svc-line">${fieldHTML(t("speech.voiceId"), choices.value, {
-      id: "svc-speech-voice-id", label: t("speech.voiceId"), disabled: !!disabled,
-    })}${actionRow({ primary: { label: esc(t("services.save")), attrs: ' data-svc="speech-save-voice"' + disabled } })}</div>` :
-    row(voice, "", sel(choices.options, choices.value, voice, ' data-svc="speech-voice" data-k="speech-voice"' + disabled));
-  const voicesError = v.speechVoices?.error ? `<p class="note" role="status">${esc(t("speech.voicesFailed"))}</p>` : "";
-  return speechTestHTML(v) + modelField + voiceField + voicesError;
+  const voiceRow = option.id === "fish_audio" ?
+    settingRow(t("speech.voiceId"), fieldHTML("", choices.value, { id: "svc-speech-voice-id", label: t("speech.voiceId"), disabled: !!disabled }) +
+      btn(esc(t("services.save")), "", ' data-svc="speech-save-voice"' + disabled)) :
+    settingRow(voice, sel(choices.options, choices.value, voice, ' data-svc="speech-voice" data-k="speech-voice"' + disabled));
+  const voicesError = v.speechVoices?.error ? `<p class="svc-note" role="status">${esc(t("speech.voicesFailed"))}</p>` : "";
+  return cardHTML(modelRow + voiceRow + voicesError);
 }
 
 /** The outcome of the test a save ran: under way, a mark that pops in with 「連線成功」, or the cause. */
@@ -616,9 +631,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (from) focusOn(`[data-k="svc-svc:${typeof CSS !== "undefined" ? CSS.escape(from) : from}"]`);
   }
 
+  /** The page's back arrow from a service; what it closed is kept for a step forward by the tab's pages (`bindPageForward`). */
   function backToList(): void {
-    const service = open?.service;
-    if (service) rememberLayerBack(showList, () => showService(service));
+    if (open?.service) showList();
   }
 
   // ----- the switch and 「使用」 -----
@@ -702,6 +717,16 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (saved && open?.kind === "speech" && open.service === service) await testSpeech();
   }
 
+  /** Removing a stored key asks first, in the shared confirmation. */
+  async function removeKey(service: string): Promise<void> {
+    if (busy !== null) return;
+    const name = speechOption()?.name ?? serviceName(service);
+    const sure = await confirmDelete(name, {
+      words: { title: t("services.removeKeyTitle", { p0: name }), hint: t("services.removeKeyHint", { p0: name }), action: t("services.remove") },
+    });
+    if (sure) await clearKey(service);
+  }
+
   async function clearKey(service: string): Promise<void> {
     if (busy !== null) return;
     busy = service;
@@ -755,12 +780,12 @@ export function createServices(host: ServicesHost): ServicesPanel {
         void saveVoiceId();
         return true;
       case "replace": {
-        const option = speechOption();
-        if (!option || busy !== null) return true;
-        replaceKey = option.id;
+        const at = open?.service;
+        if (!at || busy !== null) return true;
+        replaceKey = at;
         speechTest = null;
         redraw();
-        focusOn("#" + keyInputId(option.id));
+        focusOn("#" + keyInputId(at));
         return true;
       }
       case "cancel-replace":
@@ -790,7 +815,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
         void saveKey(service);
         return true;
       case "clear":
-        void clearKey(service);
+        void removeKey(service);
         return true;
       case "url":
         void saveUrl();
@@ -808,7 +833,10 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (e.key === "Escape" && open && !e.defaultPrevented) {
       e.preventDefault();
       if (busy !== null || (panel && keepEditedField(panel))) return true;
-      if (open.service) backToList();
+      // The page's own arrow does it, so that Esc, the arrow and a step back all leave the same trail for a step forward.
+      const arrow = panel?.querySelector<HTMLElement>("[data-page-back]");
+      if (arrow) arrow.click();
+      else if (open.service) backToList();
       else closeDialog();
       return true;
     }

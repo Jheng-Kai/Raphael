@@ -140,14 +140,38 @@ export default [
   scene("window-hover-restore", "Restore caption keeps its centered glyph and transparent hover", [{ action: "window-control", control: "maximize", restore: true }]),
   scene("window-hover-modal", "Caption hover stays usable while settings dim the window", [...settings("models"), { action: "window-control", control: "close", hoverOnly: true }]),
   scene("connections-recommended", "Under the connected apps, a few popular ones not added yet, each addable in place", [...settings("connections"), check("connections-recommended")]),
-  ...["general", "appearance", "connections", "models", "dictation", "tools", "safety", "about"].map(pane => scene(pane === "general" ? "profile" : pane, `${pane} settings pane`, [...settings(pane), ...(pane === "appearance" ? [check("appearance-settings")] : [])])),
+  ...["general", "appearance", "connections", "models", "dictation", "tools", "safety", "about"].map(pane => scene(pane === "general" ? "profile" : pane, `${pane} settings pane`, [...settings(pane), ...(pane === "appearance" ? [check("appearance-settings")] : []), ...(pane === "tools" ? [wait(".svc-item"), check("service-alignment")] : [])])),
   scene("tools-speech-providers", "Speech output opens the shared service chooser with five providers and the Edge selection", [
-    ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('#svc-dialog [data-k="svc-svc:gemini"]'), wait('[data-k="svc-dlg-toggle"][aria-checked="true"]'),
+    ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('#svc-dialog [data-k="svc-svc:gemini"]'), wait('[data-k="svc-dlg-toggle"][aria-checked="true"]'), check("service-alignment"),
   ]),
   scene("tools-speech-openai", "The OpenAI speech page puts its voice, model and vault key in the shared service dialog", [
     ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('[data-k="svc-svc:openai"]'),
-    click('[data-k="svc-svc:openai"]'), wait("#svc-key-openai"), wait('[data-k="speech-voice"]'), wait('[data-k="speech-model"]'),
+    click('[data-k="svc-svc:openai"]'), wait("#svc-key-openai"), wait('[data-k="speech-voice"]'), wait('[data-k="speech-model"]'), check("service-alignment"),
   ]),
+  scene("tools-speech-openai-set", "The OpenAI speech page with its key stored: the replace and red unplug icons, then the model and voice rows, then the one primary action", [
+    ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('[data-k="svc-svc:openai"]'),
+    click('[data-k="svc-svc:openai"]'), wait('[data-svc="clear"]'), wait('[data-k="speech-voice"]'), check("service-alignment"),
+  ], { servicePages: "keyed" }),
+  scene("tools-search-provider", "A keyed search provider's page: one card with the key row (field and save), then the one primary action", [
+    ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:brave"]'), click('[data-k="svc-svc:brave"]'), wait("#svc-key-brave"), check("service-alignment"),
+  ], { servicePages: "empty" }),
+  scene("tools-search-provider-set", "A search provider with its key stored: the replace and red unplug icons, and the quiet in-use words at the foot", [
+    ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:brave"]'), click('[data-k="svc-svc:brave"]'), wait('[data-svc="clear"]'), check("service-alignment"),
+  ], { servicePages: "keyed" }),
+  scene("tools-search-address", "SearXNG's address is a row of the same kind: its name, the field and the save", [
+    ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:searxng"]'), click('[data-k="svc-svc:searxng"]'), wait("#svc-url"), check("service-alignment"),
+  ], { servicePages: "empty" }),
+  scene("tools-read-provider", "Jina's page: its optional key is the same row, and the page ends with the one primary action", [
+    ...settings("tools"), click('[data-k="svc-open:read"]'), wait('[data-k="svc-svc:jina"]'), click('[data-k="svc-svc:jina"]'), wait("#svc-key-jina"), check("service-alignment"),
+  ], { servicePages: "empty" }),
+  scene("tools-vision-provider", "The image model page: the model picker is a row of one card, then the one primary action", [
+    ...settings("tools"), click('[data-k="svc-open:vision"]'), wait('[data-k="svc-svc:model"]'), click('[data-k="svc-svc:model"]'), wait(".svc-card .svc-pick"), check("service-alignment"),
+  ]),
+  scene("tools-forward", "A step back from a provider's page to the list and out of the capability, then forward twice, reopens the list and then the provider", [
+    ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:brave"]'), click('[data-k="svc-svc:brave"]'), wait("#svc-key-brave"),
+    sideButton("back"), wait('[data-k="svc-svc:brave"]'), sideButton("back"), waitGone("#svc-dialog"),
+    sideButton("forward"), wait('[data-k="svc-svc:brave"]'), sideButton("forward"), wait("#svc-key-brave"), check("tools-forward"),
+  ], { servicePages: "empty" }),
   scene("dictation-languages", "The spoken languages: one row per language, one button, and every language with several written forms carries its dropdown on the row, chosen or not", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-language="zh"]'), hover('.lang-panel [data-language="zh"]'), check("language-rows")]),
   scene("dictation-language-variant-hover", "A written form is the settings rows' dropdown: no box or fill at rest or under the pointer, only its words brighten, its row lit behind it", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), hover('.lang-panel [data-variant-menu="zh"]'), check("language-variant-hover")]),
   scene("dictation-language-variant-focus", "Tab from 中文 reaches its written form's dropdown, which draws the app's keyboard ring with no fill", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), key('Tab'), check("language-variant-focus")]),
@@ -290,7 +314,7 @@ export default [
   scene("onboarding-services-n8n", "A search finds n8n; its address and key are typed across its tile", [...named, click('[data-ob="next"]'), wait('[data-ob-services] .ob-tile'), type('#ob-find', 'n8n'), wait('[data-item="n8n"] [data-ob="server-open"]'), click('[data-item="n8n"] [data-ob="server-open"]'), wait('#ob-server-url'), type('#ob-server-url', 'https://flows.example.test/mcp-server/http'), check("onboarding-services")], { onboarding: true }),
   scene("onboarding-service-waiting", "A tile waiting for its sign-in keeps its words inside it in every language", [...named, click('[data-ob="next"]'), wait('[data-ob-services] .ob-tile'), click('[data-item="linear"][data-ob="conn-login"]'), wait('[data-item="linear"] [data-ob="conn-cancel"]'), check("onboarding-services")], { onboarding: true, pluginsConnecting: true }),
   scene("onboarding-abilities", "First-run step 4: the abilities as Settings › 工具's rows, each saying what it uses, with its switch", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-svc="toggle"][data-id="read"]'), wait('[data-svc="toggle"][data-id="read"][aria-checked="false"]'), check("onboarding-abilities")], { onboarding: true }),
-  scene("onboarding-abilities-choice", "First-run step 4: an ability opens its choice of service in the card, as in Settings", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-svc="open"][data-id="search"]'), wait('.ob-card #svc-dialog .svc-srv')], { onboarding: true }),
+  scene("onboarding-abilities-choice", "First-run step 4: an ability opens its choice of service in the card, as in Settings", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-svc="open"][data-id="search"]'), wait('.ob-card #svc-dialog .svc-srv'), check("service-alignment")], { onboarding: true }),
   // Every slime of the guide answers a real press with the sidebar's squish: down under the button, back when it is let go (slime-press).
   { ...scene("onboarding-slime-press", "First-run: every slime of the guide is pushed down by a press and springs back: the one being made, a slime of the picker, and the three floating by the title of every later step; with reduced motion none squishes", [
     click('[data-ob="next"]'), wait('#ob-first-name'), click('.ob-first-picker [data-slime-tab="red"]'), wait('.ob-first-picker [data-slime-character="horns-red"]'),
@@ -306,7 +330,7 @@ export default [
   // Opening an ability's page in place of the list and going back (its back button, then Esc) leaves the page as still as it was.
   { ...scene("onboarding-abilities-still", "First-run step 4: an ability's page opens in place of the list and goes back (its back button, then Esc) on a page that does not move, flash or draw again", [
     ...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), { action: "wait-still" }, check("onboarding-abilities-still-before"),
-    click('[data-svc="open"][data-id="vision"]'), wait('.ob-card #svc-dialog'), check("onboarding-abilities-still-open"),
+    click('[data-svc="open"][data-id="vision"]'), wait('.ob-card #svc-dialog'), check("onboarding-abilities-still-open"), check("service-alignment"),
     click('#svc-dialog [data-svc="close"]'), waitGone('#svc-dialog'), check("onboarding-abilities-still-closed"),
     click('[data-svc="open"][data-id="vision"]'), wait('.ob-card #svc-dialog'), { action: "wait-still" }, key("Escape"), waitGone('#svc-dialog'), check("onboarding-abilities-still-closed"),
   ], { onboarding: true }), motion: true },

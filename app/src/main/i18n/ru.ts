@@ -982,6 +982,8 @@ export const ru = {
   "providers.backToModels": "К списку моделей",
   "providers.remove": "Удалить",
   "services.remove": "Удалить",
+  "services.removeKeyTitle": "Удалить ключ {p0}?",
+  "services.removeKeyHint": "Ключ будет удалён с этого компьютера. Чтобы снова пользоваться {p0}, нужно вставить ключ заново.",
   "vault.remove": "Удалить",
   "providers.removeHint": "Чтобы снова использовать эти модели, добавьте провайдера заново.",
   "providers.close": "Закрыть",

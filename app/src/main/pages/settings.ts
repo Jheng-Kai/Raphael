@@ -11,18 +11,20 @@ import { setReplySpeechEnabled } from "../reply-speech";
 import { editProjectFolders, folderName, readProjects, rememberProject } from "../project-folders";
 import type { FolderInfo } from "../types";
 import { clearLayerForward, type NavStep } from "../nav-history";
-import { closeLayerBack, bindLayerCancels, bindNavLayer, keepEditedField } from "../nav-layers";
+import { closeLayerBack, bindLayerCancels, bindNavLayer, bindPageForward, keepEditedField } from "../nav-layers";
 
 /**
  * Every page drawn inside a tab (`data-tab-page`) joins the shared way back on its own: a step back (a side button,
  * Alt+Left) presses the page's back arrow (`data-page-back`), one level at a time, and never closes Settings while a page
- * is open. A new page gets this by its two marks, without code of its own.
+ * is open. A step forward after one back reopens the page the arrow closed, as a browser does (`bindPageForward`): a page that
+ * names itself with `data-page-forward`, and a `reopen` that shows a page by that name, get it without code of their own.
  */
-export function bindTabPages(root: ParentNode): void {
+export function bindTabPages(root: ParentNode, reopen?: (key: string) => void): void {
   for (const page of root.querySelectorAll<HTMLElement>("[data-tab-page]")) {
     const back = page.querySelector<HTMLElement>("[data-page-back]");
     if (back) bindNavLayer(page, () => back.click(), { step: direction => direction === "back" && keepEditedField(page) });
   }
+  bindPageForward(root, reopen);
 }
 import { openTimezoneMenu } from "../timezones";
 import { knownCatalog, rememberCatalog } from "../brain-lists";
@@ -487,7 +489,7 @@ export function createSettings(app: AppContext): SettingsPage {
     const capOpen = cap.open();
     // What is being typed in 服務's fields stays through a drawing (a status that came in, say): it
     // is carried from the old field to the new one here, and kept nowhere else.
-    const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-line input, .pv-field input:not([type="file"]), .pv-field textarea')).map((input) => [input.id, input.value] as const);
+    const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
     // A menu that is open stays open when the page is drawn again (a status that came in, say).
     const openK = openAnchorKey();
     const scroll = body.scrollTop;
@@ -537,7 +539,8 @@ export function createSettings(app: AppContext): SettingsPage {
     if (pane === "connections") connections.painted();
     if (pane === "skills") skillLibrary.painted();
     if (pane === "safety") vault.painted();
-    bindTabPages(body);
+    const renderedPane = pane;
+    bindTabPages(body, key => showPaneView(renderedPane, key));
   }
 
   // ---------- the tabs ----------
@@ -567,6 +570,7 @@ export function createSettings(app: AppContext): SettingsPage {
     closeMenu();
     // A vault entry's page with a change not saved asks first; the pane opens once it is saved or left.
     if (pane === "safety" && canonicalPane(next) !== pane && vault.dirty()) { vault.leave(() => openPane(next, tab)); return; }
+    if (canonicalPane(next) !== pane) clearLayerForward();
     // 用量 opens at 概覽 unless the way in names its view: it never stays on what was looked at last.
     if (tab) usageTab = tab;
     else if (canonicalPane(next) === "usage" && canonicalPane(next) !== pane) usageTab = "overview";
@@ -1324,6 +1328,14 @@ export function createSettings(app: AppContext): SettingsPage {
       };
     },
   };
+  /** Puts the panel at tab `next` showing what `navView` named. */
+  function showPaneView(next: SettingsPane, key: string): void {
+    if (canonicalPane(next) !== pane) openPane(next);
+    if (pane === "models") providers.showNavView(key);
+    else if (pane === "usage") switchUsageTab(key === "analysis" ? "analysis" : "overview");
+    else if (pane === "tools") services.showNavView(key);
+    else if (pane === "connections") connections.showNavView(key);
+  }
   function backSettings(): void {
     if (!settingsNavigation.step("back")) closeLayerBack(() => app.closeSettings(), settingsNavigation);
   }
@@ -1339,13 +1351,7 @@ export function createSettings(app: AppContext): SettingsPage {
       if (pane === "connections") return connections.navView();
       return "";
     },
-    showNavView(next, key) {
-      if (canonicalPane(next) !== pane) openPane(next);
-      if (pane === "models") providers.showNavView(key);
-      else if (pane === "usage") switchUsageTab(key === "analysis" ? "analysis" : "overview");
-      else if (pane === "tools") services.showNavView(key);
-      else if (pane === "connections") connections.showNavView(key);
-    },
+    showNavView: showPaneView,
     async preload() {
       if (readOnce || preloading) return;
       preloading = true;

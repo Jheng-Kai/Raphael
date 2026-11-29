@@ -1145,6 +1145,15 @@ describe("rendered look checks", () => {
       '<div class="row" hidden><button class="btn danger">清除</button></div>',
     ]) expect(rule(allowed), allowed).toEqual([]);
   });
+  it("permits a service's stored key to be removed by the red icon in its card row, and nothing else of the kind (R-UI-11, R-UI-56)", () => {
+    const rules = html => productAudit(html).audit().productRules.filter(item => item.rule === 'R-UI-11' || item.rule === 'R-UI-56').map(item => item.rule);
+    const page = control => `<section class="svc-page"><div class="svc-card"><div class="row"><div class="lbl">Key</div><div class="ctl">${control}</div></div></div></section>`;
+    const remove = '<button class="btn icon danger row svc-remove" aria-label="Remove Brave"></button>';
+    expect(rules(page(remove))).toEqual([]);
+    // the same icon off a service's page, or another removal on it, is still refused
+    expect(rules(`<div class="row"><div class="ctl">${remove}</div></div>`)).toEqual(['R-UI-11', 'R-UI-56']);
+    expect(rules(page('<button class="btn icon danger row" aria-label="Remove Brave"></button>'))).toEqual(['R-UI-11', 'R-UI-56']);
+  });
   it("permits only the counted Settings Data heading actions requested by R-MP-02", () => {
     const rule = html => productAudit(html).audit().productRules.filter(item => item.rule === 'R-UI-56');
     const heading = what => `<section class="data-section"><div class="data-heading"><h2>Records</h2><button class="btn" data-act="data-clear" data-what="${what}">Delete all</button></div></section>`;

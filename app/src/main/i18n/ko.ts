@@ -982,6 +982,8 @@ export const ko = {
   "providers.backToModels": "모델 목록으로 돌아가기",
   "providers.remove": "제거",
   "services.remove": "제거",
+  "services.removeKeyTitle": "{p0} 키를 제거할까요?",
+  "services.removeKeyHint": "키가 이 컴퓨터에서 삭제됩니다. {p0}을(를) 다시 사용하려면 키를 다시 붙여 넣어야 합니다.",
   "vault.remove": "제거",
   "providers.removeHint": "이 제공업체를 다시 추가해야 모델을 사용할 수 있습니다.",
   "providers.close": "닫기",

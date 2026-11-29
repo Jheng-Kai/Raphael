@@ -13,7 +13,9 @@ const api = vi.hoisted(() => ({
   servicesStatus: vi.fn(), servicesSetKey: vi.fn(), servicesClearKey: vi.fn(),
   speechModels: vi.fn(), speechVoices: vi.fn(), speechTest: vi.fn(),
 }));
+const dialogs = vi.hoisted(() => ({ confirmDelete: vi.fn() }));
 vi.mock("./api", () => api);
+vi.mock("./member-dialogs", async original => ({ ...(await original<typeof import("./member-dialogs")>()), confirmDelete: dialogs.confirmDelete }));
 vi.mock("./ui", async (original) => ({ ...(await original<typeof import("./ui")>()), toaster: { info: vi.fn() } }));
 
 import {
@@ -139,6 +141,7 @@ test("a service added by a newer core gets the generic app mark instead of an in
 beforeEach(() => {
   document.body.innerHTML = "";
   for (const fn of Object.values(api)) fn.mockReset();
+  dialogs.confirmDelete.mockReset().mockResolvedValue(true);
   vi.mocked(toaster.info).mockReset();
   clearLayerForward();
   // no movement is asked for: a dialog goes at once
@@ -289,7 +292,7 @@ describe("what a capability stands on", () => {
 describe("the page of a capability", () => {
   test("stands in the tab in place of the list: a page named by the capability, with no scrim and no dialog", () => {
     const html = pageOf("search");
-    expect(html).toMatch(/^<section class="svc-page" id="svc-dialog" data-svc-page="search" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">/);
+    expect(html).toMatch(/^<section class="svc-page" id="svc-dialog" data-svc-page="search" data-page-forward="search" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">/);
     expect(html).toContain('<h2 class="cs-dlg-name" id="svc-dlg-title">搜尋網路</h2>');
     // nothing covers the settings and nothing is dimmed
     expect(html).not.toMatch(/cs-scrim|role="dialog"|aria-modal|data-trap|data-dialog/);
@@ -390,38 +393,107 @@ describe("the page of one service", () => {
     expect(withClose.indexOf('data-k="svc-back"')).toBeLessThan(withClose.indexOf('data-k="settings-close"'));
   });
 
-  test("a service that needs a key and has none: a password field 「API 金鑰」 and a bordered 「儲存」", () => {
-    const d = pageOf("search", "brave");
-    expect(d).toContain(`id="${keyInputId("brave")}" type="password" value="" placeholder="API 金鑰"`);
-    expect(d).toContain('<button type="button" class="btn pri" data-svc="save" data-service="brave">儲存</button>');
+  /** The page's cards in the DOM: each card's rows by their label, and every button of the page. */
+  const parsed = (html: string) => {
+    const doc = document.createElement("div");
+    doc.innerHTML = html;
+    const cards = [...doc.querySelectorAll<HTMLElement>(".svc-card")].map(card => ({
+      el: card,
+      rows: [...card.children].map(child => ({ el: child as HTMLElement, label: child.querySelector(":scope > .lbl")?.textContent ?? null })),
+    }));
+    return { doc, cards, primaries: [...doc.querySelectorAll(".btn.pri")] };
+  };
+
+  test("an unset required key has a password field and Save in its card row", () => {
+    const { cards, doc } = parsed(pageOf("search", "brave"));
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.rows.map(row => row.label)).toEqual(["API 金鑰"]);
+    const control = cards[0]!.rows[0]!.el.querySelector(":scope > .ctl")!;
+    expect(control.querySelector(`input#${keyInputId("brave")}`)?.getAttribute("type")).toBe("password");
+    // the save stands beside the field in the same row, as an ordinary button: the page's one primary is the use action
+    expect(control.querySelector('button[data-svc="save"][data-service="brave"]')?.className).toBe("btn");
+    expect(control.children).toHaveLength(2);
+    expect(doc.querySelectorAll(".svc-line")).toHaveLength(0);
   });
 
-  test("a stored key: 「已設定」 in muted words and a bordered 「移除」, and no field", () => {
-    const d = pageOf("search", "brave", { status: status({ braveKey: true }) });
-    expect(d).toContain('<span class="action-destructive"><button type="button" class="btn" data-svc="clear" data-service="brave">移除</button></span><span class="val">已設定</span>');
-    expect(d).not.toContain(keyInputId("brave"));
+  test("a stored key shows muted status, a replace icon and the red unplug icon", () => {
+    const { cards, doc } = parsed(pageOf("search", "brave", { status: status({ braveKey: true }) }));
+    const control = cards[0]!.rows[0]!.el.querySelector(":scope > .ctl")!;
+    expect([...control.children].map(child => child.className)).toEqual(["val", "btn icon row", "btn icon danger row svc-remove"]);
+    expect(control.querySelector(".val")?.textContent).toBe("已設定");
+    expect(control.querySelector('[data-svc="replace"]')?.getAttribute("aria-label")).toBe("更換");
+    const remove = control.querySelector('[data-svc="clear"][data-service="brave"]')!;
+    // the same icon the connected accounts have, red, named for the service
+    const plug = document.createElement("div");
+    plug.innerHTML = ico("unplug");
+    expect(remove.innerHTML).toBe(plug.innerHTML);
+    expect(remove.classList.contains("danger")).toBe(true);
+    expect(remove.getAttribute("aria-label")).toBe("移除 Brave");
+    expect(doc.querySelector(`#${keyInputId("brave")}`)).toBeNull();
+    // no word button and no bordered pill beside them
+    expect(control.querySelectorAll(".btn:not(.icon)")).toHaveLength(0);
+    expect(doc.querySelector(".action-destructive")).toBeNull();
   });
 
-  test("Jina's key is optional: its field says so", () => {
-    expect(pageOf("read", "jina")).toContain('placeholder="API 金鑰（選填）"');
+  test("replacing a key opens its field, Save and Cancel in the row", () => {
+    const { cards } = parsed(pageOf("search", "brave", { status: status({ braveKey: true }), replaceKey: "brave" }));
+    const control = cards[0]!.rows[0]!.el.querySelector(":scope > .ctl")!;
+    expect([...control.children].map(child => child.tagName + "." + child.className)).toEqual(["LABEL.field", "BUTTON.btn", "BUTTON.btn icon row"]);
+    expect(control.querySelector('[data-svc="cancel-replace"]')).not.toBeNull();
+  });
+
+  test("Jina's key is optional: its row says so", () => {
+    expect(parsed(pageOf("read", "jina")).cards[0]!.rows[0]!.label).toBe("API 金鑰（選填）");
     expect(pageOf("read", "jina", { status: status({ jinaKey: true }) })).toContain('data-svc="clear" data-service="jina"');
   });
 
-  test("a service that takes no key has no line; SearXNG has its address", () => {
-    const keyless = pageOf("pdf", "openrouter");
-    expect(keyless).not.toContain("svc-line");
+  test("a service that takes no key has no card; SearXNG has its address in a row", () => {
+    expect(parsed(pageOf("pdf", "openrouter")).cards).toHaveLength(0);
+    const { cards } = parsed(pageOf("search", "searxng"));
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.rows.map(row => row.label)).toEqual(["SearXNG 網址"]);
     const searx = pageOf("search", "searxng");
     expect(searx).toContain('id="svc-url" type="text" value="https://searx.example"');
     expect(searx).toContain('data-svc="url" data-service="searxng"');
     expect(searx).not.toContain('type="password"');
   });
 
-  test("「使用」 is disabled while the service is in use (and the capability on) or cannot be used", () => {
+  test("every provider page is its cards in order, then the one primary use action at the foot", () => {
+    for (const { kind } of CAPABILITIES) {
+      for (const option of kind === "vision" ? [{ id: "same" }, { id: "model" }] : status()[kind]!.options) {
+        const html = pageOf(kind, option.id);
+        const { doc, cards, primaries } = parsed(html);
+        // head, then what the service is, then the cards, then the foot; nothing else stands between
+        const order = [...doc.querySelector(".svc-view")!.children].map(child => child.className.split(" ")[0]);
+        expect(order[0], `${kind}:${option.id}`).toBe("cs-dlg-head");
+        const head = doc.querySelector(".svc-head")!;
+        expect(head.querySelector(".back-button + .ic + #svc-dlg-title"), `${kind}:${option.id}`).not.toBeNull();
+        expect(head.querySelector(".ic > .mono"), `${kind}:${option.id}`).not.toBeNull();
+        expect(order[order.length - 1], `${kind}:${option.id}`).toBe("action-row");
+        expect(order.filter(name => name === "svc-card"), `${kind}:${option.id}`).toHaveLength(cards.length);
+        const firstCard = order.indexOf("svc-card");
+        if (firstCard !== -1) expect(order.slice(firstCard, -1).every(name => name === "svc-card" || name === "svc-note"), `${kind}:${option.id}`).toBe(true);
+        for (const card of cards) {
+          expect(card.rows.length, `${kind}:${option.id}`).toBeGreaterThan(0);
+          for (const row of card.rows) expect(row.el.className.includes("row") || row.el.matches(".svc-tested, .svc-note"), `${kind}:${option.id} ${row.el.className}`).toBe(true);
+          // each row has its label at the left and its control at the right
+          for (const row of card.rows.filter(row => row.el.matches(".row"))) {
+            expect([...row.el.children].map(child => child.className)).toEqual(["lbl", "ctl"]);
+          }
+        }
+        // one button style per row, and at most the foot's one primary
+        expect(primaries.length, `${kind}:${option.id}`).toBeLessThanOrEqual(1);
+        for (const primary of primaries) expect(primary.closest(".svc-acts"), `${kind}:${option.id}`).not.toBeNull();
+        expect(doc.querySelectorAll(".svc-acts > *").length, `${kind}:${option.id}`).toBe(1);
+      }
+    }
+  });
+
+  test("Use is the only primary action and is disabled when the service is unavailable or busy", () => {
     const use = (html: string): string => /<button[^>]*data-svc="use"[^>]*>/.exec(html)![0];
-    // Brave has no key: not usable
+    // Brave has no key: not usable, so it is not in use either, and its button waits
     expect(use(pageOf("search", "brave"))).toContain(" disabled");
-    // Brave with a key, in use and on: in use
-    expect(use(pageOf("search", "brave", { status: status({ braveKey: true }) }))).toContain(" disabled");
+    expect(use(pageOf("search", "brave"))).toContain('class="btn pri"');
     // Brave with a key but the search is off: it can be used (turns it on)
     expect(use(pageOf("search", "brave", { status: status({ braveKey: true, enabled: { search: false } }) }))).not.toContain(" disabled");
     // OpenRouter needs nothing: it can be chosen
@@ -430,22 +502,33 @@ describe("the page of one service", () => {
     expect(use(pageOf("search", "openrouter", { busy: "switch" }))).toContain(" disabled");
   });
 
-  test("看圖片's pages: 「與回答模型相同」 says what it means and has 「改用 與回答模型相同」; 「指定模型」 has the picker and no field", () => {
+  test("the provider in use shows status in place of the footer button", () => {
+    const d = pageOf("search", "brave", { status: status({ braveKey: true }) });
+    const { doc } = parsed(d);
+    expect(doc.querySelector(".svc-acts")!.textContent).toBe("使用中");
+    expect(doc.querySelector(".svc-acts .svc-inuse")?.getAttribute("role")).toBe("status");
+    expect(doc.querySelector('.svc-acts button, [data-svc="use"]')).toBeNull();
+    expect(doc.querySelectorAll(".btn.pri")).toHaveLength(0);
+  });
+
+  test("the image pages explain the shared answer model and put the dedicated model picker in a row", () => {
     const same = pageOf("vision", "same", { status: status({ model: "anthropic/claude-haiku-5.5" }) });
-    expect(same).toMatch(/data-svc="use" data-service="same"[^>]*>改用 與回答模型相同</);
+    expect(same).toMatch(/data-svc="use" data-service="same"[^>]*>使用 與回答模型相同</);
     expect(same).toContain('<p class="cs-desc svc-why">');
-    // the one in use says so on its button
-    expect(pageOf("vision", "same")).toMatch(/data-svc="use" data-service="same"[^>]*>使用中</);
+    // the one in use says so, quietly
+    expect(visible(pageOf("vision", "same"))).toContain("使用中");
+    expect(pageOf("vision", "same")).not.toContain('data-svc="use"');
     expect(same).not.toContain("data-model-picker");
     const model = pageOf("vision", "model");
+    expect(parsed(model).cards[0]!.rows.map(row => row.label)).toEqual(["模型"]);
     expect(model).toContain(`<div class="svc-pick">${PICKER}</div>`);
     expect(model).not.toContain("<input");
     expect(model).toContain('<h2 class="cs-dlg-name" id="svc-dlg-title">指定模型</h2>');
   });
 
-  test("uses text buttons and the shared header icon buttons", () => {
-    for (const d of [pageOf("search", "brave"), pageOf("search", "searxng")]) {
-      for (const tag of buttons(d)) expect(tag).toMatch(/class="btn(?: icon(?: (?:back|close)-button)?| pri)?"/);
+  test("uses text buttons, icon buttons in rows and the shared header icon buttons", () => {
+    for (const d of [pageOf("search", "brave"), pageOf("search", "searxng"), pageOf("search", "brave", { status: status({ braveKey: true }) })]) {
+      for (const tag of buttons(d)) expect(tag).toMatch(/class="btn(?: icon(?: (?:back|close)-button|(?: danger)? row(?: svc-remove)?)?| pri)?"/);
     }
   });
 });
@@ -466,7 +549,7 @@ describe("what the section does", () => {
       redraw: () => {
         // the panel's drawing, as settings.ts does it: the HTML anew (a field's draft is not kept here), then the tab's pages bound
         host.innerHTML = servicesHTML(panel.view(), PICKER, brain);
-        bindTabPages(host);
+        bindTabPages(host, key => panel.showNavView(key));
       },
       brain: () => brain,
       changeSetting: change,
@@ -742,10 +825,11 @@ describe("what the section does", () => {
     api.servicesStatus.mockResolvedValue(status({ braveKey: true }));
     await flush();
     changeSetting.mockClear();
-    press(host, '[data-k="svc-use"]'); // now in use and on: the button is disabled
+    press(host, '[data-k="svc-use"]'); // now in use and on: the foot says so and holds no button
     await flush();
     expect(changeSetting).not.toHaveBeenCalled();
-    expect(host.querySelector('[data-k="svc-use"]')!.hasAttribute("disabled")).toBe(true);
+    expect(host.querySelector('[data-svc="use"]')).toBeNull();
+    expect(host.querySelector(".svc-acts")!.textContent).toBe("使用中");
   });
 
   test("「使用」 cannot be pressed on a service that cannot be used", async () => {
@@ -784,7 +868,7 @@ describe("what the section does", () => {
     api.servicesStatus.mockResolvedValue(status({ braveKey: true }));
     answer({ ok: true });
     await flush();
-    expect(host.querySelector('[data-svc-line="brave"]')!.textContent).toBe("移除已設定");
+    expect(host.querySelector('[data-svc-line="brave"]')!.textContent).toBe("API 金鑰已設定");
     expect(host.innerHTML).not.toContain("BSA-typed-key");
     expect(toaster.info).not.toHaveBeenCalled();
     expect(titleOf(host)).toBe("Brave"); // it stays on the page of the service
@@ -816,16 +900,105 @@ describe("what the section does", () => {
     expect(host.innerHTML).not.toContain("BSA-bad");
   });
 
-  test("「移除」 deletes the key from the vault", async () => {
+  test("the red unplug icon asks in the shared confirmation, then deletes the key from the vault", async () => {
     const { host } = await opened("search", { braveKey: true });
     press(host, '[data-k="svc-svc:brave"]');
     api.servicesClearKey.mockResolvedValue({ ok: true });
     api.servicesStatus.mockResolvedValue(status());
     press(host, '[data-svc="clear"][data-service="brave"]');
     await flush();
+    // the dialog is the shared one (red, not the quiet ordinary kind) and names the service and the removal
+    expect(dialogs.confirmDelete).toHaveBeenCalledTimes(1);
+    const [name, options] = dialogs.confirmDelete.mock.calls[0]!;
+    expect(name).toBe("Brave");
+    expect(options.quiet).toBeUndefined();
+    expect(options.words).toEqual({ title: "移除 Brave 的金鑰？", hint: expect.stringContaining("Brave"), action: "移除" });
     expect(api.servicesClearKey).toHaveBeenCalledWith("brave");
     expect(host.querySelector(`#${keyInputId("brave")}`)).not.toBeNull();
     expect(toaster.info).not.toHaveBeenCalled();
+  });
+
+  test("a removal that is not confirmed deletes nothing", async () => {
+    const { host } = await opened("search", { braveKey: true });
+    press(host, '[data-k="svc-svc:brave"]');
+    dialogs.confirmDelete.mockResolvedValue(false);
+    press(host, '[data-svc="clear"][data-service="brave"]');
+    await flush();
+    expect(api.servicesClearKey).not.toHaveBeenCalled();
+    expect(host.querySelector(`#${keyInputId("brave")}`)).toBeNull();
+  });
+
+  test("the pencil opens the key's field in the row, and the cancel icon puts the row back", async () => {
+    const { host } = await opened("search", { braveKey: true });
+    press(host, '[data-k="svc-svc:brave"]');
+    press(host, '[data-svc="replace"]');
+    expect(host.querySelector(`#${keyInputId("brave")}`)).not.toBeNull();
+    expect(document.activeElement).toBe(host.querySelector(`#${keyInputId("brave")}`));
+    expect(host.querySelector('[data-svc="replace"]')).toBeNull();
+    press(host, '[data-svc="cancel-replace"]');
+    expect(host.querySelector(`#${keyInputId("brave")}`)).toBeNull();
+    expect(host.querySelector('[data-svc-line="brave"] .val')?.textContent).toBe("已設定");
+  });
+
+  test.each(navInputs)("%s: forward after back reopens the page the step closed, one level at a time", async input => {
+    const { host } = await opened("search");
+    press(host, '[data-k="svc-svc:brave"]');
+    pressLayer(input); // Brave's page to the list
+    expect(titleOf(host)).toBe("搜尋網路");
+    pressLayer(input); // the list to the tab
+    expect(dlg(host)).toBeNull();
+    pressLayer(input, "forward");
+    expect(titleOf(host)).toBe("搜尋網路");
+    expect(host.querySelector(".svc-srv")).not.toBeNull();
+    pressLayer(input, "forward");
+    expect(titleOf(host)).toBe("Brave");
+    expect(host.querySelector(`#${keyInputId("brave")}`)).not.toBeNull();
+  });
+
+  test("the back arrow pressed by hand leaves the same trail for a step forward as a step back does", async () => {
+    const { host } = await opened("search");
+    press(host, '[data-k="svc-svc:openrouter"]');
+    press(host, '[data-k="svc-back"]');
+    expect(titleOf(host)).toBe("搜尋網路");
+    pressLayer("mouse", "forward");
+    expect(titleOf(host)).toBe("OpenRouter");
+  });
+
+  test("Esc is a step back too: forward reopens what it closed", async () => {
+    const { host } = await opened("search");
+    press(host, '[data-k="svc-svc:brave"]');
+    host.querySelector("#svc-dialog")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(titleOf(host)).toBe("搜尋網路");
+    pressLayer("keyboard", "forward");
+    expect(titleOf(host)).toBe("Brave");
+  });
+
+  test("choosing another service after a step back clears forward", async () => {
+    const { host } = await opened("search");
+    press(host, '[data-k="svc-svc:brave"]');
+    pressLayer("mouse");
+    press(host, '[data-k="svc-svc:tavily"]');
+    pressLayer("mouse");
+    expect(titleOf(host)).toBe("搜尋網路");
+    // forward reopens Tavily, the page just left, and nothing of the Brave page that was left before it
+    pressLayer("mouse", "forward");
+    expect(titleOf(host)).toBe("Tavily");
+    expect(() => pressLayer("mouse", "forward")).not.toThrow();
+    expect(titleOf(host)).toBe("Tavily");
+  });
+
+  test("a back arrow that closes nothing keeps nothing for forward", async () => {
+    const { host } = await opened("search");
+    press(host, '[data-k="svc-svc:brave"]');
+    host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value = "typed-but-not-sent";
+    press(host, '[data-svc="back"]');
+    expect(titleOf(host)).toBe("Brave");
+    host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value = "";
+    // forward has nothing to reopen: the page stays
+    pressLayer("mouse", "forward");
+    expect(titleOf(host)).toBe("Brave");
+    pressLayer("mouse");
+    expect(titleOf(host)).toBe("搜尋網路");
   });
 
   test("SearXNG's address is saved with settings.set, and only an http(s) one", async () => {

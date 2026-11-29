@@ -982,6 +982,8 @@ export const de = {
   "providers.backToModels": "Zurück zu den Modellen",
   "providers.remove": "Entfernen",
   "services.remove": "Entfernen",
+  "services.removeKeyTitle": "{p0}-Schlüssel entfernen?",
+  "services.removeKeyHint": "Der Schlüssel wird von diesem Computer gelöscht. Um {p0} wieder zu nutzen, muss ein Schlüssel neu eingefügt werden.",
   "vault.remove": "Entfernen",
   "providers.removeHint": "Um diese Modelle wieder zu verwenden, musst du den Anbieter erneut hinzufügen.",
   "providers.close": "Schließen",

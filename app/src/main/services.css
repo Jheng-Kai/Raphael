@@ -46,6 +46,8 @@
 
 /* A capability's page in the tab: the way back, its mark and name, its switch and the settings' close on one row */
 .svc-page { display: grid; grid-template-columns: minmax(0, 1fr); }
+.svc-head.sub > .ic { display: inline-flex; align-items: center; flex: none; }
+.svc-head.sub > .ic :is(.mono.md, .i) { width: 20px; height: 20px; }
 /* The test a save runs by itself: a mark that pops in beside 連線成功, or the cause */
 .svc-tested { display: flex; align-items: center; gap: var(--sp-1); margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
 .svc-tested.ok { color: var(--ok); }
@@ -53,3 +55,26 @@
 .svc-tested.err { color: var(--err); }
 @keyframes svc-tested-pop { from { opacity: 0; transform: scale(0.4); } }
 @media (prefers-reduced-motion: reduce) { .svc-tested.ok .i { animation: none; } }
+
+/* A service's page is cards, one per group, as the member panel's sections are: the rows stand at one height, the name of what a row
+   holds at the left and its value or control at the right, a hairline between. The labels share one left edge, the controls one right
+   edge, and the page ends with its one primary action at the right. */
+.svc-card { padding-inline: var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-lg); background: var(--panel); }
+.svc-card > .row { min-height: 52px; gap: var(--sp-3); }
+.svc-card > .row + .row::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--line); }
+.svc-card > .row > .lbl { flex: 0 0 auto; }
+.svc-card > .row > .ctl { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; justify-content: flex-end; }
+.svc-card .ctl .field { flex: 0 1 232px; width: 232px; min-width: 96px; }
+.svc-card .ctl .field input { min-width: 0; width: 100%; }
+/* a button beside a field stands as tall as the field (R-UI-17) */
+.svc-card .ctl .btn:not(.icon) { min-height: var(--h-field); }
+.svc-card .ctl .sel { width: 232px; max-width: 100%; justify-content: space-between; }
+.svc-card .ctl .svc-pick { width: 272px; max-width: 100%; }
+/* what a save found (the test, the voices that could not be read) is a line under the row it belongs to, in the card */
+.svc-card > :is(.svc-tested, .svc-note) { margin: 0; padding: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
+.svc-card > .svc-tested.ok { color: var(--ok); }
+.svc-card > .svc-tested.err { color: var(--err); }
+/* the foot: the one primary action at the right, or the quiet words that say it is the one in use */
+.svc-acts { margin-top: var(--sp-2); }
+.svc-inuse { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-field); font-size: var(--fs-sm); color: var(--text-2); }
+.svc-inuse .i { color: var(--accent-text); }

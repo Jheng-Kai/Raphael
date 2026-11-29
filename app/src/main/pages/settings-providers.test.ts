@@ -959,6 +959,28 @@ test.each(speechChoices)("Tools opens and saves the $provider speech $field menu
   expect(document.querySelector("#app-popover")).toBeNull();
 });
 
+test("a settings refresh keeps a typed service key in its card row", async () => {
+  api.servicesStatus.mockResolvedValue({
+    search: { enabled: true, service: "brave", options: [{ id: "brave", needs_key: true, has_key: false, key_optional: false }] },
+    read: { enabled: true, service: "builtin", options: [] },
+    pdf: { enabled: true, service: "builtin", options: [] },
+    vision: { enabled: true, model: "", resolved_model: "", supports_images: true },
+    speech: { enabled: true, service: "edge", options: [] },
+  } satisfies ServicesStatus);
+  await mount("tools");
+  click('[data-k="svc-open:search"]');
+  click('[data-k="svc-svc:brave"]');
+  const field = () => page.el.querySelector<HTMLInputElement>(".svc-card #svc-key-brave")!;
+  const before = field();
+  before.value = "synthetic-key";
+  before.focus();
+  send({ type: "SettingsChanged" });
+  await flush();
+  expect(field()).not.toBe(before);
+  expect(field().value).toBe("synthetic-key");
+  expect(document.activeElement).toBe(field());
+});
+
 test("pickers opened outside Models include enabled connections with zero models for their role", async () => {
   api.modelsCatalog.mockResolvedValue(direct);
   api.providersList.mockResolvedValue({ providers: [{ id: "p9", kind: "ollama", name: "Empty server", enabled: true, has_key: false, base_url: "http://localhost:11434/v1", status: "unknown", models: 0 }] });

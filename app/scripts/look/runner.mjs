@@ -33,6 +33,8 @@ LATIN_NAMES.push("PowerShell");
 LATIN_NAMES.push("usage");
 // The keys as a Mac names them (keys.ts on macOS): 右 Option, Control, Command, Return; and the Mac itself.
 LATIN_NAMES.push("Option", "Control", "Command", "Return", "Mac");
+// The services of Settings > Tools are named as their makers name them in every language.
+LATIN_NAMES.push("Brave", "Tavily", "Exa", "SearXNG", "Jina", "Firecrawl", "ElevenLabs", "Fish", "Audio", "TTS");
 
 /** Typed owner values are synthetic data, just like the initial fixture's values. */
 export function sceneLatinNames(scene, locale, fixture) {

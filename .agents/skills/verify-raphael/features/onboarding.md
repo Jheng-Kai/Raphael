@@ -91,6 +91,8 @@ Settings has no 導覽 entry any more;
    dialogs of that pane (`createServices`): each says which service it uses, keeps its switch and
    opens, inside the card, the choice of service with its key, the model picker for images and the voice controls for speech output. That choice dims the whole
    window like every dialog, the caption strip included (R-UI-141); the window buttons stay on top of the dim.
+   The choice's list and a service's page are the Settings pages (R-SVC-PAGE-01): `onboarding-abilities-choice` and
+   `onboarding-abilities-still` run the `service-alignment` check on them.
 
 R-GUIDE-02: the store's apps (the built-in catalog, Composio's state and Composio's apps) are read in the background from the
 welcome on, so the services step opens on its tiles and never on a lone spinner (`onboarding-services` checks

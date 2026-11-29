@@ -982,6 +982,8 @@ export const th = {
   "providers.backToModels": "กลับไปที่รายการโมเดล",
   "providers.remove": "นำออก",
   "services.remove": "นำออก",
+  "services.removeKeyTitle": "นำคีย์ของ {p0} ออกหรือไม่",
+  "services.removeKeyHint": "คีย์จะถูกลบออกจากคอมพิวเตอร์เครื่องนี้ หากต้องการใช้ {p0} อีกครั้ง ต้องวางคีย์ใหม่",
   "vault.remove": "นำออก",
   "providers.removeHint": "เพิ่มผู้ให้บริการนี้อีกครั้งเพื่อใช้โมเดลของผู้ให้บริการนี้",
   "providers.close": "ปิด",

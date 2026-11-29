@@ -982,6 +982,8 @@ export const vi = {
   "providers.backToModels": "Quay lại danh sách mô hình",
   "providers.remove": "Gỡ bỏ",
   "services.remove": "Gỡ bỏ",
+  "services.removeKeyTitle": "Gỡ khóa của {p0}?",
+  "services.removeKeyHint": "Khóa sẽ bị xóa khỏi máy tính này. Muốn dùng lại {p0}, cần dán khóa lại.",
   "vault.remove": "Gỡ bỏ",
   "providers.removeHint": "Bạn cần thêm lại nhà cung cấp này để dùng các mô hình của họ.",
   "providers.close": "Đóng",

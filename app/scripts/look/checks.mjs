@@ -6373,6 +6373,84 @@ export function checkRendered(name, context = {}) {
     require(comingIn().length === 0, `no row, title or slime comes in again: ${comingIn()}`);
     return { check: name };
   }
+  if (name === "service-alignment") {
+    // Settings > Tools and the guide's abilities draw every service the same way, so what lines up is read from the page: on a
+    // service's page the labels of its rows share one left edge, the controls one right edge, the cards one width, every row one
+    // height with a hairline between, and the foot holds one primary action (or the quiet words that it is in use) at the same
+    // right edge; on the lists the names share a left edge and the chevrons, checks and switches each their own right edge.
+    const edge = (nodes, side) => nodes.map(node => Math.round(node.getBoundingClientRect()[side]));
+    const together = (nodes, side, what) => {
+      const at = edge(nodes, side);
+      require(Math.max(...at) - Math.min(...at) <= 1, `${what} share one ${side} edge (${at.join(", ")})`);
+    };
+    const page = document.querySelector('#svc-dialog');
+    if (page?.querySelector('.svc-acts')) {
+      const head = page.querySelector('.svc-head');
+      require(visible(head?.querySelector('.back-button + .ic + #svc-dlg-title')) && visible(head?.querySelector('.ic .mono')), "the provider name follows its mark and the back button");
+      if (page.closest('.modal')) require(visible(head?.querySelector('.close-button')), "the settings close button is in the provider header");
+      const cards = [...page.querySelectorAll('.svc-card')].filter(visible);
+      if (cards.length) {
+        const rows = [...page.querySelectorAll('.svc-card > .row')].filter(visible);
+        const labels = rows.map(row => row.querySelector(':scope > .lbl')), controls = rows.map(row => row.querySelector(':scope > .ctl'));
+        require(rows.length > 0 && labels.every(visible) && controls.every(visible), "every row has its label at the left and its control at the right");
+        together(cards, 'left', 'the cards'); together(cards, 'right', 'the cards');
+        together(labels, 'left', 'the labels');
+        together(controls, 'right', 'the controls');
+        const heights = rows.map(row => Math.round(row.getBoundingClientRect().height));
+        require(Math.max(...heights) - Math.min(...heights) <= 1, `the rows stand at one height (${heights.join(", ")})`);
+        for (const row of rows) {
+          const box = row.getBoundingClientRect(), label = row.querySelector(':scope > .lbl').getBoundingClientRect(), control = row.querySelector(':scope > .ctl').getBoundingClientRect();
+          require(label.right <= control.left + 1, `the label of "${row.textContent.trim().slice(0, 20)}" and its control do not overlap (${Math.round(label.right)} / ${Math.round(control.left)})`);
+          require(control.right <= box.right + 1 && control.left >= box.left - 1, `the control of "${row.textContent.trim().slice(0, 20)}" stays inside its row`);
+          for (const part of row.querySelectorAll('.ctl > *')) {
+            const at = part.getBoundingClientRect();
+            require(at.left >= control.left - 1 && at.right <= control.right + 1, `${part.className || part.tagName} stays inside the row's control`);
+          }
+        }
+        for (const card of cards) {
+          const inside = [...card.querySelectorAll(':scope > .row')].filter(visible);
+          inside.slice(1).forEach(row => require(getComputedStyle(row, '::before').height === '1px', "a hairline stands between the rows of a card"));
+          require(card.scrollWidth <= card.clientWidth + 1, "a card never scrolls sideways");
+          const lines = [...card.querySelectorAll(':scope > .svc-tested, :scope > .svc-note')].filter(visible);
+          if (lines.length) together([...lines, ...labels.filter(label => card.contains(label))], 'left', 'the lines under a row and the labels');
+        }
+        const remove = page.querySelector('[data-svc="clear"]');
+        if (remove) {
+          require(visible(remove) && remove.matches('.btn.icon.danger') && remove.querySelector('svg') && remove.textContent.trim() === '', "the remove is an icon button");
+          require(getComputedStyle(remove).color === tokenColour(remove, '--err'), "the remove is red");
+          require(remove.closest('.ctl') && !remove.nextElementSibling, "the remove is the last control of its row");
+        }
+        require(![...page.querySelectorAll('.svc-card .btn:not(.icon)')].some(button => button.matches('.pri')), "no card holds the primary action");
+      }
+      const acts = page.querySelector('.svc-acts'), action = acts.firstElementChild;
+      require(visible(acts) && acts.children.length === 1 && visible(action), "the foot holds one thing");
+      const primaries = [...page.querySelectorAll('.btn.pri')].filter(visible);
+      require(primaries.length <= 1 && (primaries.length === 1) !== !!acts.querySelector('.svc-inuse'), `the page has its one primary action, or says quietly that the service is in use (${primaries.length})`);
+      const right = (cards[0] ?? page.querySelector('.svc-view')).getBoundingClientRect().right;
+      require(Math.abs(action.getBoundingClientRect().right - right) <= 1, `the foot's action ends at the cards' right edge (${Math.round(action.getBoundingClientRect().right)} / ${Math.round(right)})`);
+      if (cards.length) require(action.getBoundingClientRect().top >= cards.at(-1).getBoundingClientRect().bottom - 1, "the foot is under the cards");
+      require(page.scrollWidth <= page.clientWidth + 1, "the page does not scroll sideways");
+      return { check: name, kind: 'service', cards: cards.length };
+    }
+    const listed = [...document.querySelectorAll('#svc-dialog .svc-srv')].filter(visible);
+    if (listed.length) {
+      together(listed.map(row => row.querySelector('.ic')), 'left', 'the marks'); together(listed.map(row => row.querySelector('.nm')), 'left', 'the names');
+      together(listed.map(row => row.querySelector('.chev')), 'right', 'the chevrons'); together(listed.map(row => row.querySelector('.svc-chk')), 'right', 'the checks');
+      together(listed, 'left', 'the rows'); together(listed, 'right', 'the rows');
+      return { check: name, kind: 'choice', rows: listed.length };
+    }
+    const items = [...document.querySelectorAll('.svc-item')].filter(visible);
+    require(items.length > 0, "a list of abilities or a service's page is on screen");
+    together(items.map(row => row.querySelector('.nm')), 'left', 'the names'); together(items.map(row => row.querySelector('.chev')), 'right', 'the chevrons');
+    together(items.map(row => row.querySelector('.tg')), 'right', 'the switches'); together(items, 'left', 'the rows'); together(items, 'right', 'the rows');
+    return { check: name, kind: 'abilities', rows: items.length };
+  }
+  if (name === "tools-forward") {
+    // Back from a provider's page to the list and out of the capability, then forward twice: the list, then the provider's page.
+    const page = document.querySelector('#svc-dialog');
+    require(page?.dataset.pageForward === 'search:brave' && visible(document.querySelector('#svc-key-brave')), "two steps forward return to the provider's page the two steps back left");
+    return { check: name };
+  }
   if (name === "onboarding-services-ready") {
     // The store was read from the guide's first page: the step opens on its apps the moment it is drawn, never on a lone spinner.
     require(document.querySelector('#ob')?.dataset.step === 'services', "the services step is open");

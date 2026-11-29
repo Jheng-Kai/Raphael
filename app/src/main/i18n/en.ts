@@ -1099,6 +1099,8 @@ export const en = {
   "services.url": "{p0} address",
   "services.save": "Save",
   "services.remove": "Remove",
+  "services.removeKeyTitle": "Remove the {p0} key?",
+  "services.removeKeyHint": "The key is deleted from this computer. To use {p0} again, paste a key again.",
   "services.keySet": "Set",
   "services.urlInvalid": "The address must start with http:// or https://",
   "services.loadFailed": "Service settings could not be loaded. Reopen Settings > Tools > Services; restart Raphael if it still fails.",

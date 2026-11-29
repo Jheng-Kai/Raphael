@@ -982,6 +982,8 @@ export const id = {
   "providers.backToModels": "Kembali ke daftar model",
   "providers.remove": "Hapus",
   "services.remove": "Hapus",
+  "services.removeKeyTitle": "Hapus kunci {p0}?",
+  "services.removeKeyHint": "Kunci dihapus dari komputer ini. Untuk memakai {p0} lagi, tempel kunci lagi.",
   "vault.remove": "Hapus",
   "providers.removeHint": "Tambahkan kembali penyedia ini untuk menggunakan modelnya lagi.",
   "providers.close": "Tutup",

@@ -1,4 +1,4 @@
-import { NAV_LIMIT, rememberLayerBack, type NavStep } from "./nav-history";
+import { NAV_LIMIT, clearLayerForward, rememberLayerBack, rememberLayerForward, type NavStep } from "./nav-history";
 
 export interface LayerNavigation {
   back?: () => void;
@@ -56,6 +56,48 @@ let order = 0;
 export function bindNavLayer(el: HTMLElement, back: () => void, options: LayerNavigation & { active?: () => boolean } = {}): void {
   el.dataset.navLayer = "";
   inline.set(el, { ...options, order: ++order, back, active: options.active ?? (() => true) });
+}
+
+// ---------- pages drawn inside a tab ----------
+
+interface TabPageHistory {
+  keys: string[];
+  reopen?: (key: string) => void;
+  back?: { event: Event; key: string };
+}
+
+const tabPageHistories = new WeakMap<ParentNode, TabPageHistory>();
+
+/** Remember a tab page when its Back click redraws the tab without that page. */
+export function bindPageForward(root: ParentNode, reopen?: (key: string) => void): void {
+  const keys = Array.from(root.querySelectorAll<HTMLElement>("[data-tab-page][data-page-forward]"), page => page.dataset.pageForward!);
+  const history = tabPageHistories.get(root);
+  if (history) {
+    const back = history.back;
+    const restore = history.reopen;
+    if (back && back.event.eventPhase !== Event.NONE && !keys.includes(back.key) && restore) {
+      history.back = undefined;
+      rememberLayerForward(() => restore(back.key));
+    } else if (history.keys.length !== keys.length || history.keys.some((key, index) => key !== keys[index])) {
+      clearLayerForward();
+    }
+    history.keys = keys;
+    history.reopen = reopen;
+    return;
+  }
+
+  const state: TabPageHistory = { keys, reopen };
+  tabPageHistories.set(root, state);
+  root.addEventListener("click", event => {
+    if (!state.reopen || !(event.target instanceof Element)) return;
+    const button = event.target.closest("[data-page-back]");
+    const page = button?.closest<HTMLElement>("[data-tab-page]");
+    const key = page?.dataset.pageForward;
+    if (!page || !key || !root.contains(page) || !state.keys.includes(key)) return;
+    const back = { event, key };
+    state.back = back;
+    queueMicrotask(() => { if (state.back === back) state.back = undefined; });
+  }, true);
 }
 
 /** Keep unsaved input in its editor until the owner uses the editor's own save or cancel control. */

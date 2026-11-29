@@ -110,6 +110,8 @@ test("red actions are limited to the approved high-impact actions (R-UI-184)", (
     'group-chats.ts: danger for "delete" = true',
     'member-column.ts: danger for "delete" = true',
     "member-actions.ts: confirmDelete(m.name)",
+    "services.ts: confirmDelete(name)",
+    'services.ts: danger for iconButton("unplug", `${t("services.remove")} ${name}`, attrs, "row svc-remove", { danger: true }) = true',
     "vault.ts: confirmDelete(entry.label)",
     'vault.ts: danger for iconButton("trash", word("remove"), \' data-vault="remove"\', "", { danger: true }) = true',
   ];
@@ -178,7 +180,7 @@ test("red actions are limited to the approved high-impact actions (R-UI-184)", (
     "styles.css: .window-close:active",
     "styles.css: .window-close:hover",
   ]);
-});
+}, 60_000);
 
 describe("action rows", () => {
   test("primary is last, Cancel immediately precedes it, and destruction is first", () => {

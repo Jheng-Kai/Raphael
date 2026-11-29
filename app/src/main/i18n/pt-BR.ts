@@ -982,6 +982,8 @@ export const ptBR = {
   "providers.backToModels": "Voltar aos modelos",
   "providers.remove": "Remover",
   "services.remove": "Remover",
+  "services.removeKeyTitle": "Remover a chave do {p0}?",
+  "services.removeKeyHint": "A chave é apagada deste computador. Para usar o {p0} de novo, é preciso colar uma chave novamente.",
   "vault.remove": "Remover",
   "providers.removeHint": "Para usar esses modelos novamente, adicione o provedor de novo.",
   "providers.close": "Fechar",

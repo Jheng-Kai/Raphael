@@ -393,6 +393,18 @@ export function installMock(fixture, config = {}, target = window) {
     target.MediaRecorder = class { state='inactive'; start(){this.state='recording';} stop(){this.state='inactive';this.onstop?.();} };
     target.AudioContext = class { async decodeAudioData(){return {numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])};} async close(){} };
   }
+  // Every service of Settings > Tools with its options, so each provider's page can be opened: no key stored, or every key stored.
+  if (variant.servicePages) {
+    const keyed = variant.servicePages === "keyed";
+    const option = (id, extra = {}) => ({ id, needs_key: false, has_key: false, key_optional: false, ...extra });
+    const keyOption = id => option(id, { needs_key: true, has_key: keyed });
+    Object.assign(data.serviceStatus, {
+      search: { enabled: true, service: "brave", options: [option("openrouter"), keyOption("brave"), keyOption("tavily"), keyOption("exa"), option("searxng", { url_set: keyed })] },
+      read: { enabled: true, service: "jina", options: [option("builtin"), option("jina", { key_optional: true, has_key: keyed }), keyOption("firecrawl"), keyOption("tavily")] },
+      pdf: { enabled: true, service: "builtin", options: [option("builtin"), option("openrouter")] },
+    });
+    for (const speech of data.serviceStatus.speech.options) if (speech.needs_key) Object.assign(speech, { has_key: keyed, has_service_key: keyed });
+  }
   if (variant.missingSearch) data.serviceStatus.search.options.push({id: "searxng", needs_key: false, has_key: false, key_optional: false});
   if (variant.missingVision) data.serviceStatus.vision.supports_images = false;
   if (variant.missingModelList) data.clis = data.clis.map(cli => cli.id === "codex" ? {...cli, installed: true, available: true, models: []} : cli);

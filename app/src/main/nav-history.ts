@@ -20,6 +20,11 @@ export function rememberLayerBack(close: () => void, restore: RestoreLayer, disc
   const wasRestoring = restoring;
   restoring = true;
   try { close(); } finally { restoring = wasRestoring; }
+  rememberLayerForward(restore, discard);
+}
+
+/** Records a Back action whose redraw has already closed a level. */
+export function rememberLayerForward(restore: RestoreLayer, discard?: () => void): void {
   forwardLayers.push({ place, restore, discard });
 }
 

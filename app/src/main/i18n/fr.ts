@@ -982,6 +982,8 @@ export const fr = {
   "providers.backToModels": "Retour aux modèles",
   "providers.remove": "Retirer",
   "services.remove": "Retirer",
+  "services.removeKeyTitle": "Retirer la clé {p0} ?",
+  "services.removeKeyHint": "La clé est supprimée de cet ordinateur. Pour réutiliser {p0}, il faudra coller une clé à nouveau.",
   "vault.remove": "Retirer",
   "providers.removeHint": "Pour réutiliser ses modèles, vous devrez ajouter à nouveau ce fournisseur.",
   "providers.close": "Fermer",
