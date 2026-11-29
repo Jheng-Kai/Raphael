@@ -1,6 +1,11 @@
 # Working in Raphael
 
-- Use English for code, comments and commit messages; talk to the maintainer in Traditional Chinese (繁體中文).
+- Use English for code, comments and everything published; talk to the maintainer in Traditional Chinese (繁體中文).
+- This repository is public. Commit messages, pull request titles and bodies, comments, issues, release notes and
+  every added line describe the product and the change only, never the conversation a change came from or anyone's
+  machine, accounts or data. Follow [open-pr](.agents/skills/open-pr/SKILL.md) for every commit, push and pull
+  request; `app/scripts/publish-check.mjs` enforces it in the git hooks, the Claude Code hook, `verify --changed`
+  and CI.
 - Test what changed (below): the same rule for everyone, every change. Do not run suites by habit.
 - For local UI changes, run mapped affected scenes with
   `npm run look -- <affected scenes> --theme both --width 1120,720,1920x1080` from `app/`.
@@ -42,6 +47,7 @@ from git (everything that differs from where the branch left `origin/main`, comm
    file as text (the shell's method list feeds the boundary tests; `READ_BY_CORE_TESTS` in `verify-checks.mjs`), with
    warnings as errors.
 5. Contrast only when CSS changed, and Rust formatting only when Rust changed.
+6. What the branch would publish: its commit messages and added lines (`publish-check.mjs --range`).
 
 Add to it only what the change itself calls for:
 
