@@ -16,15 +16,6 @@ function openFor(button: HTMLElement): void {
 const picks = (): string[] => [...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")].map((item) => item.dataset.pick!);
 const popover = (): HTMLElement | null => document.querySelector<HTMLElement>("#app-popover");
 
-test('the member computer header overflow has the same right-click entry', () => {
-  const panel = document.createElement('section'); panel.className = 'desktop-panel';
-  panel.innerHTML = `<header>Computer</header><div class="desktop-settings">${iconButton('more','More',' data-computer-menu')}</div>`;
-  document.body.append(panel);
-  const button = panel.querySelector<HTMLButtonElement>('[data-computer-menu]')!;
-  expect(overflowAt(panel.querySelector('header'))?.button).toBe(button);
-  expect(uncoveredOverflows(panel)).toEqual([]);
-});
-
 const press = (target: Element, x: number, y: number): void => {
   target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }));
 };

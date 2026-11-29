@@ -146,7 +146,7 @@
 /* Two round buttons never touch: back and the gear keep a gap between them. */
 .mb-det-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); box-sizing: border-box; width: 100%; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--pa-dpad); }
 .mb-det-fill { flex: 1; }
-.mb-det-scroll { flex: 1; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; gap: var(--pa-dgap); padding: var(--sp-2) var(--pa-dpad) calc(18px + 6 * var(--pa-u)); }
+.mb-det-scroll { flex: 1; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: var(--pa-dgap); padding: var(--sp-2) var(--pa-dpad) calc(18px + 6 * var(--pa-u)); }
 .mb-det-scrim { display: none; }
 /* Under 1120 px the scrim dims the header too: its top row, the header's place, moves the window as the header does. */
 .mb-det-scrim-row { position: absolute; inset: 0 0 auto; height: var(--pa-top); }

@@ -10,22 +10,12 @@
 .desktop-last { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .desktop-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .desktop-shell { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--sp-2); min-height: 0; }
-/* R-PANEL-03: the small screen stands in the middle of the room the Computer tab has below its tabs, with as much room above
-   it as below, for this computer and for the virtual machine alike. What is said about the computer
-   (its state, the missing Docker, a notice, the update line) hangs under the screen out of the flow, and the Chrome toolbar
-   grows upward over the room above it, so nothing moves the screen. A panel too short for the toolbar keeps the room it needs
-   above the screen and scrolls. */
-.mb-det[data-details-tab="computer"] .mb-det-scroll:has(.desktop-panel:not([hidden], [data-expanded])) { padding-block-end: 0; }
-.mb-det[data-details-tab="computer"] .desktop-panel:not([data-expanded]) { margin-block-start: calc(-1 * var(--pa-dgap)); }
-.desktop-panel:not([data-expanded]) { flex: 1 0 auto; }
-.desktop-panel:not([data-expanded]) .desktop-shell { grid-template-rows: minmax(var(--host-browser-toolbar-height, 0px), 1fr) auto minmax(0, 1fr); row-gap: 0; }
-.desktop-panel:not([data-expanded]) .desktop-stand { grid-row: 2; position: relative; min-width: 0; }
-.desktop-panel:not([data-expanded]) .desktop-under { position: absolute; inset: 100% 0 auto; z-index: 1; display: grid; justify-items: center; gap: var(--sp-1); padding-top: var(--sp-2); }
+/* R-PANEL-03: the preview and the Library's first row share the panel's gap and insets. */
+.desktop-panel:not([data-expanded]) { flex: none; }
+.desktop-panel:not([data-expanded]) .desktop-shell { grid-template-rows: auto; }
+.desktop-panel:not([data-expanded]) .desktop-under { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-1); padding-top: var(--sp-2); }
+.desktop-panel:not([data-expanded]) .desktop-under:not(:has(> :not([hidden]))) { display: none; }
 .desktop-panel[data-expanded] :is(.desktop-stand, .desktop-under) { display: contents; }
-.desktop-state-row { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); width: 100%; min-width: 0; }
-.desktop-state-row > .computer-lifecycle { display: contents; }
-/* R-PANEL-03: the preview is captioned with whose screen it is, and the whole preview opens the larger view;
-   under the pointer or keyboard focus a small dark pill says so. */
 .desktop-caption { margin: 0; color: var(--text-3); font-size: var(--fs-xs); text-align: center; }
 /* A sentence of Chrome signing in is centred in lines of an even length, never one that fills the width and reads as left-aligned;
    a line breaks at a space or a stop, not inside a Chinese or Japanese phrase. */
@@ -71,29 +61,17 @@
   --host-browser-text-2: var(--text-2);
   --host-browser-panel: var(--panel);
 }
-/* The larger view: the toolbar is the first row of the frame and the page the second, the whole frame fitted in the window. */
-.desktop-panel[data-expanded] .desktop-screen[data-host-browser] { display: grid; grid-template-rows: auto auto; grid-template-columns: minmax(0, 1fr); aspect-ratio: auto; }
-.desktop-panel[data-expanded] .desktop-screen[data-host-browser]::before { content: ""; grid-area: 2 / 1; width: 100%; aspect-ratio: 1280 / 900; }
-.desktop-panel[data-expanded] .desktop-screen[data-host-browser] > :is(iframe, .desktop-open, .desktop-wallpaper, .desktop-last) { grid-area: 2 / 1; position: absolute; inset: 0; min-height: 0; }
-/* The small screen is the page alone, in the 1280:900 box of the virtual machine's. The toolbar stands on its top edge as one card
-   with it (rounded above, the page rounded below, no gap) and is drawn outside that box, so the box is where it always is. */
-.desktop-panel:not([data-expanded]) .desktop-screen[data-host-browser] {
-  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: visible;
-  border-radius: 0 0 var(--r-lg) var(--r-lg); box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line);
-  clip-path: inset(calc(-1 * var(--host-browser-toolbar-height, 0px) - var(--sp-2)) 0 0 0 round 0 0 var(--r-lg) var(--r-lg));
-}
-.desktop-panel:not([data-expanded]) .desktop-screen[data-host-browser] > iframe { position: absolute; inset: 0; }
+/* The toolbar starts the card, followed by the 1280:900 page. */
+.desktop-screen[data-host-browser] { display: grid; grid-template-rows: auto auto; grid-template-columns: minmax(0, 1fr); aspect-ratio: auto; }
+.desktop-screen[data-host-browser]::before { content: ""; grid-area: 2 / 1; width: 100%; aspect-ratio: 1280 / 900; }
+.desktop-screen[data-host-browser] > :is(iframe, .desktop-open, .desktop-wallpaper, .desktop-last, .desktop-placeholder) { grid-area: 2 / 1; position: absolute; inset: 0; min-height: 0; }
 .host-browser-toolbar {
   z-index: 2; min-width: 0; container-type: inline-size;
   --text: var(--host-browser-text); --text-2: var(--host-browser-text-2);
   --panel: var(--host-browser-panel);
   background: var(--panel); color: var(--text); border-bottom: 1px solid var(--line);
 }
-.desktop-panel[data-expanded] .host-browser-toolbar { grid-area: 1 / 1; }
-.desktop-panel:not([data-expanded]) .host-browser-toolbar {
-  position: absolute; inset: auto 0 100%; border-radius: var(--r-lg) var(--r-lg) 0 0;
-  box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 1px 0 var(--line);
-}
+.host-browser-toolbar { grid-area: 1 / 1; }
 .host-browser-tabs, .host-browser-address-row, .host-browser-history, .host-browser-tab, .host-browser-strip { display: flex; align-items: center; }
 .host-browser-tabs { gap: var(--sp-1); padding: var(--sp-1) var(--sp-2) 0; }
 .host-browser-strip {
@@ -128,14 +106,13 @@
 .host-browser-error { margin: 0 var(--sp-2) var(--sp-2); color: var(--err); font-size: var(--fs-xs); }
 /* A page's JavaScript dialog, which a headless Chrome never draws: over the page, under the toolbar. */
 .host-browser-dialog {
-  grid-area: 1 / 1; align-self: start; justify-self: center; position: relative; z-index: 3;
+  grid-area: 2 / 1; align-self: start; justify-self: center; position: relative; z-index: 3;
   display: flex; flex-direction: column; gap: var(--sp-2);
   width: min(420px, calc(100% - 2 * var(--sp-3))); max-height: calc(100% - 2 * var(--sp-3)); overflow-x: hidden; overflow-y: auto;
   margin-top: var(--sp-3); padding: var(--sp-3);
   --text: var(--host-browser-text); --text-2: var(--host-browser-text-2);
   color: var(--text); background: var(--dialog); border: 1px solid var(--float-edge); border-radius: var(--r-lg); box-shadow: var(--pop);
 }
-.desktop-panel[data-expanded] .host-browser-dialog { grid-area: 2 / 1; }
 .desktop-panel:not([data-expanded]) .host-browser-dialog {
   width: min(420px, calc(100% - 2 * var(--sp-2))); max-height: calc(100% - 2 * var(--sp-2));
   margin-top: var(--sp-2); padding: var(--sp-2); gap: var(--sp-1); line-height: 1.3;
@@ -206,7 +183,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
    the fold-back button in the window buttons' row and one pill at the bottom (R-PANEL-03). */
 :root[data-desktop-expanded] .page-agent .mb-det { position: fixed; inset: var(--window-controls-height) 0 0; width: 100%; max-width: none; padding-top: 0; z-index: 80; transform: none; background: var(--content); }
 :root[data-window-layout][data-desktop-expanded]:not([data-window-modal="true"]) .window-chrome:not([data-member-dialog]) { left: 0; border-top-left-radius: 0; background: var(--content); }
-:root[data-desktop-expanded] .mb-det-scroll { height: 100%; max-width: none; overflow-x: hidden; overflow-y: auto; padding: 0; }
+:root[data-desktop-expanded] .mb-det-scroll { height: 100%; max-width: none; overflow-x: hidden; overflow-y: auto; padding: 0; scrollbar-gutter: auto; }
 :root[data-desktop-expanded] .mb-det-head, :root[data-desktop-expanded] .mb-det-scroll > :not(.desktop-panel), :root[data-desktop-expanded] .det-edge { display: none; }
 .desktop-panel[data-expanded] { display: flex; flex-direction: column; flex: 1; width: 100%; min-height: 0; height: 100%; margin: 0; gap: 0; }
 /* The shell is the room the screen fits in at its own proportions, keeping --desktop-foot of its height for the foot:
@@ -222,7 +199,6 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
   width: min(100cqw, max(0px, (100cqh - var(--desktop-foot) - var(--host-browser-toolbar-height, 0px)) * 1280 / 900));
   aspect-ratio: auto;
 }
-.desktop-panel[data-expanded] .desktop-caption:not([data-certificate]) { display: none; }
 .desktop-panel[data-expanded] .desktop-screen { box-shadow: none; border-radius: var(--r-md); background: var(--desktop-frame-bg); }
 /* The skill review and the file changes take the screen's place, in a quiet box of its size that scrolls on its own. */
 .desktop-panel[data-expanded]:has(.desktop-review:not([hidden])) .desktop-screen { display: none; }
@@ -266,12 +242,9 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 :is(.desktop-mode, .desktop-actions) .btn.sm:is([data-desktop="return"], [data-desktop="discard-teach"]):active:not(:disabled) { background: color-mix(in srgb, var(--text) 22%, var(--surface-2)); }
 :is(.desktop-mode, .desktop-actions) .btn.sm:disabled { border-color: color-mix(in srgb, var(--text) 40%, var(--content)); background: color-mix(in srgb, var(--text) 40%, var(--content)); }
 
-.computer-lifecycle-state { min-width: 0; margin-inline-end: auto; color: var(--text-2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desktop-docker-setup { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; padding-inline: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
-/* The computer menu sits at the end of its row in settings or below Raphael's screen. */
-.desktop-computer-choice { min-width: 0; margin-inline-start: auto; }
+.desktop-computer-choice { min-width: 0; }
 .desktop-computer-choice .sel { max-width: min(100%, 260px); padding-inline-start: var(--sp-2); }
-.desktop-state-row .desktop-computer-choice .sel { height: var(--h-ctl-sm); min-height: var(--h-ctl-sm); font-size: var(--fs-sm); }
 .desktop-computer-choice .sel, .desktop-computer-choice .sel:is(:hover, :active, [aria-expanded="true"]):not(:disabled) { border-color: transparent; background: transparent; }
 .btn.desktop-docker-help { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--link); font: inherit; text-align: start; white-space: normal; }
 .btn.desktop-docker-help:is(:hover, :active):not(:disabled) { background: transparent; text-decoration: underline; text-underline-offset: 3px; }

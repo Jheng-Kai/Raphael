@@ -2,7 +2,7 @@ import chat from "./chat.mjs";
 import questions from "./owner-questions.mjs";
 import mcp from "./mcp-proposals.mjs";
 import pages from "./pages.mjs";
-import { scene, check, click, key, member, scroll, type, wait, waitGone } from "./steps.mjs";
+import { computerLibraryAnchor, scene, check, click, key, member, scroll, type, wait, waitGone } from "./steps.mjs";
 
 const source = [...chat, ...questions, ...mcp, ...pages];
 const alias = (name, original) => ({...source.find(scene => scene.name === original), name});
@@ -42,7 +42,8 @@ export default [
   scene('card-question-key','A focused question takes B, while typing A stays in the answer field', [member(1),wait('[data-owner-question="owner-choice"]'),type('[data-owner-answer-input]','A'),check('card-question-typing'),click('[data-owner-question="owner-choice"] .card-title'),key('b'),wait('[data-card-state="answered"]'),check('card-question-key')],{ownerQuestion:'asked'}),
   scene('card-computer-waiting','The existing live stream sits inside the waiting card', [...entry,check('card-computer-inline')],computer),
   scene('desktop-host-no-card', 'Chrome work opens the Computer tab by itself and puts no card in the conversation',
-    [member(1), wait('.desktop-screen[data-host-browser] iframe[src*="transport=host"]:not([hidden])'), check('desktop-host-no-card'), check('desktop-host-frame')],
+    [member(1), wait('.mb-det[data-details-tab="computer"]:not([hidden])'), ...computerLibraryAnchor, click('#member-tab-computer'),
+      wait('.desktop-screen[data-host-browser] iframe[src*="transport=host"]:not([hidden])'), check('desktop-host-no-card'), check('desktop-host-frame')],
     {running:"fresh",runningMember:1, desktop:{transport:"host",target:"chrome-tab",state:"running",ready:true,control:"member",
       works:[{id:"chrome-tab",turn_id:2,transport:"host",state:"running",tool:"browser_open",reason:""}]}}),
   scene('desktop-host-card', 'The Chrome sign-in card preserves the page aspect',

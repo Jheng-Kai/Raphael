@@ -4,7 +4,7 @@
 // across the cover's lower edge, the name and the role in place. Under them the settings are kinds in a column on the left,
 // as Settings' own, and only the chosen kind is shown, as
 // compact sections, each a name over one tinted list of rows. Every member has the same kinds, Raphael
-// too: tools, skills and commands, personality and instructions, notifications. There is no memory
+// too: computer, tools, skills and commands, personality and instructions, notifications. There is no memory
 // here, nor anywhere in the app: the core keeps it, the member
 // corrects it when told. The model is chosen at the composer alone, and members have no voice. What the panel beside it
 // already shows (routines, messaging) is not here. The personality and the instructions are one kind of thing, the words the
@@ -53,7 +53,7 @@ export interface MemberSettingsHost {
 export interface MemberSettings {
   readonly el: HTMLElement;
   isOpen(): boolean;
-  open(): void;
+  open(category?: Category): void;
   /** Hides the page at once, without a step back (another member or page came in its place). */
   close(): void;
   /** The list changed, or the language: the page is drawn again if it is open. */
@@ -64,8 +64,8 @@ export interface MemberSettings {
   navView(): string;
   /** Shows the view `navView` named, as the presses that lead there do. */
   showNavView(key: string): void;
-  /** The Computer viewer's menu that chooses this computer or the virtual machine, seated in the tools row of the page; `shown` runs when the page opens. */
-  attachComputerChoice(element: HTMLElement, shown: () => void): void;
+  /** The viewer supplies the Computer tab's live settings. */
+  attachComputerSettings(element: HTMLElement, shown: () => void): void;
 }
 
 type View = { kind: "main" } | { kind: "skill"; id: number } | { kind: "command"; id: number | null };
@@ -73,8 +73,9 @@ type Field = "personality" | "instructions";
 type Loaded<T> = T | "loading" | "failed";
 
 /** The kinds of settings in the page's left column, in the owner's order, the same for every member. */
-type Category = "tools" | "skills" | "soul" | "notify";
+type Category = "computer" | "tools" | "skills" | "soul" | "notify";
 const CATEGORIES: readonly { id: Category; icon: IconName; label: MessageKey }[] = [
+  { id: "computer", icon: "monitor", label: "members.panelTab.computer" },
   { id: "tools", icon: "plug", label: "settings.paneTools" },
   { id: "skills", icon: "sparkle", label: "members.profile.skills" },
   { id: "soul", icon: "smile", label: "members.profile.soul" },
@@ -113,7 +114,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   const main = el.querySelector<HTMLElement>(".ms-main")!;
 
   let view: View = { kind: "main" };
-  let category: Category = CATEGORIES[0].id;
+  let category: Category = "tools";
   /** The cover picture being moved: where it was, and where it is now. */
   let reposition: { from: number; at: number } | null = null;
   /** The long fields that are open to be typed in: closed, each is a row of its words. */
@@ -130,8 +131,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   let skillBusy = false;
   let command: { id: number | null; name: string; description: string; template: string } = { id: null, name: "", description: "", template: "" };
   let source = "";
-  /** The computer choice the viewer owns (R-COMP-CHOICE-01): its element is moved into the row each time the page is drawn. */
-  let computerChoice: { element: HTMLElement; shown: () => void } | null = null;
+  let computerSettings: { element: HTMLElement; shown: () => void } | null = null;
   let epoch = 0;
   let drawn = "";
   let drawnFor: number | null = null;
@@ -233,8 +233,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   /**
    * The apps the owner connected, each with its own mark so what the member may use is seen at a glance, and a switch: each
-   * member has its own list. Under
-   * them, how it acts with mail and Slack.
+   * member has its own list. The mail and Slack draft preference comes first.
    */
   function toolsHTML(member: Member): string {
     let rows: string;
@@ -246,14 +245,15 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
         `<div class="ms-row ms-app" data-k="ms-app:${esc(app.id)}">${entryIcon({ name: app.name, icon: app.id, logo: app.logo }, "md")}<span class="ms-label">${esc(app.name)}</span>` +
         `${tg(toolOn(member.tools, app.id), app.name, ` data-ms="tool" data-id="${esc(app.id)}" data-k="ms-tool:${esc(app.id)}"`)}</div>`).join("") || muted(t("memberSettings.noTools"));
     }
-    return section("", rows, "", "ms-tools") +
-      section("", row(t("members.profile.draft"), tg(member.draft_first ?? true, t("members.profile.draft"), ' data-ms="draft" data-k="ms-draft"')), "", "ms-draft") +
-      (computerChoice && member.id !== RAPHAEL_ID ? section("", row(t("memberComputer.mode"), '<div class="ms-computer-slot" data-computer-slot></div>'), "", "ms-computer") : "");
+    return section("", row(t("members.profile.draft"), tg(member.draft_first ?? true, t("members.profile.draft"), ' data-ms="draft" data-k="ms-draft"')), "", "ms-draft") +
+      section("", rows, "", "ms-tools");
   }
 
   /** What the chosen kind holds. */
   function categoryHTML(member: Member): string {
     switch (category) {
+      case "computer":
+        return "";
       case "tools":
         return toolsHTML(member);
       case "skills":
@@ -431,10 +431,13 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       if (input && (!sameMember || id !== typingIn) && input.value !== value) input.value = value;
     }
     drawnFor = member.id;
+    const computerWasMounted = computerSettings?.element.isConnected;
     patchHTML(main, viewHTML(member));
-    // The patch leaves nothing in the slot that it did not draw: the viewer's own menu is seated again.
-    const slot = main.querySelector<HTMLElement>("[data-computer-slot]");
-    if (slot && computerChoice && computerChoice.element.parentElement !== slot) slot.append(computerChoice.element);
+    const slot = main.querySelector<HTMLElement>('.ms-content[data-cat="computer"]');
+    if (slot && computerSettings) {
+      slot.append(computerSettings.element);
+      if (!computerWasMounted) computerSettings.shown();
+    }
     if (sameMember && typingIn) {
       const field = el.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${CSS.escape(typingIn)}`);
       if (field && document.activeElement !== field) field.focus({ preventScroll: true });
@@ -706,16 +709,15 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   return {
     el,
     isOpen: () => !el.hidden,
-    open() {
+    open(initial = "tools") {
       if (!el.hidden) { draw(); return; }
       el.hidden = false;
       el.closest(".page-agent")?.setAttribute("data-member-settings-open", "");
       bindNavLayer(el, goBack);
-      view = { kind: "main" }; category = CATEGORIES[0].id; editing.clear(); saving.clear(); adding = false; source = ""; skillText = null; skillBusy = false;
+      view = { kind: "main" }; category = initial; editing.clear(); saving.clear(); adding = false; source = ""; skillText = null; skillBusy = false;
       skills = "loading"; commands = "loading"; toolChoices = "loading"; reposition = null; delete cover.dataset.repositioning;
       drawn = ""; drawnFor = null;
       draw();
-      if (host.member().id !== RAPHAEL_ID) computerChoice?.shown();
       scroll.scrollTop = 0; el.removeAttribute("data-scrolled");
       el.focus({ preventScroll: true });
       void load();
@@ -728,7 +730,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       reposition = null; delete cover.dataset.repositioning;
     },
     draw,
-    attachComputerChoice(element, shown) { computerChoice = { element, shown }; draw(); },
+    attachComputerSettings(element, shown) { computerSettings = { element, shown }; drawn = ""; draw(); },
     refresh() { void load(); },
     navView() {
       if (view.kind === "skill") return `${category}/skill:${view.id}`;
@@ -737,7 +739,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     },
     showNavView(key) {
       const [tab, inner = ""] = key.split("/");
-      const next = CATEGORIES.find(item => item.id === tab)?.id ?? CATEGORIES[0].id;
+      const next = CATEGORIES.find(item => item.id === tab)?.id ?? "tools";
       const skill = /^skill:(\d+)$/.exec(inner), made = /^command:(\d+|new)$/.exec(inner);
       if (skill) {
         category = next;

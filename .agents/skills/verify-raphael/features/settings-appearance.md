@@ -2,7 +2,7 @@
 
 ## Per-member computer choice
 
-The owner chooses this computer or the virtual machine in the Computer row of a member's Tools settings. Raphael's Computer tab keeps a compact menu below the canvas.
+The owner chooses this computer or the virtual machine in the Computer settings tab for any member, including Raphael.
 See [Member computer](member-computer.md#assigning-a-computer-to-a-member) for the local and SSH choices and their Look scenes.
 
 
@@ -387,7 +387,7 @@ unchanged. Every member's draft
 preference switch is the first row inside the same grouped resource card as
 Skills and Commands.
 
-The member's settings have one computer dropdown (the Computer row of the tools) that includes Local and the saved SSH alias for
+The member's Computer settings have one dropdown that includes Local and the saved SSH alias for
 Docker. The SSH editor saves `computer_ssh_alias` and rejects invalid aliases
 before storage. It shows remote connection errors contextually and checks the host
 on an explicit press. When a local Docker installation is missing, the Docker

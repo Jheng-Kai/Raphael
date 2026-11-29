@@ -71,7 +71,7 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   };
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(() => {
-      // Both views budget for the full toolbar, including a wrapped navigation error.
+      // The larger view budgets for the full toolbar, including a wrapped navigation error.
       screen.closest<HTMLElement>(".desktop-shell")?.style.setProperty("--host-browser-toolbar-height", `${bar.getBoundingClientRect().height}px`);
       measureTitles();
     });
