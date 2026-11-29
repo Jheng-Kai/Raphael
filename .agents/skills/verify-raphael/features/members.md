@@ -27,7 +27,7 @@ npm run look -- member-switch member-switch-yellow member-switch-white member-sw
 
 ## Member settings page
 
-Computer shows the mode dropdown and the desktop control switch as two rows.
+The owner chooses this computer or the virtual machine in the Computer row of a member's Tools settings. Raphael's Computer tab keeps a compact menu below the canvas. (R-COMP-CHOICE-01)
 
 A member's settings are a page of their own, where the conversation is (R-PANEL-05).
 The panel keeps Details / Library / Computer and its bots; its head is the gear on the left and the

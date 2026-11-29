@@ -2,10 +2,8 @@
 
 ## Per-member computer choice
 
-The Computer section of member settings uses the shared dropdown and switch for This
-computer, Isolated computer (Docker) and desktop control. See [Member computer](member-computer.md#this-computer-mode)
-for R-COMP-HOST-01 through R-COMP-HOST-06 and the selected look command.
-The mode row shows the dropdown alone, followed by the desktop control switch on its own row.
+The owner chooses this computer or the virtual machine in the Computer row of a member's Tools settings. Raphael's Computer tab keeps a compact menu below the canvas.
+See [Member computer](member-computer.md#assigning-a-computer-to-a-member) for the local and SSH choices and their Look scenes.
 
 
 ## Interface locale coverage
@@ -149,7 +147,7 @@ No private key belongs in source.
 
 General keeps the owner profile in About you. Tools and Safety retain their shared scope; legacy agent
 links resolve to Tools.
-Computer search opens that member's panel. The virtual machine dropdown opens
+Computer search opens that member's panel. The virtual machine dropdown, in the member's settings, opens
 the SSH editor, with host checks and copyable repair commands.
 
 ```powershell
@@ -389,7 +387,7 @@ unchanged. Every member's draft
 preference switch is the first row inside the same grouped resource card as
 Skills and Commands.
 
-The computer tab has one dropdown that includes Local and the saved SSH alias for
+The member's settings have one computer dropdown (the Computer row of the tools) that includes Local and the saved SSH alias for
 Docker. The SSH editor saves `computer_ssh_alias` and rejects invalid aliases
 before storage. It shows remote connection errors contextually and checks the host
 on an explicit press. When a local Docker installation is missing, the Docker
@@ -408,7 +406,7 @@ desktop-panel, desktop-viewer, desktop-absent, panel-no-computer.
 
 Compare General/Tools/Safety rows with Appearance, the SSH input with General's
 city and the computer dropdown with Appearance's select, the grouped draft row across both members,
-and the computer panel header in the landing and expanded viewer. Inspect all
+and the state row below the computer preview. Inspect all
 contact sheets and relevant full-size panes/popovers at matching sizes/themes.
 Focused tests: settings-view.test.ts, settings-providers.test.ts,
 agent-settings.test.ts, agent-members.test.ts, member-details.test.ts, services.test.ts,

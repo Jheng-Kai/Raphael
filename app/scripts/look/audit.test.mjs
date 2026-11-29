@@ -65,7 +65,7 @@ describe("rendered look checks", () => {
   it("rejects words, a face or a recovery button drawn over an absent computer's wallpaper", () => {
     // An offline computer shows its wallpaper alone and the whole screen is the one press that starts it.
     const browser = new Window();
-    const markup = extra => `<section class="desktop-panel"><header class="desktop-location-header"><button data-computer-choice>This computer</button></header><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge"><span class="desktop-open-pill">Open</span></button></div></section>`;
+    const markup = extra => `<section class="desktop-panel"><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge"><span class="desktop-open-pill">Open</span></button></div></section>`;
     browser.__look = { calls: [] };
     const run = extra => {
       browser.document.body.innerHTML = markup(extra);

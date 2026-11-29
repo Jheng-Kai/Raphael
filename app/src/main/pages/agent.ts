@@ -381,6 +381,7 @@ export function createAgent(app: AppContext, places?: {
     chooseComputer: transport => api.core("agent.computer_choice", { member_id: members.current(), transport }),
     stop: turnId => { const turn = turns.find(turn => turn.id === turnId); return turn?.task ? api.workerCancel(turn.task.id) : turn?.session_id ? api.agentStop(turn.session_id, memberId()) : Promise.resolve(); },
   });
+  members.settings.attachComputerChoice(desktop.computerChoice, desktop.choiceShown);
   members.details.addEventListener('member-panel-tab', () => { if (visible && !roomPane.active) desktop.show(); desktop.sync(); });
   const detailsScrim = document.createElement("div");
   detailsScrim.className = "mb-det-scrim";

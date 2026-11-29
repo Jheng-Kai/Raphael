@@ -208,6 +208,33 @@ export function checkRendered(name, context = {}) {
     require(buttons.every(button => button.matches('[data-desktop="enlarge"]') || button.parentElement === screen), `${context} has no button but its own cover`);
     require(![...screen.querySelectorAll('.desktop-open-pill')].some(visible), `${context} shows no Open pill`);
   };
+  /**
+   * R-PANEL-03: where the small screen stands in the Computer tab. It is the 1280:900 canvas; with Raphael's Chrome the toolbar stands on
+   * it as one card, entirely above it and clear of the tabs; and where the tab is tall enough the room above the canvas equals the room
+   * below it, whatever the computer and whatever is said under it. Returns the canvas's box and whether the tab was tall enough.
+   */
+  const canvasPlace = (panel, context = 'the screen') => {
+    const screen = panel.querySelector('.desktop-screen'), box = screen.getBoundingClientRect();
+    const scroller = panel.closest('.mb-det-scroll'), tabs = scroller.querySelector('.mb-tabs').getBoundingClientRect();
+    const bottom = scroller.getBoundingClientRect().bottom;
+    require(visible(screen) && !panel.hasAttribute('data-expanded'), `${context} is the small screen of the tab`);
+    require(Math.abs(box.width / box.height / (1280 / 900) - 1) <= 0.01, `${context} is the 1280:900 canvas (${Math.round(box.width)}x${Math.round(box.height)})`);
+    const toolbar = screen.querySelector('.host-browser-toolbar'), bar = visible(toolbar) ? toolbar.getBoundingClientRect() : null;
+    if (bar) {
+      require(Math.abs(bar.bottom - box.top) <= 1 && Math.abs(bar.left - box.left) <= 1 && Math.abs(bar.right - box.right) <= 1, `the toolbar stands on the canvas, as wide as it and entirely above it (${Math.round(bar.bottom)} and ${Math.round(box.top)})`);
+      require(bar.top >= tabs.bottom - 1, `the toolbar clears the panel tabs (${bar.top.toFixed(1)} and ${tabs.bottom.toFixed(1)})`);
+      const above = getComputedStyle(toolbar), under = getComputedStyle(screen);
+      require(parseFloat(above.borderTopLeftRadius) > 0 && parseFloat(above.borderTopRightRadius) > 0 && parseFloat(above.borderBottomLeftRadius) === 0
+        && parseFloat(under.borderBottomLeftRadius) > 0 && parseFloat(under.borderBottomRightRadius) > 0 && parseFloat(under.borderTopLeftRadius) === 0, 'the toolbar and the canvas are one card: rounded above and below, square where they meet');
+    }
+    const above = box.top - tabs.bottom, below = bottom - box.bottom;
+    const need = bar?.height ?? 0;
+    const tall = (bottom - tabs.bottom - box.height) / 2 >= need;
+    if (tall) require(Math.abs(above - below) <= 2, `the canvas has as much room above as below (${above.toFixed(1)} and ${below.toFixed(1)})`);
+    else require(Math.abs(above - need) <= 1, `a short tab leaves exactly the toolbar's height above the canvas (${above.toFixed(1)} vs ${need.toFixed(1)})`);
+    require(scroller.scrollWidth <= scroller.clientWidth + 1, 'nothing scrolls sideways');
+    return { box, bar, tall, above, below };
+  };
   /** The state the panel keeps in data for a fixture, now that nothing says it in words. */
   const expectedDesktopState = state => state.lifecycle || ['starting', 'building', 'preparing'].includes(state.state) ? state.state
     : ['stopped', 'missing'].includes(state.state) ? 'stopped' : 'unavailable';
@@ -1204,6 +1231,19 @@ export function checkRendered(name, context = {}) {
     }
     return {check:name};
   }
+  if (name === 'member-panel-remote-location' || name === 'member-panel-location-hover') {
+    const settings = document.querySelector('.ms-pane:not([hidden])'), choice = settings?.querySelector('[data-computer-choice]');
+    require(visible(choice), 'the computer menu is in the member settings');
+    if (name === 'member-panel-remote-location') {
+      require(visible(document.querySelector('.computer-location-popover')), 'the settings menu opens the SSH editor');
+    } else {
+      const style = getComputedStyle(choice);
+      require(choice.matches(':hover') && choice.textContent.includes('mac-mini'), 'the pointer is on the location button');
+      const clear = value => value === 'transparent' || /rgba\(\d+, \d+, \d+, 0\)/.test(value);
+      require(clear(style.backgroundColor) && clear(style.borderTopColor), `the location shows no fill or frame under the pointer (${style.backgroundColor}, ${style.borderTopColor})`);
+    }
+    return {check:name};
+  }
   if (name.startsWith('member-panel-')) {
     const panel = document.querySelector('.mb-det'), selected = panel.querySelector('.mb-tabs [aria-selected="true"]');
     const tab = name.includes('library') ? 'library' : name.includes('details') || name.includes('task-') ? 'details' : 'computer';
@@ -1381,12 +1421,12 @@ export function checkRendered(name, context = {}) {
     } else if (name === 'member-panel-computer-live') {
       require(visible(panel.querySelector('iframe')), 'the existing stream is visible');
       const open = panel.querySelector('[data-desktop="enlarge"]');
-      require(visible(open) && open.closest('.desktop-dock'), 'the larger view has its own button below the live screen');
+      require(visible(open) && open.closest('.desktop-screen'), 'the whole live screen is the press that opens the larger view');
       require(!visible(panel.querySelector('.desktop-caption')), 'no caption stands under the screen');
     } else if (name === 'member-panel-computer-return-live') {
       const screen = panel.querySelector('.desktop-screen'), frame = screen.querySelector('iframe');
       require(visible(frame) && !visible(screen.querySelector('.desktop-placeholder')), 'return shows the live page instead of a bare cover');
-      require(visible(panel.querySelector('.desktop-dock [data-desktop="enlarge"]')), 'the larger view remains available below the screen');
+      require(visible(panel.querySelector('.desktop-screen [data-desktop="enlarge"]')), 'the larger view remains available as the whole screen\'s press');
     } else if (name === 'member-panel-computer-docker-stopped') {
       // The engine failure is not said on the screen; the screen is the press that starts Docker Desktop.
       require(!shownText(panel).includes('Docker Desktop') &&!visible(panel.querySelector('[data-desktop="retry"]')) && !visible(panel.querySelector('[data-desktop-location]')), 'neither Docker Desktop nor a recovery button is drawn');
@@ -1396,19 +1436,12 @@ export function checkRendered(name, context = {}) {
       require(!panel.querySelector('[data-act="docker-download"]'), 'a missing installation draws no download button');
     } else if (name === 'member-panel-computer-remote') {
       require(!shownText(panel.querySelector('.desktop-screen')).includes('studio-mini'), 'a remote failure does not write the host on the screen');
-      require(visible(panel.querySelector('[data-computer-choice]')), 'the computer dropdown still names where the computer lives');
+      require(!panel.querySelector('[data-computer-choice]'), 'the Computer tab holds no computer dropdown: it is a row of the settings');
     } else if (name === 'member-panel-docker-start') {
       const calls = window.__look.calls.filter(call => call.params?.start_docker);
       require(calls.length === 1 && calls[0].params.host === '' && calls[0].params.member_id === 1, 'one explicit press starts only the captured local engine');
       require(panel.querySelector('.desktop-notice').getAttribute('role') === 'status', 'engine readiness is a status notice');
       require(panel.querySelector('.desktop-notice').textContent === 'Docker Desktop 已準備好', 'engine readiness is reported beside its screen');
-    } else if (name === 'member-panel-remote-location') {
-      require(visible(document.querySelector('.computer-location-popover')), 'recovery opens the existing location control');
-    } else if (name === 'member-panel-location-hover') {
-      const button = panel.querySelector('[data-computer-choice]'), style = getComputedStyle(button);
-      require(button.matches(':hover') && button.textContent.includes('mac-mini'), 'the pointer is on the location button');
-      const clear = value => value === 'transparent' || /rgba\(\d+, \d+, \d+, 0\)/.test(value);
-      require(clear(style.backgroundColor) && clear(style.borderTopColor), `the location shows no fill or frame under the pointer (${style.backgroundColor}, ${style.borderTopColor})`);
     }
     return {check:name, tab};
   }
@@ -1433,7 +1466,7 @@ export function checkRendered(name, context = {}) {
     const status = panel.querySelector('.computer-lifecycle-state');
     require(expected ? visible(status) && status.textContent === expected : !visible(status), 'the header keeps the existing preparation or maintenance word');
     require(!visible(panel.querySelector('.desktop-caption')), 'the screen has no caption');
-    require(visible(panel.querySelector('[data-computer-choice]')), 'the computer dropdown stays on the header row');
+    require(!panel.querySelector('[data-computer-choice]'), 'the computer dropdown is no part of the Computer tab');
     const cover = panel.querySelector('[data-desktop="enlarge"]'), bounds = screen.getBoundingClientRect();
     if (['starting', 'building', 'preparing'].includes(phase)) require(!visible(cover), 'a computer that is getting ready is not pressable');
     else {
@@ -1649,44 +1682,85 @@ export function checkRendered(name, context = {}) {
     }
     return {check:name, drawn:turns.map(turn => turn.dataset.id)};
   }
-  if (name === 'computer-header-layout' || name.startsWith('desktop-computer-choice')) {
-    const header = document.querySelector('.desktop-location-header');
-    require(visible(header), 'the member panel header is visible');
-    const panel = header.closest('.desktop-panel'), row = header.querySelector('.desktop-choice-row');
-    const dropdown = row.querySelector('[data-computer-choice]'), status = row.querySelector('.computer-lifecycle-state');
-    const maintenance = row.querySelector('[data-computer-menu]'), buttons = [...row.querySelectorAll('button')].filter(visible);
-    require(visible(dropdown) && buttons.at(-1) === dropdown && buttons.every(button => button === dropdown || button === maintenance), 'the dropdown is the rightmost control, beside maintenance where available');
+  // The Computer tab keeps its controls and status below the canvas (R-PANEL-03, R-COMP-CHOICE-01).
+  if (name === 'computer-panel-layout' || name.startsWith('computer-panel-layout:')) {
+    const panel = document.querySelector('.mb-det .desktop-panel');
+    require(visible(panel), 'the Computer tab is open');
     require(visible(document.querySelector('[data-det="gear"]')) && visible(document.querySelector('[data-det="close"]')), 'gear and close stay available on the panel');
-    const bounds = header.getBoundingClientRect(), choice = dropdown.getBoundingClientRect(), screen = panel.querySelector('.desktop-screen').getBoundingClientRect();
-    require(choice.left >= bounds.left - 1 && Math.abs(choice.right - screen.right) <= 1, 'the dropdown lines up with the right edge of the screen');
-    if (visible(maintenance)) {
-      const more = maintenance.getBoundingClientRect();
-      require(more.right <= choice.left + 1 && more.top < choice.bottom && more.bottom > choice.top, 'maintenance sits to the left of the dropdown on the same row');
+    const place = canvasPlace(panel), screen = place.box;
+    const row = panel.querySelector('.desktop-state-row'), status = row.querySelector('.computer-lifecycle-state'), maintenance = row.querySelector('[data-computer-menu]');
+    const choice = panel.querySelector('[data-computer-choice]');
+    if (name === 'computer-panel-layout:raphael') {
+      require(visible(choice) && row.contains(choice), "Raphael's computer menu is in the row below the canvas");
+    } else require(!choice, 'the member chooses its computer in settings');
+    const setup = panel.querySelector('.desktop-docker-setup');
+    for (const [item, word] of [[row, 'the state row'], [setup, 'the Docker note']]) {
+      if (!visible(item)) continue;
+      const at = item.getBoundingClientRect();
+      require(at.top >= screen.bottom - 1 && at.left >= screen.left - 1 && at.right <= screen.right + 1, `${word} hangs under the screen, inside its width`);
     }
     if (visible(status)) {
-      const word = status.getBoundingClientRect(), first = buttons[0].getBoundingClientRect();
-      require(word.left >= bounds.left - 1 && word.right <= first.left + 1 && word.top < choice.bottom && word.bottom > choice.top, 'the quiet state word fits before the controls on the same row');
+      const word = status.getBoundingClientRect();
+      require(!visible(maintenance) || word.right <= maintenance.getBoundingClientRect().left + 1, 'the quiet state word fits before the maintenance menu');
     }
+    if (name === 'computer-panel-layout:maintenance') require(visible(maintenance) && !visible(status), 'a running virtual machine has maintenance under its screen and no running word');
+    return { check: name, tall: place.tall };
+  }
+  // R-COMP-CHOICE-01: this computer or the virtual machine is one row of the member's tools settings.
+  if (name === 'computer-choice-row') {
+    const pane = document.querySelector('.ms-pane:not([hidden])');
+    require(pane, 'the member settings are open');
+    const row = pane.querySelector('[data-k="ms-computer"] .ms-row'), dropdown = row?.querySelector('[data-computer-choice]');
+    require(visible(row) && visible(dropdown), 'the tools of the settings hold the computer row');
+    require(row.querySelector('.ms-label').textContent === '電腦', 'the row is named as the Computer tab named the choice');
+    const box = row.getBoundingClientRect(), choice = dropdown.getBoundingClientRect(), label = row.querySelector('.ms-label').getBoundingClientRect();
+    require(choice.left >= label.right - 1 && choice.right <= box.right + 1 && Math.abs((choice.top + choice.bottom) / 2 - (box.top + box.bottom) / 2) <= 2, 'the menu is at the row\'s end, level with its name');
+    require(!document.querySelector('.desktop-panel [data-computer-choice]'), 'the Computer tab holds no second menu');
+    require(!pane.querySelector('[data-act="docker-download"]'), 'there is no Docker download button');
+    return { check: name, choice: dropdown.textContent.trim() };
+  }
+  if (name.startsWith('desktop-computer-choice')) {
+    const pane = document.querySelector('.ms-pane:not([hidden])'), panel = document.querySelector('.desktop-panel');
     const setup = panel.querySelector('.desktop-docker-setup'), help = setup.querySelector('[data-docker-help]');
-    require(!panel.querySelector('[data-act="docker-download"]'), 'there is no Docker download button');
+    const dropdown = (pane ?? document).querySelector('[data-computer-choice]');
+    require(!panel.querySelector('[data-computer-choice]'), 'the Computer tab holds no menu of the choice');
+    require(!document.querySelector('[data-act="docker-download"]'), 'there is no Docker download button');
     if (name === 'desktop-computer-choice-host') {
-      require(dropdown.textContent === '這台電腦' && !visible(setup) && !visible(maintenance) && !visible(status), 'watching this computer shows the choice alone');
+      require(pane && visible(dropdown) && dropdown.textContent === '這台電腦' && !visible(setup), 'watching this computer shows the choice alone, in the settings');
     } else if (name === 'desktop-computer-choice-missing') {
-      const explanation = setup.querySelector('span'), style = getComputedStyle(help);
-      require(dropdown.textContent === '虛擬機（本機）' && visible(setup) && explanation.textContent === '尚未安裝 Docker' && help.textContent === `請 ${window.__look.data.members.find(member => member.id === 1).name} 安裝`, 'a missing Docker has one explanation and one ask action, of the member whose computer it is, by its name');
+      require(visible(panel) && !visible(pane ?? null), 'the Computer tab is shown again, and the settings are left');
+      const screen = panel.querySelector('.desktop-screen').getBoundingClientRect(), explanation = setup.querySelector('span'), style = getComputedStyle(help);
+      require(visible(setup) && explanation.textContent === '尚未安裝 Docker' && help.textContent === `請 ${window.__look.data.members.find(member => member.id === 1).name} 安裝`, 'a missing Docker has one explanation and one ask action, of the member whose computer it is, by its name');
       require(setup.querySelectorAll('button').length === 1 && help.matches(':hover') && style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopWidth === '0px', 'the action remains plain text under the pointer');
-      require(Math.abs(explanation.getBoundingClientRect().bottom - help.getBoundingClientRect().bottom) <= 3 && help.getBoundingClientRect().right <= bounds.right + 1, 'the Docker explanation and action fit on one line');
+      require(Math.abs(explanation.getBoundingClientRect().bottom - help.getBoundingClientRect().bottom) <= 3 && help.getBoundingClientRect().right <= screen.right + 1, 'the Docker explanation and action fit on one line');
+      require(setup.getBoundingClientRect().top >= screen.bottom - 1, 'the Docker note hangs under the screen');
+      canvasPlace(panel);
       require(!panel.querySelector('iframe[src]'), 'the unavailable virtual machine has no stream');
     } else if (name === 'desktop-computer-choice-docker') {
       const local = document.querySelector('.menu [data-value="docker-local"]'), remote = document.querySelector('.menu [data-value="docker-remote"]');
-      require(visible(maintenance) && !visible(status), 'a running VM has maintenance and no running word');
       require(dropdown.textContent === '虛擬機（studio-mini）' && visible(local) && local.textContent.includes('虛擬機（本機）') && visible(remote) && remote.getAttribute('aria-checked') === 'true', 'the one menu shows the local and selected SSH locations');
     } else if (name === 'desktop-computer-choice') {
       require(dropdown.textContent === '虛擬機（本機）' && window.__look.calls.some(call => call.method === 'computer.viewer_close'), 'the choice follows the member to Docker and closes the host stream');
       require(window.__look.calls.filter(call => call.method === 'agent.computer_choice').length === 1 && !window.__look.calls.some(call => call.command === 'agent_ask_text'), 'saving the choice creates no conversation message');
       require(!panel.querySelector('iframe[src]'), 'saving the choice leaves a stopped virtual machine asleep');
     }
-    return { check: name, choice: dropdown.textContent, status: shownText(status) };
+    return { check: name, choice: dropdown?.textContent };
+  }
+  // The screen stands in one place whichever computer the member uses: Raphael's Chrome (its toolbar grows upward, over the room above
+  // the screen) and the virtual machine (a scene measures one, switches the choice in the settings, and measures the other).
+  if (name.startsWith('computer-canvas-place:')) {
+    const panel = document.querySelector('.mb-det .desktop-panel');
+    require(visible(panel), 'the Computer tab is open');
+    const place = canvasPlace(panel), kept = (window.__computerCanvas ??= {}), hosted = !!place.bar;
+    require(hosted === name.endsWith(':host'), 'the measurement uses the requested computer');
+    kept[hosted ? 'host' : 'docker'] = { top: place.box.top, left: place.box.left, width: place.box.width, tall: place.tall, window: [innerWidth, innerHeight] };
+    const [one, other] = [kept.host, kept.docker];
+    if (one && other) {
+      require(one.window.join() === other.window.join(), 'both were measured in one window');
+      require(Math.abs(one.left - other.left) <= 1 && Math.abs(one.width - other.width) <= 1, `the canvas has the same width and left edge for both computers (${one.left}/${one.width} and ${other.left}/${other.width})`);
+      if (one.tall && other.tall) require(Math.abs(one.top - other.top) <= 1, `the canvas has the same top for both computers (${one.top.toFixed(1)} and ${other.top.toFixed(1)})`);
+    }
+    return { check: name, hosted, tall: place.tall, top: place.box.top, above: place.above, below: place.below };
   }
   if (name.startsWith('computer-suggestion-')) {
     const card = document.querySelector('.computer-suggestion-card'), button = card.querySelector('.computer-suggestion-action');
@@ -2456,8 +2530,7 @@ export function checkRendered(name, context = {}) {
       if (active) require(trigger.getAttribute('aria-label').includes(' · ') && trigger.title.includes(' · '), 'the name says the computer is working, to a screen reader and on hover');
       else require(!trigger.getAttribute('aria-label').includes(' · ') && !trigger.title.includes(' · '), 'a member not at the computer has nothing added to its name, the shared computer running or not');
     } else if (name === 'level-panel' || name === 'level-off' || name === 'level-no-computer') {
-      // Since the panel tabs the computer has its own tab, headed by its state and shared location control.
-      require(panel.dataset.detailsTab === 'computer' && visible(panel.querySelector('[data-computer-choice]')), 'the computer tab keeps its computer dropdown');
+      require(panel.dataset.detailsTab === 'computer', 'the computer screen has its own tab');
       require(!panel.querySelector('[data-tab="routines"], .mb-rt [role="switch"], [data-desktop="expand"]') && !visible(panel.querySelector('[data-desktop="collapse"]')), 'there is no routines page, row switch or visible collapse control');
       if (name !== 'level-no-computer') require(visible(desktop) && visible(desktop.querySelector('.desktop-screen')), 'the computer tab shows the screen');
       if (name === 'level-off') {
@@ -5698,7 +5771,7 @@ export function checkRendered(name, context = {}) {
       require(!panel.querySelector('[data-act="docker-download"]'),'absent Docker draws no download button');
       require(!shownText(panel).includes('Docker'),'absent Docker is not explained in words');
       require(visible(panel.querySelector('[data-desktop="enlarge"]')),'the whole screen is the press that tries again');
-      require(visible(panel.querySelector('[data-computer-choice]')),'the dropdown stays so the owner can choose another computer');
+      require(!panel.querySelector('[data-computer-choice]'),'the choice of another computer is the settings\' row, not a menu of the tab');
       require(!calls.some(call=>call.method==='computer.viewer_open'),'reading the missing state never starts a computer');
       return {check:name};
     }
@@ -6038,9 +6111,12 @@ export function checkRendered(name, context = {}) {
       require(Math.abs(canvas.width - win.innerWidth) <= 1 && Math.abs(canvas.height - win.innerHeight) <= 1, 'the canvas fills the iframe edge to edge');
       const screen = frame.closest('.desktop-screen'), outer = screen.getBoundingClientRect();
       const bar = screen.querySelector('.host-browser-toolbar').getBoundingClientRect();
-      require(Math.abs(outer.height - bar.height - box.height) <= 1 && Math.abs(bar.bottom - box.top) <= 1 &&
-        Math.abs(box.left - outer.left) <= 1 && Math.abs(box.right - outer.right) <= 1, 'the toolbar sits above an edge-to-edge page');
       const panel = screen.closest('.desktop-panel');
+      // The larger view's frame is the toolbar and the page; the small screen is the page alone, the toolbar standing on its top edge.
+      const framed = panel.hasAttribute('data-expanded') ? Math.abs(outer.height - bar.height - box.height) <= 1 : Math.abs(outer.height - box.height) <= 1 && Math.abs(outer.top - box.top) <= 1;
+      require(framed && Math.abs(bar.bottom - box.top) <= 1 &&
+        Math.abs(box.left - outer.left) <= 1 && Math.abs(box.right - outer.right) <= 1, 'the toolbar sits above an edge-to-edge page');
+      if (!panel.hasAttribute('data-expanded')) canvasPlace(panel);
       if (panel.hasAttribute('data-expanded')) {
         const shell = screen.closest('.desktop-shell').getBoundingClientRect();
         require(Math.abs(outer.left + outer.right - shell.left - shell.right) <= 1 &&
@@ -6071,7 +6147,10 @@ export function checkRendered(name, context = {}) {
       require([omitted, ...card.querySelectorAll('[data-dialog-answer]')].every(element => {
         const rect = element.getBoundingClientRect();
         return rect.top >= box.top && rect.bottom <= box.bottom + 1;
-      }), 'the note and the buttons stay inside the card');
+      }), `the note and the buttons stay inside the card (${box.height.toFixed(1)} px; ${[...card.children].map(element => {
+        const rect = element.getBoundingClientRect();
+        return `${element.className}: ${(rect.top - box.top).toFixed(1)}–${(rect.bottom - box.top).toFixed(1)}`;
+      }).join(', ')})`);
     }
     const controls = [...card.querySelectorAll('[data-dialog-answer], .host-browser-dialog-answer')];
     if (auth) {
@@ -6093,7 +6172,8 @@ export function checkRendered(name, context = {}) {
     require(visible(toolbar) && visible(frame), 'the browser toolbar and live page are both in the existing screen');
     const outer = screen.getBoundingClientRect(), bar = toolbar.getBoundingClientRect(), page = frame.getBoundingClientRect();
     const within = (a, b) => Math.abs(a - b) <= 1;
-    require(within(bar.top, outer.top) && within(bar.bottom, page.top) && within(page.bottom, outer.bottom) &&
+    const larger = !!screen.closest('.desktop-panel[data-expanded]');
+    require((larger ? within(bar.top, outer.top) : within(bar.bottom, outer.top)) && within(bar.bottom, page.top) && within(page.bottom, outer.bottom) &&
       within(page.left, outer.left) && within(page.right, outer.right), 'the toolbar sits above an edge-to-edge page');
     require(strip.querySelectorAll('[aria-pressed="true"]').length === 1, 'one shown tab is visibly selected');
     if (name === 'desktop-host-tabs-many') {
@@ -6119,7 +6199,7 @@ export function checkRendered(name, context = {}) {
     const inline = document.querySelector('[data-card-desktop-screen] iframe:not([hidden]), [data-card-screen] iframe:not([hidden])');
     const frame = inline ?? document.querySelector('.desktop-panel iframe');
     // Since the panel tabs the computer tab's header (state word and location) heads the screen; the old caption is hidden.
-    const heading = inline ? inline.closest('.conversation-card')?.querySelector('.card-head') : document.querySelector('.desktop-panel[data-expanded] .desktop-dock') ?? document.querySelector('.desktop-location-header');
+    const heading = inline ? inline.closest('.conversation-card')?.querySelector('.card-head') : document.querySelector('.desktop-panel[data-expanded] .desktop-dock') ?? document.querySelector('.desktop-stand');
     // Native WebView checks enter the cross-origin viewer itself; look can inspect both documents.
     const embedded = !!document.querySelector('#noVNC_container');
     if (!embedded) {
@@ -12793,7 +12873,12 @@ export function checkRendered(name, context = {}) {
         require(rows.size <= 3 && rows.size < kinds.length, `a narrow page's kinds are pills that wrap, not a tall list (${rows.size} rows)`);
       }
       for (const item of kinds) require(item.querySelector("span").scrollWidth <= item.querySelector("span").clientWidth + 1, `${item.dataset.cat} shows its whole name`);
-      const expected = { soul: ["ms-personality", "ms-instructions"], skills: ["ms-skills", "ms-library", "ms-commands"], tools: ["ms-tools", "ms-draft"], notify: ["ms-notify"] }[category];
+      const expected = {
+        soul: ["ms-personality", "ms-instructions"],
+        skills: ["ms-skills", "ms-library", "ms-commands"],
+        tools: raphael ? ["ms-tools", "ms-draft"] : ["ms-tools", "ms-draft", "ms-computer"],
+        notify: ["ms-notify"],
+      }[category];
       const sections = [...pane.querySelectorAll(".ms-section[data-k]")].filter(visible).map(section => section.dataset.k);
       require(sections.join() === expected.join(), `${category} shows ${expected.join()} (${sections.join()})`);
       for (const section of pane.querySelectorAll(".ms-section[data-k]")) {

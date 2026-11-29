@@ -3,9 +3,9 @@
 ## Assigning a computer to a member
 
 R-COMP-CHOICE-01 through R-COMP-CHOICE-04 and R-COMP-HOST-02 through R-COMP-HOST-06.
-The owner assigns the member's computer in the Computer tab. Its one dropdown
-saves the choice without posting in chat, with the local and SSH Docker locations
-in the same menu. New members use Raphael Chrome. The member receives its assigned
+The owner chooses this computer or the virtual machine in the Computer row of a member's Tools settings. Raphael's Computer tab keeps a compact menu below the canvas.
+The menu includes local and SSH Docker locations and saves the choice without posting in chat.
+New members use Raphael Chrome. The member receives its assigned
 computer's tools and a read-only status tool. A failed startup is reported in the
 conversation. Switching the preference leaves an idle VM asleep. Only the owner's
 Alt+Space quick ask can operate the owner's actual desktop.
@@ -77,7 +77,7 @@ it is idle; a sleeping one is not woken and comes up with the folders. Core cove
 `core/tests/computer/test_project_mounts_live.py`. To check live with Docker: make a real container, add a temporary project folder, and see the mount with `docker inspect` and `docker exec ls`, with no other step.
 
 Opening a page opens the Computer tab on that same page. The page fills the frame
-under the [host browser toolbar](#host-browser-toolbar). A takeover card appears only while a member waits for the owner for
+under the [host browser toolbar](#host-browser-toolbar), which stands on the page's top edge. A takeover card appears only while a member waits for the owner for
 an owner-only step. The reason stays on the card, while the thread shows the member's own words.
 Done releases input and resumes the original call on the requested tab, its related
 popup or its live opener.
@@ -103,10 +103,12 @@ Chrome's profile process tree. The VM keeps its own idle setting.
 
 Run from `app/`:
 ```sh
-npm run look -- member-settings desktop-computer-choice desktop-computer-choice-missing desktop-computer-choice-docker desktop-computer-suggestion-installed desktop-computer-suggestion-missing desktop-computer-suggestion-this-pc desktop-panel desktop-host-no-card desktop-host-panel desktop-host-takeover desktop-host-handback desktop-host-skip-idle desktop-quiet-vm --theme both --width 1120,720,1920x1080
+npm run look -- member-settings desktop-computer-choice desktop-computer-choice-missing desktop-computer-choice-docker computer-choice-row-raphael computer-canvas-place desktop-computer-suggestion-installed desktop-computer-suggestion-missing desktop-computer-suggestion-this-pc desktop-panel desktop-host-no-card desktop-host-panel desktop-host-takeover desktop-host-handback desktop-host-skip-idle desktop-quiet-vm --theme both --width 1120,720,1920x1080
 ```
 
-Inspect the local and SSH choices, saved switching, both suggestion actions and the one that comes back to this computer from the virtual machine, normal Chrome
+The choice scenes open the member's settings from the panel's gear and choose there (`computer-choice-row` checks the row's name,
+place and sole menu). `computer-choice-row-raphael` opens Raphael's menu below the canvas. `computer-canvas-place` measures the screen for Raphael's Chrome and for
+the virtual machine in one scene (see "The screen's place in the Computer tab"). Inspect the local and SSH choices, saved switching, both suggestion actions and the one that comes back to this computer from the virtual machine, normal Chrome
 work opening the Computer tab without a card, the full-frame page, takeover and Done, and
 the idle panels after a skipped Chrome request or unavailable VM.
 Look uses the production canvas with fixture frames. Run `test_host_computer.py` and
@@ -146,6 +148,21 @@ first 1280×900 picture within one second on a static local page before and afte
 reconnection, and changes that page through the toolbar without holding input.
 VM engine and native Chrome use their own gates.
 
+## The screen's place in the Computer tab
+
+R-PANEL-03 and R-COMP-CHOICE-01. The small screen is the 1280:900 canvas of the computer, and it stands in one place whichever
+computer the member uses: vertically centred in the room the tab has below the panel's tabs, with as much room above it as below.
+The lifecycle row, missing-Docker note, update line, notice and Raphael's compact menu sit below the canvas outside its layout flow. With this computer the
+browser's tabs and address bar are drawn above the canvas, growing upward into the room above it, as one card with it (the toolbar
+rounded above, the canvas rounded below, no gap). A panel too short for the toolbar above a centred canvas moves the canvas down only
+as far as the toolbar needs, so it never covers the tabs, and scrolls; nothing scrolls sideways. The larger view and takeover keep their
+own frame (the toolbar is the first row of the frame there).
+
+`computer-canvas-place` measures the canvas for Raphael's Chrome, switches the choice in the settings to the virtual machine, and measures
+it again: the same left edge and width, the same top within 1 px, equal room above and below within 2 px where the tab is tall enough, the
+toolbar entirely above the canvas and clear of the panel tabs. Run the scene at `720x460` in both themes to check the minimum downward shift.
+`computer-panel-layout` checks the placement of the lifecycle row and Docker note below the canvas.
+
 ## Host browser toolbar
 
 R-COMP-HOST-07 and R-UI-180. The Computer panel and enlarged view share an
@@ -154,8 +171,8 @@ controls. They act on the member's Chrome while watching and during takeover.
 The member recovers to a current tab or opens a new one and reads it before
 retrying an action aimed at a closed tab. The member's Chrome viewport stays
 at 1280×900 during watch, takeover and handback. The page
-keeps that aspect edge to edge below the toolbar and in the sign-in card preview.
-The enlarged view fits the entire frame, including the toolbar, in the window.
+keeps that aspect edge to edge, in the Computer tab (where the toolbar stands on its top edge, outside the 1280:900 box) and in the
+sign-in card preview. The enlarged view fits the entire frame, including the toolbar (its first row), in the window.
 
 A Chrome target with a member-owned opener belongs to that same member. The view follows the new
 tab or popup, including a small sign-in window, and returns to the live opener on
@@ -1295,14 +1312,14 @@ This supersedes every earlier note below that describes words, the member face, 
 recovery buttons (Start Docker, Use remote, Download, Retry), the Open pill, the caption under the screen or the header
 state word for an offline computer. While a computer is not showing its live screen (sleeping, starting, waking, updating,
 repairing, stopped Docker, missing installation, remote failure, missing image) the panel draws only the wallpaper: no text,
-face, button, pill or caption inside the screen. The state stays in `data-desktop-state`. The current computer selection
-may have a short word in the header beside the dropdown. Docker's locations are part of that menu.
+face, button, pill or caption inside the screen. The state stays in `data-desktop-state`. The current computer's
+short state word sits below the screen (see "The screen's place in the Computer tab").
 
 One press anywhere on the screen (the `[data-desktop="enlarge"]` cover, visible in every state except while it is getting
 ready) starts it: asleep wakes it, a stopped engine starts Docker through `computer.viewer_status {start_docker:true}`, a
 stalled or unreachable stream reopens, and a running screen opens the larger view as before. Rendered checks use the shared
 `requireBareScreen` helper in scripts/look/checks.mjs. desktop-install and member-panel-remote-location keep their names but
-cover the absent computer's bare screen and the SSH editor opened from the computer dropdown.
+cover the absent computer's bare screen and the SSH editor opened from the settings' computer dropdown.
 
 ## Three-tab member panel and local engine recovery
 
@@ -1310,7 +1327,7 @@ A clear Details / Library / Computer hierarchy that explains the actual unavaila
 
 R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and all offline states. Enter from the conversation title for Details; use the monitor for Computer. Gear retains identity, memory, skills, commands and voice. The panel reads the existing private worker-task lane (including delegated private work), newest first. Tasks open their existing results and stop/rerun through the row menu. Library uses the shared team-file chip; file handles are scoped to the selected member's local workspace/team folder, with recorded artifacts/pages retained even without a running computer. Remote volumes are never scanned as local paths. The current scan is capped at 500 entries, depth 3, 100 visible files and 100 task/page/artifact records; ordinary Show more advances by 12.
 
-Each thing is said once. Sleeping, starting, waking, updating, repairing, stopped Docker Desktop, missing installation, named remote failure and missing image show the full sentence only inside the screen. The header keeps the existing short preparation and maintenance words. A normally running computer shows no status word in the header. Buttons sit after the sentence in normal flow; every offline state has the existing member slime. Only a live screen offers Enlarge and Take control underneath, with no repeated name caption. Details keeps the outer conversation heading and suppresses the list's internal heading. Owner engine recovery starts only the installed local app and reports readiness without implicitly creating a computer (a member's own tool call also starts the installed Docker Desktop and waits up to 120 s, see R-PANEL-04; reads and the viewer still never do); selecting the location recovery opens the existing control. No administrator/app-update advice is shown for a stopped engine.
+Each thing is said once. Sleeping, starting, waking, updating, repairing, stopped Docker Desktop, missing installation, named remote failure and missing image show the full sentence only inside the screen. A state row under the screen keeps the existing short preparation and maintenance words. A normally running computer shows no status word. Buttons sit after the sentence in normal flow; every offline state has the existing member slime. Only a live screen offers Enlarge and Take control underneath, with no repeated name caption. Details keeps the outer conversation heading and suppresses the list's internal heading. Owner engine recovery starts only the installed local app and reports readiness without implicitly creating a computer (a member's own tool call also starts the installed Docker Desktop and waits up to 120 s, see R-PANEL-04; reads and the viewer still never do); selecting the location recovery opens the existing control. No administrator/app-update advice is shown for a stopped engine.
 
 Every section of Details and of Library is one pattern (R-PANEL-12): a small muted label over one rounded card of the panel's width
 that groups its rows (routines, the chat platforms in one card, the Library's recency groups), each state of a section (empty line,
@@ -1330,9 +1347,8 @@ Inspect every contact sheet and full-size computer state at light 720/dark 1120 
 
 ## Settings and lifecycle merge
 
-The computer tab header right-aligns the dropdown with the screen. When available,
-maintenance sits to its left. The dropdown opens the SSH editor with its explicit host check and copyable
-repairs from the existing viewer_status owner RPC.
+The lifecycle state and maintenance menu sit below the canvas. The computer menu opens the SSH editor with its explicit host check
+and copyable repairs from the existing viewer_status owner RPC.
 
 ```powershell
 npm run look -- settings-owner safety desktop-host-local desktop-host-remote desktop-panel computer-maintenance-menu computer-state-sleeping owner-output-folder --theme both --width 1120,720,1920x1080

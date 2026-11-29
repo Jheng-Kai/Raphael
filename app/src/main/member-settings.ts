@@ -64,6 +64,8 @@ export interface MemberSettings {
   navView(): string;
   /** Shows the view `navView` named, as the presses that lead there do. */
   showNavView(key: string): void;
+  /** The Computer viewer's menu that chooses this computer or the virtual machine, seated in the tools row of the page; `shown` runs when the page opens. */
+  attachComputerChoice(element: HTMLElement, shown: () => void): void;
 }
 
 type View = { kind: "main" } | { kind: "skill"; id: number } | { kind: "command"; id: number | null };
@@ -128,6 +130,8 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   let skillBusy = false;
   let command: { id: number | null; name: string; description: string; template: string } = { id: null, name: "", description: "", template: "" };
   let source = "";
+  /** The computer choice the viewer owns (R-COMP-CHOICE-01): its element is moved into the row each time the page is drawn. */
+  let computerChoice: { element: HTMLElement; shown: () => void } | null = null;
   let epoch = 0;
   let drawn = "";
   let drawnFor: number | null = null;
@@ -243,7 +247,8 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
         `${tg(toolOn(member.tools, app.id), app.name, ` data-ms="tool" data-id="${esc(app.id)}" data-k="ms-tool:${esc(app.id)}"`)}</div>`).join("") || muted(t("memberSettings.noTools"));
     }
     return section("", rows, "", "ms-tools") +
-      section("", row(t("members.profile.draft"), tg(member.draft_first ?? true, t("members.profile.draft"), ' data-ms="draft" data-k="ms-draft"')), "", "ms-draft");
+      section("", row(t("members.profile.draft"), tg(member.draft_first ?? true, t("members.profile.draft"), ' data-ms="draft" data-k="ms-draft"')), "", "ms-draft") +
+      (computerChoice && member.id !== RAPHAEL_ID ? section("", row(t("memberComputer.mode"), '<div class="ms-computer-slot" data-computer-slot></div>'), "", "ms-computer") : "");
   }
 
   /** What the chosen kind holds. */
@@ -427,6 +432,9 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     }
     drawnFor = member.id;
     patchHTML(main, viewHTML(member));
+    // The patch leaves nothing in the slot that it did not draw: the viewer's own menu is seated again.
+    const slot = main.querySelector<HTMLElement>("[data-computer-slot]");
+    if (slot && computerChoice && computerChoice.element.parentElement !== slot) slot.append(computerChoice.element);
     if (sameMember && typingIn) {
       const field = el.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${CSS.escape(typingIn)}`);
       if (field && document.activeElement !== field) field.focus({ preventScroll: true });
@@ -707,6 +715,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       skills = "loading"; commands = "loading"; toolChoices = "loading"; reposition = null; delete cover.dataset.repositioning;
       drawn = ""; drawnFor = null;
       draw();
+      if (host.member().id !== RAPHAEL_ID) computerChoice?.shown();
       scroll.scrollTop = 0; el.removeAttribute("data-scrolled");
       el.focus({ preventScroll: true });
       void load();
@@ -719,6 +728,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       reposition = null; delete cover.dataset.repositioning;
     },
     draw,
+    attachComputerChoice(element, shown) { computerChoice = { element, shown }; draw(); },
     refresh() { void load(); },
     navView() {
       if (view.kind === "skill") return `${category}/skill:${view.id}`;

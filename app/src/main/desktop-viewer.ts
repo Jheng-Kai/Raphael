@@ -16,6 +16,7 @@ import { askInChat } from "./chat-ask";
 import { mountComputerLocation } from "./computer-location";
 import { mountComputerLifecycle } from "./computer-lifecycle";
 import { computerStateLabel, computerStateText, computerUpdateLine } from './computer-state';
+import { RAPHAEL_ID } from "./members";
 
 type ComputerTransport = "host" | "docker";
 
@@ -81,22 +82,28 @@ export function preparationHTML(state: DesktopState, face = ""): string {
 }
 
 export function mountDesktopViewer(host: HTMLElement, member: () => number,
-  options: { timeline: HTMLElement; conversation: () => number | undefined; name: () => string; face?(): string; closePanel?(): void; openPanel(): void; panelVisible(): boolean; status?(active: boolean): void; changed?(): void; stop?(turnId: number): Promise<unknown>; trySkill?(text: string): void; chooseComputer?(transport: ComputerTransport): Promise<void> }): { show(): void; hide(closePreview?: boolean): void; refresh(): void; refreshStatus(): void; sync(): void; carry(before: Element): void; takeover(): void; watch(): void; expanded(): boolean; waitingForOwner(turnId: number): boolean } {
+  options: { timeline: HTMLElement; conversation: () => number | undefined; name: () => string; face?(): string; closePanel?(): void; openPanel(): void; panelVisible(): boolean; status?(active: boolean): void; changed?(): void; stop?(turnId: number): Promise<unknown>; trySkill?(text: string): void; chooseComputer?(transport: ComputerTransport): Promise<void> }): { show(): void; hide(closePreview?: boolean): void; refresh(): void; refreshStatus(): void; sync(): void; carry(before: Element): void; takeover(): void; watch(): void; expanded(): boolean; waitingForOwner(turnId: number): boolean; computerChoice: HTMLElement; choiceShown(): void } {
   const panel = document.createElement("section");
   panel.className = "desktop-panel"; panel.id = 'member-computer-panel'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'member-tab-computer'); panel.hidden = true;
   // The larger view fills the window and folds back
   // from beside the window buttons. Everything about the computer sits in one foot directly under the screen and
   // as wide as it: one quiet line of state above the pill, and a demonstration's actions beside the pill. The
   // skill review and the file changes take the screen's own place, so the foot never moves.
-  panel.innerHTML = `<div class="desktop-location-header"><div class="desktop-choice-row"><span class="computer-lifecycle-state" role="status"></span><div class="computer-lifecycle"></div><div class="desktop-computer-choice"></div></div><p class="desktop-docker-setup" hidden></p></div><div class="desktop-takeover-bar" hidden>${roundBackButton(t("members.panelBack"), ' data-desktop="back" hidden')}${iconButton("shrink", t("desktop.collapse"), ' data-desktop="collapse" hidden')}</div><div class="desktop-shell">` +
-    `<div class="desktop-screen"><img class="desktop-wallpaper" alt=""><img class="desktop-last" alt="" hidden><div class="desktop-placeholder"></div>${btn("", "sm", ' data-desktop="retry" hidden')}` +
+  panel.innerHTML = `<div class="desktop-takeover-bar" hidden>${roundBackButton(t("members.panelBack"), ' data-desktop="back" hidden')}${iconButton("shrink", t("desktop.collapse"), ' data-desktop="collapse" hidden')}</div><div class="desktop-shell">` +
+    `<div class="desktop-stand"><div class="desktop-screen"><img class="desktop-wallpaper" alt=""><img class="desktop-last" alt="" hidden><div class="desktop-placeholder"></div>${btn("", "sm", ' data-desktop="retry" hidden')}` +
     `<iframe referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin" hidden></iframe>` +
-    `<button type="button" class="btn desktop-open" data-desktop="enlarge" hidden><span class="desktop-open-pill">${ico("open")}<span></span></span></button></div><p class="desktop-caption" role="status" hidden></p><div class="desktop-review" hidden></div>` +
+    `<button type="button" class="btn desktop-open" data-desktop="enlarge" hidden><span class="desktop-open-pill">${ico("open")}<span></span></span></button></div>` +
+    // What is said about the computer stands under the screen, outside the flow: it never moves the screen.
+    `<div class="desktop-under"><div class="desktop-state-row" hidden><span class="computer-lifecycle-state" role="status"></span><div class="computer-lifecycle"></div></div><p class="desktop-docker-setup" hidden></p><p class="desktop-caption" role="status" hidden></p></div></div><div class="desktop-review" hidden></div>` +
     `<div class="desktop-foot"><div class="desktop-notes"><p class="desktop-request" role="status" hidden></p><p class="desktop-notice" role="status" hidden></p><p class="desktop-recording" role="status" hidden></p><div class="desktop-teach-missing" hidden></div><div class="desktop-try" hidden><input class="mb-fin" data-teach-input maxlength="4000">${btn("", "sm", ' data-desktop="try-teach"')}</div></div>` +
     `<div class="desktop-bar"><div class="desktop-dock"><div class="desktop-mode"><span class="desktop-mode-label" role="status">${ico("eye")}<span></span></span>${btn("", "sm", ' data-desktop="take" hidden')}${btn("", "sm", ' data-desktop="return"')}</div>${iconButton("more", t("chat.more"), ' data-desktop="menu" aria-haspopup="menu" aria-expanded="false"')}</div>` +
     `<div class="desktop-actions">${btn("", "sm danger", ' data-desktop="discard-teach" hidden')}${btn("", "sm", ' data-desktop="teach"')}</div></div></div></div>`;
-  const locationHeader = panel.querySelector<HTMLElement>(".desktop-location-header")!;
-  const choice = panel.querySelector<HTMLElement>(".desktop-computer-choice")!;
+  // Member settings use this menu, and Raphael keeps it in the row below the screen.
+  const choice = document.createElement("div");
+  choice.className = "desktop-computer-choice";
+  const stateRow = panel.querySelector<HTMLElement>(".desktop-state-row")!;
+  const lifecycleControls = stateRow.querySelector<HTMLElement>(".computer-lifecycle")!;
+  const under = panel.querySelector<HTMLElement>(".desktop-under")!;
   const status = panel.querySelector<HTMLElement>(".computer-lifecycle-state")!;
   const setup = panel.querySelector<HTMLElement>(".desktop-docker-setup")!;
   let choosing = false;
@@ -241,7 +248,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   /** Status and the stream are each tied to the conversation that asked for them. */
   let stateMember: number | undefined, stateConversation: number | undefined;
   let maintenance: { member: number; phase: NonNullable<DesktopState['lifecycle']> } | undefined;
-  const lifecycle = mountComputerLifecycle(panel.querySelector<HTMLElement>(".computer-lifecycle")!, member, () => state, async (action, captured) => {
+  const lifecycle = mountComputerLifecycle(lifecycleControls, member, () => state, async (action, captured) => {
     const id = member();
     const operation = { member: id, phase: (action === 'update' ? 'updating' : action === 'repair' ? 'repairing' : 'waking') as NonNullable<DesktopState['lifecycle']> };
     maintenance = operation;
@@ -345,7 +352,9 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     enlarge.toggleAttribute('data-asleep', asleep);
     paint(enlarge.querySelector<HTMLElement>('.desktop-open-pill > span')!, 'textContent', t("desktop.openShort"));
     const expanded = panel.hasAttribute('data-expanded');
-    paint(locationHeader, 'hidden', expanded);
+    // The one line of a notice stands under the small screen, and among the larger view's quiet lines above its pill.
+    if (expanded && notice.parentElement === under) panel.querySelector('.desktop-recording')!.before(notice);
+    else if (!expanded && notice.parentElement !== under) under.append(notice);
     const transport = selected();
     const selectedState = requested?.status ?? (transport === actual() ? state : undefined);
     const statusText = transport === "idle" || !selectedState
@@ -355,14 +364,18 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     paint(status, "hidden", !showStatus);
     patchHTML(status, showStatus ? `<span data-computer-state-text>${esc(statusText)}</span>` : "");
     const dockerMissing = transport === "docker" && selectedState?.error === "docker_missing";
-    paint(setup, "hidden", !dockerMissing);
+    paint(setup, "hidden", !dockerMissing || expanded);
     patchHTML(setup, dockerMissing ? `<span>${esc(t("memberComputer.dockerRequired"))}</span> ${btn(esc(t("memberComputer.setupHelp", { p0: options.name() })), "desktop-docker-help", " data-docker-help")}` : "");
+    const ownChoice = member() === RAPHAEL_ID && !!options.chooseComputer;
+    if (ownChoice && choice.parentElement !== stateRow) stateRow.append(choice);
+    else if (!ownChoice && choice.parentElement === stateRow) choice.remove();
     if (options.chooseComputer) {
       const label = t("memberComputer.mode");
       patchHTML(choice, sel([{ value: "idle", label }, ...choices()], selectedValue(), label,
         ` data-computer-choice data-k="computer-choice"${location.ready() ? " data-location-ready" : ""}${choosing || state?.control === "owner" ? " disabled" : ""}`));
     }
     lifecycle.draw(!expanded && transport === "docker");
+    paint(stateRow, "hidden", expanded || status.hidden && !ownChoice && lifecycleControls.querySelector<HTMLElement>("[data-computer-menu]")!.hidden);
     placeStripButtons(expanded);
     attr(collapseButton, 'title', t('desktop.collapse')); attr(collapseButton, 'aria-label', t('desktop.collapse'));
     paint(collapseButton, 'hidden', !expanded);
@@ -1101,7 +1114,8 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     sync() {
       if (foreign()) refreshPanel();
       if (!options.panelVisible()) {
-        location.hide();
+        // The SSH locations popover can also open from member settings.
+        if (!choice.isConnected || choice.closest('[hidden]')) location.hide();
         keepStream();
       } else if (!session) restoreStream();
       timeline.sync();
@@ -1114,6 +1128,10 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     /** The panel's computer row was pressed: a sleeping or stopped computer is started, a running one opens in the larger view. */
     watch() { visible = true; enlarge.click(); },
     expanded: () => panel.hasAttribute('data-expanded'),
+    /** The row of the member's settings that chooses this computer or the virtual machine (R-COMP-CHOICE-01). */
+    computerChoice: choice,
+    /** The settings drew the row: its SSH locations are read once, whether or not the Computer tab is open. */
+    choiceShown() { if (!location.ready()) void location.refresh().then(draw); draw(); },
     waitingForOwner: turnId => waiting().some(work => work.turn_id === turnId),
   };
 }

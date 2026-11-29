@@ -17,7 +17,8 @@ const chooseComputer = vi.fn(async (_transport: "host" | "docker") => {});
 const flush = async (): Promise<void> => { for (let i=0; i<30; i++) await Promise.resolve(); };
 const panel = (): HTMLElement => host.querySelector('.desktop-panel')!;
 const frame = (): HTMLIFrameElement => host.querySelector('iframe')!;
-const computerChoice = (): HTMLButtonElement => panel().querySelector("[data-computer-choice]")!;
+// The choice is a row of the member's settings, outside the panel; the test seats it beside the panel as the settings page does.
+const computerChoice = (): HTMLButtonElement => mounted.computerChoice.querySelector("[data-computer-choice]")!;
 const selectComputer = (value: string): void => {
   computerChoice().click();
   document.querySelector<HTMLButtonElement>(`[role="menuitemradio"][data-value="${value}"]`)!.click();
@@ -139,6 +140,7 @@ beforeEach(() => {
   api.ownerClipboardSequence.mockResolvedValue(null); api.desktopClipboard.mockResolvedValue({put:true});
   host=document.createElement('aside'); host.innerHTML='<div class="mb-det-scroll"></div><ol><li data-desktop-slot="42"></li></ol>'; document.body.append(host);
   mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",face:()=>faceHTML({id:member,name:'Sample'},22),openPanel:()=>{panelOpen=true;},closePanel:()=>{panelOpen=false;},panelVisible:()=>panelOpen,trySkill:trySent,changed:waitChanged,chooseComputer});
+  host.append(mounted.computerChoice);
 });
 afterEach(async()=>{mounted.hide(true);resetAsks();await flush();document.body.replaceChildren();vi.useRealTimers();});
 
@@ -174,7 +176,9 @@ test("only a Docker choice shows the missing-Docker line and asks the member, by
   mounted.show(); await flush();
   expect(computerChoice().textContent).toBe("這台電腦");
   expect(panel().querySelector("[data-docker-help]")).toBeNull();
-  expect(panel().querySelectorAll(".desktop-location-header button[aria-haspopup]:not([hidden])")).toHaveLength(1);
+  // The choice is the member settings' row: the Computer tab has no menu of it, above its screen or anywhere.
+  expect(panel().querySelector("[data-computer-choice]")).toBeNull();
+  expect(mounted.computerChoice.querySelectorAll("button[aria-haspopup]")).toHaveLength(1);
   selectComputer("docker"); await flush();
   expect(computerChoice().textContent).toBe("虛擬機（本機）");
   expect(frame().src).toContain("/chrome/host.html");
@@ -204,6 +208,32 @@ test("the same Docker menu names its SSH host and can save the local location", 
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("computer_ssh_alias", "");
   expect(computerChoice().textContent).toBe("虛擬機（本機）");
   expect(chooseComputer).not.toHaveBeenCalled();
+});
+
+test("the settings' row reads the SSH locations once, though the Computer tab is closed", async () => {
+  panelOpen = false;
+  api.desktopStatus.mockResolvedValue({...running, transport:"docker", host:"studio-mini"});
+  api.settingsGet.mockResolvedValue({settings:{computer_ssh_alias:"studio-mini"}});
+  mounted.show(); await flush();
+  expect(computerChoice().hasAttribute("data-location-ready")).toBe(false);
+  mounted.choiceShown(); await flush();
+  expect(computerChoice().hasAttribute("data-location-ready")).toBe(true);
+  expect(computerChoice().textContent).toBe("虛擬機（studio-mini）");
+  mounted.choiceShown(); await flush();
+  expect(api.settingsGet).toHaveBeenCalledTimes(1);
+});
+
+test("Raphael keeps its choice below the screen until another member is selected", async () => {
+  member = 0;
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({...running, transport: "host"});
+  mounted.show();
+  await flush();
+  expect(panel().querySelector(".desktop-under .desktop-state-row")!.contains(computerChoice())).toBe(true);
+  member = 1;
+  mounted.refresh();
+  await flush();
+  expect(panel().querySelector("[data-computer-choice]")).toBeNull();
 });
 
 test('the host sign-in card uses the canvas transport and returns its live request from the shared panel', async () => {
@@ -570,8 +600,10 @@ test("the larger view keeps the review and one foot inside the screen's shell, a
   panelOpen=true;mounted.show();await flush();message('connected');
   const shell = panel().querySelector('.desktop-shell')!, foot = shell.querySelector(':scope > .desktop-foot')!;
   // R-PANEL-08: the screen, the boxes that take its place and the foot are one column; nothing of the computer sits outside it.
-  expect([...shell.children].map(child => child.className)).toEqual(['desktop-screen', 'desktop-caption', 'desktop-review', 'desktop-foot']);
-  expect([...foot.querySelectorAll(':scope > .desktop-notes > *')].map(child => child.className)).toEqual(['desktop-request', 'desktop-notice', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
+  expect([...shell.children].map(child => child.className)).toEqual(['desktop-stand', 'desktop-review', 'desktop-foot']);
+  expect([...shell.querySelector(':scope > .desktop-stand')!.children].map(child => child.className)).toEqual(['desktop-screen', 'desktop-under']);
+  expect([...shell.querySelectorAll(':scope > .desktop-stand > .desktop-under > *')].map(child => child.className)).toEqual(['desktop-state-row', 'desktop-docker-setup', 'desktop-caption', 'desktop-notice']);
+  expect([...foot.querySelectorAll(':scope > .desktop-notes > *')].map(child => child.className)).toEqual(['desktop-request', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
   expect(foot.querySelector(':scope > .desktop-bar > .desktop-dock [data-desktop="menu"]')).not.toBeNull();
   expect(foot.querySelector(':scope > .desktop-bar > .desktop-actions [data-desktop="teach"]')).not.toBeNull();
   api.desktopTeach.mockResolvedValueOnce({id:'demo',state:'recording',text:''});
@@ -582,6 +614,17 @@ test("the larger view keeps the review and one foot inside the screen's shell, a
   expect(shownText(panel()).split('正在整理技能草稿').length - 1).toBe(1);
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.hidden).toBe(true);
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="discard-teach"]')!.hidden).toBe(false);
+});
+
+test("a notice stands under the small screen and among the larger view's quiet lines", async () => {
+  panelOpen=true;mounted.show();await flush();message('connected');
+  const notice = panel().querySelector<HTMLElement>('.desktop-notice')!;
+  expect(notice.parentElement!.className).toBe('desktop-under');
+  enlarge().click();await flush();
+  expect(notice.parentElement!.className).toBe('desktop-notes');
+  expect([...notice.parentElement!.children].map(child => child.className)).toEqual(['desktop-request', 'desktop-notice', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
+  host.querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!.click();await flush();
+  expect(notice.parentElement!.className).toBe('desktop-under');
 });
 
 test('a failed draft can be retried without recording again',async()=>{
@@ -1350,11 +1393,14 @@ test.each([
   api.desktopStatus.mockResolvedValue({...running, transport:'docker', ...phase});
   panelOpen = true;
   mounted.show(); await flush();
-  const row = panel().querySelector<HTMLElement>('.desktop-choice-row')!;
+  const row = panel().querySelector<HTMLElement>('.desktop-under > .desktop-state-row')!;
   const status = row.querySelector<HTMLElement>('.computer-lifecycle-state')!;
+  expect(row.hidden).toBe(false);
   expect(status.hidden).toBe(false);
   expect(status.textContent).toBe(t(word));
-  expect([...row.querySelectorAll('button:not([hidden])')]).toEqual([row.querySelector('[data-computer-menu]'), computerChoice()]);
+  // The state and the maintenance menu hang under the screen, out of the flow; the choice of computer is not among them.
+  expect([...row.querySelectorAll('button:not([hidden])')]).toEqual([row.querySelector('[data-computer-menu]')]);
+  expect(panel().querySelector('.desktop-screen')!.contains(row)).toBe(false);
 });
 
 test('watching wakes a sleeping computer and opens a running one large, the way the Computer tab does', async () => {
