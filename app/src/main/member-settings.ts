@@ -74,13 +74,14 @@ type Loaded<T> = T | "loading" | "failed";
 
 /** The kinds of settings in the page's left column, in the owner's order, the same for every member. */
 type Category = "computer" | "tools" | "skills" | "soul" | "notify";
-const CATEGORIES: readonly { id: Category; icon: IconName; label: MessageKey }[] = [
+const CATEGORIES = [
   { id: "computer", icon: "monitor", label: "members.panelTab.computer" },
   { id: "tools", icon: "plug", label: "settings.paneTools" },
   { id: "skills", icon: "sparkle", label: "members.profile.skills" },
   { id: "soul", icon: "smile", label: "members.profile.soul" },
   { id: "notify", icon: "bell", label: "memberSettings.notify" },
-];
+] as const satisfies readonly { id: Category; icon: IconName; label: MessageKey }[];
+const DEFAULT_CATEGORY = CATEGORIES[0].id;
 const tr = t as unknown as (key: MessageKey) => string;
 
 /** Where a cover picture is shown, 0 (its top) to 100 (its bottom); 50 until the owner moves it. */
@@ -114,7 +115,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   const main = el.querySelector<HTMLElement>(".ms-main")!;
 
   let view: View = { kind: "main" };
-  let category: Category = "tools";
+  let category: Category = DEFAULT_CATEGORY;
   /** The cover picture being moved: where it was, and where it is now. */
   let reposition: { from: number; at: number } | null = null;
   /** The long fields that are open to be typed in: closed, each is a row of its words. */
@@ -709,7 +710,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   return {
     el,
     isOpen: () => !el.hidden,
-    open(initial = "tools") {
+    open(initial: Category = DEFAULT_CATEGORY) {
       if (!el.hidden) { draw(); return; }
       el.hidden = false;
       el.closest(".page-agent")?.setAttribute("data-member-settings-open", "");
@@ -738,8 +739,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       return category;
     },
     showNavView(key) {
-      const [tab, inner = ""] = key.split("/");
-      const next = CATEGORIES.find(item => item.id === tab)?.id ?? "tools";
+      const [tab, detail = ""] = key.split("/");
+      const selected = CATEGORIES.find(item => item.id === tab);
+      const next = selected?.id ?? DEFAULT_CATEGORY;
+      const inner = selected ? detail : "";
       const skill = /^skill:(\d+)$/.exec(inner), made = /^command:(\d+|new)$/.exec(inner);
       if (skill) {
         category = next;

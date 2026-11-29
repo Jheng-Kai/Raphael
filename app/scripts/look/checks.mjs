@@ -12954,12 +12954,15 @@ export function checkRendered(name, context = {}) {
       const loose = [...document.images].filter(image => getComputedStyle(image).getPropertyValue("-webkit-user-drag") !== "none");
       require(loose.length === 0, `no picture on the page can be dragged (${loose.map(image => image.className || image.src.slice(0, 40)).join(", ")})`);
       require(visible(face) && face.getBoundingClientRect().bottom > edge.bottom + 8, "the face still crosses the cover's lower edge");
-      // Every icon on the picture keeps its own soft surface, so it reads on any photo in either theme.
+      // The cover's own icon keeps its soft surface on any photo in either theme.
       const bare = value => /^(transparent|rgba\(0, 0, 0, 0\))$/.test(value);
       const change = cover.querySelector('[data-ms="cover"]');
       require(visible(change) && !bare(getComputedStyle(change).backgroundColor), `the cover's icon has its round surface on the picture (${getComputedStyle(change).backgroundColor})`);
       const controls = document.querySelector(".window-controls");
-      if (controls && visible(controls)) require(!bare(getComputedStyle(controls).backgroundColor), "the window's own buttons have a surface on the picture");
+      if (controls && visible(controls)) {
+        const style = getComputedStyle(controls);
+        require(bare(style.backgroundColor) && style.backgroundImage === "none" && style.borderRadius === "0px", "the shared caption buttons stay flat over the picture");
+      }
       return { check: name };
     }
     if (name === "member-settings-cover") {

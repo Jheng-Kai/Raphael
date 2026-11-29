@@ -84,8 +84,7 @@ test.each([3, 0])("Computer comes first and holds the live computer settings for
   const tab = $('.ms-nav [data-cat="computer"]');
   expect(tab.textContent).toBe(t("members.panelTab.computer"));
   expect(tab.querySelector("svg.i")).not.toBeNull();
-  expect(page.el.contains(computer)).toBe(false);
-  await cat("computer");
+  expect(tab.getAttribute("aria-current")).toBe("page");
   expect($('.ms-content[data-cat="computer"]').firstElementChild).toBe(computer);
   expect(shown).toHaveBeenCalledTimes(1);
 
@@ -132,9 +131,9 @@ describe("the page of a member", () => {
     expect(face.querySelector('.mb-face-pencil[aria-hidden="true"] svg.i')).not.toBeNull();
     expect($<HTMLInputElement>("#ms-name").value).toBe("日文老師");
     expect($<HTMLInputElement>("#ms-role").value).toBe("N2 嚴格版");
-    // The kinds stand in a column on the left, in the owner's order; Tools is the default from the general entry.
+    // The kinds stand in a column on the left, with the first one selected on open.
     expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
-    expect($('[data-cat="tools"]').getAttribute("aria-current")).toBe("page");
+    expect($('[data-cat="computer"]').getAttribute("aria-current")).toBe("page");
     await cat("soul");
     expect(sections()).toEqual(["ms-personality", "ms-instructions"]);
     for (const section of page.el.querySelectorAll(".ms-section[data-k]")) expect(section.querySelector(":scope > .ms-head > h2")!.textContent!.length, section.getAttribute("data-k")!).toBeGreaterThan(0);
@@ -605,9 +604,27 @@ describe("going back", () => {
     current = 4;
     page.open(); await flush();
     expect(page.el.dataset.view).toBe("main");
-    expect($('[data-cat="tools"]').getAttribute("aria-current")).toBe("page");
+    expect($('[data-cat="computer"]').getAttribute("aria-current")).toBe("page");
     expect($<HTMLInputElement>("#ms-name").value).toBe("行程管家");
     expect(host.back).not.toHaveBeenCalled();
+  });
+
+  test("an explicit settings tab wins and an invalid navigation tab opens Computer", async () => {
+    await open();
+    page.close();
+    page.open("tools"); await flush();
+    expect($('[data-cat="tools"]').getAttribute("aria-current")).toBe("page");
+
+    page.showNavView("tools/skill:1"); await flush();
+    expect(page.el.dataset.view).toBe("skill");
+    expect(page.navView()).toBe("tools/skill:1");
+
+    for (const key of ["", "unknown/skill:1"]) {
+      page.showNavView("skills");
+      page.showNavView(key);
+      expect(page.el.dataset.view).toBe("main");
+      expect($('[data-cat="computer"]').getAttribute("aria-current")).toBe("page");
+    }
   });
 
   test("a late read for the member left cannot fill the next member's page", async () => {

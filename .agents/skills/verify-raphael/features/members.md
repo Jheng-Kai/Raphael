@@ -27,7 +27,7 @@ npm run look -- member-switch member-switch-yellow member-switch-white member-sw
 
 ## Member settings page
 
-The first tab is Computer for every member, including Raphael (R-COMP-CHOICE-01). It holds the computer choice, state and virtual machine maintenance in grouped cards. The panel's gear opens Computer settings from its Computer tab and Tools from Details or Library.
+The first tab is Computer for every member, including Raphael (R-COMP-CHOICE-01). It holds the computer choice, state and virtual machine maintenance in grouped cards. The gear opens Computer from every panel tab. A route without a valid tab opens Computer, and an explicit tab in a navigation link or history entry opens that tab.
 
 A member's settings are a page of their own, where the conversation is (R-PANEL-05).
 The panel keeps Details / Library / Computer and its bots; its head is the gear on the left and the
@@ -45,8 +45,9 @@ The page, top to bottom: a cover the owner can change:
 a pattern in the member's own slime colour (dots by default, grid, lines, glow, plain; tokens only) or
 the owner's picture (`members.set_cover`, `members.update {cover}`), changed from one soft round image
 icon at the cover's lower right whose menu shows the patterns as small covers and 從電腦選…; the picture
-stays put under the pointer and cannot be dragged out of the window, as no picture in the app can (R-UI-119); then the
-face large across the cover's lower edge with the panel's dim-and-pencil edit (the same picker), the
+stays put under the pointer and cannot be dragged out of the window, as no picture in the app can (R-UI-119).
+Over the picture, the window caption uses the shared square buttons and their usual hover fills, including red for Close (R-UI-141).
+The face sits large across the cover's lower edge with the panel's dim-and-pencil edit (the same picker), the
 name and the role typed in place (Raphael's name is the language's own and its face the first blue slime: shown, not typed, with no role and no picture to change, R-RAPHAEL-UI-03). Under them the settings are kinds in a
 column on the left, as Settings' own, each an icon and a name, and only the chosen kind is shown beside
 it; a page narrower than 680 px puts the
