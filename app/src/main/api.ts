@@ -422,6 +422,8 @@ export const secretsClearOpenrouterKey = (): Promise<Record<string, never>> => c
 export const servicesStatus = (): Promise<ServicesStatus> => core("services.status");
 export const speechVoices = (provider: string): Promise<{ voices?: import("./types").SpeechVoice[]; error?: string }> =>
   core("speech.voices", { provider });
+export const speechModels = (provider: string): Promise<{ models?: import("./types").SpeechVoice[]; error?: string }> =>
+  core("speech.models", { provider });
 export const speechTest = (provider: string): Promise<{ ok?: boolean; error?: string }> =>
   core("speech.test", { provider });
 /** Keeps `key` for `service` in the vault (Windows Credential Manager). The key never comes back. */

@@ -2158,8 +2158,6 @@ export const ru = {
   "skillLib.update": "Обновить",
   "skillLib.remove": "Удалить",
   "skillLib.removeHint": "После удаления это нельзя будет использовать, и отменить это нельзя.",
-  "skillLib.skipped": "Не удалось загрузить /{p0}. {p1}",
-  "skillLib.invalidPackage": "В пакете есть недопустимый или неподдерживаемый файл.",
   "skillLib.invalidDocument": "Для навыка нужен читаемый документ Markdown в кодировке UTF-8.",
   "skillLib.failed": "Не получилось. Попробуйте ещё раз.",
   "skillLib.badArchive": "Этот архив не открывается или содержит недопустимые файлы.",

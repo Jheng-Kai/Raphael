@@ -156,10 +156,10 @@ async def test_member_speech_tool_places_audio_in_its_workspace(output, tmp_path
     ("openai", "api.openai.com", "/v1/audio/speech", ("authorization", "Bearer test-key"),
      {"model": "gpt-4o-mini-tts", "input": "Hello", "voice": "alloy", "response_format": "mp3"}),
     ("elevenlabs", "api.elevenlabs.io", "/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
-     ("xi-api-key", "test-key"), {"text": "Hello", "model_id": "eleven_multilingual_v2"}),
+     ("xi-api-key", "test-key"), {"text": "Hello", "model_id": "eleven_flash_v2_5"}),
     ("fish_audio", "api.fish.audio", "/v1/tts", ("authorization", "Bearer test-key"),
      {"text": "Hello", "reference_id": "a" * 32, "format": "mp3"}),
-    ("gemini", "generativelanguage.googleapis.com", "/v1beta/models/gemini-2.5-flash-preview-tts:generateContent",
+    ("gemini", "generativelanguage.googleapis.com", "/v1beta/models/gemini-3.8-flash-lite-tts:generateContent",
      ("x-goog-api-key", "test-key"), {"contents": [{"parts": [{"text": "Hello"}]}], "generationConfig": {
          "responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}},
      }}),
@@ -182,7 +182,8 @@ async def test_http_speech_requests(tmp_path, provider, host, path, header, payl
         if provider == "elevenlabs":
             assert request.url.params["output_format"] == "mp3_44100_128"
         if provider == "fish_audio":
-            assert request.headers["model"] == "s1"
+            # The free model is named on every request: one without a model header is billed as the paid one.
+            assert request.headers["model"] == "s2.1-pro-free"
         if provider == "gemini":
             return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {
                 "mimeType": "audio/L16;codec=pcm;rate=24000", "data": base64.b64encode(pcm).decode(),
@@ -236,6 +237,64 @@ async def test_elevenlabs_voice_cache_and_http_failures(tmp_path):
         assert len(calls) == 2
         assert await service.say({"text": "Hello"}) == {"error": "auth"}
         assert await service.test_provider({"provider": "elevenlabs"}) == {"error": "auth"}
+
+
+@pytest.mark.parametrize("provider, host, path, body, expected", [
+    ("openai", "api.openai.com", "/v1/models",
+     {"data": [{"id": "whisper-1"}, {"id": "tts-1"}, {"id": "gpt-4o-mini-tts-2026-01-01"}, {"id": "gpt-4o-mini-tts"}]},
+     ["gpt-4o-mini-tts", "tts-1", "gpt-4o-mini-tts-2026-01-01"]),
+    ("elevenlabs", "api.elevenlabs.io", "/v1/models",
+     [{"model_id": "eleven_v3", "can_do_text_to_speech": True}, {"model_id": "scribe_v1", "can_do_text_to_speech": False},
+      {"model_id": "eleven_new_v9", "can_do_text_to_speech": True}, {"model_id": "bad id", "can_do_text_to_speech": True}],
+     ["eleven_v3", "eleven_new_v9"]),
+    ("gemini", "generativelanguage.googleapis.com", "/v1beta/models",
+     {"models": [{"name": "models/gemini-2.5-pro-preview-tts", "supportedGenerationMethods": ["generateContent"]},
+                 {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+                 {"name": "models/gemini-9-tts", "supportedGenerationMethods": ["generateContent"]},
+                 {"name": "models/gemini-embed-tts", "supportedGenerationMethods": ["embedContent"]}]},
+     ["gemini-2.5-pro-preview-tts", "gemini-9-tts"]),
+])
+async def test_a_provider_lists_its_own_speech_models_documented_first(tmp_path, provider, host, path, body, expected):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        assert (request.method, request.url.host, request.url.path) == ("GET", host, path)
+        assert "listed-key" in (request.headers.get("authorization", "") + request.headers.get("xi-api-key", "")
+                                + request.headers.get("x-goog-api-key", ""))
+        return httpx.Response(200, json=body)
+
+    settings = {**DEFAULTS, "speech_provider": provider}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        service = SpeechOutput(AttachmentStore(tmp_path), settings, lambda: "en", key=lambda _: "listed-key", http=lambda: http)
+        listed = await service.list_models({"provider": provider})
+        assert [row["id"] for row in listed["models"]] == expected
+        assert await service.list_models({"provider": provider}) == listed
+        assert len(calls) == 1
+        # A listed model is spoken with once chosen, though no document names it.
+        settings[f"speech_{provider}_model"] = expected[-1]
+        assert service.model(provider) == expected[-1]
+        assert service.status()["options"][[*settings_providers()].index(provider)]["lists_models"] is True
+
+
+def settings_providers():
+    from raphael_core.services.tts_providers import PROVIDERS
+    return PROVIDERS
+
+
+async def test_a_provider_that_cannot_list_falls_back_to_its_documented_models(tmp_path):
+    def respond(request):
+        return httpx.Response(500)
+
+    settings = {**DEFAULTS, "speech_provider": "openai"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        service = SpeechOutput(AttachmentStore(tmp_path), settings, lambda: "en", key=lambda _: "key", http=lambda: http)
+        assert [row["id"] for row in (await service.list_models({"provider": "openai"}))["models"]] == ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"]
+        # Fish Audio has no list to ask: its documented models, the free one first, and nothing else is spoken with.
+        assert [row["id"] for row in (await service.list_models({"provider": "fish_audio"}))["models"]][0] == "s2.1-pro-free"
+        settings["speech_fish_audio_model"] = "s9-unknown"
+        assert service.model("fish_audio") == "s2.1-pro-free"
+        assert await service.list_models({"provider": "nope"}) == {"error": "not_configured"}
 
 
 async def test_openai_model_is_part_of_the_cache_key(tmp_path):

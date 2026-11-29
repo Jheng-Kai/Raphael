@@ -367,13 +367,20 @@ export function replay(el: HTMLElement, cls: string): void {
  *   moment (`tinted`); one drawn in the state it had stands still. Switches are told apart by their
  *   `aria-label`, which names what each one switches.
  */
+/** The lists a host showed before a tab page took their place (`swapHTML`). */
+const coveredLists = new WeakMap<HTMLElement, Set<string>>();
+
 export function swapHTML(host: HTMLElement, html: string): void {
   const keys = (attr: string): Set<string> =>
     new Set(Array.from(host.querySelectorAll<HTMLElement>(`[${attr}]`), (node) => node.getAttribute(attr) ?? ""));
-  const lists = keys("data-stagger");
+  const shown = keys("data-stagger");
+  const lists = new Set([...shown, ...(coveredLists.get(host) ?? [])]);
   const dialogs = keys("data-dialog");
   const switches = new Map(Array.from(host.querySelectorAll<HTMLElement>(".tg"), (s) => [s.getAttribute("aria-label") ?? "", s.getAttribute("aria-checked")]));
   host.innerHTML = html;
+  // A tab page that stands in place of a list keeps that list as shown, so going back to it does not bring it in again.
+  if (host.querySelector("[data-tab-page]")) coveredLists.set(host, lists);
+  else coveredLists.delete(host);
   for (const [attr, seen] of [["data-stagger", lists], ["data-dialog", dialogs]] as const) {
     host.querySelectorAll<HTMLElement>(`[${attr}]`).forEach((node) => {
       if (seen.has(node.getAttribute(attr) ?? "")) node.classList.add("again");

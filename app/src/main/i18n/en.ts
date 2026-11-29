@@ -1972,8 +1972,6 @@ export const en = {
   "skillLib.update": "Update",
   "skillLib.remove": "Delete",
   "skillLib.removeHint": "Once removed, it can no longer be used, and this cannot be undone.",
-  "skillLib.skipped": "Could not load /{p0}. {p1}",
-  "skillLib.invalidPackage": "The package contains an invalid or unsupported file.",
   "skillLib.invalidDocument": "The skill needs a readable UTF-8 Markdown document.",
   "skillLib.failed": "That did not work. Try again.",
   "skillLib.badArchive": "This archive cannot be opened, or holds files that are not allowed.",

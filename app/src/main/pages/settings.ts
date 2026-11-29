@@ -12,6 +12,18 @@ import { editProjectFolders, folderName, readProjects, rememberProject } from ".
 import type { FolderInfo } from "../types";
 import { clearLayerForward, type NavStep } from "../nav-history";
 import { closeLayerBack, bindLayerCancels, bindNavLayer, keepEditedField } from "../nav-layers";
+
+/**
+ * Every page drawn inside a tab (`data-tab-page`) joins the shared way back on its own: a step back (a side button,
+ * Alt+Left) presses the page's back arrow (`data-page-back`), one level at a time, and never closes Settings while a page
+ * is open. A new page gets this by its two marks, without code of its own.
+ */
+export function bindTabPages(root: ParentNode): void {
+  for (const page of root.querySelectorAll<HTMLElement>("[data-tab-page]")) {
+    const back = page.querySelector<HTMLElement>("[data-page-back]");
+    if (back) bindNavLayer(page, () => back.click(), { step: direction => direction === "back" && keepEditedField(page) });
+  }
+}
 import { openTimezoneMenu } from "../timezones";
 import { knownCatalog, rememberCatalog } from "../brain-lists";
 import { getLocale, isUiLocale, onLocaleChange, t } from "../i18n";
@@ -525,6 +537,7 @@ export function createSettings(app: AppContext): SettingsPage {
     if (pane === "connections") connections.painted();
     if (pane === "skills") skillLibrary.painted();
     if (pane === "safety") vault.painted();
+    bindTabPages(body);
   }
 
   // ---------- the tabs ----------

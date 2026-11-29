@@ -2158,8 +2158,6 @@ export const id = {
   "skillLib.update": "Perbarui",
   "skillLib.remove": "Hapus",
   "skillLib.removeHint": "Setelah dihapus, tidak dapat digunakan lagi dan tidak dapat diurungkan.",
-  "skillLib.skipped": "Gagal memuat /{p0}. {p1}",
-  "skillLib.invalidPackage": "Paket berisi berkas yang tidak valid atau tidak didukung.",
   "skillLib.invalidDocument": "Keahlian memerlukan dokumen Markdown UTF-8 yang dapat dibaca.",
   "skillLib.failed": "Tidak berhasil. Coba lagi.",
   "skillLib.badArchive": "Arsip ini tidak bisa dibuka atau berisi file yang tidak diizinkan.",

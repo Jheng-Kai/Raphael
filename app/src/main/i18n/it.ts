@@ -2158,8 +2158,6 @@ export const it = {
   "skillLib.update": "Aggiorna",
   "skillLib.remove": "Elimina",
   "skillLib.removeHint": "Una volta rimosso, non potrà più essere usato e l’azione non può essere annullata.",
-  "skillLib.skipped": "Impossibile caricare /{p0}. {p1}",
-  "skillLib.invalidPackage": "Il pacchetto contiene un file non valido o non supportato.",
   "skillLib.invalidDocument": "La competenza richiede un documento Markdown UTF-8 leggibile.",
   "skillLib.failed": "Non ha funzionato. Riprova.",
   "skillLib.badArchive": "Questo archivio non si apre o contiene file non consentiti.",

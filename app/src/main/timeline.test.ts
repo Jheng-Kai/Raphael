@@ -1141,5 +1141,5 @@ test("owner skill and URL links preserve literal words and a skipped skill is on
   expect(bubble.textContent).toContain("/unknown");
   // A skill that could not be loaded is never written into the conversation: nothing comes between its messages.
   expect(document.querySelectorAll("[data-skill-notice], .owner-skill-notice")).toHaveLength(0);
-  expect(document.body.textContent).not.toContain(t("skillLib.skipped", { p0: "code-review", p1: t("skillLib.invalidPackage") }));
+  expect(document.body.textContent).not.toContain("Could not load");
 });

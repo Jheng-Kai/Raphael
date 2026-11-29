@@ -672,16 +672,16 @@ describe("step 3: the abilities", () => {
     expect(root.querySelector(".ob-card #svc-dialog")).not.toBeNull();
   });
 
-  test("an ability's dialog opens and closes over a page that stays as it is: its title, slimes and list are the same elements, the list not coming in again", async () => {
+  test("an ability's page opens in place of the list and goes back to it, on a page that stays as it is: its title, slimes and the list are the same elements, the list not coming in again", async () => {
     await toAbilities();
     const page = ["h2", ".ob-floaters", "[data-ob-abilities]", ".ob-col", ".ob-foot"].map((selector) => [selector, root.querySelector(selector)] as const);
     expect(page.every(([, node]) => node)).toBe(true);
     const same = (): void => { for (const [selector, node] of page) expect(root.querySelector(selector), selector).toBe(node); };
     await press('[data-svc="open"][data-id="vision"]');
-    expect(root.querySelector(".ob-card #svc-dialog")).not.toBeNull();
+    // As in Settings, the ability's choice of service is a page in the card, in place of the list, with no dimmed layer.
+    expect(root.querySelector(".ob-card #svc-dialog[data-tab-page]")).not.toBeNull();
+    expect(root.querySelector(".cs-scrim")).toBeNull();
     same();
-    // A list that was already shown stands still, as in Settings: it is not marked to come in a second time.
-    expect(root.querySelector(".cs-list[data-stagger]")!.classList.contains("again")).toBe(true);
     vi.useFakeTimers();
     try {
       root.querySelector<HTMLElement>('#svc-dialog [data-svc="close"]')!.click();

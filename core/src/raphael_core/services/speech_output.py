@@ -16,7 +16,7 @@ from ..ui_languages import normalize_language
 from .attachments import Attachment, file_limit
 from .backend_http import need_key
 from .common import ServiceError
-from .tts_providers import EDGE_VOICES, MP3, PROVIDERS, WAV, valid_voice
+from .tts_providers import EDGE_VOICES, MP3, PROVIDERS, WAV, valid_model, valid_voice
 
 VOICE_CACHE_SECONDS = 300
 
@@ -86,6 +86,7 @@ class SpeechOutput:
         self.locks = {}
         self.voice_cache_lock = asyncio.Lock()
         self.voice_cache = None
+        self.model_cache = {}
 
     def enabled(self):
         return self.settings.get("speech_enabled") is not False
@@ -104,9 +105,9 @@ class SpeechOutput:
         return saved if saved and valid_voice(PROVIDERS[provider], saved) else self.default_voice(provider, language)
 
     def model(self, provider):
-        models = PROVIDERS[provider].models
-        saved = self.settings.get(f"speech_{provider}_model") if len(models) > 1 else None
-        return saved if saved in models else models[0]
+        option = PROVIDERS[provider]
+        saved = self.settings.get(f"speech_{provider}_model")
+        return saved if saved and valid_model(option, saved) else option.models[0]
 
     def status(self):
         return {"enabled": self.enabled(), "service": self.selected(), "options": [
@@ -114,7 +115,8 @@ class SpeechOutput:
              "has_key": provider.needs_key and bool(self.has_key(name)),
              "has_service_key": provider.needs_key and bool(self.has_service_key(name)),
              "voices": [{"id": voice, "name": voice} for voice in provider.voices],
-             "default_voice": self.default_voice(name), "models": provider.models}
+             "default_voice": self.default_voice(name), "models": provider.models,
+             "lists_models": provider.list_models is not None}
             for name, provider in PROVIDERS.items()
         ]}
 
@@ -137,6 +139,33 @@ class SpeechOutput:
                 return {"voices": voices}
         except Exception as error:
             return failure(error)
+
+    async def list_models(self, params):
+        """The provider's own list of speech models, the documented ones first; the documented list when it has none
+        or cannot be reached, so the page always has models to offer."""
+        provider = params.get("provider")
+        if not isinstance(provider, str) or provider not in PROVIDERS:
+            return {"error": "not_configured"}
+        option = PROVIDERS[provider]
+        documented = [{"id": model, "name": model} for model in option.models]
+        if not option.list_models:
+            return {"models": documented}
+        try:
+            key = self._key(provider)
+            digest = hashlib.sha256(key.encode()).digest()
+            cached = self.model_cache.get(provider)
+            if cached and cached[0] == digest and cached[1] > time.monotonic():
+                return {"models": cached[2]}
+            listed = await option.list_models(self.http, key)
+        except Exception:
+            return {"models": documented}
+        known = {row["id"] for row in listed}
+        models = [row for row in documented if row["id"] in known]
+        models += sorted((row for row in listed if row["id"] not in option.models), key=lambda row: row["id"])
+        if not models:
+            return {"models": documented}
+        self.model_cache[provider] = digest, time.monotonic() + VOICE_CACHE_SECONDS, models
+        return {"models": models}
 
     async def test_provider(self, params):
         provider = params.get("provider")

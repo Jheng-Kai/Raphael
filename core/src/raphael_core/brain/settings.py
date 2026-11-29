@@ -32,7 +32,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ..device.models import LOCAL_STT_MODELS
-from ..services.tts_providers import PROVIDERS as SPEECH_PROVIDERS, valid_voice
+from ..services.tts_providers import PROVIDERS as SPEECH_PROVIDERS, valid_model, valid_voice
 from ..languages import DEFAULT_LANGUAGES, checked_languages
 
 DEFAULTS: dict[str, Any] = {
@@ -71,9 +71,10 @@ DEFAULTS: dict[str, Any] = {
     "speech_edge_voice": "",
     "speech_openai_voice": "alloy",
     "speech_openai_model": "gpt-4o-mini-tts",
-    "speech_elevenlabs_model": "eleven_multilingual_v2",
-    "speech_fish_audio_model": "s1",
-    "speech_gemini_model": "gemini-2.5-flash-preview-tts",
+    # The free Fish Audio model first: a request without a model is billed as the paid s2.1-pro.
+    "speech_elevenlabs_model": "eleven_flash_v2_5",
+    "speech_fish_audio_model": "s2.1-pro-free",
+    "speech_gemini_model": "gemini-3.8-flash-lite-tts",
     "speech_elevenlabs_voice": "",
     "speech_fish_audio_voice": "",
     "speech_gemini_voice": "",
@@ -177,10 +178,6 @@ _CHOICES: dict[str, tuple[Any, ...]] = {
     "action_mode": ("ask", "direct", "plan", "bypass"),
     "stt_engine": STT_ENGINES,
     "speech_provider": tuple(SPEECH_PROVIDERS),
-    "speech_openai_model": SPEECH_PROVIDERS["openai"].models,
-    "speech_elevenlabs_model": SPEECH_PROVIDERS["elevenlabs"].models,
-    "speech_fish_audio_model": SPEECH_PROVIDERS["fish_audio"].models,
-    "speech_gemini_model": SPEECH_PROVIDERS["gemini"].models,
     "stt_local_model": tuple(entry.name for entry in LOCAL_STT_MODELS),
     "web_search_service": WEB_SEARCH_SERVICES,
     "web_read_service": WEB_READ_SERVICES,
@@ -342,6 +339,9 @@ def checked(key: str, value: Any) -> tuple[str, Any]:
     if value is None and key in (*_NULLABLE, *_OPTIONAL_AMOUNTS):
         return key, None
     value = _allowed(key, _checked(key, value))
+    # A speech model is a documented one, or one its provider lists for the account (any well-formed id).
+    if key.startswith("speech_") and key.endswith("_model") and not valid_model(SPEECH_PROVIDERS[key.removeprefix("speech_").removesuffix("_model")], value):
+        raise ValueError("Unknown speech model")
     if key.startswith("speech_") and key.endswith("_voice") and value:
         provider = key.removeprefix("speech_").removesuffix("_voice")
         if not valid_voice(SPEECH_PROVIDERS[provider], value):

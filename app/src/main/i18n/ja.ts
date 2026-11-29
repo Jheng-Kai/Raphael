@@ -1972,8 +1972,6 @@ export const ja = {
   "skillLib.update": "更新",
   "skillLib.remove": "削除",
   "skillLib.removeHint": "削除すると使えなくなり、元に戻せません。",
-  "skillLib.skipped": "/{p0} を読み込めませんでした。{p1}",
-  "skillLib.invalidPackage": "パッケージに無効なファイルか、対応していないファイルが含まれています。",
   "skillLib.invalidDocument": "読み取り可能な UTF-8 の Markdown 文書が必要です。",
   "skillLib.failed": "うまくいきませんでした。もう一度お試しください。",
   "skillLib.badArchive": "このアーカイブは開けないか、許可されていないファイルが含まれています。",

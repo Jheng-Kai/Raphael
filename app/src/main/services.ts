@@ -96,6 +96,8 @@ export interface ServicesView {
   slide: "in" | "out" | null;
   replaceKey?: string | null;
   speechVoices?: { voices?: SpeechVoice[]; error?: string } | null;
+  /** The models the provider listed for the account, or null while none are listed. */
+  speechModels?: SpeechVoice[] | null;
   speechTest?: { ok?: boolean; error?: string } | null;
 }
 
@@ -289,7 +291,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
   const on = isOn(entry.kind, status, brain);
   const head =
     `<div class="cs-dlg-head svc-head">` +
-    backButton(t("conn.back"), ' data-svc="close" data-k="svc-close" data-nav-back') +
+    backButton(t("conn.back"), ' data-svc="close" data-k="svc-close" data-nav-back data-page-back') +
     `${capIcon(entry.icon, "md")}<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
     tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`) +
     pageClose + `</div>`;
@@ -327,7 +329,7 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   const on = isOn(entry.kind, status, brain);
   const head =
     `<div class="cs-dlg-head svc-head sub">` +
-    backButton(t("conn.back"), ' data-svc="back" data-k="svc-back" data-nav-back') +
+    backButton(t("conn.back"), ' data-svc="back" data-k="svc-back" data-nav-back data-page-back') +
     `<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
     pageClose +
     `</div>`;
@@ -362,7 +364,7 @@ function pageHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | 
   const inner = open.service === null ? listViewHTML(entry, v, brain, names, pageClose) : subViewHTML(entry, open.service, v, visionPicker, brain, names, pageClose);
   const slide = v.slide === "in" ? " slide-in" : v.slide === "out" ? " slide-out" : "";
   return (
-    `<section class="svc-page" id="svc-dialog" data-svc-page="${entry.kind}" aria-labelledby="svc-dlg-title" tabindex="-1">` +
+    `<section class="svc-page" id="svc-dialog" data-svc-page="${entry.kind}" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">` +
     `<div class="svc-view${slide}">${inner}</div></section>`
   );
 }
@@ -380,12 +382,17 @@ function voiceChoices(option: SpeechOption, v: ServicesView, brain: BrainSetting
   return { key, value, options };
 }
 
-/** The model a provider speaks with, as saved, or its first. */
-function modelChoices(option: SpeechOption, brain: BrainSettings | null) {
+/**
+ * The model a provider speaks with, as saved, or its first; offered from the list the provider gave for the account when
+ * it lists its own, else from the documented models. A saved model the list leaves out stays on the menu.
+ */
+function modelChoices(option: SpeechOption, brain: BrainSettings | null, listed?: SpeechVoice[] | null) {
   const key = `speech_${option.id}_model` as keyof BrainSettings;
+  const ids = listed?.length ? listed.map(row => row.id) : option.models;
   const saved = (brain as Record<string, unknown> | null)?.[key];
-  const value = typeof saved === "string" && option.models.includes(saved) ? saved : option.models[0] ?? "";
-  return { key, value, options: option.models.map(value => ({ value, label: value })) };
+  const value = typeof saved === "string" && saved && (option.models.includes(saved) || option.lists_models) ? saved : ids[0] ?? "";
+  const values = value && !ids.includes(value) ? [value, ...ids] : ids;
+  return { key, value, options: values.map(value => ({ value, label: value })) };
 }
 
 /**
@@ -396,7 +403,7 @@ function modelChoices(option: SpeechOption, brain: BrainSettings | null) {
 function speechFields(option: SpeechOption, v: ServicesView, brain: BrainSettings | null): string {
   const choices = voiceChoices(option, v, brain);
   const disabled = v.busy !== null ? " disabled" : "";
-  const models = modelChoices(option, brain);
+  const models = modelChoices(option, brain, v.speechModels);
   const model = t("speech.model");
   const modelField = models.options.length > 1
     ? row(model, "", sel(models.options, models.value, model, ' data-svc="speech-model" data-k="speech-model"' + disabled)) : "";
@@ -477,12 +484,13 @@ export function createServices(host: ServicesHost): ServicesPanel {
   let voiceLoads = 0;
   let replaceKey: ServicesView["replaceKey"] = null;
   let speechVoices: ServicesView["speechVoices"] = null;
+  let speechModels: ServicesView["speechModels"] = null;
   let speechTest: ServicesView["speechTest"] = null;
 
   const redraw = (): void => {
     if (host.visible()) host.redraw();
   };
-  const view = (): ServicesView => ({ status, busy, open, slide, replaceKey, speechVoices, speechTest });
+  const view = (): ServicesView => ({ status, busy, open, slide, replaceKey, speechVoices, speechModels, speechTest });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
 
   /** Draws once with the movement of the dialog's view, which only that drawing has. */
@@ -515,16 +523,21 @@ export function createServices(host: ServicesHost): ServicesPanel {
 
   function clearDetails(): void {
     voiceLoads++;
-    replaceKey = speechVoices = speechTest = null;
+    replaceKey = speechVoices = speechModels = speechTest = null;
   }
 
-  async function loadVoices(): Promise<void> {
+  /** The voices and the models a provider lists for the account, once its key is in. */
+  async function loadDetails(): Promise<void> {
     const option = speechOption();
-    if (option?.id !== "elevenlabs" || !option.has_key) return;
+    if (!option?.has_key || (option.id !== "elevenlabs" && !option.lists_models)) return;
     const page = open, mine = ++voiceLoads;
-    const result = await api.speechVoices(option.id).catch(() => ({ error: "network" }));
+    const [voices, models] = await Promise.all([
+      option.id === "elevenlabs" ? api.speechVoices(option.id).catch(() => ({ error: "network" })) : Promise.resolve(null),
+      option.lists_models ? api.speechModels(option.id).catch(() => null) : Promise.resolve(null),
+    ]);
     if (open !== page || mine !== voiceLoads) return;
-    speechVoices = result;
+    speechVoices = voices;
+    speechModels = models?.models?.length ? models.models : null;
     redraw();
   }
 
@@ -570,7 +583,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     open = { kind, service };
     move("in");
     focusOn("#svc-dialog");
-    void loadVoices();
+    void loadDetails();
   }
 
   /** Back to the list of the tab, the focus on the row the page was opened from. */
@@ -590,7 +603,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     open = { kind: open.kind, service };
     move("in");
     focusOn("#svc-dialog");
-    void loadVoices();
+    void loadDetails();
   }
 
   /** Back to the list, the focus on the service it came from. */
@@ -684,7 +697,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     }
     busy = null;
     await load();
-    void loadVoices();
+    void loadDetails();
     // A speech key is tried at once: the page says it works, or why not, without a button to test.
     if (saved && open?.kind === "speech" && open.service === service) await testSpeech();
   }
@@ -701,7 +714,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     }
     busy = null;
     await load();
-    void loadVoices();
+    void loadDetails();
   }
 
   async function saveUrl(): Promise<void> {
@@ -732,7 +745,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
       case "speech-voice": {
         const option = speechOption();
         if (!option || busy !== null) return true;
-        const choices = button.dataset.svc === "speech-model" ? modelChoices(option, host.brain()) : voiceChoices(option, view(), host.brain());
+        const choices = button.dataset.svc === "speech-model" ? modelChoices(option, host.brain(), speechModels) : voiceChoices(option, view(), host.brain());
         openMenu(button, choices.options, choices.value, next => {
           if (open?.service === option.id && next !== choices.value) void saveSpeechSetting(choices.key, next);
         });
@@ -789,7 +802,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
   /** Esc closes the dialog; Enter in a key's field sends it, as 「儲存」 does; Enter in the address saves it. */
   function key(e: KeyboardEvent): boolean {
     const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("#svc-dialog") : null;
-    if (e.key === "Escape" && panel && !isTopLayer(panel)) return false;
+    // Esc on a page goes up one level before it closes Settings, as Team skills does; a menu open over it takes it first.
+    const dialog = panel?.closest<HTMLElement>(".modal");
+    if (e.key === "Escape" && dialog && !isTopLayer(dialog)) return false;
     if (e.key === "Escape" && open && !e.defaultPrevented) {
       e.preventDefault();
       if (busy !== null || (panel && keepEditedField(panel))) return true;

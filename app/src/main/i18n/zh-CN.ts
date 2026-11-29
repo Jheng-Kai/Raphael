@@ -2158,8 +2158,6 @@ export const zhCN = {
   "skillLib.update": "更新",
   "skillLib.remove": "删除",
   "skillLib.removeHint": "移除后将无法再使用，也无法复原。",
-  "skillLib.skipped": "无法加载 /{p0}。{p1}",
-  "skillLib.invalidPackage": "技能包含有无效或不支持的文件。",
   "skillLib.invalidDocument": "技能需要可读取的 UTF-8 Markdown 文件。",
   "skillLib.failed": "没有成功，请再试一次。",
   "skillLib.badArchive": "这个压缩包打不开，或里面有不允许的文件。",

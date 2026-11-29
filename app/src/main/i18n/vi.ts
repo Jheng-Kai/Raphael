@@ -2158,8 +2158,6 @@ export const vi = {
   "skillLib.update": "Cập nhật",
   "skillLib.remove": "Xóa",
   "skillLib.removeHint": "Sau khi gỡ, không thể dùng được nữa và không thể hoàn tác.",
-  "skillLib.skipped": "Không thể tải /{p0}. {p1}",
-  "skillLib.invalidPackage": "Gói chứa tệp không hợp lệ hoặc không được hỗ trợ.",
   "skillLib.invalidDocument": "Kỹ năng cần một tài liệu Markdown UTF-8 đọc được.",
   "skillLib.failed": "Chưa được. Hãy thử lại.",
   "skillLib.badArchive": "Không mở được tệp nén này, hoặc trong đó có tệp không được phép.",

@@ -2158,8 +2158,6 @@ export const de = {
   "skillLib.update": "Aktualisieren",
   "skillLib.remove": "Löschen",
   "skillLib.removeHint": "Nach dem Entfernen lässt es sich nicht mehr verwenden, und das kann nicht rückgängig gemacht werden.",
-  "skillLib.skipped": "/{p0} konnte nicht geladen werden. {p1}",
-  "skillLib.invalidPackage": "Das Paket enthält eine ungültige oder unzulässige Datei.",
   "skillLib.invalidDocument": "Der Skill benötigt ein lesbares UTF-8-Markdown-Dokument.",
   "skillLib.failed": "Das hat nicht geklappt. Versuch es noch einmal.",
   "skillLib.badArchive": "Dieses Archiv lässt sich nicht öffnen oder enthält unzulässige Dateien.",

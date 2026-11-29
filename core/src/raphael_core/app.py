@@ -923,6 +923,7 @@ class App(Router):
         )
         self.register("speech.say", self.speech_output.say)
         self.register("speech.voices", self.speech_output.list_voices)
+        self.register("speech.models", self.speech_output.list_models)
         self.register("speech.test", self.speech_output.test_provider)
         self.services = ServiceHub(
             self._conn,

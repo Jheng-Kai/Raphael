@@ -2158,8 +2158,6 @@ export const tr = {
   "skillLib.update": "Güncelle",
   "skillLib.remove": "Sil",
   "skillLib.removeHint": "Kaldırıldıktan sonra artık kullanılamaz ve bu geri alınamaz.",
-  "skillLib.skipped": "/{p0} yüklenemedi. {p1}",
-  "skillLib.invalidPackage": "Paket geçersiz veya desteklenmeyen bir dosya içeriyor.",
   "skillLib.invalidDocument": "Beceri için okunabilir bir UTF-8 Markdown belgesi gerekir.",
   "skillLib.failed": "Olmadı. Yeniden deneyin.",
   "skillLib.badArchive": "Bu arşiv açılamıyor ya da izin verilmeyen dosyalar içeriyor.",

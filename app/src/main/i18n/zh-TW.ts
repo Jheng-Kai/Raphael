@@ -1971,8 +1971,6 @@ export const zhTW = {
   "skillLib.update": "更新",
   "skillLib.remove": "刪除",
   "skillLib.removeHint": "移除後就不能再用它，也無法復原。",
-  "skillLib.skipped": "無法載入 /{p0}。{p1}",
-  "skillLib.invalidPackage": "技能套件含有無效或不支援的檔案。",
   "skillLib.invalidDocument": "技能需要可讀取的 UTF-8 Markdown 文件。",
   "skillLib.failed": "沒有成功，請再試一次。",
   "skillLib.badArchive": "這個壓縮檔打不開，或裡面有不允許的檔案。",

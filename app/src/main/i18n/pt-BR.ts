@@ -2158,8 +2158,6 @@ export const ptBR = {
   "skillLib.update": "Atualizar",
   "skillLib.remove": "Excluir",
   "skillLib.removeHint": "Depois de removido, não poderá mais ser usado e isso não pode ser desfeito.",
-  "skillLib.skipped": "Não foi possível carregar /{p0}. {p1}",
-  "skillLib.invalidPackage": "O pacote contém um arquivo inválido ou incompatível.",
   "skillLib.invalidDocument": "A habilidade precisa de um documento Markdown UTF-8 legível.",
   "skillLib.failed": "Não deu certo. Tente de novo.",
   "skillLib.badArchive": "Este arquivo compactado não abre ou contém arquivos não permitidos.",

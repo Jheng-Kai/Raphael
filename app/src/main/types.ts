@@ -836,7 +836,9 @@ export interface SpeechOption extends ServiceOption {
   has_service_key?: boolean;
   voices: SpeechVoice[];
   default_voice: string;
+  /** The documented models; a provider that lists its own (`lists_models`) offers its list once a key is in. */
   models: string[];
+  lists_models?: boolean;
 }
 
 export interface SpeechStatus extends ServiceChoice {

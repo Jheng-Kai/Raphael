@@ -91,9 +91,9 @@ def test_the_defaults_are_the_documented_ones():
         "speech_edge_voice": "",
         "speech_openai_voice": "alloy",
         "speech_openai_model": "gpt-4o-mini-tts",
-        "speech_elevenlabs_model": "eleven_multilingual_v2",
-        "speech_fish_audio_model": "s1",
-        "speech_gemini_model": "gemini-2.5-flash-preview-tts",
+        "speech_elevenlabs_model": "eleven_flash_v2_5",
+        "speech_fish_audio_model": "s2.1-pro-free",
+        "speech_gemini_model": "gemini-3.8-flash-lite-tts",
         "speech_elevenlabs_voice": "",
         "speech_fish_audio_voice": "",
         "speech_gemini_voice": "",
@@ -233,6 +233,20 @@ def test_speech_to_text_starts_without_a_cloud_model(conn):
     assert s.get("stt_engine") == "cloud"
     assert s.get("stt_cloud_model") == ""
     assert STT_ENGINES == ("cloud", "local")
+
+
+def test_a_speech_model_is_documented_or_one_its_provider_may_list(conn):
+    s = SettingsStore(conn)
+    # OpenAI, ElevenLabs and Gemini list their own models for a key: any well-formed id may be one of them.
+    s.set("speech_openai_model", "gpt-9-mini-tts")
+    s.set("speech_gemini_model", "gemini-9-flash-tts")
+    with pytest.raises(ValueError, match="Unknown speech model"):
+        s.set("speech_elevenlabs_model", "eleven v3")
+    # Fish Audio lists none, so only its documented models; a request without one would be billed as a paid model.
+    s.set("speech_fish_audio_model", "s2-pro")
+    with pytest.raises(ValueError, match="Unknown speech model"):
+        s.set("speech_fish_audio_model", "s1")
+    assert s.get("speech_fish_audio_model") == "s2-pro"
 
 
 def test_the_engine_can_be_local_or_cloud_and_nothing_else(conn):
