@@ -409,6 +409,7 @@ speaker-draft-chief, speaker-draft-member, speaker-draft-profile,
 desktop-host-local,
 desktop-host-remote, desktop-host-invalid, desktop-host-error, desktop-install,
 desktop-panel, desktop-viewer, desktop-absent, panel-no-computer.
+The Tools speech provider chooser and OpenAI page are mapped under [Speech output](conversation.md#speech-output).
 
 Compare General/Tools/Safety rows with Appearance, the SSH input with General's
 city and the computer dropdown with Appearance's select, the grouped draft row across both members,

@@ -9,7 +9,7 @@ import { mountRichContent } from "./message-rich";
 import { createAttachmentMedia } from "./attachment-media";
 import { patchThread } from "./thread-diff";
 import { conversationCardsHTML, messageActionsHTML, filesHTML, pictureActionsHTML, readAloudActionHTML } from "./timeline";
-import { playReplySpeech, stopReplySpeech } from "./reply-speech";
+import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { mountOwnerQuestions, questionWaits } from "./owner-questions";
@@ -45,17 +45,23 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
       : `<div class="ra"><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", message.status === "running")}`, message.reactions)}${message.text.trim() && message.status !== "running" ? actions.replace("</div>", readAloudActionHTML() + "</div>") : actions}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
     return `<li class="tn" data-side-message="${message.id}">${body}</li>`;
   };
+  let parent: RoomMessage | undefined;
+  let replies: RoomMessage[] = [];
+  const drawMessages = (): void => {
+    if (!origin.firstElementChild) origin.innerHTML = '<ol class="thread"></ol>';
+    const line = (message: RoomMessage) => ({ key: String(message.id), html: render(message) });
+    patchThread(origin.firstElementChild as HTMLElement, parent ? [line(parent)] : [], drawn, { carry: carryTranscript });
+    patchThread(thread, replies.map(line), drawn, { carry: carryTranscript });
+    media.sync();
+  };
   const refresh = async (): Promise<void> => {
     const mine = ++generation;
     const history = await api.roomMessages(roomId, undefined, result.thread_id);
     if (!alive || mine !== generation) return;
-    const page = roomOrder(history.messages);
-    messages = [...(history.parent ? [history.parent] : []), ...page];
-    if (!origin.firstElementChild) origin.innerHTML = '<ol class="thread"></ol>';
-    const line = (message: RoomMessage) => ({ key: String(message.id), html: render(message) });
-    patchThread(origin.firstElementChild as HTMLElement, history.parent ? [line(history.parent)] : [], drawn, { carry: carryTranscript });
-    patchThread(thread, page.map(line), drawn, { carry: carryTranscript });
-    media.sync();
+    parent = history.parent ?? undefined;
+    replies = roomOrder(history.messages);
+    messages = parent ? [parent, ...replies] : replies;
+    drawMessages();
     composer.setTaskState(history.messages.some(message => message.status === "running") || ["queued", "running"].includes(history.exchange?.state ?? "") ? "running" : "idle");
     await questions.load();
   };
@@ -102,8 +108,9 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     }
     if (message) void copyButton(button, message.text).catch(error => toaster.info(describeError(error)));
   });
+  const stopSpeechChanges = onReplySpeechChanged(drawMessages);
   const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error))); });
-  const close = (): void => { if (!alive) return; alive = false; generation++; unsubscribe(); unmount(); questions.reset(); composer.stopVoice(); media.reset(); stopReplySpeech(pane); pane.remove(); host.classList.remove("has-side-thread"); changed(); };
+  const close = (): void => { if (!alive) return; alive = false; generation++; unsubscribe(); stopSpeechChanges(); unmount(); questions.reset(); composer.stopVoice(); media.reset(); stopReplySpeech(pane); pane.remove(); host.classList.remove("has-side-thread"); changed(); };
   bindNavLayer(pane, () => {
     if (questions.questions().length || questionWaits(messages.flatMap(message => message.turn ? [message.turn] : []))) return;
     const draft = composer.snapshot();

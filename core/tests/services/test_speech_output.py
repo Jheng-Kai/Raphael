@@ -1,9 +1,14 @@
 import asyncio
+import base64
 import json
+import sys
+import wave
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
+from raphael_core.brain.settings import DEFAULTS
 from raphael_core.services.attachment_store import AttachmentStore
 from raphael_core.services.generation_tools import SPEECH_KEY, GenerationTools
 from raphael_core.computer.local_tools import command_scope
@@ -18,25 +23,46 @@ def output(tmp_path):
     calls = []
     keys = {"value": None}
 
-    async def fake(text, voice, key):
+    async def fake(http, text, model, voice, key):
         calls.append((text, voice, key))
         await asyncio.sleep(0)
         return b"ID3synthetic"
 
     service = SpeechOutput(AttachmentStore(tmp_path), settings, lambda: "zh-TW",
-                           lambda: keys["value"], edge=fake, openai=fake)
+                           key=lambda _: keys["value"], http=lambda: None, edge=fake)
+    service.backends["openai"] = fake
     return service, settings, calls, keys
+
+
+async def test_edge_collects_audio_frames_for_the_configured_language(tmp_path, monkeypatch):
+    class Communicate:
+        def __init__(self, text, voice):
+            assert (text, voice) == ("Hello", "ja-JP-NanamiNeural")
+
+        async def stream(self):
+            yield {"type": "audio", "data": b"ID3"}
+            yield {"type": "WordBoundary"}
+            yield {"type": "audio", "data": b"synthetic"}
+
+    monkeypatch.setitem(sys.modules, "edge_tts", SimpleNamespace(Communicate=Communicate))
+
+    def unexpected(*args):
+        pytest.fail("Edge uses its own stream and needs no key or HTTP client")
+
+    service = SpeechOutput(AttachmentStore(tmp_path), DEFAULTS, lambda: "ja", key=unexpected, http=unexpected)
+    result = await service.say({"text": "Hello"})
+    assert service.attachments.path(result["id"]).read_bytes() == b"ID3synthetic"
 
 
 async def test_speech_defaults_language_and_cache(output):
     service, _, calls, _ = output
     assert set(EDGE_VOICES) == set(LANGUAGES)
-    assert service.status()["provider"] == "edge"
+    assert service.status()["service"] == "edge"
     first, repeat = await asyncio.gather(service.say({"text": "你好"}), service.say({"text": "你好"}))
     assert first == repeat
     assert calls == [("你好", "zh-TW-HsiaoChenNeural", None)]
     assert (await service.attachments.open_path({"id": first["id"]}))["mime"] == "audio/mpeg"
-    reopened = SpeechOutput(service.attachments, service.settings, service.language, service.openai_key)
+    reopened = SpeechOutput(service.attachments, service.settings, service.language, key=service.key, http=service.http)
     assert await reopened.say({"text": "你好"}) == first
     assert await service.say({"text": "你好", "voice": "ja-JP-NanamiNeural"}) != first
     assert len(calls) == 2
@@ -44,11 +70,11 @@ async def test_speech_defaults_language_and_cache(output):
 
 async def test_speech_provider_availability_and_named_failures(output):
     service, settings, calls, keys = output
-    assert list(service.status()["providers"]) == ["edge"]
+    assert all(not option["has_key"] for option in service.status()["options"])
     settings["speech_provider"] = "openai"
     assert await service.say({"text": "Hello"}) == {"error": "missing_secret"}
     keys["value"] = "private-test-key"
-    assert set(service.status()["providers"]) == {"edge", "openai"}
+    assert next(option for option in service.status()["options"] if option["id"] == "openai")["has_key"]
     result = await service.say({"text": "Hello"})
     assert calls == [("Hello", "alloy", keys["value"])]
     assert keys["value"] not in json.dumps([service.status(), result])
@@ -80,7 +106,7 @@ async def test_openai_joins_all_mp3_chunks(output):
     id3 = b"ID3\x04\x00\x00\x00\x00\x00\x01x"
     frame = b"\xff\xfb\x90\x00" + bytes(32) + b"Xing" + bytes(377)
 
-    async def encode(text, voice, key):
+    async def encode(http, text, model, voice, key):
         calls.append(text)
         return id3 + frame
 
@@ -92,8 +118,16 @@ async def test_openai_joins_all_mp3_chunks(output):
     assert mp3_stream_frames(frame) == frame.replace(b"Xing", bytes(4))
 
 
-async def test_member_speech_tool_places_audio_in_its_workspace(output, tmp_path):
-    service, _, calls, _ = output
+@pytest.mark.parametrize("provider, suffix", [("edge", "mp3"), ("gemini", "wav")])
+async def test_member_speech_tool_places_audio_in_its_workspace(output, tmp_path, provider, suffix):
+    service, settings, calls, keys = output
+    settings["speech_provider"], keys["value"] = provider, "test-key"
+    if provider == "gemini":
+        async def synthesize(http, text, model, voice, key):
+            calls.append((text, voice, key))
+            return b"\x01\x02"
+
+        service.backends[provider] = synthesize
     workspace = tmp_path / "member-7"
     vm = SimpleNamespace(enabled=False, local_folders=lambda member: (tmp_path / f"member-{member}", None))
     computer = VmTools(None, vm, attachments=service.attachments)
@@ -107,7 +141,127 @@ async def test_member_speech_tool_places_audio_in_its_workspace(output, tmp_path
         result = await tools.call(SPEECH_KEY, {"text": "Hello"}, approver="auto")
         another = await tools.call(SPEECH_KEY, {"text": "Hello"}, approver="auto")
     assert result.ok and another.ok
-    assert json.loads(result.text) == {"path": str(workspace / "speech.mp3")}
-    assert json.loads(another.text) == {"path": str(workspace / "speech (2).mp3")}
-    assert (workspace / "speech.mp3").read_bytes() == b"ID3synthetic"
+    assert json.loads(result.text) == {"path": str(workspace / f"speech.{suffix}")}
+    assert json.loads(another.text) == {"path": str(workspace / f"speech (2).{suffix}")}
+    contents = (workspace / f"speech.{suffix}").read_bytes()
+    if provider == "gemini":
+        assert contents.startswith(b"RIFF") and contents.endswith(b"\x01\x02")
+        assert calls == [("Hello", "Kore", "test-key")]
+    else:
+        assert contents == b"ID3synthetic"
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("provider, host, path, header, payload", [
+    ("openai", "api.openai.com", "/v1/audio/speech", ("authorization", "Bearer test-key"),
+     {"model": "gpt-4o-mini-tts", "input": "Hello", "voice": "alloy", "response_format": "mp3"}),
+    ("elevenlabs", "api.elevenlabs.io", "/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
+     ("xi-api-key", "test-key"), {"text": "Hello", "model_id": "eleven_multilingual_v2"}),
+    ("fish_audio", "api.fish.audio", "/v1/tts", ("authorization", "Bearer test-key"),
+     {"text": "Hello", "reference_id": "a" * 32, "format": "mp3"}),
+    ("gemini", "generativelanguage.googleapis.com", "/v1beta/models/gemini-2.5-flash-preview-tts:generateContent",
+     ("x-goog-api-key", "test-key"), {"contents": [{"parts": [{"text": "Hello"}]}], "generationConfig": {
+         "responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}},
+     }}),
+])
+async def test_http_speech_requests(tmp_path, provider, host, path, header, payload):
+    pcm = bytes([1, 2, 3, 4])
+    requests = []
+    status_code = 200
+
+    def respond(request):
+        if status_code != 200:
+            return httpx.Response(status_code, json={"error": {"message": "test-key"}})
+        assert request.method == "POST"
+        if provider == "gemini":
+            payload["contents"][0]["parts"][0]["text"] = "Hello" if requests else "Hello" + " " * 1995
+        requests.append(request)
+        assert (request.url.host, request.url.path) == (host, path)
+        assert request.headers[header[0]] == header[1]
+        assert json.loads(request.content) == payload
+        if provider == "elevenlabs":
+            assert request.url.params["output_format"] == "mp3_44100_128"
+        if provider == "fish_audio":
+            assert request.headers["model"] == "s1"
+        if provider == "gemini":
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {
+                "mimeType": "audio/L16;codec=pcm;rate=24000", "data": base64.b64encode(pcm).decode(),
+            }}]}}]})
+        return httpx.Response(200, content=b"ID3synthetic", headers={"content-type": "audio/mpeg"})
+
+    settings = {**DEFAULTS, "speech_provider": provider, "speech_fish_audio_voice": "a" * 32}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        service = SpeechOutput(AttachmentStore(tmp_path), settings, lambda: "en", key=lambda _: "test-key", http=lambda: http)
+        text = "Hello" if provider != "gemini" else "Hello" + " " * 1995 + "Hello"
+        result = await service.say({"text": text})
+        stored = service.attachments.path(result["id"])
+        assert len(requests) == (2 if provider == "gemini" else 1)
+        if provider == "gemini":
+            assert stored.suffix == ".wav"
+            with wave.open(str(stored), "rb") as audio:
+                assert (audio.getframerate(), audio.getsampwidth(), audio.getnchannels()) == (24000, 2, 1)
+                assert audio.readframes(audio.getnframes()) == pcm * 2
+        else:
+            assert stored.suffix == ".mp3"
+            assert stored.read_bytes() == b"ID3synthetic"
+        if provider == "fish_audio":
+            settings["speech_fish_audio_voice"] = ""
+            payload.pop("reference_id")
+            assert "id" in await service.say({"text": "Hello"})
+        status_code = 429
+        assert await service.say({"text": "Different text"}) == {"error": "rate_limit"}
+
+
+async def test_elevenlabs_voice_cache_and_http_failures(tmp_path):
+    calls = []
+    key = "initial-key"
+
+    def respond(request):
+        calls.append(request)
+        assert request.headers["xi-api-key"] == key
+        if request.method == "GET":
+            assert request.url.path == "/v1/voices"
+            return httpx.Response(200, json={"voices": [{"voice_id": "customVoice", "name": "Narrator"}]})
+        return httpx.Response(401, json={"error": {"message": key}})
+
+    settings = {**DEFAULTS, "speech_provider": "elevenlabs"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        service = SpeechOutput(AttachmentStore(tmp_path), settings, lambda: "en", key=lambda _: key, http=lambda: http)
+        expected = {"voices": [{"id": "customVoice", "name": "Narrator"}]}
+        assert await service.list_voices({"provider": "elevenlabs"}) == expected
+        assert await service.list_voices({"provider": "elevenlabs"}) == expected
+        assert len(calls) == 1
+        key = "rotated-key"
+        assert await service.list_voices({"provider": "elevenlabs"}) == expected
+        assert len(calls) == 2
+        assert await service.say({"text": "Hello"}) == {"error": "auth"}
+        assert await service.test_provider({"provider": "elevenlabs"}) == {"error": "auth"}
+
+
+async def test_openai_model_is_part_of_the_cache_key(tmp_path):
+    models = []
+
+    def respond(request):
+        models.append(json.loads(request.content)["model"])
+        return httpx.Response(200, content=b"ID3synthetic", headers={"content-type": "audio/mpeg"})
+
+    settings = {**DEFAULTS, "speech_provider": "openai"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        service = SpeechOutput(AttachmentStore(tmp_path), settings, lambda: "en", key=lambda _: "key", http=lambda: http)
+        await service.say({"text": "Hello"})
+        settings["speech_openai_model"] = "tts-1"
+        await service.say({"text": "Hello"})
+        await service.say({"text": "Hello"})
+    assert models == ["gpt-4o-mini-tts", "tts-1"]
+
+
+async def test_speech_switch_disables_the_tool_and_direct_requests(output):
+    speech, settings, calls, _ = output
+    tools = GenerationTools(SimpleNamespace(offered_for=lambda member: []), SimpleNamespace(), speech=speech)
+    tools.choices_for = lambda *args: []
+    assert SPEECH_KEY in {tool.key for tool in tools.offered_for(7)}
+    settings["speech_enabled"] = False
+    assert SPEECH_KEY not in {tool.key for tool in tools.offered_for(7)}
+    assert await speech.say({"text": "Hello"}) == {"error": "disabled"}
+    assert not (await tools.call(SPEECH_KEY, {"text": "Hello"}, approver="auto")).ok
+    assert not calls

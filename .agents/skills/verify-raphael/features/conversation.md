@@ -723,14 +723,12 @@ restored 取消 label and the absence of a cancel request. The room tests cover 
 npm run look -- card-float-pill card-float-open card-float-collapse card-float-back card-float-raphael-pill card-float-raphael-open computer-key-card --theme both --width 1120,720,1920x1080
 ```
 
-## No voice
+## Retired voice features
 
-The app speaks nothing. There are no voice calls, no spoken Alt+Space answers, no audio files a member makes, no voice
-service in Settings > Tools and no Fish Audio. The composer's voice button records a voice message on a click, a hold or
-a key (R-UI-106), and dictation is unchanged. An audio file the owner or a connection sends still plays in the shared
-audio card. Migrations keep their voice columns and voice_calls tables, and saved tts_* settings rows stay where they
-are, unread (core/tests/test_no_voice.py, R-BATCH-03). The Tools list and the onboarding abilities step show search,
-reading, vision and PDF only.
+Voice calls, spoken Alt+Space answers, per-member voice settings and `generate_audio` remain retired.
+The composer's voice button records a voice message on a click, a hold or a key (R-UI-106).
+An audio file the owner or a connection sends plays in the shared audio card. Stored legacy `tts_*`
+rows stay unread (core/tests/test_no_voice.py, R-BATCH-03). Read aloud and `text_to_speech` follow R-TTS-01.
 
 ## Message metadata and side threads
 
@@ -3614,6 +3612,25 @@ npm run look -- composer-row-narrow composer-row-owner composer-row-language com
 
 ## Speech output
 
-R-TTS-01 covers the Read aloud action beside completed replies from Raphael and members, including group chats and side threads. Settings ? Tools ? Speech output uses the existing pickers and saves a voice separately for each provider. The core publishes cached audio through the attachment media route and the gated member tool writes a copy into the member workspace.
+R-TTS-01 covers Read aloud beside completed replies from Raphael and members, including group chats
+and side threads. Turn Speech output off in Settings > Tools to remove the action, stop playback and
+remove the member's `text_to_speech` tool. The switch starts on.
 
-Offline coverage is in reply-speech.test.ts, speech-settings.test.ts and test_speech_output.py. Representative visual scenes are chat, rich-member and rich-room plus tools. A live Edge call and playback through the desktop media protocol exercise separate boundaries.
+Open Settings > Tools > Speech output to choose a provider. The provider's page uses the shared key
+setup and saves that provider's voice. Edge is free and follows the interface language by default.
+OpenAI offers gpt-4o-mini-tts and tts-1. ElevenLabs loads voices when its keyed page is opened and
+caches the list in the core for five minutes per key. Fish Audio accepts a voice model ID. Leaving it
+empty lets the provider select the voice. Google Gemini uses a prebuilt voice and produces WAV
+from 24 kHz mono PCM. The other providers produce MP3. The attachment media route serves both formats.
+The member tool writes a copy into its workspace.
+
+Compare the Speech output row with Web search in Tools, its chooser with the onboarding ability
+chooser, and the OpenAI key entry with a keyed search provider. Check both themes and all three sizes.
+
+```powershell
+npm run look -- tools tools-speech-providers tools-speech-openai onboarding-abilities chat rich-member rich-room --theme both --width 1120,720,1920x1080
+```
+
+Offline coverage lives in reply-speech.test.ts, speech-settings.test.ts, group-chats.test.ts and
+core/tests/services/test_speech_output.py. Verify provider connectivity, the Fish Audio default
+and desktop playback with authorized keys and native app access.

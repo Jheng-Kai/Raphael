@@ -1,3 +1,4 @@
+import { replySpeechEnabled } from "./reply-speech";
 import { missingHTML, missingRepairHTML, missingText, type Missing } from "./missing";
 import { fileKind, sentFileHTML } from "./attachments";
 import { videoPlayerHTML } from "./media-player";
@@ -736,7 +737,8 @@ function action(icon: Parameters<typeof iconBtn>[0], label: string, act: string)
   return iconBtn(icon, label, ` data-act="${act}"`).replace(" title=", " data-tooltip=");
 }
 
-export const readAloudActionHTML = (): string => action("volume2", t("speech.read"), "read-aloud");
+export const readAloudActionHTML = (): string =>
+  replySpeechEnabled() ? action("volume2", t("speech.read"), "read-aloud") : "";
 
 /**
  * A room's row of actions as it stands beside a member's picture (R-UI-156): the row of the message the picture belongs to,

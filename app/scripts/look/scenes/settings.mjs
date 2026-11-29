@@ -141,6 +141,13 @@ export default [
   scene("window-hover-modal", "Caption hover stays usable while settings dim the window", [...settings("models"), { action: "window-control", control: "close", hoverOnly: true }]),
   scene("connections-recommended", "Under the connected apps, a few popular ones not added yet, each addable in place", [...settings("connections"), check("connections-recommended")]),
   ...["general", "appearance", "connections", "models", "dictation", "tools", "safety", "about"].map(pane => scene(pane === "general" ? "profile" : pane, `${pane} settings pane`, [...settings(pane), ...(pane === "appearance" ? [check("appearance-settings")] : [])])),
+  scene("tools-speech-providers", "Speech output opens the shared service chooser with five providers and the Edge selection", [
+    ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('#svc-dialog [data-k="svc-svc:gemini"]'), wait('[data-k="svc-dlg-toggle"][aria-checked="true"]'),
+  ]),
+  scene("tools-speech-openai", "The OpenAI speech page puts its voice, model and vault key in the shared service dialog", [
+    ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('[data-k="svc-svc:openai"]'),
+    click('[data-k="svc-svc:openai"]'), wait("#svc-key-openai"), wait('[data-k="speech-voice"]'), wait('[data-k="speech-model"]'),
+  ]),
   scene("dictation-languages", "The spoken languages: one row per language, one button, and every language with several written forms carries its dropdown on the row, chosen or not", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-language="zh"]'), hover('.lang-panel [data-language="zh"]'), check("language-rows")]),
   scene("dictation-language-variant-hover", "A written form is the settings rows' dropdown: no box or fill at rest or under the pointer, only its words brighten, its row lit behind it", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), hover('.lang-panel [data-variant-menu="zh"]'), check("language-variant-hover")]),
   scene("dictation-language-variant-focus", "Tab from 中文 reaches its written form's dropdown, which draws the app's keyboard ring with no fill", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), key('Tab'), check("language-variant-focus")]),

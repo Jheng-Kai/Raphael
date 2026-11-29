@@ -43,6 +43,10 @@ interface Over {
 function status(over: Over = {}): ServicesStatus {
   const on = (kind: Capability, fallback = true): boolean => over.enabled?.[kind] ?? fallback;
   return {
+    speech: { enabled: on("speech"), service: "edge", options: [
+      { id: "edge", name: "Edge TTS", needs_key: false, has_key: false, key_optional: false,
+        voices: [], default_voice: "", models: ["edge-tts"] },
+    ] },
     search: {
       enabled: on("search"),
       service: over.search ?? "brave",
@@ -145,11 +149,11 @@ describe("the list", () => {
   const html = draw();
   const rows = (out: string): string[] => out.split('<div class="cs-item svc-item').slice(1);
 
-  test("is titled 服務, with one rounded list of four rows in order, as 「連接」 draws its own", () => {
+  test("is titled 服務, with one rounded list of five rows in order, as 「連接」 draws its own", () => {
     expect(html).toMatch(/^<section class="sgroup svc" data-svc-section><h2>服務<\/h2><div class="cs-list" data-stagger="svc">/);
-    expect(rows(html)).toHaveLength(4);
+    expect(rows(html)).toHaveLength(5);
     const names = [...html.matchAll(/<span class="nm">(.*?)<\/span>/g)].map((m) => m[1]);
-    expect(names).toEqual(["搜尋網路", "讀網頁", "看圖片", "讀 PDF"]);
+    expect(names).toEqual(["搜尋網路", "讀網頁", "看圖片", "讀 PDF", "語音輸出"]);
   });
 
   test("a row is an icon, the name and a muted line, the service in use, a switch and a chevron; the row opens the dialog", () => {
@@ -168,7 +172,7 @@ describe("the list", () => {
 
   test("says which service is in use for each; for images, the model that really reads them, never a raw brain id", () => {
     const now = [...html.matchAll(/<span class="svc-now">(.*?)<\/span>/g)].map((m) => m[1]);
-    expect(now).toEqual(["正在用 Brave", "正在用 Jina", "正在用 gpt-6-luna", "正在用 內建"]);
+    expect(now).toEqual(["正在用 Brave", "正在用 Jina", "正在用 gpt-6-luna", "正在用 內建", "正在用 Edge TTS"]);
     expect(draw({ status: status({ model: "anthropic/claude-haiku-5.5" }) })).toContain('<span class="svc-now">正在用 claude-haiku-5.5</span>');
     expect(draw({}, { ...BRAIN, agent_model: "cli:claude:opus" })).not.toContain("cli:");
   });
@@ -199,10 +203,10 @@ describe("the list", () => {
 
   test("the switches show what is on: the core's word, and the settings' where the window has them", () => {
     const states = (out: string): string[] => [...out.matchAll(/aria-checked="(true|false)"/g)].map((m) => m[1]);
-    expect(states(html)).toEqual(["true", "true", "true", "true"]);
-    expect(states(draw({ status: status({ enabled: { search: false, pdf: false } }) }))).toEqual(["false", "true", "true", "false"]);
+    expect(states(html)).toEqual(["true", "true", "true", "true", "true"]);
+    expect(states(draw({ status: status({ enabled: { search: false, pdf: false } }) }))).toEqual(["false", "true", "true", "false", "true"]);
     // the settings are the freshest: a switch just turned shows at once, before the status is read again
-    expect(states(draw({}, { ...BRAIN, web_read_enabled: false }))).toEqual(["true", "false", "true", "true"]);
+    expect(states(draw({}, { ...BRAIN, web_read_enabled: false }))).toEqual(["true", "false", "true", "true", "true"]);
     expect(draw({ status: status({ enabled: { search: false } }) })).toContain('svc-item off" data-svc="open" data-id="search"');
   });
 
@@ -216,7 +220,7 @@ describe("the list", () => {
   test("is named in the three languages", () => {
     setLocale("en");
     expect(draw()).toContain("<h2>Services</h2>");
-    expect([...draw().matchAll(/<span class="nm">(.*?)<\/span>/g)].map((m) => m[1])).toEqual(["Web search", "Read web pages", "Images", "PDFs"]);
+    expect([...draw().matchAll(/<span class="nm">(.*?)<\/span>/g)].map((m) => m[1])).toEqual(["Web search", "Read web pages", "Images", "PDFs", "Speech output"]);
     expect(draw()).toContain('aria-label="Turn on Web search"');
     setLocale("ja");
     expect(draw()).toContain("<h2>サービス</h2>");
@@ -231,15 +235,16 @@ describe("the list", () => {
   });
 });
 
+// The previous voice feature stays retired. Fish Audio belongs to Speech output only.
 test("Settings offers no voice service and no Fish Audio", () => {
-  expect(CAPABILITIES.map((entry) => entry.kind)).toEqual(["search", "read", "vision", "pdf"]);
+  expect(CAPABILITIES.map((entry) => entry.kind)).toEqual(["search", "read", "vision", "pdf", "speech"]);
   expect(CAPABILITIES.some((entry) => (entry.kind as string) === "voice")).toBe(false);
   const html = servicesHTML(view(), PICKER, BRAIN);
   expect(html).not.toMatch(/data-id="voice"|svc-open:voice|svc-toggle:voice/);
   expect(html).not.toMatch(/Fish ?Audio|語音服務|Speech service/i);
   const opened = servicesHTML(view({ open: { kind: "search", service: null } }), PICKER, BRAIN);
   expect(opened).not.toMatch(/fish|svc-voice-id|data-svc="try"/i);
-  for (const kind of CAPABILITIES.map((entry) => entry.kind)) {
+  for (const { kind } of CAPABILITIES.filter(entry => entry.kind !== "speech")) {
     const list = servicesHTML(view({ open: { kind, service: null } }), PICKER, BRAIN);
     expect(list, kind).not.toMatch(/fish/i);
   }
@@ -456,7 +461,7 @@ describe("what the section does", () => {
     api.servicesStatus.mockResolvedValue(status());
     const { host, panel } = mount();
     await panel.load();
-    expect(host.querySelectorAll(".cs-item.svc-item")).toHaveLength(4);
+    expect(host.querySelectorAll(".cs-item.svc-item")).toHaveLength(5);
     expect(dlg(host)).toBeNull();
   });
 

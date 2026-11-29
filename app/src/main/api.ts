@@ -420,6 +420,10 @@ export const secretsClearOpenrouterKey = (): Promise<Record<string, never>> => c
 
 /** Who searches the web, reads pages and PDFs, and looks at images; whether each keyed service has its key. Never a key. */
 export const servicesStatus = (): Promise<ServicesStatus> => core("services.status");
+export const speechVoices = (provider: string): Promise<{ voices?: import("./types").SpeechVoice[]; error?: string }> =>
+  core("speech.voices", { provider });
+export const speechTest = (provider: string): Promise<{ ok?: boolean; error?: string }> =>
+  core("speech.test", { provider });
 /** Keeps `key` for `service` in the vault (Windows Credential Manager). The key never comes back. */
 export const servicesSetKey = (service: string, key: string): Promise<{ ok: boolean }> => core("services.set_key", { service, key });
 /** Deletes the key of `service` from the vault. */

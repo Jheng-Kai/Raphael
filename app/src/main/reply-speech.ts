@@ -9,6 +9,38 @@ interface Playback {
 }
 
 let current: Playback | undefined;
+let enabled = true;
+const listeners = new Set<() => void>();
+
+export const replySpeechEnabled = (): boolean => enabled;
+
+export function setReplySpeechEnabled(value: boolean): void {
+  if (enabled === value) return;
+  enabled = value;
+  if (!enabled) stopReplySpeech();
+  for (const listener of listeners) listener();
+}
+
+export function onReplySpeechChanged(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function speechFailure(cause: string): string {
+  switch (cause) {
+    case "network":
+    case "timeout": return t("speech.network");
+    case "missing_secret": return t("speech.noKey");
+    case "auth": return t("providers.auth");
+    case "credits": return t("agent.reason.credits");
+    case "rate_limit": return t("card.cause.rate_limit");
+    case "provider_refused":
+    case "not_found":
+    case "http_error":
+    case "content_policy": return t("speech.refused");
+    default: return t("speech.failed");
+  }
+}
 
 function show(button: HTMLElement, state: "idle" | "loading" | "playing"): void {
   const label = state === "playing" ? t("speech.stop") : t("speech.read");
@@ -35,13 +67,12 @@ function failure(button: HTMLElement, cause: string): void {
   line.className = "note";
   line.dataset.speechError = "";
   line.setAttribute("role", "alert");
-  line.textContent = cause === "network" ? t("speech.network") :
-    cause === "missing_secret" ? t("speech.noKey") :
-    cause === "provider_refused" ? t("speech.refused") : t("speech.failed");
+  line.textContent = speechFailure(cause);
   message.append(line);
 }
 
 export async function playReplySpeech(button: HTMLElement, text: string): Promise<void> {
+  if (!enabled) return;
   if (current?.button === button) {
     stopReplySpeech();
     return;

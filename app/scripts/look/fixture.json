@@ -3372,13 +3372,21 @@
   },
   "serviceStatus": {
     "speech": {
-      "provider": "edge",
-      "providers": {
-        "edge": {
-          "voices": ["zh-TW-HsiaoChenNeural", "en-US-AriaNeural"],
-          "default_voice": "zh-TW-HsiaoChenNeural"
-        }
-      }
+      "enabled": true,
+      "service": "edge",
+      "options": [
+        { "id": "edge", "name": "Edge TTS", "needs_key": false, "has_key": false, "key_optional": false,
+          "voices": [{"id": "zh-TW-HsiaoChenNeural", "name": "zh-TW-HsiaoChenNeural"}, {"id": "en-US-AriaNeural", "name": "en-US-AriaNeural"}],
+          "default_voice": "zh-TW-HsiaoChenNeural", "models": ["edge-tts"] },
+        { "id": "openai", "name": "OpenAI", "needs_key": true, "has_key": false, "key_optional": false,
+          "voices": [{"id": "alloy", "name": "alloy"}], "default_voice": "alloy", "models": ["gpt-4o-mini-tts", "tts-1"] },
+        { "id": "elevenlabs", "name": "ElevenLabs", "needs_key": true, "has_key": false, "key_optional": false,
+          "voices": [], "default_voice": "21m00Tcm4TlvDq8ikWAM", "models": ["eleven_multilingual_v2"] },
+        { "id": "fish_audio", "name": "Fish Audio", "needs_key": true, "has_key": false, "key_optional": false,
+          "voices": [], "default_voice": "", "models": ["s1"] },
+        { "id": "gemini", "name": "Google Gemini", "needs_key": true, "has_key": false, "key_optional": false,
+          "voices": [{"id": "Kore", "name": "Kore"}], "default_voice": "Kore", "models": ["gemini-2.5-flash-preview-tts"] }
+      ]
     },
     "search": {
       "enabled": true,

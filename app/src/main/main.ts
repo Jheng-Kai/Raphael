@@ -28,6 +28,7 @@ import { frameNavigation, hasOpenLayer, stepOpenLayer } from "./dismissals";
 import { installNavInput, installNavNotes } from "./nav-input";
 import { createSidebar } from "./sidebar";
 import { setOwnerProfile } from "./owner-avatar";
+import { setReplySpeechEnabled } from "./reply-speech";
 import { emblemTextureArrived, loadAvatar } from "./avatar";
 import { followDictation, installWindowHotkeys } from "./window-hotkeys";
 import { installFocusKeys } from "./focus-keys";
@@ -228,6 +229,7 @@ watchChipRows(document.body);
     try {
       const { settings: value } = await api.settingsGet();
       setOwnerProfile(value);
+      setReplySpeechEnabled(value.speech_enabled !== false);
       // Settings and Connect apps read ahead once the first view is shown and answered, one read at a time: the core
       // answers on one loop, so a read ahead at start-up keeps the owner waiting for the page in front of them. The time since launch plays no part: a slow core start used to let it pass.
       void optionalRead(() => settings.preload());

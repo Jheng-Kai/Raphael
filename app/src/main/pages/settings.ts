@@ -7,6 +7,7 @@
 // Raphael listens) has no switch: it is simply on. Learning from corrections asks the cleanup
 // model, so it is a device setting (`auto_learn`), off until the owner turns it on.
 
+import { setReplySpeechEnabled } from "../reply-speech";
 import { editProjectFolders, folderName, readProjects, rememberProject } from "../project-folders";
 import type { FolderInfo } from "../types";
 import { clearLayerForward, type NavStep } from "../nav-history";
@@ -720,6 +721,7 @@ export function createSettings(app: AppContext): SettingsPage {
   async function changeBrain(key: keyof BrainSettings, value: string | number | boolean | string[] | null): Promise<void> {
     try {
       brain = (await api.settingsSet(key, value)).settings;
+      if (key === "speech_enabled") setReplySpeechEnabled(brain.speech_enabled !== false);
       if (spend) spend = { ...spend, limit_usd: brain.monthly_limit_usd };
     } catch (err) {
       toaster.info(describeError(err));

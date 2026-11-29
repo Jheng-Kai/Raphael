@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { attachmentSource, speechSay } from "./api";
 import { setLocale } from "./i18n";
 import { messagePlainText } from "./message-content";
-import { playReplySpeech, stopReplySpeech } from "./reply-speech";
+import { playReplySpeech, setReplySpeechEnabled, stopReplySpeech } from "./reply-speech";
 import { readAloudActionHTML } from "./timeline";
 
 vi.mock("./api", async original => ({
@@ -14,6 +14,7 @@ vi.mock("./api", async original => ({
 
 afterEach(() => {
   stopReplySpeech();
+  setReplySpeechEnabled(true);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   document.body.replaceChildren();
@@ -47,6 +48,18 @@ test("read aloud plays visible text, stops on a second press and keeps one reply
   expect(pause).toHaveBeenCalledTimes(2);
   expect(play).toHaveBeenCalledTimes(2);
   expect(second.getAttribute("aria-label")).toBe("Read aloud");
+
+  const wav = "http://raphael-media.localhost/example.wav";
+  vi.mocked(speechSay).mockResolvedValue({ id: "example.wav" });
+  vi.mocked(attachmentSource).mockResolvedValue(wav);
+  await playReplySpeech(first, "Wave file");
+  expect(attachmentSource).toHaveBeenLastCalledWith("example.wav");
+  expect(play).toHaveBeenCalledTimes(3);
+  setReplySpeechEnabled(false);
+  expect(pause).toHaveBeenCalledTimes(3);
+  expect(readAloudActionHTML()).toBe("");
+  await playReplySpeech(first, "While disabled");
+  expect(speechSay).toHaveBeenCalledTimes(3);
 });
 
 test("read aloud names a failure beside the reply", async () => {

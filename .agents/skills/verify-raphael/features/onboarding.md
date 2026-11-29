@@ -87,9 +87,9 @@ Settings has no 導覽 entry any more;
    when the login never answers; lists the core does not answer within 15 s turn into 重試 (a cancelled
    sign-in never leaves the step spinning).
 4. **Abilities** (`onboarding-abilities`, `onboarding-abilities-choice`): the shared abilities
-   of Settings > Tools (web search, reading web pages, images and PDFs; no speech) as the very rows and
+   of Settings > Tools (web search, reading web pages, images, PDFs and speech output) as the very rows and
    dialogs of that pane (`createServices`): each says which service it uses, keeps its switch and
-   opens, inside the card, the choice of service with its key, and for images the model picker. That choice dims the whole
+   opens, inside the card, the choice of service with its key, the model picker for images and the voice controls for speech output. That choice dims the whole
    window like every dialog, the caption strip included (R-UI-141); the window buttons stay on top of the dim.
 
 R-GUIDE-02: the store's apps (the built-in catalog, Composio's state and Composio's apps) are read in the background from the

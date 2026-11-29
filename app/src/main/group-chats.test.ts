@@ -12,6 +12,7 @@ import { stepOpenLayer } from "./dismissals";
 import { installNavInput } from "./nav-input";
 import { memberColor } from "./owner-bubble";
 import { roomOrder } from "./room-order";
+import { setReplySpeechEnabled } from "./reply-speech";
 
 test("room order keeps existing messages in place through a refresh and an older page", () => {
  const first = { id: 2, created: 100 };
@@ -262,7 +263,19 @@ test("a running room member shows progress below new bubbles and publishes its r
  expect(rows().map(row => row.dataset.roomMessage)).toEqual(["12", "14", "13"]);
  expect(rows()[0]).toBe(before);
  expect(rows()[2].textContent).toContain("The work is ready.");
- view.close();
+ expect(rows()[2].querySelector('[data-act="read-aloud"]')).not.toBeNull();
+ api.roomMessages.mockClear();
+ try {
+   setReplySpeechEnabled(false);
+   expect(rows()[2].querySelector('[data-act="read-aloud"]')).toBeNull();
+   expect(rows()[0]).toBe(before);
+   setReplySpeechEnabled(true);
+   expect(rows()[2].querySelector('[data-act="read-aloud"]')).not.toBeNull();
+   expect(api.roomMessages).not.toHaveBeenCalled();
+ } finally {
+   setReplySpeechEnabled(true);
+   view.close();
+ }
 });
 
 test("only consecutive room receipts fold, and an arriving receipt keeps the line and the intervening message", async () => {

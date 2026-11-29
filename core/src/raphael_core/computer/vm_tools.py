@@ -725,7 +725,7 @@ class VmTools:
         from ..paths import local_storage_root
         from ..services.common import ServiceError
 
-        name = "speech.mp3"
+        name = "speech.wav" if source.suffix == ".wav" else "speech.mp3"
         docker = self.vm.enabled and self.computer_mode(member) == "docker"
         try:
             if docker:

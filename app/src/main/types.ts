@@ -731,9 +731,14 @@ export interface DictionaryEntry {
 
 /** `settings.get`: the settings of the brain. */
 export interface BrainSettings {
+  speech_enabled?: boolean;
   speech_provider?: SpeechProvider;
   speech_edge_voice?: string;
   speech_openai_voice?: string;
+  speech_openai_model?: string;
+  speech_elevenlabs_voice?: string;
+  speech_fish_audio_voice?: string;
+  speech_gemini_voice?: string;
   image_model?: string;
   video_model?: string;
   computer_ssh_alias?: string;
@@ -815,16 +820,30 @@ export interface ServiceChoice {
   options: ServiceOption[];
 }
 
-export type SpeechProvider = "edge" | "openai";
+export type SpeechProvider = "edge" | "openai" | "elevenlabs" | "fish_audio" | "gemini";
 
-export interface SpeechStatus {
-  provider: SpeechProvider;
-  providers: Partial<Record<SpeechProvider, { voices: string[]; default_voice: string }>>;
+export interface SpeechVoice {
+  id: string;
+  name: string;
+}
+
+export interface SpeechOption extends ServiceOption {
+  id: SpeechProvider;
+  name: string;
+  has_service_key?: boolean;
+  voices: SpeechVoice[];
+  default_voice: string;
+  models: string[];
+}
+
+export interface SpeechStatus extends ServiceChoice {
+  service: SpeechProvider;
+  options: SpeechOption[];
 }
 
 /** `services.status`: who searches, reads pages, reads PDFs, looks at images and speaks. */
 export interface ServicesStatus {
-  speech?: SpeechStatus;
+  speech: SpeechStatus;
   search: ServiceChoice;
   read: ServiceChoice;
   pdf: ServiceChoice;
