@@ -46,18 +46,18 @@ export default [
     click(detailsTab), check('computer-tab-left'), click(computerTab), wait(livePreview, 1000), check('member-panel-computer-return-live'),
     key('Home'), check('computer-tab-left'), key('End'), wait(livePreview, 1000), check('member-panel-computer-return-live'),
     navKey('back'), check('computer-tab-left'), navKey('forward'), wait(livePreview, 1000), check('member-panel-computer-return-live'),
-    check(transport === 'host' ? 'desktop-host-frame' : 'desktop-frame'), check('computer-header-layout'),
+    check(transport === 'host' ? 'desktop-host-frame' : 'desktop-frame'), check('computer-panel-layout'),
   ], {...state('running', {transport}), desktopCloseDelay: 1500})),
   ...[
     ['asleep',state('stopped'),'stopped'], ['starting',state('starting',{transport:'docker'}),'starting'], ['waking',state('preparing',{transport:'docker',lifecycle:'waking'}),'preparing'], ['updating',state('building',{transport:'docker',lifecycle:'updating'}),'building'], ['repairing',state('preparing',{transport:'docker',lifecycle:'repairing'}),'preparing'],
     ['docker-stopped',state('unavailable',{error:'docker_stopped'}),'unavailable'], ['docker-missing',state('absent',{error:'docker_missing'}),'unavailable'],
     ['remote', {...state('unavailable',{error:'remote_unavailable',host:'studio-mini'}),computerHost:'studio-mini'},'unavailable'], ['image-missing',state('missing',{image:false}),'stopped'],
   ].map(([name, fixture, phase]) => scene(`member-panel-computer-${name}`, 'An offline computer keeps its wallpaper; the header keeps the existing progress word while a computer gets ready', name==='starting'||['waking','updating','repairing'].includes(name)
-    ? [...computer(phase),check('member-panel-computer-state'),check('panel-state-layout'),check('computer-header-layout')]
+    ? [...computer(phase),check('member-panel-computer-state'),check('panel-state-layout'),check('computer-panel-layout')]
     : [...computer(phase),check(`member-panel-computer-${name}`),check('panel-state-layout')], fixture)),
   scene('member-panel-docker-start', 'Only an owner press on the screen starts this PC and the ready result stays contextual', [...computer('unavailable'),click('[data-desktop="enlarge"]'),wait('.desktop-notice:not([hidden])'),check('member-panel-docker-start')], state('unavailable',{error:'docker_stopped'})),
-  scene('member-panel-location-hover', 'The computer dropdown names its SSH location with no frame or fill, even under the pointer', [...computer('unavailable'),wait('[data-computer-choice][title*="mac-mini"]'),hover('[data-computer-choice]'),check('member-panel-location-hover')], {...state('unavailable',{error:'remote_unavailable',host:'mac-mini'}),computerHost:'mac-mini'}),
-  scene('member-panel-remote-location', 'An unavailable virtual machine still opens its SSH editor from the computer dropdown', [...computer('unavailable'),wait('[data-computer-choice][data-location-ready]'),click('[data-computer-choice]'),click('.menu [data-action="0"]'),wait('.computer-location-popover'),check('member-panel-remote-location')], state('unavailable',{error:'docker_stopped'})),
+  scene('member-panel-location-hover', 'The computer dropdown of the settings names its SSH location with no frame or fill, even under the pointer', [...computer('unavailable'),click('.mb-det [data-det="gear"]'),wait('.ms-pane:not([hidden]) [data-computer-choice][title*="mac-mini"]'),hover('.ms-pane [data-computer-choice]'),check('member-panel-location-hover')], {...state('unavailable',{error:'remote_unavailable',host:'mac-mini'}),computerHost:'mac-mini'}),
+  scene('member-panel-remote-location', 'An unavailable virtual machine still opens its SSH editor from the computer dropdown', [...computer('unavailable'),click('.mb-det [data-det="gear"]'),wait('.ms-pane:not([hidden]) [data-computer-choice][data-location-ready]'),click('.ms-pane [data-computer-choice]'),click('.menu [data-action="0"]'),wait('.computer-location-popover'),check('member-panel-remote-location')], state('unavailable',{error:'docker_stopped'})),
   // A member's colour is on its switches too: a routine that is on in the member's panel, the panel of a yellow
   // and of a white-ish slime (a knob that still shows), and Raphael's own in its blue.
   scene('member-switch', 'In the member\'s panel a routine that is on has a switch in the member\'s colour, and the off ones are as they were', [...details, wait('.mb-routine-row .tg[aria-checked="true"]'), check('member-switch')]),

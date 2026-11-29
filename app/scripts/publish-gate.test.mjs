@@ -29,6 +29,12 @@ describe("a command is refused", () => {
     expect(refuse('gh pr comment 2 --body "Ran as someone"')).toContain("local:");
     expect(refuse('gh workflow run release.yml -f release_notes="新版"')).toContain("language:");
   });
+  it("when a pull request title or a commit subject is not the commit format", () => {
+    expect(refuse('gh pr create --title "Speech page" --body "Speech output gets a page."')).toContain("subject:");
+    expect(refuse('gh pr edit 2 --title "fix(speech): speak a reply sentence by sentence"')).toBe("");
+    expect(refuse('git commit -m "update things"')).toContain("subject:");
+    expect(refuse('git commit -m "Merge branch \'main\' into fix/a"')).toBe("");
+  });
   it("when a commit message breaks them", () => {
     expect(refuse('git commit -m "fix(a): b [skip ci]"')).toContain("skip:");
     expect(refuse('git -C /work/repo commit -m "fix(a): b"')).toBe("");

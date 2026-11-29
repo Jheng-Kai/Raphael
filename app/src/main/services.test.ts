@@ -907,12 +907,11 @@ describe("what the section does", () => {
     api.servicesStatus.mockResolvedValue(status());
     press(host, '[data-svc="clear"][data-service="brave"]');
     await flush();
-    // the dialog is the shared one (red, not the quiet ordinary kind) and names the service and the removal
+    // The shared red confirmation names the service and the removal.
     expect(dialogs.confirmDelete).toHaveBeenCalledTimes(1);
     const [name, options] = dialogs.confirmDelete.mock.calls[0]!;
     expect(name).toBe("Brave");
-    expect(options.quiet).toBeUndefined();
-    expect(options.words).toEqual({ title: "移除 Brave 的金鑰？", hint: expect.stringContaining("Brave"), action: "移除" });
+    expect(options).toEqual({ words: { title: "移除 Brave 的金鑰？", hint: expect.stringContaining("Brave"), action: "移除" } });
     expect(api.servicesClearKey).toHaveBeenCalledWith("brave");
     expect(host.querySelector(`#${keyInputId("brave")}`)).not.toBeNull();
     expect(toaster.info).not.toHaveBeenCalled();

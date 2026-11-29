@@ -53,7 +53,7 @@ export const overLimits = (result, limits) => Object.entries(limits).filter(([na
 /** Whether the limits missed are all timing ones, the only kind measured a second time. */
 export const onlyTiming = missed => missed.length > 0 && missed.every(name => TIMING_LIMITS.has(name));
 
-async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], everyWord = false, anchor = false, shots = 0, step = 24, ...rest }, directory) {
+async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], everyWord = false, anchor = false, shots = 0, ...rest }, directory) {
   // `LOOK_RESIZE_THROTTLE=4` slows the page's CPU four times, as a PC with a quarter of this one's speed.
   const throttle = Number(process.env.LOOK_RESIZE_THROTTLE) || rest.throttle || 1;
   await page.waitForFunction(() => {
@@ -171,7 +171,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
             const out = Math.max(now.left - box.left, box.right - now.right);
             if (out > over) { over = out; who = seen.stageNames[at]; }
           });
-          row.over = over; row.overWho = who; row.hscroll = scroller.scrollWidth - scroller.clientWidth; row.line = lineTop(); row.scrollTop = scroller.scrollTop; row.gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop; row.col = column?.getBoundingClientRect().width;
+          row.over = over; row.overWho = who; row.hscroll = scroller.scrollWidth - scroller.clientWidth; row.line = lineTop(); row.scrollTop = scroller.scrollTop; row.gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop; row.col = column?.getBoundingClientRect().width; row.lead = column ? column.getBoundingClientRect().left - (scroller.getBoundingClientRect().left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)) : null; row.pane = scroller.clientWidth;
         }
         for (const entry of watch) {
           const node = document.querySelector(entry.selector);
@@ -384,18 +384,22 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
         overflowWho: [...new Set(rows.filter(row => (row.over ?? 0) > 1.5).map(row => row.overWho))].slice(0, 6),
         hscrollMax: Math.max(0, ...rows.map(row => row.hscroll ?? 0)),
       });
-      // The column's width goes in steps while the edge is held (R-PERF-27): it changes only by whole steps (`colOffGrid` counts the frames
-      // that moved it by anything else) and the paragraphs wrap again only in those frames (`colSteps`, against `moves` pointer moves out and back).
-      const cols = rows.filter(row => row.pressed && row.col != null).map(row => row.col);
-      let colSteps = 0, colOffGrid = 0;
-      cols.forEach((width, at) => {
-        if (!at || Math.abs(width - cols[at - 1]) < 0.01) return;
+      // The column keeps its left edge in its pane while the edge is held and takes the pane's width at every pixel (R-PERF-27): its lead
+      // (its left edge from the pane's content) never moves from where it stood at the press (`leadDrift`), and its width never changes
+      // between two frames by more than the pane's own change and a pixel or two for the pointer's lead (`colJump`: a width snapping to a grid
+      // of 24 px changed by 24 at once). `colSteps` counts the frames in which the column's width changed (the lines wrap again in those).
+      const held = rows.filter(row => row.pressed && row.col != null);
+      let colSteps = 0, colJump = 0, leadDrift = 0;
+      held.forEach((row, at) => {
+        if (row.lead != null) leadDrift = Math.max(leadDrift, Math.abs(row.lead - held[0].lead));
+        if (!at) return;
+        const change = Math.abs(row.col - held[at - 1].col);
+        if (change < 0.01) return;
         colSteps++;
-        const change = Math.abs(width - cols[at - 1]), off = Math.abs(change / step - Math.round(change / step)) * step;
-        if (off > 0.2) colOffGrid++;
+        colJump = Math.max(colJump, change - Math.abs(row.pane - held[at - 1].pane));
       });
       Object.assign(result, {
-        colSteps, colOffGrid, colStep: step, colWidths: [...new Set(cols.map(width => Math.round(width * 10) / 10))].length,
+        colSteps, colJump: round(colJump, 2), leadDrift: round(leadDrift, 2), colWidths: [...new Set(held.map(row => Math.round(row.col * 10) / 10))].length,
         ...(process.env.LOOK_SERIES ? { anchorSeries: rows.filter(row => row.pressed).map(row => [Math.round((row.line ?? -1) * 10) / 10, Math.round(row.scrollTop * 10) / 10, Math.round(row.nav)]) } : {}),
       });
     }

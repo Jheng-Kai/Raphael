@@ -1,4 +1,4 @@
-import { scene, click, hover, wait, member, page, settings, scroll, check, type, key, rightClick, waitGone } from "./steps.mjs";
+import { scene, click, hover, wait, waitCall, member, page, settings, scroll, check, type, key, rightClick, waitGone } from "./steps.mjs";
 const computer = (state = "running") => ({ running:"fresh", runningMember:1, desktop:{ state:"running", ready:true, control:"member", works:[
   {id:"private-computer-task",request_id:state === "waiting_control" ? "private-takeover-request" : "",turn_id:2,state,tool:"get_desktop_state",reason:state === "waiting_control" ? "sign_in" : ""},
 ]} });
@@ -20,13 +20,17 @@ const menu = [click('[data-desktop="menu"]'),wait('#app-popover [data-pick="send
 const boot = (state, desktopHour = 9, extra = {}) => ({desktopHour, desktop:{state,ready:false,control:'member',...extra}});
 // A booting computer says nothing: the scene waits for the panel's own state in data, not for words.
 const bootEntry = (state = 'starting') => [member(1), {action:'open-details'}, wait(`.desktop-panel:not([hidden])[data-desktop-state="${state}"]`)];
-const computerMenu = '[data-computer-choice][data-location-ready]:not(:disabled)';
+// R-COMP-CHOICE-01: the member's settings open from the panel gear.
+const settingsChoice = [click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) [data-computer-choice]')];
+// Leaving the settings brings the panel back on Details: the Computer tab is chosen again.
+const backToTab = [click('.ms-pane [data-ms="back"]'), click('.mb-tabs [data-tab="computer"]'), wait('.desktop-panel:not([hidden])')];
+const computerMenu = '.ms-pane [data-computer-choice][data-location-ready]:not(:disabled)';
 const openComputerMenu = [wait(computerMenu), click(computerMenu)];
 const sshEditor = [...openComputerMenu, click('.menu [data-action="0"]'), wait('#computer-ssh-alias')];
-const hostHealth = [member(1),{action:'open-details'},...sshEditor,type('#computer-ssh-alias','studio-mini'),key('Tab'),click('[data-act="computer-host-check"]'),wait('[data-computer-host-health]'),check('desktop-host-health')];
+const hostHealth = [member(1),{action:'open-details'},...settingsChoice,...sshEditor,type('#computer-ssh-alias','studio-mini'),key('Tab'),click('[data-act="computer-host-check"]'),wait('[data-computer-host-health]'),check('desktop-host-health')];
 const ownPicture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 673"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="#bfe3ff"/><stop offset="1" stop-color="#1c5fa8"/></linearGradient></defs><rect width="1200" height="673" fill="url(#g)"/><circle cx="570" cy="230" r="90" fill="#fff"/></svg>')}`;
 export default [
-  scene('computer-maintenance-menu', 'Right-clicking the header offers maintenance in escalation order', [...entry,rightClick('.desktop-location-header'),wait('.menu [data-action="5"]'),check('computer-maintenance-menu')], {...computer(), desktop:{...computer().desktop,host:'',target:'synthetic-member',mode:'per-bot',idle_minutes:15}}),
+  scene('computer-maintenance-menu', 'Right-clicking the row under the screen offers maintenance in escalation order', [...entry,rightClick('.desktop-state-row'),wait('.menu [data-action="5"]'),check('computer-maintenance-menu')], {...computer(), desktop:{...computer().desktop,host:'',target:'synthetic-member',mode:'per-bot',idle_minutes:15}}),
   ...[['restart',1],['update',2],['repair',3]].map(([action,index]) => scene(`computer-maintenance-${action}`, 'One explicit owner action maintains only the captured member computer', [...entry,click('[data-computer-menu]'),click(`.menu [data-action="${index}"]`),wait('.desktop-screen iframe:not([hidden])'),check(`computer-maintenance-${action}`)], {...computer(),desktop:{...computer().desktop,host:'',target:'synthetic-member',mode:'per-bot',idle_minutes:15}})),
   scene('computer-maintenance-reset', 'Reset waits behind the shared confirmation card', [...entry,click('[data-computer-menu]'),click('.menu [data-action="4"]'),wait('.mb-confirm [data-dlg="reset"]'),check('computer-maintenance-reset')], {...computer(),desktop:{...computer().desktop,host:'',target:'synthetic-member',mode:'shared',idle_minutes:15}}),
   scene('computer-maintenance-reset-done', 'Only explicit confirmation sends reset for the captured computer', [...entry,click('[data-computer-menu]'),click('.menu [data-action="4"]'),click('.mb-confirm [data-dlg="reset"]'),wait('.desktop-screen iframe:not([hidden])'),check('computer-maintenance-reset-done')], {...computer(),desktop:{...computer().desktop,host:'',target:'synthetic-member',mode:'per-bot',idle_minutes:15}}),
@@ -61,7 +65,7 @@ export default [
   scene('panel-off','The sleeping screen keeps its wallpaper and proportions, and the whole screen wakes it',[member(1),{action:'open-details'},wait('.desktop-panel[data-desktop-state="stopped"]'),{action:'desktop-refresh-still'},check('level-off'),check('composer-row-fits')],{desktop:{state:'stopped',ready:false,control:'member'}}),
   scene('desktop-return-stopped','Returning through the calendar restores the unchanged sleeping screen',[member(1),{action:'open-details'},wait('.desktop-panel[data-desktop-state="stopped"]'),check('level-off'),page('automations'),wait('.au-page:not([hidden])'),member(1),wait('.page-agent:not([hidden])'),{action:'open-details'},wait('.desktop-panel:not([hidden])[data-desktop-state="stopped"]'),check('level-off')],{desktop:{state:'stopped',ready:false,control:'member'}}),
   scene('desktop-start','Starting the computer preserves the panel and screen width',[member(1),{action:'open-details'},wait('.desktop-panel[data-desktop-state="stopped"]'),check('level-start-before'),click('[data-desktop="enlarge"][data-asleep]'),wait('.desktop-screen iframe:not([hidden])'),check('level-start-after')],{desktopStarts:true,desktop:{state:'stopped',ready:false,control:'member'}}),
-  scene('panel-no-computer','Without a computer the panel retains its computer choice and empty state',[member(1),{action:'open-details'},wait('.mb-det [data-computer-choice]'),check('level-no-computer'),check('composer-row-fits')],{desktop:{state:'missing',ready:false,control:'member',granted:false}}),
+  scene('panel-no-computer','Without a computer the panel retains its empty state, and the choice stays a row of the settings',[member(1),{action:'open-details'},wait('.mb-det .desktop-panel:not([hidden])'),check('level-no-computer'),check('composer-row-fits')],{desktop:{state:'missing',ready:false,control:'member',granted:false}}),
   scene('panel-gear','The gear opens the member settings page where the conversation is, and the panel folds away until it is left',[...entry,click('.mb-det [data-det="gear"]'),wait('.ms-pane:not([hidden]) .ms-name'),check('level-gear')],computer()),
   scene('panel-routine-row','A routine opens to read, its switch on its row',[...entry,click('.mb-tabs [data-tab="details"]'),click('.mb-rt'),wait('.rv-dialog'),check('level-routine')],computer()),
   scene('panel-raphael','Raphael shares the landing layout',[{action:'open-details'},wait('.desktop-panel[data-desktop-state="member"]'),wait('.desktop-screen iframe:not([hidden])'),check('level-panel'),check('composer-row-fits')],teachComputer()),
@@ -75,10 +79,10 @@ export default [
   scene('desktop-teach-failed','A failed demonstration keeps its review and discard beside a quiet screen',[...teaching,click('[data-desktop="teach"]'),wait('[data-desktop="discard-teach"]:not([hidden]):not(:disabled)'),check('teach-failed')],{...teachComputer(),teachFails:true}),
   scene('desktop-teach-discard','One press discards the owner recording and returns control',[...teaching,click('[data-desktop="discard-teach"]'),wait('.page-agent:not(:has(.desktop-panel[data-expanded])) .composer'),check('teach-discard')],teachComputer()),
   scene('desktop-teach-shared','A shared computer visibly explains the separate member computer requirement',[member(1),{action:'open-details'},wait('.desktop-screen iframe:not([hidden])'),click('[data-desktop="enlarge"]'),click('[data-desktop="take"]'),wait('.desktop-teach-missing:not([hidden])'),check('teach-shared')],{desktop:{state:'running',ready:true,control:'member',teach_available:false}}),
-  scene("desktop-host-local", "The computer menu shows Docker's current local location", [member(1),{action:'open-details'},...openComputerMenu,wait('.menu [data-value="docker-local"]'),check('host-settings-local')], {desktop:{state:'stopped',ready:false,control:'member'}}),
-  scene("desktop-host-remote", "Select another computer and persist its SSH config alias", [member(1),{action:'open-details'},...sshEditor,type('#computer-ssh-alias','studio-mini'),key('Enter'),wait('[data-computer-choice][title*="studio-mini"]'),check("host-settings-layout"),check("host-settings-remote")], {desktop:{state:'stopped',ready:false,control:'member'}}),
-  scene("desktop-host-invalid", "Invalid SSH aliases stay in the popover with an inline error", [member(1),{action:'open-details'},...sshEditor,type('#computer-ssh-alias','-oBad'),key('Enter'),wait('#computer-ssh-alias[aria-invalid="true"]'),check("host-settings-layout"),check("host-settings-invalid")], {desktop:{state:'stopped',ready:false,control:'member'}}),
-  scene("desktop-host-error", "A remote host failure is described without implying a new host check", [member(1),{action:'open-details'},...sshEditor,wait('.computer-location-popover [role="alert"]'),check('host-settings-layout'),check('host-settings-error')], {computerHost:'studio-mini',desktop:{state:'unavailable',ready:false,control:'member',error:'ssh_unavailable'}}),
+  scene("desktop-host-local", "The computer menu shows Docker's current local location", [member(1),{action:'open-details'},...settingsChoice,...openComputerMenu,wait('.menu [data-value="docker-local"]'),check('host-settings-local')], {desktop:{state:'stopped',ready:false,control:'member'}}),
+  scene("desktop-host-remote", "Select another computer and persist its SSH config alias", [member(1),{action:'open-details'},...settingsChoice,...sshEditor,type('#computer-ssh-alias','studio-mini'),key('Enter'),wait('[data-computer-choice][title*="studio-mini"]'),check("host-settings-layout"),check("host-settings-remote")], {desktop:{state:'stopped',ready:false,control:'member'}}),
+  scene("desktop-host-invalid", "Invalid SSH aliases stay in the popover with an inline error", [member(1),{action:'open-details'},...settingsChoice,...sshEditor,type('#computer-ssh-alias','-oBad'),key('Enter'),wait('#computer-ssh-alias[aria-invalid="true"]'),check("host-settings-layout"),check("host-settings-invalid")], {desktop:{state:'stopped',ready:false,control:'member'}}),
+  scene("desktop-host-error", "A remote host failure is described without implying a new host check", [member(1),{action:'open-details'},...settingsChoice,...sshEditor,wait('.computer-location-popover [role="alert"]'),check('host-settings-layout'),check('host-settings-error')], {computerHost:'studio-mini',desktop:{state:'unavailable',ready:false,control:'member',error:'ssh_unavailable'}}),
   scene("desktop-collapse", "Close the preview while leaving the conversation in place", [...entry,{action:'close-details'},check("host-panel-collapsed")],computer()),
   scene("desktop-panel", "One live computer in the existing member side panel with only a system event in chat", [...entry,check("computer-panel"),check("desktop-frame")],computer()),
   scene("desktop-host-panel", "The owner takes this computer's Chrome from the Computer tab at any time, as on the virtual machine",
@@ -115,17 +119,26 @@ export default [
       check("desktop-host-auth-control")], {...hostTabs, hostAuth:true}),
   scene("desktop-host-chooser-watch", "A page's file chooser, which Chrome hands over, shows over the watched page and asks to take control first",
     [...hostEntry, wait('.host-browser-dialog:not([hidden])'), check("desktop-host-chooser-watch")], {...hostTabs, hostChooser:"multiple"}),
-  scene("desktop-computer-choice", "Save the member's computer without starting the virtual machine",
-    [...entry, check("desktop-computer-choice-host"), click("[data-computer-choice]"), click('.menu [data-value="docker"]'),
-      wait('.desktop-panel[data-desktop-state="stopped"]'), check("desktop-computer-choice")],
+  scene("desktop-computer-choice", "Save the member's computer from its settings without starting the virtual machine",
+    [...entry, ...settingsChoice, check("desktop-computer-choice-host"), check("computer-choice-row"), click("[data-computer-choice]"), click('.menu [data-value="docker"]'),
+      waitCall('agent.computer_choice'), ...backToTab, wait('.desktop-panel[data-desktop-state="stopped"]'), check("desktop-computer-choice")],
     {computerChoice: true, desktop:{transport:"host",state:"running",ready:true,control:"member"}}),
-  scene("desktop-computer-choice-missing", "Missing Docker appears only for the virtual machine and offers one text action",
-    [...entry, check("desktop-computer-choice-host"), click("[data-computer-choice]"), click('.menu [data-value="docker"]'),
-      wait("[data-docker-help]"), hover("[data-docker-help]"), check("desktop-computer-choice-missing")],
+  scene("desktop-computer-choice-missing", "Missing Docker appears under the screen only for the virtual machine and offers one text action",
+    [...entry, ...settingsChoice, check("desktop-computer-choice-host"), click("[data-computer-choice]"), click('.menu [data-value="docker"]'),
+      ...backToTab, wait("[data-docker-help]"), hover("[data-docker-help]"), check("desktop-computer-choice-missing")],
     {computerChoice: true, dockerMissing: true, desktop:{transport:"host",state:"running",ready:true,control:"member"}}),
-  scene("desktop-computer-choice-docker", "The single computer dropdown includes Docker's local and SSH locations",
-    [...entry, ...openComputerMenu, wait('.menu [data-value="docker-remote"][aria-checked="true"]'), check("desktop-computer-choice-docker")],
+  scene("desktop-computer-choice-docker", "The single computer dropdown of the settings includes Docker's local and SSH locations, and the machine's maintenance stays under its screen",
+    [...entry, check("computer-panel-layout:maintenance"), ...settingsChoice, ...openComputerMenu, wait('.menu [data-value="docker-remote"][aria-checked="true"]'), check("desktop-computer-choice-docker")],
     {computerHost:"studio-mini", desktop:{transport:"docker",host:"studio-mini",state:"running",ready:true,control:"member"}}),
+  scene("computer-choice-row-raphael", "Raphael keeps its computer choice below its screen",
+    [{action:'open-details'}, wait('.desktop-panel:not([hidden]) [data-computer-choice]'), check("computer-panel-layout:raphael"),
+      click('.desktop-panel [data-computer-choice]'), wait('.menu [data-value="docker"]')], {computerChoice: true, desktop:{transport:"host",state:"running",ready:true,control:"member"}}),
+  // R-PANEL-03: the screen stands in one place, centred in the room the tab has, for this computer's Chrome (its tabs and address
+  // bar grow upward, over the room above the screen) and for the virtual machine.
+  scene("computer-canvas-place", "The screen is centred in the Computer tab for this computer's Chrome and for the virtual machine, in the same place",
+    [...hostEntry, wait('.host-browser-toolbar:not([hidden])'), check("computer-canvas-place:host"), ...settingsChoice, click(".ms-pane [data-computer-choice]"), click('.menu [data-value="docker"]'),
+      ...backToTab, wait('.desktop-panel[data-desktop-state="stopped"]'), check("computer-canvas-place:docker")],
+    {...hostTabs, computerChoice: true}),
   ...["installed", "missing", "this-pc"].map(docker => scene(`desktop-computer-suggestion-${docker}`,
     docker === "this-pc" ? "A member on the virtual machine explains what needs this computer and offers one action to switch back"
       : "The member explains why a task needs a virtual machine and offers one owner action",
@@ -165,6 +178,6 @@ export default [
     {desktopHour:9,desktop:{transport:"docker",target:"synthetic-member",state:"unavailable",ready:false,control:"member",error:"viewer_unreachable"}}),
   scene("desktop-absent", "Docker absent keeps the computer entry as a bare wallpaper that a press tries again", [member(1),{action:'open-details'},wait('.desktop-panel:not([hidden])[data-desktop-state="unavailable"]'),check("desktop-absent")]),
   scene("desktop-install", "Absent Docker draws no download button; the bare screen is the press", [member(1),{action:"open-details"},wait('.desktop-panel:not([hidden])[data-desktop-state="unavailable"]'),check("desktop-install")]),
-].map(item => ({...item, steps:item.steps.flatMap(step => step.action === 'open-details' ? [step,click('.mb-tabs [data-tab="computer"]')] : [step])})).map(item => { if (['computer-state-sleeping', 'desktop-absent'].includes(item.name)) item.steps.push(check('panel-state-layout')); return item; }).map(item => ['desktop-host-local', 'desktop-host-remote', 'desktop-panel', 'computer-maintenance-menu', 'computer-state-sleeping'].includes(item.name)
-  ? {...item, steps:[...item.steps, check('computer-header-layout')]} : item).map(item => ['desktop-teach-recording', 'desktop-teach-failed', 'desktop-teach-saved', 'desktop-teach-shared', 'desktop-watch', 'desktop-viewer', 'desktop-owner', 'takeover-bar'].includes(item.name)
+].map(item => ({...item, steps:item.steps.flatMap(step => step.action === 'open-details' ? [step,click('.mb-tabs [data-tab="computer"]')] : [step])})).map(item => { if (['computer-state-sleeping', 'desktop-absent'].includes(item.name)) item.steps.push(check('panel-state-layout')); return item; }).map(item => ['desktop-panel', 'computer-maintenance-menu', 'computer-state-sleeping'].includes(item.name)
+  ? {...item, steps:[...item.steps, check('computer-panel-layout')]} : item).map(item => ['desktop-teach-recording', 'desktop-teach-failed', 'desktop-teach-saved', 'desktop-teach-shared', 'desktop-watch', 'desktop-viewer', 'desktop-owner', 'takeover-bar'].includes(item.name)
   ? {...item, steps:[...item.steps, check('computer-foot-layout')]} : item);

@@ -1,7 +1,6 @@
-/* Rich reply cards share the message column and existing surface/control tokens (R-UI-167). Plain words grow up
-   to the reading column, where a line stays easy to read; a part holding a table, a diagram or code takes the conversation's
-   whole column, as wide as the composer, since squeezing a table into the reading column stood its cells many lines tall. */
-.chat-message[data-reply] { grid-template-columns: fit-content(var(--layout-reading-max)) auto; }
+/* Rich reply cards share the message column and existing surface/control tokens (R-UI-167). Plain words run as wide as the
+   conversation's column, as far as the composer does, and a part holding a table, a diagram or code takes the same column, since
+   squeezing a table into a narrower measure stood its cells many lines tall. */
 /* The message stays as wide as its parts and actions (R-UI-104): the card itself takes the conversation's column. */
 .chat-message[data-reply]:has(> .rich-block), .chat-message:has(> .rich-block) { width: fit-content; grid-template-columns: minmax(0, max-content) auto; gap: var(--sp-3); }
 .chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }
@@ -19,7 +18,7 @@
    12V or CAN; only a long path or address in code or a link may break anywhere. A column of longer words keeps room for
    several of them (#307: beside four short columns it once stood one character a line), and the card scrolls sideways when
    the columns no longer fit. */
-.message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }
+.message-table th, .message-table td { padding: var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }
 .message-table :is(th, td):not(.short) { min-width: 8em; }
 .message-table :is(th, td):not(.short) :is(code, a) { overflow-wrap: anywhere; }
 /* Chinese may break between any two characters, so a column of short words (a number, a level, a label) would give its room
@@ -35,7 +34,7 @@
 .message-table .align-right { text-align: right; }
 .message-table code { font-size: var(--fs-xs); background: var(--surface-2); border-radius: var(--r-sm); }
 .rich-block.message-code { margin: 0; }
-.rich-block.message-code pre { margin: 0; padding: var(--sp-3); border-radius: 0; overflow-x: auto; background: var(--panel); white-space: pre; overflow-wrap: normal; font: var(--fs-xs)/1.7 var(--mono); }
+.rich-block.message-code pre { margin: 0; padding: var(--sp-4); border-radius: 0; overflow-x: auto; background: var(--panel); white-space: pre; overflow-wrap: normal; font: var(--fs-xs)/1.7 var(--mono); }
 .rich-block.message-code pre code { padding: 0; background: transparent; font: inherit; }
 .rich-note { margin: 0; padding: var(--sp-2) var(--sp-3); color: var(--text-3); font-size: var(--fs-xs); }
 .diagram-view { padding: var(--sp-4); overflow-x: auto; overflow-y: auto; text-align: center; }
@@ -67,6 +66,18 @@
 .message-text h1 { font-size: var(--fs-h1); }
 .message-text h2 { font-size: var(--fs-lg); }
 .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+/* Spaces between reply blocks follow the reading rhythm, including content inside an HTML container. */
+:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { margin-block: var(--sp-4) var(--sp-2); line-height: 1.3; }
+:is(.ans, .message-details) .message-text :is(h5, h6) { font-size: var(--fs-sm); }
+:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-block-start: 0; }
+:is(.ans, .message-details) .message-text p { margin-block: 0 var(--sp-3); }
+:is(.ans, .message-details) .message-text p:last-child { margin-block-end: 0; }
+:is(.ans, .message-details) .message-text :is(ul, ol) { margin-block: var(--sp-3); padding-inline-start: 1.6em; }
+:is(.ans, .message-details) .message-text li + li { margin-block-start: var(--sp-1); }
+:is(.ans, .message-details) .message-text li > :is(ul, ol) { margin-block: var(--sp-1) 0; }
+:is(.ans, .message-details) .message-text :is(div, section):not(.rich-block, .math-display) + :is(div, section, p) { margin-block-start: var(--sp-3); }
+.ans .message-text .rich-block { margin-block: var(--sp-4); }
+.chat-message:has(> :is(.message-table, .message-code)) { row-gap: var(--sp-4); }
 .message-text blockquote { margin: .6em 0; padding-inline-start: var(--sp-3); border-inline-start: 3px solid var(--edge); color: var(--text-2); }
 .message-text hr { border: 0; border-top: 1px solid var(--edge); margin: var(--sp-3) 0; }
 .message-task { list-style: none; }
@@ -158,6 +169,7 @@
 .rich-block.message-details > summary { padding: var(--sp-2) var(--sp-3); font-weight: var(--weight-medium); cursor: pointer; }
 .rich-block.message-details[open] > summary { border-bottom: 1px solid var(--edge); }
 .rich-block.message-details > .details-body { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
+.rich-block.message-details .details-body .message-text { font: var(--fs-md)/1.6 var(--voice); white-space: normal; }
 .rich-block.message-details .details-body > :first-child { margin-top: 0; }
 .rich-block.message-details .details-body .message-text + .message-text, .rich-block.message-details .details-body .rich-block { margin-top: var(--sp-2); }
 

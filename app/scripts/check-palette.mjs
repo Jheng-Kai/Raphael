@@ -17,6 +17,10 @@ const luminance = (hex) => {
     .map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
 };
+const lightness = (hex) => {
+  const y = luminance(hex);
+  return y <= 216 / 24389 ? y * 24389 / 27 : 116 * Math.cbrt(y) - 16;
+};
 const ratio = (a, b) => {
   const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
   const result = (high + 0.05) / (low + 0.05);
@@ -33,6 +37,13 @@ for (const [theme, palette] of Object.entries({ light, dark })) {
     contrast[label] = { foreground: palette[token], onPage: +ratio(palette[token], palette.content).toFixed(2), onPanel: +ratio(palette[token], palette.panel).toFixed(2), minimum: +worst.ratio.toFixed(2), worstSurface: worst.surface };
     if (worst.ratio < 4.5) process.exitCode = 1;
   }
+  const chatSurfaces = { owner: ["bubble", "on-bubble"], reply: ["reply-surface", "text"] };
+  contrast.chatSurfaces = Object.fromEntries(Object.entries(chatSurfaces).map(([name, [surface, ink]]) => {
+    const delta = lightness(palette[surface]) - lightness(palette.content);
+    const words = ratio(palette[ink], palette[surface]);
+    if (words < 4.5 || (theme === "dark" ? delta < 8 : delta >= 0)) process.exitCode = 1;
+    return [name, { deltaL: +delta.toFixed(2), words: +words.toFixed(2) }];
+  }));
   const fills = ["accent", "accent-hover", "accent-pressed"];
   const minimum = Math.min(...fills.map((fill) => ratio(palette["on-accent"], palette[fill])));
   contrast["on-accent"] = { foreground: palette["on-accent"], fill: palette.accent, ratio: +ratio(palette["on-accent"], palette.accent).toFixed(2), minimum: +minimum.toFixed(2) };

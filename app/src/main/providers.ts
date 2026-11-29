@@ -155,7 +155,7 @@ function dialogHTML(v: ProvidersView, lead = ""): string {
   const action = open.view === "models"
     ? btn(ico("gear"), "icon", ` data-pv="settings" data-k="pv-settings" aria-label="${esc(t("providers.settings", { p0: name }))}"`)
     : open.view === "settings"
-      ? btn(ico("trash"), "icon", ` data-pv="remove" data-k="pv-remove" aria-label="${esc(t("providers.removeNamed", { p0: name }))}"${disabled}`)
+      ? btn(ico("trash"), "icon danger", ` data-pv="remove" data-k="pv-remove" aria-label="${esc(t("providers.removeNamed", { p0: name }))}"${disabled}`)
       : "";
   return `<div class="cs-scrim" data-pv="scrim" data-dialog="provider:${esc(v.adding ? "add" : open.id ?? kind.kind)}"><div class="cs-dialog pv-dialog pv-editor" id="pv-dialog" data-pv-view="${open.view}" role="dialog" aria-modal="true" aria-labelledby="pv-title" tabindex="-1" data-trap>` +
     `<div class="cs-dlg-head">${back}<span class="ic">${providerMark(kind.kind)}</span><h2 id="pv-title">${esc(name)}</h2><span class="sp"></span>${action}${headerCloseButton(t("providers.close"), ` data-pv="close" data-k="pv-close"${open.view === "settings" ? "" : " data-nav-back"}${disabled}`)}</div>` +
@@ -393,7 +393,7 @@ export function createProviders(host: ProvidersHost) {
     if (!id || state.busy || open.view !== "settings") return;
     const name = providerOf(state)?.name ?? kindOf(state)?.name ?? "";
     // The red dialog asks (R-UI-56); the provider is removed only by its red button.
-    if (!(await confirmDelete(name, { words: { title: t("confirm.deleteTitle", { p0: name }), hint: t("providers.removeHint"), action: t("members.delete") }, quiet: true }))) return;
+    if (!(await confirmDelete(name, { words: { title: t("confirm.deleteTitle", { p0: name }), hint: t("providers.removeHint"), action: t("members.delete") } }))) return;
     if (state.open !== open || state.busy) return;
     state.busy = true; state.error = null; redraw();
     try {

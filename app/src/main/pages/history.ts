@@ -298,7 +298,7 @@ export function createHistory(app: AppContext): HistoryPage {
     } else if (act && row) {
       const id = Number(row.dataset.id);
       if (act.dataset.act === "copy") void copy(id, act);
-      else if (act.dataset.act === "history-menu") openActions(act, [{ id: "delete", label: t("history.004"), icon: "trash" }], () => remove(id));
+      else if (act.dataset.act === "history-menu") openActions(act, [{ id: "delete", label: t("history.004"), icon: "trash", danger: true }], () => remove(id));
     } else if (row) {
       toggle(row);
     }

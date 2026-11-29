@@ -8,7 +8,7 @@ import { answerFormHTML } from "./message-forms";
 import { answerFormText, isAnswerFormKind, parseAnswerForm } from "../shared/answer-forms";
 import { publicEventText } from "./public-event";
 import { composioText } from "./composio-result";
-import { bareUrl, linkDestination, mathEnd, messageUrl, tableCells } from "./markdown-text";
+import { BLOCK_HTML, MARKDOWN_FENCE, bareUrl, decodeEntities, entityAt, fenceClose, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, markdownCodeEnd, mathEnd, messageLinkUrl, messageUrl, tableCells, type HtmlElement } from "./markdown-text";
 import { mathHTML } from "./math-html";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 
@@ -176,10 +176,10 @@ function siteMark(url: string): string {
  * title is read (`data-link-title`), and an address of this machine says itself in full.
  */
 function linkChipHTML(url: string, labelHTML: string | null, query: string): string {
-  const local = isLocalAddress(url);
-  const name = labelHTML ?? highlightHTML(local ? urlLabel(url) : new URL(url).host.replace(/^www\./, ""), query);
-  return `<a class="message-link link-chip" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}" data-link-url="${esc(url)}"` +
-    `${labelHTML === null ? ` data-link-bare${local ? "" : " data-link-title"}` : ""} rel="noreferrer noopener">${siteMark(url)}<span class="link-name">${name}</span></a>`;
+  const web = messageUrl(url), local = web && isLocalAddress(web);
+  const name = labelHTML ?? highlightHTML(local ? urlLabel(url) : web ? new URL(web).host.replace(/^www\./, "") : new URL(url).pathname, query);
+  return `<a class="message-link link-chip" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}"` +
+    `${web ? ` data-link-url="${esc(url)}"` : ""}${labelHTML === null ? ` data-link-bare${web && !local ? " data-link-title" : ""}` : ""} rel="noreferrer noopener">${siteMark(url)}<span class="link-name">${name}</span></a>`;
 }
 
 /** A letter or digit of any script: what an underscore must not sit between to be emphasis. */
@@ -191,18 +191,18 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
  */
 export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: ReadonlyMap<string, number>; /** A group draws an address as the chip a reply's is (R-UI-82). */ chips?: boolean }
 
-function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords): string {
+function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords, inLink = false): string {
   let out = "", at = 0, plain = "";
   const flush = (): void => {
     out += owner ? ownerTextHTML(plain, query, owner.mentions, owner.skills) : mentions.length ? mentionsHTML(plain, mentions, words => highlightHTML(words, query)) : highlightHTML(plain, query);
     plain = "";
   };
-  const link = (raw: string, label?: string): string | null => {
-    const url = messageUrl(raw);
-    if (!url) return null;
-    urls.add(url);
+  const link = (raw: string, label?: string, labelHTML?: string): string | null => {
+    const url = owner ? messageUrl(raw) : messageLinkUrl(raw);
+    if (!url || inLink) return null;
+    if (messageUrl(url)) urls.add(url);
     if (owner && !owner.chips) return `<a class="message-link" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}" rel="noreferrer noopener">${label === undefined || !label.trim() ? esc(raw) : highlightHTML(label, query)}</a>`;
-    return linkChipHTML(url, label === undefined || !label.trim() ? null : highlightHTML(label, query), query);
+    return linkChipHTML(url, label === undefined || !label.trim() ? null : labelHTML ?? highlightHTML(label, query), query);
   };
   while (at < text.length) {
     if (markdown && text.startsWith("\\![", at)) {
@@ -218,20 +218,20 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       if (end > at + marker.length) {
         let code = text.slice(at + marker.length, end);
         if (code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim()) code = code.slice(1, -1);
-        flush(); out += owner ? `<code>${highlightHTML(code, query)}</code>` : pathHTML(code, query); at = end + marker.length; continue;
+        flush(); out += owner || inLink ? `<code>${highlightHTML(code, query)}</code>` : pathHTML(code, query); at = end + marker.length; continue;
       }
     }
     // An unfinished image must never become an automatic link preview while streaming.
     if (markdown && text.startsWith("![", at)) {
       const image = imageAt(text, at);
-      if (image && isAttachmentLink(image.target)) { flush(); out += pictureLinkHTML(image.target, image.label, files, query); at = image.end; continue; }
+      if (!inLink && image && isAttachmentLink(image.target)) { flush(); out += pictureLinkHTML(image.target, image.label, files, query); at = image.end; continue; }
       // One to a stored file still arriving shows its words, never the part of its target that has come.
       const middle = text.indexOf("](", at + 2);
       if (!image && middle >= 0 && /^attachments?[:/]/i.test(text.slice(middle + 2))) { plain += text.slice(at + 2, middle); at = text.length; continue; }
       const end = text.indexOf(")", at + 2);
       plain += text.slice(at, end < 0 ? text.length : end + 1); at = end < 0 ? text.length : end + 1; continue;
     }
-    if (markdown && text[at] === "[") {
+    if (markdown && !inLink && text[at] === "[") {
       // A later link starts its own label even when an earlier opening bracket was never closed.
       let middle = at + 1, brackets = 1;
       for (; middle < text.length; middle++) {
@@ -247,7 +247,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
           const destination = linkDestination(text.slice(middle + 2, end - 1));
           const target = fileUrlPath(destination) ?? destination;
           const label = text.slice(at + 1, middle);
-          const html = link(target, label);
+          const html = link(target, owner ? label : decodeEntities(label));
           if (html) { flush(); out += html; at = end; continue; }
           if (isAttachmentLink(target)) { flush(); out += attachmentLinkHTML(target, label, files, query); at = end; continue; }
           // A local destination shows its path beside any distinct label. A label that is the file's own name (in code
@@ -277,20 +277,48 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       const end = mathEnd(text, at);
       if (end > 0) { flush(); out += `<span class="math-inline" data-math="${esc(text.slice(at + 1, end))}">${mathHTML(text.slice(at + 1, end))}</span>`; at = end + 1; continue; }
     }
-    if (markdown && !owner) {
+    if (markdown && !owner && !inLink) {
       const path = barePath(text, at);
       if (path) { flush(); out += pathHTML(path, query, false); at += path.length; continue; }
     }
-    // `<u>words</u>` is an underline (Markdown has no mark for one) and `==words==` a highlight (Obsidian's, Typora's): the composer writes both.
-    if (markdown && depth < 8 && text[at] === "<" && /^<u>/i.test(text.slice(at, at + 3))) {
-      const end = text.toLowerCase().indexOf("</u>", at + 3);
-      if (end > at + 3) { flush(); out += `<u>${inline(text.slice(at + 3, end), query, true, urls, depth + 1, mentions, files, owner)}</u>`; at = end + 4; continue; }
+    if (markdown && text[at] === "<") {
+      // Angle-bracket autolinks predate the HTML forms and keep their own syntax.
+      const rest = owner ? "" : text.slice(at);
+      const auto = /^<(https?:\/\/[^\s<>]+)>/i.exec(rest);
+      const html = auto ? link(auto[1]) : null;
+      if (auto && html) { flush(); out += html; at += auto[0].length; continue; }
+      const mail = /^<([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/.exec(rest);
+      if (mail) { plain += mail[1]; at += mail[0].length; continue; }
+      const tag = htmlTagAt(text, at);
+      if (tag) {
+        const name = tag.name, drawn = inlineHtmlName(name);
+        if (!owner && !tag.closing && name === "br") { flush(); out += "<br>"; at = tag.end; continue; }
+        const pair = depth < 8 && drawn && (!owner || name === "u") ? htmlElementAt(text, tag) : null;
+        if (pair) {
+          flush();
+          if (name === "code") out += inLink ? `<code>${highlightHTML(decodeEntities(pair.inner), query)}</code>` : pathHTML(decodeEntities(pair.inner), query, false);
+          else {
+            const label = inline(pair.inner, query, true, urls, depth + 1, mentions, files, owner, inLink || name === "a");
+            out += name === "a" ? link(htmlAttribute(pair, "href")?.trim() ?? "", pair.inner, label) ?? label
+              : `<${drawn}${drawn === "mark" ? ' class="message-mark"' : ""}>${label}</${drawn}>`;
+          }
+          at = pair.end; continue;
+        }
+        // The whole literal tag is escaped together, including anything that looks like a URL or Markdown.
+        flush(); out += highlightHTML(text.slice(at, tag.end), query); at = tag.end; continue;
+      }
+      if (!owner && /^<\/?[a-z][\w:-]*\s/i.test(rest)) {
+        // An unfinished tag can arrive with a partial URL in one of its attributes.
+        const close = text.indexOf(">", at);
+        const end = close < 0 ? text.length : close + 1;
+        flush(); out += highlightHTML(text.slice(at, end), query); at = end; continue;
+      }
     }
     if (markdown && depth < 8 && text.startsWith("==", at) && text[at + 2] !== "=" && text[at - 1] !== "=") {
       const edge = text[at + 2] ?? " ";
       let end = /\s/.test(edge) ? -1 : text.indexOf("==", at + 2);
       while (end > at + 2 && (/\s/.test(text[end - 1]!) || text[end + 2] === "=" || text[end - 1] === "=")) end = text.indexOf("==", end + 1);
-      if (end > at + 2) { flush(); out += `<mark class="message-mark">${inline(text.slice(at + 2, end), query, true, urls, depth + 1, mentions, files, owner)}</mark>`; at = end + 2; continue; }
+      if (end > at + 2) { flush(); out += `<mark class="message-mark">${inline(text.slice(at + 2, end), query, true, urls, depth + 1, mentions, files, owner, inLink)}</mark>`; at = end + 2; continue; }
     }
     if (markdown && depth < 8 && /[*_~]/.test(text[at])) {
       const marker = text[at + 1] === text[at] ? text.slice(at, at + 2) : text[at];
@@ -308,9 +336,13 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       while (end > at + marker.length && (intraword(end + marker.length, 1) || /\s/.test(text[end - 1]))) end = text.indexOf(marker, end + marker.length);
       if (end > at + marker.length) {
         flush(); const tag = marker === "~~" ? "del" : marker.length === 2 ? "strong" : "em";
-        out += `<${tag}>${inline(text.slice(at + marker.length, end), query, true, urls, depth + 1, mentions, files, owner)}</${tag}>`;
+        out += `<${tag}>${inline(text.slice(at + marker.length, end), query, true, urls, depth + 1, mentions, files, owner, inLink)}</${tag}>`;
         at = end + marker.length; continue;
       }
+    }
+    if (markdown && !owner && text[at] === "&") {
+      const entity = entityAt(text, at);
+      if (entity) { plain += entity.char; at += entity.length; continue; }
     }
     plain += text[at++];
   }
@@ -319,28 +351,84 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
 
 export type MessageBlock =
   | { type: "text"; source: string }
-  | { type: "table"; source: string; headers: string[]; align: ("left" | "center" | "right")[]; rows: string[][] }
+  | { type: "html"; source: string; element: HtmlElement }
+  | { type: "table"; source: string; headers: string[]; align: ("left" | "center" | "right")[]; rows: string[][]; htmlRows?: { head: TableCell[][]; body: TableCell[][] } }
   | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean }
   | { type: "image"; source: string; alt: string; url: string }
   /** A toggle, `<details>` with its `<summary>`: `body` is Markdown of its own. */
   | { type: "details"; source: string; summary: string; body: string; open: boolean; complete: boolean };
 
+type TableCell = { tag: "th" | "td"; source: string };
+
 const DETAILS_OPEN = /^\s*<details(\s[^>]*)?>/i;
 
-export function parseMessageBlocks(text: string, streaming = false): MessageBlock[] {
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+/** Direct children of a structural HTML container, or null if its content has another shape. */
+function htmlChildren(text: string, names: readonly string[]): HtmlElement[] | null {
+  const children: HtmlElement[] = [], next = /\S/g;
+  for (let match = next.exec(text); match; match = next.exec(text)) {
+    const tag = htmlTagAt(text, match.index);
+    if (!tag || !names.includes(tag.name)) return null;
+    const child = htmlElementAt(text, tag);
+    if (!child) return null;
+    children.push(child);
+    next.lastIndex = child.end;
+  }
+  return children;
+}
+
+function htmlTable(source: string, inner: string): MessageBlock | null {
+  const children = htmlChildren(inner, ["thead", "tbody", "tr"]);
+  if (!children?.length) return null;
+  const head: TableCell[][] = [], body: TableCell[][] = [];
+  for (const child of children) {
+    const rows = child.name === "tr" ? [child] : htmlChildren(child.inner, ["tr"]);
+    if (!rows) return null;
+    for (const row of rows) {
+      const cells = htmlChildren(row.inner, ["th", "td"]);
+      if (!cells) return null;
+      (child.name === "thead" ? head : body).push(cells.map(cell => ({
+        tag: cell.name === "th" ? "th" : "td", source: cell.inner.trim(),
+      })));
+    }
+  }
+  const words = [...head, ...body].map(row => row.map(cell => cell.source));
+  const width = words.reduce((max, row) => Math.max(max, row.length), 0);
+  return { type: "table", source, headers: words[0] ?? [], rows: words.slice(1),
+    align: Array.from({ length: width }, () => "left"), htmlRows: { head, body } };
+}
+
+function htmlBlock(source: string, element: HtmlElement): MessageBlock {
+  const { name, inner, complete } = element;
+  if (name === "pre") {
+    const code = htmlChildren(inner, ["code"]);
+    return { type: "code", source: decodeEntities(code?.length === 1 ? code[0].inner : inner), language: "", info: "", complete };
+  }
+  if (name === "details") {
+    const tag = htmlTagAt(inner, inner.search(/\S/));
+    const summary = tag?.name === "summary" ? htmlElementAt(inner, tag) : null;
+    return { type: "details", source, summary: (summary?.inner ?? "").replace(/\s*\n\s*/g, " ").trim(),
+      body: inner.slice(summary?.end ?? 0).trim(), open: false, complete };
+  }
+  if (name === "table") return htmlTable(source, inner) ?? { type: "html", source, element };
+  return { type: "html", source, element };
+}
+
+export function parseMessageBlocks(text: string, streaming = false, owner = false): MessageBlock[] {
+  const normalized = text.replace(/\r\n?/g, "\n"), lines = normalized.split("\n");
+  let offset = 0;
+  const offsets = lines.map(line => { const start = offset; offset += line.length + 1; return start; });
   const blocks: MessageBlock[] = [], pending: string[] = [];
   const flush = (): void => { const source = pending.join("\n").trim(); if (source) blocks.push({ type: "text", source }); pending.length = 0; };
   for (let i = 0; i < lines.length; i++) {
-    const fence = /^\s*(`{3,}|~{3,})\s*(([^\s`]*)[^`]*)$/.exec(lines[i]);
+    const fence = MARKDOWN_FENCE.exec(lines[i]);
     if (fence) {
       flush(); const source: string[] = [];
-      const end = new RegExp(`^\\s*${fence[1][0]}{${fence[1].length},}\\s*$`);
+      const end = fenceClose(fence[1]);
       while (++i < lines.length && !end.test(lines[i])) source.push(lines[i]);
       const language = fence[3].toLowerCase();
       blocks.push({ type: language === "mermaid" ? "diagram" : "code", source: source.join("\n"), language, info: fence[2].trimEnd(), complete: i < lines.length }); continue;
     }
-    if (DETAILS_OPEN.test(lines[i])) {
+    if (owner && DETAILS_OPEN.test(lines[i])) {
       flush();
       let level = 0, end = i;
       for (; end < lines.length; end++) {
@@ -368,22 +456,57 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
       else { flush(); blocks.push({ type: "table", source, headers, rows, align: separators.map(cell => cell.endsWith(":") ? cell.startsWith(":") ? "center" : "right" : "left") }); }
       i--; continue;
     }
-    const images = /!\[([^\]]*)\]\(/g;
-    let at = 0;
-    let image: RegExpExecArray | null;
-    while ((image = images.exec(lines[i]))) {
-      let ticks = 0;
-      for (const run of lines[i].slice(0, image.index).matchAll(/(?<!\\)`+/g)) ticks = ticks === run[0].length ? 0 : ticks || run[0].length;
-      if (ticks || lines[i][image.index - 1] === "\\") continue;
-      const start = images.lastIndex;
-      let end = start, level = 1;
-      for (; end < lines[i].length && level; end++) { if (lines[i][end] === "(") level++; if (lines[i][end] === ")") level--; }
-      if (level) continue;
-      const url = messageUrl(lines[i].slice(start, end - 1)); if (!url) continue;
-      pending.push(lines[i].slice(at, image.index)); flush();
-      blocks.push({ type: "image", source: lines[i].slice(image.index, end), alt: image[1], url }); at = end; images.lastIndex = end;
+    const tokens = /[<`\\]|!\[/g;
+    let from = 0;
+    for (let token = tokens.exec(lines[i]); token; token = tokens.exec(lines[i])) {
+      const start = token.index, at = offsets[i] + start;
+      let block: MessageBlock | null = null, end = at;
+      if (token[0] === "\\") { tokens.lastIndex++; continue; }
+      if (token[0] === "`") {
+        tokens.lastIndex = markdownCodeEnd(lines[i], start);
+        continue;
+      }
+      if (token[0] === "![") {
+        const image = imageAt(lines[i], start);
+        const url = image && messageUrl(image.target);
+        if (image && url) {
+          end = offsets[i] + image.end;
+          block = { type: "image", source: normalized.slice(at, end), alt: image.label, url };
+        }
+      } else if (!owner) {
+        const tag = htmlTagAt(normalized, at);
+        if (!tag) continue;
+        // Even discarded attributes and raw code spans are opaque to the image and block scanner.
+        tokens.lastIndex = tag.end - offsets[i];
+        if (tag.closing) continue;
+        if (tag.name === "img") {
+          const url = messageUrl(htmlAttribute(tag, "src")?.trim());
+          if (url) {
+            end = tag.end;
+            block = { type: "image", source: normalized.slice(at, end), alt: htmlAttribute(tag, "alt") ?? "", url };
+          }
+        } else if (BLOCK_HTML.has(tag.name) || tag.name === "hr") {
+          const element = htmlElementAt(normalized, tag, streaming);
+          if (element) {
+            end = element.end;
+            block = htmlBlock(normalized.slice(at, end), element);
+          }
+        } else if (inlineHtmlName(tag.name)) {
+          const element = htmlElementAt(normalized, tag);
+          if (element && element.end > offsets[i] + lines[i].length) {
+            end = element.end;
+            block = { type: "html", source: normalized.slice(at, end), element };
+          } else if (element && (tag.name === "a" || tag.name === "code")) {
+            tokens.lastIndex = element.end - offsets[i];
+          }
+        }
+      }
+      if (!block) continue;
+      pending.push(lines[i].slice(from, start)); flush(); blocks.push(block);
+      while (i + 1 < lines.length && offsets[i + 1] <= end) i++;
+      from = tokens.lastIndex = end - offsets[i];
     }
-    pending.push(lines[i].slice(at));
+    pending.push(lines[i].slice(from));
   }
   flush(); return blocks;
 }
@@ -422,7 +545,7 @@ function textHTML(text: string, query: string, urls: Set<string>, depth = 0, fil
         out += `<div class="math-display" data-math="${esc(latex.trim())}">${mathHTML(latex.trim(), true)}</div>`;
       }
       else if (heading) { flush(); out += `<h${heading[1].length}>${inline(heading[2], query, true, urls, 0, [], files, owner)}</h${heading[1].length}>`; }
-      else if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flush(); out += "<hr>"; }
+      else if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) || (!owner && /^\s*<hr\s*\/?>\s*$/i.test(line))) { flush(); out += "<hr>"; }
       else if (depth < 8 && /^\s*>/.test(line)) {
         flush(); const quote: string[] = [line.replace(/^\s*> ?/, "")];
         while (i + 1 < lines.length && /^\s*>/.test(lines[i + 1])) quote.push(lines[++i].replace(/^\s*> ?/, ""));
@@ -443,18 +566,48 @@ const shownWords = (cell: string): string => cell.replace(/!?\[([^\]]*)\]\([^)]*
 /** The toggles of messages the owner opened or closed by hand: a thread is drawn again at every change, and they stay as left. */
 export const toggleStates = new Map<string, boolean>();
 
-function blockHTML(block: MessageBlock, query: string, urls: Set<string>, streaming = false, files?: KnownFiles): string {
+function blockHTML(block: MessageBlock, query: string, urls: Set<string>, streaming = false, files?: KnownFiles, depth = 0): string {
+  const draw = (inner: MessageBlock): string => blockHTML(inner, query, urls, streaming, files, depth + 1);
   if (block.type === "text") return textHTML(block.source, query, urls, 0, files);
+  if (block.type === "html") {
+    const { name, inner } = block.element;
+    if (name === "hr") return "<hr>";
+    if (inlineHtmlName(name)) return `<p>${inline(block.source, query, true, urls, 0, [], files)}</p>`;
+    if (depth >= 24 || name === "table") return `<p>${highlightHTML(block.source, query)}</p>`;
+    if (name === "ul" || name === "ol") {
+      const items = htmlChildren(inner, ["li"]);
+      if (!items) return `<p>${highlightHTML(block.source, query)}</p>`;
+      return `<${name}>${items.map(item => `<li>${parseMessageBlocks(item.inner, streaming).map(draw).join("")}</li>`).join("")}</${name}>`;
+    }
+    const children = parseMessageBlocks(inner, streaming);
+    if (name === "p" || /^h[1-6]$/.test(name)) {
+      const words = (text: string): string => `<${name}>${inline(text.trim().replace(/\s*\n\s*/g, " "), query, true, urls, 0, [], files)}</${name}>`;
+      if (!children.length) return words(inner);
+      return children.map(child => child.type === "text" ? words(child.source) : draw(child)).join("");
+    }
+    // These flow containers can hold both Markdown and other generated blocks.
+    return `<${name}>${children.map(draw).join("")}</${name}>`;
+  }
   if (block.type === "table") {
     // A column of short words keeps each on one line, and the long text wraps in the room left (R-UI-167).
-    const short = block.headers.map((header, i) => [header, ...block.rows.map(row => row[i] ?? "")].every(cell => [...shownWords(cell)].length <= SHORT_CELL));
-    const cells = (row: string[], tag: string): string => row.map((cell, i) => `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}">${inline(cell, query, true, urls, 0, [], files)}</${tag}>`).join("");
-    return `<section class="rich-block message-table" data-source="${esc(block.source)}"><header class="rich-head"><span>${esc(t("chat.table"))}</span>${iconBtn("copy", t("chat.copyTable"), ' data-rich-act="copy-table"')}</header><div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"><table${block.headers.length > 6 ? ` style="min-width:${block.headers.length * 96}px"` : ""}><thead><tr>${cells(block.headers, "th")}</tr></thead><tbody>${block.rows.map(row => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></div></section>`;
+    const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...shownWords(row[i] ?? "")].length <= SHORT_CELL));
+    const cell = (source: string, tag: "th" | "td", i: number): string => {
+      const words = (text: string): string => inline(text, query, true, urls, 0, [], files);
+      const content = block.htmlRows && depth < 24
+        ? parseMessageBlocks(source, streaming).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
+        : words(source);
+      return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}">${content}</${tag}>`;
+    };
+    const htmlRows = (rows: TableCell[][]): string => rows.map(row => `<tr>${row.map(({ source, tag }, i) => cell(source, tag, i)).join("")}</tr>`).join("");
+    const head = block.htmlRows ? htmlRows(block.htmlRows.head) : `<tr>${block.headers.map((source, i) => cell(source, "th", i)).join("")}</tr>`;
+    const body = block.htmlRows ? htmlRows(block.htmlRows.body) : block.rows.map(row => `<tr>${row.map((source, i) => cell(source, "td", i)).join("")}</tr>`).join("");
+    return `<section class="rich-block message-table" data-source="${esc(block.source)}"><header class="rich-head"><span>${esc(t("chat.table"))}</span>${iconBtn("copy", t("chat.copyTable"), ' data-rich-act="copy-table"')}</header><div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"><table${block.align.length > 6 ? ` style="min-width:${block.align.length * 96}px"` : ""}>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div></section>`;
   }
   if (block.type === "details") {
+    if (depth >= 24) return `<p>${highlightHTML(block.source, query)}</p>`;
     const found = !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-    const body = parseMessageBlocks(block.body, streaming).map(inner => inner.type === "text"
-      ? `<div class="message-text">${textHTML(inner.source, query, urls, 0, files)}</div>` : blockHTML(inner, query, urls, streaming, files)).join("");
+    const body = parseMessageBlocks(block.body, streaming).map(inner => inner.type === "text" || inner.type === "html"
+      ? `<div class="message-text">${draw(inner)}</div>` : draw(inner)).join("");
     return `<details class="rich-block message-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || !block.complete || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, urls, 0, [], files)}</summary><div class="details-body">${body}</div></details>`;
   }
   if (block.type === "image") return `<section class="rich-block message-image" data-image-url="${esc(block.url)}"><header class="rich-head"><span>${esc(block.alt || t("chat.image"))}</span><span>${esc(new URL(block.url).host)}</span></header><div class="rich-image-body"><button type="button" class="btn sm" data-rich-act="load-image">${esc(t("chat.loadImage"))}</button></div></section>`;
@@ -476,6 +629,7 @@ export const messageHTML = (text: string, query = "", markdown = false, mentions
 /** One block of the owner's Markdown: in the owner's bubble a block is the plain thing itself (no card), drawn in the bubble's own colours. */
 function ownerBlockHTML(block: MessageBlock, query: string, owner: OwnerWords): string {
   switch (block.type) {
+    case "html": return `<p>${highlightHTML(block.source, query)}</p>`;
     case "text": return textHTML(block.source, query, new Set(), 0, undefined, owner);
     case "code": case "diagram": return `<pre class="owner-code"${block.language ? ` data-language="${esc(block.language)}"` : ""}><code>${highlightHTML(block.source, query)}</code></pre>`;
     case "image": return `<p>${highlightHTML(block.source, query)}</p>`;
@@ -485,7 +639,7 @@ function ownerBlockHTML(block: MessageBlock, query: string, owner: OwnerWords): 
     }
     case "details": {
       const found = !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-      return `<details class="owner-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, new Set(), 0, [], undefined, owner)}</summary><div class="details-body">${parseMessageBlocks(block.body).map(inner => ownerBlockHTML(inner, query, owner)).join("")}</div></details>`;
+      return `<details class="owner-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, new Set(), 0, [], undefined, owner)}</summary><div class="details-body">${parseMessageBlocks(block.body, false, true).map(inner => ownerBlockHTML(inner, query, owner)).join("")}</div></details>`;
     }
   }
 }
@@ -496,7 +650,7 @@ function ownerBlockHTML(block: MessageBlock, query: string, owner: OwnerWords): 
  */
 export function ownerMessageHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>, chips = false): string {
   const owner: OwnerWords = { mentions, skills, chips };
-  return parseMessageBlocks(text).map(block => ownerBlockHTML(block, query, owner)).join("");
+  return parseMessageBlocks(text, false, true).map(block => ownerBlockHTML(block, query, owner)).join("");
 }
 
 /** A thread is drawn again on every change, and a reply that has finished reads the same each time. */
@@ -512,13 +666,24 @@ function remembered(key: string, make: () => string): string {
 
 /** Rich cards are siblings of text bubbles, including in authored multi-message replies. */
 export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles): string {
-  const draw = (): string => parseMessageBlocks(composioText(text), streaming).map(block => block.type === "text"
-    ? `<div class="ans"><div class="message-text">${renderText ? renderText(block.source) : textHTML(block.source, query, new Set(), 0, files)}</div></div>` : blockHTML(block, query, new Set(), streaming, files)).join("");
+  const draw = (): string => {
+    let html = "", words = "";
+    const flush = (): void => { if (words) html += `<div class="ans"><div class="message-text">${words}</div></div>`; words = ""; };
+    for (const block of parseMessageBlocks(composioText(text), streaming)) {
+      if (block.type === "text" || block.type === "html") {
+        words += block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), streaming, files);
+      } else {
+        flush();
+        html += blockHTML(block, query, new Set(), streaming, files);
+      }
+    }
+    flush(); return html;
+  };
   // A forecast card marks today, so a kept reply lasts the day.
   return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${query}\0${fileLinkStamp(text, files)}\0${text}`, draw);
 }
 export function messageUrls(text: string): string[] {
-  const urls = new Set<string>(); parseMessageBlocks(text).forEach(block => { if (block.type === "text" || block.type === "table") blockHTML(block, "", urls); }); return [...urls];
+  const urls = new Set<string>(); parseMessageBlocks(text).forEach(block => { if (block.type === "text" || block.type === "html" || block.type === "table") blockHTML(block, "", urls); }); return [...urls];
 }
 /** The addresses of finished words, one per line, for the cards under a reply. */
 export const rememberedUrls = (text: string): string[] => {
@@ -531,8 +696,8 @@ export function messagePlainText(text: string, markdown = false, action?: string
   text = publicEventText(text);
   if (!markdown) return text;
   return parseMessageBlocks(composioText(text, action)).map(block => {
-    if (block.type === "text") return plainTextBlock(block.source, spoken);
-    if (spoken && block.type === "table") return [block.headers, ...block.rows].map(row => row.map(cell => plainTextBlock(cell, true)).join(", ")).join("\n");
+    if (block.type === "text" || block.type === "html") return plainTextBlock(block, spoken);
+    if (spoken && block.type === "table") return [block.headers, ...block.rows].map(row => row.map(source => plainTextBlock({ type: "text", source }, true)).join(", ")).join("\n");
     if (block.type === "code" && block.complete) {
       const form = parseAnswerForm(block.info, block.source);
       if (form) return answerFormText(form);
@@ -541,20 +706,20 @@ export function messagePlainText(text: string, markdown = false, action?: string
   }).join("\n");
 }
 
-function plainTextBlock(source: string, spoken: boolean): string {
-  const el = document.createElement("div"); el.innerHTML = textHTML(source, "", new Set());
+function plainTextBlock(block: MessageBlock, spoken: boolean): string {
+  const el = document.createElement("div"); el.innerHTML = blockHTML(block, "", new Set());
   el.querySelectorAll("button").forEach(button => button.remove());
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(document.createTextNode(spoken ? math.dataset.math ?? "" : math.classList.contains("math-display") ? `$$\n${math.dataset.math}\n$$` : `$${math.dataset.math}$`));
   for (const link of el.querySelectorAll<HTMLAnchorElement>("a")) {
     if (spoken) continue;
     const url = link.dataset.url!;
     // A bare address copies as itself, whatever its chip says on screen (its site, or the page's title once read).
-    link.textContent = link.hasAttribute("data-link-bare") || link.textContent === url || link.textContent === shortUrl(url) ? url : `${link.textContent} (${url})`;
+    link.textContent = link.hasAttribute("data-link-bare") || link.textContent === url || (messageUrl(url) && link.textContent === shortUrl(url)) ? url : `${link.textContent} (${url})`;
   }
   const read = (node: Node): string => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
     if (!(node instanceof Element)) return "";
-    if (node.tagName === "BR") return "\n";
+    if (node.tagName === "BR" || node.tagName === "HR") return "\n";
     if (node.tagName === "INPUT") return spoken ? "" : node.hasAttribute("checked") ? "[x] " : "[ ] ";
     const content = [...node.childNodes].map(read).join("");
     if (node.tagName === "LI") {

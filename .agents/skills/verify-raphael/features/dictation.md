@@ -429,7 +429,7 @@ single-use batch Undo, including prior evidence restoration. A separate passive
 `learned.html` native window shows the learned batch and localized Undo at the active
 monitor's horizontal center, 16 px above its taskbar. Every saved batch is queued once,
 including when a new dictation or quick answer is already underway. The native countdown
-starts at reveal and lasts five seconds, however many words the batch names and wherever
+starts when the page reports the pill painted on the shown window (or two seconds after the window is shown, should it not) and lasts five seconds, however many words the batch names and wherever
 the pointer is (R-UI-51); only an Undo already pressed is carried out before the pill goes.
 Only Undo receives clicks. The core holds each batch's Undo token through the queue and
 while it shows, and releases it on expiry or Undo. The window is made
@@ -707,7 +707,7 @@ npm.cmd run native -- conversation-and-learned-pill voice-conversation locale-sw
 `conversation-and-learned-pill` uses the bundled debug shell, real Rust correction Tracker, core
 acceptance (the offline model's `native_learn_review` names the replaced words) and SQLite evidence. It checks owner
 expansion, conversation scrolling, two Escape presses for a pending fake answer, that nothing is learned while
-`auto_learn` is off, a complete learned batch once it is on, Undo pressed within the five seconds, that the pill leaves about five seconds after its reveal while the real desktop pointer rests on the click-through caption (R-UI-51), exact
+`auto_learn` is off, a complete learned batch once it is on, Undo pressed within the five seconds, that the pill leaves about five seconds after it is painted while the real desktop pointer rests on the click-through caption (R-UI-51), exact
 batch/evidence Undo and expiry. Read-only Win32 inspection
 checks the learned window's NOACTIVATE style, that its window style has no title bar
 (R-LEARN-WIN-01: while shown, after Undo and after expiry), rounded click region, click-through

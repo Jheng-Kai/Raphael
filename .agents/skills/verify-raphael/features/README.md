@@ -2,28 +2,29 @@
 
 ## Red action controls
 
-R-UI-184 uses ordinary controls for everyday removals. Compare the quiet
-confirmations (`.mb-delete.is-quiet`) in `cli-account-disconnect-ask`,
-`accounts-remove-ask`, `accounts-remove-last`, `connections-delete`,
-`safety-rule-delete-dialog`, `model-choices-local-menu` and
-`skill-library-page-remove` with the red confirmations in `member-delete-ask`,
-`room-delete`, `vault-entry-remove-dialog`, `mode-bypass-confirm` and
-`computer-maintenance-reset`. Menu and icon scenes include `accounts-menu`,
-`accounts-relogin-menu`, `server-menu`, `member-row-menu`, `room-menu`,
-`computer-maintenance-menu` and `safety-rules-icons`. The
-`automations-delete-own`, `raphael-skills`, `connector-uninstalled` and
-`project-folder-remove` journeys exercise quiet confirmation before removing.
-`messaging-paired-aligned` and `work-messaging-pairing` show messaging cards.
+R-UI-184 makes every destructive action red: the confirmation of every delete, removal, disconnection, clear or
+reset (`.mb-delete`, whose primary is the solid red) and the menu item, trash icon, unplug icon or button that opens it.
+Compare the confirmations in `member-delete-ask`, `room-delete`, `vault-entry-remove-dialog`, `mode-bypass-confirm`,
+`computer-maintenance-reset`, `cli-account-disconnect-ask`, `accounts-remove-ask`, `accounts-remove-last`,
+`connections-delete`, `safety-rule-delete-dialog`, `model-choices-local-menu` and `skill-library-page-remove`. Menu and
+icon scenes include `accounts-menu`, `accounts-relogin-menu`, `server-menu`, `member-row-menu`, `room-menu`,
+`computer-maintenance-menu` and `safety-rules-icons`. The `automations-delete-own`, `raphael-skills`,
+`connector-uninstalled` and `project-folder-remove` journeys exercise the red confirmation before removing.
+The recent folder's × uses the ordinary menu icon colour and opens this confirmation (R-UI-184).
+`messaging-paired-aligned` checks the red Telegram unplug and its placement, `telegram-disconnect-ask` checks its
+confirmation, and `telegram-disconnected` checks cancellation and return to setup. `work-messaging-pairing` shows
+Slack and Discord pairing.
 `missing-provider-repair` shows the provider's Remove button.
-`window-hover-close` and `window-hover-modal` check the caption's ordinary hover.
+`window-hover-close` and `window-hover-modal` check the caption's own hover colour.
 
 Run the selected scenes in both themes at 1120, 720 and 1920×1080.
 
 ## Project folders
 
 See [Member computer](member-computer.md#the-owners-files-read-everywhere-write-in-the-owners-folders-r-pc-04-r-pc-05)
-and [Settings and appearance](settings-appearance.md#project-folders-in-general) for R-PC-05, R-OUTPUT-01,
-R-COLLEAGUE-06 and R-COMP-PROJECT-01, with the composer, branch, member settings and General scenes.
+for the composer's folder and branch menu (R-PC-05, R-OUTPUT-01, R-COLLEAGUE-06) and the Docker mount rules
+(R-COMP-PROJECT-01 and R-COMP-PROJECT-03). [Settings and appearance](settings-appearance.md#project-folder-management)
+maps the General regression check.
 
 ## Where the app's data lives
 
@@ -298,7 +299,7 @@ have no src; only Load image assigns a source, always without a referrer.
 
 ```powershell
 npm run verify -- --contract
-npm run look -- rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
+npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
 
 Native regression: `npm run native -- rich-content` reads a synthetic persisted
@@ -538,11 +539,11 @@ left edge. In a group's side thread the faces stand inside that column, the owne
 left with its words beside it; in the group itself they hang in the gutter outside it, so its words, its
 cards and the owner's bubble begin and end where the composer does (the judge read the face's 32 px slot as
 the messages starting inside the composer, page-room-draft and owner-card-room-page). The group's scroll holds the pane's
-own side padding for this (`--room-pad`), and its faces are 24 px, 20 px under 860 px, so they fit the gutter. A reply keeps
-its reading measure (`--pa-bw`, 60 ch), so a long reply ends short of the composer's right edge by design: that is
-the reply's measure, not the column ending early. `checkRendered("thread-edges")` runs on every main-entry scene
+own side padding for this (`--room-pad`), and its faces are 24 px, 20 px under 860 px, so they fit the gutter. A reply's
+words run as wide as the column, so a reply that wraps ends at the composer's right edge (its actions stand beside the
+words, inside the message's box), and a date stands across both edges. Only the owner's bubble keeps a 60 ch measure. `checkRendered("thread-edges")` runs on every main-entry scene
 beside `content-width` and measures exactly this within 1 px: each column box, the owner's last mark and the leftmost
-reply against their composer; in a group also its words and cards (`.ra-body`), and that each hung face stands beside the
+reply against their composer, in the thread the right edge of each reply that wraps and each date; in a group also its words and cards (`.ra-body`), and that each hung face stands beside the
 column, inside the scroll (it measured the reply's box, which held the face's slot, and passed while the judge failed it). A chat wide enough holds both in the same centred 960 px column; 1280x800 is the
 designed window, where the `max-height: 860px` block holds the thread's sides too. The selected scenes are under
 [Conversation](conversation.md#one-column-with-the-composer).

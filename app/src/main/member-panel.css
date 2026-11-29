@@ -26,13 +26,14 @@
 
 .mb-panel-routines { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .mb-tab-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
-.mb-det .mb-rt.btn { display: flex; width: 100%; gap: var(--sp-3); padding: var(--sp-2); text-align: left; background: transparent; border: 0; border-radius: var(--r-md); }
+.mb-det .mb-rt.btn { display: flex; width: 100%; gap: var(--sp-3); padding: var(--sp-2) var(--mb-row-pad); text-align: left; background: transparent; border: 0; border-radius: var(--r-md); }
 .mb-rt-state { display: flex; color: var(--text-3); flex: none; }
 .mb-rt-state.is-on { color: var(--ok); }
 .mb-rt-main { flex: 1; }
 /* The row is one surface with its switch inside it: under the pointer the whole row lights,
-   never the words alone with the switch left outside. */
-.mb-routine-row { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; padding-right: var(--sp-2); border-radius: var(--r-md); }
+   never the words alone with the switch left outside. It is as tall as every row of every card of the panel (--mb-row-h). */
+.mb-routine-row { position: relative; display: flex; align-items: center; gap: var(--sp-1); min-width: 0; min-height: var(--mb-row-h); padding-right: var(--mb-row-pad); border-radius: var(--r-md); }
+.mb-routine-row + .mb-routine-row::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--mb-hair); }
 /* Lit wherever the pointer is on the row, its switch included: one control to the eye (R-UI-157). */
 .mb-routine-row:hover { background: var(--hover); }
 .mb-routine-row:has(> .mb-rt:active:not(:disabled)) { background: var(--pressed); }
@@ -70,15 +71,17 @@
 :is(.btn.mb-face-edit:hover:not(:disabled), .btn.mb-face-edit[aria-expanded="true"], :root[data-keys] .btn.mb-face-edit:focus-visible) > .av.mb-av { filter: brightness(0.5); }
 .btn.mb-face-edit:hover:not(:disabled) .mb-face-pencil, .btn.mb-face-edit[aria-expanded="true"] .mb-face-pencil, :root[data-keys] .btn.mb-face-edit:focus-visible .mb-face-pencil { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .mb-face-pencil, .mb-face-edit > .av.mb-av { transition: none; } }
-/* 成員設定 stands apart from 訊息平台 above it, as one more section of the panel. */
-.mb-panel-suggest > .mb-dh ~ .mb-dh { margin-top: var(--pa-dgap); }
-/* 訊息平台 and the row for the rest of the settings: each is done in the conversation, so a row is its name and 「設定」. */
-.mb-panel-suggest { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin-top: var(--sp-4); }
-.mb-panel-suggest .member-msg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
-.mb-panel-suggest .member-msg .sgroup { margin: 0; }
-/* A connected platform is its own section: the hairline between rows also runs between it and the next one, so
+/* 訊息平台: each is set up in the conversation, so a row is its name and 「設定」. All the platforms are the rows of its one card
+   (.member-msg.mb-card), whose rows are as the routines' are: the card's padding, the row's own side inset, one least height. */
+.mb-panel-suggest .member-msg { gap: 0; }
+.mb-det .member-msg .sgroup, .mb-det .member-msg .sgroup + .sgroup { margin: 0; }
+.mb-det .member-msg .slist { --slist-pad: 0px; max-width: none; padding-inline: 0; }
+.mb-det .member-msg .slist > .row { min-height: var(--mb-row-h); padding: var(--sp-2) var(--mb-row-pad); }
+.mb-det .member-msg .slist > .note { padding-inline: var(--mb-row-pad); }
+.mb-det .member-msg .sgroup > .foot { margin: 0; padding: 0 var(--mb-row-pad) var(--sp-2); }
+/* A connected platform is its own group: the hairline between rows also runs between it and the next one, so
    Telegram, Slack and Discord read as one list. */
-.mb-panel-suggest .member-msg > .sgroup + .sgroup .slist > .row:first-child::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--line); }
+.mb-det .member-msg .slist > .row + .row::before, .mb-det .member-msg > .sgroup + .sgroup .slist > .row:first-child::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--mb-hair); }
 .mb-panel-suggest .msg-chat-setup .msg-head > .lbl { flex: 1 0 auto; }
 /* A connected bot's name gives way before its switch: it is cut with an ellipsis in the narrow panel. */
 .mb-panel-suggest .msg-head .lbl > .t { display: flex; min-width: 0; }
@@ -89,17 +92,17 @@
 .mb-panel-identity > :is(b, small) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mb-panel-identity > b { font-size: var(--fs-md); font-weight: var(--weight-semibold); }
 .mb-panel-identity > small { color: var(--text-3); font-size: var(--fs-xs); }
-/* Its lists: each heading starts where the text inside its tinted list starts, an empty section is one
-   tinted line, and the conversations are the same tinted list, so 工作, 例行任務 and 對話 read as one system. */
-.mb-det[data-details-tab="details"] .mb-tab-body > section > .mb-dh { padding-left: var(--sp-3); }
-.mb-det[data-details-tab="details"] .mb-tab-body > section > .mp-empty { margin: 0; padding: var(--sp-3); border-radius: var(--r-lg); background: color-mix(in srgb, var(--text) 5%, transparent); }
-.mb-det [data-slot="conversations"] .conversation-rows { max-height: none; padding: var(--sp-1); border-radius: var(--r-lg); background: color-mix(in srgb, var(--text) 5%, transparent); }
-.mb-det [data-slot="conversations"] :is(.conversation-row, .conversation-open) { border-radius: var(--r-md); }
-.mb-det [data-slot="conversations"] .conversation-more { opacity: 0; }
-.mb-det [data-slot="conversations"] .conversation-row:is(:hover, :focus-within) .conversation-more, .mb-det [data-slot="conversations"] .conversation-more[aria-expanded="true"] { opacity: 1; }
 .mb-det .mb-who:has(.mb-panel-identity) { display: block; }
-/* The routine list: one quiet tinted list, no frame around each row. */
-.mb-rts { display: grid; grid-template-columns: minmax(0, 1fr); padding: var(--sp-1); border-radius: var(--r-lg); background: color-mix(in srgb, var(--text) 5%, transparent); }
+/* ONE PATTERN for every section of every tab (R-PANEL-12): a small muted label over one rounded card that groups the
+   section's rows. Routines, the chat platforms and the Library's groups differ only in what their rows hold: the cards are
+   one width (the panel's), one padding (--mb-card-pad), one frame and fill, their rows have the same side inset (--mb-row-pad)
+   and the same least height (--mb-row-h; the Library's one-line rows aside), and each label starts where its card's row text starts. */
+.mb-det { --mb-card-pad: var(--sp-2); --mb-row-pad: var(--sp-2); --mb-row-h: calc(44px + 12 * var(--pa-u)); --mb-hair: var(--edge); --mb-label-inset: calc(1px + var(--mb-card-pad) + var(--mb-row-pad)); }
+.mb-det .mb-tab-body > section, .mb-det .lib-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); min-width: 0; margin: 0; }
+.mb-det .mb-card { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; padding: var(--mb-card-pad); border: 1px solid var(--edge); border-radius: var(--r-lg); background: var(--surface-2); }
+.mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh { padding-inline: var(--mb-label-inset) 0; }
+/* A card that holds one line (the empty routines) or a waiting state keeps the height of a card with one row. */
+.mb-det .mb-card:is(.mp-empty, .mb-card-wait) { align-items: center; min-height: calc(var(--mb-row-h) + 2 * var(--mb-card-pad) + 2px); margin: 0; padding-inline: calc(var(--mb-card-pad) + var(--mb-row-pad)); }
 /* The Library: four chips always, then a soft label per recency group, with the
    items of each group in one rounded card of one-line rows: a 20 px mark and the title, nothing else on the row. A chip
    with nothing in it shows a single soft line where the cards would be, inset like the labels. */
@@ -109,12 +112,9 @@
 /* The pressed chip is the light one (the accent fill, dark words in the dark theme); the others stay soft. */
 .lib-filters .tabs .tab:is([aria-pressed="true"], [aria-pressed="true"]:hover) { background: var(--accent); color: var(--on-accent); }
 .lib-filters + .mp-empty { margin: 0; padding-left: calc(var(--sp-4) + 1px); }
-.lib-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
-.lib-group + .lib-group { margin-top: var(--sp-2); }
-/* The label starts where a row's mark does: the card's edge, its padding and the row's padding in. */
-.lib-group > .mb-dh { padding-left: calc(var(--sp-4) + 1px); }
-.lib-card { display: grid; grid-template-columns: minmax(0, 1fr); padding: var(--sp-2); border: 1px solid var(--edge); border-radius: var(--r-md); background: var(--surface-2); }
-.lib-row.btn { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: var(--sp-3); min-height: 36px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.mb-det .lib-group + .lib-group { margin-top: var(--sp-2); }
+/* The Library's card is the panel's one card (.mb-card above); its label starts where a row's mark does. */
+.lib-row.btn { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: var(--sp-3); min-height: 36px; padding: 0 var(--mb-row-pad); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .lib-row.btn:hover:not(:disabled) { background: var(--hover); }
 .lib-icon { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--text-3); }
 .lib-icon .i { width: 20px; height: 20px; }

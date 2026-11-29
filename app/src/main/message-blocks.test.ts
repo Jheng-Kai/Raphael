@@ -89,3 +89,88 @@ test("image syntax in code and unfinished image URLs never become link-preview r
   expect(parseMessageBlocks('\\![alt](https://images.example/a.png)')[0].type).toBe("text");
   expect(messageUrls('\\![alt](https://images.example/a.png)')).toEqual([]);
 });
+
+test("reply HTML renders all flow tags alongside Markdown in the same bubble", () => {
+  const headings = Array.from({ length: 6 }, (_, i) => `<h${i + 1} id="heading">Heading ${i + 1}</h${i + 1}>`);
+  const source = ["**Before**", '<div class="sample">', '<section data-example="x">',
+    ...headings, "<p>HTML with **Markdown** and <i>emphasis</i></p>",
+    "<ul><li>One<ol><li>Nested</li></ol></li><li>Two</li></ul>",
+    "<blockquote>", "- Markdown item", "</blockquote>", "</section>", "</div>",
+    "After <small>again</small>"].join("\n");
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML(source);
+  expect(el.querySelectorAll(".ans")).toHaveLength(1);
+  const section = el.querySelector(".message-text > div > section")!;
+  expect(section.attributes).toHaveLength(0);
+  expect(section.parentElement?.attributes).toHaveLength(0);
+  expect([...section.querySelectorAll("h1, h2, h3, h4, h5, h6")].map(h => h.textContent)).toEqual(headings.map((_, i) => `Heading ${i + 1}`));
+  expect(section.querySelector("p strong")?.textContent).toBe("Markdown");
+  expect(section.querySelector("p em")?.textContent).toBe("emphasis");
+  expect(section.querySelector("ul > li > ol > li")?.textContent).toBe("Nested");
+  expect(section.querySelector("blockquote li")?.textContent).toBe("Markdown item");
+  expect(el.querySelector(".message-text > p strong")?.textContent).toBe("Before");
+  expect(el.querySelector(".message-text > p small")?.textContent).toBe("again");
+  expect(messagePlainText("<p>One</p><p>Two</p>", true)).toBe("One\nTwo");
+  expect(messagePlainText("<p>Copy <a href='mailto:help@example.com'>Mail</a></p>", true)).toBe("Copy Mail (mailto:help@example.com)");
+});
+
+test("reply HTML builds the shared table and code cards and keeps source code literal", () => {
+  const source = [
+    '<table class="sample"><thead><tr><th>Name</th><th>Notes</th></tr></thead>',
+    '<tbody><tr><th scope="row">Example</th><td><a href="https://example.com/">Site</a><br>**More**</td></tr></tbody></table>',
+    '<pre class="sample"><code>&lt;p&gt;**literal**&lt;/p&gt;\n<img src="https://example.com/sample.png">\n</code></pre>',
+    '<details open="false" title="sample"><summary>More</summary><p>Inside</p></details>',
+    '`<table><tr><td>literal</td></tr></table>`',
+    '```html\n<p>fenced</p>\n<img src="https://example.com/other.png">\n```',
+  ].join("\n");
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML(source);
+  expect([...el.children].map(node => node.className)).toEqual([
+    "rich-block message-table", "rich-block message-code", "rich-block message-details", "ans", "rich-block message-code",
+  ]);
+  expect(el.querySelector("thead > tr > th")?.textContent).toBe("Name");
+  expect(el.querySelector("tbody > tr > th")?.textContent).toBe("Example");
+  expect(el.querySelector("tbody > tr > th")?.hasAttribute("scope")).toBe(false);
+  expect(el.querySelector("tbody > tr > td a")?.getAttribute("href")).toBe("https://example.com/");
+  expect(el.querySelector("tbody > tr > td > strong")?.textContent).toBe("More");
+  expect(el.querySelector("details:not([open]) summary")?.textContent).toBe("More");
+  expect(el.querySelector("details p")?.textContent).toBe("Inside");
+  expect([...el.querySelectorAll("pre code")].map(code => code.textContent)).toEqual([
+    '<p>**literal**</p>\n<img src="https://example.com/sample.png">\n',
+    '<p>fenced</p>\n<img src="https://example.com/other.png">',
+  ]);
+  expect(el.querySelector(".message-text > p > code")?.textContent).toBe("<table><tr><td>literal</td></tr></table>");
+  expect(el.querySelector(".message-image, img")).toBeNull();
+  expect(tablePlainText(source)).toBe("Name\tNotes\nExample\tSite (https://example.com/) More");
+  expect(messageUrls(source)).toEqual(["https://example.com/"]);
+});
+
+test("reply HTML keeps multiline code opaque and supports blocks inside table cells", () => {
+  const source = '<code>\n<img src="https://example.com/literal.png">\n</code>\n' +
+    '<a\n href="https://example.com/guide">A multiline link</a>\n' +
+    '<table><tr><td><p>A paragraph</p><ul><li>An item</li></ul></td></tr></table>';
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML(source);
+  expect(el.querySelector(".message-text code")?.textContent).toContain('<img src="https://example.com/literal.png">');
+  expect(el.querySelector(".message-image, img")).toBeNull();
+  expect(el.querySelector<HTMLAnchorElement>("a.link-chip")?.dataset.url).toBe("https://example.com/guide");
+  expect(el.querySelector("td > p")?.textContent).toBe("A paragraph");
+  expect(el.querySelector("td > ul > li")?.textContent).toBe("An item");
+});
+
+test("reply HTML never turns unsafe or incomplete image sources into a card or a preview", () => {
+  for (const tag of [
+    '<img src="data:image/png,example">',
+    '<img src="javascript:alert(1)">',
+    '<img src="mailto:help@example.com">',
+    '<img src="//example.com/sample.png">',
+    '<img src="https://user:password@example.com/sample.png">',
+    '<img src="https://example.com/sample.png',
+  ]) {
+    const el = document.createElement("div");
+    el.innerHTML = replyContentHTML(tag, "", true);
+    expect(el.querySelector("img, .message-image, a"), tag).toBeNull();
+    expect(el.textContent, tag).toBe(tag);
+    expect(messageUrls(tag), tag).toEqual([]);
+  }
+});

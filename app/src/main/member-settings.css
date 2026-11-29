@@ -149,3 +149,4 @@
 .ms-lib-count { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
 
 .ms-path > small { display: block; color: var(--text-3); font-size: var(--fs-xs); }
+.ms-row > .ms-computer-slot { display: flex; flex: none; min-width: 0; margin-right: var(--sp-1); }

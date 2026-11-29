@@ -178,7 +178,7 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
     if (pick.hasAttribute("data-confirm") && words) {
       closeMenu();
       anchor.focus({ preventScroll: true });
-      void confirmDelete("", { words, quiet: true }).then(yes => { if (yes) onPick(id, pick); });
+      void confirmDelete("", { words }).then(yes => { if (yes) onPick(id, pick); });
       return;
     }
     if (!pick.hasAttribute("aria-haspopup")) {
@@ -195,7 +195,7 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
  * The dialog uses `ask`'s words and calls `run` only after confirmation.
  */
 export function openConfirmMenu(anchor: HTMLElement, o: { label: string; ask: ConfirmWords; run(): void }): void {
-  openActions(anchor, [{ id: "confirm", label: o.label, icon: "trash", ask: o.ask }], () => o.run());
+  openActions(anchor, [{ id: "confirm", label: o.label, icon: "trash", ask: o.ask, danger: true }], () => o.run());
 }
 
 /**
@@ -287,7 +287,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
       [
         { id: "rename", label: t("members.rename"), icon: "pencil" },
         { id: "sources", label: t("members.sources"), icon: "link" },
-        { id: "delete", label: t("members.delete"), icon: "trash" },
+        { id: "delete", label: t("members.delete"), icon: "trash", danger: true },
       ],
       (pick) => {
         if (pick === "rename") host.renameGroup(id);

@@ -49,6 +49,12 @@
 .mb-chat .ra-stage > .pending-questions { --q-inset: var(--pa-dock-x); margin-top: var(--row-lead); width: 100%; max-width: calc(var(--pa-colw) + 2 * var(--q-inset)); padding-inline: var(--q-inset); }
 .au-room-pane .ra-stage > .pending-questions { --q-inset: calc(var(--room-pad) + var(--pa-dock-x)); }
 .mb-chat > .ra-find:not([hidden]) + .ra-stage > .pending-questions { margin-top: 0; }
+/* The pill of a waiting card (card-float.ts) stands in the same band under the top row. While the row of a waiting question is shown, the
+   pill stands under it, so a press on the row lands on the row and nothing covers it (R-CARD-FLOAT-02). The row is its button's
+   height and the padding above and below it. */
+.ra-stage { --pq-row: calc(var(--h-ctl-sm) + 2 * var(--sp-2)); }
+.mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .card-float { top: calc(var(--row-lead) + var(--pq-row) + var(--sp-2)); }
+.mb-chat > .ra-find:not([hidden]) + .ra-stage > .pending-questions:not([hidden]) ~ .card-float { top: calc(var(--pq-row) + var(--sp-2)); }
 /* Under the row the thread keeps a short lead of its own and fades over it, so a message scrolled up to the row is not cut mid-line. */
 .mb-chat .ra-stage > .pending-questions:not([hidden]) + .ra-scroll { --row-lead: var(--sp-4); mask-image: linear-gradient(to bottom, transparent, var(--text) var(--row-lead)); }
 /* A conversation between members (peer-chat.ts): over the thread and its composer, the pill 「A ⇄ B」 where

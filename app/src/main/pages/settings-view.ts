@@ -1,5 +1,3 @@
-import { branchLabel, folderName } from "../project-folders";
-import type { FolderInfo } from "../types";
 // What the settings panel draws (settings.ts holds the state and the events): the tabs, and each
 // tab as HTML made from a snapshot of what the panel knows. Nothing here reads the page or calls
 // the app, so the structure of every tab and the rules for it can be tested without a
@@ -115,7 +113,6 @@ export const HOTKEY_ROWS: Record<HotkeyField, string> = { dictation_keys: "hotke
 
 /** Everything a tab is drawn from: what the panel has read, and what is being typed or done. */
 export interface SettingsView {
-  projectDetails?: ReadonlyMap<string, FolderInfo>;
   update?: import("../api").UpdateView | null;
   /** The view of 用量 that is open (概覽 when none is said). */
   usageTab?: UsageTab;
@@ -415,22 +412,7 @@ const coreNote = (v: SettingsView): string => (v.brain === null ? `<div class="a
 
 // ---------- the tabs ----------
 
-function projectFolderRows(v: SettingsView): string {
-  const rows = (v.brain?.project_folders ?? []).map((path, index) => {
-    const info = v.projectDetails?.get(path), name = info?.name ?? folderName(path);
-    const description = `<span class="project-path owner-data">${esc(path)}</span>${branchLabel(info)}`;
-    // Settings has no right click and no ⋯: the row's one action is its ×, which takes the folder off the list (its files stay)
-    // after the quiet dialog asks.
-    const remove = iconBtn("x", `${t("projectFolders.remove")} ${name}`, ` data-act="project-remove" data-project="${index}" data-k="project-remove:${index}"`);
-    return row(`<span class="owner-data">${esc(name)}</span>`, description, remove, { attrs: ' data-row="project-folder"' });
-  });
-  const disabled = v.brain === null ? " disabled" : "";
-  rows.push(row("", "", btn(ico("plus") + esc(t("writeFolders.add")), "sm",
-    ` data-act="project-add" data-k="project-add"${disabled}`)));
-  return section(t("projectFolders.title"), rows, esc(t("projectFolders.help")));
-}
-
-/** General settings for the owner, the window, routines and shared projects. */
+/** General settings for the owner, the window and routines. */
 function generalHTML(v: SettingsView): string {
   return (
     settingsHeaderHTML(v) +
@@ -441,7 +423,7 @@ function generalHTML(v: SettingsView): string {
     ]) + `</div>` +
     section(t("agent.title"), [
       row(t("zone.title"), t("zone.help"), sel([{value:v.brain?.routine_timezone ?? "",label:v.brain?.routine_timezone ? zoneLabel(v.brain.routine_timezone) : `${t("zone.auto")} · ${zoneLabel(detectedTimezone())}`}], v.brain?.routine_timezone ?? "", t("zone.title"), ' data-k="routine-timezone"' + (v.brain === null ? ' disabled' : ''))),
-    ]) + projectFolderRows(v)
+    ])
     // Telegram, Slack and Discord moved to each member's panel, Raphael's too, and are set up in the conversation
     // Nothing of them is set here.
     // The emblem's size, its subtitles and starting with Windows are fixed (device-fixed.ts), and the

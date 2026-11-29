@@ -206,7 +206,6 @@ test("Skip asks before saving the answer, then closes the offer immediately", as
   expect(confirmation().querySelector("p")?.textContent).toBe("跳過以後，導覽就不會再出現了");
   expect(confirmButton().textContent).toBe("跳過");
   expect(cancelButton().textContent).toBe("取消");
-  expect(confirmation().classList.contains("is-quiet")).toBe(true);
   expect(mode()).toBe("offer");
   expect(tour.active()).toBe(true);
   expect(device.tour_offered).toBe(false);

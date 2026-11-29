@@ -164,6 +164,9 @@ export interface Choice {
   trail?: string;
   /** A face or an icon before the label in a menu, as markup from the app's own helpers (faceHTML, ico). */
   lead?: string;
+  ownerData?: boolean;
+  /** A separate, ordinary icon action revealed on this choice's hover or keyboard focus. */
+  secondary?: { label: string; icon: IconName; run(): void };
 }
 
 /** The text on a closed dropdown for `choice`, and its tooltip: the whole text. */
@@ -234,8 +237,9 @@ export interface ActionRowOptions {
 /** Removal first and separated, secondary controls next, and the primary action last in tab order. */
 export function actionRow(o: ActionRowOptions): string {
   const button = (b: ActionButton, kind = ""): string => btn(b.label, [kind, b.kind, b.danger ? "danger" : ""].filter(Boolean).join(" "), b.attrs);
+  // The destructive slot is red by its place (R-UI-184): the removal that stands apart from the other actions.
   return `<div class="action-row${o.cls ? ` ${o.cls}` : ""}${o.sticky ? " is-sticky" : ""}">` +
-    (o.destructive ? `<span class="action-destructive">${button(o.destructive)}</span>` : "") +
+    (o.destructive ? `<span class="action-destructive">${button({ ...o.destructive, danger: true })}</span>` : "") +
     (o.secondary ?? "") + (o.primary ? button(o.primary, "pri") : "") + `</div>`;
 }
 
@@ -260,7 +264,7 @@ export const headerCloseButton = (label: string, attrs = "", cls = ""): string =
 export const sendGlyph = (): string => `<svg class="cmp-plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 20.85 12.92a1 1 0 0 0 0-1.84L3.4 3.6a1 1 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91Z"/></svg>`;
 
 /** The small icon button on a row (copy, delete, close): `iconButton` at the row's size, borderless too. */
-export const iconBtn = (name: IconName, label: string, attrs = "", cls = ""): string => iconButton(name, label, attrs, `row${cls ? " " + cls : ""}`);
+export const iconBtn = (name: IconName, label: string, attrs = "", cls = "", options: { danger?: boolean } = {}): string => iconButton(name, label, attrs, `row${cls ? " " + cls : ""}`, options);
 
 /** Keys as caps, such as 「右 Alt」 + 「V」. */
 export const keys = (labels: string[]): string =>
@@ -807,6 +811,8 @@ function menuRootAnchor(): HTMLElement | undefined {
 export interface MenuAction {
   label: string;
   desc?: string;
+  detail?: string;
+  ownerData?: boolean;
   icon?: IconName;
   /** A mark drawn for this item alone, in the icon's place (trusted HTML: a member's faces, a tile). */
   mark?: string;
@@ -824,6 +830,8 @@ type MenuPlacement = Pick<PopoverOptions, "placement" | "anchorRect"> & {
   completion?: boolean;
   className?: string;
   scroll?: boolean;
+  /** Scroll the choices under this heading while keeping the other menu rows in view. */
+  scrollGroup?: string;
 };
 
 function choiceBody(o: Choice, indicator: string): string {
@@ -1039,24 +1047,31 @@ export function openMenu(
     active && menu.el.contains(active) ? active : null;
   const detailed = options.some((o) => o.detail);
   const described = options.some((o) => o.desc) || actions.some(a => a.desc);
+  const choices = options.map((o, index) => {
+    const startsGroup = o.group !== options[index - 1]?.group;
+    const scrollGroup = o.group !== undefined && o.group === placement?.scrollGroup;
+    const row = `<button type="button" class="menu-choice${o.ownerData ? " owner-data" : ""}" role="menuitemradio" tabindex="-1" data-value="${esc(o.value)}" aria-checked="${o.value === current}"` +
+      `${o.title ? ` title="${esc(o.title)}"` : ""}>` +
+      choiceBody(o, placement?.selectionIndicator === false ? "" : `<span class="ck">${o.value === current ? CHECK : ""}</span>`) +
+      "</button>";
+    return (o.group && startsGroup ? menuHeading(o.group) : "") +
+      (scrollGroup && startsGroup ? `<div class="menu-group-scroll" role="group" aria-label="${esc(o.group ?? "")}">` : "") +
+      (o.secondary
+        ? `<div class="menu-choice-row" role="none">${row}<button type="button" role="menuitem" tabindex="-1" class="menu-secondary" data-secondary="${esc(o.value)}" aria-label="${esc(o.secondary.label)}" title="${esc(o.secondary.label)}">${ico(o.secondary.icon)}</button></div>`
+        : row) +
+      (scrollGroup && o.group !== options[index + 1]?.group ? "</div>" : "");
+  }).join("");
   const html =
     (head ? `<div class="menu-head" aria-hidden="true">${esc(head)}</div>` : "") +
-    options
-      .map(
-        (o, index) =>
-          (o.group && o.group !== options[index - 1]?.group ? menuHeading(o.group) : "") +
-          `<button type="button" class="menu-choice" role="menuitemradio" tabindex="-1" data-value="${esc(o.value)}" aria-checked="${o.value === current}"` +
-          `${o.title ? ` title="${esc(o.title)}"` : ""}>` +
-          choiceBody(o, placement?.selectionIndicator === false ? "" : `<span class="ck">${o.value === current ? CHECK : ""}</span>`) +
-          `</button>`,
-      )
-      .join("") +
+    choices +
     (options.length && actions.length ? `<div class="menu-sep" role="separator"></div>` : "") +
     actions
       .map(
         (a, i) =>
           `<button type="button" role="menuitem" tabindex="-1" class="menu-action${a.danger ? " danger" : ""}" data-action="${i}"${a.busy ? ' aria-disabled="true"' : ""}${a.submenu ? ' aria-haspopup="menu" aria-expanded="false"' : ""}>` +
-          `${a.mark ? `<span class="mmark" aria-hidden="true">${a.mark}</span>` : `<span class="ck">${a.icon ? ico(a.icon) : ""}</span>`}<span class="mtd"><span class="mt">${esc(a.label)}</span>${a.desc ? `<span class="mdesc">${esc(a.desc)}</span>` : ""}</span>${a.submenu ? ico("right") : ""}</button>`,
+          `${a.mark ? `<span class="mmark" aria-hidden="true">${a.mark}</span>` : `<span class="ck">${a.icon ? ico(a.icon) : ""}</span>`}<span class="mtd"><span class="mt">${esc(a.label)}</span>${a.desc ? `<span class="mdesc">${esc(a.desc)}</span>` : ""}</span>` +
+          (a.detail ? `<span class="mtrail menu-action-detail${a.ownerData ? " owner-data" : ""}" title="${esc(a.detail)}">${esc(a.detail)}</span>` : "") +
+          (a.submenu ? ico("right") : "") + "</button>",
       )
       .join("");
   const el = openPopover(anchor, html, {
@@ -1081,12 +1096,18 @@ export function openMenu(
     const root = menuRootAnchor();
     closeMenu();
     (root ?? anchor).focus();
+    if (pick.dataset.secondary !== undefined) {
+      options.find(option => option.value === pick.dataset.secondary)?.secondary?.run();
+      return;
+    }
     onPick(pick.dataset.value ?? "");
   });
   // The item that had the focus before the menu was drawn again keeps it: a choice by its value, an
   // action by its place.
   const remembered = again === null ? null : Array.from(el.querySelectorAll<HTMLElement>("button")).find((button) =>
-    again.dataset.action !== undefined ? button.dataset.action === again.dataset.action : button.dataset.value === again.dataset.value);
+    again.dataset.action !== undefined ? button.dataset.action === again.dataset.action :
+      again.dataset.secondary !== undefined ? button.dataset.secondary === again.dataset.secondary :
+        button.dataset.value === again.dataset.value);
   if (placement?.focus !== false) (remembered ?? el.querySelector<HTMLElement>('[aria-checked="true"]') ?? el.querySelector<HTMLElement>("button") ?? el).focus();
 }
 

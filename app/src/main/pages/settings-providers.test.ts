@@ -1058,39 +1058,17 @@ test("a provider change told while Settings is closed is read at once, so a sour
   expect(api.modelsCatalog).toHaveBeenCalled();
 });
 
-test("General removes only the selected project and adds a picked folder", async () => {
-  const repo = "C:\\Work\\Repo", notes = "C:\\Work\\Notes", added = "D:\\Research";
-  let projects = [repo, notes];
-  api.settingsGet.mockImplementation(async () => ({ settings: { project_folders: projects } }));
-  api.settingsSet.mockImplementation(async (_key, value) => {
-    projects = value;
-    return { settings: { project_folders: projects } };
-  });
-  api.folderInfo.mockImplementation(async path => ({ name: path.split("\\").pop(), path, exists: true,
-    git: path === repo, branch: path === repo ? "main" : "", branches: ["main"] }));
+test("General does not render or inspect remembered projects", async () => {
+  const path = "C:\\Example\\Repo";
+  api.settingsGet.mockResolvedValue({ settings: { project_folders: [path] } });
   await mount("general");
   await flush();
-  expect(page.el.querySelector('[data-row="project-folder"] .project-branch')?.textContent).toBe("main");
-  // Each row has its trash and no ⋯: it asks in the quiet dialog with no menu first, Cancel does nothing, and only the confirmation button removes.
-  expect(page.el.querySelector('[data-row="project-folder"] [data-overflow], [data-act="project-menu"]')).toBeNull();
-  click('[data-act="project-remove"][data-project="0"]');
-  expect(document.getElementById("app-popover")).toBeNull();
-  expect(document.querySelector(".mb-delete.is-quiet h2")?.textContent).toBe("Remove Repo?");
+  expect(page.el.textContent).not.toContain("Project folders");
+  expect(page.el.textContent).not.toContain(path);
+  expect(page.el.querySelector('[data-row="project-folder"], [data-act="project-add"]')).toBeNull();
+  expect(api.folderInfo).not.toHaveBeenCalled();
+  expect(api.pickOutputFolder).not.toHaveBeenCalled();
   expect(api.settingsSet).not.toHaveBeenCalled();
-  click('.mb-delete [data-dlg="cancel"]');
-  await flush();
-  expect(api.settingsSet).not.toHaveBeenCalled();
-  click('[data-act="project-remove"][data-project="0"]');
-  click('.mb-delete [data-dlg="delete"]');
-  await flush();
-  expect(api.settingsSet).toHaveBeenLastCalledWith("project_folders", [notes]);
-  expect(document.getElementById("app-popover")).toBeNull();
-  expect(page.el.querySelectorAll('[data-row="project-folder"]')).toHaveLength(1);
-  api.pickOutputFolder.mockResolvedValue(added);
-  click('[data-act="project-add"]');
-  await flush();
-  expect(api.settingsSet).toHaveBeenLastCalledWith("project_folders", [notes, added]);
-  expect(page.el.querySelectorAll('[data-row="project-folder"]')).toHaveLength(2);
 });
 
 test("a Mac's microphone is not opened by the meter until macOS allows it: 測試麥克風 asks once, a refusal leads to its pane (R-PRIV-MIC-01)", async () => {

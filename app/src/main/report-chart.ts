@@ -351,6 +351,7 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
 
   function show(box: HTMLElement, chart: ReportChart, index: number, near: { x: number; y: number } | null): void {
     const plot = box.querySelector<HTMLElement>(".rc-plot")!;
+    shownAt = null;
     hide(box);
     if (chart.type === "line" || chart.type === "area") {
       const left = pct(lineX(index, chart.labels.length));
@@ -383,13 +384,13 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
   }
 
   /** The label under a point of the plot. */
-  function indexAt(box: HTMLElement, chart: ReportChart, event: PointerEvent): number | null {
+  function indexAt(box: HTMLElement, chart: ReportChart, target: Element, clientX: number): number | null {
     if (chart.type === "pie" || chart.type === "donut" || chart.type === "hbar") {
-      const hit = (event.target as Element).closest<HTMLElement>("[data-i]");
+      const hit = target.closest<HTMLElement>("[data-i]");
       return hit ? Number(hit.dataset.i) : null;
     }
     const area = box.querySelector<HTMLElement>(".rc-plot")!.getBoundingClientRect();
-    const share = (event.clientX - area.left) / (area.width || 1), count = chart.labels.length;
+    const share = (clientX - area.left) / (area.width || 1), count = chart.labels.length;
     if (chart.type === "line" || chart.type === "area") {
       return count === 1 ? 0 : Math.max(0, Math.min(count - 1, Math.round(((share - INSET) / (1 - 2 * INSET)) * (count - 1))));
     }
@@ -403,15 +404,34 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
   };
   const current = new WeakMap<HTMLElement, number>();
 
-  root.addEventListener("pointermove", event => {
-    const found = chartIn(event.target);
-    if (!found || !(event.target as Element).closest(".rc-plot")) { if (tip) hide(); return; }
-    const index = indexAt(found.box, found.chart, event);
-    if (index === null) { hide(found.box); return; }
+  // A pointer moves many times a frame: the newest position is read once a frame, and a move that stays on the label already shown
+  // only moves its tip (nothing is rebuilt and no layout is read).
+  let moved: { target: Element; x: number; y: number } | null = null, frame = 0, shownAt: { box: HTMLElement; index: number } | null = null, tipSize = { w: 0, h: 0, box: { left: 0, top: 0, width: 0 } };
+  const follow = (): void => {
+    frame = 0;
+    const move = moved;
+    moved = null;
+    if (!move) return;
+    const found = chartIn(move.target);
+    if (!found || !move.target.closest(".rc-plot")) { shownAt = null; if (tip) hide(); return; }
+    const index = indexAt(found.box, found.chart, move.target, move.x);
+    if (index === null) { shownAt = null; hide(found.box); return; }
     current.set(found.box, index);
-    show(found.box, found.chart, index, { x: event.clientX, y: event.clientY });
+    if (tip && shownAt?.box === found.box && shownAt.index === index) {
+      const left = Math.max(0, Math.min(tipSize.box.width - tipSize.w, move.x - tipSize.box.left + 14)), anchorY = move.y - tipSize.box.top;
+      tip.style.left = `${left}px`;
+      tip.style.top = `${anchorY - tipSize.h - 10 >= 0 ? anchorY - tipSize.h - 10 : anchorY + 16}px`;
+      return;
+    }
+    show(found.box, found.chart, index, { x: move.x, y: move.y });
+    shownAt = { box: found.box, index };
+    tipSize = { w: tip?.offsetWidth ?? 0, h: tip?.offsetHeight ?? 0, box: found.box.getBoundingClientRect() };
+  };
+  root.addEventListener("pointermove", event => {
+    moved = { target: event.target as Element, x: event.clientX, y: event.clientY };
+    if (!frame) frame = requestAnimationFrame(follow);
   });
-  root.addEventListener("pointerleave", () => hide());
+  root.addEventListener("pointerleave", () => { moved = null; shownAt = null; hide(); });
   root.addEventListener("focusin", event => {
     const found = chartIn(event.target);
     if (found && (event.target as Element).matches(".rc-plot")) show(found.box, found.chart, current.get(found.box) ?? 0, null);

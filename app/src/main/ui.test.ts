@@ -161,9 +161,8 @@ describe("the main window's actions", () => {
 
   test("are buttons with a shape: no quiet buttons that read as text, and no links that act", () => {
     for (const file of sources) {
-      // The card exit is a real button, and the delete dialog's quiet modifier keeps its framed primary.
-      const text = read(file).replace(/\bcard-quiet\b/g, "card-exit")
-        .replace(/\bmb-delete( |:not\(\.)is-quiet\b/g, "mb-delete$1ordinary");
+      // The card exit is a real button.
+      const text = read(file).replace(/\bcard-quiet\b/g, "card-exit");
       expect(text, file).not.toMatch(/["'`][^"'`\n]*\bquiet\b[^"'`\n]*["'`]/);
       // `class=\"link\"` in the catalogs, `class="link"` in the pages, `.link` in the styles
       // (`.link` itself, not a class that only begins with it, such as a link chip's `.link-chip`)

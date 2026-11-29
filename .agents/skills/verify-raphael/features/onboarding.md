@@ -184,7 +184,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   it again. No line of the tour ends with a full stop. The keys are practised while the last step shows (`hotkeys_practice`), and the practice ends however the tour ends.
 - **Ending early** (`tour-end-ask`, `tour-close`): every step has the shared round End tour
   button at the top right and in the Tab order. End tour and Skip use the compact shared
-  confirmation with the ordinary primary button and shared Cancel. The confirmation
+  confirmation with the red primary button and shared Cancel. The confirmation
   catches presses above the dim and takes keyboard focus. Cancel, Escape and a press
   beside it preserve the same step and open layer and return focus to End tour. Confirm closes the step's layer and removes the tour
   immediately. The saved answer stands. The farewell and its hops belong to Finish.

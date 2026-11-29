@@ -87,6 +87,32 @@ it("rejects the judge's 720 thread inset on 2d5e3cf8: the column starts and ends
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
+it("rejects a reply that wraps and ends short of the composer's right edge, and a date narrower than the column", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section class="mb-chat"><div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><ol class="thread">' +
+    '<li class="day">Today</li><li class="tn"><div class="ra"><div class="ra-body"><div class="chat-message"><div class="ans">words</div></div></div></div></li>' +
+    '</ol></div></div><div class="ra-dock"><form class="composer"></form></div></div></section>';
+  const measure = (element, left, right) => { element.getBoundingClientRect = () => ({ left, right, width: right - left, top: 0, bottom: 40, height: 40 }); };
+  const $ = selector => doc.querySelector(selector);
+  measure($('.ra-stage'), 0, 720); measure($('.ra-dock .composer'), 32, 688); measure($('.ra-col'), 32, 688); measure($('.thread .ra'), 32, 688);
+  measure($('.day'), 32, 688); measure($('.chat-message'), 32, 688);
+  // Words in one piece drawn on two lines, as a long reply is.
+  doc.createRange = () => ({ selectNodeContents() {}, getClientRects: () => [{ top: 0 }, { top: 24 }] });
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
+  try {
+    expect(checkRendered('thread-edges').edges[0].where).toBe('the thread');
+    // The reading measure that ended a long reply at 60 characters.
+    measure($('.chat-message'), 32, 560);
+    expect(() => checkRendered('thread-edges')).toThrow(/a reply that wraps ends at the composer's right edge \(560 against 688\)/);
+    measure($('.chat-message'), 32, 700);
+    expect(() => checkRendered('thread-edges')).toThrow(/a message stays between the composer's edges/);
+    measure($('.chat-message'), 32, 688);
+    measure($('.day'), 300, 420);
+    expect(() => checkRendered('thread-edges')).toThrow(/a date stands across the composer's edges \(300-420 against 32-688\)/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
 it("rejects the judge's room inset on 6e2ca315: a group's words and cards begin and end where its composer does, its faces hang in the gutter", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<section class="mb-chat au-room-pane"><div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><ol class="thread au-room-thread">' +

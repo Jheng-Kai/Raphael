@@ -119,7 +119,7 @@ interface Live {
   /** The same at its head: how much of it the header's buttons cover (R-PAGE-16), so its first line stands clear under them. */
   head: number;
   /** Watches the measure of those rooms (`.pgv-foot`, `.pgv-head`) while the page is open. */
-  footWatch: ResizeObserver | null;
+  roomWatch: ResizeObserver | null;
   opened: PageOpened | null;
   /** It has drawn: its frame loaded, or the page said something (its helper speaks once it is parsed). Only then is its
    *  preview shown and pressable; a redraw of its line while it is still on its way keeps it loading. */
@@ -225,13 +225,15 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   /** Reads the rooms over the page (`.pgv-foot` and `.pgv-head`, which page-view.css sizes to `--pgv-under` and `--row-lead`) and
    *  tells the page when one changed. */
   function measureRoom(live: Live): void {
-    if (!live.expanded || !live.area) return;
-    const room = (name: string): number => Math.min(ROOM_LIMIT, Math.max(0, Math.round(live.area!.querySelector<HTMLElement>(`:scope > ${name}`)?.offsetHeight ?? 0)));
+    const { area } = live;
+    if (!live.expanded || !area) return;
+    const room = (name: string): number => Math.min(ROOM_LIMIT, area.querySelector<HTMLElement>(`:scope > ${name}`)?.offsetHeight ?? 0);
     const foot = room(".pgv-foot"), head = room(".pgv-head");
     if (foot === live.foot && head === live.head) return;
     live.foot = foot;
     live.head = head;
     tellRoom(live);
+    if (live.next) tellRoom(live, live.next);
   }
   /** Puts the page where the owner was reading it (R-PAGE-10): the helper scrolls to it in its own window. */
   const placeAt = (live: Live, y: number, frame: HTMLIFrameElement = live.frame): void => { post(live, { raphaelPage: 1, type: "scroll-to", y }, frame); };
@@ -283,7 +285,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   }
 
   function make(id: string, rev: number): Live {
-    const live = { id, rev, height: null, area: null, box: null, foot: 0, head: 0, footWatch: null, opened: null, ready: false, failed: null, drawTimer: undefined, expanded: false, reading: 0, next: null, nextHeight: null, nextTone: null, refused: false } as unknown as Live;
+    const live = { id, rev, height: null, area: null, box: null, foot: 0, head: 0, roomWatch: null, opened: null, ready: false, failed: null, drawTimer: undefined, expanded: false, reading: 0, next: null, nextHeight: null, nextTone: null, refused: false } as unknown as Live;
     live.frame = newFrame(live);
     frames.set(id, live);
     return live;
@@ -534,8 +536,8 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
         live.expanded = false;
         live.area = null;
         live.box = null;
-        live.footWatch?.disconnect();
-        live.footWatch = null;
+        live.roomWatch?.disconnect();
+        live.roomWatch = null;
         // The page is told its head and foot are its own again, before its frame goes back to the card.
         if (live.foot > 0 || live.head > 0) { live.foot = 0; live.head = 0; tellRoom(live); }
         live.next?.remove();
@@ -552,10 +554,10 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       },
     });
     moveFrame(live.frame, box);
-    // The rooms over the page are measured now and as they change (the composer grows, the answer line comes, the window narrows).
+    // The rooms over the page are measured now and as they change (the dock changes, the answer line comes, the window narrows).
     if (typeof ResizeObserver === "function") {
-      live.footWatch = new ResizeObserver(() => measureRoom(live));
-      for (const name of [".pgv-foot", ".pgv-head"]) live.footWatch.observe(area.querySelector<HTMLElement>(`:scope > ${name}`)!);
+      live.roomWatch = new ResizeObserver(() => measureRoom(live));
+      for (const name of [".pgv-foot", ".pgv-head"]) live.roomWatch.observe(area.querySelector<HTMLElement>(`:scope > ${name}`)!);
     }
     measureRoom(live);
     // Back where the owner was reading (a frame that had to load again says it once it has).

@@ -73,10 +73,62 @@ const cat = (id: string): Promise<void> => press(`[data-ms="cat"][data-cat="${id
 const kinds = (): string[] => [...page.el.querySelectorAll<HTMLElement>('.ms-nav [data-ms="cat"]')].map((b) => b.dataset.cat!);
 const sections = (): string[] => [...page.el.querySelectorAll<HTMLElement>(".ms-section[data-k]")].map((s) => s.dataset.k!);
 
-test("leaves computer choice and desktop control out of member settings", async () => {
+test("has no computer kind and no desktop control: the computer choice is one row of the tools", async () => {
   await open();
   expect(kinds()).not.toContain("computer");
   expect(page.el.querySelector('[data-ms="desktop-control"]')).toBeNull();
+  expect(page.el.querySelector("[data-computer-slot]")).toBeNull();
+});
+
+describe("the computer choice (R-COMP-CHOICE-01)", () => {
+  async function openWithChoice(id = 3): Promise<{ choice: HTMLElement; shown: Mock<() => void> }> {
+    const choice = document.createElement("div");
+    choice.className = "desktop-computer-choice";
+    choice.innerHTML = '<button type="button" class="sel" data-computer-choice data-k="computer-choice">This computer</button>';
+    const shown = vi.fn<() => void>();
+    current = id;
+    host = { update: vi.fn(async (_id: number, _patch: MemberPatch) => true), back: vi.fn<() => void>(), refreshList: vi.fn<() => void>() };
+    page = createMemberSettings({
+      app: { onEvent: vi.fn(), go: appGo } as unknown as AppContext,
+      member: () => list.members.find((m) => m.id === current)!,
+      list: () => list, update: host.update, refreshList: host.refreshList, back: host.back,
+    });
+    page.attachComputerChoice(choice, shown);
+    document.body.append(page.el);
+    page.open();
+    await flush();
+    return { choice, shown };
+  }
+
+  test("is one labelled row in a member's tools", async () => {
+    const { choice, shown } = await openWithChoice();
+    const row = $('[data-k="ms-computer"] .ms-row');
+    expect(row.querySelector(".ms-label")!.textContent).toBe(t("memberComputer.mode"));
+    expect(row.querySelector("[data-computer-slot]")!.contains(choice)).toBe(true);
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps Raphael's choice in its Computer tab", async () => {
+    const { choice, shown } = await openWithChoice(0);
+    expect(page.el.contains(choice)).toBe(false);
+    expect(page.el.querySelector('[data-computer-slot]')).toBeNull();
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  test("stays seated, with its focus, when the page is drawn again, and is not drawn in the other kinds", async () => {
+    const { choice } = await openWithChoice();
+    const button = choice.querySelector<HTMLButtonElement>("button")!;
+    button.focus();
+    page.draw();
+    page.refresh();
+    await flush();
+    expect($("[data-computer-slot]").contains(choice)).toBe(true);
+    expect(document.activeElement).toBe(button);
+    await cat("skills");
+    expect(page.el.querySelector("[data-computer-slot]")).toBeNull();
+    await cat("tools");
+    expect($("[data-computer-slot]").contains(choice)).toBe(true);
+  });
 });
 
 beforeEach(() => {
@@ -419,7 +471,7 @@ describe("skills and commands", () => {
     expect(page.el.dataset.view).toBe("main");
   });
 
-  test("Team skills are read-only here with a link to Settings; deleting a private skill asks in the quiet dialog", async () => {
+  test("Team skills are read-only here with a link to Settings; deleting a private skill asks in the red dialog", async () => {
     api.membersSkillsList.mockResolvedValue({ skills: SKILLS, library: [{ key: "pack:2", name: "研究工具", skills: 2 }, { key: "skill:3", name: "會議紀錄", skills: 1 }] });
     await open();
     await cat("skills");
@@ -436,7 +488,7 @@ describe("skills and commands", () => {
     await press('[data-ms="skill-more"]');
     document.querySelector<HTMLElement>("#app-popover [data-pick]")!.click();
     expect(document.getElementById("app-popover")).toBeNull();
-    expect(document.querySelector(".mb-delete.is-quiet h2")?.textContent).toBe(`刪除「${SKILLS[0].name}」？`);
+    expect(document.querySelector(".mb-delete h2")?.textContent).toBe(`刪除「${SKILLS[0].name}」？`);
     expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("刪除");
     expect(api.membersSkillsDelete).not.toHaveBeenCalled();
     document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click(); await flush();

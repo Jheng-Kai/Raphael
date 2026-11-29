@@ -313,26 +313,14 @@ describe("the rules for every tab, in every language", () => {
 });
 
 describe("一般", () => {
-  test("General shows remembered projects with their paths, branches and an × per project, never a ⋯", () => {
-    const path = "C:\\Owner\\Repo";
-    const brainSettings = { ...brain, project_folders: [path, "D:\\Notes"] };
-    const projectDetails = new Map([[path, { name: "Repo", path, exists: true, git: true, branch: "main", branches: ["main"] }]]);
-    const html = tab("general", { brain: brainSettings, projectDetails });
-    expect(html).toContain("專案資料夾");
-    expect(html).toContain(path);
-    expect(html).toContain("D:\\Notes");
-    expect(html).toContain('class="project-branch owner-data"');
-    expect(html).toContain("main</small>");
-    expect(html.match(/data-act="project-remove"/g)).toHaveLength(2);
-    expect(html).toContain('class="btn icon row" aria-label="移除 Repo" title="移除 Repo" data-act="project-remove" data-project="0"');
-    expect(html).not.toMatch(/data-act="project-menu"|data-overflow/);
-    expect(html).toContain('data-act="project-add"');
-    expect(paneHTML(view({ pane: "agent" }))).not.toContain('data-row="project-folder"');
+  test("General leaves remembered projects to the composer", () => {
+    const withProjects = tab("general", { brain: { ...brain, project_folders: ["C:\\Example\\Repo", "D:\\Example\\Notes"] } });
+    expect(withProjects).toBe(tab("general", { brain: { ...brain, project_folders: [] } }));
   });
   test("General groups its sections: you, appearance and Raphael, the bots live elsewhere, and no way back into the guide", () => {
     const html = tab("general");
     expect(html).not.toContain("data-msg-section");
-    expect(groups(html)).toEqual(["關於你", t("skin.title"), t("agent.title"), t("projectFolders.title")]);
+    expect(groups(html)).toEqual(["關於你", t("skin.title"), t("agent.title")]);
     expect(names(html).slice(0, 3)).toEqual([t("settings.067"), t("settings.059"), "時區"]);
     // The guide is the first run's only.
     expect(html).not.toContain("導覽");
@@ -436,7 +424,7 @@ describe("聽寫", () => {
 describe("拉斐爾", () => {
   test("moved rows keep their existing field ids and shortcut row", () => {
     expect(rowOf(tab("dictation"), "問拉斐爾")).toContain('data-row="agent-hotkey"');
-    expect(tab("general")).toContain('data-act="project-add"');
+    expect(tab("general")).toContain('data-k="routine-timezone"');
   });
 
   test("hides the retired background cost cap", () => {
@@ -735,7 +723,7 @@ describe("while the core does not answer", () => {
     expect(rowOf(dictation, "你說的語言")).toMatch(/data-k="languages" disabled>/);
     expect(rowOf(dictation, "麥克風")).not.toContain("disabled");
     expect(rowOf(dictation, "聽寫")).not.toContain("disabled");
-    expect(tab("general", down)).toMatch(/data-act="project-add"[^>]*disabled>/);
+    expect(tab("general", down)).toMatch(/data-k="routine-timezone"[^>]*disabled>/);
     expect(rowOf(tab("dictation", down), "問拉斐爾")).not.toContain("disabled");
     const usage = tab("usage", down);
     expect(usage).not.toContain('id="limit-input"');

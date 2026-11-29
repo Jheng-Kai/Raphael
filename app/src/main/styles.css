@@ -28,6 +28,9 @@
   --layout-reading-max: calc(20 * var(--sp-6));
   /* The message column is 960 px. */
   --layout-thread-max: calc(30 * var(--sp-6));
+  /* The composer over an open page is one small floating pill (R-PAGE-18): its height with the border, the most it is wide, and how far its
+     foot stands above the window's foot. */
+  --pgv-pill-h: 52px; --pgv-pill-max: 660px; --pgv-pill-gap: 14px;
   --layout-page-max: calc(3 * var(--layout-card-max) + 2 * var(--sp-5) + 2 * var(--sp-6));
   --layout-workspace-max: calc(55 * var(--sp-6));
   --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 15px; --fs-lg: 18px; --fs-h1: 22px;
@@ -68,8 +71,8 @@
   --accent-hover: #262626; --accent-pressed: #404040;
   --accent-ring: rgba(0, 0, 0, 0.14); --conversation-glow: transparent; --focus: #0a0a0a;
   --selected: #e8e8e8; --selection: #d4d4d4; --on-selection: #0a0a0a;
-  /* the owner's own bubble */
-  --bubble: #efefef; --on-bubble: #0a0a0a; --on-tint-light: #ffffff; --on-tint-dark: #0a0a0a;
+  /* Message surfaces and the ink on the neutral or member-coloured owner bubble. */
+  --bubble: var(--surface-2); --on-bubble: var(--text); --on-tint-light: #ffffff; --on-tint-dark: #0a0a0a;
   --ok: #15703f; --warn: #80560f; --err: #b3261e; --warn-soft: #f7f7f7; --warn-edge: #d4d4d4;
   /* The sidebar dot of a question that waits for the owner: orange, told from the red of a failure (3:1 on every row surface, check-palette.mjs). */
   --wait: #d05f00;
@@ -79,7 +82,7 @@
   /* Raphael's blue, dark enough for icons on light hover and pressed surfaces. */
   --raphael-icon: #0a7cc4;
   --meter: var(--raphael-color);
-  --ans-edge: #ececec;
+  --reply-surface: var(--panel); --ans-edge: #ececec;
   --btn: #ffffff; --btn-edge: #d4d4d4; --key: #f7f7f7; --key-edge: #d4d4d4;
   --track: #e5e5e5; --menu: var(--float); --scrim: rgba(0, 0, 0, 0.3);
   /* One rule for everything that floats (a dialog, a menu and its submenu, a popover, a floating card): the surface, its edge,
@@ -135,7 +138,7 @@
   --accent-hover: #ffffff; --accent-pressed: #d6d6d6;
   --accent-ring: rgba(255, 255, 255, 0.2); --conversation-glow: transparent; --focus: #eeeeee;
   --selected: #282828; --selection: #454545; --on-selection: #ffffff;
-  --bubble: #262626; --on-bubble: #f5f5f5; --on-tint-light: #ffffff; --on-tint-dark: #0a0a0a;
+  --bubble: var(--pressed); --on-bubble: var(--text); --on-tint-light: #ffffff; --on-tint-dark: #0a0a0a;
   --ok: #9fd7b5; --warn: #edc677; --err: #ff9aa9; --warn-soft: #2a251c; --warn-edge: #5b4e32;
   --wait: #ff9f43;
   --computer-active: #b98aff;
@@ -143,7 +146,7 @@
   --raphael-icon: var(--raphael-color);
   --meter: var(--raphael-color);
   /* A member's reply keeps the faintest hairline, a step above its fill. */
-  --ans-edge: #1f1f1f;
+  --reply-surface: var(--surface-2); --ans-edge: var(--edge);
   --btn: #1f1f1f; --btn-edge: #2e2e2e; --key: #1f1f1f; --key-edge: #2e2e2e;
   --track: #333333; --menu: var(--float); --scrim: rgba(0, 0, 0, 0.65);
   /* The dark theme's floating greys: the window under the scrim is #050505, the dialog and its nav #121212, the cards in it #1f1f1f with a
@@ -666,6 +669,17 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu .ck { width: 16px; height: 16px; flex: none; color: var(--accent-text); }
 /* The check stands at the end of a choice, so that the names line up. An action's icon leads; without one it needs no room. */
 .menu .menu-action .ck:empty { display: none; }
+.menu .menu-group-scroll { max-height: min(calc(var(--h-menu) * 7.5), 42vh); overflow-y: auto; overscroll-behavior: contain; }
+.menu .menu-choice-row { display: flex; align-items: center; border-radius: var(--r-sm); }
+.menu .menu-choice-row:hover { background: var(--hover); }
+.menu .menu-choice-row .menu-choice { flex: 1; min-width: 0; }
+.menu .menu-choice-row > .menu-secondary {
+  flex: none; justify-content: center; width: var(--h-menu); padding: 0;
+  color: var(--text-2); background: transparent; box-shadow: none; opacity: 0; pointer-events: none;
+}
+.menu .menu-choice-row:is(:hover, :has(:focus-visible)) > .menu-secondary { opacity: 1; pointer-events: auto; }
+.menu .menu-choice-row > .menu-secondary:is(:hover, :focus-visible) { color: var(--text); }
+.menu .menu-secondary .i { width: 16px; height: 16px; }
 .menu .ck svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A face or a mark before the label (mentions): one 20px column, and the item's state quieter on the right. */
@@ -677,6 +691,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 /* The @ menu: 360 px, rows of the menu's own height, a 16 px face or logo, the name with what is wrong with it
    (「需要登入」) right after it, and what the row is, quietly, at the right edge. */
 .menu .mtrail { flex: none; margin-left: auto; padding-left: var(--sp-3); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.menu .menu-action-detail { min-width: 0; max-width: 56%; overflow: hidden; text-overflow: ellipsis; }
 .menu.team-mentions-menu { width: 360px; }
 /* Every member and app on one list in a menu of a fixed height: seven rows and half of the next, so that the cut row says it scrolls (the scrollbar is hidden, R-UI-62). */
 .menu.menu-scroll { max-height: calc(var(--h-menu) * 7.5 + var(--sp-1) * 2); overflow-y: auto; overscroll-behavior: contain; }

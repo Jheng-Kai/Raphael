@@ -73,8 +73,8 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     // scrolls under it and fades there. What has scrolled under the row is covered on purpose; a control of the row itself is not.
     const row = top.closest?.('[data-window-drag]');
     if (row && !row.contains(element)) return null;
-    // R-PAGE-11: an open page runs under the composer, which floats over it at the window's foot; the page scrolls its last line clear
-    // above it. What has scrolled under the composer's row is covered on purpose, as under the top row; a control of the row itself is not.
+    // R-PAGE-11: an open page runs under the composer, a small pill floating over it above the window's foot; the page scrolls its last line
+    // clear above it. What has scrolled under the pill is covered on purpose, as under the top row; a control of the pill itself is not.
     const foot = top.closest?.('.ra-stage.is-page > .ra-dock');
     if (foot && !foot.contains(element)) return null;
     // R-UI-182: a long Settings page scrolls under its header (the way back, the title, the close), which stays at the top. What has
@@ -92,7 +92,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   // it on the service's own page (the key is a stored secret, as a vault entry's is, and the shared red confirmation asks first);
   // and a favourite's star, which destroys nothing.
   const destroyWords = /^(?:確定)?(?:全部)?(?:清除|刪除|移除)|^(?:clear|delete|remove)\b|消去|削除/i;
-  const destroyMayStand = '[role="menu"], .menu, .cs-dialog, .mb-dialog, .vault-page, .skl-page, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) :is(.rules-row, [data-row="project-folder"]), .composer, .cmp-fmt, .draft-panel, .mp-star';
+  const destroyMayStand = '[role="menu"], .menu, .cs-dialog, .mb-dialog, .vault-page, .skl-page, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row, .composer, .cmp-fmt, .draft-panel, .mp-star';
   const destroysInTheOpen = button => {
     const name = (button.getAttribute('aria-label') || button.textContent).trim();
     // R-MP-02 names these two counted, confirmed Settings actions explicitly.
@@ -303,8 +303,12 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       const custom = element.hasAttribute('data-tooltip') || (element.getAttribute('aria-describedby') ?? '').split(/\s+/).some(id => doc.getElementById(id)?.getAttribute('role') === 'tooltip');
       if (custom && (element.hasAttribute('title') || element.querySelector('svg title'))) violation('R-UI-26', 'Custom and native tooltip coexist');
     }
-    if (element.matches('button.danger, button[data-row-action="delete"], button[data-row-action="rename"]') && !element.closest('[role="menu"], .menu, .action-row, .set-head, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) :is(.rules-row, [data-row="project-folder"])') && element.closest('.mp-resource, .mb-routine, .mb-tool-row, .au-room-row, .mem-row, .rule-row, .rules-row, .word-row, .wrow, .history-row, .hrow, .mb-rt, .row, [role="listitem"]'))
+    if (element.matches('button.danger, button[data-row-action="delete"], button[data-row-action="rename"]') &&
+        !element.matches('.member-msg > .msg[data-msg-kind="telegram"] > .slist > :is(.msg-head, .msg-person) > .ctl > button.btn.icon[data-msg="disconnect"]') &&
+        !element.closest('[role="menu"], .menu, .action-row, .set-head, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row') &&
+        element.closest('.mp-resource, .mb-routine, .mb-tool-row, .au-room-row, .mem-row, .rule-row, .rules-row, .word-row, .wrow, .history-row, .hrow, .mb-rt, .row, [role="listitem"]')) {
       violation('R-UI-11', 'Visible list-row delete or rename action');
+    }
     if (element.matches('button') && destroysInTheOpen(element)) violation('R-UI-56', 'A button that clears, deletes or removes stands open on the page');
     if (element.matches('button.btn')) {
       // Navigation cards, list choices and disclosures are not text action buttons; an event line
@@ -341,7 +345,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     // Owner-authored text is data; labels, titles and placeholders remain UI copy. So is the name of a file a member
     // delivered (its Library's rows).
     // A secret's name, as its member wrote it (OPENROUTER_API_KEY), is a name, not copy to translate.
-    const authored = element.matches(".key-context .key-name, .cs-info-row .v, .modal-body .data-record > .data-record-text, .project-path, .ms-path, .owner-data, .template-path, .lib-title, .thread :is(.message-text, .message-code code, .message-table td, .message-table th) mark[data-find-match]") || element.closest("textarea, .checkpoint summary, .checkpoint pre code, .checkpoint-uncovered li");
+    const authored = element.matches(".key-context .key-name, .cs-info-row .v, .modal-body .data-record > .data-record-text, .ms-path, .owner-data, .template-path, .lib-title, .thread :is(.message-text, .message-code code, .message-table td, .message-table th) mark[data-find-match]") || element.closest("textarea, .checkpoint summary, .checkpoint pre code, .checkpoint-uncovered li");
     const strings = authored ? [] : [...element.childNodes].filter(node => node.nodeType === 3).map(node => node.textContent);
     // Project controls carry the owner's paths, names and Git refs in accessible labels.
     for (const attribute of ["aria-label", "title", "placeholder"]) if (element.hasAttribute(attribute) && !element.matches(".cmp-work, [data-act=project-menu]")) strings.push(element.getAttribute(attribute));

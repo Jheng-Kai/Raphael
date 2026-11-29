@@ -14,6 +14,6 @@ export default [
   scene("shortcut-find-member", "Palette Find uses the member conversation finder", [member(1), ...palette, click('[data-command="find"]'), wait('.mb-chat .ra-find:not([hidden]) input')]),
   scene("shortcut-find-room", "Palette Find uses the room's shared conversation finder", [room(1), click('.au-room-pane .cmp-input'), { ...key("k"), ctrl: true }, wait('[data-command-palette]'), click('[data-command="find"]'), wait('.au-room-pane .ra-find:not([hidden]) input')]),
   scene("shortcut-search", "Palette Search opens the existing cross-conversation search", [...palette, click('[data-command="search"]'), wait('.side-search input'), check("search-card-middle")]),
-  scene("project-folders-settings", "Remembered projects live in General, with paths and Git branches", [...settings("general"), wait('[data-row="project-folder"] .project-branch'), check("project-folders-settings")], { projectFolders: true }),
+  scene("project-folders-settings", "General has no project folder section when projects are remembered", [...settings("general"), check("project-folders-settings")], { projectFolders: true }),
   scene("routine-guard-reason", "A paused scheduled routine explains the owner's long absence", [member(1), { action: "open-details" }, { action: "wait-text", selector: ".mb-rt-main", text: "30" }], { routineGuard: true }),
 ];

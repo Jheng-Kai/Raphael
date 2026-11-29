@@ -10,7 +10,7 @@ describe("the resize probe's limits", () => {
     expect(onlyTiming(["workMsP95"])).toBe(true);
     expect(onlyTiming(["workMsP95", "framesOver20", "framesOver50", "workMsMax", "framesOver25"])).toBe(true);
     expect(onlyTiming(["workMsP95", "anchorDrift"])).toBe(false);
-    for (const seen of ["rewraps", "colOffGrid", "overflowMax", "hscrollMax", "flicker", "wholeSteps", "recalcElementsPerWrite"]) expect(onlyTiming([seen])).toBe(false);
+    for (const seen of ["rewraps", "colJump", "leadDrift", "overflowMax", "hscrollMax", "flicker", "wholeSteps", "recalcElementsPerWrite"]) expect(onlyTiming([seen])).toBe(false);
     expect(onlyTiming([])).toBe(false);
   });
 });

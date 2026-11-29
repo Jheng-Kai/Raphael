@@ -98,6 +98,14 @@ export function checkRendered(name, context = {}) {
     probe.remove();
     return result;
   };
+  /** R-UI-184: the question that confirms a destructive action has the app's solid red primary with white words. */
+  const requireRedDialog = (dialog, what) => {
+    const action = dialog.querySelector(".mb-dlg-act .btn.pri");
+    const paint = (property, token) => { const probe = document.createElement("i"); probe.style[property] = "var(" + token + ")"; document.body.append(probe); const value = getComputedStyle(probe)[property]; probe.remove(); return value; };
+    const style = getComputedStyle(action);
+    require(dialog.classList.contains("mb-delete") && !dialog.classList.contains("is-quiet") && style.backgroundColor === paint("backgroundColor", "--close") && style.color === paint("color", "--on-close"),
+      `${what}: its primary is the solid red with white words (${style.backgroundColor} on ${style.color})`);
+  };
   const roundBack = back => {
     require(visible(back) && back.matches("button.btn.icon.back-button[data-nav-back]") && back.getAttribute("aria-label"), "a named shared round back button leads the page");
     if (back.matches(".back-link")) {
@@ -198,6 +206,33 @@ export function checkRendered(name, context = {}) {
     const buttons = [...screen.querySelectorAll('button')].filter(visible);
     require(buttons.every(button => button.matches('[data-desktop="enlarge"]') || button.parentElement === screen), `${context} has no button but its own cover`);
     require(![...screen.querySelectorAll('.desktop-open-pill')].some(visible), `${context} shows no Open pill`);
+  };
+  /**
+   * R-PANEL-03: where the small screen stands in the Computer tab. It is the 1280:900 canvas; with Raphael's Chrome the toolbar stands on
+   * it as one card, entirely above it and clear of the tabs; and where the tab is tall enough the room above the canvas equals the room
+   * below it, whatever the computer and whatever is said under it. Returns the canvas's box and whether the tab was tall enough.
+   */
+  const canvasPlace = (panel, context = 'the screen') => {
+    const screen = panel.querySelector('.desktop-screen'), box = screen.getBoundingClientRect();
+    const scroller = panel.closest('.mb-det-scroll'), tabs = scroller.querySelector('.mb-tabs').getBoundingClientRect();
+    const bottom = scroller.getBoundingClientRect().bottom;
+    require(visible(screen) && !panel.hasAttribute('data-expanded'), `${context} is the small screen of the tab`);
+    require(Math.abs(box.width / box.height / (1280 / 900) - 1) <= 0.01, `${context} is the 1280:900 canvas (${Math.round(box.width)}x${Math.round(box.height)})`);
+    const toolbar = screen.querySelector('.host-browser-toolbar'), bar = visible(toolbar) ? toolbar.getBoundingClientRect() : null;
+    if (bar) {
+      require(Math.abs(bar.bottom - box.top) <= 1 && Math.abs(bar.left - box.left) <= 1 && Math.abs(bar.right - box.right) <= 1, `the toolbar stands on the canvas, as wide as it and entirely above it (${Math.round(bar.bottom)} and ${Math.round(box.top)})`);
+      require(bar.top >= tabs.bottom - 1, `the toolbar clears the panel tabs (${bar.top.toFixed(1)} and ${tabs.bottom.toFixed(1)})`);
+      const above = getComputedStyle(toolbar), under = getComputedStyle(screen);
+      require(parseFloat(above.borderTopLeftRadius) > 0 && parseFloat(above.borderTopRightRadius) > 0 && parseFloat(above.borderBottomLeftRadius) === 0
+        && parseFloat(under.borderBottomLeftRadius) > 0 && parseFloat(under.borderBottomRightRadius) > 0 && parseFloat(under.borderTopLeftRadius) === 0, 'the toolbar and the canvas are one card: rounded above and below, square where they meet');
+    }
+    const above = box.top - tabs.bottom, below = bottom - box.bottom;
+    const need = bar?.height ?? 0;
+    const tall = (bottom - tabs.bottom - box.height) / 2 >= need;
+    if (tall) require(Math.abs(above - below) <= 2, `the canvas has as much room above as below (${above.toFixed(1)} and ${below.toFixed(1)})`);
+    else require(Math.abs(above - need) <= 1, `a short tab leaves exactly the toolbar's height above the canvas (${above.toFixed(1)} vs ${need.toFixed(1)})`);
+    require(scroller.scrollWidth <= scroller.clientWidth + 1, 'nothing scrolls sideways');
+    return { box, bar, tall, above, below };
   };
   /** The state the panel keeps in data for a fixture, now that nothing says it in words. */
   const expectedDesktopState = state => state.lifecycle || ['starting', 'building', 'preparing'].includes(state.state) ? state.state
@@ -455,19 +490,6 @@ export function checkRendered(name, context = {}) {
     if (name === "colleague-tunnel") require(document.querySelector('.au-tunnel').textContent.includes('tailscale funnel --bg http://127.0.0.1:43210'), "exact loopback-forward command");
     if (name === "colleague-tunnel-tested") require(document.querySelector('.au-tunnel').innerText.includes('已收到自測 POST'), "public URL probe returned to the editor");
     if (name === "colleague-tunnel-hmac") require(document.querySelector('[data-auth="hmac"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.au-hook-secret').type === 'text', "explicit HMAC choice and one-time key");
-    if (name === "colleague-project-add" || name === "colleague-project-cancel") {
-      const path = window.__look.data.colleagueSample.path;
-      const writes = calls.filter(call => call.method === "settings.set" && call.params.key === "project_folders");
-      require(calls.some(call => call.command === "pick_output_folder"), "the native picker was opened");
-      if (name === "colleague-project-add") {
-        require(writes.length === 1 && writes[0].params.value.at(-1) === path, "the picker adds the project after the remembered ones");
-        require([...document.querySelectorAll(".project-path")].some(node => node.textContent === path), "the entire new path is on its own row");
-      } else require(!writes.length, "cancel leaves the project list alone");
-    }
-    if (name === "colleague-project-remove") {
-      const settings = window.__look.data.settings;
-      require(settings.project_folders.length === 1 && !settings.member_work_folder["1"], "removal clears the member's selection and keeps the other project");
-    }
     return {check:name};
   }
   // R-ACCT-01: the accounts of an app, and a sign-in that waits.
@@ -501,19 +523,20 @@ export function checkRendered(name, context = {}) {
       const items = [...document.querySelectorAll('#app-popover [role="menuitem"]')];
       require(items.map(item => item.textContent).join("|") === "重新登入|重新命名|移除", `重新登入, then 重新命名 and 移除: ${items.map(item => item.textContent).join("|")}`);
       require(items.every(item => visible(item)) && inside(document.querySelector("#app-popover"), document.documentElement), "the menu is whole in the window");
-      require(items.every(item => !item.classList.contains("danger")), "all account actions use ordinary colors");
+      require(items.map(item => item.classList.contains("danger")).join() === "false,false,true", "only 移除 is red; signing in again and renaming stay ordinary");
       require(rows.map(row => row.querySelector(".st").textContent).join("|") === "已連結|已過期", "the dead row says 已過期");
     }
     if (name === "accounts-menu") {
       const items = [...document.querySelectorAll('#app-popover [role="menuitem"]')];
       require(items.map(item => item.textContent).join("|") === "重新命名|移除", "the menu has 重新命名 and 移除, in that order");
-      require(items.every(item => !item.classList.contains("danger")), "rename and remove use ordinary colors");
+      require(items.map(item => item.classList.contains("danger")).join() === "false,true", "renaming stays ordinary and 移除 is red");
       require(items.every(item => visible(item)) && inside(document.querySelector("#app-popover"), document.documentElement), "the menu is whole in the window");
       require(document.querySelector('[data-conn="account-menu"][data-account="ca_wait"]').getAttribute("aria-expanded") === "true", "the ⋯ that opened it says so");
     }
     if (name === "accounts-remove-ask") {
       const dialog = document.querySelector(".mb-delete");
-      require(visible(dialog) && dialog.classList.contains("is-quiet") && inside(dialog, document.documentElement), "the quiet question is whole in the window");
+      require(visible(dialog) && inside(dialog, document.documentElement), "the red question is whole in the window");
+      requireRedDialog(dialog, "the question");
       require(dialog.querySelector("h2, .mb-dlg-title, [id*=title]")?.textContent === "移除「工作信箱」？", "the title is 移除「工作信箱」？");
       require(dialog.querySelector("p")?.textContent === "移除後就不能再用這個帳號。", "one sentence says members lose this account");
       const buttons = [...dialog.querySelectorAll(".mb-dlg-act .btn, .action-row .btn")];
@@ -533,7 +556,8 @@ export function checkRendered(name, context = {}) {
     }
     if (name === "accounts-remove-last") {
       const dialog = document.querySelector(".mb-delete");
-      require(visible(dialog) && dialog.classList.contains("is-quiet") && inside(dialog, document.documentElement), "the quiet question is whole in the window");
+      require(visible(dialog) && inside(dialog, document.documentElement), "the red question is whole in the window");
+      requireRedDialog(dialog, "the question");
       require(made("connectors.remove_account").length === 0 && made("connectors.disconnect").length === 0, "nothing is removed or disconnected before the answer");
       require(dialog.querySelector("h2, .mb-dlg-title, [id*=title]")?.textContent === "中斷連線 Gmail？", "the dialog asks the app's own disconnect question, 中斷連線 Gmail？, not an account's");
       const buttons = [...dialog.querySelectorAll(".mb-dlg-act .btn, .action-row .btn")];
@@ -789,9 +813,10 @@ export function checkRendered(name, context = {}) {
       headHoldsOnScroll(document.querySelector('.modal-scrim .modal-body'), close, [back, title]);
     }
     if (name === 'skill-library-page-remove') {
-      // The package page's trash opens the quiet dialog naming the package, with no menu before it.
+      // The package page's trash opens the red dialog naming the package, with no menu before it.
       const dialog = document.querySelector('.mb-dialog.mb-delete');
-      require(visible(dialog) && dialog.classList.contains('is-quiet') && dialog.querySelector('h2').textContent === '移除「pstack」？' && !document.querySelector('#app-popover'), 'the quiet dialog names the package, with no menu before it');
+      require(visible(dialog) && dialog.querySelector('h2').textContent === '移除「pstack」？' && !document.querySelector('#app-popover'), 'the red dialog names the package, with no menu before it');
+      requireRedDialog(dialog, 'the package question');
       require([...dialog.querySelectorAll('.mb-dlg-act .btn')].map(b => b.textContent.trim()).join('|') === '取消|刪除', '取消 then 刪除');
       require(!window.__look.calls.some(call => call.method === 'skills.library.delete'), 'nothing is deleted before confirmation');
     }
@@ -1205,6 +1230,19 @@ export function checkRendered(name, context = {}) {
     }
     return {check:name};
   }
+  if (name === 'member-panel-remote-location' || name === 'member-panel-location-hover') {
+    const settings = document.querySelector('.ms-pane:not([hidden])'), choice = settings?.querySelector('[data-computer-choice]');
+    require(visible(choice), 'the computer menu is in the member settings');
+    if (name === 'member-panel-remote-location') {
+      require(visible(document.querySelector('.computer-location-popover')), 'the settings menu opens the SSH editor');
+    } else {
+      const style = getComputedStyle(choice);
+      require(choice.matches(':hover') && choice.textContent.includes('mac-mini'), 'the pointer is on the location button');
+      const clear = value => value === 'transparent' || /rgba\(\d+, \d+, \d+, 0\)/.test(value);
+      require(clear(style.backgroundColor) && clear(style.borderTopColor), `the location shows no fill or frame under the pointer (${style.backgroundColor}, ${style.borderTopColor})`);
+    }
+    return {check:name};
+  }
   if (name.startsWith('member-panel-')) {
     const panel = document.querySelector('.mb-det'), selected = panel.querySelector('.mb-tabs [aria-selected="true"]');
     const tab = name.includes('library') ? 'library' : name.includes('details') || name.includes('task-') ? 'details' : 'computer';
@@ -1220,12 +1258,31 @@ export function checkRendered(name, context = {}) {
     }
     // The computer lives in the third tab only: no Details view of any member has a row, heading, press or screen for it.
     if (tab === 'details') require(!panel.querySelector('.mb-tab-body [class*="computer"], .mb-tab-body [data-det^="computer"], .mb-tab-body [data-k*="computer"], .mb-tab-body [data-computer-thumb]') && ![...panel.querySelectorAll('.mb-tab-body .mb-dh')].some(node => node.textContent === '電腦'), 'Details has no computer row, heading or screen: the computer is the third tab');
-    if (tab === 'details') for (const section of panel.querySelectorAll('.mb-tab-body > section')) {
-      const head = section.querySelector(':scope > .mb-dh'), list = section.querySelector('.mb-rts, .conversation-rows, :scope > .mp-empty');
-      if (!visible(head) || !visible(list)) continue;
-      const pad = node => node ? parseFloat(getComputedStyle(node).paddingLeft) : 0, row = list.querySelector('.mb-rt, .conversation-open');
-      const inner = list.getBoundingClientRect().left + pad(list) + pad(row), start = head.getBoundingClientRect().left + pad(head);
-      require(Math.abs(inner - start) <= 1 && getComputedStyle(list).backgroundColor !== 'rgba(0, 0, 0, 0)', `a panel heading starts where the text of its tinted list starts (${Math.round(start)} vs ${Math.round(inner)})`);
+    // R-PANEL-12: every section of every tab is a muted label over ONE rounded card of the same width, frame, fill and padding,
+    // whose rows have the same side inset and least height, and the label starts where the row text starts.
+    if (tab !== 'computer') {
+      const sections = [...panel.querySelectorAll('.mb-tab-body > section, .mb-tab-body .lib-group')].filter(visible), cards = [];
+      require(tab !== 'details' || sections.length >= 1, 'Details has its sections');
+      for (const section of sections) {
+        const head = section.querySelector(':scope > .mb-dh'), card = section.querySelector(':scope > .mb-card');
+        require(visible(head) && visible(card) && [...section.children].map(node => node === head ? 'label' : node === card ? 'card' : 'other').join() === 'label,card', `a section is its label over its one card (${[...section.children].map(node => node.className)})`);
+        cards.push([head, card]);
+      }
+      const edge = cards[0]?.[1].getBoundingClientRect(), first = cards[0] && getComputedStyle(cards[0][1]);
+      for (const [head, card] of cards) {
+        const box = card.getBoundingClientRect(), style = getComputedStyle(card), row = card.querySelector('.mb-rt, .slist > .row, .lib-row');
+        require(Math.abs(box.left - edge.left) <= 1 && Math.abs(box.right - edge.right) <= 1, `the cards are one width (${Math.round(box.left)}-${Math.round(box.right)} vs ${Math.round(edge.left)}-${Math.round(edge.right)})`);
+        require(style.backgroundColor === first.backgroundColor && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.borderTopWidth === first.borderTopWidth && parseFloat(style.borderTopWidth) === 1 && style.borderTopColor === first.borderTopColor && style.borderTopLeftRadius === first.borderTopLeftRadius && parseFloat(style.borderTopLeftRadius) >= 11, 'the cards share one frame, fill and corner');
+        require(Math.abs(parseFloat(style.paddingLeft) - 8) <= 1 || card.matches('.mp-empty, .mb-card-wait'), `a card has 8 px inside (${style.paddingLeft})`);
+        const rowPad = row ? parseFloat(getComputedStyle(row).paddingLeft) : 0, inner = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) + rowPad;
+        const start = head.getBoundingClientRect().left + parseFloat(getComputedStyle(head).paddingLeft);
+        require(Math.abs(inner - start) <= 1, `a label starts where its card's row text starts (${Math.round(start)} vs ${Math.round(inner)})`);
+        if (row) require(rowPad === 8, `a row has 8 px of its own inside the card (${rowPad})`);
+        if (!card.querySelector('.lib-row')) for (const item of card.querySelectorAll('.mb-routine-row, .slist > .row')) require(item.getBoundingClientRect().height >= 44 - 1, `a row of a card is at least 44 px tall (${Math.round(item.getBoundingClientRect().height)})`);
+        require(card.scrollWidth <= card.clientWidth + 1, 'a card holds its rows without overflow');
+      }
+      const heights = [...panel.querySelectorAll('.mb-tab-body .mb-card:not(.lib-card):not(.mp-empty):not(.mb-card-wait) :is(.mb-routine-row, .slist > .row)')].map(node => node.getBoundingClientRect().height);
+      require(heights.every(height => height >= Math.min(...heights) - 1), 'the rows of the cards stand at least as tall as the least');
     }
     if (tab === 'computer') {
       const live = visible(panel.querySelector('.desktop-screen iframe'));
@@ -1363,12 +1420,12 @@ export function checkRendered(name, context = {}) {
     } else if (name === 'member-panel-computer-live') {
       require(visible(panel.querySelector('iframe')), 'the existing stream is visible');
       const open = panel.querySelector('[data-desktop="enlarge"]');
-      require(visible(open) && open.closest('.desktop-dock'), 'the larger view has its own button below the live screen');
+      require(visible(open) && open.closest('.desktop-screen'), 'the whole live screen is the press that opens the larger view');
       require(!visible(panel.querySelector('.desktop-caption')), 'no caption stands under the screen');
     } else if (name === 'member-panel-computer-return-live') {
       const screen = panel.querySelector('.desktop-screen'), frame = screen.querySelector('iframe');
       require(visible(frame) && !visible(screen.querySelector('.desktop-placeholder')), 'return shows the live page instead of a bare cover');
-      require(visible(panel.querySelector('.desktop-dock [data-desktop="enlarge"]')), 'the larger view remains available below the screen');
+      require(visible(panel.querySelector('.desktop-screen [data-desktop="enlarge"]')), 'the larger view remains available as the whole screen\'s press');
     } else if (name === 'member-panel-computer-docker-stopped') {
       // The engine failure is not said on the screen; the screen is the press that starts Docker Desktop.
       require(!shownText(panel).includes('Docker Desktop') &&!visible(panel.querySelector('[data-desktop="retry"]')) && !visible(panel.querySelector('[data-desktop-location]')), 'neither Docker Desktop nor a recovery button is drawn');
@@ -1378,19 +1435,12 @@ export function checkRendered(name, context = {}) {
       require(!panel.querySelector('[data-act="docker-download"]'), 'a missing installation draws no download button');
     } else if (name === 'member-panel-computer-remote') {
       require(!shownText(panel.querySelector('.desktop-screen')).includes('studio-mini'), 'a remote failure does not write the host on the screen');
-      require(visible(panel.querySelector('[data-computer-choice]')), 'the computer dropdown still names where the computer lives');
+      require(!panel.querySelector('[data-computer-choice]'), 'the Computer tab holds no computer dropdown: it is a row of the settings');
     } else if (name === 'member-panel-docker-start') {
       const calls = window.__look.calls.filter(call => call.params?.start_docker);
       require(calls.length === 1 && calls[0].params.host === '' && calls[0].params.member_id === 1, 'one explicit press starts only the captured local engine');
       require(panel.querySelector('.desktop-notice').getAttribute('role') === 'status', 'engine readiness is a status notice');
       require(panel.querySelector('.desktop-notice').textContent === 'Docker Desktop 已準備好', 'engine readiness is reported beside its screen');
-    } else if (name === 'member-panel-remote-location') {
-      require(visible(document.querySelector('.computer-location-popover')), 'recovery opens the existing location control');
-    } else if (name === 'member-panel-location-hover') {
-      const button = panel.querySelector('[data-computer-choice]'), style = getComputedStyle(button);
-      require(button.matches(':hover') && button.textContent.includes('mac-mini'), 'the pointer is on the location button');
-      const clear = value => value === 'transparent' || /rgba\(\d+, \d+, \d+, 0\)/.test(value);
-      require(clear(style.backgroundColor) && clear(style.borderTopColor), `the location shows no fill or frame under the pointer (${style.backgroundColor}, ${style.borderTopColor})`);
     }
     return {check:name, tab};
   }
@@ -1415,7 +1465,7 @@ export function checkRendered(name, context = {}) {
     const status = panel.querySelector('.computer-lifecycle-state');
     require(expected ? visible(status) && status.textContent === expected : !visible(status), 'the header keeps the existing preparation or maintenance word');
     require(!visible(panel.querySelector('.desktop-caption')), 'the screen has no caption');
-    require(visible(panel.querySelector('[data-computer-choice]')), 'the computer dropdown stays on the header row');
+    require(!panel.querySelector('[data-computer-choice]'), 'the computer dropdown is no part of the Computer tab');
     const cover = panel.querySelector('[data-desktop="enlarge"]'), bounds = screen.getBoundingClientRect();
     if (['starting', 'building', 'preparing'].includes(phase)) require(!visible(cover), 'a computer that is getting ready is not pressable');
     else {
@@ -1631,44 +1681,85 @@ export function checkRendered(name, context = {}) {
     }
     return {check:name, drawn:turns.map(turn => turn.dataset.id)};
   }
-  if (name === 'computer-header-layout' || name.startsWith('desktop-computer-choice')) {
-    const header = document.querySelector('.desktop-location-header');
-    require(visible(header), 'the member panel header is visible');
-    const panel = header.closest('.desktop-panel'), row = header.querySelector('.desktop-choice-row');
-    const dropdown = row.querySelector('[data-computer-choice]'), status = row.querySelector('.computer-lifecycle-state');
-    const maintenance = row.querySelector('[data-computer-menu]'), buttons = [...row.querySelectorAll('button')].filter(visible);
-    require(visible(dropdown) && buttons.at(-1) === dropdown && buttons.every(button => button === dropdown || button === maintenance), 'the dropdown is the rightmost control, beside maintenance where available');
+  // The Computer tab keeps its controls and status below the canvas (R-PANEL-03, R-COMP-CHOICE-01).
+  if (name === 'computer-panel-layout' || name.startsWith('computer-panel-layout:')) {
+    const panel = document.querySelector('.mb-det .desktop-panel');
+    require(visible(panel), 'the Computer tab is open');
     require(visible(document.querySelector('[data-det="gear"]')) && visible(document.querySelector('[data-det="close"]')), 'gear and close stay available on the panel');
-    const bounds = header.getBoundingClientRect(), choice = dropdown.getBoundingClientRect(), screen = panel.querySelector('.desktop-screen').getBoundingClientRect();
-    require(choice.left >= bounds.left - 1 && Math.abs(choice.right - screen.right) <= 1, 'the dropdown lines up with the right edge of the screen');
-    if (visible(maintenance)) {
-      const more = maintenance.getBoundingClientRect();
-      require(more.right <= choice.left + 1 && more.top < choice.bottom && more.bottom > choice.top, 'maintenance sits to the left of the dropdown on the same row');
+    const place = canvasPlace(panel), screen = place.box;
+    const row = panel.querySelector('.desktop-state-row'), status = row.querySelector('.computer-lifecycle-state'), maintenance = row.querySelector('[data-computer-menu]');
+    const choice = panel.querySelector('[data-computer-choice]');
+    if (name === 'computer-panel-layout:raphael') {
+      require(visible(choice) && row.contains(choice), "Raphael's computer menu is in the row below the canvas");
+    } else require(!choice, 'the member chooses its computer in settings');
+    const setup = panel.querySelector('.desktop-docker-setup');
+    for (const [item, word] of [[row, 'the state row'], [setup, 'the Docker note']]) {
+      if (!visible(item)) continue;
+      const at = item.getBoundingClientRect();
+      require(at.top >= screen.bottom - 1 && at.left >= screen.left - 1 && at.right <= screen.right + 1, `${word} hangs under the screen, inside its width`);
     }
     if (visible(status)) {
-      const word = status.getBoundingClientRect(), first = buttons[0].getBoundingClientRect();
-      require(word.left >= bounds.left - 1 && word.right <= first.left + 1 && word.top < choice.bottom && word.bottom > choice.top, 'the quiet state word fits before the controls on the same row');
+      const word = status.getBoundingClientRect();
+      require(!visible(maintenance) || word.right <= maintenance.getBoundingClientRect().left + 1, 'the quiet state word fits before the maintenance menu');
     }
+    if (name === 'computer-panel-layout:maintenance') require(visible(maintenance) && !visible(status), 'a running virtual machine has maintenance under its screen and no running word');
+    return { check: name, tall: place.tall };
+  }
+  // R-COMP-CHOICE-01: this computer or the virtual machine is one row of the member's tools settings.
+  if (name === 'computer-choice-row') {
+    const pane = document.querySelector('.ms-pane:not([hidden])');
+    require(pane, 'the member settings are open');
+    const row = pane.querySelector('[data-k="ms-computer"] .ms-row'), dropdown = row?.querySelector('[data-computer-choice]');
+    require(visible(row) && visible(dropdown), 'the tools of the settings hold the computer row');
+    require(row.querySelector('.ms-label').textContent === '電腦', 'the row is named as the Computer tab named the choice');
+    const box = row.getBoundingClientRect(), choice = dropdown.getBoundingClientRect(), label = row.querySelector('.ms-label').getBoundingClientRect();
+    require(choice.left >= label.right - 1 && choice.right <= box.right + 1 && Math.abs((choice.top + choice.bottom) / 2 - (box.top + box.bottom) / 2) <= 2, 'the menu is at the row\'s end, level with its name');
+    require(!document.querySelector('.desktop-panel [data-computer-choice]'), 'the Computer tab holds no second menu');
+    require(!pane.querySelector('[data-act="docker-download"]'), 'there is no Docker download button');
+    return { check: name, choice: dropdown.textContent.trim() };
+  }
+  if (name.startsWith('desktop-computer-choice')) {
+    const pane = document.querySelector('.ms-pane:not([hidden])'), panel = document.querySelector('.desktop-panel');
     const setup = panel.querySelector('.desktop-docker-setup'), help = setup.querySelector('[data-docker-help]');
-    require(!panel.querySelector('[data-act="docker-download"]'), 'there is no Docker download button');
+    const dropdown = (pane ?? document).querySelector('[data-computer-choice]');
+    require(!panel.querySelector('[data-computer-choice]'), 'the Computer tab holds no menu of the choice');
+    require(!document.querySelector('[data-act="docker-download"]'), 'there is no Docker download button');
     if (name === 'desktop-computer-choice-host') {
-      require(dropdown.textContent === '這台電腦' && !visible(setup) && !visible(maintenance) && !visible(status), 'watching this computer shows the choice alone');
+      require(pane && visible(dropdown) && dropdown.textContent === '這台電腦' && !visible(setup), 'watching this computer shows the choice alone, in the settings');
     } else if (name === 'desktop-computer-choice-missing') {
-      const explanation = setup.querySelector('span'), style = getComputedStyle(help);
-      require(dropdown.textContent === '虛擬機（本機）' && visible(setup) && explanation.textContent === '尚未安裝 Docker' && help.textContent === `請 ${window.__look.data.members.find(member => member.id === 1).name} 安裝`, 'a missing Docker has one explanation and one ask action, of the member whose computer it is, by its name');
+      require(visible(panel) && !visible(pane ?? null), 'the Computer tab is shown again, and the settings are left');
+      const screen = panel.querySelector('.desktop-screen').getBoundingClientRect(), explanation = setup.querySelector('span'), style = getComputedStyle(help);
+      require(visible(setup) && explanation.textContent === '尚未安裝 Docker' && help.textContent === `請 ${window.__look.data.members.find(member => member.id === 1).name} 安裝`, 'a missing Docker has one explanation and one ask action, of the member whose computer it is, by its name');
       require(setup.querySelectorAll('button').length === 1 && help.matches(':hover') && style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopWidth === '0px', 'the action remains plain text under the pointer');
-      require(Math.abs(explanation.getBoundingClientRect().bottom - help.getBoundingClientRect().bottom) <= 3 && help.getBoundingClientRect().right <= bounds.right + 1, 'the Docker explanation and action fit on one line');
+      require(Math.abs(explanation.getBoundingClientRect().bottom - help.getBoundingClientRect().bottom) <= 3 && help.getBoundingClientRect().right <= screen.right + 1, 'the Docker explanation and action fit on one line');
+      require(setup.getBoundingClientRect().top >= screen.bottom - 1, 'the Docker note hangs under the screen');
+      canvasPlace(panel);
       require(!panel.querySelector('iframe[src]'), 'the unavailable virtual machine has no stream');
     } else if (name === 'desktop-computer-choice-docker') {
       const local = document.querySelector('.menu [data-value="docker-local"]'), remote = document.querySelector('.menu [data-value="docker-remote"]');
-      require(visible(maintenance) && !visible(status), 'a running VM has maintenance and no running word');
       require(dropdown.textContent === '虛擬機（studio-mini）' && visible(local) && local.textContent.includes('虛擬機（本機）') && visible(remote) && remote.getAttribute('aria-checked') === 'true', 'the one menu shows the local and selected SSH locations');
     } else if (name === 'desktop-computer-choice') {
       require(dropdown.textContent === '虛擬機（本機）' && window.__look.calls.some(call => call.method === 'computer.viewer_close'), 'the choice follows the member to Docker and closes the host stream');
       require(window.__look.calls.filter(call => call.method === 'agent.computer_choice').length === 1 && !window.__look.calls.some(call => call.command === 'agent_ask_text'), 'saving the choice creates no conversation message');
       require(!panel.querySelector('iframe[src]'), 'saving the choice leaves a stopped virtual machine asleep');
     }
-    return { check: name, choice: dropdown.textContent, status: shownText(status) };
+    return { check: name, choice: dropdown?.textContent };
+  }
+  // The screen stands in one place whichever computer the member uses: Raphael's Chrome (its toolbar grows upward, over the room above
+  // the screen) and the virtual machine (a scene measures one, switches the choice in the settings, and measures the other).
+  if (name.startsWith('computer-canvas-place:')) {
+    const panel = document.querySelector('.mb-det .desktop-panel');
+    require(visible(panel), 'the Computer tab is open');
+    const place = canvasPlace(panel), kept = (window.__computerCanvas ??= {}), hosted = !!place.bar;
+    require(hosted === name.endsWith(':host'), 'the measurement uses the requested computer');
+    kept[hosted ? 'host' : 'docker'] = { top: place.box.top, left: place.box.left, width: place.box.width, tall: place.tall, window: [innerWidth, innerHeight] };
+    const [one, other] = [kept.host, kept.docker];
+    if (one && other) {
+      require(one.window.join() === other.window.join(), 'both were measured in one window');
+      require(Math.abs(one.left - other.left) <= 1 && Math.abs(one.width - other.width) <= 1, `the canvas has the same width and left edge for both computers (${one.left}/${one.width} and ${other.left}/${other.width})`);
+      if (one.tall && other.tall) require(Math.abs(one.top - other.top) <= 1, `the canvas has the same top for both computers (${one.top.toFixed(1)} and ${other.top.toFixed(1)})`);
+    }
+    return { check: name, hosted, tall: place.tall, top: place.box.top, above: place.above, below: place.below };
   }
   if (name.startsWith('computer-suggestion-')) {
     const card = document.querySelector('.computer-suggestion-card'), button = card.querySelector('.computer-suggestion-action');
@@ -1885,54 +1976,103 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name === "composer-folder") {
-    const folder = document.querySelector('.page-agent .composer .cmp-folder'), word = folder?.querySelector('span'), mode = document.querySelector('.page-agent .composer .cmp-mode');
-    const branch = document.querySelector('.page-agent .composer .cmp-branch');
-    require(visible(folder) && word?.textContent === "Notes", "the selected project names the folder button");
-    require(folder.getAttribute("aria-label") === "存放資料夾：C:\\Owner\\Notes", "the folder button gives the full path");
+    const folder = document.querySelector('.page-agent .composer .cmp-folder'), mode = document.querySelector('.page-agent .composer .cmp-mode');
+    require(visible(folder) && folder.querySelector('span').textContent === "Notes", "the selected project names the folder button");
+    require(folder.getAttribute("aria-label").endsWith(window.__look.data.settings.member_work_folder["1"]), "the folder button gives the full path");
     const a = folder.getBoundingClientRect(), b = mode.getBoundingClientRect();
     require(Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1 && a.left >= b.right - 0.5, "the folder follows the permission");
-    require(visible(branch) && branch.textContent === "main" && folder.nextElementSibling === branch, "the branch immediately follows the project");
+    require(!document.querySelector('.page-agent .composer .cmp-branch'), "the composer has a single control for folders and branches");
     require(getComputedStyle(folder).color === getComputedStyle(mode).color && getComputedStyle(folder).fontSize === getComputedStyle(mode).fontSize, "it wears the permission's quiet type");
     return {check:name};
   }
-  if (name === "composer-folder-added") {
-    const button = document.querySelector('.page-agent .composer .cmp-folder');
-    const settings = window.__look.data.settings, path = window.__look.data.colleagueSample.path;
-    require(button.textContent.trim() === "交付成果" && settings.project_folders.at(-1) === path && settings.member_work_folder["1"] === path, "the new folder is remembered and chosen");
-    return {check:name};
-  }
-  if (name === "composer-folder-many") {
-    const card = document.querySelector('#app-popover .cb-folders'), list = card.querySelector('[role="radiogroup"]'), add = card.querySelector('[data-project-pick="-1"]');
-    require(list.querySelectorAll('[role="radio"]').length === 15 && list.scrollHeight > list.clientHeight + 4, "fifteen folders scroll inside the list");
-    const box = document.querySelector('#app-popover').getBoundingClientRect();
-    require(visible(add) && add.getBoundingClientRect().bottom <= box.bottom + 0.5 && box.top >= 0 && box.bottom <= innerHeight, "the add action stays at the foot");
-    list.scrollTop = list.scrollHeight;
-    const last = list.querySelector('[role="radio"]:last-child').getBoundingClientRect(), frame = list.getBoundingClientRect();
-    require(last.bottom <= frame.bottom + 1 && last.top >= frame.top - 1, "the last folder can be scrolled to");
-    list.scrollTop = 0;
-    return {check:name};
-  }
-  if (name === "composer-folder-menu") {
-    const card = document.querySelector('#app-popover .cb-folders'), rows = [...card.querySelectorAll('[role="radio"]')];
-    require(visible(card) && card.querySelector('.cb-head h3').textContent === "專案資料夾", "the folders use the existing composer card");
-    require(rows.length === 3 && rows[0].querySelector("b").textContent === "不指定資料夾" && !rows[0].querySelector("small") && rows[1].querySelector(".project-branch").textContent === "main", "「不指定資料夾」 comes first with no path, then the projects, Git ones with their branch");
-    require(!card.textContent.includes("的資料夾") && !card.textContent.includes("C:\\Raphael\\members"), "no row names or shows a member's own folder");
-    require(rows.map(row => row.getAttribute("aria-checked")).join() === "false,true,false", "the selected project is checked");
-    require(rows.slice(1).every(row => { const path = row.querySelector('.cb-name small'); return visible(path) && path.scrollWidth <= path.clientWidth + 1; }), "each project shows its whole path");
-    require(visible(card.querySelector('[data-project-pick="-1"]')), "the picker action stays below the project list");
-    return {check:name};
-  }
-  if (name === "composer-branch" || name === "composer-branch-switched") {
-    const rows = [...document.querySelectorAll('#app-popover [role="radio"]')];
-    require(rows.map(row => row.textContent).join() === "draft,main", "the branch card lists local branches");
-    const picked = rows.find(row => row.getAttribute("aria-checked") === "true");
-    require(picked?.textContent === (name === "composer-branch" ? "main" : "draft"), "the current branch is checked");
-    if (name === "composer-branch-switched") require(window.__look.calls.some(call => call.method === "folders.switch_branch" && call.params.branch === "draft"), "the branch choice reached the core");
-    return {check:name};
-  }
-  if (name === "composer-branch-slow") {
-    require(document.querySelector(".toast")?.textContent.includes("Git 太久沒有完成切換"), "a switch answered too late is said in the owner's words");
-    require(document.querySelector(".page-agent .composer .cmp-branch")?.textContent.trim() === "draft", "the button shows the branch the folder is really on");
+  if (name.startsWith("composer-folder-") || name.startsWith("composer-branch") || name.startsWith("project-folder-")) {
+    const menu = document.querySelector('#app-popover.composer-folder-menu'), list = menu?.querySelector('.menu-group-scroll');
+    const actions = menu?.querySelectorAll(':scope > .menu-action'), branch = menu?.querySelector('[aria-haspopup="menu"]');
+    const caption = branch?.querySelector('.menu-action-detail');
+    const { calls, data } = window.__look, settings = data.settings;
+    const settingWrites = calls.filter(call => call.method === "settings.set" && ["project_folders", "member_work_folder"].includes(call.params.key));
+    const resolved = (node, property, token) => {
+      const probe = document.createElement("span");
+      probe.style[property] = `var(${token})`;
+      node.append(probe);
+      const value = getComputedStyle(probe)[property];
+      probe.remove();
+      return value;
+    };
+    if (name === "composer-folder-menu") {
+      const projects = [...list.querySelectorAll('.menu-choice')];
+      require(menu.getAttribute("role") === "menu" && menu.firstElementChild.textContent === "不選資料夾", "the shared menu starts with no folder");
+      require(list.previousElementSibling.textContent === "最近" && list.getAttribute("aria-label") === "最近", "recent folders have their own heading");
+      require(projects.length === 2 && projects.every((row, index) => {
+        const path = settings.project_folders[index];
+        return row.textContent === path.split("\\").at(-1) && row.title === path;
+      }), "recent choices show folder names with path tooltips");
+      require(projects[0].getAttribute('aria-checked') === "true" && projects[0].querySelector('.ck svg') && projects[1].getAttribute('aria-checked') === "false", "the chosen project has the shared check mark");
+      require(list.compareDocumentPosition(actions[0]) & Node.DOCUMENT_POSITION_FOLLOWING, "the picker follows recent folders");
+      require(actions.length === 2 && actions[0].textContent === "開啟資料夾…" && actions[1] === menu.lastElementChild && branch.querySelector('.mt').textContent === "分支", "the picker precedes the branch submenu");
+      require(caption.textContent === "main" && caption.getBoundingClientRect().left >= branch.querySelector('.mt').getBoundingClientRect().right, "the current branch is at the right end");
+    }
+    if (name === "composer-folder-none") {
+      require(menu.firstElementChild.textContent === "不選資料夾" && menu.firstElementChild.getAttribute('aria-checked') === "true" && menu.firstElementChild.querySelector('.ck svg'), "no folder is checked when the member has no project");
+      require(!branch, "no branch menu is available without a selected Git project");
+    }
+    if (name.startsWith("composer-folder-remove-")) {
+      const [first, second] = list.querySelectorAll('.menu-secondary'), style = getComputedStyle(first), row = first.parentElement;
+      const shown = name !== "composer-folder-remove-hidden";
+      require(style.opacity === (shown ? "1" : "0") && style.pointerEvents === (shown ? "auto" : "none") && getComputedStyle(second).opacity === "0",
+        "only the recent folder under the pointer or keyboard focus reveals its icon");
+      if (shown) {
+        require(first.firstElementChild.matches('svg.i') && !first.textContent.trim() && !first.classList.contains("danger"), "the remove action shows a bare ordinary icon");
+        require(style.backgroundColor === "rgba(0, 0, 0, 0)" && style.borderTopWidth === "0px" && style.boxShadow === "none" && style.outlineStyle === "none", "the icon has no box or frame");
+        const ordinary = name === "composer-folder-remove-focused-icon" ? "--text" : "--text-2";
+        require(style.color === resolved(first, "color", ordinary) && style.color !== resolved(first, "color", "--close"), "the icon uses the ordinary menu colour");
+        require(first.getBoundingClientRect().right === row.getBoundingClientRect().right, "the icon is at the right end of its row");
+      }
+      if (name === "composer-folder-remove-focus") require(document.activeElement === row.querySelector('.menu-choice'), "the shared arrow keys focus the folder");
+      if (name === "composer-folder-remove-focused-icon") require(document.activeElement === first, "the shared arrow keys also reach the remove icon");
+    }
+    if (name === "composer-folder-many") {
+      const box = menu.getBoundingClientRect(), add = actions[0];
+      require(list.querySelectorAll('.menu-choice').length === 14 && list.scrollHeight > list.clientHeight + 4, "fourteen recent folders scroll inside the list");
+      require(visible(add) && add.getBoundingClientRect().bottom <= box.bottom + 0.5 && box.top >= 0 && box.bottom <= innerHeight, "the picker stays visible at the foot");
+      list.scrollTop = list.scrollHeight;
+      const last = list.lastElementChild.getBoundingClientRect(), frame = list.getBoundingClientRect();
+      require(last.bottom <= frame.bottom + 1 && last.top >= frame.top - 1, "the last folder can be scrolled to");
+      list.scrollTop = 0;
+    }
+    if (name === "composer-folder-added" || name === "project-folder-picker-cancel") {
+      require(calls.some(call => call.command === "pick_output_folder"), "the menu opened the native picker");
+      if (name === "composer-folder-added") {
+        const path = data.colleagueSample.path;
+        require(settings.project_folders.at(-1) === path && settings.member_work_folder["1"] === path, "the new folder is remembered and chosen");
+        require(settingWrites.map(call => call.params.key).join() === "project_folders,member_work_folder", "the picker saves the list and then the selection");
+      } else require(!settingWrites.length, "cancel leaves the list and selection alone");
+    }
+    if (name === "project-folder-confirm") {
+      const dialog = document.querySelector(".mb-delete"), primary = dialog.querySelector('[data-dlg="delete"].pri');
+      require(dialog.querySelector("p").textContent.includes("資料夾和裡面的檔案都不會刪除"), "the confirmation says the folder and its files stay on disk");
+      require(getComputedStyle(primary).backgroundColor === resolved(primary, "backgroundColor", "--close"), "only the confirmation's primary action uses the shared red fill");
+      require(document.activeElement === dialog.querySelector('[data-dlg="cancel"]') && !settingWrites.length, "removal waits for confirmation with Cancel focused");
+    }
+    if (name === "project-folder-remove-cancelled") {
+      require(!settingWrites.length && document.activeElement.matches('.cmp-folder'), "Cancel writes nothing and returns focus to the folder control");
+    }
+    if (name === "project-folder-removed") {
+      require(settingWrites.length === 1 && settingWrites[0].params.key === "project_folders", "only the project list is written");
+      require(settings.project_folders.length === 1 && !settings.member_work_folder["1"], "removal clears the member's selection and keeps the other project");
+    }
+    if (name === "composer-branch" || name === "composer-branch-switched") {
+      const rows = [...document.querySelectorAll('#app-submenu.composer-branch-menu [role="menuitemradio"]')];
+      require(rows.map(row => row.textContent).join() === "draft,main" && branch.getAttribute("aria-expanded") === "true", "the shared submenu lists local branches");
+      const picked = rows.find(row => row.getAttribute("aria-checked") === "true");
+      require(picked?.textContent === (name === "composer-branch" ? "main" : "draft") && picked.querySelector('.ck svg'), "the current branch is checked");
+      if (name === "composer-branch-switched") require(calls.some(call => call.method === "folders.switch_branch" && call.params.branch === "draft"), "the branch choice reached the core");
+    }
+    if (name === "composer-branch-back") require(document.activeElement === branch && branch.getAttribute("aria-expanded") === "false", "Left returns focus to the branch row");
+    if (name === "composer-branch-slow") {
+      require(document.querySelector(".toast")?.textContent.includes("Git 太久沒有完成切換"), "a switch answered too late is explained");
+      require(caption.textContent === "draft", "the menu shows the branch the folder is really on");
+    }
     return {check:name};
   }
   if (name.startsWith("composer-plus-")) {
@@ -2029,26 +2169,27 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "safety-rules-icons") {
     const rows = [...document.querySelectorAll('.rules-row')];
-    require(rows.length === 3 && rows.every(row => visible(row.querySelector('[data-rule="edit"] svg')) && visible(row.querySelector('[data-rule="delete"]:not(.danger) svg')) && !row.querySelector('[data-rule="more"], [data-overflow]')),
-      "each rule has its pencil and its ordinary trash icon on its row, and no ⋯");
+    require(rows.length === 3 && rows.every(row => visible(row.querySelector('[data-rule="edit"] svg')) && visible(row.querySelector('[data-rule="delete"].danger svg')) && !row.querySelector('[data-rule="more"], [data-overflow]')),
+      "each rule has its pencil and its red trash icon on its row, and no ⋯");
     const tools = rows.map(row => row.querySelector('.rules-tools').getBoundingClientRect());
     require(tools.every(box => Math.abs(box.right - tools[0].right) <= 1), "the icons end on one line at the right of the rows");
     return {check:name};
   }
   if (name === "safety-rule-delete-dialog") {
     const dialog = document.querySelector('.mb-dialog.mb-delete');
-    require(visible(dialog) && dialog.classList.contains('is-quiet') && dialog.querySelector('h2').textContent === '刪除「刪除檔案」？', "the quiet dialog names the rule");
+    require(visible(dialog) && dialog.querySelector('h2').textContent === '刪除「刪除檔案」？', "the red dialog names the rule");
+    requireRedDialog(dialog, 'the rule question');
     require([...dialog.querySelectorAll('.mb-dlg-act .btn')].map(b => b.textContent.trim()).join('|') === '取消|刪除', "取消 then 刪除");
     require(!document.querySelector('#app-popover') && visible(document.querySelector('.modal-scrim .rules')), "no menu came first, and Settings stays open behind it");
     require(!window.__look.calls.some(call => call.method === 'safety.rules.delete'), "nothing is deleted before confirmation");
     return {check:name};
   }
   if (name === "project-folders-settings") {
-    const rows = [...document.querySelectorAll('[data-row="project-folder"]')];
-    require(rows.length === 2 && rows.every(row => visible(row.querySelector(".project-path")) && visible(row.querySelector('[data-act="project-remove"]:not(.danger) svg path[d="M18 6 6 18"]')) && !row.querySelector('[data-overflow], [data-act="project-menu"]')),
-      "each remembered project has its own visible path and its trash, no ⋯");
-    require(rows[0].querySelector(".project-branch").textContent === "main" && !rows[1].querySelector(".project-branch"), "Git projects show the current branch");
-    require(visible(document.querySelector('[data-act="project-add"]')), "the native picker is at the foot");
+    const settings = document.querySelector('.modal-scrim:not([hidden])');
+    require(visible(settings?.querySelector('[data-pane="general"][aria-current="page"]')), "General is open");
+    require(window.__look.data.settings.project_folders.length === 2, "the fixture has remembered folders");
+    require(!settings.querySelector('[data-row="project-folder"], [data-act="project-add"], [data-act="project-remove"]') &&
+      !settings.textContent.includes("專案資料夾") && !settings.textContent.includes("選一個專案"), "General has no folder management block");
     return {check:name};
   }
   if (name.startsWith("skills-") || name === "growing-skills") {
@@ -2144,6 +2285,9 @@ export function checkRendered(name, context = {}) {
       require(row.getBoundingClientRect().bottom < host.querySelector('.composer').getBoundingClientRect().top, "the floating row never covers the composer");
       // The stage reaches the window's top under the header: a row left there ran under the name pill and a press on it opened the details instead.
       const press = row.querySelector('button').getBoundingClientRect(), hit = document.elementFromPoint(press.left + press.width / 2, press.top + press.height / 2);
+      // The floating pill of a waiting card (card-float.ts) stands in the same band: it never names the question this row names.
+      const pill = host.querySelector('.card-float');
+      require(!pill || !visible(pill) || pill.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1 || pill.getBoundingClientRect().bottom <= row.getBoundingClientRect().top + 1, 'no floating pill stands on the question row');
       const crowded = [...host.querySelectorAll(':scope > .page-head button, :scope > .page-head h1')].filter(visible).filter(item => { const box = item.getBoundingClientRect(); return box.bottom > press.top && box.top < press.bottom && box.right > press.left && box.left < press.right; });
       require(!crowded.length && row.contains(hit), `the row stands below the top row, so a press on it lands on it (under it: ${crowded.map(item => item.className || item.localName).join(', ') || 'nothing'}; hit ${hit?.className || hit?.localName})`);
       const composer = host.querySelector('.composer').getBoundingClientRect();
@@ -2385,8 +2529,7 @@ export function checkRendered(name, context = {}) {
       if (active) require(trigger.getAttribute('aria-label').includes(' · ') && trigger.title.includes(' · '), 'the name says the computer is working, to a screen reader and on hover');
       else require(!trigger.getAttribute('aria-label').includes(' · ') && !trigger.title.includes(' · '), 'a member not at the computer has nothing added to its name, the shared computer running or not');
     } else if (name === 'level-panel' || name === 'level-off' || name === 'level-no-computer') {
-      // Since the panel tabs the computer has its own tab, headed by its state and shared location control.
-      require(panel.dataset.detailsTab === 'computer' && visible(panel.querySelector('[data-computer-choice]')), 'the computer tab keeps its computer dropdown');
+      require(panel.dataset.detailsTab === 'computer', 'the computer screen has its own tab');
       require(!panel.querySelector('[data-tab="routines"], .mb-rt [role="switch"], [data-desktop="expand"]') && !visible(panel.querySelector('[data-desktop="collapse"]')), 'there is no routines page, row switch or visible collapse control');
       if (name !== 'level-no-computer') require(visible(desktop) && visible(desktop.querySelector('.desktop-screen')), 'the computer tab shows the screen');
       if (name === 'level-off') {
@@ -4322,12 +4465,43 @@ export function checkRendered(name, context = {}) {
     require(Math.abs((a.left+a.right)/2-(s.left+s.right)/2)<=2,'centred across the stage');
     return {check:name};
   }
-  if(name==='messaging-paired-aligned'){
-    const card=document.querySelector('[data-msg-kind="telegram"]'),mark=card?.querySelector('.msg-head .msg-mark'),face=card?.querySelector('.msg-sub .msg-avatar'),title=[...(card?.querySelectorAll('.row:not(.msg-head):not(.msg-sub) > .lbl')??[])].find(visible);
-    require(visible(mark)&&visible(face)&&title,'the bot, a paired person and 中斷 Telegram are shown');
-    const left=mark.getBoundingClientRect().left;
-    require(Math.abs(face.getBoundingClientRect().left-left)<1&&Math.abs(title.getBoundingClientRect().left-left)<1,'the person and 中斷 Telegram start on the bot mark\'s left edge');
-    return {check:name,left};
+  if (name === "messaging-paired-aligned") {
+    const card = document.querySelector('.member-msg section[data-msg-kind="telegram"]');
+    const rows = [...(card?.querySelectorAll(":scope > .slist > .row") ?? [])];
+    require(rows.length === 2 && rows[0].matches(".msg-head") && rows[1].matches(".msg-person"), `Telegram has two sibling rows, bot then person (${rows.length} found)`);
+    const [bot, person] = rows;
+    const mark = bot.querySelector(".msg-mark"), toggle = bot.querySelector('[role="switch"]'), face = person.querySelector(".msg-avatar");
+    const unplug = person.querySelector(':scope > .ctl > button[data-msg="disconnect"]:last-child');
+    require(visible(mark) && visible(bot.querySelector(".msg-bot")) && visible(bot.querySelector(".dot.ok")) && visible(toggle), "the bot has its mark, name, status and switch");
+    require(visible(face) && visible(person.querySelector(".msg-who")), "the person has a monogram and name");
+    require(visible(unplug) && unplug.matches(".btn.icon.danger") && unplug.querySelector('svg path[d="m19 5 3-3"]'), "the person's trailing action is the shared unplug icon");
+    require(getComputedStyle(unplug).color === tokenColour(unplug, "--err"), "the unplug is painted with the destructive colour");
+    const label = unplug.getAttribute("aria-label");
+    require(label?.includes("Telegram") && unplug.title === label, "the unplug names Telegram in its tooltip and accessible label");
+    require(card.querySelectorAll('[data-msg="disconnect"]').length === 1 && !card.querySelector('[data-msg="expand"], [data-overflow], .row > .lbl > .d') && !card.textContent.includes(label), "one unplug, no expand control, overflow or disconnect copy in the list");
+    const left = mark.getBoundingClientRect().left, right = unplug.getBoundingClientRect().right;
+    require(Math.abs(face.getBoundingClientRect().left - left) < 1, "the person's avatar aligns with the Telegram mark");
+    require(Math.abs(toggle.getBoundingClientRect().right - right) < 1, "the unplug aligns with the switch at the right edge");
+    return { check: name, rows: rows.length, left, right };
+  }
+  if (name === "telegram-no-context-menu") {
+    const { x, y } = window.__look.pointer;
+    require(document.elementFromPoint(x, y)?.closest('.member-msg section[data-msg-kind="telegram"]'), "the right click landed on the Telegram section");
+    require(!document.querySelector('#app-popover, .mb-delete'), "right-clicking Telegram opens no menu or confirmation");
+    return { check: name };
+  }
+  if (name === "telegram-disconnect-ask" || name === "telegram-disconnected") {
+    const calls = window.__look.calls.filter(call => call.method === "messaging.member.disconnect");
+    if (name === "telegram-disconnect-ask") {
+      const dialog = document.querySelector(".mb-dialog.mb-delete");
+      require(visible(dialog) && dialog.querySelector("h2").textContent.includes("Telegram"), "the shared confirmation names Telegram");
+      requireRedDialog(dialog, "the Telegram question");
+      require(calls.length === 0, "no disconnection is sent before confirmation");
+    } else {
+      require(calls.length === 1 && calls[0].params.member_id === 1 && !("platform" in calls[0].params), "confirmation disconnects the member's Telegram exactly once");
+      require(!document.querySelector('.mb-delete, .member-msg section[data-msg-kind="telegram"]') && visible(document.querySelector('.member-msg [data-intent="setup-telegram"]')), "the connection is replaced by the Telegram setup row");
+    }
+    return { check: name };
   }
   if(name==='sidebar-rail'){
     const nav=document.getElementById('nav'),compact=matchMedia('(max-width: 859px)').matches;
@@ -4541,8 +4715,8 @@ export function checkRendered(name, context = {}) {
     const skip = name === "tour-confirm-skip";
     const root = document.querySelector('.tour');
     const scrim = document.querySelector('.tour-confirm');
-    const dialog = scrim?.querySelector('.mb-confirm.mb-delete.is-quiet');
-    require(visible(dialog) && dialog.getAttribute('aria-modal') === 'true', "the shared quiet confirmation is modal");
+    const dialog = scrim?.querySelector('.mb-confirm.mb-delete');
+    require(visible(dialog) && dialog.getAttribute('aria-modal') === 'true', "the shared red confirmation is modal");
     require(skip ? root.dataset.mode === 'offer' : root.dataset.step === 'model-list' && visible(document.querySelector('.cb-menu [data-cb-act="models"]')),
       "the offer or the model list instruction and its menu stay in place");
     require(root.querySelector('.tour-bubble').inert, "the underlying bubble waits for the answer");
@@ -4554,12 +4728,9 @@ export function checkRendered(name, context = {}) {
       require(button.contains(document.elementFromPoint(left + width / 2, top + height / 2)), "the dialog button is pressable above the dim");
     }
     require(document.elementFromPoint(2, 2) === scrim, "the confirmation's scrim catches outside presses above the tour");
-    const primary = document.createElement('span');
-    primary.style.backgroundColor = action.matches(':active') ? 'var(--accent-pressed)' : action.matches(':hover') ? 'var(--accent-hover)' : 'var(--accent)';
-    dialog.append(primary);
-    const primaryColor = getComputedStyle(primary).backgroundColor;
-    primary.remove();
-    require(action.classList.contains('pri') && getComputedStyle(action).backgroundColor === primaryColor, "the action has the ordinary primary colour");
+    require(action.classList.contains('pri'), "the action is the primary button");
+    // Leaving the tour deletes nothing: its question keeps the ordinary primary (R-UI-184).
+    require(dialog.classList.contains('mb-ask') && getComputedStyle(action).backgroundColor !== getComputedStyle(document.documentElement).getPropertyValue('--close').trim(), 'the tour question has the ordinary primary, not red');
     if (skip) require(!window.__look.calls.some(call => call.command === 'device_settings_set' && call.patch?.tour_offered), "opening Skip has not saved an answer");
     return { check: name, title: dialog.querySelector('h2').textContent, action: action.textContent };
   }
@@ -4953,8 +5124,7 @@ export function checkRendered(name, context = {}) {
           const shortened = modelName.scrollWidth > modelName.clientWidth + 0.5, slot = form.querySelector('.cmp-model'), gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
           const whole = shortened ? modelName.scrollWidth : box(modelName).width, size = parseFloat(getComputedStyle(modelName).fontSize);
           const modelNeed = trigger.width - box(modelName).width + Math.min(whole, 6 * size);
-          // A member's folder and its branch beside the permission (composer-folder.ts, both `.cmp-work`) give way with it:
-          // their words hide with the permission's.
+          // The folder beside the permission gives way with it.
           const folder = [...form.querySelectorAll('.cmp-folder')].find(visible), folderWord = folder?.querySelector('span');
           const workWide = [...form.querySelectorAll('.cmp-work')].filter(visible).reduce((sum, button) =>
             sum + box(button).width + (wordShown ? 0 : (parseFloat(getComputedStyle(button).columnGap) || 0) + box(button.querySelector('span')).width), 0);
@@ -5040,6 +5210,20 @@ export function checkRendered(name, context = {}) {
     const edge = panel.querySelector(':scope > .det-edge'), box = edge.getBoundingClientRect();
     require(edge.getAttribute('role') === 'separator' && Math.abs(box.left - panel.getBoundingClientRect().left) < 1 && parseFloat(getComputedStyle(edge, '::after').width) === 0, "its left edge drags it, with no handle drawn (only a hairline border)");
     return {check:name, width:Math.round(width)};
+  }
+  if (name === "drag-column-edge") {
+    // A dragged edge (R-PERF-27) leaves the conversation's column its left edge in its pane and gives it the pane's width at every
+    // pixel (read each frame of the press by the drag step with `sample`): the lead never moves, no change of its width is larger than
+    // the pane's own (it did, by 24 px, when the width snapped to a grid), and the composer stands between the column's two edges.
+    const samples = window.__dragSamples ?? [];
+    require(samples.length >= 3, `the press was sampled (${samples.length} frames)`);
+    const first = samples[0];
+    samples.forEach((now, at) => {
+      require(Math.abs(now.lead - first.lead) <= 1, `the column's left edge stays where it stood in its pane (frame ${at}: ${Math.round(now.lead)} against ${Math.round(first.lead)})`);
+      require(Math.abs(now.left) <= 1 && Math.abs(now.right) <= 1, `the composer stands between the column's edges (frame ${at}: ${Math.round(now.left)}, ${Math.round(now.right)})`);
+      if (at) require(Math.abs(now.col - samples[at - 1].col) - Math.abs(now.pane - samples[at - 1].pane) <= 2, `the column's width follows the pane at every pixel, it does not jump (frame ${at}: ${Math.round(samples[at - 1].col)} to ${Math.round(now.col)})`);
+    });
+    return { check: name, frames: samples.length, widths: new Set(samples.map(now => Math.round(now.col))).size };
   }
   if (name === "reading-line-before" || name === "reading-line-kept") {
     // A pane dragged wider rewraps the conversation (R-PERF-27): the first line whole in view stays where it stood, whatever the paragraphs around it do.
@@ -5293,7 +5477,7 @@ export function checkRendered(name, context = {}) {
   if (name === "owner-bubble-tinted" || name === "owner-bubble-neutral" || name === "owner-bubble-dark-words") {
     const bubble = [...document.querySelectorAll('.owner-message .bubble')].find(visible);
     const style = getComputedStyle(bubble), chat = bubble.closest('.mb-chat');
-    const channel = value => value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4;
+    const channel = value => value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4;
     const light = color => { const [r, g, b] = color.match(/[\d.]+/g).map(Number); return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
     const [a, b] = [light(style.backgroundColor), light(style.color)], ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     // R-UI-81: white words hold a 3.4:1 minimum contrast on a coloured bubble; dark words read at 4.5:1.
@@ -5308,6 +5492,27 @@ export function checkRendered(name, context = {}) {
     const neutral = getComputedStyle(probe).backgroundColor; probe.remove();
     if (name === "owner-bubble-neutral") {
       require(style.backgroundColor === neutral, `this conversation stays neutral: ${style.backgroundColor}`);
+      const lStar = y => y <= 216 / 24389 ? y * 24389 / 27 : 116 * Math.cbrt(y) - 16;
+      const backgroundOf = node => {
+        for (let parent = node; parent; parent = parent.parentElement) {
+          const color = getComputedStyle(parent).backgroundColor;
+          if (color !== "rgba(0, 0, 0, 0)" && color !== "transparent") return color;
+        }
+        throw new Error("the conversation has a painted background");
+      };
+      const reply = [...chat.querySelectorAll('.ans')].find(visible);
+      require(reply, "a reply is present in the room");
+      const dark = document.documentElement.dataset.theme === "dark", steps = {};
+      for (const [kind, node] of [["owner", bubble], ["reply", reply]]) {
+        const style = getComputedStyle(node), backdrop = backgroundOf(node.parentElement);
+        const fill = light(style.backgroundColor), ink = light(style.color);
+        const deltaL = +(lStar(fill) - lStar(light(backdrop))).toFixed(2);
+        const words = (Math.max(fill, ink) + 0.05) / (Math.min(fill, ink) + 0.05);
+        require(dark ? deltaL >= 8 : deltaL < 0, `${kind} bubble differs from the conversation by ${deltaL} L* (${style.backgroundColor} on ${backdrop})`);
+        require(words >= 4.5, `${kind} words have ${words.toFixed(2)}:1 contrast`);
+        steps[kind] = { background: style.backgroundColor, backdrop, deltaL, ratio: +words.toFixed(2) };
+      }
+      return { check: name, ...steps };
     } else {
       require(style.backgroundColor !== neutral, "the owner's bubble wears the member's colour");
       for (const link of bubble.querySelectorAll('.message-link, .btn.message-expand')) require(getComputedStyle(link).color === style.color, "a link and the expand control take the bubble's words colour");
@@ -5446,8 +5651,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, lights: Object.keys(seen) };
   }
   if (name === "page-window-height" || name === "page-window-stable") {
-    // R-PAGE-10, R-PAGE-12: a page sized by its window opens in a frame that is the page's window (the area under the header's band, down to just
-    // above the composer's row), and the frame stays that size: what the page says its height is sizes nothing there, so it cannot grow on.
+    // R-PAGE-10, R-PAGE-12: a page sized by its window opens in a frame that runs from the window's top edge to its foot and stays that size.
     const box = document.querySelector(".pgv-frame-box"), area = document.querySelector(".pgv-page"), areaStyle = getComputedStyle(area);
     const height = box.getBoundingClientRect().height, window_ = area.clientHeight - parseFloat(areaStyle.paddingTop) - parseFloat(areaStyle.paddingBottom);
     require(height > 0 && Math.abs(height - window_) <= 1, `the frame is the page's window: ${height} px for ${window_}`);
@@ -5565,7 +5769,7 @@ export function checkRendered(name, context = {}) {
       require(!panel.querySelector('[data-act="docker-download"]'),'absent Docker draws no download button');
       require(!shownText(panel).includes('Docker'),'absent Docker is not explained in words');
       require(visible(panel.querySelector('[data-desktop="enlarge"]')),'the whole screen is the press that tries again');
-      require(visible(panel.querySelector('[data-computer-choice]')),'the dropdown stays so the owner can choose another computer');
+      require(!panel.querySelector('[data-computer-choice]'),'the choice of another computer is the settings\' row, not a menu of the tab');
       require(!calls.some(call=>call.method==='computer.viewer_open'),'reading the missing state never starts a computer');
       return {check:name};
     }
@@ -5905,9 +6109,12 @@ export function checkRendered(name, context = {}) {
       require(Math.abs(canvas.width - win.innerWidth) <= 1 && Math.abs(canvas.height - win.innerHeight) <= 1, 'the canvas fills the iframe edge to edge');
       const screen = frame.closest('.desktop-screen'), outer = screen.getBoundingClientRect();
       const bar = screen.querySelector('.host-browser-toolbar').getBoundingClientRect();
-      require(Math.abs(outer.height - bar.height - box.height) <= 1 && Math.abs(bar.bottom - box.top) <= 1 &&
-        Math.abs(box.left - outer.left) <= 1 && Math.abs(box.right - outer.right) <= 1, 'the toolbar sits above an edge-to-edge page');
       const panel = screen.closest('.desktop-panel');
+      // The larger view's frame is the toolbar and the page; the small screen is the page alone, the toolbar standing on its top edge.
+      const framed = panel.hasAttribute('data-expanded') ? Math.abs(outer.height - bar.height - box.height) <= 1 : Math.abs(outer.height - box.height) <= 1 && Math.abs(outer.top - box.top) <= 1;
+      require(framed && Math.abs(bar.bottom - box.top) <= 1 &&
+        Math.abs(box.left - outer.left) <= 1 && Math.abs(box.right - outer.right) <= 1, 'the toolbar sits above an edge-to-edge page');
+      if (!panel.hasAttribute('data-expanded')) canvasPlace(panel);
       if (panel.hasAttribute('data-expanded')) {
         const shell = screen.closest('.desktop-shell').getBoundingClientRect();
         require(Math.abs(outer.left + outer.right - shell.left - shell.right) <= 1 &&
@@ -5938,7 +6145,10 @@ export function checkRendered(name, context = {}) {
       require([omitted, ...card.querySelectorAll('[data-dialog-answer]')].every(element => {
         const rect = element.getBoundingClientRect();
         return rect.top >= box.top && rect.bottom <= box.bottom + 1;
-      }), 'the note and the buttons stay inside the card');
+      }), `the note and the buttons stay inside the card (${box.height.toFixed(1)} px; ${[...card.children].map(element => {
+        const rect = element.getBoundingClientRect();
+        return `${element.className}: ${(rect.top - box.top).toFixed(1)}–${(rect.bottom - box.top).toFixed(1)}`;
+      }).join(', ')})`);
     }
     const controls = [...card.querySelectorAll('[data-dialog-answer], .host-browser-dialog-answer')];
     if (auth) {
@@ -5960,7 +6170,8 @@ export function checkRendered(name, context = {}) {
     require(visible(toolbar) && visible(frame), 'the browser toolbar and live page are both in the existing screen');
     const outer = screen.getBoundingClientRect(), bar = toolbar.getBoundingClientRect(), page = frame.getBoundingClientRect();
     const within = (a, b) => Math.abs(a - b) <= 1;
-    require(within(bar.top, outer.top) && within(bar.bottom, page.top) && within(page.bottom, outer.bottom) &&
+    const larger = !!screen.closest('.desktop-panel[data-expanded]');
+    require((larger ? within(bar.top, outer.top) : within(bar.bottom, outer.top)) && within(bar.bottom, page.top) && within(page.bottom, outer.bottom) &&
       within(page.left, outer.left) && within(page.right, outer.right), 'the toolbar sits above an edge-to-edge page');
     require(strip.querySelectorAll('[aria-pressed="true"]').length === 1, 'one shown tab is visibly selected');
     if (name === 'desktop-host-tabs-many') {
@@ -5986,7 +6197,7 @@ export function checkRendered(name, context = {}) {
     const inline = document.querySelector('[data-card-desktop-screen] iframe:not([hidden]), [data-card-screen] iframe:not([hidden])');
     const frame = inline ?? document.querySelector('.desktop-panel iframe');
     // Since the panel tabs the computer tab's header (state word and location) heads the screen; the old caption is hidden.
-    const heading = inline ? inline.closest('.conversation-card')?.querySelector('.card-head') : document.querySelector('.desktop-panel[data-expanded] .desktop-dock') ?? document.querySelector('.desktop-location-header');
+    const heading = inline ? inline.closest('.conversation-card')?.querySelector('.card-head') : document.querySelector('.desktop-panel[data-expanded] .desktop-dock') ?? document.querySelector('.desktop-stand');
     // Native WebView checks enter the cross-origin viewer itself; look can inspect both documents.
     const embedded = !!document.querySelector('#noVNC_container');
     if (!embedded) {
@@ -6047,10 +6258,6 @@ export function checkRendered(name, context = {}) {
     require(!pane.querySelector('[data-ms="skill-undo"]') && !/復原|undo/i.test(pane.textContent), "the list has no way to bring the skill back");
     return { check: name };
   }
-  if (name === "messaging-user-removed") {
-    require(window.__look.calls.some(call => call.method === "messaging.telegram.remove_user" && call.params.user_id === "42"), "the person was removed through the core");
-    return { check: name };
-  }
   if (name === "local-model-menu") {
     require(document.querySelector('#app-popover [data-pick="delete"]').textContent.includes("SenseVoice"), "the item names the model");
     require(!document.querySelector('.lm-row [data-act="delete"], .lm-del'), "no delete stands in the row");
@@ -6060,14 +6267,16 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "local-model-asks") {
     const dialog = document.querySelector(".mb-dialog.mb-delete");
-    require(visible(dialog) && dialog.classList.contains("is-quiet") && /SenseVoice/.test(dialog.querySelector("h2")?.textContent ?? ""), "the quiet dialog asks about that model before anything is deleted");
+    require(visible(dialog) && /SenseVoice/.test(dialog.querySelector("h2")?.textContent ?? ""), "the red dialog asks about that model before anything is deleted");
+    requireRedDialog(dialog, "the model question");
     require(!document.querySelector(".lm-confirm") && !document.querySelector("#app-popover"), "no row asks in its own place");
     require(!window.__look.calls.some(call => call.method === "models.delete"), "nothing is deleted before the answer");
     return { check: name };
   }
   if (name === "connections-delete-ask") {
     const dialog = document.querySelector(".mb-dialog.mb-delete");
-    require(visible(dialog) && dialog.classList.contains("is-quiet") && dialog.querySelector("h2")?.textContent.startsWith("刪除「"), "the quiet dialog asks about that one server");
+    require(visible(dialog) && dialog.querySelector("h2")?.textContent.startsWith("刪除「"), "the red dialog asks about that one server");
+    requireRedDialog(dialog, "the server question");
     require(!document.querySelector('.menu [data-conn="disconnect"]'), "no menu asks in its own place");
     require(!window.__look.calls.some(call => call.method === "integrations.disconnect"), "nothing is deleted before confirmation");
     return { check: name };
@@ -6114,7 +6323,8 @@ export function checkRendered(name, context = {}) {
     require(visible(latest) === (name === "conversation-up"), "latest is visible only away from the bottom");
     if (visible(latest)) {
       const box = latest.getBoundingClientRect(), style = getComputedStyle(latest);
-      require(Math.abs(box.width - box.height) <= 1 && parseFloat(style.borderRadius) > 0 && parseFloat(style.borderRadius) < box.width / 2, "latest is a rounded square button (R-UI-98)");
+      require(Math.abs(box.width - box.height) <= 1 && box.width >= 39 && (style.borderRadius === '50%' || parseFloat(style.borderRadius) >= box.width / 2 - 1), "latest is a round button of 40 px (R-UI-98's one round icon button)");
+      require(latest.querySelector('svg path[d="M12 5v14"]'), "latest shows a down arrow, not a chevron");
       require(style.backgroundColor !== 'rgba(0, 0, 0, 0)' && parseFloat(style.borderWidth) >= 1, "latest has its own opaque surface above message content");
       const composer = [...scroll.parentElement.parentElement.querySelectorAll('.composer')].find(visible)?.getBoundingClientRect();
       require(composer && Math.abs(box.left + box.width / 2 - (composer.left + composer.width / 2)) <= 2 && box.bottom <= composer.top && composer.top - box.bottom <= 24, "latest sits centred just above the composer");
@@ -7362,6 +7572,21 @@ export function checkRendered(name, context = {}) {
       const replies = [...scope.querySelectorAll('.ra')].filter(shown).map(element => element.getBoundingClientRect().left);
       if (owner.length) require(Math.abs(Math.max(...owner) - dock.right) <= 1, `${where}: the owner's messages end at the composer's right edge (${round(Math.max(...owner))} against ${round(dock.right)})`);
       if (replies.length) require(Math.abs(Math.min(...replies) - dock.left) <= 1, `${where}: replies begin at the composer's left edge (${round(Math.min(...replies))} against ${round(dock.left)})`);
+      if (where === "the thread") {
+        // A reply that wraps ends at the composer's right edge as well (its words run as wide as the column, its actions beside them), a
+        // date stands across both edges, and no message reaches past either (the reading measure that ended a long reply short is gone).
+        // (words in one piece, with no line break of their own, that are drawn on more than one line)
+        const wraps = message => { const walker = document.createTreeWalker(message.querySelector(':scope > .ans') ?? message, 4 /* SHOW_TEXT */), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
+        const messages = [...scope.querySelectorAll('.ra .chat-message')].filter(shown);
+        for (const message of messages) require(message.getBoundingClientRect().right <= dock.right + 1 && message.getBoundingClientRect().left >= dock.left - 1, `${where}: a message stays between the composer's edges (${round(message.getBoundingClientRect().left)}-${round(message.getBoundingClientRect().right)} against ${round(dock.left)}-${round(dock.right)})`);
+        for (const message of messages.filter(message => !message.querySelector(':scope > .rich-block') && wraps(message))) {
+          require(Math.abs(message.getBoundingClientRect().right - dock.right) <= 1, `${where}: a reply that wraps ends at the composer's right edge (${round(message.getBoundingClientRect().right)} against ${round(dock.right)})`);
+        }
+        for (const day of [...scope.querySelectorAll('.thread > .day')].filter(shown)) {
+          const at = day.getBoundingClientRect();
+          require(Math.abs(at.left - dock.left) <= 1 && Math.abs(at.right - dock.right) <= 1, `${where}: a date stands across the composer's edges (${round(at.left)}-${round(at.right)} against ${round(dock.left)}-${round(dock.right)})`);
+        }
+      }
       if (hung) {
         const words = [...scope.querySelectorAll('.ra > .ra-body')].filter(shown).map(element => element.getBoundingClientRect().left), edge = column.closest('.ra-scroll').getBoundingClientRect();
         if (words.length) require(Math.abs(Math.min(...words) - dock.left) <= 1, `${where}: words and cards begin at the composer's left edge (${round(Math.min(...words))} against ${round(dock.left)})`);
@@ -7378,7 +7603,9 @@ export function checkRendered(name, context = {}) {
     };
     for (const stage of document.querySelectorAll('.ra-stage')) {
       const composer = stage.querySelector(':scope > .ra-dock > .composer');
-      if (!shown(stage) || !shown(composer)) continue;
+      // While a page stands the thread is out of sight under it and the composer over the page is a pill of its own width (R-PAGE-18): the
+      // thread's edges are checked when it is back.
+      if (!shown(stage) || !shown(composer) || stage.classList.contains('is-page')) continue;
       const chat = stage.parentElement, thread = stage.querySelector(':scope > .ra-scroll > .ra-col');
       const find = chat.querySelector(':scope > .ra-find'), peer = chat.querySelector(':scope > .peer-chat .peer-thread');
       if (shown(thread)) align("the thread", composer, thread);
@@ -8297,11 +8524,12 @@ export function checkRendered(name, context = {}) {
     require(visible(row), "the Codex card is visible");
     const calls = window.__look.calls;
     if (name === "cli-account-disconnect-ask") {
-      // The card's one action is the unplugged plug (no ⋯, no trash); it asks in the quiet dialog before disconnecting.
+      // The card's one action is the unplugged plug (no ⋯, no trash); it asks in the red dialog before disconnecting.
       const dialog = document.querySelector('.mb-dialog.mb-delete');
-      require(visible(dialog) && dialog.classList.contains('is-quiet') && dialog.querySelector('h2').textContent === '中斷連線 Codex？', "the quiet dialog names the account");
+      require(visible(dialog) && dialog.querySelector('h2').textContent === '中斷連線 Codex？', "the red dialog names the account");
+      requireRedDialog(dialog, 'the account question');
       require([...dialog.querySelectorAll('.mb-dlg-act .btn')].map(b => b.textContent.trim()).join('|') === '取消|中斷連線', "取消 then 中斷連線");
-      require(visible(row.querySelector('[data-cli-disconnect="codex"] svg')) && !row.querySelector('[data-overflow], .btn.icon.danger'), "the card has its unplug, no ⋯ and no trash");
+      require(visible(row.querySelector('[data-cli-disconnect="codex"].danger svg')) && !row.querySelector('[data-overflow]'), "the card has its red unplug, no ⋯ and no trash");
       require(!calls.some(call => call.method === 'brains.cli_disconnect'), "nothing is disconnected before confirmation");
     } else {
       require(calls.filter(call => call.method === 'brains.cli_disconnect' && call.params.id === 'codex').length === 1, "confirmation disconnects exactly once");
@@ -9331,26 +9559,65 @@ export function checkRendered(name, context = {}) {
   // no frame around the page, the thread hidden under it, the composer below, the way back the round arrow at the header's top left, and no
   // dialog, scrim or × anywhere.
   // R-PAGE-11: an
-  // open page, an HTML page's area or a report's, runs to the window's foot and the composer floats over it at its own place, on its own
-  // surface, with no band behind it; the dock around the composer takes no pointer, so everything but the composer is the page's.
+  // open page, an HTML page's area or a report's, runs to the window's foot and the composer floats over it as a small pill (R-PAGE-18): its own
+  // surface with a hairline, `--pgv-pill-h` tall, at most `--pgv-pill-max` wide and `--pgv-pill-gap` above the window's foot. No band, row or fade
+  // stands behind it or across the page's foot; the dock around the pill takes no pointer, so everything but the pill is the page's.
+  const tokenPx = name => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
   const pageUnderComposer = (stage, area) => {
-    const dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer");
-    const areaBox = area.getBoundingClientRect(), stageBox = stage.getBoundingClientRect(), dockBox = dock.getBoundingClientRect(), composerBox = composer.getBoundingClientRect();
+    const dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer"), row = composer.querySelector(".cmp-row");
+    const areaBox = area.getBoundingClientRect(), stageBox = stage.getBoundingClientRect(), dockBox = dock.getBoundingClientRect(), composerBox = row.getBoundingClientRect();
     require(Math.abs(areaBox.bottom - stageBox.bottom) <= 1 && Math.abs(areaBox.bottom - innerHeight) <= 1, `the page runs to the window's foot, under the composer: ${Math.round(areaBox.bottom)} of ${innerHeight}`);
     require(composerBox.top > areaBox.top && composerBox.bottom <= areaBox.bottom + 0.5 && composerBox.left >= areaBox.left - 0.5 && composerBox.right <= areaBox.right + 0.5 && dockBox.bottom <= areaBox.bottom + 1, "the composer stands over the page");
-    const band = getComputedStyle(dock), surface = getComputedStyle(composer);
+    const band = getComputedStyle(dock), surface = getComputedStyle(row);
     require(/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(band.backgroundColor) && band.backgroundImage === "none" && band.pointerEvents === "none", `no band behind the composer: ${band.backgroundColor}, ${band.backgroundImage}, pointer ${band.pointerEvents}`);
+    // R-PAGE-11: no element of the app draws a band or a fade across the page's foot: nothing that is not the page's own content, the pill or the
+    // answer line paints (a colour, a gradient, a backdrop, a mask) over the whole width of the area within reach of the window's foot.
+    const scope = tokenPx("--pgv-pill-h") + tokenPx("--pgv-pill-gap") + 3 * tokenPx("--sp-6");
+    for (const element of document.body.querySelectorAll("*")) {
+      if (element.contains(area) || area.contains(element) || composer.contains(element) || element.closest(".pgv-status, .window-chrome")) continue;
+      const box = element.getBoundingClientRect(), style = getComputedStyle(element);
+      if (box.width < areaBox.width - 8 || box.bottom < innerHeight - scope || box.top > innerHeight - 1 || style.display === "none" || style.visibility === "hidden") continue;
+      for (const part of [style, getComputedStyle(element, "::before"), getComputedStyle(element, "::after")]) {
+        if (part !== style && /^(none|normal)$/.test(part.content)) continue;
+        const unset = value => !value || value === "none";
+        const paints = !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(part.backgroundColor || "transparent") || !unset(part.backgroundImage) || !unset(part.maskImage) || !unset(part.backdropFilter);
+        require(!paints, `nothing draws a band or fade across the page's foot: ${element.tagName.toLowerCase()}${element.className ? "." + String(element.className).trim().replace(/\s+/g, ".") : ""} ${part === style ? "" : "pseudo "}paints ${part.backgroundColor} ${part.backgroundImage} over ${Math.round(box.width)} x ${Math.round(box.height)} at ${Math.round(box.top)}`);
+      }
+    }
     require(/^rgb\(/.test(surface.backgroundColor) && parseFloat(surface.borderTopWidth) >= 1 && surface.boxShadow !== "none" && surface.pointerEvents !== "none", `the composer floats on its own surface and takes the pointer: ${surface.backgroundColor}, ${surface.boxShadow}`);
-    // R-PAGE-15: while a page stands the composer is one line, the words and the send or voice button: the +, the permission, the folder
-    // and branch and the model (the brain's mark) are away, and the words and the button stand side by side in one row.
-    for (const control of composer.querySelectorAll(".cmp-attach, .cmp-mode, .cmp-work, .cmp-model")) require(getComputedStyle(control).display === "none", `the composer is one line while a page stands: ${control.className} is still drawn`);
-    const field = composer.querySelector(".cmp-field"), pair = composer.querySelector(".cmp-pair");
-    require(field && pair && visible(field) && visible(pair), "the composer keeps its words and its send or voice button");
-    const fieldBox = field.getBoundingClientRect(), pairBox = pair.getBoundingClientRect();
-    require(pairBox.left >= fieldBox.right - 1 && pairBox.top < fieldBox.bottom && pairBox.bottom > fieldBox.top, `the words and the button are one row: ${Math.round(fieldBox.right)} then ${Math.round(pairBox.left)}`);
-    require(composerBox.height <= 76, `the composer is one line high: ${Math.round(composerBox.height)} px`);
-    return { areaBox, dockBox, composerBox };
+    // R-PAGE-15, R-PAGE-18: while a page stands the composer is a compact pill, the same for every page of every kind and every member: the +, the
+    // words and the send or voice button in one row; the permission, the folder and branch and the model (the brain's mark) are away. It is
+    // centred over the page, `--pgv-pill-h` tall, at most `--pgv-pill-max` wide and `--pgv-pill-gap` above the window's foot, never the thread's full-width bar.
+    for (const control of composer.querySelectorAll(".cmp-mode, .cmp-work, .cmp-model")) require(getComputedStyle(control).display === "none", `the composer is one line while a page stands: ${control.className} is still drawn`);
+    const field = composer.querySelector(".cmp-field"), pair = composer.querySelector(".cmp-pair"), attach = composer.querySelector(".cmp-attach");
+    require(field && pair && attach && visible(field) && visible(pair) && visible(attach), "the pill keeps its +, its words and its send or voice button");
+    const fieldBox = field.getBoundingClientRect(), pairBox = pair.getBoundingClientRect(), attachBox = attach.getBoundingClientRect();
+    require(attachBox.right <= fieldBox.left + 1 && pairBox.left >= fieldBox.right - 1 && pairBox.top < fieldBox.bottom && pairBox.bottom > fieldBox.top && attachBox.top < fieldBox.bottom && attachBox.bottom > fieldBox.top, `the +, the words and the button are one row: ${Math.round(attachBox.right)}, ${Math.round(fieldBox.left)}-${Math.round(fieldBox.right)}, ${Math.round(pairBox.left)}`);
+    const pillHeight = tokenPx("--pgv-pill-h"), pillMax = tokenPx("--pgv-pill-max"), pillGap = tokenPx("--pgv-pill-gap");
+    require(pillHeight === 52 && pillMax === 660 && pillGap === 14, `the pill's tokens are 52, 660 and 14 px: ${pillHeight}, ${pillMax}, ${pillGap}`);
+    require(Math.abs(composerBox.height - pillHeight) <= 2, `the pill is as tall as its token: ${composerBox.height} px against ${pillHeight}`);
+    require(composerBox.width <= pillMax, `the composer is a small pill, not the full-width bar: ${Math.round(composerBox.width)} px of at most ${pillMax}`);
+    require(Math.abs((innerHeight - composerBox.bottom) - pillGap) <= 1, `its foot stands ${pillGap} px above the window's foot: ${Math.round((innerHeight - composerBox.bottom) * 10) / 10}`);
+    require(Math.abs((composerBox.left + composerBox.right) / 2 - (areaBox.left + areaBox.right) / 2) <= 4, `and it is centred over the page: ${Math.round((composerBox.left + composerBox.right) / 2)} against ${Math.round((areaBox.left + areaBox.right) / 2)}`);
+    require(parseFloat(surface.borderTopLeftRadius) >= pillHeight / 2 - 1 && parseFloat(surface.borderTopWidth) === 1, `fully rounded, with a 1 px hairline: ${surface.borderTopLeftRadius}, ${surface.borderTopWidth}`);
+    for (const button of [attach, ...pair.querySelectorAll(".btn")].filter(visible)) {
+      const at = button.getBoundingClientRect(), icon = button.querySelector("svg");
+      require(Math.abs(at.width - 32) <= 1 && Math.abs(at.height - 32) <= 1 && parseFloat(getComputedStyle(button).borderTopLeftRadius) >= 16, `${button.className} is a 32 px round button: ${Math.round(at.width)} x ${Math.round(at.height)}`);
+      require(!icon || (Math.abs(icon.getBoundingClientRect().width - 20) <= 1 && at.top >= composerBox.top && at.bottom <= composerBox.bottom), `its icon is 20 px and it fits the pill: ${icon ? Math.round(icon.getBoundingClientRect().width) : 0}`);
+    }
+    return { areaBox, dockBox, composerBox, pill: { height: Math.round(composerBox.height * 10) / 10, width: Math.round(composerBox.width), gap: Math.round((innerHeight - composerBox.bottom) * 10) / 10 } };
   };
+  if (name === "page-pill" || name === "page-pill-draft") {
+    const stage = [...document.querySelectorAll(".ra-stage.is-page")].find(visible);
+    const area = stage?.querySelector(".pgv-page, .rp-scroll");
+    require(area, "a page stands in the conversation's place");
+    const { pill } = pageUnderComposer(stage, area);
+    if (name === "page-pill-draft") {
+      const input = stage.querySelector(".cmp-input");
+      require(input.value && input.scrollHeight > input.clientHeight && getComputedStyle(input).overflowY === "auto", "the long draft scrolls within the pill");
+    }
+    return { check: name, pill };
+  }
   if (name === "page-inplace" || name === "page-opened-whole" || name === "page-expanded" || name === "page-library-open") {
     const pane = [...document.querySelectorAll(".page-agent .mb-chat")].find(visible), stage = pane.querySelector(":scope > .ra-stage");
     const view = stage.querySelector(":scope > .pgv"), area = view?.querySelector(".pgv-page"), box = area?.querySelector(".pgv-frame-box"), frame = box?.querySelector("iframe");
@@ -9396,9 +9663,7 @@ export function checkRendered(name, context = {}) {
     const memberShare = pane.querySelector('.mb-head [data-act="share-member"]');
     require(!memberShare || !visible(memberShare), "the member's share waits while a page stands in the thread's place");
     // The area, since R-PAGE-10 (the page as a browser shows a file): the whole view right of the sidebar to the window's right edge,
-    // and the page edge to edge in it, with no margin, frame, corner or edge of its own. The frame is the page's window: it fills the area from
-    // under the header's band down to just above the composer's row, and the page scrolls in it. Since R-PAGE-11 the area runs to the
-    // window's foot, shows the page's own background behind the composer's row, and the composer floats over it.
+    // and the page edge to edge in it. The frame is the page's window from top to foot, with the composer floating over it (R-PAGE-11).
     const areaBox = area.getBoundingClientRect(), shown = box.getBoundingClientRect(), side = document.querySelector("#nav")?.getBoundingClientRect();
     const frameBox = frame.getBoundingClientRect();
     require((!side || areaBox.left >= side.right - 1) && Math.abs(areaBox.left - paneBox.left) <= 1 && Math.abs(areaBox.right - paneBox.right) <= 1, `the area is the whole view beside the sidebar: ${Math.round(areaBox.left)}-${Math.round(areaBox.right)} of ${Math.round(paneBox.left)}-${Math.round(paneBox.right)}`);
@@ -9429,7 +9694,7 @@ export function checkRendered(name, context = {}) {
     }
     // R-PAGE-11: it runs to the window's foot with the composer standing over it: the frame is the page's window all the way down, so no strip of
     // another colour stands under it, and the window paints nothing behind it (the page's own background is the only one).
-    const { composerBox } = pageUnderComposer(stage, area);
+    const { composerBox, pill } = pageUnderComposer(stage, area);
     require(Math.abs(frameBox.bottom - innerHeight) <= 1 && frameBox.bottom >= composerBox.bottom - 0.5, `the page's window runs to the window's foot, under the composer: ${Math.round(frameBox.bottom)} of ${innerHeight}, the composer ends at ${Math.round(composerBox.bottom)}`);
     const behind = getComputedStyle(area, "::before");
     require(!behind.content || /^(none|normal)$/.test(behind.content), `the window paints nothing behind the page: ${behind.content}`);
@@ -9438,7 +9703,7 @@ export function checkRendered(name, context = {}) {
     require(!view.querySelector(".pgv-title"), "the title is the pill's, not a line of the page");
     require(view.querySelector(".pgv-status")?.hidden !== false || name !== "page-inplace", "nothing waits under the page before anything is sent");
     require(document.documentElement.scrollWidth <= innerWidth, "nothing runs out sideways");
-    return { check: name, width: Math.round(shown.width), height: Math.round(shown.height), area: Math.round(areaBox.width) };
+    return { check: name, width: Math.round(shown.width), height: Math.round(shown.height), area: Math.round(areaBox.width), pill };
   }
   // The thread where it was (member-settings-place-*, the same measure): taken before the page opens, compared after the arrow.
   if (name === "page-inplace-before" || name === "page-inplace-kept" || name === "page-library-kept") {
@@ -9602,7 +9867,7 @@ export function checkRendered(name, context = {}) {
     const view = stage.querySelector(":scope > .pgv"), status = view.querySelector(".pgv-status"), dock = stage.querySelector(":scope > .ra-dock"), box = view.querySelector(".pgv-page") ?? view.querySelector(".pgv-frame-box");
     require(stage.classList.contains("is-page") && !view.hidden, "the page stays open while the member answers");
     require(visible(status) && !status.hidden, "something shows under the page");
-    const line = status.firstElementChild.getBoundingClientRect(), column = dock.querySelector(".composer").getBoundingClientRect();
+    const line = status.firstElementChild.getBoundingClientRect(), column = dock.querySelector(".composer .cmp-row").getBoundingClientRect();
     // The page runs under the composer (R-PAGE-11), so the line floats with it: just over the composer, over the page, on the composer's surface.
     const { areaBox } = pageUnderComposer(stage, box);
     require(line.bottom <= column.top - 2 && column.top - line.bottom <= 24 && line.top >= areaBox.top && line.bottom <= areaBox.bottom, `it stands just over the composer, over the page: ${Math.round(line.bottom)} against ${Math.round(column.top)}`);
@@ -9632,7 +9897,7 @@ export function checkRendered(name, context = {}) {
   // takes the pointer: beside it and under it a press is the page's.
   if (name === "page-under-composer") {
     const pane = [...document.querySelectorAll(".page-agent .mb-chat")].find(visible), stage = pane.querySelector(":scope > .ra-stage");
-    const view = stage.querySelector(":scope > .pgv"), report = stage.dataset.pageKind === "report", dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer");
+    const view = stage.querySelector(":scope > .pgv"), report = stage.dataset.pageKind === "report", dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer .cmp-row");
     const area = view && (report ? view.querySelector(".rp-scroll") : view.querySelector(".pgv-page"));
     require(stage.classList.contains("is-page") && !view.hidden && area, "a page stands in the conversation's place");
     const { areaBox, dockBox, composerBox } = pageUnderComposer(stage, area);
@@ -9719,6 +9984,7 @@ export function checkRendered(name, context = {}) {
     const view = document.querySelector(".page-agent .rp-view");
     require(view && visible(view), "the document is open in the conversation's place");
     const scroller = view.querySelector(":scope > .rp-scroll"), doc = view.querySelector(".rp-doc");
+    pageUnderComposer(view.closest(".ra-stage"), scroller);
     require(scroller.scrollWidth <= scroller.clientWidth + 1, "nothing runs out sideways");
     const dark = matchMedia("(prefers-color-scheme: dark)").matches;
     const tokens = dark ? { link: "rgb(122, 174, 245)", text: "rgb(245, 245, 245)" } : { link: "rgb(31, 99, 209)", text: "rgb(10, 10, 10)" };
@@ -9728,16 +9994,13 @@ export function checkRendered(name, context = {}) {
     const sub = view.querySelector(".rp-sub");
     require(sub.classList.contains("is-summary") && sub.textContent === "46 個景點、39 間餐廳、15 間咖啡甜點、11 個購物點，用篩選慢慢挑。", "one line of the member's summary under the title");
     require(!doc.textContent.includes("只寫有紀錄的事實") && getComputedStyle(sub).color === tokens.text, "it takes the place of the promise, in the text's own colour");
-    // The contents are a box with a list in it (a column of its own beside a page 960 px wide).
+    // The contents are a bordered box with a list in it, above the sections.
     const toc = view.querySelector("nav.rp-toc"), links = [...toc.querySelectorAll("ul > li > a")];
     require(links.map(link => link.textContent).join("|") === "景點／體驗|餐廳|參考來源" && toc.querySelector(".rp-toc-h")?.textContent === "本頁內容", "the box says 本頁內容 over three sections");
     require(links.every((link, index) => index === 0 || link.getBoundingClientRect().top > links[index - 1].getBoundingClientRect().bottom - 2), "a list down the page, not a row of chips");
-    const aside = getComputedStyle(toc).position === "sticky", box = toc.getBoundingClientRect(), body = view.querySelector(".rp-body").getBoundingClientRect();
-    if (aside) require(box.left >= body.right, "beside the page it is its own column");
-    else {
-      require(parseFloat(getComputedStyle(toc).borderTopLeftRadius) >= 12 && getComputedStyle(toc).boxShadow !== "none" && getComputedStyle(toc).paddingLeft !== "0px", "above the page it is a box");
-      require(box.bottom <= body.top && Math.abs(box.width - doc.getBoundingClientRect().width) <= 1, `a box as wide as the page, above its sections: ${Math.round(box.width)} and ${Math.round(doc.getBoundingClientRect().width)}`);
-    }
+    const box = toc.getBoundingClientRect(), body = view.querySelector(".rp-body").getBoundingClientRect();
+    require(parseFloat(getComputedStyle(toc).borderTopLeftRadius) >= 12 && getComputedStyle(toc).boxShadow !== "none" && getComputedStyle(toc).paddingLeft !== "0px", "the contents are a bordered box");
+    require(box.bottom <= body.top && Math.abs(box.width - doc.getBoundingClientRect().width) <= 1, `a box as wide as the page, above its sections: ${Math.round(box.width)} and ${Math.round(doc.getBoundingClientRect().width)}`);
     // Notes: an icon and a heading in the tone's colour on a tint of it; the three tones are three colours.
     const notes = [...view.querySelectorAll(".rp-note")];
     require(notes.map(note => note.dataset.tone).join() === "info,warn,ok" && notes.every(visible), "three notes: info, warn and ok");
@@ -9776,7 +10039,7 @@ export function checkRendered(name, context = {}) {
     require(table.querySelector('.tabs [aria-selected="true"]')?.dataset.reportTab === "all" && dropdown.textContent === "全部", "it opens on every row");
     const calls = window.__look.calls.filter(call => call.command === "report_save");
     require(calls.length === 0, "nothing is saved by looking");
-    return { check: name, column: Math.round(column), aside };
+    return { check: name, column: Math.round(column) };
   }
   if (name === "page-rail") {
     // R-PAGE-10, R-PAGE-11: the page's window is the area from the window's top edge to its foot, so a rail one window tall is whole
@@ -9821,12 +10084,14 @@ export function checkRendered(name, context = {}) {
       require(document.documentElement.scrollWidth <= innerWidth, "nothing runs out sideways");
     } else {
       const page = root.querySelector(":scope > .rp-scroll");
+      pageUnderComposer(root.closest(".ra-stage"), page);
       require(page.scrollWidth <= page.clientWidth + 1, "nothing runs out sideways");
     }
     require(root.querySelector(".rp-title")?.textContent === "每日總覽｜11 月 14 日", "its title");
-    // Ten titles: the contents stand beside the page where it is wide enough, and are left out above it where it is not.
-    const toc = root.querySelector(".rp-toc"), aside = toc && visible(toc);
-    require(toc?.hasAttribute("data-many") && (!aside || toc.getBoundingClientRect().left >= root.querySelector(".rp-body").getBoundingClientRect().right), "the long contents only beside the page");
+    // Ten titles: the contents box stands above the sections at every width, its links in two columns where the page is wide.
+    const toc = root.querySelector(".rp-toc");
+    require(toc?.hasAttribute("data-many") && (file || visible(toc)), "the long contents are in the page too: a box with a link to each title");
+    require(file || (toc.getBoundingClientRect().bottom <= root.querySelector(".rp-body").getBoundingClientRect().top + 1 && toc.querySelectorAll("a[data-report-goto]").length === 10), "above the sections, ten links");
     const sections = [...root.querySelectorAll(".rp-sec")];
     require(sections.length === 10, `ten sections: ${sections.length}`);
     const titleOf = section => section.querySelector(".rp-h2")?.textContent ?? section.id;
@@ -9990,10 +10255,13 @@ export function checkRendered(name, context = {}) {
     require(getComputedStyle(scroller).visibility === "hidden", "the thread is out of sight under it");
     const dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer");
     require(composer && visible(composer), "the member's composer stays over the report");
-    // The report stands for the thread: its column starts and ends where the composer does, and so do its tools (R-UI-45,
-    // the judge on the first Share run: the × ended past the composer at every width).
+    // The report keeps a readable column of its own (the thread's, centred): the pill composer stands inside it, never wider than it.
     const column = composer.getBoundingClientRect(), doc = view.querySelector(".rp-doc").getBoundingClientRect();
-    require(Math.abs(doc.left - column.left) <= 1 && Math.abs(doc.right - column.right) <= 1, `the report's column is the composer's: ${Math.round(doc.left)}-${Math.round(doc.right)} and ${Math.round(column.left)}-${Math.round(column.right)}`);
+    require(column.left >= doc.left - 1 && column.right <= doc.right + 1, `the pill stands inside the report's column: ${Math.round(column.left)}-${Math.round(column.right)} in ${Math.round(doc.left)}-${Math.round(doc.right)}`);
+    // Title, one line of summary, then the contents box (a link to each titled section) before the first section, for every report with two or more.
+    const head = view.querySelector(".rp-head"), box = view.querySelector("nav.rp-toc"), firstSection = view.querySelector(".rp-body > .rp-sec");
+    require(head?.querySelector(".rp-title") && head.querySelector(".rp-sub"), "a title and one line under it");
+    if ([...view.querySelectorAll(".rp-sec .rp-h2")].length > 1) require(box && visible(box) && box.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 1 && box.getBoundingClientRect().bottom <= firstSection.getBoundingClientRect().top + 1, "the contents box stands between the summary and the first section");
     const page = view.querySelector(":scope > .rp-scroll");
     // R-PAGE-10: the report's background fills the whole view beside the sidebar to the window's edge; only its column keeps a readable width.
     const pane = [...document.querySelectorAll(".page-agent .mb-chat")].find(visible).getBoundingClientRect(), fill = page.getBoundingClientRect(), viewBox = view.getBoundingClientRect();
@@ -10327,7 +10595,8 @@ export function checkRendered(name, context = {}) {
     const dialog = document.querySelector(".mb-confirm.mb-delete"), danger = dialog?.querySelector('[data-dlg="delete"]');
     require(visible(dialog) && !document.querySelector("#app-popover"), "the menu gave way to the delete dialog");
     require(dialog.textContent.includes("開啟全部允許？") && dialog.textContent.includes("成員執行任何操作前都不會先問你") && dialog.textContent.includes("資料遺失或外洩的風險"), "it says what the mode does and the risk");
-    require(!dialog?.classList.contains("is-quiet") && danger?.textContent.trim() === "全部允許" && document.activeElement === dialog.querySelector('[data-dlg="cancel"]'), "the red button names the mode, and the focus starts on Cancel");
+    require(danger?.textContent.trim() === "全部允許" && document.activeElement === dialog.querySelector('[data-dlg="cancel"]'), "the red button names the mode, and the focus starts on Cancel");
+    requireRedDialog(dialog, "the mode question");
     require(!window.__look.calls.some(call => call.method === "settings.set" && call.params?.key === "action_mode"), "nothing is saved before the press");
     return { check: name };
   }
@@ -11137,9 +11406,10 @@ export function checkRendered(name, context = {}) {
     return { check: name, rows: body.querySelectorAll('.cs-linked').length };
   }
   if (name === "connector-uninstall-ask") {
-    // R-UI-56: the app's menu closes and the quiet dialog asks for confirmation.
+    // R-UI-56: the app's menu closes and the red dialog asks for confirmation.
     const dialog = document.querySelector(".mb-dialog.mb-delete");
-    require(visible(dialog) && dialog.classList.contains("is-quiet"), "the quiet dialog asks");
+    require(visible(dialog), "the red dialog asks");
+    requireRedDialog(dialog, "the question");
     require(dialog.querySelector("h2")?.textContent === "中斷連線 Notion？", `the title asks about that one app: ${dialog.querySelector("h2")?.textContent}`);
     const buttons = [...dialog.querySelectorAll(".mb-dlg-act .btn, .action-row .btn")];
     require(buttons.map(button => button.textContent).join("|") === "取消|中斷連線", "the buttons are 取消 and 中斷連線");
@@ -12699,7 +12969,12 @@ export function checkRendered(name, context = {}) {
         require(rows.size <= 3 && rows.size < kinds.length, `a narrow page's kinds are pills that wrap, not a tall list (${rows.size} rows)`);
       }
       for (const item of kinds) require(item.querySelector("span").scrollWidth <= item.querySelector("span").clientWidth + 1, `${item.dataset.cat} shows its whole name`);
-      const expected = { soul: ["ms-personality", "ms-instructions"], skills: ["ms-skills", "ms-library", "ms-commands"], tools: ["ms-tools", "ms-draft"], notify: ["ms-notify"] }[category];
+      const expected = {
+        soul: ["ms-personality", "ms-instructions"],
+        skills: ["ms-skills", "ms-library", "ms-commands"],
+        tools: raphael ? ["ms-tools", "ms-draft"] : ["ms-tools", "ms-draft", "ms-computer"],
+        notify: ["ms-notify"],
+      }[category];
       const sections = [...pane.querySelectorAll(".ms-section[data-k]")].filter(visible).map(section => section.dataset.k);
       require(sections.join() === expected.join(), `${category} shows ${expected.join()} (${sections.join()})`);
       for (const section of pane.querySelectorAll(".ms-section[data-k]")) {
@@ -12907,17 +13182,45 @@ export function checkRendered(name, context = {}) {
     require(box.left >= 0 && box.right <= innerWidth, "the line stays in the window");
     return { check: name };
   }
+  if (name === "reply-html-content") {
+    const reply = document.querySelector('.chat-message[data-reply]:has(> .message-image)');
+    require(reply, "the mixed reply uses the image consent card");
+    const words = reply.querySelector('.ans .message-text');
+    require(words?.querySelector('p strong')?.textContent === "Markdown introduction", "Markdown emphasis still renders");
+    require(words.querySelector('h2')?.textContent === "Example heading", "the HTML heading renders");
+    require(words.querySelector('a.link-chip')?.dataset.url === "https://example.com/guide", "the HTML link uses the shared chip");
+    require(words.querySelectorAll('li').length === 2 && words.textContent.includes("<widget>literal tags</widget>"), "the list renders and the unknown tag stays literal");
+    require(reply.querySelector('thead th')?.textContent === "Name" && reply.querySelector('tbody td')?.textContent === "Sample", "the HTML table uses its card");
+    require(reply.querySelector('.message-code pre code')?.textContent === "<p>Literal code</p>", "HTML code is literal");
+    require(reply.querySelector('.message-details summary')?.textContent === "More details", "the HTML toggle uses its card");
+    require(reply.querySelector('.message-image [data-rich-act="load-image"]') && !reply.querySelector('.message-image img'), "the HTML image waits for consent");
+    const body = getComputedStyle(words.querySelector('p'));
+    const heading = getComputedStyle(words.querySelector('h2'));
+    const items = words.querySelectorAll('li');
+    const lineHeight = parseFloat(body.lineHeight) / parseFloat(body.fontSize);
+    const paragraphGap = parseFloat(getComputedStyle(words.querySelector('p:has(.link-chip)')).marginBottom);
+    const itemGap = parseFloat(getComputedStyle(items[1]).marginTop);
+    const listIndent = parseFloat(getComputedStyle(items[0].parentElement).paddingInlineStart);
+    const readingSize = parseFloat(body.getPropertyValue('--fs-md'));
+    require(parseFloat(body.fontSize) === readingSize && Math.abs(lineHeight - 1.6) <= 0.05, `reply body uses the reading size and 1.6 leading (${body.fontSize}, ${body.lineHeight})`);
+    require(parseFloat(heading.fontSize) > readingSize && parseFloat(heading.marginTop) >= 12, "the heading is larger than the body and has space above it");
+    require(paragraphGap >= 8 && itemGap > 0 && listIndent >= readingSize, "paragraphs and lists have spacing and indent");
+    const cellPadding = parseFloat(getComputedStyle(reply.querySelector('td')).paddingTop);
+    const codePadding = parseFloat(getComputedStyle(reply.querySelector('pre')).paddingTop);
+    require(cellPadding >= 12 && codePadding >= 12, "table cells and code have room around their contents");
+    return { check: name, readingSize, lineHeight, paragraphGap, itemGap, listIndent, cellPadding, codePadding };
+  }
   if (name === "reply-measure") {
-    // Plain words grow up to the reading column and never run past it; a part holding a table, a diagram or code takes
-    // the conversation's column, as wide as the composer (R-UI-167).
+    // Plain words run as wide as the conversation's column and never past it; a part holding a table, a diagram or code takes
+    // the same column, as wide as the composer (R-UI-167).
     const width = token => { const probe = document.createElement("div"); probe.style.cssText = `position:absolute;visibility:hidden;width:var(${token})`; document.body.append(probe); const measured = probe.getBoundingClientRect().width; probe.remove(); return measured; };
-    const measure = width("--layout-reading-max"), column = width("--layout-thread-max");
+    const column = width("--layout-thread-max");
     // A room draws its members' words in its own thread; a private conversation marks each part of a reply.
     const parts = [...document.querySelectorAll(".thread .chat-message[data-reply], :is(.au-room-thread, .room-side-thread) .ra .chat-message")].filter(visible);
     require(parts.length > 0, "the reply has parts to measure");
     for (const part of parts) {
       for (const words of [...part.querySelectorAll(":scope > .ans")].filter(visible)) {
-        require(words.getBoundingClientRect().width <= measure + 1, `words are no wider than the reading column (${Math.round(words.getBoundingClientRect().width)} > ${Math.round(measure)})`);
+        require(words.getBoundingClientRect().width <= column + 1, `words are no wider than the conversation's column (${Math.round(words.getBoundingClientRect().width)} > ${Math.round(column)})`);
       }
       const rich = part.querySelector(":scope > .rich-block");
       if (rich && visible(rich)) {
@@ -12929,7 +13232,7 @@ export function checkRendered(name, context = {}) {
         require(wide >= Math.min(column, room) - 2, `a part holding a table or code fills the conversation's column (${Math.round(wide)} of ${Math.round(Math.min(column, room))})`);
       }
     }
-    return { check: name, measure: Math.round(measure), column: Math.round(column) };
+    return { check: name, column: Math.round(column) };
   }
   if (name === "store-in-chat") {
     // An app that is not one click is handed to Raphael (R-CONNECT-CHAT-02): his conversation opens, and the owner's words go

@@ -17,6 +17,17 @@ const msKind = id => [click(`.ms-pane .ms-nav [data-cat="${id}"]`), wait(`.ms-pa
 const closeSettings = [click('.ms-pane [data-ms="back"]'), wait('.page-agent:not([hidden]) .mb-chat .composer')];
 const msFolders = [member(1), { action: "open-details" }, click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) .ms-name'), click('.ms-pane .ms-nav [data-cat="tools"]'), wait('.ms-pane [data-k="ms-draft"]')];
 const composer = [click(".cmp-mode"), wait("#app-popover")];
+const workFolder = '.page-agent .composer .cmp-folder:not([hidden])';
+const folderMenu = '#app-popover.composer-folder-menu';
+const recentChoice = `${folderMenu} .menu-choice-row:first-child .menu-choice`;
+const recentRemove = `${folderMenu} .menu-choice-row:first-child .menu-secondary`;
+const noFolder = `${folderMenu} > .menu-choice`;
+const openFolder = [member(1), wait(workFolder), click(workFolder), wait(folderMenu)];
+const newFolder = `${folderMenu} [data-action="0"]`;
+const branchRow = `${folderMenu} [aria-haspopup="menu"]`;
+const branchDetail = `${branchRow} .menu-action-detail`;
+const branchList = '#app-submenu.composer-branch-menu';
+const branchDraft = `${branchList} [data-value="draft"]`;
 // The + menu of the member's conversation: the member's folder, apps with their marks and skills are all there to be listed.
 const plusOpen = [member(1), wait('.page-agent .composer .cmp-folder:not([hidden])'), click('.page-agent .composer .cmp-attach'), wait('#app-popover.composer-plus')];
 // Two skills of the member's own, and one the team library gives it, which the + menu leaves to the library (R-SKILL-17).
@@ -254,12 +265,29 @@ export default [
   scene("primary-contact-picker", "換成其他角色 in 小晴's menu opens 選擇主要聯絡對象: the other slimes as buttons (never Raphael), and choosing 小森 readies the primary action", [...primaryMenu(1), click('.mb-primary-picker [data-id="2"]'), check("primary-picker")], { primaryMember: 1 }),
   scene("primary-contact-picker-long", "With fifteen characters, more than the list shows at once, every row of 選擇主要聯絡對象 keeps its face, name and words whole and the list scrolls", [...primaryMenu(1), click('.mb-primary-picker [data-id="2"]'), check("primary-picker")], { primaryMember: 1, sidebarDrag: true }),
   scene("member-no-own-folder", "Member settings never show or open the member's own folder", [...msFolders, check("member-no-own-folder")], { projectFolders: true }),
-  scene("composer-folder", "The work folder and its branch sit after the permission control", [member(1), wait('.page-agent .composer .cmp-branch:not([hidden])'), check("composer-folder"), check("composer-row-fits")], { projectFolders: true, projectSelected: true }),
-  scene("composer-folder-menu", "「不指定資料夾」 comes first, followed by projects and their branches; no member's own folder", [member(1), wait('.page-agent .composer .cmp-branch:not([hidden])'), click('.page-agent .composer .cmp-folder'), wait('#app-popover .cb-folders [data-project-pick="1"] small'), wait('#app-popover .cb-folders .project-branch'), check("composer-folder-menu")], { projectFolders: true, projectSelected: true }),
-  scene("composer-folder-added", "The picker adds a folder and chooses it for the member", [member(1), wait('.page-agent .composer .cmp-folder:not([hidden])'), click('.page-agent .composer .cmp-folder'), click('#app-popover [data-project-pick="-1"]'), waitGone('#app-popover .cb-folders'), { action: "wait-text", selector: ".page-agent .composer .cmp-folder", text: "交付成果" }, check("composer-folder-added")], { projectFolders: true }),
-  scene("composer-folder-many", "The project list scrolls independently of the add-folder action", [member(1), wait('.page-agent .composer .cmp-folder:not([hidden])'), click('.page-agent .composer .cmp-folder'), wait('#app-popover .cb-folders'), check("composer-folder-many")], { manyProjects: true }),
-  scene("composer-branch", "The branch card shows checked local branches and switches the project", [member(1), wait('.page-agent .composer .cmp-branch:not([hidden])'), click('.page-agent .composer .cmp-branch'), wait('#app-popover [aria-checked="true"]'), check("composer-branch"), click('#app-popover [data-project-pick="0"]'), { action: "wait-text", selector: ".cmp-branch", text: "draft" }, click('.page-agent .composer .cmp-branch'), wait('#app-popover [data-project-pick="0"][aria-checked="true"]'), check("composer-branch-switched")], { projectFolders: true, projectSelected: true }),
-  scene("composer-branch-slow", "A switch Git made but answered too late: the toast says so in the owner's words and the button shows the branch the folder is really on", [member(1), wait('.page-agent .composer .cmp-branch:not([hidden])'), click('.page-agent .composer .cmp-branch'), wait('#app-popover [aria-checked="true"]'), click('#app-popover [data-project-pick="0"]'), wait(".toast"), { action: "wait-text", selector: ".cmp-branch", text: "draft" }, check("composer-branch-slow")], { projectFolders: true, projectSelected: true, branchSwitchSlow: true }),
+  scene("composer-folder", "The work folder sits after the permission control", [member(1), wait(workFolder), check("composer-folder"), check("composer-row-fits")], { projectFolders: true, projectSelected: true }),
+  scene("composer-folder-menu", "One shared menu has no folder, recent folders, the picker and the branch submenu", [...openFolder, wait(branchDetail),
+    check("composer-folder-menu"), check("composer-folder-remove-hidden"), hover(recentChoice), check("composer-folder-remove-hover"),
+    hover(noFolder), check("composer-folder-remove-hidden"), key("Home"), key("ArrowDown"), check("composer-folder-remove-focus"),
+    key("ArrowDown"), check("composer-folder-remove-focused-icon")], { projectFolders: true, projectSelected: true }),
+  scene("composer-folder-added", "The picker adds a folder and chooses it for the member", [...openFolder, check("composer-folder-none"),
+    click(newFolder), waitGone(folderMenu), { action: "wait-text", selector: workFolder, text: "交付成果" }, check("composer-folder-added")], { projectFolders: true }),
+  scene("project-folder-picker-cancel", "Cancelling the native picker leaves projects and the selection alone", [...openFolder,
+    click(newFolder), waitGone(folderMenu), check("project-folder-picker-cancel")], { projectFolders: true, folderCancel: true }),
+  scene("project-folder-remove", "The recent folder's icon asks in the red dialog before forgetting the folder", [...openFolder,
+    hover(recentChoice), click(recentRemove), wait('.mb-delete'), check("project-folder-confirm"), click('.mb-delete [data-dlg="cancel"]'),
+    waitGone('.mb-delete'), check("project-folder-remove-cancelled"), key("Enter"), wait(folderMenu), key("Home"), key("ArrowDown"), key("ArrowDown"),
+    key("Enter"), wait('.mb-delete'), check("project-folder-confirm"), click('.mb-delete [data-dlg="delete"]'),
+    { action: "wait-text", selector: workFolder, text: "選擇資料夾" }, check("project-folder-removed")], { projectFolders: true, projectSelected: true }),
+  scene("composer-folder-many", "Recent folders scroll independently of the picker", [...openFolder, check("composer-folder-many")], { manyProjects: true }),
+  scene("composer-branch", "The submenu checks the local branch and switches the project by keyboard", [...openFolder, wait(branchDetail),
+    key("End"), key("ArrowRight"), wait(branchList), check("composer-branch"), key("ArrowLeft"), waitGone(branchList), check("composer-branch-back"),
+    key("ArrowRight"), wait(branchList), key("ArrowUp"), key("Enter"), waitGone(folderMenu), click(workFolder),
+    { action: "wait-text", selector: branchDetail, text: "draft" }, hover(branchRow), wait(`${branchDraft}[aria-checked="true"]`),
+    check("composer-branch-switched")], { projectFolders: true, projectSelected: true }),
+  scene("composer-branch-slow", "A switch Git made but answered too late shows a toast and the actual branch", [...openFolder, wait(branchDetail),
+    hover(branchRow), wait(branchDraft), click(branchDraft), wait(".toast"), click(workFolder),
+    { action: "wait-text", selector: branchDetail, text: "draft" }, check("composer-branch-slow")], { projectFolders: true, projectSelected: true, branchSwitchSlow: true }),
   // The composer's + menu (R-UI-166): files, the folder, slash commands, then apps and skills as submenus of switches that are the member's settings.
   scene("nav-layer-plus", "Back closes the apps submenu and leaves the composer menu open", [
     ...plusOpen, click('#app-popover [data-plus="apps"]'), wait('#app-submenu [data-app]'),
@@ -393,7 +421,7 @@ export default [
   scene("room-question-card", "A member's permission question waits in the group, above its composer, and the group's row says so", [room(1), wait('.au-room-pane .ra-bgq .permission-card'), check("room-question-card")], { roomQuestion: true }),
   scene("question-reminder", "A question that opens elsewhere is announced in one floating button", [member(1), { action: "main-event", event: { type: "WorkerChanged", task_id: 950, state: "waiting", running: true } }, wait('.toast button[data-question-room]'), check("question-reminder")], { roomQuestion: true, roomQuestionLate: true }),
   scene("member-brain-saved", "In a member's conversation the composer chooses that member's model and finds it there again, moving no one else", [member(1), click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), click('.cb-menu [data-model="cli:codex:gpt-6.1"]'), wait('.cb-now:not([hidden]) .cb-pick'), check("member-brain-saved"), click('.composer .cmp-model .mp-trigger'), waitGone('.cb-menu'), click('.composer .cmp-model .mp-trigger'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), wait('.cb-menu [data-model="cli:codex:gpt-6.1"][aria-checked="true"]'), check("member-brain-saved")]),
-  scene("raphael-skills", "Raphael uses the same skills as every member: a name with a switch, and a view of its own with the text, and a delete that asks in the quiet dialog, which is final", [{ action: "open-details" }, ...gear, click('.ms-pane .ms-nav [data-cat="skills"]'), wait('.ms-pane .ms-nav [data-cat="skills"][aria-current="page"]'), wait('.ms-pane [data-ms="skill-open"][data-id="31"]'), click('.ms-pane [data-ms="skill-open"][data-id="31"]'), wait('.ms-pane #ms-skill-text'), check("growing-skills"), click('.ms-pane [data-ms="skill-more"]'), click('#app-popover [data-pick]'), wait('.mb-delete'), click('.mb-delete [data-dlg="delete"]'), waitGone('.ms-pane [data-ms="skill-open"][data-id="31"]'), check("skill-deleted-final")], { skills: [learnedSkill(0), sharedSourceSkill], memberSettings: true }),
+  scene("raphael-skills", "Raphael uses the same skills as every member: a name with a switch, and a view of its own with the text, and a delete that asks in the red dialog, which is final", [{ action: "open-details" }, ...gear, click('.ms-pane .ms-nav [data-cat="skills"]'), wait('.ms-pane .ms-nav [data-cat="skills"][aria-current="page"]'), wait('.ms-pane [data-ms="skill-open"][data-id="31"]'), click('.ms-pane [data-ms="skill-open"][data-id="31"]'), wait('.ms-pane #ms-skill-text'), check("growing-skills"), click('.ms-pane [data-ms="skill-more"]'), click('#app-popover [data-pick]'), wait('.mb-delete'), click('.mb-delete [data-dlg="delete"]'), waitGone('.ms-pane [data-ms="skill-open"][data-id="31"]'), check("skill-deleted-final")], { skills: [learnedSkill(0), sharedSourceSkill], memberSettings: true }),
   // A routine is read, not filled in; its member changes it in the conversation.
   scene("details-routine-view", "A routine opens to read: when it runs, who runs it and its instructions, with nothing to type, save or delete", [...details, wait('.mb-det [data-det="routine-open"]'), click('.mb-det [data-det="routine-open"]'), wait('.mb-dialog.rv-dialog'), check("routine-view")]),
   scene("details-routine-hover", "Under the pointer the whole routine row lights, its switch inside it", [...details, wait('.mb-det [data-det="routine-open"]'), hover('.mb-det [data-det="routine-open"]'), check("routine-row-hover")]),

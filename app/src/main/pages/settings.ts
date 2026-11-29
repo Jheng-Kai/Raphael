@@ -8,8 +8,6 @@
 // model, so it is a device setting (`auto_learn`), off until the owner turns it on.
 
 import { setReplySpeechEnabled } from "../reply-speech";
-import { editProjectFolders, folderName, readProjects, rememberProject } from "../project-folders";
-import type { FolderInfo } from "../types";
 import { clearLayerForward, type NavStep } from "../nav-history";
 import { closeLayerBack, bindLayerCancels, bindNavLayer, bindPageForward, keepEditedField } from "../nav-layers";
 
@@ -57,7 +55,7 @@ import {
   toggleTranscriptionLanguage,
 } from "../languages";
 import { openShortcutEditor } from "../shortcut-editor";
-import { type Dialog, confirmDelete } from "../member-dialogs";
+import type { Dialog } from "../member-dialogs";
 import { isTopLayer, registerDismissal } from "../dismissals";
 import { type ModelPicker, type ModelPickerLook, type PickerRole, mountModelPicker, priceHTML, replacementNotices, splitEffort, withFavorite } from "../model-picker";
 import { createServices } from "../services";
@@ -214,7 +212,6 @@ export function createSettings(app: AppContext): SettingsPage {
   let usageAgain = false;
 
   let brain: BrainSettings | null = null;
-  let projectDetails = new Map<string, FolderInfo>(), projectRead = 0;
   let update: api.UpdateView | null = null;
   let checkingUpdate = false;
   let updateTimer: ReturnType<typeof setTimeout> | undefined;
@@ -316,7 +313,7 @@ export function createSettings(app: AppContext): SettingsPage {
     providers.followEvent(event);
     skillLibrary.follow(event);
     // Closed too: Settings open at once on what they hold, and a choice made at the composer must already be in it.
-    if (event.type === "SettingsChanged") void api.settingsGet().then(result => { brain = result.settings; if (visible) { render(); void refreshProjectDetails(); } }, () => {});
+    if (event.type === "SettingsChanged") void api.settingsGet().then(result => { brain = result.settings; if (visible) render(); }, () => {});
     cliBrains.followEvent(event);
     if (event.type === "ProvidersChanged") void loadCatalog(true);
     // A QuotaChanged while this page's own reading is under way is that reading's own finding (the core tells every
@@ -329,7 +326,7 @@ export function createSettings(app: AppContext): SettingsPage {
 
   /** What the tabs are drawn from, as the panel knows it now. */
   const view = (): SettingsView => ({
-    update, projectDetails,
+    update,
     pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, version,
     languageGroups, now: Date.now(),
     connections: connections.view(), rules: rules.view(), vault: vault.view(), skillLibrary: skillLibrary.view(), services: services.view(), providers: providers.view(), cliBrains: cliBrains.view(), localModels, localDownload,
@@ -590,7 +587,6 @@ export function createSettings(app: AppContext): SettingsPage {
     syncMonitor();
     body.scrollTop = 0;
     render();
-    void refreshProjectDetails();
     body.scrollTop = 0;
     paintNav();
     replay(body, "pane-in");
@@ -717,23 +713,6 @@ export function createSettings(app: AppContext): SettingsPage {
   }
 
   // ---------- changes ----------
-
-  async function refreshProjectDetails(): Promise<void> {
-    if (!visible || pane !== "general") return;
-    const asked = ++projectRead;
-    const details = await readProjects(brain?.project_folders ?? []);
-    if (asked !== projectRead) return;
-    projectDetails = details;
-    if (visible && pane === "general") render();
-  }
-
-  function changeProjects(edit: (settings: BrainSettings) => Promise<BrainSettings>): void {
-    void editProjectFolders(edit).then(settings => {
-      brain = settings;
-      render();
-      void refreshProjectDetails();
-    }).catch(error => toaster.info(describeError(error)));
-  }
 
   async function changeBrain(key: keyof BrainSettings, value: string | number | boolean | string[] | null): Promise<void> {
     try {
@@ -1134,23 +1113,6 @@ export function createSettings(app: AppContext): SettingsPage {
         if (gear && !gear.disabled) cap.toggle(gear);
         break;
       }
-      case "project-add":
-        void api.pickOutputFolder().then(path => {
-          if (path !== null) changeProjects(current => rememberProject(current, path));
-        }).catch(error => toaster.info(describeError(error)));
-        break;
-      case "project-remove": {
-        const button = target.closest<HTMLElement>("[data-project]")!;
-        const path = brain?.project_folders?.[Number(button.dataset.project)];
-        if (path === undefined) break;
-        // The row's × (R-UI-56): ask before removing the folder from the list.
-        const name = projectDetails.get(path)?.name ?? folderName(path);
-        void confirmDelete(name, { quiet: true, words: { title: t("confirm.removeTitle", { p0: name }), hint: t("projectFolders.removeHint"), action: t("projectFolders.remove") } }).then(yes => {
-          if (yes) changeProjects(async current => (await api.settingsSet("project_folders",
-            (current.project_folders ?? []).filter(project => project !== path))).settings);
-        });
-        break;
-      }
       case "update-check": void checkUpdate(); break;
       case "update-install": void checkUpdate("install"); break;
       case "update-cancel": void checkUpdate("cancel"); break;
@@ -1410,7 +1372,6 @@ export function createSettings(app: AppContext): SettingsPage {
       if (mine !== loads || !visible) return;
       // Nothing is redrawn under the owner's hands unless the read found something new.
       if (apply() || loading) { loading = false; render(); }
-      void refreshProjectDetails();
       // The microphone's answer is known now: the meter follows it.
       syncMonitor();
       if (repair) {

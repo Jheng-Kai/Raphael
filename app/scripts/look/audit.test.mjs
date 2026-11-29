@@ -65,7 +65,7 @@ describe("rendered look checks", () => {
   it("rejects words, a face or a recovery button drawn over an absent computer's wallpaper", () => {
     // An offline computer shows its wallpaper alone and the whole screen is the one press that starts it.
     const browser = new Window();
-    const markup = extra => `<section class="desktop-panel"><header class="desktop-location-header"><button data-computer-choice>This computer</button></header><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge"><span class="desktop-open-pill">Open</span></button></div></section>`;
+    const markup = extra => `<section class="desktop-panel"><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge"><span class="desktop-open-pill">Open</span></button></div></section>`;
     browser.__look = { calls: [] };
     const run = extra => {
       browser.document.body.innerHTML = markup(extra);
@@ -345,14 +345,14 @@ describe("rendered look checks", () => {
       expect(() => checkRendered("chief-crown")).toThrow("1 faces wear a crown that are not the chief's");
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
-  it("requires a rounded square latest button with its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
+  it("requires a round 40 px latest button with a down arrow and its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
     const browser = new Window();
-    browser.document.body.innerHTML = '<div><div class="ra-scroll" style="scrollbar-width:none"></div><button class="conversation-latest" style="border:1px solid gray;border-radius:8px;background:white"></button></div><form class="composer"></form>';
+    browser.document.body.innerHTML = '<div><div class="ra-scroll" style="scrollbar-width:none"></div><button class="conversation-latest" style="border:1px solid gray;border-radius:50%;background:white"><svg><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg></button></div><form class="composer"></form>';
     const scroll = browser.document.querySelector(".ra-scroll"), latest = browser.document.querySelector("button"), composer = browser.document.querySelector(".composer");
-    let width = 32, left = 84;
+    let size = 40, left = 80;
     for (const element of [scroll, latest]) {
       element.checkVisibility = () => true;
-      element.getBoundingClientRect = () => ({ width, height: 32, left, top: 520, bottom: 552 });
+      element.getBoundingClientRect = () => ({ width: size, height: size, left, top: 552 - size, bottom: 552 });
     }
     composer.checkVisibility = () => true;
     composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 564, bottom: 644 });
@@ -360,13 +360,13 @@ describe("rendered look checks", () => {
     vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
     try {
       expect(() => checkRendered("conversation-up")).not.toThrow();
-      for (const radius of ["16px", "0px"]) {
-        latest.style.borderRadius = radius;
-        expect(() => checkRendered("conversation-up")).toThrow("rounded square button (R-UI-98)");
-      }
-      latest.style.borderRadius = "8px"; width = 40;
-      expect(() => checkRendered("conversation-up")).toThrow("rounded square button (R-UI-98)");
-      width = 32; latest.style.backgroundColor = "rgba(0, 0, 0, 0)";
+      latest.style.borderRadius = "8px";
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
+      latest.style.borderRadius = "50%"; size = 32; left = 84;
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
+      size = 40; left = 80; latest.querySelector("path").remove();
+      expect(() => checkRendered("conversation-up")).toThrow("down arrow");
+      latest.querySelector("svg").insertAdjacentHTML("afterbegin", '<path d="M12 5v14"></path>'); latest.style.backgroundColor = "rgba(0, 0, 0, 0)";
       expect(() => checkRendered("conversation-up")).toThrow("latest has its own opaque surface");
       latest.style.backgroundColor = "white"; left = 150;
       expect(() => checkRendered("conversation-up")).toThrow("latest sits centred just above the composer");
@@ -1119,6 +1119,16 @@ describe("rendered look checks", () => {
   it("rejects visible row destruction but permits overflow menus", () => {
     const { audit } = productAudit('<div class="mp-resource"><button class="danger">Delete</button></div><div role="menu"><div class="mp-resource"><button class="danger">Delete</button></div></div><div class="mp-resource" hidden><button class="danger">Delete</button></div>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-11')).toHaveLength(1);
+  });
+  it("permits the red Telegram unplug only in its reserved row control", () => {
+    const rule = html => productAudit(html).audit().productRules.filter(item => item.rule === "R-UI-11");
+    const unplug = '<button class="btn icon danger" data-msg="disconnect" aria-label="Disconnect Telegram"></button>';
+    const section = (kind, row, button = unplug) => `<div class="member-msg"><section class="msg" data-msg-kind="${kind}"><div class="slist"><div class="row ${row}"><div class="ctl">${button}</div></div></div></section></div>`;
+    expect(rule(section("telegram", "msg-person"))).toEqual([]);
+    expect(rule(section("telegram", "msg-head"))).toEqual([]);
+    expect(rule(section("telegram", "msg-sub"))).toHaveLength(1);
+    expect(rule(section("slack", "msg-person"))).toHaveLength(1);
+    expect(rule(section("telegram", "msg-person", '<button class="btn icon danger" aria-label="Delete"></button>'))).toHaveLength(1);
   });
   it("rejects a button that destroys standing open on a page (R-UI-56)", () => {
     const rule = html => productAudit(html).audit().productRules.filter(item => item.rule === 'R-UI-56').map(item => item.text || item.tag);

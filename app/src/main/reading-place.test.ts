@@ -5,7 +5,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { followLines, keepReadingPlace, LINE_STEP_PX, NUDGE_PX, SETTLE_MS } from "./reading-place";
+import { followLines, keepReadingPlace, NUDGE_PX, SETTLE_MS, SETTLING_MS } from "./reading-place";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -100,7 +100,7 @@ const frame = (frames: (() => void)[]): void => { frames.splice(0).forEach(run =
  * the thread. The observers the page made hand their callbacks back, in the order they were made.
  */
 const LINE = 20;
-function textIn(scroller: HTMLElement, chars = 2000): { model: { perLine: number; base: number; top: number; client: number; col: number }; column: HTMLElement; fire(): void; topOf(at: number): number } {
+function textIn(scroller: HTMLElement, chars = 2000): { model: { perLine: number; base: number; top: number; client: number; col: number; colLeft: number }; column: HTMLElement; fire(): void; topOf(at: number): number } {
   const callbacks: (() => void)[] = [];
   vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { callbacks.push(callback); } observe() {} disconnect() { callbacks.length = 0; } });
   const item = document.createElement("div");
@@ -111,7 +111,7 @@ function textIn(scroller: HTMLElement, chars = 2000): { model: { perLine: number
   column.append(item);
   scroller.append(column);
   document.body.append(scroller);
-  const model = { perLine: 20, base: 100, top: 0, client: 600, col: 600 };
+  const model = { perLine: 20, base: 100, top: 0, client: 600, col: 600, colLeft: 0 };
   const topOf = (at: number): number => model.base + Math.floor(at / model.perLine) * LINE - model.top;
   const rect = (top: number, height: number): DOMRect => ({ top, bottom: top + height, left: 0, right: 10, width: 10, height } as DOMRect);
   vi.spyOn(document, "createRange").mockImplementation(() => {
@@ -124,7 +124,7 @@ function textIn(scroller: HTMLElement, chars = 2000): { model: { perLine: number
   });
   item.getBoundingClientRect = () => rect(model.base - model.top, Math.ceil(chars / model.perLine) * LINE);
   scroller.getBoundingClientRect = () => rect(0, model.client);
-  column.getBoundingClientRect = () => ({ ...rect(model.base - model.top, 400), width: model.col } as DOMRect);
+  column.getBoundingClientRect = () => ({ ...rect(model.base - model.top, 400), left: model.colLeft, width: model.col } as DOMRect);
   Object.defineProperties(scroller, {
     scrollTop: { configurable: true, get: () => model.top, set: (value: number) => { model.top = Math.max(0, value); } },
     clientWidth: { configurable: true, get: () => 600 }, clientHeight: { configurable: true, get: () => model.client },
@@ -292,29 +292,102 @@ test("a scroll of the person's own in the nudge's frame is not taken back", () =
   expect(at.scroller.scrollTop).toBe(2000);
 });
 
-test("a dragged edge steps the column's width: a grid through the width it has, taken at the press and given back at the release", () => {
-  vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
+/** A conversation pane as the page builds it: `.mb-chat > .ra-stage > .ra-scroll > .ra-col`. */
+function paneOf(scroller: HTMLElement): HTMLElement {
+  const pane = document.createElement("section"), stage = document.createElement("div");
+  pane.className = "mb-chat"; stage.className = "ra-stage";
+  stage.append(scroller); pane.append(stage); document.body.append(pane);
+  return pane;
+}
+
+test("a dragged edge keeps the column's left edge where it stood in its pane, and gives it back at the release with an ease", () => {
+  vi.useFakeTimers();
+  // Conversations of the earlier tests still listen: nothing here draws a frame.
+  vi.stubGlobal("requestAnimationFrame", () => 1);
   const scroller = document.createElement("div");
   scroller.className = "ra-scroll";
   const at = textIn(scroller);
-  at.model.top = 160; at.model.col = 611;
+  const pane = paneOf(scroller);
+  at.model.top = 160; at.model.colLeft = 143.4;
   keepReadingPlace(scroller, ".item", 4, false);
-  expect(scroller.dataset.stepping).toBeUndefined();
+  expect(pane.dataset.dragging).toBeUndefined();
   const letGo = followLines();
-  // 611 = 25 * 24 + 11: the grid is 11 px (less a hair, so the width it has is never rounded down a step) plus whole steps.
-  expect(scroller.dataset.stepping).toBe("");
-  expect(parseFloat(at.column.style.getPropertyValue("--step-r"))).toBeCloseTo(10.98, 2);
-  expect(LINE_STEP_PX).toBe(24);
+  // The lead of the column in its pane is taken at the press, in whole pixels; the pane holds it for the composer and the draft too.
+  expect(pane.dataset.dragging).toBe("");
+  expect(pane.style.getPropertyValue("--drag-lead")).toBe("143px");
+  // The pane is dragged: the lead is not written again, whatever the column's width does.
+  at.model.col = 500; at.fire();
+  at.model.col = 517; at.fire();
+  expect(pane.style.getPropertyValue("--drag-lead")).toBe("143px");
   letGo();
-  expect(scroller.dataset.stepping).toBeUndefined();
-  expect(at.column.style.getPropertyValue("--step-r")).toBe("");
-  scroller.remove();
+  expect(pane.dataset.dragging).toBeUndefined();
+  expect(pane.style.getPropertyValue("--drag-lead")).toBe("");
+  expect(pane.dataset.settling).toBe("");
+  vi.advanceTimersByTime(SETTLING_MS);
+  expect(pane.dataset.settling).toBeUndefined();
+  expect(at.column.getAttribute("style")).toBeNull();
+  pane.remove();
 });
 
-test("the stylesheet steps the column's width down to the grid and never past the pane", () => {
-  const css = readFileSync(join(__dirname, "agent.css"), "utf8");
-  const rule = css.match(/\.ra-scroll\[data-stepping\] > \.ra-col \{([^}]*)\}/)?.[1] ?? "";
-  expect(rule).toContain("round(down, calc(100% - var(--step-r)), 24px)");
-  expect(rule).toContain("min(var(--pa-colw)");
-  expect(css).toMatch(/@property --step-r \{ syntax: "<length>"; inherits: false;/);
+test("a dragged edge gives each turn the height it has, so turns out of view are not laid out again, and gives them back at the release", () => {
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  const scroller = document.createElement("div");
+  scroller.className = "ra-scroll";
+  const at = textIn(scroller);
+  const pane = paneOf(scroller);
+  const thread = document.createElement("ol");
+  thread.className = "thread";
+  const turns = [310.4, 96, 0].map(height => { const turn = document.createElement("li"); turn.getBoundingClientRect = () => ({ height } as DOMRect); thread.append(turn); return turn; });
+  at.column.append(thread);
+  at.model.top = 160;
+  keepReadingPlace(scroller, ".item", 4, false);
+  const letGo = followLines();
+  expect(turns.map(turn => turn.style.getPropertyValue("contain-intrinsic-size"))).toEqual(["auto 310px", "auto 96px", ""]);
+  letGo();
+  expect(turns.map(turn => turn.style.getPropertyValue("contain-intrinsic-size"))).toEqual(["", "", ""]);
+  pane.remove();
+});
+
+test("the stylesheet skips the layout of turns out of view only while an edge is held", () => {
+  const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
+  // Nowhere else is a turn skipped: a turn out of view keeps its layout at rest (find, anchoring and the scroll height depend on it).
+  expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.length).toBe(1);
+});
+
+test("a second press before the ease has ended keeps the ease from taking the new drag's lead away", () => {
+  vi.useFakeTimers();
+  // Conversations of the earlier tests still listen: nothing here draws a frame.
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  const scroller = document.createElement("div");
+  scroller.className = "ra-scroll";
+  const at = textIn(scroller);
+  const pane = paneOf(scroller);
+  at.model.top = 160; at.model.colLeft = 20;
+  keepReadingPlace(scroller, ".item", 4, false);
+  followLines()();
+  vi.advanceTimersByTime(SETTLING_MS / 2);
+  const letGo = followLines();
+  expect(pane.dataset.settling).toBeUndefined();
+  vi.advanceTimersByTime(SETTLING_MS);
+  expect(pane.dataset.dragging).toBe("");
+  expect(pane.style.getPropertyValue("--drag-lead")).toBe("20px");
+  letGo();
+  pane.remove();
+});
+
+test("the stylesheet keeps the column's left edge and takes the pane's width at every pixel while an edge is dragged: no grid, no centring", () => {
+  const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = css.match(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col,([^{]*)\{([^}]*)\}/);
+  expect(rule, "a rule for the column while an edge is held").not.toBeNull();
+  const selector = rule![1], body = rule![2];
+  // The composer and the draft stand between the same two lines as the column.
+  expect(selector).toContain("> .ra-dock > :is(.composer, .draft-panel)");
+  expect(body).toContain("width: var(--drag-w)");
+  expect(body).toContain("--drag-w: min(var(--pa-colw), max(calc(100% - var(--drag-lead, 0px)), min(100%, 360px)))");
+  // Its lead is the one taken at the press, never centred again (`auto`, or half of what the pane leaves) and its width never rounded to a grid.
+  expect(body).toMatch(/margin-inline: min\(var\(--drag-lead, 0px\), max\(0px, calc\(100% - var\(--drag-w\)\)\)\) 0;/);
+  expect(body).not.toMatch(/round\(|auto|\/ 2/);
+  expect(css).not.toMatch(/data-stepping|--step-r/);
+  expect(css).toMatch(/\[data-settling\] > \.ra-stage > \.ra-scroll > \.ra-col,[^{]*\{ transition: margin-inline-start 0\.2s ease-out; \}/);
 });
