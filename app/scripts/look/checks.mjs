@@ -6606,8 +6606,42 @@ export function checkRendered(name, context = {}) {
     require(comingIn().length === 0, `no row, title or slime comes in again: ${comingIn()}`);
     return { check: name };
   }
+  if (name === "tools-settings-template") {
+    const content = document.querySelector('.modal-body > .set-content:has(> [data-svc-section])');
+    const header = content?.querySelector(':scope > header.set-head');
+    const title = header?.querySelector(':scope > h1#set-title');
+    const close = header?.querySelector(':scope > .close-button');
+    require(visible(title) && visible(close), "Tools has the shared Settings title and close button");
+    const section = content.querySelector(':scope > section.sgroup[data-svc-section]');
+    const heading = section?.querySelector(':scope > h2');
+    const card = section?.querySelector(':scope > h2 + .slist');
+    require(visible(heading) && visible(card), "Services has the shared section title and card");
+    const rows = [...card.children];
+    require(rows.map(row => row.dataset.id).join() === "search,read,vision,pdf,speech", "one card holds the five capabilities in order");
+    const cardBox = card.getBoundingClientRect(), cardStyle = getComputedStyle(card);
+    require(Math.abs(heading.getBoundingClientRect().left - cardBox.left) <= 1, "the section title starts at the card's edge");
+    require(cardStyle.backgroundColor === tokenColour(card, '--panel') && cardStyle.borderTopWidth === '1px', "the card has the shared panel fill and hairline border");
+    const sameEdge = (a, b) => Math.abs(a - b) <= 1;
+    for (const row of rows) {
+      const label = row.querySelector(':scope > .lbl');
+      const text = label?.querySelector(':scope > .t');
+      const detail = label?.querySelector(':scope > .t + .d');
+      const controls = row.querySelector(':scope > .ctl');
+      const toggle = controls?.querySelector(':scope > .tg[role="switch"]');
+      const open = controls?.querySelector(':scope > .tg + .btn.icon.row[data-svc="open"]');
+      require(row.className === 'row' && visible(text) && visible(detail) && visible(toggle) && visible(open), `${row.dataset.id} uses the shared label and controls`);
+      const style = getComputedStyle(row), box = row.getBoundingClientRect();
+      require(style.minHeight === '52px' && sameEdge(box.height, rows[0].getBoundingClientRect().height), "all rows use the same Settings height");
+      require(sameEdge(label.getBoundingClientRect().left, box.left) && sameEdge(controls.getBoundingClientRect().right, box.right), "labels and controls align to the row edges");
+      require(label.getBoundingClientRect().right <= controls.getBoundingClientRect().left + 1, "the label and its controls do not overlap");
+      if (!document.documentElement.matches('[data-keys]') || !row.querySelector(':focus-visible')) {
+        require(style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.boxShadow === 'none', "rows without keyboard focus have no highlight");
+      }
+    }
+    return { check: name, rows: rows.length };
+  }
   if (name === "service-alignment") {
-    // Settings > Tools and the guide's abilities draw every service the same way, so what lines up is read from the page: on a
+    // Settings > Tools and the guide's abilities draw the service pages the same way: on a
     // service's page the labels of its rows share one left edge, the controls one right edge, the cards one width, every row one
     // height with a hairline between, and the foot holds one primary action (or the quiet words that it is in use) at the same
     // right edge; on the lists the names share a left edge and the chevrons, checks and switches each their own right edge.

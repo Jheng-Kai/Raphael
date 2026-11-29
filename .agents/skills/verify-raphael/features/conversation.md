@@ -3629,7 +3629,8 @@ R-TTS-01 covers Read aloud beside completed replies from Raphael and members, in
 and side threads. Turn Speech output off in Settings > Tools to remove the action, stop playback and
 remove the member's `text_to_speech` tool. The switch starts on.
 
-Open Settings > Tools > Speech output to choose a provider. The provider's page is the structure every
+Speech output is a row in the [Tools home](settings-appearance.md#tools-home) card. Its secondary line
+names the current provider, and its chevron opens the list of providers. The provider's page is the structure every
 service page has (R-SVC-PAGE-01): a card whose key row holds the field and its save, or the muted
 "set" words with the replace icon and the red unplug icon, with the test result as one line under that
 row; a second card with the model and voice rows; and at the foot the one primary use action, or the
@@ -3645,7 +3646,7 @@ The member tool writes a copy into its workspace.
 Compare the Speech output row with Web search in Tools, its chooser with the onboarding ability
 chooser, and the OpenAI key entry with a keyed search provider: the same card, the same row height, the
 labels on one left edge and the controls on one right edge. The `service-alignment` check reads that from
-the page for `tools`, `tools-speech-providers`, `tools-speech-openai`, `tools-speech-openai-set`,
+the page for `tools-speech-providers`, `tools-speech-openai`, `tools-speech-openai-set`,
 `tools-search-provider` (key not stored), `tools-search-provider-set` (key stored, in use),
 `tools-search-address` (SearXNG), `tools-read-provider` (Jina's optional key), `tools-vision-provider`
 (the image model row), `onboarding-abilities-choice` and `onboarding-abilities-still`. `tools-forward`

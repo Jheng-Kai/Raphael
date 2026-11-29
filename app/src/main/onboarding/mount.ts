@@ -24,7 +24,7 @@ import { storePlugin } from "../plugins-data";
 import { composioKeyProblem, ownServerApps, ownServerForm } from "../connections";
 import { openConnectionSetup } from "../connection-setup";
 import { modelPickerHTML, mountModelPicker, type ModelPickerLook } from "../model-picker";
-import { createServices, servicesHTML as abilityRowsHTML } from "../services";
+import { createServices, onboardingAbilitiesHTML } from "../services";
 import { cleanName, isMemberNameTaken, primaryIdOf } from "../members";
 import { pickSlime } from "../slime";
 import { selectSlimeTab, slimeKeys } from "../slime-tabs";
@@ -190,8 +190,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }
 
-  /** What the abilities step holds under its title: the same rows and dialog as Settings › 工具. */
-  const abilitiesInnerHTML = (): string => abilityRowsHTML(abilities.view(), modelPickerHTML(visionLook()), brain);
+  /** The guide's ability list and the capability pages it shares with Settings. */
+  const abilitiesInnerHTML = (): string => onboardingAbilitiesHTML(abilities.view(), modelPickerHTML(visionLook()), brain);
 
   /** What stopped the last ChatGPT sign-in, in the owner's words (the account controller keeps it). */
   const accountsError = (): string => accounts.view().chatgptError;

@@ -5,7 +5,7 @@
 // the field the moment it is sent, and be drawn nowhere.
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { registerDismissal } from "./dismissals";
 import { clearLayerForward } from "./nav-history";
 
@@ -155,46 +155,38 @@ afterEach(() => {
 
 describe("the list", () => {
   const html = draw();
-  const rows = (out: string): string[] => out.split('<div class="cs-item svc-item').slice(1);
+  const rows = (out: string): string[] => out.split('<div class="row" data-svc="open"').slice(1);
 
-  test("is titled 服務, with one rounded list of five rows in order, as 「連接」 draws its own", () => {
-    expect(html).toMatch(/^<section class="sgroup svc" data-svc-section><h2>服務<\/h2><div class="cs-list" data-stagger="svc">/);
+  test("the Services section groups the five capabilities in a shared settings card", () => {
+    expect(html).toContain(`<section class="sgroup" data-svc-section><h2>${t("services.title")}</h2><div class="slist">`);
     expect(rows(html)).toHaveLength(5);
-    const names = [...html.matchAll(/<span class="nm">(.*?)<\/span>/g)].map((m) => m[1]);
-    expect(names).toEqual(["搜尋網路", "讀網頁", "看圖片", "讀 PDF", "語音輸出"]);
+    const names = [...html.matchAll(/<div class="t">(.*?)<\/div>/g)].map((m) => m[1]);
+    expect(names).toEqual(CAPABILITIES.map(entry => entry.label()));
   });
 
-  test("a row is an icon, the name and a muted line, the service in use, a switch and a chevron; the row opens its page", () => {
+  test("a capability row has a label and status on the left and a switch and chevron on the right", () => {
     const [search] = rows(html);
-    expect(search).toMatch(/^[^>]*data-svc="open" data-id="search">/);
-    expect(search).toMatch(/<button type="button" class="btn cs-open" data-svc="open" data-id="search" data-k="svc-open:search">/);
-    expect(search).toMatch(/<span class="ic svc-ic" aria-hidden="true"><svg/);
-    expect(search).toContain('<span class="ds">查詢最新的資料</span>');
-    // the service in use is a whole line under the name, never a cut label beside the switch
-    expect(search).toContain('<span class="svc-now">正在用 Brave</span>');
-    expect(search).toMatch(/class="tg" role="switch" aria-checked="true" aria-label="開啟 搜尋網路" data-svc="toggle" data-id="search" data-k="svc-toggle:search"/);
-    // the chevron is a picture of where the row goes, not a second button
-    expect(search).toMatch(/<span class="chev" aria-hidden="true"><svg/);
+    expect(search).toContain(`<div class="lbl"><div class="t">${t("services.search")}</div><div class="d">${t("services.nowUsing", { p0: "Brave" })}</div></div>`);
+    expect(search).toMatch(/<div class="ctl"><button[^>]+class="tg" role="switch" aria-checked="true"[^>]+data-k="svc-toggle:search"[^>]*>.*<\/button><button[^>]+class="btn icon row"[^>]+data-k="svc-open:search"><svg/);
     expect(search.match(/<button/g)).toHaveLength(2);
-    // the page opens in the tab, not over it: nothing on the row promises a dialog
     expect(search).not.toContain("aria-haspopup");
   });
 
   test("says which service is in use for each; for images, the model that really reads them, never a raw brain id", () => {
-    const now = [...html.matchAll(/<span class="svc-now">(.*?)<\/span>/g)].map((m) => m[1]);
+    const now = [...html.matchAll(/<div class="d">(.*?)<\/div>/g)].map((m) => m[1]);
     expect(now).toEqual(["正在用 Brave", "正在用 Jina", "正在用 gpt-6-luna", "正在用 內建", "正在用 Edge TTS"]);
-    expect(draw({ status: status({ model: "anthropic/claude-haiku-5.5" }) })).toContain('<span class="svc-now">正在用 claude-haiku-5.5</span>');
+    expect(draw({ status: status({ model: "anthropic/claude-haiku-5.5" }) })).toContain(`<div class="d">${t("services.nowUsing", { p0: "claude-haiku-5.5" })}</div>`);
     expect(draw({}, { ...BRAIN, agent_model: "cli:claude:opus" })).not.toContain("cli:");
   });
 
   test("names the model as people read it when the catalogue names it, and the search 「尚未設定」 while none is set up (R-COPY-04, R-DEFAULT-02)", () => {
     const names = (id: string): string => (id === "openai/gpt-6-sol" ? "GPT-6 Sol" : id);
     const sol = servicesHTML(view({ status: status({ model: "openai/gpt-6-sol" }) }), PICKER, BRAIN, names);
-    expect(sol).toContain('<span class="svc-now">正在用 GPT-6 Sol</span>');
+    expect(sol).toContain(`<div class="d">${t("services.nowUsing", { p0: "GPT-6 Sol" })}</div>`);
     expect(sol).not.toContain("gpt-6-sol");
     // with no service chosen, the core says "none": the row says it is not set up, and nothing is marked in use
     const none = servicesHTML(view({ status: status({ search: "none" }) }), PICKER, BRAIN);
-    expect(none).toContain('<span class="svc-now">尚未設定</span>');
+    expect(none).toContain(`<div class="d">${t("services.nowNone")}</div>`);
     expect(none).not.toContain("正在用 none");
     expect(none).not.toContain('role="img" aria-label="使用中"');
   });
@@ -207,7 +199,7 @@ describe("the list", () => {
     expect(section).not.toMatch(/<p[ >]/);
     expect(section).not.toContain("secret");
     expect(section).not.toContain("data-model-picker");
-    for (const tag of buttons(section)) expect(tag).toMatch(/class="(btn cs-open|tg)"/);
+    for (const tag of buttons(section)) expect(tag).toMatch(/class="(btn icon row|tg)"/);
     expect(section).not.toContain('role="dialog"');
   });
 
@@ -217,12 +209,12 @@ describe("the list", () => {
     expect(states(draw({ status: status({ enabled: { search: false, pdf: false } }) }))).toEqual(["false", "true", "true", "false", "true"]);
     // the settings are the freshest: a switch just turned shows at once, before the status is read again
     expect(states(draw({}, { ...BRAIN, web_read_enabled: false }))).toEqual(["true", "false", "true", "true", "true"]);
-    expect(draw({ status: status({ enabled: { search: false } }) })).toContain('svc-item off" data-svc="open" data-id="search"');
   });
 
   test("while the core has not said, the rows are there, from the settings, and the switches wait", () => {
     const loading = servicesHTML(emptyServicesView(), PICKER, { ...BRAIN, web_search_service: "tavily" });
-    expect(loading).toContain('<span class="svc-now">正在用 Tavily</span>');
+    expect(loading).toContain(`<div class="d">${t("services.nowUsing", { p0: "Tavily" })}</div>`);
+    expect(loading).toContain(`<div class="d">${t("services.readAbout")}</div>`);
     expect([...loading.matchAll(/class="tg"[^>]*>/g)].every((m) => m[0].includes(" disabled"))).toBe(true);
     expect(visible(servicesHTML({ ...emptyServicesView(), status: "failed" }, PICKER, null))).toContain("無法讀取服務設定");
   });
@@ -230,7 +222,7 @@ describe("the list", () => {
   test("is named in the three languages", () => {
     setLocale("en");
     expect(draw()).toContain("<h2>Services</h2>");
-    expect([...draw().matchAll(/<span class="nm">(.*?)<\/span>/g)].map((m) => m[1])).toEqual(["Web search", "Read web pages", "Images", "PDFs", "Speech output"]);
+    expect([...draw().matchAll(/<div class="t">(.*?)<\/div>/g)].map((m) => m[1])).toEqual(["Web search", "Read web pages", "Images", "PDFs", "Speech output"]);
     expect(draw()).toContain('aria-label="Turn on Web search"');
     setLocale("ja");
     expect(draw()).toContain("<h2>サービス</h2>");
@@ -298,7 +290,6 @@ describe("the page of a capability", () => {
     expect(html).not.toMatch(/cs-scrim|role="dialog"|aria-modal|data-trap|data-dialog/);
     // the list is not drawn under it: the page takes its place
     expect(html).not.toContain("data-svc-section");
-    expect(html).not.toContain("svc-item");
     expect(draw()).not.toContain("svc-page");
   });
 
@@ -575,15 +566,15 @@ describe("what the section does", () => {
     api.servicesStatus.mockResolvedValue(status());
     const { host, panel } = mount();
     await panel.load();
-    expect(host.querySelectorAll(".cs-item.svc-item")).toHaveLength(5);
+    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(5);
     expect(dlg(host)).toBeNull();
   });
 
   test("the row opens its page, by its name or by its chevron or anywhere on it but the switch", async () => {
     for (const [target, kind, title] of [
-      ['[data-k="svc-open:read"]', "read", "讀網頁"],
-      ['.cs-item[data-id="pdf"] .chev', "pdf", "讀 PDF"],
-      ['.cs-item[data-id="vision"] .svc-now', "vision", "看圖片"],
+      ['.row[data-id="read"] .t', "read", t("services.read")],
+      ['[data-k="svc-open:pdf"]', "pdf", t("services.pdf")],
+      ['.row[data-id="vision"] .d', "vision", t("services.vision")],
     ] as const) {
       api.servicesStatus.mockResolvedValue(status());
       const { host, panel } = mount();
@@ -592,7 +583,7 @@ describe("what the section does", () => {
       expect(titleOf(host), kind).toBe(title);
       expect(dlg(host)!.getAttribute("data-svc-page")).toBe(kind);
       // the page stands where the list stood: the rows are gone
-      expect(host.querySelector(".svc-item")).toBeNull();
+      expect(host.querySelector("[data-svc-section]")).toBeNull();
     }
   });
 
@@ -608,7 +599,7 @@ describe("what the section does", () => {
     // from the list the step back leaves the page for the list of the tab
     pressLayer(input);
     expect(dlg(host)).toBeNull();
-    expect(host.querySelectorAll(".cs-item.svc-item")).toHaveLength(5);
+    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(5);
   });
 
   test("a step back is held while a field of the page is being edited", async () => {
@@ -752,7 +743,7 @@ describe("what the section does", () => {
     expect(dlg(host)).toBeNull();
     expect(host.querySelector(".leaving")).toBeNull();
     expect(drawn[drawn.length - 1]).not.toContain("slide-");
-    expect(host.querySelectorAll(".svc-item")).toHaveLength(5);
+    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(5);
   });
 
   test("the switch turns a capability off and on again, sending the setting, and reads the status again", async () => {

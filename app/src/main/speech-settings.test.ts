@@ -77,11 +77,10 @@ test("Tools saves the speech provider and a separate voice for each provider", a
   vi.mocked(speechTest).mockResolvedValue({ ok: true });
   try {
     await services.load();
-    const speech = document.querySelector('.svc-item[data-id="speech"]')!;
-    const search = document.querySelector('.svc-item[data-id="search"]')!;
-    expect(speech.className).toBe(search.className);
-    expect(Array.from(speech.children, node => node.className)).toEqual(Array.from(search.children, node => node.className));
-    expect(speech.textContent).toContain("Speech output");
+    const speech = document.querySelector('[data-svc-section] .slist > .row[data-id="speech"]')!;
+    expect(speech.querySelector(".lbl > .t")?.textContent).toBe("Speech output");
+    expect(speech.querySelector(".lbl > .d")?.textContent).toContain("Edge TTS");
+    expect([...speech.querySelectorAll(".ctl > button")].map(button => button.className)).toEqual(["tg", "btn icon row"]);
     expect(readAloudActionHTML()).toContain('data-act="read-aloud"');
     click('[data-k="svc-toggle:speech"]');
     await vi.waitFor(() => expect(document.querySelector('[data-k="svc-toggle:speech"]')?.getAttribute("aria-checked")).toBe("false"));

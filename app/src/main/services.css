@@ -1,6 +1,5 @@
-/* 服務 (Settings › 拉斐爾): the list of capabilities and the dialog of each, in the markup and the
-   style of the 「連接」 tab (connections.css: `.cs-list`, `.cs-item`, `.cs-scrim`, `.cs-dialog`), which
-   this only adds to. Colours are the app's tokens. */
+/* Tools uses the shared settings card. The guide's abilities and the provider chooser use connection rows. */
+.slist > .row[data-svc="open"] { cursor: pointer; }
 
 /* A capability is its icon bare, in the colour of the text */
 .svc-ic { display: inline-grid; place-items: center; width: 30px; flex: none; color: var(--text-2); }
