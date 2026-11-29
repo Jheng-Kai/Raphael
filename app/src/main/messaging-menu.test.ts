@@ -1,45 +1,40 @@
 // @vitest-environment happy-dom
-// R-UI-56: removing a person from Telegram waits in the ⋯ of their row.
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-
-const api = vi.hoisted(() => ({ telegramStatus: vi.fn(), telegramRemoveUser: vi.fn() }));
-vi.mock("./api", () => api);
-
-import { installContextMenus, uncoveredOverflows } from "./context-menu";
-import { createMessaging, messagingHTML } from "./messaging";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { installContextMenus, overflowAt, uncoveredOverflows } from "./context-menu";
+import { emptyMessagingView, messagingHTML } from "./messaging";
 import { closeMenu } from "./ui";
 
-const big = "1234567890123456789";
-const status = { connected: true, enabled: true, running: true, error: null, bot: { username: "raph_bot" }, allowed: [{ user_id: big, name: "Ann" }], pending: [] };
+const status = { connected: true, enabled: true, running: true, error: null, bot: { username: "raph_bot" }, allowed: [{ user_id: "42", name: "Ann" }], pending: [] };
 
 let stop: () => void;
 beforeEach(() => {
-  document.body.innerHTML = '<div id="root"></div>';
   stop = installContextMenus(document);
-  api.telegramStatus.mockResolvedValue(status);
-  api.telegramRemoveUser.mockResolvedValue({ ...status, allowed: [] });
 });
 afterEach(() => {
   stop();
   closeMenu();
 });
 
-test("removing a person waits in their row's ⋯, a right click opens it, and it sends the id as the text it is, however large", async () => {
-  const root = document.getElementById("root")!;
-  const panel = createMessaging({ visible: () => true, redraw: () => { root.innerHTML = messagingHTML({ ...panel.view(), expanded: true }); } });
-  root.addEventListener("click", (event) => panel.click(event.target as Element));
-  await panel.load();
-  expect(root.textContent).not.toContain("移除");
-  expect(uncoveredOverflows(root)).toEqual([]);
+test("right-clicking the Telegram bot, person or unplug opens no menu", () => {
+  document.body.innerHTML = messagingHTML({ ...emptyMessagingView(), status });
+  const section = document.querySelector(".msg")!;
+  expect(section.querySelector("[data-overflow], [aria-haspopup=menu]")).toBeNull();
 
-  const row = root.querySelector<HTMLElement>('[data-msg="user-menu"]')!.closest(".msg-sub")!;
-  row.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 2, clientX: 300, clientY: 200 }));
-  row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 300, clientY: 200 }));
-  const item = document.querySelector<HTMLElement>('#app-popover [data-pick="remove"]')!;
-  expect(item.textContent).toContain("移除 Ann");
-  expect(api.telegramRemoveUser).not.toHaveBeenCalled();
+  for (const selector of [".msg-head", ".msg-person", '[data-msg="disconnect"]']) {
+    const target = section.querySelector(selector)!;
+    const mouse = { bubbles: true, cancelable: true, button: 2, clientX: 300, clientY: 200 };
+    target.dispatchEvent(new MouseEvent("pointerdown", mouse));
+    const menu = new MouseEvent("contextmenu", mouse);
+    target.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    expect(overflowAt(target)).toBeNull();
+    expect(document.querySelector("#app-popover")).toBeNull();
+  }
+});
 
-  item.click();
-  await vi.waitFor(() => expect(api.telegramRemoveUser).toHaveBeenCalledWith(big));
-  panel.reset();
+test.each(["slack", "discord"] as const)("the paired person in %s keeps the existing overflow", kind => {
+  document.body.innerHTML = messagingHTML({ ...emptyMessagingView(), kind, status, expanded: true });
+  const button = document.querySelector('[data-msg="user-menu"]')!;
+  expect(overflowAt(document.querySelector(".msg-who"))?.button).toBe(button);
+  expect(uncoveredOverflows()).toEqual([]);
 });

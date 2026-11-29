@@ -1,13 +1,7 @@
 import { visibilityGate, windowVisible } from "./window-visibility";
-// Telegram, in the 訊息平台 tab of Settings: Raphael can be reached from a phone. It is drawn with the
-// rows of every other tab, name on the left and controls on the right. Connected, it is one row (the
-// mark, the bot, a dot for its state, a switch) that opens on a row for each pairing code and each
-// person who may talk to her; before it is set up, a row with a way to BotFather and a row with the
-// token field. `messagingHTML` draws it from a snapshot (pure, so its rules can be tested without a
-// browser); `createMessaging` holds the state and does what the buttons say, through the core. The
-// bot token is typed here, sent to the core once and dropped: it is kept in the vault and never comes
-// back to this page. Words are kept to what cannot be shown: errors, the codes and the confirmation
-// of 中斷連線; every icon button says what it does in its label and tooltip.
+// A member's chat platforms share a card in Details. Telegram shows its bot, pairing codes and
+// people in one list. Slack and Discord keep their expandable details. The controller holds the
+// state and sends actions through the core. Bot tokens are kept in the vault and never read back.
 
 import * as api from "./api";
 import { describeError } from "./format";
@@ -99,7 +93,10 @@ function setupRows(v: MessagingView, kind: MessagingKind): string[] {
   ];
 }
 
-function detailRows(v: MessagingView, s: TelegramStatus): string[] {
+const telegramDisconnect = (busy: boolean): string =>
+  iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true });
+
+function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind): string[] {
   const off = v.busy ? " disabled" : "";
   const pending = s.pending.map((p) => {
     const who = p.name || t("msg.tg.someone");
@@ -113,19 +110,21 @@ function detailRows(v: MessagingView, s: TelegramStatus): string[] {
       { cls: "msg-sub" },
     );
   });
-  const people = s.allowed.map((u) => {
+  const people = s.allowed.map((u, index) => {
     const name = u.name || String(u.user_id);
     return row(
       `<span class="msg-pair"><span class="msg-avatar" aria-hidden="true">${monogram(name)}</span><span class="msg-who" title="${esc(String(u.user_id))}">${esc(name)}</span></span>`,
       "",
-      iconButton("more", t("members.more", { p0: name }), ` data-msg="user-menu" data-user="${u.user_id}" aria-haspopup="menu" aria-expanded="false"${off}`),
-      { cls: "msg-sub" },
+      kind === "telegram"
+        ? (index === s.allowed.length - 1 ? telegramDisconnect(v.busy) : "")
+        : iconButton("more", t("members.more", { p0: name }), ` data-msg="user-menu" data-user="${u.user_id}" aria-haspopup="menu" aria-expanded="false"${off}`),
+      { cls: "msg-sub msg-person" },
     );
   });
   return [...pending, ...people];
 }
 
-/** Telegram: its rows, 中斷連線 as the last of them, then under the card the one line before anyone has paired. */
+/** A platform's setup, status and pairing rows. */
 export function messagingHTML(v: MessagingView): string {
   const kind = v.kind ?? "telegram";
   if (v.channels) return messagingHTML({ ...v, channels: undefined }) + (["slack", "discord"] as const).map(name => messagingHTML({ ...(v.channels?.[name] ?? emptyMessagingView()), kind: name })).join("");
@@ -138,26 +137,25 @@ export function messagingHTML(v: MessagingView): string {
   if (!v.status.connected) return group(setupRows(v, kind));
   const s = v.status;
   const { dot, label, fault } = state(s, kind);
-  const open = isExpanded(v, s);
+  const telegram = kind === "telegram";
+  const open = telegram || isExpanded(v, s);
   const bot = s.bot?.username ? `@${s.bot.username}` : words("msg.tg.bot", kind);
   const badge = s.pending.length ? `<span class="msg-badge num" title="${esc(t("msg.tg.pairing"))}">${s.pending.length}</span>` : "";
+  const name = headName(bot, dotHTML(dot, label) + badge, kind);
+  const toggle = tg(s.enabled, words("msg.tg.switch", kind), ` data-msg="enable"${v.busy ? " disabled" : ""}`);
   const head = row(
-    // The mark says the platform; the name is the bot.
-    // The whole name is the button that opens the details, with no arrow, and the switch stands alone on the right,
-    // in line with the 「設定」 buttons under it.
-    `<button type="button" class="btn msg-open" data-msg="expand" aria-expanded="${open}">${headName(bot, dotHTML(dot, label) + badge, kind)}</button>`,
+    telegram ? name : `<button type="button" class="btn msg-open" data-msg="expand" aria-expanded="${open}">${name}</button>`,
     "",
-    tg(s.enabled, words("msg.tg.switch", kind), ` data-msg="enable"${v.busy ? " disabled" : ""}`),
+    (telegram && !s.allowed.length ? telegramDisconnect(v.busy) : "") + toggle,
     { cls: "msg-head" },
   );
-  // 中斷連線 is a row of the card like any other setting, never a button left under it.
-  const disconnect = row(
+  const disconnect = telegram ? [] : [row(
     esc(words("msg.tg.disconnectTitle", kind)),
     esc(t("msg.tg.disconnectAbout")),
     actionRow({ destructive: { label: esc(t("msg.tg.disconnect")), kind: "sm", attrs: ` data-msg="disconnect"${v.busy ? " disabled" : ""}` } }),
     {},
-  );
-  const rows = [head, ...(fault ? [note(st(dot === "err" ? "err" : "warn", label), ' role="alert"')] : []), ...(open ? [...detailRows(v, s), disconnect] : [])];
+  )];
+  const rows = [head, ...(fault ? [note(st(dot === "err" ? "err" : "warn", label), ' role="alert"')] : []), ...(open ? [...detailRows(v, s, kind), ...disconnect] : [])];
   // Before anyone has paired there is nothing to show but how to begin: the one line that says it.
   const waiting = open && !s.pending.length && !s.allowed.length ? `<p class="foot">${esc(t("msg.tg.waitingLead", { p0: bot }).split("Telegram").join(title(kind)))}</p>` : "";
   return group(rows, waiting);

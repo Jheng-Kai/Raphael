@@ -311,12 +311,17 @@ Select a member, then click the stacked header title for details.
 At compact width press a member's face in the rail to select a member first. The same title
 closes the panel; its close button updates the same remembered session state. Details holds the face (a press shows
 every picture and colour at once; under the pointer the face dims along its own outline with a white pencil in its middle, as on the owner's photo in Settings), the routines, Raphael's conversations, 訊息平台 (each Telegram, Slack and
-Discord bot not set up is one row with 設定; a connected one is its card with pairing) and 成員設定: rows for 技能 and 記憶 with their counts and 成員設定 for the rest
+Discord bot not set up is one row with 設定; a connected one shows its pairing rows in the same card) and 成員設定: rows for 技能 and 記憶 with their counts and 成員設定 for the rest
 (commands, voice, personality, instructions, group, hiding), each opening its page in the panel with a way back. A bot's
 設定 and the header's share send the owner's words into that member's conversation with an `intent` (chat-ask.ts): the
 member sets it up there, with a card for a token, and share answers with a template card. Settings holds no bot. Scenes: details, raphael-details,
-member-avatar, slime-picker, slime-picker-tab, work-messaging-setup, work-messaging-pairing, messaging-paired-aligned. The sidebar plus is the member creation entry; verify the
+member-avatar, slime-picker, slime-picker-tab, work-messaging-setup, work-messaging-pairing, messaging-paired-aligned, telegram-disconnect-ask, telegram-disconnected. The sidebar plus is the member creation entry; verify the
 complete flow for creation changes.
+
+Telegram shows the bot name, status dot and switch, followed by its pairing codes and paired people in the same list.
+Each person has a monogram and name. The last person's row ends with the shared red unplug icon. Before pairing,
+the unplug is beside the bot switch. It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184)
+and returns the platform to its setup row. The icon uses `msg.tg.disconnectTitle` for its tooltip and accessible name.
 
 A member's face is a slime (R-UI-116, R-SLIME-PICK-01): its picker in
 the details panel, on the settings page and in the maker shows the slimes alone, with no 生成 tab and no picture drawn by an image
@@ -562,6 +567,8 @@ The menu is the very one the ⋯ opens, because the button is pressed and its ow
 (「移到分組」) stands at the pointer too. Shift+F10 and the Menu key open it under the ⋯ of the focused row. A right button dragged more than a few pixels opens
 nothing, so that a drag (the sidebar board's pan, later) is not a click. Anywhere else there is no browser menu, and a text field keeps its own. A left click on a conversation row
 still opens that conversation: it is the row's own action, and a menu on it would leave no way to open one from the list.
+Telegram's bot and paired people have no overflow menu. `messaging-paired-aligned` right-clicks the bot name,
+the person's name and the unplug and checks that no menu or confirmation opens.
 
 `OVERFLOW_ROWS` in app/src/main/context-menu.ts is the one table of every ⋯ and its row. A ⋯ drawn without a line in it fails app/src/main/context-menu.test.ts,
 and the audit of every look scene (`R-UI-44`) fails a rendered ⋯ that no row reaches.
@@ -574,7 +581,7 @@ npm run look -- context-menu-member context-menu-conversation context-menu-routi
 
 Clear, clear all, delete and remove never stand open on a page. They wait in the ⋯ of the row or section title they
 act on, and its right click: the clears of Settings › 資料 in their rows (所有聽寫紀錄,
-所有對話紀錄), a person's removal in their Telegram row and a downloaded local model's deletion in its row of the chooser.
+所有對話紀錄) and a downloaded local model's deletion in its row of the chooser.
 Every item that destroys or disconnects (`ask` of `openActions`, `openConfirmMenu`, both in app/src/main/member-column.ts) closes its menu on a press and opens the shared
 confirmation dialog (`confirmDelete`, app/src/main/member-dialogs.ts): a title that asks about that one thing and names it, a sentence of what
 happens, 取消 and a primary button with the item's own word (R-UI-184). The action waits for confirmation; 取消, Escape and the scrim do nothing, and the focus goes back to the ⋯.
@@ -583,13 +590,14 @@ a project folder and a skill or command all ask in that dialog. A clear of 資�
 
 The audit of every look scene (`R-UI-56`) fails a button named for clearing, deleting or removing, in any of the three languages, unless it stands in a menu, in a
 dialog about that one thing (`.mb-dialog`, `.cs-dialog`), or in what is being composed (`.composer`, `.draft-panel`); a question that replaces a row in its own place is rejected. The Settings window is a page: it is
-not excepted. Telegram's 中斷連線 (a row of its card that opens the red dialog), a pending person's reject and a mail draft's 捨棄 use other words and stay where they are.
+not excepted. Telegram's unplug is a direct action like the subscription account unplug: both open the same red
+confirmation. The Telegram journey checks that cancellation keeps the pairing and confirmation sends the disconnect once.
 
 ```powershell
-npm run look -- dictation messaging-paired-aligned messaging-user-menu messaging-user-removed model-choices-local-menu context-menu-local-model --theme both --width 1120,720,1920x1080
+npm run look -- dictation messaging-paired-aligned telegram-disconnect-ask telegram-disconnected model-choices-local-menu context-menu-local-model --theme both --width 1120,720,1920x1080
 ```
 
-Each scene presses the real right button (the `right-click` driver step, which keeps the point it pressed) and its `context-menu` check asserts that the menu is open, starts
+Each context menu scene presses the real right button (the `right-click` driver step, which keeps the point it pressed) and its `context-menu` check asserts that the menu is open, starts
 at the pointer, does not cover it, and has the same items as the menu a click on the ⋯ opens. It closes the menu on the way, and the scene presses again so that the picture
 shows it. `context-menu-key` presses Shift+F10 (`key` with `shift`) on the focused member row and asserts that the menu stands under its ⋯. The connection and message
 scenes are in [Connections and MCP](connections-mcp.md) and [Conversation](conversation.md).

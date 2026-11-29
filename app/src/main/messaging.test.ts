@@ -7,8 +7,8 @@ const api = vi.hoisted(() => ({
   telegramSetEnabled: vi.fn(),
   telegramApprove: vi.fn(),
   telegramReject: vi.fn(),
-  telegramRemoveUser: vi.fn(),
   telegramDisconnect: vi.fn(),
+  messagingCall: vi.fn(),
   openLink: vi.fn(),
 }));
 vi.mock("./api", () => api);
@@ -16,7 +16,7 @@ vi.mock("./member-dialogs", () => ({ confirmDelete: vi.fn(async () => true), ope
 vi.mock("./ui", async (original) => ({ ...(await original<typeof import("./ui")>()), toaster: { info: vi.fn() } }));
 
 import { confirmDelete } from "./member-dialogs";
-import { type MessagingView, type TelegramStatus, createMessaging, emptyMessagingView, messagingHTML } from "./messaging";
+import { type MessagingView, type TelegramStatus, createMessaging, createRaphaelChannel, emptyMessagingView, messagingHTML } from "./messaging";
 
 afterEach(() => setLocale("zh-TW"));
 
@@ -74,46 +74,46 @@ describe("the setup", () => {
 });
 
 describe("when connected", () => {
-  test("one row: the bot, a dot for its state, the switch and a button that opens the rest", () => {
+  test("Telegram shows the bot and paired person as two rows with one red unplug", () => {
     const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "1", name: "Ann" }] }) }));
+    const rows = html.split('<div class="row ').slice(1);
+    expect(rows).toHaveLength(2);
     expect(html).toContain("@raph_bot");
     expect(html).toContain('class="dot ok" role="img" aria-label="已連接"');
-    expect(html).toContain('role="switch" aria-checked="true"');
-    expect(html).toContain('data-msg="expand" aria-expanded="false"');
-    expect(html).not.toContain('data-msg="disconnect"'); // closed: only the row
-    expect(visible(html)).toBe("@raph_bot");
+    expect(rows[0]).toContain('role="switch" aria-checked="true"');
+    expect(rows[0]).not.toContain('data-msg="disconnect"');
+    const label = t("msg.tg.disconnectTitle");
+    expect(rows[1]).toContain('class="msg-avatar"');
+    expect(rows[1]).toContain('class="msg-who" title="1">Ann');
+    expect(rows[1]).toContain(`<div class="ctl"><button type="button" class="btn icon danger" aria-label="${label}" title="${label}" data-msg="disconnect"><svg`);
+    expect(rows[1]).toContain('<path d="m19 5 3-3"/>');
+    expect(html).not.toContain('data-msg="expand"');
+    expect(visible(html)).toBe("@raph_bot A Ann");
   });
 
-  test("before anyone has paired it is open on the one line that says how", () => {
+  test("before anyone has paired the bot row holds the unplug and the pairing instruction follows", () => {
     const html = messagingHTML(view({ status: status() }));
-    expect(html).toContain('data-msg="expand" aria-expanded="true"');
+    expect(html.match(/<div class="row /g)).toHaveLength(1);
     expect(html).toContain("用 Telegram 傳訊息給 @raph_bot");
-    expect(html).toContain('data-msg="disconnect"');
+    expect(html).toMatch(/class="row msg-head".*data-msg="disconnect".*data-msg="enable"/);
   });
 
-  test("中斷連線 is the last row inside the card, never a button left under it", () => {
-    const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "1", name: "Ann" }] }), expanded: true }));
-    const list = html.slice(html.indexOf('<div class="slist">'), html.lastIndexOf("</div>") + 6);
-    expect(list).toContain('data-msg="disconnect"');
-    expect(html).not.toContain("msg-foot");
-    expect(html).toContain("中斷 Telegram");
-  });
-
-  test("a waiting code opens it on a row of its own, with ✓ and ✗ named for the code", () => {
+  test("a waiting code has a row of its own, with its approve and reject buttons named for the code", () => {
     const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "1", name: "Bo" }], pending: [{ code: "AB3DEF", name: "Ann", expires_in_s: 540 }] }) }));
-    expect(html).toContain('data-msg="expand" aria-expanded="true"');
     expect(html).toMatch(/<div class="row msg-sub">.*AB3DEF/);
     expect(html).toContain('aria-label="核准 AB3DEF" title="核准 AB3DEF" data-msg="approve" data-code="AB3DEF"');
     expect(html).toContain('aria-label="拒絕 AB3DEF" title="拒絕 AB3DEF" data-msg="reject" data-code="AB3DEF"');
     expect(html).toContain('class="msg-badge num"');
   });
 
-  test("the people who may talk to it, each on a row whose ⋯ is named for them and holds the removal (R-UI-56)", () => {
-    const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "42", name: "Ann <b>" }] }), expanded: true }));
-    expect(html).toContain('aria-label="「Ann &lt;b&gt;」的選項"');
-    expect(html).toContain('data-msg="user-menu" data-user="42"');
-    expect(html).not.toContain("移除");
+  test("multiple paired people are all shown with one unplug on the final row", () => {
+    const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "42", name: "Ann <b>" }, { user_id: "43", name: "Bo" }] }) }));
+    const rows = html.split('<div class="row msg-sub msg-person">').slice(1);
+    expect(rows).toHaveLength(2);
     expect(html).toContain("Ann &lt;b&gt;");
+    expect(rows[0]).not.toContain('data-msg="disconnect"');
+    expect(rows[1]).toContain('title="43">Bo');
+    expect(rows[1]).toContain('data-msg="disconnect"');
   });
 
   test("an off switch is a grey dot; a revoked token is a red dot and the reason in words", () => {
@@ -182,9 +182,9 @@ describe("the controller", () => {
     c.reset();
   });
 
-  test("the row opens and closes on the reader's word", async () => {
-    api.telegramStatus.mockResolvedValue(status({ allowed: [{ user_id: "1", name: "Ann" }] }));
-    const c = make();
+  test("the Slack row still opens and closes on the reader's word", async () => {
+    api.messagingCall.mockResolvedValue(status({ allowed: [{ user_id: "1", name: "Ann" }] }));
+    const c = createRaphaelChannel({ visible: () => true, redraw: () => void redraws++ }, "slack");
     await c.load();
     expect(c.view().expanded).toBeNull();
     click(c, "expand");
@@ -196,7 +196,7 @@ describe("the controller", () => {
   });
 
   test("disconnect asks in the red dialog and runs only after confirmation", async () => {
-    api.telegramStatus.mockResolvedValue(status());
+    api.telegramStatus.mockResolvedValue(status({ allowed: [{ user_id: "1", name: "Ann" }] }));
     const c = make();
     await c.load();
     vi.mocked(confirmDelete).mockResolvedValueOnce(false);
@@ -206,7 +206,8 @@ describe("the controller", () => {
     expect(api.telegramDisconnect).not.toHaveBeenCalled(); // Cancel, Escape and the scrim do nothing
     api.telegramDisconnect.mockResolvedValue(status({ connected: false, bot: null }));
     click(c, "disconnect");
-    await vi.waitFor(() => expect(api.telegramDisconnect).toHaveBeenCalled());
+    await vi.waitFor(() => expect(c.view().status).toMatchObject({ connected: false }));
+    expect(api.telegramDisconnect).toHaveBeenCalledTimes(1);
     c.reset();
   });
 

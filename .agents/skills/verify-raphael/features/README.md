@@ -11,7 +11,9 @@ icon scenes include `accounts-menu`, `accounts-relogin-menu`, `server-menu`, `me
 `computer-maintenance-menu` and `safety-rules-icons`. The `automations-delete-own`, `raphael-skills`,
 `connector-uninstalled` and `project-folder-remove` journeys exercise the red confirmation before removing.
 The recent folder's × uses the ordinary menu icon colour and opens this confirmation (R-UI-184).
-`messaging-paired-aligned` and `work-messaging-pairing` show messaging cards.
+`messaging-paired-aligned` checks the red Telegram unplug and its placement, `telegram-disconnect-ask` checks its
+confirmation, and `telegram-disconnected` checks cancellation and return to setup. `work-messaging-pairing` shows
+Slack and Discord pairing.
 `missing-provider-repair` shows the provider's Remove button.
 `window-hover-close` and `window-hover-modal` check the caption's own hover colour.
 

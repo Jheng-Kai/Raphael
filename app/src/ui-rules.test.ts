@@ -135,13 +135,14 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
     'messaging.ts: danger for t("msg.tg.removeUser", { p0: name }) = true',
+    'messaging.ts: danger for iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true }) = true',
     'model-picker.ts: danger for t("local.deleteLabel", { p0: target.dataset.title ?? name }) = true',
     'pages/dictionary.ts: danger for t("dictionary.006", { p0: entry.word }) = true',
     'pages/history.ts: danger for t("history.004") = true',
     "safety-rules.ts: danger for iconButton(\"trash\", t(\"rules.delete\", { p0: rule.action }), ` data-rule=\"delete\" data-id=\"${rule.id}\"${off}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busy}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
-    // The destructive slot of an action row: Telegram's 中斷連線 and a service key's 移除.
+    // The destructive slot of an action row covers work chat disconnections and service key removals.
     "ui.ts: danger for button({ ...o.destructive, danger: true }) = true",
     "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\"', \"\", { danger: true }) = true",
   ];

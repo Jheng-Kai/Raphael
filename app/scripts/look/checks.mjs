@@ -4393,12 +4393,43 @@ export function checkRendered(name, context = {}) {
     require(Math.abs((a.left+a.right)/2-(s.left+s.right)/2)<=2,'centred across the stage');
     return {check:name};
   }
-  if(name==='messaging-paired-aligned'){
-    const card=document.querySelector('[data-msg-kind="telegram"]'),mark=card?.querySelector('.msg-head .msg-mark'),face=card?.querySelector('.msg-sub .msg-avatar'),title=[...(card?.querySelectorAll('.row:not(.msg-head):not(.msg-sub) > .lbl')??[])].find(visible);
-    require(visible(mark)&&visible(face)&&title,'the bot, a paired person and 中斷 Telegram are shown');
-    const left=mark.getBoundingClientRect().left;
-    require(Math.abs(face.getBoundingClientRect().left-left)<1&&Math.abs(title.getBoundingClientRect().left-left)<1,'the person and 中斷 Telegram start on the bot mark\'s left edge');
-    return {check:name,left};
+  if (name === "messaging-paired-aligned") {
+    const card = document.querySelector('.member-msg section[data-msg-kind="telegram"]');
+    const rows = [...(card?.querySelectorAll(":scope > .slist > .row") ?? [])];
+    require(rows.length === 2 && rows[0].matches(".msg-head") && rows[1].matches(".msg-person"), `Telegram has two sibling rows, bot then person (${rows.length} found)`);
+    const [bot, person] = rows;
+    const mark = bot.querySelector(".msg-mark"), toggle = bot.querySelector('[role="switch"]'), face = person.querySelector(".msg-avatar");
+    const unplug = person.querySelector(':scope > .ctl > button[data-msg="disconnect"]:last-child');
+    require(visible(mark) && visible(bot.querySelector(".msg-bot")) && visible(bot.querySelector(".dot.ok")) && visible(toggle), "the bot has its mark, name, status and switch");
+    require(visible(face) && visible(person.querySelector(".msg-who")), "the person has a monogram and name");
+    require(visible(unplug) && unplug.matches(".btn.icon.danger") && unplug.querySelector('svg path[d="m19 5 3-3"]'), "the person's trailing action is the shared unplug icon");
+    require(getComputedStyle(unplug).color === tokenColour(unplug, "--err"), "the unplug is painted with the destructive colour");
+    const label = unplug.getAttribute("aria-label");
+    require(label?.includes("Telegram") && unplug.title === label, "the unplug names Telegram in its tooltip and accessible label");
+    require(card.querySelectorAll('[data-msg="disconnect"]').length === 1 && !card.querySelector('[data-msg="expand"], [data-overflow], .row > .lbl > .d') && !card.textContent.includes(label), "one unplug, no expand control, overflow or disconnect copy in the list");
+    const left = mark.getBoundingClientRect().left, right = unplug.getBoundingClientRect().right;
+    require(Math.abs(face.getBoundingClientRect().left - left) < 1, "the person's avatar aligns with the Telegram mark");
+    require(Math.abs(toggle.getBoundingClientRect().right - right) < 1, "the unplug aligns with the switch at the right edge");
+    return { check: name, rows: rows.length, left, right };
+  }
+  if (name === "telegram-no-context-menu") {
+    const { x, y } = window.__look.pointer;
+    require(document.elementFromPoint(x, y)?.closest('.member-msg section[data-msg-kind="telegram"]'), "the right click landed on the Telegram section");
+    require(!document.querySelector('#app-popover, .mb-delete'), "right-clicking Telegram opens no menu or confirmation");
+    return { check: name };
+  }
+  if (name === "telegram-disconnect-ask" || name === "telegram-disconnected") {
+    const calls = window.__look.calls.filter(call => call.method === "messaging.member.disconnect");
+    if (name === "telegram-disconnect-ask") {
+      const dialog = document.querySelector(".mb-dialog.mb-delete");
+      require(visible(dialog) && dialog.querySelector("h2").textContent.includes("Telegram"), "the shared confirmation names Telegram");
+      requireRedDialog(dialog, "the Telegram question");
+      require(calls.length === 0, "no disconnection is sent before confirmation");
+    } else {
+      require(calls.length === 1 && calls[0].params.member_id === 1 && !("platform" in calls[0].params), "confirmation disconnects the member's Telegram exactly once");
+      require(!document.querySelector('.mb-delete, .member-msg section[data-msg-kind="telegram"]') && visible(document.querySelector('.member-msg [data-intent="setup-telegram"]')), "the connection is replaced by the Telegram setup row");
+    }
+    return { check: name };
   }
   if(name==='sidebar-rail'){
     const nav=document.getElementById('nav'),compact=matchMedia('(max-width: 859px)').matches;
@@ -6147,10 +6178,6 @@ export function checkRendered(name, context = {}) {
     // Only its own skills are rows (R-SKILL-17): a team skill is never one, and its package stays read-only under 來自團隊技能.
     require(!pane.querySelector('[data-ms="skill-open"][data-id="32"]') && visible(pane.querySelector('.ms-lib-row')), "the team package stays, and no team skill is a row of its own");
     require(!pane.querySelector('[data-ms="skill-undo"]') && !/復原|undo/i.test(pane.textContent), "the list has no way to bring the skill back");
-    return { check: name };
-  }
-  if (name === "messaging-user-removed") {
-    require(window.__look.calls.some(call => call.method === "messaging.telegram.remove_user" && call.params.user_id === "42"), "the person was removed through the core");
     return { check: name };
   }
   if (name === "local-model-menu") {

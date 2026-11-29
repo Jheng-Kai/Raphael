@@ -1121,6 +1121,16 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<div class="mp-resource"><button class="danger">Delete</button></div><div role="menu"><div class="mp-resource"><button class="danger">Delete</button></div></div><div class="mp-resource" hidden><button class="danger">Delete</button></div>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-11')).toHaveLength(1);
   });
+  it("permits the red Telegram unplug only in its reserved row control", () => {
+    const rule = html => productAudit(html).audit().productRules.filter(item => item.rule === "R-UI-11");
+    const unplug = '<button class="btn icon danger" data-msg="disconnect" aria-label="Disconnect Telegram"></button>';
+    const section = (kind, row, button = unplug) => `<div class="member-msg"><section class="msg" data-msg-kind="${kind}"><div class="slist"><div class="row ${row}"><div class="ctl">${button}</div></div></div></section></div>`;
+    expect(rule(section("telegram", "msg-person"))).toEqual([]);
+    expect(rule(section("telegram", "msg-head"))).toEqual([]);
+    expect(rule(section("telegram", "msg-sub"))).toHaveLength(1);
+    expect(rule(section("slack", "msg-person"))).toHaveLength(1);
+    expect(rule(section("telegram", "msg-person", '<button class="btn icon danger" aria-label="Delete"></button>'))).toHaveLength(1);
+  });
   it("rejects a button that destroys standing open on a page (R-UI-56)", () => {
     const rule = html => productAudit(html).audit().productRules.filter(item => item.rule === 'R-UI-56').map(item => item.text || item.tag);
     // In the open: the words a clear, a delete or a removal goes by, on a word button or an icon's label, in each language.
