@@ -10,7 +10,24 @@ export interface LearnedNotice {
 export type LearnedEvent = ({ type: "show" } & LearnedNotice) | { type: "dismiss"; revision: number };
 export interface LearnedActions {
   layout(revision: number, width: number, height: number): Promise<unknown>;
+  /** The pill is drawn on a visible window: the shell starts its five seconds now. */
+  painted(revision: number): Promise<unknown>;
   finish(revision: number): Promise<unknown>;
+}
+
+/** Resolves once the page is visible, then after two animation frames: what was asked to be drawn has been drawn. */
+function painted(isStale: () => boolean): Promise<boolean> {
+  const visible = new Promise<void>(resolve => {
+    if (document.visibilityState === "visible") return resolve();
+    const onChange = () => {
+      if (document.visibilityState !== "visible" && !isStale()) return;
+      document.removeEventListener("visibilitychange", onChange);
+      resolve();
+    };
+    document.addEventListener("visibilitychange", onChange);
+  });
+  const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+  return visible.then(frame).then(frame).then(() => !isStale());
 }
 
 /** The native window times the notice and observes hover even over click-through text. */
@@ -49,7 +66,10 @@ export function learnedPill(root: HTMLElement, actions: LearnedActions) {
       void Promise.resolve(document.fonts?.ready).then(() => {
         if (current !== notice) return;
         const bounds = root.getBoundingClientRect();
-        return actions.layout(notice.revision, Math.ceil(bounds.width), Math.ceil(bounds.height));
+        return actions.layout(notice.revision, Math.ceil(bounds.width), Math.ceil(bounds.height)).then(() => painted(() => current !== notice));
+      }).then(seen => {
+        // The shell times the notice from this report; a notice dismissed or replaced meanwhile reports nothing.
+        if (seen && current === notice) return actions.painted(notice.revision);
       }).catch(error => console.warn("learned pill could not be placed", error));
       return true;
     },

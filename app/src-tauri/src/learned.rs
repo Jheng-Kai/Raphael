@@ -14,14 +14,18 @@ use tauri::{
 const LABEL: &str = "learned";
 /// The page fades its pill out in this long (`learned.css`, a little over it); the window goes after that, never before.
 const FADE: Duration = Duration::from_millis(220);
-/// How long a notice is on the screen, from the moment its window is shown, however many words it
-/// names and wherever the pointer is: the pill stands just above the taskbar, where a pointer often
-/// rests, so the pointer never holds it.
+/// How long a notice is on the screen, counted from the moment its page reports that the pill is painted on
+/// the shown window (`learned_painted`), however many words it names and wherever the pointer is: the pill
+/// stands just above the taskbar, where a pointer often rests, so the pointer never holds it.
 const DISPLAY_TIME: Duration = Duration::from_secs(5);
+/// How long the shell waits for that report after it shows the window. A window that was hidden has to resume
+/// and paint before anything is seen; should the report never come, the notice is timed from here all the same,
+/// so a pill can never stay.
+const PAINT_WAIT: Duration = Duration::from_secs(2);
 /// How often the end of a notice is checked.
 const TICK: Duration = Duration::from_millis(30);
 
-/// The time of one notice, from its reveal.
+/// The time of one notice, from the moment it is seen.
 struct Countdown {
     ends: Instant,
 }
@@ -50,6 +54,8 @@ struct Batch {
 struct Active {
     batch: Batch,
     revision: u64,
+    /// The window has been shown for this notice; its page has not necessarily painted yet.
+    revealed: bool,
     countdown: Option<Countdown>,
     undoing: bool,
     leaving: bool,
@@ -105,6 +111,7 @@ impl Queue {
         self.current = Some(Active {
             batch,
             revision: next_revision(),
+            revealed: false,
             countdown: None,
             undoing: false,
             leaving: false,
@@ -116,6 +123,29 @@ impl Queue {
         self.current
             .as_mut()
             .filter(|active| active.revision == revision && !active.leaving)
+    }
+
+    /// Note that the window has been shown for `revision`; true the first time only.
+    fn reveal(&mut self, revision: u64) -> bool {
+        match self.active(revision) {
+            Some(active) if !active.revealed => {
+                active.revealed = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Start the five seconds of `revision` at `now`: only once its window is shown, only once, and only
+    /// for the notice that is current. Returns whether this call started them.
+    fn start_countdown(&mut self, revision: u64, now: Instant) -> bool {
+        match self.active(revision) {
+            Some(active) if active.revealed && active.countdown.is_none() => {
+                active.countdown = Some(Countdown::new(now));
+                true
+            }
+            _ => false,
+        }
     }
 
     fn send_current(&mut self) -> Result<(), String> {
@@ -298,6 +328,9 @@ pub fn learned_layout(
     let window = app
         .get_webview_window(LABEL)
         .ok_or("learned window is missing")?;
+    // A hidden window's page is kept at the low memory target, and can take seconds to paint after the
+    // window is shown: the page runs at the normal target while a notice is up.
+    crate::webview_power::low_memory(&window, false);
     let monitor = foreground_monitor(&app)
         .or_else(|| app.primary_monitor().ok().flatten())
         .ok_or("no monitor")?;
@@ -324,17 +357,42 @@ pub fn learned_layout(
     window
         .run_on_main_thread(move || {
             let mut queue = queue(&app);
-            let Some(active) = queue.active(revision) else {
+            if queue.active(revision).is_none() {
                 return;
-            };
+            }
             reveal(&handle);
-            if active.countdown.is_none() {
-                active.countdown = Some(Countdown::new(Instant::now()));
+            // The five seconds start when the page reports it has painted (`learned_painted`), or after
+            // `PAINT_WAIT` should it not.
+            if queue.reveal(revision) {
                 drop(queue);
-                expire(app, revision);
+                paint_fallback(app, revision);
             }
         })
         .map_err(|e| e.to_string())
+}
+
+/// The page reports that the pill is painted on the shown window: its five seconds start now.
+#[tauri::command]
+pub fn learned_painted(app: AppHandle, webview: Webview, revision: u64) -> Result<(), String> {
+    crate::commands::ensure_caller(webview.label(), LABEL)?;
+    begin(&app, revision);
+    Ok(())
+}
+
+/// Time the notice from now, once; a report for another revision, or before its window is shown, does nothing.
+fn begin(app: &AppHandle, revision: u64) {
+    let started = queue(app).start_countdown(revision, Instant::now());
+    if started {
+        expire(app.clone(), revision);
+    }
+}
+
+/// Time the notice anyway when its page never reports being painted.
+fn paint_fallback(app: AppHandle, revision: u64) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(PAINT_WAIT).await;
+        begin(&app, revision);
+    });
 }
 
 /// Show the window on its owning thread without activating it.
@@ -403,6 +461,7 @@ fn dismiss(app: &AppHandle, state: &mut Queue, revision: u64, undone: bool) {
             let mut queue = queue(&handle);
             if let Some(window) = handle.get_webview_window(LABEL) {
                 let _ = window.hide();
+                crate::webview_power::low_memory(&window, true);
             }
             queue.current = None;
             let _ = advance(&handle, &mut queue);
@@ -601,8 +660,9 @@ mod tests {
 
     #[test]
     fn the_pill_stays_five_seconds_from_when_it_appears() {
-        // R-UI-51: the owner found the pill and its Undo up far too long (ten seconds, two more for
-        // each further word, and paused for as long as the pointer rested over it).
+        // R-UI-51: the pill and its Undo were up far too long (ten seconds, two more for each further
+        // word, and paused for as long as the pointer rested over it). The five seconds count from when the
+        // pill is painted on the shown window, not from when the window is shown.
         assert_eq!(DISPLAY_TIME, Duration::from_secs(5));
         let shown = Instant::now();
         let at = |ms| shown + Duration::from_millis(ms);
@@ -623,6 +683,111 @@ mod tests {
             !expire.contains("cursor"),
             "the pointer never holds the pill"
         );
+        let layout = production.split("pub fn learned_layout(").nth(1).unwrap();
+        let layout = layout.split("\n}\n").next().unwrap();
+        assert!(
+            !layout.contains("Countdown::new") && !layout.contains("start_countdown"),
+            "showing the window does not start the time"
+        );
+    }
+
+    /// A queue showing notice `revision`, as the page has been told, and nothing more.
+    fn showing(revision: u64) -> Queue {
+        let mut queue = Queue {
+            channel: Some(Channel::new(|_| Ok(()))),
+            ..Queue::default()
+        };
+        queue.pending.push_back(Batch {
+            words: vec!["Composio".to_owned()],
+            token: None,
+            language: "en".to_owned(),
+            theme: "light".to_owned(),
+        });
+        assert!(queue.advance(|| revision));
+        queue
+    }
+
+    #[test]
+    fn the_time_starts_on_the_painted_report_and_not_when_the_window_is_shown() {
+        let mut queue = showing(7);
+        let shown = Instant::now();
+        // Nothing is timed before the window is shown, so an early report starts nothing.
+        assert!(!queue.start_countdown(7, shown));
+        assert!(queue.reveal(7));
+        assert!(!queue.reveal(7), "a second layout does not show it again");
+        assert!(
+            queue.active(7).unwrap().countdown.is_none(),
+            "showing the window starts no time"
+        );
+        // The page paints three seconds later (a resumed page can be slow): the five seconds start there.
+        let painted = shown + Duration::from_secs(3);
+        assert!(queue.start_countdown(7, painted));
+        let countdown = queue.active(7).unwrap().countdown.as_ref().unwrap();
+        assert!(!countdown.expired(shown + Duration::from_secs(5), false));
+        assert!(!countdown.expired(painted + Duration::from_millis(4_999), false));
+        assert!(countdown.expired(painted + Duration::from_secs(5), false));
+        // A later report, or the fallback after it, never restarts the time.
+        assert!(!queue.start_countdown(7, painted + Duration::from_secs(1)));
+        let countdown = queue.active(7).unwrap().countdown.as_ref().unwrap();
+        assert!(countdown.expired(painted + Duration::from_secs(5), false));
+    }
+
+    #[test]
+    fn a_notice_whose_page_never_reports_is_timed_after_a_short_wait() {
+        // The fallback calls the same start as the report (`begin`), so it starts the time of a shown
+        // window that has not reported, and only once.
+        let source = include_str!("learned.rs").replace("\r\n", "\n");
+        let production = source.split("#[cfg(test)]").next().unwrap();
+        let fallback = production.split("fn paint_fallback(").nth(1).unwrap();
+        let fallback = fallback.split("\n}\n").next().unwrap();
+        assert!(fallback.contains("sleep(PAINT_WAIT)") && fallback.contains("begin("));
+        let layout = production.split("pub fn learned_layout(").nth(1).unwrap();
+        let layout = layout.split("\n}\n").next().unwrap();
+        assert!(
+            layout.find("reveal(&handle)").unwrap() < layout.find("paint_fallback(").unwrap(),
+            "the wait is counted from the moment the window is shown"
+        );
+        assert!(PAINT_WAIT < DISPLAY_TIME);
+        let mut queue = showing(3);
+        assert!(queue.reveal(3));
+        let fired = Instant::now() + PAINT_WAIT;
+        assert!(queue.start_countdown(3, fired));
+        assert!(!queue.start_countdown(3, fired + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn a_painted_report_for_another_notice_does_nothing() {
+        let mut queue = showing(2);
+        assert!(queue.reveal(2));
+        let now = Instant::now();
+        assert!(!queue.start_countdown(1, now), "an old revision");
+        assert!(!queue.start_countdown(3, now), "a revision not shown yet");
+        assert!(queue.active(2).unwrap().countdown.is_none());
+        queue.active(2).unwrap().leaving = true;
+        assert!(!queue.start_countdown(2, now), "a notice already leaving");
+        assert!(!queue.reveal(2));
+    }
+
+    #[test]
+    fn the_page_runs_at_the_normal_memory_target_only_while_a_notice_is_up() {
+        let source = include_str!("learned.rs").replace("\r\n", "\n");
+        let production = source.split("#[cfg(test)]").next().unwrap();
+        let layout = production.split("pub fn learned_layout(").nth(1).unwrap();
+        let layout = layout.split("\n}\n").next().unwrap();
+        assert!(
+            layout.find("low_memory(&window, false)").unwrap()
+                < layout.find("reveal(&handle)").unwrap(),
+            "the page is resumed before the window is shown"
+        );
+        let dismiss = production.split("fn dismiss(").nth(1).unwrap();
+        let dismiss = dismiss.split("\n}\n").next().unwrap();
+        assert!(
+            dismiss.find(".hide()").unwrap() < dismiss.find("low_memory(&window, true)").unwrap(),
+            "it goes back to the low target after the window is hidden"
+        );
+        let painted = production.split("pub fn learned_painted(").nth(1).unwrap();
+        let painted = painted.split("\n}\n").next().unwrap();
+        assert!(painted.contains("ensure_caller(webview.label(), LABEL)"));
     }
 
     #[test]

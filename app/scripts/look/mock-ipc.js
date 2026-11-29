@@ -2739,7 +2739,7 @@ export function installMock(fixture, config = {}, target = window) {
         for (const notice of variant.learnedNotices ?? []) args.channel.onmessage({ type: "show", ...copy(notice), theme: config.theme ?? "light" });
         return;
       }
-      if (command === "learned_layout" || command === "learned_finish") return;
+      if (command === "learned_layout" || command === "learned_painted" || command === "learned_finish") return;
       if (command === "permission_guide_subscribe") {
         for (const shown of variant.permissionGuide ?? []) args.channel.onmessage({ ...copy(shown), theme: config.theme ?? "light" });
         return;
