@@ -736,6 +736,9 @@ export interface BrainSettings {
   speech_edge_voice?: string;
   speech_openai_voice?: string;
   speech_openai_model?: string;
+  speech_elevenlabs_model?: string;
+  speech_fish_audio_model?: string;
+  speech_gemini_model?: string;
   speech_elevenlabs_voice?: string;
   speech_fish_audio_voice?: string;
   speech_gemini_voice?: string;

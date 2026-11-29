@@ -32,7 +32,7 @@ import { AUTO_MICROPHONE, microphoneChoices } from "../microphone";
 import { missingHTML } from "../missing";
 import type { LocalView } from "../local-models";
 import { type ModelPickerLook, modelDisplayName, modelPickerHTML, modelsFor, onPlan, planRef, priceDescription, priceHTML, splitEffort } from "../model-picker";
-import { type ServicesView, servicesHTML } from "../services";
+import { type ServicesView, servicesHTML, servicesPageOpen } from "../services";
 import { type ProvidersView, providersHTML, providersAddHTML, emptyProvidersView } from "../providers";
 import { type CliBrainsView, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView } from "../cli-brains";
 import { pricingNote } from "../pricing";
@@ -492,7 +492,10 @@ function dictationHTML(v: SettingsView): string {
  */
 /** Services shared by every member. */
 function toolsHTML(v: SettingsView): string {
-  return settingsHeaderHTML(v) + coreNote(v) + (v.services ? servicesHTML(v.services, modelPickerHTML(visionPickerLook(v)), v.brain, (id) => modelDisplayName(catalogOf(v), id)) : "");
+  // A capability's page takes the tab's place, header included, with the settings' close at the end of its own row.
+  const page = servicesPageOpen(v.services);
+  return (page ? "" : settingsHeaderHTML(v)) + coreNote(v) +
+    (v.services ? servicesHTML(v.services, modelPickerHTML(visionPickerLook(v)), v.brain, (id) => modelDisplayName(catalogOf(v), id), page ? settingsCloseHTML() : "") : "");
 }
 
 /** Team skills: every shared skill in its package, and who may use each (skill-library.ts). */

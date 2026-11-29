@@ -140,9 +140,8 @@ export function checkRendered(name, context = {}) {
       return style.color === words && style.textDecorationLine === "none" && style.cursor === "pointer" &&
         style.backgroundColor === "rgba(0, 0, 0, 0)" && style.paddingInlineStart === "0px" && style.borderTopWidth === "0px";
     }), "both links are bare words in the bubble's words colour, with a pointer and no underline at rest");
-    const notice = turn.querySelector("[data-skill-notice]");
-    require(visible(notice) && bubble.getBoundingClientRect().bottom <= notice.getBoundingClientRect().top,
-      "the skipped skill is shown below the owner bubble");
+    require(!turn.querySelector("[data-skill-notice], .owner-skill-notice"),
+      "a skill that could not be loaded writes nothing into the conversation");
     require(!turn.querySelector(".turn-signin"), "no brain repair action appears for the skipped skill");
     return { check: name };
   }

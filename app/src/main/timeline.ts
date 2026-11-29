@@ -1229,25 +1229,6 @@ export function standingPresence(turns: readonly AgentTurn[], look: Pick<TurnLoo
   return bare;
 }
 
-const skillReasons = {
-  archive: "skillLib.invalidPackage", size: "skillLib.tooLarge", not_found: "skillLib.noSkill",
-  skill: "skillLib.invalidDocument", source: "skillLib.unsupported",
-} as const;
-
-function skillNoticesHTML(turn: AgentTurn): string {
-  const names = new Set<string>();
-  return (turn.messages ?? []).map(message => {
-    if (message.kind !== "event") return "";
-    try {
-      const { type, name, reason } = JSON.parse(message.text);
-      if (type !== "skill_unavailable" || typeof name !== "string" || names.has(name)) return "";
-      names.add(name);
-      const key = Object.prototype.hasOwnProperty.call(skillReasons, reason) ? skillReasons[reason as keyof typeof skillReasons] : "skillLib.failed";
-      return `<p class="sys owner-skill-notice" data-skill-notice role="status">${esc(t("skillLib.skipped", { p0: name, p1: t(key) }))}</p>`;
-    } catch { return ""; }
-  }).join("");
-}
-
 /** One question and its answer, with what was done in between. */
 export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: boolean, look: TurnLook): string {
   const id = esc(turn.id);
@@ -1313,7 +1294,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
         versionPagerHTML(turn) + `</div>` +
         `</div>`
       : "") +
-    skillNoticesHTML(turn) + turnEventsHTML(turn, look) + mailHandedLinesHTML(turn, look);
+    turnEventsHTML(turn, look) + mailHandedLinesHTML(turn, look);
   if (part?.owner === "question") return head ? line(" is-owner-only", head) : "";
   if (!ends) {
     // A stretch before an owner message or exchange that joined the work: what the work said in it, and nothing that ends the turn.

@@ -1139,8 +1139,7 @@ test("owner skill and URL links preserve literal words and a skipped skill is on
   expect(bubble.querySelector("[data-act='open-url']")?.getAttribute("href")).toBe("https://example.com/changes");
   expect(bubble.querySelectorAll(".message-link")).toHaveLength(2);
   expect(bubble.textContent).toContain("/unknown");
-  const notices = document.querySelectorAll("[data-skill-notice]");
-  expect(notices).toHaveLength(1);
-  expect(notices[0]?.textContent).toBe(t("skillLib.skipped", { p0: "code-review", p1: t("skillLib.invalidPackage") }));
-  expect(bubble.compareDocumentPosition(notices[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // A skill that could not be loaded is never written into the conversation: nothing comes between its messages.
+  expect(document.querySelectorAll("[data-skill-notice], .owner-skill-notice")).toHaveLength(0);
+  expect(document.body.textContent).not.toContain(t("skillLib.skipped", { p0: "code-review", p1: t("skillLib.invalidPackage") }));
 });

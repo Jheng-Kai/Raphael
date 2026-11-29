@@ -1083,7 +1083,7 @@ export function createSettings(app: AppContext): SettingsPage {
     // the vault and the skill library open their own dropdowns' menus (vault.ts, skill-library.ts)
     const choose = target.closest<HTMLElement>(".sel");
     if (choose?.dataset.k === "routine-timezone") { openTimezoneMenu(choose, brain?.routine_timezone ?? "", value => void changeBrain("routine_timezone", value)); return; }
-    if (choose && !choose.closest(".vault, .skl")) {
+    if (choose && !choose.closest(".vault, .skl, #svc-dialog")) {
       if (menuIsOpenFor(choose)) {
         closeMenu();
         return;

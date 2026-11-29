@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Exercise provider notifications through the real settings panel with a fake core API.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AppContext, MainEvent, ModelCatalog, SettingsPane } from "../types";
+import type { AppContext, MainEvent, ModelCatalog, ServicesStatus, SettingsPane, SpeechOption } from "../types";
 import { setLocale, t } from "../i18n";
 import { createHotkeyRecording } from "../hotkey-recording";
 import { clearLayerForward } from "../nav-history";
@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
   desktopStatus: vi.fn(),
   historyList: vi.fn(), historyClear: vi.fn(), agentHistoryClear: vi.fn(), core: vi.fn(),
   keyboardHasAltgr: vi.fn(), microphonePermission: vi.fn(), microphoneAsk: vi.fn(), accessibilityAccess: vi.fn(), languagesList: vi.fn(), modelsCatalog: vi.fn(), modelsLocal: vi.fn(), hotkeysPause: vi.fn(), audioMonitor: vi.fn(),
-  providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(),
+  providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(), speechVoices: vi.fn(),
   brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })),
   usageAllowances: vi.fn(), usageAnalytics: vi.fn(), membersList: vi.fn(),
@@ -901,6 +901,62 @@ test("provider dropdowns and local JSON fields work through settings event deleg
   api.providersTest.mockResolvedValue({ ok: true, models: 0, found: [] });
   api.providersAdd.mockRejectedValue(new Error("failed")); click('[data-pv="connect"]'); await flush();
   expect(api.providersAdd).toHaveBeenCalledWith({ kind: "vertex", location: "asia-east1", project: "project", service_account: '{"client_email":"test@example.com","private_key":"secret"}' });
+});
+
+const edgeVoices = [
+  "zh-TW-HsiaoChenNeural", "en-US-AriaNeural", "ja-JP-NanamiNeural", "zh-CN-XiaoxiaoNeural", "ko-KR-SunHiNeural",
+  "es-ES-ElviraNeural", "fr-FR-DeniseNeural", "de-DE-KatjaNeural", "pt-BR-FranciscaNeural", "it-IT-ElsaNeural",
+  "ru-RU-SvetlanaNeural", "vi-VN-HoaiMyNeural", "th-TH-PremwadeeNeural", "id-ID-GadisNeural", "tr-TR-EmelNeural",
+];
+const speechChoices = [
+  { provider: "edge", field: "voice", choices: edgeVoices, pick: "en-US-AriaNeural", label: "en-US-Aria" },
+  { provider: "openai", field: "voice", choices: ["alloy", "nova"], pick: "nova", label: "Nova" },
+  { provider: "openai", field: "model", choices: ["gpt-4o-mini-tts", "tts-1"], pick: "tts-1", label: "tts-1" },
+  { provider: "gemini", field: "voice", choices: ["Kore", "Puck"], pick: "Puck", label: "Puck" },
+  { provider: "elevenlabs", field: "voice", choices: ["voice-rachel", "voice-adam"], pick: "voice-adam", label: "Adam" },
+] as const;
+
+test.each(speechChoices)("Tools opens and saves the $provider speech $field menu", async ({ provider, field, choices, pick, label }) => {
+  setLocale("zh-TW");
+  const needsKey = provider !== "edge";
+  const option: SpeechOption = {
+    id: provider, name: provider, needs_key: needsKey, has_key: needsKey, key_optional: false,
+    voices: provider === "elevenlabs" ? [] : (field === "voice" ? choices : ["alloy", "nova"]).map(id => ({ id, name: id })),
+    default_voice: "", models: field === "model" ? [...choices] : [],
+  };
+  api.servicesStatus.mockResolvedValue({
+    search: { enabled: true, service: "brave", options: [] }, read: { enabled: false, service: "builtin", options: [] },
+    pdf: { enabled: false, service: "builtin", options: [] },
+    vision: { enabled: true, model: "", resolved_model: "", supports_images: true },
+    speech: { enabled: true, service: provider, options: [option] },
+  } satisfies ServicesStatus);
+  api.speechVoices.mockResolvedValue({ voices: [{ id: "voice-rachel", name: "Rachel" }, { id: "voice-adam", name: "Adam" }] });
+
+  await mount("tools");
+  click('[data-k="svc-open:speech"]');
+  click(`[data-k="svc-svc:${provider}"]`);
+  await flush();
+  if (provider === "elevenlabs") expect(api.speechVoices).toHaveBeenCalledExactlyOnceWith("elevenlabs");
+
+  const selector = `#svc-dialog [data-k="speech-${field}"]`;
+  const control = page.el.querySelector<HTMLButtonElement>(selector);
+  expect(control, selector).not.toBeNull();
+  expect(control?.disabled).toBe(false);
+  const defaultLabel = provider === "edge" ? "依介面語言" : "預設聲音";
+  if (field === "voice") expect(control?.textContent).toBe(defaultLabel);
+  control!.click();
+  const menu = document.querySelector('#app-popover[role="menu"]');
+  expect(menu, `clicking the enabled ${provider} ${field} control opens its menu`).not.toBeNull();
+  expect(control?.getAttribute("aria-expanded")).toBe("true");
+  const items = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+  expect(items.map(item => item.dataset.value)).toEqual(field === "voice" ? ["", ...choices] : choices);
+  if (field === "voice") expect(items[0]?.textContent).toBe(defaultLabel);
+  items.find(item => item.dataset.value === pick)!.click();
+  await flush();
+
+  expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith(`speech_${provider}_${field}`, pick);
+  expect(page.el.querySelector(selector)?.textContent).toBe(label);
+  expect(document.querySelector("#app-popover")).toBeNull();
 });
 
 test("pickers opened outside Models include enabled connections with zero models for their role", async () => {

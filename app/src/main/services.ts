@@ -7,7 +7,7 @@ import { rememberLayerBack } from "./nav-history";
 import { keepEditedField } from "./nav-layers";
 import { noticeHTML } from "./missing";
 import * as api from "./api";
-import { isTopLayer, registerDismissal } from "./dismissals";
+import { isTopLayer } from "./dismissals";
 import { iconHTML } from "./connections";
 import { describeError } from "./format";
 import { t } from "./i18n";
@@ -15,7 +15,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
 import { speechFailure } from "./reply-speech";
 import type { BrainSettings, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
-import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, headerCloseButton, leave, openMenu, row, sel, st, tg, toaster } from "./ui";
+import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, openMenu, row, sel, st, tg, toaster } from "./ui";
 
 /** The capabilities, in the order of the list. */
 export const CAPABILITIES = [
@@ -40,7 +40,6 @@ export type Capability = (typeof CAPABILITIES)[number]["kind"];
 const capability = (kind: string): (typeof CAPABILITIES)[number] | undefined => CAPABILITIES.find((c) => c.kind === kind);
 
 /** How long the dialog takes to go (connections.css: the way out of `.cs-scrim`). */
-const DIALOG_OUT_MS = 140;
 
 /** The services by their names: brands, the same in every language. `builtin` is said in the window's language. */
 const NAMES: Record<string, string> = {
@@ -227,7 +226,6 @@ export function canTurnOn(kind: Capability, status: ServicesStatus | null, brain
 const capIcon = (icon: IconName, size = ""): string => `<span class="ic svc-ic${size ? " " + size : ""}" aria-hidden="true">${ico(icon)}</span>`;
 
 /** The dialog's close button, the same in both of its views. */
-const closeButton = (): string => headerCloseButton(t("common.close"), ' data-svc="close" data-k="svc-close" data-nav-back');
 
 /** One row of the list, the same markup as 「連接」: the name opens the capability's dialog, the switch is its own. */
 function itemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
@@ -241,7 +239,7 @@ function itemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: 
       `${capIcon(entry.icon)}<span class="tx"><span class="nm">${esc(name)}</span><span class="ds">${esc(entry.about())}</span>` +
         `<span class="svc-now">${esc(nowLabel(entry.kind, status, brain, names))}</span></span>`,
       "cs-open",
-      ` data-svc="open" data-id="${id}" data-k="svc-open:${id}" aria-haspopup="dialog"`,
+      ` data-svc="open" data-id="${id}" data-k="svc-open:${id}"`,
     ) +
     `<span class="chev" aria-hidden="true">${ico("right")}</span>` +
     tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${id}" data-k="svc-toggle:${id}"${status && v.busy === null ? "" : " disabled"}`) + `</div>`
@@ -285,13 +283,16 @@ function urlLineHTML(option: ServiceOption, v: ServicesView, url: string): strin
 }
 
 /** The dialog's first view: the services of the capability, under 「已安裝」. */
-function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
+function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
   const status = loaded(v);
   const name = entry.label();
   const on = isOn(entry.kind, status, brain);
   const head =
-    `<div class="cs-dlg-head">${capIcon(entry.icon, "xl")}<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>${closeButton()}</div>` +
-    `<div class="svc-switch-row">${tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`)}</div>`;
+    `<div class="cs-dlg-head svc-head">` +
+    backButton(t("conn.back"), ' data-svc="close" data-k="svc-close" data-nav-back') +
+    `${capIcon(entry.icon, "md")}<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
+    tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`) +
+    pageClose + `</div>`;
   if (!status) {
     const body = v.status === "failed" ? `<div class="alert core-note" role="alert">${st("err", t("services.loadFailed"))}</div>` : `<p class="settings-loading" role="status">${esc(t("conn.loading"))}</p>`;
     return head + body;
@@ -317,7 +318,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
 }
 
 /** The service setup page owns its shared key/address and Use action. */
-function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames): string {
+function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
   const status = loaded(v);
   const row = serviceRows(entry.kind, status, brain, names).find((r) => r.id === service);
   const speech = entry.kind === "speech" ? status?.speech?.options.find(o => o.id === service) : undefined;
@@ -325,10 +326,10 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   const name = row?.name ?? (service === VISION_SAME ? t("services.sameAsAnswer") : service === VISION_MODEL ? t("services.visionModel") : serviceName(service));
   const on = isOn(entry.kind, status, brain);
   const head =
-    `<div class="cs-dlg-head sub">` +
-    backButton(t("conn.back"), ' data-svc="back" data-k="svc-back"') +
-    `<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2>` +
-    closeButton() +
+    `<div class="cs-dlg-head svc-head sub">` +
+    backButton(t("conn.back"), ' data-svc="back" data-k="svc-back" data-nav-back') +
+    `<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
+    pageClose +
     `</div>`;
   let fields = "";
   if (entry.kind === "vision") {
@@ -351,20 +352,18 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
 }
 
 /**
- * The dialog of a capability, over the settings with the page under it dimmed. It grows in when it
- * opens (`data-dialog`, ui.ts `swapHTML`), not each time it is drawn again; a click on the dimmed
- * part closes it, as Esc and its × do.
+ * A capability's own page in place of the list in the tab (as Team skills opens a plugin): its services, then one
+ * service's settings. The way back, Esc and a step back go up one level; nothing covers the settings.
  */
-function dialogHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames): string {
+function pageHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
   const open = v.open;
   const entry = open ? capability(open.kind) : undefined;
   if (!open || !entry) return "";
-  const inner = open.service === null ? listViewHTML(entry, v, brain, names) : subViewHTML(entry, open.service, v, visionPicker, brain, names);
+  const inner = open.service === null ? listViewHTML(entry, v, brain, names, pageClose) : subViewHTML(entry, open.service, v, visionPicker, brain, names, pageClose);
   const slide = v.slide === "in" ? " slide-in" : v.slide === "out" ? " slide-out" : "";
   return (
-    `<div class="cs-scrim" data-svc="scrim" data-dialog="svc:${entry.kind}">` +
-    `<div class="cs-dialog" id="svc-dialog" role="dialog" aria-modal="true" aria-labelledby="svc-dlg-title" tabindex="-1" data-trap>` +
-    `<div class="svc-view${slide}">${inner}</div></div></div>`
+    `<section class="svc-page" id="svc-dialog" data-svc-page="${entry.kind}" aria-labelledby="svc-dlg-title" tabindex="-1">` +
+    `<div class="svc-view${slide}">${inner}</div></section>`
   );
 }
 
@@ -381,27 +380,42 @@ function voiceChoices(option: SpeechOption, v: ServicesView, brain: BrainSetting
   return { key, value, options };
 }
 
+/** The model a provider speaks with, as saved, or its first. */
+function modelChoices(option: SpeechOption, brain: BrainSettings | null) {
+  const key = `speech_${option.id}_model` as keyof BrainSettings;
+  const saved = (brain as Record<string, unknown> | null)?.[key];
+  const value = typeof saved === "string" && option.models.includes(saved) ? saved : option.models[0] ?? "";
+  return { key, value, options: option.models.map(value => ({ value, label: value })) };
+}
+
+/**
+ * What a provider's page holds below its key: its model (when it has more than one) and its voice, both chosen from a
+ * menu (Fish Audio's voice is a model id pasted in). A key or a voice id that is saved is tested at once: the line
+ * under it says it works, with a small mark, or says why not. There is no button to test.
+ */
 function speechFields(option: SpeechOption, v: ServicesView, brain: BrainSettings | null): string {
   const choices = voiceChoices(option, v, brain);
   const disabled = v.busy !== null ? " disabled" : "";
+  const models = modelChoices(option, brain);
+  const model = t("speech.model");
+  const modelField = models.options.length > 1
+    ? row(model, "", sel(models.options, models.value, model, ' data-svc="speech-model" data-k="speech-model"' + disabled)) : "";
   const voice = t("speech.voice");
   const voiceField = option.id === "fish_audio" ?
     `<div class="svc-line">${fieldHTML(t("speech.voiceId"), choices.value, {
       id: "svc-speech-voice-id", label: t("speech.voiceId"), disabled: !!disabled,
     })}${actionRow({ primary: { label: esc(t("services.save")), attrs: ' data-svc="speech-save-voice"' + disabled } })}</div>` :
     row(voice, "", sel(choices.options, choices.value, voice, ' data-svc="speech-voice" data-k="speech-voice"' + disabled));
-  const models = option.models.map(value => ({ value, label: value }));
-  const model = t("speech.model");
-  const modelField = models.length > 1 ? row(model, "", sel(models, brain?.speech_openai_model ?? models[0]!.value,
-    model, ' data-svc="speech-model" data-k="speech-model"' + disabled)) : "";
   const voicesError = v.speechVoices?.error ? `<p class="note" role="status">${esc(t("speech.voicesFailed"))}</p>` : "";
-  const result = v.speechTest?.ok ? t("mcp.tested") : v.speechTest?.error ? speechFailure(v.speechTest.error) : "";
-  const test = option.has_key && !v.replaceKey ? actionRow({
-    secondary: result ? `<span role="status">${esc(result)}</span>` : "",
-    primary: { label: esc(t(v.busy === "speech-test" ? "mcp.testing" : "speech.test")), attrs: ' data-svc="speech-test"' + disabled },
-  }) : "";
-  const defaultVoice = option.id === "fish_audio" && !choices.value ? `<p class="cs-desc">${esc(t("speech.defaultVoice"))}</p>` : "";
-  return voiceField + defaultVoice + voicesError + modelField + test;
+  return speechTestHTML(v) + modelField + voiceField + voicesError;
+}
+
+/** The outcome of the test a save ran: under way, a mark that pops in with 「連線成功」, or the cause. */
+function speechTestHTML(v: ServicesView): string {
+  if (v.busy === "speech-test") return `<p class="svc-tested testing" role="status">${esc(t("mcp.testing"))}</p>`;
+  if (v.speechTest?.ok) return `<p class="svc-tested ok" role="status">${ico("check")}<span>${esc(t("mcp.tested"))}</span></p>`;
+  if (v.speechTest?.error) return `<p class="svc-tested err" role="status">${esc(speechFailure(v.speechTest.error))}</p>`;
+  return "";
 }
 
 /**
@@ -410,14 +424,15 @@ function speechFields(option: SpeechOption, v: ServicesView, brain: BrainSetting
  * dialog's page for 「指定模型」 only. `brain` gives what is chosen while the core has not said
  * (`status` is loading or failed).
  */
-export function servicesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
+export function servicesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames = shortModel, pageClose = ""): string {
+  if (v.open && capability(v.open.kind)) return pageHTML(v, visionPicker, brain, names, pageClose);
   const rows = CAPABILITIES.map((entry) => itemHTML(entry, v, brain, names)).join("");
-  const failed = v.status === "failed" && !v.open ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
-  return (
-    `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${failed}</section>` +
-    dialogHTML(v, visionPicker, brain, names)
-  );
+  const failed = v.status === "failed" ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
+  return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${failed}</section>`;
 }
+
+/** Whether a capability's page stands in the tab in place of the list. */
+export const servicesPageOpen = (v: ServicesView | null | undefined): boolean => !!v?.open && !!capability(v.open.kind);
 
 // ---------- state ----------
 
@@ -463,32 +478,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
   let replaceKey: ServicesView["replaceKey"] = null;
   let speechVoices: ServicesView["speechVoices"] = null;
   let speechTest: ServicesView["speechTest"] = null;
-  /** The dialog is on its way out (140 ms): a second close waits for the first. */
-  let closing = false;
-  let stopOutside: (() => void) | null = null;
 
   const redraw = (): void => {
     if (host.visible()) host.redraw();
-    if (open && !stopOutside && typeof document !== "undefined") {
-      const root = host.root ?? document.querySelector("#svc-dialog")?.parentElement?.parentElement;
-      if (root) {
-        stopOutside = registerDismissal(() => closing ? null : root.querySelector<HTMLElement>("#svc-dialog"), closeDialog, undefined, undefined,
-          {
-            step: direction => {
-              if (busy !== null) return true;
-              if (direction !== "back") return false;
-              if (keepEditedField(root.querySelector("#svc-dialog")!)) return true;
-              if (!open?.service) return false;
-              backToList();
-              return true;
-            },
-            restore: () => {
-              const key = navView();
-              return () => showNavView(key);
-            },
-          });
-      }
-    } else if (!open) { stopOutside?.(); stopOutside = null; }
   };
   const view = (): ServicesView => ({ status, busy, open, slide, replaceKey, speechVoices, speechTest });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
@@ -562,41 +554,33 @@ export function createServices(host: ServicesHost): ServicesPanel {
     }
   }
 
-  function saveVoiceId(): void {
+  async function saveVoiceId(): Promise<void> {
     const option = speechOption();
     const field = (host.root ?? document).querySelector<HTMLInputElement>("#svc-speech-voice-id");
-    if (option?.id === "fish_audio" && field) void saveSpeechSetting("speech_fish_audio_voice", field.value.trim());
+    if (option?.id !== "fish_audio" || !field) return;
+    await saveSpeechSetting("speech_fish_audio_voice", field.value.trim());
+    if (speechOption()?.has_key) await testSpeech();
   }
 
   // ----- the dialog -----
 
-  /** Opens the dialog of `kind` at its list, or at one service's settings, with the focus in it. */
+  /** Opens the page of `kind` at its list, or at one service's settings, with the focus in it. */
   function openDialog(kind: Capability, service: string | null = null): void {
     clearDetails();
     open = { kind, service };
-    closing = false;
-    redraw();
+    move("in");
     focusOn("#svc-dialog");
     void loadVoices();
   }
 
-  /**
-   * Closes the dialog: it shrinks and fades away (140 ms), then the page is drawn without it and
-   * the focus goes back to the row it was opened from.
-   */
+  /** Back to the list of the tab, the focus on the row the page was opened from. */
   function closeDialog(): void {
-    if (!open || closing) return;
+    if (!open) return;
     const kind = open.kind;
-    closing = true;
-    const scrim = typeof document !== "undefined" ? document.querySelector<HTMLElement>(".cs-scrim[data-svc]") : null;
-    leave(scrim, DIALOG_OUT_MS, () => {
-      closing = false;
-      if (open?.kind !== kind) return;
-      open = null;
-      clearDetails();
-      redraw();
-      focusOn(`[data-k="svc-open:${kind}"]`);
-    });
+    open = null;
+    clearDetails();
+    redraw();
+    focusOn(`[data-k="svc-open:${kind}"]`);
   }
 
   /** Shows one service's settings in place of the list. */
@@ -690,15 +674,19 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (key === "") return;
     busy = service;
     redraw();
+    let saved = false;
     try {
       await api.servicesSetKey(service, key);
       clearDetails();
+      saved = true;
     } catch (err) {
       toaster.info(describeError(err));
     }
     busy = null;
     await load();
     void loadVoices();
+    // A speech key is tried at once: the page says it works, or why not, without a button to test.
+    if (saved && open?.kind === "speech" && open.service === service) await testSpeech();
   }
 
   async function clearKey(service: string): Promise<void> {
@@ -744,21 +732,14 @@ export function createServices(host: ServicesHost): ServicesPanel {
       case "speech-voice": {
         const option = speechOption();
         if (!option || busy !== null) return true;
-        const choices = button.dataset.svc === "speech-model" ? {
-          key: "speech_openai_model" as const,
-          value: host.brain()?.speech_openai_model ?? option.models[0]!,
-          options: option.models.map(value => ({ value, label: value })),
-        } : voiceChoices(option, view(), host.brain());
+        const choices = button.dataset.svc === "speech-model" ? modelChoices(option, host.brain()) : voiceChoices(option, view(), host.brain());
         openMenu(button, choices.options, choices.value, next => {
           if (open?.service === option.id && next !== choices.value) void saveSpeechSetting(choices.key, next);
         });
         return true;
       }
       case "speech-save-voice":
-        saveVoiceId();
-        return true;
-      case "speech-test":
-        void testSpeech();
+        void saveVoiceId();
         return true;
       case "replace": {
         const option = speechOption();
@@ -780,11 +761,8 @@ export function createServices(host: ServicesHost): ServicesPanel {
       case "toggle":
         void toggle(id as Capability);
         return true;
-      case "scrim":
-        // Outside gestures are handled by the shared dismissal layer.
-        return true;
       case "close":
-        closeDialog();
+        if (busy === null && !keepEditedField(button.closest("#svc-dialog")!)) closeDialog();
         return true;
       case "service":
         showService(service);
@@ -814,7 +792,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (e.key === "Escape" && panel && !isTopLayer(panel)) return false;
     if (e.key === "Escape" && open && !e.defaultPrevented) {
       e.preventDefault();
-      closeDialog();
+      if (busy !== null || (panel && keepEditedField(panel))) return true;
+      if (open.service) backToList();
+      else closeDialog();
       return true;
     }
     const input = e.target as HTMLInputElement | null;
@@ -826,7 +806,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     }
     if (input.id === "svc-speech-voice-id") {
       e.preventDefault();
-      saveVoiceId();
+      void saveVoiceId();
       return true;
     }
     if (!input.id.startsWith("svc-key-")) return false;
@@ -842,22 +822,20 @@ export function createServices(host: ServicesHost): ServicesPanel {
   }
 
   function reset(): void {
-    stopOutside?.(); stopOutside = null;
     loads++;
     clearDetails();
     busy = null;
     open = null;
     slide = null;
-    closing = false;
   }
 
-  /** A dialog on its way out is gone already, as the press that closed it meant. */
-  const navView = (): string => (open && !closing ? `${open.kind}${open.service ? `:${open.service}` : ""}` : "");
+  /** The page on screen, as the settings' way back keeps it. */
+  const navView = (): string => (open ? `${open.kind}${open.service ? `:${open.service}` : ""}` : "");
   function showNavView(key: string): void {
     if (!key) { closeDialog(); return; }
     const at = key.indexOf(":");
     const kind = (at < 0 ? key : key.slice(0, at)) as Capability, service = at < 0 ? null : key.slice(at + 1);
-    if (!open || closing || open.kind !== kind) openDialog(kind, service);
+    if (!open || open.kind !== kind) openDialog(kind, service);
     else if (service !== open.service) { if (service) showService(service); else showList(); }
   }
 

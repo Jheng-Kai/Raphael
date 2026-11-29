@@ -122,17 +122,17 @@ class SpeechProvider:
 PROVIDERS = {
     "edge": SpeechProvider("Edge TTS", False, ("edge-tts",), tuple(EDGE_VOICES.values()), "", edge_speech),
     "openai": SpeechProvider(
-        "OpenAI", True, ("gpt-4o-mini-tts", "tts-1"),
+        "OpenAI", True, ("gpt-4o-mini-tts", "tts-1", "tts-1-hd"),
         ("alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"),
         "alloy", openai_speech,
     ),
     "elevenlabs": SpeechProvider(
-        "ElevenLabs", True, ("eleven_multilingual_v2",), (), "21m00Tcm4TlvDq8ikWAM", elevenlabs_speech,
+        "ElevenLabs", True, ("eleven_multilingual_v2", "eleven_v3", "eleven_turbo_v2_5", "eleven_flash_v2_5"), (), "21m00Tcm4TlvDq8ikWAM", elevenlabs_speech,
         accepts_voice_id=True, list_voices=elevenlabs_voices,
     ),
-    "fish_audio": SpeechProvider("Fish Audio", True, ("s1",), (), "", fish_speech, accepts_voice_id=True),
+    "fish_audio": SpeechProvider("Fish Audio", True, ("s1", "speech-1.6", "speech-1.5"), (), "", fish_speech, accepts_voice_id=True),
     "gemini": SpeechProvider(
-        "Google Gemini", True, ("gemini-2.5-flash-preview-tts",),
+        "Google Gemini", True, ("gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"),
         ("Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Aoede", "Autonoe", "Callirrhoe",
          "Charon", "Despina", "Enceladus", "Erinome", "Fenrir", "Gacrux", "Iapetus", "Kore", "Laomedeia",
          "Leda", "Orus", "Puck", "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar",
