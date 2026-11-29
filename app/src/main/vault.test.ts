@@ -40,6 +40,13 @@ const openPage = async (root: HTMLElement, id: string): Promise<void> => {
 };
 const click = (root: ParentNode, selector: string) => root.querySelector<HTMLElement>(selector)!.click();
 
+it("renders vault entries as flat rows", async () => {
+  const { root } = await setup();
+  const list = root.querySelector(".vault-list")!;
+  expect(list.className).toBe("vault-list");
+  expect([...list.children].map(row => row.className)).toEqual(entries.map(() => "vault-row"));
+});
+
 it("escapes labels and hints while preserving filter counts", async () => {
   const { root } = await setup();
   expect(root.innerHTML).toContain("&lt;Travel&gt;");

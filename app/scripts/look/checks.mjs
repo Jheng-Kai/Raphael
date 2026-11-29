@@ -1202,7 +1202,7 @@ export function checkRendered(name, context = {}) {
     }
     else {
       // Three entries of the fixture, and the Composio key first while one is saved (#320).
-      const rows = vault.querySelectorAll('.slist.vault-list > .row.row-open.vault-row').length, composio = window.__look.data.composioConfigured ? 1 : 0;
+      const rows = vault.querySelectorAll('.vault-row').length, composio = window.__look.data.composioConfigured ? 1 : 0;
       require(rows === 3 + composio && vault.textContent.includes('出差用公司卡'), `all kinds and hints appear (${rows} rows)`);
       const about = vault.querySelector(':scope > p.dim'), lines = new Map();
       for (let offset = 0; offset < about.firstChild.textContent.length; offset++) {
@@ -2149,7 +2149,7 @@ export function checkRendered(name, context = {}) {
     return {check: name, switches: switches.length};
   }
   if (name === "safety-rules-icons") {
-    const rows = [...document.querySelectorAll('.slist.rules-card > .row.row-open.rules-row')];
+    const rows = [...document.querySelectorAll('.rules-row')];
     require(rows.length === 3 && rows.every(row => visible(row.querySelector('[data-rule="edit"] svg')) && visible(row.querySelector('[data-rule="delete"].danger svg')) && !row.querySelector('[data-rule="more"], [data-overflow]')),
       "each rule has its pencil and its red trash icon on its row, and no ⋯");
     const tools = rows.map(row => row.querySelector('.rules-tools').getBoundingClientRect());

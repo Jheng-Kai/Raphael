@@ -219,12 +219,16 @@ test("Settings tab pages use shared list rows outside their picker dialogs (R-UI
       document.body.innerHTML = tab(pane.id, { services: emptyServicesView() });
       // The provider directory and provider models are separate dialogs with their own list formats.
       document.querySelectorAll(".pv-dialog").forEach(dialog => dialog.remove());
-      expect(document.querySelector(".cs-list, .cs-item, .pv-grid, .rules-list"), pane.id).toBeNull();
+      expect(document.querySelector(".cs-list, .cs-item, .pv-grid"), pane.id).toBeNull();
+      // The Safety tab's vault list and safety rules table keep their own layouts.
+      const safety = pane.id === "safety";
+      if (!safety) expect(document.querySelector(".rules-list"), pane.id).toBeNull();
       const selectors = [
         '[data-svc-section] > .slist > [data-svc="open"]', ".svc-srv", ".cli-card", ".pv-item", ".pv-create",
         ".skl-entry", ".vault-row", ".rules-row:not(.is-editing)", '.about .row:has([data-act="license"], [data-act="help"])',
       ];
       for (const row of document.querySelectorAll(selectors.join(", "))) {
+        if (safety && row.matches(".vault-row, .rules-row")) continue;
         expect(row.matches(".slist > .row.row-open"), pane.id).toBe(true);
       }
     }
