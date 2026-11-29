@@ -9,6 +9,16 @@ export function messageUrl(raw: unknown): string | null {
   } catch { return null; }
 }
 
+/** Explicit message links can also open a draft in the system mail app. */
+export function messageLinkUrl(raw: string): string | null {
+  if (!/^mailto:/i.test(raw)) return messageUrl(raw);
+  if (raw.length > 8192 || /[\s\u0000-\u001f\u007f]|%0[ad]/i.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    return url.pathname && !url.pathname.startsWith("/") && !url.host ? url.href : null;
+  } catch { return null; }
+}
+
 /** Letters of the scripts written without spaces between words. */
 const SPACELESS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u;
 /** What starts a part of an address (a path segment, a query value, a fragment, a handle): a page or a person named in Chinese starts after one. */
@@ -81,39 +91,84 @@ export function mathEnd(text: string, at: number): number {
   return -1;
 }
 
-/**
- * The inline HTML a reply may use, by the tag a model writes: the tag the renderer draws for it. Nothing else of HTML is
- * read (a tag outside this list stays the words it was), and every attribute is dropped, so only a tag written here is
- * ever drawn.
- */
 const INLINE_HTML: Readonly<Record<string, string>> = {
   b: "strong", strong: "strong", i: "em", em: "em", u: "u", s: "del", del: "del", strike: "del", ins: "ins", mark: "mark",
-  sub: "sub", sup: "sup", kbd: "kbd", small: "small", code: "code",
+  sub: "sub", sup: "sup", kbd: "kbd", small: "small", code: "code", a: "a",
 };
+export const inlineHtmlName = (name: string): string | undefined =>
+  Object.prototype.hasOwnProperty.call(INLINE_HTML, name) ? INLINE_HTML[name] : undefined;
 
-/** `<br>` in any of its spellings (`<br/>`, `<BR />`) at the start of `text`: its length, or 0. */
-export function lineBreakLength(text: string): number {
-  return /^<br\s*\/?>/i.exec(text.slice(0, 16))?.[0].length ?? 0;
+export const BLOCK_HTML = new Set("p h1 h2 h3 h4 h5 h6 ul ol blockquote div section pre table details".split(" "));
+const VOID_HTML = new Set(["br", "hr", "img"]);
+const PAIRED_HTML = new Set([...Object.keys(INLINE_HTML), ...BLOCK_HTML, "li", "thead", "tbody", "tr", "th", "td", "summary"]);
+
+interface HtmlTag { name: string; closing: boolean; selfClosing: boolean; attributes: string; end: number }
+export interface HtmlElement extends HtmlTag { inner: string; complete: boolean }
+
+/** Read a tag's bounds without interpreting its attributes or handing source markup to the browser. */
+export function htmlTagAt(text: string, at: number): HtmlTag | null {
+  const tag = /<(\/?)([a-z][\w:-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*?)\s*(\/?)>/iy;
+  tag.lastIndex = at;
+  const match = tag.exec(text);
+  if (!match) return null;
+  const [, slash, name, attributes, selfClosing] = match;
+  return { name: name.toLowerCase(), closing: !!slash, selfClosing: !!selfClosing, attributes, end: tag.lastIndex };
 }
 
-/**
- * A paired inline tag of the list above that opens at `at` and closes later in `text`: the tag to draw, the words between
- * (with nested pairs of the same tag kept whole) and where the closing tag ends. Null for an unpaired tag, an unknown
- * one, a closing tag with no opener and anything with a `<` inside its attributes.
- */
-export function inlineHtmlAt(text: string, at: number): { tag: string; inner: string; end: number } | null {
-  const open = /<([a-z]+)(?:\s[^<>]*)?>/iy;
-  open.lastIndex = at;
-  const found = open.exec(text);
-  const name = found?.[1].toLowerCase();
-  if (!found || !name || !Object.prototype.hasOwnProperty.call(INLINE_HTML, name)) return null;
-  const pair = new RegExp(`<${name}(?:\s[^<>]*)?>|</${name}\s*>`, "gi");
-  pair.lastIndex = open.lastIndex;
-  for (let level = 1, next = pair.exec(text); next; next = pair.exec(text)) {
-    level += next[0][1] === "/" ? -1 : 1;
-    if (level === 0) return { tag: INLINE_HTML[name], inner: text.slice(open.lastIndex, next.index), end: pair.lastIndex };
+export function htmlAttribute(tag: HtmlTag, name: string): string | undefined {
+  for (const [, key, double, single, bare] of tag.attributes.matchAll(/([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+)))?/g)) {
+    if (key.toLowerCase() === name) return decodeEntities(double ?? single ?? bare ?? "");
   }
-  return null;
+}
+
+export const MARKDOWN_FENCE = /^\s*(`{3,}|~{3,})\s*(([^\s`]*)[^`]*)$/;
+export const fenceClose = (marker: string): RegExp => new RegExp(`^\\s*${marker[0]}{${marker.length},}\\s*$`);
+
+/** Skip a Markdown code span or a fenced block while looking for tags. */
+export function markdownCodeEnd(text: string, at: number): number {
+  const lineStart = text.lastIndexOf("\n", at - 1) + 1;
+  const lineEnd = text.indexOf("\n", at);
+  const fence = !text.slice(lineStart, at).trim() && MARKDOWN_FENCE.exec(text.slice(at, lineEnd < 0 ? text.length : lineEnd));
+  if (fence) {
+    const close = new RegExp(fenceClose(fence[1]).source.replace(/\\s/g, "[^\\S\\n]"), "gm");
+    close.lastIndex = lineEnd < 0 ? text.length : lineEnd + 1;
+    return close.exec(text) ? close.lastIndex : text.length;
+  }
+  if (text[at] !== "`") return at + 1;
+  const marker = /^`+/.exec(text.slice(at))![0];
+  const end = text.indexOf(marker, at + marker.length);
+  return end > at + marker.length ? end + marker.length : at + marker.length;
+}
+
+/** Find a matching pair while leaving code and quoted attributes opaque. */
+export function htmlElementAt(text: string, open: HtmlTag, streaming = false): HtmlElement | null {
+  if (open.closing) return null;
+  if (VOID_HTML.has(open.name)) return { ...open, inner: "", complete: true };
+  if (!PAIRED_HTML.has(open.name) || open.selfClosing) return null;
+  const stack = [open.name], next = /[<`~\\]/g;
+  next.lastIndex = open.end;
+  for (let match = next.exec(text); match; match = next.exec(text)) {
+    const index = match.index, parent = stack[stack.length - 1];
+    if (match[0] !== "<") {
+      if (parent !== "pre" && parent !== "code") next.lastIndex = match[0] === "\\" ? index + 2 : markdownCodeEnd(text, index);
+      continue;
+    }
+    const tag = htmlTagAt(text, index);
+    if (!tag) continue;
+    next.lastIndex = tag.end;
+    if (parent === "pre" || parent === "code") {
+      if (!tag.closing || tag.name !== parent) continue;
+    } else if (!PAIRED_HTML.has(tag.name) || tag.selfClosing) continue;
+    if (tag.closing) {
+      if (tag.attributes || tag.name !== parent) return null;
+      stack.pop();
+      if (!stack.length) return { ...open, inner: text.slice(open.end, index), end: tag.end, complete: true };
+    } else {
+      if (stack.length >= 24) return null;
+      stack.push(tag.name);
+    }
+  }
+  return streaming && open.name === "details" ? { ...open, inner: text.slice(open.end), end: text.length, complete: false } : null;
 }
 
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {

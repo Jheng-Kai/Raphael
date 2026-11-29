@@ -287,13 +287,16 @@ test("inline HTML in a reply: a rule on its own line is a rule, and a toggle wit
 
 test("inline HTML in a reply: an unknown, unpaired or unsafe tag stays visible as escaped text", () => {
   const samples = [
-    "<script>alert(1)</script>", "<img src=x onerror=alert(1)>", '<a href="https://example.com/">go</a>', '<div style="x">box</div>',
-    '<iframe src="https://example.com/"></iframe>', "an unpaired <b>bold", "a closing </b> alone",
+    "<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "<style>p { color: red }</style>",
+    '<iframe src="https://example.com/"></iframe>', '<object data="https://example.com/"></object>',
+    '<embed src="https://example.com/">', '<form action="https://example.com/"><input type="text"></form>',
+    '<unknown data-url="https://example.com/">box</unknown>', "an unpaired <b>bold", "a closing </b> alone",
   ];
   for (const sample of samples) {
     const el = drawn(sample);
-    expect(el.querySelector("script, img, a:not(.message-link), .message-text div, iframe, strong, [onerror], [style]"), sample).toBeNull();
-    expect(el.textContent, sample).toContain(sample.slice(sample.indexOf("<"), sample.indexOf("<") + 6));
+    expect(el.querySelector("script, style, img, a, iframe, object, embed, form, input, unknown, strong, [onerror]"), sample).toBeNull();
+    expect(el.textContent, sample).toBe(sample);
+    expect(messageUrls(sample), sample).toEqual([]);
   }
   expect(drawn("<script>alert(1)</script>").textContent).toBe("<script>alert(1)</script>");
   expect(drawn("a closing </b> alone").textContent).toBe("a closing </b> alone");
@@ -304,6 +307,7 @@ test("inline HTML in a reply: nesting stays balanced and no source tag text is c
   const html = replyContentHTML("<b>one <b>two</b> three</b> <i>open <b>x</i> y</b>", "");
   const el = document.createElement("div"); el.innerHTML = html;
   expect(el.querySelector("strong strong")?.textContent).toBe("two");
+  expect(el.querySelector("em")).toBeNull();
   for (const tag of ["strong", "em"]) expect(html.split(`<${tag}>`).length, tag).toBe(html.split(`</${tag}>`).length);
   expect(replyContentHTML('<b data-x="1" onmouseover="x()">w</b>', "")).not.toMatch(/onmouseover|data-x/);
 });
@@ -354,4 +358,22 @@ test("other forms of a reply read as words: bold with a colon or CJK punctuation
 
 test("copying a reply turns a line break tag into a new line and keeps the words", () => {
   expect(messagePlainText("one<br>two <b>three</b> &amp; four", true)).toBe("one\ntwo three & four");
+});
+
+test("reply HTML links share Markdown chips and refuse other destinations", () => {
+  for (const url of ["http://example.com/a", "https://example.com/a", "mailto:help@example.com?subject=Hello%20there"]) {
+    const html = drawn(`<a href="${url}" class="sample" target="_self" onclick="sample()">R&amp;D</a>`);
+    const md = drawn(`[R&amp;D](${url})`);
+    expect(html.querySelector("a")?.outerHTML).toBe(md.querySelector("a")?.outerHTML);
+    expect(html.querySelector("a")?.dataset.url).toBe(url);
+  }
+  const nested = drawn('<a href="https://example.com/"><strong>Bold</strong> and <em>emphasis</em></a>');
+  expect(nested.querySelector("a .link-name")?.innerHTML).toBe("<strong>Bold</strong> and <em>emphasis</em>");
+  expect(drawn('<a href="https://example.com/?a=1&amp;b=2">Link</a>').querySelector("a")?.dataset.url).toBe("https://example.com/?a=1&b=2");
+  for (const href of ["jav&#x61;script:alert(1)", "data:text/plain,example", "file:///sample", "//example.com/", "mailto://example.com", "mailto://[invalid", "mailto:help@example.com?subject=%0D%0Aheader"]) {
+    const el = drawn(`<a href="${href}">See https://example.com/</a>`);
+    expect(el.querySelector("a"), href).toBeNull();
+    expect(el.textContent, href).toBe("See https://example.com/");
+  }
+  expect(messageUrls("[Mail](mailto:help@example.com)")).toEqual([]);
 });

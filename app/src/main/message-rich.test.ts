@@ -460,3 +460,20 @@ test("a hidden thread, an older window and explicit navigation are not pulled to
   thread.change({ height: 2500 });
   expect(thread.view.top).toBe(1400);
 });
+
+test("reply HTML images share Markdown consent, loading and the lightbox", () => {
+  const url = "https://example.com/sample.png";
+  const markdown = replyContentHTML(`![Sample & example](${url})`);
+  const html = replyContentHTML(`<IMG SRC='${url}' ALT="Sample &amp; example" onload="sample()" width="900" />`);
+  expect(html).toBe(markdown);
+  const root = document.createElement("div");
+  root.innerHTML = html;
+  document.body.append(root);
+  mountRichContent(root);
+  expect(root.querySelector("img, [src], [onload]")).toBeNull();
+  root.querySelector<HTMLButtonElement>('[data-rich-act="load-image"]')!.click();
+  expect(root.querySelector("img")?.src).toBe(url);
+  expect(root.querySelector("img")?.referrerPolicy).toBe("no-referrer");
+  root.querySelector<HTMLButtonElement>('[data-rich-act="expand-image"]')!.click();
+  expect(document.querySelector<HTMLImageElement>(".mb-dlg-body img")?.src).toBe(url);
+});

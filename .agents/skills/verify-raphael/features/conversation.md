@@ -2091,8 +2091,13 @@ pushed the last columns out of the card); a table still wider than its card keep
 (`rich-wide-table` reads its style: the headless browser draws no bar). Selected acceptance:
 
 ```powershell
-npm run look -- rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table rich-file-link-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
+npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table rich-file-link-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
+
+R-MSG-HTML-01 uses the same text blocks, link chips, table, code, image and toggle cards for supported HTML and
+Markdown in replies. The `rich-reply-html` scene checks both syntaxes in the same reply, literal code, an escaped
+unknown tag, a safe link and the image's consent state. Mail links use the same shell action as web links and
+bypass web previews. Unit tests cover the scheme restrictions and the HTML image's load and lightbox actions.
 
 A diagram opens larger from its whole chart, not only the header's expand icon (R-UI-173): the drawn chart under the header is
 one control (`role="button"`, 放大檢視圖表, one Tab stop once drawn) that a press, Enter or Space opens; the header's copy,

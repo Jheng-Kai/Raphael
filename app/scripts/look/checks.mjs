@@ -12953,6 +12953,20 @@ export function checkRendered(name, context = {}) {
     require(box.left >= 0 && box.right <= innerWidth, "the line stays in the window");
     return { check: name };
   }
+  if (name === "reply-html-content") {
+    const reply = document.querySelector('.chat-message[data-reply]:has(> .message-image)');
+    require(reply, "the mixed reply uses the image consent card");
+    const words = reply.querySelector('.ans .message-text');
+    require(words?.querySelector('p strong')?.textContent === "Markdown introduction", "Markdown emphasis still renders");
+    require(words.querySelector('h2')?.textContent === "Example heading", "the HTML heading renders");
+    require(words.querySelector('a.link-chip')?.dataset.url === "https://example.com/guide", "the HTML link uses the shared chip");
+    require(words.querySelectorAll('li').length === 2 && words.textContent.includes("<widget>literal tags</widget>"), "the list renders and the unknown tag stays literal");
+    require(reply.querySelector('thead th')?.textContent === "Name" && reply.querySelector('tbody td')?.textContent === "Sample", "the HTML table uses its card");
+    require(reply.querySelector('.message-code pre code')?.textContent === "<p>Literal code</p>", "HTML code is literal");
+    require(reply.querySelector('.message-details summary')?.textContent === "More details", "the HTML toggle uses its card");
+    require(reply.querySelector('.message-image [data-rich-act="load-image"]') && !reply.querySelector('.message-image img'), "the HTML image waits for consent");
+    return { check: name };
+  }
   if (name === "reply-measure") {
     // Plain words run as wide as the conversation's column and never past it; a part holding a table, a diagram or code takes
     // the same column, as wide as the composer (R-UI-167).

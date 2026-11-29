@@ -1,7 +1,7 @@
-// The one way a link in the window opens: in the owner's browser, through the shell (`open_external_url`), which alone decides
-// what may be opened (http and https with a host and no sign-in in it). The window itself never follows a link.
+// The shell opens a link in the system browser or mail app. The window itself never follows a link.
 import * as api from "./api";
 import { describeError } from "./format";
+import { messageLinkUrl } from "./markdown-text";
 import { toaster } from "./ui";
 
 /** A link of the words (`linkedText`, a message's link chip) or a button that opens an address. */
@@ -23,8 +23,8 @@ export function installLinkOpener(): void {
     if (!link || (link as HTMLButtonElement).disabled) return;
     event.preventDefault();
     event.stopPropagation();
-    const url = link.dataset.url ?? "";
-    if (/^https?:\/\//i.test(url)) void api.openExternalUrl(url).catch(error => toaster.info(describeError(error)));
+    const url = messageLinkUrl(link.dataset.url ?? "");
+    if (url) void api.openExternalUrl(url).catch(error => toaster.info(describeError(error)));
   };
   document.addEventListener("click", press, true);
   document.addEventListener("auxclick", press, true);

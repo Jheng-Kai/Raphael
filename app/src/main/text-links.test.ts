@@ -13,7 +13,7 @@ import { setLocale } from "./i18n";
 import { installLinkOpener } from "./link-opener";
 import { mailCardHTML } from "./mail-card";
 import { templateContents } from "./member-templates";
-import { bareUrl, linkedText } from "./message-content";
+import { bareUrl, linkedText, replyContentHTML } from "./message-content";
 import { ownerQuestionHTML, permissionCardHTML } from "./permission-card";
 import { roomBoardHTML } from "./room-meeting";
 import { routineViewHTML } from "./routine-view";
@@ -262,4 +262,19 @@ describe("every surface that reads words whole", () => {
     expect(panel.el.querySelector("textarea")!.value).toBe(URL_IN_WORDS);
     expect(panel.el.querySelector("a")).toBeNull();
   });
+});
+
+test("HTML and Markdown mail links use the shared shell opener without requesting a preview", () => {
+  installLinkOpener();
+  opened.mockClear().mockResolvedValue(undefined);
+  const url = "mailto:help@example.com?subject=Sample%20draft";
+  const root = document.createElement("div");
+  root.innerHTML = replyContentHTML(`<a href="${url}">Mail</a> and [Mail](${url})`);
+  document.body.append(root);
+  for (const anchor of root.querySelectorAll("a")) {
+    expect(anchor.hasAttribute("data-link-url")).toBe(false);
+    anchor.click();
+  }
+  expect(opened.mock.calls).toEqual([[url], [url]]);
+  root.remove();
 });

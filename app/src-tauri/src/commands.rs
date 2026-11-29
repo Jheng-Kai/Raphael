@@ -2187,6 +2187,14 @@ fn is_external_url(url: &str) -> bool {
     let Ok(parsed) = tauri::Url::parse(url) else {
         return false;
     };
+    if parsed.scheme() == "mailto" {
+        let lower = url.to_ascii_lowercase();
+        return !parsed.path().is_empty()
+            && !parsed.path().starts_with('/')
+            && parsed.host_str().is_none()
+            && !lower.contains("%0a")
+            && !lower.contains("%0d");
+    }
     matches!(parsed.scheme(), "http" | "https")
         && parsed.host_str().is_some()
         && parsed.username().is_empty()
@@ -2417,7 +2425,6 @@ fn native_learned_forward_allowed(label: &str, lifecycle_journey: bool) -> bool 
     lifecycle_journey && label == "learned"
 }
 
-/// Chat links may open only a web address, and only at the main window's request.
 /// A sign-in in the browser has finished: the owner's way back is this window coming to the front.
 #[tauri::command]
 pub fn main_window_forward(webview: Webview) -> Result<(), String> {
@@ -2447,6 +2454,7 @@ pub fn clipboard_text(webview: Webview) -> Result<String, String> {
     }
 }
 
+/// Open a web address or a mail draft at the main window's request.
 #[tauri::command]
 pub fn open_external_url(webview: Webview, url: String) -> Result<(), String> {
     require_main(&webview)?;
@@ -3586,10 +3594,11 @@ mod tests {
     }
 
     #[test]
-    fn chat_links_are_only_bounded_web_addresses_without_credentials() {
+    fn chat_links_are_bounded_web_addresses_or_mail_drafts() {
         for url in [
             "https://www.cwa.gov.tw/V8/C/P/Typhoon/TY_WARN.html?lang=zh-TW&full=1",
             "http://example.com/a#part",
+            "mailto:help@example.com?subject=Sample%20draft",
         ] {
             assert!(is_external_url(url), "{url}");
         }
@@ -3599,6 +3608,9 @@ mod tests {
             "ms-settings:privacy-microphone",
             "data:text/html,hello",
             "https://user:password@example.com/",
+            "mailto:",
+            "mailto://help@example.com",
+            "mailto:help@example.com?subject=Sample%0d%0aHeader",
             "https://example.com/\n",
             "https://example.com/a b",
             "",
