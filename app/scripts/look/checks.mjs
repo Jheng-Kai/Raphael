@@ -1753,7 +1753,7 @@ export function checkRendered(name, context = {}) {
       require(!calls.length, 'opening settings has no maintenance effect');
     } else if (name === 'computer-maintenance-reset') {
       require(visible(document.querySelector('.mb-confirm')) && document.querySelector('.mb-confirm').textContent.includes('大家共用'), 'reset names shared scope in the shared confirmation');
-      require(visible(document.querySelector('.mb-confirm [data-dlg="reset"].danger')), 'the reset confirmation is red');
+      require(visible(document.querySelector('.mb-confirm.mb-delete [data-dlg="delete"].pri')), 'the reset asks in the shared red confirmation');
       require(!calls.length, 'reset has not been sent before yes');
     } else {
       const action = name === 'computer-maintenance-reset-done' ? 'reset' : name.split('-').at(-1);

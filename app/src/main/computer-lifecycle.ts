@@ -1,7 +1,7 @@
 import * as api from "./api";
 import type { DesktopState } from "./desktop-viewer";
 import { t } from "./i18n";
-import { openDialog } from "./member-dialogs";
+import { confirmDelete } from "./member-dialogs";
 import { btn, esc, openMenu, openMenuOnArrow, patchHTML, sel } from "./ui";
 
 export type ComputerMaintenance = "restart" | "update" | "repair" | "reset";
@@ -37,10 +37,9 @@ export function mountComputerLifecycle(holder: HTMLElement, member: () => number
     const action = maintenanceActions.find(action => action === button.dataset.computerMaintain);
     if (!action || captured.lifecycle) return;
     if (action !== 'reset') { void perform(action, captured); return; }
-    openDialog({ title: t('desktop.resetConfirm'), cls: 'mb-confirm', blockNavigation: true, describedByBody: true,
-      body: `<p>${esc(t('desktop.resetHint'))}</p><p>${esc(scope(captured))}</p>`,
-      actions: { secondary: btn(esc(t('common.cancel')), '', ' data-dlg="cancel"'), primary: { label: esc(t('desktop.reset')), attrs: ' data-dlg="reset"', danger: true } },
-      onAct(action, _target, dialog) { dialog.close(); if (action === 'reset' && owner === member()) void perform('reset', captured); } });
+    // The shared red confirmation every destructive action asks in (R-UI-146, R-UI-184), naming whose computer it is.
+    void confirmDelete('', { words: { title: t('desktop.resetConfirm'), hint: `${t('desktop.resetHint')} ${scope(captured)}`, action: t('desktop.reset') } })
+      .then(yes => { if (yes && owner === member()) void perform('reset', captured); });
   });
   return { draw(state) {
     const available = !!state && state.state !== 'absent' && state.transport !== 'host';

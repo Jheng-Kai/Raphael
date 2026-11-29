@@ -77,3 +77,10 @@
 .svc-acts { margin-top: var(--sp-2); }
 .svc-inuse { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-field); font-size: var(--fs-sm); color: var(--text-2); }
 .svc-inuse .i { color: var(--accent-text); }
+/* A capability row opens its page when pressed: under the pointer it fills its card from edge to edge, as Team skills'
+   rows do. The fill is a layer behind the row's words, so the row, its alignment and the lines between rows stay put. */
+.modal-body [data-svc-section] .slist > .row[data-svc="open"] { position: relative; isolation: isolate; cursor: pointer; }
+.modal-body [data-svc-section] .slist > .row[data-svc="open"]::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--slist-pad)); pointer-events: none; }
+.modal-body [data-svc-section] .slist > .row[data-svc="open"]:hover::before { background: var(--hover); }
+.modal-body [data-svc-section] .slist > .row[data-svc="open"]:first-child::before { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
+.modal-body [data-svc-section] .slist > .row[data-svc="open"]:last-child::before { border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }

@@ -126,7 +126,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "vault.ts: confirmDelete(entry.label)",
     // Items of ⋯ and right-click menus, buttons and trash icons.
     "cli-brains.ts: danger for iconButton(\"unplug\", `${t(\"brains.disconnect\")} ${name}`, attrs, \"cli-disconnect\", { danger: true }) = true",
-    "computer-lifecycle.ts: danger for esc(t('desktop.reset')) = true",
+    "computer-lifecycle.ts: confirmDelete('')",
     'connections.ts: danger for t(group.source ? "conn.disconnect" : "mcp.delete") = true',
     'group-chats.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.delete") = true',

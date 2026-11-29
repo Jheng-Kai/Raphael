@@ -59,14 +59,14 @@ test('reset cancellation sends no maintenance and explicit yes pins the original
   document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click(); await flush();
   expect(api.desktopMaintain).not.toHaveBeenCalled();
   api.desktopMaintain.mockResolvedValue(maintenanceState);
-  maintenanceButton('reset').click();document.querySelector<HTMLButtonElement>('[data-dlg="reset"]')!.click();await flush();
+  maintenanceButton('reset').click();document.querySelector<HTMLButtonElement>('[data-dlg="delete"]')!.click();await flush();
   expect(api.desktopMaintain).toHaveBeenCalledExactlyOnceWith(1,'reset',maintenanceState,true);
   expect(api.desktopOpen).toHaveBeenCalledTimes(2);
 });
 test('a reset confirmation cannot act on another member after navigation',async()=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();maintenanceButton('reset').click();
   member=2;mounted.refresh();await flush();
-  document.querySelector<HTMLButtonElement>('[data-dlg="reset"]')!.click();await flush();
+  document.querySelector<HTMLButtonElement>('[data-dlg="delete"]')!.click();await flush();
   expect(api.desktopMaintain).not.toHaveBeenCalled();
 });
 test.each([5,15,60,0])('sleep dropdown persists %s without starting or deleting a computer',async value=>{
