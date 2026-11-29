@@ -60,11 +60,11 @@
   --pa-pill-fs: var(--fs-sm);
   --pa-gap: var(--sp-5);
   --pa-gap-in: var(--sp-3);
-  /* Messages are 15 px on a 22 px line. */
+  /* One-line owner bubbles use a 22 px line. Replies use the same reading size with more leading. */
   --pa-fs-b: var(--fs-md);
   --pa-lh-b: 22px;
   --pa-fs-a: var(--fs-md);
-  --pa-lh-a: 22px;
+  --pa-lh-a: 1.6;
   /* Bubbles are slim: a one-line message is a 38 px pill, and longer ones keep its corners. */
   --pa-bpy: var(--sp-2);
   --pa-bpx: var(--sp-3);
@@ -185,7 +185,7 @@
 .ra-face .av { --av: var(--pa-ra-face) !important; }
 .ra-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); min-width: 0; }
 .ans { margin: 0; font: var(--pa-fs-a)/var(--pa-lh-a) var(--voice); color: var(--text); overflow-wrap: anywhere; user-select: text; }
-.ra-body > .ans { justify-self: start; max-width: 100%; padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: var(--panel); white-space: pre-wrap; }
+.ra-body > .ans { justify-self: start; max-width: 100%; padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: var(--reply-surface); white-space: pre-wrap; }
 /* A message's actions sit beside its bubble, centred on it: the message is one column of its parts with
    the actions in a second (a first, for the owner's), on the bubble's row. */
 /* The first column stops at the bubble's own words (and the column's edge): a short reply does not stretch the message to the whole
@@ -229,7 +229,7 @@
 /* The member's colour also marks the controls of its conversation: send and stop (memberAccent in owner-bubble.ts). */
 .mb-chat[data-member-bubble] .composer .cmp-pair { --accent-icon: var(--member-accent); --accent-text: var(--member-accent); }
 /* A reply is a fill with a barely seen edge; drawn inside, so no size changes. */
-.chat-message > .ans { padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: var(--panel); box-shadow: inset 0 0 0 1px var(--ans-edge); }
+.chat-message > .ans { padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: var(--reply-surface); box-shadow: inset 0 0 0 1px var(--ans-edge); }
 .message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ans .message-text { white-space: normal; }
 .owner-message .message-text { white-space: pre-wrap; }

@@ -5374,7 +5374,7 @@ export function checkRendered(name, context = {}) {
   if (name === "owner-bubble-tinted" || name === "owner-bubble-neutral" || name === "owner-bubble-dark-words") {
     const bubble = [...document.querySelectorAll('.owner-message .bubble')].find(visible);
     const style = getComputedStyle(bubble), chat = bubble.closest('.mb-chat');
-    const channel = value => value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4;
+    const channel = value => value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4;
     const light = color => { const [r, g, b] = color.match(/[\d.]+/g).map(Number); return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
     const [a, b] = [light(style.backgroundColor), light(style.color)], ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     // R-UI-81: white words hold a 3.4:1 minimum contrast on a coloured bubble; dark words read at 4.5:1.
@@ -5389,6 +5389,27 @@ export function checkRendered(name, context = {}) {
     const neutral = getComputedStyle(probe).backgroundColor; probe.remove();
     if (name === "owner-bubble-neutral") {
       require(style.backgroundColor === neutral, `this conversation stays neutral: ${style.backgroundColor}`);
+      const lStar = y => y <= 216 / 24389 ? y * 24389 / 27 : 116 * Math.cbrt(y) - 16;
+      const backgroundOf = node => {
+        for (let parent = node; parent; parent = parent.parentElement) {
+          const color = getComputedStyle(parent).backgroundColor;
+          if (color !== "rgba(0, 0, 0, 0)" && color !== "transparent") return color;
+        }
+        throw new Error("the conversation has a painted background");
+      };
+      const reply = [...chat.querySelectorAll('.ans')].find(visible);
+      require(reply, "a reply is present in the room");
+      const dark = document.documentElement.dataset.theme === "dark", steps = {};
+      for (const [kind, node] of [["owner", bubble], ["reply", reply]]) {
+        const style = getComputedStyle(node), backdrop = backgroundOf(node.parentElement);
+        const fill = light(style.backgroundColor), ink = light(style.color);
+        const deltaL = +(lStar(fill) - lStar(light(backdrop))).toFixed(2);
+        const words = (Math.max(fill, ink) + 0.05) / (Math.min(fill, ink) + 0.05);
+        require(dark ? deltaL >= 8 : deltaL < 0, `${kind} bubble differs from the conversation by ${deltaL} L* (${style.backgroundColor} on ${backdrop})`);
+        require(words >= 4.5, `${kind} words have ${words.toFixed(2)}:1 contrast`);
+        steps[kind] = { background: style.backgroundColor, backdrop, deltaL, ratio: +words.toFixed(2) };
+      }
+      return { check: name, ...steps };
     } else {
       require(style.backgroundColor !== neutral, "the owner's bubble wears the member's colour");
       for (const link of bubble.querySelectorAll('.message-link, .btn.message-expand')) require(getComputedStyle(link).color === style.color, "a link and the expand control take the bubble's words colour");
@@ -12965,7 +12986,21 @@ export function checkRendered(name, context = {}) {
     require(reply.querySelector('.message-code pre code')?.textContent === "<p>Literal code</p>", "HTML code is literal");
     require(reply.querySelector('.message-details summary')?.textContent === "More details", "the HTML toggle uses its card");
     require(reply.querySelector('.message-image [data-rich-act="load-image"]') && !reply.querySelector('.message-image img'), "the HTML image waits for consent");
-    return { check: name };
+    const body = getComputedStyle(words.querySelector('p'));
+    const heading = getComputedStyle(words.querySelector('h2'));
+    const items = words.querySelectorAll('li');
+    const lineHeight = parseFloat(body.lineHeight) / parseFloat(body.fontSize);
+    const paragraphGap = parseFloat(getComputedStyle(words.querySelector('p:has(.link-chip)')).marginBottom);
+    const itemGap = parseFloat(getComputedStyle(items[1]).marginTop);
+    const listIndent = parseFloat(getComputedStyle(items[0].parentElement).paddingInlineStart);
+    const readingSize = parseFloat(body.getPropertyValue('--fs-md'));
+    require(parseFloat(body.fontSize) === readingSize && Math.abs(lineHeight - 1.6) <= 0.05, `reply body uses the reading size and 1.6 leading (${body.fontSize}, ${body.lineHeight})`);
+    require(parseFloat(heading.fontSize) > readingSize && parseFloat(heading.marginTop) >= 12, "the heading is larger than the body and has space above it");
+    require(paragraphGap >= 8 && itemGap > 0 && listIndent >= readingSize, "paragraphs and lists have spacing and indent");
+    const cellPadding = parseFloat(getComputedStyle(reply.querySelector('td')).paddingTop);
+    const codePadding = parseFloat(getComputedStyle(reply.querySelector('pre')).paddingTop);
+    require(cellPadding >= 12 && codePadding >= 12, "table cells and code have room around their contents");
+    return { check: name, readingSize, lineHeight, paragraphGap, itemGap, listIndent, cellPadding, codePadding };
   }
   if (name === "reply-measure") {
     // Plain words run as wide as the conversation's column and never past it; a part holding a table, a diagram or code takes

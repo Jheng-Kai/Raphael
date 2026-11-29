@@ -2099,6 +2099,12 @@ Markdown in replies. The `rich-reply-html` scene checks both syntaxes in the sam
 unknown tag, a safe link and the image's consent state. Mail links use the same shell action as web links and
 bypass web previews. Unit tests cover the scheme restrictions and the HTML image's load and lightbox actions.
 
+R-UI-186 covers the neutral owner bubble and reply surface. `owner-bubble-room` measures each surface against
+the actual conversation background in CIE L* and checks its text contrast. The five member-colour scenes retain
+the R-UI-81 checks. `rich-reply-html` measures reply leading, headings, paragraph and list spacing, and table
+and code padding. Run these scenes together with `message-text-colour` and the affected rich reply scenes at
+both themes and all three widths.
+
 A diagram opens larger from its whole chart, not only the header's expand icon (R-UI-173): the drawn chart under the header is
 one control (`role="button"`, 放大檢視圖表, one Tab stop once drawn) that a press, Enter or Space opens; the header's copy,
 source and expand keep their own actions, and a press that moved or selected words opens nothing (message-rich.ts). Under the

@@ -2,6 +2,12 @@
 
 Layout, controls, menus, floating surfaces, the sidebar, navigation, colours, words on screen and the guide. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Conversation typography and neutral surfaces
+
+| ID | Date | Rule | Check | Gate | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-UI-186 | 2026-11-29 | A neutral owner bubble and a reply surface use theme tokens. In dark mode each is at least 8 CIE L* lighter than its conversation background. In light mode each is a light grey on the lighter conversation surface. Both keep at least 4.5:1 text contrast. The member-coloured owner bubble follows R-UI-81. Reply prose uses the reading size and 1.6 line height, with space between paragraphs, above headings, between list items and inside table and code cards. | vitest, look | hard | app/src/main/owner-message.test.ts::neutral message surfaces have a visible lightness step and readable text in both themes; owner-bubble-room; rich-reply-html |
+
 ## Red action controls
 
 | ID | Date | Rule | Check | Gate | Evidence |
