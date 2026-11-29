@@ -12,7 +12,7 @@ export const CORE_CONTRACT = ["tests/evaluate", "tests/members/test_management_d
 // The repository's own rule tests, which read the whole tree (RULES.md and its named tests, feature maps, tokens, focus
 // rings, layout, UI rules, every locale, history marks, the Settings paths every core and shell message names): --changed runs
 // them whatever changed, as Vitest filters.
-export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/layout.test", "src/main/nav-layer-rule.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "src/main/settings-paths"];
+export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/layout.test", "src/main/nav-layer-rule.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
 
 // Core tests that read a file outside their package as text (the shell's method list, the app's types): a change to that
 // file runs them too. A new reading of an app file must be added here (verify.test.mjs finds every one).
@@ -78,6 +78,8 @@ export function verifyChecks({ args, directory, judge, environment = process.env
     const front = changed.filter(file => /^app\/(src|scripts)\/.+\.(ts|mjs|js|css)$/.test(file)).map(file => file.slice("app/".length));
     if (front.length) checks.push({ name: "related", command: process.execPath, args: [...vitest, "related", "--run", "--passWithNoTests", ...vitestOptions, ...front, ...textReaders(front)], cwd: app });
     checks.push({ name: "rules", command: process.execPath, args: [...vitest, "run", ...vitestOptions, ...RULE_TESTS], cwd: app });
+    // What the branch would publish: its commit messages and added lines (.agents/skills/open-pr/SKILL.md).
+    checks.push({ name: "publish", command: process.execPath, args: [join(app, "scripts/publish-check.mjs"), "--range", environment.RAPHAEL_VERIFY_BASE?.trim() || "origin/main"], cwd: root });
     if (changed.some(file => /^app\/src\/.+\.css$/.test(file))) checks.push({ name: "contrast", command: process.execPath, args: [join(app, "scripts/check-palette.mjs")], cwd: app });
     const targets = coreTargets(changed);
     if (targets.length) checks.push(pytestCheck("core", targets));

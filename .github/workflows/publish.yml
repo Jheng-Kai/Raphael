@@ -1,0 +1,63 @@
+name: Publishing
+
+# What a pull request publishes is public for good: its title and body, its commit messages and the lines it adds keep
+# the publishing rules (.agents/skills/open-pr/SKILL.md, app/scripts/publish-check.mjs). Apart from CI, so that editing
+# a title or a body reruns only this.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: publishing-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-text:
+    name: Public text
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # The whole history (for the merge base) without every old file's contents.
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Check the pull request's title and body
+        env:
+          EVENT: ${{ github.event_name }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          BRANCH: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          text="$RUNNER_TEMP/pull-request.md"
+          if [ "$EVENT" = pull_request ]; then
+            printf '%s\n\n%s\n' "$TITLE" "$BODY" > "$text"
+          else
+            # A run started by hand checks the open pull request of its branch, when there is one.
+            number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+            if [ -z "$number" ]; then
+              echo "No open pull request for $BRANCH: only the branch is checked."
+              exit 0
+            fi
+            gh pr view "$number" --json title,body --jq '.title + "\n\n" + .body' > "$text"
+          fi
+          node app/scripts/publish-check.mjs --text "$text"
+
+      - name: Check the branch's commit messages and added lines
+        run: node app/scripts/publish-check.mjs --range origin/main --head HEAD

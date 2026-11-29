@@ -47,7 +47,7 @@ describe("a verify run of only what changed (--changed)", () => {
   const of = (changed, name, args) => run(changed, args).find(check => check.name === name);
   it("runs the frontend tests related to changed files and the rule tests, never the whole suite", () => {
     const checks = run(["app/src/main/desktop-viewer.ts", "app/src/main/desktop-viewer.test.ts", "app/scripts/look/checks.mjs", ".agents/product/RULES.md"]);
-    expect(checks.map(check => check.name)).toEqual(["tsc", "related", "rules"]);
+    expect(checks.map(check => check.name)).toEqual(["tsc", "related", "rules", "publish"]);
     const related = checks[1].args;
     expect(related.slice(1, 4)).toEqual(["related", "--run", "--passWithNoTests"]);
     const front = ["src/main/desktop-viewer.ts", "src/main/desktop-viewer.test.ts", "scripts/look/checks.mjs"], at = related.indexOf(front[0]);
@@ -103,7 +103,11 @@ describe("a verify run of only what changed (--changed)", () => {
   it("adds the core contract, the Rust suite or a judge only when asked, and refuses to mix with --quick", () => {
     expect(run(["core/src/raphael_core/agent/persona.py"], ["--changed", "--contract"]).map(check => check.name)).toContain("contract");
     expect(run(["app/src-tauri/src/commands.rs"], ["--changed", "--rust"]).map(check => check.name)).toEqual(expect.arrayContaining(["rustfmt", "cargo", "clippy"]));
-    expect(run([]).map(check => check.name)).toEqual(["tsc", "rules"]);
+    expect(run([]).map(check => check.name)).toEqual(["tsc", "rules", "publish"]);
+    // What the branch would publish is checked from where it left its base.
+    expect(of([], "publish").args.slice(-2)).toEqual(["--range", "origin/main"]);
+    const based = verifyChecks({ args: ["--changed"], directory: "run", environment: { RAPHAEL_VERIFY_BASE: "fix/base" }, changed: [] });
+    expect(based.find(check => check.name === "publish").args.slice(-2)).toEqual(["--range", "fix/base"]);
     const result = spawnSync(process.execPath, [join(app, "scripts/verify.mjs"), "--quick", "--changed"], { cwd: app, encoding: "utf8" });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("--quick cannot be combined with --changed");
