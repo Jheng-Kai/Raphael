@@ -1033,6 +1033,9 @@ describe("what the section does", () => {
 test("a capability row on the Tools home fills its card under the pointer, as Team skills' rows do", async () => {
   const [{ readFileSync }, { join }] = await Promise.all([import("node:fs"), import("node:path")]);
   const css = readFileSync(join(__dirname, "services.css"), "utf8");
-  expect(css).toMatch(/\[data-svc-section\] \.slist > \.row\[data-svc="open"\]:hover::before \{ background: var\(--hover\); \}/);
-  expect(css).toMatch(/\.row\[data-svc="open"\]::before \{[^}]*inset: 0 calc\(-1 \* var\(--slist-pad\)\)/);
+  expect(css).toMatch(/\[data-svc-section\] \.slist > \.row\[data-svc="open"\]:hover::after \{ background: var\(--hover\); \}/);
+  expect(css).toMatch(/\.row\[data-svc="open"\]::after \{[^}]*display: block;[^}]*inset: 0 calc\(-1 \* var\(--slist-pad\)\)/);
+  // The settings hide every row's ::before after the first (the lines between rows), so the fill never uses it:
+  // with ::before only the first row filled under the pointer.
+  expect(css).not.toMatch(/\.row\[data-svc="open"\][^{]*::before/);
 });
