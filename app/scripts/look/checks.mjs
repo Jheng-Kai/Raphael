@@ -6341,13 +6341,13 @@ export function checkRendered(name, context = {}) {
     return { check: name };
   }
   if (name === "onboarding-abilities-still-before" || name === "onboarding-abilities-still-open" || name === "onboarding-abilities-still-closed") {
-    // Opening an ability's dialog and closing it again leaves the page as it was: the same elements in the same places, the page
-    // not scrolled, and no row, title or slime coming in again under the dimmed page or after it (the page used to be drawn
-    // again whole, so its rows played their entrance once more at the open and at the close, a flash).
+    // Opening an ability's page in place of the list and going back leaves the page as it was: the same elements in the same
+    // places, the page not scrolled, and no row, title or slime coming in again (the page used to be drawn again whole, so its
+    // rows played their entrance once more at the open and at the close, a flash). The page's own list comes in once.
     const body = document.querySelector('.ob-body');
     const things = { card: '.ob-card', pane: '.ob-pane', col: '.ob-col', title: '.ob-col > h2', floaters: '.ob-floaters', main: '[data-ob-abilities]', foot: '.ob-foot' };
     const rect = element => { const box = element.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(); };
-    const comingIn = () => document.getAnimations().filter(animation => animation.animationName === 'row-in' || (animation.effect?.target?.closest?.('.ob-col') && !animation.effect.target.closest('.cs-scrim') && animation.animationName && animation.playState === 'running' && !/^(?:ob-pulse|ob-caret)$/.test(animation.animationName)))
+    const comingIn = () => document.getAnimations().filter(animation => !animation.effect?.target?.closest?.('#svc-dialog') && (animation.animationName === 'row-in' || (animation.effect?.target?.closest?.('.ob-col') && animation.animationName && animation.playState === 'running' && !/^(?:ob-pulse|ob-caret)$/.test(animation.animationName))))
       .map(animation => `${animation.animationName} on ${animation.effect.target.className || animation.effect.target.tagName}`);
     if (name === "onboarding-abilities-still-before") {
       window.__abilitiesStill = { nodes: Object.fromEntries(Object.entries(things).map(([key, selector]) => [key, document.querySelector(selector)])), rects: Object.fromEntries(Object.entries(things).map(([key, selector]) => [key, rect(document.querySelector(selector))])), scroll: body.scrollTop, width: body.clientWidth };
@@ -6358,13 +6358,15 @@ export function checkRendered(name, context = {}) {
     const before = window.__abilitiesStill;
     require(before, "the page was read before the dialog opened");
     if (name === "onboarding-abilities-still-open") {
-      require(document.querySelector('.cs-scrim #svc-dialog'), "the dialog is open");
+      require(document.querySelector('.ob-card #svc-dialog[data-tab-page]') && !document.querySelector('.cs-scrim'), "the ability's page is open in the card, with no dimmed layer");
     } else {
-      require(!document.querySelector('.cs-scrim'), "the dialog is closed");
+      require(!document.querySelector('#svc-dialog') && document.querySelector('[data-ob-abilities] .svc-item'), "the list is back");
     }
     for (const [key, selector] of Object.entries(things)) {
       const now = document.querySelector(selector);
       require(now === before.nodes[key], `${key} is the same element, not one drawn again (${selector})`);
+      // While the page stands in place of the list, what holds the list may change its height; the rest stays put.
+      if (name === "onboarding-abilities-still-open" && (key === "main" || key === "col")) continue;
       require(rect(now) === before.rects[key], `${key} stays where it was: ${before.rects[key]} then ${rect(now)}`);
     }
     require(body.scrollTop === before.scroll && body.clientWidth === before.width, `the page is not scrolled and no scrollbar comes or goes (${before.scroll}/${before.width} then ${body.scrollTop}/${body.clientWidth})`);
