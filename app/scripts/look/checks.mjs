@@ -2990,8 +2990,31 @@ export function checkRendered(name, context = {}) {
       require(!document.querySelector('.mb-panel-suggest [data-intent=setup-discord]').disabled, 'the other platforms stay pressable');
     }
     if (name === 'work-pairing') {
-      require(document.querySelector('[data-msg-kind=slack] [data-code=SL1234]') && document.querySelector('[data-msg-kind=discord] [data-code=DC1234]'), 'pairing codes stay with their own platform');
       require(!window.__look.calls.some(call => String(call.method ?? '').endsWith('.approve')), 'viewing never approves a pairing');
+      const contains = (outer, inner) => inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5
+        && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+      const pairing = [];
+      for (const [kind, expected] of [['slack', 'SL1234'.repeat(6)], ['discord', 'DC1234']]) {
+        const section = document.querySelector(`.mb-panel-suggest [data-msg-kind=${kind}]`);
+        const approve = section?.querySelector('[data-msg=approve]');
+        const row = approve?.closest('.row');
+        const code = row?.querySelector('.msg-code');
+        require(visible(code) && code.textContent === expected && approve.dataset.code === expected, `${kind} shows its own pairing code`);
+        const cardBox = section.closest('.member-msg').getBoundingClientRect();
+        const labelBox = code.closest('.lbl').getBoundingClientRect();
+        const codeBox = code.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const lines = [...range.getClientRects()];
+        require(contains(cardBox, codeBox) && contains(labelBox, codeBox) && lines.length > 0
+          && lines.every(line => contains(labelBox, line)), `${kind} pairing code fits inside its card and label (R-PANEL-12)`);
+        const copy = row.querySelector('[data-msg=copy-code]');
+        require(visible(copy) && !copy.disabled && copy.dataset.code === expected, `${kind} can copy its full pairing code`);
+        require([...row.querySelectorAll('button')].every(button => visible(button) && contains(cardBox, button.getBoundingClientRect())),
+          `${kind} pairing controls fit inside the card`);
+        pairing.push({ kind, codeWidth: codeBox.width, labelWidth: labelBox.width, lines: lines.length });
+      }
+      return { check: name, pairing };
     }
     return {check:name};
   }

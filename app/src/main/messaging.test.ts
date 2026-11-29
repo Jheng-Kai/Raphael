@@ -13,10 +13,11 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./api", () => api);
 vi.mock("./member-dialogs", () => ({ confirmDelete: vi.fn(async () => true), openDialog: vi.fn() }));
-vi.mock("./ui", async (original) => ({ ...(await original<typeof import("./ui")>()), toaster: { info: vi.fn() } }));
+vi.mock("./ui", async (original) => ({ ...(await original<typeof import("./ui")>()), copyButton: vi.fn(async () => true), toaster: { info: vi.fn() } }));
 
 import { confirmDelete } from "./member-dialogs";
 import { type MessagingView, type TelegramStatus, createMessaging, createRaphaelChannel, emptyMessagingView, messagingHTML } from "./messaging";
+import { copyButton } from "./ui";
 
 afterEach(() => setLocale("zh-TW"));
 
@@ -103,6 +104,7 @@ describe("when connected", () => {
     expect(html).toMatch(/<div class="row msg-sub">.*AB3DEF/);
     expect(html).toContain('aria-label="核准 AB3DEF" title="核准 AB3DEF" data-msg="approve" data-code="AB3DEF"');
     expect(html).toContain('aria-label="拒絕 AB3DEF" title="拒絕 AB3DEF" data-msg="reject" data-code="AB3DEF"');
+    expect(html).not.toContain('data-msg="copy-code"');
     expect(html).toContain('class="msg-badge num"');
   });
 
@@ -193,6 +195,17 @@ describe("the controller", () => {
     expect(c.view().expanded).toBe(false);
     c.reset();
     expect(c.view().expanded).toBeNull();
+  });
+
+  test("Slack and Discord copy the full pairing code without approving it", () => {
+    for (const kind of ["slack", "discord"] as const) {
+      const c = createRaphaelChannel({ visible: () => true, redraw: () => void redraws++ }, kind);
+      const code = kind === "slack" ? "SL1234".repeat(6) : "DC1234";
+      expect(click(c, "copy-code", { code })).toBe(true);
+      expect(copyButton).toHaveBeenLastCalledWith(expect.objectContaining({ dataset: { msg: "copy-code", code } }), code);
+    }
+    expect(copyButton).toHaveBeenCalledTimes(2);
+    expect(api.messagingCall).not.toHaveBeenCalled();
   });
 
   test("disconnect asks in the red dialog and runs only after confirmation", async () => {

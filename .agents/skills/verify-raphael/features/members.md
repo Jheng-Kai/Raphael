@@ -318,6 +318,9 @@ member sets it up there, with a card for a token, and share answers with a templ
 member-avatar, slime-picker, slime-picker-tab, work-messaging-setup, work-messaging-pairing, messaging-paired-aligned, telegram-disconnect-ask, telegram-disconnected. The sidebar plus is the member creation entry; verify the
 complete flow for creation changes.
 
+`work-messaging-pairing` measures the Slack and Discord pairing codes and controls inside their Details card,
+including a long unbroken code, and checks that each row offers a copy action for the whole code (R-PANEL-12).
+
 Telegram shows the bot name, status dot and switch, followed by its pairing codes and paired people in the same list.
 Each person has a monogram and name. The last person's row ends with the shared red unplug icon. Before pairing,
 the unplug is beside the bot switch. It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184)

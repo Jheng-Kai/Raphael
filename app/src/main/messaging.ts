@@ -11,7 +11,7 @@ import { openActions } from "./member-column";
 import { confirmDelete } from "./member-dialogs";
 import { monogram, serviceIconSVG } from "./service-icons";
 import { iconHTML } from "./service-mark";
-import { actionRow, btn, esc, fieldHTML, ico, iconButton, note, row, st, tg, toaster } from "./ui";
+import { actionRow, btn, copyButton, esc, fieldHTML, ico, iconButton, note, row, st, tg, toaster } from "./ui";
 
 /** How often a connected bot is asked who is waiting to pair. */
 const POLL_MS = 3000;
@@ -101,13 +101,15 @@ function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind): s
   const pending = s.pending.map((p) => {
     const who = p.name || t("msg.tg.someone");
     const minutes = Math.max(1, Math.ceil(p.expires_in_s / 60));
+    const codeData = ` data-code="${esc(p.code)}"`;
+    const copy = kind === "telegram" ? "" : iconButton("copy", t("setup.copy"), ` data-msg="copy-code"${codeData}`);
     return row(
       `<span class="msg-pair"><span class="code msg-code">${esc(p.code)}</span><span class="msg-who">${esc(who)}</span>` +
         `<span class="msg-mins num" title="${esc(t("msg.tg.pendingLead", { p0: who, p1: minutes }))}">${ico("clock")}${esc(t("msg.tg.minutes", { p0: minutes }))}</span></span>`,
       "",
-      iconButton("x", t("msg.tg.rejectCode", { p0: p.code }), ` data-msg="reject" data-code="${esc(p.code)}"${off}`) +
-        iconButton("check", t("msg.tg.approveCode", { p0: p.code }), ` data-msg="approve" data-code="${esc(p.code)}"${off}`, "pri"),
-      { cls: "msg-sub" },
+      copy + iconButton("x", t("msg.tg.rejectCode", { p0: p.code }), ` data-msg="reject"${codeData}${off}`) +
+        iconButton("check", t("msg.tg.approveCode", { p0: p.code }), ` data-msg="approve"${codeData}${off}`, "pri"),
+      { cls: kind === "telegram" ? "msg-sub" : "msg-sub msg-pending" },
     );
   });
   const people = s.allowed.map((u, index) => {
@@ -379,6 +381,9 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
           const on = !status.enabled;
           void act(() => ops.setEnabled(on));
         }
+        return true;
+      case "copy-code":
+        if (button.dataset.code) void copyButton(button, button.dataset.code);
         return true;
       case "approve": {
         const code = button.dataset.code ?? "";
