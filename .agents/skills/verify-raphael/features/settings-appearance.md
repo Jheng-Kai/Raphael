@@ -80,6 +80,8 @@ their picker rows.
 Safety's vault entries use flat rows with bottom hairlines. The safety rules table aligns actions,
 verdicts and right-aligned controls in three columns. The `vault-list` and `safety-rules-icons` scenes
 cover those layouts.
+About puts the version, Help and license on one rounded card with no hairlines between rows.
+Only the Help and license icon buttons have a hover fill.
 The vault shares its selection rows with group dialogs for member access and import previews.
 The first-run ability overview retains its connection rows.
 

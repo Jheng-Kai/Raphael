@@ -229,6 +229,7 @@ test("Settings tab pages use shared list rows outside their picker dialogs (R-UI
       ];
       for (const row of document.querySelectorAll(selectors.join(", "))) {
         if (safety && row.matches(".vault-row, .rules-row")) continue;
+        if (pane.id === "about" && row.matches(".slist.about > .row")) continue;
         expect(row.matches(".slist > .row.row-open"), pane.id).toBe(true);
       }
     }
@@ -238,6 +239,21 @@ test("Settings tab pages use shared list rows outside their picker dialogs (R-UI
 });
 
 const tab = (pane: SettingsPane, over: Partial<SettingsView> = {}): string => paneHTML(view({ pane, ...over }));
+
+test("the About card keeps hover on its own buttons (R-UI-187)", () => {
+  const window = new Window();
+  try {
+    const { document } = window;
+    document.body.innerHTML = tab("about");
+    const rows = [...document.querySelectorAll(".slist.about > .row")];
+    expect(rows).toHaveLength(3);
+    expect(rows.some(row => row.classList.contains("row-open"))).toBe(false);
+    expect(rows.slice(1).map(row => row.querySelector("button.icon[data-act]")?.getAttribute("data-act")))
+      .toEqual(["help", "license"]);
+  } finally {
+    window.happyDOM.abort();
+  }
+});
 
 test.each(["zh-TW", "en", "ja"] as const)("About exposes localized help and feedback in %s", locale => {
   setLocale(locale);

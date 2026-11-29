@@ -626,6 +626,12 @@ test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () 
   expect(legacy.filter(part => /class="cs-(list|item)\b/.test(part))).toEqual([legacy[1], legacy[3]]);
 });
 
+test("the About card has no hairlines between rows (R-UI-187)", () => {
+  const shared = read(join(MAIN, "styles.css"));
+  expect(shared).toMatch(/\.modal-body \.slist > \.row \+ \.row::before,[^{]+\{\s*display: none;\s*\}/);
+  expect(shared).toMatch(/:is\(\.set-content, \.svc-page, \.ms-pane\) \.slist:not\(\.about\) > \.row \+ \.row::before\s*\{\s*display: block;\s*\}/);
+});
+
 test("a grid that scrolls inside a capped height sizes its rows by their content (R-UI-181)", () => {
   // 選擇主要聯絡對象 listed twenty members in a list capped at 52vh: rows of the default size shrank to the buttons'
   // min-height once the members did not fit, and every name ran over the description above it. A row as tall as its
