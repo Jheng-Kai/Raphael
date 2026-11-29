@@ -280,9 +280,11 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .message-actions .i, .message-code .i { width: 16px; height: 16px; }
 .chat-message:hover > .message-actions, .chat-message:focus-within > .message-actions { opacity: 1; }
 .ra-scroll::-webkit-scrollbar { display: none; }
-/* Centred just above the composer. */
-.page-agent .btn.conversation-latest { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; width: 36px; height: 36px; min-height: 36px; border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--edge); box-shadow: var(--pop); }
-.page-agent .btn.conversation-latest:hover:not(:disabled) { background: var(--surface-2); border-color: var(--edge); color: var(--text); }
+/* Centred just above the composer: a round button with a down arrow in the full text colour on a lifted surface with a rim, so it
+   reads at a glance over the conversation (the one round icon button of the conversation, R-UI-98). */
+.page-agent .btn.conversation-latest { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--edge-rim); color: var(--text); box-shadow: var(--pop); }
+.page-agent .btn.conversation-latest .i { width: 20px; height: 20px; }
+.page-agent .btn.conversation-latest:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); border-color: var(--edge-rim); color: var(--text); }
 .page-agent .btn.conversation-latest:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }
 .bubble > .btn.message-expand { margin-top: var(--sp-1); margin-inline-start: calc(-1 * var(--sp-2)); align-self: flex-start; font: inherit; color: inherit; border-color: transparent; background: transparent; padding-inline: var(--sp-2); }
 .bubble > .btn.message-expand:hover:not(:disabled) { background: color-mix(in srgb, currentColor 14%, transparent); border-color: transparent; }

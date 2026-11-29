@@ -6162,7 +6162,8 @@ export function checkRendered(name, context = {}) {
     require(visible(latest) === (name === "conversation-up"), "latest is visible only away from the bottom");
     if (visible(latest)) {
       const box = latest.getBoundingClientRect(), style = getComputedStyle(latest);
-      require(Math.abs(box.width - box.height) <= 1 && parseFloat(style.borderRadius) > 0 && parseFloat(style.borderRadius) < box.width / 2, "latest is a rounded square button (R-UI-98)");
+      require(Math.abs(box.width - box.height) <= 1 && box.width >= 39 && (style.borderRadius === '50%' || parseFloat(style.borderRadius) >= box.width / 2 - 1), "latest is a round button of 40 px (R-UI-98's one round icon button)");
+      require(latest.querySelector('svg path[d="M12 5v14"]'), "latest shows a down arrow, not a chevron");
       require(style.backgroundColor !== 'rgba(0, 0, 0, 0)' && parseFloat(style.borderWidth) >= 1, "latest has its own opaque surface above message content");
       const composer = [...scroll.parentElement.parentElement.querySelectorAll('.composer')].find(visible)?.getBoundingClientRect();
       require(composer && Math.abs(box.left + box.width / 2 - (composer.left + composer.width / 2)) <= 2 && box.bottom <= composer.top && composer.top - box.bottom <= 24, "latest sits centred just above the composer");

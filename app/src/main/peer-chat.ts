@@ -88,7 +88,7 @@ export function peerChatHTML(host: number, tasks: readonly HandoffView[], people
     `<span class="peer-swap">${ico("swap")}</span>${others.map(id => personHTML(who(id))).join("")}</span></div>` +
     `<div class="peer-scroll"><ol class="thread peer-thread">${rows}</ol></div>` +
     // The same 「跳至最新訊息」 button the conversations have; shown once the view is scrolled up.
-    iconButton("down", t("chat.latest"), ' data-peer="latest" hidden', "conversation-latest peer-latest") +
+    iconButton("arrowDown", t("chat.latest"), ' data-peer="latest" hidden', "conversation-latest peer-latest") +
     `<div class="peer-foot"><button type="button" class="btn peer-close" data-peer="close">${esc(t("peer.close"))}</button></div>`;
 }
 
