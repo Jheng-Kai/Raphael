@@ -195,7 +195,9 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
       for (let n: ts.Node | undefined = node.parent; n && !ts.isSourceFile(n) && !ts.isBlock(n); n = n.parent) {
         if (ts.isObjectLiteralExpression(n)) {
           const keys = n.properties.map((property) => property.name?.getText(source));
-          const parent = n.parent;
+          // A slot filled only on a condition (`destructive: shown ? { … } : undefined`) is the same slot.
+          let parent = n.parent;
+          while (ts.isConditionalExpression(parent) || ts.isParenthesizedExpression(parent)) parent = parent.parent;
           return /\bdanger\b/.test(n.getText(source)) || (keys.includes("title") && keys.includes("action")) ||
             (ts.isCallExpression(parent) && callName(parent) === "openConfirmMenu") ||
             (ts.isPropertyAssignment(parent) && parent.name.getText(source) === "destructive");
