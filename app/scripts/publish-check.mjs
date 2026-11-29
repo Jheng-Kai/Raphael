@@ -61,6 +61,12 @@ const SKIP = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-check
 const SUBJECT = /^(?:feat|fix|perf|refactor|docs|test|chore|ci|build)(?:\([a-z0-9][a-z0-9-]*\))?!?: \S.*$/u;
 const GIT_SUBJECT = /^(?:Merge |Revert ")/u;
 const SUBJECT_LIMIT = 72;
+// Commits that were already published when the subject rule came in: their subjects cannot be reworded without
+// rewriting published history, so only they are let through. Never add a commit made after the rule.
+const PUBLISHED_BEFORE_SUBJECT_RULE = new Set([
+  "a23bf4616c1ef00674e5299191e3316161613edf",
+  "2cd98fdf4d432f552a023810f5989f5204b6e059",
+]);
 
 /** Why a commit subject or pull request title breaks the format, or nothing. */
 export function subjectHit(subject) {
@@ -160,7 +166,7 @@ export function rangeHits(base, head = "HEAD", { cwd = repository, identity = lo
   const log = git(["log", "--no-merges", "--format=%H%x00%B%x00", `${from}..${head}`]).split("\0");
   for (let index = 0; index + 1 < log.length; index += 2) {
     const sha = log[index].trim(), message = log[index + 1];
-    const subject = subjectHit(message.trim().split(/\r?\n/u)[0] ?? "");
+    const subject = PUBLISHED_BEFORE_SUBJECT_RULE.has(sha) ? null : subjectHit(message.trim().split(/\r?\n/u)[0] ?? "");
     for (const hit of [...(subject ? [subject] : []), ...textHits(message, { identity })]) hits.push({ where: `commit ${sha.slice(0, 9)}`, ...hit });
   }
   const diff = git(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", `${from}..${head}`]);
