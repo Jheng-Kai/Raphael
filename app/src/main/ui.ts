@@ -124,6 +124,12 @@ export function row(t: string, d = "", ctl = "", o: { cls?: string; attrs?: stri
   );
 }
 
+/** A group of settings: a short name, then its rows on one card. */
+export const settingsSection = (title: string, rows: string[], foot = "", attrs = ""): string =>
+  `<section class="sgroup"${attrs}>${title ? `<h2>${esc(title)}</h2>` : ""}<div class="slist">${rows.join("")}</div>` +
+  (foot ? `<p class="foot">${foot}</p>` : "") +
+  `</section>`;
+
 /** A line under a row of a list: a warning about it, or what is wrong with what was typed. */
 export const note = (html: string, attrs = ""): string => `<div class="note"${attrs}>${html}</div>`;
 

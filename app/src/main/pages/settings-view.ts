@@ -37,7 +37,7 @@ import { pricingNote } from "../pricing";
 import { type HotkeyField, SHORTCUTS, shortcutCaps } from "../hotkey-recording";
 import type { AudioDevices, BrainSettings, DeviceSettings, LocalModel, ModelCatalog, ModelRole, SettingsPane, Status } from "../types";
 import { micRow } from "../setup-rows";
-import { type Choice, type IconName, btn, esc, headerCloseButton, ico, iconBtn, note, row, sel, st, tabs, tg } from "../ui";
+import { type Choice, type IconName, btn, esc, headerCloseButton, ico, iconBtn, note, row, sel, settingsSection as section, st, tabs, tg } from "../ui";
 
 /** The models the core reads when none is chosen (brain/settings.py), shown while it does not answer. */
 const DEFAULT_MODELS = { cleanup: "openai/gpt-6-luna", answer: "openai/gpt-6-luna", stt: "elevenlabs/scribe-v2" } as const;
@@ -352,12 +352,6 @@ function spendCardHTML(v: SettingsView): string {
 }
 
 // ---------- the parts of every tab ----------
-
-/** A group of settings: a short name, then its rows on one card. */
-const section = (title: string, rows: string[], foot = ""): string =>
-  `<section class="sgroup">${title ? `<h2>${esc(title)}</h2>` : ""}<div class="slist">${rows.join("")}</div>` +
-  (foot ? `<p class="foot">${foot}</p>` : "") +
-  `</section>`;
 
 /** A shortcut, read-only: its keys as caps. They are changed in the dialog that the section's 編輯 opens (shortcut-editor.ts). */
 const shortcutRow = (name: string, bindings: readonly string[], field?: HotkeyField): string =>

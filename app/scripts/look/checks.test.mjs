@@ -2,6 +2,43 @@ import { Window } from "happy-dom";
 import { expect, it, vi } from "vitest";
 import { checkRendered } from "./checks.mjs";
 
+it("checks the Tools card and rejects a highlighted row without keyboard focus", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<style>
+      :root { --panel: rgb(248, 248, 248); }
+      .slist { background: var(--panel); border: 1px solid; }
+      .slist > .row { min-height: 52px; background: rgba(0, 0, 0, 0); box-shadow: none; }
+    </style><div class="modal-body"><div class="set-content">
+      <header class="set-head"><h1 id="set-title">Tools</h1><button class="close-button">Close</button></header>
+      <section class="sgroup" data-svc-section><h2>Services</h2><div class="slist">
+        ${["search", "read", "vision", "pdf", "speech"].map(id => `<div class="row" data-id="${id}">
+          <div class="lbl"><div class="t">${id}</div><div class="d">Current provider</div></div>
+          <div class="ctl"><button class="tg" role="switch"></button><button class="btn icon row" data-svc="open"></button></div>
+        </div>`).join("")}
+      </div></section></div></div>`;
+  for (const element of document.querySelectorAll(".set-content *")) {
+    const left = element.matches(".ctl, .ctl > *") ? 120 : 0;
+    const right = element.matches(".lbl, .lbl > *") ? 100 : 200;
+    element.getBoundingClientRect = () => ({ left, right, width: right - left, height: 52 });
+  }
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
+  const check = () => checkRendered("tools-settings-template");
+  try {
+    expect(check()).toEqual({ check: "tools-settings-template", rows: 5 });
+    const first = document.querySelector(".slist > .row");
+    first.style.backgroundColor = "rgb(230, 230, 230)";
+    expect(check).toThrow("rows without keyboard focus have no highlight");
+    first.style.backgroundColor = "rgba(0, 0, 0, 0)";
+    document.querySelector(".slist").className = "cs-list";
+    expect(check).toThrow("Services has the shared section title and card");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
 it("reports each shifted scroll container and the app root's position", () => {
   const browser = new Window();
   const doc = browser.document;

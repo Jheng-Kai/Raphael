@@ -1,5 +1,5 @@
 // Search, reading, vision, PDF and speech services are configured in Settings > Tools.
-// Each capability uses the existing connection rows and service dialog. Keys are sent once to
+// Capabilities use grouped settings rows and open their own pages. Keys are sent once to
 // services.set_key and never retained in view state. The core returns configuration status only.
 // servicesHTML draws snapshots; createServices owns actions.
 
@@ -15,7 +15,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
 import { speechFailure } from "./reply-speech";
 import type { BrainSettings, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
-import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, row, sel, st, tg, toaster } from "./ui";
+import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, row, sel, settingsSection, st, tg, toaster } from "./ui";
 
 /** The capabilities, in the order of the list. */
 export const CAPABILITIES = [
@@ -235,10 +235,24 @@ export function canTurnOn(kind: Capability, status: ServicesStatus | null, brain
 /** A capability's picture: its icon, bare. */
 const capIcon = (icon: IconName, size = ""): string => `<span class="ic svc-ic${size ? " " + size : ""}" aria-hidden="true">${ico(icon)}</span>`;
 
-/** The dialog's close button, the same in both of its views. */
+function capabilitySwitch(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null): string {
+  const status = loaded(v);
+  const id = entry.kind;
+  return tg(isOn(id, status, brain), t("services.switch", { p0: entry.label() }),
+    ` data-svc="toggle" data-id="${id}" data-k="svc-toggle:${id}"${status && v.busy === null ? "" : " disabled"}`);
+}
 
-/** One row of the list, the same markup as 「連接」: the name opens the capability's dialog, the switch is its own. */
-function itemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
+/** One settings row with its own switch and an independent button to open the capability. */
+function settingsItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
+  const id = entry.kind;
+  const name = entry.label();
+  const detail = nowLabel(id, loaded(v), brain, names) || entry.about();
+  const open = ` data-svc="open" data-id="${id}"`;
+  return row(esc(name), esc(detail), capabilitySwitch(entry, v, brain) + iconBtn("right", name, `${open} data-k="svc-open:${id}"`), { attrs: open });
+}
+
+/** The first-run guide's ability row, with a mark and a description. */
+function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null): string {
   const status = loaded(v);
   const on = isOn(entry.kind, status, brain);
   const name = entry.label();
@@ -247,12 +261,12 @@ function itemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: 
     `<div class="cs-item svc-item${on ? "" : " off"}" data-svc="open" data-id="${id}">` +
     btn(
       `${capIcon(entry.icon)}<span class="tx"><span class="nm">${esc(name)}</span><span class="ds">${esc(entry.about())}</span>` +
-        `<span class="svc-now">${esc(nowLabel(entry.kind, status, brain, names))}</span></span>`,
+        `<span class="svc-now">${esc(nowLabel(entry.kind, status, brain, shortModel))}</span></span>`,
       "cs-open",
       ` data-svc="open" data-id="${id}" data-k="svc-open:${id}"`,
     ) +
     `<span class="chev" aria-hidden="true">${ico("right")}</span>` +
-    tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${id}" data-k="svc-toggle:${id}"${status && v.busy === null ? "" : " disabled"}`) + `</div>`
+    capabilitySwitch(entry, v, brain) + `</div>`
   );
 }
 
@@ -448,9 +462,18 @@ function speechTestHTML(v: ServicesView): string {
  */
 export function servicesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames = shortModel, pageClose = ""): string {
   if (v.open && capability(v.open.kind)) return pageHTML(v, visionPicker, brain, names, pageClose);
-  const rows = CAPABILITIES.map((entry) => itemHTML(entry, v, brain, names)).join("");
-  const failed = v.status === "failed" ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
-  return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${failed}</section>`;
+  const rows = CAPABILITIES.map((entry) => settingsItemHTML(entry, v, brain, names));
+  return settingsSection(t("services.title"), rows, "", " data-svc-section") + servicesLoadError(v);
+}
+
+const servicesLoadError = (v: ServicesView): string =>
+  v.status === "failed" ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
+
+/** The guide uses its own ability list and the same capability and provider pages as Settings. */
+export function onboardingAbilitiesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null): string {
+  if (servicesPageOpen(v)) return servicesHTML(v, visionPicker, brain);
+  const rows = CAPABILITIES.map((entry) => onboardingItemHTML(entry, v, brain)).join("");
+  return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${servicesLoadError(v)}</section>`;
 }
 
 /** Whether a capability's page stands in the tab in place of the list. */

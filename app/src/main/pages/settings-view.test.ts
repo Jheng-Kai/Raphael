@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
-import { Window } from "happy-dom";
+import { type Element as TestElement, Window } from "happy-dom";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { emptyConnectionsView } from "../connections";
@@ -172,6 +172,41 @@ test("Tools contains five shared service rows", () => {
   for (const id of ["general", "dictation", "connections", "usage", "about"] as const) {
     expect(tab(id, { services: emptyServicesView() })).not.toContain("data-svc");
   }
+});
+
+test("Tools uses the General and Models template with neutral rows at rest", () => {
+  const window = new Window({ settings: { disableCSSFileLoading: true } });
+  try {
+    const { document } = window;
+    const css = ["styles.css", "settings-polish.css", "connections.css", "services.css"]
+      .map(file => readFileSync(path.resolve(import.meta.dirname, "..", file), "utf8").replace(/@import[^;]+;/g, "")).join("\n");
+    document.head.innerHTML = `<style>${css}</style>`;
+    const panes = ["general", "models", "tools"] as const;
+    document.body.innerHTML = `<div class="modal-body">${panes.map(pane =>
+      `<div class="set-content" data-test-pane="${pane}">${tab(pane, { services: emptyServicesView() })}</div>`).join("")}</div>`;
+    const header = (pane: string) => document.querySelector(`[data-test-pane="${pane}"] > .set-head`)!;
+    const tools = document.querySelector("section.sgroup[data-svc-section]")!;
+    const rows = [...tools.querySelectorAll(":scope > .slist > .row")];
+    const style = (part: TestElement) => window.getComputedStyle(part);
+    for (const [pane, selector] of [["general", ".appearance-settings"], ["models", ".models-page"]]) {
+      expect([...header("tools").children].map(child => [child.tagName, child.className]))
+        .toEqual([...header(pane).children].map(child => [child.tagName, child.className]));
+      const other = document.querySelector(`${selector} > .sgroup`)!;
+      expect(style(tools.querySelector(":scope > h2")!).fontSize).toBe(style(other.querySelector(":scope > h2")!).fontSize);
+      expect(style(tools.lastElementChild!).borderTopWidth).toBe(style(other.querySelector(":scope > .slist")!).borderTopWidth);
+      expect(style(rows[0]!).minHeight).toBe(style(other.querySelector(":scope > .slist > .row")!).minHeight);
+    }
+    expect(rows).toHaveLength(5);
+    for (const row of rows) {
+      expect(row.className).toBe("row");
+      expect(row.querySelector(":scope > .lbl > .t + .d")?.textContent).toBeTruthy();
+      expect(row.querySelector(":scope > .ctl > .tg + .btn.icon.row")).not.toBeNull();
+      expect(row.matches(":focus-within")).toBe(false);
+      expect(row.matches('[aria-current], [aria-selected], .selected')).toBe(false);
+      expect(["", "transparent", "rgba(0, 0, 0, 0)"]).toContain(style(row).backgroundColor);
+      expect(["", "none"]).toContain(style(row).boxShadow);
+    }
+  } finally { window.happyDOM.abort(); }
 });
 
 const tab = (pane: SettingsPane, over: Partial<SettingsView> = {}): string => paneHTML(view({ pane, ...over }));
