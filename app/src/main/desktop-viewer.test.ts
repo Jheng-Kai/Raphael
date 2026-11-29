@@ -18,7 +18,7 @@ const flush = async (): Promise<void> => { for (let i=0; i<30; i++) await Promis
 const panel = (): HTMLElement => host.querySelector('.desktop-panel')!;
 const frame = (): HTMLIFrameElement => host.querySelector('iframe')!;
 // The choice is a row of the member's settings, outside the panel; the test seats it beside the panel as the settings page does.
-const computerChoice = (): HTMLButtonElement => mounted.computerChoice.querySelector("[data-computer-choice]")!;
+const computerChoice = (): HTMLButtonElement => mounted.computerSettings.querySelector("[data-computer-choice]")!;
 const selectComputer = (value: string): void => {
   computerChoice().click();
   document.querySelector<HTMLButtonElement>(`[role="menuitemradio"][data-value="${value}"]`)!.click();
@@ -44,34 +44,33 @@ const expectBareScreen = (scope: ParentNode): void => {
 const expectBare = (): void => {
   expectBareScreen(panel());
   expect(panel().querySelector<HTMLElement>('.desktop-caption')!.hidden).toBe(true);
-  expect(panel().querySelector<HTMLElement>('.computer-lifecycle-state')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-computer-state-text]')).toBeNull();
   expect(panel().querySelector('[data-desktop-location], [data-act="docker-download"]')).toBeNull();
 };
 const trySent = vi.fn();
 const waitChanged = vi.fn();
 const maintenanceState: DesktopState = {...running,host:'studio',target:'member-one',mode:'per-bot',idle_minutes:15};
-const menuPick = (index: number): void => {
-  host.querySelector<HTMLButtonElement>('[data-computer-menu]')!.click();
-  document.querySelector<HTMLButtonElement>(`.menu [data-action="${index}"]`)!.click();
-};
+const maintenanceButton = (action: string): HTMLButtonElement =>
+  mounted.computerSettings.querySelector<HTMLButtonElement>(`[data-computer-maintain="${action}"]`)!;
+const settingsStatus = () => mounted.computerSettings.querySelector('[data-computer-state-text]');
 test('reset cancellation sends no maintenance and explicit yes pins the original target',async()=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();
-  menuPick(4); expect(api.desktopMaintain).not.toHaveBeenCalled();
+  maintenanceButton('reset').click(); expect(api.desktopMaintain).not.toHaveBeenCalled();
   document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click(); await flush();
   expect(api.desktopMaintain).not.toHaveBeenCalled();
   api.desktopMaintain.mockResolvedValue(maintenanceState);
-  menuPick(4);document.querySelector<HTMLButtonElement>('[data-dlg="reset"]')!.click();await flush();
+  maintenanceButton('reset').click();document.querySelector<HTMLButtonElement>('[data-dlg="reset"]')!.click();await flush();
   expect(api.desktopMaintain).toHaveBeenCalledExactlyOnceWith(1,'reset',maintenanceState,true);
   expect(api.desktopOpen).toHaveBeenCalledTimes(2);
 });
 test('a reset confirmation cannot act on another member after navigation',async()=>{
-  panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();menuPick(4);
+  panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();maintenanceButton('reset').click();
   member=2;mounted.refresh();await flush();
   document.querySelector<HTMLButtonElement>('[data-dlg="reset"]')!.click();await flush();
   expect(api.desktopMaintain).not.toHaveBeenCalled();
 });
 test.each([5,15,60,0])('sleep dropdown persists %s without starting or deleting a computer',async value=>{
-  panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();menuPick(5);
+  panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();mounted.computerSettings.querySelector<HTMLButtonElement>('[data-computer-sleep]')!.click();
   api.settingsSet.mockResolvedValue({settings:{computer_vm_idle_minutes:value}});
   document.querySelector<HTMLButtonElement>(`.menu [data-value="${value}"]`)!.click();await flush();
   expect(api.settingsSet).toHaveBeenCalledWith('computer_vm_idle_minutes',value);
@@ -140,7 +139,7 @@ beforeEach(() => {
   api.ownerClipboardSequence.mockResolvedValue(null); api.desktopClipboard.mockResolvedValue({put:true});
   host=document.createElement('aside'); host.innerHTML='<div class="mb-det-scroll"></div><ol><li data-desktop-slot="42"></li></ol>'; document.body.append(host);
   mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",face:()=>faceHTML({id:member,name:'Sample'},22),openPanel:()=>{panelOpen=true;},closePanel:()=>{panelOpen=false;},panelVisible:()=>panelOpen,trySkill:trySent,changed:waitChanged,chooseComputer});
-  host.append(mounted.computerChoice);
+  host.append(mounted.computerSettings);
 });
 afterEach(async()=>{mounted.hide(true);resetAsks();await flush();document.body.replaceChildren();vi.useRealTimers();});
 
@@ -178,7 +177,7 @@ test("only a Docker choice shows the missing-Docker line and asks the member, by
   expect(panel().querySelector("[data-docker-help]")).toBeNull();
   // The choice is the member settings' row: the Computer tab has no menu of it, above its screen or anywhere.
   expect(panel().querySelector("[data-computer-choice]")).toBeNull();
-  expect(mounted.computerChoice.querySelectorAll("button[aria-haspopup]")).toHaveLength(1);
+  expect(mounted.computerSettings.querySelectorAll("button[aria-haspopup]")).toHaveLength(1);
   selectComputer("docker"); await flush();
   expect(computerChoice().textContent).toBe("虛擬機（本機）");
   expect(frame().src).toContain("/chrome/host.html");
@@ -216,24 +215,23 @@ test("the settings' row reads the SSH locations once, though the Computer tab is
   api.settingsGet.mockResolvedValue({settings:{computer_ssh_alias:"studio-mini"}});
   mounted.show(); await flush();
   expect(computerChoice().hasAttribute("data-location-ready")).toBe(false);
-  mounted.choiceShown(); await flush();
+  mounted.settingsShown(); await flush();
   expect(computerChoice().hasAttribute("data-location-ready")).toBe(true);
   expect(computerChoice().textContent).toBe("虛擬機（studio-mini）");
-  mounted.choiceShown(); await flush();
+  mounted.settingsShown(); await flush();
   expect(api.settingsGet).toHaveBeenCalledTimes(1);
 });
 
-test("Raphael keeps its choice below the screen until another member is selected", async () => {
-  member = 0;
+test.each([0, 1])("member %s sees the choice and current state only in settings", async id => {
+  member = id;
   panelOpen = true;
   api.desktopStatus.mockResolvedValue({...running, transport: "host"});
   mounted.show();
   await flush();
-  expect(panel().querySelector(".desktop-under .desktop-state-row")!.contains(computerChoice())).toBe(true);
-  member = 1;
-  mounted.refresh();
-  await flush();
-  expect(panel().querySelector("[data-computer-choice]")).toBeNull();
+  expect(mounted.computerSettings.contains(computerChoice())).toBe(true);
+  expect(settingsStatus()?.textContent).toBe(t("desktop.state.running"));
+  expect(panel().querySelector("[data-computer-choice], [data-computer-state-text], [data-computer-maintain]")).toBeNull();
+  expect(maintenanceButton("restart")).toBeNull();
 });
 
 test('the host sign-in card uses the canvas transport and returns its live request from the shared panel', async () => {
@@ -318,7 +316,7 @@ test('the captioned preview opens the larger view to watch the same stream, Esc 
   // Nothing is written over the screen or under it, not even before the stream is up.
   expectBareScreen(panel());
   message('connected');
-  expect(panel().querySelector<HTMLElement>('.computer-lifecycle-state')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-computer-state-text]')).toBeNull();
   expect(panel().querySelector('[data-computer-state-text]')).toBeNull();
   expect(panel().querySelector<HTMLElement>('.desktop-caption')!.hidden).toBe(true);
   const stream=frame();
@@ -602,7 +600,7 @@ test("the larger view keeps the review and one foot inside the screen's shell, a
   // R-PANEL-08: the screen, the boxes that take its place and the foot are one column; nothing of the computer sits outside it.
   expect([...shell.children].map(child => child.className)).toEqual(['desktop-stand', 'desktop-review', 'desktop-foot']);
   expect([...shell.querySelector(':scope > .desktop-stand')!.children].map(child => child.className)).toEqual(['desktop-screen', 'desktop-under']);
-  expect([...shell.querySelectorAll(':scope > .desktop-stand > .desktop-under > *')].map(child => child.className)).toEqual(['desktop-state-row', 'desktop-docker-setup', 'desktop-caption', 'desktop-notice']);
+  expect([...shell.querySelectorAll(':scope > .desktop-stand > .desktop-under > *')].map(child => child.className)).toEqual(['desktop-docker-setup', 'desktop-caption', 'desktop-notice']);
   expect([...foot.querySelectorAll(':scope > .desktop-notes > *')].map(child => child.className)).toEqual(['desktop-request', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
   expect(foot.querySelector(':scope > .desktop-bar > .desktop-dock [data-desktop="menu"]')).not.toBeNull();
   expect(foot.querySelector(':scope > .desktop-bar > .desktop-actions [data-desktop="teach"]')).not.toBeNull();
@@ -731,7 +729,7 @@ test('a sleeping computer is shown, not started, until the owner presses its scr
   opened({session:'one',url:'http://127.0.0.1:5000/one/vnc.html'}); api.desktopRenew.mockResolvedValue(running);
   await vi.advanceTimersByTimeAsync(10_000); await flush();
   expect(panel().dataset.desktopState).not.toBe('stopped');
-  expect(panel().querySelector<HTMLElement>('.computer-lifecycle-state')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-computer-state-text]')).toBeNull();
   expect(panel().querySelector('.desktop-preparation')).toBeNull();
 });
 
@@ -811,22 +809,22 @@ test.each(['starting','building','preparing'] as const)('%s shows no preparation
   expect(api.desktopOpen).not.toHaveBeenCalled();
 });
 
-// R-COMP-UPDATE-01: an update of the computer's image can take minutes, so it is said in one state line under the
-// screen, with how long it may take; the screen itself stays as bare as R-UI-93 has it, and nothing is a notice.
-test.each(['building','preparing','starting'] as const)('an update says so in one line under the screen while it is %s, and the line goes with it',async state=>{
+// R-COMP-UPDATE-01: an update of the computer's image can take minutes, so it is said in one state line in
+// settings, with how long it may take; the screen itself stays as bare as R-UI-93 has it, and nothing is a notice.
+test.each(['building','preparing','starting'] as const)('an update has one line in settings while it is %s and clears when finished',async state=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue({state,ready:false,control:'member',update:true,progress:'#12 [12/21] RUN apt-get install'});mounted.show();await flush();
-  const caption=panel().querySelector<HTMLElement>('.desktop-caption')!;
+  const caption=mounted.computerSettings.querySelector<HTMLElement>('[data-computer-update]')!;
   expect(caption.hidden).toBe(false); expect(caption.textContent).toBe(t('desktop.updateLine')); expect(caption.getAttribute('role')).toBe('status');
-  expect(panel().hasAttribute('data-desktop-update')).toBe(true); expect(panel().dataset.desktopState).toBe(state);
+  expect(panel().querySelector<HTMLElement>('.desktop-caption')!.hidden).toBe(true); expect(panel().dataset.desktopState).toBe(state);
   expect(caption.closest('.desktop-screen')).toBeNull(); expectBareScreen(panel());
-  expect(panel().querySelector<HTMLElement>('.computer-lifecycle-state')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-computer-state-text]')).toBeNull();
   expect(panel().querySelector<HTMLElement>('.desktop-notice')!.hidden).toBe(true);
   expect(shownText(panel())).not.toContain('#12'); expect(enlarge().hidden).toBe(true); expect(api.desktopOpen).not.toHaveBeenCalled();
   // An unchanged renewal writes nothing, the line included.
   const observer=new MutationObserver(()=>{}); observer.observe(host,{subtree:true,childList:true,attributes:true,characterData:true});
   await vi.advanceTimersByTimeAsync(2000); await flush(); expect(observer.takeRecords()).toHaveLength(0); observer.disconnect();
   api.desktopStatus.mockResolvedValue(running); await vi.advanceTimersByTimeAsync(4000); await flush();
-  expect(caption.hidden).toBe(true); expect(panel().hasAttribute('data-desktop-update')).toBe(false);
+  expect(caption.hidden).toBe(true);
 });
 test.each(['zh-TW','en','ja'] as const)('in %s the update line is its own sentence of the language',locale=>{
   setLocale(locale);
@@ -838,10 +836,10 @@ test.each(['zh-TW','en','ja'] as const)('in %s the update line is its own senten
 test('a maintenance press while the computer is being updated answers with the update and shows no failure',async()=>{
   const updating: DesktopState = {...maintenanceState,state:'building',ready:false,update:true};
   panelOpen=true;api.desktopStatus.mockResolvedValue(updating);api.desktopMaintain.mockResolvedValue(updating);mounted.show();await flush();
-  menuPick(1);await flush();
+  maintenanceButton('restart').click();await flush();
   expect(api.desktopMaintain).toHaveBeenCalledExactlyOnceWith(1,'restart',updating,false);
   expect(panel().querySelector<HTMLElement>('.desktop-notice')!.hidden).toBe(true);
-  expect(panel().querySelector<HTMLElement>('.desktop-caption')!.textContent).toBe(t('desktop.updateLine'));
+  expect(mounted.computerSettings.querySelector('[data-computer-update]')!.textContent).toBe(t('desktop.updateLine'));
   expect(panel().dataset.desktopState).toBe('building'); expect(api.desktopOpen).not.toHaveBeenCalled();
 });
 
@@ -1137,7 +1135,7 @@ test('a computer whose connection repaired itself says nothing about it',async()
  panelOpen=true; mounted.show(); await flush(); message('connected');
  await vi.advanceTimersByTimeAsync(2000); await flush();
  expect(host.querySelector('.computer-repair-note')).toBeNull();
- expect(host.textContent).not.toMatch(/修復|repair/i);
+ expect(panel().textContent).not.toMatch(/修復|repair/i);
 });
 
 test('an unchanged status renewal makes no DOM writes',async()=>{
@@ -1389,18 +1387,18 @@ test.each([
   [{state:'preparing'}, 'desktop.state.starting'],
   [{state:'stopped', lifecycle:'waking'}, 'desktop.state.waking'],
   [{state:'running', lifecycle:'updating'}, 'desktop.state.updating'],
-] as const)('keeps the existing progress label beside the VM controls for %j', async (phase, word) => {
+] as const)('keeps the VM progress and maintenance rows in settings for %j', async (phase, word) => {
   api.desktopStatus.mockResolvedValue({...running, transport:'docker', ...phase});
-  panelOpen = true;
   mounted.show(); await flush();
-  const row = panel().querySelector<HTMLElement>('.desktop-under > .desktop-state-row')!;
-  const status = row.querySelector<HTMLElement>('.computer-lifecycle-state')!;
-  expect(row.hidden).toBe(false);
-  expect(status.hidden).toBe(false);
-  expect(status.textContent).toBe(t(word));
-  // The state and the maintenance menu hang under the screen, out of the flow; the choice of computer is not among them.
-  expect([...row.querySelectorAll('button:not([hidden])')]).toEqual([row.querySelector('[data-computer-menu]')]);
-  expect(panel().querySelector('.desktop-screen')!.contains(row)).toBe(false);
+  expect(settingsStatus()?.textContent).toBe(t(word));
+  const group = mounted.computerSettings.querySelector<HTMLElement>('[data-k="ms-computer-maintenance"]')!;
+  expect(group.hidden).toBe(false);
+  const actions = [...group.querySelectorAll<HTMLButtonElement>('[data-computer-maintain]')];
+  expect(actions.map(button => button.dataset.computerMaintain)).toEqual(['restart', 'update', 'repair', 'reset']);
+  expect(actions.map(button => button.disabled)).toEqual(Array(4).fill('lifecycle' in phase));
+  expect(actions.filter(button => button.classList.contains('danger'))).toEqual([maintenanceButton('reset')]);
+  expect(panel().querySelector('[data-computer-state-text], [data-computer-maintain], [data-computer-sleep]')).toBeNull();
+  expect(api.desktopOpen).not.toHaveBeenCalled();
 });
 
 test('watching wakes a sleeping computer and opens a running one large, the way the Computer tab does', async () => {
@@ -1739,7 +1737,7 @@ test('a host tab closed while its panel is opening returns quietly to idle (R-CO
   mounted.show();
   await flush();
   expect(panel().dataset.desktopState).toBe('idle');
-  expect(panel().querySelector('[data-computer-state-text]')?.textContent).toBe(t('memberComputer.idle'));
+  expect(settingsStatus()?.textContent).toBe(t('memberComputer.idle'));
   expect(enlarge().hidden).toBe(true);
   expectBareScreen(panel());
   expect(panel().querySelector('[role="alert"], iframe')).toBeNull();
@@ -1755,7 +1753,7 @@ test('a failed VM screen retains the wallpaper and reports the problem for the m
   await flush();
   expectBareScreen(panel());
   expect(panel().querySelector('[role="alert"]')).toBeNull();
-  expect(panel().querySelector('[data-computer-state-text]')?.textContent).toBe(t('memberComputer.idle'));
+  expect(settingsStatus()?.textContent).toBe(t('memberComputer.idle'));
   expect(api.core).toHaveBeenCalledExactlyOnceWith('computer.viewer_status', {
     member_id:1, conversation_id:11, viewer_problem:'show the screen', observed_transport:'docker', observed_target:'member-seat',
   });

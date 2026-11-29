@@ -102,8 +102,10 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     workTimer = setTimeout(() => { workTimer = undefined; if (!el.hidden) void loadWork(true); }, Math.min(1500, Math.max(0, workSince + 5000 - now)));
   }
   function select(page: DetailsTab): void {
-    if (tab !== page) clearLayerForward();
+    const changed = tab !== page;
+    if (changed) clearLayerForward();
     tab = page; draw();
+    if (changed) el.querySelector<HTMLElement>(".mb-det-scroll")!.scrollTop = 0;
     el.dispatchEvent(new CustomEvent('member-panel-tab', {bubbles:true}));
     if (page !== 'computer') void loadWork();
   }

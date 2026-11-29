@@ -39,6 +39,41 @@ it("checks the Tools card and rejects a highlighted row without keyboard focus",
   }
 });
 
+it.each(["host", "docker"])("aligns the %s screen card to the Library filter row within one pixel", transport => {
+  const browser = new Window();
+  const doc = browser.document;
+  const toolbar = transport === "host" ? '<div class="host-browser-toolbar"></div>' : "";
+  doc.body.innerHTML = `<aside class="mb-det" data-details-tab="library"><div class="mb-det-scroll">
+    <div class="lib-filters"></div><section class="desktop-panel"><div class="desktop-screen">${toolbar}</div></section>
+  </div></aside>`;
+  const rectangle = (top, left, height) => ({ top, left, right: left + 320, bottom: top + height, width: 320, height });
+  const row = doc.querySelector(".lib-filters"), screen = doc.querySelector(".desktop-screen");
+  const bar = screen.querySelector(".host-browser-toolbar");
+  const toolbarHeight = bar ? 64 : 0;
+  let top = 150, left = 20;
+  row.getBoundingClientRect = () => rectangle(150, 20, 32);
+  screen.getBoundingClientRect = () => rectangle(top, left, 225 + toolbarHeight);
+  if (bar) bar.getBoundingClientRect = () => rectangle(top, left, toolbarHeight);
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", browser);
+  const check = () => checkRendered(`computer-canvas-place:${transport}`);
+  try {
+    expect(checkRendered("computer-library-anchor")).toMatchObject({ top: 150, left: 20 });
+    doc.querySelector(".mb-det").dataset.detailsTab = "computer";
+    expect(check()).toMatchObject({ top: 150, libraryTop: 150 });
+    top += 1;
+    expect(check()).toMatchObject({ top: 151, libraryTop: 150 });
+    top += 1;
+    expect(check).toThrow("starts at the Library filter row");
+    top = 150;
+    left += 2;
+    expect(check).toThrow("same side insets");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
 it("reports each shifted scroll container and the app root's position", () => {
   const browser = new Window();
   const doc = browser.document;

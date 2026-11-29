@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The member settings page (member-settings.ts): a cover, the face across it, the name and role in place, and one tinted
-// list per section. Every member has the same kinds, Raphael too: tools, skills and commands, personality and
+// list per section. Every member has the same kinds, Raphael too: computer, tools, skills and commands, personality and
 // instructions, notifications. Long texts are one line until pressed, and every change is a call the
 // panel and the old dialog already made.
 import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
@@ -73,62 +73,28 @@ const cat = (id: string): Promise<void> => press(`[data-ms="cat"][data-cat="${id
 const kinds = (): string[] => [...page.el.querySelectorAll<HTMLElement>('.ms-nav [data-ms="cat"]')].map((b) => b.dataset.cat!);
 const sections = (): string[] => [...page.el.querySelectorAll<HTMLElement>(".ms-section[data-k]")].map((s) => s.dataset.k!);
 
-test("has no computer kind and no desktop control: the computer choice is one row of the tools", async () => {
-  await open();
-  expect(kinds()).not.toContain("computer");
-  expect(page.el.querySelector('[data-ms="desktop-control"]')).toBeNull();
-  expect(page.el.querySelector("[data-computer-slot]")).toBeNull();
-});
+test.each([3, 0])("Computer comes first and holds the live computer settings for member %s", async id => {
+  await open(id);
+  const computer = document.createElement("div");
+  computer.innerHTML = '<button type="button" data-computer-choice data-k="computer-choice">This computer</button>';
+  const shown = vi.fn();
+  page.attachComputerSettings(computer, shown);
 
-describe("the computer choice (R-COMP-CHOICE-01)", () => {
-  async function openWithChoice(id = 3): Promise<{ choice: HTMLElement; shown: Mock<() => void> }> {
-    const choice = document.createElement("div");
-    choice.className = "desktop-computer-choice";
-    choice.innerHTML = '<button type="button" class="sel" data-computer-choice data-k="computer-choice">This computer</button>';
-    const shown = vi.fn<() => void>();
-    current = id;
-    host = { update: vi.fn(async (_id: number, _patch: MemberPatch) => true), back: vi.fn<() => void>(), refreshList: vi.fn<() => void>() };
-    page = createMemberSettings({
-      app: { onEvent: vi.fn(), go: appGo } as unknown as AppContext,
-      member: () => list.members.find((m) => m.id === current)!,
-      list: () => list, update: host.update, refreshList: host.refreshList, back: host.back,
-    });
-    page.attachComputerChoice(choice, shown);
-    document.body.append(page.el);
-    page.open();
-    await flush();
-    return { choice, shown };
-  }
+  expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
+  const tab = $('.ms-nav [data-cat="computer"]');
+  expect(tab.textContent).toBe(t("members.panelTab.computer"));
+  expect(tab.querySelector("svg.i")).not.toBeNull();
+  expect(page.el.contains(computer)).toBe(false);
+  await cat("computer");
+  expect($('.ms-content[data-cat="computer"]').firstElementChild).toBe(computer);
+  expect(shown).toHaveBeenCalledTimes(1);
 
-  test("is one labelled row in a member's tools", async () => {
-    const { choice, shown } = await openWithChoice();
-    const row = $('[data-k="ms-computer"] .ms-row');
-    expect(row.querySelector(".ms-label")!.textContent).toBe(t("memberComputer.mode"));
-    expect(row.querySelector("[data-computer-slot]")!.contains(choice)).toBe(true);
-    expect(shown).toHaveBeenCalledTimes(1);
-  });
-
-  test("keeps Raphael's choice in its Computer tab", async () => {
-    const { choice, shown } = await openWithChoice(0);
-    expect(page.el.contains(choice)).toBe(false);
-    expect(page.el.querySelector('[data-computer-slot]')).toBeNull();
-    expect(shown).not.toHaveBeenCalled();
-  });
-
-  test("stays seated, with its focus, when the page is drawn again, and is not drawn in the other kinds", async () => {
-    const { choice } = await openWithChoice();
-    const button = choice.querySelector<HTMLButtonElement>("button")!;
-    button.focus();
-    page.draw();
-    page.refresh();
-    await flush();
-    expect($("[data-computer-slot]").contains(choice)).toBe(true);
-    expect(document.activeElement).toBe(button);
-    await cat("skills");
-    expect(page.el.querySelector("[data-computer-slot]")).toBeNull();
-    await cat("tools");
-    expect($("[data-computer-slot]").contains(choice)).toBe(true);
-  });
+  const button = computer.querySelector("button")!;
+  button.focus();
+  setLocale("en");
+  expect(document.activeElement).toBe(button);
+  await cat("tools");
+  expect(page.el.contains(computer)).toBe(false);
 });
 
 beforeEach(() => {
@@ -166,8 +132,8 @@ describe("the page of a member", () => {
     expect(face.querySelector('.mb-face-pencil[aria-hidden="true"] svg.i')).not.toBeNull();
     expect($<HTMLInputElement>("#ms-name").value).toBe("日文老師");
     expect($<HTMLInputElement>("#ms-role").value).toBe("N2 嚴格版");
-    // The kinds stand in a column on the left, in the owner's order; the first is shown, and only it.
-    expect(kinds()).toEqual(["tools", "skills", "soul", "notify"]);
+    // The kinds stand in a column on the left, in the owner's order; Tools is the default from the general entry.
+    expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     expect($('[data-cat="tools"]').getAttribute("aria-current")).toBe("page");
     await cat("soul");
     expect(sections()).toEqual(["ms-personality", "ms-instructions"]);
@@ -190,7 +156,7 @@ describe("the page of a member", () => {
     expect($(".ms-name").textContent).toBe("拉斐爾");
     expect(page.el.style.getPropertyValue("--ms-tint")).toBe("var(--raphael-color)");
     expect(host.update).not.toHaveBeenCalled();
-    expect(kinds()).toEqual(["tools", "skills", "soul", "notify"]);
+    expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     expect(api.membersToolChoices).toHaveBeenCalled();
     expect(api.membersSkillsList).toHaveBeenCalledWith(0);
     expect(api.membersCommandsList).toHaveBeenCalledWith(0);
@@ -418,9 +384,13 @@ describe("the page of a member", () => {
     expect(name.selectionStart).toBe(2);
   });
 
-test("the draft switch stands under the apps in 工具 and writes draft_first, Raphael's too", async () => {
+  test("the draft switch precedes the final connectors card and writes draft_first for every member", async () => {
     await open();
     await cat("tools");
+    expect(sections()).toEqual(["ms-draft", "ms-tools"]);
+    const tools = $('[data-k="ms-tools"]');
+    expect(tools.nextElementSibling).toBeNull();
+    expect(tools.querySelectorAll('[data-ms="tool"]')).toHaveLength(2);
     const draft = $('[data-k="ms-draft"] [data-ms="draft"]');
     expect(draft.getAttribute("aria-checked")).toBe("true");
     draft.click();
@@ -675,7 +645,7 @@ describe("Raphael's page and the chief slime's", () => {
     expect($(".ms-id .mb-av-slime")).not.toBeNull();
     expect(page.el.querySelector(".ms-id img")).toBeNull();
     // Its other settings are the ones every slime has.
-    expect(kinds()).toEqual(["tools", "skills", "soul", "notify"]);
+    expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     await cat("soul");
     expect(sections()).toEqual(["ms-personality", "ms-instructions"]);
   });
@@ -686,7 +656,7 @@ describe("Raphael's page and the chief slime's", () => {
     expect($<HTMLInputElement>("#ms-name").value).toBe("日文老師");
     expect($<HTMLInputElement>("#ms-role").value).toBe("N2 嚴格版");
     expect($('[data-ms="avatar"]')).not.toBeNull();
-    expect(kinds()).toEqual(["tools", "skills", "soul", "notify"]);
+    expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     list = LIST;
   });
 });

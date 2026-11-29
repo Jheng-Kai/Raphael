@@ -27,7 +27,7 @@ npm run look -- member-switch member-switch-yellow member-switch-white member-sw
 
 ## Member settings page
 
-The owner chooses this computer or the virtual machine in the Computer row of a member's Tools settings. Raphael's Computer tab keeps a compact menu below the canvas. (R-COMP-CHOICE-01)
+The first tab is Computer for every member, including Raphael (R-COMP-CHOICE-01). It holds the computer choice, state and virtual machine maintenance in grouped cards. The panel's gear opens Computer settings from its Computer tab and Tools from Details or Library.
 
 A member's settings are a page of their own, where the conversation is (R-PANEL-05).
 The panel keeps Details / Library / Computer and its bots; its head is the gear on the left and the
@@ -52,8 +52,8 @@ column on the left, as Settings' own, each an icon and a name, and only the chos
 it; a page narrower than 680 px puts the
 kinds in a row of small pills that wrap above it. What the panel beside the page shows (routines,
 messaging) is not here. The kinds are the same for every member and for Raphael, in the owner's order
-(memory is not among them, see [No memory on screen](#no-memory-on-screen)): 工具 (each
-connected app with its own mark and a switch over the member's `tools` list, then the drafts switch under them),
+(memory is not among them, see [No memory on screen](#no-memory-on-screen)): Computer, Tools (the mail and Slack drafts switch,
+then the final connector card, with each app's own mark and its switch over the member's `tools` list),
 技能與指令 (skills as names with switches, a press opens the skill's own view, a plus adds one from a link, delete
 waits in a ⋯ and asks in the red dialog; commands), 個性與指示 (personality and instructions, R-PANEL-07: two quiet rows of
 their words, whole, each with a pencil; a press opens a field in the row's place that is as tall as its words, Enter on
@@ -154,7 +154,7 @@ Unit coverage checks the delivery gates. Native delivery and WebView2 recovery n
 
 ## Member panel tabs
 
-This supersedes the former landing panel. R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details contains work, routines and conversations; Library uses the existing file chip; Computer owns the screen, location and lifecycle controls. Gear keeps identity/resource editing. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
+This supersedes the former landing panel. R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details contains work, routines and conversations; Library uses the existing file chip; Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
 
 A routine row of Details opens the routine to read; an address in its instructions is a link to the owner's browser, while the row itself (a button, its status line cut short) stays words (R-LINK-01, `urls-member-routine`, described with the other linked surfaces in [conversation](conversation.md)).
 

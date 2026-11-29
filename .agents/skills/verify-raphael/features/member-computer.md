@@ -3,7 +3,7 @@
 ## Assigning a computer to a member
 
 R-COMP-CHOICE-01 through R-COMP-CHOICE-04 and R-COMP-HOST-02 through R-COMP-HOST-06.
-The owner chooses this computer or the virtual machine in the Computer row of a member's Tools settings. Raphael's Computer tab keeps a compact menu below the canvas.
+The first tab in every member's settings, including Raphael's, is Computer. Its first card shows the computer choice and current state.
 The menu includes local and SSH Docker locations and saves the choice without posting in chat.
 New members use Raphael Chrome. The member receives its assigned
 computer's tools and a read-only status tool. A failed startup is reported in the
@@ -150,18 +150,18 @@ VM engine and native Chrome use their own gates.
 
 ## The screen's place in the Computer tab
 
-R-PANEL-03 and R-COMP-CHOICE-01. The small screen is the 1280:900 canvas of the computer, and it stands in one place whichever
-computer the member uses: vertically centred in the room the tab has below the panel's tabs, with as much room above it as below.
-The lifecycle row, missing-Docker note, update line, notice and Raphael's compact menu sit below the canvas outside its layout flow. With this computer the
-browser's tabs and address bar are drawn above the canvas, growing upward into the room above it, as one card with it (the toolbar
-rounded above, the canvas rounded below, no gap). A panel too short for the toolbar above a centred canvas moves the canvas down only
-as far as the toolbar needs, so it never covers the tabs, and scrolls; nothing scrolls sideways. The larger view and takeover keep their
-own frame (the toolbar is the first row of the frame there).
+R-PANEL-03 and R-COMP-CHOICE-01. The preview starts where the Library's filter
+row starts, with the same gap below the tabs and the same side insets. The host
+browser's tabs and address bar form the top of its screen card above the 1280:900
+page. The virtual machine's 1280:900 canvas starts at the same height. The
+preview grows down and scrolls within the panel when needed. The Docker setup
+note and contextual page or action feedback can appear below it as needed.
+The larger view keeps its own fitted frame.
 
-`computer-canvas-place` measures the canvas for Raphael's Chrome, switches the choice in the settings to the virtual machine, and measures
-it again: the same left edge and width, the same top within 1 px, equal room above and below within 2 px where the tab is tall enough, the
-toolbar entirely above the canvas and clear of the panel tabs. Run the scene at `720x460` in both themes to check the minimum downward shift.
-`computer-panel-layout` checks the placement of the lifecycle row and Docker note below the canvas.
+`computer-canvas-place` first measures the real Library filter row, then measures
+the top, left and right edges of the Chrome and virtual machine cards against it,
+within 1 px. `computer-panel-layout` and the host browser frame checks also use
+the Library row as their reference. The panel has no lifecycle footer.
 
 ## Host browser toolbar
 
@@ -171,7 +171,7 @@ controls. They act on the member's Chrome while watching and during takeover.
 The member recovers to a current tab or opens a new one and reads it before
 retrying an action aimed at a closed tab. The member's Chrome viewport stays
 at 1280×900 during watch, takeover and handback. The page
-keeps that aspect edge to edge, in the Computer tab (where the toolbar stands on its top edge, outside the 1280:900 box) and in the
+keeps that aspect edge to edge, in the Computer tab (where the toolbar and page form one card) and in the
 sign-in card preview. The enlarged view fits the entire frame, including the toolbar (its first row), in the window.
 
 A Chrome target with a member-owned opener belongs to that same member. The view follows the new
@@ -409,8 +409,8 @@ What is true now (`vm.py`, `lifecycle.py`, `viewer.py`, `computer-state.ts`, `de
   never forced. The acceptance's and the tests' injected runners never remove (`clean_images`). The acceptance's
   previous-layer checks need those old images: once the app has removed them they are skipped.
 - A preparation that builds with an earlier image, or makes a computer of an earlier layer again, is marked `update`
-  (`LocalVm.updating`, `_progress`); `computer.viewer_status` passes it on and the Computer tab shows
-  `desktop.updateLine` in `.desktop-caption` under the bare screen (`data-desktop-update` on the panel). A restart,
+  (`LocalVm.updating`, `_progress`); `computer.viewer_status` passes it on and Computer settings show
+  `desktop.updateLine` as one line of status. A restart,
   update or repair pressed during any preparation (`preparing_now`) returns its state instead of `busy`; reset still
   waits.
 
@@ -1312,8 +1312,7 @@ This supersedes every earlier note below that describes words, the member face, 
 recovery buttons (Start Docker, Use remote, Download, Retry), the Open pill, the caption under the screen or the header
 state word for an offline computer. While a computer is not showing its live screen (sleeping, starting, waking, updating,
 repairing, stopped Docker, missing installation, remote failure, missing image) the panel draws only the wallpaper: no text,
-face, button, pill or caption inside the screen. The state stays in `data-desktop-state`. The current computer's
-short state word sits below the screen (see "The screen's place in the Computer tab").
+face, button, pill or caption inside the screen. The state stays in `data-desktop-state`. The member's Computer settings show the current state.
 
 One press anywhere on the screen (the `[data-desktop="enlarge"]` cover, visible in every state except while it is getting
 ready) starts it: asleep wakes it, a stopped engine starts Docker through `computer.viewer_status {start_docker:true}`, a
@@ -1327,7 +1326,7 @@ A clear Details / Library / Computer hierarchy that explains the actual unavaila
 
 R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and all offline states. Enter from the conversation title for Details; use the monitor for Computer. Gear retains identity, memory, skills, commands and voice. The panel reads the existing private worker-task lane (including delegated private work), newest first. Tasks open their existing results and stop/rerun through the row menu. Library uses the shared team-file chip; file handles are scoped to the selected member's local workspace/team folder, with recorded artifacts/pages retained even without a running computer. Remote volumes are never scanned as local paths. The current scan is capped at 500 entries, depth 3, 100 visible files and 100 task/page/artifact records; ordinary Show more advances by 12.
 
-Each thing is said once. Sleeping, starting, waking, updating, repairing, stopped Docker Desktop, missing installation, named remote failure and missing image show the full sentence only inside the screen. A state row under the screen keeps the existing short preparation and maintenance words. A normally running computer shows no status word. Buttons sit after the sentence in normal flow; every offline state has the existing member slime. Only a live screen offers Enlarge and Take control underneath, with no repeated name caption. Details keeps the outer conversation heading and suppresses the list's internal heading. Owner engine recovery starts only the installed local app and reports readiness without implicitly creating a computer (a member's own tool call also starts the installed Docker Desktop and waits up to 120 s, see R-PANEL-04; reads and the viewer still never do); selecting the location recovery opens the existing control. No administrator/app-update advice is shown for a stopped engine.
+The preview keeps a quiet wallpaper while the computer is offline. Computer settings show the lifecycle state and the location control. Owner engine recovery starts the installed local app and reports readiness without creating a computer. A member's own tool call can also start Docker Desktop and wait up to 120 s (R-PANEL-04). Status reads never start the engine.
 
 Every section of Details and of Library is one pattern (R-PANEL-12): a small muted label over one rounded card of the panel's width
 that groups its rows (routines, the chat platforms in one card, the Library's recency groups), each state of a section (empty line,
@@ -1341,14 +1340,13 @@ Consistency comparisons use the existing ui.tabs plain variant, shared fileChipH
 npm run look -- member-panel-details member-panel-details-empty member-panel-library member-panel-library-empty member-panel-computer-live member-panel-computer-asleep member-panel-computer-starting member-panel-computer-waking member-panel-computer-updating member-panel-computer-repairing member-panel-computer-docker-stopped member-panel-computer-docker-missing member-panel-computer-remote member-panel-computer-image-missing member-panel-docker-start member-panel-remote-location member-panel-location-hover computer-state-sleeping desktop-absent desktop-watch desktop-watch-collapse computer-maintenance-menu takeover-menu connections team-file-reply --theme both --width 1120,720,1920x1080
 ```
 
-Use synthetic zh-TW fixtures, both themes and 1120/720/1920x1080. panel-state-layout checks sentence/button containment, pairwise nonintersection, ordering, visible face, exactly one visible full sentence and the short header word's agreement with the fixture state. Member-panel checks reject duplicate conversation headings and offline Enlarge/Take control. The task-stop/task-rerun scenes open their shared contextual menus without mutations, and team-file-reply is the shared chip comparison consumer. The library scene exercises ArrowRight, Show more and shared chips; the empty-library scene covers ArrowRight/ArrowLeft; live uses the real chat monitor. Keep the pre-fix desktop-absent overlap failure as red evidence; sleeping did not overlap at the captured baseline widths.
+Use synthetic zh-TW fixtures in both themes at 1120, 720 and 1920x1080. The panel checks verify the bare offline wallpaper, the live screen's press to open and the Library alignment. The Library scenes exercise arrow navigation and its shared file chips.
 
 Inspect every contact sheet and full-size computer state at light 720/dark 1120 and Details/Library at 1920x1080. Compare with shared Connections tabs, work overflow with maintenance/takeover menus and Library chips with the existing chat file chip. Judge the same selected run. Native Windows/macOS launch, remote SSH/container operation and live brain/provider behavior remain unverified; tests never start real Docker. Run the 18 member-panel scenes above in one both-theme/three-width run with targeted tests plus ui-rules/i18n/architecture, not the full verify or core suite, and inspect every sheet, computer states at light 720/dark 1120 and Details at 1920.
 
 ## Settings and lifecycle merge
 
-The lifecycle state and maintenance menu sit below the canvas. The computer menu opens the SSH editor with its explicit host check
-and copyable repairs from the existing viewer_status owner RPC.
+Computer settings group state and computer choice in the first card. The virtual machine's second card gives the shared or per-member scope, idle sleep choices, and maintenance actions with their effects. Reset uses the shared confirmation dialog with the affected scope. The computer menu opens the SSH editor with its explicit host check and copyable repairs.
 
 ```powershell
 npm run look -- settings-owner safety desktop-host-local desktop-host-remote desktop-panel computer-maintenance-menu computer-state-sleeping owner-output-folder --theme both --width 1120,720,1920x1080
@@ -1400,15 +1398,7 @@ Synthetic zh-TW matrix, both themes and 1120/720/1920x1080:
 npm run look -- computer-maintenance-menu computer-maintenance-restart computer-maintenance-update computer-maintenance-repair computer-maintenance-reset computer-maintenance-reset-done computer-sleep-menu computer-state-sleeping computer-state-waking computer-state-updating computer-state-repairing computer-low-disk desktop-panel takeover-menu --theme both --width 1120,720,1920x1080
 ```
 
-Compare maintenance/idle menus to takeover-menu and computer-menu-teach-only, reset to member-delete-ask,
-and sleeping/working faces and header icon controls to desktop-panel at matching
-theme/size. Maintenance descriptions use the shared mdesc rows, so their content
-requires a wider/taller menu; reset is red in the menu and adds a scope paragraph and a red primary button to the shared dialog.
-The header face uses 28px to fit beside the existing icon buttons; its art and
-states are unchanged. Tests: test_lifecycle.py, test_vm.py, test_latency.py, test_viewer.py,
-test_smooth_computer.py, test_settings.py, desktop-viewer.test.ts and
-member-details.test.ts. Only fakes are used; never operate real Docker.
-Full verify/core suites and native/live acceptance belong to integration.
+Compare the maintenance rows and sleep choice with other grouped settings cards. The Reset row and the shared dialog's primary action are red. The dialog names the affected scope. `desktop-viewer.test.ts` covers the state and maintenance controls, the captured reset target and the idle preference.
 
 The existing read-only SSH repair consumer also remains mapped separately; it is
 not part of the selected lifecycle capture:

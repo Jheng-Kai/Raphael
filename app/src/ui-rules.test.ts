@@ -127,7 +127,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     // Items of ⋯ and right-click menus, buttons and trash icons.
     "cli-brains.ts: danger for iconButton(\"unplug\", `${t(\"brains.disconnect\")} ${name}`, attrs, \"cli-disconnect\", { danger: true }) = true",
     "computer-lifecycle.ts: danger for esc(t('desktop.reset')) = true",
-    "computer-lifecycle.ts: danger for t(maintenanceWords[action][0]) = action === 'reset'",
     'connections.ts: danger for t(group.source ? "conn.disconnect" : "mcp.delete") = true',
     'group-chats.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.delete") = true',
@@ -150,6 +149,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   ];
   // Hand-written markup that carries the red class, and the helpers that put it on.
   const redMarkup = [
+    "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
     "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${esc(t(\"account.remove\"))}</button>`",
     "connections.ts: danger ? ' class=\"danger\"' : \"\"",
     "desktop-viewer.ts: btn(\"\", \"sm danger\", ' data-desktop=\"discard-teach\" hidden')",

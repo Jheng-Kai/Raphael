@@ -20,6 +20,9 @@ export const codexArrives = () => ({ action: "codex-arrives" });
 // A CLI's sign-in console ended: `done`, or `stopped` as when its window was closed first.
 export const cliSigninEnds = (cli, outcome) => ({ action: "cli-signin-ends", cli, outcome });
 export const check = name => ({ action: "check", name });
+export const computerLibraryAnchor = [
+  click('#member-tab-library'), wait('.mb-det .lib-filters'), check('computer-library-anchor'),
+];
 /** The mouse's side button, back or forward, pressed with the real mouse where the window has nothing to press. */
 export const sideButton = button => ({ action: "side-button", button });
 export const navKey = direction => ({ action: "nav-key", direction });

@@ -612,6 +612,17 @@ test("the settings page folds the details panel away at any width, and leaving i
   agent.hide();
 });
 
+test("the panel gear opens Computer settings from the Computer tab", async () => {
+  const agent = mount(); await flush(); await pick(3); await openDetails();
+  $("#member-tab-computer").click();
+  $('[data-det="gear"]').click();
+  await flush();
+  expect($('.ms-nav [aria-current="page"]').getAttribute("data-cat")).toBe("computer");
+  expect($('.ms-content [data-computer-choice]')).not.toBeNull();
+  expect($('.ms-content [data-computer-state-text]')).not.toBeNull();
+  agent.hide();
+});
+
 test("a closed details panel reads nothing while work runs, and the settings page reads its counts only once it is opened", async () => {
   const agent = mount(); await flush(); await pick(3);
   expect(document.querySelector<HTMLElement>(".mb-det")!.hidden).toBe(true);
@@ -2102,8 +2113,10 @@ test("computer search navigation leaves a room and restores the computer landing
   expect(agent.el.querySelector<HTMLElement>(".au-room-pane")!.hidden).toBe(true);
   expect(agent.el.querySelector<HTMLElement>(".mb-det")!.hidden).toBe(false);
   expect(agent.el.querySelector<HTMLElement>(".mb-det")!.dataset.detailsTab).toBe("computer");
-  expect(agent.el.querySelector(".mb-det [data-computer-choice]")).not.toBeNull();
+  expect(agent.el.querySelector(".mb-det [data-computer-choice]")).toBeNull();
   agent.el.querySelector<HTMLButtonElement>('[data-det="gear"]')!.click();
+  await flush();
+  expect(agent.el.querySelector('.ms-content[data-cat="computer"] [data-computer-choice]')).not.toBeNull();
   agent.show("computer"); await flush();
   expect(agent.el.querySelector<HTMLElement>(".mb-det")!.dataset.detailsTab).toBe("computer");
   agent.hide();
