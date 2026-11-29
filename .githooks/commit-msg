@@ -1,0 +1,6 @@
+#!/bin/sh
+# A commit message is public for good: English, the change and its reason, nothing of who asked for it
+# (.agents/skills/open-pr/SKILL.md). Runs the checker of the checkout the commit is made in, when it has one.
+checker="$(git rev-parse --show-toplevel)/app/scripts/publish-check.mjs"
+[ -f "$checker" ] || exit 0
+exec node "$checker" --text "$1" --commit-message
