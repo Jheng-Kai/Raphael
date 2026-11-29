@@ -165,7 +165,7 @@
 
 .thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--pa-gap); }
 /* The day reads like the other system lines: centred grey words, no chip. */
-.thread > .day { align-self: center; margin: var(--sp-2) 0 0; font-size: var(--pa-day); line-height: 1.6; color: var(--text-3); }
+.thread > .day { align-self: stretch; text-align: center; margin: var(--sp-2) 0 0; font-size: var(--pa-day); line-height: 1.6; color: var(--text-3); }
 .thread > .day:first-child { margin-top: var(--sp-1); }
 .thread > .thread-new { display: flex; align-items: center; gap: var(--sp-2); color: var(--text-3); font-size: var(--pa-day); line-height: 1.6; }
 .thread-new::before, .thread-new::after { content: ""; height: 1px; flex: 1; background: var(--edge); }
@@ -188,10 +188,10 @@
 .ra-body > .ans { justify-self: start; max-width: 100%; padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: var(--panel); white-space: pre-wrap; }
 /* A message's actions sit beside its bubble, centred on it: the message is one column of its parts with
    the actions in a second (a first, for the owner's), on the bubble's row. */
-/* The first column stops at the bubble's own limit: a long paragraph would otherwise stretch the message to the whole
+/* The first column stops at the bubble's own words (and the column's edge): a short reply does not stretch the message to the whole
    column, so the empty room beside the bubble answered the pointer and a right click, and the actions stood far from it
    (measured: 900 px for a 500 px bubble). */
-.chat-message { --h-message-action: 28px; display: grid; grid-template-columns: fit-content(60ch) auto; column-gap: var(--sp-1); justify-items: start; align-items: start; width: fit-content; min-width: 0; max-width: 100%; position: relative; }
+.chat-message { --h-message-action: 28px; display: grid; grid-template-columns: minmax(0, max-content) auto; column-gap: var(--sp-1); justify-items: start; align-items: start; width: fit-content; min-width: 0; max-width: 100%; position: relative; }
 .chat-message > * { grid-column: 1; min-width: 0; max-width: 100%; }
 .chat-message > .message-actions { grid-column: 2; grid-row: 1; align-self: center; }
 /* A message with no actions beside it (a conversation between members) keeps no gap for them. */
@@ -819,8 +819,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 
 /* Keep the conversation surface flat and opaque through its parent. */
 .mb-chat { background: none; }
-.ra-body > .ans { max-width: min(60ch, 100%); border: 0; border-radius: var(--pa-br); }
-/* The message's first column holds the 60ch limit (one font for it), so the bubble and its actions meet. */
+.ra-body > .ans { max-width: 100%; border: 0; border-radius: var(--pa-br); }
+/* A reply's words run as wide as the column, as far as the composer does (R-UI-45); the actions stand beside them, in the message's second column. */
 .chat-message > .ans { max-width: 100%; border: 0; border-radius: var(--pa-br); }
 
 .bubble .message-quote, .bubble .quote-author { color: var(--on-bubble); border-color: currentColor; }
@@ -970,16 +970,25 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
    moves by half a pixel for each pixel the pane is dragged: its words are drawn a pixel further on every other frame. Its lead is the
    same space rounded down to a whole pixel (the resting layout differs by under half a pixel). Where `round()` is unknown the
    columns keep `margin: auto`. */
-/* While an edge is dragged (reading-place.ts followLines) the reading column's width goes in steps of 24px: the pane's width rounded down to
-   the grid that passes through the width the column had when the edge was taken (`--step-r`), never more than the space the pane leaves, so
-   no word is covered, and the paragraphs wrap again when the width crosses a step, not at every pixel the pointer moves. It is centred in
-   what is left on a whole pixel. Letting go gives it its own width again. */
-@property --step-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@supports (width: round(down, 1px, 1px)) {
-  .ra-scroll[data-stepping] > .ra-col {
-    width: min(var(--pa-colw), calc(round(down, calc(100% - var(--step-r)), 24px) + var(--step-r)));
-    margin-inline: max(0px, round(down, calc((100% - min(var(--pa-colw), calc(round(down, calc(100% - var(--step-r)), 24px) + var(--step-r)))) / 2), 1px)) 0;
-  }
+/* While an edge is dragged (reading-place.ts followLines) the reading column keeps its left edge where it stood in its pane
+   (`--drag-lead`, measured at the press) and takes the pane's width at every pixel: nothing is centred again at each move, so nothing
+   shakes sideways, and nothing snaps to a grid, so the lines wrap again in place as the pane changes. The column is never wider
+   than its measure nor, while the pane leaves room for it, narrower than 360px; below that it slides left to stay inside the pane.
+   The composer and the draft stand between the same two lines. Let go, the column eases to its centred place (`data-settling`). */
+[data-dragging] > .ra-stage > .ra-scroll > .ra-col,
+[data-dragging] > .ra-stage > .ra-dock > :is(.composer, .draft-panel),
+[data-dragging] .peer-thread {
+  --drag-w: min(var(--pa-colw), max(calc(100% - var(--drag-lead, 0px)), min(100%, 360px)));
+  width: var(--drag-w);
+  margin-inline: min(var(--drag-lead, 0px), max(0px, calc(100% - var(--drag-w)))) 0;
+}
+/* The turns out of view are not laid out again while the edge is held: each keeps the height it had when it was last drawn
+   (`auto`), and the press gives every turn the height it has then (reading-place.ts). Letting go lays them all out once, with the line read put back. */
+[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-settling] > .ra-stage > .ra-scroll > .ra-col,
+  [data-settling] > .ra-stage > .ra-dock > :is(.composer, .draft-panel),
+  [data-settling] .peer-thread { transition: margin-inline-start 0.2s ease-out; }
 }
 @supports (margin-left: round(down, 1px, 1px)) {
   .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2), 1px)); }

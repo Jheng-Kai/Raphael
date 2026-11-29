@@ -61,10 +61,7 @@ old width, so no word is covered by the list or the panel. `followLines` (`readi
 taken: each conversation finds the line its owner reads (`readLine`: the first line whole in view, by its text position, or the bottom for a
 thread at its bottom) and makes one ResizeObserver, told after the page's own, that puts that line back where it stood in the frame of each
 change. A thread read in the middle is told to hold its place (`conversation-hold`); the page's message folds are measured in the same frame
-(`conversation-measure`), so a fold never lags the width by a frame. The column's width goes in steps of 24 px while the edge is held (`data-stepping`, `--step-r` and the `.ra-scroll[data-stepping] > .ra-col`
-rule in `agent.css`: the pane's width rounded down to a grid through the width the column had at the press, never past the pane), so the
-paragraphs wrap again when the width crosses a step, a few times for a drag, and not at every pixel; the line read does not move, and the
-words move sideways with the column between steps. Letting go sets the exact width once. Letting go measures once more and gives the page its own anchor back.
+(`conversation-measure`), so a fold never lags the width by a frame. The column keeps its left edge where it stood in its pane while the edge is held: `followLines` measures its lead once at the press and writes it as `--drag-lead` with `data-dragging` on the conversation's pane, and one rule in `agent.css` gives the column, the composer and the draft that lead and the width `min(column measure, max(pane - lead, 360px))`, so nothing is centred again at each move, the width follows the pane at every pixel and the paragraphs wrap again in place; the line read does not move. While the edge is held each turn keeps the height it had at the press and is not laid out again when out of view (`content-visibility: auto` on `.thread > li` under `data-dragging`; `followLines` writes each `contain-intrinsic-size`), which keeps a frame's own work within 16 ms although the lines wrap again at every pixel; letting go lays the turns out once, with the line read put back. Letting go centres the column by its own rule again, easing the lead over 0.2 s (`data-settling`). Letting go measures once more and gives the page its own anchor back.
 
 ```powershell
 npm run look -- follow-reply-bottom follow-reply-reading follow-reply-near follow-open-pictures chat send-prompt busy-team-follow busy-team-anchor generated-image picture-message picture-message-menu picture-message-reply page-composer-grows member-settings-back-bottom member-settings-back-kept conversation-member-up conversation-member-bottom conversation-room-up conversation-room-bottom owner-question-brought owner-question-pending-page owner-question-pending-room --theme both --width 1120,720,1920x1080
@@ -648,7 +645,7 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 R-UI-45 (the judge found that at 720 the messages began at 20 px and the composer at 32): a conversation's column
 starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread, the search field
 over it and the members' conversation laid over it take the composer's sides (`--pa-dock-x`); a group's side thread
-holds its composer at the sides of its messages and header. A reply keeps its 60 ch measure. In a group's side thread a
+holds its composer at the sides of its messages and header. A reply's words run as wide as the column (a reply that wraps ends at the composer's right edge, its actions beside it) and a date stands across both edges. In a group's side thread a
 message keeps its face at the column's left; in the group itself the faces hang in the gutter beside the column
 (`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: the judge failed page-room-draft and owner-card-room-page for the face's slot, which `thread-edges` did not see because it
 measured the reply's box, and it now also measures the words (`.ra-body`) and the faces. `thread-edges` checks every

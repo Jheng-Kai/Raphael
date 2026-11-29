@@ -61,8 +61,16 @@ describe("the page's responsive sizes", () => {
     const rich = strip(read("message-rich.css"));
     expect(rich).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }");
     expect(rich).toContain(".message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }");
-    // Words keep the reading measure.
-    expect(rich).toContain(".chat-message[data-reply] { grid-template-columns: fit-content(var(--layout-reading-max)) auto; }");
+  });
+
+  test("a reply's words run as wide as the column and the composer (R-UI-45), and a date stands across the same two edges", () => {
+    const rich = strip(read("message-rich.css")), css = strip(agent);
+    // No reading measure on a plain reply: its first column takes its words up to the column's edge.
+    expect(rich).not.toMatch(/\.chat-message\[data-reply\] \{ grid-template-columns: fit-content/);
+    expect(css).toMatch(/\.chat-message \{[^}]*grid-template-columns: minmax\(0, max-content\) auto;[^}]*max-width: 100%/);
+    expect(css).not.toMatch(/\.chat-message \{[^}]*fit-content\(60ch\)/);
+    expect(css).toMatch(/\.ra-body > \.ans \{[^}]*max-width: 100%/);
+    expect(css).toMatch(/\.thread > \.day \{[^}]*align-self: stretch; text-align: center;/);
   });
 
   test("every token a rule reads is set, and every token set is read", () => {

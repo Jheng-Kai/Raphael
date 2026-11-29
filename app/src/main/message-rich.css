@@ -1,7 +1,6 @@
-/* Rich reply cards share the message column and existing surface/control tokens (R-UI-167). Plain words grow up
-   to the reading column, where a line stays easy to read; a part holding a table, a diagram or code takes the conversation's
-   whole column, as wide as the composer, since squeezing a table into the reading column stood its cells many lines tall. */
-.chat-message[data-reply] { grid-template-columns: fit-content(var(--layout-reading-max)) auto; }
+/* Rich reply cards share the message column and existing surface/control tokens (R-UI-167). Plain words run as wide as the
+   conversation's column, as far as the composer does, and a part holding a table, a diagram or code takes the same column, since
+   squeezing a table into a narrower measure stood its cells many lines tall. */
 /* The message stays as wide as its parts and actions (R-UI-104): the card itself takes the conversation's column. */
 .chat-message[data-reply]:has(> .rich-block), .chat-message:has(> .rich-block) { width: fit-content; grid-template-columns: minmax(0, max-content) auto; gap: var(--sp-3); }
 .chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }

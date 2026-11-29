@@ -5064,6 +5064,20 @@ export function checkRendered(name, context = {}) {
     require(edge.getAttribute('role') === 'separator' && Math.abs(box.left - panel.getBoundingClientRect().left) < 1 && parseFloat(getComputedStyle(edge, '::after').width) === 0, "its left edge drags it, with no handle drawn (only a hairline border)");
     return {check:name, width:Math.round(width)};
   }
+  if (name === "drag-column-edge") {
+    // A dragged edge (R-PERF-27) leaves the conversation's column its left edge in its pane and gives it the pane's width at every
+    // pixel (read each frame of the press by the drag step with `sample`): the lead never moves, no change of its width is larger than
+    // the pane's own (it did, by 24 px, when the width snapped to a grid), and the composer stands between the column's two edges.
+    const samples = window.__dragSamples ?? [];
+    require(samples.length >= 3, `the press was sampled (${samples.length} frames)`);
+    const first = samples[0];
+    samples.forEach((now, at) => {
+      require(Math.abs(now.lead - first.lead) <= 1, `the column's left edge stays where it stood in its pane (frame ${at}: ${Math.round(now.lead)} against ${Math.round(first.lead)})`);
+      require(Math.abs(now.left) <= 1 && Math.abs(now.right) <= 1, `the composer stands between the column's edges (frame ${at}: ${Math.round(now.left)}, ${Math.round(now.right)})`);
+      if (at) require(Math.abs(now.col - samples[at - 1].col) - Math.abs(now.pane - samples[at - 1].pane) <= 2, `the column's width follows the pane at every pixel, it does not jump (frame ${at}: ${Math.round(samples[at - 1].col)} to ${Math.round(now.col)})`);
+    });
+    return { check: name, frames: samples.length, widths: new Set(samples.map(now => Math.round(now.col))).size };
+  }
   if (name === "reading-line-before" || name === "reading-line-kept") {
     // A pane dragged wider rewraps the conversation (R-PERF-27): the first line whole in view stays where it stood, whatever the paragraphs around it do.
     const scroller = [...document.querySelectorAll('.page-agent .ra-scroll')].find(visible), view = scroller.getBoundingClientRect(), one = document.createRange();
@@ -7305,6 +7319,21 @@ export function checkRendered(name, context = {}) {
       const replies = [...scope.querySelectorAll('.ra')].filter(shown).map(element => element.getBoundingClientRect().left);
       if (owner.length) require(Math.abs(Math.max(...owner) - dock.right) <= 1, `${where}: the owner's messages end at the composer's right edge (${round(Math.max(...owner))} against ${round(dock.right)})`);
       if (replies.length) require(Math.abs(Math.min(...replies) - dock.left) <= 1, `${where}: replies begin at the composer's left edge (${round(Math.min(...replies))} against ${round(dock.left)})`);
+      if (where === "the thread") {
+        // A reply that wraps ends at the composer's right edge as well (its words run as wide as the column, its actions beside them), a
+        // date stands across both edges, and no message reaches past either (the reading measure that ended a long reply short is gone).
+        // (words in one piece, with no line break of their own, that are drawn on more than one line)
+        const wraps = message => { const walker = document.createTreeWalker(message.querySelector(':scope > .ans') ?? message, 4 /* SHOW_TEXT */), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
+        const messages = [...scope.querySelectorAll('.ra .chat-message')].filter(shown);
+        for (const message of messages) require(message.getBoundingClientRect().right <= dock.right + 1 && message.getBoundingClientRect().left >= dock.left - 1, `${where}: a message stays between the composer's edges (${round(message.getBoundingClientRect().left)}-${round(message.getBoundingClientRect().right)} against ${round(dock.left)}-${round(dock.right)})`);
+        for (const message of messages.filter(message => !message.querySelector(':scope > .rich-block') && wraps(message))) {
+          require(Math.abs(message.getBoundingClientRect().right - dock.right) <= 1, `${where}: a reply that wraps ends at the composer's right edge (${round(message.getBoundingClientRect().right)} against ${round(dock.right)})`);
+        }
+        for (const day of [...scope.querySelectorAll('.thread > .day')].filter(shown)) {
+          const at = day.getBoundingClientRect();
+          require(Math.abs(at.left - dock.left) <= 1 && Math.abs(at.right - dock.right) <= 1, `${where}: a date stands across the composer's edges (${round(at.left)}-${round(at.right)} against ${round(dock.left)}-${round(dock.right)})`);
+        }
+      }
       if (hung) {
         const words = [...scope.querySelectorAll('.ra > .ra-body')].filter(shown).map(element => element.getBoundingClientRect().left), edge = column.closest('.ra-scroll').getBoundingClientRect();
         if (words.length) require(Math.abs(Math.min(...words) - dock.left) <= 1, `${where}: words and cards begin at the composer's left edge (${round(Math.min(...words))} against ${round(dock.left)})`);
@@ -12859,16 +12888,16 @@ export function checkRendered(name, context = {}) {
     return { check: name };
   }
   if (name === "reply-measure") {
-    // Plain words grow up to the reading column and never run past it; a part holding a table, a diagram or code takes
-    // the conversation's column, as wide as the composer (R-UI-167).
+    // Plain words run as wide as the conversation's column and never past it; a part holding a table, a diagram or code takes
+    // the same column, as wide as the composer (R-UI-167).
     const width = token => { const probe = document.createElement("div"); probe.style.cssText = `position:absolute;visibility:hidden;width:var(${token})`; document.body.append(probe); const measured = probe.getBoundingClientRect().width; probe.remove(); return measured; };
-    const measure = width("--layout-reading-max"), column = width("--layout-thread-max");
+    const column = width("--layout-thread-max");
     // A room draws its members' words in its own thread; a private conversation marks each part of a reply.
     const parts = [...document.querySelectorAll(".thread .chat-message[data-reply], :is(.au-room-thread, .room-side-thread) .ra .chat-message")].filter(visible);
     require(parts.length > 0, "the reply has parts to measure");
     for (const part of parts) {
       for (const words of [...part.querySelectorAll(":scope > .ans")].filter(visible)) {
-        require(words.getBoundingClientRect().width <= measure + 1, `words are no wider than the reading column (${Math.round(words.getBoundingClientRect().width)} > ${Math.round(measure)})`);
+        require(words.getBoundingClientRect().width <= column + 1, `words are no wider than the conversation's column (${Math.round(words.getBoundingClientRect().width)} > ${Math.round(column)})`);
       }
       const rich = part.querySelector(":scope > .rich-block");
       if (rich && visible(rich)) {
@@ -12880,7 +12909,7 @@ export function checkRendered(name, context = {}) {
         require(wide >= Math.min(column, room) - 2, `a part holding a table or code fills the conversation's column (${Math.round(wide)} of ${Math.round(Math.min(column, room))})`);
       }
     }
-    return { check: name, measure: Math.round(measure), column: Math.round(column) };
+    return { check: name, column: Math.round(column) };
   }
   if (name === "store-in-chat") {
     // An app that is not one click is handed to Raphael (R-CONNECT-CHAT-02): his conversation opens, and the owner's words go

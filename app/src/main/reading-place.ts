@@ -3,8 +3,8 @@
 // and a view at the bottom stays at the bottom. The thread's own scroll anchoring is off (agent.css: the thread
 // manages its scrolling itself), so this corrects width changes only; growth, new turns and a scroller made shorter or taller
 // by what stands under it are followed by the thread's one stick to the bottom (message-rich.ts readingAnchor).
-// While a pane's edge is dragged the conversation takes the width it has at every moment and keeps the line the owner reads
-// where it stands on the screen, in the frame the lines rewrap (`followLines`).
+// While a pane's edge is dragged the conversation takes the width it has at every moment, keeps its left edge where it stands in
+// its pane and keeps the line the owner reads where it stands on the screen, in the frame the lines rewrap (`followLines`).
 
 import { IS_MAC } from "../shared/platform";
 
@@ -109,12 +109,20 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     const line = bottom ? null : readLine(scroller, items);
     if (!bottom && !line) return null;
     const own = drag = { line, want: line ? (lineTop(line) ?? 0) - scroller.getBoundingClientRect().top : 0, observer: null as ResizeObserver | null, lines: column.getBoundingClientRect().width };
-    // The column's width goes in steps (agent.css `data-stepping`): the grid of widths it may take passes through the width it has
-    // now, so nothing wraps again when the edge is taken, and a width never passes the space the pane leaves.
-    const stepped = column !== scroller;
-    if (stepped) {
-      column.style.setProperty("--step-r", `${((own.lines % LINE_STEP_PX) - 0.02).toFixed(2)}px`);
-      scroller.dataset.stepping = "";
+    // The column keeps its left edge where it stands in its pane while the edge is held, and its width follows the pane at every pixel
+    // (agent.css `data-dragging`, `--drag-lead`): it is not centred again at each move, which moved it sideways, and its width does not
+    // snap to a grid, which made it jump. The pane's other column-wide parts (the composer, the draft) take the same lead and width.
+    const pane = column !== scroller ? scroller.closest(".ra-stage")?.parentElement ?? null : null;
+    let held: HTMLElement[] = [];
+    if (pane) {
+      pane.style.setProperty("--drag-lead", `${Math.max(0, Math.round(column.getBoundingClientRect().left - contentLeft(scroller)))}px`);
+      // Each turn keeps the height it has now while it is out of view (agent.css `content-visibility`): all are read, then all written.
+      const turns = [...column.querySelectorAll<HTMLElement>(".thread > li")], heights = turns.map(turn => turn.getBoundingClientRect().height);
+      turns.forEach((turn, at) => { if (heights[at] > 0) turn.style.setProperty("contain-intrinsic-size", `auto ${Math.round(heights[at])}px`); });
+      held = turns;
+      pane.dataset.dragging = "";
+      delete pane.dataset.settling;
+      clearTimeout(settling.get(pane));
     }
     // A place in the middle is the owner's: the thread does not follow its newest turn while the lines move under it.
     if (line) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
@@ -138,7 +146,14 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     return () => {
       if (drag !== own) return;
       own.observer?.disconnect();
-      if (stepped) { delete scroller.dataset.stepping; column.style.removeProperty("--step-r"); }
+      if (pane) {
+        // Let go, the column is centred again by its own rule: it eases there (agent.css `data-settling`) rather than jumping.
+        delete pane.dataset.dragging;
+        for (const turn of held) turn.style.removeProperty("contain-intrinsic-size");
+        pane.style.removeProperty("--drag-lead");
+        pane.dataset.settling = "";
+        settling.set(pane, window.setTimeout(() => { delete pane.dataset.settling; settling.delete(pane); }, SETTLING_MS));
+      }
       own.lines = -1;
       keep();
       drag = null;
@@ -157,8 +172,14 @@ interface Keeper { press(): (() => void) | null }
 const keepers = new Set<Keeper>();
 /** A line's top that is still the same to the eye: a move of less than this is the browser's rounding of the scroll to a device pixel. */
 const LINE_SLACK_PX = 0.5;
-/** The steps of the column's width while an edge is dragged (px): the lines wrap again when the width crosses one, not at every pixel. Keep it equal to `--step` in agent.css. */
-export const LINE_STEP_PX = 24;
+/** How long a column eases to its centred place after an edge is let go (ms). Keep it equal to the transition in agent.css (`data-settling`). */
+export const SETTLING_MS = 200;
+const settling = new WeakMap<HTMLElement, number>();
+
+/** The left edge of a scroller's content box: where a column with no lead begins. */
+function contentLeft(scroller: HTMLElement): number {
+  return scroller.getBoundingClientRect().left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0);
+}
 
 /** A position in a text: the character that starts a line the owner reads. Its top is where that line stands. */
 export interface Line { text: Text; offset: number }
