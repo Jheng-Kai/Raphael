@@ -692,9 +692,8 @@ export function createMembers(host: MembersHost): MembersShell {
     // as it was when the page is left for the conversation.
     openSettings() {
       if (!settings.isOpen()) { panelBeforeSettings = open; panelOwnedBeforeSettings = panelOwned; }
-      const initial = open && details.el.dataset.detailsTab === "computer" ? "computer" : "tools";
       setDetails(false);
-      settings.open(initial);
+      settings.open();
     },
     closeSettings() {
       const wasOpen = settings.isOpen(), restore = panelBeforeSettings;

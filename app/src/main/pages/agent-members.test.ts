@@ -601,6 +601,7 @@ test("the settings page folds the details panel away at any width, and leaving i
   agent.show("member-settings:3"); await flush();
   await vi.waitFor(() => expect(panel.hidden).toBe(true));
   expect(document.querySelector<HTMLElement>("[data-member-settings]")!.hidden).toBe(false);
+  expect($('.ms-nav [data-cat="computer"]').getAttribute("aria-current")).toBe("page");
   agent.show(); await flush();
   await vi.waitFor(() => expect(panel.hidden).toBe(false));
   // A panel that was closed stays closed after the page.
@@ -612,12 +613,13 @@ test("the settings page folds the details panel away at any width, and leaving i
   agent.hide();
 });
 
-test("the panel gear opens Computer settings from the Computer tab", async () => {
+test.each(["details", "library", "computer"])("the panel gear opens Computer settings from the %s panel tab", async tab => {
   const agent = mount(); await flush(); await pick(3); await openDetails();
-  $("#member-tab-computer").click();
+  $(`#member-tab-${tab}`).click();
+  expect($("#member-details").dataset.detailsTab).toBe(tab);
   $('[data-det="gear"]').click();
   await flush();
-  expect($('.ms-nav [aria-current="page"]').getAttribute("data-cat")).toBe("computer");
+  expect($('.ms-nav [data-cat="computer"]').getAttribute("aria-current")).toBe("page");
   expect($('.ms-content [data-computer-choice]')).not.toBeNull();
   expect($('.ms-content [data-computer-state-text]')).not.toBeNull();
   agent.hide();

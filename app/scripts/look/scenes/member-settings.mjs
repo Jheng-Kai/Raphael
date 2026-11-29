@@ -6,7 +6,7 @@ import { learnedSkill, sharedSourceSkill } from './chat.mjs';
 const fixture = JSON.parse(readFileSync(join(import.meta.dirname, '../fixture.json'), 'utf8'));
 const withSlime = (id, avatar) => fixture.members.map(item => item.id === id ? {...item, avatar} : item);
 // The member settings page (member-settings.ts): the panel's gear opens it where the conversation is.
-const gear = [{ action: 'open-details' }, click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) .ms-name'), wait('.ms-pane .ms-nav [data-cat][aria-current="page"]')];
+const gear = [{ action: 'open-details' }, click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) .ms-name'), wait('.ms-pane .ms-nav [data-cat="computer"][aria-current="page"]')];
 const page = [member(1), ...gear];
 // Chooses a kind in the page's left column and waits for its first section.
 const kind = (id, ready) => [click(`.ms-pane .ms-nav [data-cat="${id}"]`), wait(`.ms-pane .ms-nav [data-cat="${id}"][aria-current="page"]`), wait(ready)];
@@ -75,7 +75,7 @@ export default [
   ...personaScenes,
   ...stepScenes,
   scene('member-settings', 'The gear opens the member as a page: a cover it can change, the face across it, name and role in place, the kinds of settings on the left and only the chosen one beside them', [...page, check('member-settings')], filled),
-  scene('member-settings-raphael', 'Raphael has the same kinds as every member (Computer, Tools, Skills and Commands, Personality and Instructions, Notifications), with its name and its face fixed: no field, no role, no picture to change', [{ action: 'open-details' }, click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) .ms-name'), wait('.ms-pane .ms-nav [data-cat="tools"][aria-current="page"]'), check('member-settings'), check('member-settings-raphael')], filled),
+  scene('member-settings-raphael', 'Raphael has the same kinds as every member (Computer, Tools, Skills and Commands, Personality and Instructions, Notifications), with its name and its face fixed: no field, no role, no picture to change', [...gear, check('member-settings'), check('member-settings-raphael')], filled),
   scene('member-settings-raphael-slime', 'The chief of staff changes its look in its own picker, as every slime does: its settings face and its sidebar row wear the slime pressed', [member(1), { action: 'open-details' }, click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) #ms-name[data-member="1"]'), click('.ms-pane [data-ms="avatar"]'), click('#app-popover [data-slime-tab="red"]'), click('#app-popover [data-slime-character="horns-red"]'), wait('.ms-pane .ms-face .slime-surface[style*="#F23B3B"]'), wait('[data-member="1"].mb-row .slime-surface[style*="#F23B3B"]'), check('member-settings-raphael-restyled')], filled),
   scene('member-settings-raphael-crown', 'The chief of staff in a brown headband slime wears one crown on its head: in its settings face and its sidebar row, with nothing left of the slime it replaced', [member(1), { action: 'open-details' }, click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) #ms-name[data-member="1"]'), click('.ms-pane [data-ms="avatar"]'), click('#app-popover [data-slime-tab="brown"]'), click('#app-popover [data-slime-character="headband-brown"]'), wait('.ms-pane .ms-face .slime-surface[style*="#8E7254"]'), wait('[data-member="1"].mb-row .slime-surface[style*="#8E7254"]'), check('chief-crown')], filled),
   scene('member-settings-skills', 'Skills and commands: names with switches and pluses, with assigned Team skills in their own section', [
