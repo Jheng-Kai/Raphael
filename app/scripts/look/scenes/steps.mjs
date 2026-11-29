@@ -40,7 +40,7 @@ export const frameExpect = (text, scrollAtLeast) => ({ action: "frame-expect", .
 export const frameCheck = name => ({ action: "frame-check", name });
 // What the screen shows above ("top") or below ("end") an open page's content, read from a real capture (page-band.mjs).
 export const pageBand = (where, side) => ({ action: "page-band", where, ...(side ? { side } : {}) });
-// Nothing the page offers to press stands under the header's buttons, and nothing of it stands under the composer's row: at its "top", at its "end", or what is "stuck" to the window.
+// Nothing the page offers to press stands under the composer or the header's buttons: at its "top", at its "end", or what is "stuck" to the window.
 export const pageCovered = where => ({ action: "page-covered", where });
 export const scroll = selector => ({ action: "scroll", selector });
 export const waitScrollEnd = selector => ({ action: "wait-scroll-end", selector });

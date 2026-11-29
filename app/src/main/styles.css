@@ -28,7 +28,9 @@
   --layout-reading-max: calc(20 * var(--sp-6));
   /* The message column is 960 px. */
   --layout-thread-max: calc(30 * var(--sp-6));
-  --layout-pill-max: calc(20 * var(--sp-6));
+  /* The composer over an open page is one small floating pill (R-PAGE-18): its height with the border, the most it is wide, and how far its
+     foot stands above the window's foot. */
+  --pgv-pill-h: 52px; --pgv-pill-max: 660px; --pgv-pill-gap: 14px;
   --layout-page-max: calc(3 * var(--layout-card-max) + 2 * var(--sp-5) + 2 * var(--sp-6));
   --layout-workspace-max: calc(55 * var(--sp-6));
   --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 15px; --fs-lg: 18px; --fs-h1: 22px;

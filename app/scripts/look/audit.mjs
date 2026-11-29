@@ -73,6 +73,10 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     // scrolls under it and fades there. What has scrolled under the row is covered on purpose; a control of the row itself is not.
     const row = top.closest?.('[data-window-drag]');
     if (row && !row.contains(element)) return null;
+    // R-PAGE-11: an open page runs under the composer, a small pill floating over it above the window's foot; the page scrolls its last line
+    // clear above it. What has scrolled under the pill is covered on purpose, as under the top row; a control of the pill itself is not.
+    const foot = top.closest?.('.ra-stage.is-page > .ra-dock');
+    if (foot && !foot.contains(element)) return null;
     // R-UI-182: a long Settings page scrolls under its header (the way back, the title, the close), which stays at the top. What has
     // scrolled under that header is covered on purpose; a control of the header itself is not.
     const head = top.closest?.('.modal-scrim .modal-body :is(.set-content > .set-head, .cs > .cs-top, .cs-page > .cs-head, .skl-page > .skl-pack, .skl-page > .set-head, .vault-page > .set-head)');

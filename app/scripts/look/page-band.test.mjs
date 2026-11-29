@@ -2,10 +2,10 @@ import { expect, it } from "vitest";
 import { bandPlan, bandProblems, contrast, rgb, toneOf } from "./page-band.mjs";
 
 // The frame as the window shows it (a 1920 x 1080 window, the page beside a 260 px sidebar), and what a light reading page says of itself.
-const frame = { left: 260, top: 56, right: 1920, bottom: 960 };
+const frame = { left: 260, top: 56, right: 1920, bottom: 1080 };
 const fade = (at, colour = [247, 241, 227]) => ({ at, visible: true, fixed: true, pointer: "none", colour, clear: true, height: 76 });
-const measure = { canvas: "rgb(247, 241, 227)", image: false, fades: [fade("top")], bodyLeft: 270, bodyRight: 1390, firstTop: 92, lastBottom: 3000, scrollY: 0, scrollMax: 2200, innerHeight: 904, foot: 0, head: 60 };
-const toned = { tone: "light", ink: [10, 10, 10], row: "rgb(247, 241, 227)" };
+const measure = { canvas: "rgb(247, 241, 227)", image: false, fades: [fade("top")], bodyLeft: 270, bodyRight: 1390, firstTop: 92, lastBottom: 3000, scrollY: 0, scrollMax: 2200, innerHeight: 1024, foot: 124, head: 60 };
+const toned = { tone: "light", ink: [10, 10, 10] };
 const shown = { frame, composerTop: 960, windowHeight: 1080 };
 const page = [247, 241, 227], black = [10, 10, 10];
 
@@ -37,19 +37,13 @@ it("looks above the first line from the top and below the last line at the end, 
   expect(end.points[0].y).toBeLessThan(960);
 });
 
-it("refuses a page that is not read where the check says, or whose window or last line is under the composer", () => {
+it("refuses a page that is not read where the check says, or whose last line is under the composer", () => {
+  expect(bandPlan({ where: "top", ...shown, frame: { ...frame, bottom: 1020 }, measure }).problems[0]).toMatch(/frame ends at 1020, the window ends at 1080/);
   expect(bandPlan({ where: "top", ...shown, measure: { ...measure, scrollY: 400 } }).problems[0]).toMatch(/read from its top/);
   expect(bandPlan({ where: "end", ...shown, measure: { ...measure, lastBottom: 860, scrollY: 100 } }).problems[0]).toMatch(/read to its end/);
-  // The last line ends at 56 + 930 = 986: past where the composer's row begins (960).
+  // The last line ends at 56 + 930 = 986: past where the composer begins (960).
   const under = bandPlan({ where: "end", ...shown, measure: { ...measure, lastBottom: 930, scrollY: 2200 } });
   expect(under.problems[0]).toMatch(/last line stands under the composer/);
-  // A window that runs on to the window's foot is under the composer, whatever its content does.
-  const long = bandPlan({ where: "end", ...shown, frame: { ...frame, bottom: 1080 }, measure: { ...measure, lastBottom: 860, scrollY: 2200 } });
-  expect(long.problems[0]).toMatch(/window runs under the composer/);
-  // A page whose content ends at its window's very foot has no room below it to read, and is no failure.
-  const flush = bandPlan({ where: "end", ...shown, measure: { ...measure, lastBottom: 904, scrollY: 2200 } });
-  expect(flush.problems).toEqual([]);
-  expect(flush.points.map(point => point.name)).not.toContain("below the content");
 });
 
 it("a band of the window's own colour above, below or beside the page is the failure, and the page's own colour everywhere is the pass", () => {
@@ -61,13 +55,13 @@ it("a band of the window's own colour above, below or beside the page is the fai
   expect(bandProblems(plan, measure, [page, black], page, toned)[0]).toMatch(/window's foot shows rgb\(10, 10, 10\)/);
   // A page that paints nothing of its own is judged against the area's own colour behind it: every place shows that one colour.
   const bare = { ...measure, canvas: null, fades: [fade("top", black)] };
-  expect(bandProblems(plan, bare, [black, black], black, { tone: "dark", ink: [245, 245, 245], row: "rgb(10, 10, 10)" })).toEqual([]);
-  expect(bandProblems(plan, bare, [[255, 255, 255], black], black, { tone: "dark", ink: [245, 245, 245], row: "rgb(10, 10, 10)" })).toHaveLength(1);
+  expect(bandProblems(plan, bare, [black, black], black, { tone: "dark", ink: [245, 245, 245] })).toEqual([]);
+  expect(bandProblems(plan, bare, [[255, 255, 255], black], black, { tone: "dark", ink: [245, 245, 245] })).toHaveLength(1);
   // A place that could not be read is a failure, never a pass.
   expect(bandProblems(plan, measure, [undefined, page], page, toned)[0]).toMatch(/nothing was read/);
 });
 
-it("what scrolls under the header fades out in the page's own colour, the composer's row wears it, and the window's buttons take the page's tone (R-PAGE-17, R-PAGE-11)", () => {
+it("what scrolls under the header fades out in the page's own colour, nothing fades at the foot, and the window's buttons take the page's tone (R-PAGE-17, R-PAGE-11)", () => {
   const plan = bandPlan({ where: "top", ...shown, measure });
   // The page's tone is light above a luminance of 0.179: the ink is dark on it, light on a dark one.
   expect(toneOf(page)).toBe("light");
@@ -75,16 +69,13 @@ it("what scrolls under the header fades out in the page's own colour, the compos
   expect(toneOf([20, 30, 40])).toBe("dark");
   // A fade in the app's own black over a light page, a fade that is missing, one that takes the pointer or does not end clear: each is the failure.
   expect(bandProblems(plan, { ...measure, fades: [fade("top", black)] }, [page, page], page, toned)[0]).toMatch(/top fade is rgb\(10, 10, 10\), not the page's own rgb\(247, 241, 227\)/);
-  expect(bandProblems(plan, { ...measure, fades: [] }, [page, page], page, toned)[0]).toMatch(/no fade, not the top one alone/);
-  // The foot has no fade any more: nothing of the page is under the composer.
-  expect(bandProblems(plan, { ...measure, fades: [fade("top"), fade("bottom")] }, [page, page], page, toned)[0]).toMatch(/nothing at the foot does: top, bottom/);
+  expect(bandProblems(plan, { ...measure, fades: [] }, [page, page], page, toned)[0]).toMatch(/0 fades, not 1/);
   expect(bandProblems(plan, { ...measure, fades: [{ ...fade("top"), pointer: "auto" }] }, [page, page], page, toned)[0]).toMatch(/top fade is fixed and takes no pointer/);
   expect(bandProblems(plan, { ...measure, fades: [{ ...fade("top"), clear: false }] }, [page, page], page, toned)[0]).toMatch(/top fade does not end clear/);
-  // The composer's row wears the page's own colour: the view's colour, or none, under a page that paints a solid one is the failure.
-  expect(bandProblems(plan, measure, [page, page], page, { ...toned, row: "rgb(10, 10, 10)" })[0]).toMatch(/composer's row wears rgb\(10, 10, 10\) where the page paints rgb\(247, 241, 227\)/);
-  expect(bandProblems(plan, measure, [page, page], page, { ...toned, row: undefined })[0]).toMatch(/composer's row wears nothing/);
+  // A fade across the page's foot is a failure of its own, even in the page's own colour.
+  expect(bandProblems(plan, { ...measure, fades: [fade("top"), fade("bottom")] }, [page, page], page, toned)[0]).toMatch(/nothing fades across the page's foot: a bottom fade is drawn/);
   // The window was told the wrong tone: light ink on a light page.
-  expect(bandProblems(plan, measure, [page, page], page, { ...toned, tone: "dark", ink: [245, 245, 245] })[0]).toMatch(/page's tone is light .* told dark/);
+  expect(bandProblems(plan, measure, [page, page], page, { tone: "dark", ink: [245, 245, 245] })[0]).toMatch(/page's tone is light .* told dark/);
   // A page whose ground is a picture or a gradient has no fade and is mixed.
   const picture = { ...measure, canvas: null, image: true, fades: [{ ...fade("top"), visible: false }] };
   expect(bandProblems(plan, picture, [page, page], page, { tone: "mixed", ink: [10, 10, 10] })).toEqual([]);

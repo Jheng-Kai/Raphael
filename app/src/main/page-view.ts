@@ -6,9 +6,10 @@
 // the first words of its reply, which the arrow brings in full.
 // The open page (R-PAGE-08) is the whole area right of the sidebar: the header's centre becomes the page's own pill (its mark and
 // title) while it stands and its Share button is at the right; a report scrolls as one in that area, an HTML page in its own frame.
-// The page (R-PAGE-11) ends where the composer's row begins: the composer stands in a row of its own under it, as one line (R-PAGE-15),
-// painted with the page's own ground colour (page-card.ts sets `--pgv-ground` on the stage), so nothing of the page is under the
-// composer and no band of another colour stands there.
+// The page (R-PAGE-11) runs to the window's foot, with no band, row or fade across it, and the composer floats over it as a small pill
+// (R-PAGE-15, R-PAGE-18): the view measures what stands over the page's foot (the pill's dock and the answer line over it) so a report
+// can scroll its last line clear of them, and an HTML page, whose frame runs to the foot too, is told that room (page-card.ts) and keeps
+// its own last line clear of it.
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import "./page-view.css";
@@ -83,6 +84,9 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   let awaiting: { baseline: string } | null = null;
   let observer: MutationObserver | null = null;
   let frame = 0;
+  const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock");
+  /** Watches what floats over the page's foot while a page stands. */
+  let foot: ResizeObserver | null = null;
   // Escape belongs to a task's Stop first (R-UI-46) and to a recording: that gesture's own listener runs before ours.
   const gesture = cancelGesture();
 
@@ -106,9 +110,35 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     status.hidden = !html;
     // A refresh that changes nothing touches nothing.
     const same = status.dataset.drawn === html;
-    if (!same) { status.dataset.drawn = html; status.innerHTML = html; }
+    if (!same) { status.dataset.drawn = html; status.innerHTML = html; measureFoot(); }
   }
   const schedule = (): void => { if (!frame) frame = requestAnimationFrame(drawStatus); };
+
+  /** The page runs under the composer to the window's foot (R-PAGE-11): the dock's height places the answer line just over the
+   *  composer. A report keeps that room after its content and an HTML page receives it as foot padding. */
+  function measureFoot(): void {
+    if (!current) return;
+    const set = (name: string, px: number): void => {
+      const value = `${Math.round(px)}px`;
+      // A refresh that changes nothing touches nothing.
+      if (stage.style.getPropertyValue(name) !== value) stage.style.setProperty(name, value);
+    };
+    set("--pgv-dock", dock?.offsetHeight ?? 0);
+    set("--pgv-say", status.hidden ? 0 : status.offsetHeight);
+  }
+  function watchFoot(): void {
+    measureFoot();
+    if (foot || typeof ResizeObserver !== "function") return;
+    foot = new ResizeObserver(measureFoot);
+    if (dock) foot.observe(dock);
+    foot.observe(status);
+  }
+  function unwatchFoot(): void {
+    foot?.disconnect();
+    foot = null;
+    stage.style.removeProperty("--pgv-dock");
+    stage.style.removeProperty("--pgv-say");
+  }
 
   function element(): HTMLElement {
     if (view) return view;
@@ -173,6 +203,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     shell?.fold();
     stage.classList.add("is-page");
     pane?.setAttribute("data-conversation-page", "");
+    watchFoot();
     if (back) { back.hidden = false; back.setAttribute("aria-label", t("chooser.back")); back.title = t("chooser.back"); }
     drawAction();
   }
@@ -197,6 +228,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     stage.classList.remove("is-page");
     pane?.removeAttribute("data-conversation-page");
     delete stage.dataset.pageKind;
+    unwatchFoot();
     if (back) back.hidden = true;
     drawPill();
     drawAction();

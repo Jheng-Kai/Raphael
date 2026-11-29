@@ -983,11 +983,10 @@ def test_the_window_paints_no_background_of_its_own_on_a_page():
 
 
 def test_the_helper_says_nothing_of_its_background_and_takes_the_room_over_the_page():
-    # R-PAGE-11, R-PAGE-16: the frame is the page's window from the window's top edge to the top of the composer's row and the header's
-    # buttons float over its head, so nothing is painted behind them and the page's own background is never reported as a `background`. The
-    # window tells the page how much of its head and foot is covered (`head`, `foot`: it tells 0 for the foot, as the composer has a row of
-    # its own under the page): the root's own padding, so the page's first line stands clear under the buttons and its canvas (its own
-    # background) runs under them.
+    # R-PAGE-11, R-PAGE-16: the frame is the page's window from the window's top edge to its foot and the header's buttons and the
+    # composer float over it, so nothing is painted behind them and the page's own background is never reported. The window tells the
+    # page how much of its head and foot they cover (`head`, `foot`): the root's own padding, so the page's first line stands clear
+    # under the buttons, its last clear above the composer, and its canvas (its own background) runs under both.
     from raphael_core.agent.pages import _HELPER
     assert "post('background'" not in _HELPER and "getComputedStyle(root).backgroundColor" not in _HELPER
     assert "own && (data.type === 'foot' || data.type === 'head') && Number.isFinite(data.y)" in _HELPER
@@ -1037,11 +1036,12 @@ def test_scrolling_a_page_never_reads_the_style_of_every_element_of_it():
     assert "scan()" not in scrolling and "stale" not in scrolling and "querySelectorAll" not in scrolling
 
 
-def test_the_helper_says_the_pages_own_tone_and_fades_what_scrolls_under_the_window_in_the_pages_own_colour():
+def test_the_helper_says_the_pages_own_tone_and_fades_only_the_head_in_the_pages_own_colour():
     # R-PAGE-17: the window's own buttons stand over the page with no plate, drawn in ink that reads on the page's own ground, so the helper says
     # its tone (light or dark by the luminance of the colour its root paints, else its body's, else the app's own colour behind the frame; mixed
-    # for a gradient, a picture or a translucent colour, which has no one ground). What scrolls under the header's buttons and the composer
-    # fades out in that same colour (two fixed, pointer-less layers, none when there is no one ground), never the app's black or white.
+    # for a gradient, a picture or a translucent colour, which has no one ground). What scrolls under the header's buttons fades out in that same
+    # colour (one fixed, pointer-less layer, none when there is no one ground), never the app's black or white. R-PAGE-11: nothing fades or is
+    # drawn across the page's foot, where the composer is a small pill over the page's own content.
     from raphael_core.agent.pages import _HELPER
     ground = _HELPER[_HELPER.index("const ground = () => {"):_HELPER.index("const lin = ")]
     assert "style.backgroundImage !== 'none'" in ground and "if (root.image || body.image) return null;" in ground
@@ -1050,19 +1050,12 @@ def test_the_helper_says_the_pages_own_tone_and_fades_what_scrolls_under_the_win
     assert "!clear(root.numbers) ? root.numbers : !clear(body.numbers) ? body.numbers : null" in ground
     shade = _HELPER[_HELPER.index("const shade = () => {"):_HELPER.index("const lift = () => {")]
     assert "0.2126 * lin(colour[0]) + 0.7152 * lin(colour[1]) + 0.0722 * lin(colour[2]) > 0.179 ? 'light' : 'dark'" in shade
-    assert "post('tone', {tone, ground: own})" in shade and "'mixed'" in shade
-    # R-PAGE-11: the composer's row is painted with the page's own ground, so the tone carries that colour as `rgb(r,g,b)`, only when the page itself
-    # paints one solid colour (a page that paints nothing shows the window's colour behind its frame, which the window knows) and null otherwise;
-    # it is said again whenever the colour changes, even when the tone does not.
-    assert "const own = colour && painted ? 'rgb(' + colour.join(',') + ')' : null;" in shade
-    assert "if (say !== tone || (own || '') !== told) { tone = say; told = own || ''; post('tone', {tone, ground: own}); }" in shade
-    assert "painted = false;" in ground and ground.count("painted = true;") == 1
-    assert ground.index("painted = true;") > ground.index("colorScheme === 'dark' ? [10, 10, 10] : [255, 255, 255]")
-    assert "painted = true;\n    return colour.map(Math.round);" in ground
+    assert "post('tone', {tone})" in shade and "'mixed'" in shade
     assert "position:fixed;left:0;right:0;pointer-events:none" in shade and "linear-gradient(" in shade
-    assert "(at === 'top' ? 'to bottom' : 'to top')" in shade and "const on = room > 0 && colour;" in shade
+    assert "linear-gradient(to bottom," in shade and "const on = head > 0 && colour;" in shade
+    assert "'to top'" not in shade and "bottom:0" not in shade and "data-raphael-fade', 'top'" in shade
     # A page opened again is told its tone again; it is read again after a press, a transition, a class or a theme change.
-    assert "tone = '';\n      told = '';" in _HELPER
+    assert "tone = '';" in _HELPER
     assert "addEventListener('click', settleSoon, true)" in _HELPER and "addEventListener('transitionend', settleSoon, true)" in _HELPER
     assert "'data-theme'" in _HELPER
     assert "\\" not in _HELPER

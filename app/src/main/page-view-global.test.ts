@@ -57,12 +57,21 @@ test("no rule of the page view, the report or the thread is keyed to the kind of
   expect(read("page-view.ts")).toMatch(/stage\.classList\.add\("is-page"\)/);
 });
 
-test("the composer over a page is a compact pill centred at the foot, never the full-width bar", () => {
-  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock > :is\(\.composer, \.ask-card, \.draft-panel\) \{[^}]*width: 100%;[^}]*max-width: var\(--layout-pill-max\);[^}]*margin-inline: auto;/);
+test("the composer over a page is a small floating pill centred over it, never the full-width bar", () => {
+  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock > :is\(\.composer, \.ask-card, \.draft-panel\) \{[^}]*width: 100%;[^}]*max-width: var\(--pgv-pill-max\);[^}]*margin-inline: auto;/);
   expect(view).not.toMatch(/\.ra-stage\.is-page > \.ra-dock[^{]*\{[^}]*max-width: var\(--(pa-colw|layout-thread-max)\)/);
-  // The pill is narrower than the thread's column, and the answer line over it is as wide as the pill.
-  expect(read("styles.css")).toMatch(/--layout-pill-max: calc\(20 \* var\(--sp-6\)\);/);
-  expect(view).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*max-width: var\(--layout-pill-max\);/);
+  // The pill's sizes are tokens: 52 px tall, at most 660 px wide, its foot 14 px above the window's foot. It is narrower than the thread's column,
+  // and the answer line over it is as wide as the pill.
+  expect(read("styles.css")).toMatch(/--pgv-pill-h: 52px; --pgv-pill-max: 660px; --pgv-pill-gap: 14px;/);
+  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \.composer \.cmp-row \{[^}]*height: var\(--pgv-pill-h\);[^}]*border-radius: var\(--r-pill\);/);
+  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*padding-bottom: var\(--pgv-pill-gap\);/);
+  // The +, the send and the voice button are 32 px round buttons with 20 px icons.
+  expect(view).toMatch(/\.cmp-attach, \.ra-stage\.is-page > \.ra-dock \.composer \.cmp-pair \.btn \{[^}]*width: 32px; height: 32px;[^}]*border-radius: var\(--r-pill\);/);
+  expect(view).toMatch(/:is\(\.cmp-attach, \.cmp-pair\) :is\(\.i, \.cmp-plane\) \{ width: 20px; height: 20px; \}/);
+  // No band, row or ground colour stands behind the pill: the dock is transparent and the page runs to the window's foot behind it.
+  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*background: none; pointer-events: none;/);
+  expect(view).not.toMatch(/pgv-ground/);
+  expect(view).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*max-width: var\(--pgv-pill-max\);/);
   // The +, the words and the button are one row: the bar's children join the row's grid, the + first.
   expect(view).toMatch(/\.cmp-bar \{ display: contents; \}/);
   expect(view).toMatch(/\.cmp-attach \{ order: -1; \}/);
