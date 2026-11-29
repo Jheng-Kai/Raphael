@@ -12,6 +12,7 @@
 //   email     an e-mail address other than a placeholder or a GitHub noreply one
 //   local     this machine's own user name, home folder, git e-mail or checkout folder
 //   skip      a marker that keeps CI from running
+//   subject   a commit subject or pull request title that is not `type(scope): summary` of at most 72 characters
 //   owner, quote, name  the marks of history repo-clean.mjs finds in tracked files
 //
 // Added lines of code are checked only for `local` and `build` (code and its tests name paths and people on purpose);
@@ -37,7 +38,8 @@ const PERSON = String.raw`(?:the |our |my |his |her |their )?(?:owner|maintainer
 const SAID = String.raw`(?:said|asked|wrote|told|wanted|reported|requested|ruled|decided|complained|noticed|pointed out|confirmed|approved|instructed|insisted|rejected|chose|preferred|liked|disliked|saw|believed|thought|expected|felt|meant)`;
 const SPEECH = new RegExp(
   [
-    String.raw`\b${PERSON}\b[^.;:\n]{0,40}?\b${SAID}\b`,
+    // "An owner question still asked" names a thing of the product, not a person who spoke.
+    String.raw`\b${PERSON}\b(?! (?:questions?|bubbles?|messages?|cards?|rows?|input|turns?|drafts?|repl(?:y|ies)|side|view|role)\b)[^.;:\n]{0,40}?\b${SAID}\b`,
     String.raw`\b(?:owner|maintainer|requester|reporter)'s (?:instructions?|words?|requests?|ruling|decisions?|feedback|task|notes?|report|say-so|own (?:history|data|database|account|keys|members?)|keys|credits|account|plan|test builds?)\b`,
     String.raw`\b(?:per|on|by|at|following|after) (?:the )?(?:owner|maintainer)(?:'s)? (?:request|instruction|word|feedback|report|ruling|decision|say-so)`,
     String.raw`\b(?:as|like) (?:the )?(?:owner|maintainer|user) (?:asked|said|wanted)\b`,
@@ -54,6 +56,20 @@ const PLACEHOLDER_EMAIL = /(?:@users\.noreply\.github\.com|^noreply@|^git@github
 // The date a rule row of the ledger was written is data, not a person's day.
 const LEDGER_DATE = /^\| R-[A-Z0-9-]+[a-z]? \| 20\d\d-[01]\d-[0-3]\d \|/u;
 const SKIP = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-checks: ?true/iu;
+// A commit's subject, which is also a pull request's title: `type(scope): summary`, at most 72 characters. A merge's
+// and a revert's subjects are git's own.
+const SUBJECT = /^(?:feat|fix|perf|refactor|docs|test|chore|ci|build)(?:\([a-z0-9][a-z0-9-]*\))?!?: \S.*$/u;
+const GIT_SUBJECT = /^(?:Merge |Revert ")/u;
+const SUBJECT_LIMIT = 72;
+
+/** Why a commit subject or pull request title breaks the format, or nothing. */
+export function subjectHit(subject) {
+  const line = subject.trim();
+  if (GIT_SUBJECT.test(line)) return null;
+  if (!SUBJECT.test(line)) return { line: 1, rule: "subject", text: `not type(scope): summary: ${line}` };
+  if ([...line].length > SUBJECT_LIMIT) return { line: 1, rule: "subject", text: `${[...line].length} characters, at most ${SUBJECT_LIMIT}: ${line}` };
+  return null;
+}
 // A name a runner or a container gives everyone is no one's own.
 const SHARED_NAMES = new Set(["runner", "root", "user", "admin", "administrator", "ubuntu", "cua", "node", "vscode", "codespace"]);
 
@@ -143,8 +159,9 @@ export function rangeHits(base, head = "HEAD", { cwd = repository, identity = lo
   const hits = [];
   const log = git(["log", "--no-merges", "--format=%H%x00%B%x00", `${from}..${head}`]).split("\0");
   for (let index = 0; index + 1 < log.length; index += 2) {
-    const sha = log[index].trim();
-    for (const hit of textHits(log[index + 1], { identity })) hits.push({ where: `commit ${sha.slice(0, 9)}`, ...hit });
+    const sha = log[index].trim(), message = log[index + 1];
+    const subject = subjectHit(message.trim().split(/\r?\n/u)[0] ?? "");
+    for (const hit of [...(subject ? [subject] : []), ...textHits(message, { identity })]) hits.push({ where: `commit ${sha.slice(0, 9)}`, ...hit });
   }
   const diff = git(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", `${from}..${head}`]);
   for (const row of addedLines(diff)) {
@@ -170,13 +187,17 @@ if (process.argv[1] && resolve(process.argv[1]) === script) {
   if (value("--text") !== undefined) {
     const source = value("--text");
     let text = readFileSync(source === "-" ? 0 : source, "utf8");
-    if (args.includes("--commit-message")) text = commitMessage(text);
-    report(textHits(text, { identity }).map((hit) => ({ where: source === "-" ? "text" : source, ...hit })), "the text");
+    const message = args.includes("--commit-message");
+    if (message) text = commitMessage(text);
+    const subject = message ? subjectHit(text.trim().split(/\r?\n/u)[0] ?? "") : null;
+    report([...(subject ? [subject] : []), ...textHits(text, { identity })].map((hit) => ({ where: source === "-" ? "text" : source, ...hit })), "the text");
   } else if (value("--range") !== undefined) {
-    report(rangeHits(value("--range"), value("--head") ?? "HEAD", { identity }), "the branch");
+    // Git runs where the check is run: a hook in its worktree, verify in its checkout.
+    report(rangeHits(value("--range"), value("--head") ?? "HEAD", { cwd: process.cwd(), identity }), "the branch");
   } else if (value("--pr") !== undefined) {
     const pull = JSON.parse(execFileSync("gh", ["pr", "view", value("--pr"), "--json", "title,body"], { cwd: repository, encoding: "utf8" }));
-    report(textHits(`${pull.title}\n\n${pull.body}`, { identity }).map((hit) => ({ where: `pull request ${value("--pr")}`, ...hit })), "the pull request");
+    const subject = subjectHit(pull.title);
+    report([...(subject ? [subject] : []), ...textHits(`${pull.title}\n\n${pull.body}`, { identity })].map((hit) => ({ where: `pull request ${value("--pr")}`, ...hit })), "the pull request");
   } else {
     console.error("Usage: publish-check.mjs --text <file | -> [--commit-message] | --range <base> [--head <rev>] | --pr <number>");
     process.exitCode = 2;

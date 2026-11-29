@@ -45,9 +45,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          text="$RUNNER_TEMP/pull-request.md"
+          text="$RUNNER_TEMP/pull-request.md" title="$RUNNER_TEMP/title.txt"
           if [ "$EVENT" = pull_request ]; then
             printf '%s\n\n%s\n' "$TITLE" "$BODY" > "$text"
+            printf '%s\n' "$TITLE" > "$title"
           else
             # A run started by hand checks the open pull request of its branch, when there is one.
             number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
@@ -56,8 +57,11 @@ jobs:
               exit 0
             fi
             gh pr view "$number" --json title,body --jq '.title + "\n\n" + .body' > "$text"
+            gh pr view "$number" --json title --jq .title > "$title"
           fi
           node app/scripts/publish-check.mjs --text "$text"
+          # The title becomes the merge's subject: the commit format, at most 72 characters.
+          node app/scripts/publish-check.mjs --text "$title" --commit-message
 
       - name: Check the branch's commit messages and added lines
         run: node app/scripts/publish-check.mjs --range origin/main --head HEAD
