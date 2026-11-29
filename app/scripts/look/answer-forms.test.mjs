@@ -119,10 +119,10 @@ it("a page open in the conversation's place is the whole area: the panel folded,
     '<div class="ra-dock"><div class="composer"><div class="cmp-row"><div class="cmp-field"></div><div class="cmp-bar"><button class="cmp-attach"></button><button class="cmp-mode"></button><span class="cmp-model"></span><span class="cmp-pair"></span></div></div></div></div></div><section class="pg-card"><b class="card-title">輕量後背包</b></section></section></div>';
   const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
   // Since R-PAGE-11 the area runs to the window's foot (900) and the composer's row stands over it; since R-PAGE-10 the page's window is the
-  // frame, which fills the area from the window's top edge down to its foot under the transparent header (R-PAGE-16), and the composer over it is one line (R-PAGE-15).
+  // frame, which fills the area from the window's top edge down to its foot under the transparent header (R-PAGE-16), and the composer over it is a one-line pill (R-PAGE-15, R-PAGE-18).
   const places = { "mb-chat": rect(280, 0, 1100, 900), "mb-head": rect(280, 0, 1100, 60), "icon back": rect(290, 12, 326, 48), "icon share": rect(1000, 12, 1036, 48), "pgv-pill": rect(550, 20, 830, 60),
-    "ra-stage is-page": rect(280, 0, 1100, 900), "pgv-page": rect(280, 0, 1100, 900), "pgv-frame-box": rect(280, 0, 1100, 900), "pg-frame": rect(280, 0, 1100, 900), "pgv-head": rect(280, 0, 1100, 60), "composer": rect(300, 836, 1080, 872), "ra-dock": rect(280, 826, 1100, 900),
-    "cmp-field": rect(312, 842, 1000, 866), "cmp-pair": rect(1040, 840, 1072, 868) };
+    "ra-stage is-page": rect(280, 0, 1100, 900), "pgv-page": rect(280, 0, 1100, 900), "pgv-frame-box": rect(280, 0, 1100, 900), "pg-frame": rect(280, 0, 1100, 900), "pgv-head": rect(280, 0, 1100, 60), "composer": rect(420, 836, 960, 872), "ra-dock": rect(280, 826, 1100, 900),
+    "cmp-attach": rect(430, 840, 462, 868), "cmp-field": rect(472, 842, 910, 866), "cmp-pair": rect(920, 840, 952, 868) };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
     element.getBoundingClientRect = () => places[element.className || element.tagName.toLowerCase()] ?? rect(0, 0, 10, 10);
@@ -134,7 +134,7 @@ it("a page open in the conversation's place is the whole area: the panel folded,
   const band = { backgroundColor: "rgba(0, 0, 0, 0)", backgroundImage: "none", pointerEvents: "none" };
   // What the window paints behind the page (the area's ::before) and which of the composer's setting-up controls are drawn.
   const drawn = { before: "none", controls: false, header: false };
-  vi.stubGlobal('getComputedStyle', (element, pseudo) => pseudo ? { content: drawn.before, backgroundColor: "rgba(0, 0, 0, 0)" } : ({ display: /cmp-(attach|mode|model)/.test(element.className) && !drawn.controls ? "none" : "block", visibility: /^(ra-scroll|pgv-foot|pgv-head)$/.test(element.className) ? "hidden" : "visible", pointerEvents: "auto", borderRadius: element.className === "pgv-frame-box" ? "0px" : "999px",
+  vi.stubGlobal('getComputedStyle', (element, pseudo) => pseudo ? { content: drawn.before, backgroundColor: "rgba(0, 0, 0, 0)" } : ({ display: /cmp-(mode|model)/.test(element.className) && !drawn.controls ? "none" : "block", visibility: /^(ra-scroll|pgv-foot|pgv-head)$/.test(element.className) ? "hidden" : "visible", pointerEvents: "auto", borderRadius: element.className === "pgv-frame-box" ? "0px" : "999px", borderTopLeftRadius: "999px",
     borderTopWidth: element.className === "composer" ? "1px" : "0px", backgroundColor: element.className === "mb-head" && !drawn.header ? "rgba(0, 0, 0, 0)" : "rgb(31, 31, 31)", backgroundImage: "none", maskImage: "none", top: "60px", height: "840px", overflow: "visible", overflowY: element.className === "pgv-page" ? "hidden" : "auto",
     boxShadow: element.className === "composer" ? "rgba(0, 0, 0, 0.06) 0px 6px 20px 0px" : "none", marginLeft: "0px", paddingLeft: "0px", paddingRight: "0px", maxWidth: "none",
     paddingTop: "0px", paddingBottom: "0px", getPropertyValue: name => name === "--sp-6" ? "32px" : "", ...(element.className === "ra-dock" ? band : {}) }));
@@ -193,9 +193,15 @@ it("a page open in the conversation's place is the whole area: the panel folded,
     drawn.controls = true;
     expect(() => checkRendered('page-inplace')).toThrow(/composer is one line while a page stands/);
     drawn.controls = false;
-    places["cmp-pair"] = rect(312, 872, 344, 904);
+    places["cmp-pair"] = rect(472, 872, 504, 904);
     expect(() => checkRendered('page-inplace')).toThrow(/one row/);
-    places["cmp-pair"] = rect(1040, 840, 1072, 868);
+    places["cmp-pair"] = rect(920, 840, 952, 868);
+    // The composer over a page is a compact pill (R-PAGE-18), not the thread's full-width bar, and it stands centred: either is refused.
+    places["composer"] = rect(300, 836, 1080, 872);
+    expect(() => checkRendered('page-inplace')).toThrow(/compact pill, not the full-width bar/);
+    places["composer"] = rect(300, 836, 840, 872);
+    expect(() => checkRendered('page-inplace')).toThrow(/centred at the foot/);
+    places["composer"] = rect(420, 836, 960, 872);
     // An area that scrolls (it once did; the page scrolls in its frame now) is refused.
     const scrolling = doc.querySelector(".pgv-page");
     Object.defineProperty(scrolling, "scrollHeight", { value: 2000, configurable: true }); Object.defineProperty(scrolling, "clientHeight", { value: 900, configurable: true });

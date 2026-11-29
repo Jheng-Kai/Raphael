@@ -7321,7 +7321,9 @@ export function checkRendered(name, context = {}) {
     };
     for (const stage of document.querySelectorAll('.ra-stage')) {
       const composer = stage.querySelector(':scope > .ra-dock > .composer');
-      if (!shown(stage) || !shown(composer)) continue;
+      // While a page stands the thread is out of sight under it and the composer over the page is a pill of its own width (R-PAGE-18): the
+      // thread's edges are checked when it is back.
+      if (!shown(stage) || !shown(composer) || stage.classList.contains('is-page')) continue;
       const chat = stage.parentElement, thread = stage.querySelector(':scope > .ra-scroll > .ra-col');
       const find = chat.querySelector(':scope > .ra-find'), peer = chat.querySelector(':scope > .peer-chat .peer-thread');
       if (shown(thread)) align("the thread", composer, thread);
@@ -9284,14 +9286,19 @@ export function checkRendered(name, context = {}) {
     const band = getComputedStyle(dock), surface = getComputedStyle(composer);
     require(/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(band.backgroundColor) && band.backgroundImage === "none" && band.pointerEvents === "none", `no band behind the composer: ${band.backgroundColor}, ${band.backgroundImage}, pointer ${band.pointerEvents}`);
     require(/^rgb\(/.test(surface.backgroundColor) && parseFloat(surface.borderTopWidth) >= 1 && surface.boxShadow !== "none" && surface.pointerEvents !== "none", `the composer floats on its own surface and takes the pointer: ${surface.backgroundColor}, ${surface.boxShadow}`);
-    // R-PAGE-15: while a page stands the composer is one line, the words and the send or voice button: the +, the permission, the folder
-    // and branch and the model (the brain's mark) are away, and the words and the button stand side by side in one row.
-    for (const control of composer.querySelectorAll(".cmp-attach, .cmp-mode, .cmp-work, .cmp-model")) require(getComputedStyle(control).display === "none", `the composer is one line while a page stands: ${control.className} is still drawn`);
-    const field = composer.querySelector(".cmp-field"), pair = composer.querySelector(".cmp-pair");
-    require(field && pair && visible(field) && visible(pair), "the composer keeps its words and its send or voice button");
-    const fieldBox = field.getBoundingClientRect(), pairBox = pair.getBoundingClientRect();
-    require(pairBox.left >= fieldBox.right - 1 && pairBox.top < fieldBox.bottom && pairBox.bottom > fieldBox.top, `the words and the button are one row: ${Math.round(fieldBox.right)} then ${Math.round(pairBox.left)}`);
+    // R-PAGE-15, R-PAGE-18: while a page stands the composer is a compact pill, the same for every page of every kind and every member: the +, the
+    // words and the send or voice button in one row; the permission, the folder and branch and the model (the brain's mark) are away. It is
+    // centred over the page and no wider than --layout-pill-max (20 * --sp-6), never the thread's full-width bar.
+    for (const control of composer.querySelectorAll(".cmp-mode, .cmp-work, .cmp-model")) require(getComputedStyle(control).display === "none", `the composer is one line while a page stands: ${control.className} is still drawn`);
+    const field = composer.querySelector(".cmp-field"), pair = composer.querySelector(".cmp-pair"), attach = composer.querySelector(".cmp-attach");
+    require(field && pair && attach && visible(field) && visible(pair) && visible(attach), "the pill keeps its +, its words and its send or voice button");
+    const fieldBox = field.getBoundingClientRect(), pairBox = pair.getBoundingClientRect(), attachBox = attach.getBoundingClientRect();
+    require(attachBox.right <= fieldBox.left + 1 && pairBox.left >= fieldBox.right - 1 && pairBox.top < fieldBox.bottom && pairBox.bottom > fieldBox.top && attachBox.top < fieldBox.bottom && attachBox.bottom > fieldBox.top, `the +, the words and the button are one row: ${Math.round(attachBox.right)}, ${Math.round(fieldBox.left)}-${Math.round(fieldBox.right)}, ${Math.round(pairBox.left)}`);
     require(composerBox.height <= 76, `the composer is one line high: ${Math.round(composerBox.height)} px`);
+    const pillMax = 20 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sp-6"));
+    require(composerBox.width <= pillMax + 1, `the composer is a compact pill, not the full-width bar: ${Math.round(composerBox.width)} px of at most ${pillMax}`);
+    require(Math.abs((composerBox.left + composerBox.right) / 2 - (areaBox.left + areaBox.right) / 2) <= 4, `and it is centred at the foot: ${Math.round((composerBox.left + composerBox.right) / 2)} against ${Math.round((areaBox.left + areaBox.right) / 2)}`);
+    require(parseFloat(getComputedStyle(composer).borderTopLeftRadius) >= 20, "with the rounded ends of a pill");
     return { areaBox, dockBox, composerBox };
   };
   if (name === "page-inplace" || name === "page-opened-whole" || name === "page-expanded" || name === "page-library-open") {
@@ -9671,16 +9678,13 @@ export function checkRendered(name, context = {}) {
     const sub = view.querySelector(".rp-sub");
     require(sub.classList.contains("is-summary") && sub.textContent === "46 個景點、39 間餐廳、15 間咖啡甜點、11 個購物點，用篩選慢慢挑。", "one line of the member's summary under the title");
     require(!doc.textContent.includes("只寫有紀錄的事實") && getComputedStyle(sub).color === tokens.text, "it takes the place of the promise, in the text's own colour");
-    // The contents are a box with a list in it (a column of its own beside a page 960 px wide).
+    // The contents are a bordered box with a list in it, above the sections.
     const toc = view.querySelector("nav.rp-toc"), links = [...toc.querySelectorAll("ul > li > a")];
     require(links.map(link => link.textContent).join("|") === "景點／體驗|餐廳|參考來源" && toc.querySelector(".rp-toc-h")?.textContent === "本頁內容", "the box says 本頁內容 over three sections");
     require(links.every((link, index) => index === 0 || link.getBoundingClientRect().top > links[index - 1].getBoundingClientRect().bottom - 2), "a list down the page, not a row of chips");
-    const aside = getComputedStyle(toc).position === "sticky", box = toc.getBoundingClientRect(), body = view.querySelector(".rp-body").getBoundingClientRect();
-    if (aside) require(box.left >= body.right, "beside the page it is its own column");
-    else {
-      require(parseFloat(getComputedStyle(toc).borderTopLeftRadius) >= 12 && getComputedStyle(toc).boxShadow !== "none" && getComputedStyle(toc).paddingLeft !== "0px", "above the page it is a box");
-      require(box.bottom <= body.top && Math.abs(box.width - doc.getBoundingClientRect().width) <= 1, `a box as wide as the page, above its sections: ${Math.round(box.width)} and ${Math.round(doc.getBoundingClientRect().width)}`);
-    }
+    const box = toc.getBoundingClientRect(), body = view.querySelector(".rp-body").getBoundingClientRect();
+    require(parseFloat(getComputedStyle(toc).borderTopLeftRadius) >= 12 && getComputedStyle(toc).boxShadow !== "none" && getComputedStyle(toc).paddingLeft !== "0px", "the contents are a bordered box");
+    require(box.bottom <= body.top && Math.abs(box.width - doc.getBoundingClientRect().width) <= 1, `a box as wide as the page, above its sections: ${Math.round(box.width)} and ${Math.round(doc.getBoundingClientRect().width)}`);
     // Notes: an icon and a heading in the tone's colour on a tint of it; the three tones are three colours.
     const notes = [...view.querySelectorAll(".rp-note")];
     require(notes.map(note => note.dataset.tone).join() === "info,warn,ok" && notes.every(visible), "three notes: info, warn and ok");
@@ -9719,7 +9723,7 @@ export function checkRendered(name, context = {}) {
     require(table.querySelector('.tabs [aria-selected="true"]')?.dataset.reportTab === "all" && dropdown.textContent === "全部", "it opens on every row");
     const calls = window.__look.calls.filter(call => call.command === "report_save");
     require(calls.length === 0, "nothing is saved by looking");
-    return { check: name, column: Math.round(column), aside };
+    return { check: name, column: Math.round(column) };
   }
   if (name === "page-rail") {
     // R-PAGE-10, R-PAGE-11: the page's window is the area from the window's top edge to its foot, so a rail one window tall is whole
@@ -9767,9 +9771,10 @@ export function checkRendered(name, context = {}) {
       require(page.scrollWidth <= page.clientWidth + 1, "nothing runs out sideways");
     }
     require(root.querySelector(".rp-title")?.textContent === "每日總覽｜11 月 14 日", "its title");
-    // Ten titles: the contents stand beside the page where it is wide enough, and are left out above it where it is not.
-    const toc = root.querySelector(".rp-toc"), aside = toc && visible(toc);
-    require(toc?.hasAttribute("data-many") && (!aside || toc.getBoundingClientRect().left >= root.querySelector(".rp-body").getBoundingClientRect().right), "the long contents only beside the page");
+    // Ten titles: the contents box stands above the sections at every width, its links in two columns where the page is wide.
+    const toc = root.querySelector(".rp-toc");
+    require(toc?.hasAttribute("data-many") && (file || visible(toc)), "the long contents are in the page too: a box with a link to each title");
+    require(file || (toc.getBoundingClientRect().bottom <= root.querySelector(".rp-body").getBoundingClientRect().top + 1 && toc.querySelectorAll("a[data-report-goto]").length === 10), "above the sections, ten links");
     const sections = [...root.querySelectorAll(".rp-sec")];
     require(sections.length === 10, `ten sections: ${sections.length}`);
     const titleOf = section => section.querySelector(".rp-h2")?.textContent ?? section.id;
@@ -9933,10 +9938,13 @@ export function checkRendered(name, context = {}) {
     require(getComputedStyle(scroller).visibility === "hidden", "the thread is out of sight under it");
     const dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer");
     require(composer && visible(composer), "the member's composer stays over the report");
-    // The report stands for the thread: its column starts and ends where the composer does, and so do its tools (R-UI-45,
-    // the judge on the first Share run: the × ended past the composer at every width).
+    // The report keeps a readable column of its own (the thread's, centred): the pill composer stands inside it, never wider than it.
     const column = composer.getBoundingClientRect(), doc = view.querySelector(".rp-doc").getBoundingClientRect();
-    require(Math.abs(doc.left - column.left) <= 1 && Math.abs(doc.right - column.right) <= 1, `the report's column is the composer's: ${Math.round(doc.left)}-${Math.round(doc.right)} and ${Math.round(column.left)}-${Math.round(column.right)}`);
+    require(column.left >= doc.left - 1 && column.right <= doc.right + 1, `the pill stands inside the report's column: ${Math.round(column.left)}-${Math.round(column.right)} in ${Math.round(doc.left)}-${Math.round(doc.right)}`);
+    // Title, one line of summary, then the contents box (a link to each titled section) before the first section, for every report with two or more.
+    const head = view.querySelector(".rp-head"), box = view.querySelector("nav.rp-toc"), firstSection = view.querySelector(".rp-body > .rp-sec");
+    require(head?.querySelector(".rp-title") && head.querySelector(".rp-sub"), "a title and one line under it");
+    if ([...view.querySelectorAll(".rp-sec .rp-h2")].length > 1) require(box && visible(box) && box.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 1 && box.getBoundingClientRect().bottom <= firstSection.getBoundingClientRect().top + 1, "the contents box stands between the summary and the first section");
     const page = view.querySelector(":scope > .rp-scroll");
     // R-PAGE-10: the report's background fills the whole view beside the sidebar to the window's edge; only its column keeps a readable width.
     const pane = [...document.querySelectorAll(".page-agent .mb-chat")].find(visible).getBoundingClientRect(), fill = page.getBoundingClientRect(), viewBox = view.getBoundingClientRect();

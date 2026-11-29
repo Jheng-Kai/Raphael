@@ -262,6 +262,20 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       fades[at].style.backgroundImage = 'linear-gradient(' + (at === 'top' ? 'to bottom' : 'to top') + ',' + solid + ' 0,' + solid + ' ' + Math.round(room * 0.85) + 'px,' + clear + ' 100%)';
     }
   };
+  // The parts the room can move are the fixed and sticky ones, a handful in any page. Finding them reads the style of every element, so it is done
+  // once and again only when the page has changed (a mutation, a resize, a press, a transition: `stale`), never while the page is scrolled:
+  // a scroll only looks at the parts already found, and at nothing when the page has none.
+  let parts = null, stale = true, following = 0;
+  const scan = () => {
+    parts = [];
+    let seen = 0;
+    for (const element of document.body.querySelectorAll('*')) {
+      if (++seen > 4000) break;
+      const position = getComputedStyle(element).position;
+      if (position === 'fixed' || position === 'sticky') parts.push(element);
+    }
+    stale = false;
+  };
   const lift = () => {
     settle = 0;
     // What was moved is put back first, so that each pass reads the page as the page made it.
@@ -272,9 +286,9 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
     root.paddingBottom = foot ? foot + 'px' : '';
     shade();
     if ((!foot && !head) || !document.body) return;
-    let seen = 0;
-    for (const element of document.body.querySelectorAll('*')) {
-      if (++seen > 4000) break;
+    if (stale || !parts) scan();
+    for (const element of parts) {
+      if (!element.isConnected) continue;
       const style = getComputedStyle(element);
       if (style.position !== 'fixed' && style.position !== 'sticky') continue;
       const box = element.getBoundingClientRect(), was = {}, tall = box.height >= innerHeight * 0.6;
@@ -302,7 +316,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       if (Object.keys(was).length) moved.push([element, was]);
     }
   };
-  const settleSoon = () => { if (!settle && (foot || head)) settle = setTimeout(lift, 120); };
+  const settleSoon = () => { stale = true; if (!settle && (foot || head)) settle = setTimeout(lift, 120); };
   addEventListener('DOMContentLoaded', () => {
     settleSoon();
     new MutationObserver(settleSoon).observe(document.documentElement, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'data-theme']});
@@ -312,8 +326,12 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
   // A page that changes its own theme does it by a press, and its colours may come by a transition: its ground is read again after either.
   addEventListener('click', settleSoon, true);
   addEventListener('transitionend', settleSoon, true);
-  // A sticky part reaches a room only once it sticks, as the page is read down to it.
-  addEventListener('scroll', settleSoon, {passive: true});
+  // A sticky part reaches a room only once it sticks, as the page is read down to it: once a frame at most, over the parts already found, and
+  // not at all for a page that has none (scrolling never reads the whole page's style).
+  addEventListener('scroll', () => {
+    if (following || !parts || !parts.length || (!foot && !head)) return;
+    following = requestAnimationFrame(() => { following = 0; lift(); });
+  }, {passive: true});
   addEventListener('message', event => {
     const data = event.data, own = event.source === parent && data && data.raphaelPage === 1;
     if (own && data.type === 'scroll-to' && Number.isFinite(data.y)) scrollTo(0, Math.max(0, data.y));

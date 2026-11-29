@@ -1012,12 +1012,28 @@ def test_the_helper_moves_a_fixed_or_sticky_part_clear_of_the_composer_and_the_h
     assert "take('top', head, head > 0 && box.top < head && box.bottom > 0);" in lifting
     assert "else if (style[edge] !== 'auto')" in lifting
     # What was moved is put back before anything is read again.
-    assert lifting.index("for (const [element, was] of moved)") < lifting.index("querySelectorAll('*')")
+    assert lifting.index("for (const [element, was] of moved)") < lifting.index("if (stale || !parts) scan();")
     # It runs when the window says a room, when the page has loaded and when the page changes or the window is resized.
     assert "addEventListener('resize', settleSoon)" in _HELPER and "new MutationObserver(settleSoon)" in _HELPER
-    # A sticky part reaches a room only once it sticks, as the page is read down to it.
-    assert "addEventListener('scroll', settleSoon, {passive: true})" in _HELPER
+    # A sticky part reaches a room only once it sticks, as the page is read down to it: see the scroll test below.
     assert "\\" not in _HELPER
+
+
+def test_scrolling_a_page_never_reads_the_style_of_every_element_of_it():
+    # The page stuttered while it was read: every scroll event armed a pass that read the style of up to 4000 elements (a forced style
+    # recalculation each), put back what it had moved and set it again, a layout per pass, on every page and for as long as it scrolled. The
+    # fixed and sticky parts are found once (`scan`) and again only when the page has changed (`stale`: a mutation, a resize, a press, a
+    # transition); a scroll looks only at the parts already found, once a frame at most, and at nothing when there are none.
+    from raphael_core.agent.pages import _HELPER
+    scan = _HELPER[_HELPER.index("const scan = () => {"):_HELPER.index("const lift = () => {")]
+    assert "querySelectorAll('*')" in scan and "parts.push(element)" in scan and "stale = false" in scan
+    lifting = _HELPER[_HELPER.index("const lift = () => {"):_HELPER.index("const settleSoon")]
+    assert "querySelectorAll('*')" not in lifting and "for (const element of parts)" in lifting
+    assert "const settleSoon = () => { stale = true;" in _HELPER
+    assert "addEventListener('scroll', settleSoon" not in _HELPER
+    scrolling = _HELPER[_HELPER.index("if (following ||"):_HELPER.index("addEventListener('message'")]
+    assert "!parts || !parts.length" in scrolling and "requestAnimationFrame(" in scrolling and "{passive: true}" in scrolling
+    assert "scan()" not in scrolling and "stale" not in scrolling and "querySelectorAll" not in scrolling
 
 
 def test_the_helper_says_the_pages_own_tone_and_fades_what_scrolls_under_the_window_in_the_pages_own_colour():

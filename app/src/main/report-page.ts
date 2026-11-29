@@ -185,8 +185,8 @@ export function halves(sections: readonly ReportSection[]): Set<number> {
 export function reportHTML(title: string, report: Report, people: ReportPeople, file?: FileDrawing): string {
   const titled = report.sections.flatMap((section, index) => (section.title ? [{ title: section.title, index }] : []));
   const contents = t("page.report.contents");
-  // A long list of contents (more than six titles, as a daily overview has) shows only beside the page, never above it.
-  // A box that lists the sections.
+  // A bordered box that lists the titled sections, each a link to its section (two or more of them); a long list (more than six
+  // titles) runs in two columns where the page is wide.
   const toc = titled.length > 1 ? `<nav class="rp-toc"${titled.length > 6 ? " data-many" : ""} aria-label="${esc(contents)}"><span class="rp-toc-h">${esc(contents)}</span><ul>` +
     titled.map(entry => `<li><a href="#rp-s${entry.index}" data-report-goto="rp-s${entry.index}">${esc(entry.title)}</a></li>`).join("") + `</ul></nav>` : "";
   const paired = halves(report.sections);
@@ -204,8 +204,8 @@ export function reportHTML(title: string, report: Report, people: ReportPeople, 
 export const FILE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'";
 /**
  * The team in a file, drawn for each width it may be read at, widest first, since nothing runs in a file to lay it out
- * again: `from` is the least width of the page's column that holds `width` (one column up to 960 px, then the body
- * column of 736 px beside the contents: report-page.css).
+ * again: `from` is the least width of the page's column that holds `width` (the column is at most 960 px, with the contents above it:
+ * report-page.css).
  */
 const FILE_TEAMS = [{ width: 704, from: 704 }, { width: 480, from: 480 }, { width: 300, from: 0 }] as const;
 /** How a file is drawn: the font its team labels are measured in. */
@@ -733,15 +733,17 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
     if (mine !== generation || opened?.kind !== "report") return;
     const host = element(), place = keep ? scroller()?.scrollTop ?? 0 : 0;
     current = { id, rev: opened.rev, title: opened.title, report: opened.report };
+    // The view stands first and is measured while it is still empty (one cheap layout); the report is drawn into it after, so a long
+    // report is laid out once, not once for the view's foot, again for its width and again for where it was read.
+    if (!host.isConnected) pages.body.replaceChildren(host);
     // Nothing floats over the report. Saving it as a file is the page's one action, and it stands where a thread's share
     // stands, at the header's top right (page-view.ts), drawn as a file with an arrow into it: never the arrow out of a
     // box, which shares a member (the two must not look alike).
-    host.innerHTML = `<div class="rp-scroll" tabindex="-1"><article class="rp-doc">${reportHTML(opened.title, opened.report, people())}</article></div>`;
-    if (!host.isConnected) pages.body.replaceChildren(host);
     pages.open({ id, title: opened.title, kind: "report", opener, leave, reopen: () => { void show(id, false); }, action: { icon: "fileDown", label: t("page.report.share"), run: () => { void share(); } } });
+    host.innerHTML = `<div class="rp-scroll" tabindex="-1"><article class="rp-doc">${reportHTML(opened.title, opened.report, people())}</article></div>`;
     layout(true);
     const page = scroller()!;
-    page.scrollTop = place;
+    if (place > 0) page.scrollTop = place;
     // The page takes the keys, so the arrows and Page Down read it.
     if (!keep) page.focus({ preventScroll: true });
   }

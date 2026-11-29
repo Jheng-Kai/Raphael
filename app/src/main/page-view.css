@@ -31,11 +31,14 @@
    them is the page's, which scrolls and works under it. */
 .ra-stage.is-page > .ra-dock { grid-area: 2 / 1; position: relative; z-index: 2; background: none; pointer-events: none; }
 .ra-stage.is-page > .ra-dock > * { pointer-events: auto; }
-/* While a page stands the composer is one line (R-PAGE-15): the words and the send or voice button, with none of what sets the
-   next message up (the +, the permission, the folder and the branch, the model). They are back as soon as the page is put away. */
-.ra-stage.is-page > .ra-dock .composer :is(.cmp-attach, .cmp-mode, .cmp-work, .cmp-model) { display: none; }
-.ra-stage.is-page > .ra-dock .composer .cmp-row { grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: var(--sp-1); }
-.ra-stage.is-page > .ra-dock .composer .cmp-bar { align-self: end; }
+/* While a page stands the composer is a compact pill (R-PAGE-15, R-PAGE-18), the same for every page of every kind and every member: centred at the
+   foot, floating over the page, as wide as `--layout-pill-max` and no wider. One line: the +, the words and the one button that sends or speaks them,
+   with none of what sets the next message up (the permission, the folder and the branch, the model). They are back as soon as the page is put away. */
+.ra-stage.is-page > .ra-dock > :is(.composer, .ask-card, .draft-panel) { width: 100%; max-width: var(--layout-pill-max); margin-inline: auto; }
+.ra-stage.is-page > .ra-dock .composer :is(.cmp-mode, .cmp-work, .cmp-model) { display: none; }
+.ra-stage.is-page > .ra-dock .composer .cmp-row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-1); }
+.ra-stage.is-page > .ra-dock .composer .cmp-bar { display: contents; }
+.ra-stage.is-page > .ra-dock .composer .cmp-attach { order: -1; }
 .pgv { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; background: var(--content); }
 .pgv[hidden] { display: none; }
 .pgv-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
@@ -101,5 +104,5 @@
    over the composer, in its column, on the composer's own surface, so it never reads as the page's last line and reads over a light
    page and a dark one alike. It takes no pointer: the page under it scrolls and works. */
 .pgv-status { position: absolute; inset-inline: 0; bottom: calc(var(--pgv-dock, 0px) + var(--sp-1)); z-index: 1; padding: 0 var(--pa-dock-x); pointer-events: none; }
-.pgv-status > :is(.live-presence, .pgv-reply) { box-sizing: border-box; max-width: var(--pa-colw); height: 36px; margin: 0 auto; padding: 0 var(--sp-4); border: 1px solid var(--edge); border-radius: var(--pa-cmp-r); background: var(--panel); box-shadow: var(--composer-shadow); }
+.pgv-status > :is(.live-presence, .pgv-reply) { box-sizing: border-box; max-width: var(--layout-pill-max); height: 36px; margin: 0 auto; padding: 0 var(--sp-4); border: 1px solid var(--edge); border-radius: var(--pa-cmp-r); background: var(--panel); box-shadow: var(--composer-shadow); }
 .pgv-reply { overflow: hidden; color: var(--text-3); font-size: var(--fs-sm); line-height: 34px; text-overflow: ellipsis; white-space: nowrap; }
