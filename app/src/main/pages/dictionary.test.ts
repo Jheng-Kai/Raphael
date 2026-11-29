@@ -1,10 +1,19 @@
+// @vitest-environment happy-dom
 import { describe, expect, test } from "vitest";
-import type { DictionaryEntry } from "../types";
-import { heardAs, isAuto, matches } from "./dictionary";
+import type { AppContext, DictionaryEntry } from "../types";
+import { createDictionary, heardAs, isAuto, matches } from "./dictionary";
 
 const entry = (word: string, source: DictionaryEntry["source"], misheard: string[] = []): DictionaryEntry => ({ id: 1, word, misheard, source });
 
 describe("the dictionary filter", () => {
+  test("the Dictionary toolbar has filters and search with no term count (R-UI-188)", () => {
+    const page = createDictionary({ onEvent: () => () => {} } as unknown as AppContext);
+    const toolbar = page.el.querySelector(".tools")!;
+    expect([...toolbar.children]).toEqual([
+      toolbar.querySelector('[role="group"]'), toolbar.querySelector("#dict-q")?.closest(".dsearch"),
+    ]);
+  });
+
   test("a learned word counts as automatic; the other sources are typed", () => {
     expect(isAuto(entry("MCP", "learned"))).toBe(true);
     expect(isAuto(entry("Tauri", "manual"))).toBe(false);

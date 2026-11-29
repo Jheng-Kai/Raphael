@@ -279,6 +279,27 @@ test("the add dialog protects credentials on back, restores search, and returns 
   expect((document.activeElement as HTMLElement).dataset.pv).toBe("directory");
 });
 
+test("the Add provider dialog shows search feedback only for no matches (R-UI-188)", async () => {
+  const panel = mount(); await panel.load(); click('[data-pv="directory"]');
+  const dialog = () => root.querySelector("#pv-dialog")!;
+  const search = () => dialog().querySelector<HTMLInputElement>("#pv-kind-search")!;
+  expect(dialog().querySelectorAll(".pv-add")).toHaveLength(kinds.length);
+  expect([...dialog().querySelector(".pv-scroll")!.children]).toEqual([
+    search().closest(".field"), dialog().querySelector(".pv-directory"),
+  ]);
+  expect(dialog().textContent).not.toMatch(/\b\d+\s+providers?\b/i);
+  expect(dialog().querySelector('[role="status"]')).toBeNull();
+
+  search().value = "openai"; search().dispatchEvent(new Event("input", { bubbles: true }));
+  expect(dialog().querySelectorAll(".pv-add")).toHaveLength(1);
+  expect(dialog().textContent).not.toMatch(/\b\d+\s+providers?\b/i);
+  expect(dialog().querySelector('[role="status"]')).toBeNull();
+
+  search().value = "unmatched"; search().dispatchEvent(new Event("input", { bubbles: true }));
+  expect([...dialog().querySelectorAll('[role="status"]')].map(status => status.textContent))
+    .toEqual([t("providers.noMatches")]);
+});
+
 test("a search with no matches remains editable and Escape closes the add dialog", async () => {
   const panel = mount(); await panel.load(); click('[data-pv="directory"]');
   const search = root.querySelector<HTMLInputElement>("#pv-kind-search")!;

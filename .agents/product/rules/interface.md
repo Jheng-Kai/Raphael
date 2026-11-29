@@ -2,6 +2,12 @@
 
 Layout, controls, menus, floating surfaces, the sidebar, navigation, colours, words on screen and the guide. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## List and grid wording
+
+| ID | Date | Rule | Check | Gate | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-UI-188 | 2026-11-30 | A list or grid does not state its own size in a line of its own. The Add provider dialog shows search feedback when no providers match. The Dictionary toolbar holds the filters and search. | vitest | hard | app/src/main/providers.test.ts::the Add provider dialog shows search feedback only for no matches (R-UI-188); app/src/main/pages/dictionary.test.ts::the Dictionary toolbar has filters and search with no term count (R-UI-188) |
+
 ## Settings lists
 
 | ID | Date | Rule | Check | Gate | Evidence |
