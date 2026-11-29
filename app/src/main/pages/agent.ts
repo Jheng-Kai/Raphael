@@ -595,6 +595,8 @@ export function createAgent(app: AppContext, places?: {
     unreadFrom = null;
     unreadCaptured = false;
     openingThread = true;
+    // Keep the private draft's words and clear the active formatting before hiding it under the room.
+    if (!roomPane.active) input.value = input.value;
     // The room hides the private view and ends a plain preview.
     desktop.hide(true);
     el.classList.add("is-room"); memberChat.hidden = true;

@@ -42,6 +42,38 @@ describe("the field answers as the plain field it replaces", () => {
     expect(input.selectionEnd).toBe(input.value.length);
     expect(heard).not.toHaveBeenCalled();
   });
+  test.each([false, true])("clearing a bold heading starts a plain message (words already deleted: %s)", deleted => {
+    const editor = richFieldOf(host)!.editor;
+    editor.commands.setHeading({ level: 2 });
+    editor.commands.toggleBold();
+    type("Title");
+    expect(input.value).toBe("## **Title**");
+    if (deleted) {
+      view().dispatch(view().state.tr.delete(1, 6));
+      expect(view().state.doc.firstChild!.type.name).toBe("heading");
+      expect(input.value).toBe("");
+    }
+
+    input.value = "";
+    expect(view().state.doc.toJSON()).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
+    expect(view().state.storedMarks).toBeNull();
+    type("Next message");
+    expect(input.value).toBe("Next message");
+  });
+  test("setting the same empty words clears stored marks in a paragraph", () => {
+    richFieldOf(host)!.editor.commands.toggleBold();
+    expect(view().state.storedMarks?.map(mark => mark.type.name)).toEqual(["bold"]);
+
+    input.value = "";
+    expect(view().state.storedMarks).toBeNull();
+    type("Plain");
+    expect(input.value).toBe("Plain");
+  });
+  test("restoring a draft keeps the heading written in its Markdown", () => {
+    input.value = "## Title";
+    expect(host.querySelector("h2")?.textContent).toBe("Title");
+    expect(input.value).toBe("## Title");
+  });
   test("a selection is offsets of the Markdown, across a heading and a list", () => {
     input.value = "# Title\n\n1. one\n2. two";
     const at = input.value.indexOf("two");

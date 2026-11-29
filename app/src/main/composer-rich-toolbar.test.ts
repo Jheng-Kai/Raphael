@@ -87,6 +87,22 @@ describe("the bar over a selection", () => {
     document.querySelector<HTMLElement>('#app-popover [data-value="tasks"]')!.click();
     expect(input.value).toBe("- [ ] a word b");
   });
+  test("setting the field's words refreshes the block type and marks immediately", async () => {
+    input.value = "Title";
+    await select("Title");
+    control("block").click();
+    document.querySelector<HTMLElement>('#app-popover [data-value="h2"]')!.click();
+    control("bold").click();
+    await settle();
+    const toolbar = bar()!, kind = toolbar.querySelector(".cmp-fmt-kind")!;
+    expect(kind.textContent).toBe("Heading 2");
+    expect(control("bold").getAttribute("aria-pressed")).toBe("true");
+
+    input.value = "";
+    expect(shown()).toBe(false);
+    expect(kind.textContent).toBe("Text");
+    for (const button of toolbar.querySelectorAll("button[aria-pressed]")) expect(button.getAttribute("aria-pressed")).toBe("false");
+  });
   test("it sits in the code and the equation blocks as a block's menu only: marks are words there", async () => {
     input.value = "```js\nlet a = 1;\n```";
     await select("let");

@@ -69,6 +69,17 @@ describe("a copy from another place", () => {
 });
 
 describe("a copy of plain words", () => {
+  test("pasting after a reset leaves no heading or stored mark from the empty block", () => {
+    const { editor, view } = richFieldOf(host)!;
+    editor.commands.setHeading({ level: 2 });
+    editor.commands.toggleBold();
+    expect(input.value).toBe("");
+
+    input.value = "";
+    paste({ text: "Plain words" });
+    expect(view.state.doc.toJSON()).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Plain words" }] }] });
+    expect(input.value).toBe("Plain words");
+  });
   test("Markdown becomes the blocks it says", () => {
     paste({ text: "# Plan\n\n- one\n- two\n\n1. a\n2. b\n\n> note\n\n```\ncode\n```" });
     expect(input.value).toBe("# Plan\n\n- one\n- two\n\n1. a\n2. b\n\n> note\n\n```\ncode\n```");

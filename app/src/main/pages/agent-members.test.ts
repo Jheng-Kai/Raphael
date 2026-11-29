@@ -48,6 +48,7 @@ import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { openDialog } from "../member-dialogs";
 import { openGroupChat } from "../group-chats";
+import { richFieldOf } from "../composer-rich-handle";
 import { closeMenu } from "../ui";
 import { resetAsks } from "../chat-ask";
 import { describeError } from "../format";
@@ -1949,6 +1950,25 @@ test("rooms replace the main conversation pane and member selection returns to i
  window.dispatchEvent(new CustomEvent("raphael:open-room",{detail:{roomId:1}}));await flush();
  expect(original.hidden).toBe(true);expect(agent.el.querySelector<HTMLElement>(".au-room-pane")!.hidden).toBe(false);expect(agent.el.querySelector(".au-room-heading")!.textContent).toContain("Launch");expect(document.querySelector('[role="dialog"]')).toBeNull();
  await pick(3);expect(original.hidden).toBe(false);expect(agent.el.querySelector<HTMLElement>(".au-room-pane")!.hidden).toBe(true);expect(agent.el.querySelector(".thread")!.textContent).toContain("10");
+});
+
+test("switching between the member and room drops empty composer formatting in both", async () => {
+  mount(); await flush(); await pick(3);
+  const memberField = richFieldOf($(".mb-chat .cmp-input"))!;
+  memberField.editor.commands.setHeading({ level: 2 });
+  memberField.editor.commands.toggleBold();
+
+  await openGroupChat(1); await flush();
+  const roomField = richFieldOf($(".au-room-pane .cmp-input"))!;
+  roomField.editor.commands.setHeading({ level: 2 });
+  roomField.editor.commands.toggleBold();
+
+  await pick(3);
+  expect(memberField.view.state.doc.toJSON()).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
+  expect(memberField.view.state.storedMarks).toBeNull();
+  await openGroupChat(1); await flush();
+  expect(roomField.view.state.doc.toJSON()).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
+  expect(roomField.view.state.storedMarks).toBeNull();
 });
 
 test.each(['room','hidden'])("opening member details in a %s page never polls or opens a computer stream", async scope=>{
