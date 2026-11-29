@@ -464,19 +464,6 @@ export function checkRendered(name, context = {}) {
     if (name === "colleague-tunnel") require(document.querySelector('.au-tunnel').textContent.includes('tailscale funnel --bg http://127.0.0.1:43210'), "exact loopback-forward command");
     if (name === "colleague-tunnel-tested") require(document.querySelector('.au-tunnel').innerText.includes('已收到自測 POST'), "public URL probe returned to the editor");
     if (name === "colleague-tunnel-hmac") require(document.querySelector('[data-auth="hmac"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.au-hook-secret').type === 'text', "explicit HMAC choice and one-time key");
-    if (name === "colleague-project-add" || name === "colleague-project-cancel") {
-      const path = window.__look.data.colleagueSample.path;
-      const writes = calls.filter(call => call.method === "settings.set" && call.params.key === "project_folders");
-      require(calls.some(call => call.command === "pick_output_folder"), "the native picker was opened");
-      if (name === "colleague-project-add") {
-        require(writes.length === 1 && writes[0].params.value.at(-1) === path, "the picker adds the project after the remembered ones");
-        require([...document.querySelectorAll(".project-path")].some(node => node.textContent === path), "the entire new path is on its own row");
-      } else require(!writes.length, "cancel leaves the project list alone");
-    }
-    if (name === "colleague-project-remove") {
-      const settings = window.__look.data.settings;
-      require(settings.project_folders.length === 1 && !settings.member_work_folder["1"], "removal clears the member's selection and keeps the other project");
-    }
     return {check:name};
   }
   // R-ACCT-01: the accounts of an app, and a sign-in that waits.
@@ -1916,54 +1903,103 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name === "composer-folder") {
-    const folder = document.querySelector('.page-agent .composer .cmp-folder'), word = folder?.querySelector('span'), mode = document.querySelector('.page-agent .composer .cmp-mode');
-    const branch = document.querySelector('.page-agent .composer .cmp-branch');
-    require(visible(folder) && word?.textContent === "Notes", "the selected project names the folder button");
-    require(folder.getAttribute("aria-label") === "存放資料夾：C:\\Owner\\Notes", "the folder button gives the full path");
+    const folder = document.querySelector('.page-agent .composer .cmp-folder'), mode = document.querySelector('.page-agent .composer .cmp-mode');
+    require(visible(folder) && folder.querySelector('span').textContent === "Notes", "the selected project names the folder button");
+    require(folder.getAttribute("aria-label").endsWith(window.__look.data.settings.member_work_folder["1"]), "the folder button gives the full path");
     const a = folder.getBoundingClientRect(), b = mode.getBoundingClientRect();
     require(Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1 && a.left >= b.right - 0.5, "the folder follows the permission");
-    require(visible(branch) && branch.textContent === "main" && folder.nextElementSibling === branch, "the branch immediately follows the project");
+    require(!document.querySelector('.page-agent .composer .cmp-branch'), "the composer has a single control for folders and branches");
     require(getComputedStyle(folder).color === getComputedStyle(mode).color && getComputedStyle(folder).fontSize === getComputedStyle(mode).fontSize, "it wears the permission's quiet type");
     return {check:name};
   }
-  if (name === "composer-folder-added") {
-    const button = document.querySelector('.page-agent .composer .cmp-folder');
-    const settings = window.__look.data.settings, path = window.__look.data.colleagueSample.path;
-    require(button.textContent.trim() === "交付成果" && settings.project_folders.at(-1) === path && settings.member_work_folder["1"] === path, "the new folder is remembered and chosen");
-    return {check:name};
-  }
-  if (name === "composer-folder-many") {
-    const card = document.querySelector('#app-popover .cb-folders'), list = card.querySelector('[role="radiogroup"]'), add = card.querySelector('[data-project-pick="-1"]');
-    require(list.querySelectorAll('[role="radio"]').length === 15 && list.scrollHeight > list.clientHeight + 4, "fifteen folders scroll inside the list");
-    const box = document.querySelector('#app-popover').getBoundingClientRect();
-    require(visible(add) && add.getBoundingClientRect().bottom <= box.bottom + 0.5 && box.top >= 0 && box.bottom <= innerHeight, "the add action stays at the foot");
-    list.scrollTop = list.scrollHeight;
-    const last = list.querySelector('[role="radio"]:last-child').getBoundingClientRect(), frame = list.getBoundingClientRect();
-    require(last.bottom <= frame.bottom + 1 && last.top >= frame.top - 1, "the last folder can be scrolled to");
-    list.scrollTop = 0;
-    return {check:name};
-  }
-  if (name === "composer-folder-menu") {
-    const card = document.querySelector('#app-popover .cb-folders'), rows = [...card.querySelectorAll('[role="radio"]')];
-    require(visible(card) && card.querySelector('.cb-head h3').textContent === "專案資料夾", "the folders use the existing composer card");
-    require(rows.length === 3 && rows[0].querySelector("b").textContent === "不指定資料夾" && !rows[0].querySelector("small") && rows[1].querySelector(".project-branch").textContent === "main", "「不指定資料夾」 comes first with no path, then the projects, Git ones with their branch");
-    require(!card.textContent.includes("的資料夾") && !card.textContent.includes("C:\\Raphael\\members"), "no row names or shows a member's own folder");
-    require(rows.map(row => row.getAttribute("aria-checked")).join() === "false,true,false", "the selected project is checked");
-    require(rows.slice(1).every(row => { const path = row.querySelector('.cb-name small'); return visible(path) && path.scrollWidth <= path.clientWidth + 1; }), "each project shows its whole path");
-    require(visible(card.querySelector('[data-project-pick="-1"]')), "the picker action stays below the project list");
-    return {check:name};
-  }
-  if (name === "composer-branch" || name === "composer-branch-switched") {
-    const rows = [...document.querySelectorAll('#app-popover [role="radio"]')];
-    require(rows.map(row => row.textContent).join() === "draft,main", "the branch card lists local branches");
-    const picked = rows.find(row => row.getAttribute("aria-checked") === "true");
-    require(picked?.textContent === (name === "composer-branch" ? "main" : "draft"), "the current branch is checked");
-    if (name === "composer-branch-switched") require(window.__look.calls.some(call => call.method === "folders.switch_branch" && call.params.branch === "draft"), "the branch choice reached the core");
-    return {check:name};
-  }
-  if (name === "composer-branch-slow") {
-    require(document.querySelector(".toast")?.textContent.includes("Git 太久沒有完成切換"), "a switch answered too late is said in the owner's words");
-    require(document.querySelector(".page-agent .composer .cmp-branch")?.textContent.trim() === "draft", "the button shows the branch the folder is really on");
+  if (name.startsWith("composer-folder-") || name.startsWith("composer-branch") || name.startsWith("project-folder-")) {
+    const menu = document.querySelector('#app-popover.composer-folder-menu'), list = menu?.querySelector('.menu-group-scroll');
+    const actions = menu?.querySelectorAll(':scope > .menu-action'), branch = menu?.querySelector('[aria-haspopup="menu"]');
+    const caption = branch?.querySelector('.menu-action-detail');
+    const { calls, data } = window.__look, settings = data.settings;
+    const settingWrites = calls.filter(call => call.method === "settings.set" && ["project_folders", "member_work_folder"].includes(call.params.key));
+    const resolved = (node, property, token) => {
+      const probe = document.createElement("span");
+      probe.style[property] = `var(${token})`;
+      node.append(probe);
+      const value = getComputedStyle(probe)[property];
+      probe.remove();
+      return value;
+    };
+    if (name === "composer-folder-menu") {
+      const projects = [...list.querySelectorAll('.menu-choice')];
+      require(menu.getAttribute("role") === "menu" && menu.firstElementChild.textContent === "不選資料夾", "the shared menu starts with no folder");
+      require(list.previousElementSibling.textContent === "最近" && list.getAttribute("aria-label") === "最近", "recent folders have their own heading");
+      require(projects.length === 2 && projects.every((row, index) => {
+        const path = settings.project_folders[index];
+        return row.textContent === path.split("\\").at(-1) && row.title === path;
+      }), "recent choices show folder names with path tooltips");
+      require(projects[0].getAttribute('aria-checked') === "true" && projects[0].querySelector('.ck svg') && projects[1].getAttribute('aria-checked') === "false", "the chosen project has the shared check mark");
+      require(list.compareDocumentPosition(actions[0]) & Node.DOCUMENT_POSITION_FOLLOWING, "the picker follows recent folders");
+      require(actions.length === 2 && actions[0].textContent === "開啟資料夾…" && actions[1] === menu.lastElementChild && branch.querySelector('.mt').textContent === "分支", "the picker precedes the branch submenu");
+      require(caption.textContent === "main" && caption.getBoundingClientRect().left >= branch.querySelector('.mt').getBoundingClientRect().right, "the current branch is at the right end");
+    }
+    if (name === "composer-folder-none") {
+      require(menu.firstElementChild.textContent === "不選資料夾" && menu.firstElementChild.getAttribute('aria-checked') === "true" && menu.firstElementChild.querySelector('.ck svg'), "no folder is checked when the member has no project");
+      require(!branch, "no branch menu is available without a selected Git project");
+    }
+    if (name.startsWith("composer-folder-remove-")) {
+      const [first, second] = list.querySelectorAll('.menu-secondary'), style = getComputedStyle(first), row = first.parentElement;
+      const shown = name !== "composer-folder-remove-hidden";
+      require(style.opacity === (shown ? "1" : "0") && style.pointerEvents === (shown ? "auto" : "none") && getComputedStyle(second).opacity === "0",
+        "only the recent folder under the pointer or keyboard focus reveals its icon");
+      if (shown) {
+        require(first.firstElementChild.matches('svg.i') && !first.textContent.trim() && !first.classList.contains("danger"), "the remove action shows a bare ordinary icon");
+        require(style.backgroundColor === "rgba(0, 0, 0, 0)" && style.borderTopWidth === "0px" && style.boxShadow === "none" && style.outlineStyle === "none", "the icon has no box or frame");
+        const ordinary = name === "composer-folder-remove-focused-icon" ? "--text" : "--text-2";
+        require(style.color === resolved(first, "color", ordinary) && style.color !== resolved(first, "color", "--close"), "the icon uses the ordinary menu colour");
+        require(first.getBoundingClientRect().right === row.getBoundingClientRect().right, "the icon is at the right end of its row");
+      }
+      if (name === "composer-folder-remove-focus") require(document.activeElement === row.querySelector('.menu-choice'), "the shared arrow keys focus the folder");
+      if (name === "composer-folder-remove-focused-icon") require(document.activeElement === first, "the shared arrow keys also reach the remove icon");
+    }
+    if (name === "composer-folder-many") {
+      const box = menu.getBoundingClientRect(), add = actions[0];
+      require(list.querySelectorAll('.menu-choice').length === 14 && list.scrollHeight > list.clientHeight + 4, "fourteen recent folders scroll inside the list");
+      require(visible(add) && add.getBoundingClientRect().bottom <= box.bottom + 0.5 && box.top >= 0 && box.bottom <= innerHeight, "the picker stays visible at the foot");
+      list.scrollTop = list.scrollHeight;
+      const last = list.lastElementChild.getBoundingClientRect(), frame = list.getBoundingClientRect();
+      require(last.bottom <= frame.bottom + 1 && last.top >= frame.top - 1, "the last folder can be scrolled to");
+      list.scrollTop = 0;
+    }
+    if (name === "composer-folder-added" || name === "project-folder-picker-cancel") {
+      require(calls.some(call => call.command === "pick_output_folder"), "the menu opened the native picker");
+      if (name === "composer-folder-added") {
+        const path = data.colleagueSample.path;
+        require(settings.project_folders.at(-1) === path && settings.member_work_folder["1"] === path, "the new folder is remembered and chosen");
+        require(settingWrites.map(call => call.params.key).join() === "project_folders,member_work_folder", "the picker saves the list and then the selection");
+      } else require(!settingWrites.length, "cancel leaves the list and selection alone");
+    }
+    if (name === "project-folder-confirm") {
+      const dialog = document.querySelector(".mb-delete"), primary = dialog.querySelector('[data-dlg="delete"].pri');
+      require(dialog.querySelector("p").textContent.includes("資料夾和裡面的檔案都不會刪除"), "the confirmation says the folder and its files stay on disk");
+      require(getComputedStyle(primary).backgroundColor === resolved(primary, "backgroundColor", "--close"), "only the confirmation's primary action uses the shared red fill");
+      require(document.activeElement === dialog.querySelector('[data-dlg="cancel"]') && !settingWrites.length, "removal waits for confirmation with Cancel focused");
+    }
+    if (name === "project-folder-remove-cancelled") {
+      require(!settingWrites.length && document.activeElement.matches('.cmp-folder'), "Cancel writes nothing and returns focus to the folder control");
+    }
+    if (name === "project-folder-removed") {
+      require(settingWrites.length === 1 && settingWrites[0].params.key === "project_folders", "only the project list is written");
+      require(settings.project_folders.length === 1 && !settings.member_work_folder["1"], "removal clears the member's selection and keeps the other project");
+    }
+    if (name === "composer-branch" || name === "composer-branch-switched") {
+      const rows = [...document.querySelectorAll('#app-submenu.composer-branch-menu [role="menuitemradio"]')];
+      require(rows.map(row => row.textContent).join() === "draft,main" && branch.getAttribute("aria-expanded") === "true", "the shared submenu lists local branches");
+      const picked = rows.find(row => row.getAttribute("aria-checked") === "true");
+      require(picked?.textContent === (name === "composer-branch" ? "main" : "draft") && picked.querySelector('.ck svg'), "the current branch is checked");
+      if (name === "composer-branch-switched") require(calls.some(call => call.method === "folders.switch_branch" && call.params.branch === "draft"), "the branch choice reached the core");
+    }
+    if (name === "composer-branch-back") require(document.activeElement === branch && branch.getAttribute("aria-expanded") === "false", "Left returns focus to the branch row");
+    if (name === "composer-branch-slow") {
+      require(document.querySelector(".toast")?.textContent.includes("Git 太久沒有完成切換"), "a switch answered too late is explained");
+      require(caption.textContent === "draft", "the menu shows the branch the folder is really on");
+    }
     return {check:name};
   }
   if (name.startsWith("composer-plus-")) {
@@ -2076,11 +2112,11 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name === "project-folders-settings") {
-    const rows = [...document.querySelectorAll('[data-row="project-folder"]')];
-    require(rows.length === 2 && rows.every(row => visible(row.querySelector(".project-path")) && visible(row.querySelector('[data-act="project-remove"].danger svg path[d="M18 6 6 18"]')) && !row.querySelector('[data-overflow], [data-act="project-menu"]')),
-      "each remembered project has its own visible path and its trash, no ⋯");
-    require(rows[0].querySelector(".project-branch").textContent === "main" && !rows[1].querySelector(".project-branch"), "Git projects show the current branch");
-    require(visible(document.querySelector('[data-act="project-add"]')), "the native picker is at the foot");
+    const settings = document.querySelector('.modal-scrim:not([hidden])');
+    require(visible(settings?.querySelector('[data-pane="general"][aria-current="page"]')), "General is open");
+    require(window.__look.data.settings.project_folders.length === 2, "the fixture has remembered folders");
+    require(!settings.querySelector('[data-row="project-folder"], [data-act="project-add"], [data-act="project-remove"]') &&
+      !settings.textContent.includes("專案資料夾") && !settings.textContent.includes("選一個專案"), "General has no folder management block");
     return {check:name};
   }
   if (name.startsWith("skills-") || name === "growing-skills") {
@@ -4985,8 +5021,7 @@ export function checkRendered(name, context = {}) {
           const shortened = modelName.scrollWidth > modelName.clientWidth + 0.5, slot = form.querySelector('.cmp-model'), gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
           const whole = shortened ? modelName.scrollWidth : box(modelName).width, size = parseFloat(getComputedStyle(modelName).fontSize);
           const modelNeed = trigger.width - box(modelName).width + Math.min(whole, 6 * size);
-          // A member's folder and its branch beside the permission (composer-folder.ts, both `.cmp-work`) give way with it:
-          // their words hide with the permission's.
+          // The folder beside the permission gives way with it.
           const folder = [...form.querySelectorAll('.cmp-folder')].find(visible), folderWord = folder?.querySelector('span');
           const workWide = [...form.querySelectorAll('.cmp-work')].filter(visible).reduce((sum, button) =>
             sum + box(button).width + (wordShown ? 0 : (parseFloat(getComputedStyle(button).columnGap) || 0) + box(button.querySelector('span')).width), 0);

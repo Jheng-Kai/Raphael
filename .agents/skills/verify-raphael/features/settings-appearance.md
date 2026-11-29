@@ -56,7 +56,7 @@ Up and Down move focus through the list in that order. There are no
 group names, no search box and no line under a tab's name. Each tab is its name, then sections: a small name
 over one rounded card (`--panel`) of rows with no lines between them, the name left and the control right.
 一般 holds, in order: 關於你 (the owner's picture, name and about me), 外觀 (theme and language), 拉斐爾 (the
-routines' time zone and project folders) and 啟動 (the guide). Telegram, Slack and Discord are no section here: each member's panel
+routines' time zone) and 啟動 (the guide). Telegram, Slack and Discord are no section here: each member's panel
 sets them up in its conversation. Older links land on 一般: `appearance` scrolls to its section, and
 `messaging` and `memory` open 一般 as it is. 連結應用程式 stays a dialog of its own from the sidebar (R-UI-111).
 This supersedes the About-you grouping and the search notes below.
@@ -85,7 +85,7 @@ npm run look -- profile appearance dictation tools safety models about settings-
 
 ## Signed updates
 
-Time zone and project folders keep their regrouped owner rows. Updates are available in About and the sidebar.
+Time zone keeps its owner row. Updates are available in About and the sidebar.
 The sidebar's release row shows only 重新啟動以更新 (Restart to update in every locale) after a download icon in Raphael's blue.
 Screen readers also hear the version. The collapsed sidebar shows the blue icon alone.
 A newer database also offers an update directly from its startup notice.
@@ -147,8 +147,7 @@ No private key belongs in source.
 
 ## Settings merge consumers
 
-General keeps the owner profile, weather city and project folders
-together in About you. Tools and Safety retain their shared scope; legacy agent
+General keeps the owner profile in About you. Tools and Safety retain their shared scope; legacy agent
 links resolve to Tools.
 Computer search opens that member's panel. The virtual machine dropdown opens
 the SSH editor, with host checks and copyable repair commands.
@@ -157,18 +156,15 @@ the SSH editor, with host checks and copyable repair commands.
 npm run look -- desktop-host-local desktop-host-error settings-owner --theme both --width 1120,720,1920x1080
 ```
 
-## Project folders in General
+## Project folder management
 
-The project list uses one row per folder, with its full path and Git branch. Its × (no ⋯: Settings has no right click) asks in the red dialog (「移除「name」？」; the folder and its files are not deleted).
-Add folder opens the native picker at the foot of the list. The settings accept up to 50 distinct projects. See [Daily work](daily-work.md#native-project-folder-choice)
-for the native checks and [Member computer](member-computer.md#the-owners-files-read-everywhere-write-in-the-owners-folders-r-pc-04-r-pc-05)
-for the composer and Docker paths.
+The composer owns the remembered folders and the member's selection. With remembered projects in the fixture,
+`project-folders-settings` checks that General contains no folder section, add action, removal action or help sentence.
+See [Daily work](daily-work.md#native-project-folder-choice) for picker and removal checks.
 
 ```powershell
-npm run look -- project-folders-settings project-folder-picker project-folder-picker-cancel project-folder-remove --theme both --width 1120,720,1920x1080
+npm run look -- project-folders-settings --theme both --width 1120,720,1920x1080
 ```
-
-Inspect each contact sheet and full-size project row for path wrapping, focus and menu placement.
 
 The owner's avatar is part of the account/profile section.
 Use the existing presets or file picker and drag/zoom crop dialog. A bounded 192px

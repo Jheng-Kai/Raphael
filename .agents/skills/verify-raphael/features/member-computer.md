@@ -71,9 +71,9 @@ search that names no folder start there, and its own workspace stays for notes a
 changes): `core/tests/brain/test_owner.py`, `core/tests/computer/test_project_defaults.py`, `core/tests/agent/test_owner_files.py`. To check live with
 Docker: choose a project for a member and send a first message; its first command prints the project's path.
 
-R-COMP-PROJECT-03: a project folder added or removed in the folder menu reaches the Docker computer by itself. An idle running computer is
+R-COMP-PROJECT-03: adding or removing a project folder in the composer's menu writes the shared `project_folders` setting and updates Docker mounts. An idle running computer is
 made again at once with the new mounts (workspace and sign-ins kept); one in use keeps its mounts, is never stopped, and is made again the moment
-it is idle; a sleeping one is not woken and comes up with the folders. Core only (no screen changes):
+it is idle; a sleeping one is not woken and comes up with the folders. Core coverage:
 `core/tests/computer/test_project_mounts_live.py`. To check live with Docker: make a real container, add a temporary project folder, and see the mount with `docker inspect` and `docker exec ls`, with no other step.
 
 Opening a page opens the Computer tab on that same page. The page fills the frame
@@ -1967,16 +1967,16 @@ every turn and task, every source and brain (API, and CLI through its MCP list) 
   Raphael's own data keeps the data floor. Walks skip `Library`, `AppData`, caches, `.git` and `node_modules` unless they
   start inside them (each app's container on a Mac would ask the owner). A denied file on a Mac names System Settings ›
   Privacy & Security › Files and Folders or Full Disk Access.
-- Writes (T2, kind write) reach a member's own shared folder, the team folder and each remembered project. Kept
-  paths, the data floor and read-before-edit still apply. The composer lists 「不指定資料夾」 first and
-  projects in added order. The checked row sets the working location; with none the member works where it always
-  does, and no row, label or setting names, shows or opens a member's own folder. Add folder is the native picker.
-- Git branches are visible beside the project and on the separate branch button. Its card checks the current ref
+- The composer's shared folder menu starts with No Folder and lists remembered projects by name under Recent.
+  The checked row sets the working location. With no folder selected the member works where it always does,
+  and no row, label or setting names, shows or opens a member's own folder. Recent scrolls on its own.
+  Open Folder follows it and chooses the folder returned by the native picker.
+- For a chosen Git project, the final Branch row shows its current branch at the right. Its submenu checks the current ref
   and lists local branches. If Git is unavailable, a branch read from HEAD has no switch choices. Git's refusal
   appears in the toast. A read is one Git call (`for-each-ref` with `%(HEAD)`) within five seconds; a switch has
   its own two minutes (`SWITCH_SECONDS`), one at a time per repository, so a slow PC no longer hears "failed" for a
-  switch Git made. A second press while one runs starts nothing; after a failed answer the button re-reads the real
-  branch (a read that fails keeps what was known, so the button stays),
+  switch Git made. A second press while one runs starts nothing. After a failed answer the menu re-reads the real
+  branch (a read that fails retains the known branch),
   and the core's refusals (too slow, own filters) are said in the owner's words. Core Git calls disable hooks and fsmonitor. Repositories with their own filters
   must be switched in the owner's terminal. Migration 99 keeps the valid old paths within the project limit.
 - Local Docker bind-mounts existing local projects under /home/cua/projects. It skips UNC paths and, if launching
@@ -1987,10 +1987,10 @@ every turn and task, every source and brain (API, and CLI through its MCP list) 
   container and to its own subfolder there on the shared desktop. Hosts reached over SSH retain their own volumes.
 
 Offline checks cover the migration, permissions, prompts, temporary Git repositories and simulated mount changes.
-See [General](settings-appearance.md#project-folders-in-general) for adding, cancelling and removing projects.
+See [Daily work](daily-work.md#native-project-folder-choice) for adding, cancelling and removing projects.
 
 ```powershell
-npm run look -- member-no-own-folder composer-folder composer-folder-menu composer-folder-added composer-folder-many composer-branch composer-branch-slow composer-row-narrow composer-row-language composer-row-owner --theme both --width 1120,720,1920x1080
+npm run look -- member-no-own-folder composer-folder composer-folder-menu composer-folder-added composer-folder-many composer-branch composer-branch-slow project-folder-picker-cancel project-folder-remove composer-row-narrow composer-row-language composer-row-owner --theme both --width 1120,720,1920x1080
 ```
 
 Compare the composer controls with the permission control.

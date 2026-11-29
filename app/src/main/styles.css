@@ -667,6 +667,17 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu .ck { width: 16px; height: 16px; flex: none; color: var(--accent-text); }
 /* The check stands at the end of a choice, so that the names line up. An action's icon leads; without one it needs no room. */
 .menu .menu-action .ck:empty { display: none; }
+.menu .menu-group-scroll { max-height: min(calc(var(--h-menu) * 7.5), 42vh); overflow-y: auto; overscroll-behavior: contain; }
+.menu .menu-choice-row { display: flex; align-items: center; border-radius: var(--r-sm); }
+.menu .menu-choice-row:hover { background: var(--hover); }
+.menu .menu-choice-row .menu-choice { flex: 1; min-width: 0; }
+.menu .menu-choice-row > .menu-secondary {
+  flex: none; justify-content: center; width: var(--h-menu); padding: 0;
+  color: var(--text-2); background: transparent; box-shadow: none; opacity: 0; pointer-events: none;
+}
+.menu .menu-choice-row:is(:hover, :has(:focus-visible)) > .menu-secondary { opacity: 1; pointer-events: auto; }
+.menu .menu-choice-row > .menu-secondary:is(:hover, :focus-visible) { color: var(--text); }
+.menu .menu-secondary .i { width: 16px; height: 16px; }
 .menu .ck svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A face or a mark before the label (mentions): one 20px column, and the item's state quieter on the right. */
@@ -678,6 +689,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 /* The @ menu: 360 px, rows of the menu's own height, a 16 px face or logo, the name with what is wrong with it
    (「需要登入」) right after it, and what the row is, quietly, at the right edge. */
 .menu .mtrail { flex: none; margin-left: auto; padding-left: var(--sp-3); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.menu .menu-action-detail { min-width: 0; max-width: 56%; overflow: hidden; text-overflow: ellipsis; }
 .menu.team-mentions-menu { width: 360px; }
 /* Every member and app on one list in a menu of a fixed height: seven rows and half of the next, so that the cut row says it scrolls (the scrollbar is hidden, R-UI-62). */
 .menu.menu-scroll { max-height: calc(var(--h-menu) * 7.5 + var(--sp-1) * 2); overflow-y: auto; overscroll-behavior: contain; }

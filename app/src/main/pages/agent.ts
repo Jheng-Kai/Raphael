@@ -615,7 +615,7 @@ export function createAgent(app: AppContext, places?: {
     appCommand: command => runAppCommand(command, (page, argument) => app.go(page, argument)) });
   const attachButton = composer.querySelector<HTMLElement>(".cmp-attach")!;
   bindActionMode(composer.querySelector<HTMLElement>(".cmp-mode")!);
-  composerFolder = mountComposerFolder(composer.querySelector<HTMLElement>(".cmp-folder")!, composer.querySelector<HTMLElement>(".cmp-branch")!,
+  composerFolder = mountComposerFolder(composer.querySelector<HTMLElement>(".cmp-folder")!,
     () => members.member(), { onEvent: handler => app.onEvent(handler) });
   bindComposerRow(composer);
   composerBrain = mountComposerBrain(composer.querySelector<HTMLElement>(".cmp-model")!, () => members.member(), { onEvent: handler => app.onEvent(handler), changed: () => { drawModelLine(); greetIfSilent(); } });

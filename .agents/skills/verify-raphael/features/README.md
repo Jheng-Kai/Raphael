@@ -10,6 +10,7 @@ Compare the confirmations in `member-delete-ask`, `room-delete`, `vault-entry-re
 icon scenes include `accounts-menu`, `accounts-relogin-menu`, `server-menu`, `member-row-menu`, `room-menu`,
 `computer-maintenance-menu` and `safety-rules-icons`. The `automations-delete-own`, `raphael-skills`,
 `connector-uninstalled` and `project-folder-remove` journeys exercise the red confirmation before removing.
+The recent folder's × uses the ordinary menu icon colour and opens this confirmation (R-UI-184).
 `messaging-paired-aligned` and `work-messaging-pairing` show messaging cards.
 `missing-provider-repair` shows the provider's Remove button.
 `window-hover-close` and `window-hover-modal` check the caption's own hover colour.
@@ -19,8 +20,9 @@ Run the selected scenes in both themes at 1120, 720 and 1920×1080.
 ## Project folders
 
 See [Member computer](member-computer.md#the-owners-files-read-everywhere-write-in-the-owners-folders-r-pc-04-r-pc-05)
-and [Settings and appearance](settings-appearance.md#project-folders-in-general) for R-PC-05, R-OUTPUT-01,
-R-COLLEAGUE-06 and R-COMP-PROJECT-01, with the composer, branch, member settings and General scenes.
+for the composer's folder and branch menu (R-PC-05, R-OUTPUT-01, R-COLLEAGUE-06) and the Docker mount rules
+(R-COMP-PROJECT-01 and R-COMP-PROJECT-03). [Settings and appearance](settings-appearance.md#project-folder-management)
+maps the General regression check.
 
 ## Where the app's data lives
 

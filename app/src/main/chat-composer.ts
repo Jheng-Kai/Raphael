@@ -83,8 +83,7 @@ export function composerHTML(folder = false): string {
     `<div class="cmp-field"><div class="cmp-input"></div></div>` +
     `<div class="cmp-bar"><button type="button" class="btn cmp-attach"${folder ? ' aria-haspopup="menu" aria-expanded="false"' : ' data-act="attach"'}>${ico("plus")}</button>` +
     `<button type="button" class="btn sm cmp-mode" aria-haspopup="menu" aria-expanded="false" data-mode="direct">${ico(MODES.direct.icon)}<span></span></button>` +
-    (folder ? `<button type="button" class="btn sm cmp-work cmp-folder" aria-haspopup="menu" aria-expanded="false" hidden>${ico("folder")}<span class="owner-data"></span></button>` +
-      `<button type="button" class="btn sm cmp-work cmp-branch" aria-haspopup="menu" aria-expanded="false" hidden>${ico("gitBranch")}<span class="owner-data"></span></button>` : "") +
+    (folder ? `<button type="button" class="btn sm cmp-work cmp-folder" aria-haspopup="menu" aria-expanded="false" hidden>${ico("folder")}<span class="owner-data"></span></button>` : "") +
     `<span class="cmp-model"></span>` +
     `<span class="cmp-pair">` +
     iconButton("send", t("chat.send"), " disabled", "cmp-send task-action").replace('type="button"', 'type="submit"').replace(" title=", " data-tooltip=").replace(ico("send"), sendGlyph()) +

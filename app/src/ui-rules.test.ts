@@ -110,6 +110,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     // Confirmations (confirmDelete is always red; confirmAsk, for a question that removes nothing, is ordinary).
     'chat-composer.ts: confirmDelete("")',
     "cli-brains.ts: confirmDelete(name)",
+    "composer-folder.ts: confirmDelete(name)",
     "connections.ts: confirmDelete(name)",
     "connections.ts: confirmDelete(name)",
     "group-chats.ts: confirmDelete(room.name)",
@@ -117,7 +118,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'member-column.ts: confirmDelete("")',
     "members-shell.ts: confirmDelete(group.name)",
     "messaging.ts: confirmDelete(title(kind))",
-    "pages/settings.ts: confirmDelete(name)",
     "providers.ts: confirmDelete(name)",
     "safety-rules.ts: confirmDelete(rule.action)",
     "skill-library.ts: confirmDelete(known.name)",
@@ -138,7 +138,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'model-picker.ts: danger for t("local.deleteLabel", { p0: target.dataset.title ?? name }) = true',
     'pages/dictionary.ts: danger for t("dictionary.006", { p0: entry.word }) = true',
     'pages/history.ts: danger for t("history.004") = true',
-    "pages/settings-view.ts: danger for iconBtn(\"x\", `${t(\"projectFolders.remove\")} ${name}`, ` data-act=\"project-remove\" data-project=\"${index}\" data-k=\"project-remove:${index}\"`, \"\", { danger: true }) = true",
     "safety-rules.ts: danger for iconButton(\"trash\", t(\"rules.delete\", { p0: rule.action }), ` data-rule=\"delete\" data-id=\"${rule.id}\"${off}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busy}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
@@ -160,6 +159,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   ];
   // Keys that read like a destructive action but are not one, or whose red is drawn by something the scan does not read.
   const notActions = [
+    "composer-folder.ts: projectFolders.remove", // The recent folder's × only opens the shared red confirmation.
     "composer-rich-toolbar.ts: composer.fmt.unlink", // takes the link off the text being written (R-UI-56: what is being composed)
     "composer-rich-toolbar.ts: composer.table.delete", // edits the table being written
     "member-dialogs.ts: members.delete", // the confirmation's own default word; its primary is red by `.mb-delete .btn.pri`
@@ -270,7 +270,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "styles.css: .window-close:active",
     "styles.css: .window-close:hover",
   ]);
-});
+}, 30_000); // The rule parses the full main-window source tree.
 
 describe("action rows", () => {
   test("primary is last, Cancel immediately precedes it, and destruction is first", () => {

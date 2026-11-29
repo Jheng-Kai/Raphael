@@ -6,10 +6,10 @@ import { composerHTML } from "./chat-composer";
 import { mountPageView } from "./page-view";
 
 // R-PAGE-15, R-PAGE-18: while a page stands in the conversation's place, the composer under it is one line, a compact pill: the +, the
-// words and the send or voice button. The permission, the folder and branch and the model (everything that sets the next message up) are
+// words and the send or voice button. The permission, folder and model (everything that sets the next message up) are
 // away, and all of them are back when the page is put away. The stylesheet's own rules are read from the file (the test window loads none).
 const css = readFileSync(join(__dirname, "page-view.css"), "utf8");
-const setUp = ["cmp-mode", "cmp-folder", "cmp-branch", "cmp-model"];
+const setUp = ["cmp-mode", "cmp-folder", "cmp-model"];
 const kept = ["cmp-attach", "cmp-field", "cmp-input", "cmp-pair", "cmp-send", "cmp-voice"];
 
 function mount() {
@@ -19,7 +19,7 @@ function mount() {
   pane.innerHTML = `<div class="ra-stage"><div class="ra-scroll"><ol class="thread"></ol></div><div class="ra-dock"><form class="composer">${composerHTML(true)}</form></div></div>`;
   document.body.append(pane);
   const stage = pane.querySelector<HTMLElement>(".ra-stage")!;
-  // A member that has a folder shows its two buttons; the model host holds the brain's mark.
+  // A member that has a folder shows its button; the model host holds the brain's mark.
   stage.querySelectorAll<HTMLElement>(".cmp-work").forEach(button => { button.hidden = false; });
   stage.querySelector(".cmp-model")!.innerHTML = `<button type="button" class="mp-trigger">model</button>`;
   return { stage, view: mountPageView(stage) };

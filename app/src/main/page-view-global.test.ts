@@ -39,7 +39,7 @@ for (const room of [false, true]) {
       expect(pane.hasAttribute("data-conversation-page")).toBe(true);
       expect(stage.querySelector<HTMLElement>(":scope > .pgv")!.hidden).toBe(false);
       // The composer is the pill: the +, the words and the one button; nothing that sets the next message up.
-      for (const name of ["cmp-mode", "cmp-folder", "cmp-branch", "cmp-model"]) expect(display(stage, name), name).toBe("none");
+      for (const name of ["cmp-mode", "cmp-folder", "cmp-model"]) expect(display(stage, name), name).toBe("none");
       for (const name of ["cmp-attach", "cmp-field", "cmp-pair"]) expect(display(stage, name), name).not.toBe("none");
       expect(display(stage, "cmp-bar")).toBe("contents");
       pages.close();
