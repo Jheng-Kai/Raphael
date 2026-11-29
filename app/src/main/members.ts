@@ -16,6 +16,7 @@ import { formatClock, formatDate } from "./format";
 import type { MessageKey } from "./i18n/zh-TW";
 import type { Member, MemberGroup, MemberSource, MembersList, Routine, RoutineSchedule } from "./types";
 import { findsName } from "./find-match";
+import { BLOCK_HTML } from "./markdown-text";
 
 /**
  * A member as a page about it draws it: without what changes with each word it says or step it takes (its last line,
@@ -159,20 +160,26 @@ export function pinReplacements(list: MembersList | null): Member[] {
  * owner there, that line in gold after 「等你處理：」 (the waiting turn is the thread's last, so its
  * line is what is asked), 「等你處理」 alone when there is none.
  */
-/** One line of a message for a preview: what it says, without the Markdown only a full message renders. */
+/** One line of a message for a preview, which may end in the middle of a Markdown span or an HTML tag. */
 export function plainLine(text: string): string {
-  return text
+  const ellipsis = text.endsWith("\u2026") ? "\u2026" : "";
+  const words = ellipsis ? text.slice(0, -1) : text;
+  return words
     .replace(/```[\s\S]*?(?:```|$)/g, " ")
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+    .replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/gi, "$1")
+    .replace(/<\/?([a-z][\w:-]*)(?=[\s/>]|$)(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^"'<>])*(?:>|$)/gi,
+      (_, name: string) => BLOCK_HTML.has(name.toLowerCase()) || /^(?:br|hr|li|td|th|tr)$/i.test(name) ? " " : "")
     .replace(/^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/gm, "")
     .replace(/^[ \t]*\|(.*)\|?[ \t]*$/gm, (_, cells: string) => cells.replace(/\|/g, " "))
-    .replace(/(^|\s)#{1,6}\s+/g, "$1")
-    .replace(/^[ \t]*(?:>[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?)/gm, "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, (_, label: string) => label.replace(/\[/g, ""))
+    .replace(/(^|\s)#{1,6}(?:[ \t]+|$)/gm, "$1")
+    .replace(/^[ \t]*(?:>[ \t]*|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)+/gm, "")
+    .replace(/!?\[([^\]\n]*)\]\((?:(?:[^()\n]|\([^()\n]*\))*\)|[^\n]*$)/g, (_, label: string) => label.replace(/\[/g, ""))
     .replace(/\[(?=[^[\]\n]*\([ \t]*https?:\/\/)/gi, "")
-    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-    .replace(/`([^`\n]+)`/g, "$1")
+    // A single mark needs the edge of a word, so identifiers and multiplication keep their punctuation.
+    .replace(/\\([*_~`])|\*{2,}|_{2,}|~{2,}|`+|(?<![\p{L}\p{N}*_])[*_](?=[^\s*_])|(?<=[^\s*_])[*_](?![\p{L}\p{N}*_])/gu, "$1")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim() + ellipsis;
 }
 
 export function previewOf(member: Member, last: string | undefined): { text: string; waiting: boolean } {
