@@ -75,8 +75,9 @@ it("every captured scene has feature context for the judge", () => {
 
 it("the hand-off contract requires rule IDs and evidence without claiming unrun acceptance", () => {
   const template = read(".github/pull_request_template.md");
-  for (const text of ["RULES IDs", "ARCHITECTURE IDs", "Judge report", "images inspected", "Unverified", "Live brain matrix"]) expect(template).toContain(text);
+  for (const text of ["RULES IDs", "ARCHITECTURE IDs", "the test build the maintainer checked", "agents run no look or judge", "Unverified", "Live brain matrix"]) expect(template).toContain(text);
   const spec = ".agents/skills/verify-raphael/SKILL.md";
   expect(existsSync(located(spec))).toBe(true);
-  expect(read(spec)).toContain("after look and before UI hand-off");
+  expect(read(spec)).toContain("Agents do not run look or judge");
+  expect(read("AGENTS.md")).toContain("Agents do not run `npm run look`");
 });

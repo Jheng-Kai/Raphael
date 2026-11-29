@@ -18,9 +18,7 @@ ARCHITECTURE IDs: <!-- A-xx, or none -->
 
 - Selected verification scope and affected consumers (AGENTS.md "Test what changed"; explain any full-project run):
 - `npm run verify -- --changed` output (changed files, each check's targets and exits) and any added check:
-- UI look run/artifact (720, 1120, 1920x1080; light/dark):
-- Judge report/score, or explicit SKIP and reason:
-- Contact sheets and full-size images inspected, with findings:
+- UI: the test build the maintainer checked, and what was checked (agents run no look or judge):
 - Live brain matrix if a brain/tool path changed:
 - Unverified checks, native acceptance and remaining risks:
 
