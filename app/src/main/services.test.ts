@@ -155,7 +155,7 @@ afterEach(() => {
 
 describe("the list", () => {
   const html = draw();
-  const rows = (out: string): string[] => out.split('<div class="row" data-svc="open"').slice(1);
+  const rows = (out: string): string[] => out.split('<div class="row row-open" data-svc="open"').slice(1);
 
   test("the Services section groups the five capabilities in a shared settings card", () => {
     expect(html).toContain(`<section class="sgroup" data-svc-section><h2>${t("services.title")}</h2><div class="slist">`);
@@ -318,15 +318,14 @@ describe("the page of a capability", () => {
 
   test("lists the services under 「已安裝」, each a mark, a name with its state, what choosing it means, a chevron; a check on the one in use only", () => {
     const d = pageOf("search");
-    expect(d).toContain('<h3 class="svc-h">已安裝</h3>');
-    const rows = d.split('<div class="cs-item svc-srv"').slice(1);
+    expect(d).toContain('<section class="sgroup" data-svc-providers><h2>已安裝</h2><div class="slist">');
+    const rows = d.split('<button type="button" class="btn row row-open svc-srv"').slice(1);
     expect(rows.map((r) => /<span class="nm">([^<]*)/.exec(r)![1])).toEqual(["OpenRouter", "Brave", "Tavily", "Exa", "SearXNG"]);
     expect(rows.map((r) => /<span class="svc-tag">(.*?)<\/span>/.exec(r)?.[1])).toEqual(["共用金鑰", "需要金鑰", "需要金鑰", "需要金鑰", "需要網址"]);
     // every choice says in one line what it costs and needs
-    expect(rows.every((r) => /<span class="ds">[^<]{8,}<\/span>/.test(r))).toBe(true);
+    expect(rows.every((r) => /<span class="d">[^<]{8,}<\/span>/.test(r))).toBe(true);
     expect(rows[0]).toContain("不用另外申請");
-    expect(rows[0]).toMatch(/^ data-svc="service" data-service="openrouter">/);
-    expect(rows[0]).toMatch(/<button type="button" class="btn cs-open" data-svc="service" data-service="openrouter" data-k="svc-svc:openrouter"/);
+    expect(rows[0]).toMatch(/^ data-svc="service" data-service="openrouter" data-k="svc-svc:openrouter">/);
     expect(rows[0]).toContain('class="mono md logo-mono"');
     expect(rows[2]).toContain('class="mono md logo-art"');
     expect(rows[3]).toContain('class="mono md logo-art"'); // Exa has its own mark
@@ -336,23 +335,35 @@ describe("the page of a capability", () => {
   });
 
   test("a note says 已設定 for a service that has its key, and 免金鑰 for Jina without one", () => {
-    expect(pageOf("search", null, { status: status({ braveKey: true, urlSet: true }) })).toMatch(/Brave<span class="svc-tag">已設定<\/span>[\s\S]*SearXNG<span class="svc-tag">已設定</);
+    expect(pageOf("search", null, { status: status({ braveKey: true, urlSet: true }) })).toMatch(/Brave<\/span><span class="svc-tag">已設定<\/span>[\s\S]*SearXNG<\/span><span class="svc-tag">已設定</);
     const read = pageOf("read");
-    expect(read).toMatch(/內建<span class="svc-tag">本機</);
-    expect(read).toMatch(/Jina<span class="svc-tag">免金鑰</);
+    expect(read).toMatch(/內建<\/span><span class="svc-tag">本機</);
+    expect(read).toMatch(/Jina<\/span><span class="svc-tag">免金鑰</);
   });
 
   test("the pages, PDFs and images list their own services", () => {
-    const names = (kind: Capability): string[] => [...pageOf(kind).matchAll(/class="cs-item svc-srv"[\s\S]*?<span class="nm">([^<]*)/g)].map((m) => m[1]);
+    const names = (kind: Capability): string[] => [...pageOf(kind).matchAll(/class="btn row row-open svc-srv"[\s\S]*?<span class="nm">([^<]*)/g)].map((m) => m[1]);
     expect(names("read")).toEqual(["內建", "Jina", "Firecrawl", "Tavily"]);
     expect(names("pdf")).toEqual(["內建", "OpenRouter"]);
     expect(names("vision")).toEqual(["與回答模型相同", "指定模型"]);
-    expect(pageOf("vision")).toMatch(/與回答模型相同<span class="svc-tag">gpt-6-luna<\/span>/);
+    expect(pageOf("vision")).toMatch(/與回答模型相同<\/span><span class="svc-tag">gpt-6-luna<\/span>/);
+  });
+
+  test("every capability uses one shared Settings card of provider buttons", () => {
+    for (const { kind } of CAPABILITIES) {
+      const page = document.createElement("div");
+      page.innerHTML = pageOf(kind);
+      expect(page.querySelector(".cs-list, .cs-item"), kind).toBeNull();
+      const card = page.querySelector("[data-svc-providers] > h2 + .slist")!;
+      expect(card.children.length, kind).toBeGreaterThan(0);
+      expect([...card.children].every(row => row.matches('button.row.row-open[data-svc="service"]')), kind).toBe(true);
+      expect(page.querySelector('.svc-head [role="switch"]'), kind).not.toBeNull();
+    }
   });
 
   test("is in the three languages", () => {
     setLocale("en");
-    expect(pageOf("pdf")).toContain("<h3 class=\"svc-h\">Installed</h3>");
+    expect(pageOf("pdf")).toContain("<h2>Installed</h2>");
     expect(pageOf("pdf")).toContain("Built-in");
     setLocale("ja");
     expect(pageOf("pdf")).toContain("インストール済み");
@@ -455,7 +466,8 @@ describe("the page of one service", () => {
         const html = pageOf(kind, option.id);
         const { doc, cards, primaries } = parsed(html);
         // head, then what the service is, then the cards, then the foot; nothing else stands between
-        const order = [...doc.querySelector(".svc-view")!.children].map(child => child.className.split(" ")[0]);
+        const order = [...doc.querySelector(".svc-view")!.children].map(child =>
+          child.matches(".slist.svc-card") ? "svc-card" : child.classList[0]);
         expect(order[0], `${kind}:${option.id}`).toBe("cs-dlg-head");
         const head = doc.querySelector(".svc-head")!;
         expect(head.querySelector(".back-button + .ic + #svc-dlg-title"), `${kind}:${option.id}`).not.toBeNull();
@@ -717,7 +729,7 @@ describe("what the section does", () => {
 
   test("a click inside the page, on no control, leaves it open: there is no dimmed part to close it", async () => {
     const { host } = await opened("search");
-    host.querySelector<HTMLElement>(".svc-h")!.click();
+    host.querySelector<HTMLElement>("[data-svc-providers] > h2")!.click();
     expect(dlg(host)).not.toBeNull();
     expect(host.querySelector(".cs-scrim")).toBeNull();
   });
@@ -1028,14 +1040,4 @@ describe("what the section does", () => {
     expect(isServiceUrl("javascript:alert(1)")).toBe(false);
     expect(isServiceUrl("file:///C:/x")).toBe(false);
   });
-});
-
-test("a capability row on the Tools home fills its card under the pointer, as Team skills' rows do", async () => {
-  const [{ readFileSync }, { join }] = await Promise.all([import("node:fs"), import("node:path")]);
-  const css = readFileSync(join(__dirname, "services.css"), "utf8");
-  expect(css).toMatch(/\[data-svc-section\] \.slist > \.row\[data-svc="open"\]:hover::after \{ background: var\(--hover\); \}/);
-  expect(css).toMatch(/\.row\[data-svc="open"\]::after \{[^}]*display: block;[^}]*inset: 0 calc\(-1 \* var\(--slist-pad\)\)/);
-  // The settings hide every row's ::before after the first (the lines between rows), so the fill never uses it:
-  // with ::before only the first row filled under the pointer.
-  expect(css).not.toMatch(/\.row\[data-svc="open"\][^{]*::before/);
 });

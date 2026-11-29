@@ -138,7 +138,7 @@ function libraryLabelHTML(name: string, description: string, count = ""): string
 }
 
 function libraryRowHTML(className: string, attrs: string, label: string, controls: string): string {
-  return `<div class="row skl-entry ${className}" ${attrs}>${label}${controls}</div>`;
+  return `<div class="row row-open skl-entry ${className}" ${attrs}>${label}${controls}</div>`;
 }
 
 /** A skill's own switch, off while its package is. */

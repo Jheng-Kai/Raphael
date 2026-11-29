@@ -15,6 +15,7 @@ import type { BrainSettings, CatalogModel, DeviceSettings, LocalModel, ModelCata
 import {
   APPEARANCES,
   PANES,
+  STANDALONE_PANE,
   canonicalPane,
   HOTKEY_ROWS,
   RETENTIONS,
@@ -198,7 +199,7 @@ test("Tools uses the General and Models template with neutral rows at rest", () 
     }
     expect(rows).toHaveLength(5);
     for (const row of rows) {
-      expect(row.className).toBe("row");
+      expect(row.matches(".row.row-open")).toBe(true);
       expect(row.querySelector(":scope > .lbl > .t + .d")?.textContent).toBeTruthy();
       expect(row.querySelector(":scope > .ctl > .tg + .btn.icon.row")).not.toBeNull();
       expect(row.matches(":focus-within")).toBe(false);
@@ -207,6 +208,29 @@ test("Tools uses the General and Models template with neutral rows at rest", () 
       expect(["", "none"]).toContain(style(row).boxShadow);
     }
   } finally { window.happyDOM.abort(); }
+});
+
+test("Settings tab pages use shared list rows outside their picker dialogs (R-UI-187)", () => {
+  const browser = new Window();
+  try {
+    const { document } = browser;
+    for (const pane of PANES) {
+      if (pane.id === STANDALONE_PANE) continue;
+      document.body.innerHTML = tab(pane.id, { services: emptyServicesView() });
+      // The provider directory and provider models are separate dialogs with their own list formats.
+      document.querySelectorAll(".pv-dialog").forEach(dialog => dialog.remove());
+      expect(document.querySelector(".cs-list, .cs-item, .pv-grid, .rules-list"), pane.id).toBeNull();
+      const selectors = [
+        '[data-svc-section] > .slist > [data-svc="open"]', ".svc-srv", ".cli-card", ".pv-item", ".pv-create",
+        ".skl-entry", ".vault-row", ".rules-row:not(.is-editing)", '.about .row:has([data-act="license"], [data-act="help"])',
+      ];
+      for (const row of document.querySelectorAll(selectors.join(", "))) {
+        expect(row.matches(".slist > .row.row-open"), pane.id).toBe(true);
+      }
+    }
+  } finally {
+    browser.happyDOM.abort();
+  }
 });
 
 const tab = (pane: SettingsPane, over: Partial<SettingsView> = {}): string => paneHTML(view({ pane, ...over }));

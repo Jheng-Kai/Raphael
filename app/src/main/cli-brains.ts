@@ -62,6 +62,10 @@ const disconnectButton = (name: string, attrs: string): string => iconButton("un
 /** Asks before disconnecting an account and resolves true on confirmation. */
 const askDisconnect = (name: string): Promise<boolean> =>
   confirmDelete(name, { words: { title: t("confirm.disconnectTitle", { p0: name }), hint: t("brains.disconnectHint", { p0: name }), action: t("brains.disconnect") } });
+const accountRow = (mark: string, name: string, status: string, action: string, directory: boolean, attrs = ""): string =>
+  `<div class="${directory ? "pv-card" : "row row-open"} cli-card"${attrs}><span class="ic">${providerMark(mark)}</span>` +
+  `<span class="tx lbl"><span class="nm t">${esc(name)}</span><span class="ds d">${esc(status)}</span></span>${action}</div>`;
+
 function chatgptCardHTML(v: CliBrainsView, k = ""): string {
   const account = v.chatgpt;
   const signing = !!account?.signing_in;
@@ -73,10 +77,10 @@ function chatgptCardHTML(v: CliBrainsView, k = ""): string {
     btn(esc(t("common.cancel")), "", ` data-chatgpt="cancel" data-k="${k}chatgpt:cancel"`) : signedIn && account?.plan_scope_granted !== false ?
     disconnectButton("ChatGPT", ` data-chatgpt-disconnect data-k="${k}chatgpt-disconnect"`) :
     btn(esc(t("brains.chatgptSignIn")), "", ` data-chatgpt="sign-in" data-k="${k}chatgpt:sign-in"`);
-  return `<div class="pv-card cli-card" data-chatgpt-card><span class="ic">${providerMark("openai")}</span><span class="tx"><span class="nm">ChatGPT</span><span class="ds">${esc(status)}</span></span>${action}</div>`;
+  return accountRow("openai", "ChatGPT", status, action, !!k, " data-chatgpt-card");
 }
 export function cliBrainsHTML(v: CliBrainsView): string {
-  return `<section class="sgroup cli-accounts"><h2>${esc(t("brains.accounts"))}</h2><div class="pv-grid">` + cliCardsHTML(v) + `</div>${v.error ? `<p class="note" role="alert">${esc(t("missing.cli"))}</p>` : ""}${v.chatgptError ? `<p class="note" role="alert">${esc(v.chatgptError)}</p>` : ""}</section>`;
+  return `<section class="sgroup cli-accounts"><h2>${esc(t("brains.accounts"))}</h2><div class="slist">` + cliCardsHTML(v) + `</div>${v.error ? `<p class="note" role="alert">${esc(t("missing.cli"))}</p>` : ""}${v.chatgptError ? `<p class="note" role="alert">${esc(v.chatgptError)}</p>` : ""}</section>`;
 }
 
 /** Which subscriptions can serve a feature: ChatGPT's plan tidies text, Codex draws; none hears speech or makes video. */
@@ -100,7 +104,7 @@ function cliCardsHTML(v: CliBrainsView, k = "", only?: readonly string[]): strin
     const action = v.state !== "ready" ? "" : cli?.available ?
       disconnectButton(known.name, ` data-cli-disconnect="${known.id}" data-k="${k}cli-disconnect:${known.id}"${v.busy ? " disabled" : ""}`) :
       btn(esc(label), "", ` data-cli="${known.id}" data-k="${k}cli:${known.id}" aria-label="${esc(label + " " + known.name)}"${v.busy ? " disabled" : ""}`);
-    return `<div class="pv-card cli-card"><span class="ic">${providerMark(known.mark)}</span><span class="tx"><span class="nm">${esc(known.name)}</span><span class="ds">${esc(status)}${version ? ` · v${esc(version)}` : ""}</span></span>${action}</div>`;
+    return accountRow(known.mark, known.name, version ? `${status} · v${version}` : status, action, !!k);
   }).join("");
 }
 

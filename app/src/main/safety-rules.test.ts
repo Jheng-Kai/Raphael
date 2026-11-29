@@ -30,7 +30,7 @@ describe("the safety rules section", () => {
     expect(visible(html)).toBe(
       "安全規則 先問我 新增 想做的事 處理方式 付款結帳 先問我 刪除檔案 先問我 寄信或傳訊息給別人 先問我 在 Notion 新增頁面 直接做 在社群網站發文 不准做",
     );
-    expect(html.match(/class="rules-row"/g)).toHaveLength(5);
+    expect(html.match(/class="row row-open rules-row"/g)).toHaveLength(5);
   });
 
   test("the verdict is a dropdown of 先問我, 直接做 and 不准做, never a switch", () => {
@@ -55,12 +55,12 @@ describe("the safety rules section", () => {
 
   test("a rule being changed is its words in a field and its dropdown, with 取消 and 儲存, in its own row", () => {
     const html = rulesHTML(view({ editing: { id: 2, action: "刪除<檔案>", verdict: "deny", error: null, busy: false } }));
-    expect(html).toContain('<div class="rules-row is-editing" data-rule-row="2">');
+    expect(html).toContain('<div class="row rules-row is-editing" data-rule-row="2">');
     expect(html).toContain('id="rule-edit" type="text" maxlength="80" value="刪除&lt;檔案&gt;"');
     expect(html).toContain('data-k="rule-edit-verdict"');
     expect(html).toContain('data-rule="cancel"');
     expect(html).toContain('data-rule="save"');
-    expect(html.match(/class="rules-row"/g)).toHaveLength(4);
+    expect(html.match(/class="row row-open rules-row"/g)).toHaveLength(4);
   });
 
   test("what is wrong with a rule is said under it", () => {
@@ -68,7 +68,7 @@ describe("the safety rules section", () => {
     expect(html).toContain('role="alert"');
     expect(visible(html)).toContain("請寫下想做的事");
     expect(html.indexOf('role="alert"')).toBeGreaterThan(html.indexOf('class="rules-add"'));
-    expect(html.indexOf('role="alert"')).toBeLessThan(html.indexOf('class="rules-list"'));
+    expect(html.indexOf('role="alert"')).toBeLessThan(html.indexOf('class="rules-head"'));
     expect(ruleProblem("  ", RULES)).toBe("empty");
     expect(ruleProblem("x".repeat(81), RULES)).toBe("too_long");
     expect(ruleProblem("付款結帳 ", RULES)).toBe("duplicate");

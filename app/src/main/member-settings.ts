@@ -3,7 +3,7 @@
 // Notion page: a cover the owner can change (a pattern in the member's own slime colour, or a picture), the face large
 // across the cover's lower edge, the name and the role in place. Under them the settings are kinds in a column on the left,
 // as Settings' own, and only the chosen kind is shown, as
-// compact sections, each a name over one tinted list of rows. Every member has the same kinds, Raphael
+// compact sections, each a name over one shared settings card. Every member has the same kinds, Raphael
 // too: computer, tools, skills and commands, personality and instructions, notifications. There is no memory
 // here, nor anywhere in the app: the core keeps it, the member
 // corrects it when told. The model is chosen at the composer alone, and members have no voice. What the panel beside it
@@ -161,10 +161,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   const spinner = (): string => `<span class="spin" role="status" aria-label="${esc(t("common.loading"))}"></span>`;
   // A kind with one section needs no name over it: the column on the left says it.
   const section = (title: string, rows: string, tool = "", key = ""): string =>
-    `<section class="ms-section"${key ? ` data-k="${key}"` : ""}>${title || tool ? `<div class="ms-head">${title ? `<h2>${esc(title)}</h2>` : ""}${tool}</div>` : ""}<div class="ms-list">${rows}</div></section>`;
+    `<section class="ms-section"${key ? ` data-k="${key}"` : ""}>${title || tool ? `<div class="ms-head">${title ? `<h2>${esc(title)}</h2>` : ""}${tool}</div>` : ""}<div class="slist ms-list">${rows}</div></section>`;
   const muted = (text: string): string => `<p class="ms-empty">${esc(text)}</p>`;
   const row = (label: string, control: string, key = ""): string =>
-    `<div class="ms-row"${key ? ` data-k="${key}"` : ""}><span class="ms-label">${esc(label)}</span>${control}</div>`;
+    `<div class="row ms-row"${key ? ` data-k="${key}"` : ""}><span class="ms-label">${esc(label)}</span>${control}</div>`;
 
   function idHTML(member: Member): string {
     // Raphael's name and face are fixed: shown, never edited, with no role.
@@ -191,7 +191,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     }
     const words = value.trim();
     const mark = pending === undefined ? ico("pencil") : `<span class="spin" aria-hidden="true"></span>`;
-    return `<button type="button" class="btn ms-open ms-value" data-ms="edit" data-field="${field}" data-k="ms-edit:${field}" aria-label="${esc(t("mem.editLabel", { p0: label }))}"${pending === undefined ? "" : ' aria-busy="true"'}><span class="ms-label${words ? "" : " is-empty"}">${esc(words || hint)}</span>${mark}</button>`;
+    return `<button type="button" class="btn row row-open ms-open ms-value" data-ms="edit" data-field="${field}" data-k="ms-edit:${field}" aria-label="${esc(t("mem.editLabel", { p0: label }))}"${pending === undefined ? "" : ' aria-busy="true"'}><span class="ms-label${words ? "" : " is-empty"}">${esc(words || hint)}</span>${mark}</button>`;
   }
 
   function skillsHTML(): string {
@@ -204,7 +204,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       rows = (adding
         ? `<div class="ms-add"><input id="ms-skill-source" class="mb-fin" value="${esc(source)}" placeholder="${esc(t("members.profile.source"))}" aria-label="${esc(t("members.profile.source"))}" autocomplete="off">${btn(esc(t("members.profile.import")), "sm", ' data-ms="skill-import" data-k="ms-skill-import"')}</div>` : "") +
         skills.filter(skill => !skill.shared).map(skill =>
-          `<div class="ms-row" data-k="ms-skill:${skill.id}"><button type="button" class="btn ms-open" data-ms="skill-open" data-id="${skill.id}" data-k="ms-skill-open:${skill.id}"><span class="ms-label">${esc(skill.name)}</span></button>` +
+          `<div class="row row-open ms-row" data-k="ms-skill:${skill.id}"><button type="button" class="btn ms-open" data-ms="skill-open" data-id="${skill.id}" data-k="ms-skill-open:${skill.id}"><span class="ms-label">${esc(skill.name)}</span></button>` +
           `${tg(skill.enabled, `${t("members.profile.enable")} ${skill.name}`, ` data-ms="skill-toggle" data-id="${skill.id}" data-k="ms-skill-toggle:${skill.id}"`)}</div>`).join("") +
         (skills.some(skill => !skill.shared) || adding ? "" : muted(t("members.profile.noSkills")));
     }
@@ -215,7 +215,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   function libraryHTML(): string {
     if (!library.length) return "";
     const open = btn(esc(t("skillLib.openLibrary")), "sm", ' data-ms="open-library" data-k="ms-open-library"');
-    return section(t("skillLib.fromLibrary"), library.map(item => `<div class="ms-row ms-lib-row" data-k="ms-lib:${esc(item.key)}"><span class="ms-label">${esc(item.name)}</span>` +
+    return section(t("skillLib.fromLibrary"), library.map(item => `<div class="row ms-row ms-lib-row" data-k="ms-lib:${esc(item.key)}"><span class="ms-label">${esc(item.name)}</span>` +
       (item.skills > 1 ? `<small class="ms-lib-count">${esc(t("skillLib.count", { count: item.skills }))}</small>` : "") + `</div>`).join(""), open, "ms-library");
   }
 
@@ -226,7 +226,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     if (commands === "loading") rows = spinner();
     else if (commands === "failed") rows = muted(t("mem.loadFailed"));
     else rows = commands.map(item =>
-      `<div class="ms-row" data-k="ms-command:${item.id}"><button type="button" class="btn ms-open" data-ms="command-open" data-id="${item.id}" data-k="ms-command-open:${item.id}"><span class="ms-label">/${esc(item.name)}</span>${item.description ? `<small>${esc(item.description)}</small>` : ""}</button></div>`).join("") ||
+      `<div class="row row-open ms-row" data-k="ms-command:${item.id}"><button type="button" class="btn ms-open" data-ms="command-open" data-id="${item.id}" data-k="ms-command-open:${item.id}"><span class="ms-label">/${esc(item.name)}</span>${item.description ? `<small>${esc(item.description)}</small>` : ""}</button></div>`).join("") ||
       muted(t("members.profile.noCommands"));
     return section(title, rows, tool, "ms-commands");
   }
@@ -242,7 +242,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     else {
       const apps = connectedApps(toolChoices);
       rows = apps.map(app =>
-        `<div class="ms-row ms-app" data-k="ms-app:${esc(app.id)}">${entryIcon({ name: app.name, icon: app.id, logo: app.logo }, "md")}<span class="ms-label">${esc(app.name)}</span>` +
+        `<div class="row ms-row ms-app" data-k="ms-app:${esc(app.id)}">${entryIcon({ name: app.name, icon: app.id, logo: app.logo }, "md")}<span class="ms-label">${esc(app.name)}</span>` +
         `${tg(toolOn(member.tools, app.id), app.name, ` data-ms="tool" data-id="${esc(app.id)}" data-k="ms-tool:${esc(app.id)}"`)}</div>`).join("") || muted(t("memberSettings.noTools"));
     }
     return section("", row(t("members.profile.draft"), tg(member.draft_first ?? true, t("members.profile.draft"), ' data-ms="draft" data-k="ms-draft"')), "", "ms-draft") +

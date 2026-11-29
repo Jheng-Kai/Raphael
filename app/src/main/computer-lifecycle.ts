@@ -48,11 +48,11 @@ export function mountComputerLifecycle(holder: HTMLElement, member: () => number
     const sleep = t('desktop.sleepAfter');
     const controls = maintenanceActions.map(action => {
       const [label, hint] = maintenanceWords[action];
-      return `<div class="ms-row" data-k="computer-${action}"><span class="ms-label" id="computer-${action}-hint">${esc(t(hint))}</span>` +
+      return `<div class="row ms-row${action === "reset" ? " row-open" : ""}" data-k="computer-${action}"><span class="ms-label" id="computer-${action}-hint">${esc(t(hint))}</span>` +
         btn(esc(t(label)), action === 'reset' ? 'sm danger' : 'sm', ` data-computer-maintain="${action}" data-k="computer-maintain-${action}" aria-describedby="computer-${action}-hint"${state.lifecycle ? ' disabled' : ''}`) + `</div>`;
     }).join('');
-    patchHTML(holder, `<div class="ms-head"><h2>${esc(scope(state))}</h2></div><div class="ms-list">` +
-      `<div class="ms-row"><span class="ms-label">${esc(sleep)}</span>${sel(sleepOptions(), String(state.idle_minutes ?? 15), sleep, ' data-computer-sleep data-k="computer-sleep"')}</div>` +
+    patchHTML(holder, `<div class="ms-head"><h2>${esc(scope(state))}</h2></div><div class="slist ms-list">` +
+      `<div class="row ms-row"><span class="ms-label">${esc(sleep)}</span>${sel(sleepOptions(), String(state.idle_minutes ?? 15), sleep, ' data-computer-sleep data-k="computer-sleep"')}</div>` +
       `<p class="ms-computer-note">${esc(t('desktop.waitHint'))}</p>${controls}</div>`);
   } };
 }

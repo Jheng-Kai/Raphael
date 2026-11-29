@@ -99,9 +99,9 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const computerSettings = document.createElement("div");
   computerSettings.className = "ms-computer-settings";
   computerSettings.innerHTML =
-    `<section class="ms-section" data-k="ms-computer"><div class="ms-list">` +
-    `<div class="ms-row"><span class="ms-label" data-computer-label></span><div class="desktop-computer-choice"></div></div>` +
-    `<div class="ms-row"><span class="ms-label" data-computer-state-label></span><span class="ms-computer-state" data-computer-state-text role="status"></span></div>` +
+    `<section class="ms-section" data-k="ms-computer"><div class="slist ms-list">` +
+    `<div class="row ms-row"><span class="ms-label" data-computer-label></span><div class="desktop-computer-choice"></div></div>` +
+    `<div class="row ms-row"><span class="ms-label" data-computer-state-label></span><span class="ms-computer-state" data-computer-state-text role="status"></span></div>` +
     `<p class="desktop-docker-setup" hidden></p><p class="ms-computer-note" data-computer-update role="status" hidden></p></div></section>` +
     `<section class="ms-section" data-k="ms-computer-maintenance" hidden></section>`;
   const choice = computerSettings.querySelector<HTMLElement>(".desktop-computer-choice")!;

@@ -12,7 +12,7 @@ it("checks the Tools card and rejects a highlighted row without keyboard focus",
     </style><div class="modal-body"><div class="set-content">
       <header class="set-head"><h1 id="set-title">Tools</h1><button class="close-button">Close</button></header>
       <section class="sgroup" data-svc-section><h2>Services</h2><div class="slist">
-        ${["search", "read", "vision", "pdf", "speech"].map(id => `<div class="row" data-id="${id}">
+        ${["search", "read", "vision", "pdf", "speech"].map(id => `<div class="row row-open" data-id="${id}">
           <div class="lbl"><div class="t">${id}</div><div class="d">Current provider</div></div>
           <div class="ctl"><button class="tg" role="switch"></button><button class="btn icon row" data-svc="open"></button></div>
         </div>`).join("")}
@@ -33,6 +33,35 @@ it("checks the Tools card and rejects a highlighted row without keyboard focus",
     first.style.backgroundColor = "rgba(0, 0, 0, 0)";
     document.querySelector(".slist").className = "cs-list";
     expect(check).toThrow("Services has the shared section title and card");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("checks a middle Settings row's full-width hover layer", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = '<div class="slist"><div class="row"></div><div class="row row-open"></div><div class="row"></div></div>';
+  const card = document.querySelector(".slist"), row = card.children[1];
+  const matches = row.matches.bind(row);
+  row.matches = selector => matches(selector.replace(":hover", ""));
+  card.getBoundingClientRect = () => ({ left: 0, right: 240 });
+  row.getBoundingClientRect = () => ({ left: 17, right: 223 });
+  const hover = "rgb(234, 234, 234)";
+  const layer = { backgroundColor: hover, top: "0px", bottom: "0px", left: "-16px", right: "-16px" };
+  vi.stubGlobal("document", {
+    querySelector: selector => document.querySelector(selector.replace(":hover", "")),
+    createElement: tag => document.createElement(tag),
+  });
+  vi.stubGlobal("getComputedStyle", (_element, pseudo) => pseudo === "::after" ? layer : { color: hover });
+  try {
+    expect(checkRendered("settings-list-hover")).toEqual({ check: "settings-list-hover", fill: hover });
+    layer.right = "0px";
+    expect(() => checkRendered("settings-list-hover")).toThrow("both edges of the card");
+    layer.right = "-16px";
+    layer.backgroundColor = "transparent";
+    expect(() => checkRendered("settings-list-hover")).toThrow("the shared row layer has the hover fill");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

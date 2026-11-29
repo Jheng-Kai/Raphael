@@ -1,27 +1,26 @@
 /* Models shares the service list's surfaces, focus states and type scale: its sections one under the other, no views inside. */
 .models-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); margin-top: var(--sp-5); }
 .models-page > .sgroup { margin: 0; }
-.pv, .cli-accounts { container: models / inline-size; }
 .pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
 .cli-card.pv-card { grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-3); padding: var(--sp-4); }
 :where(:root[data-keys]) .cli-card:has(.btn:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pv-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; min-height: 96px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); }
 .pv-card:hover { background: var(--hover); }
-:where(:root[data-keys]) .pv-card:has(.cs-open:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.pv-card .cs-open { display: flex; align-items: center; align-self: stretch; height: auto; min-height: 94px; min-width: 0; gap: var(--sp-3); padding: var(--sp-4); background: transparent; border: 0; border-radius: var(--r-lg); text-align: start; color: inherit; }
-.pv-card .cs-open:focus-visible { outline: none; }
-.pv-card > .tg { margin-inline-end: var(--sp-4); }
-.pv-card .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; }
-.pv-card .mono.md { width: 24px; height: 24px; }
-.pv-card .mono .i { width: 20px; height: 20px; }
+:is(.pv-card, .pv-open, .cli-card) .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; }
+:is(.pv-card, .pv-open, .cli-card) .mono.md { width: 24px; height: 24px; }
+:is(.pv-card, .pv-open, .cli-card) .mono .i { width: 20px; height: 20px; }
 .pv-card .tx { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); min-width: 0; flex: 1; }
 .pv-card .nm { font-size: var(--fs-md); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-card .ds { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pv-card .chev { display: inline-flex; color: var(--text-3); }
-.btn.pv-create { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--sp-3); min-height: 96px; padding: var(--sp-4); border: 1px dashed var(--edge); border-radius: var(--r-lg); background: var(--panel); text-align: start; }
-.btn.pv-create:hover:not(:disabled), .btn.pv-create:active:not(:disabled) { background: var(--hover); }
-/* The add card uses a 24px mark, matching the provider artwork beside it. */
+.slist > .row:is(.pv-item, .pv-create, .cli-card) { flex-wrap: nowrap; gap: var(--sp-3); }
+.pv .btn.pv-open { display: flex; flex: 1; min-width: 0; gap: var(--sp-3); padding: 0; border: 0; background: transparent; text-align: start; }
+.pv-item > .pv-open { min-height: 36px; }
+.pv-create { width: 100%; }
+:is(.pv-open, .row.cli-card) > .lbl { min-width: 0; }
+:is(.pv-open, .row.cli-card) :is(.t, .d) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-open .chev { display: inline-flex; color: var(--text-3); }
 .pv-create .i { inline-size: 24px; block-size: 24px; }
+.pv-create .chev .i { inline-size: 16px; block-size: 16px; }
 .pv-add { grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-3); padding: var(--sp-4); }
 .pv-kind-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 .pv-connected { flex: none; padding: 2px var(--sp-2); border: 1px solid var(--ok); border-radius: var(--r-sm); color: var(--ok); font-size: var(--fs-xs); }
@@ -77,6 +76,5 @@
 .pv-model-id { font-size: var(--fs-sm); color: var(--text-3); text-align: end; }
 .pv-dialog .cs-dlg-head .mono .i { width: 20px; height: 20px; }
 .pv-dialog .cs-dlg-head .mono.md { width: 20px; height: 20px; }
-@container models (max-width: 560px) { .pv > .pv-grid, .cli-accounts > .pv-grid { grid-template-columns: minmax(0, 1fr); } }
 @container providers (max-width: 560px) { .pv-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) { .pv-grid { grid-template-columns: minmax(0, 1fr); } }

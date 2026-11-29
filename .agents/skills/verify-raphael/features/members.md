@@ -67,7 +67,7 @@ pencils, adds are pluses.
 
 Inspect every contact sheet and, at light 720 and dark 1120, the full images of member-settings,
 member-settings-skills, member-settings-tools, member-settings-cover-picture and member-settings-back-hover. Compare the dropdowns with
-Settings' rows (words and a chevron, no box), the tinted lists with the panel's routine list and the
+Settings' rows (words and a chevron, no box), the grouped cards and hover layer with Settings (R-UI-187), and the
 face edit with the panel's. The old scene names are kept and now drive the page: details-skills,
 details-commands, details-notify, raphael-skills, member-edit, speaker-draft-member,
 speaker-draft-chief, member-draft-switch and primary-contact-set.

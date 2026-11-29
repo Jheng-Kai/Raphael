@@ -849,7 +849,7 @@ test("the Models add action opens its searchable dialog of providers", async () 
   await mount("models");
   await flush();
   expect(page.pane()).toBe("models");
-  expect(page.el.querySelector('[data-pv="directory"]')).toBe(page.el.querySelector(".pv > .pv-grid")?.lastElementChild);
+  expect(page.el.querySelector('[data-pv="directory"]')).toBe(page.el.querySelector(".pv > .slist")?.lastElementChild);
   click('[data-pv="directory"]');
   expect(page.el.querySelector('[role="dialog"] #pv-kind-search')).not.toBeNull();
   click('[data-pv="add"]');

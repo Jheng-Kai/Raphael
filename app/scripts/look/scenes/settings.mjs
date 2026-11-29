@@ -140,12 +140,18 @@ export default [
   scene("window-hover-restore", "Restore caption keeps its centered glyph and transparent hover", [{ action: "window-control", control: "maximize", restore: true }]),
   scene("window-hover-modal", "Caption hover stays usable while settings dim the window", [...settings("models"), { action: "window-control", control: "close", hoverOnly: true }]),
   scene("connections-recommended", "Under the connected apps, a few popular ones not added yet, each addable in place", [...settings("connections"), check("connections-recommended")]),
-  ...["general", "appearance", "connections", "models", "dictation", "safety", "about"].map(pane => scene(pane === "general" ? "profile" : pane, `${pane} settings pane`, [...settings(pane), ...(pane === "appearance" ? [check("appearance-settings")] : [])])),
+  ...["general", "appearance", "connections", "models", "dictation", "safety", "about"].map(pane => scene(pane === "general" ? "profile" : pane, `${pane} settings pane`, [
+    ...settings(pane),
+    ...(pane === "appearance" ? [check("appearance-settings")] : []),
+    ...(pane === "models" ? [wait('[data-pv="directory"]:enabled'), check("settings-model-lists")] : []),
+  ])),
   scene("tools", "The Tools tab uses the shared Settings header and one card of capability rows", [
     ...settings("tools"), wait('[data-svc-section] [data-k="svc-toggle:search"]:enabled'), check("tools-settings-template"),
+    hover('[data-k="svc-open:read"]'), check("settings-list-hover"),
   ]),
   scene("tools-speech-providers", "Speech output opens the shared service chooser with five providers and the Edge selection", [
     ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('#svc-dialog [data-k="svc-svc:gemini"]'), wait('[data-k="svc-dlg-toggle"][aria-checked="true"]'), check("service-alignment"),
+    hover('[data-k="svc-svc:openai"]'), check("settings-list-hover"),
   ]),
   scene("tools-speech-openai", "The OpenAI speech page puts its voice, model and vault key in the shared service dialog", [
     ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('[data-k="svc-svc:openai"]'),

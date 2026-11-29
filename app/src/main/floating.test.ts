@@ -117,7 +117,7 @@ describe("inner cards on a floating surface", () => {
   const rule = (file: string, selector: string): string => ruleOf(file, selector);
 
   test("a card stands on the surface with a hairline, a field and a control on the control fill", () => {
-    expect(rule("styles.css", ".modal-body .slist")).toMatch(/border:\s*1px solid var\(--float-edge\)[^}]*background:\s*var\(--panel\)/);
+    expect(rule("styles.css", ":is(.modal-body, .svc-page, .ms-pane) .slist")).toMatch(/border:\s*1px solid var\(--float-edge\)[^}]*background:\s*var\(--panel\)/);
     expect(rule("styles.css", ".modal-nav")).toMatch(/background:\s*transparent/);
     expect(rule("styles.css", ".field")).toMatch(/background:\s*var\(--field, var\(--panel\)\)/);
     expect(rule("members.css", ".mb-fin")).toMatch(/background:\s*var\(--field, var\(--panel\)\)/);

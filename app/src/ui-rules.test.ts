@@ -610,6 +610,22 @@ test("a Settings section's title stands on its card's left edge: no stylesheet i
   expect(inset).toEqual([]);
 });
 
+test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () => {
+  const shared = read(join(MAIN, "styles.css"));
+  expect(shared).toMatch(/\.slist > \.row\.row-open::after\s*\{[^}]*inset:\s*0 calc\(-1 \* var\(--slist-pad\)\)/);
+  expect(shared).toMatch(/\.slist > \.row\.row-open:hover:not\(:disabled\)::after\s*\{\s*background:\s*var\(--hover\)/);
+  const lists = ["services", "providers", "skill-library", "member-settings", "vault", "safety-rules"];
+  for (const file of ["styles", ...lists]) {
+    const css = read(join(MAIN, file + ".css"));
+    expect(css, file).not.toMatch(/[^{}]*(?:\.row-open|\.slist|\.svc-srv|\.skl-entry)[^{}]*:hover[^{}]*::before[^{}]*\{/);
+    if (file !== "styles") expect(css, file).not.toMatch(/\.row-open[^{}]*::after[^{}]*\{/);
+  }
+  // The first-run ability overview is the one source of connection-list markup shared with Settings.
+  const services = read(join(MAIN, "services.ts")).split("// ---------- state ----------")[0]!;
+  const legacy = services.split(/function onboardingItemHTML|const cardHTML|export function onboardingAbilitiesHTML|export const servicesPageOpen/);
+  expect(legacy.filter(part => /class="cs-(list|item)\b/.test(part))).toEqual([legacy[1], legacy[3]]);
+});
+
 test("a grid that scrolls inside a capped height sizes its rows by their content (R-UI-181)", () => {
   // 選擇主要聯絡對象 listed twenty members in a list capped at 52vh: rows of the default size shrank to the buttons'
   // min-height once the members did not fit, and every name ran over the description above it. A row as tall as its

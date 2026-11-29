@@ -242,7 +242,7 @@ describe("the page of a member", () => {
     // The row says every line of the words, as they are, and the two are the same kind of row.
     const instructions = $('[data-ms="edit"][data-field="instructions"]');
     expect(instructions.querySelector(".ms-label")!.textContent).toBe("每天出 10 題\n第二行");
-    expect([...page.el.querySelectorAll('[data-ms="edit"]')].map(row => row.className)).toEqual(["btn ms-open ms-value", "btn ms-open ms-value"]);
+    expect(page.el.querySelectorAll('.slist > .row.row-open.ms-value[data-ms="edit"]')).toHaveLength(2);
     expect(page.el.querySelector("textarea")).toBeNull();
     await press('[data-ms="edit"][data-field="personality"]');
     const box = $<HTMLTextAreaElement>("#ms-personality");

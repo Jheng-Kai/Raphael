@@ -75,7 +75,7 @@ function serviceMark(id: string, name: string): string {
 }
 
 /**
- * What choosing a service means, in one line: what it costs and what it needs. Shown under the service in the list and at the top of its page.
+ * What choosing a service means, in one line: what it costs and what it needs.
  */
 const WHY: Record<string, MessageKey> = {
   "search.openrouter": "services.why.searchOpenrouter", "search.brave": "services.why.searchBrave", "search.tavily": "services.why.searchTavily",
@@ -248,7 +248,7 @@ function settingsItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView,
   const name = entry.label();
   const detail = nowLabel(id, loaded(v), brain, names) || entry.about();
   const open = ` data-svc="open" data-id="${id}"`;
-  return row(esc(name), esc(detail), capabilitySwitch(entry, v, brain) + iconBtn("right", name, `${open} data-k="svc-open:${id}"`), { attrs: open });
+  return row(esc(name), esc(detail), capabilitySwitch(entry, v, brain) + iconBtn("right", name, `${open} data-k="svc-open:${id}"`), { cls: "row-open", attrs: open });
 }
 
 /** The first-run guide's ability row, with a mark and a description. */
@@ -274,7 +274,7 @@ function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesVie
  * The page of a service is cards, one per group. A card's rows stand at one height with a hairline between: the name of what the
  * row holds at the left, its value or its control at the right, so every label starts at one edge and every control ends at one.
  */
-const cardHTML = (rows: string): string => (rows ? `<div class="svc-card">${rows}</div>` : "");
+const cardHTML = (rows: string): string => (rows ? `<div class="slist svc-card">${rows}</div>` : "");
 const settingRow = (label: string, control: string, attrs = ""): string => row(esc(label), "", control, { cls: "svc-row", attrs });
 
 /** Removing a stored key: the unplugged plug the connected accounts have, red (the key is a stored secret), asked in the shared dialog. */
@@ -312,7 +312,7 @@ function urlRowHTML(option: ServiceOption, v: ServicesView, url: string): string
     btn(esc(t("services.save")), "", ` data-svc="url" data-service="${esc(option.id)}"${off}`), ` data-svc-line="${esc(option.id)}"`);
 }
 
-/** The dialog's first view: the services of the capability, under 「已安裝」. */
+/** The capability's provider list uses the same card as the Tools home. */
 function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
   const status = loaded(v);
   const name = entry.label();
@@ -327,23 +327,19 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
     const body = v.status === "failed" ? `<div class="alert core-note" role="alert">${st("err", t("services.loadFailed"))}</div>` : `<p class="settings-loading" role="status">${esc(t("conn.loading"))}</p>`;
     return head + body;
   }
-  const rows = serviceRows(entry.kind, status, brain, names)
-    .map((row) => {
-      const mark = serviceMark(row.id, row.name);
-      const why = whyOf(entry.kind, row.id);
-      return (
-        `<div class="cs-item svc-srv" data-svc="service" data-service="${esc(row.id)}">` +
-        btn(
-          `<span class="ic">${mark}</span><span class="tx"><span class="nm">${esc(row.name)}${row.note ? `<span class="svc-tag">${esc(row.note)}</span>` : ""}</span>${why ? `<span class="ds">${esc(why)}</span>` : ""}</span>`,
-          "cs-open",
-          ` data-svc="service" data-service="${esc(row.id)}" data-k="svc-svc:${esc(row.id)}"`,
-        ) +
-        `<span class="svc-chk"${row.chosen ? ` role="img" aria-label="${esc(t("services.inUse"))}">${ico("check")}` : ' aria-hidden="true">'}</span>` +
-        `<span class="chev" aria-hidden="true">${ico("right")}</span></div>`
-      );
-    })
-    .join("");
-  return head + `<h3 class="svc-h">${esc(t("services.installed"))}</h3><div class="cs-list" data-stagger="svc:${entry.kind}">${rows}</div>`;
+  const rows = serviceRows(entry.kind, status, brain, names).map(option => {
+    const why = whyOf(entry.kind, option.id);
+    return btn(
+      `<span class="ic">${serviceMark(option.id, option.name)}</span>` +
+      `<span class="lbl"><span class="t"><span class="nm">${esc(option.name)}</span>` +
+      (option.note ? `<span class="svc-tag">${esc(option.note)}</span>` : "") + `</span>` +
+      (why ? `<span class="d">${esc(why)}</span>` : "") + `</span>` +
+      `<span class="ctl"><span class="svc-chk"${option.chosen ? ` role="img" aria-label="${esc(t("services.inUse"))}">${ico("check")}` : ' aria-hidden="true">'}` +
+      `</span><span class="chev" aria-hidden="true">${ico("right")}</span></span>`,
+      "row row-open svc-srv", ` data-svc="service" data-service="${esc(option.id)}" data-k="svc-svc:${esc(option.id)}"`,
+    );
+  });
+  return head + settingsSection(t("services.installed"), rows, "", " data-svc-providers");
 }
 
 /** The service setup page owns its shared key/address and Use action. */

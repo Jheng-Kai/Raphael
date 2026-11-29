@@ -202,17 +202,16 @@ function statusNote(provider: ModelProvider): string {
 export function providersHTML(v: ProvidersView): string {
   // ChatGPT is a sign-in, shown with the subscription accounts rather than as an API key. A card has no switch: it opens the
   // provider's models. A provider turned off in an earlier version says so and offers 啟用.
-  const rows = v.providers.filter((p) => p.id !== "chatgpt").map((p) => `<div class="pv-card pv-item">` +
-    btn(`<span class="ic">${providerMark(p.kind)}</span><span class="tx"><span class="nm">${esc(p.name)}</span><span class="ds">${esc(statusNote(p))}</span></span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "cs-open", ` data-pv="open" data-id="${esc(p.id)}" data-k="pv-open:${esc(p.id)}" aria-haspopup="dialog"`) +
+  const rows = v.providers.filter((p) => p.id !== "chatgpt").map((p) => `<div class="row row-open pv-item">` +
+    btn(`<span class="ic">${providerMark(p.kind)}</span><span class="lbl"><span class="t">${esc(p.name)}</span><span class="d">${esc(statusNote(p))}</span></span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "pv-open", ` data-pv="open" data-id="${esc(p.id)}" data-k="pv-open:${esc(p.id)}" aria-haspopup="dialog"`) +
     (p.enabled ? "" : btn(esc(t("providers.enable")), "sm", ` data-pv="enable" data-id="${esc(p.id)}" data-k="pv-enable:${esc(p.id)}" aria-label="${esc(t("providers.switch", { p0: p.name }))}"${v.busy ? " disabled" : ""}`)) +
-    `</div>`).join("");
-  const add = btn(`<span class="ic">${ico("plus")}</span><span class="tx"><span class="nm">${esc(t("providers.add"))}</span><span class="ds">${esc(t("providers.addNote"))}</span></span>`, "pv-card pv-create", ` data-pv="directory" data-k="pv-directory" aria-haspopup="dialog"${v.state === "ready" && !v.busy ? "" : " disabled"}`);
+    `</div>`);
+  const add = btn(`<span class="ic">${ico("plus")}</span><span class="lbl"><span class="t">${esc(t("providers.add"))}</span><span class="d">${esc(t("providers.addNote"))}</span></span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "row row-open pv-open pv-create", ` data-pv="directory" data-k="pv-directory" aria-haspopup="dialog"${v.state === "ready" && !v.busy ? "" : " disabled"}`);
   return `<section class="sgroup pv"><h2>${esc(t("models.providers"))}</h2>` +
     (v.state === "ready" ? "" : `<p class="note" role="status">${esc(t(v.state === "failed" ? "providers.error" : "providers.loading"))}</p>`) +
-    `<div class="pv-grid">${v.state === "ready" ? rows : ""}${add}</div>` +
+    `<div class="slist">${v.state === "ready" ? rows.join("") : ""}${add}</div>` +
     (v.error && !v.open && !v.adding ? `<p class="note" role="alert">${esc(errorText(v.error))}</p>` : "") +
-    (v.state === "failed" ? btn(esc(t("providers.retry")), "", ' data-pv="retry" data-k="pv-retry"') : "") +
-    `</section>`;
+    (v.state === "failed" ? btn(esc(t("providers.retry")), "", ' data-pv="retry" data-k="pv-retry"') : "") + `</section>`;
 }
 
 /** `lead`: what comes before the providers in the directory, the subscription sign-ins (cli-brains.ts cliDirectoryHTML). */

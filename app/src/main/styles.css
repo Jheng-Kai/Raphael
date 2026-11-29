@@ -552,12 +552,12 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 /* A settings pane fills its dialog, header, tools and grids alike: the close button stands at the right with the body's
    own margin beside it, and no empty band is left between the content and the dialog's edge. */
 .modal-body > *, .modal-body :is(.list, .slist, .cs-list, .cs) { max-width: none; }
-/* A section of Settings has a small name, then its rows on one rounded card with no lines between them. The name stands on
-   the card's left edge, not inset like the card's content: one edge from the title down. */
-.modal-body .slist { --slist-pad: var(--sp-4); padding-inline: var(--slist-pad); border-radius: var(--r-lg); border: 1px solid var(--float-edge); background: var(--panel); }
-.modal-body .slist > .row { min-height: 52px; padding: var(--sp-2) 0; }
+/* A settings section has a small name at the card's left edge, then its rows on one rounded card. */
+:is(.modal-body, .svc-page, .ms-pane) .slist { --slist-pad: var(--sp-4); padding-inline: var(--slist-pad); border-radius: var(--r-lg); border: 1px solid var(--float-edge); background: var(--panel); }
+:is(.modal-body, .svc-page, .ms-pane) .slist > .row { min-height: 52px; padding: var(--sp-2) 0; }
 .modal-body .slist > .row + .row::before, .modal-body .slist > .note + .row::before { display: none; }
-.modal-body .sgroup > h2, .modal-body .sgroup > .data-heading > h2 { margin: 0 0 var(--sp-2); font-weight: 500; font-size: var(--fs-xs); }
+:is(.set-content, .svc-page, .ms-pane) .slist > .row + .row::before { display: block; }
+:is(.modal-body, .svc-page, .ms-pane) .sgroup > h2, .modal-body .sgroup > .data-heading > h2 { margin: 0 0 var(--sp-2); font-weight: 500; font-size: var(--fs-xs); }
 .modal-body .sgroup > .data-heading { padding-left: 0; }
 .modal-body .sgroup > .data-heading > h2 { margin-bottom: 0; }
 .modal-body .sgroup > .foot { margin-inline: var(--sp-4); }
@@ -593,6 +593,15 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .slist { background: transparent; border: 0; border-radius: 0; --slist-pad: 18px; padding: 0 var(--slist-pad); }
 .slist > .row { min-height: 60px; padding: var(--sp-3) 0; flex-wrap: wrap; row-gap: var(--sp-2); }
 .slist > .row + .row::before, .slist > .note + .row::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--line); }
+/* Navigable settings rows fill through the card's padding. The separate layer leaves
+   the hairline and controls above it, including where a dialog hides the hairline. */
+.slist > .row.row-open { isolation: isolate; }
+.slist > .row.row-open::after { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--slist-pad)); pointer-events: none; }
+.slist > .row.row-open:hover:not(:disabled)::after { background: var(--hover); }
+.slist > .row.row-open:has(:active)::after, .slist > .row.row-open:active:not(:disabled)::after { background: var(--pressed); }
+.slist > .row.row-open:first-child::after { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
+.slist > .row.row-open:last-child::after { border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }
+.slist > .btn.row-open:is(:hover, :active):not(:disabled) { background: transparent; }
 .slist > .row > .lbl { min-width: 12em; }
 .slist > .row > .ctl { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .slist .d { max-width: 52ch; margin-top: var(--sp-1); }

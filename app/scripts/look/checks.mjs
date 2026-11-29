@@ -98,6 +98,22 @@ export function checkRendered(name, context = {}) {
     probe.remove();
     return result;
   };
+  const settingsRowFill = row => {
+    require(row?.matches('.slist > .row.row-open:hover'), "the pointer is on a navigable settings row");
+    const card = row.parentElement, fill = getComputedStyle(row, '::after');
+    const box = row.getBoundingClientRect(), outer = card.getBoundingClientRect();
+    require(fill.backgroundColor === tokenColour(row, '--hover'), "the shared row layer has the hover fill");
+    require(Math.abs(box.left + parseFloat(fill.left) - outer.left) <= 1.5 &&
+      Math.abs(box.right - parseFloat(fill.right) - outer.right) <= 1.5 &&
+      fill.top === '0px' && fill.bottom === '0px', "the hover fill reaches both edges of the card and the whole row height");
+    if (row === card.firstElementChild) require(fill.borderTopLeftRadius === getComputedStyle(card).borderTopLeftRadius, "the fill follows the card's top corners");
+    if (row === card.lastElementChild) require(fill.borderBottomRightRadius === getComputedStyle(card).borderBottomRightRadius, "the fill follows the card's bottom corners");
+    return fill.backgroundColor;
+  };
+  if (name === "settings-list-hover") {
+    const row = document.querySelector('.slist > .row.row-open:hover');
+    return { check: name, fill: settingsRowFill(row) };
+  }
   /** R-UI-184: the question that confirms a destructive action has the app's solid red primary with white words. */
   const requireRedDialog = (dialog, what) => {
     const action = dialog.querySelector(".mb-dlg-act .btn.pri");
@@ -817,12 +833,7 @@ export function checkRendered(name, context = {}) {
       require(!window.__look.calls.some(call => call.method === 'skills.library.delete'), 'nothing is deleted before confirmation');
     }
     if (name === 'skill-library-row-lit') {
-      // The lit row is the card itself, never a smaller rounded box inside it.
-      const row = document.querySelector('.skl-list > .skl-pack[data-skl-pack="set:1"]'), card = row.parentElement;
-      const fill = getComputedStyle(row).backgroundColor, r = row.getBoundingClientRect(), c = card.getBoundingClientRect();
-      require(!/rgba\(0, 0, 0, 0\)|transparent/.test(fill), `the row is lit (${fill})`);
-      require(Math.abs(r.left - c.left) <= 1.5 && Math.abs(r.right - c.right) <= 1.5 && Math.abs(r.top - c.top) <= 1.5, "the lit row is the card's full width from its top edge");
-      require(getComputedStyle(row).borderTopLeftRadius === getComputedStyle(card).borderTopLeftRadius, "the lit row has the card's corners");
+      settingsRowFill(document.querySelector('.skl-list > .skl-pack[data-skl-pack="set:1"]'));
     }
     if (name === 'skill-library-open') {
       const skills = [...document.querySelectorAll('.skl-page .skl-skills .skl-skill')];
@@ -1191,7 +1202,7 @@ export function checkRendered(name, context = {}) {
     }
     else {
       // Three entries of the fixture, and the Composio key first while one is saved (#320).
-      const rows = vault.querySelectorAll('.vault-row').length, composio = window.__look.data.composioConfigured ? 1 : 0;
+      const rows = vault.querySelectorAll('.slist.vault-list > .row.row-open.vault-row').length, composio = window.__look.data.composioConfigured ? 1 : 0;
       require(rows === 3 + composio && vault.textContent.includes('出差用公司卡'), `all kinds and hints appear (${rows} rows)`);
       const about = vault.querySelector(':scope > p.dim'), lines = new Map();
       for (let offset = 0; offset < about.firstChild.textContent.length; offset++) {
@@ -2138,7 +2149,7 @@ export function checkRendered(name, context = {}) {
     return {check: name, switches: switches.length};
   }
   if (name === "safety-rules-icons") {
-    const rows = [...document.querySelectorAll('.rules-row')];
+    const rows = [...document.querySelectorAll('.slist.rules-card > .row.row-open.rules-row')];
     require(rows.length === 3 && rows.every(row => visible(row.querySelector('[data-rule="edit"] svg')) && visible(row.querySelector('[data-rule="delete"].danger svg')) && !row.querySelector('[data-rule="more"], [data-overflow]')),
       "each rule has its pencil and its red trash icon on its row, and no ⋯");
     const tools = rows.map(row => row.querySelector('.rules-tools').getBoundingClientRect());
@@ -6593,7 +6604,7 @@ export function checkRendered(name, context = {}) {
       const controls = row.querySelector(':scope > .ctl');
       const toggle = controls?.querySelector(':scope > .tg[role="switch"]');
       const open = controls?.querySelector(':scope > .tg + .btn.icon.row[data-svc="open"]');
-      require(row.className === 'row' && visible(text) && visible(detail) && visible(toggle) && visible(open), `${row.dataset.id} uses the shared label and controls`);
+      require(row.matches('.row.row-open') && visible(text) && visible(detail) && visible(toggle) && visible(open), `${row.dataset.id} uses the shared label and controls`);
       const style = getComputedStyle(row), box = row.getBoundingClientRect();
       require(style.minHeight === '52px' && sameEdge(box.height, rows[0].getBoundingClientRect().height), "all rows use the same Settings height");
       require(sameEdge(label.getBoundingClientRect().left, box.left) && sameEdge(controls.getBoundingClientRect().right, box.right), "labels and controls align to the row edges");
@@ -6663,8 +6674,17 @@ export function checkRendered(name, context = {}) {
       require(page.scrollWidth <= page.clientWidth + 1, "the page does not scroll sideways");
       return { check: name, kind: 'service', cards: cards.length };
     }
-    const listed = [...document.querySelectorAll('#svc-dialog .svc-srv')].filter(visible);
+    const section = page?.querySelector('section.sgroup[data-svc-providers]');
+    const card = section?.querySelector(':scope > h2 + .slist');
+    const listed = [...(card?.querySelectorAll(':scope > .row.row-open.svc-srv') ?? [])].filter(visible);
     if (listed.length) {
+      require(listed.length === card.children.length && !page.querySelector('.cs-list, .cs-item'), "one Settings card holds every provider");
+      require(visible(page.querySelector('.svc-head .tg[role="switch"]')), "the capability switch stays in the header");
+      together([section.querySelector('h2'), card], 'left', 'the section title and card');
+      require(getComputedStyle(card).borderTopWidth === '1px' && getComputedStyle(card).backgroundColor === tokenColour(card, '--panel'), "the card has the shared fill and edge");
+      require(listed.every(row => Math.abs(row.getBoundingClientRect().height - 52) <= 1), "provider rows have the shared height");
+      require(listed.slice(1).every(row => getComputedStyle(row, '::before').display === 'block' && getComputedStyle(row, '::before').height === '1px'), "a shared hairline stands between provider rows");
+      require(card.querySelectorAll('.svc-chk[role="img"]').length <= 1, "only the provider in use can have a check");
       together(listed.map(row => row.querySelector('.ic')), 'left', 'the marks'); together(listed.map(row => row.querySelector('.nm')), 'left', 'the names');
       together(listed.map(row => row.querySelector('.chev')), 'right', 'the chevrons'); together(listed.map(row => row.querySelector('.svc-chk')), 'right', 'the checks');
       together(listed, 'left', 'the rows'); together(listed, 'right', 'the rows');
@@ -10479,6 +10499,15 @@ export function checkRendered(name, context = {}) {
     require(!chip || getComputedStyle(chip).color !== getComputedStyle(document.querySelector(".composer .cmp-model .mp-tname")).color, "the chip says it in the warning colour");
     return { check: name };
   }
+  if (name === "settings-model-lists") {
+    const page = document.querySelector('.modal-body .models-page');
+    const accounts = page?.querySelector('.cli-accounts > .slist');
+    const providers = page?.querySelector('.pv > .slist');
+    require(visible(accounts) && [...accounts.children].every(row => row.matches('.row.row-open.cli-card')), "subscription accounts share one Settings card");
+    require(visible(providers) && [...providers.children].every(row => row.matches('.row.row-open')) &&
+      providers.lastElementChild?.matches('[data-pv="directory"]'), "providers and the add action share one Settings card");
+    return { check: name };
+  }
   if (name === "settings-models-fresh") {
     // A fresh install: every model row unset and no provider named on the page (R-DEFAULT-05).
     const page = document.querySelector(".modal-scrim .modal");
@@ -12839,9 +12868,8 @@ export function checkRendered(name, context = {}) {
   // R-UI-157: the skill's row is lit as one under the pointer, its switch on the fill.
   if (name === "member-settings-row-lit") {
     const open = document.querySelector('.ms-pane [data-ms="skill-open"]'), row = open.closest('.ms-row'), toggle = row.querySelector(':scope > .tg');
-    const fill = getComputedStyle(row).backgroundColor, own = getComputedStyle(open).backgroundColor;
+    const fill = settingsRowFill(row), own = getComputedStyle(open).backgroundColor;
     require(open.matches(':hover'), 'the pointer is on the skill');
-    require(!/rgba\(0, 0, 0, 0\)|transparent/.test(fill), `the row is lit (${fill})`);
     require(/rgba\(0, 0, 0, 0\)|transparent/.test(own), `the button has no fill of its own over the row's (${own})`);
     const box = row.getBoundingClientRect(), knob = toggle.getBoundingClientRect();
     require(knob.left >= box.left && knob.right <= box.right && knob.top >= box.top && knob.bottom <= box.bottom, 'the switch stands inside the lit row');
@@ -12851,7 +12879,7 @@ export function checkRendered(name, context = {}) {
     const toggle = document.querySelector('.ms-pane [data-ms="skill-toggle"][aria-checked="true"]'), row = toggle.closest('.ms-row');
     require(toggle.matches(':hover') && row.matches(':hover'), 'the pointer is on the switch, inside its row');
     require(/brightness/.test(getComputedStyle(toggle).filter), `the switch answers the pointer (${getComputedStyle(toggle).filter})`);
-    require(!/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(row).backgroundColor), 'its row is lit around it');
+    settingsRowFill(row);
     return { check: name };
   }
   if (name.startsWith("member-settings-place-")) {

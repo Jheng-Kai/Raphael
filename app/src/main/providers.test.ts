@@ -65,29 +65,29 @@ beforeEach(() => {
 test.each(["zh-TW", "en", "ja"] as const)("%s: the add button is the last provider card and closes back to that card", async (locale) => {
   setLocale(locale);
   const panel = mount(); await panel.load();
-  const grid = root.querySelector(".pv > .pv-grid")!;
-  const add = root.querySelector<HTMLButtonElement>('button.pv-card[data-pv="directory"]');
+  const list = root.querySelector(".pv > .slist")!;
+  const add = root.querySelector<HTMLButtonElement>('button.row.row-open[data-pv="directory"]');
   expect(add).not.toBeNull();
-  expect(grid.lastElementChild).toBe(add);
-  expect(grid.children).toHaveLength(2);
-  expect(add?.querySelector(".nm")?.textContent).toBe(t("providers.add"));
+  expect(list.lastElementChild).toBe(add);
+  expect(list.children).toHaveLength(2);
+  expect(add?.querySelector(".t")?.textContent).toBe(t("providers.add"));
   expect(add?.querySelector(".ic .i")).not.toBeNull();
-  expect(add?.querySelector(".ds")?.textContent).toContain("OpenAI");
-  if (locale === "zh-TW") expect(add?.querySelector(".ds")?.textContent).toBe("OpenAI、Claude、Ollama…等 60 家");
+  expect(add?.querySelector(".d")?.textContent).toContain("OpenAI");
+  if (locale === "zh-TW") expect(add?.querySelector(".d")?.textContent).toBe("OpenAI、Claude、Ollama…等 60 家");
   expect(providersAddHTML(panel.view())).toBe("");
   click('[data-pv="directory"]');
   expect(root.querySelector('[role="dialog"]')).not.toBeNull();
   root.querySelector<HTMLElement>("#pv-kind-search")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  expect(document.activeElement).toBe(root.querySelector('button.pv-card[data-pv="directory"]'));
+  expect(document.activeElement).toBe(root.querySelector('button[data-pv="directory"]'));
 });
 
-test("with no connected providers the grid contains only the add card", async () => {
+test("with no connected providers the card contains only the add row", async () => {
   api.providersList.mockResolvedValue({ providers: [] });
   const panel = mount(); await panel.load();
-  const grid = root.querySelector(".pv > .pv-grid")!;
-  expect(grid).not.toBeNull();
-  expect(grid.children).toHaveLength(1);
-  expect(grid.firstElementChild).toBe(root.querySelector('button[data-pv="directory"]'));
+  const list = root.querySelector(".pv > .slist")!;
+  expect(list).not.toBeNull();
+  expect(list.children).toHaveLength(1);
+  expect(list.firstElementChild).toBe(root.querySelector('button[data-pv="directory"]'));
   click('[data-pv="directory"]');
   expect(root.querySelectorAll(".pv-add")).toHaveLength(kinds.length);
 });
@@ -374,7 +374,7 @@ test("connected cards show status and open their editor, with no switch; the add
   const panel = mount(); await panel.load();
   expect(root.textContent).toContain("42 models");
   expect(root.querySelector('[role="switch"], [data-pv="toggle"], [data-pv="enable"]')).toBeNull();
-  expect(root.querySelector('.pv-grid .pv-card [data-pv="open"]')).not.toBeNull();
+  expect(root.querySelector('.pv > .slist > .row.row-open [data-pv="open"]')).not.toBeNull();
   expect(root.querySelector('[role="dialog"]')).toBeNull();
   click('[data-pv="directory"]');
   for (const title of ["Providers", "Add a provider", "Official", "Gateways and cloud", "Local"]) expect(root.textContent).toContain(title);
@@ -385,8 +385,8 @@ test("connected cards show status and open their editor, with no switch; the add
 test("a provider turned off in an earlier version says so, and 啟用 turns it on again", async () => {
   api.providersList.mockResolvedValueOnce({ providers: [{ ...(await api.providersList()).providers[0], enabled: false }] });
   const panel = mount(); await panel.load();
-  expect(root.querySelector(".pv-grid .pv-card .ds")?.textContent).toBe("Off");
-  const enable = root.querySelector<HTMLButtonElement>('.pv-grid .pv-card [data-pv="enable"]')!;
+  expect(root.querySelector(".pv > .slist .pv-item .d")?.textContent).toBe("Off");
+  const enable = root.querySelector<HTMLButtonElement>('.pv > .slist .pv-item [data-pv="enable"]')!;
   expect(enable.textContent).toBe("Turn on");
   enable.click(); await flush();
   expect(api.providersUpdate).toHaveBeenCalledWith({ id: "p3", enabled: true });
@@ -433,8 +433,8 @@ test("removing a provider asks in the red dialog before removing the connection"
   document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click(); await flush();
   expect(api.providersRemove).toHaveBeenCalledWith("p3");
   expect(root.querySelector('[role="dialog"]')).toBeNull();
-  expect(root.querySelectorAll(".pv > .pv-grid > .pv-card")).toHaveLength(1);
-  expect(root.querySelector(".pv > .pv-grid > .pv-card")?.getAttribute("data-pv")).toBe("directory");
+  expect(root.querySelectorAll(".pv > .slist > .row")).toHaveLength(1);
+  expect(root.querySelector(".pv > .slist > .row")?.getAttribute("data-pv")).toBe("directory");
 });
 
 test("provider changes refresh the connected rows and discovered models without exposing a typed replacement key", async () => {

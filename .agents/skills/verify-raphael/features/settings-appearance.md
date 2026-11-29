@@ -52,22 +52,33 @@ core/tests/memory, the members management suites and architecture/test_boundarie
 Settings has eight flat tabs: 一般, 模型, 用量 (R-USE-01, see [Usage](usage.md)), 工具, 團隊技能, 聽寫與快捷鍵, 安全 and 關於.
 Up and Down move focus through the list in that order. There are no
 group names, no search box and no line under a tab's name. Each tab is its name, then sections: a small name
-over one rounded card (`--panel`) of rows with no lines between them, the name left and the control right.
+over one rounded card (`--panel`) with shared row hairlines, the name left and the control right.
 一般 holds, in order: 關於你 (the owner's picture, name and about me), 外觀 (theme and language), 拉斐爾 (the
 routines' time zone) and 啟動 (the guide). Telegram, Slack and Discord are no section here: each member's panel
 sets them up in its conversation. Older links land on 一般: `appearance` scrolls to its section, and
 `messaging` and `memory` open 一般 as it is. 連結應用程式 stays a dialog of its own from the sidebar (R-UI-111).
 This supersedes the About-you grouping and the search notes below.
 
-### Tools home
+### Settings cards and Tools provider pages
 
 Tools opens with the Settings header and one Services section. The section uses the same heading and
 rounded card as General and Models. Its rows have the capability name and the current service or model
 on the left, and the switch and the chevron button on the right. While the service is unknown, the
 second line describes the capability. A row at rest has the card's fill, and keyboard focus uses the
 shared control ring. The chevron or the row opens the capability, and the switch operates independently.
-`tools` runs `tools-settings-template` for the header, card, aligned rows and absence of a highlight at
-rest. See [Speech output](conversation.md#speech-output) for capability and provider pages.
+`tools` checks the header, card, aligned rows and neutral state at rest. After hovering a middle row,
+it checks the shared `::after` fill reaches both edges. Every capability puts its providers under
+the Installed heading in one card, with a mark, name and muted status, then the selected check
+and chevron. Each provider is a keyboard-focusable button and the capability switch stays in the
+header. `tools-speech-providers` and `onboarding-abilities-choice` verify the shared card and alignment.
+See [Speech output](conversation.md#speech-output) for provider setup.
+
+R-UI-187 also covers the Models provider and subscription lists, Team skills package and skill
+lists, and Safety's vault entries and rules. The `models`, `skill-library-row-lit`, `vault-list` and
+`safety-rules-icons` scenes check those lists. The provider directory and model catalog keep their
+dialog layouts. Menus for models, languages, voices and skill access keep their picker rows.
+The vault shares its selection rows with group dialogs for member access and import previews.
+The first-run ability overview retains its connection rows.
 
 ## 團隊技能 (R-SKILL-17)
 
