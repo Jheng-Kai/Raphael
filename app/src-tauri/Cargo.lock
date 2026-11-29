@@ -74,6 +74,7 @@ dependencies = [
  "log",
  "objc2",
  "objc2-foundation",
+ "semver",
  "serde",
  "serde_json",
  "tauri",

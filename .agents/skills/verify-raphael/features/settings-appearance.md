@@ -131,9 +131,13 @@ appear. The native check returns before contacting the feed; the release-page ac
 no update request. about-no-updater-key checks the real settings entry, native opener boundary and
 absence of another update check.
 A newer version shows escaped notes and an install action. Background checking is on by default and
-checks and downloads hourly. An owner's press authorizes installation. It proceeds with an idle roster;
-active or waiting members defer the request until idle, and a second press cancels. An unknown roster
-defers installation. A core that refused a newer database starts no members, so that startup screen can
+checks and downloads hourly, even when a download is ready. The ready version and its notes stay visible
+until a newer signed download passes verification and replaces it. A press with a ready download checks
+for a newer version first and uses the ready download if checking or downloading fails. The selected
+download is verified again before installation. An owner's press authorizes installation with an idle
+roster. Active or waiting members defer the request until idle, keeping the selected download, and a
+second press cancels. An unknown roster defers installation. A core that refused a newer database
+starts no members, so that startup screen can
 install on request. The startup screen shows checking and downloading in the primary button, and reports
 a current version or unavailable updater in one line. On a Mac the updater replaces the app bundle and
 the shell requests a restart. The signed artifact must include the manifest's version. One startup receipt
@@ -160,8 +164,10 @@ cargo clippy --offline --locked --all-targets -- -D warnings; vendored listener 
 Use the official updater 2.14.1 recorded in Cargo.lock; populate the private Cargo cache
 from an authorized fetch before running offline. The fake-feed test covers a valid artifact,
 tampered bytes, an empty signature, an inflated version with an old signature and an older
-release, using a temporary generated key and never executing the payload. MSVC embeds the
-shared common-controls v6 manifest in both the app and library unit-test executables.
+release. The ready-download tests cover replacement after verification, same-version checks,
+fallback when verification or the feed fails, and the selected download during waiting and
+installation. These tests generate temporary signing keys and never execute an installer. MSVC embeds
+the shared common-controls v6 manifest in both the app and library unit-test executables.
 No private key belongs in source.
 
 ## Settings merge consumers
