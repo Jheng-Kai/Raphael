@@ -33,11 +33,12 @@ test("subscription cards show readiness and only their applicable action; login 
   const cards = root.querySelectorAll(".cli-card:not([data-chatgpt-card])");
   expect(cards).toHaveLength(3);
   expect(cards[0].textContent).toContain("已登入 · v2.1.69");
-  // A connected account's one action is the unplugged plug: no ⋯, no trash.
+  // A connected account's one action is the unplugged plug, red as every disconnect is: no ⋯, no trash.
   const unplug = cards[0].querySelector<HTMLElement>('[data-cli-disconnect="claude"]')!;
   expect(unplug.getAttribute("aria-label")).toBe("中斷連線 Claude Code");
   expect(unplug.querySelector("svg path")?.getAttribute("d")).toBe("m19 5 3-3");
-  expect(root.querySelector("[data-overflow], [data-cli-menu], .btn.icon.danger")).toBeNull();
+  expect(root.querySelector("[data-overflow], [data-cli-menu]")).toBeNull();
+  expect(unplug.classList.contains("danger")).toBe(true);
   expect(cards[1].textContent).toContain("未登入"); expect(cards[2].textContent).toContain("未安裝");
   await controller.click(cards[1].querySelector("button")!);
   expect(api.brainsCliLogin).toHaveBeenCalledWith("codex");
@@ -45,14 +46,14 @@ test("subscription cards show readiness and only their applicable action; login 
   expect(api.openExternalUrl).toHaveBeenCalledWith("https://antigravity.google/download");
 });
 
-test("the unplug asks in the quiet dialog, disconnects once on confirmation, and the card connects again", async () => {
+test("the unplug asks in the red dialog, disconnects once on confirmation, and the card connects again", async () => {
   api.brainsCli.mockResolvedValue({ clis: CLIS });
   const root = document.createElement("div"); document.body.append(root);
   const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
   await controller.load();
   // 取消 disconnects nothing.
   let pressed = controller.click(root.querySelector('[data-cli-disconnect="claude"]')!);
-  const dialog = document.querySelector<HTMLElement>(".mb-dialog.mb-delete.is-quiet")!;
+  const dialog = document.querySelector<HTMLElement>(".mb-dialog.mb-delete")!;
   expect(dialog.querySelector("h2")!.textContent).toBe("中斷連線 Claude Code？");
   expect(dialog.querySelector(".mb-dlg-body")!.textContent).toBe("之後要再用 Claude Code，需要重新登入。");
   expect(dialog.querySelector('[data-dlg="delete"]')!.textContent).toBe("中斷連線");

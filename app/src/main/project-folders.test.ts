@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { settingsSet } from "./api";
-import { chooseProject, rememberProject } from "./project-folders";
+import { chooseProject, folderName, rememberProject } from "./project-folders";
 import type { BrainSettings } from "./types";
 
 vi.mock("./api", () => ({ settingsSet: vi.fn() }));
@@ -15,6 +15,11 @@ const defaults: BrainSettings = {
   stt_engine: "cloud",
   stt_cloud_model: "",
 };
+
+it("uses each platform's path separators for recent folder names", () => {
+  expect(folderName("C:\\Example\\Repo\\")).toBe("Repo");
+  expect(folderName("/example/Notes\\Archive/")).toBe("Notes\\Archive");
+});
 
 it("chooses the remembered Windows project when the picker returns a different spelling", async () => {
   const path = "C:\\Work\\Project";

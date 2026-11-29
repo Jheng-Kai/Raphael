@@ -113,10 +113,17 @@ class ProviderRegistry:
         return self.keys if pid == "openrouter" else self._credential(pid)
 
     def openai_api_key(self, *, check_only=False):
-        """Use an existing, enabled OpenAI API connection with the official endpoint."""
+        return self.official_api_key("openai", check_only=check_only)
+
+    def official_api_key(self, kind, *, check_only=False):
+        """Reuse credentials of an enabled connection to the vendor's official endpoint."""
+        endpoint = BY_KIND[kind]["default_base_url"]
+        official = {endpoint}
+        if kind == "google":
+            official.add(endpoint + "/v1beta/openai")
         for pid, config in self._configs.items():
-            if (config["enabled"] and config["kind"] == "openai"
-                    and config["base_url"].rstrip("/") == "https://api.openai.com/v1"):
+            if (config["enabled"] and config["kind"] == kind
+                    and config["base_url"].rstrip("/") in official):
                 key = self._has_credential(pid, config) if check_only else self._secret(pid).get()
                 if key:
                     return key

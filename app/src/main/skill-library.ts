@@ -102,7 +102,7 @@ export function accessText(access: Access, members: LibraryMember[]): string {
 }
 
 /** A package's controls, on its row and on its page: who may use it and its switch; on its page also an update button when
- *  it has a source, and its trash, which asks in the quiet dialog (Settings has no right click and no ⋯: R-UI-44, R-UI-56). */
+ *  it has a source, and its trash, which asks in the red dialog (Settings has no right click and no ⋯: R-UI-44, R-UI-56). */
 function controlsHTML(p: LibraryPackage, v: SkillLibraryView, page = false): string {
   const busy = v.refreshing.has(p.key) ? " disabled" : "";
   return `<div class="ctl">` +
@@ -110,7 +110,7 @@ function controlsHTML(p: LibraryPackage, v: SkillLibraryView, page = false): str
     `<button type="button" class="sel skl-access" data-skl="access" data-key="${esc(p.key)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("vault.access"))}"${busy}>` +
     `<span>${esc(accessText(p.access, v.members))}</span>${ico("down")}</button>` +
     (page && p.updatable ? iconBtn("refresh", t("skillLib.update"), ` data-skl="refresh" data-key="${esc(p.key)}"${busy}`) : "") +
-    (page ? iconBtn("trash", t("skillLib.remove"), ` data-skl="remove" data-key="${esc(p.key)}"${busy}`) : "") +
+    (page ? iconBtn("trash", t("skillLib.remove"), ` data-skl="remove" data-key="${esc(p.key)}"${busy}`, "", { danger: true }) : "") +
     tg(p.enabled, `${t("members.profile.enable")} ${p.name}`, ` data-skl="toggle" data-key="${esc(p.key)}"${busy}`) +
     `</div>`;
 }
@@ -138,7 +138,7 @@ function libraryLabelHTML(name: string, description: string, count = ""): string
 }
 
 function libraryRowHTML(className: string, attrs: string, label: string, controls: string): string {
-  return `<div class="row skl-entry ${className}" ${attrs}>${label}${controls}</div>`;
+  return `<div class="row row-open skl-entry ${className}" ${attrs}>${label}${controls}</div>`;
 }
 
 /** A skill's own switch, off while its package is. */
@@ -149,9 +149,9 @@ const skillToggleHTML = (p: LibraryPackage, skill: LibrarySkill, v: SkillLibrary
 const skillRenameHTML = (p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView): string =>
   p.key.startsWith("set:") ? "" : iconBtn("pencil", t("skillLib.rename"), ` data-skl="skill-rename" data-key="${esc(p.key)}" data-id="${skill.id}"${v.refreshing.has(p.key) ? " disabled" : ""}`);
 
-/** A plugin's skill's trash, on its own page: it asks in the quiet dialog. */
+/** A plugin's skill's trash, on its own page: it asks in the red dialog. */
 const skillRemoveHTML = (p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView): string =>
-  iconBtn("trash", t("skillLib.remove"), ` data-skl="skill-remove" data-key="${esc(p.key)}" data-id="${skill.id}"${v.refreshing.has(p.key) ? " disabled" : ""}`);
+  iconBtn("trash", t("skillLib.remove"), ` data-skl="skill-remove" data-key="${esc(p.key)}" data-id="${skill.id}"${v.refreshing.has(p.key) ? " disabled" : ""}`, "", { danger: true });
 
 /** A skill of a plugin: the whole row opens the skill's page, its switch at the right. */
 function pluginSkillHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView): string {
@@ -759,7 +759,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
   /** A package's trash, on its page: the package is removed after confirmation. */
   const removePackage = async (key: string): Promise<void> => {
     const p = byKey(key);
-    if (!p || !(await confirmDelete(p.name, { quiet: true, words: { title: t("confirm.removeTitle", { p0: p.name }), hint: t("skillLib.removeHint"), action: t("skillLib.remove") } }))) return;
+    if (!p || !(await confirmDelete(p.name, { words: { title: t("confirm.removeTitle", { p0: p.name }), hint: t("skillLib.removeHint"), action: t("skillLib.remove") } }))) return;
     await core("skills.library.delete", { key })
       .then(() => {
         state.packages = state.packages.filter(other => other.key !== key);
@@ -787,7 +787,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
    *  was its last skill. */
   const removeSkill = async (key: string, id: number): Promise<void> => {
     const known = byKey(key)?.skills.find(skill => skill.id === id);
-    if (!known || !(await confirmDelete(known.name, { quiet: true, words: { title: t("confirm.removeTitle", { p0: known.name }), hint: t("skillLib.removeHint"), action: t("skillLib.remove") } }))) return;
+    if (!known || !(await confirmDelete(known.name, { words: { title: t("confirm.removeTitle", { p0: known.name }), hint: t("skillLib.removeHint"), action: t("skillLib.remove") } }))) return;
     await core<{ package?: LibraryPackage }>("skills.library.delete", { key, skill: id })
       .then(answer => {
         if (answer?.package) replace(answer.package);

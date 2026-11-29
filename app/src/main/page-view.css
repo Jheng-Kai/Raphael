@@ -4,10 +4,10 @@
    The page (R-PAGE-08) is the whole area right of the sidebar:
    the details panel is folded while it stands, the header's centre is the page's own pill and Share is at the right. A report
    scrolls as one in that area; an HTML page does not: its frame is the page's own window (R-PAGE-10) and the page scrolls in it.
-   The area (R-PAGE-11) runs to the window's foot and the composer floats over it at its usual place and width, on its own surface,
-   with no band behind it, and as one line (R-PAGE-15). What floats there (page-view.ts measures it: `--pgv-dock`, the composer's dock, and
-   `--pgv-say`, the answer line over it) is `--pgv-under`: a report scrolls its last line clear above it, and an HTML page is told
-   it (page-card.ts `.pgv-foot`) and scrolls its own last line clear above it, its frame itself running to the window's foot. */
+   The area (R-PAGE-11) runs to the window's foot, behind the composer, and shows no band, row or fade across it: the page's own content is what
+   shows around the composer, which floats over it as a small pill (R-PAGE-15, R-PAGE-18). What floats there (page-view.ts measures it:
+   `--pgv-dock`, the composer's dock, and `--pgv-say`, the answer line over it) is `--pgv-under`: a report scrolls its last line clear above it,
+   and an HTML page is told it (page-card.ts `.pgv-foot`) and scrolls its own last line clear above it, its frame itself running to the foot. */
 .ra-stage.is-page { --pgv-under: calc(var(--pgv-dock, 0px) + var(--sp-1) + var(--pgv-say, 0px) + var(--sp-2)); display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
 /* The voice flyer is the one thing that stays beside them: the thread's own "hearing" line is hidden with the thread, so it is the
    only sign left that the owner is heard (voice-mode.ts). It stands over the page, takes no pointer there (the
@@ -28,14 +28,26 @@
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page > :is(.ra-dock, .ra-scroll) { padding-inline: calc(var(--row-edge) + var(--pa-dock-x)); }
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page > .pgv :is(.pgv-status, .rp-scroll) { padding-inline: calc(var(--row-edge) + var(--pa-dock-x)); }
 /* The dock is no band: only what stands in it (the composer, a card in its place, a notice) takes the pointer, and everything around
-   them is the page's, which scrolls and works under it. */
-.ra-stage.is-page > .ra-dock { grid-area: 2 / 1; position: relative; z-index: 2; background: none; pointer-events: none; }
+   them is the page's, which scrolls and works under it. It stands `--pgv-pill-gap` above the window's foot, with no space above it. */
+.ra-stage.is-page > .ra-dock { grid-area: 2 / 1; position: relative; z-index: 2; background: none; pointer-events: none; padding-top: 0; padding-bottom: var(--pgv-pill-gap); }
 .ra-stage.is-page > .ra-dock > * { pointer-events: auto; }
-/* While a page stands the composer is one line (R-PAGE-15): the words and the send or voice button, with none of what sets the
-   next message up (the +, the permission, the folder and the branch, the model). They are back as soon as the page is put away. */
-.ra-stage.is-page > .ra-dock .composer :is(.cmp-attach, .cmp-mode, .cmp-work, .cmp-model) { display: none; }
-.ra-stage.is-page > .ra-dock .composer .cmp-row { grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: var(--sp-1); }
-.ra-stage.is-page > .ra-dock .composer .cmp-bar { align-self: end; }
+/* While a page stands the composer is a small floating pill (R-PAGE-15, R-PAGE-18), the same for every page of every kind and every member: centred
+   over the page, `--pgv-pill-h` tall, as wide as `--pgv-pill-max` and no wider, fully rounded, on its own surface with its hairline. One row: the +, the
+   words and the one button that sends or speaks them, round and 32 px, with none of what sets the next message up (the permission, the folder and
+   the branch, the model). They are back as soon as the page is put away. */
+.ra-stage.is-page > .ra-dock > :is(.composer, .ask-card, .draft-panel) { width: 100%; max-width: var(--pgv-pill-max); margin-inline: auto; }
+.ra-stage.is-page > .ra-dock > .composer { padding: 0; border-width: 0; background: none; box-shadow: none; pointer-events: none; }
+.ra-stage.is-page > .ra-dock > .composer > * { pointer-events: auto; }
+/* Draft attachments, quotes and the page's draft notice stay accessible above the input row. */
+.ra-stage.is-page > .ra-dock .composer > :is(.cmp-files, .cmp-quote, .cmp-page-note) { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--panel); }
+.ra-stage.is-page > .ra-dock .composer > .cmp-page-note { order: -1; }
+.ra-stage.is-page > .ra-dock .composer .cmp-attach, .ra-stage.is-page > .ra-dock .composer .cmp-pair .btn { box-sizing: border-box; width: 32px; height: 32px; min-height: 32px; border-radius: var(--r-pill); }
+.ra-stage.is-page > .ra-dock .composer :is(.cmp-attach, .cmp-pair) :is(.i, .cmp-plane) { width: 20px; height: 20px; }
+.ra-stage.is-page > .ra-dock .composer :is(.cmp-input, .cmp-mirror) { height: 32px; min-height: 32px; max-height: 32px; padding-block: var(--sp-1); line-height: 24px; }
+.ra-stage.is-page > .ra-dock .composer :is(.cmp-mode, .cmp-work, .cmp-model) { display: none; }
+.ra-stage.is-page > .ra-dock .composer .cmp-row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-1); height: var(--pgv-pill-h); padding-inline: var(--sp-2); border: 1px solid; border-color: inherit; border-radius: var(--r-pill); background: var(--panel); box-shadow: var(--composer-shadow); }
+.ra-stage.is-page > .ra-dock .composer .cmp-bar { display: contents; }
+.ra-stage.is-page > .ra-dock .composer .cmp-attach { order: -1; }
 .pgv { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; background: var(--content); }
 .pgv[hidden] { display: none; }
 .pgv-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
@@ -98,8 +110,8 @@
 
 /* What the member does with a message written under the page: the same line as in the thread while it works, then the first
    words of its reply (the arrow brings it in full). The page runs under the composer (R-PAGE-11), so the line floats with it: just
-   over the composer, in its column, on the composer's own surface, so it never reads as the page's last line and reads over a light
+   over the pill, in its column, on the pill's own surface, so it never reads as the page's last line and reads over a light
    page and a dark one alike. It takes no pointer: the page under it scrolls and works. */
 .pgv-status { position: absolute; inset-inline: 0; bottom: calc(var(--pgv-dock, 0px) + var(--sp-1)); z-index: 1; padding: 0 var(--pa-dock-x); pointer-events: none; }
-.pgv-status > :is(.live-presence, .pgv-reply) { box-sizing: border-box; max-width: var(--pa-colw); height: 36px; margin: 0 auto; padding: 0 var(--sp-4); border: 1px solid var(--edge); border-radius: var(--pa-cmp-r); background: var(--panel); box-shadow: var(--composer-shadow); }
+.pgv-status > :is(.live-presence, .pgv-reply) { box-sizing: border-box; max-width: var(--pgv-pill-max); height: 36px; margin: 0 auto; padding: 0 var(--sp-4); border: 1px solid var(--edge); border-radius: var(--pa-cmp-r); background: var(--panel); box-shadow: var(--composer-shadow); }
 .pgv-reply { overflow: hidden; color: var(--text-3); font-size: var(--fs-sm); line-height: 34px; text-overflow: ellipsis; white-space: nowrap; }

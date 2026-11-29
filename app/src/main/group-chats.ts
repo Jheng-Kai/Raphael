@@ -34,7 +34,7 @@ import { openMediaLightbox } from "./media-lightbox";
 import { keepReadingPlace } from "./reading-place";
 import { createBackgroundQuestions } from "./background-questions";
 import { conversationCardsHTML, filesHTML, latestProgress, livePresenceHTML, messageActionsHTML, pictureActionsHTML, readAloudActionHTML, updateLiveTimes, waitsAtCard } from "./timeline";
-import { playReplySpeech, stopReplySpeech } from "./reply-speech";
+import { onReplySpeechChanged, playReplySpeech, replySpeechEnabled, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { answerOwnerPage, mountOwnerQuestions, questionWaits } from "./owner-questions";
@@ -502,7 +502,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       key: "message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`,
       turnId: "message" in entry ? entry.message.id : undefined,
       html: renderedMessages.line("message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`,
-        "task" in entry ? tasks : entry, [presentation, addressable, "message" in entry && expandedMessages.has(entry.message.id),
+        "task" in entry ? tasks : entry, [presentation, addressable, "message" in entry && replySpeechEnabled(), "message" in entry && expandedMessages.has(entry.message.id),
           "message" in entry && entry.message.status === "running" ? person(entry.message.member_id)?.activity_label : "",
           "message" in entry ? replyQuoteHTML(entry.message.reply_reference) : ""], () => {
       if("intent" in entry){
@@ -659,6 +659,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     if (refreshTimer !== undefined) return;
     refreshTimer = setTimeout(() => { refreshTimer = undefined; void refresh(true,false); if (!event || event.type !== "WorkerChanged" || event.state === "waiting") void questions.load(); }, 300);
   };listeners.add(listener);onLocaleChange(()=>{if(opened)draw();});
+  onReplySpeechChanged(() => { if (opened) draw(); });
   onAvatarChange(()=>{if(opened && el.isConnected)draw();});
   return {el,close,refresh,
     keepNavigationPlace(): boolean {

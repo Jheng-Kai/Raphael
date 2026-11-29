@@ -101,23 +101,87 @@ test("a removal asks in the shared confirmation dialog, never in its own place (
   expect(asked).toEqual([]);
 });
 
-test("red actions are limited to the approved high-impact actions (R-UI-184)", () => {
-  const approved = [
+test("every destructive action is red, and nothing else is (R-UI-184)", () => {
+  // What deletes, removes, disconnects, clears, resets or wipes something, or turns a safety protection off, is red wherever
+  // it is offered and confirmed: a confirmation's solid red primary (`confirmDelete`), an item of a ⋯ or a right-click menu
+  // (`danger`), and a trash icon or a button that does it directly. This is the whole list of what is red: a red control
+  // that is not a destructive action fails, and so does a destructive action that is not red.
+  const destructive = [
+    // Confirmations (confirmDelete is always red; confirmAsk, for a question that removes nothing, is ordinary).
     'chat-composer.ts: confirmDelete("")',
-    "computer-lifecycle.ts: danger for esc(t('desktop.reset')) = true",
-    "computer-lifecycle.ts: danger for t(maintenanceWords[action][0]) = action === 'reset'",
+    "cli-brains.ts: confirmDelete(name)",
+    "composer-folder.ts: confirmDelete(name)",
+    "connections.ts: confirmDelete(name)",
+    "connections.ts: confirmDelete(name)",
     "group-chats.ts: confirmDelete(room.name)",
-    'group-chats.ts: danger for "delete" = true',
-    'member-column.ts: danger for "delete" = true',
     "member-actions.ts: confirmDelete(m.name)",
+    'member-column.ts: confirmDelete("")',
+    "members-shell.ts: confirmDelete(group.name)",
+    "messaging.ts: confirmDelete(title(kind))",
+    "providers.ts: confirmDelete(name)",
+    "safety-rules.ts: confirmDelete(rule.action)",
+    "services.ts: confirmDelete(name)",
+    "skill-library.ts: confirmDelete(known.name)",
+    "skill-library.ts: confirmDelete(p.name)",
     "vault.ts: confirmDelete(entry.label)",
-    'vault.ts: danger for iconButton("trash", word("remove"), \' data-vault="remove"\', "", { danger: true }) = true',
+    // Items of ⋯ and right-click menus, buttons and trash icons.
+    "cli-brains.ts: danger for iconButton(\"unplug\", `${t(\"brains.disconnect\")} ${name}`, attrs, \"cli-disconnect\", { danger: true }) = true",
+    "computer-lifecycle.ts: confirmDelete('')",
+    'connections.ts: danger for t(group.source ? "conn.disconnect" : "mcp.delete") = true',
+    'group-chats.ts: danger for t("members.delete") = true',
+    'member-column.ts: danger for t("members.delete") = true',
+    'member-column.ts: danger for t("members.sideDelete") = true',
+    "member-column.ts: danger for o.label = true",
+    'member-profile-resources.ts: danger for t("members.profile.delete") = true',
+    'member-profile-resources.ts: danger for t("members.profile.delete") = true',
+    'messaging.ts: danger for t("msg.tg.removeUser", { p0: name }) = true',
+    'messaging.ts: danger for iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true }) = true',
+    'model-picker.ts: danger for t("local.deleteLabel", { p0: target.dataset.title ?? name }) = true',
+    'pages/dictionary.ts: danger for t("dictionary.006", { p0: entry.word }) = true',
+    'pages/history.ts: danger for t("history.004") = true',
+    "safety-rules.ts: danger for iconButton(\"trash\", t(\"rules.delete\", { p0: rule.action }), ` data-rule=\"delete\" data-id=\"${rule.id}\"${off}`, \"\", { danger: true }) = true",
+    'services.ts: danger for iconButton("unplug", `${t("services.remove")} ${name}`, attrs, "row svc-remove", { danger: true }) = true',
+    "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busy}`, \"\", { danger: true }) = true",
+    "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
+    // The destructive slot of an action row covers work chat disconnections.
+    "ui.ts: danger for button({ ...o.destructive, danger: true }) = true",
+    "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\"', \"\", { danger: true }) = true",
   ];
+  // Hand-written markup that carries the red class, and the helpers that put it on.
+  const redMarkup = [
+    "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
+    "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${esc(t(\"account.remove\"))}</button>`",
+    "connections.ts: danger ? ' class=\"danger\"' : \"\"",
+    "desktop-viewer.ts: btn(\"\", \"sm danger\", ' data-desktop=\"discard-teach\" hidden')",
+    "member-column.ts: item.danger ? ' class=\"danger\"' : \"\"",
+    "member-settings.ts: action(\"remove\", t(\"providers.remove\"), \"danger\")",
+    "providers.ts: btn(ico(\"trash\"), \"icon danger\", ` data-pv=\"remove\" data-k=\"pv-remove\" aria-label=\"${esc(t(\"providers.removeNamed\", { p0: name }))}\"${disabled}`)",
+    'ui.ts: a.danger ? " danger" : ""',
+    'ui.ts: b.danger ? "danger" : ""',
+    'ui.ts: options.danger ? " danger" : ""',
+  ];
+  // Keys that read like a destructive action but are not one, or whose red is drawn by something the scan does not read.
+  const notActions = [
+    "composer-folder.ts: projectFolders.remove", // The recent folder's × only opens the shared red confirmation.
+    "composer-rich-toolbar.ts: composer.fmt.unlink", // takes the link off the text being written (R-UI-56: what is being composed)
+    "composer-rich-toolbar.ts: composer.table.delete", // edits the table being written
+    "member-dialogs.ts: members.delete", // the confirmation's own default word; its primary is red by `.mb-delete .btn.pri`
+    "member-dialogs.ts: members.sourceRemove", // the × of a chip in a form being filled
+    "usage-analytics.ts: account.reset", // the state of a usage allowance, not an action
+    "usage-blocks.ts: account.reset",
+  ];
+
   const uses: string[] = [];
-  const literalClasses: string[] = [];
+  const markup: string[] = [];
+  const ordinary: string[] = [];
+  const quiet: string[] = [];
+  const DESTRUCTIVE_KEY = /^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+$/;
+  const DESTRUCTIVE_TAIL = /\.(?:delete|remove|disconnect|reset|unlink|removeNamed|removeUser|deleteLabel|sideDelete|sourceRemove)$/;
+  const TRANSPARENT = new Set(["ico", "esc", "t", "word"]);
   for (const file of sources) {
     const path = rel(file);
-    const source = ts.createSourceFile(path, read(file), ts.ScriptTarget.Latest, true);
+    const text = read(file);
+    const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
     const names = new Set(["confirmDelete"]);
     for (const statement of source.statements) {
       if (!ts.isImportDeclaration(statement)) continue;
@@ -125,51 +189,82 @@ test("red actions are limited to the approved high-impact actions (R-UI-184)", (
       if (!bindings || !ts.isNamedImports(bindings)) continue;
       for (const binding of bindings.elements) if (binding.propertyName?.text === "confirmDelete") names.add(binding.name.text);
     }
+    const callName = (call: ts.CallExpression): string => {
+      const target = ts.isPropertyAccessExpression(call.expression) ? call.expression.name : call.expression;
+      return ts.isIdentifier(target) ? target.text : "";
+    };
+    /** Whether the control around `node` is red: the nearest object, markup or call that is the control itself says so. */
+    const redAround = (node: ts.Node): boolean => {
+      for (let n: ts.Node | undefined = node.parent; n && !ts.isSourceFile(n) && !ts.isBlock(n); n = n.parent) {
+        if (ts.isObjectLiteralExpression(n)) {
+          const keys = n.properties.map((property) => property.name?.getText(source));
+          // A slot filled only on a condition (`destructive: shown ? { … } : undefined`) is the same slot.
+          let parent = n.parent;
+          while (ts.isConditionalExpression(parent) || ts.isParenthesizedExpression(parent)) parent = parent.parent;
+          return /\bdanger\b/.test(n.getText(source)) || (keys.includes("title") && keys.includes("action")) ||
+            (ts.isCallExpression(parent) && callName(parent) === "openConfirmMenu") ||
+            (ts.isPropertyAssignment(parent) && parent.name.getText(source) === "destructive");
+        }
+        if (ts.isTemplateExpression(n) && n.getText(source).includes("<")) return /\bdanger\b/.test(n.getText(source));
+        if (ts.isCallExpression(n) && !(ts.isIdentifier(n.expression) && TRANSPARENT.has(n.expression.text))) {
+          return /\bdanger\b/.test(n.getText(source)) || ["confirmDelete", "openConfirmMenu"].includes(callName(n));
+        }
+      }
+      return false;
+    };
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
-        const target = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
-        if (ts.isIdentifier(target) && names.has(target.text)) {
+        if (names.has(callName(node))) {
+          // Every confirmation is red: there is no option that makes one ordinary.
           const options = node.arguments[1];
-          // A later spread or computed key can override quiet, so count that call as red.
-          const quiet = options && ts.isObjectLiteralExpression(options) && [...options.properties].reverse().find(property =>
-            ts.isSpreadAssignment(property) || (property.name && (ts.isComputedPropertyName(property.name) || /^['"]?quiet['"]?$/.test(property.name.getText(source)))));
-          if (!quiet || !ts.isPropertyAssignment(quiet) || ts.isComputedPropertyName(quiet.name) || quiet.initializer.kind !== ts.SyntaxKind.TrueKeyword) {
-            uses.push(`${path}: confirmDelete(${node.arguments[0]?.getText(source) ?? ""})`);
-          }
+          if (options && ts.isObjectLiteralExpression(options) && options.properties.some((property) =>
+            ts.isSpreadAssignment(property) || (property.name && (ts.isComputedPropertyName(property.name) || /^['"]?quiet['"]?$/.test(property.name.getText(source)))))) quiet.push(`${path}: ${node.getText(source)}`);
+          uses.push(`${path}: confirmDelete(${node.arguments[0]?.getText(source) ?? ""})`);
+        }
+        // A label that names a destructive action stands in a red control.
+        if (callName(node) === "t") {
+          const keys: string[] = [];
+          const collect = (inner: ts.Node): void => {
+            if (ts.isStringLiteralLike(inner) && DESTRUCTIVE_KEY.test(inner.text) && DESTRUCTIVE_TAIL.test(inner.text)) keys.push(inner.text);
+            ts.forEachChild(inner, collect);
+          };
+          node.arguments.forEach(collect);
+          for (const key of keys) if (!redAround(node)) ordinary.push(`${path}: ${key}`);
         }
       }
       if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && /^['"]?danger['"]?$/.test(node.name.getText(source))) {
         const value = ts.isPropertyAssignment(node) ? node.initializer.getText(source) : node.name.text;
         if (value !== "false") {
           const object = node.parent;
-          const context = object.properties.find((property): property is ts.PropertyAssignment =>
-            ts.isPropertyAssignment(property) && /^(id|attrs|label)$/.test(property.name.getText(source)));
+          const context = ["label", "attrs", "id"].map((name) => object.properties.find((property): property is ts.PropertyAssignment =>
+            ts.isPropertyAssignment(property) && property.name.getText(source) === name)).find(Boolean);
           uses.push(`${path}: danger for ${context?.initializer.getText(source) ?? object.parent.getText(source)} = ${value}`);
         }
       }
       if ((ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) &&
         (/(?:^|\s)danger(?:\s|$)/.test(node.text) || /\bclass\s*=\s*["'][^"']*\bdanger\b/.test(node.text))) {
-        literalClasses.push(`${path}: ${node.parent.getText(source)}`);
+        markup.push(`${path}: ${node.parent.getText(source)}`);
       }
+      // A trash icon is the delete itself, so it is red.
+      if (ts.isStringLiteral(node) && node.text === "trash" && !redAround(node)) ordinary.push(`${path}: a trash icon`);
       ts.forEachChild(node, visit);
     };
     visit(source);
   }
-  expect(uses.sort()).toEqual(approved.sort());
-  expect(literalClasses.sort()).toEqual([
-    'member-column.ts: item.danger ? \' class="danger"\' : ""',
-    'ui.ts: a.danger ? " danger" : ""',
-    'ui.ts: b.danger ? "danger" : ""',
-    'ui.ts: options.danger ? " danger" : ""',
-  ].sort());
+  expect(quiet).toEqual([]);
+  expect(uses.sort()).toEqual(destructive.sort());
+  expect(markup.sort()).toEqual(redMarkup.sort());
+  expect([...new Set(ordinary)].sort()).toEqual(notActions.sort());
+  // The old quiet confirmation is gone from the markup and the styles.
+  for (const file of mainFiles.filter((f) => /\.(?:ts|css)$/.test(f) && !f.endsWith(".test.ts"))) expect(read(file), rel(file)).not.toMatch(/is-quiet/);
 
   const redFillSelectors = mainFiles.filter(file => file.endsWith(".css")).flatMap(file =>
     [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .filter(([, , body]) => /var\(--(?:on-)?close\)/.test(body!))
       .map(([, selector]) => `${rel(file)}: ${selector!.trim()}`));
   expect(redFillSelectors.sort()).toEqual([
-    "members.css: .mb-confirm.mb-delete:not(.is-quiet) .mb-dlg-act .btn.pri",
-    "members.css: .mb-confirm.mb-delete:not(.is-quiet) .mb-dlg-act .btn.pri:hover:not(:disabled), .mb-confirm.mb-delete:not(.is-quiet) .mb-dlg-act .btn.pri:active:not(:disabled)",
+    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri",
+    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled), .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled)",
     // The same caption close over a page that paints its own colour (page-view.css).
     "page-view.css: :root[data-page-tone] .window-chrome .window-close:is(:hover, :active)",
     "styles.css: .btn.pri.danger",
@@ -178,7 +273,7 @@ test("red actions are limited to the approved high-impact actions (R-UI-184)", (
     "styles.css: .window-close:active",
     "styles.css: .window-close:hover",
   ]);
-});
+}, 60_000); // The rule parses the full main-window source tree.
 
 describe("action rows", () => {
   test("primary is last, Cancel immediately precedes it, and destruction is first", () => {
@@ -188,7 +283,7 @@ describe("action rows", () => {
       destructive: { label: "Delete", attrs: ' data-action="delete"' },
     });
     expect([...html.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1])).toEqual(["delete", "cancel", "save"]);
-    expect(html).toMatch(/class="action-destructive"><button[^>]*class="btn"/);
+    expect(html).toMatch(/class="action-destructive"><button[^>]*class="btn danger"/);
     expect(html).toMatch(/class="btn pri" data-action="save" disabled>Save<\/button><\/div>$/);
   });
 
@@ -513,6 +608,22 @@ test("a Settings section's title stands on its card's left edge: no stylesheet i
     }
   }
   expect(inset).toEqual([]);
+});
+
+test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () => {
+  const shared = read(join(MAIN, "styles.css"));
+  expect(shared).toMatch(/\.slist > \.row\.row-open::after\s*\{[^}]*inset:\s*0 calc\(-1 \* var\(--slist-pad\)\)/);
+  expect(shared).toMatch(/\.slist > \.row\.row-open:hover:not\(:disabled\)::after\s*\{\s*background:\s*var\(--hover\)/);
+  const lists = ["services", "providers", "skill-library", "member-settings", "vault", "safety-rules"];
+  for (const file of ["styles", ...lists]) {
+    const css = read(join(MAIN, file + ".css"));
+    expect(css, file).not.toMatch(/[^{}]*(?:\.row-open|\.slist|\.svc-srv|\.skl-entry)[^{}]*:hover[^{}]*::before[^{}]*\{/);
+    if (file !== "styles") expect(css, file).not.toMatch(/\.row-open[^{}]*::after[^{}]*\{/);
+  }
+  // The first-run ability overview is the one source of connection-list markup shared with Settings.
+  const services = read(join(MAIN, "services.ts")).split("// ---------- state ----------")[0]!;
+  const legacy = services.split(/function onboardingItemHTML|const cardHTML|export function onboardingAbilitiesHTML|export const servicesPageOpen/);
+  expect(legacy.filter(part => /class="cs-(list|item)\b/.test(part))).toEqual([legacy[1], legacy[3]]);
 });
 
 test("a grid that scrolls inside a capped height sizes its rows by their content (R-UI-181)", () => {

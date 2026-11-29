@@ -3,8 +3,8 @@
 // Notion page: a cover the owner can change (a pattern in the member's own slime colour, or a picture), the face large
 // across the cover's lower edge, the name and the role in place. Under them the settings are kinds in a column on the left,
 // as Settings' own, and only the chosen kind is shown, as
-// compact sections, each a name over one tinted list of rows. Every member has the same kinds, Raphael
-// too: tools, skills and commands, personality and instructions, notifications. There is no memory
+// compact sections, each a name over one shared settings card. Every member has the same kinds, Raphael
+// too: computer, tools, skills and commands, personality and instructions, notifications. There is no memory
 // here, nor anywhere in the app: the core keeps it, the member
 // corrects it when told. The model is chosen at the composer alone, and members have no voice. What the panel beside it
 // already shows (routines, messaging) is not here. The personality and the instructions are one kind of thing, the words the
@@ -53,7 +53,7 @@ export interface MemberSettingsHost {
 export interface MemberSettings {
   readonly el: HTMLElement;
   isOpen(): boolean;
-  open(): void;
+  open(category?: Category): void;
   /** Hides the page at once, without a step back (another member or page came in its place). */
   close(): void;
   /** The list changed, or the language: the page is drawn again if it is open. */
@@ -64,6 +64,8 @@ export interface MemberSettings {
   navView(): string;
   /** Shows the view `navView` named, as the presses that lead there do. */
   showNavView(key: string): void;
+  /** The viewer supplies the Computer tab's live settings. */
+  attachComputerSettings(element: HTMLElement, shown: () => void): void;
 }
 
 type View = { kind: "main" } | { kind: "skill"; id: number } | { kind: "command"; id: number | null };
@@ -71,13 +73,15 @@ type Field = "personality" | "instructions";
 type Loaded<T> = T | "loading" | "failed";
 
 /** The kinds of settings in the page's left column, in the owner's order, the same for every member. */
-type Category = "tools" | "skills" | "soul" | "notify";
-const CATEGORIES: readonly { id: Category; icon: IconName; label: MessageKey }[] = [
+type Category = "computer" | "tools" | "skills" | "soul" | "notify";
+const CATEGORIES = [
+  { id: "computer", icon: "monitor", label: "members.panelTab.computer" },
   { id: "tools", icon: "plug", label: "settings.paneTools" },
   { id: "skills", icon: "sparkle", label: "members.profile.skills" },
   { id: "soul", icon: "smile", label: "members.profile.soul" },
   { id: "notify", icon: "bell", label: "memberSettings.notify" },
-];
+] as const satisfies readonly { id: Category; icon: IconName; label: MessageKey }[];
+const DEFAULT_CATEGORY = CATEGORIES[0].id;
 const tr = t as unknown as (key: MessageKey) => string;
 
 /** Where a cover picture is shown, 0 (its top) to 100 (its bottom); 50 until the owner moves it. */
@@ -111,7 +115,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   const main = el.querySelector<HTMLElement>(".ms-main")!;
 
   let view: View = { kind: "main" };
-  let category: Category = CATEGORIES[0].id;
+  let category: Category = DEFAULT_CATEGORY;
   /** The cover picture being moved: where it was, and where it is now. */
   let reposition: { from: number; at: number } | null = null;
   /** The long fields that are open to be typed in: closed, each is a row of its words. */
@@ -128,6 +132,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   let skillBusy = false;
   let command: { id: number | null; name: string; description: string; template: string } = { id: null, name: "", description: "", template: "" };
   let source = "";
+  let computerSettings: { element: HTMLElement; shown: () => void } | null = null;
   let epoch = 0;
   let drawn = "";
   let drawnFor: number | null = null;
@@ -157,10 +162,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   const spinner = (): string => `<span class="spin" role="status" aria-label="${esc(t("common.loading"))}"></span>`;
   // A kind with one section needs no name over it: the column on the left says it.
   const section = (title: string, rows: string, tool = "", key = ""): string =>
-    `<section class="ms-section"${key ? ` data-k="${key}"` : ""}>${title || tool ? `<div class="ms-head">${title ? `<h2>${esc(title)}</h2>` : ""}${tool}</div>` : ""}<div class="ms-list">${rows}</div></section>`;
+    `<section class="ms-section"${key ? ` data-k="${key}"` : ""}>${title || tool ? `<div class="ms-head">${title ? `<h2>${esc(title)}</h2>` : ""}${tool}</div>` : ""}<div class="slist ms-list">${rows}</div></section>`;
   const muted = (text: string): string => `<p class="ms-empty">${esc(text)}</p>`;
   const row = (label: string, control: string, key = ""): string =>
-    `<div class="ms-row"${key ? ` data-k="${key}"` : ""}><span class="ms-label">${esc(label)}</span>${control}</div>`;
+    `<div class="row ms-row"${key ? ` data-k="${key}"` : ""}><span class="ms-label">${esc(label)}</span>${control}</div>`;
 
   function idHTML(member: Member): string {
     // Raphael's name and face are fixed: shown, never edited, with no role.
@@ -187,7 +192,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     }
     const words = value.trim();
     const mark = pending === undefined ? ico("pencil") : `<span class="spin" aria-hidden="true"></span>`;
-    return `<button type="button" class="btn ms-open ms-value" data-ms="edit" data-field="${field}" data-k="ms-edit:${field}" aria-label="${esc(t("mem.editLabel", { p0: label }))}"${pending === undefined ? "" : ' aria-busy="true"'}><span class="ms-label${words ? "" : " is-empty"}">${esc(words || hint)}</span>${mark}</button>`;
+    return `<button type="button" class="btn row row-open ms-open ms-value" data-ms="edit" data-field="${field}" data-k="ms-edit:${field}" aria-label="${esc(t("mem.editLabel", { p0: label }))}"${pending === undefined ? "" : ' aria-busy="true"'}><span class="ms-label${words ? "" : " is-empty"}">${esc(words || hint)}</span>${mark}</button>`;
   }
 
   function skillsHTML(): string {
@@ -200,7 +205,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       rows = (adding
         ? `<div class="ms-add"><input id="ms-skill-source" class="mb-fin" value="${esc(source)}" placeholder="${esc(t("members.profile.source"))}" aria-label="${esc(t("members.profile.source"))}" autocomplete="off">${btn(esc(t("members.profile.import")), "sm", ' data-ms="skill-import" data-k="ms-skill-import"')}</div>` : "") +
         skills.filter(skill => !skill.shared).map(skill =>
-          `<div class="ms-row" data-k="ms-skill:${skill.id}"><button type="button" class="btn ms-open" data-ms="skill-open" data-id="${skill.id}" data-k="ms-skill-open:${skill.id}"><span class="ms-label">${esc(skill.name)}</span></button>` +
+          `<div class="row row-open ms-row" data-k="ms-skill:${skill.id}"><button type="button" class="btn ms-open" data-ms="skill-open" data-id="${skill.id}" data-k="ms-skill-open:${skill.id}"><span class="ms-label">${esc(skill.name)}</span></button>` +
           `${tg(skill.enabled, `${t("members.profile.enable")} ${skill.name}`, ` data-ms="skill-toggle" data-id="${skill.id}" data-k="ms-skill-toggle:${skill.id}"`)}</div>`).join("") +
         (skills.some(skill => !skill.shared) || adding ? "" : muted(t("members.profile.noSkills")));
     }
@@ -211,7 +216,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   function libraryHTML(): string {
     if (!library.length) return "";
     const open = btn(esc(t("skillLib.openLibrary")), "sm", ' data-ms="open-library" data-k="ms-open-library"');
-    return section(t("skillLib.fromLibrary"), library.map(item => `<div class="ms-row ms-lib-row" data-k="ms-lib:${esc(item.key)}"><span class="ms-label">${esc(item.name)}</span>` +
+    return section(t("skillLib.fromLibrary"), library.map(item => `<div class="row ms-row ms-lib-row" data-k="ms-lib:${esc(item.key)}"><span class="ms-label">${esc(item.name)}</span>` +
       (item.skills > 1 ? `<small class="ms-lib-count">${esc(t("skillLib.count", { count: item.skills }))}</small>` : "") + `</div>`).join(""), open, "ms-library");
   }
 
@@ -222,15 +227,14 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     if (commands === "loading") rows = spinner();
     else if (commands === "failed") rows = muted(t("mem.loadFailed"));
     else rows = commands.map(item =>
-      `<div class="ms-row" data-k="ms-command:${item.id}"><button type="button" class="btn ms-open" data-ms="command-open" data-id="${item.id}" data-k="ms-command-open:${item.id}"><span class="ms-label">/${esc(item.name)}</span>${item.description ? `<small>${esc(item.description)}</small>` : ""}</button></div>`).join("") ||
+      `<div class="row row-open ms-row" data-k="ms-command:${item.id}"><button type="button" class="btn ms-open" data-ms="command-open" data-id="${item.id}" data-k="ms-command-open:${item.id}"><span class="ms-label">/${esc(item.name)}</span>${item.description ? `<small>${esc(item.description)}</small>` : ""}</button></div>`).join("") ||
       muted(t("members.profile.noCommands"));
     return section(title, rows, tool, "ms-commands");
   }
 
   /**
    * The apps the owner connected, each with its own mark so what the member may use is seen at a glance, and a switch: each
-   * member has its own list. Under
-   * them, how it acts with mail and Slack.
+   * member has its own list. The mail and Slack draft preference comes first.
    */
   function toolsHTML(member: Member): string {
     let rows: string;
@@ -239,16 +243,18 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     else {
       const apps = connectedApps(toolChoices);
       rows = apps.map(app =>
-        `<div class="ms-row ms-app" data-k="ms-app:${esc(app.id)}">${entryIcon({ name: app.name, icon: app.id, logo: app.logo }, "md")}<span class="ms-label">${esc(app.name)}</span>` +
+        `<div class="row ms-row ms-app" data-k="ms-app:${esc(app.id)}">${entryIcon({ name: app.name, icon: app.id, logo: app.logo }, "md")}<span class="ms-label">${esc(app.name)}</span>` +
         `${tg(toolOn(member.tools, app.id), app.name, ` data-ms="tool" data-id="${esc(app.id)}" data-k="ms-tool:${esc(app.id)}"`)}</div>`).join("") || muted(t("memberSettings.noTools"));
     }
-    return section("", rows, "", "ms-tools") +
-      section("", row(t("members.profile.draft"), tg(member.draft_first ?? true, t("members.profile.draft"), ' data-ms="draft" data-k="ms-draft"')), "", "ms-draft");
+    return section("", row(t("members.profile.draft"), tg(member.draft_first ?? true, t("members.profile.draft"), ' data-ms="draft" data-k="ms-draft"')), "", "ms-draft") +
+      section("", rows, "", "ms-tools");
   }
 
   /** What the chosen kind holds. */
   function categoryHTML(member: Member): string {
     switch (category) {
+      case "computer":
+        return "";
       case "tools":
         return toolsHTML(member);
       case "skills":
@@ -328,10 +334,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const tint = memberTint(member);
     const swatches = COVER_PATTERNS.map((id, at) =>
       `<button type="button" role="menuitemradio" aria-checked="${id === current}" tabindex="-1" class="ms-swatch" data-cover="${id}" aria-label="${esc(t("memberSettings.coverPattern", { p0: at + 1 }))}"><span class="ms-cover" data-pattern="${id}"></span></button>`).join("");
-    const action = (act: string, label: string): string => `<button type="button" role="menuitem" tabindex="-1" class="menu-action" data-cover-act="${act}"><span class="mt">${esc(label)}</span></button>`;
+    const action = (act: string, label: string, cls = ""): string => `<button type="button" role="menuitem" tabindex="-1" class="menu-action${cls ? " " + cls : ""}" data-cover-act="${act}"><span class="mt">${esc(label)}</span></button>`;
     const pop = openPopover(anchor,
       `<div class="ms-swatches">${swatches}</div>` + action("upload", t("members.fromPc")) +
-      (current === "image" ? action("reposition", t("memberSettings.reposition")) + action("remove", t("providers.remove")) : ""),
+      (current === "image" ? action("reposition", t("memberSettings.reposition")) + action("remove", t("providers.remove"), "danger") : ""),
       { className: "menu ms-cover-menu", role: "menu", label: t("memberSettings.cover") });
     // The menu lives outside the page, so it is given the member's colour itself.
     pop.querySelector<HTMLElement>(".ms-swatches")?.style.setProperty("--ms-tint", tint);
@@ -426,7 +432,13 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       if (input && (!sameMember || id !== typingIn) && input.value !== value) input.value = value;
     }
     drawnFor = member.id;
+    const computerWasMounted = computerSettings?.element.isConnected;
     patchHTML(main, viewHTML(member));
+    const slot = main.querySelector<HTMLElement>('.ms-content[data-cat="computer"]');
+    if (slot && computerSettings) {
+      slot.append(computerSettings.element);
+      if (!computerWasMounted) computerSettings.shown();
+    }
     if (sameMember && typingIn) {
       const field = el.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${CSS.escape(typingIn)}`);
       if (field && document.activeElement !== field) field.focus({ preventScroll: true });
@@ -698,12 +710,12 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   return {
     el,
     isOpen: () => !el.hidden,
-    open() {
+    open(initial: Category = DEFAULT_CATEGORY) {
       if (!el.hidden) { draw(); return; }
       el.hidden = false;
       el.closest(".page-agent")?.setAttribute("data-member-settings-open", "");
       bindNavLayer(el, goBack);
-      view = { kind: "main" }; category = CATEGORIES[0].id; editing.clear(); saving.clear(); adding = false; source = ""; skillText = null; skillBusy = false;
+      view = { kind: "main" }; category = initial; editing.clear(); saving.clear(); adding = false; source = ""; skillText = null; skillBusy = false;
       skills = "loading"; commands = "loading"; toolChoices = "loading"; reposition = null; delete cover.dataset.repositioning;
       drawn = ""; drawnFor = null;
       draw();
@@ -719,6 +731,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       reposition = null; delete cover.dataset.repositioning;
     },
     draw,
+    attachComputerSettings(element, shown) { computerSettings = { element, shown }; drawn = ""; draw(); },
     refresh() { void load(); },
     navView() {
       if (view.kind === "skill") return `${category}/skill:${view.id}`;
@@ -726,8 +739,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       return category;
     },
     showNavView(key) {
-      const [tab, inner = ""] = key.split("/");
-      const next = CATEGORIES.find(item => item.id === tab)?.id ?? CATEGORIES[0].id;
+      const [tab, detail = ""] = key.split("/");
+      const selected = CATEGORIES.find(item => item.id === tab);
+      const next = selected?.id ?? DEFAULT_CATEGORY;
+      const inner = selected ? detail : "";
       const skill = /^skill:(\d+)$/.exec(inner), made = /^command:(\d+|new)$/.exec(inner);
       if (skill) {
         category = next;

@@ -87,10 +87,12 @@ Settings has no 導覽 entry any more;
    when the login never answers; lists the core does not answer within 15 s turn into 重試 (a cancelled
    sign-in never leaves the step spinning).
 4. **Abilities** (`onboarding-abilities`, `onboarding-abilities-choice`): the shared abilities
-   of Settings > Tools (web search, reading web pages, images and PDFs; no speech) as the very rows and
-   dialogs of that pane (`createServices`): each says which service it uses, keeps its switch and
-   opens, inside the card, the choice of service with its key, and for images the model picker. That choice dims the whole
+   of Settings > Tools (web search, reading web pages, images, PDFs and speech output) in the guide's
+   list of rows with icons. Each says which service it uses, keeps its switch and
+   opens, inside the card, the choice of service with its key, the model picker for images and the voice controls for speech output. That choice dims the whole
    window like every dialog, the caption strip included (R-UI-141); the window buttons stay on top of the dim.
+   The choice's list and a service's page are the Settings pages (R-SVC-PAGE-01): `onboarding-abilities-choice` and
+   `onboarding-abilities-still` run the `service-alignment` check on them.
 
 R-GUIDE-02: the store's apps (the built-in catalog, Composio's state and Composio's apps) are read in the background from the
 welcome on, so the services step opens on its tiles and never on a lone spinner (`onboarding-services` checks
@@ -182,7 +184,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   it again. No line of the tour ends with a full stop. The keys are practised while the last step shows (`hotkeys_practice`), and the practice ends however the tour ends.
 - **Ending early** (`tour-end-ask`, `tour-close`): every step has the shared round End tour
   button at the top right and in the Tab order. End tour and Skip use the compact shared
-  confirmation with the ordinary primary button and shared Cancel. The confirmation
+  confirmation with the red primary button and shared Cancel. The confirmation
   catches presses above the dim and takes keyboard focus. Cancel, Escape and a press
   beside it preserve the same step and open layer and return focus to End tour. Confirm closes the step's layer and removes the tour
   immediately. The saved answer stands. The farewell and its hops belong to Finish.

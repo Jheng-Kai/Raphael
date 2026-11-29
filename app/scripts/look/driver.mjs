@@ -1074,7 +1074,28 @@ export async function perform(page, step, evidenceDirectory) {
       const element = await visible(step.selector), box = await element.boundingBox(); await element.dispose();
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
       await page.mouse.move(x, y); await page.mouse.down();
-      try { await page.mouse.move(x + step.dx, y, { steps: 12 }); } finally { await page.mouse.up(); }
+      // With `sample`, each frame of the press records where the conversation's column, its composer and the pane stand
+      // (`window.__dragSamples`, read by the check `drag-column-edge`), and the pointer goes across a frame at a time.
+      if (step.sample) await page.evaluate(() => {
+        const samples = window.__dragSamples = [];
+        const tick = () => {
+          const scroller = [...document.querySelectorAll(".page-agent .ra-scroll")].find(node => node.checkVisibility()), column = scroller?.querySelector(":scope > .ra-col");
+          const composer = [...document.querySelectorAll(".page-agent .ra-dock > .composer")].find(node => node.checkVisibility());
+          if (column && composer && document.querySelector(".edge-shield")) {
+            const box = column.getBoundingClientRect(), dock = composer.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+            samples.push({ lead: box.left - (view.left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)), col: box.width, pane: scroller.clientWidth, left: box.left - dock.left, right: box.right - dock.right });
+          }
+          window.__dragLoop = requestAnimationFrame(tick);
+        };
+        tick();
+      });
+      try {
+        if (step.sample) for (let at = 1; at <= 24; at++) { await page.mouse.move(x + step.dx * at / 24, y); await new Promise(resolve => setTimeout(resolve, 20)); }
+        else await page.mouse.move(x + step.dx, y, { steps: 12 });
+      } finally {
+        await page.mouse.up();
+        if (step.sample) await page.evaluate(() => cancelAnimationFrame(window.__dragLoop));
+      }
       break;
     }
     case "desktop-refresh-still": {

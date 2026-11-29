@@ -1,5 +1,4 @@
-"""Raphael has no voice: nothing speaks, nothing makes an audio file, and the settings a voice once
-kept are left alone. (Speech-to-text, dictation and dictated `voice` turns are not part of this.)"""
+"""The retired voice chat, per-member voices and generate_audio stay retired."""
 
 import json
 from types import SimpleNamespace

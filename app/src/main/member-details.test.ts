@@ -2,6 +2,8 @@
 // The details panel (member-details.ts): what it shows for a member and for Raphael: its routines, bots, library and
 // computer, and the calls those make. What the owner changes about a member is the member settings page
 // (member-settings.test.ts); the panel's gear opens it.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AppContext, Member, MemberPatch, MembersList, Routine } from "./types";
 
@@ -403,5 +405,62 @@ describe("Raphael's panel and the chief's", () => {
     current = 3;
     panel = mount(); await flush();
     expect(panel.el.querySelector('[data-det="avatar"]')).not.toBeNull();
+  });
+});
+
+// R-PANEL-12: every section of the panel is a muted label over one card, in every state of its content.
+describe("the panel's sections share one card pattern", () => {
+  const sectionShape = (el: HTMLElement): string[] =>
+    [...el.querySelectorAll<HTMLElement>(".mb-tab-body > section")].map(section => [...section.children].map(node => node.matches(".mb-dh") ? "label" : node.matches(".mb-card") ? "card" : `other:${node.className}`).join("+"));
+
+  test("Details is a label over one card for the routines and one for the chat platforms", async () => {
+    api.telegramStatus.mockResolvedValue({ connected: false });
+    const panel = mount(); await flush();
+    expect(sectionShape(panel.el)).toEqual(["label+card", "label+card"]);
+    expect(panel.el.querySelector(".mb-panel-routines > .mb-card.mb-rts .mb-routine-row")).not.toBeNull();
+    // The chat platforms are the rows of the one card, never one loose group each.
+    expect(panel.el.querySelector(".mb-panel-suggest > .mb-card.member-msg .sgroup")).not.toBeNull();
+    expect(panel.el.querySelectorAll(".mb-tab-body > section > .sgroup, .mb-tab-body > section > .slist")).toHaveLength(0);
+  });
+
+  test("an empty list, a failed read and a waiting read keep the card, so the section never changes shape", async () => {
+    api.routinesList.mockResolvedValue({ routines: [] });
+    let panel = mount(); await flush();
+    expect(sectionShape(panel.el)[0]).toBe("label+card");
+    expect(panel.el.querySelector(".mb-panel-routines > .mb-card.mp-empty")?.textContent).toBe(t("members.profile.noRoutines"));
+    document.body.innerHTML = "";
+    api.routinesList.mockRejectedValue(new Error("down"));
+    panel = mount(); await flush();
+    expect(sectionShape(panel.el)[0]).toBe("label+card");
+    document.body.innerHTML = "";
+    api.routinesList.mockReturnValue(new Promise(() => {}));
+    panel = mount(); await flush();
+    expect(sectionShape(panel.el)[0]).toBe("label+card");
+    expect(panel.el.querySelector(".mb-panel-routines > .mb-card .spin")).not.toBeNull();
+  });
+
+  test("the Library's groups are the same label over the same card", async () => {
+    const files = [{ id: "f1", title: "Notes.md", name: "Notes.md", kind: "document", at_ms: Date.now(), day: "2026-11-14" }];
+    api.core.mockImplementation(async method => method === "members.library" ? { files, has_more: false } : {});
+    const panel = mount(); await flush();
+    panel.select("library"); await flush();
+    const groups = [...panel.el.querySelectorAll<HTMLElement>(".lib-group")];
+    expect(groups.length).toBeGreaterThan(0);
+    for (const group of groups) expect([...group.children].map(node => node.matches(".mb-dh") ? "label" : node.matches(".mb-card.lib-card") ? "card" : "other")).toEqual(["label", "card"]);
+  });
+
+  test("the stylesheet gives every card one frame, padding and row height, and keeps no second list style", () => {
+    const css = readFileSync(join(__dirname, "member-panel.css"), "utf8");
+    expect(css).toMatch(/\.mb-det \.mb-card \{[^}]*padding: var\(--mb-card-pad\)[^}]*border: 1px solid var\(--edge\)[^}]*background: var\(--surface-2\)/);
+    expect(css).toMatch(/--mb-row-h:/);
+    // The routines' row, the platforms' row and the Library's row take their side inset from the one token.
+    for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row", ".lib-row.btn"]) {
+      const rule = css.split("\n").find(line => line.startsWith(selector + " {"));
+      expect(rule, selector).toMatch(/--mb-row-pad/);
+    }
+    // No section of the panel is a tinted list, a loose group or a differently framed card any more.
+    expect(css).not.toMatch(/\.mb-rts \{[^}]*color-mix/);
+    expect(css).not.toMatch(/\.mp-empty \{[^}]*color-mix/);
+    expect(css).not.toMatch(/\.lib-card \{/);
   });
 });

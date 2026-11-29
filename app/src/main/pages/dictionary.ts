@@ -276,7 +276,7 @@ export function createDictionary(app: AppContext): DictionaryPage {
     else if (act.dataset.act === "word-menu") {
       const id = Number(act.closest<HTMLElement>(".wrow")?.dataset.id);
       const entry = entries.find(entry => entry.id === id);
-      if (entry) openActions(act, [{ id: "delete", label: t("dictionary.006", { p0: entry.word }), icon: "trash" }], () => remove(id));
+      if (entry) openActions(act, [{ id: "delete", label: t("dictionary.006", { p0: entry.word }), icon: "trash", danger: true }], () => remove(id));
     }
   });
   el.addEventListener("keydown", (e) => {

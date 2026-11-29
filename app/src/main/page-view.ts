@@ -6,10 +6,10 @@
 // the first words of its reply, which the arrow brings in full.
 // The open page (R-PAGE-08) is the whole area right of the sidebar: the header's centre becomes the page's own pill (its mark and
 // title) while it stands and its Share button is at the right; a report scrolls as one in that area, an HTML page in its own frame.
-// The page (R-PAGE-11) runs to the window's
-// foot and the composer floats over it, as one line (R-PAGE-15): the view measures what stands over the page's foot (the composer's dock
-// and the answer line over it) so a report can scroll its last line clear of them, and an HTML page, whose frame runs to the foot too, is
-// told that room (page-card.ts) and keeps its own last line clear of it.
+// The page (R-PAGE-11) runs to the window's foot, with no band, row or fade across it, and the composer floats over it as a small pill
+// (R-PAGE-15, R-PAGE-18): the view measures what stands over the page's foot (the pill's dock and the answer line over it) so a report
+// can scroll its last line clear of them, and an HTML page, whose frame runs to the foot too, is told that room (page-card.ts) and keeps
+// its own last line clear of it.
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import "./page-view.css";
@@ -115,7 +115,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   const schedule = (): void => { if (!frame) frame = requestAnimationFrame(drawStatus); };
 
   /** The page runs under the composer to the window's foot (R-PAGE-11): the dock's height places the answer line just over the
-   *  composer, and the two together are the room a report scrolls past its end and where an HTML page's frame ends. */
+   *  composer. A report keeps that room after its content and an HTML page receives it as foot padding. */
   function measureFoot(): void {
     if (!current) return;
     const set = (name: string, px: number): void => {

@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
-import { Window } from "happy-dom";
+import { type Element as TestElement, Window } from "happy-dom";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { emptyConnectionsView } from "../connections";
@@ -15,6 +15,7 @@ import type { BrainSettings, CatalogModel, DeviceSettings, LocalModel, ModelCata
 import {
   APPEARANCES,
   PANES,
+  STANDALONE_PANE,
   canonicalPane,
   HOTKEY_ROWS,
   RETENTIONS,
@@ -160,7 +161,7 @@ test("Tools contains five shared service rows", () => {
   const agent = tab("tools", { services: emptyServicesView() });
   expect(agent).toContain("<h2>服務</h2>");
   expect(agent.indexOf("data-svc-section")).toBeGreaterThan(agent.indexOf('data-k="worker-cap"'));
-  expect(agent.match(/data-k="svc-open:/g)).toHaveLength(4);
+  expect(agent.match(/data-k="svc-open:/g)).toHaveLength(5);
   // Service choices and fields belong to their dialog rather than the shared list.
   expect(agent).not.toContain("data-model-picker");
   expect(agent).not.toContain('data-k="svc-search"');
@@ -171,6 +172,64 @@ test("Tools contains five shared service rows", () => {
   expect(tab("agent", { services: { ...emptyServicesView(), open: { kind: "vision", service: "model" } } })).toContain('<strong class="mp-tname">與回答模型相同</strong>');
   for (const id of ["general", "dictation", "connections", "usage", "about"] as const) {
     expect(tab(id, { services: emptyServicesView() })).not.toContain("data-svc");
+  }
+});
+
+test("Tools uses the General and Models template with neutral rows at rest", () => {
+  const window = new Window({ settings: { disableCSSFileLoading: true } });
+  try {
+    const { document } = window;
+    const css = ["styles.css", "settings-polish.css", "connections.css", "services.css"]
+      .map(file => readFileSync(path.resolve(import.meta.dirname, "..", file), "utf8").replace(/@import[^;]+;/g, "")).join("\n");
+    document.head.innerHTML = `<style>${css}</style>`;
+    const panes = ["general", "models", "tools"] as const;
+    document.body.innerHTML = `<div class="modal-body">${panes.map(pane =>
+      `<div class="set-content" data-test-pane="${pane}">${tab(pane, { services: emptyServicesView() })}</div>`).join("")}</div>`;
+    const header = (pane: string) => document.querySelector(`[data-test-pane="${pane}"] > .set-head`)!;
+    const tools = document.querySelector("section.sgroup[data-svc-section]")!;
+    const rows = [...tools.querySelectorAll(":scope > .slist > .row")];
+    const style = (part: TestElement) => window.getComputedStyle(part);
+    for (const [pane, selector] of [["general", ".appearance-settings"], ["models", ".models-page"]]) {
+      expect([...header("tools").children].map(child => [child.tagName, child.className]))
+        .toEqual([...header(pane).children].map(child => [child.tagName, child.className]));
+      const other = document.querySelector(`${selector} > .sgroup`)!;
+      expect(style(tools.querySelector(":scope > h2")!).fontSize).toBe(style(other.querySelector(":scope > h2")!).fontSize);
+      expect(style(tools.lastElementChild!).borderTopWidth).toBe(style(other.querySelector(":scope > .slist")!).borderTopWidth);
+      expect(style(rows[0]!).minHeight).toBe(style(other.querySelector(":scope > .slist > .row")!).minHeight);
+    }
+    expect(rows).toHaveLength(5);
+    for (const row of rows) {
+      expect(row.matches(".row.row-open")).toBe(true);
+      expect(row.querySelector(":scope > .lbl > .t + .d")?.textContent).toBeTruthy();
+      expect(row.querySelector(":scope > .ctl > .tg + .btn.icon.row")).not.toBeNull();
+      expect(row.matches(":focus-within")).toBe(false);
+      expect(row.matches('[aria-current], [aria-selected], .selected')).toBe(false);
+      expect(["", "transparent", "rgba(0, 0, 0, 0)"]).toContain(style(row).backgroundColor);
+      expect(["", "none"]).toContain(style(row).boxShadow);
+    }
+  } finally { window.happyDOM.abort(); }
+});
+
+test("Settings tab pages use shared list rows outside their picker dialogs (R-UI-187)", () => {
+  const browser = new Window();
+  try {
+    const { document } = browser;
+    for (const pane of PANES) {
+      if (pane.id === STANDALONE_PANE) continue;
+      document.body.innerHTML = tab(pane.id, { services: emptyServicesView() });
+      // The provider directory and provider models are separate dialogs with their own list formats.
+      document.querySelectorAll(".pv-dialog").forEach(dialog => dialog.remove());
+      expect(document.querySelector(".cs-list, .cs-item, .pv-grid, .rules-list"), pane.id).toBeNull();
+      const selectors = [
+        '[data-svc-section] > .slist > [data-svc="open"]', ".svc-srv", ".cli-card", ".pv-item", ".pv-create",
+        ".skl-entry", ".vault-row", ".rules-row:not(.is-editing)", '.about .row:has([data-act="license"], [data-act="help"])',
+      ];
+      for (const row of document.querySelectorAll(selectors.join(", "))) {
+        expect(row.matches(".slist > .row.row-open"), pane.id).toBe(true);
+      }
+    }
+  } finally {
+    browser.happyDOM.abort();
   }
 });
 
@@ -313,26 +372,14 @@ describe("the rules for every tab, in every language", () => {
 });
 
 describe("一般", () => {
-  test("General shows remembered projects with their paths, branches and an × per project, never a ⋯", () => {
-    const path = "C:\\Owner\\Repo";
-    const brainSettings = { ...brain, project_folders: [path, "D:\\Notes"] };
-    const projectDetails = new Map([[path, { name: "Repo", path, exists: true, git: true, branch: "main", branches: ["main"] }]]);
-    const html = tab("general", { brain: brainSettings, projectDetails });
-    expect(html).toContain("專案資料夾");
-    expect(html).toContain(path);
-    expect(html).toContain("D:\\Notes");
-    expect(html).toContain('class="project-branch owner-data"');
-    expect(html).toContain("main</small>");
-    expect(html.match(/data-act="project-remove"/g)).toHaveLength(2);
-    expect(html).toContain('class="btn icon row" aria-label="移除 Repo" title="移除 Repo" data-act="project-remove" data-project="0"');
-    expect(html).not.toMatch(/data-act="project-menu"|data-overflow/);
-    expect(html).toContain('data-act="project-add"');
-    expect(paneHTML(view({ pane: "agent" }))).not.toContain('data-row="project-folder"');
+  test("General leaves remembered projects to the composer", () => {
+    const withProjects = tab("general", { brain: { ...brain, project_folders: ["C:\\Example\\Repo", "D:\\Example\\Notes"] } });
+    expect(withProjects).toBe(tab("general", { brain: { ...brain, project_folders: [] } }));
   });
   test("General groups its sections: you, appearance and Raphael, the bots live elsewhere, and no way back into the guide", () => {
     const html = tab("general");
     expect(html).not.toContain("data-msg-section");
-    expect(groups(html)).toEqual(["關於你", t("skin.title"), t("agent.title"), t("projectFolders.title")]);
+    expect(groups(html)).toEqual(["關於你", t("skin.title"), t("agent.title")]);
     expect(names(html).slice(0, 3)).toEqual([t("settings.067"), t("settings.059"), "時區"]);
     // The guide is the first run's only.
     expect(html).not.toContain("導覽");
@@ -436,7 +483,7 @@ describe("聽寫", () => {
 describe("拉斐爾", () => {
   test("moved rows keep their existing field ids and shortcut row", () => {
     expect(rowOf(tab("dictation"), "問拉斐爾")).toContain('data-row="agent-hotkey"');
-    expect(tab("general")).toContain('data-act="project-add"');
+    expect(tab("general")).toContain('data-k="routine-timezone"');
   });
 
   test("hides the retired background cost cap", () => {
@@ -735,7 +782,7 @@ describe("while the core does not answer", () => {
     expect(rowOf(dictation, "你說的語言")).toMatch(/data-k="languages" disabled>/);
     expect(rowOf(dictation, "麥克風")).not.toContain("disabled");
     expect(rowOf(dictation, "聽寫")).not.toContain("disabled");
-    expect(tab("general", down)).toMatch(/data-act="project-add"[^>]*disabled>/);
+    expect(tab("general", down)).toMatch(/data-k="routine-timezone"[^>]*disabled>/);
     expect(rowOf(tab("dictation", down), "問拉斐爾")).not.toContain("disabled");
     const usage = tab("usage", down);
     expect(usage).not.toContain('id="limit-input"');

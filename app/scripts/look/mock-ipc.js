@@ -2,6 +2,8 @@
 export function installMock(fixture, config = {}, target = window) {
   const data = structuredClone(fixture);
   const variant = config.fixture ?? {};
+  const memberTelegram = structuredClone(variant.memberTelegram ?? {});
+  const disconnectedMessaging = { connected: false, enabled: false, running: false, error: null, bot: null, allowed: [], pending: [] };
   // What a server on this computer lists (LM Studio in the provider editor's scenes).
   const LOOK_LOCAL_MODELS = [
     { id: "qwen3-8b", name: "Qwen3 8B", context: 40960, vision: false, tools: true, audio_in: false, price_in: null, price_out: null },
@@ -392,6 +394,18 @@ export function installMock(fixture, config = {}, target = window) {
     Object.defineProperty(target.navigator, 'mediaDevices', {configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
     target.MediaRecorder = class { state='inactive'; start(){this.state='recording';} stop(){this.state='inactive';this.onstop?.();} };
     target.AudioContext = class { async decodeAudioData(){return {numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])};} async close(){} };
+  }
+  // Every service of Settings > Tools with its options, so each provider's page can be opened: no key stored, or every key stored.
+  if (variant.servicePages) {
+    const keyed = variant.servicePages === "keyed";
+    const option = (id, extra = {}) => ({ id, needs_key: false, has_key: false, key_optional: false, ...extra });
+    const keyOption = id => option(id, { needs_key: true, has_key: keyed });
+    Object.assign(data.serviceStatus, {
+      search: { enabled: true, service: "brave", options: [option("openrouter"), keyOption("brave"), keyOption("tavily"), keyOption("exa"), option("searxng", { url_set: keyed })] },
+      read: { enabled: true, service: "jina", options: [option("builtin"), option("jina", { key_optional: true, has_key: keyed }), keyOption("firecrawl"), keyOption("tavily")] },
+      pdf: { enabled: true, service: "builtin", options: [option("builtin"), option("openrouter")] },
+    });
+    for (const speech of data.serviceStatus.speech.options) if (speech.needs_key) Object.assign(speech, { has_key: keyed, has_service_key: keyed });
   }
   if (variant.missingSearch) data.serviceStatus.search.options.push({id: "searxng", needs_key: false, has_key: false, key_optional: false});
   if (variant.missingVision) data.serviceStatus.vision.supports_images = false;
@@ -2695,7 +2709,16 @@ export function installMock(fixture, config = {}, target = window) {
       case "messaging.telegram.status": return data.messaging;
       // A member's own bot (its panel's 建議) and the overview of who has one: none set up in the fixture.
       case "messaging.accounts": return {accounts: []};
-      case "messaging.member.status": return {connected:false,enabled:false,running:false,error:null,bot:null,allowed:[],pending:[],member_id:p.member_id,kind:"telegram",paired:false};
+      case "messaging.member.status": {
+        const kind = p.platform ?? "telegram";
+        const status = (kind === "telegram" && memberTelegram[p.member_id]) || disconnectedMessaging;
+        return { ...status, member_id: p.member_id, kind, paired: status.allowed.length > 0 };
+      }
+      case "messaging.member.disconnect": {
+        if ((p.platform && p.platform !== "telegram") || !memberTelegram[p.member_id]?.connected) return unsupported(method);
+        memberTelegram[p.member_id] = disconnectedMessaging;
+        return { ...disconnectedMessaging, member_id: p.member_id, kind: "telegram", paired: false };
+      }
       case "messaging.slack.status":
       case "messaging.discord.status": return variant.workMessaging?.[method.split('.')[1]] ?? {connected:false,enabled:false,running:false,error:null,bot:null,allowed:[],pending:[]};
       case "messaging.slack.connect":
@@ -2705,7 +2728,6 @@ export function installMock(fixture, config = {}, target = window) {
         variant.workMessaging ??= {}; variant.workMessaging[kind] = connected;
         return {ok:true,status:connected};
       }
-      case "messaging.telegram.remove_user": data.messaging.allowed = data.messaging.allowed.filter(user => user.user_id !== p.user_id); return data.messaging;
       case "secrets.clear_openrouter_key": keyRemoved = true; return {};
       case "history.clear": { const deleted=data.history.length; data.history=[]; return {deleted}; }
       case "agent.history.clear": { const before=data.turns.length;data.turns=data.turns.filter(t=>t.member_id!==(p.member_id??0));return {deleted:before-data.turns.length}; }
@@ -2739,7 +2761,7 @@ export function installMock(fixture, config = {}, target = window) {
         for (const notice of variant.learnedNotices ?? []) args.channel.onmessage({ type: "show", ...copy(notice), theme: config.theme ?? "light" });
         return;
       }
-      if (command === "learned_layout" || command === "learned_finish") return;
+      if (command === "learned_layout" || command === "learned_painted" || command === "learned_finish") return;
       if (command === "permission_guide_subscribe") {
         for (const shown of variant.permissionGuide ?? []) args.channel.onmessage({ ...copy(shown), theme: config.theme ?? "light" });
         return;

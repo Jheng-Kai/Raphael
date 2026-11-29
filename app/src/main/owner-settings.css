@@ -17,6 +17,3 @@
 /* Project paths wrap under their names. */
 
 .update-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
-.project-path { display: block; overflow-wrap: anywhere; }
-.project-branch { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.project-branch .i { width: 16px; height: 16px; flex: none; }

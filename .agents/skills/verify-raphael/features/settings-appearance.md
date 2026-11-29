@@ -2,10 +2,8 @@
 
 ## Per-member computer choice
 
-The Computer section of member settings uses the shared dropdown and switch for This
-computer, Isolated computer (Docker) and desktop control. See [Member computer](member-computer.md#this-computer-mode)
-for R-COMP-HOST-01 through R-COMP-HOST-06 and the selected look command.
-The mode row shows the dropdown alone, followed by the desktop control switch on its own row.
+The owner chooses this computer or the virtual machine in the Computer settings tab for any member, including Raphael.
+See [Member computer](member-computer.md#assigning-a-computer-to-a-member) for the local and SSH choices and their Look scenes.
 
 
 ## Interface locale coverage
@@ -54,12 +52,33 @@ core/tests/memory, the members management suites and architecture/test_boundarie
 Settings has eight flat tabs: 一般, 模型, 用量 (R-USE-01, see [Usage](usage.md)), 工具, 團隊技能, 聽寫與快捷鍵, 安全 and 關於.
 Up and Down move focus through the list in that order. There are no
 group names, no search box and no line under a tab's name. Each tab is its name, then sections: a small name
-over one rounded card (`--panel`) of rows with no lines between them, the name left and the control right.
+over one rounded card (`--panel`) with shared row hairlines, the name left and the control right.
 一般 holds, in order: 關於你 (the owner's picture, name and about me), 外觀 (theme and language), 拉斐爾 (the
-routines' time zone and project folders) and 啟動 (the guide). Telegram, Slack and Discord are no section here: each member's panel
+routines' time zone) and 啟動 (the guide). Telegram, Slack and Discord are no section here: each member's panel
 sets them up in its conversation. Older links land on 一般: `appearance` scrolls to its section, and
 `messaging` and `memory` open 一般 as it is. 連結應用程式 stays a dialog of its own from the sidebar (R-UI-111).
 This supersedes the About-you grouping and the search notes below.
+
+### Settings cards and Tools provider pages
+
+Tools opens with the Settings header and one Services section. The section uses the same heading and
+rounded card as General and Models. Its rows have the capability name and the current service or model
+on the left, and the switch and the chevron button on the right. While the service is unknown, the
+second line describes the capability. A row at rest has the card's fill, and keyboard focus uses the
+shared control ring. The chevron or the row opens the capability, and the switch operates independently.
+`tools` checks the header, card, aligned rows and neutral state at rest. After hovering a middle row,
+it checks the shared `::after` fill reaches both edges. Every capability puts its providers under
+the Installed heading in one card, with a mark, name and muted status, then the selected check
+and chevron. Each provider is a keyboard-focusable button and the capability switch stays in the
+header. `tools-speech-providers` and `onboarding-abilities-choice` verify the shared card and alignment.
+See [Speech output](conversation.md#speech-output) for provider setup.
+
+R-UI-187 also covers the Models provider and subscription lists, Team skills package and skill
+lists, and Safety's vault entries and rules. The `models`, `skill-library-row-lit`, `vault-list` and
+`safety-rules-icons` scenes check those lists. The provider directory and model catalog keep their
+dialog layouts. Menus for models, languages, voices and skill access keep their picker rows.
+The vault shares its selection rows with group dialogs for member access and import previews.
+The first-run ability overview retains its connection rows.
 
 ## 團隊技能 (R-SKILL-17)
 
@@ -85,7 +104,7 @@ npm run look -- profile appearance dictation tools safety models about settings-
 
 ## Signed updates
 
-Time zone and project folders keep their regrouped owner rows. Updates are available in About and the sidebar.
+Time zone keeps its owner row. Updates are available in About and the sidebar.
 The sidebar's release row shows only 重新啟動以更新 (Restart to update in every locale) after a download icon in Raphael's blue.
 Screen readers also hear the version. The collapsed sidebar shows the blue icon alone.
 A newer database also offers an update directly from its startup notice.
@@ -147,28 +166,24 @@ No private key belongs in source.
 
 ## Settings merge consumers
 
-General keeps the owner profile, weather city and project folders
-together in About you. Tools and Safety retain their shared scope; legacy agent
+General keeps the owner profile in About you. Tools and Safety retain their shared scope; legacy agent
 links resolve to Tools.
-Computer search opens that member's panel. The virtual machine dropdown opens
+Computer search opens that member's panel. The virtual machine dropdown, in the member's settings, opens
 the SSH editor, with host checks and copyable repair commands.
 
 ```powershell
 npm run look -- desktop-host-local desktop-host-error settings-owner --theme both --width 1120,720,1920x1080
 ```
 
-## Project folders in General
+## Project folder management
 
-The project list uses one row per folder, with its full path and Git branch. Its × (no ⋯: Settings has no right click) asks in the quiet dialog (「移除「name」？」; the folder and its files are not deleted).
-Add folder opens the native picker at the foot of the list. The settings accept up to 50 distinct projects. See [Daily work](daily-work.md#native-project-folder-choice)
-for the native checks and [Member computer](member-computer.md#the-owners-files-read-everywhere-write-in-the-owners-folders-r-pc-04-r-pc-05)
-for the composer and Docker paths.
+The composer owns the remembered folders and the member's selection. With remembered projects in the fixture,
+`project-folders-settings` checks that General contains no folder section, add action, removal action or help sentence.
+See [Daily work](daily-work.md#native-project-folder-choice) for picker and removal checks.
 
 ```powershell
-npm run look -- project-folders-settings project-folder-picker project-folder-picker-cancel project-folder-remove --theme both --width 1120,720,1920x1080
+npm run look -- project-folders-settings --theme both --width 1120,720,1920x1080
 ```
-
-Inspect each contact sheet and full-size project row for path wrapping, focus and menu placement.
 
 The owner's avatar is part of the account/profile section.
 Use the existing presets or file picker and drag/zoom crop dialog. A bounded 192px
@@ -199,7 +214,7 @@ npm run look -- quick-model-menu quick-effort-menu quick-model-selection --theme
 Owner profile/preferences, themes, models/providers, dictation, assistant,
 messaging, data management and About. Usage and MCP have separate maps.
 A connected subscription account's card has one action, the unplugged plug (no ⋯, never a trash): it asks in the quiet
-dialog (「中斷連線 Codex？」, that signing in again is needed, 取消 and an ordinary primary 中斷連線), and confirmation disconnects a CLI only
+dialog (「中斷連線 Codex？」, that signing in again is needed, 取消 and a red primary 中斷連線), and confirmation disconnects a CLI only
 inside Raphael, removes its models, and leaves a framed Connect action. Reconnect reuses
 an existing CLI login. Caption controls fill their cells with the ordinary hover and pressed colours (R-UI-16). Look checks glyph contrast and keyboard focus.
 
@@ -379,7 +394,7 @@ scene names. General owns the owner profile and weather city.
 Dictation & shortcuts groups dictation, paste, cancel and Ask Raphael shortcuts.
 Tools owns shared search, page reading, images, PDFs and their keys (no voice service);
 Safety owns shared safety rules, local command policy and always-allowed apps. Each rule's row has a pencil that edits it
-and a trash that asks in the quiet dialog (「刪除「rule」？」) and deletes it at once, with no 復原 toast; no ⋯.
+and a trash that asks in the red dialog (「刪除「rule」？」) and deletes it at once, with no 復原 toast; no ⋯.
 
 ```powershell
 npm run look -- safety-rules-icons safety-rule-delete-dialog --theme both --width 1120,720,1920x1080
@@ -393,7 +408,7 @@ unchanged. Every member's draft
 preference switch is the first row inside the same grouped resource card as
 Skills and Commands.
 
-The computer tab has one dropdown that includes Local and the saved SSH alias for
+The member's Computer settings have one dropdown that includes Local and the saved SSH alias for
 Docker. The SSH editor saves `computer_ssh_alias` and rejects invalid aliases
 before storage. It shows remote connection errors contextually and checks the host
 on an explicit press. When a local Docker installation is missing, the Docker
@@ -409,10 +424,11 @@ speaker-draft-chief, speaker-draft-member, speaker-draft-profile,
 desktop-host-local,
 desktop-host-remote, desktop-host-invalid, desktop-host-error, desktop-install,
 desktop-panel, desktop-viewer, desktop-absent, panel-no-computer.
+The Tools speech provider chooser and OpenAI page are mapped under [Speech output](conversation.md#speech-output).
 
 Compare General/Tools/Safety rows with Appearance, the SSH input with General's
 city and the computer dropdown with Appearance's select, the grouped draft row across both members,
-and the computer panel header in the landing and expanded viewer. Inspect all
+and the state row below the computer preview. Inspect all
 contact sheets and relevant full-size panes/popovers at matching sizes/themes.
 Focused tests: settings-view.test.ts, settings-providers.test.ts,
 agent-settings.test.ts, agent-members.test.ts, member-details.test.ts, services.test.ts,

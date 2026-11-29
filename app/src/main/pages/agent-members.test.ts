@@ -48,6 +48,7 @@ import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { openDialog } from "../member-dialogs";
 import { openGroupChat } from "../group-chats";
+import { richFieldOf } from "../composer-rich-handle";
 import { closeMenu } from "../ui";
 import { resetAsks } from "../chat-ask";
 import { describeError } from "../format";
@@ -601,6 +602,7 @@ test("the settings page folds the details panel away at any width, and leaving i
   agent.show("member-settings:3"); await flush();
   await vi.waitFor(() => expect(panel.hidden).toBe(true));
   expect(document.querySelector<HTMLElement>("[data-member-settings]")!.hidden).toBe(false);
+  expect($('.ms-nav [data-cat="computer"]').getAttribute("aria-current")).toBe("page");
   agent.show(); await flush();
   await vi.waitFor(() => expect(panel.hidden).toBe(false));
   // A panel that was closed stays closed after the page.
@@ -609,6 +611,18 @@ test("the settings page folds the details panel away at any width, and leaving i
   agent.show("member-settings:3"); await flush();
   agent.show(); await flush();
   expect(panel.hidden).toBe(true);
+  agent.hide();
+});
+
+test.each(["details", "library", "computer"])("the panel gear opens Computer settings from the %s panel tab", async tab => {
+  const agent = mount(); await flush(); await pick(3); await openDetails();
+  $(`#member-tab-${tab}`).click();
+  expect($("#member-details").dataset.detailsTab).toBe(tab);
+  $('[data-det="gear"]').click();
+  await flush();
+  expect($('.ms-nav [data-cat="computer"]').getAttribute("aria-current")).toBe("page");
+  expect($('.ms-content [data-computer-choice]')).not.toBeNull();
+  expect($('.ms-content [data-computer-state-text]')).not.toBeNull();
   agent.hide();
 });
 
@@ -1940,6 +1954,25 @@ test("rooms replace the main conversation pane and member selection returns to i
  await pick(3);expect(original.hidden).toBe(false);expect(agent.el.querySelector<HTMLElement>(".au-room-pane")!.hidden).toBe(true);expect(agent.el.querySelector(".thread")!.textContent).toContain("10");
 });
 
+test("switching between the member and room drops empty composer formatting in both", async () => {
+  mount(); await flush(); await pick(3);
+  const memberField = richFieldOf($(".mb-chat .cmp-input"))!;
+  memberField.editor.commands.setHeading({ level: 2 });
+  memberField.editor.commands.toggleBold();
+
+  await openGroupChat(1); await flush();
+  const roomField = richFieldOf($(".au-room-pane .cmp-input"))!;
+  roomField.editor.commands.setHeading({ level: 2 });
+  roomField.editor.commands.toggleBold();
+
+  await pick(3);
+  expect(memberField.view.state.doc.toJSON()).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
+  expect(memberField.view.state.storedMarks).toBeNull();
+  await openGroupChat(1); await flush();
+  expect(roomField.view.state.doc.toJSON()).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
+  expect(roomField.view.state.storedMarks).toBeNull();
+});
+
 test.each(['room','hidden'])("opening member details in a %s page never polls or opens a computer stream", async scope=>{
  api.desktopStatus.mockResolvedValue({state:'running',ready:true,control:'member'});
  api.desktopOpen.mockResolvedValue({session:'sample',url:'http://127.0.0.1:9/sample'});
@@ -2102,8 +2135,10 @@ test("computer search navigation leaves a room and restores the computer landing
   expect(agent.el.querySelector<HTMLElement>(".au-room-pane")!.hidden).toBe(true);
   expect(agent.el.querySelector<HTMLElement>(".mb-det")!.hidden).toBe(false);
   expect(agent.el.querySelector<HTMLElement>(".mb-det")!.dataset.detailsTab).toBe("computer");
-  expect(agent.el.querySelector(".mb-det [data-computer-choice]")).not.toBeNull();
+  expect(agent.el.querySelector(".mb-det [data-computer-choice]")).toBeNull();
   agent.el.querySelector<HTMLButtonElement>('[data-det="gear"]')!.click();
+  await flush();
+  expect(agent.el.querySelector('.ms-content[data-cat="computer"] [data-computer-choice]')).not.toBeNull();
   agent.show("computer"); await flush();
   expect(agent.el.querySelector<HTMLElement>(".mb-det")!.dataset.detailsTab).toBe("computer");
   agent.hide();

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -115,4 +116,17 @@ describe("a sent message's words in its bubble (R-COMPOSER-RICH-06; look: compos
     expect(rich).toContain(".owner-message .message-task input:checked::after { border-color: var(--bubble); }");
     expect(rich).toContain(".owner-message .message-text hr { color: inherit;");
   });
+});
+
+test("neutral message surfaces have a visible lightness step and readable text in both themes", () => {
+  type Surfaces = Record<"owner" | "reply", { deltaL: number; words: number }>;
+  const palette = JSON.parse(execFileSync(process.execPath, ["scripts/check-palette.mjs"], { encoding: "utf8" })) as
+    Record<"light" | "dark", { contrast: { chatSurfaces: Surfaces } }>;
+  for (const kind of ["owner", "reply"] as const) {
+    expect(palette.dark.contrast.chatSurfaces[kind].deltaL).toBeGreaterThanOrEqual(8);
+    expect(palette.light.contrast.chatSurfaces[kind].deltaL).toBeLessThan(0);
+    for (const theme of ["light", "dark"] as const) {
+      expect(palette[theme].contrast.chatSurfaces[kind].words).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });

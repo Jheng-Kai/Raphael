@@ -17,6 +17,7 @@ export default [
   scene("reply-local-path", "A member's checked local path looks like the other inline code at rest", [...localPathReply, check("reply-local-path")], { richReply: "clickablePaths" }),
   scene("reply-local-path-hover", "A checked local path gains only a thin underline and a pointer", [...localPathReply, hover(localPath), check("reply-local-path-hover")], { richReply: "clickablePaths" }),
   scene("reply-local-links", "Links written as [words](<D:\path>) or with a title read as words and a path, never raw markdown", [wait('.ra-scroll code')], { richReply: "localLinks" }),
+  scene("rich-reply-html", "A reply draws Markdown and supported HTML together using its usual cards", [wait('.message-image'), check("reply-html-content")], { richReply: "html" }),
   scene("rich-chief", "Chief reply has ordered rich cards outside text bubbles", [...ready, scroll(table)], { richReply: true }),
   scene("rich-member", "Member reply shares the same typed rich content", [member(1), ...ready, scroll(table)], { richReply: true }),
   scene("rich-room", "Group reply shares the same rich cards", [room(1), ...ready, scroll(table)], { richReply: true }),

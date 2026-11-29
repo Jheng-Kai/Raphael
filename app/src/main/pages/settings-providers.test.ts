@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Exercise provider notifications through the real settings panel with a fake core API.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AppContext, MainEvent, ModelCatalog, SettingsPane } from "../types";
+import type { AppContext, MainEvent, ModelCatalog, ServicesStatus, SettingsPane, SpeechOption } from "../types";
 import { setLocale, t } from "../i18n";
 import { createHotkeyRecording } from "../hotkey-recording";
 import { clearLayerForward } from "../nav-history";
@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
   desktopStatus: vi.fn(),
   historyList: vi.fn(), historyClear: vi.fn(), agentHistoryClear: vi.fn(), core: vi.fn(),
   keyboardHasAltgr: vi.fn(), microphonePermission: vi.fn(), microphoneAsk: vi.fn(), accessibilityAccess: vi.fn(), languagesList: vi.fn(), modelsCatalog: vi.fn(), modelsLocal: vi.fn(), hotkeysPause: vi.fn(), audioMonitor: vi.fn(),
-  providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(),
+  providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(), speechVoices: vi.fn(),
   brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })),
   usageAllowances: vi.fn(), usageAnalytics: vi.fn(), membersList: vi.fn(),
@@ -849,7 +849,7 @@ test("the Models add action opens its searchable dialog of providers", async () 
   await mount("models");
   await flush();
   expect(page.pane()).toBe("models");
-  expect(page.el.querySelector('[data-pv="directory"]')).toBe(page.el.querySelector(".pv > .pv-grid")?.lastElementChild);
+  expect(page.el.querySelector('[data-pv="directory"]')).toBe(page.el.querySelector(".pv > .slist")?.lastElementChild);
   click('[data-pv="directory"]');
   expect(page.el.querySelector('[role="dialog"] #pv-kind-search')).not.toBeNull();
   click('[data-pv="add"]');
@@ -901,6 +901,84 @@ test("provider dropdowns and local JSON fields work through settings event deleg
   api.providersTest.mockResolvedValue({ ok: true, models: 0, found: [] });
   api.providersAdd.mockRejectedValue(new Error("failed")); click('[data-pv="connect"]'); await flush();
   expect(api.providersAdd).toHaveBeenCalledWith({ kind: "vertex", location: "asia-east1", project: "project", service_account: '{"client_email":"test@example.com","private_key":"secret"}' });
+});
+
+const edgeVoices = [
+  "zh-TW-HsiaoChenNeural", "en-US-AriaNeural", "ja-JP-NanamiNeural", "zh-CN-XiaoxiaoNeural", "ko-KR-SunHiNeural",
+  "es-ES-ElviraNeural", "fr-FR-DeniseNeural", "de-DE-KatjaNeural", "pt-BR-FranciscaNeural", "it-IT-ElsaNeural",
+  "ru-RU-SvetlanaNeural", "vi-VN-HoaiMyNeural", "th-TH-PremwadeeNeural", "id-ID-GadisNeural", "tr-TR-EmelNeural",
+];
+const speechChoices = [
+  { provider: "edge", field: "voice", choices: edgeVoices, pick: "en-US-AriaNeural", label: "en-US-Aria" },
+  { provider: "openai", field: "voice", choices: ["alloy", "nova"], pick: "nova", label: "Nova" },
+  { provider: "openai", field: "model", choices: ["gpt-4o-mini-tts", "tts-1"], pick: "tts-1", label: "tts-1" },
+  { provider: "gemini", field: "voice", choices: ["Kore", "Puck"], pick: "Puck", label: "Puck" },
+  { provider: "elevenlabs", field: "voice", choices: ["voice-rachel", "voice-adam"], pick: "voice-adam", label: "Adam" },
+] as const;
+
+test.each(speechChoices)("Tools opens and saves the $provider speech $field menu", async ({ provider, field, choices, pick, label }) => {
+  setLocale("zh-TW");
+  const needsKey = provider !== "edge";
+  const option: SpeechOption = {
+    id: provider, name: provider, needs_key: needsKey, has_key: needsKey, key_optional: false,
+    voices: provider === "elevenlabs" ? [] : (field === "voice" ? choices : ["alloy", "nova"]).map(id => ({ id, name: id })),
+    default_voice: "", models: field === "model" ? [...choices] : [],
+  };
+  api.servicesStatus.mockResolvedValue({
+    search: { enabled: true, service: "brave", options: [] }, read: { enabled: false, service: "builtin", options: [] },
+    pdf: { enabled: false, service: "builtin", options: [] },
+    vision: { enabled: true, model: "", resolved_model: "", supports_images: true },
+    speech: { enabled: true, service: provider, options: [option] },
+  } satisfies ServicesStatus);
+  api.speechVoices.mockResolvedValue({ voices: [{ id: "voice-rachel", name: "Rachel" }, { id: "voice-adam", name: "Adam" }] });
+
+  await mount("tools");
+  click('[data-k="svc-open:speech"]');
+  click(`[data-k="svc-svc:${provider}"]`);
+  await flush();
+  if (provider === "elevenlabs") expect(api.speechVoices).toHaveBeenCalledExactlyOnceWith("elevenlabs");
+
+  const selector = `#svc-dialog [data-k="speech-${field}"]`;
+  const control = page.el.querySelector<HTMLButtonElement>(selector);
+  expect(control, selector).not.toBeNull();
+  expect(control?.disabled).toBe(false);
+  const defaultLabel = provider === "edge" ? "依介面語言" : "預設聲音";
+  if (field === "voice") expect(control?.textContent).toBe(defaultLabel);
+  control!.click();
+  const menu = document.querySelector('#app-popover[role="menu"]');
+  expect(menu, `clicking the enabled ${provider} ${field} control opens its menu`).not.toBeNull();
+  expect(control?.getAttribute("aria-expanded")).toBe("true");
+  const items = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+  expect(items.map(item => item.dataset.value)).toEqual(field === "voice" ? ["", ...choices] : choices);
+  if (field === "voice") expect(items[0]?.textContent).toBe(defaultLabel);
+  items.find(item => item.dataset.value === pick)!.click();
+  await flush();
+
+  expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith(`speech_${provider}_${field}`, pick);
+  expect(page.el.querySelector(selector)?.textContent).toBe(label);
+  expect(document.querySelector("#app-popover")).toBeNull();
+});
+
+test("a settings refresh keeps a typed service key in its card row", async () => {
+  api.servicesStatus.mockResolvedValue({
+    search: { enabled: true, service: "brave", options: [{ id: "brave", needs_key: true, has_key: false, key_optional: false }] },
+    read: { enabled: true, service: "builtin", options: [] },
+    pdf: { enabled: true, service: "builtin", options: [] },
+    vision: { enabled: true, model: "", resolved_model: "", supports_images: true },
+    speech: { enabled: true, service: "edge", options: [] },
+  } satisfies ServicesStatus);
+  await mount("tools");
+  click('[data-k="svc-open:search"]');
+  click('[data-k="svc-svc:brave"]');
+  const field = () => page.el.querySelector<HTMLInputElement>(".svc-card #svc-key-brave")!;
+  const before = field();
+  before.value = "synthetic-key";
+  before.focus();
+  send({ type: "SettingsChanged" });
+  await flush();
+  expect(field()).not.toBe(before);
+  expect(field().value).toBe("synthetic-key");
+  expect(document.activeElement).toBe(field());
 });
 
 test("pickers opened outside Models include enabled connections with zero models for their role", async () => {
@@ -980,39 +1058,17 @@ test("a provider change told while Settings is closed is read at once, so a sour
   expect(api.modelsCatalog).toHaveBeenCalled();
 });
 
-test("General removes only the selected project and adds a picked folder", async () => {
-  const repo = "C:\\Work\\Repo", notes = "C:\\Work\\Notes", added = "D:\\Research";
-  let projects = [repo, notes];
-  api.settingsGet.mockImplementation(async () => ({ settings: { project_folders: projects } }));
-  api.settingsSet.mockImplementation(async (_key, value) => {
-    projects = value;
-    return { settings: { project_folders: projects } };
-  });
-  api.folderInfo.mockImplementation(async path => ({ name: path.split("\\").pop(), path, exists: true,
-    git: path === repo, branch: path === repo ? "main" : "", branches: ["main"] }));
+test("General does not render or inspect remembered projects", async () => {
+  const path = "C:\\Example\\Repo";
+  api.settingsGet.mockResolvedValue({ settings: { project_folders: [path] } });
   await mount("general");
   await flush();
-  expect(page.el.querySelector('[data-row="project-folder"] .project-branch')?.textContent).toBe("main");
-  // Each row has its trash and no ⋯: it asks in the quiet dialog with no menu first, Cancel does nothing, and only the confirmation button removes.
-  expect(page.el.querySelector('[data-row="project-folder"] [data-overflow], [data-act="project-menu"]')).toBeNull();
-  click('[data-act="project-remove"][data-project="0"]');
-  expect(document.getElementById("app-popover")).toBeNull();
-  expect(document.querySelector(".mb-delete.is-quiet h2")?.textContent).toBe("Remove Repo?");
+  expect(page.el.textContent).not.toContain("Project folders");
+  expect(page.el.textContent).not.toContain(path);
+  expect(page.el.querySelector('[data-row="project-folder"], [data-act="project-add"]')).toBeNull();
+  expect(api.folderInfo).not.toHaveBeenCalled();
+  expect(api.pickOutputFolder).not.toHaveBeenCalled();
   expect(api.settingsSet).not.toHaveBeenCalled();
-  click('.mb-delete [data-dlg="cancel"]');
-  await flush();
-  expect(api.settingsSet).not.toHaveBeenCalled();
-  click('[data-act="project-remove"][data-project="0"]');
-  click('.mb-delete [data-dlg="delete"]');
-  await flush();
-  expect(api.settingsSet).toHaveBeenLastCalledWith("project_folders", [notes]);
-  expect(document.getElementById("app-popover")).toBeNull();
-  expect(page.el.querySelectorAll('[data-row="project-folder"]')).toHaveLength(1);
-  api.pickOutputFolder.mockResolvedValue(added);
-  click('[data-act="project-add"]');
-  await flush();
-  expect(api.settingsSet).toHaveBeenLastCalledWith("project_folders", [notes, added]);
-  expect(page.el.querySelectorAll('[data-row="project-folder"]')).toHaveLength(2);
 });
 
 test("a Mac's microphone is not opened by the meter until macOS allows it: 測試麥克風 asks once, a refusal leads to its pane (R-PRIV-MIC-01)", async () => {

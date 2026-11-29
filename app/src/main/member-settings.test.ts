@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The member settings page (member-settings.ts): a cover, the face across it, the name and role in place, and one tinted
-// list per section. Every member has the same kinds, Raphael too: tools, skills and commands, personality and
+// list per section. Every member has the same kinds, Raphael too: computer, tools, skills and commands, personality and
 // instructions, notifications. Long texts are one line until pressed, and every change is a call the
 // panel and the old dialog already made.
 import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
@@ -73,10 +73,27 @@ const cat = (id: string): Promise<void> => press(`[data-ms="cat"][data-cat="${id
 const kinds = (): string[] => [...page.el.querySelectorAll<HTMLElement>('.ms-nav [data-ms="cat"]')].map((b) => b.dataset.cat!);
 const sections = (): string[] => [...page.el.querySelectorAll<HTMLElement>(".ms-section[data-k]")].map((s) => s.dataset.k!);
 
-test("leaves computer choice and desktop control out of member settings", async () => {
-  await open();
-  expect(kinds()).not.toContain("computer");
-  expect(page.el.querySelector('[data-ms="desktop-control"]')).toBeNull();
+test.each([3, 0])("Computer comes first and holds the live computer settings for member %s", async id => {
+  await open(id);
+  const computer = document.createElement("div");
+  computer.innerHTML = '<button type="button" data-computer-choice data-k="computer-choice">This computer</button>';
+  const shown = vi.fn();
+  page.attachComputerSettings(computer, shown);
+
+  expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
+  const tab = $('.ms-nav [data-cat="computer"]');
+  expect(tab.textContent).toBe(t("members.panelTab.computer"));
+  expect(tab.querySelector("svg.i")).not.toBeNull();
+  expect(tab.getAttribute("aria-current")).toBe("page");
+  expect($('.ms-content[data-cat="computer"]').firstElementChild).toBe(computer);
+  expect(shown).toHaveBeenCalledTimes(1);
+
+  const button = computer.querySelector("button")!;
+  button.focus();
+  setLocale("en");
+  expect(document.activeElement).toBe(button);
+  await cat("tools");
+  expect(page.el.contains(computer)).toBe(false);
 });
 
 beforeEach(() => {
@@ -114,9 +131,9 @@ describe("the page of a member", () => {
     expect(face.querySelector('.mb-face-pencil[aria-hidden="true"] svg.i')).not.toBeNull();
     expect($<HTMLInputElement>("#ms-name").value).toBe("日文老師");
     expect($<HTMLInputElement>("#ms-role").value).toBe("N2 嚴格版");
-    // The kinds stand in a column on the left, in the owner's order; the first is shown, and only it.
-    expect(kinds()).toEqual(["tools", "skills", "soul", "notify"]);
-    expect($('[data-cat="tools"]').getAttribute("aria-current")).toBe("page");
+    // The kinds stand in a column on the left, with the first one selected on open.
+    expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
+    expect($('[data-cat="computer"]').getAttribute("aria-current")).toBe("page");
     await cat("soul");
     expect(sections()).toEqual(["ms-personality", "ms-instructions"]);
     for (const section of page.el.querySelectorAll(".ms-section[data-k]")) expect(section.querySelector(":scope > .ms-head > h2")!.textContent!.length, section.getAttribute("data-k")!).toBeGreaterThan(0);
@@ -138,7 +155,7 @@ describe("the page of a member", () => {
     expect($(".ms-name").textContent).toBe("拉斐爾");
     expect(page.el.style.getPropertyValue("--ms-tint")).toBe("var(--raphael-color)");
     expect(host.update).not.toHaveBeenCalled();
-    expect(kinds()).toEqual(["tools", "skills", "soul", "notify"]);
+    expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     expect(api.membersToolChoices).toHaveBeenCalled();
     expect(api.membersSkillsList).toHaveBeenCalledWith(0);
     expect(api.membersCommandsList).toHaveBeenCalledWith(0);
@@ -224,7 +241,7 @@ describe("the page of a member", () => {
     // The row says every line of the words, as they are, and the two are the same kind of row.
     const instructions = $('[data-ms="edit"][data-field="instructions"]');
     expect(instructions.querySelector(".ms-label")!.textContent).toBe("每天出 10 題\n第二行");
-    expect([...page.el.querySelectorAll('[data-ms="edit"]')].map(row => row.className)).toEqual(["btn ms-open ms-value", "btn ms-open ms-value"]);
+    expect(page.el.querySelectorAll('.slist > .row.row-open.ms-value[data-ms="edit"]')).toHaveLength(2);
     expect(page.el.querySelector("textarea")).toBeNull();
     await press('[data-ms="edit"][data-field="personality"]');
     const box = $<HTMLTextAreaElement>("#ms-personality");
@@ -366,9 +383,13 @@ describe("the page of a member", () => {
     expect(name.selectionStart).toBe(2);
   });
 
-test("the draft switch stands under the apps in 工具 and writes draft_first, Raphael's too", async () => {
+  test("the draft switch precedes the final connectors card and writes draft_first for every member", async () => {
     await open();
     await cat("tools");
+    expect(sections()).toEqual(["ms-draft", "ms-tools"]);
+    const tools = $('[data-k="ms-tools"]');
+    expect(tools.nextElementSibling).toBeNull();
+    expect(tools.querySelectorAll('[data-ms="tool"]')).toHaveLength(2);
     const draft = $('[data-k="ms-draft"] [data-ms="draft"]');
     expect(draft.getAttribute("aria-checked")).toBe("true");
     draft.click();
@@ -419,7 +440,7 @@ describe("skills and commands", () => {
     expect(page.el.dataset.view).toBe("main");
   });
 
-  test("Team skills are read-only here with a link to Settings; deleting a private skill asks in the quiet dialog", async () => {
+  test("Team skills are read-only here with a link to Settings; deleting a private skill asks in the red dialog", async () => {
     api.membersSkillsList.mockResolvedValue({ skills: SKILLS, library: [{ key: "pack:2", name: "研究工具", skills: 2 }, { key: "skill:3", name: "會議紀錄", skills: 1 }] });
     await open();
     await cat("skills");
@@ -436,7 +457,7 @@ describe("skills and commands", () => {
     await press('[data-ms="skill-more"]');
     document.querySelector<HTMLElement>("#app-popover [data-pick]")!.click();
     expect(document.getElementById("app-popover")).toBeNull();
-    expect(document.querySelector(".mb-delete.is-quiet h2")?.textContent).toBe(`刪除「${SKILLS[0].name}」？`);
+    expect(document.querySelector(".mb-delete h2")?.textContent).toBe(`刪除「${SKILLS[0].name}」？`);
     expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("刪除");
     expect(api.membersSkillsDelete).not.toHaveBeenCalled();
     document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click(); await flush();
@@ -583,9 +604,27 @@ describe("going back", () => {
     current = 4;
     page.open(); await flush();
     expect(page.el.dataset.view).toBe("main");
-    expect($('[data-cat="tools"]').getAttribute("aria-current")).toBe("page");
+    expect($('[data-cat="computer"]').getAttribute("aria-current")).toBe("page");
     expect($<HTMLInputElement>("#ms-name").value).toBe("行程管家");
     expect(host.back).not.toHaveBeenCalled();
+  });
+
+  test("an explicit settings tab wins and an invalid navigation tab opens Computer", async () => {
+    await open();
+    page.close();
+    page.open("tools"); await flush();
+    expect($('[data-cat="tools"]').getAttribute("aria-current")).toBe("page");
+
+    page.showNavView("tools/skill:1"); await flush();
+    expect(page.el.dataset.view).toBe("skill");
+    expect(page.navView()).toBe("tools/skill:1");
+
+    for (const key of ["", "unknown/skill:1"]) {
+      page.showNavView("skills");
+      page.showNavView(key);
+      expect(page.el.dataset.view).toBe("main");
+      expect($('[data-cat="computer"]').getAttribute("aria-current")).toBe("page");
+    }
   });
 
   test("a late read for the member left cannot fill the next member's page", async () => {
@@ -623,7 +662,7 @@ describe("Raphael's page and the chief slime's", () => {
     expect($(".ms-id .mb-av-slime")).not.toBeNull();
     expect(page.el.querySelector(".ms-id img")).toBeNull();
     // Its other settings are the ones every slime has.
-    expect(kinds()).toEqual(["tools", "skills", "soul", "notify"]);
+    expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     await cat("soul");
     expect(sections()).toEqual(["ms-personality", "ms-instructions"]);
   });
@@ -634,7 +673,7 @@ describe("Raphael's page and the chief slime's", () => {
     expect($<HTMLInputElement>("#ms-name").value).toBe("日文老師");
     expect($<HTMLInputElement>("#ms-role").value).toBe("N2 嚴格版");
     expect($('[data-ms="avatar"]')).not.toBeNull();
-    expect(kinds()).toEqual(["tools", "skills", "soul", "notify"]);
+    expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     list = LIST;
   });
 });

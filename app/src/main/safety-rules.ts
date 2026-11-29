@@ -1,6 +1,6 @@
 // The owner's safety rules in Settings control which actions Raphael asks about, allows or
 // denies (the core's agent/safety.py). A framed add action follows the draft and verdict menu.
-// Each saved row has a pencil that edits it and a trash that asks in the quiet dialog before it deletes (Settings has no
+// Each saved row has a pencil that edits it and a trash that asks in the red dialog before it deletes (Settings has no
 // right click and no ⋯); rules are always read and have no opt-out switch.
 //
 // `rulesHTML` draws it from a snapshot (pure, so its rules can be tested without a browser);
@@ -98,7 +98,7 @@ export const emptyRulesView = (): RulesView => ({
 function editorRow(e: RuleEditor, rule: SafetyRule): string {
   const off = e.busy ? " disabled" : "";
   return (
-    `<div class="rules-row is-editing" data-rule-row="${rule.id}">` +
+    `<div class="row rules-row is-editing" data-rule-row="${rule.id}">` +
     `<label class="field rules-field"${e.error ? " data-invalid" : ""}><input id="rule-edit" type="text" maxlength="${RULE_MAX}" value="${esc(e.action)}" ` +
     `aria-label="${esc(t("rules.editLabel", { p0: rule.action }))}" autocomplete="off" spellcheck="false"${e.error ? ' aria-invalid="true"' : ""}${off}></label>` +
     sel(verdictChoices(), e.verdict, t("rules.verdict"), ` data-k="rule-edit-verdict"${off}`) +
@@ -112,12 +112,12 @@ function ruleRow(v: RulesView, rule: SafetyRule): string {
   if (v.editing?.id === rule.id) return editorRow(v.editing, rule);
   const off = v.editing?.busy || v.draft.busy ? " disabled" : "";
   return (
-    `<div class="rules-row" data-rule-row="${rule.id}">` +
+    `<div class="row row-open rules-row" data-rule-row="${rule.id}">` +
     `<span class="rules-what">${esc(rule.action)}</span>` +
     `<span class="rules-how">${esc(verdictLabel(rule.verdict))}</span>` +
     `<span class="rules-tools">` +
     iconButton("pencil", t("rules.edit", { p0: rule.action }), ` data-rule="edit" data-id="${rule.id}"${off}`) +
-    iconButton("trash", t("rules.delete", { p0: rule.action }), ` data-rule="delete" data-id="${rule.id}"${off}`) +
+    iconButton("trash", t("rules.delete", { p0: rule.action }), ` data-rule="delete" data-id="${rule.id}"${off}`, "", { danger: true }) +
     `</span></div>`
   );
 }
@@ -144,7 +144,7 @@ export function rulesHTML(v: RulesView): string {
     ? `<div class="rules-head" aria-hidden="true"><span>${esc(t("rules.action"))}</span><span>${esc(t("rules.verdict"))}</span><span></span></div>` +
       rules.map((r) => ruleRow(v, r)).join("")
     : `<div class="rules-none">${esc(t("rules.none"))}</div>`;
-  return open(add + `<div class="rules-list">${list}</div>`);
+  return open(add + list);
 }
 
 // ---------- state ----------
@@ -269,7 +269,7 @@ export function createRules(host: RulesHost): RulesPanel {
   async function remove(id: number): Promise<void> {
     const rule = rules().find((r) => r.id === id);
     if (!rule) return;
-    if (!(await confirmDelete(rule.action, { quiet: true, words: { title: t("confirm.deleteTitle", { p0: rule.action }), hint: t("rules.deleteHint"), action: t("members.delete") } }))) return;
+    if (!(await confirmDelete(rule.action, { words: { title: t("confirm.deleteTitle", { p0: rule.action }), hint: t("rules.deleteHint"), action: t("members.delete") } }))) return;
     if (editing?.id === id) editing = null;
     hidden = [...hidden, id];
     redraw();

@@ -16,8 +16,8 @@
 .rp-sub { margin: var(--sp-2) 0 0; color: var(--text-3); font-size: var(--fs-sm); }
 /* The member's own summary is what the page says, not small print. */
 .rp-sub.is-summary { color: var(--text); font-size: var(--fs-md); line-height: 1.6; overflow-wrap: anywhere; }
-/* The contents are a box that lists the sections, 「本頁內容」 over them (beside the page, a column: below). */
-.rp-toc { display: block; margin-top: var(--sp-5); padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-sm); }
+/* The contents are a bordered box that lists the sections, 「本頁內容」 over them, between the summary and the first section. */
+.rp-toc { display: block; margin-top: var(--sp-5); margin-bottom: 0; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-sm); }
 .rp-toc-h { display: block; margin-bottom: var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); }
 .rp-toc ul { margin: 0; padding: 0; list-style: none; }
 .rp-toc li { padding: 3px 0; line-height: 1.5; }
@@ -112,21 +112,11 @@
   .rp-table td[data-num] { text-align: start; }
   .rp-table .rp-none td { display: block; }
 }
-/* A page as wide as the composer's whole column (960 px, --layout-thread-max) keeps its contents in a column of their
-   own at the right, in sight while it scrolls, under share (which then leaves the title its width). */
-@container (min-width: 960px) {
-  .rp-doc { display: grid; grid-template-columns: minmax(0, 1fr) calc(6 * var(--sp-6)); column-gap: var(--sp-6); align-items: start; }
-  .rp-head, .rp-body { grid-column: 1; }
-  .rp-view .rp-head { padding-inline-end: 0; }
-  .rp-toc { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: calc(var(--sp-6) + var(--sp-2)); margin: 0; padding: 0 0 0 var(--sp-4); border-radius: 0; box-shadow: none; border-inline-start: 1px solid var(--line); }
-  .rp-toc li { padding: var(--sp-1) 0; }
-  .rp-toc a { color: var(--text-2); font-weight: var(--weight-regular); }
-  .rp-toc a:hover { color: var(--text); }
-}
-
-/* A long list of contents (a daily overview's) is left out where it would stand above the page: the page is read at a glance. */
-@container (max-width: 959.98px) {
-  .rp-toc[data-many] { display: none; }
+/* The contents stay a bordered box above the sections at every width, as long as the page's column (the same box for a short page and a daily
+   overview): a long list of titles runs in two columns where the column is wide enough. */
+@container (min-width: 640px) {
+  .rp-toc[data-many] ul { columns: 2; column-gap: var(--sp-5); }
+  .rp-toc[data-many] li { break-inside: avoid; }
 }
 
 /* A pair of half sections stands side by side where the page is wide enough, one above the other where it is not

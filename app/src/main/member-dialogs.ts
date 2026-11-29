@@ -186,18 +186,30 @@ export interface ConfirmWords { title: string; hint: string; action: string }
 /**
  * Confirms a deletion with the app's one delete dialog: a small box with the
  * title, one sentence and one row of two equal buttons, Cancel then the action, no × and no lines (members.css `.mb-delete`).
- * The quiet option uses the ordinary primary button for routine removals.
+ * Every question is red: the primary is the app's solid red whatever is removed, deleted, disconnected or reset (R-UI-184).
  * A member's own says that the member and its conversation go for good. Nothing is asked about what the deletion also clears
  * (a member's computer is the app's to remove, without a word to the owner). The focus starts on Cancel, so Enter never deletes.
  */
-export function confirmDelete(name: string, options: { member?: boolean; words?: ConfirmWords; quiet?: boolean } = {}): Promise<boolean> {
+export function confirmDelete(name: string, options: { member?: boolean; words?: ConfirmWords } = {}): Promise<boolean> {
+  return confirmIn(name, options, false);
+}
+
+/**
+ * The same small question for an action that removes nothing and is no safety switch (leaving the guided tour): its
+ * primary is the ordinary one, since red is only for what deletes, removes, disconnects, resets or turns off a protection.
+ */
+export function confirmAsk(words: ConfirmWords): Promise<boolean> {
+  return confirmIn("", { words }, true);
+}
+
+function confirmIn(name: string, options: { member?: boolean; words?: ConfirmWords }, ask: boolean): Promise<boolean> {
   return new Promise((resolve) => {
     let answer = false;
     openDialog({
       title: options.words?.title ?? t("members.deleteConfirm", { p0: name }),
       body: `<p>${esc(options.words?.hint ?? t(options.member ? "members.deleteForever" : "members.deleteHint"))}</p>`,
       describedByBody: true,
-      cls: options.quiet ? "mb-confirm mb-delete is-quiet" : "mb-confirm mb-delete",
+      cls: ask ? "mb-confirm mb-delete mb-ask" : "mb-confirm mb-delete",
       noClose: true,
       actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(options.words?.action ?? t("members.delete")), attrs: ' data-dlg="delete"' } },
       onAct(act, _target, dialog) {

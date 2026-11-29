@@ -900,19 +900,31 @@ class App(Router):
         # every one of them is offline: a run of the tests reaches no network.
         self.attachment_store = AttachmentStore(data_dir)
         self.attachment_store.register(self)
-        from .services.speech_output import SpeechOutput, edge_speech, openai_speech
+        from .services.speech_output import SpeechOutput
 
         async def offline_speech(*args):
             raise TimeoutError
 
+        def speech_key(provider, *, check_only=False):
+            stored = service_keys.has(provider) if check_only else service_keys.get(provider)
+            if stored:
+                return stored
+            if provider == "openai":
+                return self.providers.openai_api_key(check_only=check_only)
+            if provider == "gemini":
+                return self.providers.official_api_key("google", check_only=check_only)
+            return None
+
         self.speech_output = SpeechOutput(
             self.attachment_store, SettingsStore(self._conn), lambda: configured_language(data_dir),
-            lambda: service_keys.get("openai") or self.providers.openai_api_key(),
-            has_openai_key=lambda: service_keys.has("openai") or self.providers.openai_api_key(check_only=True),
-            edge=offline_speech if fake_llm else edge_speech,
-            openai=offline_speech if fake_llm else openai_speech,
+            key=speech_key, has_key=lambda provider: speech_key(provider, check_only=True),
+            has_service_key=service_keys.has,
+            http=lambda: self.services._client(), edge=offline_speech if fake_llm else None,
         )
         self.register("speech.say", self.speech_output.say)
+        self.register("speech.voices", self.speech_output.list_voices)
+        self.register("speech.models", self.speech_output.list_models)
+        self.register("speech.test", self.speech_output.test_provider)
         self.services = ServiceHub(
             self._conn,
             self.client,

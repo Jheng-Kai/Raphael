@@ -23,7 +23,7 @@ KEYED_SERVICES = (
     "brave", "tavily", "exa", "firecrawl", "jina", "parallel", "keenable",
     "perplexity", "openai", "openrouter-media", "xai", "elevenlabs", "mistral", "gemini",
     "deepinfra", "groq", "fal", "krea", "meta-ai", "firecrawl-selfhosted", "browserbase", "browserbase-project",
-    "browser-use", "modal-token-id", "modal-token-secret", "daytona", "vercel",
+    "fish_audio", "browser-use", "modal-token-id", "modal-token-secret", "daytona", "vercel",
 )
 # The target name of each key's credential is this, a space and the service.
 CREDENTIAL_PREFIX = "Raphael service"

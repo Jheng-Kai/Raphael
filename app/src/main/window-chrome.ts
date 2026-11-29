@@ -43,9 +43,7 @@ export function followConversationChrome(main: HTMLElement, chrome: HTMLElement)
     const settings = page?.querySelector<HTMLElement>(":scope > .ms-pane");
     if (page) parts.observe(page, { childList: true, attributes: true, attributeFilter: ["hidden", "class", "data-det"] });
     for (const chat of chats) parts.observe(chat, { childList: true, attributes: true, attributeFilter: ["hidden"] });
-    if (settings) parts.observe(settings, { attributes: true, attributeFilter: ["hidden", "data-scrolled"] });
-    const cover = settings?.querySelector(".ms-cover");
-    if (cover) parts.observe(cover, { attributes: true, attributeFilter: ["data-pattern"] });
+    if (settings) parts.observe(settings, { attributes: true, attributeFilter: ["hidden"] });
     const conversation = !!page && !page.hidden;
     const header = conversation && [...chats].some(chat => !chat.hidden && chat.querySelector(":scope > .mb-head"));
     const scrims = [...body.querySelectorAll(":scope > .mb-scrim")];
@@ -55,7 +53,6 @@ export function followConversationChrome(main: HTMLElement, chrome: HTMLElement)
     const dialog = scrims.some(scrim => !scrim.classList.contains("store-scrim"));
     chrome.toggleAttribute("data-conversation-caption", conversation);
     chrome.toggleAttribute("data-conversation-details", conversation && page.dataset.det === "open" && !page.classList.contains("is-room"));
-    chrome.toggleAttribute("data-settings-caption", !!settings && !settings.hidden && !settings.hasAttribute("data-scrolled") && cover?.getAttribute("data-pattern") === "image");
     chrome.toggleAttribute("data-creator-caption", scrims.length > 0 && scrims.every(scrim => scrim.classList.contains("cr-scrim")));
     chrome.toggleAttribute("data-member-dialog", dialog);
     chrome.toggleAttribute("data-caption-dimmed", !!search || dialog);

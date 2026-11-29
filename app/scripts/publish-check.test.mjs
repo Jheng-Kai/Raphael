@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedLines, commitMessage, rangeHits, textHits } from "./publish-check.mjs";
+import { addedLines, commitMessage, rangeHits, subjectHit, textHits } from "./publish-check.mjs";
 
 // A "~" marks where a sample word is broken, so that this file does not hold the very marks repo-clean.mjs finds in
 // tracked files. `rules` gives the rules a sample text breaks, once each.
@@ -34,6 +34,8 @@ describe("no account of who said, asked or decided what", () => {
     ["The owner's bubble keeps the member's colour."],
     ["When the owner sends a picture, it stands at its own size."],
     ["The owner question card stays above the composer."],
+    ["A card waits while an owner question is still asked."],
+    ["An owner message that was sent stays at the bottom."],
   ])("product behaviour passes: %s", (text) => {
     expect(rules(text)).toEqual([]);
   });
@@ -75,6 +77,15 @@ describe("no personal build, path, address or machine", () => {
   });
   it("the provenance marks of repo-clean", () => {
     expect(rules("Own~er's request: a fixed width")).toContain("owner");
+  });
+});
+
+describe("a commit subject or pull request title", () => {
+  it.each([["fix(speech): speak a reply sentence by sentence"], ["feat: add a page"], ["chore(release)!: 3.0.0"], ["Merge branch 'main' into fix/a"], ['Revert "fix(a): b"']])("passes: %s", (subject) => {
+    expect(subjectHit(subject)).toBeNull();
+  });
+  it.each([["Speech page"], ["fix speech page"], ["Fix(speech): b"], [`fix(speech): ${"a".repeat(70)}`]])("is refused: %s", (subject) => {
+    expect(subjectHit(subject)?.rule).toBe("subject");
   });
 });
 

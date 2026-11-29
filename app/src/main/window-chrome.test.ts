@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   RESIZE_SETTLE_MS,
@@ -47,6 +49,14 @@ function fixture(initiallyMaximized = false) {
 }
 
 const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
+
+test("member settings keep the shared flat caption buttons over the cover (R-UI-141)", () => {
+  const css = readFileSync(join(import.meta.dirname, "member-settings.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [, selector, declarations] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/\.window-controls\b/.test(selector!)) continue;
+    expect(declarations, selector!.trim()).not.toMatch(/(?:^|;)\s*(?:background(?:-[\w-]+)?|border(?:-[\w-]+)?-radius)\s*:/i);
+  }
+});
 
 test("the frame gives the active conversation header room to receive clicks", async () => {
   const main = document.createElement("main"), chrome = document.createElement("div");

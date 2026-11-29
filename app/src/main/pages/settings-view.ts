@@ -1,5 +1,3 @@
-import { branchLabel, folderName } from "../project-folders";
-import type { FolderInfo } from "../types";
 // What the settings panel draws (settings.ts holds the state and the events): the tabs, and each
 // tab as HTML made from a snapshot of what the panel knows. Nothing here reads the page or calls
 // the app, so the structure of every tab and the rules for it can be tested without a
@@ -32,14 +30,14 @@ import { AUTO_MICROPHONE, microphoneChoices } from "../microphone";
 import { missingHTML } from "../missing";
 import type { LocalView } from "../local-models";
 import { type ModelPickerLook, modelDisplayName, modelPickerHTML, modelsFor, onPlan, planRef, priceDescription, priceHTML, splitEffort } from "../model-picker";
-import { type ServicesView, servicesHTML } from "../services";
+import { type ServicesView, servicesHTML, servicesPageOpen } from "../services";
 import { type ProvidersView, providersHTML, providersAddHTML, emptyProvidersView } from "../providers";
 import { type CliBrainsView, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView } from "../cli-brains";
 import { pricingNote } from "../pricing";
 import { type HotkeyField, SHORTCUTS, shortcutCaps } from "../hotkey-recording";
 import type { AudioDevices, BrainSettings, DeviceSettings, LocalModel, ModelCatalog, ModelRole, SettingsPane, Status } from "../types";
 import { micRow } from "../setup-rows";
-import { type Choice, type IconName, btn, esc, headerCloseButton, ico, iconBtn, note, row, sel, st, tabs, tg } from "../ui";
+import { type Choice, type IconName, btn, esc, headerCloseButton, ico, iconBtn, note, row, sel, settingsSection as section, st, tabs, tg } from "../ui";
 
 /** The models the core reads when none is chosen (brain/settings.py), shown while it does not answer. */
 const DEFAULT_MODELS = { cleanup: "openai/gpt-6-luna", answer: "openai/gpt-6-luna", stt: "elevenlabs/scribe-v2" } as const;
@@ -115,7 +113,6 @@ export const HOTKEY_ROWS: Record<HotkeyField, string> = { dictation_keys: "hotke
 
 /** Everything a tab is drawn from: what the panel has read, and what is being typed or done. */
 export interface SettingsView {
-  projectDetails?: ReadonlyMap<string, FolderInfo>;
   update?: import("../api").UpdateView | null;
   /** The view of 用量 that is open (概覽 when none is said). */
   usageTab?: UsageTab;
@@ -356,12 +353,6 @@ function spendCardHTML(v: SettingsView): string {
 
 // ---------- the parts of every tab ----------
 
-/** A group of settings: a short name, then its rows on one card. */
-const section = (title: string, rows: string[], foot = ""): string =>
-  `<section class="sgroup">${title ? `<h2>${esc(title)}</h2>` : ""}<div class="slist">${rows.join("")}</div>` +
-  (foot ? `<p class="foot">${foot}</p>` : "") +
-  `</section>`;
-
 /** A shortcut, read-only: its keys as caps. They are changed in the dialog that the section's 編輯 opens (shortcut-editor.ts). */
 const shortcutRow = (name: string, bindings: readonly string[], field?: HotkeyField): string =>
   row(name, "", `<span class="caps">${shortcutCaps(bindings)}</span>`, { cls: "row-shortcut", attrs: field ? ` data-row="${HOTKEY_ROWS[field]}"` : "" });
@@ -415,22 +406,7 @@ const coreNote = (v: SettingsView): string => (v.brain === null ? `<div class="a
 
 // ---------- the tabs ----------
 
-function projectFolderRows(v: SettingsView): string {
-  const rows = (v.brain?.project_folders ?? []).map((path, index) => {
-    const info = v.projectDetails?.get(path), name = info?.name ?? folderName(path);
-    const description = `<span class="project-path owner-data">${esc(path)}</span>${branchLabel(info)}`;
-    // Settings has no right click and no ⋯: the row's one action is its ×, which takes the folder off the list (its files stay)
-    // after the quiet dialog asks.
-    const remove = iconBtn("x", `${t("projectFolders.remove")} ${name}`, ` data-act="project-remove" data-project="${index}" data-k="project-remove:${index}"`);
-    return row(`<span class="owner-data">${esc(name)}</span>`, description, remove, { attrs: ' data-row="project-folder"' });
-  });
-  const disabled = v.brain === null ? " disabled" : "";
-  rows.push(row("", "", btn(ico("plus") + esc(t("writeFolders.add")), "sm",
-    ` data-act="project-add" data-k="project-add"${disabled}`)));
-  return section(t("projectFolders.title"), rows, esc(t("projectFolders.help")));
-}
-
-/** General settings for the owner, the window, routines and shared projects. */
+/** General settings for the owner, the window and routines. */
 function generalHTML(v: SettingsView): string {
   return (
     settingsHeaderHTML(v) +
@@ -441,7 +417,7 @@ function generalHTML(v: SettingsView): string {
     ]) + `</div>` +
     section(t("agent.title"), [
       row(t("zone.title"), t("zone.help"), sel([{value:v.brain?.routine_timezone ?? "",label:v.brain?.routine_timezone ? zoneLabel(v.brain.routine_timezone) : `${t("zone.auto")} · ${zoneLabel(detectedTimezone())}`}], v.brain?.routine_timezone ?? "", t("zone.title"), ' data-k="routine-timezone"' + (v.brain === null ? ' disabled' : ''))),
-    ]) + projectFolderRows(v)
+    ])
     // Telegram, Slack and Discord moved to each member's panel, Raphael's too, and are set up in the conversation
     // Nothing of them is set here.
     // The emblem's size, its subtitles and starting with Windows are fixed (device-fixed.ts), and the
@@ -492,7 +468,10 @@ function dictationHTML(v: SettingsView): string {
  */
 /** Services shared by every member. */
 function toolsHTML(v: SettingsView): string {
-  return settingsHeaderHTML(v) + coreNote(v) + (v.services ? servicesHTML(v.services, modelPickerHTML(visionPickerLook(v)), v.brain, (id) => modelDisplayName(catalogOf(v), id)) : "");
+  // A capability's page takes the tab's place, header included, with the settings' close at the end of its own row.
+  const page = servicesPageOpen(v.services);
+  return (page ? "" : settingsHeaderHTML(v)) + coreNote(v) +
+    (v.services ? servicesHTML(v.services, modelPickerHTML(visionPickerLook(v)), v.brain, (id) => modelDisplayName(catalogOf(v), id), page ? settingsCloseHTML() : "") : "");
 }
 
 /** Team skills: every shared skill in its package, and who may use each (skill-library.ts). */
@@ -565,8 +544,8 @@ function aboutHTML(v: SettingsView): string {
     row(t("settings.078"), "", `<span class="val num">${esc(v.version)}</span>`) +
     // The row names it; its control is an icon, never the same words again:
     // a page out of the app has the outward arrow, one inside it the chevron.
-    row(t("nav.help"), "", iconBtn("external", t("desktop.openShort"), ' data-act="help"')) +
-    row(t("settings.079"), t("settings.080"), iconBtn("right", t("settings.081"), ' data-act="license"')) +
+    row(t("nav.help"), "", iconBtn("external", t("desktop.openShort"), ' data-act="help"'), { cls: "row-open" }) +
+    row(t("settings.079"), t("settings.080"), iconBtn("right", t("settings.081"), ' data-act="license"'), { cls: "row-open" }) +
     `</div>` +
     updateHTML(v.update ?? null, v.device.auto_update ?? false, v.version) +
     t("settings.082")

@@ -63,7 +63,7 @@ import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messagePlainText } from "../message-content";
-import { playReplySpeech, stopReplySpeech } from "../reply-speech";
+import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
 import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll } from "../message-rich";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
 import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
@@ -378,9 +378,11 @@ export function createAgent(app: AppContext, places?: {
     openPanel: () => members.computer(), panelVisible: () => members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
     changed: () => { if (visible && !scroller.hidden) drawThread(); },
     trySkill: text => sendFromPage(text),
+    showConversation: () => app.go("agent"),
     chooseComputer: transport => api.core("agent.computer_choice", { member_id: members.current(), transport }),
     stop: turnId => { const turn = turns.find(turn => turn.id === turnId); return turn?.task ? api.workerCancel(turn.task.id) : turn?.session_id ? api.agentStop(turn.session_id, memberId()) : Promise.resolve(); },
   });
+  members.settings.attachComputerSettings(desktop.computerSettings, desktop.settingsShown);
   members.details.addEventListener('member-panel-tab', () => { if (visible && !roomPane.active) desktop.show(); desktop.sync(); });
   const detailsScrim = document.createElement("div");
   detailsScrim.className = "mb-det-scrim";
@@ -593,6 +595,8 @@ export function createAgent(app: AppContext, places?: {
     unreadFrom = null;
     unreadCaptured = false;
     openingThread = true;
+    // Keep the private draft's words and clear the active formatting before hiding it under the room.
+    if (!roomPane.active) input.value = input.value;
     // The room hides the private view and ends a plain preview.
     desktop.hide(true);
     el.classList.add("is-room"); memberChat.hidden = true;
@@ -615,7 +619,7 @@ export function createAgent(app: AppContext, places?: {
     appCommand: command => runAppCommand(command, (page, argument) => app.go(page, argument)) });
   const attachButton = composer.querySelector<HTMLElement>(".cmp-attach")!;
   bindActionMode(composer.querySelector<HTMLElement>(".cmp-mode")!);
-  composerFolder = mountComposerFolder(composer.querySelector<HTMLElement>(".cmp-folder")!, composer.querySelector<HTMLElement>(".cmp-branch")!,
+  composerFolder = mountComposerFolder(composer.querySelector<HTMLElement>(".cmp-folder")!,
     () => members.member(), { onEvent: handler => app.onEvent(handler) });
   bindComposerRow(composer);
   composerBrain = mountComposerBrain(composer.querySelector<HTMLElement>(".cmp-model")!, () => members.member(), { onEvent: handler => app.onEvent(handler), changed: () => { drawModelLine(); greetIfSilent(); } });
@@ -3347,6 +3351,7 @@ export function createAgent(app: AppContext, places?: {
     if (target) { await revealTurn(target.id); thread.querySelector<HTMLElement>(`.tn[data-id="${target.id}"]`)?.scrollIntoView({block:"center"}); }
   }
 
+  onReplySpeechChanged(() => { presentationVersion++; render(); });
   app.onEvent((event) => {
     if (event.type === "Hotkey" && event.kind === "cancel_key" && visible ) cancelGesture().press();
     if (event.type === "Hotkey" && event.kind === "cancel_reset") cancelGesture().clear();

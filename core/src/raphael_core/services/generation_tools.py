@@ -17,7 +17,7 @@ from .common import ServiceError
 SPEECH_KEY = tool_key("media", "text_to_speech")
 SPEECH_TOOL = PluginTool(
     SPEECH_KEY, "media", "text_to_speech",
-    "Turn text into an MP3 in your own workspace using the owner's speech provider. Returns the file path.",
+    "Turn text into an audio file in your own workspace using the owner's speech provider. Returns the file path.",
     {"type": "object", "properties": {"text": {"type": "string", "minLength": 1}},
      "required": ["text"], "additionalProperties": False},
     Tier.T1, pinned=True,
@@ -60,7 +60,7 @@ class GenerationTools:
                            "Generate a video in an existing background task; delegate this long job first. Task Stop cancels polling and delivery. ")
             description += "Uses only the owner's explicit media model setting, independent of the conversational brain. The selected source bills API or subscription usage. If unset or unavailable, call once to show the existing media model row; never choose or substitute a model."
             tools.append(PluginTool(tool_key("media", kind + "_generate"), "media", kind + "_generate", description, schema, Tier.T1, pinned=True))
-        if self.speech is not None:
+        if self.speech is not None and self.speech.enabled():
             tools.append(SPEECH_TOOL)
         return [*self.delegate.offered_for(member), *tools]
 

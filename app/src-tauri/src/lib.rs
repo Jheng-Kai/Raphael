@@ -223,6 +223,7 @@ pub fn run() {
             commands::core_call,
             learned::learned_subscribe,
             learned::learned_layout,
+            learned::learned_painted,
             learned::learned_finish,
             permission_guide::permission_guide_open,
             permission_guide::permission_guide_subscribe,

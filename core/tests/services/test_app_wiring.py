@@ -31,13 +31,14 @@ async def test_the_services_methods_are_registered(app):
 
 
 async def test_speech_output_uses_owner_settings_and_attachment_media(app):
-    async def synthesize(text, voice, key):
+    async def synthesize(http, text, model, voice, key):
         assert (text, voice, key) == ("Hello", "nova", "synthetic-owner-key")
         return b"ID3synthetic"
 
-    assert "speech.say" in app.methods()
+    assert {"speech.say", "speech.voices", "speech.test"} <= set(app.methods())
     status = (await app.call("services.status", {}))["speech"]
-    assert status["provider"] == "edge" and list(status["providers"]) == ["edge"]
+    assert status["service"] == "edge" and status["enabled"] is True
+    assert all(not option["has_key"] for option in status["options"])
     await app.call("settings.set", {"key": "speech_provider", "value": "openai"})
     assert await app.call("speech.say", {"text": "Hello"}) == {"error": "missing_secret"}
     await app.call("services.set_key", {"service": "openai", "key": "synthetic-owner-key"})
@@ -47,8 +48,38 @@ async def test_speech_output_uses_owner_settings_and_attachment_media(app):
     assert set(spoken) == {"id"}
     assert (await app.call("attachments.get", spoken))["mime"] == "audio/mpeg"
     status = (await app.call("services.status", {}))["speech"]
-    assert "openai" in status["providers"]
+    assert next(option for option in status["options"] if option["id"] == "openai")["has_key"]
     assert "synthetic-owner-key" not in str(status)
+    await app.call("settings.set", {"key": "speech_enabled", "value": False})
+    assert not (await app.call("services.status", {}))["speech"]["enabled"]
+    assert await app.call("speech.say", {"text": "Hello"}) == {"error": "disabled"}
+
+
+@pytest.mark.parametrize("provider, kind", [("openai", "openai"), ("gemini", "google")])
+async def test_speech_reuses_existing_official_keys_and_prefers_its_own(app, provider, kind):
+    await app.call("providers.add", {"kind": kind, "key": "account-key"})
+    await app.call("settings.set", {"key": "speech_provider", "value": provider})
+    used = []
+
+    async def synthesize(http, text, model, voice, key):
+        used.append(key)
+        return b"\x01\x02" if provider == "gemini" else b"ID3synthetic"
+
+    app.speech_output.backends[provider] = synthesize
+
+    async def option():
+        status = (await app.call("services.status", {}))["speech"]
+        assert "account-key" not in str(status) and "speech-key" not in str(status)
+        return next(row for row in status["options"] if row["id"] == provider)
+
+    assert (await option())["has_key"] and not (await option())["has_service_key"]
+    assert await app.call("speech.test", {"provider": provider}) == {"ok": True}
+    await app.call("services.set_key", {"service": provider, "key": "speech-key"})
+    assert (await option())["has_service_key"]
+    assert "id" in await app.call("speech.say", {"text": "Hello"})
+    await app.call("services.clear_key", {"service": provider})
+    assert await app.call("speech.test", {"provider": provider}) == {"ok": True}
+    assert used == ["account-key", "speech-key", "account-key"]
 
 
 async def test_new_members_skip_a_disconnected_saved_model(app):

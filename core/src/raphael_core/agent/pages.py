@@ -141,8 +141,8 @@ FONT = '"Inter","Noto Sans TC","PingFang TC","Microsoft JhengHei UI","Microsoft 
 
 # A page open in the whole area is shown as a browser shows it (R-PAGE-10): its frame is the page's window, to the window's foot
 # (R-PAGE-11), and the page scrolls in it. The height it says only sizes its card in the thread. The window tells it how much of its
-# foot the composer floats over (`foot`) and how much of its head the header's buttons do (`head`), so its first and last lines
-# scroll clear of them.
+# foot the small composer pill floats over (`foot`) and how much of its head the header's buttons do (`head`), so its first and last
+# lines scroll clear of them. Nothing is drawn across its foot: the page's own content shows around the pill.
 _HELPER = "<script>" + FRAME_NAVIGATION + """
 (() => {
   const post = (type, data) => parent.postMessage({raphaelPage: 1, type, ...data}, '*');
@@ -225,7 +225,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
   // container ends where the page's own content does, so the part would stop short of the foot by the room left under that container
   // (the body's own padding and the foot above); a negative bottom margin of that much lets it run on to the foot.
   let foot = 0, head = 0, moved = [], settle = 0, tone = '';
-  const fades = {};
+  let fade = null;
   // The page's own ground (R-PAGE-17): the colour its root paints, else its body's, else (it paints nothing) the app's own colour behind the
   // frame, which follows the colour scheme. A page whose ground is not one opaque colour (a gradient, a picture, a translucent colour) has none.
   const numbers = text => { const match = /^rgba?[(]([^)]*)[)]$/.exec(text); return match ? match[1].split(/[ ,/]+/).filter(Boolean).map(Number) : null; };
@@ -241,26 +241,38 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
   };
   const lin = value => { value /= 255; return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4); };
   // What the window's own buttons are drawn in over the page (its tone, light or dark; mixed when it has no one ground) and a fade of that
-  // ground at the head and the foot, so what scrolls under the header's buttons and the composer fades out in the page's own colour, never the
-  // app's. The fades are fixed, take no pointer and are none for a page that has no one ground.
+  // ground at the head, so what scrolls under the header's buttons fades out in the page's own colour, never the app's. The fade is fixed,
+  // takes no pointer and is none for a page that has no one ground. There is no fade at the foot: the composer is a small pill over the page.
   const shade = () => {
     const colour = ground(), say = !colour ? 'mixed' : 0.2126 * lin(colour[0]) + 0.7152 * lin(colour[1]) + 0.0722 * lin(colour[2]) > 0.179 ? 'light' : 'dark';
     if (say !== tone) { tone = say; post('tone', {tone}); }
-    for (const [at, room] of [['top', head], ['bottom', foot]]) {
-      const on = room > 0 && colour;
-      if (!fades[at] && on) {
-        fades[at] = document.createElement('div');
-        fades[at].setAttribute('data-raphael-fade', at);
-        fades[at].style.cssText = 'position:fixed;left:0;right:0;pointer-events:none;z-index:2147483647;' + at + ':0';
-        document.documentElement.appendChild(fades[at]);
-      }
-      if (!fades[at]) continue;
-      fades[at].style.display = on ? 'block' : 'none';
-      if (!on) continue;
-      const solid = 'rgb(' + colour.join(',') + ')', clear = 'rgba(' + colour.join(',') + ',0)';
-      fades[at].style.height = (room + 16) + 'px';
-      fades[at].style.backgroundImage = 'linear-gradient(' + (at === 'top' ? 'to bottom' : 'to top') + ',' + solid + ' 0,' + solid + ' ' + Math.round(room * 0.85) + 'px,' + clear + ' 100%)';
+    const on = head > 0 && colour;
+    if (!fade && on) {
+      fade = document.createElement('div');
+      fade.setAttribute('data-raphael-fade', 'top');
+      fade.style.cssText = 'position:fixed;left:0;right:0;pointer-events:none;z-index:2147483647;top:0';
+      document.documentElement.appendChild(fade);
     }
+    if (!fade) return;
+    fade.style.display = on ? 'block' : 'none';
+    if (!on) return;
+    const solid = 'rgb(' + colour.join(',') + ')', clear = 'rgba(' + colour.join(',') + ',0)';
+    fade.style.height = (head + 16) + 'px';
+    fade.style.backgroundImage = 'linear-gradient(to bottom,' + solid + ' 0,' + solid + ' ' + Math.round(head * 0.85) + 'px,' + clear + ' 100%)';
+  };
+  // The parts the room can move are the fixed and sticky ones, a handful in any page. Finding them reads the style of every element, so it is done
+  // once and again only when the page has changed (a mutation, a resize, a press, a transition: `stale`), never while the page is scrolled:
+  // a scroll only looks at the parts already found, and at nothing when the page has none.
+  let parts = null, stale = true, following = 0;
+  const scan = () => {
+    parts = [];
+    let seen = 0;
+    for (const element of document.body.querySelectorAll('*')) {
+      if (++seen > 4000) break;
+      const position = getComputedStyle(element).position;
+      if (position === 'fixed' || position === 'sticky') parts.push(element);
+    }
+    stale = false;
   };
   const lift = () => {
     settle = 0;
@@ -272,9 +284,9 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
     root.paddingBottom = foot ? foot + 'px' : '';
     shade();
     if ((!foot && !head) || !document.body) return;
-    let seen = 0;
-    for (const element of document.body.querySelectorAll('*')) {
-      if (++seen > 4000) break;
+    if (stale || !parts) scan();
+    for (const element of parts) {
+      if (!element.isConnected) continue;
       const style = getComputedStyle(element);
       if (style.position !== 'fixed' && style.position !== 'sticky') continue;
       const box = element.getBoundingClientRect(), was = {}, tall = box.height >= innerHeight * 0.6;
@@ -302,7 +314,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       if (Object.keys(was).length) moved.push([element, was]);
     }
   };
-  const settleSoon = () => { if (!settle && (foot || head)) settle = setTimeout(lift, 120); };
+  const settleSoon = () => { stale = true; if (!settle && (foot || head)) settle = setTimeout(lift, 120); };
   addEventListener('DOMContentLoaded', () => {
     settleSoon();
     new MutationObserver(settleSoon).observe(document.documentElement, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'data-theme']});
@@ -312,8 +324,12 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
   // A page that changes its own theme does it by a press, and its colours may come by a transition: its ground is read again after either.
   addEventListener('click', settleSoon, true);
   addEventListener('transitionend', settleSoon, true);
-  // A sticky part reaches a room only once it sticks, as the page is read down to it.
-  addEventListener('scroll', settleSoon, {passive: true});
+  // A sticky part reaches a room only once it sticks, as the page is read down to it: once a frame at most, over the parts already found, and
+  // not at all for a page that has none (scrolling never reads the whole page's style).
+  addEventListener('scroll', () => {
+    if (following || !parts || !parts.length || (!foot && !head)) return;
+    following = requestAnimationFrame(() => { following = 0; lift(); });
+  }, {passive: true});
   addEventListener('message', event => {
     const data = event.data, own = event.source === parent && data && data.raphaelPage === 1;
     if (own && data.type === 'scroll-to' && Number.isFinite(data.y)) scrollTo(0, Math.max(0, data.y));

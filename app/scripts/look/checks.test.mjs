@@ -2,6 +2,107 @@ import { Window } from "happy-dom";
 import { expect, it, vi } from "vitest";
 import { checkRendered } from "./checks.mjs";
 
+it("checks the Tools card and rejects a highlighted row without keyboard focus", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<style>
+      :root { --panel: rgb(248, 248, 248); }
+      .slist { background: var(--panel); border: 1px solid; }
+      .slist > .row { min-height: 52px; background: rgba(0, 0, 0, 0); box-shadow: none; }
+    </style><div class="modal-body"><div class="set-content">
+      <header class="set-head"><h1 id="set-title">Tools</h1><button class="close-button">Close</button></header>
+      <section class="sgroup" data-svc-section><h2>Services</h2><div class="slist">
+        ${["search", "read", "vision", "pdf", "speech"].map(id => `<div class="row row-open" data-id="${id}">
+          <div class="lbl"><div class="t">${id}</div><div class="d">Current provider</div></div>
+          <div class="ctl"><button class="tg" role="switch"></button><button class="btn icon row" data-svc="open"></button></div>
+        </div>`).join("")}
+      </div></section></div></div>`;
+  for (const element of document.querySelectorAll(".set-content *")) {
+    const left = element.matches(".ctl, .ctl > *") ? 120 : 0;
+    const right = element.matches(".lbl, .lbl > *") ? 100 : 200;
+    element.getBoundingClientRect = () => ({ left, right, width: right - left, height: 52 });
+  }
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
+  const check = () => checkRendered("tools-settings-template");
+  try {
+    expect(check()).toEqual({ check: "tools-settings-template", rows: 5 });
+    const first = document.querySelector(".slist > .row");
+    first.style.backgroundColor = "rgb(230, 230, 230)";
+    expect(check).toThrow("rows without keyboard focus have no highlight");
+    first.style.backgroundColor = "rgba(0, 0, 0, 0)";
+    document.querySelector(".slist").className = "cs-list";
+    expect(check).toThrow("Services has the shared section title and card");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("checks a middle Settings row's full-width hover layer", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = '<div class="slist"><div class="row"></div><div class="row row-open"></div><div class="row"></div></div>';
+  const card = document.querySelector(".slist"), row = card.children[1];
+  const matches = row.matches.bind(row);
+  row.matches = selector => matches(selector.replace(":hover", ""));
+  card.getBoundingClientRect = () => ({ left: 0, right: 240 });
+  row.getBoundingClientRect = () => ({ left: 17, right: 223 });
+  const hover = "rgb(234, 234, 234)";
+  const layer = { backgroundColor: hover, top: "0px", bottom: "0px", left: "-16px", right: "-16px" };
+  vi.stubGlobal("document", {
+    querySelector: selector => document.querySelector(selector.replace(":hover", "")),
+    createElement: tag => document.createElement(tag),
+  });
+  vi.stubGlobal("getComputedStyle", (_element, pseudo) => pseudo === "::after" ? layer : { color: hover });
+  try {
+    expect(checkRendered("settings-list-hover")).toEqual({ check: "settings-list-hover", fill: hover });
+    layer.right = "0px";
+    expect(() => checkRendered("settings-list-hover")).toThrow("both edges of the card");
+    layer.right = "-16px";
+    layer.backgroundColor = "transparent";
+    expect(() => checkRendered("settings-list-hover")).toThrow("the shared row layer has the hover fill");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it.each(["host", "docker"])("aligns the %s screen card to the Library filter row within one pixel", transport => {
+  const browser = new Window();
+  const doc = browser.document;
+  const toolbar = transport === "host" ? '<div class="host-browser-toolbar"></div>' : "";
+  doc.body.innerHTML = `<aside class="mb-det" data-details-tab="library"><div class="mb-det-scroll">
+    <div class="lib-filters"></div><section class="desktop-panel"><div class="desktop-screen">${toolbar}</div></section>
+  </div></aside>`;
+  const rectangle = (top, left, height) => ({ top, left, right: left + 320, bottom: top + height, width: 320, height });
+  const row = doc.querySelector(".lib-filters"), screen = doc.querySelector(".desktop-screen");
+  const bar = screen.querySelector(".host-browser-toolbar");
+  const toolbarHeight = bar ? 64 : 0;
+  let top = 150, left = 20;
+  row.getBoundingClientRect = () => rectangle(150, 20, 32);
+  screen.getBoundingClientRect = () => rectangle(top, left, 225 + toolbarHeight);
+  if (bar) bar.getBoundingClientRect = () => rectangle(top, left, toolbarHeight);
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", browser);
+  const check = () => checkRendered(`computer-canvas-place:${transport}`);
+  try {
+    expect(checkRendered("computer-library-anchor")).toMatchObject({ top: 150, left: 20 });
+    doc.querySelector(".mb-det").dataset.detailsTab = "computer";
+    expect(check()).toMatchObject({ top: 150, libraryTop: 150 });
+    top += 1;
+    expect(check()).toMatchObject({ top: 151, libraryTop: 150 });
+    top += 1;
+    expect(check).toThrow("starts at the Library filter row");
+    top = 150;
+    left += 2;
+    expect(check).toThrow("same side insets");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
 it("reports each shifted scroll container and the app root's position", () => {
   const browser = new Window();
   const doc = browser.document;

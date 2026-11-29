@@ -6,7 +6,6 @@ import ts from "typescript-6";
 const renderOwners: Record<string, [string, string]> = {
   "providers.ts:directoryHTML": ["pv-dialog", "registerDismissal"],
   "providers.ts:dialogHTML": ["pv-dialog", "registerDismissal"],
-  "services.ts:dialogHTML": ["svc-dialog", "registerDismissal"],
   "connections.ts:keyDialogHTML": ["cs-dialog", "registerDismissal"],
 };
 

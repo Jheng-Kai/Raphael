@@ -3,7 +3,7 @@ import { setLocale } from "./i18n";
 
 const api = vi.hoisted(() => ({ core: vi.fn() }));
 vi.mock("./api", () => api);
-// The quiet dialog of R-UI-56: answered by each test.
+// The red dialog of R-UI-56: answered by each test.
 const dialogs = vi.hoisted(() => ({ confirmDelete: vi.fn(async () => true) }));
 vi.mock("./member-dialogs", () => dialogs);
 
@@ -30,7 +30,7 @@ describe("the safety rules section", () => {
     expect(visible(html)).toBe(
       "安全規則 先問我 新增 想做的事 處理方式 付款結帳 先問我 刪除檔案 先問我 寄信或傳訊息給別人 先問我 在 Notion 新增頁面 直接做 在社群網站發文 不准做",
     );
-    expect(html.match(/class="rules-row"/g)).toHaveLength(5);
+    expect(html.match(/class="row row-open rules-row"/g)).toHaveLength(5);
   });
 
   test("the verdict is a dropdown of 先問我, 直接做 and 不准做, never a switch", () => {
@@ -49,18 +49,18 @@ describe("the safety rules section", () => {
     expect(icons).toHaveLength(10);
     for (const tag of icons) expect(tag).toMatch(/aria-label="[^"]+" title="[^"]+"/);
     expect(html).toContain('aria-label="編輯「刪除檔案」" title="編輯「刪除檔案」" data-rule="edit" data-id="2"');
-    expect(html).toContain('class="btn icon" aria-label="刪除「刪除檔案」" title="刪除「刪除檔案」" data-rule="delete" data-id="2"');
+    expect(html).toContain('class="btn icon danger" aria-label="刪除「刪除檔案」" title="刪除「刪除檔案」" data-rule="delete" data-id="2"');
     expect(html).not.toMatch(/data-rule="more"|data-overflow/);
   });
 
   test("a rule being changed is its words in a field and its dropdown, with 取消 and 儲存, in its own row", () => {
     const html = rulesHTML(view({ editing: { id: 2, action: "刪除<檔案>", verdict: "deny", error: null, busy: false } }));
-    expect(html).toContain('<div class="rules-row is-editing" data-rule-row="2">');
+    expect(html).toContain('<div class="row rules-row is-editing" data-rule-row="2">');
     expect(html).toContain('id="rule-edit" type="text" maxlength="80" value="刪除&lt;檔案&gt;"');
     expect(html).toContain('data-k="rule-edit-verdict"');
     expect(html).toContain('data-rule="cancel"');
     expect(html).toContain('data-rule="save"');
-    expect(html.match(/class="rules-row"/g)).toHaveLength(4);
+    expect(html.match(/class="row row-open rules-row"/g)).toHaveLength(4);
   });
 
   test("what is wrong with a rule is said under it", () => {
@@ -68,7 +68,7 @@ describe("the safety rules section", () => {
     expect(html).toContain('role="alert"');
     expect(visible(html)).toContain("請寫下想做的事");
     expect(html.indexOf('role="alert"')).toBeGreaterThan(html.indexOf('class="rules-add"'));
-    expect(html.indexOf('role="alert"')).toBeLessThan(html.indexOf('class="rules-list"'));
+    expect(html.indexOf('role="alert"')).toBeLessThan(html.indexOf('class="rules-head"'));
     expect(ruleProblem("  ", RULES)).toBe("empty");
     expect(ruleProblem("x".repeat(81), RULES)).toBe("too_long");
     expect(ruleProblem("付款結帳 ", RULES)).toBe("duplicate");
@@ -200,13 +200,13 @@ describe("the controller", () => {
     expect(api.core).not.toHaveBeenCalledWith("safety.rules.update", expect.anything());
   });
 
-  test("the trash asks in the quiet dialog naming the rule; 取消 keeps it, confirmation deletes it at once, with no 復原", async () => {
+  test("the trash asks in the red dialog naming the rule; 取消 keeps it, confirmation deletes it at once, with no 復原", async () => {
     const c = make();
     await c.load();
     dialogs.confirmDelete.mockResolvedValueOnce(false);
     click(c, "delete", "4");
     await vi.waitFor(() => expect(dialogs.confirmDelete).toHaveBeenCalledTimes(1));
-    expect(dialogs.confirmDelete).toHaveBeenLastCalledWith("在 Notion 新增頁面", { quiet: true, words: { title: "刪除「在 Notion 新增頁面」？", hint: "刪除後，這條規則就不再生效，也無法復原。", action: "刪除" } });
+    expect(dialogs.confirmDelete).toHaveBeenLastCalledWith("在 Notion 新增頁面", { words: { title: "刪除「在 Notion 新增頁面」？", hint: "刪除後，這條規則就不再生效，也無法復原。", action: "刪除" } });
     await Promise.resolve();
     expect(api.core).not.toHaveBeenCalledWith("safety.rules.delete", expect.anything());
     expect(c.view().hidden).toEqual([]);

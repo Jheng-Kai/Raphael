@@ -32,6 +32,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ..device.models import LOCAL_STT_MODELS
+from ..services.tts_providers import PROVIDERS as SPEECH_PROVIDERS, valid_model, valid_voice
 from ..languages import DEFAULT_LANGUAGES, checked_languages
 
 DEFAULTS: dict[str, Any] = {
@@ -65,9 +66,18 @@ DEFAULTS: dict[str, Any] = {
     # or "local" (the engine on this computer only; no audio leaves it). Read at the start of each
     # dictation.
     "stt_engine": "cloud",
+    "speech_enabled": True,
     "speech_provider": "edge",
     "speech_edge_voice": "",
     "speech_openai_voice": "alloy",
+    "speech_openai_model": "gpt-4o-mini-tts",
+    # The free Fish Audio model first: a request without a model is billed as the paid s2.1-pro.
+    "speech_elevenlabs_model": "eleven_flash_v2_5",
+    "speech_fish_audio_model": "s2.1-pro-free",
+    "speech_gemini_model": "gemini-3.8-flash-lite-tts",
+    "speech_elevenlabs_voice": "",
+    "speech_fish_audio_voice": "",
+    "speech_gemini_voice": "",
     # Which of the catalogue's models (device/models.py) the local engine is. The one Raphael has
     # always used, so that nobody who runs locally needs a new download.
     "stt_local_model": "qwen3-asr",
@@ -167,7 +177,7 @@ _CHOICES: dict[str, tuple[Any, ...]] = {
     "local_commands_mode": ("ask", "always", "never"),
     "action_mode": ("ask", "direct", "plan", "bypass"),
     "stt_engine": STT_ENGINES,
-    "speech_provider": ("edge", "openai"),
+    "speech_provider": tuple(SPEECH_PROVIDERS),
     "stt_local_model": tuple(entry.name for entry in LOCAL_STT_MODELS),
     "web_search_service": WEB_SEARCH_SERVICES,
     "web_read_service": WEB_READ_SERVICES,
@@ -329,9 +339,12 @@ def checked(key: str, value: Any) -> tuple[str, Any]:
     if value is None and key in (*_NULLABLE, *_OPTIONAL_AMOUNTS):
         return key, None
     value = _allowed(key, _checked(key, value))
-    if key in ("speech_edge_voice", "speech_openai_voice") and value:
-        from ..services.speech_output import VOICES
-        if value not in VOICES[key.split("_")[1]]:
+    # A speech model is a documented one, or one its provider lists for the account (any well-formed id).
+    if key.startswith("speech_") and key.endswith("_model") and not valid_model(SPEECH_PROVIDERS[key.removeprefix("speech_").removesuffix("_model")], value):
+        raise ValueError("Unknown speech model")
+    if key.startswith("speech_") and key.endswith("_voice") and value:
+        provider = key.removeprefix("speech_").removesuffix("_voice")
+        if not valid_voice(SPEECH_PROVIDERS[provider], value):
             raise ValueError("Unknown speech voice")
     if key in _OPTIONAL_AMOUNTS and value < 0:
         raise ValueError(f"Setting {key!r} cannot be negative; null is no limit")

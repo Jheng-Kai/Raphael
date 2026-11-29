@@ -157,27 +157,30 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
   });
   host.toggleAttribute("data-empty", true);
 
+  /** A draft starts with the formatting in its Markdown and a fresh undo history and stored marks. */
+  const reset = (markdown: string): void => {
+    settle();
+    const previous = view.state, parsed = documentOf(markdown, schema);
+    const doc = previous.doc.eq(parsed) ? previous.doc : parsed;
+    inputType = "";
+    view.updateState(EditorState.create({ schema, doc, plugins: previous.plugins, selection: Selection.atEnd(doc) }));
+    host.toggleAttribute("data-empty", doc.childCount === 1 && isBlankLine(doc.firstChild!));
+    toolbar.reset();
+  };
+
   /** The words replaced by `markdown`, only where they differ, with the caret at `caret` (offsets in the new words). */
-  const replace = (markdown: string, caret: [number, number] | undefined, fresh: boolean): void => {
+  const replace = (markdown: string, caret: [number, number]): void => {
     const doc = documentOf(markdown, schema);
-    if (fresh) {
-      const state = EditorState.create({ schema, doc, plugins: view.state.plugins, selection: Selection.atEnd(doc) });
-      view.updateState(state);
-      host.toggleAttribute("data-empty", doc.childCount === 1 && isBlankLine(doc.firstChild!));
-    } else {
-      const old = view.state.doc, start = old.content.findDiffStart(doc.content);
-      if (start !== null && start !== undefined) {
-        const ends = old.content.findDiffEnd(doc.content)!;
-        let { a, b } = ends;
-        const overlap = start - Math.min(a, b);
-        if (overlap > 0) { a += overlap; b += overlap; }
-        view.dispatch(view.state.tr.replace(start, a, doc.slice(start, b)).setMeta(SILENT, true));
-      }
+    const old = view.state.doc, start = old.content.findDiffStart(doc.content);
+    if (start !== null && start !== undefined) {
+      const ends = old.content.findDiffEnd(doc.content)!;
+      let { a, b } = ends;
+      const overlap = start - Math.min(a, b);
+      if (overlap > 0) { a += overlap; b += overlap; }
+      view.dispatch(view.state.tr.replace(start, a, doc.slice(start, b)).setMeta(SILENT, true));
     }
-    if (caret) {
-      const map = written().map, from = positionOf(map, caret[0]), to = positionOf(map, caret[1]);
-      view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(from), view.state.doc.resolve(to))).setMeta(SILENT, true));
-    }
+    const map = written().map, from = positionOf(map, caret[0]), to = positionOf(map, caret[1]);
+    view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(from), view.state.doc.resolve(to))).setMeta(SILENT, true));
   };
 
   const field: RichField = {
@@ -211,7 +214,7 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
   }
   const props: PropertyDescriptorMap = {
     [RICH]: { value: field },
-    value: { configurable: true, get: text, set(words: string) { const markdown = String(words ?? ""); if (markdown !== text()) replace(markdown, undefined, true); } },
+    value: { configurable: true, get: text, set(words: string) { reset(String(words ?? "")); } },
     selectionStart: { configurable: true, get: () => range().start, set(at: number) { setSelectionRange(at, Math.max(at, range().end)); } },
     selectionEnd: { configurable: true, get: () => range().end, set(at: number) { setSelectionRange(Math.min(at, range().start), at); } },
     selectionDirection: { configurable: true, get: () => view.state.selection.anchor > view.state.selection.head ? "backward" : "forward" },
@@ -223,7 +226,7 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
         const next = markdown.slice(0, from) + words + markdown.slice(to);
         const caret: [number, number] = mode === "select" ? [from, from + words.length] : mode === "start" ? [from, from] : mode === "end" ? [from + words.length, from + words.length]
           : [current.start <= from ? current.start : Math.max(from, current.start + words.length - (to - from)), current.end <= from ? current.end : Math.max(from, current.end + words.length - (to - from))];
-        replace(next, caret, false);
+        replace(next, caret);
       },
     },
     select: { configurable: true, writable: true, value() { view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)).setMeta(SILENT, true)); } },

@@ -1012,19 +1012,36 @@ def test_the_helper_moves_a_fixed_or_sticky_part_clear_of_the_composer_and_the_h
     assert "take('top', head, head > 0 && box.top < head && box.bottom > 0);" in lifting
     assert "else if (style[edge] !== 'auto')" in lifting
     # What was moved is put back before anything is read again.
-    assert lifting.index("for (const [element, was] of moved)") < lifting.index("querySelectorAll('*')")
+    assert lifting.index("for (const [element, was] of moved)") < lifting.index("if (stale || !parts) scan();")
     # It runs when the window says a room, when the page has loaded and when the page changes or the window is resized.
     assert "addEventListener('resize', settleSoon)" in _HELPER and "new MutationObserver(settleSoon)" in _HELPER
-    # A sticky part reaches a room only once it sticks, as the page is read down to it.
-    assert "addEventListener('scroll', settleSoon, {passive: true})" in _HELPER
+    # A sticky part reaches a room only once it sticks, as the page is read down to it: see the scroll test below.
     assert "\\" not in _HELPER
 
 
-def test_the_helper_says_the_pages_own_tone_and_fades_what_scrolls_under_the_window_in_the_pages_own_colour():
+def test_scrolling_a_page_never_reads_the_style_of_every_element_of_it():
+    # The page stuttered while it was read: every scroll event armed a pass that read the style of up to 4000 elements (a forced style
+    # recalculation each), put back what it had moved and set it again, a layout per pass, on every page and for as long as it scrolled. The
+    # fixed and sticky parts are found once (`scan`) and again only when the page has changed (`stale`: a mutation, a resize, a press, a
+    # transition); a scroll looks only at the parts already found, once a frame at most, and at nothing when there are none.
+    from raphael_core.agent.pages import _HELPER
+    scan = _HELPER[_HELPER.index("const scan = () => {"):_HELPER.index("const lift = () => {")]
+    assert "querySelectorAll('*')" in scan and "parts.push(element)" in scan and "stale = false" in scan
+    lifting = _HELPER[_HELPER.index("const lift = () => {"):_HELPER.index("const settleSoon")]
+    assert "querySelectorAll('*')" not in lifting and "for (const element of parts)" in lifting
+    assert "const settleSoon = () => { stale = true;" in _HELPER
+    assert "addEventListener('scroll', settleSoon" not in _HELPER
+    scrolling = _HELPER[_HELPER.index("if (following ||"):_HELPER.index("addEventListener('message'")]
+    assert "!parts || !parts.length" in scrolling and "requestAnimationFrame(" in scrolling and "{passive: true}" in scrolling
+    assert "scan()" not in scrolling and "stale" not in scrolling and "querySelectorAll" not in scrolling
+
+
+def test_the_helper_says_the_pages_own_tone_and_fades_only_the_head_in_the_pages_own_colour():
     # R-PAGE-17: the window's own buttons stand over the page with no plate, drawn in ink that reads on the page's own ground, so the helper says
     # its tone (light or dark by the luminance of the colour its root paints, else its body's, else the app's own colour behind the frame; mixed
-    # for a gradient, a picture or a translucent colour, which has no one ground). What scrolls under the header's buttons and the composer
-    # fades out in that same colour (two fixed, pointer-less layers, none when there is no one ground), never the app's black or white.
+    # for a gradient, a picture or a translucent colour, which has no one ground). What scrolls under the header's buttons fades out in that same
+    # colour (one fixed, pointer-less layer, none when there is no one ground), never the app's black or white. R-PAGE-11: nothing fades or is
+    # drawn across the page's foot, where the composer is a small pill over the page's own content.
     from raphael_core.agent.pages import _HELPER
     ground = _HELPER[_HELPER.index("const ground = () => {"):_HELPER.index("const lin = ")]
     assert "style.backgroundImage !== 'none'" in ground and "if (root.image || body.image) return null;" in ground
@@ -1035,7 +1052,8 @@ def test_the_helper_says_the_pages_own_tone_and_fades_what_scrolls_under_the_win
     assert "0.2126 * lin(colour[0]) + 0.7152 * lin(colour[1]) + 0.0722 * lin(colour[2]) > 0.179 ? 'light' : 'dark'" in shade
     assert "post('tone', {tone})" in shade and "'mixed'" in shade
     assert "position:fixed;left:0;right:0;pointer-events:none" in shade and "linear-gradient(" in shade
-    assert "(at === 'top' ? 'to bottom' : 'to top')" in shade and "const on = room > 0 && colour;" in shade
+    assert "linear-gradient(to bottom," in shade and "const on = head > 0 && colour;" in shade
+    assert "'to top'" not in shade and "bottom:0" not in shade and "data-raphael-fade', 'top'" in shade
     # A page opened again is told its tone again; it is read again after a press, a transition, a class or a theme change.
     assert "tone = '';" in _HELPER
     assert "addEventListener('click', settleSoon, true)" in _HELPER and "addEventListener('transitionend', settleSoon, true)" in _HELPER

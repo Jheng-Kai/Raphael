@@ -7,10 +7,23 @@
 // Raphael listens) has no switch: it is simply on. Learning from corrections asks the cleanup
 // model, so it is a device setting (`auto_learn`), off until the owner turns it on.
 
-import { editProjectFolders, folderName, readProjects, rememberProject } from "../project-folders";
-import type { FolderInfo } from "../types";
+import { setReplySpeechEnabled } from "../reply-speech";
 import { clearLayerForward, type NavStep } from "../nav-history";
-import { closeLayerBack, bindLayerCancels, bindNavLayer, keepEditedField } from "../nav-layers";
+import { closeLayerBack, bindLayerCancels, bindNavLayer, bindPageForward, keepEditedField } from "../nav-layers";
+
+/**
+ * Every page drawn inside a tab (`data-tab-page`) joins the shared way back on its own: a step back (a side button,
+ * Alt+Left) presses the page's back arrow (`data-page-back`), one level at a time, and never closes Settings while a page
+ * is open. A step forward after one back reopens the page the arrow closed, as a browser does (`bindPageForward`): a page that
+ * names itself with `data-page-forward`, and a `reopen` that shows a page by that name, get it without code of their own.
+ */
+export function bindTabPages(root: ParentNode, reopen?: (key: string) => void): void {
+  for (const page of root.querySelectorAll<HTMLElement>("[data-tab-page]")) {
+    const back = page.querySelector<HTMLElement>("[data-page-back]");
+    if (back) bindNavLayer(page, () => back.click(), { step: direction => direction === "back" && keepEditedField(page) });
+  }
+  bindPageForward(root, reopen);
+}
 import { openTimezoneMenu } from "../timezones";
 import { knownCatalog, rememberCatalog } from "../brain-lists";
 import { getLocale, isUiLocale, onLocaleChange, t } from "../i18n";
@@ -42,7 +55,7 @@ import {
   toggleTranscriptionLanguage,
 } from "../languages";
 import { openShortcutEditor } from "../shortcut-editor";
-import { type Dialog, confirmDelete } from "../member-dialogs";
+import type { Dialog } from "../member-dialogs";
 import { isTopLayer, registerDismissal } from "../dismissals";
 import { type ModelPicker, type ModelPickerLook, type PickerRole, mountModelPicker, priceHTML, replacementNotices, splitEffort, withFavorite } from "../model-picker";
 import { createServices } from "../services";
@@ -199,7 +212,6 @@ export function createSettings(app: AppContext): SettingsPage {
   let usageAgain = false;
 
   let brain: BrainSettings | null = null;
-  let projectDetails = new Map<string, FolderInfo>(), projectRead = 0;
   let update: api.UpdateView | null = null;
   let checkingUpdate = false;
   let updateTimer: ReturnType<typeof setTimeout> | undefined;
@@ -301,7 +313,7 @@ export function createSettings(app: AppContext): SettingsPage {
     providers.followEvent(event);
     skillLibrary.follow(event);
     // Closed too: Settings open at once on what they hold, and a choice made at the composer must already be in it.
-    if (event.type === "SettingsChanged") void api.settingsGet().then(result => { brain = result.settings; if (visible) { render(); void refreshProjectDetails(); } }, () => {});
+    if (event.type === "SettingsChanged") void api.settingsGet().then(result => { brain = result.settings; if (visible) render(); }, () => {});
     cliBrains.followEvent(event);
     if (event.type === "ProvidersChanged") void loadCatalog(true);
     // A QuotaChanged while this page's own reading is under way is that reading's own finding (the core tells every
@@ -314,7 +326,7 @@ export function createSettings(app: AppContext): SettingsPage {
 
   /** What the tabs are drawn from, as the panel knows it now. */
   const view = (): SettingsView => ({
-    update, projectDetails,
+    update,
     pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, version,
     languageGroups, now: Date.now(),
     connections: connections.view(), rules: rules.view(), vault: vault.view(), skillLibrary: skillLibrary.view(), services: services.view(), providers: providers.view(), cliBrains: cliBrains.view(), localModels, localDownload,
@@ -474,7 +486,7 @@ export function createSettings(app: AppContext): SettingsPage {
     const capOpen = cap.open();
     // What is being typed in 服務's fields stays through a drawing (a status that came in, say): it
     // is carried from the old field to the new one here, and kept nowhere else.
-    const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-line input, .pv-field input:not([type="file"]), .pv-field textarea')).map((input) => [input.id, input.value] as const);
+    const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
     // A menu that is open stays open when the page is drawn again (a status that came in, say).
     const openK = openAnchorKey();
     const scroll = body.scrollTop;
@@ -524,6 +536,8 @@ export function createSettings(app: AppContext): SettingsPage {
     if (pane === "connections") connections.painted();
     if (pane === "skills") skillLibrary.painted();
     if (pane === "safety") vault.painted();
+    const renderedPane = pane;
+    bindTabPages(body, key => showPaneView(renderedPane, key));
   }
 
   // ---------- the tabs ----------
@@ -553,6 +567,7 @@ export function createSettings(app: AppContext): SettingsPage {
     closeMenu();
     // A vault entry's page with a change not saved asks first; the pane opens once it is saved or left.
     if (pane === "safety" && canonicalPane(next) !== pane && vault.dirty()) { vault.leave(() => openPane(next, tab)); return; }
+    if (canonicalPane(next) !== pane) clearLayerForward();
     // 用量 opens at 概覽 unless the way in names its view: it never stays on what was looked at last.
     if (tab) usageTab = tab;
     else if (canonicalPane(next) === "usage" && canonicalPane(next) !== pane) usageTab = "overview";
@@ -572,7 +587,6 @@ export function createSettings(app: AppContext): SettingsPage {
     syncMonitor();
     body.scrollTop = 0;
     render();
-    void refreshProjectDetails();
     body.scrollTop = 0;
     paintNav();
     replay(body, "pane-in");
@@ -700,26 +714,10 @@ export function createSettings(app: AppContext): SettingsPage {
 
   // ---------- changes ----------
 
-  async function refreshProjectDetails(): Promise<void> {
-    if (!visible || pane !== "general") return;
-    const asked = ++projectRead;
-    const details = await readProjects(brain?.project_folders ?? []);
-    if (asked !== projectRead) return;
-    projectDetails = details;
-    if (visible && pane === "general") render();
-  }
-
-  function changeProjects(edit: (settings: BrainSettings) => Promise<BrainSettings>): void {
-    void editProjectFolders(edit).then(settings => {
-      brain = settings;
-      render();
-      void refreshProjectDetails();
-    }).catch(error => toaster.info(describeError(error)));
-  }
-
   async function changeBrain(key: keyof BrainSettings, value: string | number | boolean | string[] | null): Promise<void> {
     try {
       brain = (await api.settingsSet(key, value)).settings;
+      if (key === "speech_enabled") setReplySpeechEnabled(brain.speech_enabled !== false);
       if (spend) spend = { ...spend, limit_usd: brain.monthly_limit_usd };
     } catch (err) {
       toaster.info(describeError(err));
@@ -1081,7 +1079,7 @@ export function createSettings(app: AppContext): SettingsPage {
     // the vault and the skill library open their own dropdowns' menus (vault.ts, skill-library.ts)
     const choose = target.closest<HTMLElement>(".sel");
     if (choose?.dataset.k === "routine-timezone") { openTimezoneMenu(choose, brain?.routine_timezone ?? "", value => void changeBrain("routine_timezone", value)); return; }
-    if (choose && !choose.closest(".vault, .skl")) {
+    if (choose && !choose.closest(".vault, .skl, #svc-dialog")) {
       if (menuIsOpenFor(choose)) {
         closeMenu();
         return;
@@ -1113,23 +1111,6 @@ export function createSettings(app: AppContext): SettingsPage {
       case "usage-cap": {
         const gear = target.closest<HTMLButtonElement>('[data-act="usage-cap"]');
         if (gear && !gear.disabled) cap.toggle(gear);
-        break;
-      }
-      case "project-add":
-        void api.pickOutputFolder().then(path => {
-          if (path !== null) changeProjects(current => rememberProject(current, path));
-        }).catch(error => toaster.info(describeError(error)));
-        break;
-      case "project-remove": {
-        const button = target.closest<HTMLElement>("[data-project]")!;
-        const path = brain?.project_folders?.[Number(button.dataset.project)];
-        if (path === undefined) break;
-        // The row's × (R-UI-56): ask before removing the folder from the list.
-        const name = projectDetails.get(path)?.name ?? folderName(path);
-        void confirmDelete(name, { quiet: true, words: { title: t("confirm.removeTitle", { p0: name }), hint: t("projectFolders.removeHint"), action: t("projectFolders.remove") } }).then(yes => {
-          if (yes) changeProjects(async current => (await api.settingsSet("project_folders",
-            (current.project_folders ?? []).filter(project => project !== path))).settings);
-        });
         break;
       }
       case "update-check": void checkUpdate(); break;
@@ -1309,6 +1290,14 @@ export function createSettings(app: AppContext): SettingsPage {
       };
     },
   };
+  /** Puts the panel at tab `next` showing what `navView` named. */
+  function showPaneView(next: SettingsPane, key: string): void {
+    if (canonicalPane(next) !== pane) openPane(next);
+    if (pane === "models") providers.showNavView(key);
+    else if (pane === "usage") switchUsageTab(key === "analysis" ? "analysis" : "overview");
+    else if (pane === "tools") services.showNavView(key);
+    else if (pane === "connections") connections.showNavView(key);
+  }
   function backSettings(): void {
     if (!settingsNavigation.step("back")) closeLayerBack(() => app.closeSettings(), settingsNavigation);
   }
@@ -1324,13 +1313,7 @@ export function createSettings(app: AppContext): SettingsPage {
       if (pane === "connections") return connections.navView();
       return "";
     },
-    showNavView(next, key) {
-      if (canonicalPane(next) !== pane) openPane(next);
-      if (pane === "models") providers.showNavView(key);
-      else if (pane === "usage") switchUsageTab(key === "analysis" ? "analysis" : "overview");
-      else if (pane === "tools") services.showNavView(key);
-      else if (pane === "connections") connections.showNavView(key);
-    },
+    showNavView: showPaneView,
     async preload() {
       if (readOnce || preloading) return;
       preloading = true;
@@ -1389,7 +1372,6 @@ export function createSettings(app: AppContext): SettingsPage {
       if (mine !== loads || !visible) return;
       // Nothing is redrawn under the owner's hands unless the read found something new.
       if (apply() || loading) { loading = false; render(); }
-      void refreshProjectDetails();
       // The microphone's answer is known now: the meter follows it.
       syncMonitor();
       if (repair) {

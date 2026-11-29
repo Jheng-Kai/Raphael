@@ -6,6 +6,7 @@ import { t } from "../main/i18n";
 const mouse = reportMouseRegions(document.body, report => invoke("floating_controls", { ...report }), ".learned-undo");
 const pill = learnedPill(document.querySelector<HTMLElement>("#learned-pill")!, {
   layout: (revision, width, height) => invoke("learned_layout", { revision, width, height }),
+  painted: revision => invoke("learned_painted", { revision }),
   finish: revision => invoke("learned_finish", { revision }),
 });
 const channel = new Channel<LearnedEvent>();

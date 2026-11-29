@@ -1,5 +1,6 @@
 // R-PAGE-10, R-PAGE-11: a page's own background is the only one. Nothing of the window's own colour may stand above, below or beside a page's
-// content, and the page runs from the window's top edge to its foot with the header's buttons and the composer floating over it. The page is
+// content, and the page runs from the window's top edge to its foot with the header's buttons and the composer's small pill floating over it
+// (no band, row or fade across its foot: the page's own content shows around the pill). The page is
 // another origin, so what the screen shows of it can only be read from the screen: this reads the pixels of a real capture at the places a band
 // once stood (the header's row between its buttons, the room above a page's first line, the room under its last, and the window's foot beside the
 // composer) and compares them with the colour the page paints itself.
@@ -29,6 +30,7 @@ export function rgb(text) {
  */
 export function bandPlan({ where, frame, measure, composerTop, windowHeight, headGap, caption, side }) {
   const problems = [], points = [];
+  if (Math.abs(frame.bottom - windowHeight) > 1) problems.push(`the page's frame ends at ${Math.round(frame.bottom)}, the window ends at ${windowHeight}`);
   // At the body's left edge, or (`side` "right") at the window's right, for a page whose left is a column of its own colour (a rail).
   const x = side === "right" ? frame.right - 24 : Math.min(frame.right - 24, Math.max(frame.left + 2, frame.left + measure.bodyLeft + 8));
   if (where === "top") {
@@ -70,13 +72,15 @@ export function bandProblems(plan, measure, pixels, ground, window = {}) {
       problems.push(`${point.name} shows rgb(${seen.join(", ")}) where the page paints rgb(${expected.join(", ")}): a band of the window's own colour`);
     }
   }
-  // R-PAGE-17: what scrolls under the header's buttons and the composer fades out in the page's own colour, and the window's buttons take the tone of its ground.
+  // R-PAGE-17: what scrolls under the header's buttons fades out in the page's own colour, and the window's buttons take the tone of its ground.
+  // R-PAGE-11: nothing fades at the page's foot, where the composer is a small pill over the page's own content.
   const fades = (measure.fades ?? []).filter(fade => fade.visible);
+  if (fades.some(fade => fade.at !== "top")) problems.push(`nothing fades across the page's foot: a ${fades.find(fade => fade.at !== "top").at} fade is drawn`);
   if (measure.image) {
     if (fades.length) problems.push("a page whose ground is a gradient or a picture has no one colour to fade into, yet it has a fade");
     if (window.tone !== "mixed") problems.push(`the tone of a page with no one ground is mixed, not ${window.tone}`);
   } else if (expected) {
-    if (fades.length !== 2) problems.push(`what scrolls under the header and the composer fades out: ${fades.length} fades, not 2`);
+    if (fades.length !== 1) problems.push(`what scrolls under the header fades out, and nothing at the foot: ${fades.length} fades, not 1`);
     for (const fade of fades) {
       if (!fade.fixed || fade.pointer !== "none") problems.push(`the ${fade.at} fade is fixed and takes no pointer`);
       if (!fade.colour || fade.colour.some((value, channel) => value !== expected[channel])) problems.push(`the ${fade.at} fade is rgb(${(fade.colour ?? []).join(", ")}), not the page's own rgb(${expected.join(", ")})`);

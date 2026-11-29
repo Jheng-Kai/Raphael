@@ -9,13 +9,11 @@
 /* The way back stays in sight at the page's top left, on the cover's picture and over a view's heading, under the window's
    own strip. It and the cover's change icon are
    soft round edge buttons (styles.css): a solid surface at rest, under the pointer and pressed, so no picture
-   swallows them. The window's own buttons get a surface
-   on a picture too. Escape goes back from anywhere. */
+   swallows them. Escape goes back from anywhere. */
 .ms-bar { position: absolute; z-index: 2; inset: 0 0 auto 0; display: flex; box-sizing: border-box; padding: calc(var(--window-controls-height) + var(--sp-1)) var(--sp-4) var(--sp-1); pointer-events: none; }
 .ms-bar > .btn { pointer-events: auto; }
 /* Once the page has scrolled, the arrow stands on a band of the page's own ground, so no row slides under it. */
 .ms-pane[data-scrolled] .ms-bar { background: var(--content); box-shadow: 0 1px 0 var(--line); }
-.window-chrome[data-settings-caption] .window-controls { border-bottom-left-radius: var(--r-lg); background: color-mix(in srgb, var(--content) 72%, transparent); }
 
 .ms-scroll { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 
@@ -56,7 +54,7 @@
   /* Small pills that wrap, as the panel's own tabs, rather than a tall list over the settings. */
   .ms-nav { position: static; flex-direction: row; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
   .ms-nav > .nav { flex: none; width: auto; min-height: var(--h-ctl); padding: 0 var(--sp-3); border-radius: var(--r-pill); }
-  .ms-nav > .nav > .i { display: none; }
+  .ms-nav > .nav:not([data-cat="computer"]) > .i { display: none; }
 }
 /* A view of its own starts under the way back. */
 .ms-pane:not([data-view="main"]) .ms-body { padding-top: calc(var(--window-controls-height) + var(--h-row) + var(--sp-2)); }
@@ -70,35 +68,27 @@
 .ms-id > span.ms-face { display: inline-flex; margin-bottom: var(--sp-1); }
 .ms-id > h1.ms-name { margin: 0; padding-block: var(--sp-1); border: 1px solid transparent; }
 
-/* A section: its name over one tinted list. */
+/* A section's header also holds its add action when it has one. */
 .ms-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); min-width: 0; }
-.ms-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--h-ctl-sm); padding-left: var(--sp-3); }
-.ms-head > h2 { margin: 0; font-size: var(--fs-sm); font-weight: var(--weight-medium); color: var(--text-2); }
-.ms-list { display: grid; grid-template-columns: minmax(0, 1fr); padding: var(--sp-1); border-radius: var(--r-lg); background: color-mix(in srgb, var(--text) 5%, transparent); }
-.ms-row { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 44px; padding: 0 var(--sp-2) 0 var(--sp-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
+.ms-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--h-ctl-sm); }
+.ms-head > h2 { margin: 0; font-size: var(--fs-xs); font-weight: var(--weight-medium); color: var(--text-2); }
+.ms-list { display: grid; grid-template-columns: minmax(0, 1fr); max-width: none; }
+.ms-list > .ms-row { flex-wrap: nowrap; gap: var(--sp-3); min-width: 0; font-size: var(--fs-sm); }
 .ms-row > .ms-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A folder's whole path is read, wrapped where it must, never cut (R-PC-05). */
 .ms-row > .ms-label.ms-path { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; padding-block: var(--sp-2); }
-.ms-row:has(> .ms-open) { padding-left: 0; }
-.ms-empty { margin: 0; padding: var(--sp-3); font-size: var(--fs-sm); color: var(--text-3); }
+.ms-empty { margin: 0; padding-block: var(--sp-3); font-size: var(--fs-sm); color: var(--text-3); }
 
 /* A row that opens something is a bare button across the row, its pencil or chevron at the end. */
-.btn.ms-open { display: flex; align-items: center; gap: var(--sp-3); flex: 1; min-width: 0; width: 100%; min-height: 44px; padding: 0 var(--sp-3); border: 0; border-radius: var(--r-md); background: transparent; font-size: var(--fs-sm); font-weight: var(--weight-regular); text-align: left; color: var(--text); }
-.btn.ms-open:hover:not(:disabled) { background: var(--hover); }
+.btn.ms-open { display: flex; align-items: center; gap: var(--sp-3); flex: 1; min-width: 0; width: 100%; padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); font-weight: var(--weight-regular); text-align: start; color: var(--text); }
 .btn.ms-open > .ms-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn.ms-open > .ms-label.is-empty { color: var(--text-3); }
 .btn.ms-open > small { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
 .btn.ms-open > .i { flex: none; color: var(--text-3); }
 .ms-row > .btn.ms-open { width: auto; }
-/* A row that opens something is lit as one: the fill is the row's, and a switch in it stands on that fill, never beside a
-   lit button (R-UI-157). */
-.ms-row:has(> .btn.ms-open:not(:disabled)):hover { background: var(--hover); }
-.ms-row:has(> .btn.ms-open:active:not(:disabled)) { background: var(--pressed); }
 .ms-row > .btn.ms-open:is(:hover, :active):not(:disabled) { background: transparent; }
-.ms-row > .tg { margin-right: var(--sp-1); }
 
 /* An app the member may use: its own mark before its name, so the list is read by its pictures. */
-.ms-row.ms-app { padding-left: var(--sp-2); }
 .ms-row.ms-app > .mono { flex: none; }
 
 /* Moving a cover picture: the picture follows the pointer, a quiet line in its middle says so,
@@ -111,7 +101,7 @@
 /* The personality and the instructions: one kind of thing, so one kind of row. Its words as they are, in as
    many lines as they take (a line break of the owner's stays, a long word wraps, nothing is cut), no wider than a page of
    text reads, with the pencil at the first line's height. Nothing written: one quiet line of what could stand there. */
-.btn.ms-open.ms-value { align-items: flex-start; height: auto; padding-block: calc((44px - 1lh) / 2); line-height: 1.6; text-wrap: pretty; }
+.ms-list > .btn.ms-open.ms-value { align-items: flex-start; flex-wrap: nowrap; height: auto; padding-block: calc((52px - 1lh) / 2); line-height: 1.6; text-wrap: pretty; }
 .btn.ms-open.ms-value > .ms-label { max-width: 70ch; overflow: visible; text-overflow: clip; white-space: pre-wrap; overflow-wrap: anywhere; }
 .btn.ms-open.ms-value > .ms-label.is-empty { color: var(--text-2); }
 .btn.ms-open.ms-value > .i { margin-top: calc((1lh - 16px) / 2); }
@@ -119,7 +109,7 @@
 .btn.ms-open.ms-value > .spin { margin: calc((1lh - 12px) / 2) calc(var(--sp-1) / 2) 0; color: var(--text-3); }
 /* A press turns the row into a field in the row's own place: the same box, the same padding less its edge, the same type,
    so the words stay where they were. It is as tall as its words (up to a long page of them) and has no grip of its own. */
-.ms-list > .mb-ta.ms-field { display: block; box-sizing: border-box; width: 100%; min-height: 44px; max-height: calc(24lh + 2 * var(--sp-3)); padding: calc((44px - 1lh) / 2 - 1px) calc(var(--sp-3) - 1px); border-radius: var(--r-md); background: var(--content); font-size: var(--fs-sm); line-height: 1.6; resize: none; field-sizing: content; overflow-wrap: anywhere; }
+.ms-list > .mb-ta.ms-field { display: block; box-sizing: border-box; width: 100%; min-height: 52px; max-height: calc(24lh + 2 * var(--sp-3)); padding: calc((52px - 1lh) / 2 - 1px) 0; border-radius: var(--r-md); background: var(--content); font-size: var(--fs-sm); line-height: 1.6; resize: none; field-sizing: content; overflow-wrap: anywhere; }
 .ms-add { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
 .ms-add > .mb-fin { flex: 1; min-width: 0; background: var(--content); }
 .ms-list > .missing-note, .ms-list > .note { margin: var(--sp-1); }
@@ -144,8 +134,11 @@
 @keyframes ms-in { from { opacity: 0; transform: translateY(4px); } }
 
 /* What the team skill library gives this member (#280): read-only rows, their count where a command row has its words. */
-/* A command's words sit inside its row's button (its own padding beside the row's): the count ends where they do. */
-.ms-row.ms-lib-row { padding-right: calc(var(--sp-2) + var(--sp-3)); }
 .ms-lib-count { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
 
 .ms-path > small { display: block; color: var(--text-3); font-size: var(--fs-xs); }
+.ms-computer-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+.ms-computer-settings .ms-row > .ms-label { padding-block: var(--sp-2); white-space: normal; overflow-wrap: anywhere; }
+.ms-computer-settings .ms-row > :is(.sel, .btn) { flex: none; }
+.ms-computer-state, .ms-computer-note { color: var(--text-2); font-size: var(--fs-sm); }
+.ms-computer-note, .ms-computer-settings .desktop-docker-setup { margin: 0; padding: var(--sp-2) var(--sp-3); }

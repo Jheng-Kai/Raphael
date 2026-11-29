@@ -7,10 +7,11 @@ const rightClicked = (target, steps = []) => [...steps, rightClick(target), wait
 const details = [member(1), { action: "open-details" }];
 const keyed = [{ action: "focus", selector: '.mb-col [data-member="2"]' }, { action: "key", key: "F10", shift: true }, wait("#app-popover")];
 
-const paired = { messaging: { connected: true, enabled: true, running: true, error: null, bot: { username: "raph_bot" }, allowed: [{ user_id: "42", name: "小晴" }], pending: [] } };
-// Raphael's Telegram is in its panel.
-const raphaelBots = [member(0), { action: "open-details" }, wait('.mb-panel-suggest [data-msg-kind="telegram"] [data-msg="expand"]')];
-const pairedUser = [...raphaelBots, click('[data-msg="expand"]'), wait('[data-msg="user-menu"]'), click('[data-msg="user-menu"]'), wait('#app-popover [data-pick="remove"]')];
+const paired = { memberTelegram: { 1: { connected: true, enabled: true, running: true, error: null, bot: { username: "raph_bot" }, allowed: [{ user_id: "42", name: "Ann" }], pending: [] } } };
+const telegram = '.member-msg section[data-msg-kind="telegram"]';
+const unplug = `${telegram} [data-msg="disconnect"]`;
+const pairedUser = [...details, wait(`${telegram} .msg-avatar`), check("messaging-paired-aligned")];
+const telegramAsk = [click(unplug), wait(".mb-dialog.mb-delete"), check("telegram-disconnect-ask")];
 
 export default [
   scene("context-menu-member", "A right click on a member's row opens the menu of its ⋯ at the pointer", rightClicked('.mb-col [data-member-item="2"]', [column])),
@@ -21,7 +22,14 @@ export default [
   ])),
   scene("context-menu-message", "A right click on Raphael's answer opens the menu of its ⋯", rightClicked(".ra .chat-message[data-reply]")),
   scene("context-menu-key", "Shift+F10 on a focused member row opens the menu of its ⋯ under that button", [column, ...keyed, check("context-menu-key"), ...keyed]),
-  scene("messaging-paired-aligned", "A paired person's face and name start on the bot's left edge, not set in", [...raphaelBots, click('[data-msg="expand"]'), wait('[data-msg="user-menu"]'), check("messaging-paired-aligned")], paired),
-  scene("messaging-user-menu", "Removing a person from Telegram waits in their row's ⋯", pairedUser, paired),
-  scene("messaging-user-removed", "移除 in the ⋯ takes the person off the list", [...pairedUser, click('#app-popover [data-pick="remove"]'), waitGone('[data-msg="user-menu"]'), check("messaging-user-removed")], paired),
+  scene("messaging-paired-aligned", "Telegram shows two aligned rows and one red unplug; right-clicking either row opens no menu", [
+    ...pairedUser, rightClick(`${telegram} .msg-bot`), check("telegram-no-context-menu"),
+    rightClick(`${telegram} .msg-who`), check("telegram-no-context-menu"), rightClick(unplug), check("telegram-no-context-menu"),
+  ], paired),
+  scene("telegram-disconnect-ask", "The Telegram unplug opens the shared red confirmation", [...pairedUser, ...telegramAsk], paired),
+  scene("telegram-disconnected", "Cancelling keeps the Telegram connection; confirming returns the member to setup", [
+    ...pairedUser, ...telegramAsk, click('.mb-delete [data-dlg="cancel"]'), waitGone(".mb-delete"),
+    check("messaging-paired-aligned"), ...telegramAsk, click('.mb-delete [data-dlg="delete"]'),
+    wait('.member-msg [data-intent="setup-telegram"]:enabled'), check("telegram-disconnected"),
+  ], paired),
 ];

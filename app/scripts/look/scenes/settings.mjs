@@ -111,7 +111,7 @@ export default [
   scene("settings-local-stt", "Speech to text on this PC reads SenseVoice · 本機 with no mark of the cloud model kept for later", [...settings("models"), wait('.modal-scrim [data-model-picker="stt"] .mp-trigger'), check("settings-local-stt")], { localSpeech: true }),
   scene("model-choices-local", "Local speech choices keep subtle borders, spacing and readable metadata", [...localChooser, scroll('.lm-row:last-child'), check("model-choice-scroll"), scroll('.lm-row:first-child'), check("model-choice-layout")]),
   scene("model-choices-local-selected", "Preview a local model without downloading and keep keyboard focus visible", [...localChooser, click('.lm-main[data-name="qwen3-asr"]'), key("Tab"), { action: "focus", selector: '.lm-main[data-name="qwen3-asr"]' }, check("model-choice-selection"), check("model-choice-layout")]),
-  scene("model-choices-local-menu", "Deleting a downloaded local model waits in its row's ⋯ and asks in the quiet dialog", [...localChooser, click('[data-act="local-menu"][data-name="sensevoice"]'), wait('#app-popover [data-pick="delete"]'), check("local-model-menu"), click('#app-popover [data-pick="delete"]'), wait('.mb-delete'), check("local-model-asks")], { localModels: downloaded }),
+  scene("model-choices-local-menu", "Deleting a downloaded local model waits in its row's ⋯ and asks in the red dialog", [...localChooser, click('[data-act="local-menu"][data-name="sensevoice"]'), wait('#app-popover [data-pick="delete"]'), check("local-model-menu"), click('#app-popover [data-pick="delete"]'), wait('.mb-delete'), check("local-model-asks")], { localModels: downloaded }),
   scene("context-menu-local-model", "A right click on a downloaded local model's row opens the menu of its ⋯", [...localChooser, rightClick('.lm-row[data-name="sensevoice"]'), wait('#app-popover'), check("context-menu"), rightClick('.lm-row[data-name="sensevoice"]'), wait('#app-popover')], { localModels: downloaded }),
   scene("chatgpt-signed-out", "ChatGPT sign-in is the first subscription account", [...settings("models"), scroll(".cli-accounts"), wait('[data-chatgpt="sign-in"]')]),
   scene("chooser-chatgpt-signed-out", "ChatGPT signed out while it holds the choice is still listed, says what signing in means and has the button for it", [...settings("models"), click('.modal-scrim [data-model-picker="answer"] .mp-trigger'), wait('.model-chooser [data-source="chatgpt"]'), click('.model-chooser [data-source="chatgpt"]'), wait('.mc-signin'), check("chooser-chatgpt")], { quickChatgpt: true }),
@@ -128,11 +128,11 @@ export default [
     member(3), click('.composer .cmp-model .mp-trigger'), wait('.cb-menu .cb-now'), click('.cb-pick'),
     click('.cb-menu [data-cb-source="cli:claude"]'), wait('.cb-menu [data-model="cli:claude:claude-haiku-5-5"]'), check("composer-claude-alias-row"), check("composer-claude-alias")], { claudeAlias: true }),
   scene("chatgpt-signed-in", "A signed-in ChatGPT account shows its email and its unplug", [...settings("models"), scroll(".cli-accounts"), click('[data-chatgpt="sign-in"]'), wait("[data-chatgpt-disconnect]")]),
-  scene("cli-account-disconnect-ask", "A connected CLI's card has the unplugged plug, no ⋯: it asks in the quiet dialog before it disconnects", [...cliAsk, check("cli-account-disconnect-ask")]),
+  scene("cli-account-disconnect-ask", "A connected CLI's card has the unplugged plug, no ⋯: it asks in the red dialog before it disconnects", [...cliAsk, check("cli-account-disconnect-ask")]),
   // Settings has no right click: a CLI's card in 模型 opens its menu only from its ⋯.
-  // Settings has no ⋯: a rule's row has its pencil and its trash, and the trash asks in the quiet dialog (no 復原 toast).
+  // Settings has no ⋯: a rule's row has its pencil and its trash, and the trash asks in the red dialog (no 復原 toast).
   scene("safety-rules-icons", "Each safety rule has a pencil and a trash on its row, never a ⋯", [...settings("safety"), wait(".rules-row"), scroll(".rules"), check("safety-rules-icons")], { safetyRules: true }),
-  scene("safety-rule-delete-dialog", "A rule's trash asks in the quiet dialog naming the rule; Settings stays open and nothing is deleted yet", [...settings("safety"), wait(".rules-row"), scroll(".rules"), click('.rules-row [data-rule="delete"][data-id="2"]'), wait(".mb-dialog.mb-delete"), check("safety-rule-delete-dialog")], { safetyRules: true }),
+  scene("safety-rule-delete-dialog", "A rule's trash asks in the red dialog naming the rule; Settings stays open and nothing is deleted yet", [...settings("safety"), wait(".rules-row"), scroll(".rules"), click('.rules-row [data-rule="delete"][data-id="2"]'), wait(".mb-dialog.mb-delete"), check("safety-rule-delete-dialog")], { safetyRules: true }),
   scene("settings-cli-no-right-click", "A right click on a CLI's card in 模型 opens no menu: 中斷連線 is its unplug", [...settings("models"), scroll(".cli-accounts"), rightClick('.cli-card:has([data-cli-disconnect="codex"]) .nm'), check("no-menu-open")]),
   scene("cli-account-disconnected", "Disconnect only in Raphael and offer reconnection", [...cliDisconnected, check("cli-account-disconnected")]),
   scene("cli-account-reconnected", "Reconnect a signed-in CLI without starting login", [...cliDisconnected, click('[data-cli="codex"]'), wait('[data-cli-disconnect="codex"]'), check("cli-account-reconnected")]),
@@ -140,7 +140,47 @@ export default [
   scene("window-hover-restore", "Restore caption keeps its centered glyph and transparent hover", [{ action: "window-control", control: "maximize", restore: true }]),
   scene("window-hover-modal", "Caption hover stays usable while settings dim the window", [...settings("models"), { action: "window-control", control: "close", hoverOnly: true }]),
   scene("connections-recommended", "Under the connected apps, a few popular ones not added yet, each addable in place", [...settings("connections"), check("connections-recommended")]),
-  ...["general", "appearance", "connections", "models", "dictation", "tools", "safety", "about"].map(pane => scene(pane === "general" ? "profile" : pane, `${pane} settings pane`, [...settings(pane), ...(pane === "appearance" ? [check("appearance-settings")] : [])])),
+  ...["general", "appearance", "connections", "models", "dictation", "safety", "about"].map(pane => scene(pane === "general" ? "profile" : pane, `${pane} settings pane`, [
+    ...settings(pane),
+    ...(pane === "appearance" ? [check("appearance-settings")] : []),
+    ...(pane === "models" ? [wait('[data-pv="directory"]:enabled'), check("settings-model-lists")] : []),
+  ])),
+  scene("tools", "The Tools tab uses the shared Settings header and one card of capability rows", [
+    ...settings("tools"), wait('[data-svc-section] [data-k="svc-toggle:search"]:enabled'), check("tools-settings-template"),
+    hover('[data-k="svc-open:read"]'), check("settings-list-hover"),
+  ]),
+  scene("tools-speech-providers", "Speech output opens the shared service chooser with five providers and the Edge selection", [
+    ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('#svc-dialog [data-k="svc-svc:gemini"]'), wait('[data-k="svc-dlg-toggle"][aria-checked="true"]'), check("service-alignment"),
+    hover('[data-k="svc-svc:openai"]'), check("settings-list-hover"),
+  ]),
+  scene("tools-speech-openai", "The OpenAI speech page puts its voice, model and vault key in the shared service dialog", [
+    ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('[data-k="svc-svc:openai"]'),
+    click('[data-k="svc-svc:openai"]'), wait("#svc-key-openai"), wait('[data-k="speech-voice"]'), wait('[data-k="speech-model"]'), check("service-alignment"),
+  ]),
+  scene("tools-speech-openai-set", "The OpenAI speech page with its key stored: the replace and red unplug icons, then the model and voice rows, then the one primary action", [
+    ...settings("tools"), click('[data-k="svc-open:speech"]'), wait('[data-k="svc-svc:openai"]'),
+    click('[data-k="svc-svc:openai"]'), wait('[data-svc="clear"]'), wait('[data-k="speech-voice"]'), check("service-alignment"),
+  ], { servicePages: "keyed" }),
+  scene("tools-search-provider", "A keyed search provider's page: one card with the key row (field and save), then the one primary action", [
+    ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:brave"]'), click('[data-k="svc-svc:brave"]'), wait("#svc-key-brave"), check("service-alignment"),
+  ], { servicePages: "empty" }),
+  scene("tools-search-provider-set", "A search provider with its key stored: the replace and red unplug icons, and the quiet in-use words at the foot", [
+    ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:brave"]'), click('[data-k="svc-svc:brave"]'), wait('[data-svc="clear"]'), check("service-alignment"),
+  ], { servicePages: "keyed" }),
+  scene("tools-search-address", "SearXNG's address is a row of the same kind: its name, the field and the save", [
+    ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:searxng"]'), click('[data-k="svc-svc:searxng"]'), wait("#svc-url"), check("service-alignment"),
+  ], { servicePages: "empty" }),
+  scene("tools-read-provider", "Jina's page: its optional key is the same row, and the page ends with the one primary action", [
+    ...settings("tools"), click('[data-k="svc-open:read"]'), wait('[data-k="svc-svc:jina"]'), click('[data-k="svc-svc:jina"]'), wait("#svc-key-jina"), check("service-alignment"),
+  ], { servicePages: "empty" }),
+  scene("tools-vision-provider", "The image model page: the model picker is a row of one card, then the one primary action", [
+    ...settings("tools"), click('[data-k="svc-open:vision"]'), wait('[data-k="svc-svc:model"]'), click('[data-k="svc-svc:model"]'), wait(".svc-card .svc-pick"), check("service-alignment"),
+  ]),
+  scene("tools-forward", "A step back from a provider's page to the list and out of the capability, then forward twice, reopens the list and then the provider", [
+    ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:brave"]'), click('[data-k="svc-svc:brave"]'), wait("#svc-key-brave"),
+    sideButton("back"), wait('[data-k="svc-svc:brave"]'), sideButton("back"), waitGone("#svc-dialog"),
+    sideButton("forward"), wait('[data-k="svc-svc:brave"]'), sideButton("forward"), wait("#svc-key-brave"), check("tools-forward"),
+  ], { servicePages: "empty" }),
   scene("dictation-languages", "The spoken languages: one row per language, one button, and every language with several written forms carries its dropdown on the row, chosen or not", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-language="zh"]'), hover('.lang-panel [data-language="zh"]'), check("language-rows")]),
   scene("dictation-language-variant-hover", "A written form is the settings rows' dropdown: no box or fill at rest or under the pointer, only its words brighten, its row lit behind it", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), hover('.lang-panel [data-variant-menu="zh"]'), check("language-variant-hover")]),
   scene("dictation-language-variant-focus", "Tab from 中文 reaches its written form's dropdown, which draws the app's keyboard ring with no fill", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), key('Tab'), check("language-variant-focus")]),
@@ -222,7 +262,7 @@ export default [
   scene("connections-test", "MCP test result", [...custom, type("#conn-name", "專案筆記"), type("#conn-command", "npx"), type("#conn-args", "-y\nnotes-server\nC:/Work/Team notes"), click('[data-conn="test-draft"]'), scroll(".add-grid [role=status]")]),
   scene("connections-url", "HTTP MCP form", [...custom, click('[data-k="conn-type"]'), click('.menu [data-value="http"]')]),
   scene("connections-edit", "Edit MCP server", [...serverDetail, click('[data-conn="server-menu"][data-id="notes"]'), click('[data-conn="edit-server"]')]),
-  scene("connections-delete", "Custom MCP deletion waits in the overflow menu and asks in the quiet dialog", [...serverDetail, click('[data-conn="server-menu"][data-id="notes"]'), click('[data-conn="disconnect"]'), wait('.mb-delete'), check("connections-delete-ask")]),
+  scene("connections-delete", "Custom MCP deletion waits in the overflow menu and asks in the red dialog", [...serverDetail, click('[data-conn="server-menu"][data-id="notes"]'), click('[data-conn="disconnect"]'), wait('.mb-delete'), check("connections-delete-ask")]),
   scene("connections-paste", "Paste MCP JSON", [...add, click('.menu [data-value="paste"]')]),
   scene("connections-paste-preview", "Preview MCP JSON", [...add, click('.menu [data-value="paste"]'), type("[data-mcp-json]", '{"mcpServers":{"專案筆記":{"command":"npx","args":["notes-server"]}}}'), click('[data-dlg="preview"]')]),
   scene("connections-discover", "Discover local MCP definitions", [...add, click('.menu [data-value="import"]')]),
@@ -282,8 +322,8 @@ export default [
   scene("onboarding-composio-saved", "A saved Composio key adds its apps to the step and the card goes", [...named, click('[data-ob="next"]'), wait('.ob-composio [data-ob="composio-open"]'), click('[data-ob="composio-open"]'), wait('#ob-composio-input'), type('#ob-composio-input', 'ak_look-0123'), click('[data-ob="composio-paste"]'), waitGone('.ob-composio'), wait('[data-ob-services] .ob-tile'), check("onboarding-services")], { onboarding: true, composioConfigured: false }),
   scene("onboarding-services-n8n", "A search finds n8n; its address and key are typed across its tile", [...named, click('[data-ob="next"]'), wait('[data-ob-services] .ob-tile'), type('#ob-find', 'n8n'), wait('[data-item="n8n"] [data-ob="server-open"]'), click('[data-item="n8n"] [data-ob="server-open"]'), wait('#ob-server-url'), type('#ob-server-url', 'https://flows.example.test/mcp-server/http'), check("onboarding-services")], { onboarding: true }),
   scene("onboarding-service-waiting", "A tile waiting for its sign-in keeps its words inside it in every language", [...named, click('[data-ob="next"]'), wait('[data-ob-services] .ob-tile'), click('[data-item="linear"][data-ob="conn-login"]'), wait('[data-item="linear"] [data-ob="conn-cancel"]'), check("onboarding-services")], { onboarding: true, pluginsConnecting: true }),
-  scene("onboarding-abilities", "First-run step 4: the abilities as Settings › 工具's rows, each saying what it uses, with its switch", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-svc="toggle"][data-id="read"]'), wait('[data-svc="toggle"][data-id="read"][aria-checked="false"]'), check("onboarding-abilities")], { onboarding: true }),
-  scene("onboarding-abilities-choice", "First-run step 4: an ability opens its choice of service in the card, as in Settings", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-svc="open"][data-id="search"]'), wait('.ob-card #svc-dialog .svc-srv')], { onboarding: true }),
+  scene("onboarding-abilities", "First-run step 4: the abilities in order, each saying what it uses, with its switch", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-svc="toggle"][data-id="read"]'), wait('[data-svc="toggle"][data-id="read"][aria-checked="false"]'), check("onboarding-abilities")], { onboarding: true }),
+  scene("onboarding-abilities-choice", "First-run step 4: an ability opens its choice of service in the card, as in Settings", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-svc="open"][data-id="search"]'), wait('.ob-card #svc-dialog .svc-srv'), check("service-alignment")], { onboarding: true }),
   // Every slime of the guide answers a real press with the sidebar's squish: down under the button, back when it is let go (slime-press).
   { ...scene("onboarding-slime-press", "First-run: every slime of the guide is pushed down by a press and springs back: the one being made, a slime of the picker, and the three floating by the title of every later step; with reduced motion none squishes", [
     click('[data-ob="next"]'), wait('#ob-first-name'), click('.ob-first-picker [data-slime-tab="red"]'), wait('.ob-first-picker [data-slime-character="horns-red"]'),
@@ -296,12 +336,12 @@ export default [
     click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'),
     { action: "slime-press", selectors: [1, 2, 3].map(n => `.ob-floaters .ob-fl:nth-child(${n})`) },
   ], { onboarding: true }), motion: true },
-  // Opening an ability's dialog and closing it (× , Esc and the dimmed part) leaves the page as still as it was.
-  { ...scene("onboarding-abilities-still", "First-run step 4: an ability's dialog opens and closes (×, then Esc) over a page that does not move, flash or draw again", [
+  // Opening an ability's page in place of the list and going back (its back button, then Esc) leaves the page as still as it was.
+  { ...scene("onboarding-abilities-still", "First-run step 4: an ability's page opens in place of the list and goes back (its back button, then Esc) on a page that does not move, flash or draw again", [
     ...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), { action: "wait-still" }, check("onboarding-abilities-still-before"),
-    click('[data-svc="open"][data-id="vision"]'), wait('.ob-card #svc-dialog'), check("onboarding-abilities-still-open"),
-    click('#svc-dialog [data-svc="close"]'), waitGone('.cs-scrim'), check("onboarding-abilities-still-closed"),
-    click('[data-svc="open"][data-id="vision"]'), wait('.ob-card #svc-dialog'), { action: "wait-still" }, key("Escape"), waitGone('.cs-scrim'), check("onboarding-abilities-still-closed"),
+    click('[data-svc="open"][data-id="vision"]'), wait('.ob-card #svc-dialog'), check("onboarding-abilities-still-open"), check("service-alignment"),
+    click('#svc-dialog [data-svc="close"]'), waitGone('#svc-dialog'), check("onboarding-abilities-still-closed"),
+    click('[data-svc="open"][data-id="vision"]'), wait('.ob-card #svc-dialog'), { action: "wait-still" }, key("Escape"), waitGone('#svc-dialog'), check("onboarding-abilities-still-closed"),
   ], { onboarding: true }), motion: true },
   scene("onboarding-slime-crown", "First-run step 1: the first slime in a brown headband slime wears one crown on its head, large", [click('[data-ob="next"]'), wait('#ob-first-name'), type('#ob-first-name', '小藍'), click('.ob-first-picker [data-slime-tab="brown"]'), click('.ob-first-picker [data-slime-character="headband-brown"]'), wait('.ob-first-face .slime-surface[style*="#8E7254"]'), check('chief-crown')], { onboarding: true }),
   scene("after-onboarding", "Finishing the guide opens the conversation of the slime the owner named, the app's start", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-ob="next"]'), wait(".page-agent:not([hidden]) .conversation-trigger"), wait('.mb-col .mb-chief[aria-current="true"]'), check("sidebar-shell"), check("first-slime-named"), check("guide-window-kept"), check("page-unshifted")], { onboarding: true }),

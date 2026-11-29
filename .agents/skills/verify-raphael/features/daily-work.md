@@ -43,7 +43,7 @@ See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and
 
 Press Ctrl+K, type a command/member name or shortcut and press Enter, or use the
 shared arrow-key menu controls. Escape restores the originating control. Open
-Settings › General for Project folders. A paused routine's reason appears in the
+the composer's folder menu to manage projects. A paused routine's reason appears in the
 member's existing details list; review it and enable through the existing editor.
 The keyboard palette opens near the top center because it has no clicked
 trigger. Cross-conversation search stays anchored to the sidebar picker. Both
@@ -61,7 +61,7 @@ npm run look -- shortcut-new-in-composer shortcut-sidebar-in-composer shortcut-m
 
 Inspect every contact sheet and full-size palette, compact search/finder,
 General setting and paused reason. Compare palette rows to the member picker and
-cross-conversation search at matching theme/width; compare the project rows with nearby General settings, and reasons with existing event errors.
+cross-conversation search at matching theme/width, and reasons with existing event errors.
 Run judge on that same selected run only after network/subscription and external
 reference prerequisites are authorized. The original no-network/no-paid-API
 restriction still defers judge; do not infer design acceptance from look alone.
@@ -105,11 +105,13 @@ separate acceptance.
 
 ## Native project folder choice
 
-R-COLLEAGUE-06 uses the native picker from General or the member composer. General lists remembered projects
-and forgets each from its own ×, which asks in the quiet dialog. Removal resets the selected work folders and leaves project files in place.
+R-COLLEAGUE-06 uses the native picker from Open Folder in the composer. Picking a folder remembers and selects it.
+A recent row shows its unframed × on hover or keyboard focus, in the ordinary menu icon colour. The icon opens
+the shared red confirmation. Confirming updates `project_folders`, resets the affected members' selections
+and leaves project files in place.
 
 ```powershell
-npm run look -- project-folders-settings project-folder-picker project-folder-picker-cancel project-folder-remove --theme both --width 1120,720,1920x1080
+npm run look -- composer-folder-menu composer-folder-added project-folder-picker-cancel project-folder-remove --theme both --width 1120,720,1920x1080
 ```
 
 The browser fixture proves the visible list, picker result, cancellation and removal. Verify the native dialog,

@@ -408,6 +408,9 @@ OWNER_ONLY = {
 }
 INTERACTION_RPCS = {
     "speech.say": "The owner explicitly requests reply playback using the selected speech provider.",
+    "speech.voices": "The owner opens the speech provider page to see the voices available to their key.",
+    "speech.models": "The owner opens the speech provider page to see the speech models the provider lists for their key.",
+    "speech.test": "The owner explicitly tests speech synthesis with a configured provider.",
     **dict.fromkeys(("agent.react", "rooms.react", "rooms.thread_open"),
                    "Owner-authored message metadata and room thread navigation; never approval or model administration."),
     **dict.fromkeys(("attachments.info", "attachments.upload"),
@@ -423,8 +426,10 @@ INTERACTION_RPCS = {
 # Native device settings such as auto_update stay owner-only in DeviceStore;
 # they are not core settings or accepted by the model's settings_update tool.
 OWNER_ONLY_SETTINGS = {
-    **dict.fromkeys(("speech_provider", "speech_edge_voice", "speech_openai_voice"),
-                   "Speech provider and voice selection belong to the owner."),
+    **dict.fromkeys(("speech_enabled", "speech_provider", "speech_edge_voice", "speech_openai_voice",
+                     "speech_openai_model", "speech_elevenlabs_model", "speech_fish_audio_model", "speech_gemini_model",
+                     "speech_elevenlabs_voice", "speech_fish_audio_voice", "speech_gemini_voice"),
+                   "Speech output preferences belong to the owner."),
     **dict.fromkeys(("raphael_tools", "raphael_notify"),
                    "First Bot preferences use member_update validation; tool access retains exact-action approval instead of a generic setting write."),
     "memory_threshold_tokens_cap": "Conversation compression policy is chosen by the owner.",
