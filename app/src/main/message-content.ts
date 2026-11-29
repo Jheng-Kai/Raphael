@@ -8,7 +8,7 @@ import { answerFormHTML } from "./message-forms";
 import { answerFormText, isAnswerFormKind, parseAnswerForm } from "../shared/answer-forms";
 import { publicEventText } from "./public-event";
 import { composioText } from "./composio-result";
-import { bareUrl, linkDestination, mathEnd, messageUrl, tableCells } from "./markdown-text";
+import { bareUrl, decodeEntities, entityAt, inlineHtmlAt, lineBreakLength, linkDestination, mathEnd, messageUrl, tableCells } from "./markdown-text";
 import { mathHTML } from "./math-html";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 
@@ -247,7 +247,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
           const destination = linkDestination(text.slice(middle + 2, end - 1));
           const target = fileUrlPath(destination) ?? destination;
           const label = text.slice(at + 1, middle);
-          const html = link(target, label);
+          const html = link(target, owner ? label : decodeEntities(label));
           if (html) { flush(); out += html; at = end; continue; }
           if (isAttachmentLink(target)) { flush(); out += attachmentLinkHTML(target, label, files, query); at = end; continue; }
           // A local destination shows its path beside any distinct label. A label that is the file's own name (in code
@@ -281,10 +281,26 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       const path = barePath(text, at);
       if (path) { flush(); out += pathHTML(path, query, false); at += path.length; continue; }
     }
-    // `<u>words</u>` is an underline (Markdown has no mark for one) and `==words==` a highlight (Obsidian's, Typora's): the composer writes both.
-    if (markdown && depth < 8 && text[at] === "<" && /^<u>/i.test(text.slice(at, at + 3))) {
-      const end = text.toLowerCase().indexOf("</u>", at + 3);
-      if (end > at + 3) { flush(); out += `<u>${inline(text.slice(at + 3, end), query, true, urls, depth + 1, mentions, files, owner)}</u>`; at = end + 4; continue; }
+    // Inline HTML a model writes in Markdown (`<br>` in a table cell, `<b>`, `<kbd>`...) is drawn as itself from the short list in
+    // markdown-text.ts, with its attributes dropped; the composer writes `<u>` for an underline (Markdown has no mark for one), and the
+    // owner's other words stay as written. Anything else (an unpaired tag, `<script>`, `<a href>`) stays the escaped words it was.
+    if (markdown && text[at] === "<") {
+      const rest = !owner ? text.slice(at) : "";
+      const breakLength = lineBreakLength(rest);
+      if (breakLength) { flush(); out += "<br>"; at += breakLength; continue; }
+      // An autolink `<https://example.com>` is the link, without its brackets; `<name@example.com>` is the address as words.
+      const auto = /^<(https?:\/\/[^\s<>]+)>/i.exec(rest);
+      const html = auto ? link(auto[1]) : null;
+      if (auto && html) { flush(); out += html; at += auto[0].length; continue; }
+      const mail = /^<([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/.exec(rest);
+      if (mail) { plain += mail[1]; at += mail[0].length; continue; }
+      const pair = depth < 8 ? inlineHtmlAt(text, at) : null;
+      if (pair && (!owner || pair.tag === "u")) {
+        flush();
+        if (pair.tag === "code") out += pathHTML(decodeEntities(pair.inner), query, false);
+        else out += `<${pair.tag}${pair.tag === "mark" ? ' class="message-mark"' : ""}>${inline(pair.inner, query, true, urls, depth + 1, mentions, files, owner)}</${pair.tag}>`;
+        at = pair.end; continue;
+      }
     }
     if (markdown && depth < 8 && text.startsWith("==", at) && text[at + 2] !== "=" && text[at - 1] !== "=") {
       const edge = text[at + 2] ?? " ";
@@ -311,6 +327,10 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
         out += `<${tag}>${inline(text.slice(at + marker.length, end), query, true, urls, depth + 1, mentions, files, owner)}</${tag}>`;
         at = end + marker.length; continue;
       }
+    }
+    if (markdown && !owner && text[at] === "&") {
+      const entity = entityAt(text, at);
+      if (entity) { plain += entity.char; at += entity.length; continue; }
     }
     plain += text[at++];
   }
@@ -422,7 +442,7 @@ function textHTML(text: string, query: string, urls: Set<string>, depth = 0, fil
         out += `<div class="math-display" data-math="${esc(latex.trim())}">${mathHTML(latex.trim(), true)}</div>`;
       }
       else if (heading) { flush(); out += `<h${heading[1].length}>${inline(heading[2], query, true, urls, 0, [], files, owner)}</h${heading[1].length}>`; }
-      else if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flush(); out += "<hr>"; }
+      else if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) || (!owner && /^\s*<hr\s*\/?>\s*$/i.test(line))) { flush(); out += "<hr>"; }
       else if (depth < 8 && /^\s*>/.test(line)) {
         flush(); const quote: string[] = [line.replace(/^\s*> ?/, "")];
         while (i + 1 < lines.length && /^\s*>/.test(lines[i + 1])) quote.push(lines[++i].replace(/^\s*> ?/, ""));

@@ -80,3 +80,67 @@ export function mathEnd(text: string, at: number): number {
   }
   return -1;
 }
+
+/**
+ * The inline HTML a reply may use, by the tag a model writes: the tag the renderer draws for it. Nothing else of HTML is
+ * read (a tag outside this list stays the words it was), and every attribute is dropped, so only a tag written here is
+ * ever drawn.
+ */
+const INLINE_HTML: Readonly<Record<string, string>> = {
+  b: "strong", strong: "strong", i: "em", em: "em", u: "u", s: "del", del: "del", strike: "del", ins: "ins", mark: "mark",
+  sub: "sub", sup: "sup", kbd: "kbd", small: "small", code: "code",
+};
+
+/** `<br>` in any of its spellings (`<br/>`, `<BR />`) at the start of `text`: its length, or 0. */
+export function lineBreakLength(text: string): number {
+  return /^<br\s*\/?>/i.exec(text.slice(0, 16))?.[0].length ?? 0;
+}
+
+/**
+ * A paired inline tag of the list above that opens at `at` and closes later in `text`: the tag to draw, the words between
+ * (with nested pairs of the same tag kept whole) and where the closing tag ends. Null for an unpaired tag, an unknown
+ * one, a closing tag with no opener and anything with a `<` inside its attributes.
+ */
+export function inlineHtmlAt(text: string, at: number): { tag: string; inner: string; end: number } | null {
+  const open = /<([a-z]+)(?:\s[^<>]*)?>/iy;
+  open.lastIndex = at;
+  const found = open.exec(text);
+  const name = found?.[1].toLowerCase();
+  if (!found || !name || !Object.prototype.hasOwnProperty.call(INLINE_HTML, name)) return null;
+  const pair = new RegExp(`<${name}(?:\s[^<>]*)?>|</${name}\s*>`, "gi");
+  pair.lastIndex = open.lastIndex;
+  for (let level = 1, next = pair.exec(text); next; next = pair.exec(text)) {
+    level += next[0][1] === "/" ? -1 : 1;
+    if (level === 0) return { tag: INLINE_HTML[name], inner: text.slice(open.lastIndex, next.index), end: pair.lastIndex };
+  }
+  return null;
+}
+
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ensp: " ", emsp: " ", thinsp: " ",
+  mdash: "—", ndash: "–", hellip: "…", bull: "•", middot: "·", copy: "©", reg: "®", trade: "™",
+  laquo: "«", raquo: "»", ldquo: "“", rdquo: "”", lsquo: "‘", rsquo: "’", times: "×", divide: "÷",
+  deg: "°", plusmn: "±", larr: "←", rarr: "→", uarr: "↑", darr: "↓", harr: "↔", euro: "€",
+  pound: "£", yen: "¥", cent: "¢", sect: "§", para: "¶", check: "✓", hearts: "♥", le: "≤", ge: "≥", ne: "≠",
+};
+
+/** An HTML entity (`&amp;`, `&nbsp;`, `&#39;`, `&#x2014;`) that starts at `at`: the character it names and its length, or null. */
+export function entityAt(text: string, at: number): { char: string; length: number } | null {
+  const match = /^&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z][a-zA-Z0-9]{1,9}));/.exec(text.slice(at, at + 14));
+  if (!match) return null;
+  if (match[3]) return Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, match[3]) ? { char: NAMED_ENTITIES[match[3]], length: match[0].length } : null;
+  const code = match[1] ? Number(match[1]) : parseInt(match[2], 16);
+  const printable = code >= 0x20 && code <= 0x10ffff && !(code >= 0x7f && code <= 0x9f) && !(code >= 0xd800 && code <= 0xdfff);
+  return printable ? { char: String.fromCodePoint(code), length: match[0].length } : null;
+}
+
+/** Every entity of `text` as its character: the words of a link's label, which are drawn as written otherwise. */
+export function decodeEntities(text: string): string {
+  let out = "";
+  for (let at = 0; at < text.length;) {
+    const entity = text[at] === "&" ? entityAt(text, at) : null;
+    out += entity ? entity.char : text[at];
+    at += entity ? entity.length : 1;
+  }
+  return out;
+}

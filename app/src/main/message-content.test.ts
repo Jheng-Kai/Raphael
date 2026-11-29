@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { messageHTML, messagePlainText, messageUrls, ownerTextHTML, replyContentHTML, shortUrl } from "./message-content";
+import { messageHTML, messagePlainText, messageUrls, ownerMessageHTML, ownerTextHTML, replyContentHTML, shortUrl } from "./message-content";
 import { peerChatHTML } from "./peer-chat";
 import type { HandoffView } from "./types";
 import { mountMessagePaths } from "./message-paths";
@@ -243,4 +243,115 @@ test("emphasis between word boundaries still works beside identifiers", () => {
   el.innerHTML = messageHTML("_one_two_ and (_in parentheses_) and `a_b` and [x_y](https://example.com/a_b_c)", "", true);
   expect([...el.querySelectorAll("em")].map(node => node.textContent)).toEqual(["one_two", "in parentheses"]);
   expect(el.querySelector("code")?.textContent).toBe("a_b");
+});
+
+function drawn(text: string): HTMLElement {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML(text, "");
+  return el;
+}
+
+test("inline HTML in a reply: a line break in a table cell and in a list item is a line break, never the tag", () => {
+  const el = drawn("| Stage | Plan |\n| --- | --- |\n| **Stage 1: today**<br>Hand-over and the first sample<br/>Second line<BR />Third line | ok |\n\n- First<br>second part\n- Next item");
+  const cell = el.querySelector("td")!;
+  expect(cell.querySelectorAll("br")).toHaveLength(3);
+  expect(cell.querySelector("strong")?.textContent).toBe("Stage 1: today");
+  expect(cell.innerHTML).toContain("</strong><br>Hand-over");
+  expect(el.querySelector("li")?.innerHTML).toBe("First<br>second part");
+  expect(el.textContent).not.toMatch(/<\/?br/i);
+});
+
+test("inline HTML in a reply: each allowed tag is drawn as itself with every attribute dropped", () => {
+  const pairs: [string, string][] = [
+    ["b", "strong"], ["strong", "strong"], ["i", "em"], ["em", "em"], ["u", "u"], ["s", "del"], ["del", "del"], ["strike", "del"],
+    ["ins", "ins"], ["mark", "mark"], ["sub", "sub"], ["sup", "sup"], ["kbd", "kbd"], ["small", "small"],
+  ];
+  for (const [written, drawnAs] of pairs) {
+    const el = drawn(`before <${written.toUpperCase()} class="x" onclick="alert(1)" style="color:red">word</${written}> after`);
+    const node = el.querySelector(`.message-text ${drawnAs}`)!;
+    expect(node.textContent, written).toBe("word");
+    expect([...node.attributes].map(attribute => attribute.name).filter(name => name !== "class"), written).toEqual([]);
+    expect(el.textContent, written).toBe("before word after");
+  }
+  expect(drawn("x <code>a &lt; b</code> y").querySelector("code")?.textContent).toBe("a < b");
+  expect(drawn("<b>bold and <i>italic</i> and `code`</b>").querySelector("strong")?.innerHTML).toBe("bold and <em>italic</em> and <code>code</code>");
+});
+
+test("inline HTML in a reply: a rule on its own line is a rule, and a toggle with its summary stays a toggle", () => {
+  const el = drawn("above\n\n<hr>\n\n<HR />\n\nbelow\n\n<details>\n<summary>More<br>words</summary>\n\nHidden <b>body</b>\n</details>");
+  expect(el.querySelectorAll(".message-text hr")).toHaveLength(2);
+  expect(el.querySelector("details summary")?.innerHTML).toBe("More<br>words");
+  expect(el.querySelector("details .details-body strong")?.textContent).toBe("body");
+  expect(el.textContent).not.toContain("<");
+});
+
+test("inline HTML in a reply: an unknown, unpaired or unsafe tag stays visible as escaped text", () => {
+  const samples = [
+    "<script>alert(1)</script>", "<img src=x onerror=alert(1)>", '<a href="https://example.com/">go</a>', '<div style="x">box</div>',
+    '<iframe src="https://example.com/"></iframe>', "an unpaired <b>bold", "a closing </b> alone",
+  ];
+  for (const sample of samples) {
+    const el = drawn(sample);
+    expect(el.querySelector("script, img, a:not(.message-link), .message-text div, iframe, strong, [onerror], [style]"), sample).toBeNull();
+    expect(el.textContent, sample).toContain(sample.slice(sample.indexOf("<"), sample.indexOf("<") + 6));
+  }
+  expect(drawn("<script>alert(1)</script>").textContent).toBe("<script>alert(1)</script>");
+  expect(drawn("a closing </b> alone").textContent).toBe("a closing </b> alone");
+  expect(drawn("<img src=x onerror=alert(1)>").textContent).toBe("<img src=x onerror=alert(1)>");
+});
+
+test("inline HTML in a reply: nesting stays balanced and no source tag text is copied through", () => {
+  const html = replyContentHTML("<b>one <b>two</b> three</b> <i>open <b>x</i> y</b>", "");
+  const el = document.createElement("div"); el.innerHTML = html;
+  expect(el.querySelector("strong strong")?.textContent).toBe("two");
+  for (const tag of ["strong", "em"]) expect(html.split(`<${tag}>`).length, tag).toBe(html.split(`</${tag}>`).length);
+  expect(replyContentHTML('<b data-x="1" onmouseover="x()">w</b>', "")).not.toMatch(/onmouseover|data-x/);
+});
+
+test("inline HTML in a reply: code, inline or fenced, keeps a tag as its text", () => {
+  const el = drawn("Use `<br>` and `<b>x</b>` here.\n\n```html\n<b>x</b><br>\n```\n\n| a |\n| --- |\n| `<br>` |");
+  expect([...el.querySelectorAll(".message-text code, td code")].map(code => code.textContent)).toEqual(["<br>", "<b>x</b>", "<br>"]);
+  expect(el.querySelector("pre code")?.textContent).toBe("<b>x</b><br>");
+  expect(el.querySelectorAll("br, strong")).toHaveLength(0);
+});
+
+test("inline HTML in a reply: the owner's own words show a tag as written, except the composer's underline", () => {
+  const el = document.createElement("div");
+  el.innerHTML = ownerMessageHTML("a<br>b <b>c</b> <u>d</u> &amp;", "", []);
+  expect(el.querySelectorAll("br, strong")).toHaveLength(0);
+  expect(el.querySelector("u")?.textContent).toBe("d");
+  expect(el.textContent).toContain("a<br>b <b>c</b>");
+  expect(el.textContent).toContain("&amp;");
+});
+
+test("a reply shows an HTML entity as its character, in words, cells and labels, but not in code", () => {
+  const el = drawn("A&nbsp;B &amp; C &lt;tag&gt; it&#39;s &mdash; &#x2014; &copy; &bogus; &#1;\n\n| &amp; |\n| --- |\n| [R&amp;D](https://example.com/) |\n\n`&amp;`");
+  expect(el.querySelector(".message-text")?.textContent).toBe("A B & C <tag> it's — — © &bogus; &#1;");
+  expect(el.querySelector("th")?.textContent).toBe("&");
+  expect(el.querySelector("td")?.textContent).toBe("R&D");
+  expect(el.querySelector("code")?.textContent).toBe("&amp;");
+  expect(el.querySelector("tag")).toBeNull();
+});
+
+test("an autolink in angle brackets is the link without its brackets, and an e-mail autolink is its address as words", () => {
+  const el = drawn("See <https://example.com/docs> and <user@example.com> now, and <https://example.com/a?b=1&c=2>.");
+  const links = [...el.querySelectorAll<HTMLElement>("a.message-link")];
+  expect(links.map(a => a.dataset.url)).toEqual(["https://example.com/docs", "https://example.com/a?b=1&c=2"]);
+  expect(el.textContent).not.toMatch(/[<>]/);
+  expect(el.textContent).toContain("and user@example.com now");
+  expect(messageUrls("<https://example.com/docs>")).toEqual(["https://example.com/docs"]);
+});
+
+test("other forms of a reply read as words: bold with a colon or CJK punctuation, a numbered list in a cell, a code span with a pipe", () => {
+  const el = drawn("**階段一：今天**後面 and **Note:** text and **「重點」**，next\n\n| Step | Code |\n| --- | --- |\n| 1. First<br>2. Second<br>3. Third | `a\\|b` and `x|y` |");
+  expect([...el.querySelectorAll(".message-text strong")].map(node => node.textContent)).toEqual(["階段一：今天", "Note:", "「重點」"]);
+  expect(el.textContent).not.toContain("**");
+  const cells = el.querySelectorAll("td");
+  expect(cells).toHaveLength(2);
+  expect(cells[0].innerHTML).toBe("1. First<br>2. Second<br>3. Third");
+  expect([...cells[1].querySelectorAll("code")].map(code => code.textContent)).toEqual(["a|b", "x|y"]);
+});
+
+test("copying a reply turns a line break tag into a new line and keeps the words", () => {
+  expect(messagePlainText("one<br>two <b>three</b> &amp; four", true)).toBe("one\ntwo three & four");
 });
