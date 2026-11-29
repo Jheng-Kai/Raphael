@@ -588,7 +588,7 @@ describe("a menu item that destroys", () => {
     document.body.append(anchor);
     anchor.focus();
     const picked = vi.fn<(id: string, row: HTMLElement) => void>();
-    openActions(anchor, [{ id: "refresh", label: "更新" }, { id: "delete", label: "移除", icon: "trash", ask: words }], picked);
+    openActions(anchor, [{ id: "refresh", label: "更新" }, { id: "delete", label: "移除", icon: "trash", ask: words, danger: true }], picked);
     return { anchor, picked };
   };
   const item = (id: string): HTMLElement => document.querySelector<HTMLElement>(`#app-popover [data-pick="${id}"]`)!;
@@ -598,10 +598,9 @@ describe("a menu item that destroys", () => {
   test("its press closes the menu and opens the confirmation, asks nowhere in the menu and does nothing yet", () => {
     const { picked } = opened();
     expect(item("delete").textContent).toBe("移除");
-    expect(item("delete").classList.contains("danger")).toBe(false);
+    expect(item("delete").classList.contains("danger")).toBe(true);
     item("delete").click();
     expect(document.getElementById("app-popover")).toBeNull();
-    expect(dialog()?.classList.contains("is-quiet")).toBe(true);
     expect(dialog()?.querySelector("h2")?.textContent).toBe("移除「pstack」？");
     expect(dialog()?.querySelector(".mb-dlg-body")?.textContent).toBe("移除後就不能再用它，也無法復原。");
     expect(dialog()?.querySelector('[data-dlg="delete"]')?.textContent).toBe("移除");
@@ -649,17 +648,17 @@ describe("openConfirmMenu", () => {
   const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve));
   afterEach(() => { closeMenu(); document.body.innerHTML = ""; });
 
-  test("opens a quiet confirmation from one ordinary item and only runs after confirmation", async () => {
+  test("opens a red confirmation from one destructive item and only runs after confirmation", async () => {
     const anchor = document.createElement("button");
     document.body.append(anchor);
     const run = vi.fn();
     openConfirmMenu(anchor, { label: "刪除", ask: { title: "刪除「午餐」？", hint: "此操作無法復原。", action: "刪除" }, run });
     const item = document.querySelector<HTMLElement>("#app-popover [data-pick]")!;
     expect(item.textContent).toBe("刪除");
-    expect(item.classList.contains("danger")).toBe(false);
+    expect(item.classList.contains("danger")).toBe(true);
     item.click();
     expect(document.getElementById("app-popover")).toBeNull();
-    expect(document.querySelector(".mb-delete.is-quiet h2")?.textContent).toBe("刪除「午餐」？");
+    expect(document.querySelector(".mb-delete h2")?.textContent).toBe("刪除「午餐」？");
     expect(run).not.toHaveBeenCalled();
     document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click();
     await settle();

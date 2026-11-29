@@ -397,12 +397,12 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
       case "user-menu": {
         const user = button.dataset.user ?? "";
         const name = (typeof status === "object" ? status.allowed.find((u) => String(u.user_id) === user)?.name : "") || user;
-        openActions(button, [{ id: "remove", label: t("msg.tg.removeUser", { p0: name }), icon: "trash" }], () => void act(() => ops.removeUser(user)));
+        openActions(button, [{ id: "remove", label: t("msg.tg.removeUser", { p0: name }), icon: "trash", danger: true }], () => void act(() => ops.removeUser(user)));
         return true;
       }
       case "disconnect":
         // Ask for confirmation before disconnecting the bot (R-UI-56).
-        void confirmDelete(title(kind), { quiet: true, words: { title: t("confirm.disconnectTitle", { p0: title(kind) }), hint: words("msg.tg.disconnectHint", kind), action: t("msg.tg.disconnect") } })
+        void confirmDelete(title(kind), { words: { title: t("confirm.disconnectTitle", { p0: title(kind) }), hint: words("msg.tg.disconnectHint", kind), action: t("msg.tg.disconnect") } })
           .then(yes => { if (yes) void act(() => ops.disconnect()); });
         return true;
     }

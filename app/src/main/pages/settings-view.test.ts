@@ -324,7 +324,7 @@ describe("一般", () => {
     expect(html).toContain('class="project-branch owner-data"');
     expect(html).toContain("main</small>");
     expect(html.match(/data-act="project-remove"/g)).toHaveLength(2);
-    expect(html).toContain('class="btn icon row" aria-label="移除 Repo" title="移除 Repo" data-act="project-remove" data-project="0"');
+    expect(html).toContain('class="btn icon danger row" aria-label="移除 Repo" title="移除 Repo" data-act="project-remove" data-project="0"');
     expect(html).not.toMatch(/data-act="project-menu"|data-overflow/);
     expect(html).toContain('data-act="project-add"');
     expect(paneHTML(view({ pane: "agent" }))).not.toContain('data-row="project-folder"');

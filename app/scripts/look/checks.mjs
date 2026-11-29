@@ -98,6 +98,14 @@ export function checkRendered(name, context = {}) {
     probe.remove();
     return result;
   };
+  /** R-UI-184: the question that confirms a destructive action has the app's solid red primary with white words. */
+  const requireRedDialog = (dialog, what) => {
+    const action = dialog.querySelector(".mb-dlg-act .btn.pri");
+    const paint = (property, token) => { const probe = document.createElement("i"); probe.style[property] = "var(" + token + ")"; document.body.append(probe); const value = getComputedStyle(probe)[property]; probe.remove(); return value; };
+    const style = getComputedStyle(action);
+    require(dialog.classList.contains("mb-delete") && !dialog.classList.contains("is-quiet") && style.backgroundColor === paint("backgroundColor", "--close") && style.color === paint("color", "--on-close"),
+      `${what}: its primary is the solid red with white words (${style.backgroundColor} on ${style.color})`);
+  };
   const roundBack = back => {
     require(visible(back) && back.matches("button.btn.icon.back-button[data-nav-back]") && back.getAttribute("aria-label"), "a named shared round back button leads the page");
     if (back.matches(".back-link")) {
@@ -502,19 +510,20 @@ export function checkRendered(name, context = {}) {
       const items = [...document.querySelectorAll('#app-popover [role="menuitem"]')];
       require(items.map(item => item.textContent).join("|") === "重新登入|重新命名|移除", `重新登入, then 重新命名 and 移除: ${items.map(item => item.textContent).join("|")}`);
       require(items.every(item => visible(item)) && inside(document.querySelector("#app-popover"), document.documentElement), "the menu is whole in the window");
-      require(items.every(item => !item.classList.contains("danger")), "all account actions use ordinary colors");
+      require(items.map(item => item.classList.contains("danger")).join() === "false,false,true", "only 移除 is red; signing in again and renaming stay ordinary");
       require(rows.map(row => row.querySelector(".st").textContent).join("|") === "已連結|已過期", "the dead row says 已過期");
     }
     if (name === "accounts-menu") {
       const items = [...document.querySelectorAll('#app-popover [role="menuitem"]')];
       require(items.map(item => item.textContent).join("|") === "重新命名|移除", "the menu has 重新命名 and 移除, in that order");
-      require(items.every(item => !item.classList.contains("danger")), "rename and remove use ordinary colors");
+      require(items.map(item => item.classList.contains("danger")).join() === "false,true", "renaming stays ordinary and 移除 is red");
       require(items.every(item => visible(item)) && inside(document.querySelector("#app-popover"), document.documentElement), "the menu is whole in the window");
       require(document.querySelector('[data-conn="account-menu"][data-account="ca_wait"]').getAttribute("aria-expanded") === "true", "the ⋯ that opened it says so");
     }
     if (name === "accounts-remove-ask") {
       const dialog = document.querySelector(".mb-delete");
-      require(visible(dialog) && dialog.classList.contains("is-quiet") && inside(dialog, document.documentElement), "the quiet question is whole in the window");
+      require(visible(dialog) && inside(dialog, document.documentElement), "the red question is whole in the window");
+      requireRedDialog(dialog, "the question");
       require(dialog.querySelector("h2, .mb-dlg-title, [id*=title]")?.textContent === "移除「工作信箱」？", "the title is 移除「工作信箱」？");
       require(dialog.querySelector("p")?.textContent === "移除後就不能再用這個帳號。", "one sentence says members lose this account");
       const buttons = [...dialog.querySelectorAll(".mb-dlg-act .btn, .action-row .btn")];
@@ -534,7 +543,8 @@ export function checkRendered(name, context = {}) {
     }
     if (name === "accounts-remove-last") {
       const dialog = document.querySelector(".mb-delete");
-      require(visible(dialog) && dialog.classList.contains("is-quiet") && inside(dialog, document.documentElement), "the quiet question is whole in the window");
+      require(visible(dialog) && inside(dialog, document.documentElement), "the red question is whole in the window");
+      requireRedDialog(dialog, "the question");
       require(made("connectors.remove_account").length === 0 && made("connectors.disconnect").length === 0, "nothing is removed or disconnected before the answer");
       require(dialog.querySelector("h2, .mb-dlg-title, [id*=title]")?.textContent === "中斷連線 Gmail？", "the dialog asks the app's own disconnect question, 中斷連線 Gmail？, not an account's");
       const buttons = [...dialog.querySelectorAll(".mb-dlg-act .btn, .action-row .btn")];
@@ -790,9 +800,10 @@ export function checkRendered(name, context = {}) {
       headHoldsOnScroll(document.querySelector('.modal-scrim .modal-body'), close, [back, title]);
     }
     if (name === 'skill-library-page-remove') {
-      // The package page's trash opens the quiet dialog naming the package, with no menu before it.
+      // The package page's trash opens the red dialog naming the package, with no menu before it.
       const dialog = document.querySelector('.mb-dialog.mb-delete');
-      require(visible(dialog) && dialog.classList.contains('is-quiet') && dialog.querySelector('h2').textContent === '移除「pstack」？' && !document.querySelector('#app-popover'), 'the quiet dialog names the package, with no menu before it');
+      require(visible(dialog) && dialog.querySelector('h2').textContent === '移除「pstack」？' && !document.querySelector('#app-popover'), 'the red dialog names the package, with no menu before it');
+      requireRedDialog(dialog, 'the package question');
       require([...dialog.querySelectorAll('.mb-dlg-act .btn')].map(b => b.textContent.trim()).join('|') === '取消|刪除', '取消 then 刪除');
       require(!window.__look.calls.some(call => call.method === 'skills.library.delete'), 'nothing is deleted before confirmation');
     }
@@ -2049,15 +2060,16 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "safety-rules-icons") {
     const rows = [...document.querySelectorAll('.rules-row')];
-    require(rows.length === 3 && rows.every(row => visible(row.querySelector('[data-rule="edit"] svg')) && visible(row.querySelector('[data-rule="delete"]:not(.danger) svg')) && !row.querySelector('[data-rule="more"], [data-overflow]')),
-      "each rule has its pencil and its ordinary trash icon on its row, and no ⋯");
+    require(rows.length === 3 && rows.every(row => visible(row.querySelector('[data-rule="edit"] svg')) && visible(row.querySelector('[data-rule="delete"].danger svg')) && !row.querySelector('[data-rule="more"], [data-overflow]')),
+      "each rule has its pencil and its red trash icon on its row, and no ⋯");
     const tools = rows.map(row => row.querySelector('.rules-tools').getBoundingClientRect());
     require(tools.every(box => Math.abs(box.right - tools[0].right) <= 1), "the icons end on one line at the right of the rows");
     return {check:name};
   }
   if (name === "safety-rule-delete-dialog") {
     const dialog = document.querySelector('.mb-dialog.mb-delete');
-    require(visible(dialog) && dialog.classList.contains('is-quiet') && dialog.querySelector('h2').textContent === '刪除「刪除檔案」？', "the quiet dialog names the rule");
+    require(visible(dialog) && dialog.querySelector('h2').textContent === '刪除「刪除檔案」？', "the red dialog names the rule");
+    requireRedDialog(dialog, 'the rule question');
     require([...dialog.querySelectorAll('.mb-dlg-act .btn')].map(b => b.textContent.trim()).join('|') === '取消|刪除', "取消 then 刪除");
     require(!document.querySelector('#app-popover') && visible(document.querySelector('.modal-scrim .rules')), "no menu came first, and Settings stays open behind it");
     require(!window.__look.calls.some(call => call.method === 'safety.rules.delete'), "nothing is deleted before confirmation");
@@ -2065,7 +2077,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "project-folders-settings") {
     const rows = [...document.querySelectorAll('[data-row="project-folder"]')];
-    require(rows.length === 2 && rows.every(row => visible(row.querySelector(".project-path")) && visible(row.querySelector('[data-act="project-remove"]:not(.danger) svg path[d="M18 6 6 18"]')) && !row.querySelector('[data-overflow], [data-act="project-menu"]')),
+    require(rows.length === 2 && rows.every(row => visible(row.querySelector(".project-path")) && visible(row.querySelector('[data-act="project-remove"].danger svg path[d="M18 6 6 18"]')) && !row.querySelector('[data-overflow], [data-act="project-menu"]')),
       "each remembered project has its own visible path and its trash, no ⋯");
     require(rows[0].querySelector(".project-branch").textContent === "main" && !rows[1].querySelector(".project-branch"), "Git projects show the current branch");
     require(visible(document.querySelector('[data-act="project-add"]')), "the native picker is at the foot");
@@ -4564,8 +4576,8 @@ export function checkRendered(name, context = {}) {
     const skip = name === "tour-confirm-skip";
     const root = document.querySelector('.tour');
     const scrim = document.querySelector('.tour-confirm');
-    const dialog = scrim?.querySelector('.mb-confirm.mb-delete.is-quiet');
-    require(visible(dialog) && dialog.getAttribute('aria-modal') === 'true', "the shared quiet confirmation is modal");
+    const dialog = scrim?.querySelector('.mb-confirm.mb-delete');
+    require(visible(dialog) && dialog.getAttribute('aria-modal') === 'true', "the shared red confirmation is modal");
     require(skip ? root.dataset.mode === 'offer' : root.dataset.step === 'model-list' && visible(document.querySelector('.cb-menu [data-cb-act="models"]')),
       "the offer or the model list instruction and its menu stay in place");
     require(root.querySelector('.tour-bubble').inert, "the underlying bubble waits for the answer");
@@ -4577,12 +4589,9 @@ export function checkRendered(name, context = {}) {
       require(button.contains(document.elementFromPoint(left + width / 2, top + height / 2)), "the dialog button is pressable above the dim");
     }
     require(document.elementFromPoint(2, 2) === scrim, "the confirmation's scrim catches outside presses above the tour");
-    const primary = document.createElement('span');
-    primary.style.backgroundColor = action.matches(':active') ? 'var(--accent-pressed)' : action.matches(':hover') ? 'var(--accent-hover)' : 'var(--accent)';
-    dialog.append(primary);
-    const primaryColor = getComputedStyle(primary).backgroundColor;
-    primary.remove();
-    require(action.classList.contains('pri') && getComputedStyle(action).backgroundColor === primaryColor, "the action has the ordinary primary colour");
+    require(action.classList.contains('pri'), "the action is the primary button");
+    // Leaving the tour deletes nothing: its question keeps the ordinary primary (R-UI-184).
+    require(dialog.classList.contains('mb-ask') && getComputedStyle(action).backgroundColor !== getComputedStyle(document.documentElement).getPropertyValue('--close').trim(), 'the tour question has the ordinary primary, not red');
     if (skip) require(!window.__look.calls.some(call => call.command === 'device_settings_set' && call.patch?.tour_offered), "opening Skip has not saved an answer");
     return { check: name, title: dialog.querySelector('h2').textContent, action: action.textContent };
   }
@@ -6097,14 +6106,16 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "local-model-asks") {
     const dialog = document.querySelector(".mb-dialog.mb-delete");
-    require(visible(dialog) && dialog.classList.contains("is-quiet") && /SenseVoice/.test(dialog.querySelector("h2")?.textContent ?? ""), "the quiet dialog asks about that model before anything is deleted");
+    require(visible(dialog) && /SenseVoice/.test(dialog.querySelector("h2")?.textContent ?? ""), "the red dialog asks about that model before anything is deleted");
+    requireRedDialog(dialog, "the model question");
     require(!document.querySelector(".lm-confirm") && !document.querySelector("#app-popover"), "no row asks in its own place");
     require(!window.__look.calls.some(call => call.method === "models.delete"), "nothing is deleted before the answer");
     return { check: name };
   }
   if (name === "connections-delete-ask") {
     const dialog = document.querySelector(".mb-dialog.mb-delete");
-    require(visible(dialog) && dialog.classList.contains("is-quiet") && dialog.querySelector("h2")?.textContent.startsWith("刪除「"), "the quiet dialog asks about that one server");
+    require(visible(dialog) && dialog.querySelector("h2")?.textContent.startsWith("刪除「"), "the red dialog asks about that one server");
+    requireRedDialog(dialog, "the server question");
     require(!document.querySelector('.menu [data-conn="disconnect"]'), "no menu asks in its own place");
     require(!window.__look.calls.some(call => call.method === "integrations.disconnect"), "nothing is deleted before confirmation");
     return { check: name };
@@ -8271,11 +8282,12 @@ export function checkRendered(name, context = {}) {
     require(visible(row), "the Codex card is visible");
     const calls = window.__look.calls;
     if (name === "cli-account-disconnect-ask") {
-      // The card's one action is the unplugged plug (no ⋯, no trash); it asks in the quiet dialog before disconnecting.
+      // The card's one action is the unplugged plug (no ⋯, no trash); it asks in the red dialog before disconnecting.
       const dialog = document.querySelector('.mb-dialog.mb-delete');
-      require(visible(dialog) && dialog.classList.contains('is-quiet') && dialog.querySelector('h2').textContent === '中斷連線 Codex？', "the quiet dialog names the account");
+      require(visible(dialog) && dialog.querySelector('h2').textContent === '中斷連線 Codex？', "the red dialog names the account");
+      requireRedDialog(dialog, 'the account question');
       require([...dialog.querySelectorAll('.mb-dlg-act .btn')].map(b => b.textContent.trim()).join('|') === '取消|中斷連線', "取消 then 中斷連線");
-      require(visible(row.querySelector('[data-cli-disconnect="codex"] svg')) && !row.querySelector('[data-overflow], .btn.icon.danger'), "the card has its unplug, no ⋯ and no trash");
+      require(visible(row.querySelector('[data-cli-disconnect="codex"].danger svg')) && !row.querySelector('[data-overflow]'), "the card has its red unplug, no ⋯ and no trash");
       require(!calls.some(call => call.method === 'brains.cli_disconnect'), "nothing is disconnected before confirmation");
     } else {
       require(calls.filter(call => call.method === 'brains.cli_disconnect' && call.params.id === 'codex').length === 1, "confirmation disconnects exactly once");
@@ -10323,7 +10335,8 @@ export function checkRendered(name, context = {}) {
     const dialog = document.querySelector(".mb-confirm.mb-delete"), danger = dialog?.querySelector('[data-dlg="delete"]');
     require(visible(dialog) && !document.querySelector("#app-popover"), "the menu gave way to the delete dialog");
     require(dialog.textContent.includes("開啟全部允許？") && dialog.textContent.includes("成員執行任何操作前都不會先問你") && dialog.textContent.includes("資料遺失或外洩的風險"), "it says what the mode does and the risk");
-    require(!dialog?.classList.contains("is-quiet") && danger?.textContent.trim() === "全部允許" && document.activeElement === dialog.querySelector('[data-dlg="cancel"]'), "the red button names the mode, and the focus starts on Cancel");
+    require(danger?.textContent.trim() === "全部允許" && document.activeElement === dialog.querySelector('[data-dlg="cancel"]'), "the red button names the mode, and the focus starts on Cancel");
+    requireRedDialog(dialog, "the mode question");
     require(!window.__look.calls.some(call => call.method === "settings.set" && call.params?.key === "action_mode"), "nothing is saved before the press");
     return { check: name };
   }
@@ -11133,9 +11146,10 @@ export function checkRendered(name, context = {}) {
     return { check: name, rows: body.querySelectorAll('.cs-linked').length };
   }
   if (name === "connector-uninstall-ask") {
-    // R-UI-56: the app's menu closes and the quiet dialog asks for confirmation.
+    // R-UI-56: the app's menu closes and the red dialog asks for confirmation.
     const dialog = document.querySelector(".mb-dialog.mb-delete");
-    require(visible(dialog) && dialog.classList.contains("is-quiet"), "the quiet dialog asks");
+    require(visible(dialog), "the red dialog asks");
+    requireRedDialog(dialog, "the question");
     require(dialog.querySelector("h2")?.textContent === "中斷連線 Notion？", `the title asks about that one app: ${dialog.querySelector("h2")?.textContent}`);
     const buttons = [...dialog.querySelectorAll(".mb-dlg-act .btn, .action-row .btn")];
     require(buttons.map(button => button.textContent).join("|") === "取消|中斷連線", "the buttons are 取消 and 中斷連線");

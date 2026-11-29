@@ -362,9 +362,9 @@ describe("the page of one service", () => {
     expect(d).toContain('<button type="button" class="btn pri" data-svc="save" data-service="brave">儲存</button>');
   });
 
-  test("a stored key: 「已設定」 in muted words and a bordered 「移除」, and no field", () => {
+  test("a stored key: 「已設定」 in muted words and a red 「移除」, and no field", () => {
     const d = inDialog(dialog("search", "brave", { status: status({ braveKey: true }) }));
-    expect(d).toContain('<span class="action-destructive"><button type="button" class="btn" data-svc="clear" data-service="brave">移除</button></span><span class="val">已設定</span>');
+    expect(d).toContain('<span class="action-destructive"><button type="button" class="btn danger" data-svc="clear" data-service="brave">移除</button></span><span class="val">已設定</span>');
     expect(d).not.toContain(keyInputId("brave"));
   });
 

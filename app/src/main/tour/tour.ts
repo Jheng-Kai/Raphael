@@ -1,7 +1,7 @@
 // Raphael's guided tour. The spotlight admits one of the window's own controls at a time.
 
 import { onLocaleChange, t } from "../i18n";
-import { confirmDelete } from "../member-dialogs";
+import { confirmAsk } from "../member-dialogs";
 import { canonicalKey } from "../keys";
 import type { NavStep } from "../nav-history";
 import { raphaelName } from "../raphael";
@@ -426,9 +426,9 @@ export function createTour(host: TourHost): Tour {
       action: t(skip ? "tour.skip" : "tour.close"),
     };
     const releaseMenu = holdMenuOpen();
-    const answer = confirmDelete("", { words, quiet: true });
+    const answer = confirmAsk(words);
     // The shared confirmation mounts synchronously and focuses Cancel.
-    const scrims = document.querySelectorAll<HTMLElement>(".mb-scrim:has(> .mb-confirm.mb-delete.is-quiet)");
+    const scrims = document.querySelectorAll<HTMLElement>(".mb-scrim:has(> .mb-confirm.mb-delete)");
     const scrim = scrims[scrims.length - 1]!;
     scrim.classList.add("tour-confirm");
     const pending = { scrim, releaseMenu };

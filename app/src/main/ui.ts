@@ -234,8 +234,9 @@ export interface ActionRowOptions {
 /** Removal first and separated, secondary controls next, and the primary action last in tab order. */
 export function actionRow(o: ActionRowOptions): string {
   const button = (b: ActionButton, kind = ""): string => btn(b.label, [kind, b.kind, b.danger ? "danger" : ""].filter(Boolean).join(" "), b.attrs);
+  // The destructive slot is red by its place (R-UI-184): the removal that stands apart from the other actions.
   return `<div class="action-row${o.cls ? ` ${o.cls}` : ""}${o.sticky ? " is-sticky" : ""}">` +
-    (o.destructive ? `<span class="action-destructive">${button(o.destructive)}</span>` : "") +
+    (o.destructive ? `<span class="action-destructive">${button({ ...o.destructive, danger: true })}</span>` : "") +
     (o.secondary ?? "") + (o.primary ? button(o.primary, "pri") : "") + `</div>`;
 }
 
@@ -260,7 +261,7 @@ export const headerCloseButton = (label: string, attrs = "", cls = ""): string =
 export const sendGlyph = (): string => `<svg class="cmp-plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 20.85 12.92a1 1 0 0 0 0-1.84L3.4 3.6a1 1 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91Z"/></svg>`;
 
 /** The small icon button on a row (copy, delete, close): `iconButton` at the row's size, borderless too. */
-export const iconBtn = (name: IconName, label: string, attrs = "", cls = ""): string => iconButton(name, label, attrs, `row${cls ? " " + cls : ""}`);
+export const iconBtn = (name: IconName, label: string, attrs = "", cls = "", options: { danger?: boolean } = {}): string => iconButton(name, label, attrs, `row${cls ? " " + cls : ""}`, options);
 
 /** Keys as caps, such as 「右 Alt」 + 「V」. */
 export const keys = (labels: string[]): string =>

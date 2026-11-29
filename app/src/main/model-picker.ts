@@ -1092,7 +1092,7 @@ class MountedPicker implements ModelPicker {
     if (act === "local-menu" && name) {
       const local = this.o.local, model = Array.isArray(local?.models) ? local.models.find(item => item.name === name) : undefined;
       // Ask for confirmation before deleting the model (R-UI-56).
-      if (local && model) openActions(target, [{ id: "delete", label: t("local.deleteLabel", { p0: target.dataset.title ?? name }), icon: "trash", ask: deleteWords(model, local) }], () => this.o.onDeleteLocal?.(name));
+      if (local && model) openActions(target, [{ id: "delete", label: t("local.deleteLabel", { p0: target.dataset.title ?? name }), icon: "trash", ask: deleteWords(model, local), danger: true }], () => this.o.onDeleteLocal?.(name));
     }
   }
   private use(): void {
