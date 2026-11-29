@@ -9305,16 +9305,32 @@ export function checkRendered(name, context = {}) {
   // no frame around the page, the thread hidden under it, the composer below, the way back the round arrow at the header's top left, and no
   // dialog, scrim or × anywhere.
   // R-PAGE-11: an
-  // open page, an HTML page's area or a report's, runs to the window's foot and the composer floats over it at its own place, on its own
-  // surface, with no band behind it; the dock around the composer takes no pointer, so everything but the composer is the page's.
-  const pageUnderComposer = (stage, area) => {
-    const dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer");
+  // open page, an HTML page's area or a report's, ends where the composer's row begins: the composer stands in a row of its own at the window's
+  // foot, so nothing of the page lies under it, and that row is painted with the page's own ground (the colour its helper said, `--pgv-ground` on
+  // the stage) or, for a report and a page with no one ground, with the view's own colour: no band of a foreign colour stands there.
+  const pageAboveComposer = (stage, area) => {
+    const dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer"), view = stage.querySelector(":scope > .pgv");
     const areaBox = area.getBoundingClientRect(), stageBox = stage.getBoundingClientRect(), dockBox = dock.getBoundingClientRect(), composerBox = composer.getBoundingClientRect();
-    require(Math.abs(areaBox.bottom - stageBox.bottom) <= 1 && Math.abs(areaBox.bottom - innerHeight) <= 1, `the page runs to the window's foot, under the composer: ${Math.round(areaBox.bottom)} of ${innerHeight}`);
-    require(composerBox.top > areaBox.top && composerBox.bottom <= areaBox.bottom + 0.5 && composerBox.left >= areaBox.left - 0.5 && composerBox.right <= areaBox.right + 0.5 && dockBox.bottom <= areaBox.bottom + 1, "the composer stands over the page");
-    const band = getComputedStyle(dock), surface = getComputedStyle(composer);
-    require(/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(band.backgroundColor) && band.backgroundImage === "none" && band.pointerEvents === "none", `no band behind the composer: ${band.backgroundColor}, ${band.backgroundImage}, pointer ${band.pointerEvents}`);
-    require(/^rgb\(/.test(surface.backgroundColor) && parseFloat(surface.borderTopWidth) >= 1 && surface.boxShadow !== "none" && surface.pointerEvents !== "none", `the composer floats on its own surface and takes the pointer: ${surface.backgroundColor}, ${surface.boxShadow}`);
+    require(Math.abs(dockBox.bottom - stageBox.bottom) <= 1 && Math.abs(dockBox.bottom - innerHeight) <= 1, `the composer's row ends at the window's foot: ${Math.round(dockBox.bottom)} of ${innerHeight}`);
+    // The page's box, and every box that is the page's window (the view, the area, the frame's box and its frame, a report's scroll area), ends at or above the row's top.
+    for (const part of [view, area, ...view.querySelectorAll(".pgv-body, .pgv-page, .pgv-frame-box, iframe, .rp-scroll")]) {
+      const at = part.getBoundingClientRect();
+      require(at.bottom <= dockBox.top + 1, `the page ends at or above the composer's row: ${part.className || part.tagName} ends at ${Math.round(at.bottom)}, the row begins at ${Math.round(dockBox.top)}`);
+    }
+    require(areaBox.bottom <= composerBox.top + 1, `nothing of the page lies under the composer: the page ends at ${Math.round(areaBox.bottom)}, the composer begins at ${Math.round(composerBox.top)}`);
+    // And no strip stands between the page and that row (the answer line's own row, painted with the same ground, may stand there).
+    const line = view.querySelector(":scope > .pgv-status:not([hidden])");
+    require(areaBox.bottom >= dockBox.top - 1 - (line && visible(line) ? line.getBoundingClientRect().height : 0), `no strip stands between the page and the composer's row: the page ends at ${Math.round(areaBox.bottom)}, the row begins at ${Math.round(dockBox.top)}`);
+    require(composerBox.top >= dockBox.top - 0.5 && composerBox.bottom <= dockBox.bottom + 0.5 && composerBox.left >= areaBox.left - 0.5 && composerBox.right <= areaBox.right + 0.5, "the composer stands in its own row, under the page");
+    const band = getComputedStyle(dock), surface = getComputedStyle(composer), ground = stage.style.getPropertyValue("--pgv-ground").trim();
+    const probe = document.createElement("i");
+    probe.style.backgroundColor = ground || "var(--content)";
+    stage.append(probe);
+    const wanted = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    require(!ground || /^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(wanted), `the ground the page said is one solid colour: ${ground}`);
+    require(band.backgroundColor === wanted && band.backgroundImage === "none", `the composer's row is painted with the page's own ground (${ground || "none said: the view's own colour"}): ${band.backgroundColor} against ${wanted}`);
+    require(/^rgb\(/.test(surface.backgroundColor) && parseFloat(surface.borderTopWidth) >= 1 && surface.boxShadow !== "none" && surface.pointerEvents !== "none", `the composer stands on its own surface and takes the pointer: ${surface.backgroundColor}, ${surface.boxShadow}`);
     // R-PAGE-15, R-PAGE-18: while a page stands the composer is a compact pill, the same for every page of every kind and every member: the +, the
     // words and the send or voice button in one row; the permission, the folder and branch and the model (the brain's mark) are away. It is
     // centred over the page and no wider than --layout-pill-max (20 * --sp-6), never the thread's full-width bar.
@@ -9376,8 +9392,8 @@ export function checkRendered(name, context = {}) {
     require(!memberShare || !visible(memberShare), "the member's share waits while a page stands in the thread's place");
     // The area, since R-PAGE-10 (the page as a browser shows a file): the whole view right of the sidebar to the window's right edge,
     // and the page edge to edge in it, with no margin, frame, corner or edge of its own. The frame is the page's window: it fills the area from
-    // under the header's band down to just above the composer's row, and the page scrolls in it. Since R-PAGE-11 the area runs to the
-    // window's foot, shows the page's own background behind the composer's row, and the composer floats over it.
+    // under the header's band down to the top of the composer's row, and the page scrolls in it. Since R-PAGE-11 the area ends where the
+    // composer's row begins, and that row wears the page's own ground.
     const areaBox = area.getBoundingClientRect(), shown = box.getBoundingClientRect(), side = document.querySelector("#nav")?.getBoundingClientRect();
     const frameBox = frame.getBoundingClientRect();
     require((!side || areaBox.left >= side.right - 1) && Math.abs(areaBox.left - paneBox.left) <= 1 && Math.abs(areaBox.right - paneBox.right) <= 1, `the area is the whole view beside the sidebar: ${Math.round(areaBox.left)}-${Math.round(areaBox.right)} of ${Math.round(paneBox.left)}-${Math.round(paneBox.right)}`);
@@ -9390,7 +9406,7 @@ export function checkRendered(name, context = {}) {
     require(areaStyle.overflowY === "hidden" && areaStyle.maskImage === "none" && area.scrollHeight <= area.clientHeight + 1 && area.contains(box), `the area does not scroll: ${areaStyle.overflowY}, ${area.scrollHeight} in ${area.clientHeight}`);
     const bandRoom = parseFloat(areaStyle.paddingTop), footRoom = parseFloat(areaStyle.paddingBottom);
     // R-PAGE-16: the frame starts at the window's top edge and the header is transparent over it, so no strip of the app's own colour stands above the page.
-    require(Math.abs(shown.top - areaBox.top) <= 1 && Math.abs(shown.top) <= 1 && Math.abs(shown.bottom - areaBox.bottom) <= 1, `the frame fills the area from the window's top edge to its foot: ${Math.round(shown.top)}-${Math.round(shown.bottom)} of ${Math.round(areaBox.top)}-${Math.round(areaBox.bottom)}`);
+    require(Math.abs(shown.top - areaBox.top) <= 1 && Math.abs(shown.top) <= 1 && Math.abs(shown.bottom - areaBox.bottom) <= 1, `the frame fills the area from the window's top edge to the top of the composer's row: ${Math.round(shown.top)}-${Math.round(shown.bottom)} of ${Math.round(areaBox.top)}-${Math.round(areaBox.bottom)}`);
     require(bandRoom === 0 && footRoom === 0, `nothing is kept clear above or below the page by the area: ${bandRoom} px, ${footRoom} px`);
     const headRoom = area.querySelector(":scope > .pgv-head"), header = pane.querySelector(":scope > .mb-head");
     require(headRoom && getComputedStyle(headRoom).visibility === "hidden" && headRoom.getBoundingClientRect().height >= arrow.bottom - areaBox.top - 1, "the room the header's buttons take at the head is only measured, and holds them");
@@ -9406,14 +9422,14 @@ export function checkRendered(name, context = {}) {
       const channels = ink.match(/\d+/g).map(Number), brightness = (channels[0] * 299 + channels[1] * 587 + channels[2] * 114) / 1000;
       require(tone === "mixed" || (tone === "light" ? brightness < 100 : brightness > 150), `the ink is the one the page's tone asks for: ${ink} on a ${tone} page`);
     }
-    // R-PAGE-11: it runs to the window's foot with the composer standing over it: the frame is the page's window all the way down, so no strip of
-    // another colour stands under it, and the window paints nothing behind it (the page's own background is the only one).
-    const { composerBox } = pageUnderComposer(stage, area);
-    require(Math.abs(frameBox.bottom - innerHeight) <= 1 && frameBox.bottom >= composerBox.bottom - 0.5, `the page's window runs to the window's foot, under the composer: ${Math.round(frameBox.bottom)} of ${innerHeight}, the composer ends at ${Math.round(composerBox.bottom)}`);
+    // R-PAGE-11: it ends where the composer's row begins: the frame is the page's window down to that row, which wears the page's own ground, and the
+    // window paints nothing behind the frame (the page's own background is the only one).
+    const { composerBox, dockBox } = pageAboveComposer(stage, area);
+    require(frameBox.bottom <= dockBox.top + 1 && frameBox.bottom <= composerBox.top + 1, `the page's window ends at or above the composer's row: ${Math.round(frameBox.bottom)}, the row begins at ${Math.round(dockBox.top)}`);
     const behind = getComputedStyle(area, "::before");
     require(!behind.content || /^(none|normal)$/.test(behind.content), `the window paints nothing behind the page: ${behind.content}`);
     require(!area.style.getPropertyValue("--pgv-bg"), "no colour of the page's is painted by the window");
-    require(area.querySelector(":scope > .pgv-foot") && getComputedStyle(area.querySelector(":scope > .pgv-foot")).visibility === "hidden", "the room the composer takes is only measured, never drawn");
+    require(!area.querySelector(":scope > .pgv-foot"), "no room is kept at the page's foot: nothing of the page is under the composer");
     require(!view.querySelector(".pgv-title"), "the title is the pill's, not a line of the page");
     require(view.querySelector(".pgv-status")?.hidden !== false || name !== "page-inplace", "nothing waits under the page before anything is sent");
     require(document.documentElement.scrollWidth <= innerWidth, "nothing runs out sideways");
@@ -9582,11 +9598,12 @@ export function checkRendered(name, context = {}) {
     require(stage.classList.contains("is-page") && !view.hidden, "the page stays open while the member answers");
     require(visible(status) && !status.hidden, "something shows under the page");
     const line = status.firstElementChild.getBoundingClientRect(), column = dock.querySelector(".composer").getBoundingClientRect();
-    // The page runs under the composer (R-PAGE-11), so the line floats with it: just over the composer, over the page, on the composer's surface.
-    const { areaBox } = pageUnderComposer(stage, box);
-    require(line.bottom <= column.top - 2 && column.top - line.bottom <= 24 && line.top >= areaBox.top && line.bottom <= areaBox.bottom, `it stands just over the composer, over the page: ${Math.round(line.bottom)} against ${Math.round(column.top)}`);
+    // The page ends where the composer's row begins (R-PAGE-11), and the line stands in a row of its own between them: just over the composer, under the
+    // page, on the composer's surface, so it never covers the page's last line.
+    const { areaBox } = pageAboveComposer(stage, box);
+    require(line.bottom <= column.top - 2 && column.top - line.bottom <= 24 && line.top >= areaBox.bottom - 1, `it stands just over the composer, under the page: ${Math.round(line.bottom)} against ${Math.round(column.top)}, the page ends at ${Math.round(areaBox.bottom)}`);
     const card = getComputedStyle(status.firstElementChild);
-    require(/^rgb\(/.test(card.backgroundColor) && parseFloat(card.borderTopWidth) >= 1 && getComputedStyle(status).pointerEvents === "none", `on its own surface, taking no pointer from the page: ${card.backgroundColor}`);
+    require(/^rgb\(/.test(card.backgroundColor) && parseFloat(card.borderTopWidth) >= 1 && getComputedStyle(status).pointerEvents === "none", `on its own surface, taking no pointer: ${card.backgroundColor}`);
     require(line.left >= column.left - 1 && line.right <= column.right + 1 && line.height <= 40, `one line in the column: ${Math.round(line.height)} px`);
     require(!view.querySelector("button, .btn"), "no button for it, no sentence that explains it");
     if (name === "page-inplace-working") {
@@ -9606,24 +9623,24 @@ export function checkRendered(name, context = {}) {
     require(said, "the whole reply is in the thread behind it");
     return { check: name };
   }
-  // Read to its end (R-PAGE-11): the page, an HTML page or a report, in a conversation or a room, ran under the floating composer, and its
-  // last line now stands clear above the composer and the answer line over it, with no more than a gap's room past it. Only the composer
-  // takes the pointer: beside it and under it a press is the page's.
-  if (name === "page-under-composer") {
+  // Read to its end (R-PAGE-11): the page, an HTML page or a report, in a conversation or a room, ends where the composer's row begins, so its
+  // last line stands clear above the composer and the answer line over it, with no more than a gap's room past it, and nothing of the page is
+  // under them.
+  if (name === "page-above-composer") {
     const pane = [...document.querySelectorAll(".page-agent .mb-chat")].find(visible), stage = pane.querySelector(":scope > .ra-stage");
     const view = stage.querySelector(":scope > .pgv"), report = stage.dataset.pageKind === "report", dock = stage.querySelector(":scope > .ra-dock"), composer = dock.querySelector(".composer");
     const area = view && (report ? view.querySelector(".rp-scroll") : view.querySelector(".pgv-page"));
     require(stage.classList.contains("is-page") && !view.hidden && area, "a page stands in the conversation's place");
-    const { areaBox, dockBox, composerBox } = pageUnderComposer(stage, area);
+    const { areaBox, dockBox, composerBox } = pageAboveComposer(stage, area);
     // A report is read to its end by scrolling the area; an HTML page scrolls in its own frame (the scene waits for that), and its area does not scroll.
     if (report) require(area.scrollHeight - area.scrollTop - area.clientHeight <= 1, `the page is read to its end: ${Math.round(area.scrollTop)} of ${area.scrollHeight - area.clientHeight}`);
     else require(area.scrollHeight <= area.clientHeight + 1 && area.scrollTop === 0, `the area does not scroll: ${area.scrollHeight} in ${area.clientHeight}`);
     const line = view.querySelector(".pgv-status:not([hidden]) > *"), say = line && visible(line) ? line.getBoundingClientRect() : null;
     const floor = Math.min(composerBox.top, say?.top ?? Infinity);
-    // The page's own last line: an HTML page's window runs to the window's foot under the composer (its own last line is checked inside the frame, by the
-    // driver's `page-band`, which reads it and the composer); a report's last section's foot stands clear of the composer and the answer line over it.
+    // The page's own last line: an HTML page's window ends above the composer's row and the answer line (its own last line is checked inside the frame, by
+    // the driver's `page-band`, which reads it and the composer); a report's last section's foot stands clear of the composer and the answer line over it.
     const box = view.querySelector(".pgv-frame-box");
-    if (!report) require(Math.abs(box.getBoundingClientRect().bottom - innerHeight) <= 1, `the page's window runs to the window's foot: ${Math.round(box.getBoundingClientRect().bottom)} of ${innerHeight}`);
+    if (!report) require(box.getBoundingClientRect().bottom <= floor + 1, `the page's window ends above the composer${say ? " and the answer over it" : ""}: ${Math.round(box.getBoundingClientRect().bottom)} against ${Math.round(floor)}`);
     else {
       const end = Math.max(...[...view.querySelectorAll(".rp-body > .rp-sec")].filter(visible).map(section => section.getBoundingClientRect().bottom));
       require(Number.isFinite(end) && end <= floor - 4, `its last line stands clear above the composer${say ? " and the answer over it" : ""}: ${Math.round(end)} against ${Math.round(floor)}`);
@@ -9631,15 +9648,14 @@ export function checkRendered(name, context = {}) {
       const room = 2 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sp-6")) + 48;
       if (area.scrollTop > 0) require(floor - end <= room, `with no more than a gap's room past it: ${Math.round(floor - end)} px`);
     }
-    // A press on the composer is the composer's; beside it and under it, the page's (an HTML page's frame, or the report).
+    // A press on the composer is the composer's; just above its row, the page's (an HTML page's frame, or the report), and nothing of the page is
+    // under the row, so beside and under the composer a press is the row's own.
     const middle = document.elementFromPoint((composerBox.left + composerBox.right) / 2, composerBox.top + 12);
     require(middle && composer.contains(middle), `a press on the composer is the composer's: ${middle?.className || middle?.tagName}`);
+    const above = document.elementFromPoint((areaBox.left + areaBox.right) / 2, areaBox.bottom - 2);
+    require(above && area.contains(above) && !dock.contains(above), `just above the composer's row a press is the page's: ${above?.className || above?.tagName}`);
     const under = document.elementFromPoint((composerBox.left + composerBox.right) / 2, (composerBox.bottom + dockBox.bottom) / 2);
-    require(under && area.contains(under) && !dock.contains(under), `under the composer a press is the page's: ${under?.className || under?.tagName}`);
-    if (composerBox.left - areaBox.left >= 16) {
-      const beside = document.elementFromPoint((areaBox.left + composerBox.left) / 2, (composerBox.top + composerBox.bottom) / 2);
-      require(beside && area.contains(beside) && !dock.contains(beside), `beside the composer a press is the page's: ${beside?.className || beside?.tagName}`);
-    }
+    require(under && dock.contains(under) && !area.contains(under), `under the composer is its row, not the page: ${under?.className || under?.tagName}`);
     return { check: name, floor: Math.round(floor), scrolled: Math.round(area.scrollTop), report };
   }
   // Escape goes back, and a draft in the composer is neither lost nor cleared by it.
@@ -9755,12 +9771,12 @@ export function checkRendered(name, context = {}) {
     return { check: name, column: Math.round(column) };
   }
   if (name === "page-rail") {
-    // R-PAGE-10, R-PAGE-11: the page's window is the area from the window's top edge to its foot, so a rail one window tall is whole
-    // in it; the header floats over its head and the composer over its foot, and nothing of the window's own is painted behind the page.
+    // R-PAGE-10, R-PAGE-11: the page's window is the area from the window's top edge to the top of the composer's row, so a rail one window tall is
+    // whole in it; the header floats over its head, and nothing of the window's own is painted behind the page.
     const stage = document.querySelector(".page-agent .ra-stage"), view = stage.querySelector(":scope > .pgv"), area = view.querySelector(".pgv-page"), frame = view.querySelector(".pgv-frame-box iframe");
     require(stage.classList.contains("is-page") && frame && visible(frame) && area, "the page is open in the conversation's place");
-    const { composerBox, areaBox } = pageUnderComposer(stage, area), box = frame.getBoundingClientRect(), style = getComputedStyle(area);
-    require(Math.abs(box.bottom - innerHeight) <= 1 && box.bottom >= composerBox.bottom - 0.5, `the page's window runs to the window's foot, under the composer: ${Math.round(box.bottom)} of ${innerHeight}, the composer ends at ${Math.round(composerBox.bottom)}`);
+    const { composerBox, areaBox, dockBox } = pageAboveComposer(stage, area), box = frame.getBoundingClientRect(), style = getComputedStyle(area);
+    require(box.bottom <= dockBox.top + 1 && box.bottom <= composerBox.top + 1, `the page's window ends at or above the composer's row: ${Math.round(box.bottom)}, the row begins at ${Math.round(dockBox.top)}`);
     require(Math.abs(box.top - areaBox.top) <= 1 && Math.abs(box.height - areaBox.height) <= 1, `it fills the area from the window's top edge: ${Math.round(box.top)}, ${Math.round(box.height)}`);
     require(!area.style.getPropertyValue("--pgv-bg") && (!getComputedStyle(area, "::before").content || /^(none|normal)$/.test(getComputedStyle(area, "::before").content)), "the window paints no background behind the page");
     require(area.scrollHeight <= area.clientHeight + 1 && area.scrollTop === 0, "the area does not scroll: the article scrolls in the page's window");
@@ -9773,8 +9789,8 @@ export function checkRendered(name, context = {}) {
     require(stage.classList.contains("is-page") && frame && visible(frame) && area, "the page is open in the conversation's place");
     const pane = stage.parentElement.getBoundingClientRect(), box = frame.getBoundingClientRect();
     require(Math.abs(box.left - pane.left) <= 1 && Math.abs(box.right - pane.right) <= 1 && box.height > 300, `the page spans the full width of the view: ${Math.round(box.left)}-${Math.round(box.right)} of ${Math.round(pane.left)}-${Math.round(pane.right)}`);
-    // And runs under the composer to the window's foot (R-PAGE-11).
-    pageUnderComposer(stage, area);
+    // And ends where the composer's row begins (R-PAGE-11).
+    pageAboveComposer(stage, area);
     return { check: name, width: Math.round(box.width) };
   }
   if (name.startsWith("page-dashboard")) {
@@ -9979,9 +9995,9 @@ export function checkRendered(name, context = {}) {
     const pane = [...document.querySelectorAll(".page-agent .mb-chat")].find(visible).getBoundingClientRect(), fill = page.getBoundingClientRect(), viewBox = view.getBoundingClientRect();
     require(Math.abs(fill.left - pane.left) <= 1 && Math.abs(fill.right - pane.right) <= 1 && Math.abs(viewBox.left - pane.left) <= 1 && Math.abs(viewBox.right - pane.right) <= 1, `the report fills the full width of the view: ${Math.round(fill.left)}-${Math.round(fill.right)} of ${Math.round(pane.left)}-${Math.round(pane.right)}`);
     require(Math.abs(fill.right - innerWidth) <= 1, "to the window's right edge");
-    // R-PAGE-11: the report runs under the composer to the window's foot, its background the view's, and the composer floats over it.
-    pageUnderComposer(stage, page);
-    require(Math.abs(viewBox.bottom - fill.bottom) <= 1, "the report's background reaches the window's foot with it");
+    // R-PAGE-11: the report ends where the composer's row begins, its background the view's, which is the row's own too.
+    pageAboveComposer(stage, page);
+    require(Math.abs(viewBox.bottom - fill.bottom) <= 1, "the report's background reaches the composer's row with it");
     require(page.scrollWidth <= page.clientWidth + 1, "nothing runs out sideways");
     require(getComputedStyle(page).maskImage.includes("gradient"), "what scrolls away fades before the header, as the thread does");
     if (name === "page-report-open") {
@@ -14194,7 +14210,7 @@ export function checkFrame(name, args) {
     return { check: name, columns: stuck.length, scrolled: Math.round(scrollY), window: innerHeight };
   }
   // R-PAGE-10: the frame is the page's own window, as in a browser: a rail one window tall and sticky stays while the article scrolls, and its
-  // buttons at its foot are in the window, which runs to the window's foot (the app's own check, `page-rail`, measures that end).
+  // buttons at its foot are in the window, which ends where the composer's row begins (the app's own check, `page-rail`, measures that end).
   if (name === "page-rail") {
     const rail = document.querySelector(".rail"), rect = rail.getBoundingClientRect(), article = document.querySelector("article").getBoundingClientRect();
     require(scrollY > 300 && article.top < -300, `the article has scrolled inside the page's window: ${Math.round(scrollY)} px`);
@@ -14202,9 +14218,10 @@ export function checkFrame(name, args) {
     require(document.documentElement.scrollHeight > innerHeight * 2, `the page is much taller than its window: ${document.documentElement.scrollHeight} of ${innerHeight}`);
     for (const id of ["hide", "copy"]) {
       const button = document.getElementById(id).getBoundingClientRect();
-      // R-PAGE-16: the rail is as tall as the window (its background runs to the edge) and what stands at its foot floats above what the window keeps there.
+      // R-PAGE-11: the rail is as tall as the window (its background runs to the edge) and nothing is kept at the window's foot, as the composer has a
+      // row of its own under it: what stands at the rail's foot stands in the window, at its very end.
       const foot = parseFloat(getComputedStyle(document.documentElement).paddingBottom) || 0;
-      require(foot > 40 && button.top >= rect.top && button.bottom <= innerHeight - foot + 0.5 && button.bottom > innerHeight - foot - 80 && button.width > 40, `the button ${id} is above the room the composer keeps, at the rail's foot: ${Math.round(button.top)}-${Math.round(button.bottom)} of ${innerHeight}, foot ${foot}`);
+      require(foot === 0 && button.top >= rect.top && button.bottom <= innerHeight + 0.5 && button.bottom > innerHeight - 80 && button.width > 40, `the button ${id} stands in the window at the rail's foot, with no room kept there: ${Math.round(button.top)}-${Math.round(button.bottom)} of ${innerHeight}, foot ${foot}`);
     }
     // R-PAGE-16: stuck at the window's top, the rail takes the room the header's buttons keep as its own padding, so its first words stand clear under them.
     const head = parseFloat(getComputedStyle(document.documentElement).paddingTop) || 0;

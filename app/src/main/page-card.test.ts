@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cancelGesture } from "../shared/cancel-gesture";
 import * as api from "./api";
 import { t } from "./i18n";
-import { mountPages, pageCardsHTML } from "./page-card";
+import { groundOf, mountPages, pageCardsHTML } from "./page-card";
 import type { AgentTurn, PageCard } from "./types";
 
 const card: PageCard = { id: "p1", title: "藍色背包 <b>", rev: 0, height: 400, source: "html", server: null, fallback: "背包 1,200 元" };
@@ -336,49 +336,54 @@ test("pressing the card takes the same frame to the conversation's place, with n
   expect(api.pagesOpen).toHaveBeenCalledTimes(1);
 });
 
-test("an open page runs under the composer: the view says how tall the composer's dock and the answer line over it are, and forgets it when the page is put away", async () => {
+test("an open page leaves nothing of itself under the composer: no room is measured or kept at its foot, and the answer line is a row of its own under the page", async () => {
   vi.spyOn(api, "pagesViewing").mockResolvedValue({ viewing: "p1" });
   const { thread, frame, pages, stage } = mount();
   await flush();
   loaded(frame);
   Object.defineProperty(stage.querySelector(".ra-dock"), "offsetHeight", { value: 132, configurable: true });
   thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
-  expect(stage.style.getPropertyValue("--pgv-dock")).toBe("132px");
-  expect(stage.style.getPropertyValue("--pgv-say")).toBe("0px");
-  // The member works on a change asked for under the page: its line floats over the composer, and the page can scroll clear of it too.
+  const area = stage.querySelector<HTMLElement>(".pgv-page")!;
+  const room = (): string[] => ["--pgv-dock", "--pgv-say", "--pgv-under"].filter(name => stage.style.getPropertyValue(name) !== "");
+  // The page is told no room at its foot, as there is none to measure: the composer has a row of its own under the page (R-PAGE-11).
+  expect(area.querySelector(".pgv-foot")).toBeNull();
+  expect(room()).toEqual([]);
+  // The member works on a change asked for under the page: its line stands between the page and the composer, and still measures nothing.
   const status = stage.querySelector<HTMLElement>(".pgv-status")!;
-  Object.defineProperty(status, "offsetHeight", { value: 36, configurable: true });
   await pages.sent();
   const line = document.createElement("li");
   line.innerHTML = `<div class="ra"><div class="live-presence"><span class="live-action">改頁面中</span></div></div>`;
   thread.append(line);
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   expect(status.hidden).toBe(false);
-  expect(stage.style.getPropertyValue("--pgv-say")).toBe("36px");
+  expect(status.parentElement!.classList.contains("pgv") && !area.contains(status)).toBe(true);
+  expect(room()).toEqual([]);
   back().click();
-  expect(stage.style.getPropertyValue("--pgv-dock")).toBe("");
-  expect(stage.style.getPropertyValue("--pgv-say")).toBe("");
+  expect(room()).toEqual([]);
 });
 
-test("the page runs to the window's foot under a floating composer: the dock is no band and takes no pointer, and the page's frame runs to the foot with nothing painted behind it", () => {
+test("the page ends where the composer's row begins: the page takes the first row only, the row wears the page's ground, and the page's frame is its own window with nothing painted behind it", () => {
   const css = readFileSync(join(__dirname, "page-view.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  expect(css).toContain(".ra-stage.is-page > .pgv { grid-area: 1 / 1 / 3 / 2; }");
-  expect(css).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*z-index: 2;[^}]*background: none;[^}]*pointer-events: none;/);
-  expect(css).toContain(".ra-stage.is-page > .ra-dock > * { pointer-events: auto; }");
+  expect(css).toContain(".ra-stage.is-page > .pgv { grid-area: 1 / 1; }");
+  expect(css).not.toContain("grid-area: 1 / 1 / 3 / 2");
+  // The composer's row is painted with the page's ground colour (set on the stage while the page stands), else with the view's own: no band of another colour.
+  expect(css).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*grid-area: 2 \/ 1;[^}]*z-index: 2;[^}]*background: var\(--pgv-ground, var\(--content\)\);/);
+  expect(css).not.toMatch(/\.ra-stage\.is-page > \.ra-dock[^{]*\{[^}]*(background: none|pointer-events: none)/);
+  expect(css).not.toContain(".ra-stage.is-page > .ra-dock > * { pointer-events: auto; }");
   // The thread hidden under the page keeps its own row beside the composer, so its place does not move.
   expect(css).toContain(".ra-stage.is-page > .ra-scroll { grid-area: 1 / 1; visibility: hidden; }");
-  // The frame is the page's own window (R-PAGE-10): it fills the area from under the header's band to the window's foot (R-PAGE-11), and
+  // The frame is the page's own window (R-PAGE-10): it fills the area from the window's top edge to the composer's row (R-PAGE-11), and
   // the page scrolls in it, so the area has no scroll, no growth from the page's height and no room after the frame.
   expect(css).toMatch(/\.pgv-page \{[^}]*overflow: hidden;[^}]*padding: 0;/);
   expect(css).not.toMatch(/\.pgv-page \{[^}]*padding:[^;}]*(--pgv-under|--row-lead)/);
   expect(css).toContain(".pgv-frame-box { position: relative; width: 100%; height: 100%; }");
   expect(css).not.toMatch(/--pgv-h\b|pgv-frame-box::after/);
-  // Nothing is painted behind the page: no strip of the window's own colour under the frame, whatever the page's background is. What the
-  // composer covers is only measured (`.pgv-foot`, told to the page), and a page that says its background is not painted over it.
+  // Nothing is painted behind the page: no strip of the window's own colour under the frame, whatever the page's background is. Only what the
+  // header's buttons cover at the head is measured (`.pgv-head`, told to the page): nothing of the page is under the composer, so nothing is
+  // measured or kept at its foot.
   expect(css).not.toMatch(/\.pgv-page::(before|after)|--pgv-bg/);
-  expect(css).toMatch(/\.pgv-head, \.pgv-foot \{[^}]*position: absolute;[^}]*visibility: hidden;[^}]*pointer-events: none;/);
-  expect(css).toMatch(/\.pgv-foot \{[^}]*height: var\(--pgv-under, 0px\);/);
-  expect(css).toMatch(/\.pgv-head \{[^}]*top: 0;[^}]*height: var\(--row-lead\);/);
+  expect(css).toMatch(/\.pgv-head \{[^}]*position: absolute;[^}]*top: 0;[^}]*height: var\(--row-lead\);[^}]*visibility: hidden;[^}]*pointer-events: none;/);
+  expect(css).not.toMatch(/pgv-foot|--pgv-under|--pgv-dock|--pgv-say/);
   // The window's own buttons stand over the page's head with no plate, in the ink the page's tone asks for, and a soft fill only under the pointer;
   // a page of no one tone (a gradient or a picture) keeps the pill's surface for them (R-PAGE-17).
   expect(css).toMatch(/:root\[data-page-tone="light"\] \.window-chrome \.window-button \{ color: var\(--caption-ink-on-light\); \}/);
@@ -386,9 +391,12 @@ test("the page runs to the window's foot under a floating composer: the dock is 
   expect(css).toMatch(/\.window-button:not\(\.window-close\):hover[^{]*\{ background: color-mix\(in srgb, currentColor 14%, transparent\); \}/);
   expect(css).toMatch(/\[data-page-tone="mixed"\] \.window-chrome\[data-conversation-caption\] \.window-controls \{[^}]*background: var\(--surface-2\);/);
   expect(css).not.toMatch(/has\(\.mb-chat\[data-conversation-page\]\) \.window-chrome/);
-  expect(css).toMatch(/\.ra-stage\.is-page \.rp-scroll \{[^}]*padding-bottom: var\(--pgv-under\);/);
-  // The answer line floats just over the composer, on its own surface, and takes no pointer from the page.
-  expect(css).toMatch(/\.pgv-status \{[^}]*position: absolute;[^}]*bottom: calc\(var\(--pgv-dock, 0px\) \+ var\(--sp-1\)\);[^}]*pointer-events: none;/);
+  // A report needs no room for the composer under its last line: it ends above the composer's row like any page.
+  expect(css).not.toMatch(/\.rp-scroll \{[^}]*padding-bottom/);
+  // The answer line is a row of its own between the page and the composer's row, painted with the same ground, on the composer's own surface.
+  expect(css).toMatch(/\.pgv \{[^}]*grid-template-rows: minmax\(0, 1fr\) auto;/);
+  expect(css).toMatch(/\.pgv-status \{[^}]*padding: 0 var\(--pa-dock-x\) var\(--sp-1\);[^}]*background: var\(--pgv-ground, var\(--content\)\);[^}]*pointer-events: none;/);
+  expect(css).not.toMatch(/\.pgv-status \{[^}]*position: absolute/);
   expect(css).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*border: 1px solid var\(--edge\);[^}]*background: var\(--panel\);[^}]*box-shadow: var\(--composer-shadow\);/);
 });
 
@@ -499,42 +507,43 @@ class Watching {
   disconnect(): void { Watching.all = Watching.all.filter(item => item !== this); }
 }
 
-test("the page is told how much of its foot the composer and of its head the header covers, as they change, and is told they are its own again when it is put away (R-PAGE-11, R-PAGE-16)", async () => {
+test("the page is told how much of its head the header covers, as it changes, and never any room at its foot, and both are its own again when it is put away (R-PAGE-11, R-PAGE-16)", async () => {
   vi.stubGlobal("ResizeObserver", Watching);
   try {
     const { thread, frame, stage } = mount();
     await flush();
     loaded(frame);
     const posted = vi.mocked(frame.contentWindow!.postMessage);
-    // The rooms over the page are measured on boxes of their own in the area: at the foot the composer's dock, the gap and the answer line
-    // over it, at the head the row the header's buttons stand in.
-    const probe = (foot: number, head: number): void => {
-      Object.defineProperty(stage.querySelector<HTMLElement>(".pgv-foot")!, "offsetHeight", { value: foot, configurable: true });
+    // The room over the page's head is measured on a box of its own in the area: the row the header's buttons stand in. At the foot there is
+    // no box: nothing of the page is under the composer, so the foot is always told 0.
+    const probe = (head: number): void => {
       Object.defineProperty(stage.querySelector<HTMLElement>(".pgv-head")!, "offsetHeight", { value: head, configurable: true });
       for (const watch of Watching.all) watch.callback();
     };
     const said = (): unknown[] => posted.mock.calls.map(([message]) => message);
     thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+    expect(stage.querySelector(".pgv-foot")).toBeNull();
     // Nothing covers the page yet: it is told nothing.
     expect(posted).not.toHaveBeenCalled();
-    probe(96, 60);
-    expect(said()).toEqual([{ raphaelPage: 1, type: "foot", y: 96 }, { raphaelPage: 1, type: "head", y: 60 }]);
-    // The same rooms again say nothing; a taller foot (the answer line came) says both again.
-    probe(96, 60);
+    probe(60);
+    expect(said()).toEqual([{ raphaelPage: 1, type: "foot", y: 0 }, { raphaelPage: 1, type: "head", y: 60 }]);
+    // The same room again says nothing; a taller head (the header grew) says it again.
+    probe(60);
     expect(posted).toHaveBeenCalledTimes(2);
-    probe(140, 60);
-    expect(said().slice(-2)).toEqual([{ raphaelPage: 1, type: "foot", y: 140 }, { raphaelPage: 1, type: "head", y: 60 }]);
+    probe(72);
+    expect(said().slice(-2)).toEqual([{ raphaelPage: 1, type: "foot", y: 0 }, { raphaelPage: 1, type: "head", y: 72 }]);
     // A page that loads again in the whole area is told again.
     frame.dispatchEvent(new Event("load"));
-    expect(said().slice(-2)).toEqual([{ raphaelPage: 1, type: "foot", y: 140 }, { raphaelPage: 1, type: "head", y: 60 }]);
+    expect(said().slice(-2)).toEqual([{ raphaelPage: 1, type: "foot", y: 0 }, { raphaelPage: 1, type: "head", y: 72 }]);
     // No room is told past what the helper takes.
-    probe(99999, 99999);
-    expect(said().slice(-2)).toEqual([{ raphaelPage: 1, type: "foot", y: 2000 }, { raphaelPage: 1, type: "head", y: 2000 }]);
-    probe(96, 60);
-    // Put away: the page is told both are its own again, then its frame goes back to the card.
+    probe(99999);
+    expect(said().slice(-2)).toEqual([{ raphaelPage: 1, type: "foot", y: 0 }, { raphaelPage: 1, type: "head", y: 2000 }]);
+    probe(60);
+    // Put away: the page is told its head is its own again, then its frame goes back to the card.
     back().click();
-    expect(said()).toContainEqual({ raphaelPage: 1, type: "foot", y: 0 });
-    expect(said()).toContainEqual({ raphaelPage: 1, type: "head", y: 0 });
+    expect(said().slice(-3)).toEqual([{ raphaelPage: 1, type: "foot", y: 0 }, { raphaelPage: 1, type: "head", y: 0 }, { raphaelPage: 1, type: "scroll-to", y: 0 }]);
+    // It was never told a foot room past 0, whatever the window did.
+    expect(said().filter(message => (message as { type: string }).type === "foot").every(message => (message as { y: number }).y === 0)).toBe(true);
     expect(Watching.all).toHaveLength(0);
     const told = posted.mock.calls.length;
     frame.dispatchEvent(new Event("load"));
@@ -562,6 +571,78 @@ test("the window's buttons take the ink of the tone the page says: set while the
   back().click();
   expect(tone()).toBeUndefined();
   expect(stage.classList.contains("is-page")).toBe(false);
+});
+
+test("the ground colour a page says is accepted only as rgb(r,g,b) of 0 to 255 and comes out as one canonical colour (R-PAGE-11)", () => {
+  expect(groundOf("rgb(247,241,227)")).toBe("rgb(247, 241, 227)");
+  expect(groundOf("rgb(0,0,0)")).toBe("rgb(0, 0, 0)");
+  expect(groundOf("rgb(255,255,255)")).toBe("rgb(255, 255, 255)");
+  // Nothing else is a ground: out of range, wrong count, another notation, text around it, a script's value or no string at all.
+  for (const bad of ["rgb(256,0,0)", "rgb(0,0,999)", "rgb(1,2)", "rgb(1,2,3,4)", "rgba(1,2,3,1)", "rgb(1, 2, 3)", "rgb( 1,2,3)", "rgb(-1,0,0)", "rgb(1.5,0,0)", "rgb(1,2,3);",
+    "rgb(1,2,3); background: url(x)", "rgb(1,2,3)\n", " rgb(1,2,3)", "RGB(1,2,3)", "#fff", "red", "var(--x)", "", 3, null, undefined, { ground: "rgb(1,2,3)" }, ["rgb(1,2,3)"]]) {
+    expect(groundOf(bad), String(bad)).toBeNull();
+  }
+});
+
+test("the page's one solid ground goes to the stage while the page stands, for the composer's row: only a valid ground, only with the page open, and it leaves with the page (R-PAGE-11)", async () => {
+  const { thread, frame, stage } = mount();
+  await flush();
+  loaded(frame);
+  const ground = (): string => stage.style.getPropertyValue("--pgv-ground");
+  // A page still in its card has no part in the window's colours.
+  fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "light", ground: "rgb(247,241,227)" });
+  expect(ground()).toBe("");
+  thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+  // Before the page has said, the row has no ground of its own (the stylesheet falls back to the view's colour).
+  expect(ground()).toBe("");
+  fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "light", ground: "rgb(247,241,227)" });
+  expect(ground()).toBe("rgb(247, 241, 227)");
+  expect(document.documentElement.dataset.pageTone).toBe("light");
+  // A page that changes its own colour says the new one; a page with no one ground (a gradient, a picture) says none and the row falls back.
+  fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "dark", ground: "rgb(18,18,24)" });
+  expect(ground()).toBe("rgb(18, 18, 24)");
+  fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "mixed", ground: null });
+  expect(ground()).toBe("");
+  // Anything but a plain colour sets nothing, and takes back what was set: nothing but rgb(n,n,n) gets into the stage's style.
+  for (const bad of ["rgb(256,0,0)", "rgb(1,2,3); background: url(x)", "red", "#fff", "var(--content)", 7, {}, undefined]) {
+    fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "light", ground: "rgb(10,20,30)" });
+    expect(ground()).toBe("rgb(10, 20, 30)");
+    fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "light", ground: bad });
+    expect(ground(), String(bad)).toBe("");
+  }
+  // A tone that is not one sets nothing at all, ground included.
+  fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "light", ground: "rgb(10,20,30)" });
+  fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "red", ground: "rgb(1,2,3)" });
+  expect(ground()).toBe("rgb(10, 20, 30)");
+  // It goes with the page: put away, the composer's row is the app's own again.
+  back().click();
+  expect(ground()).toBe("");
+  expect(stage.getAttribute("style") ?? "").not.toContain("--pgv-ground");
+});
+
+test("a changed page's ground takes the composer's row only when the changed page takes its place (R-PAGE-11)", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  loaded(frame);
+  thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+  fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "light", ground: "rgb(247,241,227)" });
+  vi.mocked(api.pagesOpen).mockResolvedValueOnce({ ...opened, url: "http://127.0.0.1:9/p/changed?theme=light", rev: 1 });
+  thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = "1";
+  pages.sync();
+  await flush();
+  const next = [...stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")][1]!;
+  Object.defineProperty(next, "contentWindow", { value: { postMessage: vi.fn() }, configurable: true });
+  const ground = (): string => stage.style.getPropertyValue("--pgv-ground");
+  // The changed page says its colours while it loads; the page on screen keeps its own until the changed one is shown.
+  fromFrame(next, { raphaelPage: 1, type: "tone", tone: "dark", ground: "rgb(10,10,10)" });
+  expect(ground()).toBe("rgb(247, 241, 227)");
+  expect(document.documentElement.dataset.pageTone).toBe("light");
+  next.dispatchEvent(new Event("load"));
+  await new Promise(resolve => setTimeout(resolve, 300));
+  expect(ground()).toBe("rgb(10, 10, 10)");
+  expect(document.documentElement.dataset.pageTone).toBe("dark");
+  back().click();
+  expect(ground()).toBe("");
 });
 
 test("what a page says its background is changes nothing in the window: no colour of the page's is painted behind it, so no band of another colour can stand beside it (R-PAGE-10)", async () => {

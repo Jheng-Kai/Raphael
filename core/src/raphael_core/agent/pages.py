@@ -139,10 +139,11 @@ THEME = {
 FONT = '"Inter","Noto Sans TC","PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif'
 
 
-# A page open in the whole area is shown as a browser shows it (R-PAGE-10): its frame is the page's window, to the window's foot
-# (R-PAGE-11), and the page scrolls in it. The height it says only sizes its card in the thread. The window tells it how much of its
-# foot the composer floats over (`foot`) and how much of its head the header's buttons do (`head`), so its first and last lines
-# scroll clear of them.
+# A page open in the whole area is shown as a browser shows it (R-PAGE-10): its frame is the page's window, down to the top of the
+# composer's row (R-PAGE-11), and the page scrolls in it. The height it says only sizes its card in the thread. The window tells it how
+# much of its head the header's buttons float over (`head`), so its first line scrolls clear of them, and how much of its foot something
+# floats over (`foot`: the window tells 0, as the composer has a row of its own under the page). The page tells the window its tone and
+# its one solid ground colour (`tone`), which the composer's row is painted with.
 _HELPER = "<script>" + FRAME_NAVIGATION + """
 (() => {
   const post = (type, data) => parent.postMessage({raphaelPage: 1, type, ...data}, '*');
@@ -216,20 +217,24 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
   // The page has the keys once the owner pressed in it: Escape there goes back to the conversation as it does outside,
   // unless it only drops an input method's candidate (WebKit, on macOS, marks that Escape with keyCode 229 alone).
   addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229) post('escape', {}); });
-  // The room the window keeps over the page (R-PAGE-11, R-PAGE-16): the composer at the foot and the header's buttons at the head. It is the
-  // root's own padding, which is page and canvas alike, so the page's first line stands clear under the buttons and its last clear above the
-  // composer, and nothing but the page's own background shows in either. A fixed or sticky part of the page that reaches into either room
+  // The room the window keeps over the page (R-PAGE-11, R-PAGE-16): the header's buttons at the head, and at the foot whatever floats over it
+  // (the window tells 0 there while the composer has a row of its own under the page). It is the root's own padding, which is page and canvas
+  // alike, so the page's first line stands clear under the buttons and its last clear of any room at the foot, and nothing but the page's own
+  // background shows in either. A fixed or sticky part of the page that reaches into either room
   // (a rail one window tall with its buttons at its foot, a bar at the top or the bottom) is moved clear of it too, or it would stand under the
   // composer for good: a part as tall as the window takes the room as its own padding, so its background still runs to the edge, and a smaller
   // one moves by it. A sticky part as tall as the window also reaches the window's foot when the page is read to its end (R-PAGE-17): its
   // container ends where the page's own content does, so the part would stop short of the foot by the room left under that container
   // (the body's own padding and the foot above); a negative bottom margin of that much lets it run on to the foot.
-  let foot = 0, head = 0, moved = [], settle = 0, tone = '';
+  let foot = 0, head = 0, moved = [], settle = 0, tone = '', told = '';
   const fades = {};
   // The page's own ground (R-PAGE-17): the colour its root paints, else its body's, else (it paints nothing) the app's own colour behind the
   // frame, which follows the colour scheme. A page whose ground is not one opaque colour (a gradient, a picture, a translucent colour) has none.
   const numbers = text => { const match = /^rgba?[(]([^)]*)[)]$/.exec(text); return match ? match[1].split(/[ ,/]+/).filter(Boolean).map(Number) : null; };
+  // `painted` says whether that colour is the page's own: a page that paints nothing shows the window's colour behind the frame, which the window knows.
+  let painted = false;
   const ground = () => {
+    painted = false;
     const paint = element => { const style = getComputedStyle(element); return {image: style.backgroundImage !== 'none', numbers: numbers(style.backgroundColor)}; };
     const root = paint(document.documentElement), body = paint(document.body || document.documentElement);
     if (root.image || body.image) return null;
@@ -237,15 +242,19 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
     const own = !clear(root.numbers) ? root.numbers : !clear(body.numbers) ? body.numbers : null;
     if (!own) return getComputedStyle(document.documentElement).colorScheme === 'dark' ? [10, 10, 10] : [255, 255, 255];
     const colour = own.slice(0, 3);
-    return (own.length > 3 && own[3] !== 1) || colour.length < 3 || colour.some(Number.isNaN) ? null : colour.map(Math.round);
+    if ((own.length > 3 && own[3] !== 1) || colour.length < 3 || colour.some(Number.isNaN)) return null;
+    painted = true;
+    return colour.map(Math.round);
   };
   const lin = value => { value /= 255; return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4); };
   // What the window's own buttons are drawn in over the page (its tone, light or dark; mixed when it has no one ground) and a fade of that
   // ground at the head and the foot, so what scrolls under the header's buttons and the composer fades out in the page's own colour, never the
-  // app's. The fades are fixed, take no pointer and are none for a page that has no one ground.
+  // app's. The fades are fixed, take no pointer and are none for a page that has no one ground. The tone goes with that ground as `rgb(r,g,b)` when
+  // the page itself paints one solid colour (else null): the window paints the composer's row with it, so no band of another colour stands there.
   const shade = () => {
     const colour = ground(), say = !colour ? 'mixed' : 0.2126 * lin(colour[0]) + 0.7152 * lin(colour[1]) + 0.0722 * lin(colour[2]) > 0.179 ? 'light' : 'dark';
-    if (say !== tone) { tone = say; post('tone', {tone}); }
+    const own = colour && painted ? 'rgb(' + colour.join(',') + ')' : null;
+    if (say !== tone || (own || '') !== told) { tone = say; told = own || ''; post('tone', {tone, ground: own}); }
     for (const [at, room] of [['top', head], ['bottom', foot]]) {
       const on = room > 0 && colour;
       if (!fades[at] && on) {
@@ -340,6 +349,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       if (data.type === 'foot') foot = room; else head = room;
       // A page opened again is told its tone again: the window clears it when the page is put away.
       tone = '';
+      told = '';
       lift();
     }
   });

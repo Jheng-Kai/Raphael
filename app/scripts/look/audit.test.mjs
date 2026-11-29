@@ -503,7 +503,7 @@ describe("rendered look checks", () => {
     expect(found('panel')).toEqual(['Share', 'Open file']);
     win.happyDOM.abort();
   });
-  it("lets the composer floating over an open page stand over what scrolls under it, and still rejects a covered control of its own (R-PAGE-11)", () => {
+  it("judges a control of an open page covered by the composer's row like any other: nothing of the page stands under that row (R-PAGE-11)", () => {
     const win = new Window();
     win.document.body.innerHTML = '<div class="ra-stage is-page"><div class="pgv"><div class="rp-scroll"><button id="tab">全部</button></div></div><div class="ra-dock"><div id="notice">notice</div><div class="composer" id="composer"><button id="send">送出</button></div></div><div id="panel">card</div></div>' +
       '<div class="ra-stage"><div class="ra-scroll"><button id="file">Open file</button></div><div class="ra-dock"><div class="composer" id="thread-composer"></div></div></div>';
@@ -513,11 +513,12 @@ describe("rendered look checks", () => {
       win.document.elementFromPoint = () => win.document.getElementById(cover);
       return auditDocument(win.document, { width: 1120, height: 900 }, [], []).productRules.filter(item => item.rule === 'R-UI-145').map(item => item.text);
     };
-    // A report's tab has scrolled under the floating composer: it stands there on purpose, and the page scrolls it clear.
-    expect(found('composer')).toEqual([]);
-    // Over the composer's own button anything else is still a finding, even what stands in the same row; so is anything else over the
-    // page, and a composer over a thread, which never runs under it.
-    expect(found('notice')).toEqual(['送出']);
+    // A page's control under the composer's row is a finding: the page ends above that row, so nothing of it may stand there (the composer
+    // itself is a control of the row and stands on its own).
+    expect(found('composer')).toEqual(['全部', 'Open file']);
+    // Over the composer's own button anything else is a finding, even what stands in the same row; so is anything else over the
+    // page, and a composer over a thread.
+    expect(found('notice')).toEqual(['全部', '送出', 'Open file']);
     expect(found('panel')).toEqual(['全部', '送出', 'Open file']);
     expect(found('thread-composer')).toEqual(['全部', '送出', 'Open file']);
     win.happyDOM.abort();

@@ -17,15 +17,30 @@ import type { AgentTurn, PageCard, PageOpened } from "./types";
 import { btn, esc, ico, toaster } from "./ui";
 
 const MIN_HEIGHT = 80, MAX_HEIGHT = 2400;
-/** The most of its foot or its head a page is told the window keeps over it (core agent/pages.py's helper takes no more). */
+/** The most of its head a page is told the window keeps over it (core agent/pages.py's helper takes no more). */
 const ROOM_LIMIT = 2000;
 /** What the page's helper says its own ground is: light, dark, or neither (a gradient or a picture). The window's own buttons are drawn in
  *  ink that reads on it (R-PAGE-17); the attribute is on the root while a page stands, since the buttons are the window's, not the stage's. */
 type PageTone = "light" | "dark" | "mixed";
 const toneOf = (value: unknown): PageTone | null => (value === "light" || value === "dark" || value === "mixed" ? value : null);
-const showTone = (tone: PageTone | null): void => {
+/** The one solid colour the helper says a page paints as its own ground: a colour function of three channels, each 0 to 255, and nothing else,
+ *  since it becomes a CSS value in the window. Anything else is no ground (the composer's row then wears the view's own colour). The function
+ *  is named once, so that this reads a colour the page says and holds none of its own (ui-rules.test.ts: no colour literals in this code). */
+const GROUND_FUNCTION = "rgb";
+const GROUND = new RegExp(`^${GROUND_FUNCTION}\\((\\d{1,3}),(\\d{1,3}),(\\d{1,3})\\)$`);
+export const groundOf = (value: unknown): string | null => {
+  const match = typeof value === "string" ? GROUND.exec(value) : null;
+  const channels = match ? match.slice(1, 4).map(Number) : [];
+  return channels.length === 3 && channels.every(channel => channel <= 255) ? `${GROUND_FUNCTION}(${channels.join(", ")})` : null;
+};
+/** The stage's custom property that carries that ground to the composer's row (page-view.css) while the page stands. */
+const GROUND_PROPERTY = "--pgv-ground";
+const showTone = (tone: PageTone | null, ground: string | null = null, stage: HTMLElement | null = null): void => {
   if (tone) document.documentElement.dataset.pageTone = tone;
   else delete document.documentElement.dataset.pageTone;
+  if (!stage) return;
+  if (tone && ground) stage.style.setProperty(GROUND_PROPERTY, ground);
+  else stage.style.removeProperty(GROUND_PROPERTY);
 };
 const SEND_LIMIT = 4000, SEND_GAP_MS = 1000;
 /** How long a page asked for by its id waits for its card to be in the thread and ready. */
@@ -113,13 +128,12 @@ interface Live {
    *  box in it that holds the frame. */
   area: HTMLElement | null;
   box: HTMLElement | null;
-  /** How much of its foot the composer and the answer line over it cover while it is open (R-PAGE-11): the page is told it, so its
-   *  last line scrolls clear of them while its frame runs to the window's foot. 0 when it was told nothing or it is back in its card. */
-  foot: number;
-  /** The same at its head: how much of it the header's buttons cover (R-PAGE-16), so its first line stands clear under them. */
+  /** How much of its head the header's buttons cover while it is open (R-PAGE-16), so its first line stands clear under them. Its foot is
+   *  never covered (R-PAGE-11: the composer has its own row under the page), so it is always told 0 there. 0 when it was told nothing
+   *  or it is back in its card. */
   head: number;
-  /** Watches the measure of those rooms (`.pgv-foot`, `.pgv-head`) while the page is open. */
-  footWatch: ResizeObserver | null;
+  /** Watches the measure of that room (`.pgv-head`) while the page is open. */
+  roomWatch: ResizeObserver | null;
   opened: PageOpened | null;
   /** It has drawn: its frame loaded, or the page said something (its helper speaks once it is parsed). Only then is its
    *  preview shown and pressable; a redraw of its line while it is still on its way keeps it loading. */
@@ -136,8 +150,9 @@ interface Live {
   /** A changed page loading beside the one on screen, which it replaces once it is ready, and the height it says. */
   next: HTMLIFrameElement | null;
   nextHeight: number | null;
-  /** The tone the changed page says its ground is (R-PAGE-17), taken when it takes its place. */
+  /** The tone the changed page says its ground is (R-PAGE-17) and the solid colour of it, taken when it takes its place. */
   nextTone: PageTone | null;
+  nextGround: string | null;
   /** A declined external link asks no more without a sure press. */
   refused: boolean;
 }
@@ -216,23 +231,22 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   }
   const heard = (live: Live, height: unknown): void => { live.height = clampHeight(height); };
 
-  /** The page is told how much of its foot the composer covers (R-PAGE-11) and of its head the header's buttons (R-PAGE-16), so it
-   *  scrolls its first and last lines clear of them. */
+  /** The page is told how much of its head the header's buttons cover (R-PAGE-16), so it scrolls its first line clear of them, and that
+   *  nothing covers its foot (R-PAGE-11: the page ends where the composer's row begins, so no room is kept there). */
   const tellRoom = (live: Live, frame: HTMLIFrameElement = live.frame): void => {
-    post(live, { raphaelPage: 1, type: "foot", y: live.foot }, frame);
+    post(live, { raphaelPage: 1, type: "foot", y: 0 }, frame);
     post(live, { raphaelPage: 1, type: "head", y: live.head }, frame);
   };
-  /** Reads the rooms over the page (`.pgv-foot` and `.pgv-head`, which page-view.css sizes to `--pgv-under` and `--row-lead`) and
-   *  tells the page when one changed. */
+  /** Reads the room over the page's head (`.pgv-head`, which page-view.css sizes to `--row-lead`) and tells the page when it changed. */
   function measureRoom(live: Live): void {
     if (!live.expanded || !live.area) return;
-    const room = (name: string): number => Math.min(ROOM_LIMIT, Math.max(0, Math.round(live.area!.querySelector<HTMLElement>(`:scope > ${name}`)?.offsetHeight ?? 0)));
-    const foot = room(".pgv-foot"), head = room(".pgv-head");
-    if (foot === live.foot && head === live.head) return;
-    live.foot = foot;
+    const head = Math.min(ROOM_LIMIT, Math.max(0, Math.round(live.area.querySelector<HTMLElement>(":scope > .pgv-head")?.offsetHeight ?? 0)));
+    if (head === live.head) return;
     live.head = head;
     tellRoom(live);
   }
+  /** The stage the open page stands in, which carries the page's ground colour for the composer's row. */
+  const stageOf = (live: Live): HTMLElement | null => live.area?.closest<HTMLElement>(".ra-stage") ?? null;
   /** Puts the page where the owner was reading it (R-PAGE-10): the helper scrolls to it in its own window. */
   const placeAt = (live: Live, y: number, frame: HTMLIFrameElement = live.frame): void => { post(live, { raphaelPage: 1, type: "scroll-to", y }, frame); };
 
@@ -276,14 +290,14 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     frame.setAttribute("inert", "");
     frame.addEventListener("load", () => {
       drawn(live);
-      // A page that loads again in the whole area (a theme, a new revision, a Mac's move) is told its rooms again.
-      if (live.expanded && (live.foot > 0 || live.head > 0) && (frame === live.frame || frame === live.next)) tellRoom(live, frame);
+      // A page that loads again in the whole area (a theme, a new revision, a Mac's move) is told its head room again.
+      if (live.expanded && live.head > 0 && (frame === live.frame || frame === live.next)) tellRoom(live, frame);
     });
     return frame;
   }
 
   function make(id: string, rev: number): Live {
-    const live = { id, rev, height: null, area: null, box: null, foot: 0, head: 0, footWatch: null, opened: null, ready: false, failed: null, drawTimer: undefined, expanded: false, reading: 0, next: null, nextHeight: null, nextTone: null, refused: false } as unknown as Live;
+    const live = { id, rev, height: null, area: null, box: null, head: 0, roomWatch: null, opened: null, ready: false, failed: null, drawTimer: undefined, expanded: false, reading: 0, next: null, nextHeight: null, nextTone: null, nextGround: null, refused: false } as unknown as Live;
     live.frame = newFrame(live);
     frames.set(id, live);
     return live;
@@ -305,6 +319,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     live.opened = opened;
     live.nextHeight = null;
     live.nextTone = null;
+    live.nextGround = null;
     const next = newFrame(live);
     live.next = next;
     next.removeAttribute("inert");
@@ -319,8 +334,9 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       live.frame = next;
       // The changed page says how tall it is (for its card).
       if (live.nextHeight !== null) { live.height = live.nextHeight; live.nextHeight = null; applyHeight(live); }
-      if (live.nextTone) showTone(live.nextTone);
+      if (live.nextTone) showTone(live.nextTone, live.nextGround, stageOf(live));
       live.nextTone = null;
+      live.nextGround = null;
       next.style.visibility = "";
       old.remove();
     };
@@ -467,12 +483,12 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
 
   window.addEventListener("message", event => {
     const live = event.source ? [...frames.values()].find(item => item.frame.contentWindow === event.source || item.next?.contentWindow === event.source) : undefined;
-    const data = event.data as { raphaelPage?: number; jsonrpc?: string; type?: string; text?: unknown; url?: unknown; height?: unknown; y?: unknown; tone?: unknown; state?: unknown } | null;
+    const data = event.data as { raphaelPage?: number; jsonrpc?: string; type?: string; text?: unknown; url?: unknown; height?: unknown; y?: unknown; tone?: unknown; ground?: unknown; state?: unknown } | null;
     if (!live || !data || typeof data !== "object") return;
     const loading = live.next !== null && live.next.contentWindow === event.source;
     // A changed page still loading says how tall it is before it takes its place.
     if (loading && data.raphaelPage === 1 && data.type === "height") live.nextHeight = clampHeight(data.height);
-    if (loading && data.raphaelPage === 1 && data.type === "tone") live.nextTone = toneOf(data.tone);
+    if (loading && data.raphaelPage === 1 && data.type === "tone") { live.nextTone = toneOf(data.tone); live.nextGround = groundOf(data.ground); }
     // A page that speaks has been read and laid out, though its load may wait on a font or a picture from elsewhere that
     // never comes: its preview stands now, not when that load ends.
     if (!loading && (data.raphaelPage === 1 || data.jsonrpc === "2.0")) drawn(live);
@@ -484,7 +500,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     if (loading) return;
     // The page scrolls in its own window (R-PAGE-10): where the owner reads is what it says its scroll is, while it is open.
     if (data.type === "scroll") { if (live.expanded && Number.isFinite(data.y)) live.reading = Math.max(0, Math.round(Number(data.y))); return; }
-    if (data.type === "tone") { const tone = toneOf(data.tone); if (tone && live.expanded) showTone(tone); }
+    if (data.type === "tone") { const tone = toneOf(data.tone); if (tone && live.expanded) showTone(tone, groundOf(data.ground), stageOf(live)); }
     else if (data.type === "height") { heard(live, data.height); applyHeight(live); }
     else if (data.type === "send" && placeText(live, data.text)) post(live, { raphaelPage: 1, type: "result", status: "placed" });
     else if (data.type === "open") openLink(live, data.url);
@@ -514,13 +530,13 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
 
   /** The page opens in the whole area right of the sidebar, the same frame moved there, so nothing the
    *  owner did in it is lost. The frame is the page's window, as a browser gives one: it fills the area from the window's
-   *  top edge down to the window's foot and the page scrolls in it (R-PAGE-10), so `100vh`, sticky and fixed parts work; the header's
-   *  buttons float over its head and the composer over its foot, and the page is told how much of each (R-PAGE-11, R-PAGE-16).
+   *  top edge down to the top of the composer's row and the page scrolls in it (R-PAGE-10), so `100vh`, sticky and fixed parts work; the
+   *  header's buttons float over its head, which the page is told (R-PAGE-16), and nothing floats over its foot (R-PAGE-11).
    *  It is the card's frame again, back at its top, when the owner goes back (`leave`). */
   function expand(live: Live, card: HTMLElement): void {
     const host = view();
     const title = card.querySelector(".card-title")?.textContent ?? live.opened?.title ?? "";
-    host.body.innerHTML = `<div class="pgv-page" tabindex="-1"><div class="pgv-frame-box"></div><div class="pgv-head" aria-hidden="true"></div><div class="pgv-foot" aria-hidden="true"></div></div>`;
+    host.body.innerHTML = `<div class="pgv-page" tabindex="-1"><div class="pgv-frame-box"></div><div class="pgv-head" aria-hidden="true"></div></div>`;
     const area = host.body.querySelector<HTMLElement>(".pgv-page")!, box = area.querySelector<HTMLElement>(".pgv-frame-box")!;
     live.expanded = true;
     live.area = area;
@@ -531,18 +547,21 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       // A plugin's page works through its host, which a file does not have.
       action: live.opened?.source === "mcp" ? undefined : { icon: "fileDown", label: t("page.report.share"), run: () => { void share(live); } },
       leave() {
+        const stage = stageOf(live);
         live.expanded = false;
         live.area = null;
         live.box = null;
-        live.footWatch?.disconnect();
-        live.footWatch = null;
-        // The page is told its head and foot are its own again, before its frame goes back to the card.
-        if (live.foot > 0 || live.head > 0) { live.foot = 0; live.head = 0; tellRoom(live); }
+        live.roomWatch?.disconnect();
+        live.roomWatch = null;
+        // The page is told its head is its own again, before its frame goes back to the card.
+        if (live.head > 0) { live.head = 0; tellRoom(live); }
         live.next?.remove();
         live.next = null;
         live.nextHeight = null;
         live.nextTone = null;
-        showTone(null);
+        live.nextGround = null;
+        // The page's colour leaves the composer's row with it: the stage is found before the area is let go.
+        showTone(null, null, stage);
         // The card shows the top of the page again; where the owner was reading is kept for the next time.
         const home = cardOf(live)?.querySelector<HTMLElement>(".pg-body");
         if (home) moveFrame(live.frame, home);
@@ -552,10 +571,10 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       },
     });
     moveFrame(live.frame, box);
-    // The rooms over the page are measured now and as they change (the composer grows, the answer line comes, the window narrows).
+    // The room over the page's head is measured now and as it changes (the window narrows).
     if (typeof ResizeObserver === "function") {
-      live.footWatch = new ResizeObserver(() => measureRoom(live));
-      for (const name of [".pgv-foot", ".pgv-head"]) live.footWatch.observe(area.querySelector<HTMLElement>(`:scope > ${name}`)!);
+      live.roomWatch = new ResizeObserver(() => measureRoom(live));
+      live.roomWatch.observe(area.querySelector<HTMLElement>(":scope > .pgv-head")!);
     }
     measureRoom(live);
     // Back where the owner was reading (a frame that had to load again says it once it has).
