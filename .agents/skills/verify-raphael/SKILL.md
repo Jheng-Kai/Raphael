@@ -5,6 +5,11 @@ description: Verify Raphael's real desktop UI entry with the shared look CLI, in
 
 # Verify Raphael
 
+Agents do not run look or judge (AGENTS.md): a UI change is checked by its unit, rule and look-check unit
+tests and by the maintainer on a test build, and browser checks are moving to Bombadil in CI. The look and
+judge sections below are the maintainer's, for a run by hand; the feature maps stay the record of what each
+scene shows.
+
 Read the relevant [feature map](features/README.md), then follow this workflow.
 This follows the project-local verification and feature-map structure of
 [pstack](https://github.com/cursor/plugins/blob/main/pstack/skills/create-verification-skill/SKILL.md).

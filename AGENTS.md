@@ -7,16 +7,11 @@
   request; `app/scripts/publish-check.mjs` enforces it in the git hooks, the Claude Code hook, `verify --changed`
   and CI.
 - Test what changed (below): the same rule for everyone, every change. Do not run suites by habit.
-- For local UI changes, run mapped affected scenes with
-  `npm run look -- <affected scenes> --theme both --width 1120,720,1920x1080` from `app/`.
-  Shared components need representative affected consumers, not every unrelated page.
-  Drive the real app entry, inspect every generated contact sheet and relevant full-size
-  image, and report the selected scope, failures and evidence.
-- Reserve `look -- --all` and the complete Guardian matrix for explicit requests or changes
-  whose impact genuinely spans the app (for example global tokens, navigation or the shared
-  layout). Not for a release: on this PC the whole matrix takes about twelve hours, and each
-  merged pull request already ran its own scenes. Do not expand a local change to the whole
-  project solely because it is a UI change.
+- Agents do not run `npm run look` (any scene, `--all` included) or `npm run judge`: rendering
+  and reading scenes costs far more than it finds. A UI change is checked by its unit, rule and
+  look-check unit tests, and by the maintainer on a test build of the change. Browser checks are
+  moving to Bombadil (property-based UI testing) run in CI; the look scripts stay for the
+  maintainer to run by hand.
 - A passing build or test suite alone never proves user-facing behavior.
 - Put deterministic steps in scripts. Extend the existing `verify` and `look`
   workflow instead of creating another feature-specific harness.
@@ -53,19 +48,18 @@ Add to it only what the change itself calls for:
 
 | The change touches | Also run |
 | --- | --- |
-| UI (markup, CSS, words on screen) | the feature-map scenes that show it, `npm run look -- <scenes> --theme both --width 1120,720,1920x1080`, and inspect every contact sheet and the changed parts at full size |
-| A new screen or a visual redesign | `npm run judge` on that same look run (a fix that keeps the design needs no judge) |
+| UI (markup, CSS, words on screen) | the unit tests of the look checks it changes, and a test build for the maintainer to check; no look run |
 | The core loop, a prompt, the tool list or `core/tests/evaluate` | `--contract` (the scenario drivers and the default prompt's size budget) |
 | Rust that no owner build or CI run will compile before hand-off | `--rust` |
 | A path offline tests cannot reach (a container, a native call, a provider) | one real run of that path, or record it as unverified |
 | The brain/tool path | `npm run verify -- --live` in an authorized live environment |
 | The computer image, the container's shape in `vm.py` or the view path | `npm run verify -- --computer` with Docker already running (it never starts Docker, never runs in CI) |
 
-Not run locally unless the table above asks for it: the whole `npm run verify`, `--core`, `--contract`,
-`--rust`, `look -- --all` and judge. Documentation-only changes need diff/link review only.
+Not run locally unless the table above asks for it: the whole `npm run verify`, `--core`, `--contract` and
+`--rust`. Never run by agents: look and judge. Documentation-only changes need diff/link review only.
 
-Report in the pull request which checks ran with their exits, which scenes were inspected, and what was not
-run and why. A check that could not run is reported as not run, never as passed.
+Report in the pull request which checks ran with their exits, the test build the maintainer checked, and what
+was not run and why. A check that could not run is reported as not run, never as passed.
 
 ## Definition of done
 
@@ -75,10 +69,9 @@ change, explain omissions and tool blockers, and merge on CI green on the exact 
 Before a release, test only what changed since the merged pull requests' own checks (the last
 fixes and any failure), with `--contract` when the core loop, a prompt or the tool list changed; CI
 green on the exact commit runs the whole core, frontend and Rust suites, and the release workflow
-builds and verifies both installers. No whole look matrix and no local
-`--rust` unless the change calls for them.
-CI enforces repository contracts and the offline suites on every PR; the rendered matrix,
-judge and live checks run locally and never in CI. A Windows release starts only after CI has
+builds and verifies both installers. No local `--rust` unless the change calls for it.
+CI enforces repository contracts and the offline suites on every PR; live checks run locally and
+never in CI. A Windows release starts only after CI has
 passed on its exact commit or on one with the same files (the merge of an up-to-date pull request; run CI by hand
 when neither did). The version is set in the release's last pull request with `npm run set-version -- x.y.z` (app/),
 never in a pull request of its own, and the release runs from main once that merged. Batch the fixes of a day into
