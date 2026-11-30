@@ -188,10 +188,10 @@ async def _trace_tool_request(request):
     if on_dispatch is not None and request.method == "POST" and request.headers.get("content-type", "").startswith("application/json"):
         try:
             data = json.loads(request.content)
-        except (ValueError, TypeError):
+            if isinstance(data, dict) and data.get("method") == "tools/call":
+                request.extensions["trace"] = dispatch_trace(on_dispatch)
+        except Exception:
             return
-        if isinstance(data, dict) and data.get("method") == "tools/call":
-            request.extensions["trace"] = dispatch_trace(on_dispatch)
 
 
 class _StdioWriter:

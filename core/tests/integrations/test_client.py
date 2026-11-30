@@ -452,6 +452,33 @@ async def test_a_real_http_server_gets_the_headers_and_its_tools_are_called(
     assert not [r for r in caplog.records if r.name.split(".")[0] in ("mcp", "httpx2", "httpcore2")]
 
 
+async def test_dispatch_tracing_leaves_a_streaming_json_request_intact():
+    parts = [b'{"method":', b'"tools/call"}']
+    received = []
+
+    async def stream():
+        for part in parts:
+            yield part
+
+    async def transport(request):
+        received.append(await request.aread())
+        assert "trace" not in request.extensions
+        return httpx2.Response(200)
+
+    dispatched = []
+    token = client_module.TOOL_DISPATCH.set(lambda: dispatched.append(True))
+    try:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(transport),
+                                     event_hooks={"request": [client_module._trace_tool_request]}) as client:
+            result = await client.post("https://mcp.example.invalid", content=stream(),
+                                       headers={"Content-Type": "application/json"})
+    finally:
+        client_module.TOOL_DISPATCH.reset(token)
+    assert result.status_code == 200
+    assert received == [b"".join(parts)]
+    assert dispatched == []
+
+
 async def test_an_http_server_that_is_not_there_is_a_network_failure(vault, free_tcp_port):
     config = ServerConfig(
         id="abc123", name="Remote", transport="http", url=f"http://127.0.0.1:{free_tcp_port}/mcp"
