@@ -14,24 +14,37 @@ tool snapshots and the single CLI driver.
   guidance. PowerShell process defaults cover UTF-8 input/output and encoding-aware
   cmdlets, including Get-Content and Set-Content. Explicit per-command encoding wins.
 - R-TOOL-08 covers foreground and background effects. Each dispatch has a receipt
-  scoped to its foreground turn or background task, even when a provider repeats
-  a call ID. Recovery uses the saved identity, dispatches an approved call once
-  and settles each interrupted dispatch independently. A resumed foreground turn
-  gives its model the stored result of a completed call it replays. Migration 109
-  installs the receipt schema after earlier database upgrades. Delegated desktop
-  requests track computer input through confirmation and recovery. Observations,
-  screenshots and display cards remain repeatable. A read deadline reports that
-  nothing changed. Only `ask_member` and `computer` keep their own longer
-  limits. Other tools on the computer server keep the general deadline.
+  scoped to its foreground turn or background task. The MCP key uses that scope,
+  the tool, its position among that tool's effectful calls, and the argument digest.
+  A consecutive retry with the same arguments after a definite failure keeps the
+  key. Changed arguments and a new call after a success get a new key. Recovery
+  dispatches an approved call once and settles each interrupted dispatch
+  independently. A resumed foreground turn matches a completed call by the
+  original turn, the position for that tool, and the argument digest. A match
+  returns the saved result even with a fresh provider call ID. A new position or
+  changed arguments go through the ordinary dispatch checks. An exact repeat of
+  an earlier uncertain effect still requires checking.
+- Delegated desktop requests track effects through confirmation and recovery.
+  Esc, expiry, and a replacement request settle the receipt when they end a
+  confirmation wait. When a desktop run hands control to the owner, its receipt
+  is done with a paused result. Observations, screenshots and display cards
+  remain repeatable. A read deadline reports that nothing changed. Only
+  `ask_member` and `computer` keep their own longer limits. Other tools on the
+  computer server keep the general deadline.
 - The model reads the terminal class and the tool's instruction. Definite failures
   remain retryable and count toward the loop's failure checks. A connection failure
   or token refresh timeout before dispatch leaves the write safe to retry. A lost
-  or unreadable reply after dispatch directs the member to check the destination. Background completion commits the
-  model result and evidence together with the receipt, and approval recovery returns
-  the saved result. Shortening context preserves the guidance to check a possible
-  effect. See `core/tests/agent/test_effects.py`, `core/tests/agent/test_effect_boundaries.py`,
+  or unreadable reply after dispatch directs the member to check the destination.
+  Background completion commits the model result and evidence with the receipt,
+  and approval recovery returns the saved result. An interrupted built-in write
+  leaves a cut-off step. A rerun tells the model that the call may have run. At a
+  time limit, wrap-up tells the model that an unfinished dispatched write may
+  still take effect. Calls that never left the loop are reported as not made.
+  Shortening context preserves the guidance to check a possible effect.
+  See `core/tests/agent/test_effects.py`, `core/tests/agent/test_effect_boundaries.py`,
   `core/tests/agent/test_effect_recovery.py`, `core/tests/background/test_in_progress.py`,
-  `core/tests/worker/test_loop.py` and `core/tests/worker/test_context.py`.
+  `core/tests/worker/test_wrap_up.py`, `core/tests/worker/test_loop.py` and
+  `core/tests/worker/test_context.py`.
 - Startup ends legacy queued work and repairs unfinished turns of already interrupted
   tasks. Durable queued handoffs and waiting continuations remain recoverable; running
   uncertain effects are never replayed. A worker that disappears closes as interrupted

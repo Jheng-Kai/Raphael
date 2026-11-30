@@ -795,21 +795,45 @@ SCHEMA_V109 = {**SCHEMA_V104, "tool_effects": [
 PENDING_UPGRADES = (63, 64, *range(67, 105), 109)
 
 
-def test_effect_receipts_are_migrated_after_schema_107(monkeypatch, tmp_path):
+def test_effect_receipts_are_migrated_after_schema_107(monkeypatch, tmp_path, caplog):
     path = tmp_path / "v107.db"
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 104)
         conn = db.connect(path)
-    with conn:
-        conn.execute("ALTER TABLE agent_turns ADD COLUMN plan_input TEXT")
-        conn.execute("PRAGMA user_version = 107")
-    conn.close()
+    with closing(conn):
+        conn.executescript("""
+            BEGIN;
+            ALTER TABLE agent_turns ADD COLUMN plan_input TEXT;
+            CREATE TRIGGER clear_later_plan_input AFTER DELETE ON agent_turns
+            WHEN OLD.conversation_id IS NOT NULL BEGIN
+                UPDATE agent_turns SET plan_input = NULL
+                WHERE conversation_id = OLD.conversation_id AND id > OLD.id AND plan_input IS NOT NULL;
+            END;
+            PRAGMA user_version = 107;
+            COMMIT;
+        """)
+        with conn:
+            turn_id = conn.execute(
+                "INSERT INTO agent_turns (created_at_ms, session_id, question, route, prefix, text, status, plan_input) "
+                "VALUES (1, 'sample', 'Save a note', 'answer', '', '', 'running', 'Sample plan')"
+            ).lastrowid
+            task_id = conn.execute(
+                "INSERT INTO worker_tasks (created_at_ms, state, session_id, language, text, turn_id) "
+                "VALUES (1, 'running', 'sample', 'en', 'Save a note', ?)", (turn_id,)
+            ).lastrowid
+        turn_before = tuple(conn.execute("SELECT * FROM agent_turns WHERE id=?", (turn_id,)).fetchone())
+        task_before = tuple(conn.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone())
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 107
 
-    upgraded = db.connect(path)
-    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 109
-    assert "tool_effects" in schema_names(upgraded, "table")
-    assert "plan_input" in {row[1] for row in upgraded.execute("PRAGMA table_info(agent_turns)")}
-    upgraded.close()
+    with caplog.at_level(logging.INFO, logger=db.__name__):
+        with closing(db.connect(path)) as upgraded:
+            assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 109
+            assert "tool_effects" in schema_names(upgraded, "table")
+            assert tuple(upgraded.execute("SELECT * FROM agent_turns WHERE id=?", (turn_id,)).fetchone()) == turn_before
+            assert tuple(upgraded.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone()) == task_before
+        with closing(db.connect(path)) as reopened:
+            assert reopened.execute("PRAGMA user_version").fetchone()[0] == 109
+    assert [record.args[0] for record in caplog.records if record.msg.startswith("Startup migration=")] == [109]
 
 
 def test_upgrade_preserves_computer_choice_and_removes_desktop_control(monkeypatch, tmp_path):
