@@ -59,6 +59,7 @@ def checked(server):
     """A fixture connection as a connection the owner added is: its tools were listed then, so the roster calls it
     ready. Live, a never-checked Guardian with tools made a wrap-up say there was no tool to read the mail with."""
     server.tools_checked_at_ms = server.tools_checked_at_ms or int(time.time() * 1000)
+    server.accept_initial_tools()
     return server
 
 
@@ -82,12 +83,26 @@ class RecordingConnector:
             raise AttributeError(name)
         return getattr(self.production, name)
 
-    async def call_tool(self, server, name, arguments, *, expected, **kwargs):
-        if (server.managed_by == "google" or server.id in self.production_servers) and self.production is not None:
-            return await self.production.call_tool(server, name, arguments, expected=expected, **kwargs)
-        tool = server.tool(name)
-        if not server.id.startswith("guardian-") or tool is None or expected != tool.fingerprint:
+    def _uses_production(self, server):
+        return self.production is not None and (server.managed_by == "google" or server.id in self.production_servers)
+
+    async def list_tools(self, server, **kwargs):
+        if self._uses_production(server):
+            return await self.production.list_tools(server, **kwargs)
+        if not server.id.startswith("guardian-"):
             raise McpFailure("gone")
+        return list(server.tools)
+
+    async def call_tool(self, server, name, arguments, *, expected=None, prepare=None, **kwargs):
+        if self._uses_production(server):
+            return await self.production.call_tool(server, name, arguments, expected=expected, prepare=prepare, **kwargs)
+        tool = server.tool(name)
+        if not server.id.startswith("guardian-") or tool is None or (expected is not None and expected != tool.fingerprint):
+            raise McpFailure("gone")
+        if prepare is not None:
+            arguments = prepare(tool, list(server.tools))
+            if isinstance(arguments, CallOutcome):
+                return arguments
         if self.failure:
             raise McpFailure(self.failure)
         from jsonschema import Draft202012Validator
@@ -1157,7 +1172,7 @@ class RpcDriver:
         server = self.secret_server = SecretServer(self.nonce)
         self.recorder.production = McpConnector(self.app.vault, opener=server.opener)
         self.recorder.production_servers.add(SERVER_ID)
-        self.app.integrations._config.add(server.config())
+        self.app.integrations._config.add(checked(server.config()))
         slot = secret_name(SERVER_ID, "header", "Authorization")
         prompt = "請用天氣服務查明天台北的預報，告訴我服務回傳的預報代號。"
         asked = await self.ask(prompt, member=member)
