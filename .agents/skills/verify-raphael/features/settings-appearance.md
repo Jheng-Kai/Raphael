@@ -73,10 +73,17 @@ and chevron. Each provider is a keyboard-focusable button and the capability swi
 header. `tools-speech-providers` and `onboarding-abilities-choice` verify the shared card and alignment.
 See [Speech output](conversation.md#speech-output) for provider setup.
 
-R-UI-187 also covers the Models provider and subscription lists, Team skills package and skill
-lists, and Safety's vault entries and rules. The `models`, `skill-library-row-lit`, `vault-list` and
-`safety-rules-icons` scenes check those lists. The provider directory and model catalog keep their
-dialog layouts. Menus for models, languages, voices and skill access keep their picker rows.
+R-UI-187 also covers the Models provider and subscription lists and the Team skills package and skill
+lists. The `models` and `skill-library-row-lit` scenes check those lists. The provider directory and
+model catalog keep their dialog layouts. Add provider opens with the search and grouped cards, and a
+role-specific explanation when opened for a restricted role. A search with no matches says so (R-UI-188).
+Menus for models, languages, voices and skill access keep
+their picker rows.
+Safety's vault entries use flat rows with bottom hairlines. The safety rules table aligns actions,
+verdicts and right-aligned controls in three columns. The `vault-list` and `safety-rules-icons` scenes
+cover those layouts.
+About puts the version, Help and license on one rounded card with no hairlines between rows.
+Only the Help and license icon buttons have a hover fill.
 The vault shares its selection rows with group dialogs for member access and import previews.
 The first-run ability overview retains its connection rows.
 

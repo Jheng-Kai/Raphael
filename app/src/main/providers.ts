@@ -86,14 +86,13 @@ export function description(kind: ProviderKind): string {
 }
 
 function directoryHTML(v: ProvidersView, lead = ""): string {
-  let count = 0;
+  const roleNote = ROLE_NOTES[v.role ?? ""]?.();
   const groups = (["official", "gateway", "local"] as const).map((group) => {
     const kinds = v.kinds.filter((k) => k.group === group && fitsRole(k, v.role) && k.name.toLowerCase().includes((v.kindQuery ?? "").trim().toLowerCase()));
     if (group === "gateway") kinds.sort((a, b) => {
       const rank = (id: string) => POPULAR.includes(id) ? POPULAR.indexOf(id) : POPULAR.length;
       return rank(a.kind) - rank(b.kind) || a.name.localeCompare(b.name, "en");
     });
-    count += kinds.length;
     return kinds.length ? `<section class="sgroup"><h3>${esc(GROUP_TITLES[group]())}</h3><p class="note pv-group-note">${esc(GROUP_NOTES[group]())}</p><div class="pv-grid">` + kinds.map((k) => {
       const note = k.available ? description(k) : t("providers.soon");
       const connected = v.providers.some((p) => p.kind === k.kind);
@@ -104,8 +103,8 @@ function directoryHTML(v: ProvidersView, lead = ""): string {
   }).join("");
   return `<div class="cs-scrim" data-pv="scrim" data-dialog="provider:add"><div class="cs-dialog pv-dialog pv-catalog pv-dir" id="pv-dialog" role="dialog" aria-modal="true" aria-labelledby="pv-title" tabindex="-1" data-trap>` +
     `<div class="cs-dlg-head"><h2 id="pv-title">${esc(t("providers.add"))}</h2>${ROLE_LABELS[v.role ?? ""] ? `<span class="pv-for">${esc(t("chooser.slot", { name: ROLE_LABELS[v.role!]() }))}</span>` : ""}<span class="sp"></span>${headerCloseButton(t("providers.close"), ' data-pv="close" data-k="pv-close" data-nav-back')}</div>` +
-    `<div class="pv-scroll"><p class="note">${esc(ROLE_NOTES[v.role ?? ""]?.() ?? t("providers.choose"))}</p>${fieldHTML(t("providers.searchKinds"), v.kindQuery ?? "", { id: "pv-kind-search", icon: "search" })}` +
-    `<div class="pv-directory">${(v.kindQuery ?? "").trim() ? "" : lead}${groups || `<p class="note" role="status">${esc(t("providers.noMatches"))}</p>`}</div><p class="pv-results note" role="status">${esc(t("providers.results", { p0: count }))}</p></div></div></div>`;
+    `<div class="pv-scroll">${roleNote ? `<p class="note">${esc(roleNote)}</p>` : ""}${fieldHTML(t("providers.searchKinds"), v.kindQuery ?? "", { id: "pv-kind-search", icon: "search" })}` +
+    `<div class="pv-directory">${(v.kindQuery ?? "").trim() ? "" : lead}${groups || `<p class="note" role="status">${esc(t("providers.noMatches"))}</p>`}</div></div></div></div>`;
 }
 const errorText = (error: ProvidersView["error"]): string => t(error === "account" ? "providers.invalidAccount" : "providers.error");
 function validAccount(value: string): boolean {

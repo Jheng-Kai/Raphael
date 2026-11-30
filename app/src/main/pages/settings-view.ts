@@ -544,8 +544,8 @@ function aboutHTML(v: SettingsView): string {
     row(t("settings.078"), "", `<span class="val num">${esc(v.version)}</span>`) +
     // The row names it; its control is an icon, never the same words again:
     // a page out of the app has the outward arrow, one inside it the chevron.
-    row(t("nav.help"), "", iconBtn("external", t("desktop.openShort"), ' data-act="help"'), { cls: "row-open" }) +
-    row(t("settings.079"), t("settings.080"), iconBtn("right", t("settings.081"), ' data-act="license"'), { cls: "row-open" }) +
+    row(t("nav.help"), "", iconBtn("external", t("desktop.openShort"), ' data-act="help"')) +
+    row(t("settings.079"), t("settings.080"), iconBtn("right", t("settings.081"), ' data-act="license"')) +
     `</div>` +
     updateHTML(v.update ?? null, v.device.auto_update ?? false, v.version) +
     t("settings.082")

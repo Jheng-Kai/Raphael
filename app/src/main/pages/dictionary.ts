@@ -67,7 +67,6 @@ export function createDictionary(app: AppContext): DictionaryPage {
     `<input type="file" accept=".csv,.txt,text/csv,text/plain" hidden data-import-file aria-label="${esc(t("dictionary.034"))}">` +
     `<div class="tools">` +
     tabs(FILTERS.map((f) => ({ id: f.id, label: f.name, attrs: ` data-filter="${f.id}"` })), "all", { label: t("common.filter"), kind: "filter" }) +
-    `<span class="count num"></span>` +
     `<div class="dsearch">${fieldHTML(t("dictionary.016"), "", { icon: "search", get label() { return t("dictionary.016"); }, id: "dict-q" })}</div></div>` +
     `<div class="learn-hint" hidden></div>` +
     `<div class="wgrid"></div><div class="empty" hidden></div>`;
@@ -78,7 +77,6 @@ export function createDictionary(app: AppContext): DictionaryPage {
   const addBox = el.querySelector<HTMLElement>(".addword")!;
   const newButton = el.querySelector<HTMLElement>('[data-act="new"]')!;
   const searchInput = el.querySelector<HTMLInputElement>("#dict-q")!;
-  const count = el.querySelector<HTMLElement>(".count")!;
   const grid = el.querySelector<HTMLElement>(".wgrid")!;
   const empty = el.querySelector<HTMLElement>(".empty")!;
   const hintBox = el.querySelector<HTMLElement>(".learn-hint")!;
@@ -121,7 +119,6 @@ export function createDictionary(app: AppContext): DictionaryPage {
     }
     const kept = entries.filter((entry) => !deleting.has(entry.id));
     const shown = kept.filter((entry) => matches(entry, filter, query));
-    count.textContent = t("dictionary.017", { p0: shown.length });
     // The words come in one after another when the list is new (a load, a filter, a search); drawn
     // again for the same list (a word deleted or added), they stand still (styles.css `data-stagger`).
     const list = `${filter}|${query}`;

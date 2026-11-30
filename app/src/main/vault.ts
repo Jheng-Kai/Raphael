@@ -114,7 +114,7 @@ export function vaultHTML(v: VaultView, close = ""): string {
     `<p class="dim">${esc(word("about"))}</p><input type="file" id="vault-file" accept=".csv,text/csv" hidden>` +
     (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "") + preview +
     tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}"` })), v.filter, { kind: "nav", label: word("title"), plain: true }) +
-    `<div class="slist vault-list">${v.entries.filter(e => v.filter === "all" || e.kind === v.filter).map(e => `<div class="row row-open vault-row" data-vault-row="${esc(e.id)}"><div class="lbl vault-copy"><strong class="t">${esc(e.label)}</strong>` +
+    `<div class="vault-list">${v.entries.filter(e => v.filter === "all" || e.kind === v.filter).map(e => `<div class="vault-row" data-vault-row="${esc(e.id)}"><div class="vault-copy"><strong>${esc(e.label)}</strong>` +
       (e.origin ? `<small>${esc(e.origin)}</small>` : "") + `<small>${esc(e.members === "all" ? word("everyone") : e.members.map(id => v.members.find(m => m.id === id)?.name ?? String(id)).join("、"))}</small>` +
       (e.hint ? `<p>${esc(e.hint)}</p>` : "") + `</div>${iconBtn("pencil", word("edit"), ` data-vault="edit" data-id="${esc(e.id)}"`)}</div>`).join("") || `<p class="dim">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;
 }

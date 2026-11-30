@@ -2,11 +2,17 @@
 
 Layout, controls, menus, floating surfaces, the sidebar, navigation, colours, words on screen and the guide. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## List and grid wording
+
+| ID | Date | Rule | Check | Gate | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-UI-188 | 2026-11-30 | A list or grid does not state its own size in a line of its own. The Add provider dialog shows search feedback when no providers match. The Dictionary toolbar holds the filters and search. | vitest | hard | app/src/main/providers.test.ts::the Add provider dialog shows search feedback only for no matches (R-UI-188); app/src/main/pages/dictionary.test.ts::the Dictionary toolbar has filters and search with no term count (R-UI-188) |
+
 ## Settings lists
 
 | ID | Date | Rule | Check | Gate | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| R-UI-187 | 2026-11-29 | Settings lists use the shared section heading and one rounded `.slist` of `.row` entries with shared hairlines. A row that opens a page or dialog uses the shared edge-to-edge hover fill on `::after`. The `::before` layer draws hairlines. Capability pages keep their switch in the header and list providers in one Installed card, with the mark, name and muted status at the left and the selected check and chevron at the right. Pickers in menus and dialogs keep their selection layouts. | vitest, look | hard | app/src/ui-rules.test.ts::navigable Settings rows share an edge-to-edge hover layer (R-UI-187); app/src/main/pages/settings-view.test.ts::Settings tab pages use shared list rows outside their picker dialogs (R-UI-187); app/src/main/services.test.ts::every capability uses one shared Settings card of provider buttons; app/scripts/look/checks.test.mjs::checks a middle Settings row's full-width hover layer; tools; tools-speech-providers; skill-library-row-lit; member-settings-skill-row-hover |
+| R-UI-187 | 2026-11-29 | Settings lists use the shared section heading and one rounded `.slist` of `.row` entries with shared hairlines. A row that opens a page or dialog uses the shared edge-to-edge hover fill on `::after`. The `::before` layer draws hairlines. Capability pages keep their switch in the header and list providers in one Installed card, with the mark, name and muted status at the left and the selected check and chevron at the right. Pickers in menus and dialogs keep their selection layouts. The Safety tab's vault list and safety rules table keep their own layouts, as does the About card, whose buttons have their own hover and whose rows have no hairlines. | vitest, look | hard | app/src/ui-rules.test.ts::navigable Settings rows share an edge-to-edge hover layer (R-UI-187); app/src/main/pages/settings-view.test.ts::Settings tab pages use shared list rows outside their picker dialogs (R-UI-187); app/src/ui-rules.test.ts::the About card has no hairlines between rows (R-UI-187); app/src/main/pages/settings-view.test.ts::the About card keeps hover on its own buttons (R-UI-187); app/src/main/services.test.ts::every capability uses one shared Settings card of provider buttons; app/scripts/look/checks.test.mjs::checks a middle Settings row's full-width hover layer; tools; tools-speech-providers; skill-library-row-lit; member-settings-skill-row-hover |
 
 ## Conversation typography and neutral surfaces
 

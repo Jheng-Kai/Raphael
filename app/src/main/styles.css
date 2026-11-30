@@ -515,7 +515,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @container main (max-width: 600px) {
   .addword .field, .addword .field:first-child { flex: 1 1 calc(50% - 4px); min-width: 0; }
 }
-.tools .count { font-size: var(--fs-xs); color: var(--text-3); }
 .dsearch { margin-left: auto; display: flex; flex: 1; justify-content: flex-end; min-width: 160px; }
 .dsearch .field { max-width: 260px; }
 .chip { display: inline-flex; align-items: center; height: 26px; border-radius: var(--r-lg); border: 1px dashed var(--btn-edge); background: transparent; font-size: var(--fs-xs); color: var(--text); }
@@ -556,7 +555,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 :is(.modal-body, .svc-page, .ms-pane) .slist { --slist-pad: var(--sp-4); padding-inline: var(--slist-pad); border-radius: var(--r-lg); border: 1px solid var(--float-edge); background: var(--panel); }
 :is(.modal-body, .svc-page, .ms-pane) .slist > .row { min-height: 52px; padding: var(--sp-2) 0; }
 .modal-body .slist > .row + .row::before, .modal-body .slist > .note + .row::before { display: none; }
-:is(.set-content, .svc-page, .ms-pane) .slist > .row + .row::before { display: block; }
+:is(.set-content, .svc-page, .ms-pane) .slist:not(.about) > .row + .row::before { display: block; }
 :is(.modal-body, .svc-page, .ms-pane) .sgroup > h2, .modal-body .sgroup > .data-heading > h2 { margin: 0 0 var(--sp-2); font-weight: 500; font-size: var(--fs-xs); }
 .modal-body .sgroup > .data-heading { padding-left: 0; }
 .modal-body .sgroup > .data-heading > h2 { margin-bottom: 0; }
