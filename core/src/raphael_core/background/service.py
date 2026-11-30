@@ -101,7 +101,7 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn
-from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours
+from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
 from ..agent.progress_updates import ProgressUpdates
@@ -956,12 +956,8 @@ class BackgroundService:
 
     async def answer_as_member(self, member_id, params):
         answerer = Answerer.member(member_id)
-        identifier = params.get("id")
-        question = self.owner_questions.get(identifier) if isinstance(identifier, str) else None
-        if (question is not None and question["state"] == "asked" and params.get("answer") is not None
-                and self.owner_questions.may_answer(question, answerer)):
-            self.bring_owner_question(identifier)
-        return await self.owner_questions.answer(params, answerer=answerer)
+        return await self.owner_questions.answer(params, answerer=answerer,
+                                                 before=lambda question: self.bring_owner_question(question["id"]))
 
     def _tasks_above(self, source_turn_id) -> set[int]:
         held: set[int] = set()
@@ -980,7 +976,7 @@ class BackgroundService:
     def _colleague_question(self, question) -> dict:
         task = self._store.get(question["task_id"])
         speaker = self._speaker(task.member_id)
-        return {"task_id": task.id, "title": title(task.text), "member_id": task.member_id,
+        return {"task_id": task.id, "ref": question_ref(question["id"]), "title": title(task.text), "member_id": task.member_id,
                 "member_name": (speaker.name if speaker else "") or f"#{task.member_id}",
                 "question": question["question"], "options": question.get("options", []),
                 "multiple": bool(question.get("multiple")), "free_text": question.get("free_text", True), "skip_allowed": False}
@@ -990,19 +986,17 @@ class BackgroundService:
         held = self._tasks_above(source_turn_id)
         waiting = [question for question in self.owner_questions.waiting_for(speaker.id) if question["task_id"] not in held]
         if not arguments or arguments == {"task_id": None}:
-            return ToolResult(name, True, {"questions": [self._colleague_question(question) for question in waiting]})
-        wanted = arguments.get("task_id")
-        if set(arguments) - {"task_id", "answer"} or type(wanted) is not int or "answer" not in arguments:
+            return ToolResult(name, True, {"questions": [self._colleague_question(question) for question in waiting]}, untrusted=True)
+        wanted, ref = arguments.get("task_id"), arguments.get("ref")
+        if (set(arguments) - {"task_id", "ref", "answer"} or type(wanted) is not int or not isinstance(ref, str) or not ref
+                or "answer" not in arguments):
             return ToolResult(name, False, None, "bad_arguments", instruction=ANSWER_WORK_REFUSALS["bad_arguments"])
-        question = next((item for item in waiting if item["task_id"] == wanted), None)
-        if question is None:
-            latest = self._metrics_conn.execute(
-                "SELECT id FROM owner_questions WHERE task_id=? ORDER BY created_at_ms DESC, rowid DESC LIMIT 1", (wanted,)).fetchone()
-            closed = self.owner_questions.get(latest[0]) if latest else None
-            if (closed is None or closed["state"] == "asked" or wanted in held
-                    or not self.owner_questions.may_answer(closed, Answerer.member(speaker.id))):
-                return ToolResult(name, False, None, "not_yours", instruction=ANSWER_WORK_REFUSALS["not_yours"])
-            question = closed
+        asked = {question["id"] for question in waiting}
+        question = next((item for item in map(self.owner_questions.get, [row[0] for row in self._metrics_conn.execute(
+            "SELECT id FROM owner_questions WHERE task_id=?", (wanted,))]) if item and question_ref(item["id"]) == ref), None)
+        if (question is None or wanted in held or not self.owner_questions.may_answer(question, Answerer.member(speaker.id))
+                or (question["state"] == "asked" and question["id"] not in asked)):
+            return ToolResult(name, False, None, "not_yours", instruction=ANSWER_WORK_REFUSALS["not_yours"])
         try:
             result = await self.answer_as_member(speaker.id, {"id": question["id"], "answer": arguments["answer"]})
         except RpcError as refused:

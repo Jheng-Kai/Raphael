@@ -1,4 +1,5 @@
 """Durable owner answers. These cards grant no permission to execute an action."""
+import hashlib
 import json
 import re
 import secrets
@@ -30,6 +31,10 @@ class Answerer:
 
 OWNER = Answerer("owner")
 SYSTEM = Answerer("system")
+
+
+def question_ref(identifier):
+    return hashlib.sha256(f"question:{identifier}".encode()).hexdigest()[:12]
 
 
 LABEL_MAX, DESCRIPTION_MAX, SUBTITLE_MAX, OPTION_MAX = 80, 120, 120, 4
@@ -221,7 +226,7 @@ class OwnerQuestions:
             taken = taken or answered is not None
         return taken
 
-    async def answer(self, params, *, answerer):
+    async def answer(self, params, *, answerer, before=None):
         if not isinstance(answerer, Answerer) or answerer.kind == "system":
             raise not_yours()
         skipped = params.get("skip")
@@ -236,7 +241,8 @@ class OwnerQuestions:
             raise not_yours()
         member = answerer.kind == "member"
         if member and question["state"] != "asked":
-            raise RpcError(INVALID_PARAMS, "This question was already answered", {"kind": "already_answered"})
+            raise RpcError(INVALID_PARAMS, "This question is closed",
+                           {"kind": "cancelled" if question["state"] == "cancelled" else "already_answered"})
         answer = params.get("answer")
         if member and (skipped or answer is None):
             raise RpcError(INVALID_PARAMS, "Only the owner may skip or dismiss a question", {"kind": "owner_only"})
@@ -257,6 +263,8 @@ class OwnerQuestions:
                     or len(set(chosen)) != len(chosen) or len(chosen) > len(options) + 1 or any(len(item) > 4000 for item in chosen)
                     or "" in chosen or (own and (len(own) > 1 or not question.get("free_text", True)))):
                 raise invalid_params("choose some of the offered options")
+            if before is not None:
+                before(question)
             self.settle(question["id"], {"state": "answered", "answer": chosen, **by}, answerer=answerer)
             return {"status": self.get(question["id"])["state"]}
         if answer is not None and (not isinstance(answer, str) or not answer.strip() or len(answer) > 4000):
@@ -265,6 +273,8 @@ class OwnerQuestions:
             raise invalid_params("choose one of the offered options")
         if answer is None and question["state"] == "asked" and self.on_cancel:
             await self.on_cancel(question)
+        if answer is not None and before is not None:
+            before(question)
         self.settle(question["id"], {"state": "cancelled"} if answer is None else {"state": "answered", "answer": answer.strip(), **by},
                     answerer=answerer)
         return {"status": self.get(question["id"])["state"]}
