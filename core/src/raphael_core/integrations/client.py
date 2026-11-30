@@ -190,8 +190,8 @@ async def _trace_tool_request(request):
             data = json.loads(request.content)
             if isinstance(data, dict) and data.get("method") == "tools/call":
                 request.extensions["trace"] = dispatch_trace(on_dispatch)
-        except Exception:
-            return
+        except Exception as error:
+            logger.debug("Could not trace an MCP request: %s", type(error).__name__)
 
 
 class _StdioWriter:

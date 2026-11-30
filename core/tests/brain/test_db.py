@@ -829,6 +829,7 @@ def test_effect_receipts_are_migrated_after_schema_107(monkeypatch, tmp_path, ca
         with closing(db.connect(path)) as upgraded:
             assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 109
             assert "tool_effects" in schema_names(upgraded, "table")
+            assert "tool_effects_logical_call" not in schema_names(upgraded, "index")
             assert tuple(upgraded.execute("SELECT * FROM agent_turns WHERE id=?", (turn_id,)).fetchone()) == turn_before
             assert tuple(upgraded.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone()) == task_before
         with closing(db.connect(path)) as reopened:

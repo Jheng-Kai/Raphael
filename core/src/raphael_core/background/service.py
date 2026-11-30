@@ -2460,6 +2460,8 @@ class BackgroundService:
                 spec["tool_conversation"] = [message for message in messages if message.get("role") != "system"]
                 spec["steps"] = recovered.get("steps", [])
             with self._metrics_conn:
+                if step := recovered.get("owner_step"):
+                    self._store.update_step(step["id"], outcome="ok", tier=step["tier"], ms=step["ms"])
                 self._metrics_conn.execute("UPDATE worker_tasks SET continuation=NULL WHERE id=?", (task.id,))
         elif recovered is not None:  # a pause that kept nothing but the wait is still a pause
             results = self._child_results(task.id)
@@ -2841,6 +2843,7 @@ class BackgroundService:
                 self._attachments[task.id] = list(run.attachments)
             self._store.progress(task.id, model_calls=run.model_calls, tool_calls=run.tool_calls, cost_usd=run.ledger.total)
             self._store.pause_for_children(task.id, {"owner_wait": waiting.owner_card, "call_id": waiting.call_id,
+                "owner_step": waiting.owner_step,
                 "spec": spec or {"task_id": task.id, "system": "", "user": task.text}, "messages": reply["messages"],
                 **({"steps": reply["steps"]} if reply.get("steps") else {}), "run_state": run.continuation_state()})
             self._show_owner_wait(task)

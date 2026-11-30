@@ -34,7 +34,7 @@ Raphael accepts committed or not-applied effect metadata from its local Google
 adapter. External MCP response metadata remains tool data. Dispatch is tracked
 at the tool request's transport. Connecting, refreshing a token and listing tools
 precede dispatch. HTTP tracing leaves streaming request bodies for the transport
-to read. When a write is sent and its reply is lost or unreadable, the
+to read and logs tracing failures at debug level. When a write is sent and its reply is lost or unreadable, the
 model must check the destination before repeating it. For an email or Slack draft
 send, the card withholds the retry action for that saved revision.
 

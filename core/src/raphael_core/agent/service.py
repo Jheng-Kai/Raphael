@@ -2445,7 +2445,7 @@ class AgentService:
                                     conversation_id=ask.conversation_id, language=ask.language, done=ask.made,
                                     on_end=lambda final: self._settle_computer_effect(run, final, handback=True))
         result = {"status": "handback", "turn_id": ask.turn_id, "card": card.view()}
-        ask.waiting_computer = True
+        ask.waiting_computer = run.narration is not None
         run.written = True
         self._turn_changed(ask.turn_id, ask.speaker.id)
         return result

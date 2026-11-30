@@ -452,7 +452,8 @@ async def test_a_real_http_server_gets_the_headers_and_its_tools_are_called(
     assert not [r for r in caplog.records if r.name.split(".")[0] in ("mcp", "httpx2", "httpcore2")]
 
 
-async def test_dispatch_tracing_leaves_a_streaming_json_request_intact():
+async def test_dispatch_tracing_leaves_a_streaming_json_request_intact(caplog):
+    caplog.set_level(logging.DEBUG, logger=client_module.__name__)
     parts = [b'{"method":', b'"tools/call"}']
     received = []
 
@@ -477,6 +478,8 @@ async def test_dispatch_tracing_leaves_a_streaming_json_request_intact():
     assert result.status_code == 200
     assert received == [b"".join(parts)]
     assert dispatched == []
+    assert any(record.levelno == logging.DEBUG and "RequestNotRead" in record.getMessage()
+               for record in caplog.records if record.name == client_module.__name__)
 
 
 async def test_an_http_server_that_is_not_there_is_a_network_failure(vault, free_tcp_port):

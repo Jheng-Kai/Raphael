@@ -28,10 +28,10 @@ tool snapshots and the single CLI driver.
 - Delegated desktop requests track effects through confirmation and recovery.
   Esc, expiry, and a replacement request settle the receipt when they end a
   confirmation wait. A desktop handback keeps the receipt pending. The original
-  turn gets the pause instruction. A repeat after handback gets the final desktop
-  result or an unknown outcome if the run could not confirm completion.
-  Observations, screenshots and display cards
-  remain repeatable. A read deadline reports that nothing changed. Only
+  turn gets the pause instruction. Only a narrated turn marks its activity as
+  waiting for the desktop. A repeat after handback gets the final desktop result
+  or an unknown outcome if the run could not confirm completion. Observations,
+  screenshots and display cards remain repeatable. A read deadline reports that nothing changed. Only
   `ask_member` and `computer` keep their own longer limits. Other tools on the
   computer server keep the general deadline.
 - The model reads the terminal class and the tool's instruction. Definite failures
@@ -43,7 +43,8 @@ tool snapshots and the single CLI driver.
   approved, leaves a cut-off step. A rerun tells the model that the call may have
   run. At a time limit, wrap-up reports that an unfinished dispatched write may
   still take effect. Calls refused by the loop or host before dispatch are
-  reported as not made.
+  reported as not made. A background tool that waits for an owner card keeps
+  one step, which the answer settles when the task resumes.
   Shortening context preserves the guidance to check a possible effect.
   See `core/tests/agent/test_effects.py`, `core/tests/agent/test_effect_boundaries.py`,
   `core/tests/agent/test_effect_recovery.py`, `core/tests/background/test_in_progress.py`,

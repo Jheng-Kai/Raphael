@@ -253,6 +253,7 @@ class Waiting:
     screening: Screening
     owner_card: str | None = None
     effect_id: str | None = None
+    owner_step: dict | None = None
 
     @property
     def receipt_id(self):
@@ -1244,11 +1245,8 @@ class TaskRun:
                     self._end_step(sent, outcome="cancelled", reason="cancelled", ms=_ms(began), **step)
                 raise
             if result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
-                if sent is not None:
-                    self._end_step(sent, outcome="ok", ms=_ms(began), **step)
-                self.waiting = Waiting(waiting.alias, ref, dict(waiting.arguments), waiting.call_id, waiting.tier, PASS,
-                                       result.data["owner_wait"])
-                raise stopped(WAITING)
+                self._wait_for_owner_card(waiting.alias, ref, waiting.arguments, waiting.call_id, waiting.tier,
+                                          result.data["owner_wait"], sent, began)
             outcome = "ok" if result.ok else ("timeout" if result.error == "timeout" else "error")
             self._gate.record_builtin(ref.name, outcome=outcome, task_id=self.task_id)
             self._end_step(sent, outcome=outcome, ms=_ms(began), reason=reason_of(outcome, result.error), **step)
@@ -1350,6 +1348,15 @@ class TaskRun:
         told = USE_REFUSALS[kind] + (self._nearby(named) if kind == "unknown_tool" else "")
         return {"ok": False, "kind": kind, "content": "", "instruction": told, "truncated": False}, "blocked", "T0"
 
+    def _wait_for_owner_card(self, alias, ref, arguments, call_id, tier, card, sent, began):
+        if sent is None:
+            sent = self._step(kind="tool", tool=ref.name, server=ref.server, tier=tier.name,
+                              outcome="in_progress", ms=0)
+        owner_step = {"id": sent, "tier": tier.name, "ms": _ms(began)} if sent is not None else None
+        self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier, PASS,
+                               owner_card=card, owner_step=owner_step)
+        raise stopped(WAITING)
+
     async def _builtin(
         self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None
     ) -> tuple[dict, str, str | None, str | None, int | None]:
@@ -1411,11 +1418,8 @@ class TaskRun:
                 self._end_step(sent, outcome="cancelled", reason="cancelled", ms=_ms(began), **step)
             raise
         if owner_tool and result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
-            if sent is not None:
-                self._end_step(sent, outcome="ok", ms=_ms(began), **step)
-            self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier or Tier.T0, PASS,
-                                   result.data["owner_wait"])
-            raise stopped(WAITING)
+            self._wait_for_owner_card(alias, ref, arguments, call_id, tier or Tier.T0,
+                                      result.data["owner_wait"], sent, began)
         self._memory_untrusted = self._memory_untrusted or result.untrusted
         if result.error == "url_not_seen":
             outcome = "blocked"

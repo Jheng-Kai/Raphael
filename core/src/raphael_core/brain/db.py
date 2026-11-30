@@ -2595,7 +2595,6 @@ CREATE TRIGGER IF NOT EXISTS clear_task_tool_effects AFTER DELETE ON worker_task
 END;
 ALTER TABLE tool_effects ADD COLUMN provider_call_id TEXT;
 ALTER TABLE tool_effects ADD COLUMN idempotency_key TEXT;
-CREATE INDEX tool_effects_logical_call ON tool_effects(turn_key, provider_call_id, digest);
 PRAGMA user_version = 109;
 COMMIT;
 """

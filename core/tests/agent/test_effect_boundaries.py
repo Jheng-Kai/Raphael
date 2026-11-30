@@ -13,12 +13,14 @@ from raphael_core.computer import run as computer_run
 from raphael_core.computer.handback import HandbackCards
 from raphael_core.computer.run import ComputerRuns
 from raphael_core.memory import tool_events
+from raphael_core.members import activity
 from raphael_core.members.service import MembersService
 from raphael_core.worker import loop as worker_loop
 
 from background.test_run import Rig
 from computer.conftest import FakeShell, calculator, call, reply, windows
 from computer.test_handback import Desktop, hands_over
+from .conftest import decision
 from .test_narration import chat, use
 from .test_plugins import plugins
 from .test_service import make_rig
@@ -219,6 +221,39 @@ async def test_resuming_a_desktop_handback_replays_the_final_outcome(conn, clien
         assert '"paused": true' not in result
         expected = "The studio is open." if completed else "Outcome unknown"
         assert expected in result
+    finally:
+        await cards.aclose()
+
+
+async def test_direct_desktop_handback_leaves_member_activity_idle(conn, client, make_rig, monkeypatch):
+    shell = FakeShell()
+    Desktop(shell)
+    runs = ComputerRuns(shell.bridge)
+    begin = runs.begin
+    endings = []
+    finish_state = activity.finish_state
+
+    def start_with_handback(run):
+        assert run.narration is None
+        run._handback = True
+        return begin(run)
+
+    def observe_finish(status):
+        endings.append(status)
+        return finish_state(status)
+
+    monkeypatch.setattr(runs, "begin", start_with_handback)
+    monkeypatch.setattr(activity, "finish_state", observe_finish)
+    cards = HandbackCards(conn, runs)
+    model = ScriptedModel(*hands_over())
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    client.decisions.append(decision("operate"))
+    rig = make_rig(computer=runs, handbacks=cards)
+    try:
+        asked = await rig.ask("Open the studio on this desktop.", language="en")
+        assert asked["status"] == "handback"
+        assert endings and "waiting" not in endings
+        assert rig.service.activity.state(0) == "idle"
     finally:
         await cards.aclose()
 
