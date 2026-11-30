@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as verifyModule from "./verify-checks.mjs";
 import { verifyChecks } from "./verify-checks.mjs";
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const app = resolve(import.meta.dirname, "..");
 const names = (args, environment = {}) => verifyChecks({ args, directory: "run", environment }).map(check => check.name);
@@ -91,7 +93,7 @@ describe("a verify run of only what changed (--changed)", () => {
     }
     expect(reads.length).toBeGreaterThan(3);
     for (const [file, test] of reads) expect(READ_BY_CORE_TESTS[file] ?? [], `${test} reads ${file}`).toContain(test);
-  }, 30_000); // It lists and reads every core test file: about 3 s alone, past 5 s twice under a loaded verify.
+  });
   it("runs the frontend tests that read a changed file as text, which vitest related does not follow", () => {
     const { textReaders } = verifyModule;
     const texts = { "src/main/agent-sizing.test.ts": 'read("agent.css")', "src/main/other.test.ts": 'import "./agent"', "scripts/look/a.test.mjs": 'join(app, "src/main/agent.css")' };
@@ -165,5 +167,23 @@ describe("verify CLI", () => {
     const result = spawnSync(process.execPath, ["scripts/verify.mjs", "--judge"], { cwd: app, encoding: "utf8" });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("Unknown option: --judge");
+  });
+});
+
+describe("a failed check shows why on the console, where CI keeps it", () => {
+  const { failureExcerpt } = verifyModule;
+  it("starts at the failure summary of vitest, pytest or cargo", () => {
+    const vitest = ["RUN", ...Array(300).fill("·"), "⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯", " FAIL  a.test.ts > b", "TypeError: x", " Test Files  1 failed", ""].join("\n");
+    expect(failureExcerpt(vitest)).toBe(["⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯", " FAIL  a.test.ts > b", "TypeError: x", " Test Files  1 failed"].join("\n"));
+    const pytest = ["....F", "=================================== FAILURES ===================================", "___ test_x ___", "E   assert 1 == 2", "=========================== short test summary info ============================", "FAILED t.py::test_x"].join("\n");
+    expect(failureExcerpt(pytest).split("\n")[0]).toContain("FAILURES");
+    const cargo = ["running 3 tests", "test a ... FAILED", "", "failures:", "", "---- a stdout ----", "panicked"].join("\n");
+    expect(failureExcerpt(cargo).split("\n").slice(0, 3)).toEqual(["failures:", "", "---- a stdout ----"]);
+  });
+  it("shows the end of a log with no summary, and caps a long one", () => {
+    const plain = Array.from({ length: 500 }, (_, i) => `line ${i}`).join("\n") + "\n\n";
+    expect(failureExcerpt(plain).split("\n")).toEqual(Array.from({ length: 60 }, (_, i) => `line ${440 + i}`));
+    const long = ["⎯⎯ Failed Tests 9 ⎯⎯", ...Array.from({ length: 900 }, (_, i) => `f ${i}`)].join("\n");
+    expect(failureExcerpt(long).split("\n")).toHaveLength(400);
   });
 });

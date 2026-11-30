@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 from harness_kit import CrashPoint, InjectedCrash
+from raphael_core.agent.owner_questions import OWNER
 from raphael_core.brain.db import connect
 from raphael_core.background.snapshot import take_snapshot
 from raphael_core.agent.history import AgentHistory
@@ -154,7 +155,7 @@ async def test_existing_background_card_waits_for_its_real_outcome(make_rig, nam
     assert shown == [(origin, 0, name)]
     [wait] = rig.service.owner_questions.for_turn(origin)
     rig.client.replies = [report("The owner finished.")]
-    rig.service.owner_questions.settle(wait["id"], {"state": "completed"})
+    rig.service.owner_questions.settle(wait["id"], {"state": "completed"}, answerer=OWNER)
     await rig.wait_for_reports()
     assert "completed" in rig.client.chat_calls[-1]["messages"][-1]["content"]
 

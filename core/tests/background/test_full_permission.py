@@ -2,11 +2,13 @@
 import pytest
 
 from raphael_core.agent.gate import ToolGate
+from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.policy import Action
-from raphael_core.agent.safety import DENY, SafetyGuard, SafetyRules
+from raphael_core.agent.safety import ALLOW, ASK, DENY, PASS, Proposed, SafetyGuard, SafetyRules
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.protocol import RpcError
 
+from .conftest import until
 from .test_questions import ScriptedJudge, note_then_report, questions
 
 
@@ -32,6 +34,38 @@ async def test_a_rule_that_forbids_still_forbids(make_rig, plugins, calls, conn)
     rig.submit()
     await rig.wait_for_reports()
     assert calls == []
+
+
+async def test_a_rule_that_asks_still_asks(make_rig, plugins, calls, conn):
+    SettingsStore(conn).set("action_mode", "bypass")
+    rules = SafetyRules(conn)
+    rules.create("寫筆記", ASK)
+    rig = make_rig(safety=SafetyGuard(rules, ScriptedJudge({1})))
+    await plugins.connect(note="T1")
+    note_then_report(rig)
+    rig.submit()
+    await until(lambda: questions(rig))
+    assert calls == []
+    assert "寫筆記" in questions(rig)[0]["text"]
+
+
+@pytest.mark.parametrize(("verdict", "expected"), [(ASK, ASK), (DENY, DENY), (ALLOW, PASS.verdict)])
+async def test_only_the_owners_own_ask_and_never_rules_hold_a_call(conn, verdict, expected):
+    SettingsStore(conn).set("action_mode", "bypass")
+    rules = SafetyRules(conn)
+    rules.create("寫筆記", verdict)
+    gate = ToolGate(conn=conn, safety=SafetyGuard(rules, ScriptedJudge({1})))
+    screening = await gate.screen(Proposed("Notes__note", "Write a note"), language="zh-TW", ledger=Ledger(None))
+    assert screening.verdict == expected
+
+
+async def test_a_call_no_rule_matches_is_not_asked_about(conn):
+    SettingsStore(conn).set("action_mode", "bypass")
+    rules = SafetyRules(conn)
+    rules.create("寫筆記", ASK)
+    gate = ToolGate(conn=conn, safety=SafetyGuard(rules, ScriptedJudge()))
+    screening = await gate.screen(Proposed("Notes__note", "Write a note"), language="zh-TW", ledger=Ledger(None))
+    assert screening.verdict == PASS.verdict
 
 
 def test_the_door_stands_open_only_in_this_mode(conn):

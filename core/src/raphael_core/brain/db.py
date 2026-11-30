@@ -2572,14 +2572,49 @@ COMMIT;
 """
 
 
-_MIGRATIONS[106] = """
+_MIGRATIONS[107] = """
+BEGIN;
+ALTER TABLE agent_turns ADD COLUMN plan_input TEXT;
+CREATE TRIGGER clear_later_plan_input AFTER DELETE ON agent_turns
+WHEN OLD.conversation_id IS NOT NULL BEGIN
+    UPDATE agent_turns SET plan_input = NULL
+    WHERE conversation_id = OLD.conversation_id AND id > OLD.id AND plan_input IS NOT NULL;
+END;
+PRAGMA user_version = 107;
+COMMIT;
+"""
+
+
+_MIGRATIONS[108] = """
+BEGIN;
+CREATE TABLE IF NOT EXISTS channel_receipts (
+    channel_key TEXT PRIMARY KEY,
+    turn_id INTEGER NOT NULL,
+    received_at_ms INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'sent', 'given_up')),
+    units INTEGER NOT NULL DEFAULT 0,
+    sent_at_ms INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    retry_at_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS channel_receipts_turn ON channel_receipts(turn_id);
+CREATE INDEX IF NOT EXISTS channel_receipts_pending ON channel_receipts(received_at_ms) WHERE state = 'pending';
+CREATE TRIGGER IF NOT EXISTS channel_receipts_delete AFTER DELETE ON agent_turns BEGIN
+    DELETE FROM channel_receipts WHERE turn_id = OLD.id;
+END;
+PRAGMA user_version = 108;
+COMMIT;
+"""
+
+
+_MIGRATIONS[109] = """
 BEGIN;
 ALTER TABLE agent_inbox ADD COLUMN steered_into INTEGER;
 CREATE INDEX agent_inbox_steered_into ON agent_inbox(steered_into, seq) WHERE steered_into IS NOT NULL;
 CREATE TRIGGER agent_inbox_forget_steers AFTER DELETE ON agent_turns BEGIN
     UPDATE agent_inbox SET steered_into=NULL WHERE steered_into=OLD.id;
 END;
-PRAGMA user_version = 106;
+PRAGMA user_version = 109;
 COMMIT;
 """
 

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, open, readFile, writeFile } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { coreEnvironment } from "./guardian.mjs";
-import { verifyChecks } from "./verify-checks.mjs";
+import { failureExcerpt, verifyChecks } from "./verify-checks.mjs";
 
 const app = resolve(import.meta.dirname, "..");
 const execute = promisify(execFile);
@@ -108,6 +108,7 @@ if (harnessModels.length > 1 || harnessModels.some(arg => arg === "--harness-mod
   process.removeListener("SIGTERM", interrupted);
   console.log("\nCheck       Result  Seconds");
   for (const result of results) console.log(`${result.check.padEnd(12)}${(result.exitCode === 0 ? "PASS" : "FAIL").padEnd(8)}${result.seconds}`);
+  for (const result of results.filter(result => result.exitCode !== 0 && result.check !== "harness-live")) console.log(`\n--- ${result.check}: ${result.log}\n${failureExcerpt(await readFile(result.log, "utf8"))}`);
   await writeFile(join(directory, "report.json"), JSON.stringify({ results, skipped: checks.slice(results.length).map(check => check.name) }, null, 2) + "\n");
   console.log(`Logs: ${directory}`);
   process.exitCode = process.exitCode || (results.some(result => result.exitCode !== 0) ? 1 : 0);

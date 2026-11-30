@@ -118,6 +118,9 @@ def area(settings, member, folders=default_folders):
 UNCHOSEN_WORDS = ("Nothing was written: this path is in one of the owner's projects that is not chosen for you, so it is never "
                   "written, in any permission mode and with or without a yes. Write in your work folder, or tell the owner "
                   "plainly that they can choose this project for you in the folder menu under the message box.")
+UNCHECKED_WORDS = ("Nothing was done: Raphael could not check whether this call reaches one of the owner's projects that is "
+                   "not chosen for you, so it was held. Try it once more; if it is held again, tell the owner what you meant to "
+                   "change and where.")
 INSIDE, PROJECT, OUTSIDE = "inside", "project", "outside"
 
 

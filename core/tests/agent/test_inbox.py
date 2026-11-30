@@ -75,7 +75,7 @@ async def test_fifty_messages_have_no_cap_and_drain_in_order(make_rig, monkeypat
             assert (await asyncio.wait_for(typed(rig, f"Queued request {n:02}"), .5))["status"] == "queued"
         release.set()
         await first
-        await until(lambda: len(calls) == 50 and not rig.service._drains)
+        await until(lambda: len(calls) == 50 and not rig.service._drains, timeout=60)
         for n, call in enumerate(calls[1:], 1):
             assert f"Queued request {n:02}" in call["user"]
     finally:

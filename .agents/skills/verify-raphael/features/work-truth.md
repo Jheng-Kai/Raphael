@@ -48,6 +48,10 @@ tool snapshots and the single CLI driver.
 - A member ends its own work by `stop_work` (R-STOP-02; `agent/team.py`, `BackgroundService.stop_own_work`): no `task_id`
   lists its unfinished tasks (it does or handed on; not another member's, a room's or the one it runs in), with one it stops
   that task and what waits on it. Checks: `core/tests/background/test_stop_work.py`.
+- A member answers a plain question of work it handed to a colleague by `answer_work` (R-STOP-04; `agent/team.py`,
+  `BackgroundService.answer_work`): no arguments lists the questions waiting (`task_id`, `ref`, the question, its options;
+  untrusted text), with the `task_id`, the `ref` of a listed question and an answer it gives that answer, refused for a `ref`
+  that is no longer the waiting question. Checks: `core/tests/background/test_question_answerers.py`, `core/tests/background/test_answer_work.py`.
 - room_list returns the caller's real room IDs, names and membership, including the
   chief only where actually a member. room_post publishes a completed room turn as
   the caller, checks current membership, and deduplicates a retry of the same source

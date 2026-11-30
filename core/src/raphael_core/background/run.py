@@ -1245,7 +1245,7 @@ class TaskRun:
                     "truncated": False,
                 }
                 return reply, "blocked", tier.name, None
-            if needs_yes(tier >= Tier.T2, screening, firm=firm) and (firm or not gate.full_permission):
+            if needs_yes(tier >= Tier.T2 and (firm or not gate.full_permission), screening, firm=firm):
                 if ref.key in self._unanswered:  # an earlier question about this tool ran out: not asked again in this task
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None

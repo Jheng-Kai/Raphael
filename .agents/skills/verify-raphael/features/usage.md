@@ -2,8 +2,8 @@
 
 ## Sub-features
 
-For direct Anthropic requests (R-CACHE-03), the system tail and recent history
-carry the prompt cache's lifetimes. Marked tools share the four-marker limit.
+For direct Anthropic requests (R-CACHE-03), the system tail and the last stable
+history block carry the prompt cache's lifetimes. Marked tools share the four-marker limit.
 One-shot requests carry no markers. The meter keeps reads, five-minute writes
 and one-hour writes in distinct token counts. `test_prompt_cache.py` captures the
 native Messages request and checks the reported usage without a live model call.

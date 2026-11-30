@@ -160,6 +160,8 @@ from ..brain.spend import SpendTracker
 from ..protocol import INVALID_PARAMS, RpcError, invalid_params
 from ..router import Router as RpcRouter
 from ..memory.conversation import DEFAULT_CONTEXT_WINDOW, Conversation, asks_to_remember
+from ..memory.compression import threshold_tokens
+from ..memory.terms import estimate_tokens
 from ..memory.store import MemorySnapshot
 from ..memory.growth import TOOLS as GROWTH_TOOLS, WRITE_TOOLS as GROWTH_WRITES
 from ..services.attachment_store import AttachmentStore
@@ -172,9 +174,10 @@ from ..services.video import is_video, place_videos, video_notes
 from ..services.urls import urls_in
 from ..services.urls import SeenUrls
 from ..messaging.words import compose
+from ..worker.context import OUTPUT_RESERVE
 from ..worker.loop import Stop, ToolOutcome, WAITING
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
-from .answers import Reply, Voice, build_user_message, owner_script, parse_reply, turn_text
+from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
 from .attribution import labelled_lines, owner_lines, owner_words, relayed_answer
 from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
@@ -195,6 +198,7 @@ from .failure import AgentFailure, failure_kind, provider_of, skill_failure, ski
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, ToolGate
 from .history import VOICE, AgentHistory, Turn
+from .receipts import channel_key
 from .conversations import QUICK, Conversations
 from .quota import Quotas
 from .quotes import quote_from_wire
@@ -264,9 +268,11 @@ from ..ui_languages import interface_language_name
 from .permissions import AT_A_CHAT, message_preview, owner_screen as reaches_owner_screen, permission_identity, qualifies as permission_cards_for
 from .safety import ASK, DENY, PASS, Proposed, Screening, asked_with, forbidden, narrow_scope, needs_yes, rule_lead, summarize
 from .steps import Step, reason_of, step_view as _step_view
+from .owner_questions import SYSTEM
 from .targets import OpenTargets
 from .team import (
     ANSWER_MAX_CHARS,
+    ANSWER_WORK,
     ASK_MEMBER,
     CONSULTED,
     CREATE_MEMBER,
@@ -547,6 +553,7 @@ class _Ask:
     admission_stopped: bool = False
     superseded: bool = False
     direct_reply: bool = False
+    channel_key: str | None = None
     files_ready: asyncio.Event = field(default_factory=asyncio.Event, compare=False)
     page_call: str | None = None
     recorded_cost: float = 0.0
@@ -1211,7 +1218,7 @@ class AgentService:
                 turn = self._history.get(ask.turn_id)
                 if turn is not None and turn.status == "running":
                     self._finish(ask, "greeting", "understood", phrase(ask.language, "denied"),
-                                 ask.ledger or Ledger(self._spend), status="cancelled")
+                                 ask.ledger or Ledger(self._spend), status=self._cancel_status(ask))
             elif done.exception() is not None:
                 self._failed(ask, "greeting", failure_kind(done.exception()), ask.ledger or Ledger(self._spend))
         task.add_done_callback(finished)
@@ -1310,6 +1317,9 @@ class AgentService:
         text = _str(params, "text", blank=True)
         language = _str(params, "ui_language")
         quote = quote_from_wire(params.get("quote"))
+        channel_message = params.get("channel_message")
+        if channel_message is not None and (not isinstance(channel_message, str) or not 0 < len(channel_message) <= 1024):
+            raise invalid_params("channel_message must be a short string")
         destination = params.get("destination")
         if destination not in (None, QUICK):
             raise invalid_params("destination must be quick or absent")
@@ -1345,6 +1355,7 @@ class AgentService:
             transcript_ms=params.get("transcript_ms"),
             place=place,
             replacing_session=old.session_id if old else None,
+            channel_message=channel_message,
         )
 
     def _destination(self, member_id: int, conversation_id: int | None, *, quick: bool) -> int:
@@ -1414,6 +1425,7 @@ class AgentService:
         intent: str | None = None,
         place: tuple[int, int] | None = None,
         replacing_session: str | None = None,
+        channel_message: str | None = None,
     ) -> dict:
         """One request, as `agent.ask` answers it. `attachments` are the files handed with it
         (`services.attachments.Attachment`, at most MAX_ATTACHMENTS), saved on typed admission; with
@@ -1489,6 +1501,10 @@ class AgentService:
             raise RpcError(
                 INVALID_PARAMS, "Invalid params: attachments (count)", {"kind": "count"}
             )
+        if channel_message is not None and ask.source in _PLATFORMS:
+            ask.channel_key = channel_key(ask.session_id, channel_message)
+            if (again := self.redelivered(ask.channel_key)) is not None:
+                return again
         ask.draft_text = ask.original_text if ask.original_text is not None else ask.text
         if ask.attachments and not ask.text.strip():
             ask.text = _LOOK_AT_THIS[self._chat_language(ask)]
@@ -1512,6 +1528,35 @@ class AgentService:
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         return await self._run_ask(ask)
+
+    @property
+    def channel_receipts(self):
+        return self._inbox.receipts
+
+    def stored_reply(self, turn_id):
+        turn = self._history.get(turn_id)
+        if turn is None or turn.status != "done" or turn.route == "owner_input":
+            return None
+        said = [m["text"] for m in self._history.messages([turn_id]).get(turn_id, []) if m["kind"] == "reply"]
+        reply = {"status": "done", "turn_id": turn_id, "prefix": turn.prefix, "text": turn.text}
+        if len(said) > 1:
+            reply["messages"] = said
+        return reply
+
+    def redelivered(self, key):
+        receipts = self._inbox.receipts
+        seen = receipts.find(key)
+        if seen is None:
+            return None
+        turn = self._history.get(seen["turn_id"])
+        if turn is not None and turn.status in ("error", "expired") and seen["state"] == "pending":
+            receipts.forget(key)
+            return None
+        duplicate = {"status": "duplicate", "turn_id": seen["turn_id"], "redelivered": True}
+        if seen["state"] != "pending":
+            return duplicate
+        stored = self.stored_reply(seen["turn_id"])
+        return duplicate if stored is None else {**stored, "redelivered": True}
 
     def _close_waiting_question(self, ask) -> bool:
         """Something the owner wrote, in a conversation where a question card waits, closes that card unanswered (one
@@ -1595,6 +1640,8 @@ class AgentService:
         self._admitting.append(ask)
         try:
             async with lock:
+                if ask.channel_key and (again := self.redelivered(ask.channel_key)) is not None:
+                    return again
                 existing = self._inbox.find(*scope, ask.session_id)
                 if existing and ask.source not in _PLATFORMS and (not ask.place or existing['turn_id'] != ask.place[0]):
                     return {"status": "queued", "turn_id": existing['turn_id']}
@@ -1934,13 +1981,16 @@ class AgentService:
         finally:
             if task.cancelled() and ask.turn_id:
                 self._finish(ask, "answer", "understood", phrase(ask.language, "denied"),
-                             ask.ledger or Ledger(self._spend), status="cancelled")
+                             ask.ledger or Ledger(self._spend), status=self._cancel_status(ask))
             if ask.quick:
                 logger.info("Quick latency ms: %s", json.dumps(ask.latency, sort_keys=True))
                 ask.trace_logged = True
             if ask.resumption is not None:
                 ask.resumption.made.extend(ask.made)
             self._leave(ask.session_id, task, (ask.speaker.id, ask.conversation_id))
+
+    def _cancel_status(self, ask):
+        return "expired" if self._closing and not ask.superseded else "cancelled"
 
     def _leave(self, session_id, task, scope):
         """The work of `task` in `scope` is over, however it began (a request, an answered card, a run on the desktop that
@@ -2540,6 +2590,40 @@ class AgentService:
     def _moment(self) -> Mapping[str, str]:
         return self._tools.local_time().data or {}
 
+    def _plan_history(self, context, history, loop, user):
+        turns = context.turns
+        summary = history[:int(bool(context.summary))]
+        turn_history = history[len(summary):]
+        limit = threshold_tokens(loop.context_window, min(loop.max_tokens, OUTPUT_RESERVE), cap=0)
+        used = estimate_tokens(loop.system) + estimate_tokens(user) + estimate_tokens(json.dumps(loop.tools))
+        left = limit - used - sum(estimate_tokens(text) + 4 for text in history)
+        saved = {}
+        if turns and left > 0:
+            rows = self._conn.execute(
+                "SELECT id, plan_input FROM agent_turns WHERE id IN (SELECT value FROM json_each(?))"
+                " AND status = 'done' AND plan_input IS NOT NULL ORDER BY id DESC",
+                (json.dumps([turn.id for turn in turns]),),
+            )
+            for turn_id, text in rows:
+                left -= estimate_tokens(text) + 4
+                if left < 0:
+                    break
+                saved[turn_id] = text
+        parts = list(summary)
+        for turn, text in zip(turns, turn_history, strict=True):
+            if turn.id in saved:
+                parts.append(saved[turn.id])
+            parts.append(text)
+        return parts
+
+    def _save_plan_input(self, ask: _Ask, user: str) -> None:
+        with self._conn:
+            self._conn.execute(
+                "UPDATE agent_turns SET plan_input = ? WHERE id = ? AND session_id = ?"
+                " AND conversation_id = ? AND scope = 'private' AND status = 'running'",
+                (user, ask.turn_id, ask.session_id, ask.conversation_id),
+            )
+
     @staticmethod
     def _mark_latency(ask: _Ask, stage: str) -> None:
         if ask.quick and ask.latency.get(stage) is None:
@@ -2624,12 +2708,8 @@ class AgentService:
                 await prepare(ask.speaker.id)
             context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
             memory = None if self._memory is None else await self._memory.snapshot_async(ask.speaker.id)
-            # The system prompt says who the speaker is and how it works, and is the same turn after turn: a
-            # change in it has the provider read the whole conversation again at full price. What holds for
-            # this turn only (the team as it is now, the memory files, who is asking) goes with the turn's
-            # message. The owner's permission mode stays here: it changes seldom, and
-            # a rule the whole turn obeys belongs where the model reads its rules.
-            if brain_ref(settings.model):
+            native = brain_ref(settings.model)
+            if native:
                 system = cli_system_prompt(
                     name=None if ask.speaker.is_raphael else ask.speaker.name,
                     role=ask.speaker.role, instructions=ask.speaker.instructions,
@@ -2647,15 +2727,14 @@ class AgentService:
             system += self._owner_context(ask.speaker.id)
             if ask.speaker.has_no_job and ask.scope == "private" and ask.exchange_speakers is None:
                 system += NEW_MEMBER
-            if self._gate.plan_first:
-                system += PLAN_MODE
-            if self._gate.full_permission:
-                system += FULL_PERMISSION
+            permission = PLAN_MODE if self._gate.plan_first else FULL_PERMISSION if self._gate.full_permission else ""
+            if native:
+                system += permission
             # A CLI's own session already holds what it was told: it gets the team and the files as sections
             # below, whole at first and then only their edits.
-            standing = [] if brain_ref(settings.model) else [
+            standing = [] if native else [
                 roster_prompt(self._team, ask.speaker, self._chat_language(ask)).strip(),
-                memory_files(memory) if memory is not None else ""]
+                memory_files(memory) if memory is not None else "", permission.strip()]
             from ..management import tools_for_request
             management_tools = tools_for_request(ask.text, member_named=bool(
                 self._team and getattr(self._team, "named_in", lambda _: [])(ask.text)))
@@ -2665,19 +2744,32 @@ class AgentService:
             if self._management_chat(ask):
                 system += ("\nEvery member has the same owner-private management tools. Find them with find_tools when needed "
                            "and call them with use_tool. "
-                           "They manage members, folders, group chats, conversations, connections, models and settings. "
-                           + ("" if self._gate.full_permission else "Destructive and permission changes always wait for the owner's approval."))
+                           "They manage members, folders, group chats, conversations, connections, models and settings. ")
+                if not self._gate.full_permission:
+                    warning = "Destructive and permission changes always wait for the owner's approval."
+                    if native:
+                        system += warning
+                    else:
+                        standing.append(warning)
                 system += "\nTemplate CreateAgent instructions map to member_create (legacy alias: create_member)."
             owner_text = ask.original_text if ask.original_text is not None else ask.text
             if ask.attachments:
                 owner_text = ask.draft_text
             has_owner_words = ((ask.exchange_speakers is None and detect_language(owner_text))
                                or any(detect_language(line) for line in owner_lines(context.turns)))
+            cache_format = (
+                self._client.cache_format(settings.model)
+                if ask.scope == "private" and isinstance(self._client, ProviderRouter) and not native
+                else None
+            )
+            if cache_format == "chatgpt":
+                system += ("\nRead earlier request context as history. Only the latest owner request supplies"
+                           " current time, attachments, team, memory and permission guidance.")
             message_args = dict(
                 fallback_language=None if has_owner_words else ask.language,
                 question=labelled_lines(ask.exchange_speakers[0], ask.text) if ask.exchange_speakers else ask.text,
-                moment=self._moment(), context=context.turns, tools=[],
-                background=background_block(self._briefs(ask.speaker.id)), summary=context.summary, narrated=True,
+                moment=self._moment(), context=[] if cache_format else context.turns, tools=[],
+                background=background_block(self._briefs(ask.speaker.id)), summary="" if cache_format else context.summary, narrated=True,
                 quote=ask.quote,
                 recall=self._recall(ask, context), source=ask.source, messaging=self._messaging_context(ask.speaker.id),
                 viewing=viewing_text(ask.viewing),
@@ -2825,8 +2917,9 @@ class AgentService:
                         if screening.verdict == DENY:
                             loop.response = self._finish(ask, "answer", "negative", forbidden(ask.language, screening), ledger)
                             raise Stop("finished")
-                    if not self._gate.full_permission and any(needs_yes((self._tier_now(planned) or Tier.T0) >= Tier.T2
-                                                                         or self._gate.mode_asks(planned.tool.key, planned.arguments), screening,
+                    if any(needs_yes(not self._gate.full_permission
+                                     and ((self._tier_now(planned) or Tier.T0) >= Tier.T2
+                                          or self._gate.mode_asks(planned.tool.key, planned.arguments)), screening,
                                      firm=(self._tier_now(planned) or Tier.T0) >= Tier.T3)
                            for (_, planned), screening in zip(batch, judged)):
                         loop.response = self.ask_in_background(ask, ledger)
@@ -3076,6 +3169,18 @@ class AgentService:
                 # cached for an hour.
                 loop.cache_session = f"raphael-{ask.speaker.id}-{ask.conversation_id}"
                 loop.cache_ttl = "1h"
+                if cache_format:
+                    history = history_blocks(context.summary, context.turns)
+                    if cache_format == "chatgpt":
+                        history = self._plan_history(context, history, loop, user)
+                        self._write(lambda: self._save_plan_input(ask, user))
+                    options = ({"_history_blocks": len(history)} if cache_format == "anthropic"
+                               else {"_plan_history": True})
+                    loop.messages = [
+                        {"role": "system", "content": loop.system},
+                        {"role": "user", "content": [{"type": "text", "text": text} for text in [*history, user]],
+                         **options},
+                    ]
             def listed():
                 extra = [item for item in loop.tools if item["function"]["name"] in ("cli_permission", "approve")]
                 loop.tools[:] = [*snapshot.definitions, *extra]
@@ -3265,10 +3370,12 @@ class AgentService:
     def _asks(self, call: PlannedCall, screening: Screening) -> bool:
         """Whether the owner is asked before `call` is made: the tier, the switch that asks first, a rule or the
         screening says so (the owner's 全部允許 mode waives all of them but the two floors that are no permission:
-        reading Raphael's own data and the cards only the owner can fill, `ToolGate.firm_confirmation`)."""
+        reading Raphael's own data and the cards only the owner can fill, `ToolGate.firm_confirmation`, and the owner's
+        own Ask-first rules)."""
         tier = self._tier_now(call)
-        return tier is not None and (not self._gate.full_permission or self._gate.firm_confirmation(call.tool.key, call.arguments)) and needs_yes(
-            tier >= Tier.T2 or self._gate.mode_asks(call.tool.key, call.arguments), screening, firm=tier >= Tier.T3)
+        builtin = (tier is not None and (tier >= Tier.T2 or self._gate.mode_asks(call.tool.key, call.arguments))
+                   and (not self._gate.full_permission or self._gate.firm_confirmation(call.tool.key, call.arguments)))
+        return tier is not None and needs_yes(builtin, screening, firm=tier >= Tier.T3)
 
     def _stageable(self, ask: _Ask, call: PlannedCall) -> bool:
         """Whether a call is an administrative change (or reading) of the owner's own management chat: these are not asked
@@ -3460,9 +3567,12 @@ class AgentService:
         if screening.verdict == DENY:
             self._gate.record_unrun("cli_permission", outcome="denied")
             return ToolOutcome(False, "blocked")
-        if access != "read" and (self._gate.full_permission or self._gate.waived(Action("cli_permission", args))):
+        bypassed = self._gate.full_permission and screening.verdict != ASK
+        if access != "read" and (bypassed or self._gate.waived(Action("cli_permission", args))):
             self._gate.record_builtin("cli_permission", outcome="ok", approver="user")
             return ToolOutcome(True, None)
+        if self._gate.full_permission and screening.verdict == ASK and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
+            return ToolOutcome(False, "presence_required")
         operation = args.get("command") or args.get("tool_name") or (args.get("toolCall") or {}).get("title") or args.get("method", "CLI action")
         shown = {"operation": operation, "details": args}
         if command := command_of(args):
@@ -4726,7 +4836,7 @@ class AgentService:
                 state = row["state"]
             else:
                 continue
-            questions.settle(question["id"], {"state": "cancelled" if state in ("discarded", "expired") else state})
+            questions.settle(question["id"], {"state": "cancelled" if state in ("discarded", "expired") else state}, answerer=SYSTEM)
 
     async def failure_turn(self, turn_id: int, failure: Failure) -> Resumed:
         return await self.resume_turn(turn_id, failure=failure)
@@ -5079,7 +5189,7 @@ class AgentService:
         team = self._team
         if team is None or name not in TEAM_TOOLS:
             return ToolResult(name, False, None, "blocked", instruction="This team tool is unavailable here. Answer with the information already available or tell the owner what is missing.")
-        if name not in (*SKILL_TOOLS, "handoff", "work_status", "stop_work", DELEGATE_TASK, *ROOM_TOOLS) and not speaker.may_ask:
+        if name not in (*SKILL_TOOLS, "handoff", "work_status", "stop_work", ANSWER_WORK, DELEGATE_TASK, *ROOM_TOOLS) and not speaker.may_ask:
             return ToolResult(name, False, None, "blocked", instruction="This consultation chain is at its depth limit. Answer with what you have and name what is missing; do not ask another colleague in this chain.")
         current = self._speaker(speaker.id)
         if name in (CREATE_MEMBER, "room_meeting") and (current is None or speaker.depth):
@@ -5094,6 +5204,10 @@ class AgentService:
             if self._background is None:
                 return ToolResult(name, False, None, "unavailable")
             return await self._background.stop_own_work(speaker, dict(arguments), source_turn_id=source_turn_id)
+        if name == ANSWER_WORK:
+            if self._background is None:
+                return ToolResult(name, False, None, "unavailable")
+            return await self._background.answer_work(speaker, dict(arguments), source_turn_id=source_turn_id)
         if name == DELEGATE_TASK:
             # Sub-workers of the member's own, whose results come back in this very turn (agent/delegate.py). What the member
             # was asked by another assistant is no work of its own to split.
@@ -5916,7 +6030,8 @@ class AgentService:
             return _Silent({"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": ""})
         finally:
             if task.cancelled():
-                self._finish(ask, "answer", "understood", phrase(ask.language, "denied"), run.ledger, status="cancelled")
+                self._finish(ask, "answer", "understood", phrase(ask.language, "denied"), run.ledger,
+                             status=self._cancel_status(ask))
             self._leave(ask.session_id, task, (ask.speaker.id, ask.conversation_id))
 
     async def _resume_narrated(
@@ -5955,7 +6070,8 @@ class AgentService:
                 if isinstance(followup.loop, CliLoop):
                     followup.loop.cancel()
                 self._finish(followup.ask, "answer", "understood", phrase(pending.language, "denied"),
-                             (followup.loop or followup.ask).ledger or Ledger(self._spend), status="cancelled")
+                             (followup.loop or followup.ask).ledger or Ledger(self._spend),
+                             status=self._cancel_status(followup.ask))
             elif expired and done.exception() is not None:
                 logger.warning("An expired CLI confirmation could not resume: %s", type(done.exception()).__name__)
                 self._failed(followup.ask, "answer", "error", followup.loop.ledger)
@@ -7037,7 +7153,7 @@ class AgentService:
         negative, ...) or a prefix as the model wrote it. A member of the team says it with no
         prefix: it speaks in plain sentences."""
         prefix = _prefix(ask.language, which) if ask.speaker.is_raphael else ""
-        if status == "cancelled" and ask.exchange_speakers is None:
+        if status in ("cancelled", "expired") and ask.exchange_speakers is None:
             # A stop says nothing: the turn keeps the words it already had and is closed, with no 已取消 (R-CHAT-STOP-02). Only a
             # colleague's exchange keeps the words, which the member that asked reads as the answer.
             prefix, text = "", ""
@@ -7122,7 +7238,7 @@ class AgentService:
         question = ask.original_text if ask.original_text is not None else ask.text
         if ask.source in _NO_OWNER_WORDS:
             question, route = "", "greeting" if ask.source == "greeting" else route
-        if status == 'cancelled':
+        if status in ('cancelled', 'expired'):
             saved = [message['text'] for message in self._history.messages([ask.turn_id]).get(ask.turn_id, [])
                      if message['kind'] == 'reply'] if ask.turn_id else []
             said = '\n\n'.join(saved or ask.replies)
@@ -7157,18 +7273,22 @@ class AgentService:
                 )
                 self._history.add_steps(turn_id, ask.steps[ask.recorded_steps:])
             else:
-                turn_id = self._history.add(
-                    session_id=ask.session_id, question=question,
-                    route="exchange" if ask.nested else route, prefix=prefix, text=text,
-                    detail=detail, status=status, cost_usd=cost,
-                    source=ask.source, model=ledger.model, steps=ask.steps,
-                    attachments=[a.metadata() for a in ask.attachments],
-                    quote=ask.quote,
-                    member_id=member_id, peer_id=ask.peer,
-                    conversation_id=ask.conversation_id,
-                    source_turn_id=ask.source_turn_id,
-                    scope=ask.scope, room_id=ask.room_id, thread_id=ask.thread_id, failure=failure,
-                )
+                with self._conn:
+                    turn_id = self._history.add(
+                        session_id=ask.session_id, question=question,
+                        route="exchange" if ask.nested else route, prefix=prefix, text=text,
+                        detail=detail, status=status, cost_usd=cost,
+                        source=ask.source, model=ledger.model, steps=ask.steps,
+                        attachments=[a.metadata() for a in ask.attachments],
+                        quote=ask.quote,
+                        member_id=member_id, peer_id=ask.peer,
+                        conversation_id=ask.conversation_id,
+                        source_turn_id=ask.source_turn_id,
+                        scope=ask.scope, room_id=ask.room_id, thread_id=ask.thread_id, failure=failure,
+                        in_transaction=True,
+                    )
+                    if ask.channel_key:
+                        self._inbox.receipts.claim(ask.channel_key, turn_id)
                 ask.turn_id = turn_id
             for notice in ask.skill_notices:
                 self._message(ask, "event", json.dumps(notice, ensure_ascii=False))

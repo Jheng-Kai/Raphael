@@ -2184,7 +2184,8 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         in the background it is started detached and this returns at once with a job whose log and exit code the
         caller reads with later commands. A job is ended by its own timeout, at most `BACKGROUND_S`.
         `keys` (variable name -> value) are given to this one command's environment, never to its command line, and
-        what it prints has keys of at least six characters replaced by a placeholder before anything is returned."""
+        what it prints has keys of four characters or more replaced by a placeholder before anything is returned (a key shorter
+        than six characters only where it stands alone)."""
         if not isinstance(command, str) or not command.strip() or len(command) > 16_000:
             raise VmError("bad_arguments")
         if keys is not None and (not isinstance(keys, dict) or not keys or not all(

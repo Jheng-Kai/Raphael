@@ -319,7 +319,8 @@ class TaskStore:
                 (task_id, continuation),
             )
 
-    def accept_handoff(self, *, source, parent, assignee, model, request, stage, mode, done_when, language, requires_artifact=False):
+    def accept_handoff(self, *, source, parent, assignee, model, request, stage, mode, done_when, language, requires_artifact=False,
+                       ask_parent=None):
         """Commit the receipt, isolated work turn and queued event together; source dates never defer work."""
         key = hashlib.sha256(json.dumps([source.id, stage], ensure_ascii=False).encode()).hexdigest()
         existing = self._conn.execute("SELECT id,member_id,text,mode,done_when,requires_artifact FROM worker_tasks WHERE idempotency_key=?", (key,)).fetchone()
@@ -360,6 +361,9 @@ class TaskStore:
         conversation = source.conversation_id if own_lane and source.conversation_id is not None else Conversations(self._conn, self._now_ms).main(assignee)
         now = self._now_ms()
         with self._conn:
+            if ask_parent:
+                parent = self.asker_in_admission(source, **ask_parent)
+                scope_key = f"root:{parent.id}"
             cursor = self._conn.execute("INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,member_id,"
                 "scope,room_id,thread_id,parent_task_id,root_task_id,stage_id,from_member_id,source_turn_id,model_ref,"
                 "mode,done_when,idempotency_key,ready_at_ms,schedule_provenance,requires_artifact) VALUES (?,'queued',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -454,19 +458,22 @@ class TaskStore:
                                  (f'handoff:{task.turn_id}',)).fetchone()
         return row[0] if row else None
 
-    def asker(self, source, *, model, language):
+    def asker_in_admission(self, source, *, model, language):
         """The task a conversation turn that consults colleagues waits as, made once for the turn.
         It is the parent of the questions the turn sends; it runs while the turn does and is tied
         to the turn only when the turn ends (`BackgroundService.settle_asker`), to answer the
         owner there once every answer is in."""
         key = _asker_key(source.id)
         now = self._now_ms()
-        with self._conn:
-            self._conn.execute(
-                "INSERT OR IGNORE INTO worker_tasks(created_at_ms,started_at_ms,state,session_id,language,text,member_id,"
-                "scope,model_ref,idempotency_key,ready_at_ms) VALUES (?,?,'running',?,?,?,?,'private',?,?,?)",
-                (now,now,source.session_id,language,source.question,source.member_id,model,key,now))
+        self._conn.execute(
+            "INSERT OR IGNORE INTO worker_tasks(created_at_ms,started_at_ms,state,session_id,language,text,member_id,"
+            "scope,model_ref,idempotency_key,ready_at_ms) VALUES (?,?,'running',?,?,?,?,'private',?,?,?)",
+            (now,now,source.session_id,language,source.question,source.member_id,model,key,now))
         return self.get(self._conn.execute("SELECT id FROM worker_tasks WHERE idempotency_key=?", (key,)).fetchone()[0])
+
+    def existing_asker(self, turn_id):
+        row = self._conn.execute("SELECT id FROM worker_tasks WHERE idempotency_key=?", (_asker_key(turn_id),)).fetchone()
+        return None if row is None else self.get(row[0])
 
     def asking(self, turn_id):
         """The asker task of a conversation turn that is still under way, if the turn consulted."""
