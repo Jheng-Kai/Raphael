@@ -166,6 +166,12 @@ pub const TIDY_TIMEOUT: Notice = Notice {
     ja: "《否。文章整理がタイムアウトしました。もう一度お試しください。》",
 };
 
+pub const TIDY_LIMIT: Notice = Notice {
+    zh: "《否。文字整理模型的用量已用完，原文未更動。請等用量重設，或到「模型」換一個模型。》",
+    en: "《Negative. The text tidying model's usage is used up. The text is unchanged. Wait for it to reset or choose another model in Models.》",
+    ja: "《否。文章整理モデルの利用枠を使い切りました。テキストはそのままです。リセットを待つか、「モデル」で別のモデルを選んでください。》",
+};
+
 pub const TIDY_COPIED: Notice = Notice {
     zh: "《告。已複製整理好的文字，請貼到需要的位置。》",
     en: "《Notice. Tidied text copied. Paste it where you want it.》",
@@ -348,7 +354,7 @@ mod tests {
     use super::*;
 
     /// Every notice, with the Windows and the macOS wording of those that differ.
-    const ALL: [Notice; 28] = [
+    const ALL: [Notice; 29] = [
         NOTHING_SELECTED,
         MIC_DENIED,
         MIC_ASKED,
@@ -359,6 +365,7 @@ mod tests {
         TIDY_MODEL,
         TIDY_CONNECTION,
         TIDY_TIMEOUT,
+        TIDY_LIMIT,
         NOT_CLEANED,
         CORE_RECOVERED,
         ELEVATED,

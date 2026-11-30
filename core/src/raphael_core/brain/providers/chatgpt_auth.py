@@ -69,8 +69,9 @@ def failure(status, body, request_id=None, retry_after=None):
         "invalid_request_error": "invalid_request",
     }
     # The plan endpoint names its usage limit as the error's type.
-    kind = next((kinds[word] for word in (code, error.get("type") if isinstance(error, dict) else None)
-                 if isinstance(word, str) and word in kinds), None)
+    named = next((word for word in (code, error.get("type") if isinstance(error, dict) else None)
+                  if isinstance(word, str) and word in kinds), None)
+    kind = kinds.get(named)
     # A response that stopped for its content filter says so in its incomplete details, not as an error.
     details = body.get("incomplete_details") if isinstance(body, dict) else None
     if kind is None and isinstance(details, dict) and details.get("reason") == "content_filter":
@@ -94,6 +95,10 @@ def failure(status, body, request_id=None, retry_after=None):
         "request_id": request_id if isinstance(request_id, str) and re.fullmatch(r"req_[A-Za-z0-9_-]{1,128}", request_id) else None}
     if isinstance(error, dict) and error.get("param") in ("model", "tools", "input", "service_tier", "instructions"):
         result.details["param"] = error["param"]
+    limit = {"usage_limit_reached": "plan", "subscription_sharing_usage_limit_exceeded": "app"}.get(named)
+    if limit:
+        result.details["limit"] = limit
+    logger.warning("ChatGPT request failed: kind=%s status=%s code=%s", kind, status, named)
     return result
 
 

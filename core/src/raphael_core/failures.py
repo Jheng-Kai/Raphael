@@ -20,6 +20,7 @@ KINDS = frozenset(("no_model", "credits", "usage_limit", "rate_limit", "overload
 # had was refused, it never had one (or was disconnected), or it is not on this computer. Each is told apart from the
 # others and from an API brain's key, and each has its own button under a reply.
 CAUSES = frozenset(("expired", "signed_out", "not_installed"))
+LIMIT_CAUSES = frozenset(("plan_spent", "app_limit"))
 # What is worth asking again. A spent quota (`credits`, `usage_limit`) is not: waiting does not refill it.
 TRANSIENT = frozenset(("rate_limit", "overloaded", "server", "network", "timeout", "cli_stopped"))
 # A failed model call is made again after these waits, which are all a question gets before the owner is told: nothing
@@ -135,6 +136,23 @@ _RESET_MESSAGES = with_ui_words({
     "en": "{name} has reached its usage limit; it resets {when}. Wait for it or choose another model.",
     "zh-TW": "{name} 的用量已達上限，預計{when}重設。請等額度重設或選擇其他模型。",
     "ja": "{name} の利用上限に達しました。{when}にリセットされます。リセットを待つか、別のモデルを選んでください。",
+})
+_LIMIT_MESSAGES = with_ui_words({
+    "en": {
+        "plan_spent": "Your ChatGPT plan's usage is used up. To let Raphael use your ChatGPT credits, allow other apps to use credits in ChatGPT Settings > Usage and set Raphael's app limit there to 100%. Or choose another model.",
+        "plan_spent_reset": "Your ChatGPT plan's usage is used up; it resets {when}. To let Raphael use your ChatGPT credits, allow other apps to use credits in ChatGPT Settings > Usage and set Raphael's app limit there to 100%. Or choose another model.",
+        "app_limit": "Raphael has used all the ChatGPT plan usage its app limit allows. Set Raphael's app limit to 100% in ChatGPT Settings > Usage > App limits (credits also need 100%), or choose another model.",
+    },
+    "zh-TW": {
+        "plan_spent": "ChatGPT 方案的用量已用完。要讓拉斐爾改用 ChatGPT 額度，請到 ChatGPT「設定 › 用量」允許其他 App 使用額度，並把拉斐爾的 App 上限設為 100%；或選擇其他模型。",
+        "plan_spent_reset": "ChatGPT 方案的用量已用完，預計{when}重設。要讓拉斐爾改用 ChatGPT 額度，請到 ChatGPT「設定 › 用量」允許其他 App 使用額度，並把拉斐爾的 App 上限設為 100%；或選擇其他模型。",
+        "app_limit": "拉斐爾已用完 ChatGPT 給它的 App 上限。請到 ChatGPT「設定 › 用量 › App 上限」把拉斐爾設為 100%（改用額度也需要 100%），或選擇其他模型。",
+    },
+    "ja": {
+        "plan_spent": "ChatGPT プランの利用枠を使い切りました。ラファエルに ChatGPT クレジットを使わせるには、ChatGPT の「設定 › 使用量」で他のアプリによるクレジットの使用を許可し、ラファエルのアプリ上限を 100% にしてください。または別のモデルを選んでください。",
+        "plan_spent_reset": "ChatGPT プランの利用枠を使い切りました。{when}にリセットされます。ラファエルに ChatGPT クレジットを使わせるには、ChatGPT の「設定 › 使用量」で他のアプリによるクレジットの使用を許可し、ラファエルのアプリ上限を 100% にしてください。または別のモデルを選んでください。",
+        "app_limit": "ラファエルはアプリ上限で許された ChatGPT プランの利用枠を使い切りました。ChatGPT の「設定 › 使用量 › アプリの上限」でラファエルを 100% にするか（クレジットの使用にも 100% が必要です）、別のモデルを選んでください。",
+    },
 })
 # The one line a run says while it waits to ask again: what is wrong, that the work is intact, and when it asks.
 _WAITING_MESSAGES = with_ui_words({
@@ -331,6 +349,10 @@ class Failure:
         if self.missing is not None:
             text = _OWNER_MESSAGES[language][self.kind].format(name=name) if self.kind.startswith("chatgpt_") else self.missing.sentence(language)
             return f"{name}: {text}" if self.missing.requirement == "provider" and not self.kind.startswith("chatgpt_") else text
+        if self.kind == "usage_limit" and self.cause in LIMIT_CAUSES:
+            key = "plan_spent_reset" if self.cause == "plan_spent" and self.resets_at is not None else self.cause
+            when = _when(self.resets_at, language, now) if self.resets_at is not None else ""
+            return _LIMIT_MESSAGES[language][key].format(when=when)
         if self.kind == "usage_limit" and self.resets_at is not None:
             return _RESET_MESSAGES[language].format(name=name, when=_when(self.resets_at, language, now))
         messages = _OWNER_MESSAGES[language]
@@ -536,7 +558,10 @@ def classify(value: object, *, secrets=(), record=True) -> Failure:
     safe_detail = "\n".join(redact(line, secrets=secrets, limit=500) for line in str(detail).splitlines())[:4000] if detail else None
     cause = value.get("cause") if isinstance(value, dict) else None
     # A cause belongs to the failure it explains: a CLI that is not installed has no kind of its own, a refused sign-in is `auth_expired`.
-    cause = cause if cause in CAUSES and kind == ("unknown" if cause == "not_installed" else "auth_expired") else None
+    details = getattr(value, "details", None)
+    limit = {"plan": "plan_spent", "app": "app_limit"}.get(details.get("limit")) if kind == "usage_limit" and isinstance(details, dict) else None
+    cause = limit or (cause if cause in CAUSES and kind == ("unknown" if cause == "not_installed" else "auth_expired")
+                      or cause in LIMIT_CAUSES and kind == "usage_limit" else None)
     failure = Failure(kind, redact(reason, secrets=secrets) or kind, time.time() + wait if wait else None, missing, safe_detail, cause)
     if record:
         line = f"{failure.kind}: {failure.reason}"
