@@ -206,6 +206,7 @@ class MemoryService(Growth):
         self._running: asyncio.Task[None] | None = None
         self._failed_at: float | None = None
         self._failure_count = self._state("background_failures")
+        self._other_failures_at: dict[int | None, float] = {}
         self._sync_log_index()
         # How many times the conversation was cleared: a pass that began at another count is stale.
         self._turn_clears = 0
@@ -361,12 +362,13 @@ class MemoryService(Growth):
                     "DELETE FROM conversation_summaries WHERE member_id = ?", (member_id,)
                 )
                 self._conn.execute(
-                    "DELETE FROM memory_state WHERE key = ?", (_watermark(member_id),)
+                    "DELETE FROM memory_state WHERE key IN (?, ?)", (_watermark(member_id), self._failure_key(member_id))
                 )
                 self._conn.execute("DELETE FROM memory_search_documents WHERE kind='log' AND member_id=?", (member_id,))
                 self._conn.execute("DELETE FROM memory_entry_metadata WHERE scope=?", (f'member:{member_id}',))
         except sqlite3.Error as exc:
             logger.warning("Could not delete a member's summary: %s", type(exc).__name__)
+        self._other_failures_at.pop(member_id, None)
         for folder in (self.homes.home(member_id), self.homes.state(member_id)):
             try:
                 self.homes.safe(folder)
@@ -601,7 +603,7 @@ class MemoryService(Growth):
         if skill_due or self._waiting(limit=REFLECT_AFTER_TURNS, member_id=member_id) >= REFLECT_AFTER_TURNS:
             self._spawn()
         else:
-            self._arm(self._quiet_s)
+            self._arm(self._quiet_s, keep_earlier=True)
 
     def start(self) -> None:
         """The app is up: check unread turns and old journal revisions after the startup delay."""
@@ -628,12 +630,14 @@ class MemoryService(Growth):
                 logger.warning("Memory revisions were not trimmed (%s)", type(error).__name__)
                 await asyncio.sleep(RETRY_S)
 
-    def _arm(self, delay_s: float) -> None:
+    def _arm(self, delay_s: float, *, keep_earlier: bool = False) -> None:
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
         if self._timer is not None:
+            if keep_earlier and self._timer.when() <= loop.time() + delay_s + 1.0:
+                return
             self._timer.cancel()
         self._timer = loop.call_later(delay_s + 1.0, self._tick)
 
@@ -642,10 +646,7 @@ class MemoryService(Growth):
         the second, a turn that waits at startup but is not quiet yet, or a pass that failed, would
         wait for the owner's next turn, however long that is."""
         self._timer = None
-        if self.reflection_due() or self.consolidation_due():
-            self._spawn()
-        else:
-            self._arm_next()
+        self._spawn()
 
     def _arm_next(self) -> None:
         """Arm the timer for the next time something is due (`_next_due_s`), if anything ever is."""
@@ -654,35 +655,16 @@ class MemoryService(Growth):
             self._arm(delay)
 
     def _next_due_s(self) -> float | None:
-        """In how many seconds a pass will next be due: the end of the pause after a failure, else
-        the soonest of the reflection passes (now when REFLECT_AFTER_TURNS turns of one assistant
-        wait, or when its conversation will have been quiet for QUIET_S) and the daily
-        consolidation. None when nothing waits: the owner's next turn arms the timer again."""
-        if self._failed_at is not None:
-            left = self._retry_s() - (self._clock() - self._failed_at)
-            if left > 0:
-                return left
-        delays: list[float] = []
+        """The earliest reflection, skill review or consolidation that can run."""
+        delays = [delay for member_id in self._agents() if (delay := self._reflection_delay_s(member_id)) is not None]
         if self.skill_review is not None:
             if self.skill_review.due():
-                delays.append(RETRY_S if self._failed_at is not None else 0.0)
+                delays.append(0.0)
             retry = getattr(self.skill_review, "retry_delay_s", lambda: None)()
             if retry is not None:
                 delays.append(retry)
-        for member_id in self._agents():
-            try:
-                unread = self._unread(member_id=member_id)
-                if len(unread) >= REFLECT_AFTER_TURNS:
-                    delays.append(0.0)
-                elif unread:
-                    last = self._last_turn_ms(unread, member_id)
-                    quiet_ms = last + self._quiet_s * 1000 - self._now_ms()
-                    delays.append(max(0.0, quiet_ms / 1000))
-            except sqlite3.Error:
-                pass
-        if self._filling():
-            daily_ms = self._state(_CONSOLIDATED) + CONSOLIDATE_EVERY_MS - self._now_ms()
-            delays.append(max(0.0, daily_ms / 1000))
+        if (delay := self._consolidation_delay_s()) is not None:
+            delays.append(delay)
         return min(delays) if delays else None
 
     def _last_turn_ms(self, unread: Sequence[Turn], member_id: int = 0) -> int:
@@ -704,16 +686,20 @@ class MemoryService(Growth):
         own = [t for t in turns if t.status == "done" and t.route not in ("exchange", "routine")]
         return own[:limit]
 
-    def _due(self, member_id: int) -> bool:
+    def _reflection_delay_s(self, member_id: int) -> float | None:
         try:
             unread = self._unread(member_id=member_id)
+            if not unread:
+                return None
+            quiet = 0.0 if len(unread) >= REFLECT_AFTER_TURNS else (
+                self._quiet_s - (self._now_ms() - self._last_turn_ms(unread, member_id)) / 1000
+            )
         except sqlite3.Error:
-            return False
-        if len(unread) >= REFLECT_AFTER_TURNS:
-            return True
-        if not unread:
-            return False
-        return self._now_ms() - self._last_turn_ms(unread, member_id) >= self._quiet_s * 1000
+            return None
+        return max(quiet, self._retry_left(member_id))
+
+    def _due(self, member_id: int) -> bool:
+        return self._reflection_delay_s(member_id) == 0.0
 
     def reflection_due(self) -> bool:
         """Whether a reflection pass should run now: for an assistant, REFLECT_AFTER_TURNS turns
@@ -733,13 +719,21 @@ class MemoryService(Growth):
             return False
         return self._now_ms() - self._state(_CONSOLIDATED) >= CONSOLIDATE_EVERY_MS
 
+    def _consolidation_delay_s(self) -> float | None:
+        filling = self._filling()
+        if not filling:
+            return None
+        daily_ms = self._state(_CONSOLIDATED) + CONSOLIDATE_EVERY_MS - self._now_ms()
+        return max(daily_ms / 1000, self._retry_left(None), min(self._retry_left(member_id) for _, member_id in filling))
+
     def _spawn(self) -> None:
-        """Run what is due in the background, unless a pass runs already (it arms the timer when
-        it ends) or the pause after a failure is not over (the timer is armed for its end)."""
+        """Start a pass when any work is due, or keep the earliest timer."""
         if self._running is not None and not self._running.done():
             return
-        if self._failed_at is not None and self._clock() - self._failed_at < self._retry_s():
-            self._arm_next()
+        delay = self._next_due_s()
+        if delay != 0.0:
+            if delay is not None:
+                self._arm(delay)
             return
         try:
             loop = asyncio.get_running_loop()
@@ -752,52 +746,81 @@ class MemoryService(Growth):
         then the timer is armed for whatever is due next (the rest of a long backlog, the pause
         after a failure, the next quiet time or day). Without a key or room under the limit
         nothing runs, and the timer looks again no sooner than RETRY_S."""
-        if self._failed_at is not None and self._clock() - self._failed_at < self._retry_s():
-            self._arm_next()
-            return
-        if not any(self.may_spend(member_id) for member_id in self._agents()) and not self.consolidation_due():
+        agents = self._agents()
+        if not any(self.may_spend(member_id) for member_id in agents) and self._consolidation_delay_s() != 0.0:
             delay = self._next_due_s()
             if delay is not None:
                 self._arm(max(delay, RETRY_S))
             return
-        try:
-            for member_id in self._agents():
-                if self._due(member_id) and self.may_spend(member_id):
+        failed = False
+        for member_id in agents:
+            if self._due(member_id) and self.may_spend(member_id):
+                try:
                     applied = await self.reflect(member_id)
-                    if applied.failed:
-                        self._arm_next()
-                        return
-            if self.skill_review is not None:
-                await self.skill_review.run_due()
-            if self.consolidation_due():
-                await self.consolidate()
-        except Exception as exc:  # the background must not break the conversation
-            self._record_failure()
-            logger.warning("The memory's background pass failed: kind=internal reason=Unexpected %s", type(exc).__name__)
+                    failed |= applied.failed
+                except Exception as exc:  # continue with the other members
+                    self._record_failure(member_id)
+                    failed = True
+                    logger.warning("The memory's background pass failed: kind=internal reason=Unexpected %s", type(exc).__name__)
+        if not failed:
+            try:
+                if self.skill_review is not None:
+                    await self.skill_review.run_due()
+                if self._consolidation_delay_s() == 0.0:
+                    await self.consolidate()
+            except Exception as exc:
+                self._record_failure(None)
+                logger.warning("The memory's background pass failed: kind=internal reason=Unexpected %s", type(exc).__name__)
         self._arm_next()
 
-    def _retry_s(self) -> float:
-        return min(RETRY_S * 2 ** min(max(0, self._failure_count - 1), 5), 6 * 3600.0)
+    @staticmethod
+    def _failure_key(member_id: int | None) -> str:
+        if member_id is None:
+            return "background_failures:consolidation"
+        return f"background_failures:{member_id}" if member_id else "background_failures"
 
-    def _record_failure(self) -> None:
-        self._failure_count += 1
-        self._set_state("background_failures", self._failure_count)
-        self._failed_at = self._clock()
-        logger.info("Memory retry deferred: failures=%d delay_s=%d", self._failure_count, self._retry_s())
+    @staticmethod
+    def _retry_s(failures: int) -> float:
+        return min(RETRY_S * 2 ** min(max(0, failures - 1), 5), 6 * 3600.0)
+
+    def _retry_left(self, member_id: int | None) -> float:
+        failed_at = self._failed_at if member_id == 0 else self._other_failures_at.get(member_id)
+        if failed_at is None:
+            return 0.0
+        failures = self._failure_count if member_id == 0 else self._state(self._failure_key(member_id))
+        return max(0.0, self._retry_s(failures) - (self._clock() - failed_at))
+
+    def _record_failure(self, member_id: int | None = 0) -> None:
+        key = self._failure_key(member_id)
+        failures = self._state(key) + 1
+        self._set_state(key, failures)
+        if member_id == 0:
+            self._failure_count = failures
+            self._failed_at = self._clock()
+        else:
+            self._other_failures_at[member_id] = self._clock()
+        logger.info("Memory retry deferred: failures=%d delay_s=%d", failures, self._retry_s(failures))
 
     def health(self):
         """Content-free, persisted failure counts for the existing self-check tool."""
-        failures = self._state("background_failures")
+        failures = self._conn.execute(
+            "SELECT COALESCE(MAX(value),0) FROM memory_state WHERE key='background_failures' OR key GLOB 'background_failures:*'"
+        ).fetchone()[0]
         reviews = sum(1 for row in self._conn.execute(
             "SELECT value FROM memory_state WHERE key LIKE 'skills:%:failures'") if int(row[0]) >= 3)
         return {"status": "attention" if failures >= 3 or reviews else "ok",
                 "consecutive_failures": failures, "skill_reviews_repeatedly_failed": reviews,
-                "retry_delay_s": self._retry_s() if failures else 0}
+                "retry_delay_s": self._retry_s(failures) if failures else 0}
 
-    def _recovered(self) -> None:
-        self._failure_count = 0
-        self._set_state("background_failures", 0)
-        self._failed_at = None
+    def _recovered(self, member_id: int | None = 0) -> None:
+        key = self._failure_key(member_id)
+        if self._state(key):
+            self._set_state(key, 0)
+        if member_id == 0:
+            self._failure_count = 0
+            self._failed_at = None
+        else:
+            self._other_failures_at.pop(member_id, None)
 
     async def reflect(self, member_id: int = 0) -> Applied:
         """One reflection pass over the turns of `member_id` it has not read. The watermark moves past
@@ -845,9 +868,9 @@ class MemoryService(Growth):
         if not sources_current():
             self._arm_next()
         elif applied.failed:
-            self._record_failure()
+            self._record_failure(member_id)
         else:
-            self._recovered()
+            self._recovered(member_id)
             through = max(turns[-1].id or 0, self.reflected_through(member_id))
             self._set_state(_watermark(member_id), through)
         return applied
@@ -870,6 +893,8 @@ class MemoryService(Growth):
         once the model has answered for each."""
         total = Applied()
         for memory, member_id in self._filling():
+            if self._retry_left(member_id) > 0:
+                continue
             stale = memory.prune_stale(self._today(), self._settings.get('memory_max_unused_days'))
             if stale is not None:
                 logger.info('Memory stale-entry cleanup: %s', 'applied' if stale.get('success') else stale.get('kind', 'refused'))
@@ -889,9 +914,9 @@ class MemoryService(Growth):
                 memory, today=self._today(), model=self._model(member_id), ledger=self.ledger(), apply=apply,
                 current=lambda memory=memory, clears=clears: memory.clears == clears))
         if total.failed:
-            self._record_failure()
+            self._record_failure(None)
         else:
-            self._recovered()
+            self._recovered(None)
             self._set_state(_CONSOLIDATED, self._now_ms())
         return total
 

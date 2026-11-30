@@ -1,8 +1,7 @@
 # Delegated work and truthful run endings
 
 The core owns this behavior through existing history, background tasks, room messages,
-tool snapshots and the single CLI driver. R-WORK-06 through R-WORK-15 add no page,
-RPC, schema migration or alternative brain loop.
+tool snapshots and the single CLI driver.
 
 - History context and search admit the selected member's own exchange rows, including
   delegated work. Private conversation filtering still applies to private rows; other
@@ -18,6 +17,8 @@ RPC, schema migration or alternative brain loop.
   tasks. Durable queued handoffs and waiting continuations remain recoverable; running
   uncertain effects are never replayed. A worker that disappears closes as interrupted
   with worker_lost; a parent already requeued after child completion is preserved.
+  A scheduled routine with a committed run, turn and queued task follows this same recovery.
+  `core/tests/members/test_routine_recovery.py` checks restart on both sides of the task commit.
 - The queue is worked only from the running loop (R-PUMP-01): start-up builds the service before the loop runs, so
   `use_team` puts queued work back without carrying anything out (`_ensure_pump` returns while no loop runs), and
   `core.hello` calls `BackgroundService.start` to take it up. A hand-off that never began and waited more than

@@ -738,8 +738,11 @@ exchange/routine turns.
 CLI memory checks the loop's failure state before parsing its final text: an owner-facing quota/login message
 is not a successful JSON answer. Claude uses its native JSON schema output without a permission callback absent
 from the tool-less catalog. Failures log a known kind and fixed short reason, never model text, stderr, notes
-or provider excerpts. Background failures retain the watermark, stop before consolidation and retry after 15,
-30, 60 minutes, doubling up to six hours; success resets the pause. Claude member and memory turns use empty
+or provider excerpts. A failed reflection retains that member's watermark while the other eligible members
+reflect within the same pass. Consolidation waits for a later pass. A member retries after 15, 30, 60 minutes,
+doubling up to six hours, and its success resets its pause. Clearing its conversation discards late results from
+those turns. `core/tests/memory/test_service.py` covers independent retry timing and the cleared conversation.
+Claude member and memory turns use empty
 `--setting-sources` and `--disable-slash-commands` (verified with installed CLI help offline).
 
 Core-only regression scope: `tests/memory`, `tests/agent`, plus `tests/background/test_memory_tools.py` and

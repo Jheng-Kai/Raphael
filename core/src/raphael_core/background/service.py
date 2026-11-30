@@ -151,7 +151,7 @@ from .routine_outcome import failure as routine_failure
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
 from .outcomes import computer_files, exists_unreadable, file_named_in, named_files, worker_trace
 from .handback import title
-from .tasks import FINAL_STATES, QUEUED, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
+from .tasks import FINAL_STATES, QUEUED, RUNNING, SCHEDULED_TASK_SQL, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
 
 logger = logging.getLogger(__name__)
 
@@ -1010,7 +1010,8 @@ class BackgroundService:
         self._team_tool = team_tool
         self.recover_owner_waits()
         self._deliver_handoffs()
-        for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='queued' AND (mode IS NOT NULL OR continuation IS NOT NULL)"):
+        for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='queued'"
+                f" AND (mode IS NOT NULL OR continuation IS NOT NULL OR {SCHEDULED_TASK_SQL})"):
             if row[0] not in self._queue:
                 self._queue.append(row[0])
         for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='waiting' AND continuation IS NOT NULL"):
@@ -1150,6 +1151,7 @@ class BackgroundService:
         routine_id: int | None = None,
         asked_by: Speaker | None = None,
         room_context: dict | None = None,
+        prepare_routine_turn: Callable[[], int] | None = None,
     ) -> int:
         """Write a task down and queue it; its id. `Refused` when the worker is switched off. The
         task starts as soon as there is a place for it and its member has none under way. `model` is the model
@@ -1158,22 +1160,26 @@ class BackgroundService:
         task it is (0: Raphael's; its thread shows the task's question if it asks), and
         `routine_id` the routine whose run it is, if it is one. `asked_by` is the speaker as another
         assistant asked it (`Speaker.asked_by`), for a request handed over from an exchange: the
-        task then runs at that depth and with that chain, and asks no further than it could there."""
+        task then runs at that depth and with that chain, and asks no further than it could there.
+        A scheduled routine prepares its turn and settles its slot in the same transaction as the task."""
         if self._host.disabled:
             raise Refused("worker_disabled")
         if configured := getattr(self, "owner_language", None):
             language = configured() or language
-        task_id = self._store.create(
-            session_id=session_id,
-            language=language,
-            text=text,
-            rerun_of=rerun_of,
-            member_id=member_id,
-            routine_id=routine_id,
-        )
-        self._models[task_id] = model
         with self._metrics_conn:
+            turn_id = prepare_routine_turn() if prepare_routine_turn else None
+            task_id = self._store.create(
+                session_id=session_id,
+                language=language,
+                text=text,
+                rerun_of=rerun_of,
+                member_id=member_id,
+                routine_id=routine_id,
+                turn_id=turn_id,
+                in_transaction=True,
+            )
             self._metrics_conn.execute("UPDATE worker_tasks SET model_ref=?,ready_at_ms=? WHERE id=?", (model,self._now_ms(),task_id))
+        self._models[task_id] = model
         if asked_by is not None and asked_by.depth:
             self._chains[task_id] = (asked_by.depth, asked_by.chain)
         if attachments:

@@ -1202,8 +1202,9 @@ export type RoutineSchedule = (
 ) & { start_date?: string; max_runs?: number; until?: string; timezone?: string };
 
 export interface RoutineRun {
-  id: number; routine_id: number; scheduled?: number; started: number; finished: number | null;
-  status: string; turn_id: number | null; summary: string; cost: number;
+  id: number; routine_id: number; scheduled?: number | null; started: number | null; finished: number | null;
+  status: string; turn_id: number | null; cost: number;
+  reason?: string | null;
 }
 export interface Room {
   preview?: string; preview_member_id?: number | null; last_at?: number | null; unread?: boolean; unread_kind?: "message" | "done" | null; waiting?: boolean; pinned?: boolean; hidden?: boolean;

@@ -34,6 +34,7 @@ import json
 import re
 from pathlib import Path
 from collections.abc import Callable, Iterable
+from contextlib import nullcontext
 from dataclasses import dataclass
 
 from ..brain.db import NEXT_AGENT_TURN_ID
@@ -46,6 +47,10 @@ from .outcomes import file_named_in
 
 QUEUED, RUNNING, WAITING = "queued", "running", "waiting"
 FINAL_STATES = ("done", "failed", "limit", "cancelled", "interrupted")
+SCHEDULED_TASK_SQL = """EXISTS (
+    SELECT 1 FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id
+    WHERE r.routine_id=worker_tasks.routine_id AND r.turn_id=worker_tasks.turn_id
+)"""
 # File names narrow the scan only after the caller explicitly requires an artifact.
 FILE_NAMES = re.compile(r'(?i)(?<![\w/])([\w.-]+\.(?:html?|xlsx?|pdf|csv|tsv|txt|jsonl?|ndjson|md|docx?|pptx?|rtf|odt|ods|odp|epub|ipynb|'
                         r'ya?ml|toml|ini|xml|log|sql|diff|patch|png|jpe?g|gif|svg|webp|bmp|tiff?|heic|mp4|mov|webm|mkv|avi|mp3|wav|m4a|flac|ogg|'
@@ -246,12 +251,14 @@ class TaskStore:
         rerun_of: int | None = None,
         member_id: int = 0,
         routine_id: int | None = None,
+        turn_id: int | None = None,
+        in_transaction: bool = False,
     ) -> int:
-        with self._conn:
+        with nullcontext() if in_transaction else self._conn:
             cursor = self._conn.execute(
                 "INSERT INTO worker_tasks (created_at_ms, state, session_id, language, text,"
-                " rerun_of, member_id, routine_id) VALUES (?, 'queued', ?, ?, ?, ?, ?, ?)",
-                (self._now_ms(), session_id, language, text, rerun_of, member_id, routine_id),
+                " rerun_of, member_id, routine_id, turn_id) VALUES (?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
+                (self._now_ms(), session_id, language, text, rerun_of, member_id, routine_id, turn_id),
             )
             if rerun_of is not None:
                 self._conn.execute("UPDATE worker_tasks SET (mode,done_when,requires_artifact)="
@@ -774,7 +781,8 @@ class TaskStore:
                 "SELECT id, language, (state='queued' AND mode IS NOT NULL AND started_at_ms IS NULL"
                 " AND ready_at_ms < ?) AS stale, (mode='delegate') AS silent FROM worker_tasks"
                 " WHERE state IN ('queued', 'running', 'waiting')"
-                " AND (stale OR mode='delegate' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL) AND state='queued')"
+                " AND (stale OR mode='delegate' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL"
+                f" OR {SCHEDULED_TASK_SQL}) AND state='queued')"
                 " AND NOT (state='waiting' AND continuation IS NOT NULL)))",
                 (-1 if stale_before_ms is None else stale_before_ms,),
             ).fetchall()

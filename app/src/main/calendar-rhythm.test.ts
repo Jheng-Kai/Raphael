@@ -12,7 +12,7 @@ const member = {id:1,name:"Sample",avatar:""};
 const routine: Routine = {id:1,member_id:1,title:"Review samples",prompt:"Review",enabled:true,
   last_run:null,next_run:at(8),schedule:{kind:"every",hours:3,from:"08:00",to:"23:00"}};
 const run = (id:number,hour:number,status:string): RoutineRun => ({id,routine_id:1,scheduled:at(hour),started:at(hour),finished:at(hour)+100,
-  status,turn_id:id,summary:"Sample report",cost:0});
+  status,turn_id:id,cost:0});
 
 test("one rhythm bar replaces hourly chips, with failed and waiting exceptions at their times", () => {
   const entries = routineEntries(routine,member,day,shiftDay(day,2),[run(1,8,"done"),run(2,11,"error"),run(3,14,"confirm")]);
@@ -60,6 +60,27 @@ test("rhythm popover shows today's status icons, next run, report, edit and off"
   expect(panel.el.textContent?.match(/Every 3 hours/g)).toHaveLength(1);
   panel.el.querySelector<HTMLButtonElement>('[data-rhythm-time="'+at(8)+'"]')!.click();
   expect(opened).toEqual([1]);closePanel();
+});
+
+test.each([
+  ["en", "precheck_unchanged", "Skipped · No change", "No change"],
+  ["zh-TW", "precheck_unchanged", "已略過 · 無變化", "無變化"],
+  ["zh-TW", "toString", "已略過", "已略過"],
+] as const)("a skipped rhythm time exposes the %s status for %s without opening a transcript", (locale, reason, status, title) => {
+  setLocale(locale);
+  const skipped = { ...run(-1, 11, "skipped"), started: null, turn_id: null, reason };
+  const entry = routineEntries(routine, member, day, shiftDay(day, 1), [skipped])[0]!;
+  const panel = openEventDetail({ left: 0, right: 100, top: 0 }, entry, { today: day });
+  try {
+    const button = panel.el.querySelector<HTMLButtonElement>('[data-status="skipped"]')!;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe(title);
+    expect(button.textContent).not.toContain(title);
+    expect(button.getAttribute("aria-label")).toMatch(new RegExp(` · ${status}$`));
+  } finally {
+    closePanel();
+    setLocale("en");
+  }
 });
 
 test("a chip's run marks are one group inside the chip, after its title, and a done run has only the dot", () => {

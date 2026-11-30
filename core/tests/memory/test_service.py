@@ -321,6 +321,78 @@ async def test_failed_reflection_does_not_launch_consolidation_in_the_same_pass(
     assert len(model.calls) == 1 and memory.consolidation_due()
 
 
+def reflection_members(conn):
+    with conn:
+        return [conn.execute("INSERT INTO members(name,position,created_at_ms,model) VALUES(?,?,1,?)",
+                             (name, pos, f"test/{name.lower()}")).lastrowid
+                for pos, name in enumerate(("Aster", "Beryl"))]
+
+
+def reflection_turn(history, member, question):
+    return history.add(session_id="private", question=question, text="I will remember.", prefix="",
+                       route="chat", source="typed", status="done", member_id=member)
+
+
+async def test_a_failing_member_does_not_delay_another_members_reflection(memory, history, model, clock, conn):
+    from raphael_core.memory.service import RETRY_S
+
+    a, b = reflection_members(conn)
+
+    def answer(**request):
+        if request["model"] == "test/aster":
+            raise OpenRouterError(503, "server", "down")
+        return {"actions": [{"target": "memory", "action": "add", "content": "The owner prefers amber folders.",
+                             "confidence": 1.0}]}
+
+    model.replies.extend([answer] * 4)
+    reflection_turn(history, a, "Remember my preference for blue folders.")
+    first = reflection_turn(history, b, "Remember my preference for amber folders.")
+    clock.advance(seconds=1)
+    await memory.run_due()
+    assert memory.reflected_through(b) == first and "amber folders" in memory.own(b).read()
+    assert memory.reflected_through(a) == 0 and not memory.own(a).read()
+    assert memory._next_due_s() == RETRY_S
+
+    second = reflection_turn(history, b, "I still use amber folders.")
+    clock.advance(seconds=1)
+    memory._tick()
+    await memory.wait_idle()
+    assert memory.reflected_through(b) == second
+    assert [call["model"] for call in model.calls] == ["test/aster", "test/beryl", "test/beryl"]
+
+    clock.advance(seconds=RETRY_S - 1)
+    memory._tick()
+    await memory.wait_idle()
+    assert [call["model"] for call in model.calls] == ["test/aster", "test/beryl", "test/beryl", "test/aster"]
+    assert memory._next_due_s() == 2 * RETRY_S
+    assert memory.reflected_through(a) == 0 and memory.reflected_through(b) == second
+
+
+async def test_clearing_a_members_conversation_drops_its_late_reflection(memory, history, model, clock, conn):
+    a, b = reflection_members(conn)
+    waiting, reply = asyncio.Event(), asyncio.Event()
+
+    async def late_answer(**_):
+        waiting.set()
+        await reply.wait()
+        return PLAN
+
+    model.replies.extend([late_answer, {"actions": []}])
+    reflection_turn(history, a, "Remember my preference for blue folders.")
+    last_b = reflection_turn(history, b, "Remember my preference for amber folders.")
+    clock.advance(seconds=1)
+    pending = asyncio.create_task(memory.run_due())
+    try:
+        await asyncio.wait_for(waiting.wait(), 1)
+        history.clear_member(a)
+        memory.forget_member_turns(a)
+    finally:
+        reply.set()
+        await pending
+    assert memory.reflected_through(a) == 0 and not memory.own(a).read()
+    assert memory.reflected_through(b) == last_b
+
+
 async def test_without_a_key_the_background_looks_again_later_not_at_once(memory, history, model, keys, clock):
     from raphael_core.memory.service import RETRY_S
 
