@@ -95,7 +95,7 @@ def failure(status, body, request_id=None, retry_after=None):
         "request_id": request_id if isinstance(request_id, str) and re.fullmatch(r"req_[A-Za-z0-9_-]{1,128}", request_id) else None}
     if isinstance(error, dict) and error.get("param") in ("model", "tools", "input", "service_tier", "instructions"):
         result.details["param"] = error["param"]
-    limit = {"usage_limit_reached": "plan", "subscription_sharing_usage_limit_exceeded": "app"}.get(named)
+    limit = {"usage_limit_reached": "plan", "subscription_sharing_usage_limit_exceeded": "shared"}.get(named)
     if limit:
         result.details["limit"] = limit
     logger.warning("ChatGPT request failed: kind=%s status=%s code=%s", kind, status, named)

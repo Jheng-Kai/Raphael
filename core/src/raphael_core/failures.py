@@ -20,7 +20,7 @@ KINDS = frozenset(("no_model", "credits", "usage_limit", "rate_limit", "overload
 # had was refused, it never had one (or was disconnected), or it is not on this computer. Each is told apart from the
 # others and from an API brain's key, and each has its own button under a reply.
 CAUSES = frozenset(("expired", "signed_out", "not_installed"))
-LIMIT_CAUSES = frozenset(("plan_spent", "app_limit"))
+LIMIT_CAUSES = frozenset(("plan_spent", "shared_limit"))
 # What is worth asking again. A spent quota (`credits`, `usage_limit`) is not: waiting does not refill it.
 TRANSIENT = frozenset(("rate_limit", "overloaded", "server", "network", "timeout", "cli_stopped"))
 # A failed model call is made again after these waits, which are all a question gets before the owner is told: nothing
@@ -141,17 +141,17 @@ _LIMIT_MESSAGES = with_ui_words({
     "en": {
         "plan_spent": "Your ChatGPT plan's usage is used up. To let Raphael use your ChatGPT credits, allow other apps to use credits in ChatGPT Settings > Usage and set Raphael's app limit there to 100%. Or choose another model.",
         "plan_spent_reset": "Your ChatGPT plan's usage is used up; it resets {when}. To let Raphael use your ChatGPT credits, allow other apps to use credits in ChatGPT Settings > Usage and set Raphael's app limit there to 100%. Or choose another model.",
-        "app_limit": "Raphael has used all the ChatGPT plan usage its app limit allows. Set Raphael's app limit to 100% in ChatGPT Settings > Usage > App limits (credits also need 100%), or choose another model.",
+        "shared_limit": "ChatGPT stopped Raphael's use of your plan: the plan's usage is used up, or Raphael's app limit is reached. ChatGPT Settings > Usage shows when it resets. To go on with your ChatGPT credits, allow apps to use credits there and set Raphael's app limit to 100%. Or choose another model.",
     },
     "zh-TW": {
-        "plan_spent": "ChatGPT 方案的用量已用完。要讓拉斐爾改用 ChatGPT 額度，請到 ChatGPT「設定 › 用量」允許其他 App 使用額度，並把拉斐爾的 App 上限設為 100%；或選擇其他模型。",
-        "plan_spent_reset": "ChatGPT 方案的用量已用完，預計{when}重設。要讓拉斐爾改用 ChatGPT 額度，請到 ChatGPT「設定 › 用量」允許其他 App 使用額度，並把拉斐爾的 App 上限設為 100%；或選擇其他模型。",
-        "app_limit": "拉斐爾已用完 ChatGPT 給它的 App 上限。請到 ChatGPT「設定 › 用量 › App 上限」把拉斐爾設為 100%（改用額度也需要 100%），或選擇其他模型。",
+        "plan_spent": "ChatGPT 方案的額度已用完。要改用 ChatGPT 點數繼續，請到 ChatGPT「設定 › 用量」允許應用程式使用點數，並把拉斐爾的應用程式上限設為 100%；或選擇其他模型。",
+        "plan_spent_reset": "ChatGPT 方案的額度已用完，預計{when}重設。要改用 ChatGPT 點數繼續，請到 ChatGPT「設定 › 用量」允許應用程式使用點數，並把拉斐爾的應用程式上限設為 100%；或選擇其他模型。",
+        "shared_limit": "ChatGPT 暫停讓拉斐爾使用你的方案：可能是方案額度已用完，也可能是拉斐爾的應用程式上限已到。到 ChatGPT「設定 › 用量」可以看何時重設；要改用 ChatGPT 點數繼續，請在那裡允許應用程式使用點數，並把拉斐爾的應用程式上限設為 100%；或選擇其他模型。",
     },
     "ja": {
         "plan_spent": "ChatGPT プランの利用枠を使い切りました。ラファエルに ChatGPT クレジットを使わせるには、ChatGPT の「設定 › 使用量」で他のアプリによるクレジットの使用を許可し、ラファエルのアプリ上限を 100% にしてください。または別のモデルを選んでください。",
         "plan_spent_reset": "ChatGPT プランの利用枠を使い切りました。{when}にリセットされます。ラファエルに ChatGPT クレジットを使わせるには、ChatGPT の「設定 › 使用量」で他のアプリによるクレジットの使用を許可し、ラファエルのアプリ上限を 100% にしてください。または別のモデルを選んでください。",
-        "app_limit": "ラファエルはアプリ上限で許された ChatGPT プランの利用枠を使い切りました。ChatGPT の「設定 › 使用量 › アプリの上限」でラファエルを 100% にするか（クレジットの使用にも 100% が必要です）、別のモデルを選んでください。",
+        "shared_limit": "ChatGPT がラファエルによるプランの使用を止めました。プランの利用枠を使い切ったか、ラファエルのアプリの上限に達したためです。リセットの時期は ChatGPT の「設定 › 使用量」で確認できます。ChatGPT クレジットで続けるには、そこでアプリによるクレジットの使用を許可し、ラファエルのアプリの上限を 100% にしてください。または別のモデルを選んでください。",
     },
 })
 # The one line a run says while it waits to ask again: what is wrong, that the work is intact, and when it asks.
@@ -559,7 +559,7 @@ def classify(value: object, *, secrets=(), record=True) -> Failure:
     cause = value.get("cause") if isinstance(value, dict) else None
     # A cause belongs to the failure it explains: a CLI that is not installed has no kind of its own, a refused sign-in is `auth_expired`.
     details = getattr(value, "details", None)
-    limit = {"plan": "plan_spent", "app": "app_limit"}.get(details.get("limit")) if kind == "usage_limit" and isinstance(details, dict) else None
+    limit = {"plan": "plan_spent", "shared": "shared_limit"}.get(details.get("limit")) if kind == "usage_limit" and isinstance(details, dict) else None
     cause = limit or (cause if cause in CAUSES and kind == ("unknown" if cause == "not_installed" else "auth_expired")
                       or cause in LIMIT_CAUSES and kind == "usage_limit" else None)
     failure = Failure(kind, redact(reason, secrets=secrets) or kind, time.time() + wait if wait else None, missing, safe_detail, cause)
