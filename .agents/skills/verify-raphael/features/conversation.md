@@ -1830,7 +1830,10 @@ U+2028 inside a model's words stays inside them, and a packet with choices or ca
 skipped. `core/tests/brain/test_stream_fuzz.py` cuts a seeded reply at every byte, with filler lines, for the
 OpenAI-protocol route and the ChatGPT plan. Only a packet restarts those two waits (R-STREAM-02): comments, field
 lines, empty events and ping packets do not, so a stream of keep-alives ends as a timeout at the silence limit
-(`test_stream_heartbeats.py`, with a fake clock for `brain.streams.monotonic`). Core-only change: no visual scene.
+(`test_stream_heartbeats.py`, with a fake clock for `brain.streams.monotonic`). A stream cut after words arrived
+(R-STREAM-03) puts them on the error (`OpenRouterError.partial`: text only, never a piece of a call); the call is never
+made, the model is asked again, and only if the turn ends with no reply are the words said once, ending with the
+ellipsis mark, before the failure (`NarratedLoop._keep_cut`; `test_cut_stream.py`). Core-only change: no visual scene.
 Room/background CLI turns retain their 30/60/120/240-second waits. Failed
 connection and secret cards return a redacted diagnostic to the original member
 and conversation, preserving completed-action receipts. No card is automatically

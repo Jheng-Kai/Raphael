@@ -220,6 +220,7 @@ class OpenRouterError(Exception):
         self.kind = kind
         self.message = message
         self.retry_after: float | None = None
+        self.partial = ""
 
     def __str__(self) -> str:
         return self.message
@@ -250,6 +251,11 @@ def _failure(
     error = OpenRouterError(status, kind, failure.reason)
     error.diagnostic = failure
     error.retry_after = retry_after
+    return error
+
+
+def carrying_partial(error: OpenRouterError, cause: Exception) -> OpenRouterError:
+    error.partial = getattr(cause, "partial", "")
     return error
 
 
@@ -1124,11 +1130,11 @@ class OpenRouterClient:
                 client, method, base_url + path, timeout_s, stream, headers=headers, json=body
             )
         except httpx.TimeoutException as exc:
-            raise _failure(0, "timeout", _described(exc)) from exc
+            raise carrying_partial(_failure(0, "timeout", _described(exc)), exc) from exc
         except httpx.DecodingError as exc:  # a body that does not match its Content-Encoding
             raise _failure(0, "bad_response", _described(exc)) from exc
         except httpx.TransportError as exc:
-            raise _failure(0, "network", _described(exc)) from exc
+            raise carrying_partial(_failure(0, "network", _described(exc)), exc) from exc
         except MalformedStream as exc:
             raise _failure(0, "bad_response", _described(exc)) from exc
         latency_ms = round((time.perf_counter() - started) * 1000)

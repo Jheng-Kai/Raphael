@@ -15,6 +15,7 @@ from time import monotonic
 import httpx
 
 from .. import retry_utils
+from .reasoning import split_reasoning
 
 _LINE_BREAK = re.compile(r"\r\n|\n|\r")
 
@@ -115,8 +116,16 @@ def _answering(packet: dict) -> bool:
 
 
 async def chat_completion(response: httpx.Response, quiet_s: float) -> dict:
-    """The chunks of a chat completion stream, as the body the same completion would have had if it had not streamed."""
     text: list[str] = []
+    try:
+        return await _chat_completion(response, quiet_s, text)
+    except httpx.TransportError as cut:
+        cut.partial = split_reasoning("".join(text))[0]
+        raise
+
+
+async def _chat_completion(response: httpx.Response, quiet_s: float, text: list[str]) -> dict:
+    """The chunks of a chat completion stream, as the body the same completion would have had if it had not streamed."""
     refusal: list[str] = []
     calls: dict[int, dict] = {}
     usage: dict = {}
