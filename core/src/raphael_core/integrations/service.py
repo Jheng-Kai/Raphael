@@ -969,6 +969,11 @@ class IntegrationsService:
             return self.managed.tier(server.id, tool.name, arguments)
         return self.tier_of(key)
 
+    def is_managed(self, key: str) -> bool:
+        parsed = _parse_key(key)
+        server = self._config.get(parsed[0]) if parsed else None
+        return server is not None and bool(server.managed_by)
+
     def _names(self, key: str) -> tuple[str, str]:
         """What the audit calls a tool: its server's name and its own, as far as they are known."""
         parsed = _parse_key(key)

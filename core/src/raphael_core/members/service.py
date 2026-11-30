@@ -2851,6 +2851,8 @@ class MembersService:
         digest = None
         try:
             result = await self._events.read_precheck(routine)
+            if result is not None and result.kind == "descriptor_changed":
+                self._events.report_held(routine)
             if result is not None and result.ok and not result.truncated:
                 data = result.mcp_result.get("structuredContent") if result.mcp_result else None
                 digest = hashlib.sha256(json.dumps(data if data is not None else result.text, sort_keys=True, ensure_ascii=False,

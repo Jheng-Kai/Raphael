@@ -1399,7 +1399,7 @@ class ConnectorsService:
         finally:
             _CALENDAR_READ.reset(token)
         if not result.ok:
-            raise ConnectorFailure("network")
+            raise ConnectorFailure("descriptor_changed" if result.kind == "descriptor_changed" else "network")
         from .response import unwrap_read
         try:
             data, _ = unwrap_read(result)

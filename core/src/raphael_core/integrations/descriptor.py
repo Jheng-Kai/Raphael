@@ -49,3 +49,43 @@ def descriptor_question(language: str, server: str, change: DescriptorChange, qu
     if change.inputs_changed:
         parts.append(inputs)
     return "\n".join([*parts, question])
+
+
+_HELD = {
+    "en": ("{server}'s tool {tool} changed since you approved it, so it was not run. Ask in a chat to use {tool} once and say yes to the change.",
+           "{server}'s tool {tool} changed since it was set up, so it was not run. Open Connect apps to refresh {server}."),
+    "zh-TW": ("「{server}」的工具「{tool}」在你核准後有變更，所以沒有執行。請在對話中要求使用一次「{tool}」，並同意這項變更。",
+              "「{server}」的工具「{tool}」自設定後有變更，所以沒有執行。請開啟「連結應用程式」重新整理「{server}」。"),
+    "zh-CN": ("“{server}”的工具“{tool}”在你批准后有更改，所以没有运行。请在对话中要求使用一次“{tool}”，并同意这项更改。",
+              "“{server}”的工具“{tool}”自设置后有更改，所以没有运行。请打开“连接应用”刷新“{server}”。"),
+    "ja": ("「{server}」のツール「{tool}」は承認後に変更されたため、実行しませんでした。チャットで「{tool}」を一度使うよう頼み、変更を許可してください。",
+           "「{server}」のツール「{tool}」は設定後に変更されたため、実行しませんでした。「アプリを連携」を開いて「{server}」を更新してください。"),
+    "ko": ("{server}의 도구 {tool}이(가) 승인 이후 변경되어 실행하지 않았습니다. 대화에서 {tool}을(를) 한 번 사용하도록 요청하고 변경을 허용해 주세요.",
+           "{server}의 도구 {tool}이(가) 설정 이후 변경되어 실행하지 않았습니다. 앱 연결을 열어 {server}을(를) 새로 고침해 주세요."),
+    "es": ("La herramienta {tool} de {server} cambió después de que la aprobaras, así que no se ejecutó. Pide en un chat que se use {tool} una vez y acepta el cambio.",
+           "La herramienta {tool} de {server} cambió desde su configuración, así que no se ejecutó. Abre Conectar apps para actualizar {server}."),
+    "fr": ("L’outil {tool} de {server} a changé depuis votre accord, il n’a donc pas été exécuté. Demandez dans une conversation de l’utiliser une fois et acceptez la modification.",
+           "L’outil {tool} de {server} a changé depuis sa configuration, il n’a donc pas été exécuté. Ouvrez Connecter des apps pour actualiser {server}."),
+    "de": ("Das Werkzeug {tool} von {server} wurde nach Ihrer Freigabe geändert und deshalb nicht ausgeführt. Bitten Sie in einem Chat, {tool} einmal zu verwenden, und stimmen Sie der Änderung zu.",
+           "Das Werkzeug {tool} von {server} hat sich seit der Einrichtung geändert und wurde deshalb nicht ausgeführt. Öffnen Sie „Apps verbinden“, um {server} zu aktualisieren."),
+    "pt-BR": ("A ferramenta {tool} de {server} mudou depois da sua aprovação, por isso não foi executada. Peça em uma conversa para usar {tool} uma vez e aceite a mudança.",
+              "A ferramenta {tool} de {server} mudou desde a configuração, por isso não foi executada. Abra Conectar apps para atualizar {server}."),
+    "it": ("Lo strumento {tool} di {server} è cambiato dopo la tua approvazione, quindi non è stato eseguito. Chiedi in una chat di usare {tool} una volta e accetta la modifica.",
+           "Lo strumento {tool} di {server} è cambiato dopo la configurazione, quindi non è stato eseguito. Apri Connetti app per aggiornare {server}."),
+    "ru": ("Инструмент {tool} приложения {server} изменился после вашего одобрения, поэтому не был запущен. Попросите в чате использовать {tool} один раз и подтвердите изменение.",
+           "Инструмент {tool} приложения {server} изменился после настройки, поэтому не был запущен. Откройте «Подключить приложения», чтобы обновить {server}."),
+    "vi": ("Công cụ {tool} của {server} đã thay đổi sau khi bạn phê duyệt nên chưa được chạy. Hãy nhờ dùng {tool} một lần trong cuộc trò chuyện và đồng ý với thay đổi.",
+           "Công cụ {tool} của {server} đã thay đổi kể từ khi thiết lập nên chưa được chạy. Hãy mở Kết nối ứng dụng để làm mới {server}."),
+    "id": ("Alat {tool} di {server} berubah setelah Anda menyetujuinya, jadi tidak dijalankan. Minta di obrolan agar {tool} dipakai sekali dan setujui perubahannya.",
+           "Alat {tool} di {server} berubah sejak disiapkan, jadi tidak dijalankan. Buka Hubungkan aplikasi untuk memuat ulang {server}."),
+    "th": ("เครื่องมือ {tool} ของ {server} เปลี่ยนไปหลังจากที่คุณอนุมัติ จึงไม่ได้ทำงาน โปรดขอให้ใช้ {tool} หนึ่งครั้งในแชท แล้วอนุญาตการเปลี่ยนแปลงนั้น",
+           "เครื่องมือ {tool} ของ {server} เปลี่ยนไปหลังการตั้งค่า จึงไม่ได้ทำงาน โปรดเปิดเชื่อมต่อแอปเพื่อรีเฟรช {server}"),
+    "tr": ("{server} uygulamasının {tool} aracı onayınızdan sonra değiştiği için çalıştırılmadı. Sohbette {tool} aracını bir kez kullanmasını isteyin ve değişikliğe izin verin.",
+           "{server} uygulamasının {tool} aracı kurulumdan sonra değiştiği için çalıştırılmadı. {server} uygulamasını yenilemek için Uygulamaları bağla bölümünü açın."),
+}
+
+
+def held_words(language: str, server: str, tool: str, *, managed: bool = False) -> str:
+    from ..ui_languages import normalize_language
+    review, refresh = _HELD.get(normalize_language(language), _HELD["en"])
+    return (refresh if managed else review).format(server=server, tool=tool)

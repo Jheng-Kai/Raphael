@@ -24,6 +24,7 @@ class Connection:
         self.calls = []
         self.ok = True
         self.read = True
+        self.held = False
 
     def offered(self):
         return [PluginTool("mcp:srv-1/messages", "Mail", "messages", "Read messages", {}, Tier.T1)]
@@ -36,6 +37,8 @@ class Connection:
 
     async def call(self, key, arguments, **scope):
         self.calls.append((key, arguments))
+        if self.held:
+            return PluginResult(False, "descriptor_changed", "held")
         return PluginResult(self.ok, None if self.ok else "network", json.dumps(self.items))
 
 
@@ -55,6 +58,20 @@ async def due(rig, days=1):
     ran = rig.service.tick()
     await asyncio.gather(*rig.service._prechecks)
     return ran
+
+
+async def test_a_precheck_held_for_a_changed_tool_still_wakes_the_routine_and_tells_the_owner_once(rig):
+    hub, routine = await make(rig)
+    hub.held = True
+    rig.wall.now += 60_000
+    assert rig.service.tick() == [routine["id"]]
+    await asyncio.gather(*rig.service._prechecks)
+    assert len(rig.background.submitted) == 1
+    told = [row[0] for row in rig.conn.execute("SELECT text FROM agent_turns WHERE status='error' AND session_id=?", (f"routine:{routine['id']}",))]
+    assert len(told) == 1 and "messages" in told[0] and "Mail" in told[0]
+    await due(rig)
+    assert len(rig.background.submitted) == 2
+    assert rig.conn.execute("SELECT COUNT(*) FROM agent_turns WHERE status='error' AND session_id=?", (f"routine:{routine['id']}",)).fetchone()[0] == 1
 
 
 async def test_a_caught_up_precheck_run_records_the_missed_slot(rig):
