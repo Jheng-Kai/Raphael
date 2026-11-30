@@ -73,6 +73,7 @@ class _Call:
     arguments: dict[str, Any]
     future: "asyncio.Future[Any]"
     metadata: dict
+    on_dispatch: Callable[[], None] | None
 
 
 class _Connection:
@@ -166,6 +167,10 @@ class _Connection:
     async def _make(self, client: Any, item: _Call) -> None:
         """One call, in a task of its own."""
         try:
+            if item.future.done():
+                return
+            if item.on_dispatch is not None:
+                item.on_dispatch()
             result = await client.call_tool(item.tool, item.arguments, **item.metadata)
         except asyncio.CancelledError:
             if not item.future.done():
@@ -253,6 +258,7 @@ class McpPool:
         arguments: dict[str, Any],
         *,
         meta: dict | None = None,
+        on_dispatch: Callable[[], None] | None = None,
     ) -> tuple[Any, ToolRecord, list[ToolRecord] | None]:
         """Call `tool` of the server `key` through its connection (opened if there is none): the
         client's result, the tool as the server described it when the connection was opened, and,
@@ -272,7 +278,7 @@ class McpPool:
             first = connection.served == 0
             connection.served += 1
             future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-            connection.inbox.put_nowait(_Call(tool, arguments, future, {"meta": meta} if meta else {}))
+            connection.inbox.put_nowait(_Call(tool, arguments, future, {"meta": meta} if meta else {}, on_dispatch))
             return await future, current, list(connection.tools) if first else None
         except asyncio.CancelledError:
             connection.close()

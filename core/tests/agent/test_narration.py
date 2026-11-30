@@ -68,6 +68,23 @@ async def test_a_viewer_note_and_cancelled_handoff_add_no_chat_messages(make_rig
             await asyncio.gather(task, return_exceptions=True)
 
 
+@pytest.mark.parametrize("kind", ["auth", "not_found", "tool_error", "error",
+                                 "owner_private_chat_only", "worker_disabled", "nested",
+                                 "conversation_required", "own_routines_only", "new_failure"])
+def test_definite_write_failures_default_to_failed_before_effect(kind):
+    from raphael_core.agent.effects import result_class
+
+    assert result_class(False, kind, writes=True) == "failed_before_effect"
+
+
+@pytest.mark.parametrize("kind", ["timeout", "network", "cancelled"])
+def test_interrupted_write_requires_checking_but_interrupted_read_does_not(kind):
+    from raphael_core.agent.effects import result_class
+
+    assert result_class(False, kind, writes=True) == "outcome_unknown"
+    assert result_class(False, kind, writes=False) == "failed_before_effect"
+
+
 async def test_tool_narration_is_progress_and_only_final_is_a_reply(make_rig, client):
     notes = []
     rig = make_rig(notify=lambda method, data: notes.append((method, data)))

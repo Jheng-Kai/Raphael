@@ -16,7 +16,7 @@ _NOT_SENT = loop.NOT_MADE | frozenset({
     "missing_secret", "needs_composio_key", "own_calendar", "unknown_member", "url_not_seen",
 })
 _REFUSED = loop.REFUSED | frozenset({"blocked", "protected_data", "approval_required", "forbidden"})
-_BEFORE_EFFECT = frozenset({"failed_before_effect", "not_configured", "disabled"})
+UNCERTAIN_KINDS = frozenset({"timeout", "network", "cancelled", "outcome_unknown"})
 _TIERED_READS = frozenset({"cli_permission", "room_list", "skill_read", "skills_list", "work_status"})
 _TIER_ZERO_WRITES = frozenset({
     "computer", "computer_hand_over", "connect_app", "connect_messaging", "email_draft", "request_secret",
@@ -46,13 +46,13 @@ def result_class(ok, kind, *, writes, explicit=None):
         return ResultClass.DONE
     if kind == ResultClass.DONE_READBACK_FAILED:
         return ResultClass.DONE_READBACK_FAILED
+    if kind in UNCERTAIN_KINDS:
+        return ResultClass.OUTCOME_UNKNOWN if writes else ResultClass.FAILED_BEFORE_EFFECT
     if kind in _NOT_SENT:
         return ResultClass.NOT_SENT
     if kind in _REFUSED:
         return ResultClass.REFUSED
-    if not writes or kind in _BEFORE_EFFECT:
-        return ResultClass.FAILED_BEFORE_EFFECT
-    return ResultClass.OUTCOME_UNKNOWN
+    return ResultClass.FAILED_BEFORE_EFFECT
 
 
 @dataclass(frozen=True)

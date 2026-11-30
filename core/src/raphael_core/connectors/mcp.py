@@ -121,7 +121,8 @@ class ManagedMcp:
                 params["_meta"] = meta
             return _result(await self.rpc("tools/call", params))
         except ConnectorFailure as error:
-            raise McpFailure("auth" if error.kind == "auth" else "protocol") from None
+            kind = error.kind if error.kind in ("auth", "timeout", "network") else "protocol"
+            raise McpFailure(kind) from None
 
     async def read_resource(self, uri):
         try:

@@ -919,7 +919,7 @@ class TaskRun:
     async def _dispatch_tool(self, ref, arguments, call_id, work, *, plugin=False):
         writes = self._writes(ref, arguments)
         result, outcome = await self._effects.dispatch(
-            work, lambda item: (item.ok, item.kind if plugin else item.error, None if plugin else item.result_class),
+            work, lambda item: (item.ok, item.kind if plugin else item.error, item.result_class),
             effect=self.effect_for(ref, arguments, call_id), writes=writes,
             seconds=min(worker_loop.TOOL_DEADLINE_S, self._remaining_s()),
         )

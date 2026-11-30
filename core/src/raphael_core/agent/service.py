@@ -451,9 +451,10 @@ def _tool_result(call: PlannedCall, outcome: PluginResult) -> ToolResult:
         failure = classify({"message": outcome.text, "kind": outcome.kind if outcome.kind != "tool_error" else None},
                            record=False)
         return ToolResult(
-            _label(call), False, {"content": failure.reason, **failure.wire()}, outcome.kind or failure.kind, untrusted=True
+            _label(call), False, {"content": failure.reason, **failure.wire()}, outcome.kind or failure.kind,
+            untrusted=True, result_class=outcome.result_class,
         )
-    return ToolResult(_label(call), False, None, outcome.kind or "error")
+    return ToolResult(_label(call), False, None, outcome.kind or "error", result_class=outcome.result_class)
 
 
 def _label_of(opening: Opening, decision: RouteDecision, text: str) -> str:

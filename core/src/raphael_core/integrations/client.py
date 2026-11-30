@@ -101,9 +101,10 @@ class McpFailure(Exception):
     """A job with a server that did not work out. `kind` is one of KINDS and says why in one word;
     `denied` is a login the user refused in the browser."""
 
-    def __init__(self, kind: str) -> None:
+    def __init__(self, kind: str, *, dispatched: bool | None = None) -> None:
         super().__init__(kind)
         self.kind = kind if kind in KINDS else "error"
+        self.dispatched = dispatched
 
 
 @dataclass
@@ -432,6 +433,12 @@ class McpConnector:
         if APP_TOOL_CALL.get():
             pool = None
         metadata = {"meta": {"raphael/idempotencyKey": idempotency_key}} if idempotency_key else {}
+        dispatched = False
+
+        def mark_dispatched():
+            nonlocal dispatched
+            dispatched = True
+
         try:
             async with asyncio.timeout(timeout_s):
                 await self._ready()
@@ -443,6 +450,7 @@ class McpConnector:
                         self._list,
                         tool,
                         arguments,
+                        on_dispatch=mark_dispatched,
                         **metadata,
                     )
                 else:
@@ -453,9 +461,13 @@ class McpConnector:
                             raise McpFailure("gone")
                         if APP_TOOL_CALL.get() and "app" not in current.ui.get("visibility", ["model", "app"]):
                             raise McpFailure("tool_not_visible")
+                        mark_dispatched()
                         result = await client.call_tool(tool, arguments, **metadata)
         except Exception as exc:
-            raise _failure("tool call", exc) from None
+            failure = _failure("tool call", exc)
+            if failure.dispatched is None:
+                failure.dispatched = dispatched
+            raise failure from None
         page = None
         uri = current.ui.get("resourceUri")
         if isinstance(uri, str) and uri.startswith("ui://") and len(uri) <= 2048:

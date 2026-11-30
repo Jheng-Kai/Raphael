@@ -468,3 +468,31 @@ async def test_a_call_that_cannot_be_undone_keeps_the_gold_card_that_is_held_to_
     assert stored.context_only and stored.state == "pending"
     done = await owner.confirm(asked, True)
     assert done["text"] == "好了。" and calls == ["note"]
+
+
+async def test_definite_write_failures_can_retry_and_reach_loop_guardrails(owner, plugins, client, monkeypatch):
+    from dataclasses import replace
+
+    from harness_kit import ScriptedModel
+    from raphael_core.integrations.client import CallOutcome, McpFailure
+
+    seen = []
+
+    async def backend(server, name, arguments, **kwargs):
+        seen.append(arguments)
+        if len(seen) <= 2:
+            raise McpFailure("auth")
+        return CallOutcome("Saved.", False)
+
+    await plugins.connect(note="T0")
+    proposals = [chat("", use("Notes__note", {"text": "sample"})) for _ in range(3)]
+    for index, proposal in enumerate(proposals):
+        proposal.calls[:] = [replace(proposal.calls[0], id=str(index))]
+    model = ScriptedModel(*proposals, finished("Saved."))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    client.decisions.append(decision("answer"))
+    await typed(owner.rig)
+    assert len(seen) == 3
+    assert "failed before effect" in model.chat_calls[1]["messages"][-1]["content"].lower()
+    assert "has failed 2 times" in model.chat_calls[2]["messages"][-1]["content"]

@@ -1046,7 +1046,8 @@ class IntegrationsService:
             # Not sent: the service's answer would be the same, and an allowance would be spent on hearing it.
             return end("blocked", PluginResult(False, held[0], self._held_words(server, tool.name, held, made=False)))
         # A pool is passed on only when there is one: a connector of a test may not know it.
-        from ..agent.effects import CURRENT_EFFECT_KEY
+        from ..agent.effects import CURRENT_EFFECT_KEY, UNCERTAIN_KINDS
+        from ..worker.tool_results import ResultClass
 
         kept = {} if pool is None else {"pool": pool}
         if effect_key := CURRENT_EFFECT_KEY.get():
@@ -1072,7 +1073,9 @@ class IntegrationsService:
             if failure.kind == "cancelled":  # sent, and the connection ended: not known to have failed
                 return end("error", PluginResult(False, failure.kind))
             self._fail(server.id, failure.kind)
-            result = PluginResult(False, failure.kind)
+            terminal = (ResultClass.FAILED_BEFORE_EFFECT
+                        if failure.dispatched is False and failure.kind in UNCERTAIN_KINDS else None)
+            result = PluginResult(False, failure.kind, result_class=terminal)
             return end("timeout" if failure.kind == "timeout" else "error", result)
         recovering = server.id in self._failure
         self._recover(server.id)
