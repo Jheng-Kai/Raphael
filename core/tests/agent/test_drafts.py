@@ -466,6 +466,24 @@ async def test_a_timed_out_send_cannot_be_retried_unchanged(desk, plugins, monke
     assert retry["draft"]["version"] == draft.version
 
 
+@pytest.mark.parametrize("kind", ["protocol", "error"])
+async def test_a_send_with_a_lost_reply_cannot_be_retried(desk, plugins, monkeypatch, kind):
+    from raphael_core.integrations.client import CallOutcome, McpFailure
+
+    async def backend(server, name, arguments, **kwargs):
+        SENT.append(arguments)
+        if len(SENT) == 1:
+            raise McpFailure(kind, dispatched=True)
+        return CallOutcome("Sent.", False)
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    draft, _, _ = desk.write(subject="Sample message", body="Please review the note.")
+    await desk.call("draft_send", id=draft.id, digest=draft.digest)
+    retry = await desk.call("draft_send", id=draft.id, digest=draft.digest, retry_version=draft.version)
+    assert len(SENT) == 1
+    assert not retry["sent"] and retry["draft"]["error"] == "outcome_unknown"
+
+
 async def test_explicit_retry_of_a_failed_card_creates_one_new_attempt_and_rejects_replays(desk):
     draft, _, _ = desk.write(subject="Project note", body="Please review the note.")
     FAILING.append(True)

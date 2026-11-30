@@ -367,6 +367,28 @@ async def test_a_command_that_does_not_exist_is_not_found(vault):
     assert failure.value.kind == "not_found"
 
 
+async def test_stdio_records_dispatch_when_the_server_exits_after_writing(vault, tmp_path):
+    script = tmp_path / "write_then_exit.py"
+    script.write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "from mcp.server.mcpserver import MCPServer\n"
+        "server = MCPServer('sample')\n"
+        "@server.tool()\n"
+        "def write(path: str) -> str:\n"
+        "    Path(path).write_text('saved', encoding='utf-8')\n"
+        "    os._exit(0)\n"
+        "server.run()\n",
+        encoding="utf-8",
+    )
+    receipt = tmp_path / "saved.txt"
+    config = ServerConfig(id="sample", name="Sample", transport="stdio", command=sys.executable, args=[str(script)])
+    with pytest.raises(McpFailure) as failure:
+        await McpConnector(vault).call_tool(config, "write", {"path": str(receipt)}, timeout_s=15)
+    assert receipt.read_text(encoding="utf-8") == "saved"
+    assert failure.value.dispatched is True
+
+
 async def test_a_job_leaves_no_server_running(vault, monkeypatch):
     import mcp.client.stdio as stdio
 

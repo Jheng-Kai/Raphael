@@ -26,9 +26,11 @@ side-effecting calls. The key identifies the scoped provider call and its argume
 digest, and stays stable across retries. A separate successful operation gets its
 own key even if the provider reuses its ID. Google Calendar derives its event ID from that key.
 Raphael accepts committed or not-applied effect metadata from its local Google
-adapter. External MCP response metadata remains tool data. If an email or Slack
-draft send times out after dispatch, the card directs the owner to check the
-destination and withholds the retry action for that saved revision.
+adapter. External MCP response metadata remains tool data. Dispatch is tracked
+at the tool request's transport. Connecting, refreshing a token and listing tools
+precede dispatch. When a write is sent and its reply is lost or unreadable, the
+model must check the destination before repeating it. For an email or Slack draft
+send, the card withholds the retry action for that saved revision.
 
 A tool whose schema is longer than the kept 16000 characters keeps its shape and loses only the words that explain it
 (R-TOOL-04; `tests/integrations/test_config.py`), so a model is never shown such a tool as "an object" while its shape could

@@ -226,7 +226,10 @@ class GoogleClient:
         method, url, options = api_request(tool, args)
         if idempotency_key and tool == "calendar_create_event":
             options["json"]["id"] = hashlib.sha256(idempotency_key.encode()).hexdigest()
-        return await self.http.json(method, url, headers={"Authorization": "Bearer " + token}, **options)
+        from ..integrations.client import TOOL_DISPATCH
+
+        return await self.http.json(method, url, headers={"Authorization": "Bearer " + token},
+                                    on_dispatch=TOOL_DISPATCH.get(), **options)
 
 
 def _mail(args: dict) -> dict:

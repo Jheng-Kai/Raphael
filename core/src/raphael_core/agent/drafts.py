@@ -563,17 +563,24 @@ class EmailDrafts:
         action = Action(tool.key, arguments)
         assert self.approve is not None, "the agent gives the drafts the door of the gate"
         approval = self.approve(action, draft.turn_id, language)
+        from ..integrations.client import MCP_DISPATCH_STATE, McpDispatchState
+
         token = CURRENT_EFFECT_KEY.set(f"draft:{draft.id}:{draft.version}")
+        dispatch = McpDispatchState()
+        dispatch_token = MCP_DISPATCH_STATE.set(dispatch)
         try:
             async with asyncio.timeout(worker_loop.TOOL_DEADLINE_S):
                 result = await self._gate.call_plugin(tool.key, arguments, approval=approval, action=action)
         except TimeoutError:
-            result = PluginResult(False, ResultClass.OUTCOME_UNKNOWN)
+            terminal = result_class(False, "timeout", writes=dispatch.sent is not False)
+            result = PluginResult(False, "timeout", result_class=terminal)
         except asyncio.CancelledError:
-            self.store.finish(draft.id, digest, ok=False, error=ResultClass.OUTCOME_UNKNOWN)
+            error = "cancelled" if dispatch.sent is False else ResultClass.OUTCOME_UNKNOWN
+            self.store.finish(draft.id, digest, ok=False, error=error)
             self._changed(self.store.get(draft.id) or draft)
             raise
         finally:
+            MCP_DISPATCH_STATE.reset(dispatch_token)
             CURRENT_EFFECT_KEY.reset(token)
         terminal = result_class(result.ok, result.kind, writes=True, explicit=result.result_class)
         error = ResultClass.OUTCOME_UNKNOWN if terminal in CHECK_EXISTING_EFFECT else result.kind or "error"

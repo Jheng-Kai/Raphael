@@ -65,7 +65,7 @@ from ..protocol import INTERNAL_ERROR, RpcError, invalid_params
 from ..router import Router
 from . import catalog
 from .audit import LIST_DEFAULT, AuditLog
-from .client import CALL_TOTAL_S, LOGIN_TIMEOUT_S, REFRESH_TOTAL_S, LoginResult, McpConnector, McpFailure
+from .client import CALL_TOTAL_S, LOGIN_TIMEOUT_S, MCP_DISPATCH_STATE, REFRESH_TOTAL_S, LoginResult, McpConnector, McpFailure
 from .config import (
     ConfigStore,
     ServerConfig,
@@ -1027,11 +1027,15 @@ class IntegrationsService:
             return end("blocked", PluginResult(False, "blocked"))
         if server.managed_by and not self.managed.allow_call(server.id, tool.name, arguments, approver):
             return end("blocked", PluginResult(False, "blocked"))
+        from ..worker.tool_results import ResultClass
+
         if server.managed_by == "composio":
+            if (dispatch := MCP_DISPATCH_STATE.get()) is not None:
+                dispatch.track()
             try:
                 await self.managed.prepare_composio_call()
             except ConnectorFailure as error:
-                return end("error", PluginResult(False, error.kind))
+                return end("error", PluginResult(False, error.kind, result_class=ResultClass.FAILED_BEFORE_EFFECT))
             usable = self._usable(key)
             if usable is None:
                 return end("blocked", PluginResult(False, "blocked"))
@@ -1047,7 +1051,6 @@ class IntegrationsService:
             return end("blocked", PluginResult(False, held[0], self._held_words(server, tool.name, held, made=False)))
         # A pool is passed on only when there is one: a connector of a test may not know it.
         from ..agent.effects import CURRENT_EFFECT_KEY, UNCERTAIN_KINDS
-        from ..worker.tool_results import ResultClass
 
         kept = {} if pool is None else {"pool": pool}
         if effect_key := CURRENT_EFFECT_KEY.get():
@@ -1070,11 +1073,14 @@ class IntegrationsService:
                 await self.managed.auth_failed(server.id)
             if failure.kind in ("gone", "tool_not_visible"):
                 return end("blocked", PluginResult(False, failure.kind))
-            if failure.kind == "cancelled":  # sent, and the connection ended: not known to have failed
-                return end("error", PluginResult(False, failure.kind))
-            self._fail(server.id, failure.kind)
-            terminal = (ResultClass.FAILED_BEFORE_EFFECT
-                        if failure.dispatched is False and failure.kind in UNCERTAIN_KINDS else None)
+            if failure.kind != "cancelled":
+                self._fail(server.id, failure.kind)
+            terminal = None
+            if failure.dispatched is False and failure.kind in UNCERTAIN_KINDS:
+                terminal = ResultClass.FAILED_BEFORE_EFFECT
+            elif failure.dispatched is True and failure.kind not in ("not_found", "bad_arguments", "denied"):
+                writes = self.kind_for_call(server.name, tool.name, arguments) != "read"
+                terminal = ResultClass.OUTCOME_UNKNOWN if writes else ResultClass.FAILED_BEFORE_EFFECT
             result = PluginResult(False, failure.kind, result_class=terminal)
             return end("timeout" if failure.kind == "timeout" else "error", result)
         recovering = server.id in self._failure

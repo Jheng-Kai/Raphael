@@ -66,14 +66,15 @@ async def test_approved_before_dispatch_recovers_once(owner, plugins, client, mo
     assert effects == [{"text": "sample"}]
 
 
-async def test_write_commit_then_timeout_reports_unknown(owner, plugins, client, monkeypatch):
+@pytest.mark.parametrize("kind", ["timeout", "protocol", "error", "cancelled"])
+async def test_write_commit_then_timeout_reports_unknown(owner, plugins, client, monkeypatch, kind):
     effects = []
     keys = []
 
     async def backend(server, tool, arguments, **kwargs):
         effects.append(arguments)
         keys.append(kwargs.get("idempotency_key"))
-        raise McpFailure("timeout")
+        raise McpFailure(kind, dispatched=True)
 
     model, asked = await ask_with_backend(owner, plugins, client, monkeypatch, backend, repeat=True)
     await owner.confirm(asked)

@@ -9,7 +9,7 @@ import json
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-from ..integrations.client import McpFailure
+from ..integrations.client import McpFailure, TOOL_DISPATCH
 from .composio import trusted_url
 from .http import ConnectorFailure, PrivateHttp
 
@@ -30,6 +30,8 @@ def _result(raw: dict):
 
 
 class ManagedMcp:
+    tracks_tool_dispatch = True
+
     def __init__(self, url: str, headers: dict, *, transport=None, call_guard=None) -> None:
         self.url = trusted_url(url)
         self._headers = {**headers, "Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
@@ -75,10 +77,13 @@ class ManagedMcp:
         request = {"jsonrpc": "2.0", "method": method, "params": params}
         if not notification:
             request["id"] = self._next
-        response = await self._request("POST", json=request)
+        on_dispatch = TOOL_DISPATCH.get() if method == "tools/call" else None
+        response = await self._request("POST", json=request, on_dispatch=on_dispatch)
         if response.status_code in (401, 403):
             raise ConnectorFailure("auth")
-        if response.status_code >= 300:
+        if method == "tools/call" and response.status_code == 404:
+            raise ConnectorFailure("gone")
+        if response.status_code >= 300 and not (method == "tools/call" and response.status_code in (400, 422)):
             raise ConnectorFailure("protocol")
         session = response.headers.get("mcp-session-id")
         if session:
@@ -96,10 +101,18 @@ class ManagedMcp:
                     elif not line and lines:
                         messages.append(json.loads("\n".join(lines)))
                         lines = []
-                data = next(x for x in messages if isinstance(x, dict) and x.get("id") == self._next)
+                data = next(x for x in messages if isinstance(x, dict) and x.get("id") == request["id"])
             else:
                 data = response.json()
-            if data.get("id") != self._next or data.get("jsonrpc") != "2.0" or not isinstance(data.get("result"), dict):
+            if data.get("id") != request.get("id") or data.get("jsonrpc") != "2.0":
+                raise ValueError()
+            error = data.get("error")
+            if method == "tools/call" and isinstance(error, dict):
+                if error.get("code") == -32602:
+                    raise ConnectorFailure("bad_arguments")
+                if error.get("code") == -32601:
+                    raise ConnectorFailure("gone")
+            if response.status_code >= 300 or not isinstance(data.get("result"), dict):
                 raise ValueError()
             return data["result"]
         except (ValueError, StopIteration, AttributeError):
@@ -121,7 +134,7 @@ class ManagedMcp:
                 params["_meta"] = meta
             return _result(await self.rpc("tools/call", params))
         except ConnectorFailure as error:
-            kind = error.kind if error.kind in ("auth", "timeout", "network") else "protocol"
+            kind = error.kind if error.kind in ("auth", "timeout", "network", "bad_arguments", "gone") else "protocol"
             raise McpFailure(kind) from None
 
     async def read_resource(self, uri):
@@ -133,6 +146,8 @@ class ManagedMcp:
 
 
 class GoogleTools:
+    tracks_tool_dispatch = True
+
     def __init__(self, service):
         self.service = service
 
@@ -155,5 +170,6 @@ class GoogleTools:
             else:
                 data = await self.service.call_google(name, arguments)
         except ConnectorFailure as error:
-            raise McpFailure("auth" if error.kind == "reconnect" else error.kind) from None
+            kind = {"reconnect": "auth", "invalid_request": "bad_arguments", "blocked": "denied"}.get(error.kind, error.kind)
+            raise McpFailure(kind) from None
         return _result({"content": [{"type": "text", "text": json.dumps(data)}]})

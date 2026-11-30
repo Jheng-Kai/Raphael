@@ -226,6 +226,8 @@ class EffectReceipts:
             outcome.next_step(effect.tool), ok=False, kind=outcome, in_transaction=True))
 
     async def dispatch(self, work, describe, *, seconds, effect=None, writes=False, publish=None):
+        from ..integrations.client import MCP_DISPATCH_STATE, McpDispatchState
+
         if effect is not None and (previous := self.claim(effect)) is not None:
             return None, previous
         key = None
@@ -234,15 +236,21 @@ class EffectReceipts:
                                     (effect.turn_key, effect.call_id)).fetchone()
             key = row["idempotency_key"] or effect.key
         token = CURRENT_EFFECT_KEY.set(key)
+        dispatch = McpDispatchState()
+        dispatch_token = MCP_DISPATCH_STATE.set(dispatch)
         try:
             async with asyncio.timeout(seconds):
                 result = await work()
         except TimeoutError:
             result = None
-            outcome = result_class(False, "timeout", writes=writes)
+            outcome = result_class(False, "timeout", writes=writes and dispatch.sent is not False)
         except asyncio.CancelledError:
             if effect is not None:
-                self.recover_started(effect)
+                if dispatch.sent is False:
+                    terminal = ResultClass.FAILED_BEFORE_EFFECT
+                    self.finish(effect, terminal, publish=None if publish is None else lambda: publish(None, terminal))
+                else:
+                    self.recover_started(effect)
             raise
         except Exception as error:
             waiting = isinstance(error, loop.Stop) and error.kind == loop.WAITING
@@ -253,6 +261,7 @@ class EffectReceipts:
             ok, kind, explicit = describe(result)
             outcome = result_class(ok, kind, writes=writes, explicit=explicit)
         finally:
+            MCP_DISPATCH_STATE.reset(dispatch_token)
             CURRENT_EFFECT_KEY.reset(token)
         if effect is not None:
             self.finish(effect, outcome, publish=None if publish is None else lambda: publish(result, outcome))

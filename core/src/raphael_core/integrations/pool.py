@@ -51,7 +51,7 @@ from typing import Any
 
 import anyio  # the SDK's own (`mcp` depends on it): its cancel scopes are what its shields hold off
 
-from .client import McpFailure
+from .client import McpFailure, call_on_transport
 from .config import ToolRecord
 
 # What the owner of a connection is told in its inbox besides a call.
@@ -169,12 +169,10 @@ class _Connection:
         try:
             if item.future.done():
                 return
-            if item.on_dispatch is not None:
-                item.on_dispatch()
-            result = await client.call_tool(item.tool, item.arguments, **item.metadata)
+            result = await call_on_transport(client, item.tool, item.arguments, item.metadata, item.on_dispatch)
         except asyncio.CancelledError:
             if not item.future.done():
-                item.future.set_exception(McpFailure("cancelled"))  # it was sent
+                item.future.set_exception(McpFailure("cancelled"))
             raise
         except Exception as error:
             # It may have broken the connection: it is closed after this.

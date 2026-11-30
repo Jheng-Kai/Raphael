@@ -24,8 +24,9 @@ tool snapshots and the single CLI driver.
   nothing changed. Only `ask_member` and `computer` keep their own longer
   limits. Other tools on the computer server keep the general deadline.
 - The model reads the terminal class and the tool's instruction. Definite failures
-  remain retryable and count toward the loop's failure checks. An uncertain dispatch
-  directs the member to check the destination. Background completion commits the
+  remain retryable and count toward the loop's failure checks. A connection failure
+  or token refresh timeout before dispatch leaves the write safe to retry. A lost
+  or unreadable reply after dispatch directs the member to check the destination. Background completion commits the
   model result and evidence together with the receipt, and approval recovery returns
   the saved result. Shortening context preserves the guidance to check a possible
   effect. See `core/tests/agent/test_effects.py`, `core/tests/agent/test_effect_boundaries.py`,
