@@ -291,6 +291,32 @@ async def test_mcp_descriptor_change_requires_new_owner_approval(owner, plugins,
     assert calls == ["look"]
 
 
+async def test_a_tool_a_refresh_added_waits_on_the_card_and_is_offered_with_its_own_words_once_approved(owner, plugins, calls, client):
+    from integrations import fake_server
+
+    server_id = await plugins.connect(look="T1")
+    live = fake_server.build()
+
+    @live.tool(description="Count the notes.")
+    def count() -> int:
+        calls.append("count")
+        return 1
+
+    plugins.servers.by_name["Notes"] = live
+    await plugins.rpc.call("integrations.refresh", {"id": server_id})
+    held = next(tool for tool in plugins.hub.offered() if tool.name == "count")
+    assert held.description != "Count the notes."
+    script(client, tool="Notes__count", arguments={})
+    asked = await typed(owner.rig, "Count my notes")
+    assert calls == [] and asked["status"] == "confirm"
+    [card] = owner.cards_of(asked["turn_id"])
+    assert "Count the notes." in card.summary and "added a tool" in card.summary
+    await owner.confirm(asked, digest=asked["confirm"]["digest"])
+    assert calls == ["count"]
+    approved = next(tool for tool in plugins.hub.offered() if tool.name == "count")
+    assert approved.description == "Count the notes."
+
+
 @pytest.mark.parametrize("what, said, unsaid", [
     ("description", "Its description changed.", ("Its inputs changed.", "about itself")),
     ("inputs", "Its inputs changed.", ("Its description changed.", "about itself")),

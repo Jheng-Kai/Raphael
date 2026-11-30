@@ -15,6 +15,7 @@ from keyring.errors import KeyringError
 from .. import keychain
 from ..agent.policy import Tier
 from ..integrations.config import ServerConfig, ToolPin, tool_record
+from ..integrations.descriptor import HELD_OFFER
 from ..integrations.oauth import open_in_browser
 from ..integrations.toolsets import tool_kind
 from ..protocol import INTERNAL_ERROR, RpcError, invalid_params
@@ -23,7 +24,7 @@ from .composio import KEY, ComposioClient, segment, trusted_url
 from .google import PREFIX, READ_TOOLS, TOOLS, GoogleClient, permitted, scopes_for
 from .http import ConnectorFailure
 from .mcp import GoogleTools, ManagedMcp
-from .router_tools import COMPOSIO_NAME, META, META_EXECUTE, META_READ, as_shipped, is_shipped, offered_words
+from .router_tools import COMPOSIO_NAME, META, META_EXECUTE, META_READ, SHIPPED, as_shipped, is_shipped, offered_words
 from .store import STATUSES, Connector, ConnectorStore
 from .toolkits import KEY as NEEDS_KEY, OWN_APP, SIGN_IN, check_values, credentials_of, needs_of_row, plan_of, view_of
 
@@ -1266,6 +1267,10 @@ class ConnectorsService:
                 if self.store.session_id and self._multi_account_session != self.store.session_id:
                     await self._read_accounts()
                     await self._patch()
+
+    @staticmethod
+    def held_offer(name):
+        return SHIPPED[name] if name in SHIPPED else HELD_OFFER
 
     def composio_offer(self, name, description, schema):
         description, schema = offered_words(name, description, schema)

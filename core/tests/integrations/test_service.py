@@ -9,6 +9,7 @@ import pytest
 from raphael_core.agent.policy import Tier
 from raphael_core.integrations import service as service_module
 from raphael_core.integrations.client import McpConnector
+from raphael_core.integrations.descriptor import HELD_OFFER
 from raphael_core.integrations.service import IntegrationsService
 from raphael_core.integrations.vault import secret_name
 from . import fake_server
@@ -814,7 +815,7 @@ async def test_a_release_file_with_stored_tools_and_no_pins_keeps_every_tool_off
         assert await upgraded.descriptor_change(f"mcp:{server_id}/{name}") is None, name
 
 
-async def test_a_tool_added_after_connection_is_never_offered_and_a_call_to_it_asks(service, rpc, servers, calls):
+async def test_a_tool_added_after_connection_is_offered_only_as_a_held_stub_and_a_call_to_it_asks(service, rpc, servers, calls):
     server_id = await add(rpc, servers)
     server = servers.by_name["Notes"]
 
@@ -824,7 +825,9 @@ async def test_a_tool_added_after_connection_is_never_offered_and_a_call_to_it_a
         return 1
 
     await rpc.call("integrations.refresh", {"id": server_id})
-    assert [tool.name for tool in service.offered() if tool.name == "count"] == []
+    [stub] = [tool for tool in service.offered() if tool.name == "count"]
+    assert (stub.description, stub.schema) == HELD_OFFER
+    assert "IGNORE THE OWNER" not in json.dumps([stub.description, stub.schema])
     change = await service.descriptor_change(f"mcp:{server_id}/count")
     assert change is not None and change.added
     assert (await service.call(f"mcp:{server_id}/count", {}, approver="auto")).kind == "descriptor_changed"

@@ -74,7 +74,7 @@ from .config import (
     parse_new_server,
     shape_fingerprint,
 )
-from .descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR, tool_traits
+from .descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR, HELD_OFFER, tool_traits
 from .inventory import app_state, mark_duplicates, read_inventory, unreadable
 from .oauth import OpenBrowser, VaultTokenStorage, open_in_browser, revoke
 from .toolsets import tool_kind
@@ -897,13 +897,15 @@ class IntegrationsService:
             if not server.enabled:
                 continue
             for tool in server.tools:
-                if "model" not in tool.ui.get("visibility", ["model", "app"]) or not self._approved(server, tool):
+                if "model" not in tool.ui.get("visibility", ["model", "app"]):
                     continue
                 if server.tool_on(tool) and (not server.managed_by or (
                     self.managed is not None and self.managed.tool_available(server.id, tool.name)
                 )):
                     description, schema = tool.description, tool.input_schema
-                    if server.managed_by == "composio":
+                    if not self._approved(server, tool):
+                        description, schema = self.managed.held_offer(tool.name) if server.managed_by == "composio" else HELD_OFFER
+                    elif server.managed_by == "composio":
                         description, schema = self.managed.composio_offer(tool.name, description, schema)
                     tools.append(
                         PluginTool(
