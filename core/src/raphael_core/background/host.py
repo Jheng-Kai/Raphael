@@ -448,6 +448,8 @@ class WorkerHost:
         from ..worker.owner_input import provider_messages
 
         run = self._run_for(params)
+        if acknowledge := getattr(run, "acknowledge_owner_resume", None):
+            acknowledge()
         messages = params.get("messages")
         if isinstance(messages, list) and all(isinstance(message, dict) for message in messages):
             for message in messages:

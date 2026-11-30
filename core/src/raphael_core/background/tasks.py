@@ -295,6 +295,13 @@ class TaskStore:
                 "SELECT id,(SELECT COALESCE(MAX(attempt),0)+1 FROM task_executions WHERE task_id=?),"
                 "'running',model_ref,? FROM worker_tasks WHERE id=?", (task_id,self._now_ms(),task_id))
 
+    def acknowledge_owner_resume(self, task_id, continuation):
+        with self._conn:
+            self._conn.execute(
+                "UPDATE worker_tasks SET continuation=NULL WHERE id=? AND state='running' AND continuation=?",
+                (task_id, continuation),
+            )
+
     def accept_handoff(self, *, source, parent, assignee, model, request, stage, mode, done_when, language, requires_artifact=False):
         """Commit the receipt, isolated work turn and queued event together; source dates never defer work."""
         key = hashlib.sha256(json.dumps([source.id, stage], ensure_ascii=False).encode()).hexdigest()
@@ -625,7 +632,7 @@ class TaskStore:
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_tasks SET state = ?, finished_at_ms = ?, report_prefix = ?,"
-                " report_text = ?, report_detail = ?, reason = ?, handback = ? WHERE id = ?",
+                " report_text = ?, report_detail = ?, reason = ?, handback = ?, continuation=NULL WHERE id = ?",
                 (state, self._now_ms(), prefix, text, detail, reason, handback, task_id),
             )
             stage_state = 'done' if state == 'done' else 'cancelled' if state == 'cancelled' else 'incomplete' if reason in (
@@ -777,6 +784,21 @@ class TaskStore:
         since done another way is not started unseen hours later and a parent that waits for it is woken (R-PUMP-01). Returns
         the tasks as they are now."""
         with self._conn:
+            if reason == "restart":
+                resumable = self._conn.execute(
+                    "UPDATE worker_tasks AS w SET state='queued' WHERE w.state='running' "
+                    "AND w.continuation IS NOT NULL AND EXISTS (SELECT 1 FROM owner_questions q "
+                    "WHERE q.task_id=w.id AND q.id=json_extract(w.continuation,'$.owner_wait') "
+                    "AND q.result IS NOT NULL) RETURNING id"
+                ).fetchall()
+                for row in resumable:
+                    self._conn.execute(
+                        "UPDATE task_executions SET state='interrupted',ended_at_ms=?,outcome='restart' "
+                        "WHERE task_id=? AND state='running'", (self._now_ms(), row["id"]),
+                    )
+                    self._conn.execute(
+                        "UPDATE task_stage_owners SET state='queued' WHERE owner_task_id=?", (row["id"],),
+                    )
             rows = self._conn.execute(
                 "SELECT id, language, (state='queued' AND mode IS NOT NULL AND started_at_ms IS NULL"
                 " AND ready_at_ms < ?) AS stale, (mode='delegate') AS silent FROM worker_tasks"

@@ -2444,8 +2444,11 @@ class BackgroundService:
                 # system prompt: the run has its own, and a second copy cost every continuation 20 KB.
                 spec["tool_conversation"] = [message for message in messages if message.get("role") != "system"]
                 spec["steps"] = recovered.get("steps", [])
-            with self._metrics_conn:
-                self._metrics_conn.execute("UPDATE worker_tasks SET continuation=NULL WHERE id=?", (task.id,))
+            def acknowledge_owner_resume():
+                self._store.acknowledge_owner_resume(task.id, task.continuation)
+                run.acknowledge_owner_resume = None
+
+            run.acknowledge_owner_resume = acknowledge_owner_resume
         elif recovered is not None:  # a pause that kept nothing but the wait is still a pause
             results = self._child_results(task.id)
             if answering:
@@ -2476,6 +2479,7 @@ class BackgroundService:
             from .cli import member_loop
             self._cli_loops[task.id] = member_loop(self._cli_brains, self._cli_quota, task, run, spec,
                 wait_s=CLI_QUESTION_WAIT_S, progress=lambda text: self._progress(task, text), sessions=self.room_sessions())
+            self._cli_loops[task.id].acknowledge_owner_resume = getattr(run, "acknowledge_owner_resume", None)
             await self._carry_cli(task, run, spec)
             return
         await self._carry(task, run, spec)
@@ -3129,6 +3133,8 @@ class BackgroundService:
                 self._store.delete(task.id)
             except sqlite3.Error as exc:
                 logger.warning("Could not delete a cleared task: %s", type(exc).__name__)
+            return
+        if self._closing and getattr(run, "acknowledge_owner_resume", None) is not None:
             return
         prefix, text = _interrupted_report(task.language, run.tool_calls)
         try:

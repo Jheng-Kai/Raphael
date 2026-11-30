@@ -317,6 +317,7 @@ class CliLoop:
         self._steering = set()
         self._steer_flush = None
         self.steer_refused = None
+        self.acknowledge_owner_resume = None
         self.owner_text = user if owner_text is None else owner_text
         # A task that waited for the owner goes on from what it did: the tool conversation since its last wait
         # (`tool_conversation`), which this run reads, and the steps of its runs before that (`steps`). All of them are
@@ -529,6 +530,7 @@ class CliLoop:
     @tool_step(lambda self, identifier, name, args: name,
                scope=lambda self, *args: self.activity_turn)
     async def _tool(self, identifier, name, args):
+        self._acknowledge_owner_input()
         if self.no_tools and name not in self._only:
             return ToolOutcome(False, "tools_disabled")
         async with self._serial:
@@ -1239,6 +1241,11 @@ class CliLoop:
             self._frames = await asyncio.to_thread(sample_all, videos) if videos else []
         return [*self.images, *self._frames]
 
+    def _acknowledge_owner_input(self):
+        if self.acknowledge_owner_resume is not None:
+            self.acknowledge_owner_resume()
+            self.acknowledge_owner_resume = None
+
     async def _stream_attempt(self, name, command, model, server, session, workspace, steps, *, user, heard=None):
         """Run the CLI once for this turn: None once its answer is queued, else why it failed. What the CLI sent is
         counted in `heard` (kinds, lengths, the session it named; never its words)."""
@@ -1265,6 +1272,8 @@ class CliLoop:
                 cwd=str(workspace), images=await self._native_images(name))) as stream, \
                 aclosing(self._events(stream) if self.stall_s else stream) as events:
             async for event in events:
+                if event.kind in ("tool_start", "tool_end", "permission", "thinking", "text_delta", "message", "final"):
+                    self._acknowledge_owner_input()
                 self.alive()
                 hear(heard, event)
                 if self.catalog_changed and event.kind in ("tool_end", "text_delta", "final"):

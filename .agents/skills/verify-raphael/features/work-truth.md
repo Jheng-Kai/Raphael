@@ -17,6 +17,10 @@ tool snapshots and the single CLI driver.
   tasks. Durable queued handoffs and waiting continuations remain recoverable; running
   uncertain effects are never replayed. A worker that disappears closes as interrupted
   with worker_lost; a parent already requeued after child completion is preserved.
+  After an owner answers, the task retains the question's original call and continuation
+  until the worker receives it. A restart during dispatch queues that task again.
+  `test_answer_survives_clear_before_worker_dispatch` verifies the original call ID
+  and one answer after reopening.
   A scheduled routine with a committed run, turn and queued task follows this same recovery.
   `core/tests/members/test_routine_recovery.py` checks restart on both sides of the task commit.
 - The queue is worked only from the running loop (R-PUMP-01): start-up builds the service before the loop runs, so
