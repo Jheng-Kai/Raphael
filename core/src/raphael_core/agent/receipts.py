@@ -1,3 +1,7 @@
+def channel_key(session, message):
+    return f"{session}#{message}"
+
+
 class ChannelReceipts:
     def __init__(self, conn, now_ms):
         self.conn, self.now_ms = conn, now_ms

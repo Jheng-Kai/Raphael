@@ -790,8 +790,9 @@ async def _messaging_answer(app: "App", reply: dict, language: str) -> str:
         await app.call("agent.confirm", {"id": question["id"], "approved": False})
         return f"{question['text']}\n{words(language, 'confirm')}"
     from .messaging.core import Answer
+    redelivered = bool(reply.get("redelivered"))
     if reply.get("status") == "duplicate":
-        return Answer("")
+        return Answer("", redelivered=True)
     from .services.artifacts import turn_files
     from .answer_forms import forms_plain_text
     # Every message of the reply, unframed, as the app shows them: never only the last one.
@@ -806,7 +807,7 @@ async def _messaging_answer(app: "App", reply: dict, language: str) -> str:
             written = question_text(language, waiting[0])
             parts = [*parts[:-1], written] if parts and parts[-1].strip() == waiting[0]["question"] else [*parts, written]
     turn = reply["turn_id"] if reply.get("status") == "done" and type(reply.get("turn_id")) is int else None
-    return Answer("\n\n".join(parts), list(turn_files(app.agent._history, reply.get("turn_id", 0), app.attachment_store)), parts, turn)
+    return Answer("\n\n".join(parts), list(turn_files(app.agent._history, reply.get("turn_id", 0), app.attachment_store)), parts, turn, redelivered)
 
 
 class App(Router):
@@ -1205,6 +1206,7 @@ class App(Router):
             language=lambda: self.agent.language,
             receipts=self.agent.channel_receipts,
             recall=self._stored_answer,
+            redelivery=self._redelivery,
             members=lambda: {0: self.members.name_of(0) or "Raphael", **{
                 member.id: member.name for member in self.members.store.members() if member.id not in self.members.deleting}},
         )
@@ -1608,6 +1610,10 @@ class App(Router):
         answer = await _messaging_answer(self, reply, language)
         await self.messaging.report(session, getattr(answer, "parts", answer), files=getattr(answer, "files", ()),
                                     turn=getattr(answer, "turn", None))
+
+    async def _redelivery(self, key, language):
+        reply = self.agent.redelivered(key)
+        return None if reply is None else await _messaging_answer(self, reply, language)
 
     async def _stored_answer(self, turn_id, language):
         reply = self.agent.stored_reply(turn_id)

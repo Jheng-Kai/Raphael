@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import sqlite3
 from types import SimpleNamespace
 
 import pytest
@@ -9,9 +10,9 @@ from raphael_core.agent.receipts import ChannelReceipts
 from raphael_core.app import App, EchoClient
 from raphael_core.brain import db
 from raphael_core.messaging.channels import discord, slack, telegram
-from raphael_core.messaging.channels.base import ChannelError, ChannelType, Identity
+from raphael_core.messaging.channels.base import Attachment, ChannelError, ChannelType, Identity, Incoming
 from raphael_core.messaging.config import AllowedUser
-from raphael_core.messaging.core import Switchboard
+from raphael_core.messaging.core import Answer, Switchboard
 from raphael_core.messaging.service import secret_name
 
 
@@ -70,7 +71,9 @@ class FakeChannel:
         yield
 
     async def fetch(self, attachment, limit):
-        raise AssertionError("no attachment expected")
+        if attachment.kind == "voice":
+            return b"voice-bytes"
+        return b"\xff\xd8\xff\xe0" + b"\x00" * 32
 
 
 def telegram_message(message_id, text, chat=42):
@@ -103,9 +106,9 @@ PEOPLE = {"telegram": ("42", "42"), "slack": ("U42", "D42"), "discord": ("U42", 
 KINDS = list(MAKE)
 
 
-def type_of(kind, channel):
+def type_of(kind, channel, identity):
     async def check(secrets, http):
-        return Identity("bot", "bot")
+        return Identity(identity["id"], identity["id"])
 
     return ChannelType(kind, ("token",), lambda params: {"token": "secret-token"}, check, lambda secrets, http: channel)
 
@@ -116,17 +119,24 @@ class Chat:
         self.model = CountingModel()
         self.sent = []
         self.fault = {"send": False, "crash": False}
+        self.identity = {"id": "bot"}
+        self.heard = 0
         self.app = None
+
+    async def _hear(self, data, language):
+        self.heard += 1
+        return "hello voice"
 
     async def start(self):
         self.app = App(data_dir=self.directory, fake_llm=True, model_client=self.model, load_kit=lambda: SimpleNamespace())
         service = self.app.messaging
         channel = FakeChannel(self.kind, self.sent, self.fault)
-        service._base_types = {self.kind: type_of(self.kind, channel)}
+        service._base_types = {self.kind: type_of(self.kind, channel, self.identity)}
+        service._transcribe = self._hear
         service._types = dict(service._base_types)
         user, chat = PEOPLE[self.kind]
         config = service._config.channel(self.kind)
-        config.enabled, config.bot_id, config.allowed = True, "bot", [AllowedUser(user, "Ann", chat)]
+        config.enabled, config.bot_id, config.allowed = True, self.identity["id"], [AllowedUser(user, "Ann", chat)]
         service._vault.set(secret_name(self.kind, "token"), "secret-token")
         service.start()
 
@@ -135,8 +145,11 @@ class Chat:
         return self.app.messaging._running[self.kind].switchboard
 
     async def deliver(self, message_id, text):
+        await self.deliver_incoming(self.make(message_id, text))
+
+    async def deliver_incoming(self, message):
         board = self.board
-        assert board._deliver(self.make(message_id, text)) is True
+        assert board._deliver(message) is True
         await asyncio.gather(*board._tasks)
 
     async def restart(self):
@@ -330,3 +343,89 @@ async def test_a_reply_of_several_messages_is_resumed_where_a_failed_send_stoppe
     assert await board.tell("42", ["one", "two", "three"], turn=turn) is True
     assert [text for _, text in sent] == ["one", "two", "three"]
     assert receipts.find("telegram:42#7")["state"] == "sent"
+
+
+async def test_a_message_id_an_earlier_bot_used_is_answered_by_the_new_bot(chat_of):
+    chat = await chat_of("telegram")
+    await chat.deliver(7, "to the old bot")
+    chat.identity["id"] = "other-bot"
+    await chat.app.messaging._connect("telegram", {})
+    user, where = PEOPLE["telegram"]
+    chat.app.messaging._config.channel("telegram").allowed = [AllowedUser(user, "Ann", where)]
+    await chat.deliver(7, "to the new bot")
+    assert sorted(turn["question"] for turn in await chat.turns()) == ["to the new bot", "to the old bot"]
+    assert len(chat.sent) == 2
+    await chat.deliver(7, "to the new bot")
+    assert len(chat.sent) == 2 and len(await chat.turns()) == 2
+
+
+def voice_message(message_id, chat="42"):
+    return Incoming(chat, "42", "Ann", attachments=[Attachment("voice", "ref", "audio/ogg", 10)], message_id=str(message_id))
+
+
+async def test_a_voice_message_delivered_again_is_neither_heard_nor_echoed_again(chat_of):
+    chat = await chat_of("telegram")
+    await chat.deliver_incoming(voice_message(9))
+    calls = chat.model.invocations
+    assert chat.heard == 1 and len(chat.sent) == 1 and "hello voice" in chat.sent[0][1]
+    await chat.deliver_incoming(voice_message(9))
+    await chat.restart()
+    await chat.deliver_incoming(voice_message(9))
+    assert chat.heard == 1 and len(chat.sent) == 1
+    assert len(await chat.turns()) == 1 and chat.model.invocations == calls
+
+
+async def test_a_voice_message_whose_reply_failed_is_answered_from_the_stored_reply(chat_of):
+    chat = await chat_of("telegram")
+    chat.fault["send"] = True
+    await chat.deliver_incoming(voice_message(9))
+    calls = chat.model.invocations
+    assert chat.heard == 1 and chat.sent == []
+    chat.fault["send"] = False
+    await chat.deliver_incoming(voice_message(9))
+    assert chat.heard == 1 and len(chat.sent) == 1
+    assert len(await chat.turns()) == 1 and chat.model.invocations == calls
+
+
+async def test_an_album_of_many_files_delivered_again_says_nothing_the_second_time():
+    answers = [Answer("first answer"), Answer("", redelivered=True)]
+    sent = []
+
+    async def ask(session, text, language, source, /, *, attachments=(), message=None):
+        return answers.pop(0)
+
+    async def stop(session):
+        return False
+
+    channel = FakeChannel("telegram", sent, {"send": False, "crash": False})
+    board = Switchboard(channel, ask=ask, stop=stop, is_allowed=lambda user: True, chat_allowed=lambda chat: True,
+                        language=lambda: "en", album_wait=0)
+
+    def photo(number):
+        return telegram._incoming({
+            "update_id": number,
+            "message": {
+                "message_id": number, "media_group_id": "album",
+                "chat": {"id": 42, "type": "private"}, "from": {"id": 42, "is_bot": False},
+                "photo": [{"file_id": f"file{number}", "width": 10, "height": 10}],
+            },
+        })
+
+    for _ in range(2):
+        for number in range(11, 16):
+            board._deliver(photo(number))
+        while board._tasks:
+            await asyncio.sleep(0.01)
+    assert len(sent) == 1 and "first answer" in sent[0][1]
+
+
+async def test_a_reply_that_answers_a_waiting_question_is_admitted_with_its_receipt_or_not_at_all(chat_of, monkeypatch):
+    chat = await chat_of("telegram")
+    monkeypatch.setattr(chat.app.agent._background.owner_questions, "close_for_message", lambda **kwargs: True)
+
+    def refused(self, key, turn_id):
+        raise sqlite3.OperationalError("disk full")
+
+    monkeypatch.setattr(ChannelReceipts, "claim", refused)
+    await chat.deliver(7, "the answer")
+    assert chat.app._conn.execute("SELECT count(*) FROM agent_turns").fetchone()[0] == 0

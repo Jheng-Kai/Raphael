@@ -21,6 +21,7 @@ from ..router import Router
 from .channels import CHANNEL_TYPES
 from .channels.base import ChannelError, ChannelType
 from .config import MAX_ALLOWED, AllowedUser, ChannelConfig, MessagingStore
+from ..agent.receipts import channel_key
 from .core import Ask, Stop, Switchboard, Transcribe, chat_hash, session_target
 from .pairing import Pairing
 
@@ -67,9 +68,11 @@ class MessagingService:
         members: Callable[[], dict[int, str]] = lambda: {0: "Raphael"},
         receipts=None,
         recall=None,
+        redelivery=None,
     ) -> None:
         self._receipts = receipts
         self._recall = recall
+        self._redelivery = redelivery
         self._store = store
         self._vault = vault
         self._ask = ask
@@ -193,9 +196,20 @@ class MessagingService:
         if member and member not in self._members():
             return
 
+        bot = self._config.channel(kind).bot_id or ""
+
+        def scope(session):
+            return f"member:{member}:{session}" if member else session
+
         async def ask(session, text, language, source, **options):
-            scoped = f"member:{member}:{session}" if member else session
-            return await self._ask(scoped, text, language, source, **options)
+            if options.get("message") is not None:
+                options["message"] = f"{bot}#{options['message']}"
+            return await self._ask(scope(session), text, language, source, **options)
+
+        async def redelivered(session, message):
+            if self._redelivery is None:
+                return None
+            return await self._redelivery(channel_key(scope(session), f"{bot}#{message}"), self._language())
 
         async def stop(session):
             return await self._stop(f"member:{member}:{session}" if member else session)
@@ -220,6 +234,7 @@ class MessagingService:
             pairing=Pairing(changed=lambda event, pairing: self.cards.event(kind, event, pairing) if self.cards else None),
             find=find,
             receipts=self._receipts,
+            redelivered=redelivered,
         )
         resender = asyncio.ensure_future(self._resend_forever(kind)) if self._receipts and self._recall else None
         self._running[kind] = _Running(switchboard, asyncio.ensure_future(switchboard.run()), resender)

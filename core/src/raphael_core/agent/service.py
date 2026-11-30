@@ -198,6 +198,7 @@ from .failure import AgentFailure, failure_kind, provider_of, skill_failure, ski
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, ToolGate
 from .history import VOICE, AgentHistory, Turn
+from .receipts import channel_key
 from .conversations import QUICK, Conversations
 from .quota import Quotas
 from .quotes import quote_from_wire
@@ -1498,8 +1499,8 @@ class AgentService:
                 INVALID_PARAMS, "Invalid params: attachments (count)", {"kind": "count"}
             )
         if channel_message is not None and ask.source in _PLATFORMS:
-            ask.channel_key = f"{ask.session_id}#{channel_message}"
-            if (again := self._redelivered(ask.channel_key)) is not None:
+            ask.channel_key = channel_key(ask.session_id, channel_message)
+            if (again := self.redelivered(ask.channel_key)) is not None:
                 return again
         ask.draft_text = ask.original_text if ask.original_text is not None else ask.text
         if ask.attachments and not ask.text.strip():
@@ -1509,10 +1510,7 @@ class AgentService:
         self._yield_reactions((speaker.id, conversation_id))
         if resumption is None and not ask.quick and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
             # A messaging chat's reply that answers the question waiting there is that answer, and nothing else to run.
-            recorded = self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
-            if ask.channel_key and recorded:
-                with self._conn:
-                    self._inbox.receipts.claim(ask.channel_key, recorded)
+            self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
             return await self._queue_ask(ask)
@@ -1542,18 +1540,20 @@ class AgentService:
             reply["messages"] = said
         return reply
 
-    def _redelivered(self, key):
+    def redelivered(self, key):
         receipts = self._inbox.receipts
         seen = receipts.find(key)
         if seen is None:
             return None
         turn = self._history.get(seen["turn_id"])
-        if turn is not None and turn.status in ("error", "expired") and seen["state"] != "sent":
+        if turn is not None and turn.status in ("error", "expired") and seen["state"] == "pending":
             receipts.forget(key)
             return None
-        if seen["state"] == "sent":
-            return {"status": "duplicate", "turn_id": seen["turn_id"]}
-        return self.stored_reply(seen["turn_id"]) or {"status": "duplicate", "turn_id": seen["turn_id"]}
+        duplicate = {"status": "duplicate", "turn_id": seen["turn_id"], "redelivered": True}
+        if seen["state"] != "pending":
+            return duplicate
+        stored = self.stored_reply(seen["turn_id"])
+        return duplicate if stored is None else {**stored, "redelivered": True}
 
     def _close_waiting_question(self, ask) -> bool:
         """Something the owner wrote, in a conversation where a question card waits, closes that card unanswered (one
@@ -1637,7 +1637,7 @@ class AgentService:
         self._admitting.append(ask)
         try:
             async with lock:
-                if ask.channel_key and (again := self._redelivered(ask.channel_key)) is not None:
+                if ask.channel_key and (again := self.redelivered(ask.channel_key)) is not None:
                     return again
                 existing = self._inbox.find(*scope, ask.session_id)
                 if existing and ask.source not in _PLATFORMS and (not ask.place or existing['turn_id'] != ask.place[0]):
@@ -7248,18 +7248,22 @@ class AgentService:
                 )
                 self._history.add_steps(turn_id, ask.steps[ask.recorded_steps:])
             else:
-                turn_id = self._history.add(
-                    session_id=ask.session_id, question=question,
-                    route="exchange" if ask.nested else route, prefix=prefix, text=text,
-                    detail=detail, status=status, cost_usd=cost,
-                    source=ask.source, model=ledger.model, steps=ask.steps,
-                    attachments=[a.metadata() for a in ask.attachments],
-                    quote=ask.quote,
-                    member_id=member_id, peer_id=ask.peer,
-                    conversation_id=ask.conversation_id,
-                    source_turn_id=ask.source_turn_id,
-                    scope=ask.scope, room_id=ask.room_id, thread_id=ask.thread_id, failure=failure,
-                )
+                with self._conn:
+                    turn_id = self._history.add(
+                        session_id=ask.session_id, question=question,
+                        route="exchange" if ask.nested else route, prefix=prefix, text=text,
+                        detail=detail, status=status, cost_usd=cost,
+                        source=ask.source, model=ledger.model, steps=ask.steps,
+                        attachments=[a.metadata() for a in ask.attachments],
+                        quote=ask.quote,
+                        member_id=member_id, peer_id=ask.peer,
+                        conversation_id=ask.conversation_id,
+                        source_turn_id=ask.source_turn_id,
+                        scope=ask.scope, room_id=ask.room_id, thread_id=ask.thread_id, failure=failure,
+                        in_transaction=True,
+                    )
+                    if ask.channel_key:
+                        self._inbox.receipts.claim(ask.channel_key, turn_id)
                 ask.turn_id = turn_id
             for notice in ask.skill_notices:
                 self._message(ask, "event", json.dumps(notice, ensure_ascii=False))

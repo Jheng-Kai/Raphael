@@ -90,9 +90,12 @@ class Answer(str):
     """An answer: `text` is all of it; `parts` are its messages as the app shows them, which are
     sent one by one."""
 
-    def __new__(cls, text: str, files: Sequence[File] = (), parts: Sequence[str] = (), turn: int | None = None):
+    def __new__(
+        cls, text: str, files: Sequence[File] = (), parts: Sequence[str] = (), turn: int | None = None,
+        redelivered: bool = False,
+    ):
         value = super().__new__(cls, text)
-        value.text, value.files, value.turn = text, list(files), turn
+        value.text, value.files, value.turn, value.redelivered = text, list(files), turn, redelivered
         value.parts = [part for part in parts if part.strip()] or [text]
         return value
 
@@ -147,6 +150,12 @@ class _Say(Exception):
     """Stop what is under way and send this text instead."""
 
 
+class _Again(Exception):
+    def __init__(self, answer: "Answer") -> None:
+        super().__init__()
+        self.answer = answer
+
+
 class Switchboard:
     """Routes the private messages of one channel.
 
@@ -172,8 +181,10 @@ class Switchboard:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         find: FindLinked | None = None,
         receipts=None,
+        redelivered: Callable[[str, str], Awaitable["Answer | None"]] | None = None,
     ) -> None:
         self._receipts = receipts
+        self._redelivered = redelivered
         self._telling: set[int] = set()
         self._sleep = sleep
         self._find = find
@@ -368,6 +379,9 @@ class Switchboard:
             try:
                 async with self._channel.busy(chat):
                     session, source = session_id(self._channel.kind, chat), self._channel.kind
+                    if voice is not None and message is not None and self._redelivered is not None:
+                        if (again := await self._redelivered(session, message)) is not None:
+                            raise _Again(again)
                     if voice is not None:
                         text = await self._hear(voice, language)
                         prefix = heard(language, text) + "\n\n"
@@ -396,12 +410,16 @@ class Switchboard:
                         answer = await self._ask(session, text or "", language, source, **asked)
             except asyncio.CancelledError:
                 raise
+            except _Again as again:
+                prefix, answer = "", again.answer
             except _Say as say:
                 prefix, answer = "", str(say)
             except Exception as exc:
                 logger.warning("%s: the assistant failed (%s)", self._channel.kind, type(exc).__name__)
                 prefix, answer = "", words(language, "failed")
             if isinstance(answer, Answer):
+                if answer.redelivered:
+                    prefix = ""
                 await self.tell(chat, [prefix + answer.parts[0], *answer.parts[1:]], files=answer.files, turn=answer.turn)
             else:
                 await self.tell(chat, prefix + answer)
