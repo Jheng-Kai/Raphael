@@ -18,19 +18,32 @@ _NOT_SENT = loop.NOT_MADE | frozenset({
 })
 _REFUSED = loop.REFUSED | frozenset({"blocked", "protected_data", "approval_required", "forbidden"})
 UNCERTAIN_KINDS = frozenset({"timeout", "network", "cancelled", "outcome_unknown"})
-_TIERED_READS = frozenset({"cli_permission", "room_list", "skill_read", "skills_list", "work_status"})
-_TIER_ZERO_WRITES = frozenset({
-    "computer", "computer_hand_over", "connect_app", "connect_messaging", "email_draft", "request_secret",
-    "set_my_job", "share_template", "show", "show_page", "slack_draft", "update_page",
+_BUILTIN_OBSERVATIONS = frozenset({
+    "cli_permission", "computer_apps", "computer_hand_over", "computer_look", "computer_see", "computer_use_app",
+    "connect_app", "connect_messaging", "email_draft", "request_secret", "room_list", "share_template",
+    "show", "show_page", "skill_read", "skills_list", "slack_draft", "team_overview", "team_work",
+    "update_page", "work_status",
 })
+_COMPUTER_ACTIONS = frozenset({"click", "type", "key", "keys", "scroll", "drag", "focus"})
 
 
 def builtin_writes(tool, tier, arguments):
     from ..management import MANAGEMENT_TOOLS, only_reads
 
-    return tool in _TIER_ZERO_WRITES or (bool(tier) and tool not in _TIERED_READS
+    if tool in ("computer", "computer_act", "computer_act_final"):
+        action = arguments.get("action")
+        return isinstance(action, str) and action in _COMPUTER_ACTIONS
+    return tool == "set_my_job" or (bool(tier) and tool not in _BUILTIN_OBSERVATIONS
         and not (tool == "stop_work" and "task_id" not in arguments)
         and not (tool in MANAGEMENT_TOOLS and only_reads(tool, arguments)))
+
+
+def tool_deadline(tool, *, server=None):
+    from ..computer.tools import PRESENCE_TOOLS
+
+    if tool in ("ask_member", "computer") or tool in PRESENCE_TOOLS or server == "computer":
+        return None
+    return loop.TOOL_DEADLINE_S
 
 
 def replay_arguments(arguments):
@@ -175,12 +188,12 @@ class EffectReceipts:
             self.conn, effect.turn_id, effect.event_id, effect.tool, {},
             outcome.next_step(effect.tool), ok=False, kind=outcome, in_transaction=True))
 
-    async def dispatch(self, work, describe, *, effect=None, writes=False, seconds=None, publish=None):
+    async def dispatch(self, work, describe, *, seconds, effect=None, writes=False, publish=None):
         if effect is not None and (previous := self.claim(effect)) is not None:
             return None, previous
         token = CURRENT_EFFECT_KEY.set(effect.key if effect is not None else None)
         try:
-            async with asyncio.timeout(loop.TOOL_DEADLINE_S if seconds is None else seconds):
+            async with asyncio.timeout(seconds):
                 result = await work()
         except TimeoutError:
             result = None

@@ -61,7 +61,7 @@ from http import HTTPStatus
 from typing import Any, Protocol, TypeVar
 from uuid import uuid4
 
-from ..agent.effects import Effect, EffectReceipts, builtin_writes, call_event_id
+from ..agent.effects import Effect, EffectReceipts, builtin_writes, call_event_id, tool_deadline
 from ..agent.failure import failure_kind
 from ..failures import Failure
 from ..agent.gate import ToolGate
@@ -95,7 +95,6 @@ from ..services.file_reader import index_refusal, read_window, window_refusal
 from ..services.urls import SeenUrls
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, smaller_output
 from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, result_text
-from ..worker import loop as worker_loop
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from ..members.activity import current, tool_step
 from ..own_calendar import CalendarError
@@ -938,10 +937,11 @@ class TaskRun:
 
     async def _dispatch_tool(self, ref, arguments, work, *, effect=None, plugin=False):
         writes = self._writes(ref, arguments)
+        deadline = tool_deadline(ref.name, server=ref.server)
         result, outcome = await self._effects.dispatch(
             work, lambda item: (item.ok, item.kind if plugin else item.error, item.result_class),
             effect=effect, writes=writes,
-            seconds=min(worker_loop.TOOL_DEADLINE_S, self._remaining_s()),
+            seconds=self._remaining_s() if deadline is None else min(deadline, self._remaining_s()),
         )
         if result is None:
             ok = outcome == ResultClass.DONE
@@ -1003,7 +1003,7 @@ class TaskRun:
         tells it (its `made`): a plugin's tool by what its server says (`reads_only`), Raphael's own by the tier T0."""
         if not ok or ref.kind not in (MCP, BUILTIN):
             return
-        if not (self._gate.reads_only(ref.server, ref.name, arguments) if ref.kind == MCP else ref.tier == Tier.T0):
+        if self._writes(ref, arguments):
             self.acted = True
             if ref.kind == MCP:
                 self.written.add(ref.name)

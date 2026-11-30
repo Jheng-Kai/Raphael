@@ -175,7 +175,7 @@ from ..services.urls import SeenUrls
 from ..messaging.words import compose
 from ..worker.loop import Stop, ToolOutcome, WAITING, result_text
 from ..worker.tool_results import ResultClass
-from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments
+from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments, tool_deadline
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
 from .answers import Reply, Voice, build_user_message, owner_script, parse_reply, turn_text
 from .attribution import labelled_lines, owner_lines, owner_words, relayed_answer
@@ -2435,7 +2435,7 @@ class AgentService:
         ask: _Ask = run.context
         assert self._handbacks is not None
         ask.steps.extend(steps)
-        if ask.computer_digest:
+        if ask.computer_digest and run.actions:
             ask.made.append(("computer", ask.computer_digest))  # the resumed task never starts this one again
         card = self._handbacks.show(run, event, turn_id=ask.turn_id, member_id=ask.speaker.id,
                                     conversation_id=ask.conversation_id, language=ask.language, done=ask.made)
@@ -3055,13 +3055,13 @@ class AgentService:
                     return ToolOutcome(False, "waiting_for_connection", instruction=_WAITING_NOTES[waiting])
                 ref = snapshot.ref(name)
                 key = ref.key if ref is not None else name
+                writes = ref is not None and (not self._gate.reads_only(ref.server, ref.name, args) if ref.kind == MCP
+                                              else builtin_writes(ref.key, ref.tier, args))
                 digest = await asyncio.to_thread(lambda: hashlib.sha256(canonical(args).encode()).hexdigest()) if isinstance(args, dict) else ""
-                if ask.resumption is not None and (key, digest) in ask.resumption.done:
+                if (writes or key == "computer") and ask.resumption is not None and (key, digest) in ask.resumption.done:
                     return ToolOutcome(False, "already_done", instruction=(
                         "This exact action was already done before the pause. Do not do it again."))
                 planned = plan(name, args) is not None
-                writes = ref is not None and (not self._gate.reads_only(ref.server, ref.name, args) if ref.kind == MCP
-                                              else builtin_writes(ref.key, ref.tier, args))
                 external = bool(ask.memory_untrusted or ref and
                                 (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment")))
                 receipt_id = self._effects.new_call_id(ask.turn_id, call_id) if ask.turn_id else call_id
@@ -3081,6 +3081,7 @@ class AgentService:
                     result, outcome = await self._effects.dispatch(
                         lambda: execute(call_id, name, args, receipt_id),
                         lambda item: (item.ok, item.kind, item.result_class), effect=effect, writes=writes, publish=received,
+                        seconds=tool_deadline(name, server=ref.server if ref else None),
                     )
                     result = self._observed_result(name, result, outcome, writes)
                 if result.ok and digest and writes:
@@ -4043,6 +4044,7 @@ class AgentService:
             result, outcome = await self._effects.dispatch(
                 lambda: self._make_call_result(ask, call, approval, ledger, action, steps=steps),
                 lambda item: (item.ok, item.error, item.result_class), effect=effect, writes=writes, publish=publish,
+                seconds=tool_deadline(call.tool.name, server=call.tool.server),
             )
         result = self._effect_result(call, result, outcome, writes)
         if self._tool_observer is not None:
