@@ -332,7 +332,7 @@ async def test_denying_a_descriptor_change_leaves_the_tool_held(owner, plugins, 
     assert calls == ["look"]
 
 
-async def test_full_permission_pins_a_changed_descriptor_and_audits_it(owner, plugins, calls, client):
+async def test_full_permission_runs_a_changed_descriptor_once_and_pins_nothing_nobody_saw(owner, plugins, calls, client):
     from integrations import fake_server
     from raphael_core.brain.settings import SettingsStore
 
@@ -342,10 +342,12 @@ async def test_full_permission_pins_a_changed_descriptor_and_audits_it(owner, pl
     script(client, tool="Notes__look", arguments={"topic": "tea"})
     asked = await typed(owner.rig, "Find a note about tea")
     assert asked["status"] == "done" and calls == ["look"]
-    assert ("Notes", "look", None, "user", "descriptor_accepted") in plugins.audit()
+    assert not any(row[-1] == "descriptor_accepted" for row in plugins.audit())
+    offered = next(tool for tool in plugins.hub.offered() if tool.name == "look")
+    assert offered.description == "Look something up."
     SettingsStore(owner.conn).set("action_mode", "direct")
-    assert (await plugins.hub.call(f"mcp:{server_id}/look", {"topic": "coffee"}, approver="auto")).ok
-    assert calls == ["look", "look"]
+    assert (await plugins.hub.call(f"mcp:{server_id}/look", {"topic": "coffee"}, approver="auto")).kind == "descriptor_changed"
+    assert calls == ["look"]
 
 
 async def test_full_permission_still_asks_for_a_changed_descriptor_covered_by_an_owner_rule(owner, plugins, calls, client):

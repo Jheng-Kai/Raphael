@@ -433,7 +433,8 @@ class ToolGate:
                 return PluginResult(False, "descriptor_changed", HELD_DESCRIPTOR)
             approver = "none"
         kept = {} if pool is None else {"pool": pool}  # a hub of a test may not know it
-        admitted = (key, action.descriptor, action.descriptor_shape, action.descriptor_seen) if action.descriptor else None
+        seen = action.descriptor_seen and action.descriptor_approval
+        admitted = (key, action.descriptor, action.descriptor_shape, seen) if action.descriptor else None
         token = ADMITTED_DESCRIPTOR.set(admitted)
         try:
             return await plugins.call(key, arguments, approver=approver, task_id=task_id, **kept)

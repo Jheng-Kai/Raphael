@@ -527,6 +527,8 @@ class IntegrationsService:
             new.config.id, new.config.enabled = old.id, old.enabled
             moved = (old.transport, old.command, old.args, old.url) != (new.config.transport, new.config.command, new.config.args, new.config.url)
             new.config.tool_pins = None if moved else old.tool_pins
+            if not moved:
+                new.config.tools, new.config.tools_checked_at_ms = old.tools, old.tools_checked_at_ms
             before = {secret_name(old.id, kind, key): self._vault.get(secret_name(old.id, kind, key))
                       for field, kind in (("env", "env"), ("headers", "header"))
                       for key in set(getattr(old, field)) | set(getattr(new.config, field))}
@@ -895,7 +897,7 @@ class IntegrationsService:
             if not server.enabled:
                 continue
             for tool in server.tools:
-                if "model" not in tool.ui.get("visibility", ["model", "app"]):
+                if "model" not in tool.ui.get("visibility", ["model", "app"]) or not self._approved(server, tool):
                     continue
                 if server.tool_on(tool) and (not server.managed_by or (
                     self.managed is not None and self.managed.tool_available(server.id, tool.name)
@@ -1020,14 +1022,18 @@ class IntegrationsService:
         return None
 
     @staticmethod
-    def _approved_listing(server: ServerConfig, listed: list[ToolRecord]) -> list[ToolRecord]:
+    def _approved(server: ServerConfig, tool: ToolRecord) -> bool:
         pins = server.tool_pins
         if pins is None:
-            return listed
+            return True
+        pin = pins.get(tool.name)
+        return pin is not None and pin.matches(tool)
+
+    @staticmethod
+    def _approved_listing(server: ServerConfig, listed: list[ToolRecord]) -> list[ToolRecord]:
         approved = {tool.name: tool for tool in server.tools}
         return [
-            approved[tool.name] if tool.name in approved and (pin := pins.get(tool.name)) is not None and not pin.matches(tool)
-            else tool
+            tool if IntegrationsService._approved(server, tool) or tool.name not in approved else approved[tool.name]
             for tool in listed
         ]
 
@@ -1137,7 +1143,7 @@ class IntegrationsService:
                     self._audit.add(server=server_name, tool=tool_name, tier=None, approver=approver,
                                     outcome="descriptor_accepted", task_id=task_id)
                 self._keep_descriptors(server, listed)
-            elif not matches_pin:
+            elif not matches_pin and seen:
                 self._audit.add(server=server_name, tool=tool_name, tier=None, approver=approver,
                                 outcome="descriptor_accepted", task_id=task_id)
             if (problem := shape_problem(current.name, current.input_schema, arguments)) is not None:

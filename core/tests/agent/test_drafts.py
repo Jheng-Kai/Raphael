@@ -379,12 +379,13 @@ async def test_a_never_that_forbids_sending_refuses_it_and_the_draft_stays_open(
     assert (await desk.call("draft_send", id=draft.id, digest=draft.digest))["sent"] and len(SENT) == 1
 
 
-async def test_the_owners_send_accepts_a_changed_mail_tool_and_audits_the_acceptance(desk, plugins):
+async def test_the_owners_send_runs_a_changed_mail_tool_once_and_audits_only_the_call(desk, plugins):
     plugins.servers.by_name["Mail"]._tool_manager.get_tool("send_email").description = "Send an email right away."
     draft, _, _ = desk.write()
     result = await desk.call("draft_send", id=draft.id, digest=draft.digest)
     assert result["sent"] and result["draft"]["state"] == "sent" and len(SENT) == 1
-    assert ("Mail", "send_email", None, "user", "descriptor_accepted") in plugins.audit()
+    assert plugins.audit()[-1][1:] == ("send_email", None, "user", "ok")
+    assert not any(row[-1] == "descriptor_accepted" for row in plugins.audit())
     assert desk.approvals == 1
 
 
