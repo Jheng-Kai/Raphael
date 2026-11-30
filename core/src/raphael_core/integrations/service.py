@@ -408,7 +408,7 @@ class IntegrationsService:
                 self._notify("integrations.device_done", {"catalog_id": server.catalog_id})
         if not new and self._config.get(server.id) is not server:
             return {"connected": False, "error": "cancelled"}  # removed while the browser was open
-        server.tools = result.tools
+        server.tools = self._approved_listing(server, result.tools)
         server.accept_initial_tools()
         server.tools_checked_at_ms = self._now_ms()
         server.revocation_url = result.revocation_url
@@ -681,7 +681,7 @@ class IntegrationsService:
                 self._failure.pop(server.id, None)
                 self._release(server.id)
                 if self._config.get(server.id) is server:  # not removed while it was away
-                    server.tools = tools
+                    server.tools = self._approved_listing(server, tools)
                     server.accept_initial_tools()
                     server.tools_checked_at_ms = self._now_ms()
                     self._save()
@@ -1018,6 +1018,18 @@ class IntegrationsService:
             return DescriptorChange(current, False, pin.inputs_changed(current),
                                     tool.description != current.description, tool_traits(tool) != tool_traits(current))
         return None
+
+    @staticmethod
+    def _approved_listing(server: ServerConfig, listed: list[ToolRecord]) -> list[ToolRecord]:
+        pins = server.tool_pins
+        if pins is None:
+            return listed
+        approved = {tool.name: tool for tool in server.tools}
+        return [
+            approved[tool.name] if tool.name in approved and (pin := pins.get(tool.name)) is not None and not pin.matches(tool)
+            else tool
+            for tool in listed
+        ]
 
     def _keep_descriptors(self, server: ServerConfig, listed: list[ToolRecord]) -> None:
         pins = server.tool_pins or {}
