@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import type { AppContext, Member, Routine } from "./types";
 const api = vi.hoisted(() => ({ core:vi.fn(), homeOverview:vi.fn(), membersList:vi.fn(), routinesList:vi.fn(), routineWebhook:vi.fn(), routineRuns:vi.fn(), routinesRun:vi.fn(), routinesCreate:vi.fn(), routinesUpdate:vi.fn(), routinesDelete:vi.fn(), calendarAdd:vi.fn(), calendarUpdate:vi.fn(), calendarDelete:vi.fn(), keepAwakeGet:vi.fn(), keepAwakeSet:vi.fn(), roomsList:vi.fn(), settingsGet:vi.fn(), modelsCatalog:vi.fn(), brainsCli:vi.fn(), groupsCreate:vi.fn(), groupsUpdate:vi.fn(), groupsDelete:vi.fn(), membersUpdate:vi.fn(), roomsCreate:vi.fn(), roomSend:vi.fn(), roomStop:vi.fn(), roomMessages:vi.fn() }));
 vi.mock("./api",()=>api);
@@ -285,10 +285,12 @@ test("future calendar windows account for occurrences before the visible range",
 
 
 test("status summaries have one separator and history appears in past calendar days",async()=>{
- const at=new Date();at.setHours(9,0,0,0);at.setDate(at.getDate()-2);
+ vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date(2026,11,1,12));onTestFinished(()=>{vi.useRealTimers();});
+ const at=new Date(2026,10,29,9);
  api.routineRuns.mockResolvedValue({runs:[{id:5,routine_id:1,scheduled:at.getTime(),started:at.getTime()+120000,finished:at.getTime()+180000,status:"done",cost:0,turn_id:12}]});
  const page=createAutomationsPage(app());document.body.append(page.el);page.show();await flush();
- click('[data-mini-date="'+dateKey(at)+'"]');click('[data-au="view"]');click('#app-popover [data-value="day"]');
+ expect(page.el.querySelector('[data-mini-date="'+dateKey(at)+'"]')).toBeNull();
+ click('[data-au="month-prev"]');click('[data-mini-date="'+dateKey(at)+'"]');click('[data-au="view"]');click('#app-popover [data-value="day"]');
  expect(page.el.querySelector('[data-run="5"]')).not.toBeNull();page.hide();
 });
 
