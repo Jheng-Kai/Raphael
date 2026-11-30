@@ -481,6 +481,43 @@ async def test_a_summary_that_forgets_what_was_done_is_not_taken():
     assert "Everything went fine" not in request
 
 
+@pytest.mark.parametrize("needed", [
+    "Use the indigo ledger instead of the green one.",
+    "Which invoice should carry the credit?",
+    "approval-card-716",
+    "Plan: reconcile deposits, then verify the carry-forward.",
+    "write-receipt-823",
+    "exports/december-reconciliation.csv",
+    "ERR_LEDGER_INTERVAL_UNRESOLVED",
+])
+async def test_checkpoint_preserves_older_task_details(needed):
+    def tool_round(n, name, body, *, ok=True):
+        call, result = rounds(1, name=name, start=n)
+        result["content"] = wrap_untrusted(name, json.dumps(body), ok=ok)
+        return call, result
+
+    messages = opened(
+        {"role": "user", "content": "Use the indigo ledger instead of the green one."},
+        {"role": "assistant", "content": "Plan: reconcile deposits, then verify the carry-forward."},
+        *tool_round(0, "ask_owner", {"question": "Which invoice should carry the credit?",
+                                    "card_id": "approval-card-716", "status": "pending_approval"}),
+        *tool_round(1, "write_file", {"receipt": "write-receipt-823", "path": "exports/december-reconciliation.csv"}),
+        *tool_round(2, "read_file", {"error": "ERR_LEDGER_INTERVAL_UNRESOLVED"}, ok=False),
+        *rounds(48, start=3),
+    )
+    provider = Provider(lambda *_: Turn('{"text":"done"}'), summarize=lambda *_: CHECKPOINT.format(
+        actions="1. READ the ledger\n2. WRITE the export\n3. CHECK the totals",
+    ))
+
+    outcome = await run_task(provider, system="", user="", tools=TOOLS, limits=LONG,
+                             messages=messages, context_window=32_000)
+
+    assert outcome.status == "done"
+    assert provider.summaries
+    assert "<context_summary>" in provider.conversations[0][1]["content"]
+    assert needed in plain_text(provider.conversations[0])
+
+
 async def test_a_summary_that_does_not_help_stops_being_paid_for_a_while():
     now = [0.0]
     calls = []

@@ -1938,7 +1938,9 @@ The worker checks each request, including the first, caps the reply to the space
 left, and reports the context limit when the input cannot fit (R-CONTEXT-01).
 Then old results become one-liners that mark failed and refused
 calls, and if that is not enough a checkpoint replaces the older rounds, inside the
-owner's request message. A failed summary falls back to a static checkpoint; a
+task's first user message. The checkpoint carries source words and tool evidence for
+corrections, open questions and cards, plans, write receipts, touched files and
+unresolved errors (R-CONTEXT-02). A failed summary falls back to a static checkpoint; a
 provider's "too long" shrinks and sends again, at most three times. Contracts:
 `core/tests/worker/test_context.py`, `core/tests/background/test_long_job.py`, and for
 the ChatGPT plan's Responses items `core/tests/brain/test_chatgpt.py`. No fake here

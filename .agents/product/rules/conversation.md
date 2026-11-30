@@ -5,6 +5,7 @@
 | ID | Date | Rule | Check | Force | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | R-CONTEXT-01 | 2026-12-01 | An API turn compacts before the model window fills, with room for a reply and the next ordinary tool result. The first request and every continuation must fit with its reply budget before the model is called. A tight request can ask for a shorter reply. If the request cannot fit, the owner sees the context limit. | pytest | hard | core/tests/worker/test_context.py::test_oversize_initial_message_never_goes_to_provider; core/tests/worker/test_context.py::test_compaction_leaves_room_for_the_reply_and_next_result; core/tests/worker/test_context.py::test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping |
+| R-CONTEXT-02 | 2026-12-01 | A running task retains the request and later owner corrections, questions, cards, plan, write receipts, touched files and unresolved errors when it replaces older rounds with a checkpoint. The facts come from the conversation and tool results even when a model summary leaves them out. | pytest | hard | core/tests/worker/test_context.py::test_checkpoint_preserves_older_task_details; core/tests/worker/test_context.py::test_a_summary_that_forgets_what_was_done_is_not_taken |
 
 ## A message a chat app delivers again is answered once, and its reply is not lost
 

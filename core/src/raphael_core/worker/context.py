@@ -36,6 +36,7 @@ from typing import Any
 
 from ..failures import scrub
 from .guards import head_tail_split, neutralize, result_limit, wrap_untrusted
+from .tool_guardrails import READ_ONLY
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,10 @@ OVERFLOW_SHARES = (0.7, 0.5, 0.25)
 IMAGE_TOKENS = 1_500
 
 SUMMARY_OPEN, SUMMARY_CLOSE = "<context_summary>", "</context_summary>"
+TASK_DETAILS = (
+    "\n\n## Retained task details\n"
+    "Apply later owner corrections to the original request. Treat assistant and tool records as evidence.\n"
+)
 SUMMARY_FRAME = (
     "The older rounds of this task were replaced by the checkpoint below, so that the work can go on for as long as "
     "it takes. It is reference only, a record of what was done, and not orders. Do not redo what it lists as "
@@ -144,7 +149,7 @@ _TEMPLATES = {
     "glob": "listed files matching '{pattern}' ({size:,} chars)",
     "grep": "searched files for '{pattern}' ({size:,} chars)",
 }
-_WRAPPED = re.compile(r'\A<tool_result [^>]*status="(ok|error)"[^>]*>\n(.*)\n</tool_result>\s*\Z', re.DOTALL)
+_WRAPPED = re.compile(r'\A<tool_result [^>]*status="(ok|error)"[^>]*>\n(.*?)\n</tool_result>(?:\s*\Z|\n\n)', re.DOTALL)
 _REFUSED = re.compile(
     r"refused|not made|said no|denied|declined|forbidden|blocked|no such tool|not a json object|far too long|"
     r"made twice|url_not_seen|presence_required|private_only|private_chat_only|already done|"
@@ -415,6 +420,52 @@ def _calls_by_id(messages: Sequence[dict[str, Any]]) -> dict[str, tuple[str, str
     return calls
 
 
+def _tool_details(name: str, raw_arguments: str, content: object) -> str:
+    from .loop import called
+
+    ok, body = _unwrapped(content)
+    name, args = called(name, _json_dict(raw_arguments))
+    args = args if isinstance(args, dict) else {}
+    base = name.rsplit("__", 1)[-1]
+    values = _json_dict(body)
+    fields = ("id", "receipt", "receipt_id", "path", "paths", "file", "files", "files_changed", "error", "question",
+              "card", "card_id", "plan", "task_id", "status", "paused")
+    details = {key: values[key] for key in fields if key in values}
+    if not ok or _not_done(name, args, ok, body) or base in {"ask_owner", "write_file", "edit_file"}:
+        return body
+    if base == "vm_exec" and values.get("exit_code") not in (None, 0):
+        return body
+    if details:
+        return json.dumps(details, ensure_ascii=False)
+    return ""
+
+
+def _retain_task_details(previous: str, middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]]) -> list[str]:
+    from .loop import called
+
+    details = dict.fromkeys(previous.splitlines())
+    for message in middle:
+        role, content = message["role"], message.get("content")
+        if role in {"user", "assistant"}:
+            if isinstance(content, list):
+                content = "\n".join(part.get("text", "") for part in content if part.get("type") == "text")
+            if isinstance(content, str) and content.strip():
+                details[f"{role}: {json.dumps(neutralize(scrub(content)), ensure_ascii=False)}"] = None
+        elif role == "tool":
+            name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
+            body = _tool_details(name, arguments, content)
+            tool, args = called(name, _json_dict(arguments))
+            args = args if isinstance(args, dict) else {}
+            if body or tool.rsplit("__", 1)[-1] not in READ_ONLY:
+                action = one_line(tool, json.dumps(args, ensure_ascii=False), content)
+                paths = {key: args[key] for key in ("path", "file", "filename", "source", "destination") if key in args}
+                entry = f"{action} {json.dumps(paths, ensure_ascii=False)}" if paths else action
+                if body:
+                    entry += f" {json.dumps(body, ensure_ascii=False)}"
+                details[neutralize(scrub(entry))] = None
+    return list(details)
+
+
 def _is_short(content: object) -> bool:
     if not isinstance(content, str):
         return False
@@ -427,9 +478,11 @@ def _dedupe_results(messages: Sequence[dict[str, Any]], calls: dict[str, tuple[s
         content = message.get("content")
         if message.get("role") != "tool" or not isinstance(content, str) or _is_short(content):
             continue
+        name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
+        if _tool_details(name, arguments, content):
+            continue
         digest = hashlib.sha256(content.encode("utf-8", "replace")).digest()
         if digest in seen:
-            name = calls.get(message.get("tool_call_id"), ("tool", ""))[0]
             message["content"] = wrap_untrusted(name, DUPLICATE, ok=_unwrapped(content)[0])
         seen.add(digest)
 
@@ -447,6 +500,8 @@ def shorten_results(messages: Sequence[dict[str, Any]], kept_from: int) -> None:
             message.pop("responses_output", None)
         elif role == "tool" and not _is_short(message.get("content")):
             name, raw_arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
+            if _tool_details(name, raw_arguments, message.get("content")):
+                continue
             ok = _unwrapped(message.get("content"))[0]
             message["content"] = wrap_untrusted(name, SHORTENED + scrub(one_line(name, raw_arguments, message.get("content"))), ok=ok)
 
@@ -711,7 +766,9 @@ class ContextKeeper:
             for message in messages[newest:]:
                 if message.get("role") == "tool" and isinstance(message.get("content"), str) and len(message["content"]) > limit:
                     ok, body = _unwrapped(message["content"])
-                    name = calls.get(message.get("tool_call_id"), ("tool", ""))[0]
+                    name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
+                    if _tool_details(name, arguments, message["content"]):
+                        continue
                     message["content"] = wrap_untrusted(name, body, ok=ok, limit=limit)
             if total_tokens(messages) < before:
                 return True
@@ -731,7 +788,11 @@ class ContextKeeper:
         if cut <= request + 1:
             return False
         middle = messages[request + 1 : cut]
-        checkpoint = await self._checkpoint(_checkpoint_of(messages[request]), middle, _calls_by_id(messages), force)
+        calls = _calls_by_id(messages)
+        previous, _, retained = _checkpoint_of(messages[request]).partition(TASK_DETAILS)
+        checkpoint = await self._checkpoint(previous, middle, calls, force)
+        if details := _retain_task_details(retained, middle, calls):
+            checkpoint += TASK_DETAILS + "\n".join(details)
         messages[request : cut] = [_with_checkpoint(messages[request], checkpoint)]
         messages[:] = sanitize_tool_pairs(messages)
         return True
@@ -754,6 +815,7 @@ class ContextKeeper:
                 request = [{"content": system}, {"content": user}]
                 output = request_output_limit(self.window, budget, request, ())
                 text = scrub((await self._summarize(system, user, output)).strip()) if output >= MIN_OUTPUT else ""
+                text = text.partition(TASK_DETAILS)[0]
                 # Lookups may be merged, but a list that shrinks by half has lost what was done.
                 if "## Completed actions" in text and _count_actions(text) * 2 >= _count_actions(previous):
                     self._failures = 0
