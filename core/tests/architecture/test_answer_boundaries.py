@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 from raphael_core.agent.team import ANSWER_WORK, TEAM_TOOLS
-from raphael_core.management import ACTIONS, MEMBER_ANSWERS, OWNER_ONLY
+from raphael_core.management import ACTIONS, MEMBER_ANSWER_TOOLS, OWNER_ONLY
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "raphael_core"
 
@@ -26,7 +26,7 @@ async def test_every_rpc_that_answers_or_presses_a_question_or_a_card_is_owner_o
     finally:
         await app.aclose()
     assert {"owner_questions.answer", "background.answer", "agent.confirm", "integrations.card_allow", "integrations.card_deny"} <= pressing
-    assert not pressing - OWNER_ONLY.keys() - set(MEMBER_ANSWERS)
+    assert not pressing - OWNER_ONLY.keys()
 
 
 def test_no_management_tool_reaches_a_method_that_answers_or_presses_a_card():
@@ -37,8 +37,8 @@ def test_no_management_tool_reaches_a_method_that_answers_or_presses_a_card():
 
 
 def test_the_one_member_way_to_answer_is_named_and_is_a_team_tool():
-    assert set(MEMBER_ANSWERS) == {ANSWER_WORK} and ANSWER_WORK in TEAM_TOOLS
-    assert all(MEMBER_ANSWERS.values())
+    assert set(MEMBER_ANSWER_TOOLS) == {ANSWER_WORK} and ANSWER_WORK in TEAM_TOOLS
+    assert all(MEMBER_ANSWER_TOOLS.values()) and not set(MEMBER_ANSWER_TOOLS) & OWNER_ONLY.keys()
 
 
 def test_a_member_answer_enters_the_core_in_one_place():
@@ -62,3 +62,52 @@ def test_every_settling_of_a_question_names_who_settles_it():
                 if not any(keyword.arg == "answerer" for keyword in node.keywords):
                     unnamed.append(f"{relative}:{node.lineno}")
     assert unnamed == []
+
+
+class Uses(ast.NodeVisitor):
+    def __init__(self, relative, names):
+        self.relative, self.names, self.stack, self.found, self.built = relative, names, [], set(), set()
+
+    def visit_FunctionDef(self, node):
+        self.stack.append(node.name)
+        self.generic_visit(node)
+        self.stack.pop()
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Name(self, node):
+        if node.id in self.names and isinstance(node.ctx, ast.Load):
+            self.found.add((self.relative, ".".join(self.stack) or "<module>", node.id))
+
+    def visit_Call(self, node):
+        if isinstance(node.func, ast.Name) and node.func.id == "Answerer":
+            self.built.add((self.relative, ".".join(self.stack) or "<module>"))
+        self.generic_visit(node)
+
+
+def answerer_uses():
+    found, built = set(), set()
+    for path in SRC.rglob("*.py"):
+        relative = path.relative_to(SRC).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imported = {alias.asname or alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+                    and (node.module or "").endswith("owner_questions") for alias in node.names}
+        names = imported | ({"OWNER", "SYSTEM", "Answerer"} if relative == "agent/owner_questions.py" else set())
+        visitor = Uses(relative, names & {"OWNER", "SYSTEM", "Answerer"})
+        visitor.visit(tree)
+        found |= visitor.found
+        built |= visitor.built
+    return found, built
+
+
+def test_the_owner_and_the_system_are_named_only_where_the_owner_acts_or_the_core_closes_a_question_itself():
+    found, built = answerer_uses()
+    assert {item for item in found if item[2] == "OWNER"} == {
+        ("agent/owner_questions.py", "close_for_message", "OWNER"), ("background/service.py", "_answer_owner", "OWNER"),
+        ("background/service.py", "_answer", "OWNER"), ("background/service.py", "answer", "OWNER")}
+    assert {item for item in found if item[2] == "SYSTEM"} == {
+        ("agent/owner_questions.py", "close_for_card", "SYSTEM"), ("agent/service.py", "sync_owner_cards", "SYSTEM"),
+        ("background/service.py", "_cancel", "SYSTEM")}
+    assert built == {("agent/owner_questions.py", "<module>"), ("agent/owner_questions.py", "member")}
+    assert {item[:2] for item in found if item[2] == "Answerer" and item[0] != "agent/owner_questions.py"} == {
+        ("background/service.py", "answer_as_member"), ("background/service.py", "answer_work")}
