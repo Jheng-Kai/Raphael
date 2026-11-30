@@ -2,6 +2,8 @@
 
 import asyncio
 
+import pytest
+
 from raphael_core.worker import loop as loop_module
 from raphael_core.worker.loop import Limits, Stop, ToolOutcome, Turn
 
@@ -47,6 +49,44 @@ async def test_a_step_that_never_answers_is_a_stall_and_ends_the_task():
     host = FakeHost([hang])
     outcome = await run(host, limits=Limits(seconds=0.05))
     assert (outcome.status, outcome.kind, outcome.final) == ("stopped", "limit_time", "")
+
+
+@pytest.mark.parametrize("deadline", ["stall", "host"])
+async def test_wrap_up_does_not_say_not_made_for_a_call_in_flight(deadline):
+    finish = asyncio.Event()
+    effects = []
+
+    async def write():
+        await finish.wait()
+        effects.append("saved")
+        return ToolOutcome(True, content="Saved.")
+
+    response = asyncio.create_task(write())
+
+    async def backend(name, arguments):
+        if deadline == "host":
+            raise Stop("limit_time")
+        return await asyncio.shield(response)
+
+    async def wrap_up():
+        assert effects == []
+        return Turn(SUMMARY)
+
+    batch = Turn("", [ask("vm_exec", {}, "in_flight"), ask("local_time", {}, "unsent")])
+    host = FakeHost([batch, wrap_up], answer=backend)
+    try:
+        outcome = await run(host, limits=Limits(seconds=0.05))
+        assert (outcome.kind, outcome.final) == ("limit_time", SUMMARY)
+        assert [call_id for call_id, _, _ in host.tool_calls] == ["in_flight"]
+        results = {message["tool_call_id"]: message["content"]
+                   for message in host.conversations[-1] if message["role"] == "tool"}
+        assert "did not finish" in results["in_flight"] and "may still take effect" in results["in_flight"]
+        assert "Not made" not in results["in_flight"]
+        assert "Not made" in results["unsent"]
+    finally:
+        finish.set()
+        await response
+    assert effects == ["saved"]
 
 
 async def test_reaching_the_model_limit_asks_once_for_a_summary_without_tools():

@@ -455,15 +455,15 @@ async def _run_task(
                         outcome = await _until(
                             host.tool(call.id, call.name, call.arguments), cancelled, stall(), clock
                         )
-                    except _Deadline:
-                        tool, _ = called(call.name, call.arguments)
-                        writes = call.writes if call.writes is not None else tool not in READ_ONLY
-                        terminal = ResultClass.OUTCOME_UNKNOWN if writes else ResultClass.FAILED_BEFORE_EFFECT
-                        content = result_text(call.name, ToolOutcome(False, "timeout",
-                            result_class=terminal, effect_tool=tool))
-                        messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
-                        raise
                     except Stop as stop:
+                        if stop.kind == "limit_time":
+                            tool, _ = called(call.name, call.arguments)
+                            writes = call.writes if call.writes is not None else tool not in READ_ONLY
+                            terminal = ResultClass.OUTCOME_UNKNOWN if writes else ResultClass.FAILED_BEFORE_EFFECT
+                            text = "The call did not finish and may still take effect." if writes else ""
+                            content = result_text(call.name, ToolOutcome(False, "timeout", text,
+                                result_class=terminal, effect_tool=tool))
+                            messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
                         if stop.kind != WAITING:
                             raise
                         # The task pauses for the owner: the core keeps the conversation.
