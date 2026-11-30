@@ -768,3 +768,17 @@ async def test_a_held_tool_keeps_offering_the_approved_text_until_the_change_is_
     taken = next(t for t in service._config.get(server_id).tools if t.name == "look")
     assert taken == change.tool and "query" in taken.input_schema["properties"] and calls == ["note", "look"]
     await pool.aclose()
+
+
+async def test_checking_a_tool_before_its_first_call_opens_the_connection_the_call_then_uses(service, rpc, servers, calls):
+    from raphael_core.integrations.pool import McpPool
+
+    server_id = await add(rpc, servers)
+    key = f"mcp:{server_id}/look"
+    pool = McpPool()
+    servers.opened.clear()
+    assert await service.descriptor_change(key, pool=pool, keep=True) is None
+    assert (await service.call(key, {"topic": "a"}, approver="auto", pool=pool)).ok
+    assert len(servers.opened) == 1
+    await pool.aclose()
+    assert servers.active == 0

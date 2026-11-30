@@ -993,13 +993,16 @@ class IntegrationsService:
             task_id=task_id,
         )
 
-    async def descriptor_change(self, key: str, *, pool: "McpPool | None" = None, page: bool = False) -> DescriptorChange | None:
+    async def descriptor_change(
+        self, key: str, *, pool: "McpPool | None" = None, page: bool = False, keep: bool = False,
+    ) -> DescriptorChange | None:
         if (usable := self._usable(key)) is None:
             return None
         server, tool = usable
         try:
             listed = await self._connector.list_tools(
-                server, timeout_s=self._call_timeout_s, **({"pool": pool} if pool is not None and not page else {}),
+                server, timeout_s=self._call_timeout_s,
+                **({"pool": pool, "keep": keep} if pool is not None and not page else {}),
             )
         except McpFailure:
             return None

@@ -349,13 +349,14 @@ class McpConnector:
     async def list_tools(
         self, server: ServerConfig, *, timeout_s: float = REFRESH_TOTAL_S,
         pool: "McpPool | None" = None,
+        keep: bool = False,
     ) -> list[ToolRecord]:
         """The tools `server` offers now. McpFailure (of a kind) when it cannot be had."""
         secrets = self._secrets(server)
         try:
             async with asyncio.timeout(timeout_s):
                 await self._ready()
-                if pool is not None and pool.has_connection(server.id):
+                if pool is not None and (keep or pool.has_connection(server.id)):
                     return await pool.run(server.id, lambda: self._open(server, secrets), self._list)
                 async with self._open(server, secrets) as client:
                     return await self._list(client)

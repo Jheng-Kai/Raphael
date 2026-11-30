@@ -353,9 +353,13 @@ class ToolGate:
             return Screening("ask", result.rule if asked else None, unchecked=result.unchecked, switch=not asked)
         return result
 
-    async def descriptor_change(self, key: str, *, pool: "McpPool | None" = None, page: bool = False) -> DescriptorChange | None:
+    async def descriptor_change(
+        self, key: str, *, pool: "McpPool | None" = None, page: bool = False, keep: bool = False,
+    ) -> DescriptorChange | None:
         inspect = getattr(self._plugins, "descriptor_change", None)
-        return await inspect(key, pool=pool, page=page) if inspect is not None and key.startswith("mcp:") else None
+        if inspect is None or not key.startswith("mcp:"):
+            return None
+        return await inspect(key, pool=pool, page=page, **({"keep": True} if keep else {}))
 
     def reads_only(self, server: str, tool: str, arguments: Mapping[str, Any] | None = None) -> bool:
         """Whether the server of a plugin's tool says that the tool only reads (`readOnlyHint` and

@@ -984,7 +984,7 @@ class TaskRun:
                 self._check(paid=True)
                 proposed = Proposed(CREATE_MEMBER, team_description(CREATE_MEMBER), summarize(arguments))
         else:
-            descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool))
+            descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool, keep=True))
             if descriptor is None and self._gate.reads_only(ref.server, ref.name, arguments):
                 return PASS
             self._check(paid=True)
