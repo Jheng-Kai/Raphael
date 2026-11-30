@@ -150,7 +150,6 @@ class PlannedCall:
     tool: PluginTool
     arguments: dict[str, Any]
     call_id: str = ""
-    provider_call_id: str | None = None
 
 
 @dataclass

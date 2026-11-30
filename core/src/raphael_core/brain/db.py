@@ -2628,7 +2628,6 @@ END;
 CREATE TRIGGER IF NOT EXISTS clear_task_tool_effects AFTER DELETE ON worker_tasks BEGIN
     DELETE FROM tool_effects WHERE task_id=OLD.id;
 END;
-ALTER TABLE tool_effects ADD COLUMN provider_call_id TEXT;
 ALTER TABLE tool_effects ADD COLUMN idempotency_key TEXT;
 PRAGMA user_version = 109;
 COMMIT;

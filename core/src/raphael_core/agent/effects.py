@@ -84,11 +84,10 @@ class Effect:
     tool: str
     digest: str
     task_id: int | None = None
-    provider_call_id: str | None = None
 
     @classmethod
-    def of(cls, turn_id, call_id, tool, arguments, *, task_id=None, provider_call_id=None):
-        return cls(turn_id, call_id, tool, action_digest(tool, arguments), task_id, provider_call_id)
+    def of(cls, turn_id, call_id, tool, arguments, *, task_id=None):
+        return cls(turn_id, call_id, tool, action_digest(tool, arguments), task_id)
 
     @property
     def turn_key(self):
@@ -139,10 +138,10 @@ class EffectReceipts:
             key = latest["idempotency_key"] or key
         self.conn.execute(
             "INSERT OR IGNORE INTO tool_effects "
-            "(turn_key,call_id,turn_id,task_id,tool,digest,state,approval,provider_call_id,idempotency_key) "
-            "VALUES (?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?)",
+            "(turn_key,call_id,turn_id,task_id,tool,digest,state,approval,idempotency_key) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'approved', ?, ?)",
             (effect.turn_key, effect.call_id, effect.turn_id, effect.task_id, effect.tool, effect.digest,
-             approval, effect.provider_call_id or effect.call_id, key),
+             approval, key),
         )
 
     def claim(self, effect):
@@ -233,10 +232,10 @@ class EffectReceipts:
             with self.conn:
                 inserted = self.conn.execute(
                     "INSERT OR IGNORE INTO tool_effects "
-                    "(turn_key,call_id,turn_id,tool,digest,state,provider_call_id,idempotency_key) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "(turn_key,call_id,turn_id,tool,digest,state,idempotency_key) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (effect.turn_key, effect.call_id, effect.turn_id, effect.tool, effect.digest,
-                     terminal, effect.provider_call_id, key),
+                     terminal, key),
                 ).rowcount
                 if inserted:
                     publish(outcome)

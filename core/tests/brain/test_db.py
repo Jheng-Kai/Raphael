@@ -797,7 +797,7 @@ SCHEMA_V108 = {**SCHEMA_V107, "channel_receipts": [
 SCHEMA_V109 = {**SCHEMA_V108, "tool_effects": [
     "turn_key TEXT PK NOT NULL", "call_id TEXT PK NOT NULL", "turn_id INTEGER", "task_id INTEGER",
     "tool TEXT NOT NULL", "digest TEXT NOT NULL", "state TEXT NOT NULL", "approval TEXT", "result TEXT",
-    "provider_call_id TEXT", "idempotency_key TEXT",
+    "idempotency_key TEXT",
 ]}
 
 PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109)
@@ -825,6 +825,7 @@ def test_effect_receipts_are_migrated_after_schema_108(monkeypatch, tmp_path, ca
     with caplog.at_level(logging.INFO, logger=db.__name__):
         with closing(db.connect(path)) as upgraded:
             assert "tool_effects" in schema_names(upgraded, "table")
+            assert describe_columns(upgraded, "tool_effects") == SCHEMA_V109["tool_effects"]
             assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 109
             assert "tool_effects_logical_call" not in schema_names(upgraded, "index")
             assert tuple(upgraded.execute("SELECT * FROM agent_turns WHERE id=?", (turn_id,)).fetchone()) == turn_before
