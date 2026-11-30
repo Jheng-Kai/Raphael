@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 
 import pytest
@@ -8,6 +9,7 @@ from raphael_core.agent.permissions import PermissionCards
 from raphael_core.computer.handback import ComputerReport
 from raphael_core.integrations.client import CallOutcome
 from raphael_core.memory import tool_events
+from raphael_core.worker.guards import canonical
 
 from .conftest import decision
 from .test_narration import chat, use
@@ -114,7 +116,7 @@ async def test_resume_matches_each_occurrence_of_the_same_write(owner, plugins, 
         return [chat("", use("Notes__note", {} if text is None else {"text": text}), call_id=f"{prefix}_{i}")
                 for i, text in enumerate(texts)]
 
-    await plugins.connect(note="T0")
+    server_id = await plugins.connect(note="T0")
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
     initial = ScriptedModel(*proposals(original, "initial"), finished("Saved."))
     monkeypatch.setattr(client, "chat_tools", initial.chat_tools)
@@ -124,11 +126,44 @@ async def test_resume_matches_each_occurrence_of_the_same_write(owner, plugins, 
     resumed_model = ScriptedModel(*proposals(resumed, "resumed"), finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", resumed_model.chat_tools)
     client.decisions.append(decision("answer"))
-    await owner.rig.service.resume_turn(asked["turn_id"], report=ComputerReport("done", "Ready.", "sign_in", "Sample", "en"))
+    done = tuple((f"mcp:{server_id}/note", hashlib.sha256(canonical({"text": text}).encode()).hexdigest())
+                 for text in dict.fromkeys(original))
+    report = ComputerReport("done", "Ready.", "sign_in", "Sample", "en", done=done)
+    await owner.rig.service.resume_turn(asked["turn_id"], report=report)
 
     assert tuple(text for text, _ in applied) == sent
     assert len({key for _, key in applied}) == len(applied)
-    for index, (text, key) in enumerate(applied[:len(original)]):
-        assert json.loads(key)[-1] == original[:index].count(text)
+    for index, (text, key) in enumerate(applied):
+        assert json.loads(key)[-1] == sent[:index].count(text)
     for call, expected in zip(resumed_model.chat_calls[1:], results, strict=True):
         assert expected.lower() in call["messages"][-1]["content"].lower()
+
+
+async def test_two_resumes_keep_the_original_write_receipt(owner, plugins, client, monkeypatch):
+    applied = []
+
+    async def backend(server, name, arguments, **kwargs):
+        applied.append(arguments["text"])
+        return CallOutcome("Saved note with reference 41.", False)
+
+    await plugins.connect(note="T0")
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    proposal = use("Notes__note", {"text": "sample"})
+    initial = ScriptedModel(chat("", proposal, call_id="initial"), finished("Saved."))
+    monkeypatch.setattr(client, "chat_tools", initial.chat_tools)
+    client.decisions.append(decision("answer"))
+    asked = await typed(owner.rig)
+    report = ComputerReport("done", "Ready.", "sign_in", "Sample", "en")
+    turn_id = asked["turn_id"]
+    for call_id in ("first_resume", "second_resume"):
+        model = ScriptedModel(chat("", proposal, call_id=call_id), finished("Checked."))
+        monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+        client.decisions.append(decision("answer"))
+        assert (await owner.rig.service.resume_turn(turn_id, report=report)).ok
+        [turn] = owner.rig.history.for_session(f"connect-{turn_id}")
+        turn_id = turn.id
+        assert "Saved note with reference 41." in model.chat_calls[1]["messages"][-1]["content"]
+
+    assert applied == ["sample"]
+    [event] = tool_events.read(owner.conn, turn_id)
+    assert "Saved note with reference 41." in event["redacted_result"]

@@ -3088,27 +3088,34 @@ class AgentService:
                 replay_turn = ask.effect_replay_turn
                 if ask.resumption is not None and ask.resumption.turn_id != ask.turn_id:
                     replay_turn = ask.resumption.turn_id
-                if replay_turn and (writes or ref is None and desktop_replay(name)):
+                replay_desktop = ref is None and desktop_replay(name)
+                digest = await asyncio.to_thread(lambda: hashlib.sha256(canonical(args).encode()).hexdigest()) if isinstance(args, dict) else ""
+                receipt_id = self._effects.new_call_id(ask.turn_id, call_id, writes=writes or replay_desktop) if ask.turn_id else call_id
+                if replay_turn and (writes or replay_desktop):
                     if ask.effect_replay_limit is None:
                         ask.effect_replay_limit = self._effects.foreground_replay_limit(replay_turn)
                     effect_digest = action_digest(key, args)
                     effect_signature = (label, effect_digest)
                     position = ask.replay_effect_positions.get(effect_signature, 0)
                     ask.replay_effect_positions[effect_signature] = position + 1
+                    effect = Effect(ask.turn_id, receipt_id, label, effect_digest, provider_call_id=call_id)
+                    ask.memory_untrusted |= name == "computer" or ref is not None and ref.kind == MCP
                     previous = self._effects.foreground_replay(
-                        Effect(replay_turn, call_id, label, effect_digest), position, ask.effect_replay_limit)
+                        effect, replay_turn, position, ask.effect_replay_limit,
+                        publish=lambda outcome: self._publish_foreground_effect(effect, name, args, outcome, ask.memory_untrusted),
+                    )
                     if previous is not None:
-                        ask.memory_untrusted |= name == "computer" or ref is not None and ref.kind == MCP
+                        if previous.ok and digest:
+                            ask.made.append((key, digest))
                         return previous
-                if ref is None and desktop_replay(name):
+                if replay_desktop:
                     return ToolOutcome(False, "presence_required")
-                digest = await asyncio.to_thread(lambda: hashlib.sha256(canonical(args).encode()).hexdigest()) if isinstance(args, dict) else ""
-                if (writes or key == "computer") and ask.resumption is not None and (key, digest) in ask.resumption.done:
+                if ((writes or key == "computer") and ask.resumption is not None
+                        and (key, digest) in ask.resumption.done and (key, digest) not in ask.made):
                     return ToolOutcome(False, "already_done", instruction=(
                         "This exact action was already done before the pause. Do not do it again."))
                 external = bool(ask.memory_untrusted or ref and
                                 (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment")))
-                receipt_id = self._effects.new_call_id(ask.turn_id, call_id, writes=writes) if ask.turn_id else call_id
                 effect = None
                 if planned is not None:
                     result = await execute(call_id, name, args, receipt_id)

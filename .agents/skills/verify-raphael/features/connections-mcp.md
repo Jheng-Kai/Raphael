@@ -27,7 +27,8 @@ and the occurrence number for those arguments. A consecutive retry with
 the same arguments after a definite failure keeps the key. Changed arguments
 or a new call after a success get a new key. A resumed foreground turn returns
 the saved result of the same occurrence of a completed tool call with those
-arguments, even if the provider reorders calls or issues a new call ID. Google Calendar derives
+arguments, even if the provider reorders calls or issues a new call ID. The
+resumed turn retains the receipt for its next resume. Google Calendar derives
 its event ID from the key.
 Raphael accepts committed or not-applied effect metadata from its local Google
 adapter. External MCP response metadata remains tool data. Dispatch is tracked

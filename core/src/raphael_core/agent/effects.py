@@ -198,15 +198,16 @@ class EffectReceipts:
         return self.conn.execute("SELECT COALESCE(max(rowid), 0) FROM tool_effects WHERE turn_key=?",
                                  (_scope_key(turn_id, None),)).fetchone()[0]
 
-    def foreground_replay(self, effect, position, limit):
+    def foreground_replay(self, effect, origin_turn_id, position, limit, *, publish):
+        origin_scope = _scope_key(origin_turn_id, None)
         result_query = (
-            "SELECT e.state, e.result, t.redacted_result FROM tool_effects e "
+            "SELECT e.call_id, e.idempotency_key, e.state, e.result, t.redacted_result FROM tool_effects e "
             "LEFT JOIN turn_tool_events t ON t.turn_id=e.turn_id AND t.call_id=e.call_id "
         )
         row = self.conn.execute(
             result_query + "WHERE e.turn_key=? AND e.tool=? AND e.digest=? "
             "AND e.state IN ('started','outcome_unknown','done_readback_failed') ORDER BY e.rowid LIMIT 1",
-            (effect.turn_key, effect.tool, effect.digest),
+            (origin_scope, effect.tool, effect.digest),
         ).fetchone()
         if row is None:
             row = self.conn.execute(
@@ -214,14 +215,27 @@ class EffectReceipts:
                 "WHERE turn_key=? AND tool=? AND digest=? AND rowid<=? "
                 "GROUP BY COALESCE(idempotency_key, call_id) ORDER BY min(rowid) LIMIT 1 OFFSET ?) "
                 "AND e.state='done'",
-                (effect.turn_key, effect.tool, effect.digest, limit, position),
+                (origin_scope, effect.tool, effect.digest, limit, position),
             ).fetchone()
         if row is None:
             return None
         terminal = ResultClass.OUTCOME_UNKNOWN if row["state"] == "started" else ResultClass(row["state"])
         saved = json.loads(row["result"]) if row["result"] else {"content": row["redacted_result"] or ""}
-        return loop.ToolOutcome(terminal == ResultClass.DONE, None if terminal == ResultClass.DONE else terminal,
-                                result_class=terminal, effect_tool=effect.tool, **saved)
+        outcome = loop.ToolOutcome(terminal == ResultClass.DONE, None if terminal == ResultClass.DONE else terminal,
+                                   result_class=terminal, effect_tool=effect.tool, **saved)
+        if effect.turn_id and effect.turn_id != origin_turn_id:
+            key = row["idempotency_key"] or Effect(origin_turn_id, row["call_id"], effect.tool, effect.digest).key
+            with self.conn:
+                inserted = self.conn.execute(
+                    "INSERT OR IGNORE INTO tool_effects "
+                    "(turn_key,call_id,turn_id,tool,digest,state,provider_call_id,idempotency_key) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (effect.turn_key, effect.call_id, effect.turn_id, effect.tool, effect.digest,
+                     terminal, effect.provider_call_id, key),
+                ).rowcount
+                if inserted:
+                    publish(outcome)
+        return outcome
 
     def save_result(self, effect, content):
         self.conn.execute("UPDATE tool_effects SET result=? WHERE turn_key=? AND call_id=?",

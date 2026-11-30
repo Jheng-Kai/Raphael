@@ -21,8 +21,9 @@ tool snapshots and the single CLI driver.
   dispatches an approved call once and settles each interrupted dispatch
   independently. A resumed foreground turn matches a completed call by the
   original turn, tool, argument digest and occurrence number for those arguments.
-  A match returns the saved result even with a fresh provider call ID. A new occurrence or
-  changed arguments go through the ordinary dispatch checks. An exact repeat of
+  A match returns the saved result even with a fresh provider call ID and saves
+  the receipt in the resumed turn for later resumes. A new occurrence or changed
+  arguments go through the ordinary dispatch checks. An exact repeat of
   an earlier uncertain effect still requires checking.
 - Delegated desktop requests track effects through confirmation and recovery.
   Esc, expiry, and a replacement request settle the receipt when they end a
