@@ -22,18 +22,22 @@ _LINE_BREAK = re.compile(r"\r\n|\n|\r")
 
 
 async def _lines(response: httpx.Response) -> AsyncIterator[str]:
-    held = ""
+    parts: list[str] = []
+    skip_feed = False
     async for chunk in response.aiter_text():
-        held += chunk
+        if skip_feed and chunk:
+            skip_feed = False
+            chunk = chunk.removeprefix("\n")
         start = 0
-        for match in _LINE_BREAK.finditer(held):
-            if match.end() == len(held) and match.group() == "\r":
-                break
-            yield held[start:match.start()]
+        for match in _LINE_BREAK.finditer(chunk):
+            yield "".join(parts) + chunk[start:match.start()]
+            parts.clear()
             start = match.end()
-        held = held[start:]
-    if held:
-        yield held.removesuffix("\r")
+            skip_feed = match.group() == "\r" and start == len(chunk)
+        if start < len(chunk):
+            parts.append(chunk[start:])
+    if parts:
+        yield "".join(parts)
 
 
 def _list(value: object) -> list:

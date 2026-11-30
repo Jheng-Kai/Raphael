@@ -4,8 +4,9 @@ import random
 import httpx
 import pytest
 
+from raphael_core.brain import streams
 from raphael_core.brain.meter import Usage
-from raphael_core.brain.openrouter import OpenRouterClient
+from raphael_core.brain.openrouter import OpenRouterClient, OpenRouterError
 from raphael_core.brain.providers.clients import CompatibleProvider
 
 from .wire_kit import chunk, event_stream, plan_provider
@@ -187,6 +188,36 @@ async def test_a_separator_that_is_not_a_line_end_stays_inside_its_packet(kind):
     else:
         body = chat_body(chunk({"content": text}, "stop"))
     assert (await answered(body, kind)).content == text
+
+
+async def test_a_very_long_line_is_scanned_for_its_end_once(monkeypatch):
+    scanned = []
+    real = streams._LINE_BREAK
+
+    class Counting:
+        def finditer(self, text):
+            scanned.append(len(text))
+            return real.finditer(text)
+
+    monkeypatch.setattr(streams, "_LINE_BREAK", Counting())
+    words = "x" * 1_000_000
+    wire = chat_body(chunk({"content": words}, "stop"))
+    pieces = [wire[i:i + 1000] for i in range(0, len(wire), 1000)]
+    assert (await answered_in(pieces)).content == words
+    assert sum(scanned) <= 2 * len(wire)
+
+
+@pytest.mark.parametrize("event", [{"type": "response.output_item.done", "item": 5}, {"type": "response.output_item.done"}])
+async def test_a_malformed_item_that_carries_the_final_message_still_fails_the_plan_reply(event):
+    done = {"type": "response.completed", "response": {"status": "completed", "output": [], "usage": {}}}
+    with pytest.raises(OpenRouterError) as error:
+        await answered(chat_body(event, done), "plan")
+    assert error.value.kind == "invalid_request"
+
+
+async def answered_in(pieces):
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: event_stream(pieces))) as http:
+        return await chat_turn(http, "openrouter")
 
 
 @pytest.mark.parametrize("bad", BAD_CHOICES, ids=lambda bad: json.dumps(bad)[:40])
