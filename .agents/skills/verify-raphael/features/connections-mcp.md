@@ -6,7 +6,9 @@ R-CONNECT-08. The model reads only descriptor text that was approved or that the
 descriptor without a yes, except the one call of a draft the owner sends and a call under Allow All; nothing pins a
 descriptor the owner has not seen. The initial list and the saved list on upgrade establish the accepted fingerprints. A
 refresh, a new sign-in or an edit that keeps a server's address saves a tool only while it matches what was approved, and the
-model is offered only such tools: a changed tool keeps its approved text and inputs, an added tool is not offered at all.
+model reads only such tools: a changed tool keeps its approved text and inputs, an added tool is offered as a stub in the app's
+own words and a call to it asks on the card; after a yes it is offered with its approved text. A file saved by a release keeps
+every tool and asks nothing.
 Dispatch checks the live descriptor on the connection that sends the call, including on a warm session and on the one a
 background task keeps. The shared permission card names the app and tool, shows the new description and says what changed:
 its description, its inputs, or what the tool says about itself. A yes pins the descriptor the card showed; a wording-only
@@ -18,7 +20,7 @@ calendar page says the same reason, a later change is told again, and the next r
 undone. A call refused for another reason (a tool turned off, a read of Raphael's own data without consent) is told as that
 reason. The bundled Google tools that the app ships are pinned again from what the app ships when they sync and when Connect
 apps is opened. Composio's three router tools are offered with descriptions the app ships and no explanatory word in their
-inputs, and a listing is accepted only when its inputs have the shape the app expects; any other change, or a router tool of
+inputs, and a listing is accepted only when its inputs have the shape Composio serves today; any other change, or a router tool of
 an unknown shape, keeps the approved tool and asks. Editing a custom server to another place drops its old pins. The recent
 actions list an accepted change in its own words, never as a failure. Allow All still respects an explicit Ask First rule.
 Check the foreground and background permission journeys and the fifteen card locales.
