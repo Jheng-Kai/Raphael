@@ -12,6 +12,7 @@ from .clock import wall_clock_ms
 from .agent.speaker import RAPHAEL_NAMES
 from .agent.owner_questions import OwnerQuestions
 from .connectors.http import ConnectorFailure
+from .connectors.router_tools import COMPOSIO_NAME, META_EXECUTE
 from .integrations.descriptor import held_words
 from .members.schedule import first_eligible_slot, next_run
 from .members.store import ROUTINE_RUN_STATUS_SQL
@@ -27,7 +28,7 @@ CALENDAR_RANGE_LIMIT = 24
 GOOGLE_CONNECTED = "connected"
 GOOGLE_NOT_CONNECTED = "not_connected"
 GOOGLE_UNREADABLE = "unreadable"
-CALENDAR_HELD = ("Composio", "COMPOSIO_MULTI_EXECUTE_TOOL")
+CALENDAR_HELD = (COMPOSIO_NAME, META_EXECUTE)
 logger = logging.getLogger(__name__)
 
 
@@ -95,7 +96,7 @@ class ConnectedCalendar:
     def __init__(self, router, connectors, *, now_ms=wall_clock_ms, notify=None):
         self.router, self.connectors = router, connectors
         self.failed = False  # the last read of a connected calendar did not come back
-        self.held = False  # ... because its tool changed and waits for a review
+        self.held = False
         self.now_ms, self.notify = now_ms, notify
         self._cache = OrderedDict()
         self._attempts = OrderedDict()

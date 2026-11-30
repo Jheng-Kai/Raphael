@@ -2,6 +2,7 @@ from typing import Any
 
 from ..integrations.config import ToolRecord, plain_schema
 
+COMPOSIO_NAME = "Composio"
 META_READ = {"COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS"}
 META_EXECUTE = "COMPOSIO_MULTI_EXECUTE_TOOL"
 META = META_READ | {META_EXECUTE}

@@ -23,7 +23,7 @@ from .composio import KEY, ComposioClient, segment, trusted_url
 from .google import PREFIX, READ_TOOLS, TOOLS, GoogleClient, permitted, scopes_for
 from .http import ConnectorFailure
 from .mcp import GoogleTools, ManagedMcp
-from .router_tools import META, META_EXECUTE, META_READ, is_shipped, offered_words
+from .router_tools import COMPOSIO_NAME, META, META_EXECUTE, META_READ, is_shipped, offered_words
 from .store import STATUSES, Connector, ConnectorStore
 from .toolkits import KEY as NEEDS_KEY, OWN_APP, SIGN_IN, check_values, credentials_of, needs_of_row, plan_of, view_of
 
@@ -628,7 +628,7 @@ class ConnectorsService:
         server = self.hub._config.get(COMPOSIO_SERVER)
         active = any(c.kind == "composio" and c.status == "ACTIVE" for c in self.store.connectors.values())
         if server is None:
-            server = ServerConfig(id=COMPOSIO_SERVER, name="Composio", transport="http", url=url,
+            server = ServerConfig(id=COMPOSIO_SERVER, name=COMPOSIO_NAME, transport="http", url=url,
                 headers=["x-api-key"], managed_by="composio", header_refs={"x-api-key": KEY}, enabled=False)
             self.hub._config.add(server)
         if server.url != url:
