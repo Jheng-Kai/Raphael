@@ -183,6 +183,25 @@ class EffectReceipts:
                                 (effect.turn_key, effect.call_id)).fetchone()
         return row["result"] if row else None
 
+    def foreground_replay(self, effect, replayed):
+        rows = self.conn.execute(
+            "SELECT e.call_id, e.state, e.result, t.redacted_result FROM tool_effects e "
+            "LEFT JOIN turn_tool_events t ON t.turn_id=e.turn_id AND t.call_id=e.call_id "
+            "WHERE e.turn_key=? AND e.digest=? AND (e.state IN ('started','outcome_unknown','done_readback_failed') "
+            "OR (e.state='done' AND COALESCE(e.provider_call_id,e.call_id)=?)) ORDER BY e.rowid",
+            (effect.turn_key, effect.digest, effect.call_id),
+        ).fetchall()
+        row = next((row for row in rows if row["state"] != ResultClass.DONE), None)
+        if row is None and rows:
+            row = next((row for row in rows if row["call_id"] not in replayed), rows[-1])
+            replayed.add(row["call_id"])
+        if row is None:
+            return None
+        terminal = ResultClass.OUTCOME_UNKNOWN if row["state"] == "started" else ResultClass(row["state"])
+        saved = json.loads(row["result"]) if row["result"] else {"content": row["redacted_result"] or ""}
+        return loop.ToolOutcome(terminal == ResultClass.DONE, None if terminal == ResultClass.DONE else terminal,
+                                result_class=terminal, effect_tool=effect.tool, **saved)
+
     def save_result(self, effect, content):
         self.conn.execute("UPDATE tool_effects SET result=? WHERE turn_key=? AND call_id=?",
                           (content, effect.turn_key, effect.call_id))

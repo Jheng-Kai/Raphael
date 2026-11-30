@@ -4,6 +4,7 @@ import pytest
 
 from harness_kit import CrashPoint, InjectedCrash, ScriptedModel
 from raphael_core.agent.permissions import PermissionCards
+from raphael_core.computer.handback import ComputerReport
 from raphael_core.integrations.client import CallOutcome
 from raphael_core.memory import tool_events
 
@@ -52,3 +53,34 @@ async def test_recovery_continues_after_an_approved_effect_raises(owner, plugins
     first, second = [tool_events.read(owner.conn, ask["turn_id"])[0] for ask in asked]
     assert first["outcome"] == "outcome_unknown"
     assert "Saved the second note." in second["redacted_result"]
+
+
+async def test_resuming_after_restart_reuses_a_completed_write(owner, plugins, client, monkeypatch, make_rig):
+    applied = []
+
+    async def backend(server, name, arguments, **kwargs):
+        applied.append(arguments)
+        return CallOutcome("Saved note number 41.", False)
+
+    await plugins.connect(note="T2")
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    proposal = chat("", use("Notes__note", {"text": "sample"}))
+    crash = CrashPoint("after_write")
+    model = ScriptedModel(proposal, lambda **_: crash("after_write"))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    client.decisions.append(decision("answer"))
+    asked = await typed(owner.rig)
+    with pytest.raises(InjectedCrash, match="after_write"):
+        await owner.confirm(asked)
+    turn_id = asked["turn_id"]
+    await owner.rig.aclose()
+
+    plugins.hub.strict.pop("note")
+    resumed = ScriptedModel(proposal, finished("Checked."))
+    monkeypatch.setattr(client, "chat_tools", resumed.chat_tools)
+    client.decisions.append(decision("answer"))
+    restarted = make_rig(plugins=plugins.hub, gate=owner.gate, permissions=PermissionCards(owner.conn))
+    restarted.service.start()
+    await restarted.service.resume_turn(turn_id, report=ComputerReport("done", "Ready.", "sign_in", "Sample", "en"))
+    assert applied == [{"text": "sample"}]
+    assert "Saved note number 41." in resumed.chat_calls[1]["messages"][-1]["content"]

@@ -16,7 +16,9 @@ tool snapshots and the single CLI driver.
 - R-TOOL-08 covers foreground and background effects. Each dispatch has a receipt
   scoped to its foreground turn or background task, even when a provider repeats
   a call ID. Recovery uses the saved identity, dispatches an approved call once
-  and settles each interrupted dispatch independently. Observations, screenshots
+  and settles each interrupted dispatch independently. A resumed foreground turn
+  gives its model the stored result of a completed call it replays. Migration 109
+  installs the receipt schema after earlier database upgrades. Observations, screenshots
   and display cards remain repeatable. A read deadline reports that nothing changed,
   and member exchanges and computer operations keep their own limits.
 - The model reads the terminal class and the tool's instruction. Definite failures

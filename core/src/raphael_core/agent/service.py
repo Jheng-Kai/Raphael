@@ -520,6 +520,8 @@ class _Ask:
     history_generation: int = field(default=0, kw_only=True)
     started_at_ms: int = field(default_factory=wall_clock_ms)
     call_base: int = 0
+    effect_replay_turn: int = 0
+    replayed_effects: set[str] = field(default_factory=set)
     # What was done for the request so far; written with its turn.
     steps: list[Step] = field(default_factory=list)
     # The files handed with the request, in memory only.
@@ -1814,6 +1816,7 @@ class AgentService:
             data = await asyncio.to_thread(path.read_bytes)
             files.append(Attachment(item['name'], item['mime'], data, item['id']))
         return _Ask(history_generation=generation, session_id=payload.get('session_id', row['request_id']), turn_id=row['turn_id'], text=payload['text'],
+                    effect_replay_turn=row['turn_id'],
                     language=payload['language'], source=payload['source'], quick=payload.get('quick', False), speaker=speaker,
                     conversation_id=row['conversation_id'], original_text=payload.get('original_text'),
                     memory_untrusted=payload.get('memory_untrusted', False), skill_notices=payload.get('skill_notices', []),
@@ -3056,6 +3059,13 @@ class AgentService:
                 key = ref.key if ref is not None else name
                 writes = ref is not None and (not self._gate.reads_only(ref.server, ref.name, args) if ref.kind == MCP
                                               else builtin_writes(ref.key, ref.tier, args))
+                replay_turn = ask.resumption.turn_id if ask.resumption is not None else ask.effect_replay_turn
+                if writes and replay_turn:
+                    previous = self._effects.foreground_replay(
+                        Effect.of(replay_turn, call_id, key, args), ask.replayed_effects)
+                    if previous is not None:
+                        ask.memory_untrusted |= ref.kind == MCP or name == "computer"
+                        return previous
                 digest = await asyncio.to_thread(lambda: hashlib.sha256(canonical(args).encode()).hexdigest()) if isinstance(args, dict) else ""
                 if (writes or key == "computer") and ask.resumption is not None and (key, digest) in ask.resumption.done:
                     return ToolOutcome(False, "already_done", instruction=(
@@ -3068,15 +3078,12 @@ class AgentService:
                 if planned:
                     result = await execute(call_id, name, args, receipt_id)
                 else:
-                    from ..memory.tool_events import record
-
                     effect = Effect.of(ask.turn_id, receipt_id, name, args,
                                        provider_call_id=call_id) if writes and ask.turn_id else None
 
                     def received(item, terminal):
                         shown = self._observed_result(name, item, terminal, writes)
-                        record(self._conn, ask.turn_id, receipt_id, name, args, result_text(name, shown),
-                               ok=shown.ok, kind=terminal, external=external or ask.memory_untrusted, in_transaction=True)
+                        self._publish_foreground_effect(effect, name, args, shown, external or ask.memory_untrusted)
 
                     result, outcome = await self._effects.dispatch(
                         lambda: execute(call_id, name, args, receipt_id),
@@ -4016,7 +4023,6 @@ class AgentService:
         steps: list[Step] | None = None,
     ) -> ToolResult:
         from ..computer.vm_tools import vm_scope
-        from ..memory.tool_events import record
         if ask.page_call:
             try:
                 self._page_tool(ask.page_call, call.tool.name, ask.speaker)
@@ -4037,9 +4043,8 @@ class AgentService:
 
             def publish(item, terminal):
                 shown = self._effect_result(call, item, terminal, writes)
-                record(self._conn, effect.turn_id, effect.call_id, call.tool.name, call.arguments,
-                       result_text(call.tool.name, self._loop_result(shown)), ok=shown.ok, kind=terminal,
-                       external=shown.untrusted or call.tool.key.startswith(PLUGIN_PREFIX), in_transaction=True)
+                self._publish_foreground_effect(effect, call.tool.name, call.arguments, self._loop_result(shown),
+                                                shown.untrusted or call.tool.key.startswith(PLUGIN_PREFIX))
 
             result, outcome = await self._effects.dispatch(
                 lambda: self._make_call_result(ask, call, approval, ledger, action, steps=steps),
@@ -4054,6 +4059,15 @@ class AgentService:
             self._tool_observer(call.tool.key, call.arguments, self._loop_result(result),
                                 ask.speaker.id, ask.conversation_id, schema)
         return result
+
+    def _publish_foreground_effect(self, effect, name, arguments, outcome, external):
+        from ..memory.tool_events import RESULT_CHARS, record, safe_text
+
+        saved = {"content": safe_text(outcome.content, RESULT_CHARS), "truncated": outcome.truncated,
+                 "instruction": safe_text(outcome.instruction, RESULT_CHARS)}
+        self._effects.save_result(effect, json.dumps(saved, ensure_ascii=False))
+        record(self._conn, effect.turn_id, effect.call_id, name, arguments, result_text(name, outcome),
+               ok=outcome.ok, kind=outcome.result_class, external=external, in_transaction=True)
 
     @staticmethod
     def _observed_result(name, result, outcome, writes):
