@@ -1,9 +1,10 @@
 """Replies that arrive as server-sent events, read for as long as they keep arriving.
 
 A model that thinks says nothing for minutes, and a connection that died says nothing either. They are told apart by
-what came before: while the answer has not begun, the connection may stay quiet for as long as it is given; once the answer flows, a gap of `STREAM_STALL_S` is a
-connection that is gone. A stream that goes quiet raises `httpx.ReadTimeout`, one that ends before its answer was
-complete `httpx.RemoteProtocolError`: the errors the callers already turn into a timeout and a network failure.
+what came before: while the answer has not begun, the connection may stay quiet for as long as it is given; once the
+answer flows, a gap of `STREAM_STALL_S` is a connection that is gone. A stream that goes quiet raises
+`httpx.ReadTimeout`, one that ends before its answer was complete `httpx.RemoteProtocolError`: the errors the callers
+already turn into a timeout and a network failure.
 """
 
 import asyncio
@@ -39,14 +40,6 @@ def _list(value: object) -> list:
     return value if isinstance(value, list) else []
 
 
-_HEARTBEATS = frozenset(("ping", "keepalive", "keep-alive", "heartbeat"))
-
-
-def _heartbeat(packet: dict) -> bool:
-    kind = packet.get("type")
-    return isinstance(kind, str) and kind in _HEARTBEATS
-
-
 class MalformedStream(ValueError):
     """A packet of the stream is not a JSON object."""
 
@@ -67,8 +60,9 @@ class Packets:
     `quiet_s` is how long the stream may say nothing before the answer begins, and `answering(packet)` says when it
     has. A packet that is not a JSON object raises MalformedStream."""
 
-    def __init__(self, response: httpx.Response, quiet_s: float, answering: Callable[[dict], bool]) -> None:
-        self._response, self._quiet_s, self._answering = response, quiet_s, answering
+    def __init__(self, response: httpx.Response, quiet_s: float, answering: Callable[[dict], bool],
+                 carries: Callable[[dict], bool]) -> None:
+        self._response, self._quiet_s, self._answering, self._carries = response, quiet_s, answering, carries
         self.finished = False
 
     async def __aiter__(self) -> AsyncIterator[dict]:
@@ -96,7 +90,7 @@ class Packets:
                 continue
             packet = _packet(payload)
             yield packet
-            if not _heartbeat(packet):
+            if self._carries(packet):
                 last = monotonic()
             if limit == self._quiet_s and self._answering(packet):
                 limit = min(self._quiet_s, retry_utils.STREAM_STALL_S)
@@ -115,7 +109,26 @@ def _answering(packet: dict) -> bool:
     return False
 
 
+_REASONING_FIELDS = ("reasoning", "reasoning_content", "reasoning_details")
+
+
+def _carries(packet: dict) -> bool:
+    if packet.get("error") or packet.get("usage"):
+        return True
+    for choice in _list(packet.get("choices")):
+        if not isinstance(choice, dict):
+            continue
+        if choice.get("finish_reason"):
+            return True
+        delta = choice.get("delta")
+        if isinstance(delta, dict) and (delta.get("content") or delta.get("refusal") or delta.get("tool_calls")
+                                        or any(delta.get(field) for field in _REASONING_FIELDS)):
+            return True
+    return False
+
+
 async def chat_completion(response: httpx.Response, quiet_s: float) -> dict:
+    """The chunks of a chat completion stream, as the body the same completion would have had if it had not streamed."""
     text: list[str] = []
     try:
         return await _chat_completion(response, quiet_s, text)
@@ -125,12 +138,11 @@ async def chat_completion(response: httpx.Response, quiet_s: float) -> dict:
 
 
 async def _chat_completion(response: httpx.Response, quiet_s: float, text: list[str]) -> dict:
-    """The chunks of a chat completion stream, as the body the same completion would have had if it had not streamed."""
     refusal: list[str] = []
     calls: dict[int, dict] = {}
     usage: dict = {}
     model = finish = error = None
-    packets = Packets(response, quiet_s, _answering)
+    packets = Packets(response, quiet_s, _answering, _carries)
     async for packet in packets:
         if isinstance(packet.get("error"), dict):
             error = packet["error"]

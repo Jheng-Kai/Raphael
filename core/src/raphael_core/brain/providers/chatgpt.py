@@ -25,6 +25,14 @@ def _answering(packet):
     return isinstance(kind, str) and kind.endswith(".delta") and "reasoning" not in kind
 
 
+_ENDS = frozenset(("response.completed", "response.failed", "response.incomplete", "error"))
+
+
+def _carries(packet):
+    kind = packet.get("type")
+    return isinstance(kind, str) and (kind in _ENDS or kind.endswith((".delta", ".done")))
+
+
 def _input(messages):
     items, instructions = [], []
     for message in messages:
@@ -149,7 +157,7 @@ class ChatGPTProvider:
                         error_body = {}
                     raise failure(response.status_code, error_body, response.headers.get("x-request-id"),
                                   retry_after_of(response, error_body))
-                async for packet in Packets(response, timeout_s, _answering):
+                async for packet in Packets(response, timeout_s, _answering, _carries):
                     kind = packet.get("type")
                     if kind == "response.incomplete" and _cut_by_output_limit(packet.get("response")):
                         completed, cut = packet["response"], True  # what it wrote is still a reply, cut short

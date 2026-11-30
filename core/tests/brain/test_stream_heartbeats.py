@@ -108,6 +108,29 @@ async def test_heartbeat_packets_are_not_traffic_either(kind, clock):
     await assert_timeout(kind, timed(clock, beats(100, 60, ping), then=[finish(kind)]))
 
 
+def argument(kind):
+    if kind == "plan":
+        return data_line({"type": "response.function_call_arguments.delta", "delta": "{"})
+    return data_line(chunk({"tool_calls": [{"index": 0, "function": {"arguments": "{"}}]}))
+
+
+@pytest.mark.parametrize(("kind", "packet"), [
+    ("openrouter", chunk({})), ("openrouter", {}), ("compatible", chunk({})), ("compatible", {}),
+    ("plan", {}), ("plan", {"type": "response.in_progress"}), ("plan", {"type": "response.output_text.annotation.added"})],
+    ids=["openrouter-empty-delta", "openrouter-empty", "compatible-empty-delta", "compatible-empty", "plan-empty",
+         "plan-progress", "plan-annotation"])
+async def test_a_packet_that_carries_nothing_is_not_traffic(kind, packet, clock):
+    await assert_timeout(kind, timed(clock, beats(100, 60, data_line(packet)), then=[finish(kind)]))
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("carrying", [reasoning, argument], ids=["reasoning", "arguments"])
+async def test_reasoning_and_tool_arguments_alone_keep_a_stream_open(kind, carrying, clock):
+    turn = await ask(kind, timed(clock, [(100, carrying(kind))] * 30, then=[finish(kind)]))
+    assert turn.content.endswith(("Done.", " is here."))
+    assert clock.now == 3000
+
+
 @pytest.mark.parametrize("kind", KINDS)
 async def test_a_model_that_thinks_in_packets_is_waited_for_whatever_beside_them(kind, clock):
     steps = [*beats(100, 9), (100, reasoning(kind))] * 4
