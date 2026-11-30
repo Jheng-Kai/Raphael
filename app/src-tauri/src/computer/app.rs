@@ -78,7 +78,7 @@ async fn run(
     service: Option<Arc<DesktopService>>,
     overlay: Option<Arc<Overlay>>,
     runs: Arc<Runs>,
-    mut notifications: tokio::sync::broadcast::Receiver<crate::rpc::Notification>,
+    mut notifications: crate::rpc::Notifications,
 ) {
     let (interrupts, mut interrupted) = mpsc::unbounded_channel::<()>();
     let mut running: Option<Running> = None;

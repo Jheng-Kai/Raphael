@@ -98,7 +98,9 @@ def chat(usage) -> Usage:
         return Usage()
     details, out = usage.get("prompt_tokens_details"), usage.get("completion_tokens_details")
     prompt, read, written = _count(usage, "prompt_tokens"), _count(details, "cached_tokens"), _count(details, "cache_write_tokens")
-    return Usage(input=max(0, prompt - read - written), cache_read=read, cache_write=written,
+    written_long = _count(details, "cache_write_long_tokens")
+    return Usage(input=max(0, prompt - read - written - written_long), cache_read=read, cache_write=written,
+                 cache_write_long=written_long,
                  output=_count(usage, "completion_tokens"), reasoning=_count(out, "reasoning_tokens"),
                  reported_cost=_cost(usage.get("cost")))
 

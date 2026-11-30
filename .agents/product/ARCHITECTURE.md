@@ -1224,8 +1224,8 @@ source are removed. Existing untracked copies and revision/undo journals are ret
 Shell/browser privilege separation remains a separate hardening unit (D03 in report).
 
 First start-up. The core is spawned
-before any window (lib.rs); the windows are created and shown without waiting for it, and the window's calls queue
-in the core's pipe until `core.hello` is answered. `__main__` starts a thread that imports the speech libraries
+before any window (lib.rs), and the windows are created and shown without waiting for it. Calls wait in the shell until
+the current core answers `core.hello` with a compatible protocol. `__main__` starts a thread that imports the speech libraries
 while the main thread imports the application and builds it, and joins that thread before the stdin reader starts
 (numpy hangs if it first loads while stdin is being read; app.py). The window (`startup-reads.ts`) holds optional
 reads until the first view is asked for and answered; `models.catalog`, `brains.cli`, the Connect apps lists and

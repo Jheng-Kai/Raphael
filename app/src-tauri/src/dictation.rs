@@ -3390,7 +3390,7 @@ mod app {
     use std::time::Instant;
 
     use tauri::{AppHandle, Manager};
-    use tokio::sync::broadcast::{self, error::RecvError};
+    use tokio::sync::broadcast::error::RecvError;
     use tokio::sync::mpsc::UnboundedReceiver;
 
     use super::{AppFront, DeskHandle, DictationController, ModeCell};
@@ -3403,7 +3403,7 @@ mod app {
         AskPrompt, ConfirmSender, Confirmation, Mode, Overlay, OverlayApi, Progress,
     };
     use crate::paste::SystemPaster;
-    use crate::rpc::Notification;
+    use crate::rpc::{Notification, Notifications};
 
     /// The ordinary overlay may be unavailable. Learned batches have their own window.
     struct MaybeOverlay(Option<Arc<Overlay>>, AppHandle);
@@ -3513,7 +3513,7 @@ mod app {
     /// What the controller's task listens to. A source that is missing or gone is `None`.
     struct Inputs {
         hotkey_events: Option<UnboundedReceiver<HotkeyEvent>>,
-        notifications: Option<broadcast::Receiver<Notification>>,
+        notifications: Option<Notifications>,
         /// The answers to the overlay's questions (`overlay_confirm`).
         confirmations: Option<UnboundedReceiver<Confirmation>>,
     }
@@ -3770,7 +3770,7 @@ mod app {
     }
 
     async fn next_notification(
-        receiver: &mut Option<broadcast::Receiver<Notification>>,
+        receiver: &mut Option<Notifications>,
     ) -> Result<Notification, RecvError> {
         match receiver {
             Some(receiver) => receiver.recv().await,

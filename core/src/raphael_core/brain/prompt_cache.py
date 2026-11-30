@@ -3,8 +3,8 @@
 Anthropic reads a request's prefix from its cache only up to a `cache_control` marker, and takes four at most.
 They go at the end of the system prompt and on the last three messages that can carry one, so that each call
 reads everything the previous call wrote. A one-shot request gets none: a write nobody reads costs 1.25 times
-the input (twice for an hour). Markers ride inside content parts, where OpenRouter honors them, on copies: the
-conversation the caller keeps is never changed.
+the input (twice for an hour). Markers ride inside copied content parts for OpenRouter and direct Anthropic
+requests. Existing markers, including ones on tool definitions, use slots in the same budget.
 
 The lifetime is the system prompt's: an hour for a conversation somebody waits
 on, who may come back after five minutes, five minutes for work that calls every few seconds and is done. The
@@ -51,21 +51,29 @@ def _marked(message: dict, mark: dict) -> dict:
     return {**message, "content": parts}
 
 
+def _marker_count(message: dict) -> int:
+    content = message.get("content")
+    if not isinstance(content, list):
+        return 0
+    return sum(isinstance(part, dict) and "cache_control" in part for part in content)
+
+
 def mark(messages, tools, ttl: str | None) -> list[dict]:
     """`messages` with breakpoints at the end of the system prompt, kept for `ttl`, and on the last three messages
     that can carry one, kept five minutes; unchanged for a one-shot request."""
     messages = list(messages)
     if one_shot(messages, tools):
         return messages
-    left = MAX_MARKERS
+    existing = [_marker_count(message) for message in messages]
+    left = MAX_MARKERS - sum("cache_control" in tool for tool in tools) - sum(existing)
     system = next((index for index, message in enumerate(messages) if message.get("role") == "system"), None)
-    if system is not None and _carries(messages[system]):
+    if left > 0 and system is not None and _carries(messages[system]) and not existing[system]:
         messages[system] = _marked(messages[system], marker(ttl))
         left -= 1
     for index in range(len(messages) - 1, -1, -1):
-        if not left:
+        if left <= 0:
             break
-        if index != system and messages[index].get("role") != "system" and _carries(messages[index]):
+        if messages[index].get("role") != "system" and _carries(messages[index]) and not existing[index]:
             messages[index] = _marked(messages[index], marker(None))
             left -= 1
     return messages

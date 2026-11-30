@@ -3,9 +3,12 @@
 import json
 
 import httpx
+import pytest
 
 from raphael_core.brain import prompt_cache
+from raphael_core.brain.meter import Usage
 from raphael_core.brain.openrouter import OpenRouterClient
+from raphael_core.brain.providers.clients import AnthropicProvider
 
 from .test_openrouter_chat_tools import MESSAGES, TOOLS, reply
 
@@ -60,3 +63,64 @@ async def test_a_named_conversation_stays_on_one_upstream_and_an_anthropic_promp
     # A call that names no conversation is routed as before.
     request, body = await call(model="openai/gpt-6-luna")
     assert "x-session-id" not in request.headers and body["provider"]["sort"] == "latency"
+
+
+async def direct_anthropic(messages, tools, **options):
+    requests = []
+
+    def handler(request):
+        assert request.method == "POST" and request.url.path == "/v1/messages"
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "content": [{"type": "text", "text": "Done."}],
+            "usage": {"input_tokens": 12, "cache_read_input_tokens": 9000,
+                      "cache_creation_input_tokens": 700, "output_tokens": 40,
+                      "cache_creation": {"ephemeral_5m_input_tokens": 200, "ephemeral_1h_input_tokens": 500}},
+        })
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        turn = await AnthropicProvider("anthropic", "https://example.com", lambda: "test-key", http=http).chat_tools(
+            model="claude-test", messages=messages, tools=tools, timeout_s=8, max_tokens=900, fallbacks=[], **options)
+    body, = requests
+    assert body["model"] == "claude-test"
+    return body, turn.usage
+
+
+@pytest.mark.parametrize(("ttl", "system_mark"), [("1h", HOUR), ("5m", FIVE_MINUTES)], ids=["conversation", "background"])
+async def test_direct_anthropic_keeps_system_and_history_markers(ttl, system_mark):
+    messages = [{"role": "system", "content": [{"type": "text", "text": "Rules."},
+                                               {"type": "text", "text": "Work."}]}, *MESSAGES[1:],
+                {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "https://example.com/tea.png"}}]}]
+    body, _ = await direct_anthropic(messages, TOOLS, session="test-session", cache_ttl=ttl)
+    assert body["system"] == [{"type": "text", "text": "Rules."},
+                              {"type": "text", "text": "Work.", "cache_control": system_mark}]
+    ask, call_tool, results = body["messages"]
+    assert ask["content"][-1]["cache_control"] == FIVE_MINUTES
+    assert "cache_control" not in call_tool["content"][-1]
+    result, image = results["content"]
+    assert result["type"] == "tool_result" and result["cache_control"] == FIVE_MINUTES
+    assert image == {"type": "image", "source": {"type": "url", "url": "https://example.com/tea.png"},
+                     "cache_control": FIVE_MINUTES}
+    assert json.dumps(body).count('"cache_control"') == 4
+
+
+async def test_direct_anthropic_counts_marked_tools_in_the_same_budget():
+    tool = {**TOOLS[0], "cache_control": HOUR}
+    messages = [*MESSAGES, {"role": "user", "content": "And the oolong?"}]
+    body, _ = await direct_anthropic(messages, [tool], session="test-session", cache_ttl="1h")
+    assert body["tools"][0]["cache_control"] == HOUR
+    assert body["system"][-1]["cache_control"] == HOUR
+    assert "cache_control" not in body["messages"][0]["content"][-1]
+    assert [block["cache_control"] for block in body["messages"][-1]["content"]] == [FIVE_MINUTES] * 2
+    assert json.dumps(body).count('"cache_control"') == 4
+
+
+async def test_direct_anthropic_one_shot_sends_no_markers():
+    body, _ = await direct_anthropic(MESSAGES[:2], [], cache_ttl="1h")
+    assert body["system"] == "Work."
+    assert "cache_control" not in json.dumps(body)
+
+
+async def test_direct_anthropic_meters_cache_reads_and_both_write_lifetimes():
+    _, usage = await direct_anthropic(MESSAGES, TOOLS, session="test-session", cache_ttl="1h")
+    assert usage == Usage(input=12, cache_read=9000, cache_write=200, cache_write_long=500, output=40)
