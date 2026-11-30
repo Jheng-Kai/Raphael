@@ -12,6 +12,7 @@ import pytest
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.ledger import Ledger
+from raphael_core.agent.owner_questions import SYSTEM
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.tools import ToolResult, Tools
 from raphael_core.background.run import RunLimits, TaskRun
@@ -51,7 +52,7 @@ async def test_background_owner_wait_keeps_one_step(make_rig, restart):
         rig = make_rig()
     [question] = rig.service.owner_questions.for_turn(origin)
     rig.client.replies = [report("Connected.")]
-    rig.service.owner_questions.settle(question["id"], {"state": "completed"})
+    rig.service.owner_questions.settle(question["id"], {"state": "completed"}, answerer=SYSTEM)
     await rig.wait_for_reports()
 
     assert shown == [name]
