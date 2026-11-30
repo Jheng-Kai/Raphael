@@ -83,7 +83,7 @@ async def test_write_commit_then_timeout_reports_unknown(owner, plugins, client,
     assert effects == [{"text": "sample"}]
     [tool] = plugins.hub.offered()
     digest = action_digest(tool.key, {"text": "sample"})
-    assert [json.loads(key) for key in keys] == [[f"turn:{asked['turn_id']}", "0", digest, 0]]
+    assert [json.loads(key) for key in keys] == [[f"turn:{asked['turn_id']}", f"{tool.server}/{tool.name}", digest, 0]]
     [event] = tool_events.read(owner.conn, asked["turn_id"])
     assert event["outcome"] == "outcome_unknown"
 
@@ -177,6 +177,7 @@ async def test_retry_reuses_the_idempotency_key_for_the_same_arguments(owner, pl
 
     await plugins.connect(note="T0")
     proposals = [chat("", use("Notes__note", {"text": text})) for text in ("sample", "sample", "another sample")]
+    proposals[1].calls[0].id = "toolu_retry"
     model = ScriptedModel(*proposals, finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)

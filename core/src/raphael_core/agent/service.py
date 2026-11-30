@@ -521,7 +521,8 @@ class _Ask:
     started_at_ms: int = field(default_factory=wall_clock_ms)
     call_base: int = 0
     effect_replay_turn: int = 0
-    replayed_effects: set[str] = field(default_factory=set)
+    effect_replay_limit: int | None = None
+    replay_effect_positions: dict[str, int] = field(default_factory=dict)
     # What was done for the request so far; written with its turn.
     steps: list[Step] = field(default_factory=list)
     # The files handed with the request, in memory only.
@@ -3073,10 +3074,18 @@ class AgentService:
                 key = ref.key if ref is not None else name
                 writes = ref is not None and (not self._gate.reads_only(ref.server, ref.name, args) if ref.kind == MCP
                                               else builtin_writes(ref.key, ref.tier, args))
-                replay_turn = ask.resumption.turn_id if ask.resumption is not None else ask.effect_replay_turn
+                planned = plan(name, args)
+                label = _label(planned) if planned is not None else name
+                replay_turn = ask.effect_replay_turn
+                if ask.resumption is not None and ask.resumption.turn_id != ask.turn_id:
+                    replay_turn = ask.resumption.turn_id
                 if writes and replay_turn:
+                    if ask.effect_replay_limit is None:
+                        ask.effect_replay_limit = self._effects.foreground_replay_limit(replay_turn)
+                    position = ask.replay_effect_positions.get(label, 0)
+                    ask.replay_effect_positions[label] = position + 1
                     previous = self._effects.foreground_replay(
-                        Effect.of(replay_turn, call_id, key, args), ask.replayed_effects)
+                        Effect(replay_turn, call_id, label, action_digest(key, args)), position, ask.effect_replay_limit)
                     if previous is not None:
                         ask.memory_untrusted |= ref.kind == MCP or name == "computer"
                         return previous
@@ -3084,12 +3093,11 @@ class AgentService:
                 if (writes or key == "computer") and ask.resumption is not None and (key, digest) in ask.resumption.done:
                     return ToolOutcome(False, "already_done", instruction=(
                         "This exact action was already done before the pause. Do not do it again."))
-                planned = plan(name, args) is not None
                 external = bool(ask.memory_untrusted or ref and
                                 (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment")))
                 receipt_id = self._effects.new_call_id(ask.turn_id, call_id, writes=writes) if ask.turn_id else call_id
                 effect = None
-                if planned:
+                if planned is not None:
                     result = await execute(call_id, name, args, receipt_id)
                 else:
                     effect = Effect.of(ask.turn_id, receipt_id, name, args,
@@ -3109,7 +3117,7 @@ class AgentService:
                     # Preserve completed effects even if cancellation arrives during transcript preparation.
                     ask.made.append((key, digest))
                 from ..memory.tool_events import record_async as record_tool_event
-                if effect is None and (not planned or not writes or result.result_class is None):
+                if effect is None and (planned is None or not writes or result.result_class is None):
                     await record_tool_event(self._conn, ask.turn_id, receipt_id, name, args,
                                       result_text(name, result) if result.result_class else result.content,
                                       ok=result.ok, kind=result.result_class or result.kind,

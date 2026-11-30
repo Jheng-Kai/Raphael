@@ -120,18 +120,28 @@ class EffectReceipts:
             self._insert(effect, json.dumps(approval))
 
     def _insert(self, effect, approval):
-        provider_id = effect.provider_call_id or effect.call_id
-        completed = self.conn.execute(
-            "SELECT count(*) FROM tool_effects WHERE turn_key=? AND provider_call_id=? AND digest=? AND state='done'",
-            (effect.turn_key, provider_id, effect.digest),
+        if self.conn.execute("SELECT 1 FROM tool_effects WHERE turn_key=? AND call_id=?",
+                             (effect.turn_key, effect.call_id)).fetchone():
+            return
+        scope = (effect.turn_key, effect.tool)
+        latest = self.conn.execute(
+            "SELECT digest, state, idempotency_key FROM tool_effects WHERE turn_key=? AND tool=? ORDER BY rowid DESC LIMIT 1",
+            scope,
+        ).fetchone()
+        position = self.conn.execute(
+            "SELECT count(DISTINCT COALESCE(idempotency_key, call_id)) FROM tool_effects WHERE turn_key=? AND tool=?",
+            scope,
         ).fetchone()[0]
-        key = json.dumps([effect.turn_key, provider_id, effect.digest, completed], separators=(",", ":"))
+        key = json.dumps([effect.turn_key, effect.tool, effect.digest, position], separators=(",", ":"))
+        if (latest is not None and latest["digest"] == effect.digest and latest["state"] in
+                (ResultClass.NOT_SENT, ResultClass.REFUSED, ResultClass.FAILED_BEFORE_EFFECT)):
+            key = latest["idempotency_key"] or key
         self.conn.execute(
             "INSERT OR IGNORE INTO tool_effects "
             "(turn_key,call_id,turn_id,task_id,tool,digest,state,approval,provider_call_id,idempotency_key) "
             "VALUES (?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?)",
             (effect.turn_key, effect.call_id, effect.turn_id, effect.task_id, effect.tool, effect.digest,
-             approval, provider_id, key),
+             approval, effect.provider_call_id or effect.call_id, key),
         )
 
     def claim(self, effect):
@@ -183,18 +193,27 @@ class EffectReceipts:
                                 (effect.turn_key, effect.call_id)).fetchone()
         return row["result"] if row else None
 
-    def foreground_replay(self, effect, replayed):
-        rows = self.conn.execute(
-            "SELECT e.call_id, e.state, e.result, t.redacted_result FROM tool_effects e "
+    def foreground_replay_limit(self, turn_id):
+        return self.conn.execute("SELECT COALESCE(max(rowid), 0) FROM tool_effects WHERE turn_key=?",
+                                 (_scope_key(turn_id, None),)).fetchone()[0]
+
+    def foreground_replay(self, effect, position, limit):
+        result_query = (
+            "SELECT e.state, e.result, t.redacted_result FROM tool_effects e "
             "LEFT JOIN turn_tool_events t ON t.turn_id=e.turn_id AND t.call_id=e.call_id "
-            "WHERE e.turn_key=? AND e.digest=? AND (e.state IN ('started','outcome_unknown','done_readback_failed') "
-            "OR (e.state='done' AND COALESCE(e.provider_call_id,e.call_id)=?)) ORDER BY e.rowid",
-            (effect.turn_key, effect.digest, effect.call_id),
-        ).fetchall()
-        row = next((row for row in rows if row["state"] != ResultClass.DONE), None)
-        if row is None and rows:
-            row = next((row for row in rows if row["call_id"] not in replayed), rows[-1])
-            replayed.add(row["call_id"])
+        )
+        row = self.conn.execute(
+            result_query + "WHERE e.turn_key=? AND e.digest=? "
+            "AND e.state IN ('started','outcome_unknown','done_readback_failed') ORDER BY e.rowid LIMIT 1",
+            (effect.turn_key, effect.digest),
+        ).fetchone()
+        if row is None:
+            row = self.conn.execute(
+                result_query + "WHERE e.rowid=(SELECT max(rowid) FROM tool_effects WHERE turn_key=? AND tool=? AND rowid<=? "
+                "GROUP BY COALESCE(idempotency_key, call_id) ORDER BY min(rowid) LIMIT 1 OFFSET ?) "
+                "AND e.digest=? AND e.state='done'",
+                (effect.turn_key, effect.tool, limit, position, effect.digest),
+            ).fetchone()
         if row is None:
             return None
         terminal = ResultClass.OUTCOME_UNKNOWN if row["state"] == "started" else ResultClass(row["state"])

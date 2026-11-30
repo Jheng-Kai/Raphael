@@ -9,8 +9,8 @@ from raphael_core.integrations.client import CallOutcome
 from raphael_core.memory import tool_events
 
 from .conftest import decision
-from .test_narration import use
-from .test_permission_cards import chat, finished, owner, typed
+from .test_narration import chat, use
+from .test_permission_cards import finished, owner, typed
 from .test_plugins import plugins
 from .test_service import make_rig
 
@@ -55,12 +55,13 @@ async def test_recovery_continues_after_an_approved_effect_raises(owner, plugins
     assert "Saved the second note." in second["redacted_result"]
 
 
-async def test_resuming_after_restart_reuses_a_completed_write(owner, plugins, client, monkeypatch, make_rig):
+@pytest.mark.parametrize("replay", ["same", "changed", "additional"])
+async def test_resuming_after_restart_reuses_a_completed_write(owner, plugins, client, monkeypatch, make_rig, replay):
     applied = []
 
     async def backend(server, name, arguments, **kwargs):
-        applied.append(arguments)
-        return CallOutcome("Saved note number 41.", False)
+        applied.append((arguments["text"], kwargs["idempotency_key"]))
+        return CallOutcome(f"Saved note number {40 + len(applied)}.", False)
 
     await plugins.connect(note="T2")
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
@@ -76,11 +77,19 @@ async def test_resuming_after_restart_reuses_a_completed_write(owner, plugins, c
     await owner.rig.aclose()
 
     plugins.hub.strict.pop("note")
-    resumed = ScriptedModel(proposal, finished("Checked."))
+    fresh = chat("", use("Notes__note", {"text": "changed" if replay == "changed" else "sample"}),
+                 call_id="toolu_fresh")
+    resumed = ScriptedModel(fresh, *([fresh] if replay == "additional" else []), finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", resumed.chat_tools)
     client.decisions.append(decision("answer"))
     restarted = make_rig(plugins=plugins.hub, gate=owner.gate, permissions=PermissionCards(owner.conn))
     restarted.service.start()
     await restarted.service.resume_turn(turn_id, report=ComputerReport("done", "Ready.", "sign_in", "Sample", "en"))
-    assert applied == [{"text": "sample"}]
-    assert "Saved note number 41." in resumed.chat_calls[1]["messages"][-1]["content"]
+    assert [text for text, _ in applied] == {
+        "same": ["sample"], "changed": ["sample", "changed"], "additional": ["sample", "sample"],
+    }[replay]
+    assert len({key for _, key in applied}) == len(applied)
+    number = 42 if replay == "changed" else 41
+    assert f"Saved note number {number}." in resumed.chat_calls[1]["messages"][-1]["content"]
+    if replay == "additional":
+        assert "Saved note number 42." in resumed.chat_calls[2]["messages"][-1]["content"]
