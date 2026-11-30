@@ -104,7 +104,7 @@ def main() -> None:
     preload = threading.Thread(target=import_speech_libraries, name="raphael-preload", daemon=True)
     preload.start()
     app_module = load_application()  # native libraries: only after the claim
-    from raphael_core.brain.db import DatabaseBackupError, DatabaseRecoveryError, NewerDatabaseError
+    from raphael_core.brain.db import DatabaseBackupError, DatabaseRecoveryError, NewerDatabaseError, startup_progress
 
     logging.info("Startup phase=app_import since_process_start_ms=%.1f", elapsed_ms())
 
@@ -132,8 +132,12 @@ def main() -> None:
         finished = threading.Event()
 
         def repeat() -> None:
+            seen = startup_progress()
             while not finished.wait(DATABASE_PROGRESS_INTERVAL_S):
-                send_database_notice(True)
+                moved = startup_progress()
+                if moved != seen:
+                    seen = moved
+                    send_database_notice(True)
 
         beat = threading.Thread(target=repeat, name="raphael-database-progress", daemon=True)
         heartbeat.append((finished, beat))

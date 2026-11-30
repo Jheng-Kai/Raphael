@@ -230,6 +230,38 @@ def test_a_backup_that_meets_a_lock_remains_retryable(tmp_path, monkeypatch):
     assert not isinstance(failure.value, db.DatabaseRecoveryError)
 
 
+def test_startup_progress_moves_with_a_running_statement():
+    with closing(db._watch(sqlite3.connect(":memory:"))) as conn:
+        before = db.startup_progress()
+        conn.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50000) SELECT count(*) FROM n")
+        assert db.startup_progress() - before >= 3
+
+
+def test_startup_progress_moves_with_each_page_batch_of_a_backup(tmp_path, monkeypatch):
+    path = tmp_path / "memory.db"
+    with closing(db.connect(path)) as conn:
+        with conn:
+            conn.execute("CREATE TABLE bulk(value BLOB)")
+            conn.executemany("INSERT INTO bulk VALUES (?)", [(bytes(4000),)] * 400)
+        monkeypatch.setattr(db, "BACKUP_PAGES_PER_STEP", 20)
+        before = db.startup_progress()
+        db._backup_database(conn, path)
+        assert db.startup_progress() - before >= 400 // 20
+
+
+def test_startup_progress_moves_with_each_migration_step(tmp_path, monkeypatch):
+    path = tmp_path / "memory.db"
+    with closing(db.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+    seen = []
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, lambda conn: seen.append(db.startup_progress()))
+    monkeypatch.setitem(db._MIGRATIONS, version + 2, lambda conn: seen.append(db.startup_progress()))
+    monkeypatch.setattr(db, "LATEST_VERSION", version + 2)
+    with closing(db.connect(path)):
+        pass
+    assert len(seen) == 2 and seen[0] < seen[1]
+
+
 def test_os_open_error_remains_retryable(tmp_path, monkeypatch):
     path = tmp_path / "memory.db"
     stat = Path.stat

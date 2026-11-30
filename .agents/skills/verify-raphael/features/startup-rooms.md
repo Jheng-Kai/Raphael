@@ -22,8 +22,10 @@ replies and notifications from a replaced core are discarded.
 R-START-10: the core runs SQLite quick check during startup and writes a recovery
 point next to the database with the SQLite backup API before applying pending
 migrations. The core clears unfinished recovery drafts at startup and, while database work
-runs, repeats its database notice every few seconds; the shell restarts its handshake
-deadline on each one, so a core that stops reporting is timed out. A failed backup
+runs, repeats its database notice every few seconds only while the work moves (a
+statement running, a batch of backup pages copied, a migration step finished); the shell
+restarts its handshake deadline on each one, so a core that is alive but stuck, or
+stops reporting, is timed out. A failed backup
 prevents migration and the startup screen says that no recovery copy could be saved.
 Raphael keeps the three latest recovery points per schema version. A fresh empty
 database needs no backup. If integrity or migration

@@ -2585,6 +2585,34 @@ COMMIT;
 
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
+PROGRESS_VM_STEPS = 1000
+BACKUP_PAGES_PER_STEP = 256
+COPY_CHUNK_BYTES = 1 << 20
+_startup_progress = 0
+
+
+def _note_progress(*_status: object) -> int:
+    global _startup_progress
+    _startup_progress += 1
+    return 0
+
+
+def startup_progress() -> int:
+    """A count that moves whenever the work of opening the database does: a statement running, a page batch of
+    the backup copied, a chunk of a file read, a migration step finished. A stuck open leaves it where it was."""
+    return _startup_progress
+
+
+def _watch(conn: sqlite3.Connection) -> sqlite3.Connection:
+    conn.set_progress_handler(_note_progress, PROGRESS_VM_STEPS)
+    return conn
+
+
+def _copy_noting_progress(source: Path, target: Path) -> None:
+    with source.open("rb") as reader, target.open("wb") as writer:
+        while chunk := reader.read(COPY_CHUNK_BYTES):
+            writer.write(chunk)
+            _note_progress()
 
 
 class NewerDatabaseError(RuntimeError):
@@ -2667,7 +2695,7 @@ def _backup_database(conn: sqlite3.Connection, path: Path) -> Path | None:
     draft = Path(temporary)
     try:
         with closing(sqlite3.connect(draft)) as target:
-            conn.backup(target)
+            conn.backup(target, pages=BACKUP_PAGES_PER_STEP, progress=_note_progress)
             target.execute("PRAGMA journal_mode=DELETE")
         draft.replace(backup)
     finally:
@@ -2702,17 +2730,17 @@ def _check_existing_database(path: Path) -> bool:
     if not sidecars:
         # Keep UNC and extended Windows paths in the URI's path, where SQLite can open them.
         uri = "file:" + quote(str(path), safe="") + "?immutable=1"
-        with closing(sqlite3.connect(uri, uri=True)) as reader:
+        with closing(_watch(sqlite3.connect(uri, uri=True))) as reader:
             _supported_version(reader)
         return False
     # SQLite ignores a WAL in immutable mode. Let it read the committed version and recover
     # if needed in a private snapshot. The desktop takes its single-instance lock before startup.
     with tempfile.TemporaryDirectory(prefix="raphael-schema-") as folder:
         snapshot = Path(folder) / path.name
-        shutil.copyfile(path, snapshot)
+        _copy_noting_progress(path, snapshot)
         for sidecar in sidecars:
-            shutil.copyfile(sidecar, snapshot.with_name(sidecar.name))
-        with closing(sqlite3.connect(snapshot)) as reader:
+            _copy_noting_progress(sidecar, snapshot.with_name(sidecar.name))
+        with closing(_watch(sqlite3.connect(snapshot))) as reader:
             _supported_version(reader)
             _check_integrity(reader)
     return True
@@ -2729,13 +2757,14 @@ def connect(path: Path | str) -> sqlite3.Connection:
         if file is not None:
             _clean_recovery_drafts(file)
         checked_snapshot = file is not None and _check_existing_database(file)
-        conn = sqlite3.connect(path)
+        conn = _watch(sqlite3.connect(path))
         conn.row_factory = sqlite3.Row
         _supported_version(conn)
         if not checked_snapshot:
             _check_integrity(conn)
         conn.execute("PRAGMA journal_mode=WAL")
         migrate(conn)
+        conn.set_progress_handler(None, 0)
     except BaseException as error:
         if conn is not None:
             conn.close()
@@ -2771,11 +2800,13 @@ def migrate(conn: sqlite3.Connection) -> None:
     for target in sorted(target for target in _MIGRATIONS if version < target <= LATEST_VERSION):
         step = _MIGRATIONS[target]
         began = time.perf_counter()
+        _note_progress()
         try:
             if callable(step):
                 step(conn)
             else:
                 conn.executescript(step)
+            _note_progress()
         except Exception as error:
             conn.rollback()
             if filename and not _retryable_failure(error):

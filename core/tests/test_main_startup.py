@@ -214,9 +214,7 @@ def test_database_startup_reports_integrity_work_before_hello(monkeypatch, tmp_p
     ]
 
 
-def test_database_progress_repeats_while_a_slow_backup_runs(monkeypatch, tmp_path):
-    import time
-
+def _run_startup_with_backup(monkeypatch, tmp_path, backup, migration=None):
     from raphael_core.brain import db
     from raphael_core.paths import db_path
 
@@ -224,14 +222,8 @@ def test_database_progress_repeats_while_a_slow_backup_runs(monkeypatch, tmp_pat
     with closing(db.connect(path)) as conn:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
 
-    def migration(conn):
+    def cannot_apply(conn):
         raise sqlite3.IntegrityError("the migration cannot apply")
-
-    original_backup = db._backup_database
-
-    def slow_backup(conn, file):
-        time.sleep(0.4)
-        return original_backup(conn, file)
 
     protocol = io.BytesIO()
 
@@ -239,8 +231,8 @@ def test_database_progress_repeats_while_a_slow_backup_runs(monkeypatch, tmp_pat
         with pytest.raises(RpcError):
             asyncio.run(router.call("core.hello"))
 
-    monkeypatch.setattr(db, "_backup_database", slow_backup)
-    monkeypatch.setitem(db._MIGRATIONS, version + 1, migration)
+    monkeypatch.setattr(db, "_backup_database", backup)
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, migration or cannot_apply)
     monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
     monkeypatch.setattr(entry, "DATABASE_PROGRESS_INTERVAL_S", 0.05, raising=False)
     monkeypatch.setattr(entry, "trust_the_system_certificates", lambda: None)
@@ -253,10 +245,50 @@ def test_database_progress_repeats_while_a_slow_backup_runs(monkeypatch, tmp_pat
 
     entry.main()
 
-    states = [json.loads(line)["params"]["active"] for line in protocol.getvalue().splitlines()]
+    return [json.loads(line)["params"]["active"] for line in protocol.getvalue().splitlines()]
+
+
+def test_database_progress_repeats_while_a_slow_backup_advances(monkeypatch, tmp_path):
+    import time
+
+    from raphael_core.brain import db
+
+    original_backup = db._backup_database
+
+    def slow_backup(conn, file):
+        for _ in range(8):
+            time.sleep(0.05)
+            db._note_progress()
+        return original_backup(conn, file)
+
+    states = _run_startup_with_backup(monkeypatch, tmp_path, slow_backup)
     assert len(states) >= 4
     assert states[0] is True and states[-1] is False
     assert set(states[:-1]) == {True}
+
+
+def test_database_progress_stops_while_a_backup_is_stuck(monkeypatch, tmp_path):
+    never_set = threading.Event()
+
+    def stuck_backup(conn, file):
+        never_set.wait(0.6)
+        raise OSError("the disk stopped answering")
+
+    states = _run_startup_with_backup(monkeypatch, tmp_path, stuck_backup)
+    assert states[0] is True and states[-1] is False
+    assert states.count(True) <= 3
+
+
+def test_database_progress_stops_while_a_migration_is_stuck(monkeypatch, tmp_path):
+    never_set = threading.Event()
+
+    def stuck_migration(conn):
+        never_set.wait(0.6)
+        raise sqlite3.IntegrityError("the migration cannot apply")
+
+    states = _run_startup_with_backup(monkeypatch, tmp_path, lambda conn, file: None, migration=stuck_migration)
+    assert states[0] is True and states[-1] is False
+    assert states.count(True) <= 3
 
 
 def test_a_background_worker_trusts_the_system_certificates_too(monkeypatch):
