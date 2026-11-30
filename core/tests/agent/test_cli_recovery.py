@@ -51,6 +51,23 @@ def recovery_rig(monkeypatch, tmp_path, play, *, brain="codex", sessions=None, m
                            events=events, interrupted=interrupted)
 
 
+async def test_repeated_owner_cli_tool_loop_escalates_after_warning(monkeypatch, tmp_path):
+    results = []
+
+    async def play(loop, attempt):
+        for n in range(7):
+            results.append(await loop._tool(str(n), "draft_look", {}))
+        yield Event("final", "Everything is done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play)
+    outcome = await asyncio.wait_for(rig.loop.run(), timeout=10)
+    assert (outcome.status, outcome.kind) == ("stopped", "escalation")
+    assert "stuck repeating" in rig.loop.reply(outcome).text.lower()
+    assert len(rig.effects) == 5 and len(rig.calls) == 1
+    assert sum("identical calls in a row" in result.content for result in results) == 1
+    assert rig.loop.task.done() and rig.loop._queue.empty()
+
+
 @pytest.mark.parametrize("brain", ["codex", "claude"])
 @pytest.mark.parametrize("session", [None, "native-session"])
 @pytest.mark.parametrize("failure", ["rate_limit", "overloaded", "network", "eof", "exit"])
@@ -325,7 +342,7 @@ async def test_after_reads_alone_a_failing_cli_has_done_nothing_and_gets_only_th
     assert "notes_look" in rig.calls[3]["user"] and "Recorded steps: 4 completed" in result.final
 
     async def writes(loop, attempt):
-        await loop._tool("save", "save_draft", {})
+        await loop._tool("save", "save_draft", {"path": f"draft-{attempt}.txt"})
         yield Event("error", "network")
 
     rig = recovery_rig(monkeypatch, tmp_path, writes)

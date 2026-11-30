@@ -76,6 +76,7 @@ class Verdict:
 
     note: str = ""
     halt: bool = False
+    repeated: bool = False
 
 
 def _base(name: str) -> str:
@@ -125,6 +126,7 @@ class ToolGuardrails:
         self._same: dict[str, int] = {}  # a tool -> its failures in a row
         self._last: tuple[tuple[str, str], str] | None = None
         self._run = 0
+        self._cycle_noted = False
         self._history: deque[tuple[tuple[str, str], str]] = deque(maxlen=HISTORY)
         self._streak: list[str] = []  # the tools of the calls that failed one after another, of any tool
 
@@ -138,8 +140,8 @@ class ToolGuardrails:
         halt = self._failures(name, call, bad, outcome.kind in THROTTLED, notes)
         self._across(name, bad, notes)
         # A screen is not words: a call that returns one never makes a streak.
-        halt = self._repeats(name, call, None if outcome.blocks else outcome.content or "", notes) or halt
-        return Verdict("\n\n".join(notes), halt and self._hard)
+        repeated = self._repeats(name, call, None if outcome.blocks else outcome.content or "", notes)
+        return Verdict("\n\n".join(notes), (halt or repeated) and self._hard, repeated)
 
     def _failures(self, name: str, call, bad: bool, throttled: bool, notes: list[str]) -> bool:
         if not bad:
@@ -179,18 +181,24 @@ class ToolGuardrails:
         if result is None:
             self._last, self._run = None, 0
             self._history.clear()
+            self._cycle_noted = False
             return False
         key = (call, _digest(result))
         self._run = self._run + 1 if key == self._last else 1
         self._last = key
         self._history.append(key)
         if self._run >= NOTE_AT:
-            notes.append(IDENTICAL.format(count=self._run, tool=name))
+            self._cycle_noted = False
+            if self._run == NOTE_AT:
+                notes.append(IDENTICAL.format(count=self._run, tool=name))
             return self._run >= REPEAT_STOP_AT
         if cycle := self._cycle():
             period, laps = cycle
-            notes.append(CYCLE.format(laps=laps, period=period, tool=name))
+            if not self._cycle_noted:
+                notes.append(CYCLE.format(laps=laps, period=period, tool=name))
+            self._cycle_noted = True
             return laps >= REPEAT_STOP_AT
+        self._cycle_noted = False
         return False
 
     def _cycle(self) -> tuple[int, int] | None:

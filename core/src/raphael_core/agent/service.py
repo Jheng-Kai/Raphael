@@ -175,7 +175,7 @@ from ..services.urls import urls_in
 from ..services.urls import SeenUrls
 from ..messaging.words import compose
 from ..worker.context import OUTPUT_RESERVE
-from ..worker.loop import Stop, ToolOutcome, WAITING
+from ..worker.loop import ESCALATION, Stop, ToolOutcome, WAITING
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
 from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
 from .attribution import labelled_lines, owner_lines, owner_words, relayed_answer
@@ -3241,6 +3241,8 @@ class AgentService:
                 return self._finish(ask, "greeting", "", said, ledger)
             return self._finish(ask, "delegate", "question", arguments["question"], ledger)
         reply = loop.reply(outcome)
+        if outcome.kind == ESCALATION:
+            return self._finish(ask, "answer", "negative", reply.text, ledger, status="error", detail=outcome.detail)
         # A CLI that failed, or any loop whose answer the completion check did not count (R-COMP-PERF-09): the turn ends
         # failed on the reason its loop gave, after whatever the loop already showed.
         if getattr(loop, "failure", None):

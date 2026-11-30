@@ -13,6 +13,7 @@ from contextlib import aclosing
 from dataclasses import replace
 
 from ...worker.loop import Call, Outcome, Stop, ToolOutcome, WAITING, FINAL_REPORT, NOT_MADE, OWNER_DENIED, called, failure_text
+from ...worker.loop import ESCALATION, tool_escalation
 from ...members.activity import StreamSteps, current, tool_step
 from ...worker.guards import wrap_untrusted
 from ...services.video import is_video, sample_all
@@ -263,7 +264,8 @@ class CliLoop:
                  rate_limit_waits=None, structured=None, alive=lambda waiting=0.0: None, skills=(), no_tools=False, reply=None, only=(),
                  owner_text=None, resume_user=None, context_sections=None, context_turns=(), context_summary="",
                  context_summary_through=0, context_owner_words=(), turn_id=None, tool_conversation=(), steps=(),
-                 acted=None, stall_s=None, tool_s=None, updates=None, owner_language=None, skill_notice=None):
+                 acted=None, stall_s=None, tool_s=None, updates=None, owner_language=None, skill_notice=None,
+                 escalate_repetition=True):
         self.brains, self.sessions, self.member_id, self.model = brains, sessions, member_id, model
         # The language of the owner's own words (never the interface's): what the member says while it works is shown only
         # in it. None when the words say nothing yet, and then nothing is held back for its language.
@@ -383,6 +385,8 @@ class CliLoop:
         self._heard_runs = []
         self._usage = {}
         self._guardrails = ToolGuardrails()
+        self._escalate_repetition = escalate_repetition
+        self._escalated = False
         # What failed in this turn and what was called, for the note after a tool's first failure (R-PERSIST-03): a CLI
         # makes its own model calls, so the note comes with the result rather than before its last word.
         self._failed_calls, self._tried, self._ledgers, self._owner_denied = [], set(), 0, False
@@ -529,6 +533,8 @@ class CliLoop:
         if self.no_tools and name not in self._only:
             return ToolOutcome(False, "tools_disabled")
         async with self._serial:
+            if self._escalated:
+                return ToolOutcome(False, "stopped")
             # Every hand-off of a turn starts now; anything else waits for the delegated work.
             if self._handoff_pending and name != "handoff":
                 return ToolOutcome(False, 'waiting_for_handoff')
@@ -559,7 +565,8 @@ class CliLoop:
             self._tried.update((name, tool))
             if not result.ok:
                 tool_failure(result.kind, result.content)  # noted for self_check
-            note = self._guardrails.after_call(tool, arguments, result).note
+            verdict = self._guardrails.after_call(tool, arguments, result)
+            note = verdict.note
             if not result.ok and (ledger := self._ledger(tool, result.kind, bool(result.instruction))):
                 note = (note + "\n\n" if note else "") + ledger
             if result.ok and result.kind == 'handoff':
@@ -572,6 +579,11 @@ class CliLoop:
                     "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}]},
                 {"role": "tool", "tool_call_id": identifier, "content": shown},
             ])
+            if verdict.repeated and self._escalate_repetition:
+                self._escalated = True
+                self.owner_input.closed = True
+                self._queue.put_nowait(tool_escalation(tool, tool_calls=self._calls))
+                return ToolOutcome(False, "stopped", shown)
             # Words the owner wrote while this step ran reach the model with its result, after the step and before the next
             # one. They are read once (`drain` marks their tickets), kept for a restart or a resumed session, and a message
             # withdrawn before now is no longer here (`OwnerInput.withdraw`).
@@ -671,7 +683,7 @@ class CliLoop:
         getter = asyncio.ensure_future(self._queue.get())
         try:
             await asyncio.wait({getter, self.task}, return_when=asyncio.FIRST_COMPLETED)
-            if not getter.done() and not self.task.cancelled():
+            if not getter.done() and not self.task.cancelled() and not self._escalated:
                 # The work ended without an outcome: it raised outside its own handling. Without this the
                 # turn would wait forever.
                 if self.task.exception() is not None:
@@ -680,7 +692,7 @@ class CliLoop:
                     self._failure("error", NAMES[brain_ref(self.model)[0]])
             outcome = await getter
             if outcome.kind not in (WAITING, 'handoff'):
-                if self.response is not None:
+                if self.response is not None or outcome.kind == ESCALATION:
                     await self.aclose()
                 else:
                     if not self.task.cancelled():
@@ -1105,7 +1117,7 @@ class CliLoop:
                 # Protocol errors never publish provider diagnostics or private packet contents.
                 frame = traceback.extract_tb(error.__traceback__)[-1]
                 logger.warning("CLI turn failed: %s at %s:%d", type(error).__name__, frame.name, frame.lineno)
-                if not self._handed_off():
+                if not self._escalated and not self._handed_off():
                     if self._final_nudged:
                         self._missing_terminal()
                     else:
@@ -1234,6 +1246,8 @@ class CliLoop:
                 cwd=str(workspace), images=await self._native_images(name))) as stream, \
                 aclosing(self._events(stream) if self.stall_s else stream) as events:
             async for event in events:
+                if self._escalated:
+                    return None
                 self.alive()
                 hear(heard, event)
                 if self.catalog_changed and event.kind in ("tool_end", "text_delta", "final"):
@@ -1354,7 +1368,7 @@ class CliLoop:
                     logger.info("CLI final answer was empty: %s", heard_runs(self._heard_runs))
                     self._progress()
                     return self._missing_terminal()
-        if self._handed_off():
+        if self._escalated or self._handed_off():
             return None
         if self._stalled:
             # Said nothing for the whole window, with no call out that it could be waiting for: the child is stopped.
@@ -1384,9 +1398,9 @@ class CliLoop:
         return None
 
     async def _native_permission(self, args):
-        if self.no_tools:
-            return "deny"
         async with self._serial:
+            if self.no_tools or self._escalated:
+                return "deny"
             receipt = {"attempt": self._attempts, "name": "cli_permission", "arguments": args, "status": "unknown"}
             self._receipts.append(receipt)
             decision = await self._permission(args)

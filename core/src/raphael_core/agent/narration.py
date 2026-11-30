@@ -19,7 +19,7 @@ from ..brain.textnorm import public_line
 from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, smaller_output
-from ..worker.loop import REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, run_task
+from ..worker.loop import ESCALATION, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, run_task, tool_escalation
 from ..worker.computer_verification import STOPPED as UNCHECKED_STOP, UNCHECKED
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, loose_reply, parse_reply, public_reply
@@ -160,6 +160,7 @@ class NarratedLoop:
         self.seen: list[ToolResult] = []
         self.batch_calls = []
         self.guardrails = ToolGuardrails()
+        self._escalation: Outcome | None = None
         self.last_failure = None
         # Why the turn does not count although it answered (UNCHECKED), as a CLI loop's `failure` says it; else None.
         self.failure = None
@@ -290,6 +291,9 @@ class NarratedLoop:
         return outcome
 
     async def run(self) -> Outcome:
+        if self._escalation is not None:
+            self.owner_input.closed = True
+            return self._escalation
         outcome = await run_task(
             self, system=self.system, user=self.user, tools=self.tools,
             limits=UNLIMITED,
@@ -298,6 +302,7 @@ class NarratedLoop:
             corrective_rounds=1,
             owner_input=self.owner_input,
             context_window=self.context_window,
+            escalate_repetition=True,
         )
         self.model_calls += outcome.model_calls
         self.tool_calls += outcome.tool_calls
@@ -306,7 +311,7 @@ class NarratedLoop:
 
     def continue_with(self, result: ToolOutcome) -> None:
         """Supply the answered call and close every other call in that paused batch."""
-        from ..worker.loop import image_parts, result_text
+        from ..worker.loop import called, image_parts, result_text
 
         assert self.messages and self.waiting_call
         batch = next(i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].get("tool_calls"))
@@ -327,8 +332,13 @@ class NarratedLoop:
                     arguments = json.loads(call["function"]["arguments"])
                 except ValueError:
                     arguments = None
-                if isinstance(arguments, dict) and (note := self.guardrails.after_call(name, arguments, outcome).note):
-                    content += "\n\n" + note
+                if isinstance(arguments, dict):
+                    tool, arguments = called(name, arguments)
+                    verdict = self.guardrails.after_call(tool, arguments, outcome)
+                    if verdict.note:
+                        content += "\n\n" + verdict.note
+                    if verdict.repeated:
+                        self._escalation = tool_escalation(tool)
             insert = next((i for i in range(batch + 1, len(self.messages)) if self.messages[i].get("role") == "user"), len(self.messages))
             self.messages.insert(insert, {"role": "tool", "tool_call_id": call["id"], "content": content})
         if images := image_parts(result):
@@ -336,6 +346,8 @@ class NarratedLoop:
         self.response = None
 
     def reply(self, outcome: Outcome) -> Reply:
+        if outcome.kind == ESCALATION:
+            return parse_reply(outcome.final, self.language, plain=True, long=True)
         if outcome.kind == UNCHECKED_STOP:
             # Told once to read its last change on the screen back, the model answered again without doing so
             # (R-COMP-PERF-09): its answer stays in front of the owner, and the turn ends on why it does not count as done.

@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## A member asks for direction when a step keeps repeating
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-PERSIST-09 | 2026-12-01 | In an owner turn, three identical calls with identical text results, or three laps of the same short cycle, give the brain one warning. At five calls or laps the API and CLI loops stop and the member tells the owner which step it tried, that it is stuck repeating it, and asks for direction. The turn records one terminal escalation. Screen results do not count as repetition. Owner turns have no fixed turn cap or per-turn spend notice. | pytest | hard | core/tests/agent/test_narration.py::test_repeated_owner_tool_loop_escalates_after_warning; core/tests/agent/test_cli_recovery.py::test_repeated_owner_cli_tool_loop_escalates_after_warning; core/tests/worker/test_tool_guardrails.py::test_a_call_that_returns_a_screen_never_makes_a_streak |
+
 ## Paid model requests survive a restart
 
 | ID | Date | Rule | Check | Severity | Evidence |

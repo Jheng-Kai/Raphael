@@ -30,6 +30,35 @@ async def typed(rig, text="Check the time", member_id=0):
     return await rig.call("agent.ask", {"session_id": session, "text": text, "ui_language": "en", "source": "app", "member_id": member_id})
 
 
+async def test_repeated_owner_tool_loop_escalates_after_warning(make_rig, client, conn):
+    rig = make_rig()
+    conn.executescript("""
+        CREATE TEMP TABLE terminal_updates (turn_id INTEGER, status TEXT, detail TEXT);
+        CREATE TEMP TRIGGER capture_terminal AFTER UPDATE ON agent_turns
+        WHEN OLD.status = 'running' OR NEW.status IN ('done', 'error')
+        BEGIN
+            INSERT INTO terminal_updates VALUES (NEW.id, NEW.status, NEW.detail);
+        END;
+    """)
+    client.chats = [
+        *[chat("", ("local_time", {})) for _ in range(7)],
+        chat('{"prefix": "Answer", "text": "Everything is done."}'),
+    ]
+
+    result = await typed(rig)
+    assert "stuck repeating" in result["text"].lower()
+    assert "time" in result["text"].lower()
+    assert len(client.chat_calls) == 5
+    contents = [message.get("content") for message in client.chat_calls[-1]["messages"]]
+    assert sum("identical calls in a row" in text for text in contents if isinstance(text, str)) == 1
+    [turn] = await rig.turns()
+    assert turn["status"] == "error"
+    assert [tuple(row) for row in conn.execute(
+        "SELECT turn_id, status, detail FROM terminal_updates WHERE status <> 'running'"
+    )] == [(turn["id"], "error", "tool_loop")]
+    assert sum(m["kind"] == "reply" and "stuck repeating" in m["text"].lower() for m in turn["messages"]) == 1
+
+
 async def test_a_viewer_note_and_cancelled_handoff_add_no_chat_messages(make_rig, client, conn):
     cards = HandbackCards(conn, None)
     rig = make_rig(handbacks=cards)
