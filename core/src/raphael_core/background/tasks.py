@@ -615,8 +615,6 @@ class TaskStore:
         return [row[0] for row in rows]
 
     def mark_session_stopping(self, session_id: str) -> None:
-        """Write down that Stop was pressed for this session before any of its tasks is ended, so that a restart between
-        the press and the end of the tasks does not put one of them back to work (`interrupt_unfinished`)."""
         with self._conn:
             self._conn.execute(
                 "WITH RECURSIVE tree(id) AS (SELECT id FROM worker_tasks WHERE session_id=?"
@@ -883,9 +881,7 @@ class TaskStore:
         return [task for task in (self.get(row["id"]) for row in rows) if task is not None]
 
     def _skip_stale_scheduled_run(self, task_id: int) -> None:
-        """A scheduled run that waited past its window is the slot of an unclaimed one: skipped as outside the window,
-        with no run left to count toward the routine's limit or to speak for it."""
-        run = self._conn.execute(
+        run =self._conn.execute(
             "SELECT r.id AS run, r.routine_id, s.id AS slot FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id"
             " JOIN worker_tasks w ON w.routine_id=r.routine_id AND w.turn_id=r.turn_id WHERE w.id=?", (task_id,),
         ).fetchone()
@@ -894,8 +890,12 @@ class TaskStore:
         now = self._now_ms()
         self._conn.execute("UPDATE routine_slots SET run_id=NULL,skipped_at=?,reason='outside_window' WHERE id=?",
                            (now, run["slot"]))
-        self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=?", (now, run["routine_id"]))
         self._conn.execute("DELETE FROM routine_runs WHERE id=?", (run["run"],))
+        self._conn.execute(
+            "UPDATE routines SET last_skipped_ms=?, last_run_ms=(SELECT MAX(r.started) FROM routine_runs r"
+            " JOIN routine_slots s ON s.run_id=r.id WHERE r.routine_id=routines.id) WHERE id=?",
+            (now, run["routine_id"]),
+        )
 
     def for_brief(self, since_ms: int, limit: int, *, member_id: int = 0) -> list[Task]:
         """The tasks that run, then the newest of those that are queued or ended at `since_ms` or

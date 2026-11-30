@@ -439,3 +439,40 @@ async def test_a_queued_routine_run_older_than_the_window_does_not_start_after_r
             assert "last_failed" not in listed
         finally:
             await worker.aclose()
+
+
+async def test_a_skipped_stale_run_of_a_routine_with_a_run_limit_leaves_the_routine_running(tmp_path):
+    from raphael_core.agent.gate import ToolGate
+    from raphael_core.agent.tools import Tools
+    from raphael_core.background.service import BackgroundService
+
+    def install(rig):
+        worker = BackgroundService(rig.conn, None, ToolGate(), Tools(None), now_ms=rig.wall, notify=lambda *_: None)
+        rig.service._background = worker
+        return worker
+
+    async with open_scheduler(tmp_path) as rig:
+        worker = install(rig)
+        try:
+            routine = await make(rig, member_id=0, schedule={"kind": "daily", "time": "09:00", "max_runs": 1})
+            rig.wall.now = slot = routine["next_run"]
+            assert rig.service.tick() == [routine["id"]]
+            stored = rig.service.store.routine(routine["id"])
+            assert stored.next_run_ms is None and stored.last_run_ms == slot
+        finally:
+            await worker.aclose()
+
+    async with open_scheduler(tmp_path, slot + CATCH_UP_MS + HOUR) as rig:
+        worker = install(rig)
+        try:
+            worker.use_team(rig.service, None)
+            rig.service.tick()
+            assert rig.service.store.run_count(routine["id"]) == 0
+            stored = rig.service.store.routine(routine["id"])
+            assert stored.last_run_ms is None
+            assert stored.next_run_ms == slot + 24 * HOUR
+            rig.wall.now = slot + 24 * HOUR
+            assert rig.service.tick() == [routine["id"]]
+            assert rig.service.store.run_count(routine["id"]) == 1
+        finally:
+            await worker.aclose()

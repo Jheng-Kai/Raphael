@@ -79,7 +79,8 @@ hours, even if an older pending slot was already outside the window. The schedul
 with a durable slot that can resume after interruption. Manual and scheduled admission commit
 the run, turn and linked task together. Restart keeps scheduled tasks available while their slot is within the twelve-hour window; an older
 queued scheduled run is skipped like an unclaimed slot past the window: its task and turn end cancelled with no error turn, the
-slot records `outside_window`, and no run row is left to count toward `max_runs` or light the failure light. A queued manual
+slot records `outside_window`, and no run row is left to count toward `max_runs` or light the failure light, `last_run_ms` returns to the previous real run, and a routine
+that run had taken to its limit gets its next slot again at the next tick. A queued manual
 run can resume within the slot length of its routine, which only a routine that repeats every few
 minutes or hours between a from and a to time has; every other routine uses 24 hours. An older manual run ends as interrupted with the `stale_queue` reason.
 Restart finishes the run history when an interrupted task has already ended its turn. The scheduled
