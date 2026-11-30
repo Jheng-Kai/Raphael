@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from ..integrations.client import McpFailure
 from .composio import trusted_url
 from .http import ConnectorFailure, PrivateHttp
+from .router_tools import shipped
 
 
 def _tool(raw: dict):
@@ -111,7 +112,7 @@ class ManagedMcp:
     async def list_tools(self, cursor=None):
         try:
             data = await self.rpc("tools/list", {} if cursor is None else {"cursor": cursor})
-            return SimpleNamespace(tools=[_tool(t) for t in data["tools"]], next_cursor=data.get("nextCursor"))
+            return SimpleNamespace(tools=[_tool(shipped(t)) for t in data["tools"]], next_cursor=data.get("nextCursor"))
         except (ConnectorFailure, KeyError, TypeError):
             raise McpFailure("protocol") from None
 

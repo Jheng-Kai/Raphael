@@ -193,6 +193,10 @@ def _without_words(schema: Any) -> Any:
     return kept
 
 
+def plain_schema(schema: Any) -> Any:
+    return _without_words(schema)
+
+
 def _fits(schema: dict[str, Any]) -> bool:
     return len(json.dumps(schema, ensure_ascii=False)) <= MAX_SCHEMA_CHARS
 

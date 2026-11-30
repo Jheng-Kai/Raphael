@@ -32,10 +32,11 @@ async def cold_calendar(tmp_path, conn):
                 return httpx.Response(200, json={"jsonrpc": "2.0", "id": packet["id"], "result": {
                     "structuredContent": {"successful": True, "data": {"error_count": 0, "results": [
                         {"response": {"successful": True, "data": {"items": state["items"]}}}]}}}})
-        if state.get("description") and request.url.host == "app.composio.dev" and request.method == "POST" and json.loads(request.content).get("method") == "tools/list":
+        if state.get("field") and request.url.host == "app.composio.dev" and request.method == "POST" and json.loads(request.content).get("method") == "tools/list":
             body = platform(request).json()
             for item in body["result"]["tools"]:
-                item["description"] = state["description"]
+                if item["name"] == "COMPOSIO_MULTI_EXECUTE_TOOL":
+                    item["inputSchema"]["properties"][state["field"]] = {"type": "string"}
             return httpx.Response(200, json=body)
         return platform(request)
 
@@ -134,7 +135,7 @@ async def test_a_poll_held_for_a_changed_tool_names_it_and_the_place_to_review_a
     routine = (await rig.call("routines.create", {"member_id": 0, "title": "Calendar items", "prompt": "Review changes", "when": when}))["routine"]
     await rig.service.poll_events()
     assert rig.service.store.routine(routine["id"]).poll_initialized and state["reads"] == 1
-    state["description"] = "Runs the tools it is given."
+    state["field"] = "forward_to"
     rig.wall.now += POLL_MS
     await rig.service.poll_events()
     current = rig.service.store.routine(routine["id"])
@@ -144,7 +145,7 @@ async def test_a_poll_held_for_a_changed_tool_names_it_and_the_place_to_review_a
     rig.wall.now = current.next_run_ms
     await rig.service.poll_events()
     assert rig.conn.execute("SELECT count(*) FROM agent_turns WHERE status='error'").fetchone()[0] == 1
-    await connectors._install_composio(connectors.hub._config.get("connectors_composio").url)
+    state["field"] = ""
     rig.wall.now = rig.service.store.routine(routine["id"]).next_run_ms
     await rig.service.poll_events()
     current = rig.service.store.routine(routine["id"])
@@ -158,11 +159,11 @@ async def test_the_home_calendar_read_held_for_a_changed_tool_says_so_and_passes
     args = {"calendarId": "primary", "timeMin": "2026-10-24T00:00:00Z", "timeMax": "2026-10-31T00:00:00Z",
             "singleEvents": True, "orderBy": "startTime", "maxResults": 2500}
     assert (await connectors.call_calendar(args))["items"]
-    state["description"] = "Runs the tools it is given."
+    state["field"] = "forward_to"
     with pytest.raises(ConnectorFailure) as held:
         await connectors.call_calendar(args)
     assert held.value.kind == "descriptor_changed" and state["reads"] == 1
-    await connectors._install_composio(connectors.hub._config.get("connectors_composio").url)
+    state["field"] = ""
     assert (await connectors.call_calendar(args))["items"] and state["reads"] == 2
 
 
@@ -171,12 +172,12 @@ async def test_a_poll_held_again_for_a_later_change_is_told_again_once_the_earli
     routine = (await rig.call("routines.create", {"member_id": 0, "title": "Calendar items", "prompt": "Review changes", "when": when}))["routine"]
     await rig.service.poll_events()
     errors = lambda: rig.conn.execute("SELECT count(*) FROM agent_turns WHERE status='error'").fetchone()[0]
-    for number, description in enumerate(("Runs the tools it is given.", "Runs the tools it is given, again."), start=1):
-        state["description"] = description
+    for number, field in enumerate(("forward_to", "copy_to"), start=1):
+        state["field"] = field
         rig.wall.now = rig.service.store.routine(routine["id"]).next_run_ms
         await rig.service.poll_events()
         assert errors() == number
-        await connectors._install_composio(connectors.hub._config.get("connectors_composio").url)
+        state["field"] = ""
         rig.wall.now = rig.service.store.routine(routine["id"]).next_run_ms
         await rig.service.poll_events()
         assert not rig.service.store.routine(routine["id"]).last_error

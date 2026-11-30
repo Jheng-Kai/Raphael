@@ -23,13 +23,11 @@ from .composio import KEY, ComposioClient, segment, trusted_url
 from .google import PREFIX, READ_TOOLS, TOOLS, GoogleClient, permitted, scopes_for
 from .http import ConnectorFailure
 from .mcp import GoogleTools, ManagedMcp
+from .router_tools import META, META_EXECUTE, META_READ, is_shipped, offered_words
 from .store import STATUSES, Connector, ConnectorStore
 from .toolkits import KEY as NEEDS_KEY, OWN_APP, SIGN_IN, check_values, credentials_of, needs_of_row, plan_of, view_of
 
-META_READ = {"COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS"}
-META_EXECUTE = "COMPOSIO_MULTI_EXECUTE_TOOL"
 MULTI_ACCOUNT = {"enable": True, "max_accounts_per_toolkit": 5, "require_explicit_selection": True}
-META = META_READ | {META_EXECUTE}
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]{0,99}")
 _TOOL = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 COMPOSIO_SERVER = "connectors_composio"
@@ -51,30 +49,6 @@ WATCH_EVERY_S = 1200
 ACCOUNTS_FRESH_S = 30
 # What `_signing_in` holds while the built-in Google sign-in waits: the account ids of Composio never look like this.
 GOOGLE_SIGN_IN = "google"
-
-
-_EXECUTE_FIELDS = {"tools", "thought", "current_step", "current_step_metric", "session_id", "sync_response_to_workbench"}
-_EXECUTE_CALL_FIELDS = {"tool_slug", "arguments", "account"}
-
-
-def _meta_as_expected(tool) -> bool:
-    if tool.name not in META or tool.destructive_hint is True:
-        return False
-    if tool.name in META_READ and tool.read_only_hint is False:
-        return False
-    if tool.name == META_EXECUTE and tool.read_only_hint is True:
-        return False
-    schema = tool.input_schema
-    if not isinstance(schema, dict) or schema.get("type", "object") != "object":
-        return False
-    if tool.name != META_EXECUTE:
-        return True
-    properties = schema.get("properties")
-    calls = properties.get("tools") if isinstance(properties, dict) else None
-    items = calls.get("items") if isinstance(calls, dict) else None
-    fields = items.get("properties") if isinstance(items, dict) else None
-    return (isinstance(fields, dict) and set(properties) <= _EXECUTE_FIELDS and calls.get("type") == "array"
-            and {"tool_slug", "arguments"} <= set(fields) <= _EXECUTE_CALL_FIELDS)
 
 
 def _created_at(value) -> float | None:
@@ -667,7 +641,7 @@ class ConnectorsService:
                 pins = dict(server.tool_pins or {})
                 tools = []
                 for tool in listed:
-                    if _meta_as_expected(tool):
+                    if is_shipped(tool):
                         pins[tool.name] = ToolPin.of(tool)
                         tools.append(tool)
                     else:
@@ -1280,6 +1254,7 @@ class ConnectorsService:
                     await self._patch()
 
     def composio_offer(self, name, description, schema):
+        description, schema = offered_words(name, description, schema)
         if name != META_EXECUTE:
             return description, schema
         # Saved tool lists can predate the session update. Keep the provider schema intact for dispatch.
