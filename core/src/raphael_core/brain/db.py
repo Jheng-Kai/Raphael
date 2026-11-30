@@ -2604,7 +2604,7 @@ COMMIT;
 """
 
 
-_MIGRATIONS[113] = """
+_MIGRATIONS[109] = """
 BEGIN;
 ALTER TABLE spend ADD COLUMN request_id TEXT;
 ALTER TABLE spend ADD COLUMN estimated INTEGER NOT NULL DEFAULT 0;
@@ -2615,7 +2615,7 @@ CREATE TABLE pending_spend (
     estimate TEXT NOT NULL,
     receipt TEXT
 );
-PRAGMA user_version = 113;
+PRAGMA user_version = 109;
 COMMIT;
 """
 
@@ -2671,7 +2671,7 @@ def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Conne
         _supported_version(conn)
         conn.execute("PRAGMA journal_mode=WAL")
         migrate(conn)
-        if reconcile_spend and _supported_version(conn) >= 113:
+        if reconcile_spend:
             from .spend import SpendTracker
 
             SpendTracker(conn).reconcile()
