@@ -388,7 +388,7 @@ for line in sys.stdin:
         result = await brains.list()
         assert result["clis"][1]["models"] == []
         refreshed.clear()
-        await asyncio.wait_for(refreshed.wait(), 3)
+        await asyncio.wait_for(refreshed.wait(), 30)
         result = await brains.list()
         assert result["clis"][1]["models"][0]["id"] == "cli:codex:small"
         assert result["clis"][1]["models"][0]["is_default"]

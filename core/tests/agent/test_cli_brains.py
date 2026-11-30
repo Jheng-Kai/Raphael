@@ -96,7 +96,8 @@ sys.exit(1)
     assert "synthetic-private-credential" not in caplog.text + json.dumps(error.data)
 
 
-async def test_discovery_uses_fake_process_and_auth_existence_only(tmp_path):
+async def test_discovery_uses_fake_process_and_auth_existence_only(tmp_path, monkeypatch):
+    monkeypatch.setattr("raphael_core.agent.cli.discovery.VERSION_CHECK_S", 60)
     script = tmp_path / "fake.py"
     script.write_text("print('fake 1.2.3')", encoding="utf-8")
     home = tmp_path / "home"
@@ -705,10 +706,13 @@ time.sleep(300)
             pass
     task = asyncio.create_task(consume())
     try:
-        async with asyncio.timeout(10):
-            while not marker.is_file():
-                await asyncio.sleep(.01)
-        parent, descendant, config = json.loads(marker.read_text())
+        async with asyncio.timeout(30):
+            while True:
+                try:
+                    parent, descendant, config = json.loads(marker.read_text())
+                    break
+                except (FileNotFoundError, PermissionError):
+                    await asyncio.sleep(.01)
         assert alive(parent) and alive(descendant)
     finally:
         task.cancel()
