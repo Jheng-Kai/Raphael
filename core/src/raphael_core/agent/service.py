@@ -198,6 +198,7 @@ from .failure import AgentFailure, failure_kind, provider_of, skill_failure, ski
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, ToolGate
 from .history import VOICE, AgentHistory, Turn
+from .receipts import channel_key
 from .conversations import QUICK, Conversations
 from .quota import Quotas
 from .quotes import quote_from_wire
@@ -550,6 +551,7 @@ class _Ask:
     admission_stopped: bool = False
     superseded: bool = False
     direct_reply: bool = False
+    channel_key: str | None = None
     files_ready: asyncio.Event = field(default_factory=asyncio.Event, compare=False)
     page_call: str | None = None
     recorded_cost: float = 0.0
@@ -1213,7 +1215,7 @@ class AgentService:
                 turn = self._history.get(ask.turn_id)
                 if turn is not None and turn.status == "running":
                     self._finish(ask, "greeting", "understood", phrase(ask.language, "denied"),
-                                 ask.ledger or Ledger(self._spend), status="cancelled")
+                                 ask.ledger or Ledger(self._spend), status=self._cancel_status(ask))
             elif done.exception() is not None:
                 self._failed(ask, "greeting", failure_kind(done.exception()), ask.ledger or Ledger(self._spend))
         task.add_done_callback(finished)
@@ -1312,6 +1314,9 @@ class AgentService:
         text = _str(params, "text", blank=True)
         language = _str(params, "ui_language")
         quote = quote_from_wire(params.get("quote"))
+        channel_message = params.get("channel_message")
+        if channel_message is not None and (not isinstance(channel_message, str) or not 0 < len(channel_message) <= 1024):
+            raise invalid_params("channel_message must be a short string")
         destination = params.get("destination")
         if destination not in (None, QUICK):
             raise invalid_params("destination must be quick or absent")
@@ -1347,6 +1352,7 @@ class AgentService:
             transcript_ms=params.get("transcript_ms"),
             place=place,
             replacing_session=old.session_id if old else None,
+            channel_message=channel_message,
         )
 
     def _destination(self, member_id: int, conversation_id: int | None, *, quick: bool) -> int:
@@ -1416,6 +1422,7 @@ class AgentService:
         intent: str | None = None,
         place: tuple[int, int] | None = None,
         replacing_session: str | None = None,
+        channel_message: str | None = None,
     ) -> dict:
         """One request, as `agent.ask` answers it. `attachments` are the files handed with it
         (`services.attachments.Attachment`, at most MAX_ATTACHMENTS), saved on typed admission; with
@@ -1491,6 +1498,10 @@ class AgentService:
             raise RpcError(
                 INVALID_PARAMS, "Invalid params: attachments (count)", {"kind": "count"}
             )
+        if channel_message is not None and ask.source in _PLATFORMS:
+            ask.channel_key = channel_key(ask.session_id, channel_message)
+            if (again := self.redelivered(ask.channel_key)) is not None:
+                return again
         ask.draft_text = ask.original_text if ask.original_text is not None else ask.text
         if ask.attachments and not ask.text.strip():
             ask.text = _LOOK_AT_THIS[self._chat_language(ask)]
@@ -1514,6 +1525,35 @@ class AgentService:
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         return await self._run_ask(ask)
+
+    @property
+    def channel_receipts(self):
+        return self._inbox.receipts
+
+    def stored_reply(self, turn_id):
+        turn = self._history.get(turn_id)
+        if turn is None or turn.status != "done" or turn.route == "owner_input":
+            return None
+        said = [m["text"] for m in self._history.messages([turn_id]).get(turn_id, []) if m["kind"] == "reply"]
+        reply = {"status": "done", "turn_id": turn_id, "prefix": turn.prefix, "text": turn.text}
+        if len(said) > 1:
+            reply["messages"] = said
+        return reply
+
+    def redelivered(self, key):
+        receipts = self._inbox.receipts
+        seen = receipts.find(key)
+        if seen is None:
+            return None
+        turn = self._history.get(seen["turn_id"])
+        if turn is not None and turn.status in ("error", "expired") and seen["state"] == "pending":
+            receipts.forget(key)
+            return None
+        duplicate = {"status": "duplicate", "turn_id": seen["turn_id"], "redelivered": True}
+        if seen["state"] != "pending":
+            return duplicate
+        stored = self.stored_reply(seen["turn_id"])
+        return duplicate if stored is None else {**stored, "redelivered": True}
 
     def _close_waiting_question(self, ask) -> bool:
         """Something the owner wrote, in a conversation where a question card waits, closes that card unanswered (one
@@ -1597,6 +1637,8 @@ class AgentService:
         self._admitting.append(ask)
         try:
             async with lock:
+                if ask.channel_key and (again := self.redelivered(ask.channel_key)) is not None:
+                    return again
                 existing = self._inbox.find(*scope, ask.session_id)
                 if existing and ask.source not in _PLATFORMS and (not ask.place or existing['turn_id'] != ask.place[0]):
                     return {"status": "queued", "turn_id": existing['turn_id']}
@@ -1932,13 +1974,16 @@ class AgentService:
         finally:
             if task.cancelled() and ask.turn_id:
                 self._finish(ask, "answer", "understood", phrase(ask.language, "denied"),
-                             ask.ledger or Ledger(self._spend), status="cancelled")
+                             ask.ledger or Ledger(self._spend), status=self._cancel_status(ask))
             if ask.quick:
                 logger.info("Quick latency ms: %s", json.dumps(ask.latency, sort_keys=True))
                 ask.trace_logged = True
             if ask.resumption is not None:
                 ask.resumption.made.extend(ask.made)
             self._leave(ask.session_id, task, (ask.speaker.id, ask.conversation_id))
+
+    def _cancel_status(self, ask):
+        return "expired" if self._closing and not ask.superseded else "cancelled"
 
     def _leave(self, session_id, task, scope):
         """The work of `task` in `scope` is over, however it began (a request, an answered card, a run on the desktop that
@@ -5972,7 +6017,8 @@ class AgentService:
             return _Silent({"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": ""})
         finally:
             if task.cancelled():
-                self._finish(ask, "answer", "understood", phrase(ask.language, "denied"), run.ledger, status="cancelled")
+                self._finish(ask, "answer", "understood", phrase(ask.language, "denied"), run.ledger,
+                             status=self._cancel_status(ask))
             self._leave(ask.session_id, task, (ask.speaker.id, ask.conversation_id))
 
     async def _resume_narrated(
@@ -6011,7 +6057,8 @@ class AgentService:
                 if isinstance(followup.loop, CliLoop):
                     followup.loop.cancel()
                 self._finish(followup.ask, "answer", "understood", phrase(pending.language, "denied"),
-                             (followup.loop or followup.ask).ledger or Ledger(self._spend), status="cancelled")
+                             (followup.loop or followup.ask).ledger or Ledger(self._spend),
+                             status=self._cancel_status(followup.ask))
             elif expired and done.exception() is not None:
                 logger.warning("An expired CLI confirmation could not resume: %s", type(done.exception()).__name__)
                 self._failed(followup.ask, "answer", "error", followup.loop.ledger)
@@ -7086,7 +7133,7 @@ class AgentService:
         negative, ...) or a prefix as the model wrote it. A member of the team says it with no
         prefix: it speaks in plain sentences."""
         prefix = _prefix(ask.language, which) if ask.speaker.is_raphael else ""
-        if status == "cancelled" and ask.exchange_speakers is None:
+        if status in ("cancelled", "expired") and ask.exchange_speakers is None:
             # A stop says nothing: the turn keeps the words it already had and is closed, with no 已取消 (R-CHAT-STOP-02). Only a
             # colleague's exchange keeps the words, which the member that asked reads as the answer.
             prefix, text = "", ""
@@ -7171,7 +7218,7 @@ class AgentService:
         question = ask.original_text if ask.original_text is not None else ask.text
         if ask.source in _NO_OWNER_WORDS:
             question, route = "", "greeting" if ask.source == "greeting" else route
-        if status == 'cancelled':
+        if status in ('cancelled', 'expired'):
             saved = [message['text'] for message in self._history.messages([ask.turn_id]).get(ask.turn_id, [])
                      if message['kind'] == 'reply'] if ask.turn_id else []
             said = '\n\n'.join(saved or ask.replies)
@@ -7206,18 +7253,22 @@ class AgentService:
                 )
                 self._history.add_steps(turn_id, ask.steps[ask.recorded_steps:])
             else:
-                turn_id = self._history.add(
-                    session_id=ask.session_id, question=question,
-                    route="exchange" if ask.nested else route, prefix=prefix, text=text,
-                    detail=detail, status=status, cost_usd=cost,
-                    source=ask.source, model=ledger.model, steps=ask.steps,
-                    attachments=[a.metadata() for a in ask.attachments],
-                    quote=ask.quote,
-                    member_id=member_id, peer_id=ask.peer,
-                    conversation_id=ask.conversation_id,
-                    source_turn_id=ask.source_turn_id,
-                    scope=ask.scope, room_id=ask.room_id, thread_id=ask.thread_id, failure=failure,
-                )
+                with self._conn:
+                    turn_id = self._history.add(
+                        session_id=ask.session_id, question=question,
+                        route="exchange" if ask.nested else route, prefix=prefix, text=text,
+                        detail=detail, status=status, cost_usd=cost,
+                        source=ask.source, model=ledger.model, steps=ask.steps,
+                        attachments=[a.metadata() for a in ask.attachments],
+                        quote=ask.quote,
+                        member_id=member_id, peer_id=ask.peer,
+                        conversation_id=ask.conversation_id,
+                        source_turn_id=ask.source_turn_id,
+                        scope=ask.scope, room_id=ask.room_id, thread_id=ask.thread_id, failure=failure,
+                        in_transaction=True,
+                    )
+                    if ask.channel_key:
+                        self._inbox.receipts.claim(ask.channel_key, turn_id)
                 ask.turn_id = turn_id
             for notice in ask.skill_notices:
                 self._message(ask, "event", json.dumps(notice, ensure_ascii=False))

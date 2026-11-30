@@ -6,11 +6,14 @@ Raphael deliberately has no queue limit or epochs.
 import json
 import uuid
 
+from .receipts import ChannelReceipts
+
 
 class AgentInbox:
     def __init__(self, conn, history, now_ms):
         self.conn, self.history, self.now_ms = conn, history, now_ms
         self.boot_id = uuid.uuid4().hex
+        self.receipts = ChannelReceipts(conn, now_ms)
 
     def find(self, member, conversation, request):
         return self.conn.execute(
@@ -22,15 +25,19 @@ class AgentInbox:
         existing = self.find(ask.speaker.id, ask.conversation_id, ask.session_id)
         if existing and not ask.place and ask.source not in ("telegram", "slack", "discord"):
             return existing, False
-        turn_id = self.history.add(
-            session_id=ask.session_id, question=ask.original_text if ask.original_text is not None else ask.text,
-            route="answer", prefix="", text="", status="queued", source=ask.source,
-            member_id=ask.speaker.id, conversation_id=ask.conversation_id,
-            attachments=[a.metadata() for a in ask.attachments], quote=ask.quote,
-            admission=json.dumps(payload, ensure_ascii=False), place=ask.place,
-            request_id=uuid.uuid4().hex if existing and not ask.place else ask.session_id,
-            replacing_session=ask.replacing_session, keep_answer=ask.keep_answer,
-        )
+        with self.conn:
+            turn_id = self.history.add(
+                session_id=ask.session_id, question=ask.original_text if ask.original_text is not None else ask.text,
+                route="answer", prefix="", text="", status="queued", source=ask.source,
+                member_id=ask.speaker.id, conversation_id=ask.conversation_id,
+                attachments=[a.metadata() for a in ask.attachments], quote=ask.quote,
+                admission=json.dumps(payload, ensure_ascii=False), place=ask.place,
+                request_id=uuid.uuid4().hex if existing and not ask.place else ask.session_id,
+                replacing_session=ask.replacing_session, keep_answer=ask.keep_answer,
+                in_transaction=True,
+            )
+            if ask.channel_key:
+                self.receipts.claim(ask.channel_key, turn_id)
         return self.get(turn_id), True
 
     def get(self, turn_id):

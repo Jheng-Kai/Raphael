@@ -81,6 +81,7 @@ class Incoming:
     # The album the message is part of. The apps send each photo of an album as a message of its
     # own, all with this id; the switchboard answers them together, as one request.
     group: str | None = None
+    message_id: str | None = None
 
 
 Deliver = Callable[[Incoming], bool]
