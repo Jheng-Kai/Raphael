@@ -46,7 +46,8 @@ from typing import TYPE_CHECKING, Any
 from ..clock import wall_clock_ms
 from ..protocol import invalid_params
 from ..worker import loop as worker_loop
-from .effects import CURRENT_EFFECT_KEY
+from .effects import CURRENT_EFFECT_KEY, result_class
+from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from .gate import ToolGate
 from .history import AgentHistory
 from .plugins import PluginHub, PluginResult, PluginTool
@@ -527,7 +528,8 @@ class EmailDrafts:
             raise invalid_params("digest must be text")
         retry_version = params.get("retry_version")
         if retry_version is not None:
-            if type(retry_version) is not int or retry_version != draft.version or draft.state != "failed" or digest != draft.digest:
+            if (type(retry_version) is not int or retry_version != draft.version or draft.state != "failed"
+                    or digest != draft.digest or draft.error == ResultClass.OUTCOME_UNKNOWN):
                 return {"draft": self._view(draft.id), "sent": False}
             # Only the owner's explicit retry creates a new attempt. Replayed clicks keep their old version.
             draft = self.store.revise(draft, send_via=draft.send_via, to=draft.to, cc=draft.cc,
@@ -566,10 +568,16 @@ class EmailDrafts:
             async with asyncio.timeout(worker_loop.TOOL_DEADLINE_S):
                 result = await self._gate.call_plugin(tool.key, arguments, approval=approval, action=action)
         except TimeoutError:
-            result = PluginResult(False, "timeout")
+            result = PluginResult(False, ResultClass.OUTCOME_UNKNOWN)
+        except asyncio.CancelledError:
+            self.store.finish(draft.id, digest, ok=False, error=ResultClass.OUTCOME_UNKNOWN)
+            self._changed(self.store.get(draft.id) or draft)
+            raise
         finally:
             CURRENT_EFFECT_KEY.reset(token)
-        self.store.finish(draft.id, digest, ok=result.ok, error="" if result.ok else (result.kind or "error"))
+        terminal = result_class(result.ok, result.kind, writes=True, explicit=result.result_class)
+        error = ResultClass.OUTCOME_UNKNOWN if terminal in CHECK_EXISTING_EFFECT else result.kind or "error"
+        self.store.finish(draft.id, digest, ok=result.ok, error="" if result.ok else error)
         after = self.store.get(draft.id) or draft
         self._changed(after)
         return {"draft": self._view(draft.id), "sent": result.ok}
