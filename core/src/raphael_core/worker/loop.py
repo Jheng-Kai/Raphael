@@ -242,9 +242,7 @@ ESCALATION = "escalation"
 
 def tool_escalation(tool: str, *, model_calls: int = 0, tool_calls: int = 0) -> Outcome:
     step = redact(tool.rsplit("__", 1)[-1]).replace("_", " ")[:80]
-    text = (f"I tried the same step several times ({step}) and kept getting the same result. "
-            "I'm stuck repeating it. How would you like me to continue?")
-    return Outcome("stopped", text, ESCALATION, "tool_loop", model_calls, tool_calls)
+    return Outcome("stopped", step, ESCALATION, "tool_loop", model_calls, tool_calls)
 
 
 async def _until(

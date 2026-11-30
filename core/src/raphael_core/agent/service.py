@@ -3192,6 +3192,7 @@ class AgentService:
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
                 return listed()
             loop.refresh_tools = refresh_tools
+            loop.to_asker = ask.nested
             loop.owner_seen_urls = urls
         scope = (ask.speaker.id, ask.conversation_id)
         if not ask.nested and ask.source not in _NO_OWNER_WORDS:

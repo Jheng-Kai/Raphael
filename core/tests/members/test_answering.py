@@ -10,6 +10,7 @@ from agent.conftest import FakeActions, FakeOpenRouter, completion, decision, to
 from agent.test_service import Rig
 from agent.test_narration import chat
 from raphael_core.agent.history import AgentHistory
+from raphael_core.agent.persona import phrase
 from raphael_core.agent.speaker import RAPHAEL
 from raphael_core.agent.team import team_tools_for
 from raphael_core.brain.secrets import MemoryKeyStore
@@ -297,6 +298,24 @@ async def test_member_exchange_returns_to_the_main_conversation_that_asked(setup
     [listed] = (await rig.call("agent.history.list", {"member_id": one.id, "conversation_id": theirs.conversation_id}))["turns"]
     assert (listed["id"], listed["scope"], listed["peer_id"]) == (theirs.id, "exchange", 0)
     assert theirs.source_turn_id == selected[0]['id']
+
+
+async def test_a_member_stuck_repeating_a_step_tells_the_member_that_asked_not_the_owner(setup, client, conn):
+    rig, team = setup
+    member(team, name="Researcher")
+    client.decisions.append(decision("answer"))
+    client.chats.append(chat("I will ask Researcher.", ("ask_member", {"member": "Researcher", "request": "Compare the reports"})))
+    client.decisions.append(decision("answer"))
+    client.chats.extend(chat("", ("local_time", {})) for _ in range(5))
+    client.chats.append(live_said("Researcher could not finish.", prefix="Answer"))
+    result = await rig.call("agent.ask", {"session_id": "stuck-exchange", "text": "Ask Researcher to compare the reports",
+        "source": "app", "ui_language": "en"})
+    assert result["status"] == "done"
+    given = str(client.chat_calls[-1]["messages"])
+    language = rig.service.language
+    assert phrase(language, "tool_loop_asker", step="local time") in given
+    assert phrase(language, "tool_loop", step="local time") not in given
+    assert conn.execute("SELECT COUNT(*) FROM agent_turns WHERE scope='exchange' AND status='error' AND detail='tool_loop'").fetchone()[0] == 1
 
 
 async def test_a_colleague_that_is_still_answering_is_waited_for(setup, client, monkeypatch):

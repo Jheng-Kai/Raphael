@@ -125,6 +125,7 @@ class NarratedLoop:
     # brain/prompt_cache.py). None leaves the provider to choose.
     cache_session: str | None = None
     cache_ttl: str | None = None
+    to_asker = False
 
     def __init__(
         self, *, client: ModelProvider, model: str, ledger: Ledger,
@@ -350,7 +351,8 @@ class NarratedLoop:
 
     def reply(self, outcome: Outcome) -> Reply:
         if outcome.kind == ESCALATION:
-            return parse_reply(outcome.final, self.language, plain=True, long=True)
+            words = phrase(self.language, "tool_loop_asker" if self.to_asker else "tool_loop", step=outcome.final)
+            return parse_reply(words, self.language, plain=True, long=True)
         if outcome.kind == UNCHECKED_STOP:
             # Told once to read its last change on the screen back, the model answered again without doing so
             # (R-COMP-PERF-09): its answer stays in front of the owner, and the turn ends on why it does not count as done.

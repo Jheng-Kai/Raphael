@@ -258,6 +258,8 @@ def language_rule(language) -> str:
 
 
 class CliLoop:
+    to_asker = False
+
     def __init__(self, *, brains, sessions, member_id, model, ledger, language, plain,
                  system, user, tools, progress, thinking, event, execute, expire=None,
                  conversation_id=None, quota=None, attachments=(), wait_timeout_s=None, resume_session=True,
@@ -1409,6 +1411,8 @@ class CliLoop:
 
     def reply(self, outcome):
         text = outcome.final
+        if outcome.kind == ESCALATION:
+            text = phrase(self.language, "tool_loop_asker" if self.to_asker else "tool_loop", step=text)
         if outcome.kind == "missing_terminal" and not text:
             self.failure = "cli_stopped"
             text = Failure("cli_stopped", "CLI ended without an answer after the wrap-up ask").sentence(

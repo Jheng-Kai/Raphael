@@ -96,6 +96,32 @@ _ROWS = {
         "ChatGPT หยุดให้ Raphael ใช้แพ็กเกจของคุณ เพราะโควตาของแพ็กเกจหมด หรือ Raphael ถึงขีดจำกัดของแอปแล้ว ดูเวลารีเซ็ตได้ที่ การตั้งค่าของ ChatGPT > การใช้งาน หากต้องการใช้เครดิต ChatGPT ต่อ ให้อนุญาตแอปใช้เครดิตที่นั่นและตั้งขีดจำกัดของ Raphael เป็น 100% หรือเลือกโมเดลอื่น",
         "ChatGPT berhenti mengizinkan Raphael memakai paket Anda: kuota paket sudah habis, atau Raphael mencapai batas aplikasinya. Di Pengaturan ChatGPT > Penggunaan Anda bisa melihat kapan direset. Untuk lanjut dengan kredit ChatGPT Anda, izinkan aplikasi memakai kredit di sana dan atur batas Raphael ke 100%. Atau pilih model lain.",
         "ChatGPT, Raphael’in planınızı kullanmasını durdurdu: ya plan kullanım hakkı bitti ya da Raphael uygulama sınırına ulaştı. Ne zaman sıfırlanacağını ChatGPT Ayarlar > Kullanım bölümünde görebilirsiniz. ChatGPT kredilerinizle devam etmek için orada uygulamaların kredi kullanmasına izin verin ve Raphael uygulama sınırını %100 yapın. Ya da başka bir model seçin."),
+    "I tried the same step several times ({step}) and kept getting the same result. I am stuck repeating it. How would you like me to continue?": (
+        "同一个步骤（{step}）已试了好几次，结果都一样，目前卡在重复。请告诉我接下来该如何继续。",
+        "같은 단계({step})를 여러 번 시도했지만 결과가 계속 같아 반복에 갇혀 있습니다. 어떻게 계속할지 알려 주세요.",
+        "Probé el mismo paso varias veces ({step}) y obtuve siempre el mismo resultado; sigo repitiéndolo sin avanzar. ¿Cómo quieres que continúe?",
+        "J'ai essayé plusieurs fois la même étape ({step}) et j'ai toujours obtenu le même résultat : je tourne en rond. Comment souhaitez-vous que je continue ?",
+        "Ich habe denselben Schritt ({step}) mehrmals versucht und immer dasselbe Ergebnis erhalten; ich wiederhole mich nur noch. Wie soll es weitergehen?",
+        "Tentei o mesmo passo várias vezes ({step}) e obtive sempre o mesmo resultado; sigo repetindo sem avançar. Como você quer que eu continue?",
+        "Ho provato più volte lo stesso passaggio ({step}) ottenendo sempre lo stesso risultato: continuo a ripeterlo senza avanzare. Come vuoi che prosegua?",
+        "Один и тот же шаг ({step}) выполнялся несколько раз с одним и тем же результатом, и дело не движется. Как продолжить?",
+        "Tôi đã thử cùng một bước ({step}) nhiều lần và lần nào cũng ra cùng một kết quả, nên đang bị kẹt trong vòng lặp. Bạn muốn tôi tiếp tục như thế nào?",
+        "ฉันลองขั้นตอนเดิม ({step}) หลายครั้งแล้วได้ผลลัพธ์เดิมทุกครั้ง จึงติดอยู่กับการทำซ้ำ ต้องการให้ดำเนินการต่ออย่างไร",
+        "Saya sudah mencoba langkah yang sama ({step}) beberapa kali dan hasilnya selalu sama, sehingga terjebak mengulang. Bagaimana sebaiknya saya melanjutkan?",
+        "Aynı adımı ({step}) birkaç kez denedim ve hep aynı sonucu aldım; tekrarın içinde takılı kaldım. Nasıl devam etmemi istersiniz?"),
+    "I am stuck repeating the same step ({step}) with the same result, so I stopped without an answer. Ask again with a different request, or try another way.": (
+        "同一个步骤（{step}）重复了好几次，结果都一样，所以停止了，没有答案。请换个说法再问一次，或改用别的办法。",
+        "같은 단계({step})를 반복해도 결과가 같아 답변 없이 멈췄습니다. 요청을 바꿔 다시 물어보거나 다른 방법을 시도해 주세요.",
+        "Repetí el mismo paso ({step}) con el mismo resultado, así que me detuve sin una respuesta. Pregunta de nuevo con otra petición o prueba otro camino.",
+        "J'ai répété la même étape ({step}) avec le même résultat : l'exécution s'est arrêtée sans réponse. Reformulez la demande ou essayez une autre voie.",
+        "Derselbe Schritt ({step}) wurde mit demselben Ergebnis wiederholt, deshalb wurde ohne Antwort abgebrochen. Bitte mit einer anderen Anfrage erneut fragen oder einen anderen Weg versuchen.",
+        "Repeti o mesmo passo ({step}) com o mesmo resultado, então parei sem uma resposta. Pergunte de novo com outro pedido ou tente outro caminho.",
+        "Ho ripetuto lo stesso passaggio ({step}) con lo stesso risultato e l'esecuzione si è fermata senza una risposta. Riformula la richiesta o prova un'altra strada.",
+        "Один и тот же шаг ({step}) повторялся с тем же результатом, поэтому работа остановлена без ответа. Задайте вопрос иначе или попробуйте другой путь.",
+        "Bước giống nhau ({step}) lặp lại với cùng một kết quả nên tôi đã dừng mà không có câu trả lời. Hãy hỏi lại bằng yêu cầu khác hoặc thử cách khác.",
+        "ขั้นตอนเดิม ({step}) ซ้ำและได้ผลลัพธ์เดิม จึงหยุดโดยไม่มีคำตอบ โปรดถามใหม่ด้วยคำขออื่นหรือลองวิธีอื่น",
+        "Langkah yang sama ({step}) terulang dengan hasil yang sama, sehingga saya berhenti tanpa jawaban. Ajukan lagi dengan permintaan lain atau coba cara lain.",
+        "Aynı adım ({step}) aynı sonuçla tekrarlandı, bu yüzden yanıt vermeden durdum. İsteği değiştirerek yeniden sorun ya da başka bir yol deneyin."),
 }
 
 CONVERSATION_WORDS = {source: dict(zip(_ORDER, row, strict=True)) for source, row in _ROWS.items()}
