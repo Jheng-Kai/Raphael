@@ -1828,7 +1828,9 @@ silence for 30 minutes, and once its answer flows a 10-minute gap is a dead conn
 The stream is read as the provider sent it (R-STREAM-01): only a line feed or carriage return ends a line, so a
 U+2028 inside a model's words stays inside them, and a packet with choices or calls in a shape no provider sends is
 skipped. `core/tests/brain/test_stream_fuzz.py` cuts a seeded reply at every byte, with filler lines, for the
-OpenAI-protocol route and the ChatGPT plan. Core-only change: no visual scene.
+OpenAI-protocol route and the ChatGPT plan. Only a packet restarts those two waits (R-STREAM-02): comments, field
+lines, empty events and ping packets do not, so a stream of keep-alives ends as a timeout at the silence limit
+(`test_stream_heartbeats.py`, with a fake clock for `brain.streams.monotonic`). Core-only change: no visual scene.
 Room/background CLI turns retain their 30/60/120/240-second waits. Failed
 connection and secret cards return a redacted diagnostic to the original member
 and conversation, preserving completed-action receipts. No card is automatically

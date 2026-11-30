@@ -1,8 +1,7 @@
 """Replies that arrive as server-sent events, read for as long as they keep arriving.
 
 A model that thinks says nothing for minutes, and a connection that died says nothing either. They are told apart by
-what came before: while the answer has not begun, the connection may stay quiet for as long as it is given (any line at
-all, a keep-alive comment included, starts that wait again); once the answer flows, a gap of `STREAM_STALL_S` is a
+what came before: while the answer has not begun, the connection may stay quiet for as long as it is given; once the answer flows, a gap of `STREAM_STALL_S` is a
 connection that is gone. A stream that goes quiet raises `httpx.ReadTimeout`, one that ends before its answer was
 complete `httpx.RemoteProtocolError`: the errors the callers already turn into a timeout and a network failure.
 """
@@ -11,6 +10,7 @@ import asyncio
 import json
 import re
 from collections.abc import AsyncIterator, Callable
+from time import monotonic
 
 import httpx
 
@@ -36,6 +36,14 @@ async def _lines(response: httpx.Response) -> AsyncIterator[str]:
 
 def _list(value: object) -> list:
     return value if isinstance(value, list) else []
+
+
+_HEARTBEATS = frozenset(("ping", "keepalive", "keep-alive", "heartbeat"))
+
+
+def _heartbeat(packet: dict) -> bool:
+    kind = packet.get("type")
+    return isinstance(kind, str) and kind in _HEARTBEATS
 
 
 class MalformedStream(ValueError):
@@ -64,10 +72,13 @@ class Packets:
 
     async def __aiter__(self) -> AsyncIterator[dict]:
         lines = _lines(self._response).__aiter__()
-        limit, data = self._quiet_s, []
+        limit, data, last = self._quiet_s, [], monotonic()
         while True:
+            remaining = last + limit - monotonic()
+            if remaining <= 0:
+                raise httpx.ReadTimeout("The stream went quiet")
             try:
-                line = await asyncio.wait_for(lines.__anext__(), limit)
+                line = await asyncio.wait_for(lines.__anext__(), remaining)
             except StopAsyncIteration:
                 break
             except TimeoutError:
@@ -84,6 +95,8 @@ class Packets:
                 continue
             packet = _packet(payload)
             yield packet
+            if not _heartbeat(packet):
+                last = monotonic()
             if limit == self._quiet_s and self._answering(packet):
                 limit = min(self._quiet_s, retry_utils.STREAM_STALL_S)
         if (payload := "\n".join(data)) == "[DONE]":  # the last event had no blank line after it

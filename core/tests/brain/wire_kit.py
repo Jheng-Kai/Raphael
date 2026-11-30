@@ -43,5 +43,9 @@ def plan_provider(http):
     return ChatGPTProvider(PlanAuth(http))
 
 
-def packet_line(packet, ending="\n"):
-    return "data: " + json.dumps(packet) + ending + ending
+def chunk(delta=None, finish=None, **rest):
+    return {"id": "gen-1", "model": "openai/gpt-6-luna", "choices": [{"index": 0, "delta": delta or {}, "finish_reason": finish}], **rest}
+
+
+def data_line(packet):
+    return ("data: " + json.dumps(packet) + "\n\n").encode()

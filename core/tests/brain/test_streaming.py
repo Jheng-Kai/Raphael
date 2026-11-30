@@ -146,10 +146,17 @@ async def test_a_connection_that_says_nothing_for_longer_than_that_is_a_timeout(
     assert error.value.kind == "timeout" and classify(error.value).transient
 
 
-async def test_keep_alive_comments_while_it_thinks_are_traffic_so_the_wait_has_no_other_end():
-    parts = [sse(": OPENROUTER PROCESSING"), 0.1] * 6 + [sse(chunk({"content": "Done."}, "stop"), "data: [DONE]")]
+async def test_a_model_that_keeps_sending_packets_while_it_thinks_is_not_quiet_whatever_comments_come_with_them():
+    parts = [sse(": OPENROUTER PROCESSING", chunk({"reasoning": "hm"})), 0.1] * 6 + [sse(chunk({"content": "Done."}, "stop"), "data: [DONE]")]
     turn = await call(lambda request: streaming(*parts), timeout_s=0.25)
     assert turn.content == "Done."
+
+
+async def test_keep_alive_comments_alone_are_not_traffic_while_it_thinks():
+    parts = [sse(": OPENROUTER PROCESSING"), 0.1] * 6 + [sse(chunk({"content": "Done."}, "stop"), "data: [DONE]")]
+    with pytest.raises(OpenRouterError) as error:
+        await call(lambda request: streaming(*parts), timeout_s=0.25)
+    assert error.value.kind == "timeout"
 
 
 async def test_once_the_answer_is_flowing_a_gap_is_a_dead_connection_not_a_thought(monkeypatch):

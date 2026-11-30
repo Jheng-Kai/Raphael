@@ -8,7 +8,7 @@ from raphael_core.brain.meter import Usage
 from raphael_core.brain.openrouter import OpenRouterClient
 from raphael_core.brain.providers.clients import CompatibleProvider
 
-from .wire_kit import event_stream, plan_provider
+from .wire_kit import chunk, event_stream, plan_provider
 
 PIECES = ["Hello", " wor", "ld", " é", " 漢字", " 😀", " ", "\x85", "  x", "\\", '"', "\n", "\t", "👩‍💻", "ß", ","]
 LINE_ENDS = ["\n", "\r\n", "\r"]
@@ -33,10 +33,6 @@ BAD_CHOICES = [
 BAD_EVENTS = [{"type": 5}, {"type": None}, {}, {"type": "response.output_text.delta"}, {"type": "response.unknown", "response": "x"},
               {"type": "response.output_item.added", "item": 5}, {"type": "response.future.delta", "delta": 5}]
 
-
-
-def chunk(delta=None, finish=None, **rest):
-    return {"id": "gen-1", "model": "openai/gpt-6-luna", "choices": [{"index": 0, "delta": delta or {}, "finish_reason": finish}], **rest}
 
 
 def frame(rng, packet, ensure_ascii):
