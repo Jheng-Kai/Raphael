@@ -215,6 +215,72 @@ async def test_words_a_background_task_reads_are_settled_once_and_a_restart_neve
     assert client.chat_calls == []
 
 
+@pytest.mark.parametrize("failure", ["exception", "stop", "conversation_stop"])
+async def test_native_steer_send_failure_returns_the_words(wired, client, monkeypatch, tmp_path, failure):
+    from raphael_core.brain.settings import SettingsStore
+
+    agent, background = wired
+    tool_started, tool_finished, sending, finish = (asyncio.Event() for _ in range(4))
+    send_reply = asyncio.get_running_loop().create_future()
+
+    class Driver:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def run(self, **kwargs):
+            yield Event("tool_start", data={"id": "command", "name": "commandExecution"})
+            tool_started.set()
+            await tool_finished.wait()
+            yield Event("tool_end", data={"id": "command", "ok": True})
+            await finish.wait()
+            yield Event("final", "The visit is planned.")
+
+        async def steer(self, text):
+            sending.set()
+            return await send_reply
+
+        async def interrupt(self):
+            send_reply.cancel()
+
+    monkeypatch.setattr(cli, "Driver", Driver)
+    brains = agent.service._cli_brains
+    brains.home = tmp_path
+    monkeypatch.setattr(brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    background.service.use_cli(brains)
+    client.chats = [answer("Recovered the correction.")]
+    first = None
+    if failure == "conversation_stop":
+        SettingsStore(agent.conn).set("agent_model", "cli:codex:fake")
+        first = asyncio.create_task(typed(agent, "Plan the visit."))
+    else:
+        _, task_id = start_task(agent, background, "cli:codex:fake")
+    await asyncio.wait_for(tool_started.wait(), 5)
+    said = await typed(agent, "Use the new date.")
+    assert said["steered"]
+    tool_finished.set()
+    await asyncio.wait_for(sending.wait(), 5)
+    if first is not None:
+        stopped = await agent.call("agent.history.stop", {"session_id": "live"})
+        await asyncio.gather(first, return_exceptions=True)
+        assert "Use the new date." in [item["text"] for item in stopped.get("returned", [])]
+        await until(lambda: not agent.service._drains)
+        assert agent.service._inbox.get(said["turn_id"])["outcome"] == "cancelled"
+        assert not client.chat_calls
+        return
+    loop = background.service._cli_loops[task_id]
+    if failure == "stop":
+        await background.rpc.call("worker.cancel", {"task_id": task_id})
+    else:
+        send_reply.set_exception(TimeoutError("No steer response"))
+    await asyncio.gather(loop._steer_flush, return_exceptions=True)
+    finish.set()
+    await until(lambda: background.task(task_id).state in ("cancelled", "done") and not agent.service._drains)
+    assert agent.service._inbox.get(said["turn_id"])["outcome"] == "completed"
+    assert agent.history.get(said["turn_id"]).text == "Recovered the correction."
+    assert len(client.chat_calls) == 1
+
+
 async def test_a_task_waiting_for_a_yes_keeps_the_words_and_reads_them_when_it_goes_on(wired, client, plugins):
     agent, background = wired
     await plugins.connect(note="T2")

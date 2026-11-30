@@ -2927,7 +2927,7 @@ the task reaches a safe point and settles it. Its turn id is the ticket `AgentSe
 over: a CLI task's `OwnerInput` takes it and tells `on_read`; the worker takes it with
 `task.steer {ticket}` and carries the ticket in the messages sent to `host.chat`. The core settles
 the ticket against the task's turn and removes internal ticket IDs before sending the model request.
-Continuation messages retain the IDs, so resumption can restore each settled message once. A task that
+Continuation messages retain the IDs, so resumption can restore each settled message once. A native steer that fails or is cancelled before acknowledgment returns to the inbox. A task that
 stops running with words unread gives them back (`_give_back`: the end of `_carry` and
 `_carry_cli` unless it waits for a yes, `_drop_paused`, `_conclude`), and
 `AgentService._given_back` puts them at the front of their conversation's inbox

@@ -6099,6 +6099,9 @@ class AgentService:
                 "SELECT i.turn_id,i.request_id,i.payload_json FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
                 " WHERE t.session_id=? AND i.state='started' AND t.member_id=? AND t.scope='private'", (session, member)).fetchall()
                 if self._untouched(row['turn_id'])]
+            if isinstance(loop := self._owner_loops.get(scope), CliLoop):
+                for ticket in reversed(loop.unacknowledged_steers()):
+                    self._inbox.refused_steer(ticket)
             for row in self._inbox.cancel_scope(scope):
                 payload = json.loads(row['payload_json'])
                 returned.append(dict(session_id=payload.get('session_id', row['request_id']), text=payload.get('draft_text', payload.get('original_text') or payload['text']),

@@ -314,7 +314,7 @@ class CliLoop:
             self.system = system + MESSAGE_RULES
         from ...worker.owner_input import OwnerInput, provider_messages
         self.owner_input = OwnerInput(record_tickets=True)
-        self._steering = set()
+        self._steering = {}
         self._steer_flush = None
         self.steer_refused = None
         self.acknowledge_owner_resume = None
@@ -720,13 +720,19 @@ class CliLoop:
 
     async def _send_steer(self, send, text, ticket):
         settled = asyncio.get_running_loop().create_future()
-        self._steering.add(settled)
+        self._steering[settled] = ticket
         try:
             if ticket is not None and self.owner_input.on_read is not None:
                 self.owner_input.on_read(ticket)
-            if not await send(text):
-                if ticket is not None and self.steer_refused is not None:
+            accepted = False
+            try:
+                accepted = await send(text)
+            except Exception as error:
+                logger.warning("Native steer failed: %s", type(error).__name__)
+            finally:
+                if not accepted and ticket is not None and self.steer_refused is not None:
                     self.steer_refused(ticket)
+            if not accepted:
                 return False
             self.owner_input.mark_consumed(ticket, settled=True)
             message = {"role": "user", "content": text}
@@ -737,7 +743,7 @@ class CliLoop:
         finally:
             if not settled.done():
                 settled.set_result(None)
-            self._steering.discard(settled)
+            del self._steering[settled]
 
     async def _flush_steers(self, send):
         while not self._open_calls and not self.owner_input.closed and self.owner_input.pending:
@@ -750,6 +756,9 @@ class CliLoop:
                 and self.owner_input.pending and not self.owner_input.closed
                 and (self._steer_flush is None or self._steer_flush.done())):
             self._steer_flush = asyncio.create_task(self._flush_steers(send))
+
+    def unacknowledged_steers(self):
+        return tuple(ticket for ticket in self._steering.values() if ticket is not None)
 
     async def finish_steering(self):
         await asyncio.gather(*self._steering)
