@@ -175,10 +175,11 @@ class _WindowsJob:
 
 
 class Child:
-    def __init__(self, command, *, environ=None, cwd=None):
+    def __init__(self, command, *, environ=None, cwd=None, low_priority=True):
         self.command = list(command)
         self.environ = subscription_env(environ)
         self.cwd = cwd
+        self.low_priority = low_priority
         self.process = None
         self._stderr = None
         self._job = None
@@ -189,8 +190,8 @@ class Child:
     async def start(self):
         if sum(len(arg) + 3 for arg in self.command) > 30000:
             raise ValueError("command_too_long")
-        # Everything the brain starts inherits this class, so its heaviest job gives way to the owner's window.
-        flags = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == "nt" else {"start_new_session": True}
+        priority = subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" and self.low_priority else 0
+        flags = {"creationflags": subprocess.CREATE_NO_WINDOW | priority} if os.name == "nt" else {"start_new_session": True}
         self.process = await asyncio.create_subprocess_exec(
             *self.command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE, env=self.environ, cwd=self.cwd, limit=4 * 1024 * 1024,

@@ -198,7 +198,7 @@ def agy_models(output, settings):
         family, effort = match.groups() if match else (identifier, None)
         maker = "Anthropic" if family.startswith("claude-") else "OpenAI" if family.startswith("gpt-") else "Google" if family.startswith("gemini-") else ""
         model = families.setdefault(family, {"id": f"cli:gemini:{identifier}", "provider": maker,
-            "name": re.sub(r"\s+(Low|Medium|High|Xhigh|Max)$", "", display, flags=re.I) if effort else display,
+            "name": re.sub(r"\s+(?:\((?:Low|Medium|High|Xhigh|Max)\)|(?:Low|Medium|High|Xhigh|Max))$", "", display, flags=re.I) if effort else display,
             "reasoning_efforts": [], "effort_models": {}, "is_default": False})
         if effort and effort not in model["reasoning_efforts"]:
             model["id"] = f"cli:gemini:{family}"
@@ -221,7 +221,8 @@ async def antigravity_models(command, environ, settings, *, gemini_dir=None, cwd
     owner's own home, so its sign-in is read where agy keeps it. Raises ValueError `signed_out` when agy says it has no sign-in,
     whatever its exit code (its own verdict, R-CLI-SIGNIN-07), and `model_list_unavailable` for any other failure, an empty
     list included: only models listed say it is signed in."""
-    child = Child([*command, *([f"--gemini_dir={gemini_dir}"] if gemini_dir else []), "models"], environ=environ, cwd=cwd)
+    child = Child([*command, *([f"--gemini_dir={gemini_dir}"] if gemini_dir else []), "models"], environ=environ, cwd=cwd,
+                  low_priority=False)
     output = bytearray()
     try:
         async with asyncio.timeout(12):

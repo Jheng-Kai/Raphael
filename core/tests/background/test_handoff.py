@@ -917,3 +917,75 @@ async def test_batched_handoffs_preserve_literal_views_order_and_room_scoping(ma
     both = rig.service.handoff_views(room_id=room.room_id, source_turn_id=private.id)
     assert [view['task_id'] for view in both] == sorted(view['task_id'] for views in expected.values() for view in views)
     assert rig.service.handoff_views() == []
+
+
+async def test_a_first_handoff_that_aborts_in_admission_leaves_nothing_and_is_admitted_once_on_retry(make_rig):
+    import sqlite3
+    rig=make_rig()
+    target,source=setup(rig,room=False)
+    tables=('worker_tasks','task_stage_owners','task_outbox','agent_turns')
+    def counts():
+        return {table:rig.conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] for table in tables}
+    before=counts()
+    rig.conn.execute("CREATE TRIGGER fail_admission BEFORE INSERT ON task_outbox "
+                     "BEGIN SELECT RAISE(ABORT,'injected admission failure'); END")
+    with pytest.raises(sqlite3.Error):
+        rig.service.handoff(RAPHAEL,args(target,stage_id='first'),source_turn_id=source.id,language='en')
+    assert counts()==before
+    assert not rig.conn.execute("SELECT 1 FROM worker_tasks WHERE idempotency_key IS NOT NULL").fetchone()
+    assert rig.service._store.asking(source.id) is None
+    rig.conn.execute('DROP TRIGGER fail_admission')
+    first=rig.service.handoff(RAPHAEL,args(target,stage_id='first'),source_turn_id=source.id,language='en')
+    assert first.ok and not first.data['duplicate']
+    child=rig.task(first.data['task_id'])
+    asker=rig.service._store.asking(source.id)
+    assert asker is not None and child.parent_task_id==asker.id
+    admitted=counts()
+    assert admitted=={table:before[table]+added for table,added in zip(tables,(2,1,1,2))}
+    again=rig.service.handoff(RAPHAEL,args(target,stage_id='first'),source_turn_id=source.id,language='en')
+    assert again.data['task_id']==first.data['task_id'] and again.data['duplicate']
+    assert counts()==admitted
+
+
+async def test_a_later_handoff_that_aborts_in_admission_keeps_the_earlier_one_and_is_admitted_once_on_retry(make_rig):
+    import sqlite3
+    rig=make_rig()
+    target,source=setup(rig,room=False)
+    tables=('worker_tasks','task_stage_owners','task_outbox','agent_turns')
+    def counts():
+        return {table:rig.conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] for table in tables}
+    first=rig.service.handoff(RAPHAEL,args(target,stage_id='first'),source_turn_id=source.id,language='en')
+    assert first.ok
+    asker=rig.task(first.data['task_id']).parent_task_id
+    held=counts()
+    rig.conn.execute("CREATE TRIGGER fail_admission BEFORE INSERT ON task_outbox "
+                     "BEGIN SELECT RAISE(ABORT,'injected admission failure'); END")
+    with pytest.raises(sqlite3.Error):
+        rig.service.handoff(RAPHAEL,args(target,stage_id='second',request='Review the report now.'),source_turn_id=source.id,language='en')
+    assert counts()==held
+    assert rig.service._store.asking(source.id).id==asker
+    rig.conn.execute('DROP TRIGGER fail_admission')
+    second=rig.service.handoff(RAPHAEL,args(target,stage_id='second',request='Review the report now.'),source_turn_id=source.id,language='en')
+    assert second.ok and not second.data['duplicate'] and rig.task(second.data['task_id']).parent_task_id==asker
+    assert counts()=={table:held[table]+added for table,added in zip(tables,(1,1,1,2))}
+
+
+async def test_a_refused_handoff_leaves_no_waiting_record_behind(make_rig):
+    rig=make_rig()
+    target,source=setup(rig,room=False)
+    assert rig.service.handoff(RAPHAEL,args(target,stage_id='first'),source_turn_id=source.id,language='en').ok
+    held=rig.conn.execute('SELECT COUNT(*) FROM worker_tasks').fetchone()[0]
+    refused=rig.service.handoff(RAPHAEL,args(target,stage_id='first',request='Different work'),source_turn_id=source.id,language='en')
+    assert refused.error=='stage_conflict'
+    unknown=rig.service.handoff(RAPHAEL,args(target,member_id=9876,stage_id='other'),source_turn_id=source.id,language='en')
+    assert unknown.error=='member_unknown_or_removed'
+    assert rig.conn.execute('SELECT COUNT(*) FROM worker_tasks').fetchone()[0]==held
+
+
+async def test_only_the_admission_of_a_handoff_makes_the_waiting_record_of_a_turn():
+    import re
+    from pathlib import Path
+    source=Path(__file__).resolve().parents[2]/'src'/'raphael_core'
+    callers=sorted(path.relative_to(source).as_posix() for path in source.rglob('*.py')
+                   if re.search(r'\.asker_in_admission\(',path.read_text(encoding='utf-8')))
+    assert callers==['background/tasks.py']

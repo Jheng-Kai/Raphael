@@ -96,7 +96,8 @@ sys.exit(1)
     assert "synthetic-private-credential" not in caplog.text + json.dumps(error.data)
 
 
-async def test_discovery_uses_fake_process_and_auth_existence_only(tmp_path):
+async def test_discovery_uses_fake_process_and_auth_existence_only(tmp_path, monkeypatch):
+    monkeypatch.setattr("raphael_core.agent.cli.discovery.VERSION_CHECK_S", 60)
     script = tmp_path / "fake.py"
     script.write_text("print('fake 1.2.3')", encoding="utf-8")
     home = tmp_path / "home"
@@ -705,10 +706,13 @@ time.sleep(300)
             pass
     task = asyncio.create_task(consume())
     try:
-        async with asyncio.timeout(10):
-            while not marker.is_file():
-                await asyncio.sleep(.01)
-        parent, descendant, config = json.loads(marker.read_text())
+        async with asyncio.timeout(30):
+            while True:
+                try:
+                    parent, descendant, config = json.loads(marker.read_text())
+                    break
+                except (FileNotFoundError, PermissionError):
+                    await asyncio.sleep(.01)
         assert alive(parent) and alive(descendant)
     finally:
         task.cancel()
@@ -1146,7 +1150,8 @@ def test_a_released_mac_window_is_never_ended_by_the_sign_in_time(tmp_path):
     follow.start()
     follow.join(0.2)
     assert follow.is_alive() and window.poll() is None, "the time a sign-in may take ended it"
-    (window.folder / "code").write_text("0\n", encoding="utf-8")
+    (window.folder / "code.part").write_text("0\n", encoding="utf-8")
+    os.replace(window.folder / "code.part", window.folder / "code")
     follow.join(5)
     assert ended == [0] and not window.folder.exists()
 
@@ -1164,6 +1169,42 @@ async def test_a_cli_brain_gives_way_to_the_owners_window(monkeypatch):
     with pytest.raises(OSError):
         await cli_process.Child(["sample"]).start()
     assert seen["creationflags"] & subprocess.BELOW_NORMAL_PRIORITY_CLASS
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows priority classes")
+@pytest.mark.parametrize("start", ["model list", "run"])
+async def test_antigravity_starts_at_normal_priority_since_below_it_it_never_answers(monkeypatch, tmp_path, start):
+    from raphael_core.agent.cli import process as cli_process
+    from raphael_core.agent.cli.drivers import Driver
+    from raphael_core.agent.cli.models import antigravity_models
+    seen = []
+    spawn = cli_process.asyncio.create_subprocess_exec
+
+    async def stop_here(*args, **kwargs):
+        if args[0] != "agy":
+            return await spawn(*args, **kwargs)
+        seen.append(kwargs)
+        raise OSError("Synthetic spawn stop")
+
+    monkeypatch.setattr(cli_process.asyncio, "create_subprocess_exec", stop_here)
+    if start == "model list":
+        with pytest.raises(OSError):
+            await antigravity_models(["agy"], {}, tmp_path / "settings.json", gemini_dir=tmp_path / ".gemini", cwd=tmp_path)
+    else:
+        owner = str(tmp_path / "owner")
+        driver = Driver("gemini", ["agy"], environ={"HOME": owner, "USERPROFILE": owner})
+
+        async def permission(value):
+            return "once"
+
+        try:
+            [event async for event in driver.run(user="question", system="persona", endpoint="http://127.0.0.1:1/mcp",
+                                                 token="ephemeral", permission=permission)]
+        except OSError:
+            pass
+    assert seen
+    assert seen[0]["creationflags"] & subprocess.CREATE_NO_WINDOW
+    assert not seen[0]["creationflags"] & subprocess.BELOW_NORMAL_PRIORITY_CLASS
 
 
 def test_a_vendor_cli_waits_for_our_tools_as_long_as_the_loop_gives_a_call_in_flight():

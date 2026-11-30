@@ -316,6 +316,33 @@ def test_the_gate_says_which_calls_are_refused_before_any_question(place):
         assert gate.refused_for_call(call, arguments) is None, (call, arguments)
 
 
+def _broken_precheck(name, arguments):
+    raise RuntimeError("the precheck broke")
+
+
+def test_a_precheck_that_fails_holds_the_call_in_every_mode(place, monkeypatch):
+    choose(place)
+    monkeypatch.setattr(place.hub, "refused_for_call", _broken_precheck)
+    gate = ToolGate(place.hub, conn=place.conn)
+    for mode in MODES:
+        place.settings.set("action_mode", mode)
+        assert gate.refused_for_call(WRITE, args(place.elsewhere / "a.md")) == work_area.UNCHECKED_WORDS, mode
+        assert gate.refused_for_call("cli_permission", {"command": "echo hi > out.txt"}) == work_area.UNCHECKED_WORDS, mode
+
+
+async def test_in_allow_all_a_write_whose_precheck_fails_is_not_made(make_rig, client, conn, place, monkeypatch):
+    choose(place)
+    monkeypatch.setattr(place.hub, "refused_for_call", _broken_precheck)
+    rig = make_rig(plugins=place.hub, gate=ToolGate(place.hub, conn=conn), permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "bypass")
+    target = place.elsewhere / "note.md"
+    client.chats = [chat("Saving.", ("owner_files__write_file", args(target, "hello\n"))), chat('{"text":"Not saved."}')]
+    done = await typed(rig, "Save a note")
+    assert done["status"] != "confirm" and not target.exists()
+    told = [message["content"] for message in client.chat_calls[-1]["messages"] if message["role"] == "tool"]
+    assert any("could not check" in text for text in told), told
+
+
 @pytest.mark.parametrize("mode", ["ask", "plan"])
 async def test_a_write_into_an_unchosen_project_is_refused_before_the_owner_is_asked_in_ask_and_plan(make_rig, client, conn, place, mode):
     choose(place)

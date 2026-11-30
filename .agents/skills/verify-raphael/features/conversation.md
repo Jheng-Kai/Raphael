@@ -356,6 +356,27 @@ Offline contracts: core/tests/messaging/test_links.py (the judgement table, word
 receiving the document and no dead link, a report naming the member whose work it was) and
 core/tests/agent/test_card_context.py (the note in the next actual prompt). Not covered: a real Telegram chat on a phone.
 
+## A message a chat app delivers again is answered once (R-MSG-REDELIVER-01, R-MSG-REDELIVER-02, R-MSG-REDELIVER-03)
+
+Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
+`id`); an album is keyed by the sorted ids of its messages. `agent.ask` takes it as `channel_message`; the messaging service puts
+the bot's identity before it, and the core keeps `<session>#<bot>#<id>` in `channel_receipts` (schema 108), written in the same
+transaction as the turn (`AgentInbox.admit`, or `_record` for a message that answers a waiting question or joins running work). A
+message seen again returns `duplicate`, or the stored reply of its turn when that reply was not sent; a turn that ended in error
+or expired (a crash, or a core that closed mid-turn) is run again. A voice message is looked up (`Switchboard` `redelivered`)
+before it is transcribed. The receipt also holds the delivery of the reply: `Switchboard.tell(turn=...)` sends piece by piece
+(`pieces` and `send_piece` of each channel), records how many pieces and files the app accepted and marks the reply sent once all
+did, so a failed send resumes after the last piece that went out. A failure is recorded (`ChannelReceipts.failed`): network and
+rate limits retry after a wait that doubles, up to six attempts; any other refusal gives the reply up. `MessagingService.resend_unsent`
+sends the replies still pending every minute and at start, under the chat's lock (`Switchboard.resume`, which skips a chat whose
+lock a live turn holds until the next round), once their turn settled at least thirty seconds ago and within a day of the message;
+an unexpected error on one reply counts as a failed attempt; it ends with its channel. A turn a closing core cuts short is
+expired at every cancel point (`AgentService._cancel_status`), except one a newer message replaced (superseded). A piece that went out and was cut short before
+it was recorded is sent again (at-least-once). Commands, unsupported-message notices and pairing notices carry no key on purpose.
+Offline contract: core/tests/messaging/test_redelivery.py, with the real payload parsers of the three apps, the real piece
+splitting of each channel, a fake chat app and a counting fake model; core/tests/brain/test_channel_receipts_migration.py for the
+table. Not covered: a real Telegram, Slack or Discord delivery.
+
 ## One member, one working slime (R-SLIME-03)
 
 A reply that queued research in the background once drew two working slimes (an empty slime under the reply, a task line with the
@@ -1835,9 +1856,15 @@ block further attempts with that tool, even with different arguments.
 Three private member turns in `core/tests/agent/test_harness_invariants.py` check stable
 system instructions, tool definitions and cache affinity at the HTTP boundary (R-CACHE-01,
 R-CACHE-03). The middle turn runs a tool, and the checks include the continuation request.
-OpenRouter carries up to four Anthropic cache markers. ChatGPT uses a conversation cache key
-and session header. Each new owner turn renders prior history and current context into its
-user message.
+OpenRouter and direct Anthropic requests put each past turn in its own content block and
+mark the last stable block before the current time, attachments, team, memory and
+permission mode. The next owner request preserves the preceding marked bytes. Tool
+continuations can also mark current content and recent results within the shared
+four-marker budget. The ChatGPT plan keeps its conversation cache key and session header.
+Consecutive owner requests preserve instructions, tools and earlier input items while
+the history fits the context budget. The frozen-clock check compares the whole provider
+body before and after restart. Deleting a turn invalidates later saved inputs that may
+refer to it.
 A rate limit after a tool result keeps the owner's message, resends the result, and leaves
 one tool execution (R-TURN-RETRY-01).
 
@@ -2206,7 +2233,7 @@ Where a question card stands: a question card is the last part of its turn only 
 
 Core contracts: core/tests/background/test_owner_cards.py and
 core/tests/agent/test_owner_questions.py. The shell allowlist and its existing
-allowlist test include owner_questions.answer.
+allowlist test include owner_questions.answer. Who may answer a waiting question (the owner, or the member that handed its task over, through the team tool `answer_work`; permission cards the owner alone) is core/tests/background/test_question_answerers.py, core/tests/background/test_answer_work.py and core/tests/architecture/test_answer_boundaries.py (R-OWNER-01, R-STOP-04).
 
 ## The question card's shape
 

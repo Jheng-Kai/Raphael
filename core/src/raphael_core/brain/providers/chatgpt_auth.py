@@ -69,8 +69,9 @@ def failure(status, body, request_id=None, retry_after=None):
         "invalid_request_error": "invalid_request",
     }
     # The plan endpoint names its usage limit as the error's type.
-    kind = next((kinds[word] for word in (code, error.get("type") if isinstance(error, dict) else None)
-                 if isinstance(word, str) and word in kinds), None)
+    named = next((word for word in (code, error.get("type") if isinstance(error, dict) else None)
+                  if isinstance(word, str) and word in kinds), None)
+    kind = kinds.get(named)
     # A response that stopped for its content filter says so in its incomplete details, not as an error.
     details = body.get("incomplete_details") if isinstance(body, dict) else None
     if kind is None and isinstance(details, dict) and details.get("reason") == "content_filter":
@@ -94,6 +95,10 @@ def failure(status, body, request_id=None, retry_after=None):
         "request_id": request_id if isinstance(request_id, str) and re.fullmatch(r"req_[A-Za-z0-9_-]{1,128}", request_id) else None}
     if isinstance(error, dict) and error.get("param") in ("model", "tools", "input", "service_tier", "instructions"):
         result.details["param"] = error["param"]
+    limit = {"usage_limit_reached": "plan", "subscription_sharing_usage_limit_exceeded": "shared"}.get(named)
+    if limit:
+        result.details["limit"] = limit
+    logger.warning("ChatGPT request failed: kind=%s status=%s code=%s", kind, status, named)
     return result
 
 
@@ -300,6 +305,20 @@ class ChatGPTAuth:
                 "models": list(self.model_rows) if tokens else [], "signing_in": self._pending is not None,
                 "accounts": [{"id": key, **value} for key, value in state.get("accounts", {}).items()]}
 
+    def _signed_in_account(self, state):
+        account_id = state.get("active", "")
+        if account_id not in state.get("accounts", {}):
+            return ""
+        try:
+            return account_id if self._tokens(account_id).get("refresh_token") else ""
+        except OpenRouterError:
+            return ""
+
+    @staticmethod
+    def _account_of(state, identity):
+        return next((key for key, account in state.get("accounts", {}).items()
+                     if (account.get("subject"), account.get("issuer")) == (identity["subject"], identity["issuer"])), "")
+
     async def sign_in(self, params):
         timeout = params.get("timeout_s", 180)
         if type(timeout) not in (int, float) or not 0 < timeout <= 540:
@@ -330,10 +349,12 @@ class ChatGPTAuth:
         if type(timeout) not in (int, float) or not 0 < timeout <= 540:
             raise ValueError("Invalid timeout")
         state = self._state()
-        selected = params.get("account_id", state.get("active", ""))
+        selected = params["account_id"] if "account_id" in params else self._signed_in_account(state)
         if selected and selected not in state.get("accounts", {}):
             raise ValueError("Unknown ChatGPT account")
         account = state.get("accounts", {}).get(selected, {})
+        last = {} if selected or "account_id" in params else state.get("accounts", {}).get(state.get("active", ""), {})
+        registration = account or last
         if not state.get("host_id"):
             state["host_id"] = "urn:uuid:" + str(uuid.uuid4())
             self._save(state)
@@ -384,20 +405,20 @@ class ChatGPTAuth:
             # The first registration uses the documented port, unless something on this computer holds it
             # (another app signing in). Only the port may differ, and reauthorization varies it anyway.
             try:
-                server = await asyncio.start_server(callback, "127.0.0.1", 0 if account else 1455, limit=16384)
+                server = await asyncio.start_server(callback, "127.0.0.1", 0 if registration else 1455, limit=16384)
             except OSError:
-                if account:
+                if registration:
                     raise
                 server = await asyncio.start_server(callback, "127.0.0.1", 0, limit=16384)
             port = server.sockets[0].getsockname()[1]
             redirect = f"http://127.0.0.1:{port}/auth/callback"
-            query = {"client_id": account.get("client_id", "dynamic_agent_client"), "response_type": "code",
+            query = {"client_id": registration.get("client_id", "dynamic_agent_client"), "response_type": "code",
                 "redirect_uri": redirect, "scope": SCOPE, "resource": RESOURCE, "state": expected_state,
                 "nonce": nonce, "code_challenge_method": "S256", "ext_agent_host_id": state["host_id"],
                 "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()}
-            if not account:
+            if not registration:
                 query["agent_name_hint"] = "Raphael"
-            else:
+            elif account:
                 # Unreadable credentials are what signing in again is for: they never stand in its way.
                 try:
                     tokens = self._tokens(selected)
@@ -417,7 +438,7 @@ class ChatGPTAuth:
             result = await asyncio.wait_for(asyncio.shield(future), timeout)
             if result.get("error"):
                 raise OpenRouterError(0, "permission_denied", "ChatGPT sign-in was declined")
-            client_id = result.get("client_id", account.get("client_id", ""))
+            client_id = result.get("client_id", registration.get("client_id", ""))
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", client_id) or client_id == "dynamic_agent_client" or (
                     account and client_id != account["client_id"]) or not result.get("code"):
                 raise OpenRouterError(0, "auth_expired", "Invalid ChatGPT registration callback")
@@ -431,7 +452,8 @@ class ChatGPTAuth:
                 if account and (identity["subject"], identity["issuer"]) != (account["subject"], account["issuer"]):
                     raise OpenRouterError(0, "auth_expired", "ChatGPT account identity changed")
                 tokens = self._token_set(body)
-                account_id = selected or uuid.uuid4().hex
+                returning = selected or self._account_of(state, identity)
+                account_id = returning or uuid.uuid4().hex
                 step = "vault"
                 self._store(account_id, tokens)
                 state = self._state()
@@ -444,7 +466,7 @@ class ChatGPTAuth:
             self._notify("providers.changed", {})
             status = await self.status({})
             outcome.set_result(("ok" if status["plan_scope_granted"] else "no_plan", status["email"]))
-            return {**status, "first_sign_in": not account}
+            return {**status, "first_sign_in": not returning}
         except TimeoutError:
             logger.warning("ChatGPT sign-in stopped at %s: timeout", step)
             outcome.set_result(("timeout", ""))

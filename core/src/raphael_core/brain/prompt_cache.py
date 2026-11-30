@@ -1,19 +1,3 @@
-"""Anthropic prompt-cache breakpoints for one request.
-
-Anthropic reads a request's prefix from its cache only up to a `cache_control` marker, and takes four at most.
-They go at the end of the system prompt and on the last three messages that can carry one, so that each call
-reads everything the previous call wrote. A one-shot request gets none: a write nobody reads costs 1.25 times
-the input (twice for an hour). Markers ride inside copied content parts for OpenRouter and direct Anthropic
-requests. Existing markers, including ones on tool definitions, use slots in the same budget.
-
-The lifetime is the system prompt's: an hour for a conversation somebody waits
-on, who may come back after five minutes, five minutes for work that calls every few seconds and is done. The
-messages always keep five minutes. The next call of the same turn reads them seconds later, and the next turn
-does not read them at all: its message is written anew (`agent.answers.build_user_message`), so an hour there
-bought nothing and cost twice the input instead of 1.25 times. Anthropic wants the longer lifetime first, which
-the system prompt is.
-"""
-
 MAX_MARKERS = 4
 ONE_HOUR = "1h"
 
@@ -44,10 +28,10 @@ def _carries(message: dict) -> bool:
     return isinstance(content, list) and bool(content) and isinstance(content[-1], dict)
 
 
-def _marked(message: dict, mark: dict) -> dict:
+def _marked(message: dict, mark: dict, index: int = -1) -> dict:
     content = message["content"]
-    parts = [{"type": "text", "text": content}] if isinstance(content, str) else [*content[:-1], dict(content[-1])]
-    parts[-1]["cache_control"] = mark
+    parts = [{"type": "text", "text": content}] if isinstance(content, str) else list(content)
+    parts[index] = {**parts[index], "cache_control": mark}
     return {**message, "content": parts}
 
 
@@ -59,9 +43,12 @@ def _marker_count(message: dict) -> int:
 
 
 def mark(messages, tools, ttl: str | None) -> list[dict]:
-    """`messages` with breakpoints at the end of the system prompt, kept for `ttl`, and on the last three messages
-    that can carry one, kept five minutes; unchanged for a one-shot request."""
     messages = list(messages)
+    owner = next((i for i, message in enumerate(messages) if "_history_blocks" in message), None)
+    history = 0
+    if owner is not None:
+        messages[owner] = dict(messages[owner])
+        history = messages[owner].pop("_history_blocks")
     if one_shot(messages, tools):
         return messages
     existing = [_marker_count(message) for message in messages]
@@ -70,8 +57,13 @@ def mark(messages, tools, ttl: str | None) -> list[dict]:
     if left > 0 and system is not None and _carries(messages[system]) and not existing[system]:
         messages[system] = _marked(messages[system], marker(ttl))
         left -= 1
+    if left > 0 and owner is not None and history and not existing[owner]:
+        messages[owner] = _marked(messages[owner], marker(None), history - 1)
+        left -= 1
     for index in range(len(messages) - 1, -1, -1):
         if left <= 0:
+            break
+        if owner is not None and (index < owner or owner == len(messages) - 1):
             break
         if messages[index].get("role") != "system" and _carries(messages[index]) and not existing[index]:
             messages[index] = _marked(messages[index], marker(None))

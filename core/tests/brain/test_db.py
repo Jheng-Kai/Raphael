@@ -786,32 +786,29 @@ SCHEMA_V104 = {**SCHEMA_V103, "routine_slots": [
     "skipped_at INTEGER", "reason TEXT",
 ]}
 
-SCHEMA_V109 = {**SCHEMA_V104, "tool_effects": [
+SCHEMA_V107 = {**SCHEMA_V104, "agent_turns": [*SCHEMA_V104["agent_turns"], "plan_input TEXT"]}
+
+SCHEMA_V108 = {**SCHEMA_V107, "channel_receipts": [
+    "channel_key TEXT PK", "turn_id INTEGER NOT NULL", "received_at_ms INTEGER NOT NULL",
+    "state TEXT NOT NULL DEFAULT 'pending'", "units INTEGER NOT NULL DEFAULT 0", "sent_at_ms INTEGER",
+    "attempts INTEGER NOT NULL DEFAULT 0", "retry_at_ms INTEGER",
+]}
+
+SCHEMA_V109 = {**SCHEMA_V108, "tool_effects": [
     "turn_key TEXT PK NOT NULL", "call_id TEXT PK NOT NULL", "turn_id INTEGER", "task_id INTEGER",
     "tool TEXT NOT NULL", "digest TEXT NOT NULL", "state TEXT NOT NULL", "approval TEXT", "result TEXT",
     "provider_call_id TEXT", "idempotency_key TEXT",
 ]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 109)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109)
 
 
-def test_effect_receipts_are_migrated_after_schema_107(monkeypatch, tmp_path, caplog):
-    path = tmp_path / "v107.db"
+def test_effect_receipts_are_migrated_after_schema_108(monkeypatch, tmp_path, caplog):
+    path = tmp_path / "v108.db"
     with monkeypatch.context() as old:
-        old.setattr(db, "LATEST_VERSION", 104)
+        old.setattr(db, "LATEST_VERSION", 108)
         conn = db.connect(path)
     with closing(conn):
-        conn.executescript("""
-            BEGIN;
-            ALTER TABLE agent_turns ADD COLUMN plan_input TEXT;
-            CREATE TRIGGER clear_later_plan_input AFTER DELETE ON agent_turns
-            WHEN OLD.conversation_id IS NOT NULL BEGIN
-                UPDATE agent_turns SET plan_input = NULL
-                WHERE conversation_id = OLD.conversation_id AND id > OLD.id AND plan_input IS NOT NULL;
-            END;
-            PRAGMA user_version = 107;
-            COMMIT;
-        """)
         with conn:
             turn_id = conn.execute(
                 "INSERT INTO agent_turns (created_at_ms, session_id, question, route, prefix, text, status, plan_input) "
@@ -823,12 +820,12 @@ def test_effect_receipts_are_migrated_after_schema_107(monkeypatch, tmp_path, ca
             ).lastrowid
         turn_before = tuple(conn.execute("SELECT * FROM agent_turns WHERE id=?", (turn_id,)).fetchone())
         task_before = tuple(conn.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone())
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 107
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 108
 
     with caplog.at_level(logging.INFO, logger=db.__name__):
         with closing(db.connect(path)) as upgraded:
-            assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 109
             assert "tool_effects" in schema_names(upgraded, "table")
+            assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 109
             assert "tool_effects_logical_call" not in schema_names(upgraded, "index")
             assert tuple(upgraded.execute("SELECT * FROM agent_turns WHERE id=?", (turn_id,)).fetchone()) == turn_before
             assert tuple(upgraded.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone()) == task_before
@@ -1332,7 +1329,7 @@ def test_a_v4_database_gets_the_turns_table_at_v5_and_keeps_its_rows(tmp_path):
 
     conn = db.connect(path)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    assert describe_columns(conn, "agent_turns") == SCHEMA_V76["agent_turns"]
+    assert describe_columns(conn, "agent_turns") == SCHEMA_V108["agent_turns"]
     assert conn.execute("SELECT count(*) FROM agent_turns").fetchone()[0] == 0
     assert HistoryStore(conn).latest().text == "A"
     assert [e.word for e in DictionaryStore(conn).list()] == ["拉斐爾"]

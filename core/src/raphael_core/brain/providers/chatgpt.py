@@ -36,6 +36,8 @@ def _input(messages):
                           "output": message.get("content") or ""})
         elif message.get("responses_output"):
             items.extend(message["responses_output"])
+        elif message.get("_plan_history"):
+            items.extend({"role": role, "content": part["text"]} for part in message["content"])
         else:
             content = message.get("content")
             if content:

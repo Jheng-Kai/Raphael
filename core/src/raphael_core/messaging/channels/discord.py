@@ -24,7 +24,8 @@ def incoming(data):
              for item in data.get("attachments", []) if isinstance(item, dict)]
     text = data.get("content") or None
     return Incoming(str(data["channel_id"]), str(author["id"]), author.get("global_name") or author.get("username") or "",
-                    text=None if files else text, caption=text if files else None, attachments=files)
+                    text=None if files else text, caption=text if files else None, attachments=files,
+                    message_id=str(data["id"]) if data.get("id") else None)
 
 
 class DiscordChannel(PairedHistory):
@@ -153,10 +154,16 @@ class DiscordChannel(PairedHistory):
             await asyncio.sleep(max(backoff, retry_after))
             backoff = min(60, backoff * 2)
 
+    def pieces(self, text):
+        return [text[start:start + 2000] for start in range(0, len(text), 2000)]
+
+    async def send_piece(self, chat, piece):
+        payload = {"content": piece, "allowed_mentions": {"parse": []}}
+        await send_through_rate_limits(lambda: self.api("POST", f"/channels/{chat}/messages", json=payload), asyncio.sleep)
+
     async def send(self, chat, text):
-        for start in range(0, len(text), 2000):
-            payload = {"content": text[start:start + 2000], "allowed_mentions": {"parse": []}}
-            await send_through_rate_limits(lambda: self.api("POST", f"/channels/{chat}/messages", json=payload), asyncio.sleep)
+        for piece in self.pieces(text):
+            await self.send_piece(chat, piece)
 
     async def send_attachment(self, chat, file):
         if len(file.data) > 10 * 1024 * 1024:

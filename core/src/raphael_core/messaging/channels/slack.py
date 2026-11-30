@@ -22,7 +22,8 @@ def incoming(data):
              for item in data.get("files", []) if isinstance(item, dict)]
     text = data.get("text") or None
     return Incoming(str(data["channel"]), str(data["user"]), str(data["user"]), text=None if files else text,
-                    caption=text if files else None, attachments=files)
+                    caption=text if files else None, attachments=files,
+                    message_id=data["ts"] if isinstance(data.get("ts"), str) and data["ts"] else None)
 
 
 class SlackChannel(PairedHistory):
@@ -48,6 +49,10 @@ class SlackChannel(PairedHistory):
             raise ChannelError("bad_request") from None
         if not isinstance(data, dict) or not data.get("ok"):
             error = data.get("error") if isinstance(data, dict) else None
+            if error == "ratelimited":
+                raise ChannelError("rate_limited", 5.0)
+            if error in ("internal_error", "service_unavailable", "fatal_error", "request_timeout"):
+                raise ChannelError("network")
             raise ChannelError("unauthorized" if error in ("invalid_auth", "token_revoked", "account_inactive", "missing_scope", "not_authed") else "bad_request")
         return data
 
@@ -113,11 +118,16 @@ class SlackChannel(PairedHistory):
     async def run(self, deliver):
         await receive(self, self.poll, deliver)
 
+    def pieces(self, text):
+        return [text[start:start + 40000] for start in range(0, len(text), 40000)]
+
+    async def send_piece(self, chat, piece):
+        await send_through_rate_limits(lambda: self.api("chat.postMessage", channel=chat, text=piece,
+            unfurl_links=False, unfurl_media=False), asyncio.sleep)
+
     async def send(self, chat, text):
-        for start in range(0, len(text), 40000):
-            part = text[start:start + 40000]
-            await send_through_rate_limits(lambda: self.api("chat.postMessage", channel=chat, text=part,
-                unfurl_links=False, unfurl_media=False), asyncio.sleep)
+        for piece in self.pieces(text):
+            await self.send_piece(chat, piece)
 
     async def send_attachment(self, chat, file):
         if len(file.data) > 1024 * 1024 * 1024:

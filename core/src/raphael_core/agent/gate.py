@@ -135,8 +135,9 @@ class ToolGate:
     def refused_for_call(self, name, arguments) -> str | None:
         """The words a call is refused in before anything is asked, whatever the owner says (R-FILE-06: a write into a project
         that is not the member's chosen one), or None. The hub that offers the tool says so (`refused_for_call`); a hub that
-        cannot say, or a call it cannot read, is not refused here (the tool itself still refuses it). Like the data floor's
-        refusal of a write, it is returned before any question is opened, in every place one can be asked."""
+        cannot say, or a call it cannot read, is not refused here (the tool itself still refuses it), and a check that fails
+        holds the call (`UNCHECKED_WORDS`). Like the data floor's refusal of a write, it is returned before any question is
+        opened, in every place one can be asked."""
         refuse = getattr(self._plugins, "refused_for_call", None)
         if not callable(refuse) or not (name.startswith("mcp:") or name == "cli_permission"):
             return None
@@ -144,7 +145,8 @@ class ToolGate:
             words = refuse(name, arguments)
         except Exception as exc:
             logger.warning("Could not tell whether a write is refused: %s", type(exc).__name__)
-            return None
+            from .. import work_area
+            return work_area.UNCHECKED_WORDS
         return words if isinstance(words, str) and words else None
 
     def destructive_change(self, name, arguments) -> bool:
@@ -182,9 +184,10 @@ class ToolGate:
 
     @property
     def full_permission(self) -> bool:
-        """全部允許: nothing asks the owner for permission, deletions and writes outside the work folder included. What stays
-        is not a permission: reading Raphael's own data (their consent for that call), the cards only the owner can fill
-        (sign-ins, secrets, payment), and every refusal (the data floor's writes, the owner's Never rules, R-PC-01)."""
+        """全部允許: no built-in question asks the owner for permission, deletions and writes outside the work folder
+        included. What stays: the owner's own Ask-first rules, reading Raphael's own data (their consent for that call),
+        the cards only the owner can fill (sign-ins, secrets, payment), and every refusal (the data floor's writes, the
+        owner's Never rules, R-PC-01)."""
         return self._settings is not None and self._settings.get("action_mode") == "bypass"
 
     # --- the registry ---------------------------------------------------------------------------
@@ -327,7 +330,7 @@ class ToolGate:
         """What the owner's safety rules say of `proposed`, an action that changes something: PASS
         when there is no guard or no rule. Never raises but for a cancellation."""
         result = PASS if self._safety is None else await self._safety.screen(proposed, language=language, ledger=ledger)
-        if self.full_permission and result.verdict != "deny":
+        if self.full_permission and result.verdict not in ("deny", "ask"):
             return PASS
         # Explicit denials win; a stored allow can never waive the owner's global quick switch, but for
         # the narrow rule the owner's own click made for this very tool (a rule that asks has won already).
