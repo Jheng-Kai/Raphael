@@ -590,6 +590,7 @@ class _Ask:
     owner_card_ids: list[str] = field(default_factory=list)
     # The digest of the computer request under way: kept with the card, so that a resume never makes it again.
     computer_digest: str = ""
+    computer_effect: tuple[Effect, dict] | None = None
     resumption: "Resumption | None" = None
     # What the owner said no to in this request: (tool key, the rule that had it asked). Nothing else that
     # needs their yes is asked after it, and the tool is not tried again, whichever other tool is tried.
@@ -2492,7 +2493,17 @@ class AgentService:
         run.written = True
         if getattr(run, "narration", None) is not None:
             ask.steps.extend(steps)
-            return {"status": final.status, "ok": final.status == "done", "text": final.text, "detail": final.detail}
+            result = {"status": final.status, "ok": final.status == "done", "text": final.text, "detail": final.detail}
+            if ask.computer_effect is not None:
+                effect, arguments = ask.computer_effect
+                ask.computer_effect = None
+                terminal = (ResultClass.DONE if result["ok"] else ResultClass.OUTCOME_UNKNOWN if run.actions
+                            else ResultClass.REFUSED if final.status == "denied" else ResultClass.FAILED_BEFORE_EFFECT)
+                result["result_class"] = terminal
+                shown = self._computer_result(None, result)
+                self._effects.finish(effect, terminal, publish=lambda: self._publish_foreground_effect(
+                    effect, "computer", arguments, shown, True))
+            return result
         if ask.superseded and final.status == "cancelled":
             ask.steps.extend(steps)
             reply = self._finish(ask, "operate", final.which, final.text, run.ledger, status=final.status)
@@ -2682,11 +2693,13 @@ class AgentService:
                            instruction=result.instruction or "", blocks=result.blocks or [],
                            result_class=result.result_class, effect_tool=result.name)
 
-    def _computer_result(self, loop: NarratedLoop, result: dict) -> ToolOutcome:
+    def _computer_result(self, loop: NarratedLoop | None, result: dict) -> ToolOutcome:
         """Screen-derived answers remain untrusted for memory and future tool input."""
         tool = ToolResult("computer", result["ok"], {"text": result["text"]},
-                          None if result["ok"] else result["status"], untrusted=True)
-        loop.seen.append(tool)
+                          None if result["ok"] else result["status"], untrusted=True,
+                          result_class=result.get("result_class"))
+        if loop is not None:
+            loop.seen.append(tool)
         return self._loop_result(tool)
 
     async def _narrated(
@@ -2865,7 +2878,7 @@ class AgentService:
                     return PlannedCall(harness_tool(name), args)
                 return None
 
-            async def execute(call_id: str, name: str, args: dict, receipt_id: str) -> ToolOutcome:
+            async def execute(call_id: str, name: str, args: dict, receipt_id: str, effect=None) -> ToolOutcome:
                 nonlocal checked_batch, screenings
                 assert loop is not None
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
@@ -2922,6 +2935,7 @@ class AgentService:
                     if not isinstance(request, str) or not request.strip():
                         return ToolOutcome(False, "bad_arguments")
                     ask.computer_digest = hashlib.sha256(canonical(args).encode()).hexdigest()
+                    ask.computer_effect = (effect, args) if effect is not None else None
                     result = await self._operate(ask, settings, ledger, narration=loop, request=request)
                     if result["status"] == "confirm":
                         loop.response = result
@@ -3086,7 +3100,7 @@ class AgentService:
                         self._publish_foreground_effect(effect, name, args, shown, external or ask.memory_untrusted)
 
                     result, outcome = await self._effects.dispatch(
-                        lambda: execute(call_id, name, args, receipt_id),
+                        lambda: execute(call_id, name, args, receipt_id, effect),
                         lambda item: (item.ok, item.kind, item.result_class), effect=effect, writes=writes, publish=received,
                         seconds=tool_deadline(name, server=ref.server if ref else None),
                     )

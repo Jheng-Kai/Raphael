@@ -31,6 +31,8 @@ def builtin_writes(tool, tier, arguments):
     from ..management import MANAGEMENT_TOOLS, only_reads
 
     if tool in ("computer", "computer_act", "computer_act_final"):
+        if tool == "computer" and isinstance(request := arguments.get("request"), str) and request.strip():
+            return True
         action = arguments.get("action")
         return isinstance(action, str) and action in _COMPUTER_ACTIONS
     return tool == "set_my_job" or (bool(tier) and tool not in _BUILTIN_OBSERVATIONS
@@ -244,8 +246,9 @@ class EffectReceipts:
             if effect is not None:
                 self.recover_started(effect)
             raise
-        except Exception:
-            if effect is not None:
+        except Exception as error:
+            waiting = isinstance(error, loop.Stop) and error.kind == loop.WAITING
+            if effect is not None and not waiting:
                 self.recover_started(effect)
             raise
         else:

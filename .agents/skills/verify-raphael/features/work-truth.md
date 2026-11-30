@@ -18,8 +18,9 @@ tool snapshots and the single CLI driver.
   a call ID. Recovery uses the saved identity, dispatches an approved call once
   and settles each interrupted dispatch independently. A resumed foreground turn
   gives its model the stored result of a completed call it replays. Migration 109
-  installs the receipt schema after earlier database upgrades. Observations, screenshots
-  and display cards remain repeatable. A read deadline reports that nothing changed,
+  installs the receipt schema after earlier database upgrades. Delegated desktop
+  requests track computer input through confirmation and recovery. Observations,
+  screenshots and display cards remain repeatable. A read deadline reports that nothing changed,
   and member exchanges and computer operations keep their own limits.
 - The model reads the terminal class and the tool's instruction. Definite failures
   remain retryable and count toward the loop's failure checks. An uncertain dispatch
