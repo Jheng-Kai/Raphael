@@ -530,6 +530,41 @@ async def test_a_child_that_works_past_its_time_is_stopped_and_reported_as_a_tim
     gate.release.set()
 
 
+async def test_a_child_that_finishes_as_the_budget_runs_out_is_reported_completed(make_rig, monkeypatch):
+    from raphael_core.background import service
+
+    monkeypatch.setattr(service, "DELEGATE_HEARTBEAT_S", 0.01)
+    clock = Clock(5000.0)
+    rig = make_rig(clock=clock)
+    member, source = member_turn(rig)
+    finishing, stuck = Gate(), Gate()
+
+    async def planned(**kwargs):
+        gate = finishing if "finishing part" in json.dumps(kwargs["messages"], ensure_ascii=False) else stuck
+        return await gate.hold(**kwargs)
+
+    rig.client.replies.extend([planned] * 2)
+    real_cancel = rig.service._cancel
+
+    async def cancel_once_the_first_has_finished(params):
+        row = next(row for row in children(rig) if row["id"] == params["task_id"])
+        if "finishing part" in row["text"]:
+            finishing.release.set()
+            await until(lambda: next(item for item in children(rig) if item["id"] == row["id"])["state"] == "done")
+        return await real_cancel(params)
+
+    monkeypatch.setattr(rig.service, "_cancel", cancel_once_the_first_has_finished)
+    running = asyncio.ensure_future(delegate(rig, member, source, tasks=[{"goal": "finishing part"}, {"goal": "stuck part"}],
+                                             timeout_seconds=5))
+    await until(lambda: finishing.active == 1 and stuck.active == 1)
+    clock.now += 6
+    result = await asyncio.wait_for(running, 5)
+    first, second = result.data["results"]
+    assert (first["status"], second["status"]) == ("completed", "timeout")
+    assert [row["state"] for row in children(rig)] == ["done", "cancelled"]
+    stuck.release.set()
+
+
 async def test_the_owners_stop_ends_every_child_with_the_members_turn(make_rig):
     rig = make_rig()
     member, source = member_turn(rig)
