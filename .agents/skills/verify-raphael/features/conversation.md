@@ -368,8 +368,10 @@ before it is transcribed. The receipt also holds the delivery of the reply: `Swi
 (`pieces` and `send_piece` of each channel), records how many pieces and files the app accepted and marks the reply sent once all
 did, so a failed send resumes after the last piece that went out. A failure is recorded (`ChannelReceipts.failed`): network and
 rate limits retry after a wait that doubles, up to six attempts; any other refusal gives the reply up. `MessagingService.resend_unsent`
-sends the replies still pending every minute and at start, under the chat's lock (`Switchboard.resume`), once their turn settled at
-least thirty seconds ago and within a day of the message; it ends with its channel. A piece that went out and was cut short before
+sends the replies still pending every minute and at start, under the chat's lock (`Switchboard.resume`, which skips a chat whose
+lock a live turn holds until the next round), once their turn settled at least thirty seconds ago and within a day of the message;
+an unexpected error on one reply counts as a failed attempt; it ends with its channel. A turn a closing core cuts short is
+expired at every cancel point (`AgentService._cancel_status`), except one a newer message replaced (superseded). A piece that went out and was cut short before
 it was recorded is sent again (at-least-once). Commands, unsupported-message notices and pairing notices carry no key on purpose.
 Offline contract: core/tests/messaging/test_redelivery.py, with the real payload parsers of the three apps, the real piece
 splitting of each channel, a fake chat app and a counting fake model; core/tests/brain/test_channel_receipts_migration.py for the
