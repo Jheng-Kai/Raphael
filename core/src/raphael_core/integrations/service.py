@@ -524,7 +524,8 @@ class IntegrationsService:
         async with self._locks.setdefault(old.id, asyncio.Lock()):
             previous = copy.deepcopy(old)
             new.config.id, new.config.enabled = old.id, old.enabled
-            new.config.tool_pins = old.tool_pins
+            moved = (old.transport, old.command, old.args, old.url) != (new.config.transport, new.config.command, new.config.args, new.config.url)
+            new.config.tool_pins = None if moved else old.tool_pins
             before = {secret_name(old.id, kind, key): self._vault.get(secret_name(old.id, kind, key))
                       for field, kind in (("env", "env"), ("headers", "header"))
                       for key in set(getattr(old, field)) | set(getattr(new.config, field))}

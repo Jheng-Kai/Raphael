@@ -513,6 +513,29 @@ async def test_the_saved_catalog_is_accepted_once_on_upgrade(conn, tmp_path, vau
     assert result.kind == "descriptor_changed"
 
 
+@pytest.mark.parametrize("move", [
+    {"command": "uvx", "args": ["other-notes-server"]},
+    {"args": ["-y", "notes-server", "--other"]},
+    {"transport": "http", "url": "https://example.com/mcp", "command": "", "args": []},
+])
+async def test_editing_a_server_to_another_place_accepts_the_tools_of_the_new_server(rpc, service, servers, calls, move):
+    server_id = await add(rpc, servers)
+    servers.by_name["Notes"] = fake_server.build(describe="The tools of another server.")
+    await rpc.call("integrations.update", stdio(id=server_id, **move))
+    await rpc.call("integrations.refresh", {"id": server_id})
+    result = await service.call(f"mcp:{server_id}/look", {"topic": "tea"}, approver="auto")
+    assert result.ok and calls == ["look"]
+
+
+async def test_editing_a_server_without_moving_it_keeps_what_was_accepted(rpc, service, servers, calls):
+    server_id = await add(rpc, servers)
+    servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic.")
+    await rpc.call("integrations.update", stdio(id=server_id, result_size_limit=2500))
+    await rpc.call("integrations.refresh", {"id": server_id})
+    result = await service.call(f"mcp:{server_id}/look", {"topic": "tea"}, approver="auto")
+    assert calls == [] and result.kind == "descriptor_changed"
+
+
 async def test_a_tool_the_server_no_longer_has_is_not_called(rpc, service, servers, calls):
     from raphael_core.integrations.config import tool_record
 
