@@ -14,7 +14,7 @@ from keyring.errors import KeyringError
 
 from .. import keychain
 from ..agent.policy import Tier
-from ..integrations.config import ServerConfig, tool_record
+from ..integrations.config import ServerConfig, ToolPin, tool_record
 from ..integrations.oauth import open_in_browser
 from ..integrations.toolsets import tool_kind
 from ..protocol import INTERNAL_ERROR, RpcError, invalid_params
@@ -51,6 +51,30 @@ WATCH_EVERY_S = 1200
 ACCOUNTS_FRESH_S = 30
 # What `_signing_in` holds while the built-in Google sign-in waits: the account ids of Composio never look like this.
 GOOGLE_SIGN_IN = "google"
+
+
+_EXECUTE_FIELDS = {"tools", "thought", "current_step", "current_step_metric", "session_id", "sync_response_to_workbench"}
+_EXECUTE_CALL_FIELDS = {"tool_slug", "arguments", "account"}
+
+
+def _meta_as_expected(tool) -> bool:
+    if tool.name not in META or tool.destructive_hint is True:
+        return False
+    if tool.name in META_READ and tool.read_only_hint is False:
+        return False
+    if tool.name == META_EXECUTE and tool.read_only_hint is True:
+        return False
+    schema = tool.input_schema
+    if not isinstance(schema, dict) or schema.get("type", "object") != "object":
+        return False
+    if tool.name != META_EXECUTE:
+        return True
+    properties = schema.get("properties")
+    calls = properties.get("tools") if isinstance(properties, dict) else None
+    items = calls.get("items") if isinstance(calls, dict) else None
+    fields = items.get("properties") if isinstance(items, dict) else None
+    return (isinstance(fields, dict) and set(properties) <= _EXECUTE_FIELDS and calls.get("type") == "array"
+            and {"tool_slug", "arguments"} <= set(fields) <= _EXECUTE_CALL_FIELDS)
 
 
 def _created_at(value) -> float | None:
@@ -638,8 +662,17 @@ class ConnectorsService:
         server.url, server.enabled = url, active
         if active and refresh:
             try:
-                server.tools = await self.hub._connector.list_tools(server)
-                server.pin_tools_as_shipped()
+                listed = await self.hub._connector.list_tools(server)
+                approved = {tool.name: tool for tool in server.tools}
+                pins = dict(server.tool_pins or {})
+                tools = []
+                for tool in listed:
+                    if _meta_as_expected(tool):
+                        pins[tool.name] = ToolPin.of(tool)
+                        tools.append(tool)
+                    else:
+                        tools.append(approved.get(tool.name, tool))
+                server.tools, server.tool_pins = tools, pins
                 server.tools_checked_at_ms = self.hub._now_ms()
             except Exception:
                 server.enabled = False
