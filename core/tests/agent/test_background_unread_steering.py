@@ -119,6 +119,50 @@ async def test_words_a_background_task_never_read_become_their_own_turn(wired, c
         assert [question["state"] for question in background.service.owner_questions.for_turn(origin)] == ["asked"]
 
 
+async def test_send_now_leaves_drained_words_with_the_worker(wired, client, monkeypatch):
+    import json
+
+    agent, background = wired
+    started, release = asyncio.Event(), asyncio.Event()
+    held = []
+
+    async def thinking(**kwargs):
+        started.set()
+        await release.wait()
+        return turn("Checking the time.", [call("local_time", {}, "t1")])
+
+    background.client.replies = [thinking, report("The visit is planned.")]
+    client.chats = [answer("Duplicate answer")]
+    _, task_id = start_task(agent, background)
+    await asyncio.wait_for(started.wait(), 5)
+    said = await typed(agent, "Use the new date.")
+    assert said["steered"]
+    link = background.links.last
+    write = link.worker_peer._write
+
+    def delay_chat(line):
+        request = json.loads(line)
+        if request.get("method") == "host.chat":
+            held.append(line)
+        else:
+            write(line)
+
+    with monkeypatch.context() as wire:
+        wire.setattr(link.worker_peer, "_write", delay_chat)
+        release.set()
+        await until(lambda: held)
+        sent = await agent.call("agent.history.send_now", {"session_id": "live", "member_id": 0, "turn_id": said["turn_id"]})
+    for line in held:
+        write(line)
+    await until(lambda: background.task(task_id).state == "done" and not agent.service._drains)
+    assert sent == {"sent": False}
+    assert agent.service._inbox.get(said["turn_id"])["outcome"] == "steered"
+    assert sum(message.get("content") == "Use the new date."
+               for message in background.client.chat_calls[1]["messages"]) == 1
+    assert not client.chat_calls
+    assert not background.service.words_held()
+
+
 @pytest.mark.parametrize("brain", ["api", "cli"])
 async def test_words_a_background_task_reads_are_settled_once_and_a_restart_never_runs_them(wired, make_rig, client, monkeypatch,
                                                                                            tmp_path, brain):

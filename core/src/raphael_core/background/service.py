@@ -786,19 +786,22 @@ class BackgroundService:
         """The owner's words `run` holds unread, for its worker to read when the task goes on after a yes."""
         return [{"text": text, "ticket": ticket} for ticket, (held, text) in self._handed.items() if held is run]
 
-    async def take_back_words(self, ticket):
-        """The owner sends a message handed to a task now, as a turn of its own: the task lets go of the words if its model
-        has not read them. A worker that read them first has said so before it answers (`_owner_read`)."""
+    async def take_back_words(self, ticket) -> bool:
         entry = self._handed.get(ticket)
         if entry is None:
-            return
+            return False
         run = entry[0]
         if (loop := self._cli_loops.get(run.task_id)) is not None:
-            loop.owner_input.withdraw(ticket)
-        elif (withdraw := getattr(self._host, "withdraw", None)) is not None:
-            await withdraw(run, ticket)
-        if self._handed.get(ticket) is entry:
+            withdrawn = loop.owner_input.withdraw(ticket)
+        elif run.task_id in self._paused:
+            withdrawn = True
+        else:
+            withdraw = getattr(self._host, "withdraw", None)
+            withdrawn = withdraw is not None and await withdraw(run, ticket)
+        if withdrawn and self._handed.get(ticket) is entry:
             del self._handed[ticket]
+            return True
+        return False
 
     def drop_words(self, ticket):
         """The owner took back (deleted, stopped) a message handed to a task: the task drops its words unread, unwaited."""

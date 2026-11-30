@@ -6187,9 +6187,7 @@ class AgentService:
             if active is not None:
                 active.owner_input.withdraw(row['turn_id'])
             if row['turn_id'] in self._held_by_background():
-                # A background task holds it: it lets go first, unless its model read it meanwhile, which settled it.
-                await self._background.take_back_words(row['turn_id'])
-                if self._inbox.get(row['turn_id'])['state'] != 'steering':
+                if not await self._background.take_back_words(row['turn_id']):
                     return {'sent': False}
             self._inbox.requeue(row['turn_id'])
         elif row['state'] != 'queued':

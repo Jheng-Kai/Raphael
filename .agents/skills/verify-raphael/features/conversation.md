@@ -2935,7 +2935,7 @@ stops running with words unread gives them back (`_give_back`: the end of `_carr
 the owner's yes keeps them: its CLI loop holds them, and a worker task gets them again as
 `owner_input` in the `task.run` that goes on. Held words never hold the conversation up:
 `AgentInbox.claim(aside=words_held())` runs a message the task could not take meanwhile.
-「立即送出」 takes them back (`take_back_words`, a settled message answers `sent: false`); a retract or Stop
+「立即送出」 takes them back only if the worker releases them. If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
 drops them unwaited (`drop_words`). While the core closes, a task keeps what it holds, and the
 next start recovers them (`AgentInbox.recover`). A settled message from an interrupted task
 without a saved continuation also returns to the inbox when its turn gave no answer.
