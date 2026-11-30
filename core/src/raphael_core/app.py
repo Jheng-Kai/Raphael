@@ -789,6 +789,9 @@ async def _messaging_answer(app: "App", reply: dict, language: str) -> str:
         question = reply["confirm"]
         await app.call("agent.confirm", {"id": question["id"], "approved": False})
         return f"{question['text']}\n{words(language, 'confirm')}"
+    if reply.get("status") == "duplicate":
+        from .messaging.core import Answer
+        return Answer("")
     from .messaging.core import Answer
     from .services.artifacts import turn_files
     from .answer_forms import forms_plain_text
@@ -1565,6 +1568,7 @@ class App(Router):
         /,
         *,
         attachments: Sequence[Attachment] = (),
+        message: str | None = None,
     ) -> str:
         """A message from a messaging app, through the same entry as a spoken question. Whatever
         needs a yes is refused on the spot: a yes is given at this computer, never from a message.
@@ -1578,6 +1582,8 @@ class App(Router):
             "ui_language": language,
             "source": source,
         }
+        if message is not None:
+            params["channel_message"] = message
         from .messaging.core import session_target
         target = session_target(session_id)
         if session_id.startswith("member:") and target is None:

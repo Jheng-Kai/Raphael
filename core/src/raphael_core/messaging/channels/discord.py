@@ -24,7 +24,8 @@ def incoming(data):
              for item in data.get("attachments", []) if isinstance(item, dict)]
     text = data.get("content") or None
     return Incoming(str(data["channel_id"]), str(author["id"]), author.get("global_name") or author.get("username") or "",
-                    text=None if files else text, caption=text if files else None, attachments=files)
+                    text=None if files else text, caption=text if files else None, attachments=files,
+                    message_id=str(data["id"]) if data.get("id") else None)
 
 
 class DiscordChannel(PairedHistory):

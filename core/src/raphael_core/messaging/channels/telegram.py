@@ -234,7 +234,7 @@ def _incoming(update: dict) -> Incoming | None:
         item = message.get(field_name)
         if isinstance(item, dict) and isinstance(item.get("file_id"), str):
             attachments.append(Attachment("other", item["file_id"]))
-    caption, group = message.get("caption"), message.get("media_group_id")
+    caption, group, message_id = message.get("caption"), message.get("media_group_id"), message.get("message_id")
     return Incoming(
         chat=str(chat_id),
         user=str(user_id),
@@ -245,6 +245,7 @@ def _incoming(update: dict) -> Incoming | None:
         attachments=attachments,
         caption=caption if isinstance(caption, str) else None,
         group=group if isinstance(group, str) and group else None,
+        message_id=str(message_id) if type(message_id) is int else None,
     )
 
 

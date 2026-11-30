@@ -73,6 +73,7 @@ class Ask(Protocol):
         /,
         *,
         attachments: Sequence[File] = (),
+        message: str | None = None,
     ) -> Awaitable[str]: ...
 
 
@@ -105,6 +106,7 @@ class _Album:
     attachments: list[Attachment] = field(default_factory=list)
     caption: str | None = None
     timer: "asyncio.Task[None] | None" = None
+    messages: list[str] = field(default_factory=list)
 
 
 class VoiceTooLarge(Exception):
@@ -247,19 +249,19 @@ class Switchboard:
                 return
             voice = next((a for a in message.attachments if a.kind == "voice"), None)
             if voice is not None and self._transcribe is not None:
-                await self._converse(message.chat, language, voice=voice)
+                await self._converse(message.chat, language, voice=voice, message=message.message_id)
             else:
                 await self._take_files(
-                    message.chat, language, message.attachments, message.caption
+                    message.chat, language, message.attachments, message.caption, message.message_id
                 )
             return
         if text.startswith("/"):
             await self._command(message.chat, text, language)
             return
-        await self._converse(message.chat, language, text=text)
+        await self._converse(message.chat, language, text=text, message=message.message_id)
 
     async def _take_files(
-        self, chat: str, language: str, attachments: list[Attachment], caption: str | None
+        self, chat: str, language: str, attachments: list[Attachment], caption: str | None, message: str | None = None
     ) -> None:
         """A message (or an album) without text: its images and PDFs are asked about, with the
         caption as the request; one with none of them gets the reply that says what is read."""
@@ -267,7 +269,7 @@ class Switchboard:
                  self._channel.kind in ("slack", "discord") and a.kind == "other"]
         if files:
             await self._converse(
-                chat, language, text=caption or "", files=files
+                chat, language, text=caption or "", files=files, message=message
             )
         elif attachments:
             logger.info(
@@ -286,6 +288,8 @@ class Switchboard:
         album.attachments.extend(message.attachments[: max(room, 0)])
         if album.caption is None and message.caption:
             album.caption = message.caption
+        if message.message_id is not None:
+            album.messages.append(message.message_id)
         if album.timer is not None:
             album.timer.cancel()
         album.timer = self._spawn(lambda: self._end_album(key))
@@ -295,7 +299,9 @@ class Switchboard:
         await asyncio.sleep(self._album_wait)
         album = self._albums.pop(key, None)
         if album is not None:
-            await self._take_files(key[0], album.language, album.attachments, album.caption)
+            await self._take_files(
+                key[0], album.language, album.attachments, album.caption, ",".join(sorted(set(album.messages))) or None
+            )
 
     async def _meet_stranger(self, message: Incoming, language: str) -> None:
         code = self.pairing.issue(message.user, message.chat, message.name)
@@ -317,7 +323,7 @@ class Switchboard:
             await self._reply(chat, words(language, "intro"))
 
     async def _converse(
-        self, chat, language, *, text=None, voice=None, files=(),
+        self, chat, language, *, text=None, voice=None, files=(), message=None,
     ):
         if voice is None and not files and not (text or "").strip():
             return
@@ -328,7 +334,7 @@ class Switchboard:
             # Scheduling the notice never delays registration with the per-chat FIFO lock.
             self._spawn(lambda: self._reply(chat, words(language, "queued")))
         try:
-            await self._converse_in_order(chat, language, text=text, voice=voice, files=files)
+            await self._converse_in_order(chat, language, text=text, voice=voice, files=files, message=message)
         finally:
             remaining = self._pending_chats[chat] - 1
             if remaining:
@@ -345,9 +351,11 @@ class Switchboard:
         text: str | None = None,
         voice: Attachment | None = None,
         files: Sequence[Attachment] = (),
+        message: str | None = None,
     ) -> None:
         if voice is None and not files and not (text or "").strip():
             return
+        asked = {} if message is None else {"message": message}
         # One question at a time for a chat: a second would cancel the first in the assistant.
         lock = self._locks.setdefault(chat, asyncio.Lock())
         async with lock:
@@ -375,14 +383,14 @@ class Switchboard:
                             if not self._chat_allowed(chat):
                                 return
                             answer = await self._ask(
-                                session, text or "", language, source, attachments=taken
+                                session, text or "", language, source, attachments=taken, **asked
                             )
                         finally:
                             del taken
                     else:
                         if not self._chat_allowed(chat):
                             return
-                        answer = await self._ask(session, text or "", language, source)
+                        answer = await self._ask(session, text or "", language, source, **asked)
             except asyncio.CancelledError:
                 raise
             except _Say as say:

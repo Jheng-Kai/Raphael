@@ -22,7 +22,8 @@ def incoming(data):
              for item in data.get("files", []) if isinstance(item, dict)]
     text = data.get("text") or None
     return Incoming(str(data["channel"]), str(data["user"]), str(data["user"]), text=None if files else text,
-                    caption=text if files else None, attachments=files)
+                    caption=text if files else None, attachments=files,
+                    message_id=data["ts"] if isinstance(data.get("ts"), str) and data["ts"] else None)
 
 
 class SlackChannel(PairedHistory):

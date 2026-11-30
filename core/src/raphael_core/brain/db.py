@@ -2582,6 +2582,22 @@ COMMIT;
 """
 
 
+_MIGRATIONS[111] = """
+BEGIN;
+CREATE TABLE IF NOT EXISTS channel_receipts (
+    channel_key TEXT PRIMARY KEY,
+    turn_id INTEGER NOT NULL,
+    received_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS channel_receipts_turn ON channel_receipts(turn_id);
+CREATE TRIGGER IF NOT EXISTS channel_receipts_delete AFTER DELETE ON agent_turns BEGIN
+    DELETE FROM channel_receipts WHERE turn_id = OLD.id;
+END;
+PRAGMA user_version = 111;
+COMMIT;
+"""
+
+
 LATEST_VERSION = max(_MIGRATIONS)
 
 

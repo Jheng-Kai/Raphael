@@ -550,6 +550,7 @@ class _Ask:
     admission_stopped: bool = False
     superseded: bool = False
     direct_reply: bool = False
+    channel_key: str | None = None
     files_ready: asyncio.Event = field(default_factory=asyncio.Event, compare=False)
     page_call: str | None = None
     recorded_cost: float = 0.0
@@ -1312,6 +1313,9 @@ class AgentService:
         text = _str(params, "text", blank=True)
         language = _str(params, "ui_language")
         quote = quote_from_wire(params.get("quote"))
+        channel_message = params.get("channel_message")
+        if channel_message is not None and (not isinstance(channel_message, str) or not 0 < len(channel_message) <= 1024):
+            raise invalid_params("channel_message must be a short string")
         destination = params.get("destination")
         if destination not in (None, QUICK):
             raise invalid_params("destination must be quick or absent")
@@ -1347,6 +1351,7 @@ class AgentService:
             transcript_ms=params.get("transcript_ms"),
             place=place,
             replacing_session=old.session_id if old else None,
+            channel_message=channel_message,
         )
 
     def _destination(self, member_id: int, conversation_id: int | None, *, quick: bool) -> int:
@@ -1416,6 +1421,7 @@ class AgentService:
         intent: str | None = None,
         place: tuple[int, int] | None = None,
         replacing_session: str | None = None,
+        channel_message: str | None = None,
     ) -> dict:
         """One request, as `agent.ask` answers it. `attachments` are the files handed with it
         (`services.attachments.Attachment`, at most MAX_ATTACHMENTS), saved on typed admission; with
@@ -1491,6 +1497,10 @@ class AgentService:
             raise RpcError(
                 INVALID_PARAMS, "Invalid params: attachments (count)", {"kind": "count"}
             )
+        if channel_message is not None and ask.source in _PLATFORMS:
+            ask.channel_key = f"{ask.session_id}#{channel_message}"
+            if (seen := self._inbox.receipts.find(ask.channel_key)) is not None:
+                return {"status": "duplicate", "turn_id": seen["turn_id"]}
         ask.draft_text = ask.original_text if ask.original_text is not None else ask.text
         if ask.attachments and not ask.text.strip():
             ask.text = _LOOK_AT_THIS[self._chat_language(ask)]
@@ -1499,7 +1509,9 @@ class AgentService:
         self._yield_reactions((speaker.id, conversation_id))
         if resumption is None and not ask.quick and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
             # A messaging chat's reply that answers the question waiting there is that answer, and nothing else to run.
-            self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
+            recorded = self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
+            if ask.channel_key and recorded:
+                self._inbox.receipts.claim(ask.channel_key, recorded)
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
             return await self._queue_ask(ask)
@@ -1597,6 +1609,8 @@ class AgentService:
         self._admitting.append(ask)
         try:
             async with lock:
+                if ask.channel_key and (seen := self._inbox.receipts.find(ask.channel_key)) is not None:
+                    return {"status": "duplicate", "turn_id": seen["turn_id"]}
                 existing = self._inbox.find(*scope, ask.session_id)
                 if existing and ask.source not in _PLATFORMS and (not ask.place or existing['turn_id'] != ask.place[0]):
                     return {"status": "queued", "turn_id": existing['turn_id']}
