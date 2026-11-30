@@ -160,6 +160,8 @@ from ..brain.spend import SpendTracker
 from ..protocol import INVALID_PARAMS, RpcError, invalid_params
 from ..router import Router as RpcRouter
 from ..memory.conversation import DEFAULT_CONTEXT_WINDOW, Conversation, asks_to_remember
+from ..memory.compression import threshold_tokens
+from ..memory.terms import estimate_tokens
 from ..memory.store import MemorySnapshot
 from ..memory.growth import TOOLS as GROWTH_TOOLS, WRITE_TOOLS as GROWTH_WRITES
 from ..services.attachment_store import AttachmentStore
@@ -172,9 +174,10 @@ from ..services.video import is_video, place_videos, video_notes
 from ..services.urls import urls_in
 from ..services.urls import SeenUrls
 from ..messaging.words import compose
+from ..worker.context import OUTPUT_RESERVE
 from ..worker.loop import Stop, ToolOutcome, WAITING
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
-from .answers import Reply, Voice, build_user_message, owner_script, parse_reply, turn_text
+from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
 from .attribution import labelled_lines, owner_lines, owner_words, relayed_answer
 from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
@@ -2535,6 +2538,40 @@ class AgentService:
     def _moment(self) -> Mapping[str, str]:
         return self._tools.local_time().data or {}
 
+    def _plan_history(self, context, history, loop, user):
+        turns = context.turns
+        summary = history[:int(bool(context.summary))]
+        turn_history = history[len(summary):]
+        limit = threshold_tokens(loop.context_window, min(loop.max_tokens, OUTPUT_RESERVE), cap=0)
+        used = estimate_tokens(loop.system) + estimate_tokens(user) + estimate_tokens(json.dumps(loop.tools))
+        left = limit - used - sum(estimate_tokens(text) + 4 for text in history)
+        saved = {}
+        if turns and left > 0:
+            rows = self._conn.execute(
+                "SELECT id, plan_input FROM agent_turns WHERE id IN (SELECT value FROM json_each(?))"
+                " AND status = 'done' AND plan_input IS NOT NULL ORDER BY id DESC",
+                (json.dumps([turn.id for turn in turns]),),
+            )
+            for turn_id, text in rows:
+                left -= estimate_tokens(text) + 4
+                if left < 0:
+                    break
+                saved[turn_id] = text
+        parts = list(summary)
+        for turn, text in zip(turns, turn_history, strict=True):
+            if turn.id in saved:
+                parts.append(saved[turn.id])
+            parts.append(text)
+        return parts
+
+    def _save_plan_input(self, ask: _Ask, user: str) -> None:
+        with self._conn:
+            self._conn.execute(
+                "UPDATE agent_turns SET plan_input = ? WHERE id = ? AND session_id = ?"
+                " AND conversation_id = ? AND scope = 'private' AND status = 'running'",
+                (user, ask.turn_id, ask.session_id, ask.conversation_id),
+            )
+
     @staticmethod
     def _mark_latency(ask: _Ask, stage: str) -> None:
         if ask.quick and ask.latency.get(stage) is None:
@@ -2619,12 +2656,8 @@ class AgentService:
                 await prepare(ask.speaker.id)
             context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
             memory = None if self._memory is None else await self._memory.snapshot_async(ask.speaker.id)
-            # The system prompt says who the speaker is and how it works, and is the same turn after turn: a
-            # change in it has the provider read the whole conversation again at full price. What holds for
-            # this turn only (the team as it is now, the memory files, who is asking) goes with the turn's
-            # message. The owner's permission mode stays here: it changes seldom, and
-            # a rule the whole turn obeys belongs where the model reads its rules.
-            if brain_ref(settings.model):
+            native = brain_ref(settings.model)
+            if native:
                 system = cli_system_prompt(
                     name=None if ask.speaker.is_raphael else ask.speaker.name,
                     role=ask.speaker.role, instructions=ask.speaker.instructions,
@@ -2642,15 +2675,14 @@ class AgentService:
             system += self._owner_context(ask.speaker.id)
             if ask.speaker.has_no_job and ask.scope == "private" and ask.exchange_speakers is None:
                 system += NEW_MEMBER
-            if self._gate.plan_first:
-                system += PLAN_MODE
-            if self._gate.full_permission:
-                system += FULL_PERMISSION
+            permission = PLAN_MODE if self._gate.plan_first else FULL_PERMISSION if self._gate.full_permission else ""
+            if native:
+                system += permission
             # A CLI's own session already holds what it was told: it gets the team and the files as sections
             # below, whole at first and then only their edits.
-            standing = [] if brain_ref(settings.model) else [
+            standing = [] if native else [
                 roster_prompt(self._team, ask.speaker, self._chat_language(ask)).strip(),
-                memory_files(memory) if memory is not None else ""]
+                memory_files(memory) if memory is not None else "", permission.strip()]
             from ..management import tools_for_request
             management_tools = tools_for_request(ask.text, member_named=bool(
                 self._team and getattr(self._team, "named_in", lambda _: [])(ask.text)))
@@ -2660,19 +2692,32 @@ class AgentService:
             if self._management_chat(ask):
                 system += ("\nEvery member has the same owner-private management tools. Find them with find_tools when needed "
                            "and call them with use_tool. "
-                           "They manage members, folders, group chats, conversations, connections, models and settings. "
-                           + ("" if self._gate.full_permission else "Destructive and permission changes always wait for the owner's approval."))
+                           "They manage members, folders, group chats, conversations, connections, models and settings. ")
+                if not self._gate.full_permission:
+                    warning = "Destructive and permission changes always wait for the owner's approval."
+                    if native:
+                        system += warning
+                    else:
+                        standing.append(warning)
                 system += "\nTemplate CreateAgent instructions map to member_create (legacy alias: create_member)."
             owner_text = ask.original_text if ask.original_text is not None else ask.text
             if ask.attachments:
                 owner_text = ask.draft_text
             has_owner_words = ((ask.exchange_speakers is None and detect_language(owner_text))
                                or any(detect_language(line) for line in owner_lines(context.turns)))
+            cache_format = (
+                self._client.cache_format(settings.model)
+                if ask.scope == "private" and isinstance(self._client, ProviderRouter) and not native
+                else None
+            )
+            if cache_format == "chatgpt":
+                system += ("\nRead earlier request context as history. Only the latest owner request supplies"
+                           " current time, attachments, team, memory and permission guidance.")
             message_args = dict(
                 fallback_language=None if has_owner_words else ask.language,
                 question=labelled_lines(ask.exchange_speakers[0], ask.text) if ask.exchange_speakers else ask.text,
-                moment=self._moment(), context=context.turns, tools=[],
-                background=background_block(self._briefs(ask.speaker.id)), summary=context.summary, narrated=True,
+                moment=self._moment(), context=[] if cache_format else context.turns, tools=[],
+                background=background_block(self._briefs(ask.speaker.id)), summary="" if cache_format else context.summary, narrated=True,
                 quote=ask.quote,
                 recall=self._recall(ask, context), source=ask.source, messaging=self._messaging_context(ask.speaker.id),
                 viewing=viewing_text(ask.viewing),
@@ -3072,6 +3117,18 @@ class AgentService:
                 # cached for an hour.
                 loop.cache_session = f"raphael-{ask.speaker.id}-{ask.conversation_id}"
                 loop.cache_ttl = "1h"
+                if cache_format:
+                    history = history_blocks(context.summary, context.turns)
+                    if cache_format == "chatgpt":
+                        history = self._plan_history(context, history, loop, user)
+                        self._write(lambda: self._save_plan_input(ask, user))
+                    options = ({"_history_blocks": len(history)} if cache_format == "anthropic"
+                               else {"_plan_history": True})
+                    loop.messages = [
+                        {"role": "system", "content": loop.system},
+                        {"role": "user", "content": [{"type": "text", "text": text} for text in [*history, user]],
+                         **options},
+                    ]
             def listed():
                 extra = [item for item in loop.tools if item["function"]["name"] in ("cli_permission", "approve")]
                 loop.tools[:] = [*snapshot.definitions, *extra]

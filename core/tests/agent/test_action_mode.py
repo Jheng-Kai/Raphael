@@ -80,4 +80,6 @@ async def test_allow_all_does_the_whole_job_in_a_conversation_without_a_card(mak
     done = await typed(rig, "Save an example")
     assert done["status"] != "confirm" and done["text"] == "Done."
     assert calls == ["note"]
-    assert "<full_permission>" in client.chat_calls[0]["messages"][0]["content"]
+    system, request = client.chat_calls[0]["messages"][:2]
+    assert "<full_permission>" in request["content"]
+    assert "<full_permission>" not in system["content"]
