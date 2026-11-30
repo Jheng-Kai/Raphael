@@ -87,3 +87,26 @@ async def test_stopped_steer_not_read_after_late_forget(make_rig, conn):
         original_forget(run, ticket)
     assert all(words not in str(call["messages"]) for call in rig.client.chat_calls)
     assert settled == []
+
+
+async def test_words_taken_back_from_a_task_are_forgotten_when_it_ends(make_rig, conn):
+    rig = make_rig()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def working(**kwargs):
+        started.set()
+        await release.wait()
+        return report("Answer without the words")
+
+    rig.client.replies = [working]
+    history = AgentHistory(conn)
+    turn_id = history.add(session_id="s1", question="Work", route="delegate", prefix="", text="Working", status="running", cost_usd=0)
+    task_id = rig.submit()
+    rig.service.attach_turn(task_id, turn_id)
+    await asyncio.wait_for(started.wait(), 2)
+    assert await rig.service.steer(0, history.get(turn_id).conversation_id, "Take the other route.", ticket=78)
+    rig.service.drop_words(78)
+    assert 78 in rig.service._withdrawn
+    release.set()
+    await rig.wait_for_reports()
+    assert not rig.service._withdrawn
