@@ -196,6 +196,7 @@ export const th = {
   "update.ready": "ตรวจสอบการอัปเดตแล้ว พร้อมเริ่มใหม่",
   "update.install": "ดาวน์โหลดและเริ่มใหม่",
   "update.restart": "เริ่มใหม่เพื่ออัปเดต",
+  "update.updating": "กำลังอัปเดต",
   "update.now": "อัปเดต",
   "desktop.update": "อัปเดต",
   "members.setUp": "ตั้งค่า",

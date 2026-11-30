@@ -1495,7 +1495,7 @@ export function checkRendered(name, context = {}) {
     require(!button.hasAttribute("title"), "the update button has no tooltip");
     require(!zh || button.getAttribute("aria-label") === "新版本 1.1.0 重新啟動以更新", "the accessible name includes the release version and the restart action");
     const color = document.createElement("span");
-    color.style.color = "var(--raphael-icon)";
+    color.style.color = collapsed ? "var(--raphael-icon)" : "var(--raphael-text)";
     document.body.append(color);
     const blue = getComputedStyle(color).color;
     color.remove();
@@ -1511,12 +1511,15 @@ export function checkRendered(name, context = {}) {
         Math.abs(iconBox.top + iconBox.bottom - box.top - box.bottom) <= 1, "the icon is centered in the 36px rail button");
     } else {
       require(visible(act) && words === (zh ? "重新啟動以更新" : act.textContent), `only the restart action is visible (saw "${words}")`);
+      require(getComputedStyle(act).color === blue, "the restart action uses Raphael's blue");
       const range = document.createRange();
       range.selectNodeContents(act);
       const text = range.getBoundingClientRect(), actBox = act.getBoundingClientRect();
       require(act.scrollWidth <= act.clientWidth + 1 && text.left >= Math.max(box.left, iconBox.right) - 0.5 &&
         text.right <= Math.min(box.right, actBox.right) + 0.5 && text.top >= box.top - 0.5 && text.bottom <= box.bottom + 0.5,
         "the whole restart action fits after the icon and inside the button");
+      require(getComputedStyle(act).textAlign === "center" && Math.abs(iconBox.left + actBox.right - box.left - box.right) <= 1,
+        "the download icon and restart action are centred in the button");
     }
     return {check:name};
   }

@@ -174,6 +174,7 @@ export const en = {
   "update.ready": "Update verified; ready to restart.",
   "update.install": "Download and restart",
   "update.restart": "Restart to update",
+  "update.updating": "Updating",
   "update.now": "Update",
   "members.setUp": "Set up",
   "chat.ask.setupTelegram": "Help me set up Telegram",

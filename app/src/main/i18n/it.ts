@@ -196,6 +196,7 @@ export const it = {
   "update.ready": "Aggiornamento verificato; pronto al riavvio.",
   "update.install": "Scarica e riavvia",
   "update.restart": "Riavvia per aggiornare",
+  "update.updating": "Aggiornamento…",
   "update.now": "Aggiorna",
   "desktop.update": "Aggiorna",
   "members.setUp": "Configura",

@@ -67,6 +67,18 @@ test("the floating card's collapse action has its own label in all fifteen local
   expect((catalogs["zh-TW"] as Record<string, string>)["cardFloat.collapse"]).toBe("收起");
 });
 
+test("the sidebar has an updating label in all fifteen locales", () => {
+  expect(LOCALES).toHaveLength(15);
+  for (const { id } of LOCALES) {
+    const messages = catalogs[id] as Record<string, string>;
+    expect(messages["update.updating"]?.trim(), id).toBeTruthy();
+    expect(messages["update.updating"], id).not.toBe(messages["update.downloading"]);
+  }
+  expect(catalogs.en).toHaveProperty(["update.updating"], "Updating");
+  expect(catalogs["zh-TW"]).toHaveProperty(["update.updating"], "更新中");
+  expect(catalogs["zh-CN"]).toHaveProperty(["update.updating"], "更新中");
+});
+
 const CJK = /[\u3400-\u9fff\u3040-\u30ff]/;
 
 /** The string literals in `files` (TypeScript sources) that hold Chinese or Japanese text, except 《…》 notices. */

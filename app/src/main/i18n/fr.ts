@@ -196,6 +196,7 @@ export const fr = {
   "update.ready": "Mise à jour vérifiée ; redémarrage possible.",
   "update.install": "Télécharger et redémarrer",
   "update.restart": "Redémarrer pour mettre à jour",
+  "update.updating": "Mise à jour…",
   "update.now": "Mettre à jour",
   "desktop.update": "Mettre à jour",
   "members.setUp": "Configurer",

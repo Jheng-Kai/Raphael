@@ -196,6 +196,7 @@ export const de = {
   "update.ready": "Update geprüft; bereit zum Neustart.",
   "update.install": "Herunterladen und neu starten",
   "update.restart": "Zum Aktualisieren neu starten",
+  "update.updating": "Wird aktualisiert",
   "update.now": "Aktualisieren",
   "desktop.update": "Aktualisieren",
   "members.setUp": "Einrichten",

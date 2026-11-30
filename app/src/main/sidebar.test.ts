@@ -339,3 +339,13 @@ test("private timeline events use the full conversation column", () => {
   const css = readFileSync("src/main/conversations.css", "utf8");
   expect(css).toMatch(/\.page-agent \.tn > \.ra \{[^}]*max-width: 100%;/);
 });
+
+test("the update row centres its content and uses Raphael's blue for ready and updating", () => {
+  const css = readFileSync("src/main/sidebar.css", "utf8");
+  const base = css.match(/^\.side \.side-foot \.sidebar-update-btn \{([^}]*)\}/m)?.[1];
+  const blue = css.match(/^\.side \.side-foot \.sidebar-update-btn:is\(\[data-update-ready\], \[data-update-updating\]\) \{([^}]*)\}/m)?.[1];
+  expect.soft(base).toContain("justify-content: center;");
+  expect.soft(base).toContain("text-align: center;");
+  expect.soft(base).toContain("color: var(--text);");
+  expect(blue).toContain("color: var(--raphael-text);");
+});

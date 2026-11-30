@@ -2,6 +2,35 @@ import { Window } from "happy-dom";
 import { expect, it, vi } from "vitest";
 import { checkRendered } from "./checks.mjs";
 
+it.each(["light", "dark"])("checks the expanded sidebar release row's colour and alignment in %s", theme => {
+  const browser = new Window();
+  const { document } = browser;
+  const blue = "#086ba9";
+  const iconBlue = theme === "light" ? "#0a7cc4" : blue;
+  document.body.innerHTML = `<style>
+      :root { --raphael-icon: ${iconBlue}; --raphael-text: ${blue}; }
+      .sidebar-update-btn { color: var(--raphael-text); text-align: center; }
+    </style><nav class="side"><button class="sidebar-update-btn"><svg class="i"></svg><span class="nav-t">Restart to update</span></button></nav>`;
+  const button = document.querySelector("button"), icon = button.querySelector("svg"), words = button.querySelector(".nav-t");
+  const rect = (left, right) => ({ left, right, width: right - left, top: 0, bottom: 20, height: 20 });
+  button.getBoundingClientRect = () => rect(0, 200);
+  icon.getBoundingClientRect = () => rect(36, 52);
+  words.getBoundingClientRect = () => rect(60, 164);
+  document.createRange = () => ({ selectNodeContents() {}, getBoundingClientRect: () => words.getBoundingClientRect() });
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("innerWidth", 1120);
+  vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
+  try {
+    expect(checkRendered("sidebar-update")).toEqual({ check: "sidebar-update" });
+    icon.getBoundingClientRect = () => rect(12, 28);
+    words.getBoundingClientRect = () => rect(36, 140);
+    expect(() => checkRendered("sidebar-update")).toThrow("centred in the button");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
 it("checks the Tools card and rejects a highlighted row without keyboard focus", () => {
   const browser = new Window();
   const { document } = browser;

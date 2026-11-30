@@ -112,8 +112,10 @@ npm run look -- profile appearance dictation tools safety models about settings-
 ## Signed updates
 
 Time zone keeps its owner row. Updates are available in About and the sidebar.
-The sidebar's release row shows only 重新啟動以更新 (Restart to update in every locale) after a download icon in Raphael's blue.
-Screen readers also hear the version. The collapsed sidebar shows the blue icon alone.
+The sidebar's release row stays hidden during background checks and downloads. When a release can be installed, it centres
+the download icon and `update.restart` in Raphael's blue. Pressing shows the same icon and `update.updating` in a disabled pill.
+An error centres the message and gives its full text in the tooltip. Waiting for members keeps the cancel control in place.
+Screen readers also hear the version. The collapsed sidebar shows the blue download icon alone.
 A newer database also offers an update directly from its startup notice.
 
 ```powershell

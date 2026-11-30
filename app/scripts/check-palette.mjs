@@ -76,6 +76,11 @@ for (const [theme, palette] of Object.entries({ light, dark })) {
   // The lights of a sidebar row (sidebar-light.ts) are read on every surface a row stands on, selected, hovered and pressed too.
   contrast.sidebarLights = Object.fromEntries(["wait", "err", "ok", "text"].map(name => [name, Math.min(...["side", "content", "panel", "hover", "pressed", "selected"].map(surface => +ratio(palette[name], palette[surface]).toFixed(2)))]));
   if (Object.values(contrast.sidebarLights).some(value => value < 3)) process.exitCode = 1;
+  contrast.sidebarUpdate = Object.fromEntries(["side", "hover"].map(surface => {
+    const measured = ratio(palette["raphael-text"], palette[surface]);
+    if (measured < 4.5) process.exitCode = 1;
+    return [surface, +measured.toFixed(2)];
+  }));
   contrast.sendIcon = Object.fromEntries(["panel", "hover", "pressed"].map(surface => [surface, +ratio(palette["accent-icon"], palette[surface]).toFixed(2)]));
   if (Object.values(contrast.sendIcon).some(value => value < 3)) process.exitCode = 1;
   contrast.computerActive = Object.fromEntries(["side", "content", "hover", "pressed"].map(surface => [surface, +ratio(palette["computer-active"], palette[surface]).toFixed(2)]));
