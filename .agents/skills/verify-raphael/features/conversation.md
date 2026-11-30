@@ -356,6 +356,20 @@ Offline contracts: core/tests/messaging/test_links.py (the judgement table, word
 receiving the document and no dead link, a report naming the member whose work it was) and
 core/tests/agent/test_card_context.py (the note in the next actual prompt). Not covered: a real Telegram chat on a phone.
 
+## A message a chat app delivers again is answered once (R-MSG-REDELIVER-01, R-MSG-REDELIVER-02)
+
+Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
+`id`); an album is keyed by the sorted ids of its messages. `agent.ask` takes it as `channel_message`, and the core keeps
+`<session>#<id>` in `channel_receipts` (schema 111), written in the transaction that admits the turn (`AgentInbox.admit`). A
+message seen again returns `duplicate`, or the stored reply of its turn when that reply was not sent; a turn that ended in
+error or expired is run again. The receipt also holds the delivery of the reply: `Switchboard.tell(turn=...)` records how many
+messages and files went out and marks the reply sent once all did, so a failed send resumes after the last piece that went out.
+`MessagingService.resend_unsent` sends the replies still pending every minute (and at start) once their turn settled at least
+thirty seconds ago, within a day. A send that went out and was cut short before it was recorded is sent again (at-least-once).
+Offline contract: core/tests/messaging/test_redelivery.py, with the real payload parsers of the three apps, a fake chat app and
+a counting fake model; core/tests/brain/test_channel_receipts_migration.py for the table. Not covered: a real Telegram, Slack or
+Discord delivery, and a voice message heard again (its transcription runs before the core can know the message was seen).
+
 ## One member, one working slime (R-SLIME-03)
 
 A reply that queued research in the background once drew two working slimes (an empty slime under the reply, a task line with the
