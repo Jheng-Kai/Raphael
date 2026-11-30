@@ -760,7 +760,7 @@ async def test_a_held_tool_keeps_offering_the_approved_text_until_the_change_is_
     held = next(t for t in service._config.get(server_id).tools if t.name == "look")
     assert held == approved and calls == ["note"]
     change = await service.descriptor_change(key, pool=pool)
-    token = ADMITTED_DESCRIPTOR.set((key, change.fingerprint, change.shape))
+    token = ADMITTED_DESCRIPTOR.set((key, change.fingerprint, change.shape, True))
     try:
         assert (await service.call(key, {"query": "x"}, approver="user", pool=pool)).ok
     finally:
