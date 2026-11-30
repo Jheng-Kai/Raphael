@@ -2937,7 +2937,7 @@ the owner's yes keeps them: its CLI loop holds them, and a worker task gets them
 `AgentInbox.claim(aside=words_held())` runs a message the task could not take meanwhile.
 「立即送出」 takes them back only if the worker releases them. If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
 drops them unwaited (`drop_words`). Stop also takes back a native steer still in flight on a background task
-(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words taken back from a task are remembered (`BackgroundService._withdrawn`) and the host
+(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
 removes them from every model request of that task. Stop marks the running turn's inbox row `stopping` and the session's queued, running or waiting
 tasks (`BackgroundService.mark_stopping`) before it cancels; `AgentInbox.recover` ends such a turn as cancelled and a restart
 ends such tasks without starting them. While the core closes, a task keeps what it holds, and the
