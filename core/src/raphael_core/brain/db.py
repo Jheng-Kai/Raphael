@@ -2632,7 +2632,18 @@ def _clean_recovery_drafts(path: Path) -> None:
             logger.warning("Could not remove an unfinished database recovery point")
 
 
-def _backup_database(conn: sqlite3.Connection, path: Path) -> Path:
+def _backup_version(path: Path) -> int | None:
+    try:
+        with closing(sqlite3.connect("file:" + quote(str(path), safe="") + "?mode=ro&immutable=1", uri=True)) as reader:
+            return reader.execute("PRAGMA user_version").fetchone()[0]
+    except sqlite3.Error:
+        return None
+
+
+def _backup_database(conn: sqlite3.Connection, path: Path) -> Path | None:
+    version = _supported_version(conn)
+    if version == 0 and conn.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone() is None:
+        return None
     previous = _recovery_points(path)
     newest = int(previous[0].name[len(path.name) + len(".recovery-"):-len(".sqlite3")]) if previous else 0
     backup = path.with_name(f"{path.name}.recovery-{max(time.time_ns(), newest + 1):020d}.sqlite3")
@@ -2646,7 +2657,8 @@ def _backup_database(conn: sqlite3.Connection, path: Path) -> Path:
         draft.replace(backup)
     finally:
         draft.unlink(missing_ok=True)
-    for older in previous[RECOVERY_POINTS_KEPT - 1:]:
+    same_version = [older for older in previous if _backup_version(older) == version]
+    for older in same_version[RECOVERY_POINTS_KEPT - 1:]:
         try:
             older.unlink(missing_ok=True)
         except OSError:
@@ -2746,7 +2758,7 @@ def migrate(conn: sqlite3.Connection) -> None:
                 conn.executescript(step)
         except Exception as error:
             conn.rollback()
-            if backup is not None and _sqlite_code(error) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            if filename and _sqlite_code(error) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
                 raise DatabaseRecoveryError(file, backup, f"migration {target}") from error
             raise
         except BaseException:

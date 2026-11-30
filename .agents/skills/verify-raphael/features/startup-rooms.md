@@ -23,7 +23,8 @@ R-START-10: the core runs SQLite quick check during startup and writes a recover
 point next to the database with the SQLite backup API before applying pending
 migrations. The core clears unfinished recovery drafts at startup and suspends the
 shell's handshake deadline for database work. A failed backup prevents migration.
-Raphael keeps the three latest recovery points. If integrity or migration
+Raphael keeps the three latest recovery points per schema version. A fresh empty
+database needs no backup. If integrity or migration
 fails, the startup notice shows the database path and localized recovery steps,
 including the latest backup path when available. The same screen offers the signed
 update action. File access errors and database locks use the restart budget. The core, handshake and window

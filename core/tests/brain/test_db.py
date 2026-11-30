@@ -42,6 +42,51 @@ def test_migration_has_reopenable_recovery_point(tmp_path, monkeypatch):
         assert backup.execute("SELECT value FROM recovery_sample").fetchall() == [("preserve me",)]
 
 
+def test_repeated_partial_migrations_keep_the_backup_of_each_schema(tmp_path, monkeypatch):
+    path = tmp_path / "memory.db"
+    with closing(db.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        with conn:
+            conn.execute("CREATE TABLE recovery_sample(value TEXT)")
+            conn.execute("INSERT INTO recovery_sample VALUES ('original')")
+
+    def advance(conn):
+        with conn:
+            conn.execute("INSERT INTO recovery_sample VALUES ('upgrade')")
+            conn.execute(f"PRAGMA user_version={version + 1}")
+
+    def fail(conn):
+        raise sqlite3.OperationalError("Migration could not finish")
+
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, advance)
+    monkeypatch.setitem(db._MIGRATIONS, version + 2, fail)
+    monkeypatch.setattr(db, "LATEST_VERSION", version + 2)
+    for _ in range(5):
+        with pytest.raises(db.DatabaseRecoveryError, match=f"migration {version + 2}"):
+            db.connect(path)
+
+    backups = {}
+    for backup in tmp_path.glob("memory.db.recovery-*.sqlite3"):
+        with closing(sqlite3.connect(backup)) as readable:
+            saved_version = readable.execute("PRAGMA user_version").fetchone()[0]
+            values = readable.execute("SELECT value FROM recovery_sample ORDER BY rowid").fetchall()
+            backups.setdefault(saved_version, []).append(values)
+    assert backups.get(version) == [[("original",)]]
+    assert backups[version + 1] == [[("original",), ("upgrade",)]] * 3
+
+
+@pytest.mark.parametrize("precreate", [False, True])
+def test_fresh_database_creates_no_recovery_point(tmp_path, precreate):
+    path = tmp_path / "memory.db"
+    if precreate:
+        path.touch()
+
+    with closing(db.connect(path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
+
+    assert not list(tmp_path.glob("memory.db.recovery-*.sqlite3"))
+
+
 def test_corrupt_database_refuses_to_open_without_touching_files(tmp_path):
     path = tmp_path / "memory.db"
     original = b"not a valid SQLite database"
