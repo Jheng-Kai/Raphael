@@ -1974,7 +1974,7 @@ class AgentService:
         finally:
             if task.cancelled() and ask.turn_id:
                 self._finish(ask, "answer", "understood", phrase(ask.language, "denied"),
-                             ask.ledger or Ledger(self._spend), status="cancelled")
+                             ask.ledger or Ledger(self._spend), status="expired" if self._closing else "cancelled")
             if ask.quick:
                 logger.info("Quick latency ms: %s", json.dumps(ask.latency, sort_keys=True))
                 ask.trace_logged = True
@@ -7128,7 +7128,7 @@ class AgentService:
         negative, ...) or a prefix as the model wrote it. A member of the team says it with no
         prefix: it speaks in plain sentences."""
         prefix = _prefix(ask.language, which) if ask.speaker.is_raphael else ""
-        if status == "cancelled" and ask.exchange_speakers is None:
+        if status in ("cancelled", "expired") and ask.exchange_speakers is None:
             # A stop says nothing: the turn keeps the words it already had and is closed, with no 已取消 (R-CHAT-STOP-02). Only a
             # colleague's exchange keeps the words, which the member that asked reads as the answer.
             prefix, text = "", ""

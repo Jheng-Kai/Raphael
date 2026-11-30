@@ -558,6 +558,12 @@ class Switchboard:
             self._receipts.finish(turn)
         return True
 
+    async def resume(
+        self, chat: str, text: str | Sequence[str], *, files: Sequence[File] = (), turn: int,
+    ) -> bool:
+        async with self._locks.setdefault(chat, asyncio.Lock()):
+            return await self.tell(chat, text, files=files, turn=turn)
+
     async def welcome(self, chat: str) -> None:
         """Tell a user whose code was just approved that they are in."""
         try:

@@ -280,8 +280,8 @@ class MessagingService:
                 continue
             answer = await self._recall(row["turn_id"], self._language())
             if answer is not None:
-                await running.switchboard.tell(
-                    target[2], getattr(answer, "parts", answer), files=getattr(answer, "files", ()), turn=getattr(answer, "turn", None),
+                await running.switchboard.resume(
+                    target[2], getattr(answer, "parts", answer), files=getattr(answer, "files", ()), turn=row["turn_id"],
                 )
 
     async def report(

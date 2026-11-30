@@ -46,3 +46,14 @@ def test_a_message_is_claimed_once():
     receipts.claim("telegram:1#7", 1)
     receipts.claim("telegram:1#7", 2)
     assert receipts.find("telegram:1#7")["turn_id"] == 1
+
+
+def test_pending_receipts_are_looked_up_by_their_own_index():
+    conn = db.connect(":memory:")
+    plan = " ".join(
+        row[3] for row in conn.execute(
+            "EXPLAIN QUERY PLAN SELECT turn_id FROM channel_receipts WHERE state='pending' AND received_at_ms>=?"
+            " ORDER BY received_at_ms", (0,),
+        )
+    )
+    assert "channel_receipts_pending" in plan

@@ -26,25 +26,31 @@ class CountingModel(EchoClient):
     def __init__(self):
         super().__init__()
         self.invocations = 0
+        self.hold = None
+
+    async def _enter(self):
+        self.invocations += 1
+        if self.hold is not None:
+            await self.hold.wait()
 
     async def complete_json(self, **kwargs):
-        self.invocations += 1
+        await self._enter()
         return await super().complete_json(**kwargs)
 
     async def decide(self, **kwargs):
-        self.invocations += 1
+        await self._enter()
         return await super().decide(**kwargs)
 
     async def plan_tools(self, **kwargs):
-        self.invocations += 1
+        await self._enter()
         return await super().plan_tools(**kwargs)
 
     async def chat_tools(self, **kwargs):
-        self.invocations += 1
+        await self._enter()
         return await super().chat_tools(**kwargs)
 
     async def chat_text(self, **kwargs):
-        self.invocations += 1
+        await self._enter()
         return await super().chat_text(**kwargs)
 
 
@@ -118,8 +124,9 @@ def type_of(kind, channel, identity):
 
 
 class Chat:
-    def __init__(self, directory, kind):
+    def __init__(self, directory, kind, member=False):
         self.directory, self.kind, self.make = directory, kind, MAKE[kind]
+        self.member, self.member_id, self.account = member, 0, kind
         self.model = CountingModel()
         self.sent = []
         self.fault = {"send": False, "crash": False, "stop": asyncio.Event()}
@@ -138,15 +145,19 @@ class Chat:
         service._base_types = {self.kind: type_of(self.kind, channel, self.identity)}
         service._transcribe = self._hear
         service._types = dict(service._base_types)
+        if self.member:
+            self.member_id = self.member_id or self.app.members.store.create_member(name="Ada").id
+            self.account = f"member:{self.member_id}:{self.kind}"
+            service._member_type(self.member_id, self.kind)
         user, chat = PEOPLE[self.kind]
-        config = service._config.channel(self.kind)
+        config = service._config.channel(self.account)
         config.enabled, config.bot_id, config.allowed = True, self.identity["id"], [AllowedUser(user, "Ann", chat)]
-        service._vault.set(secret_name(self.kind, "token"), "secret-token")
+        service._vault.set(secret_name(self.account, "token"), "secret-token")
         service.start()
 
     @property
     def board(self):
-        return self.app.messaging._running[self.kind].switchboard
+        return self.app.messaging._running[self.account].switchboard
 
     async def deliver(self, message_id, text):
         await self.deliver_incoming(self.make(message_id, text))
@@ -169,15 +180,15 @@ class Chat:
         await self.app.aclose()
 
     async def turns(self):
-        return (await self.app.call("agent.history.list", {}))["turns"]
+        return (await self.app.call("agent.history.list", {"member_id": self.member_id}))["turns"]
 
 
 @pytest.fixture
 async def chat_of(tmp_path):
     made = []
 
-    async def build(kind):
-        chat = Chat(tmp_path, kind)
+    async def build(kind, member=False):
+        chat = Chat(tmp_path, kind, member)
         await chat.start()
         made.append(chat)
         return chat
@@ -324,17 +335,38 @@ async def test_a_reply_sent_just_before_the_core_stopped_is_sent_again_rather_th
     assert len(chat.sent) == 2
 
 
-async def test_a_message_whose_turn_was_cut_short_by_a_stop_is_answered_when_it_comes_again(chat_of):
+async def test_a_message_whose_turn_the_core_lost_in_a_crash_is_answered_when_it_comes_again(chat_of, monkeypatch):
     chat = await chat_of("telegram")
-    chat.fault["send"] = True
-    await chat.deliver(7, "hello there")
+    chat.model.hold = asyncio.Event()
+    assert chat.board._deliver(chat.make(7, "hello there")) is True
+    while not chat.model.invocations:
+        await asyncio.sleep(0.01)
     calls = chat.model.invocations
-    chat.fault["send"] = False
-    with chat.app._conn:
-        chat.app._conn.execute("UPDATE agent_turns SET status='expired', text='', prefix=''")
-    await chat.restart()
+    monkeypatch.setattr(chat.app.agent, "_finish", lambda *args, **kwargs: None)
+    await chat.stop()
+    chat.model.hold = None
+    await chat.start()
+    assert chat.app._conn.execute("SELECT status FROM agent_turns").fetchone()[0] == "expired"
     await chat.deliver(7, "hello there")
     assert len(chat.sent) == 1 and chat.model.invocations > calls
+
+
+async def test_a_message_whose_turn_was_cut_short_by_a_stop_is_answered_when_it_comes_again(chat_of):
+    chat = await chat_of("telegram")
+    chat.model.hold = asyncio.Event()
+    assert chat.board._deliver(chat.make(7, "hello there")) is True
+    while not chat.model.invocations:
+        await asyncio.sleep(0.01)
+    calls = chat.model.invocations
+    await chat.stop()
+    chat.model.hold = None
+    await chat.start()
+    assert chat.app._conn.execute("SELECT status FROM agent_turns").fetchone()[0] == "expired"
+    assert chat.sent == []
+    await chat.deliver(7, "hello there")
+    assert len(chat.sent) == 1 and chat.model.invocations > calls
+    await chat.deliver(7, "hello there")
+    assert len(chat.sent) == 1
 
 
 def a_turn():
@@ -595,3 +627,78 @@ async def test_the_retry_of_an_ended_channel_does_not_outlive_the_channel_that_r
     await chat.app.messaging._set_enabled("telegram", {"enabled": True})
     assert old.done()
     assert not chat.app.messaging._running["telegram"].resender.done()
+
+
+async def test_a_message_to_a_member_is_answered_once_and_its_failed_reply_is_resent(chat_of):
+    chat = await chat_of("telegram", member=True)
+    chat.fault["send"] = True
+    await chat.deliver(7, "hello there")
+    calls = chat.model.invocations
+    turns = await chat.turns()
+    assert len(turns) == 1 and turns[0]["session_id"] == f"member:{chat.member_id}:telegram:42"
+    chat.fault["send"] = False
+    chat.later(3600)
+    await chat.app.messaging.resend_unsent(chat.account, settle=0)
+    assert len(chat.sent) == 1
+    await chat.deliver(7, "hello there")
+    await chat.restart()
+    await chat.deliver(7, "hello there")
+    assert len(chat.sent) == 1 and chat.model.invocations == calls and len(await chat.turns()) == 1
+
+
+async def test_a_reply_is_not_resent_after_its_channel_is_disconnected(chat_of):
+    chat = await chat_of("telegram")
+    chat.fault["send"] = True
+    await chat.deliver(7, "hello there")
+    chat.fault["send"] = False
+    chat.later(3600)
+    await chat.app.call("messaging.telegram.disconnect", {})
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    assert chat.sent == []
+
+
+async def test_a_reply_is_not_resent_after_its_member_is_removed(chat_of):
+    chat = await chat_of("telegram", member=True)
+    chat.fault["send"] = True
+    await chat.deliver(7, "hello there")
+    chat.fault["send"] = False
+    chat.later(3600)
+    await chat.app.messaging.remove_member(chat.member_id)
+    await chat.app.messaging.resend_unsent(chat.account, settle=0)
+    assert chat.sent == []
+
+
+@pytest.mark.parametrize(("hours", "sent"), [(23, 1), (25, 0)])
+async def test_a_reply_is_resent_for_a_day_after_the_message_came(chat_of, hours, sent):
+    chat = await chat_of("telegram")
+    chat.fault["send"] = True
+    await chat.deliver(7, "hello there")
+    chat.fault["send"] = False
+    chat.later(hours * 3600)
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    assert len(chat.sent) == sent
+
+
+async def test_an_old_reply_is_resumed_only_after_the_answer_being_made_for_the_chat():
+    receipts, turn = a_turn()
+    sent, release = [], asyncio.Event()
+
+    async def ask(session, text, language, source, /, *, attachments=(), message=None):
+        await release.wait()
+        return "new answer"
+
+    async def stop(session):
+        return False
+
+    board = Switchboard(FakeChannel("telegram", sent, {"send": False, "crash": False}), ask=ask, stop=stop,
+                        is_allowed=lambda user: True, chat_allowed=lambda chat: True, language=lambda: "en",
+                        receipts=receipts)
+    assert board._deliver(telegram_message(8, "newer")) is True
+    await asyncio.sleep(0.05)
+    resumed = asyncio.ensure_future(board.resume("42", ["old reply"], turn=turn))
+    await asyncio.sleep(0.05)
+    assert sent == []
+    release.set()
+    await asyncio.gather(*board._tasks)
+    assert await resumed is True
+    assert [text for _, text in sent] == ["new answer", "old reply"]
