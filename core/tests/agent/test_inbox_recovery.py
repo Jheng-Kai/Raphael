@@ -548,3 +548,82 @@ async def test_recovery_keeps_the_answer_committed_before_inbox_settlement(make_
     turn = restarted.history.get(turn_id)
     assert (turn.status, turn.text) == (status, "Persisted answer")
     assert restarted.service._inbox.get(turn_id)["outcome"] == outcome
+
+
+async def test_stop_with_nothing_running_leaves_no_mark_on_the_next_message(make_rig, client, monkeypatch):
+    rig = make_rig()
+    model = ScriptedModel(reply("Hello there."), reply("Hello again."))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    first = await asyncio.wait_for(typed(rig, "Say hello."), 3)
+    assert rig.service._inbox.get(first["turn_id"])["outcome"] == "completed"
+    await rig.call("agent.history.stop", {"session_id": "live"})
+    assert rig.service._inbox.get(first["turn_id"])["outcome"] == "completed"
+    second = await asyncio.wait_for(typed(rig, "Say it again."), 3)
+    inbox = rig.service._inbox.get(second["turn_id"])
+    assert (inbox["state"], inbox["outcome"]) == ("terminal", "completed")
+    assert len(model.chat_calls) == 2
+
+
+def shown_then_waiting():
+    waiting = Wait(reply("Here is the answer."))
+    return waiting, ScriptedModel(chat("Checking the time", ("local_time", {})), waiting)
+
+
+async def test_a_stopped_turn_ends_cancelled_and_is_never_left_stopping(make_rig, client, monkeypatch):
+    rig = make_rig()
+    waiting, model = shown_then_waiting()
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    first = asyncio.create_task(typed(rig, "Plan the delivery."))
+    try:
+        await asyncio.wait_for(waiting.entered.wait(), 2)
+        turn_id = rig.service._inbox.find(0, rig.service.conversations.main(0), "live")["turn_id"]
+        await rig.call("agent.history.stop", {"session_id": "live"})
+        await until(lambda: rig.service._inbox.get(turn_id)["state"] == "terminal")
+        assert rig.service._inbox.get(turn_id)["outcome"] == "cancelled"
+        assert not rig.service._drains
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+async def test_two_stops_in_a_row_leave_the_next_message_to_run(make_rig, client, monkeypatch):
+    rig = make_rig()
+    waiting, model = shown_then_waiting()
+    model.replies.append(reply("Here is the next answer."))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    first = asyncio.create_task(typed(rig, "Plan the delivery."))
+    try:
+        await asyncio.wait_for(waiting.entered.wait(), 2)
+        turn_id = rig.service._inbox.find(0, rig.service.conversations.main(0), "live")["turn_id"]
+        await rig.call("agent.history.stop", {"session_id": "live"})
+        await rig.call("agent.history.stop", {"session_id": "live"})
+        await until(lambda: rig.service._inbox.get(turn_id)["state"] == "terminal")
+        assert rig.service._inbox.get(turn_id)["outcome"] == "cancelled"
+        result = await asyncio.wait_for(typed(rig, "Try again."), 3)
+        assert rig.service._inbox.get(result["turn_id"])["outcome"] == "completed"
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+async def test_a_cancel_that_reaches_the_drain_of_a_stopped_turn_settles_its_row(make_rig, client, monkeypatch):
+    rig = make_rig()
+    waiting, model = shown_then_waiting()
+    model.replies.append(reply("Here is the next answer."))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    first = asyncio.create_task(typed(rig, "Plan the delivery."))
+    try:
+        await asyncio.wait_for(waiting.entered.wait(), 2)
+        scope = (0, rig.service.conversations.main(0))
+        turn_id = rig.service._inbox.find(*scope, "live")["turn_id"]
+        rig.service._inbox.stopping("live")
+        drain = rig.service._drains[scope]
+        drain.cancel()
+        await asyncio.gather(drain, return_exceptions=True)
+        inbox = rig.service._inbox.get(turn_id)
+        assert (inbox["state"], inbox["outcome"]) == ("terminal", "cancelled")
+        result = await asyncio.wait_for(typed(rig, "Try again."), 3)
+        assert rig.service._inbox.get(result["turn_id"])["outcome"] == "completed"
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)

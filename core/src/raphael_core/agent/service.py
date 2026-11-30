@@ -1776,6 +1776,8 @@ class AgentService:
                     if first and not waiter.done():
                         waiter.set_result(result)
                 except asyncio.CancelledError:
+                    if not self._closing:
+                        self._inbox.settle(turn_id, 'cancelled')
                     if first and not waiter.done():
                         waiter.cancel()
                     raise
