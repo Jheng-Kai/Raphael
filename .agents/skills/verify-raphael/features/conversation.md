@@ -2431,6 +2431,8 @@ after the words changed), so drafts, history, dictation, the @ and / menus, the 
 bubble, in a conversation, a group and a side thread, draws the owner's Markdown as a reply does (`ownerMessageHTML`); a reply
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`).
 
+Switching slimes focuses the composer with a single caret at the end of the restored draft, including an empty draft.
+If loading hides the composer, it takes focus when it returns unless the owner has moved focus elsewhere.
 Sending, changing conversations, restoring a draft or recalling history starts a fresh editor state. Empty words give one
 plain paragraph and clear the bar's active formats. A restored draft keeps the headings and marks in its Markdown. An
 empty heading can still take typed words in the current message, and it adds no words to a saved draft. The field,

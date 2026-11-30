@@ -427,6 +427,57 @@ test("member drafts follow the composer owner through switching and page return"
   agent.hide();
 });
 
+test("switching slime drafts leaves one caret at the end of the active draft", async () => {
+  api.membersList.mockResolvedValue({ ...LIST, members: [...LIST.members, member(5)] });
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  const agent = mount(); await flush();
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".composer .cmp-input")!;
+  const view = richFieldOf(input)!.view;
+  const drafts = [[3, "First line\nLast line"], [4, "One line"], [5, ""]] as const;
+  for (const [id, words] of drafts) {
+    await pick(id);
+    input.value = words;
+    input.dispatchEvent(new Event("input"));
+  }
+  for (let round = 0; round < 10; round++) {
+    for (const [id, words] of drafts) {
+      input.setSelectionRange(0, round % 2 ? Math.min(2, input.value.length) : 0);
+      if (round % 2 === 0) $(`.mb-col [data-member="${id}"]`).focus();
+      await pick(id);
+      expect(document.activeElement).toBe(input);
+      expect([...input.closest(".composer")!.querySelectorAll('[contenteditable="true"], textarea')]).toEqual([input]);
+      expect(input.querySelector(".ProseMirror-widget, .ProseMirror-gapcursor, [mark-placeholder]")).toBeNull();
+      expect(input.value).toBe(words);
+      expect([input.selectionStart, input.selectionEnd]).toEqual([words.length, words.length]);
+      const selection = document.getSelection()!;
+      expect(selection.rangeCount).toBe(1);
+      expect(selection.isCollapsed).toBe(true);
+      expect(input.contains(selection.focusNode)).toBe(true);
+      expect(view.posAtDOM(selection.focusNode!, selection.focusOffset)).toBe(view.state.selection.to);
+    }
+  }
+  agent.hide();
+});
+
+test("a switch gives focus to the restored draft when it is visible unless focus moved during loading", async () => {
+  const agent = mount(); await flush();
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".composer .cmp-input")!;
+  for (const id of [3, 4]) {
+    let finish!: () => void;
+    api.agentHistoryList.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ turns: [] }); }));
+    const row = $(`.mb-col [data-member="${id}"]`);
+    row.focus(); await pick(id);
+    expect(input.closest(".ra-dock")!.hasAttribute("hidden")).toBe(true);
+    expect(document.activeElement).toBe(row);
+    const target = id === 3 ? input : $(".conversation-trigger");
+    if (target !== input) target.focus();
+    finish(); await flush();
+    expect(input.closest(".ra-dock")!.hasAttribute("hidden")).toBe(false);
+    expect(document.activeElement).toBe(target);
+  }
+  agent.hide();
+});
+
 test("Raphael's conversation keeps its draft through activity, sending and other members", async () => {
   const conversations = [{id:1,member_id:0,title:'First sample',kind:'standard',is_default:1,updated_at_ms:1}];
   api.core.mockImplementation(async (method:string)=>method==='conversations.list'?{conversations:structuredClone(conversations)}:{questions:[]});
