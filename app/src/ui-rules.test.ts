@@ -1,7 +1,8 @@
 // The rules of docs/ui.md that a machine can check. They read the sources, so a new violation fails
 // here before anyone has to see it. The allowlists are frozen: they may shrink, never grow.
 
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import ts from "typescript-6";
 import { describe, expect, test } from "vitest";
@@ -14,16 +15,20 @@ const SRC = __dirname;
 const MAIN = join(SRC, "main");
 
 const walk = (dir: string): string[] =>
-  readdirSync(dir).flatMap((name) => {
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const { name } = entry;
     const path = join(dir, name);
-    return statSync(path).isDirectory() ? (name === "service-logos" ? [] : walk(path)) : [path];
+    return entry.isDirectory() ? (name === "service-logos" ? [] : walk(path)) : [path];
   });
 const rel = (path: string): string => relative(MAIN, path).split(sep).join("/");
-const read = (path: string): string => readFileSync(path, "utf8");
 
-const mainFiles = walk(MAIN);
-/** Application code of the main window: every .ts that is not a test. */
-const sources = mainFiles.filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.includes(`${sep}i18n${sep}`));
+// Take one snapshot at collection so each rule can scan it without waiting on the filesystem.
+const mainFiles = walk(MAIN).filter((file) => /\.(?:ts|css)$/.test(file) && !file.endsWith(".test.ts"));
+const overlaySheets = walk(join(SRC, "overlay")).filter((file) => file.endsWith(".css"));
+const contents = new Map(await Promise.all([...mainFiles, ...overlaySheets].map(async (file) => [file, await readFile(file, "utf8")] as const)));
+const read = (path: string): string => contents.get(path)!;
+/** Main-window code outside the locale directory. */
+const sources = mainFiles.filter((f) => f.endsWith(".ts") && !f.includes(`${sep}i18n${sep}`));
 
 test("copy controls use the shared in-place feedback", () => {
   for (const file of sources.filter(file => rel(file) !== 'ui.ts')) {
@@ -48,7 +53,7 @@ test("conversation renderers use shared arrival ordering", () => {
     expect(violations, path).toEqual([]);
   }
 });
-const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`) && !f.endsWith(".test.ts"));
+const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
   // Rows and tiles built from a button (a list row, a card, a day of the calendar, an emoji) and the round edge controls
@@ -256,7 +261,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   expect(markup.sort()).toEqual(redMarkup.sort());
   expect([...new Set(ordinary)].sort()).toEqual(notActions.sort());
   // The old quiet confirmation is gone from the markup and the styles.
-  for (const file of mainFiles.filter((f) => /\.(?:ts|css)$/.test(f) && !f.endsWith(".test.ts"))) expect(read(file), rel(file)).not.toMatch(/is-quiet/);
+  for (const file of mainFiles) expect(read(file), rel(file)).not.toMatch(/is-quiet/);
 
   const redFillSelectors = mainFiles.filter(file => file.endsWith(".css")).flatMap(file =>
     [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -545,7 +550,7 @@ describe("icons", () => {
   // A report's charts (report-chart.ts) are drawings stretched over their plot, not icons of the set.
   const NOT_ICONS = new Set([".slime-cels > svg", ".slime-prop-cels > svg", ".slime-blink-cels > svg", ".window-button svg", ".rs-spark > svg", ".rc-svg", ".rc-disc > svg"]);
   const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const cssFiles = [...mainFiles, ...walk(join(SRC, "overlay"))].filter((f) => f.endsWith(".css"));
+  const cssFiles = [...mainFiles.filter((f) => f.endsWith(".css")), ...overlaySheets];
   const iconRules = (): { file: string; selector: string; body: string }[] =>
     cssFiles.flatMap((file) =>
       [...strip(read(file)).matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body]) =>
