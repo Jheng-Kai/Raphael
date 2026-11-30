@@ -249,7 +249,6 @@ def tool_record(
         idempotent_hint=idempotent_hint if isinstance(idempotent_hint, bool) else None,
         open_world_hint=open_world_hint if isinstance(open_world_hint, bool) else None,
     )
-    return tool
 
 
 # --- what the user types ---------------------------------------------------------------------
