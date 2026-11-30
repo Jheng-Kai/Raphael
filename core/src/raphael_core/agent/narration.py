@@ -18,7 +18,7 @@ from ..brain.providers.base import ModelProvider
 from ..brain.textnorm import public_line
 from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
-from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, smaller_output
+from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.loop import REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, run_task
 from ..worker.computer_verification import STOPPED as UNCHECKED_STOP, UNCHECKED
 from ..worker.tool_guardrails import ToolGuardrails
@@ -175,7 +175,7 @@ class NarratedLoop:
         self.messages = [*self.live, {"role": "user", "content": note}]
         self.response = None
 
-    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn:
+    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn:
         self.live = messages  # type: ignore[assignment]
         began = time.perf_counter()
         try:
@@ -185,15 +185,24 @@ class NarratedLoop:
             # test_long_turn). A CLI turn and a background task count only what they changed outside (`acted`); whether
             # this loop does too is open.
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.used_tools)
+            previous_tools = tool_tokens(tools) if max_tokens is not None else 0
             while True:
+                cap = reply_reserve(self.context_window) if self.context_window else self.max_tokens
+                output = min(self.max_tokens, cap) * room
                 try:
                     refresh = getattr(self, "refresh_tools", None)
                     if refresh is not None and tools:
                         tools = refresh()
+                    if max_tokens is None:
+                        output = request_output_limit(self.context_window, output, messages, tools)
+                    else:
+                        output = min(output, max_tokens + previous_tools - tool_tokens(tools))
+                    if output <= 0:
+                        raise Stop("failed", CONTEXT_OVERFLOW)
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
                         messages=list(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
-                        max_tokens=self.max_tokens * room, reasoning_effort=self.reasoning_effort,
+                        max_tokens=output, reasoning_effort=self.reasoning_effort,
                         **cache_options(self.cache_session, self.cache_ttl),
                     )
                     self.last_failure = None
@@ -201,12 +210,15 @@ class NarratedLoop:
                 except Stop:
                     raise
                 except Exception as error:
-                    if (smaller := smaller_output(error, self.max_tokens * room)) is not None:
+                    if (smaller := smaller_output(error, output)) is not None:
                         self.max_tokens, room = smaller, 1
                         continue
                     if is_context_overflow(error):  # the loop shrinks the conversation and sends it again
+                        window = provider_window(error)
+                        if window is not None and (self.context_window is None or window < self.context_window):
+                            self.context_window = window
                         self.last_failure = classify(error, record=False)  # said to the owner if it cannot be shrunk
-                        raise Stop("failed", CONTEXT_OVERFLOW, window=provider_window(error)) from None
+                        raise Stop("failed", CONTEXT_OVERFLOW, window=window) from None
                     self.last_failure = classify(error)
                     wait = outage.wait(self.last_failure.retry_after) if self.last_failure.transient else None
                     if wait is None:

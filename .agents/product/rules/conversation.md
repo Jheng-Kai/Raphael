@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## Context compaction
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-CONTEXT-01 | 2026-12-01 | An API turn compacts before the model window fills, with room for a reply and the next ordinary tool result. The first request and every continuation must fit with its reply budget before the model is called. A tight request can ask for a shorter reply. If the request cannot fit, the owner sees the context limit. | pytest | hard | core/tests/worker/test_context.py::test_oversize_initial_message_never_goes_to_provider; core/tests/worker/test_context.py::test_compaction_leaves_room_for_the_reply_and_next_result; core/tests/worker/test_context.py::test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping |
+
 ## A message a chat app delivers again is answered once, and its reply is not lost
 
 A messaging app delivers a message again when it was not confirmed: after a restart, when a history page is read twice or when a gateway resumes. Each delivery was a new turn, so the same message was answered, and paid for, twice. A reply whose send failed was gone: the app had confirmed the message, so nothing brought it back.

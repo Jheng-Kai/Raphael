@@ -95,18 +95,23 @@ async def test_a_turn_is_kept_inside_the_window_the_catalog_gives_its_model(make
     from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, TextCompletion
     from .test_plugin_model import llm
 
-    entry = replace(llm("openai/small"), context_length=8_000)
+    entry = replace(llm("openai/small"), context_length=24_000)
     rig = make_rig(models=lambda: [entry])
     rig.settings.set("agent_model", entry.id)
     client.decisions.append(decision("answer"))
     checkpoint = "## Goal\nThe time.\n## Completed actions\n1. READ the time — ten o'clock"
     client.texts.extend(TextCompletion(checkpoint, entry.id, 0.01, 10, 10, 1, []) for _ in range(3))
     # Near-window provider usage keeps this check independent of the persona's estimated size.
-    rounds = [ChatTurn("I will go on.", [ChatToolCall(f"c{n}", "local_time", {"step": n}, json.dumps({"step": n}))], entry.id, 0.0, 7_900, 10, 1)
-              for n in range(6)]
+    rounds = []
+    for n in range(6):
+        args = {"step": n, "detail": "minute " * 400}
+        call = ChatToolCall(f"c{n}", "local_time", args, json.dumps(args))
+        prompt_tokens = 15_900 if n < 3 else 14_000
+        rounds.append(ChatTurn("I will go on.", [call], entry.id, 0.0, prompt_tokens, 10, 1))
     client.chats = [*rounds, chat(FINAL)]
     result = await typed(rig)
     assert result["text"] == "Done."
+    assert client.chat_calls[0]["max_tokens"] == 6_000
     last = client.chat_calls[-1]["messages"]
     assert last[1]["content"].endswith("</context_summary>") and "READ the time" in last[1]["content"]
     assert client.text_calls[0]["model"] == entry.id

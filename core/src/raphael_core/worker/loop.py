@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 from ..failures import CORRECTIVE_NOTE, failure_ledger, tool_failure, redact
 
-from .context import CONTEXT_OVERFLOW, ContextKeeper
+from .context import CONTEXT_OVERFLOW, MIN_OUTPUT, REPLY_TOKENS, ContextKeeper, request_output_limit
 from .guards import (
     MAX_ARGUMENT_CHARS,
     argument_limit,
@@ -76,7 +76,6 @@ from .tool_guardrails import ToolGuardrails
 # in use (DeepSeek's chat model, Claude 3.5, Gemini 2.0 Flash) are 8192. A call that it cuts off is asked
 # for again with MORE_ROOM times as much; a provider that takes no more refuses that, and the model is
 # told to write the call in parts.
-REPLY_TOKENS = 8192
 MORE_ROOM = 2
 
 # What the model is told for a call that was not made.
@@ -215,7 +214,7 @@ class Host(Protocol):
     also have `summarize(system, user, max_tokens) -> str`, a model's reply with no tools, which
     `context` writes a long task's checkpoint with; without it the checkpoint is made without a model."""
 
-    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn: ...
+    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn: ...
 
     async def tool(self, call_id: str, name: str, arguments: dict) -> ToolOutcome: ...
 
@@ -351,19 +350,26 @@ async def _run_task(
     async def ask(room: int = 1) -> Turn:
         nonlocal model_calls, offered
         check_before("limit_model", model_calls, limits.model_calls)
-        chat = host.chat(messages, tools, room=room) if room > 1 else host.chat(messages, tools)
+        await _until(keeper.fit(messages, tools), cancelled, stall(), clock)
+        max_tokens = keeper.output_room(messages, tools)
+        if max_tokens < MIN_OUTPUT:
+            raise Stop("failed", CONTEXT_OVERFLOW)
+        options = {"room": room} if room > 1 else {}
+        requested = REPLY_TOKENS * room
+        if min(max_tokens, request_output_limit(keeper.window, requested, messages, tools)) < requested:
+            options["max_tokens"] = max_tokens
+        chat = host.chat(messages, tools, **options)
         turn = await _until(chat, cancelled, stall(), clock)
         if turn.tools is not None:
             revoked.update(offered - {tool["function"]["name"] for tool in turn.tools})
             tools[:] = turn.tools
             offered = {tool["function"]["name"] for tool in tools}
             revoked.difference_update(offered)
-        keeper.saw(turn.prompt_tokens, messages)
+        keeper.saw(turn.prompt_tokens, messages, tools)
         model_calls += 1
         return turn
 
     try:
-        await _until(keeper.fit(messages, tools), cancelled, stall(), clock)  # a task that goes on may be long already
         while True:
             if owner_input:
                 messages.extend(owner_input.drain())
@@ -418,7 +424,7 @@ async def _run_task(
                     messages.extend(pending)
                     continue
                 if _missing_words(said):
-                    said = await _wrap_up(host, messages, cancelled, clock, instruction=FINAL_REPORT)
+                    said = await _wrap_up(host, messages, cancelled, clock, keeper=keeper, instruction=FINAL_REPORT)
                     model_calls += 1
                     if cancelled.is_set():
                         raise Stop("cancelled")
@@ -484,12 +490,11 @@ async def _run_task(
             if dispatched:
                 # The receipts have returned. Persist this continuation and release the worker.
                 return Outcome('stopped',kind='handoff',model_calls=model_calls,tool_calls=tool_calls,messages=list(messages))
-            await _until(keeper.fit(messages, tools), cancelled, stall(), clock)
     except Stop as stop:
         status = "cancelled" if stop.kind == "cancelled" else "stopped"
         summary = ""
         if stop.kind.startswith("limit_"):
-            summary = await _wrap_up(host, messages, cancelled, clock)
+            summary = await _wrap_up(host, messages, cancelled, clock, keeper=keeper)
         return Outcome(status, summary, stop.kind, stop.detail, model_calls, tool_calls)
 
 
@@ -536,15 +541,20 @@ def _missing_words(text):
 
 async def _wrap_up(
     host: Host, messages: Sequence[dict], cancelled: asyncio.Event, clock: Callable[[], float],
-    *, instruction: str = WRAP_UP,
+    *, keeper: ContextKeeper, instruction: str = WRAP_UP,
 ) -> str:
     """What a task that reached a ceiling says of where it stands: one more model call with no
     tools. "" when none could be had (the owner stopped it, the model failed): the ceiling stays the end."""
     if cancelled.is_set():
         return ""
     asked = [*_settled(messages), {"role": "user", "content": instruction}]
+    max_tokens = keeper.output_room(asked)
+    if max_tokens < MIN_OUTPUT:
+        return ""
+    limited = min(max_tokens, request_output_limit(keeper.window, REPLY_TOKENS, asked, ())) < REPLY_TOKENS
+    options = {"max_tokens": max_tokens} if limited else {}
     try:
-        turn = await _until(host.chat(asked, []), cancelled, clock() + WRAP_UP_S, clock)
+        turn = await _until(host.chat(asked, [], **options), cancelled, clock() + WRAP_UP_S, clock)
     except Exception:  # a Stop of the host, or whatever else went wrong: not a second failure
         return ""
     return turn.content.strip()

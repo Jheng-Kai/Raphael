@@ -1932,8 +1932,11 @@ wiring and recall order in `core/tests/agent/test_memory_turns.py`.
 ## A long job's context, inside one run
 
 API brains only: a turn and a background task keep every tool result while the
-provider's real usage stays under the trigger (75% of the window, 50% from 512K;
-unknown window: 32K). Then old results become one-liners that mark failed and refused
+provider's real usage stays under the trigger (at most 75% of the window, 50% from
+512K, with room for a reply and the next ordinary tool result; unknown window: 32K).
+The worker checks each request, including the first, caps the reply to the space
+left, and reports the context limit when the input cannot fit (R-CONTEXT-01).
+Then old results become one-liners that mark failed and refused
 calls, and if that is not enough a checkpoint replaces the older rounds, inside the
 owner's request message. A failed summary falls back to a static checkpoint; a
 provider's "too long" shrinks and sends again, at most three times. Contracts:

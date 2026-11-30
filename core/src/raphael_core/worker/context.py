@@ -44,7 +44,7 @@ CONTEXT_OVERFLOW = "context_overflow"
 
 # A model the catalog does not know is taken for a small one (`memory.conversation` holds the same).
 DEFAULT_WINDOW = 32_000
-# The reply's room in the window.
+REPLY_TOKENS = 8192
 OUTPUT_RESERVE = 4_000
 # Reserve more headroom for large windows to bound input cost and latency.
 LARGE_WINDOW = 512_000
@@ -300,6 +300,20 @@ def estimate(message: dict[str, Any]) -> int:
 
 def total_tokens(messages: Sequence[dict[str, Any]]) -> int:
     return sum(map(estimate, messages))
+
+
+def reply_reserve(window: int) -> int:
+    return max(MIN_OUTPUT, min(REPLY_TOKENS, window // 4))
+
+
+def request_output_limit(
+    window: int | None, requested: int, messages: Sequence[dict], tools: Sequence[dict],
+) -> int:
+    return min(requested, (window or DEFAULT_WINDOW) - total_tokens(messages) - tool_tokens(tools) - OUTPUT_MARGIN)
+
+
+def tool_tokens(tools: Sequence[dict]) -> int:
+    return _tokens(json.dumps(list(tools), ensure_ascii=False, separators=(",", ":"), default=str)) if tools else 0
 
 
 def _asks_for_calls(message: dict[str, Any]) -> bool:
@@ -601,15 +615,21 @@ class ContextKeeper:
     ) -> None:
         self.window = window if isinstance(window, int) and window > 0 else DEFAULT_WINDOW
         self._summarize, self._clock = summarize, clock
-        self._reading: tuple[int, int] | None = None
+        self._reading: tuple[int, int, int] | None = None
         self._failures, self._paused_until = 0, 0.0
         self._ineffective, self._blocked_until = 0, 0.0
         self._overflows = 0
 
     @property
     def trigger(self) -> int:
-        room = max(self.window - min(OUTPUT_RESERVE, self.window // 8), 1)
-        return int(room * (SHARE_OF_LARGE_WINDOW if self.window >= LARGE_WINDOW else SHARE_OF_WINDOW))
+        room = self.window - min(OUTPUT_RESERVE, self.window // 8)
+        share = SHARE_OF_LARGE_WINDOW if self.window >= LARGE_WINDOW else SHARE_OF_WINDOW
+        next_result = OUTPUT_MARGIN + math.ceil(self.result_limit("") / 4)
+        return max(1, min(int(room * share), self.input_limit - next_result))
+
+    @property
+    def input_limit(self) -> int:
+        return self.window - reply_reserve(self.window)
 
     @property
     def tail(self) -> int:
@@ -622,27 +642,30 @@ class ContextKeeper:
     def result_limit(self, tool: str) -> int:
         return result_limit(tool, self.window)
 
-    def saw(self, prompt_tokens: object, messages: Sequence[dict[str, Any]]) -> None:
+    def saw(self, prompt_tokens: object, messages: Sequence[dict[str, Any]], tools: Sequence[dict] = ()) -> None:
         """A reply came to `messages`, whose prompt the provider says was `prompt_tokens` long."""
         self._overflows = 0
         if isinstance(prompt_tokens, int) and prompt_tokens > 0:
-            self._reading = (prompt_tokens, total_tokens(messages))
+            self._reading = (prompt_tokens, total_tokens(messages), tool_tokens(tools))
 
     def used(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict] = ()) -> int:
         """What the next prompt comes to: the provider's count and what changed since. Before it has
         counted anything, an estimate, with the tools that a count would hold."""
         now = total_tokens(messages)
         if self._reading is None:
-            return now + (_tokens(json.dumps(list(tools), default=str)) if tools else 0)
-        tokens, then = self._reading
-        return max(tokens + now - then, 0)
+            return now + tool_tokens(tools)
+        tokens, then, previous_tools = self._reading
+        return max(tokens + now - then + tool_tokens(tools) - previous_tools, 0)
+
+    def output_room(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict] = ()) -> int:
+        return self.window - self.used(messages, tools) - OUTPUT_MARGIN
 
     def _room(self, budget: float) -> int:
         """`budget` less what the prompt holds besides the messages (the tools, and whatever else the
         provider counts): no shrinking reaches that."""
         if self._reading is None:
             return int(budget)
-        tokens, then = self._reading
+        tokens, then, _ = self._reading
         return max(int(budget) - max(tokens - then, 0), 0)
 
     async def fit(self, messages: MutableSequence[dict[str, Any]], tools: Sequence[dict] = ()) -> None:
@@ -718,15 +741,19 @@ class ContextKeeper:
 
         ceiling = self._summary_ceiling
         if self._summarize is not None and (force or self._clock() >= self._paused_until):
-            transcript = head_tail_split(_transcript(middle, calls), min(SUMMARY_INPUT_CHARS, self.window * 2))[0]
             budget = max(SUMMARY_MIN, min(int(total_tokens(middle) * SUMMARY_SHARE), ceiling))
             system = SUMMARY_SYSTEM.format(budget=budget)
-            user = f"<rounds>\n{transcript}\n</rounds>"
-            if previous:
-                user = f"{SUMMARY_UPDATE}\n\n<checkpoint_so_far>\n{scrub(previous)}\n</checkpoint_so_far>\n\n{user}"
+            prefix = f"{SUMMARY_UPDATE}\n\n<checkpoint_so_far>\n{scrub(previous)}\n</checkpoint_so_far>\n\n" if previous else ""
+            transcript = head_tail_split(_transcript(middle, calls), min(SUMMARY_INPUT_CHARS, self.window * 2))[0]
+            room = request_output_limit(self.window, self.window, [{"content": system}, {"content": prefix}], ()) - budget - 16
+            if _tokens(transcript) > room:
+                transcript = head_tail_split(transcript, max(0, room * (4 if transcript.isascii() else 1)))[0]
+            user = f"{prefix}<rounds>\n{transcript}\n</rounds>"
             why = "unusable"
             try:
-                text = scrub((await self._summarize(system, user, budget)).strip())
+                request = [{"content": system}, {"content": user}]
+                output = request_output_limit(self.window, budget, request, ())
+                text = scrub((await self._summarize(system, user, output)).strip()) if output >= MIN_OUTPUT else ""
                 # Lookups may be merged, but a list that shrinks by half has lost what was done.
                 if "## Completed actions" in text and _count_actions(text) * 2 >= _count_actions(previous):
                     self._failures = 0

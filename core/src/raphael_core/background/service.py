@@ -2281,6 +2281,7 @@ class BackgroundService:
             task_id=task.id,
             language=language,
             model=model,
+            context_window=self._context_window(model),
             limits=limits,
             snapshot=snapshot,
             client=self._client,
@@ -2446,7 +2447,7 @@ class BackgroundService:
                 # the worker keeps only its own net under them.
                 **({} if task.scope == 'room' else {"seconds": limits.seconds}),
             },
-            "context_window": self._context_window(model),
+            "context_window": run.context_window,
         }
         if room_cli and task.scope == "room" and (given := self._room_context.pop(task.id, None)):
             # A resumed session is sent this turn's message, so that message must carry what a first one does besides the
@@ -2566,7 +2567,7 @@ class BackgroundService:
                 "tool_calls": max(limits.tool_calls - run.tool_calls, 1),
                 "seconds": limits.seconds,
             },
-            "context_window": self._context_window(run.model),
+            "context_window": run.context_window,
         }
 
         async def prepare() -> list[dict]:

@@ -70,9 +70,10 @@ class CoreHost:
                            window=window if type(window) is int else None) from None
             raise
 
-    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn:
+    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn:
         reply = await self._ask(
-            "host.chat", {"messages": list(messages), "tools": list(tools), **({"room": room} if room > 1 else {})}
+            "host.chat", {"messages": list(messages), "tools": list(tools), **({"room": room} if room > 1 else {}),
+                          **({"max_tokens": max_tokens} if max_tokens is not None else {})},
         )
         calls = [
             Call(

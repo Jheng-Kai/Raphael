@@ -81,7 +81,7 @@ class Provider:
                 return reply
             self.summarize = recorded
 
-    async def chat(self, messages, tools):
+    async def chat(self, messages, tools, *, max_tokens=None):
         sent = copy.deepcopy(list(messages))
         tokens = size_of(sent)
         if self.limit is not None and tokens > self.limit:
@@ -665,6 +665,63 @@ async def test_a_turn_that_cannot_fit_fails_as_an_overflow():
     with pytest.raises(AgentFailure) as failure:
         loop.reply(outcome)
     assert failure.value.kind != "refused"
+
+
+async def test_oversize_initial_message_never_goes_to_provider():
+    from raphael_core.agent.failure import AgentFailure
+
+    loop, calls = narrated([said('{"text":"done"}')], context_window=8_000)
+    loop.user = "Please review the attachment. " + "large attachment excerpt " * 2_000
+
+    outcome = await loop.run()
+
+    assert calls == [], "the oversized first user block reached the provider"
+    with pytest.raises(AgentFailure, match=CONTEXT_OVERFLOW):
+        loop.reply(outcome)
+
+
+async def test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping():
+    async def execute(*_):
+        return ToolOutcome(True, content="A short receipt.")
+
+    reply = said("Checking.", ("read_file", {"path": "ledger.md"}), prompt_tokens=7_200)
+    loop, calls = narrated([reply, said('{"text":"done"}')], context_window=8_000)
+    loop.execute = execute
+
+    outcome = await loop.run()
+
+    assert outcome.status == "done"
+    assert len(calls) == 2
+    assert 0 < calls[1]["max_tokens"] < 800
+
+
+@pytest.mark.parametrize(("window", "before_fold", "reply", "next_result"), [
+    (8_000, 4_100, 2_000, 2_000),
+    (32_000, 21_000, 8_000, 3_600),
+    (128_000, 94_000, 8_192, 12_500),
+    (1_000_000, 499_000, 8_192, 12_500),
+])
+async def test_compaction_leaves_room_for_the_reply_and_next_result(window, before_fold, reply, next_result):
+    loop, calls = narrated([said('{"text":"done"}')], context_window=window)
+    loop.system = "System"
+    messages = opened()
+    used = total_tokens(messages)
+    while used < before_fold:
+        pair = rounds(1, body="result " * 200 + str(len(messages)), start=len(messages))
+        messages.extend(pair)
+        used += total_tokens(pair)
+    loop.messages = messages
+    loop.tools = TOOLS
+
+    outcome = await loop.run()
+
+    assert outcome.status == "done"
+    assert "summary" in calls[0], "the worker sent the prompt before compacting"
+    sent = calls[-1]
+    pairs_are_intact(sent["messages"])
+    assert total_tokens(sent["messages"]) < total_tokens(messages)
+    assert sent["max_tokens"] <= reply
+    assert total_tokens(sent["messages"]) + sent["max_tokens"] + next_result < window
 
 
 async def test_max_tokens_too_large_is_asked_again_with_less_and_the_conversation_stays():

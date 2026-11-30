@@ -13,6 +13,7 @@ from raphael_core.computer.vm_tools import BROWSER_OPEN
 from raphael_core.evaluate.guardian import Budget
 from raphael_core.evaluate.guardian_driver import RpcDriver
 
+from evaluate.model_catalog import cache_model_window
 from test_guardian_scenarios import FakeClient
 
 
@@ -231,6 +232,7 @@ async def test_installing_a_package_on_chrome_suggests_the_vm_and_waits_for_the_
     monkeypatch.setattr(app.vm, "start", never_start)
     member = app.members.store.create_member(name="Browser member")
     try:
+        cache_model_window(driver)
         original = await driver.ask(question, member=member.id)
         turn_id = original["turn_id"]
         assert original["text"] == reason and app.vm_tools.computer_mode(member.id) == "host"
@@ -289,6 +291,7 @@ async def test_a_member_on_the_vm_suggests_this_pc_and_waits_for_the_owner(tmp_p
     with app._conn:
         app.vm_tools.set_computer_mode(member.id, "docker")
     try:
+        cache_model_window(driver)
         original = await driver.ask(question, member=member.id)
         turn_id = original["turn_id"]
         assert original["text"] == reason and app.vm_tools.computer_mode(member.id) == "docker"

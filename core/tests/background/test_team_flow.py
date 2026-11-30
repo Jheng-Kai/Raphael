@@ -22,6 +22,7 @@ from raphael_core.evaluate.guardian_driver import RpcDriver
 
 from computer.test_vm import Runtime, container
 from computer.fixtures.driver_contract import checked_request, window_reply
+from evaluate.model_catalog import cache_model_window
 from .conftest import Links, until
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nimage").decode()
@@ -134,6 +135,7 @@ async def test_an_existing_team_works_at_once_on_independent_screens(tmp_path, m
     driver = RpcDriver(tmp_path, "fake/model", crew, Budget(200))
     app = driver.app
     try:
+        cache_model_window(driver)
         app.background._host = WorkerHost(connect=Links(), grace_s=0.3)
         app.gate._safety = None  # no rule of the owner's is in play here
         for name in ("Builder", "Tester"):
