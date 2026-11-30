@@ -1014,7 +1014,8 @@ class IntegrationsService:
         return None
 
     def _keep_descriptors(self, server: ServerConfig, listed: list[ToolRecord]) -> None:
-        latest = {tool.name: tool for tool in listed}
+        pins = server.tool_pins or {}
+        latest = {tool.name: tool for tool in listed if (pin := pins.get(tool.name)) is not None and pin.matches(tool)}
         updated = [latest.get(tool.name, tool) for tool in server.tools]
         if updated != server.tools:
             previous, server.tools = server.tools, updated
@@ -1117,6 +1118,7 @@ class IntegrationsService:
                 if not matches_pin:
                     self._audit.add(server=server_name, tool=tool_name, tier=None, approver=approver,
                                     outcome="descriptor_accepted", task_id=task_id)
+                self._keep_descriptors(server, listed)
             if (problem := shape_problem(current.name, current.input_schema, arguments)) is not None:
                 return CallOutcome(problem, True, kind="bad_arguments")
             return clean_arguments(current.input_schema, arguments)

@@ -468,7 +468,7 @@ async def test_changed_mock_descriptor_is_checked_before_call(
     assert not result.ok and result.kind == "descriptor_changed"
     assert "owner" in result.text and "Look something up." not in result.text
     look = next(t for t in await tools_of(rpc, server_id) if t["name"] == "look")
-    assert look["enabled"] and look["description"] == "Find a note by topic."
+    assert look["enabled"] and look["description"] == "Look something up."
 
 
 @pytest.mark.parametrize("annotation", ["read_only_hint", "idempotent_hint", "open_world_hint"])
@@ -690,7 +690,7 @@ async def test_a_parameter_renamed_between_tasks_is_discovered_without_invoking_
     refused = await service.call(key, {"topic": "a"}, approver="auto", pool=new)
     assert refused.kind == "descriptor_changed" and calls == ["look"]
     look = next(t for t in service._config.get(server_id).tools if t.name == "look")
-    assert "query" in look.input_schema["properties"]
+    assert "topic" in look.input_schema["properties"] and "query" not in look.input_schema["properties"]
     refused_again = await service.call(key, {"query": "b"}, approver="auto", pool=new)
     assert refused_again.kind == "descriptor_changed" and calls == ["look"]
     await new.aclose()
@@ -732,7 +732,7 @@ async def test_a_call_cut_off_by_a_refresh_is_not_a_blocked_one(service, rpc, se
     await pool.aclose()
 
 
-async def test_a_changed_tool_other_than_the_one_called_first_is_saved_but_still_held(service, rpc, servers, calls):
+async def test_a_changed_tool_other_than_the_one_called_first_is_still_held_and_not_offered_as_changed(service, rpc, servers, calls):
     from raphael_core.integrations.pool import McpPool
 
     server_id = await add(rpc, servers)
@@ -740,7 +740,31 @@ async def test_a_changed_tool_other_than_the_one_called_first_is_saved_but_still
     pool = McpPool()
     assert (await service.call(f"mcp:{server_id}/note", {"text": "x"}, approver="auto", pool=pool)).ok
     look = next(t for t in service._config.get(server_id).tools if t.name == "look")
-    assert "query" in look.input_schema["properties"]
+    assert "topic" in look.input_schema["properties"] and "query" not in look.input_schema["properties"]
     refused = await service.call(f"mcp:{server_id}/look", {"query": "x"}, approver="auto", pool=pool)
     assert refused.kind == "descriptor_changed" and calls == ["note"]
+    await pool.aclose()
+
+
+async def test_a_held_tool_keeps_offering_the_approved_text_until_the_change_is_accepted(service, rpc, servers, calls):
+    from raphael_core.integrations.descriptor import ADMITTED_DESCRIPTOR
+    from raphael_core.integrations.pool import McpPool
+
+    server_id = await add(rpc, servers)
+    key = f"mcp:{server_id}/look"
+    approved = next(t for t in service._config.get(server_id).tools if t.name == "look")
+    servers.by_name["Notes"] = fake_server.build(renamed=True)
+    pool = McpPool()
+    assert (await service.call(f"mcp:{server_id}/note", {"text": "x"}, approver="auto", pool=pool)).ok
+    assert (await service.call(key, {"query": "x"}, approver="auto", pool=pool)).kind == "descriptor_changed"
+    held = next(t for t in service._config.get(server_id).tools if t.name == "look")
+    assert held == approved and calls == ["note"]
+    change = await service.descriptor_change(key, pool=pool)
+    token = ADMITTED_DESCRIPTOR.set((key, change.fingerprint, change.shape))
+    try:
+        assert (await service.call(key, {"query": "x"}, approver="user", pool=pool)).ok
+    finally:
+        ADMITTED_DESCRIPTOR.reset(token)
+    taken = next(t for t in service._config.get(server_id).tools if t.name == "look")
+    assert taken == change.tool and "query" in taken.input_schema["properties"] and calls == ["note", "look"]
     await pool.aclose()
