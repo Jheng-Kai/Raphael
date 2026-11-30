@@ -16,35 +16,36 @@ export { bareUrl, linkDestination, messageUrl, tableCells } from "./markdown-tex
 
 // Team file chips keep their own opener. Other paths can become links after the core checks them.
 const TEAM_FILE = /^\/home\/cua\/team\/[^\s<>"'`]+$/;
-export function fileChipHTML(label: string, attrs: string): string {
-  return `<button type="button" class="btn team-file"${attrs} title="${esc(t("agent.openFile"))}">${ico("file")}<span>${label}</span></button>`;
+export function fileChipHTML(label: string, attrs: string, title = t("agent.openFile")): string {
+  return `<button type="button" class="btn team-file"${attrs} title="${esc(title)}">${ico("file")}<span>${label}</span></button>`;
 }
 const LOCAL_PATH = /^(?:\/(?!\/)|[A-Za-z]:[\\/])/;
 const drivePath = (path: string): string => !IS_MAC && /^\/?[A-Za-z]:[\\/]/.test(path)
   ? path.replace(/^\/(?=[A-Za-z]:)/, "").replace(/\//g, "\\") : path;
 
-/**
- * A `file://` address of this computer as the path it names (`file:///Users/a%20b` → `/Users/a b`, `file:///C:/x` →
- * `C:/x`), or null for another host or one that does not decode. A reply that linked a file this way showed the whole
- * link as words, too long to break, and its table ran past the card.
- */
-export function fileUrlPath(target: string): string | null {
-  const match = /^file:\/\/(?:localhost)?(\/[^?#]*)$/i.exec(target);
+/** Decode only the local path. Line references can change its label, never its opening target. */
+function fileUrlPath(target: string): { path: string; hasSuffix: boolean; lines: string } | null {
+  const match = /^file:\/\/(?:localhost)?(\/[^?#]*)(\?[^#]*)?(?:#(.*))?$/i.exec(target);
   if (!match) return null;
+  const [, pathname, search, fragment] = match;
   try {
-    const path = decodeURIComponent(match[1]);
-    return /[\u0000-\u001f]/.test(path) ? null : /^\/[A-Za-z]:[\\/]/.test(path) ? path.slice(1) : path;
+    const path = decodeURIComponent(pathname);
+    if (!LOCAL_PATH.test(path) || /[\u0000-\u001f]/.test(path)) return null;
+    const line = /^L(\d+)(?:C\d+)?(?:-L(\d+)(?:C\d+)?)?$/.exec(fragment ?? "");
+    const lines = line ? `:${line[1]}${line[2] ? `-${line[2]}` : ""}` : "";
+    return { path: path.replace(/^\/(?=[A-Za-z]:[\\/])/, ""), hasSuffix: search !== undefined || fragment !== undefined, lines };
   } catch { return null; }
 }
 
 /** A path as inline code, pressable once checked; `name` shows it by its name instead, with the whole path as its title. */
-function pathHTML(path: string, query: string, teamChip = true, name?: string): string {
+function pathHTML(path: string, query: string, teamChip = true, name?: string, lines = ""): string {
   if (teamChip && TEAM_FILE.test(path)) {
-    return fileChipHTML(highlightHTML(path.slice(path.lastIndexOf("/") + 1), query), ` data-act="team-file-open" data-path="${esc(path)}"`);
+    const base = (lines && name) || path.slice(path.lastIndexOf("/") + 1);
+    return fileChipHTML(highlightHTML(base + lines, query), ` data-act="team-file-open" data-path="${esc(path)}"`, lines ? path : undefined);
   }
   const shown = drivePath(path);
   const candidate = LOCAL_PATH.test(path) && path.length <= 4096 && !/[\u0000-\u001f]/.test(path);
-  return `<code${candidate ? ` data-message-path="${esc(shown)}"` : ""}${name ? ` title="${esc(shown)}"` : ""}>${highlightHTML(name ?? shown, query)}</code>`;
+  return `<code${candidate ? ` data-message-path="${esc(shown)}"` : ""}${name || lines ? ` title="${esc(shown)}"` : ""}>${highlightHTML((name ?? shown) + lines, query)}</code>`;
 }
 
 function barePath(text: string, at: number): string {
@@ -245,22 +246,24 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
         for (; end < text.length && level; end++) { if (text[end] === "(") level++; if (text[end] === ")") level--; }
         if (!level) {
           const destination = linkDestination(text.slice(middle + 2, end - 1));
-          const target = fileUrlPath(destination) ?? destination;
+          const file = fileUrlPath(destination);
+          const target = file?.path ?? destination;
           const label = text.slice(at + 1, middle);
+          if (!file && /^file:\/\//i.test(destination)) {
+            flush(); out += inline(label, query, true, urls, depth + 1, mentions, files, owner, true); at = end; continue;
+          }
           const html = link(target, owner ? label : decodeEntities(label));
           if (html) { flush(); out += html; at = end; continue; }
           if (isAttachmentLink(target)) { flush(); out += attachmentLinkHTML(target, label, files, query); at = end; continue; }
-          // A local destination shows its path beside any distinct label. A label that is the file's own name (in code
-          // marks or not) is the path shown by that name, the whole path a hover away and the press still on the path
-          // (R-UI-185): a file manager's reply listed four files of one folder as four whole paths, and every file
-          // linked as [.lab](…/.lab) said its name twice.
+          // A local destination keeps a distinct label beside the path. A matching file name or a URL with a query
+          // or fragment uses the file name as the path's display, with the whole path a hover away (R-UI-185).
           if (LOCAL_PATH.test(target) || target.startsWith("/")) {
             flush();
             const said = drivePath(label.trim().replace(/^(`+)(.+)\1$/, "$2").trim());
             const folder = target.replace(/[\\/]+$/, ""), base = folder.slice(Math.max(folder.lastIndexOf("/"), folder.lastIndexOf("\\")) + 1);
-            if (said && base && said === base) { out += pathHTML(target, query, true, base); at = end; continue; }
-            const words = said && said !== drivePath(target) ? inline(label, query, true, urls, depth + 1, mentions, files, owner) + " " : "";
-            out += words + pathHTML(target, query); at = end; continue;
+            const name = (file?.hasSuffix || said === base) && base ? base : undefined;
+            const words = said && said !== base && said !== drivePath(target) ? inline(label, query, true, urls, depth + 1, mentions, files, owner) + " " : "";
+            out += words + pathHTML(target, query, true, name, file?.lines); at = end; continue;
           }
         }
         else { plain += text.slice(at + 1, middle) + " "; at = middle + 2; continue; }

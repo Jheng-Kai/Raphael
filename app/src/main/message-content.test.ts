@@ -42,7 +42,7 @@ test("a link to a file by its file:// address shows the path it names, which a t
   expect(path?.closest("td")?.classList.contains("short")).toBe(false);
   expect(messageHTML("[報告](file:///Users/me/My%20Files/report.md)", "", true)).toContain(">/Users/me/My Files/report.md</code>");
   expect(messageHTML("[D](file:///D:/Team/a.txt)", "", true)).toContain(">D:\\Team\\a.txt</code>");
-  // Another host's address is no path of this computer, and stays as it was written.
+  // Another host's address cannot open as a path on this computer.
   expect(messageHTML("[x](file://server/share/a.txt)", "", true)).not.toContain("data-message-path");
 });
 
@@ -105,6 +105,112 @@ test("only a checked path becomes a plain-looking keyboard link with a quiet fai
   expect(hover).toContain("text-decoration: underline");
   expect(hover).not.toMatch(/\bcolor:/);
   expect(css).toContain(`:root[data-keys] ${style}:focus-visible { outline: 2px solid var(--focus)`);
+});
+
+test("a file URL line range is shown in owner messages and replies and opens the checked path", async () => {
+  const path = "/sample/project/config.yml";
+  const message = `[config.yml](file://${path}#L49-L70)`;
+  const root = document.createElement("div");
+  root.dataset.pathMember = "7";
+  root.innerHTML = replyContentHTML(message);
+
+  const owner = document.createElement("div");
+  owner.innerHTML = ownerMessageHTML(message, "", []);
+  expect.soft(root.textContent, "member reply").toBe("config.yml:49-70");
+  expect.soft(owner.textContent, "owner message").toBe("config.yml:49-70");
+
+  const code = root.querySelector<HTMLElement>("code[data-message-path]");
+  expect(code?.title).toBe(path);
+  expect(code?.dataset.messagePath).toBe(path);
+  expect(owner.querySelector("code")?.outerHTML).toBe(code?.outerHTML);
+
+  api.checkMessagePaths.mockClear().mockResolvedValue({ allowed: [path] });
+  api.openMessagePath.mockClear().mockResolvedValue(undefined);
+  mountMessagePaths(root)([root]);
+  await Promise.resolve();
+  expect(api.checkMessagePaths).toHaveBeenCalledExactlyOnceWith(7, [path]);
+  expect(code?.getAttribute("role")).toBe("link");
+  code?.click();
+  expect(api.openMessagePath).toHaveBeenCalledExactlyOnceWith(7, path);
+});
+
+test("a file URL with one line shows the file name and line", () => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML("[Settings](file://localhost/sample/settings.yml#L49)");
+  expect(el.textContent).toBe("Settings settings.yml:49");
+  expect(el.querySelector("code")?.title).toBe("/sample/settings.yml");
+});
+
+test.each([
+  ["L49C3", "config.yml:49"],
+  ["L49C3-L70C6", "config.yml:49-70"],
+])("a file URL accepts editor columns and shows the line numbers (%s)", (fragment, name) => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML(`[config.yml](file:///sample/config.yml#${fragment})`);
+  expect(el.textContent).toBe(name);
+  expect(el.querySelector("code")?.title).toBe("/sample/config.yml");
+});
+
+test("a file URL decodes spaces and CJK before showing its name and line", () => {
+  const el = document.createElement("div");
+  const name = "\u66f8\u985e #1.md", path = `/sample/My Files/${name}`;
+  el.innerHTML = replyContentHTML(`[${name}](file:///sample/My%20Files/%E6%9B%B8%E9%A1%9E%20%231.md#L10)`);
+  expect(el.textContent).toBe(`${name}:10`);
+  const code = el.querySelector<HTMLElement>("code[data-message-path]");
+  expect(code?.title).toBe(path);
+  expect(code?.dataset.messagePath).toBe(path);
+});
+
+test("a Windows file URL with a line uses the native drive path", () => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML("[notes.txt](file:///C:/Sample/notes.txt#L10)");
+  expect(el.textContent).toBe("notes.txt:10");
+  const code = el.querySelector<HTMLElement>("code[data-message-path]");
+  expect(code?.title).toBe("C:\\Sample\\notes.txt");
+  expect(code?.dataset.messagePath).toBe("C:\\Sample\\notes.txt");
+});
+
+test("a plain file URL keeps its existing name and path", () => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML("[notes.txt](file:///sample/notes.txt)");
+  expect(el.textContent).toBe("notes.txt");
+  const code = el.querySelector<HTMLElement>("code[data-message-path]");
+  expect(code?.title).toBe("/sample/notes.txt");
+  expect(code?.dataset.messagePath).toBe("/sample/notes.txt");
+});
+
+test.each([
+  ["#anchor#L49", "config.yml"],
+  ["?download=1", "config.yml"],
+  ["?download=1#L49", "config.yml:49"],
+])("a file URL ignores queries and fragments that do not name lines (%s)", (suffix, name) => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML(`[config.yml](file:///sample/config.yml${suffix})`);
+  expect(el.textContent).toBe(name);
+  const code = el.querySelector<HTMLElement>("code[data-message-path]");
+  expect(code?.title).toBe("/sample/config.yml");
+  expect(code?.dataset.messagePath).toBe("/sample/config.yml");
+});
+
+test.each([
+  "file:///sample/%GG.md#L49",
+  "file://server/share/report.md",
+  "file:////server/share/report.md",
+  "file:///sample/%00.md",
+])("an unreadable file URL leaves its readable label (%s)", url => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML(`[\`report.md\`](${url})`);
+  expect(el.textContent).toBe("report.md");
+  expect(el.querySelector("a, [data-message-path]")).toBeNull();
+});
+
+test("a team file URL with a line keeps the team file opener", () => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML("[config.yml](file:///home/cua/team/config.yml#L49)");
+  const button = el.querySelector<HTMLElement>('[data-act="team-file-open"]');
+  expect(button?.textContent).toBe("config.yml:49");
+  expect(button?.dataset.path).toBe("/home/cua/team/config.yml");
+  expect(button?.title).toBe("/home/cua/team/config.yml");
 });
 
 test("URLs stop at CJK punctuation, and a bare link is a chip that says its site", () => {
