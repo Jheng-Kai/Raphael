@@ -67,7 +67,7 @@ class CoreHost:
             if error.code == WORKER_STOPPED and isinstance(data.get("stop"), str):
                 detail, window = data.get("detail"), data.get("window")
                 raise Stop(data["stop"], detail if isinstance(detail, str) else None,
-                           window=window if type(window) is int else None) from None
+                           window=window if type(window) is int else None, not_sent=data.get("not_sent") is True) from None
             raise
 
     async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn:

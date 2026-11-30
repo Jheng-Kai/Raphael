@@ -40,9 +40,10 @@ tool snapshots and the single CLI driver.
   or unreadable reply after dispatch directs the member to check the destination.
   Background completion commits the model result and evidence with the receipt,
   and approval recovery returns the saved result. An interrupted built-in write, including one the owner
-  approved, leaves a cut-off step. A rerun tells the model that the call may have run. At a
-  time limit, wrap-up tells the model that an unfinished dispatched write may
-  still take effect. Calls that never left the loop are reported as not made.
+  approved, leaves a cut-off step. A rerun tells the model that the call may have
+  run. At a time limit, wrap-up reports that an unfinished dispatched write may
+  still take effect. Calls refused by the loop or host before dispatch are
+  reported as not made.
   Shortening context preserves the guidance to check a possible effect.
   See `core/tests/agent/test_effects.py`, `core/tests/agent/test_effect_boundaries.py`,
   `core/tests/agent/test_effect_recovery.py`, `core/tests/background/test_in_progress.py`,

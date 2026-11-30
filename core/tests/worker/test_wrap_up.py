@@ -6,6 +6,10 @@ import pytest
 
 from raphael_core.worker import loop as loop_module
 from raphael_core.worker.loop import Limits, Stop, ToolOutcome, Turn
+from raphael_core.worker.runner import CoreHost
+
+from background.conftest import plugins
+from background.test_run import Rig
 
 from .test_loop import FakeHost, ask, report, run
 
@@ -52,7 +56,7 @@ async def test_a_step_that_never_answers_is_a_stall_and_ends_the_task():
 
 
 @pytest.mark.parametrize("deadline", ["stall", "host"])
-async def test_wrap_up_does_not_say_not_made_for_a_call_in_flight(deadline):
+async def test_wrap_up_reports_whether_the_write_was_dispatched(deadline, conn, plugins):
     finish = asyncio.Event()
     effects = []
 
@@ -61,11 +65,21 @@ async def test_wrap_up_does_not_say_not_made_for_a_call_in_flight(deadline):
         effects.append("saved")
         return ToolOutcome(True, content="Saved.")
 
-    response = asyncio.create_task(write())
+    rig = Rig(conn, plugins)
+    rig.store.start(rig.task_id)
+
+    class Peer:
+        async def request(self, method, params):
+            assert method == "host.tool"
+            return await rig.run.tool(params)
+
+    core = CoreHost(Peer(), rig.task_id)
+    response = asyncio.create_task(write()) if deadline == "stall" else None
 
     async def backend(name, arguments):
         if deadline == "host":
-            raise Stop("limit_time")
+            rig.clock.advance(rig.run.limits.seconds)
+            return await core.tool("in_flight", name, arguments)
         return await asyncio.shield(response)
 
     async def wrap_up():
@@ -80,13 +94,20 @@ async def test_wrap_up_does_not_say_not_made_for_a_call_in_flight(deadline):
         assert [call_id for call_id, _, _ in host.tool_calls] == ["in_flight"]
         results = {message["tool_call_id"]: message["content"]
                    for message in host.conversations[-1] if message["role"] == "tool"}
-        assert "did not finish" in results["in_flight"] and "may still take effect" in results["in_flight"]
-        assert "Not made" not in results["in_flight"]
+        if deadline == "host":
+            assert "Not made" in results["in_flight"]
+            assert "may still take effect" not in results["in_flight"]
+            assert rig.run.tool_calls == 0
+        else:
+            assert "did not finish" in results["in_flight"] and "may still take effect" in results["in_flight"]
+            assert "Not made" not in results["in_flight"]
         assert "Not made" in results["unsent"]
     finally:
-        finish.set()
-        await response
-    assert effects == ["saved"]
+        if response is not None:
+            finish.set()
+            await response
+        await rig.meteo.http.aclose()
+    assert effects == (["saved"] if deadline == "stall" else [])
 
 
 async def test_reaching_the_model_limit_asks_once_for_a_summary_without_tools():

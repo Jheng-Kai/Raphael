@@ -165,10 +165,12 @@ class RunLimits:
     seconds: float = 1800.0
 
 
-def stopped(kind: str, detail: str | None = None, *, window: int | None = None) -> RpcError:
+def stopped(kind: str, detail: str | None = None, *, window: int | None = None, not_sent: bool = False) -> RpcError:
     """The answer to a call the task may not make: it ends the task. `kind` is one of
     `worker.loop.Stop`'s kinds."""
     data = {"stop": kind, "detail": detail, **({"window": window} if window is not None else {})}
+    if not_sent:
+        data["not_sent"] = True
     return RpcError(WORKER_STOPPED, "The task may not go on", data)
 
 
@@ -448,7 +450,7 @@ class TaskRun:
             raise stopped(self.ceiling)
         if self._clock() >= self.deadline:
             self.stalled = True
-            raise stopped("limit_time")
+            raise stopped("limit_time", not_sent=True)
         if (model or paid) and self._cost_cap is not None and self.ledger.total >= self._cost_cap():
             raise stopped("limit_cost")
         if self.room_budget is not None:

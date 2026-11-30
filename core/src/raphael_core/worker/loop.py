@@ -164,11 +164,12 @@ class Stop(Exception):
     not end the task at once: the loop shrinks the conversation, and `window` is the provider's, if it
     said it."""
 
-    def __init__(self, kind: str, detail: str | None = None, window: int | None = None) -> None:
+    def __init__(self, kind: str, detail: str | None = None, window: int | None = None, *, not_sent: bool = False) -> None:
         super().__init__(kind)
         self.kind = kind
         self.detail = detail
         self.window = window
+        self.not_sent = not_sent
 
 
 class _Deadline(Stop):
@@ -456,7 +457,7 @@ async def _run_task(
                             host.tool(call.id, call.name, call.arguments), cancelled, stall(), clock
                         )
                     except Stop as stop:
-                        if stop.kind == "limit_time":
+                        if stop.kind == "limit_time" and not stop.not_sent:
                             tool, _ = called(call.name, call.arguments)
                             writes = call.writes if call.writes is not None else tool not in READ_ONLY
                             terminal = ResultClass.OUTCOME_UNKNOWN if writes else ResultClass.FAILED_BEFORE_EFFECT
