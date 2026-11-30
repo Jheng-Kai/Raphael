@@ -88,9 +88,11 @@ def bedrock_round(number):
     if number == 1:
         return httpx.Response(200, json={"stopReason": "tool_use", "output": {"message": {"role": "assistant", "content": [
             {"text": SAID}, {"toolUse": {"toolUseId": "call_1", "name": "calendar_read", "input": ARGUMENTS}}]}},
-            "usage": {"inputTokens": 100, "outputTokens": 20, "cacheReadInputTokens": 0, "cacheWriteInputTokens": 50}})
+            "usage": {"inputTokens": 100, "outputTokens": 20, "cacheReadInputTokens": 0, "cacheWriteInputTokens": 50,
+                      "totalTokens": 170}})
     return httpx.Response(200, json={"stopReason": "end_turn", "output": {"message": {"role": "assistant", "content": [{"text": FINAL}]}},
-                                     "usage": {"inputTokens": 10, "outputTokens": 8, "cacheReadInputTokens": 150, "cacheWriteInputTokens": 0}})
+                                     "usage": {"inputTokens": 10, "outputTokens": 8, "cacheReadInputTokens": 150, "cacheWriteInputTokens": 0,
+                                               "totalTokens": 168}})
 
 
 WIRE = {"openrouter": chat_round, "compatible": chat_round, "vertex": whole_round,
@@ -273,7 +275,7 @@ async def test_every_adapter_tells_a_call_its_result_and_an_answer_the_same_way(
 
 @pytest.mark.parametrize("kind", [
     *API, "claude", "codex",
-    pytest.param("antigravity", marks=pytest.mark.xfail(strict=True, reason=(
+    pytest.param("antigravity", marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "Antigravity's result reports input, cached and output tokens and no count of the input written to the cache,"
         " so its cache writes are counted as full-price input")))])
 async def test_every_adapter_counts_the_same_fresh_cached_and_written_input_and_output(conn, monkeypatch, tmp_path, kind):

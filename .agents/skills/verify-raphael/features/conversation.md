@@ -1828,12 +1828,14 @@ silence for 30 minutes, and once its answer flows a 10-minute gap is a dead conn
 The stream is read as the provider sent it (R-STREAM-01): only a line feed or carriage return ends a line, so a
 U+2028 inside a model's words stays inside them, and a packet with choices or calls in a shape no provider sends is
 skipped. `core/tests/brain/test_stream_fuzz.py` cuts a seeded reply at every byte, with filler lines, for the
-OpenAI-protocol route and the ChatGPT plan. Only a packet restarts those two waits (R-STREAM-02): comments, field
-lines, empty events and ping packets do not, so a stream of keep-alives ends as a timeout at the silence limit
-(`test_stream_heartbeats.py`, with a fake clock for `brain.streams.monotonic`). A stream cut after words arrived
-(R-STREAM-03) puts them on the error (`OpenRouterError.partial`: text only, never a piece of a call); the call is never
-made, the model is asked again, and only if the turn ends with no reply are the words said once, ending with the
-ellipsis mark, before the failure (`NarratedLoop._keep_cut`; `test_cut_stream.py`). One conformance suite
+OpenAI-protocol route and the ChatGPT plan. Only a packet that carries something restarts those two waits (R-STREAM-02): comments, field
+lines, empty events, ping packets, packets with an empty delta or `{}` and bookkeeping status events do not, so a stream
+of keep-alives ends as a timeout at the silence limit (`test_stream_heartbeats.py`, with a fake clock for
+`brain.streams.monotonic`). A stream cut or failed after words arrived (a dropped connection, an error packet, a finish
+reason of error, a failed ChatGPT response; R-STREAM-03) puts them on the error (`OpenRouterError.partial`: text only,
+never a piece of a call); the call is never made, the model is asked again, and only if the turn ends with no reply are
+the words said once, ending with the ellipsis mark, before the failure (`NarratedLoop._keep_cut`; `test_cut_stream.py`;
+the stored reply is `test_cut_reply_history.py`). One conformance suite
 (R-STREAM-04, `test_adapter_conformance.py`) plays the same conversation (words, one call, its result, the answer,
 usage with cache reads and writes) through every adapter at its HTTP or process boundary, the three CLI brains
 through their real driver parsers, and compares the story and the counted use; Bedrock counts its cache reads and
