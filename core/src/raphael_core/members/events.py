@@ -153,6 +153,9 @@ class EventPoller:
         self._told.add((routine.id, message))
         return True
 
+    def forget_held(self, routine):
+        self._told = {entry for entry in self._told if entry[0] != routine.id}
+
     def _tell(self, routine, message):
         service = self.service
         turn = service._history.add(session_id=f"routine:{routine.id}", question=routine.title, route="routine", prefix="", text=message,
@@ -241,6 +244,7 @@ class EventPoller:
         if self._tool(routine, arguments) is None:
             self._failed(routine, now, "connection_missing", stop=True)
             return
+        self.forget_held(routine)
         data = result.mcp_result.get("structuredContent") if result.mcp_result else None
         if data is None:
             data = json.loads(result.text)

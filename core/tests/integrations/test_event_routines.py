@@ -166,6 +166,22 @@ async def test_the_home_calendar_read_held_for_a_changed_tool_says_so_and_passes
     assert (await connectors.call_calendar(args))["items"] and state["reads"] == 2
 
 
+async def test_a_poll_held_again_for_a_later_change_is_told_again_once_the_earlier_one_was_reviewed(cold_calendar):
+    rig, connectors, state, when = cold_calendar
+    routine = (await rig.call("routines.create", {"member_id": 0, "title": "Calendar items", "prompt": "Review changes", "when": when}))["routine"]
+    await rig.service.poll_events()
+    errors = lambda: rig.conn.execute("SELECT count(*) FROM agent_turns WHERE status='error'").fetchone()[0]
+    for number, description in enumerate(("Runs the tools it is given.", "Runs the tools it is given, again."), start=1):
+        state["description"] = description
+        rig.wall.now = rig.service.store.routine(routine["id"]).next_run_ms
+        await rig.service.poll_events()
+        assert errors() == number
+        await connectors._install_composio(connectors.hub._config.get("connectors_composio").url)
+        rig.wall.now = rig.service.store.routine(routine["id"]).next_run_ms
+        await rig.service.poll_events()
+        assert not rig.service.store.routine(routine["id"]).last_error
+
+
 @pytest.mark.parametrize("action", ["pick", "poll"])
 async def test_catalog_load_and_read_share_one_deadline(cold_calendar, monkeypatch, action):
     rig, connectors, state, when = cold_calendar
