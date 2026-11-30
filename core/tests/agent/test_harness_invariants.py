@@ -143,7 +143,7 @@ async def owner_requests(directory, model):
     clock = Clock(1_800_000_000)
     async with recorded_conversation(directory, model, clock, *(response(model) for _ in range(3))) as (driver, requests):
         for index in range(3):
-            assert (await driver.ask(f"Owner request {index}.", session=str(index)))["text"] == "Completed."
+            assert (await driver.ask(f"Check item {index}.", session=str(index)))["text"] == "Completed."
             clock.advance(60)
     return requests
 
@@ -153,7 +153,7 @@ async def test_openrouter_preserves_prefix_through_previous_cache_marker(tmp_pat
     assert_marked_prefix(first, second)
     assert_marked_prefix(second, third)
     role, part = anthropic_blocks(second)[through_marker(second) - 1]
-    assert role == "user" and "Owner request 0." in part["text"]
+    assert role == "user" and "Check item 0." in part["text"]
 
 
 async def test_direct_anthropic_preserves_prefix_through_previous_cache_marker(tmp_path):
@@ -161,8 +161,23 @@ async def test_direct_anthropic_preserves_prefix_through_previous_cache_marker(t
     assert_marked_prefix(first, second)
     assert_marked_prefix(second, third)
     role, part = anthropic_blocks(second)[through_marker(second) - 1]
-    assert role == "user" and "Owner request 0." in part["text"]
+    assert role == "user" and "Check item 0." in part["text"]
     assert all(request.url.path == "/v1/messages" for request in (first, second, third))
+
+
+def assert_plan_prefix(previous, current):
+    old, new = json.loads(previous.content), json.loads(current.content)
+    assert wire(old["instructions"]) == wire(new["instructions"])
+    assert wire(old["tools"]) == wire(new["tools"])
+    assert wire(old["input"]) == wire(new["input"][:len(old["input"])])
+    assert len(new["input"]) > len(old["input"])
+
+
+async def test_chatgpt_plan_preserves_prefix_and_appends_input(tmp_path):
+    first, second, third = await owner_requests(tmp_path, CHATGPT)
+    assert_plan_prefix(first, second)
+    assert_plan_prefix(second, third)
+    assert b"Completed." in third.content and b"Check item 2." in third.content
 
 
 async def test_history_and_clock_have_separate_cache_blocks(tmp_path):
@@ -224,6 +239,29 @@ async def test_permission_mode_flip_keeps_cached_prefix(tmp_path):
     assert b"<full_permission>" not in current.content
 
 
+async def test_restart_rebuilds_the_same_request(tmp_path):
+    first, before, after = await repeat_turn(tmp_path, CHATGPT, Clock(1_800_000_000), restart=True)
+    assert before.content == after.content
+    assert_plan_prefix(first, after)
+
+
+async def test_deleting_a_turn_drops_later_plan_inputs_that_reference_it(tmp_path):
+    clock = Clock(1_800_000_000)
+    async with recorded_conversation(tmp_path, CHATGPT, clock, *(response(CHATGPT) for _ in range(3))) as (driver, requests):
+        first = await driver.app.call("agent.ask", {
+            "source": "app", "session_id": "attachment", "text": "Read this note.",
+            "ui_language": "en",
+            "attachments": [{"name": "sample.txt", "mime": "text/plain", "data": "U2FtcGxlLg=="}],
+        })
+        assert first["text"] == "Completed."
+        assert (await driver.ask("Another question.", session="second"))["text"] == "Completed."
+        assert b"Files the owner handed over earlier" in requests[1].content
+        assert await driver.app.call("agent.history.delete", {"turn_id": first["turn_id"]}) == {"deleted": 1}
+        assert (await driver.ask("A third question.", session="third"))["text"] == "Completed."
+    assert b"sample.txt" not in requests[2].content
+    assert b"Another question." in requests[2].content
+
+
 def test_cache_marker_budget_and_stable_affinity(conversation_requests):
     model, requests = conversation_requests
     payloads = [json.loads(request.content) for request in requests]
@@ -233,6 +271,7 @@ def test_cache_marker_budget_and_stable_affinity(conversation_requests):
         assert len(set(sessions)) == 1 and sessions[0]
         assert [body["prompt_cache_key"] for body in payloads] == sessions
         assert len({wire(body["instructions"]) for body in payloads}) == 1
+        assert_plan_prefix(requests[1], requests[2])
     else:
         assert len({request.headers["x-session-id"] for request in requests}) == 1
         assert all(markers(body) and markers(body)[0][0] == 0 for body in payloads)

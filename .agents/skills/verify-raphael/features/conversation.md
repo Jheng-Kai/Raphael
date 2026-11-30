@@ -1837,9 +1837,13 @@ system instructions, tool definitions and cache affinity at the HTTP boundary (R
 R-CACHE-03). The middle turn runs a tool, and the checks include the continuation request.
 OpenRouter and direct Anthropic requests put each past turn in its own content block and
 mark the last stable block before the current time, attachments, team, memory and
-permission mode. The next owner request preserves the preceding marked bytes. Tool continuations can also
-mark current content and recent results within the shared four-marker budget. ChatGPT
-uses a conversation cache key and session header.
+permission mode. The next owner request preserves the preceding marked bytes. Tool
+continuations can also mark current content and recent results within the shared
+four-marker budget. The ChatGPT plan keeps its conversation cache key and session header.
+Consecutive owner requests preserve instructions, tools and earlier input items while
+the history fits the context budget. The frozen-clock check compares the whole provider
+body before and after restart. Deleting a turn invalidates later saved inputs that may
+refer to it.
 A rate limit after a tool result keeps the owner's message, resends the result, and leaves
 one tool execution (R-TURN-RETRY-01).
 

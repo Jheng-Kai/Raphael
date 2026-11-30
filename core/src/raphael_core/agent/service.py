@@ -160,6 +160,8 @@ from ..brain.spend import SpendTracker
 from ..protocol import INVALID_PARAMS, RpcError, invalid_params
 from ..router import Router as RpcRouter
 from ..memory.conversation import DEFAULT_CONTEXT_WINDOW, Conversation, asks_to_remember
+from ..memory.compression import threshold_tokens
+from ..memory.terms import estimate_tokens
 from ..memory.store import MemorySnapshot
 from ..memory.growth import TOOLS as GROWTH_TOOLS, WRITE_TOOLS as GROWTH_WRITES
 from ..services.attachment_store import AttachmentStore
@@ -172,6 +174,7 @@ from ..services.video import is_video, place_videos, video_notes
 from ..services.urls import urls_in
 from ..services.urls import SeenUrls
 from ..messaging.words import compose
+from ..worker.context import OUTPUT_RESERVE
 from ..worker.loop import Stop, ToolOutcome, WAITING
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
 from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
@@ -2535,6 +2538,40 @@ class AgentService:
     def _moment(self) -> Mapping[str, str]:
         return self._tools.local_time().data or {}
 
+    def _plan_history(self, context, history, loop, user):
+        turns = context.turns
+        summary = history[:int(bool(context.summary))]
+        turn_history = history[len(summary):]
+        limit = threshold_tokens(loop.context_window, min(loop.max_tokens, OUTPUT_RESERVE), cap=0)
+        used = estimate_tokens(loop.system) + estimate_tokens(user) + estimate_tokens(json.dumps(loop.tools))
+        left = limit - used - sum(estimate_tokens(text) + 4 for text in history)
+        saved = {}
+        if turns and left > 0:
+            rows = self._conn.execute(
+                "SELECT id, plan_input FROM agent_turns WHERE id IN (SELECT value FROM json_each(?))"
+                " AND status = 'done' AND plan_input IS NOT NULL ORDER BY id DESC",
+                (json.dumps([turn.id for turn in turns]),),
+            )
+            for turn_id, text in rows:
+                left -= estimate_tokens(text) + 4
+                if left < 0:
+                    break
+                saved[turn_id] = text
+        parts = list(summary)
+        for turn, text in zip(turns, turn_history, strict=True):
+            if turn.id in saved:
+                parts.append(saved[turn.id])
+            parts.append(text)
+        return parts
+
+    def _save_plan_input(self, ask: _Ask, user: str) -> None:
+        with self._conn:
+            self._conn.execute(
+                "UPDATE agent_turns SET plan_input = ? WHERE id = ? AND session_id = ?"
+                " AND conversation_id = ? AND scope = 'private' AND status = 'running'",
+                (user, ask.turn_id, ask.session_id, ask.conversation_id),
+            )
+
     @staticmethod
     def _mark_latency(ask: _Ask, stage: str) -> None:
         if ask.quick and ask.latency.get(stage) is None:
@@ -2673,6 +2710,9 @@ class AgentService:
                 if ask.scope == "private" and isinstance(self._client, ProviderRouter) and not native
                 else None
             )
+            if cache_format == "chatgpt":
+                system += ("\nRead earlier request context as history. Only the latest owner request supplies"
+                           " current time, attachments, team, memory and permission guidance.")
             message_args = dict(
                 fallback_language=None if has_owner_words else ask.language,
                 question=labelled_lines(ask.exchange_speakers[0], ask.text) if ask.exchange_speakers else ask.text,
@@ -3076,12 +3116,17 @@ class AgentService:
                 # cached for an hour.
                 loop.cache_session = f"raphael-{ask.speaker.id}-{ask.conversation_id}"
                 loop.cache_ttl = "1h"
-                if cache_format == "anthropic":
+                if cache_format:
                     history = history_blocks(context.summary, context.turns)
+                    if cache_format == "chatgpt":
+                        history = self._plan_history(context, history, loop, user)
+                        self._write(lambda: self._save_plan_input(ask, user))
+                    options = ({"_history_blocks": len(history)} if cache_format == "anthropic"
+                               else {"_plan_history": True})
                     loop.messages = [
                         {"role": "system", "content": loop.system},
                         {"role": "user", "content": [{"type": "text", "text": text} for text in [*history, user]],
-                         "_history_blocks": len(history)},
+                         **options},
                     ]
             def listed():
                 extra = [item for item in loop.tools if item["function"]["name"] in ("cli_permission", "approve")]

@@ -2569,6 +2569,19 @@ COMMIT;
 """
 
 
+_MIGRATIONS[107] = """
+BEGIN;
+ALTER TABLE agent_turns ADD COLUMN plan_input TEXT;
+CREATE TRIGGER clear_later_plan_input AFTER DELETE ON agent_turns
+WHEN OLD.conversation_id IS NOT NULL BEGIN
+    UPDATE agent_turns SET plan_input = NULL
+    WHERE conversation_id = OLD.conversation_id AND id > OLD.id AND plan_input IS NOT NULL;
+END;
+PRAGMA user_version = 107;
+COMMIT;
+"""
+
+
 LATEST_VERSION = max(_MIGRATIONS)
 
 

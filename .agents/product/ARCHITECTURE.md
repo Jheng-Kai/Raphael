@@ -664,15 +664,20 @@ own session gets the team and the files as sections, whole at first and then the
 (`agent/cli/context.py`). API conversations carry the current permission mode and its
 management guidance with the turn. A CLI's permission mode and a new member's first-job
 note stay in the system prompt. The tool list is fixed per member (decision 2), a Claude
-Code member has one working directory (decision 3), a named conversation stays on one OpenRouter upstream and names
-itself to ChatGPT (decision 4), and Anthropic's markers (`brain/prompt_cache.py`) keep the
-system prompt for the conversation's lifetime and the messages five minutes (decision 1).
+Code member has one working directory (decision 3), a named conversation stays on one
+OpenRouter upstream and names itself to ChatGPT (decision 4), and Anthropic's markers
+(`brain/prompt_cache.py`) keep the system prompt for the conversation's lifetime and
+the messages five minutes (decision 1).
 OpenRouter for Anthropic models and direct Anthropic mark the last stable history block
 of each private owner request. Past turns are separate blocks, ahead of the time and
 current attachments. The remaining marker slots can cover later rounds of the same turn.
+The ChatGPT plan reuses the exact first input from each completed owner turn within
+the context budget. The turn row holds that text so restart can rebuild the same
+input items. The current turn supplies current context. Deleting a turn invalidates
+later saved inputs in that conversation because they may refer to the deleted turn.
 Tests: `core/tests/agent/test_cache_sessions.py`, `core/tests/background/test_task_prefix.py`,
-`core/tests/brain/test_prompt_cache.py`. They prove what is sent, not what a provider
-bills: the hit rate is read from the usage ledger after real turns.
+`core/tests/brain/test_prompt_cache.py`, `core/tests/agent/test_harness_invariants.py`.
+The tests cover the request bytes. The usage ledger records live cache reads and writes.
 
 
 ## Growing skills

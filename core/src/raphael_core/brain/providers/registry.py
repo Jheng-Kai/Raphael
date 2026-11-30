@@ -712,6 +712,8 @@ class ProviderRouter:
         kind = self.registry.config(pid)["kind"]
         if kind == "anthropic" or (kind == "openrouter" and slug.startswith("anthropic/")):
             return "anthropic"
+        if kind == "chatgpt":
+            return "chatgpt"
         return None
 
     def owner_fallbacks(self):
