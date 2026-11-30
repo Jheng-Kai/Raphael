@@ -435,7 +435,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 108
+LATEST = 113
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -794,7 +794,27 @@ SCHEMA_V108 = {**SCHEMA_V107, "channel_receipts": [
     "attempts INTEGER NOT NULL DEFAULT 0", "retry_at_ms INTEGER",
 ]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108)
+SCHEMA_V113 = {
+    **SCHEMA_V108,
+    "spend": [*SCHEMA_V108["spend"], "request_id TEXT", "estimated INTEGER NOT NULL DEFAULT 0"],
+    "pending_spend": ["request_id TEXT PK", "created_at_ms INTEGER NOT NULL", "estimate TEXT NOT NULL", "receipt TEXT"],
+}
+
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 113)
+
+
+def test_upgrade_keeps_spend_rows_written_before_requests_had_ids(monkeypatch, tmp_path):
+    path = tmp_path / "legacy-spend.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 108)
+        with closing(db.connect(path)) as conn, conn:
+            conn.execute(
+                "INSERT INTO spend (created_at_ms, purpose, model, cost_usd, prompt_tokens, completion_tokens)"
+                " VALUES (100, 'agent', 'fake/model', 0.25, 12, 4)"
+            )
+    with closing(db.connect(path, reconcile_spend=True)) as conn:
+        row = conn.execute("SELECT cost_usd, prompt_tokens, completion_tokens, request_id, estimated FROM spend").fetchone()
+        assert tuple(row) == (0.25, 12, 4, None, 0)
 
 
 def test_upgrade_preserves_computer_choice_and_removes_desktop_control(monkeypatch, tmp_path):
@@ -863,7 +883,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
     db.migrate(conn)
     assert steps == expected_steps
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V108.items():
+    for table, columns in SCHEMA_V113.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry = conn.execute("SELECT kind,label,hint,origin,members,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1032,7 +1052,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V108) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V113) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1052,9 +1072,10 @@ def test_connect_creates_the_latest_schema(conn):
         "agent_inbox_started",
         "one_standard_conversation",
         "room_message_arrivals",
+        "spend_request_id",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V108.items():
+    for table, columns in SCHEMA_V113.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [

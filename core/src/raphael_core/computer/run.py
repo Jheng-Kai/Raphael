@@ -681,6 +681,7 @@ class ComputerRun:
         request_chars = len(json.dumps(messages, ensure_ascii=False))
         remaining = self._remaining_s()
         timeout = min(CHAT_TIMEOUT_S, remaining)
+        request_id = self.ledger.begin(self.model, estimate_cost(self.model, request_chars))
         try:
             turn = await self._until(
                 self._client.chat_tools(
@@ -696,6 +697,7 @@ class ComputerRun:
                 timeout,
             )
         except OpenRouterError as error:
+            self.ledger.discard(request_id)
             logger.warning("The run's model failed: kind=%s status=%s", error.kind, error.status)
             if error.status == HTTPStatus.NOT_FOUND:  # every parameter required: no tools
                 raise _Finished(
@@ -703,12 +705,12 @@ class ComputerRun:
                 ) from None
             raise _Stopped(f"failed:{failure_kind(error)}") from None
         except TimeoutError:
-            self._charge_estimate(request_chars)  # the provider may bill what was given up on
+            self._charge_estimate(request_chars, request_id)
             if remaining <= CHAT_TIMEOUT_S:
                 raise _Stopped("limit_time") from None
             raise _Stopped("failed:offline") from None
         except _Stopped:
-            self._charge_estimate(request_chars)
+            self._charge_estimate(request_chars, request_id)
             raise
         cost = turn.cost_usd
         if not turn.usage_known:
@@ -718,11 +720,13 @@ class ComputerRun:
             cost_usd=cost,
             usage=getattr(turn, "usage", None), prompt_tokens=turn.prompt_tokens,
             completion_tokens=turn.completion_tokens,
+            request_id=request_id, estimated=not turn.usage_known,
         )
         return turn
 
-    def _charge_estimate(self, request_chars: int) -> None:
-        self.ledger.add(model=self.model, cost_usd=estimate_cost(self.model, request_chars))
+    def _charge_estimate(self, request_chars: int, request_id: str | None) -> None:
+        self.ledger.add(model=self.model, cost_usd=estimate_cost(self.model, request_chars),
+                        request_id=request_id, estimated=True)
 
     # --- the shell ----------------------------------------------------------------------------
 

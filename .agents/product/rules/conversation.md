@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## Paid model requests survive a restart
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-SPEND-01 | 2026-12-01 | A paid model request in a member turn, task, computer run or their checkpoint has a durable identity before the call. The spend keeps one row per request, dated when it began. At the next start an interrupted write uses the kept provider usage, or a marked estimate when usage is missing. A spend write failure leaves the answer available and the charge pending. | pytest | hard | core/tests/agent/test_ledger.py::test_paid_provider_receipt_survives_crash_before_ledger; core/tests/agent/test_ledger.py::test_recording_the_same_request_twice_keeps_its_first_charge |
+
 ## A message a chat app delivers again is answered once, and its reply is not lost
 
 A messaging app delivers a message again when it was not confirmed: after a restart, when a history page is read twice or when a gateway resumes. Each delivery was a new turn, so the same message was answered, and paid for, twice. A reply whose send failed was gone: the app had confirmed the message, so nothing brought it back.

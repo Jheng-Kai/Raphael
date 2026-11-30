@@ -132,6 +132,11 @@ no model, member or setting call follows the event.
 
 ## Gotchas
 
+R-SPEND-01 covers paid model requests in member turns, tasks, computer runs and their checkpoints.
+The core stores the request identity before sending and saves usage before posting the spend row.
+Startup posts any pending requests once, with a marked estimate when the provider usage was lost.
+The subprocess crash and database write failure cases are in core/tests/agent/test_ledger.py.
+
 CLI allowances, spend rows and the analytics are synthetic. A real `usage.analytics` reading is core/tests/brain/test_usage.py;
 the monthly limit's null in the core (settings, `SpendTracker.is_over`, every caller) is pytest (R-USE-02). Look cannot prove provider billing or quota
 refresh; a real subscription reading is native acceptance if that path changes. The reading at

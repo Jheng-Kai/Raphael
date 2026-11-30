@@ -2604,6 +2604,22 @@ COMMIT;
 """
 
 
+_MIGRATIONS[113] = """
+BEGIN;
+ALTER TABLE spend ADD COLUMN request_id TEXT;
+ALTER TABLE spend ADD COLUMN estimated INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX spend_request_id ON spend(request_id);
+CREATE TABLE pending_spend (
+    request_id TEXT PRIMARY KEY,
+    created_at_ms INTEGER NOT NULL,
+    estimate TEXT NOT NULL,
+    receipt TEXT
+);
+PRAGMA user_version = 113;
+COMMIT;
+"""
+
+
 LATEST_VERSION = max(_MIGRATIONS)
 
 
@@ -2642,7 +2658,7 @@ def _check_existing_database(path: Path) -> None:
             _supported_version(reader)
 
 
-def connect(path: Path | str) -> sqlite3.Connection:
+def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Connection:
     """Open the database at `path` (":memory:" works) with its schema in place.
 
     Rows come back as sqlite3.Row. A file database runs in WAL mode.
@@ -2655,6 +2671,10 @@ def connect(path: Path | str) -> sqlite3.Connection:
         _supported_version(conn)
         conn.execute("PRAGMA journal_mode=WAL")
         migrate(conn)
+        if reconcile_spend and _supported_version(conn) >= 113:
+            from .spend import SpendTracker
+
+            SpendTracker(conn).reconcile()
     except BaseException:
         conn.close()
         raise

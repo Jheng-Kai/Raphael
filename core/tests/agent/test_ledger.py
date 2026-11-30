@@ -1,11 +1,15 @@
 """Tests for the ledger: every paid call of a request, written to the spend and added up."""
 
 import logging
+import subprocess
+import sys
+from contextlib import closing
 
 import pytest
 
 from raphael_core.agent import ledger as ledger_module
 from raphael_core.agent.ledger import PURPOSE, Ledger
+from raphael_core.brain.db import connect
 from raphael_core.brain.spend import SpendTracker
 
 
@@ -70,3 +74,88 @@ def test_a_database_that_fails_does_not_lose_the_request(conn, spend, caplog):
         ledger.add(model="m", cost_usd=0.5)  # not raised
     assert ledger.total == 0.5  # it was paid for all the same
     assert "ProgrammingError" in caplog.text
+
+
+_PAID_CALL = """
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+from raphael_core.agent.ledger import Ledger
+from raphael_core.agent.narration import NarratedLoop
+from raphael_core.brain.db import connect
+from raphael_core.brain.meter import Usage
+from raphael_core.brain.openrouter import ChatTurn
+from raphael_core.brain.spend import SpendTracker
+
+database, accepted, mode = sys.argv[1:]
+conn = connect(database)
+conn.create_function("cut_power", 0, lambda: os._exit(47))
+spend = SpendTracker(conn)
+if mode == "crash":
+    conn.execute("CREATE TEMP TRIGGER crash BEFORE INSERT ON spend BEGIN SELECT cut_power(); END")
+elif mode == "db_failure":
+    conn.execute("CREATE TEMP TRIGGER fail BEFORE INSERT ON spend BEGIN SELECT RAISE(ABORT, 'disk write failed'); END")
+
+class Provider:
+    async def chat_tools(self, **kwargs):
+        Path(accepted).write_text("accepted", encoding="utf-8")
+        if mode == "no_usage":
+            os._exit(47)
+        return ChatTurn("Paid answer.", [], "fake/model", 0.25, 12, 4, 1,
+                        usage=Usage(input=8, cache_read=4, output=4, reported_cost=0.25))
+
+loop = NarratedLoop(client=Provider(), model="fake/model", ledger=Ledger(spend), language="en",
+                    plain=True, system="", user="", tools=[], progress=print, execute=None)
+answer = asyncio.run(loop.chat([{"role": "user", "content": "A short request."}], []))
+print(answer.content)
+conn.close()
+"""
+
+
+@pytest.mark.parametrize("mode,estimated", [("crash", 0), ("no_usage", 1), ("db_failure", 0)])
+def test_paid_provider_receipt_survives_crash_before_ledger(tmp_path, mode, estimated):
+    database, accepted = tmp_path / "spend.db", tmp_path / "accepted"
+    child = subprocess.run(
+        [sys.executable, "-c", _PAID_CALL, str(database), str(accepted), mode],
+        capture_output=True, text=True, timeout=20,
+    )
+    assert child.returncode == (0 if mode == "db_failure" else 47), child.stderr
+    assert accepted.read_text(encoding="utf-8") == "accepted"
+    if mode == "db_failure":
+        assert child.stdout.strip() == "Paid answer."
+    request_id = None
+    for _ in range(2):
+        with closing(connect(database, reconcile_spend=True)) as reopened:
+            assert len(rows(reopened)) == 1
+            row = reopened.execute("SELECT * FROM spend").fetchone()
+            assert row["request_id"]
+            assert request_id is None or row["request_id"] == request_id
+            request_id = row["request_id"]
+            assert row["estimated"] == estimated
+            if estimated:
+                assert row["cost_usd"] > 0
+                assert row["reported_cost_usd"] is None
+            else:
+                assert rows(reopened) == [("agent", "fake/model", 0.25, 12, 4)]
+                assert row["reported_cost_usd"] == 0.25
+                assert row["cache_read_tokens"] == 4
+
+
+@pytest.mark.parametrize("fail_first_insert", [False, True])
+def test_recording_the_same_request_twice_keeps_its_first_charge(conn, spend, fail_first_insert):
+    ledger = Ledger(spend)
+    request_id = ledger.begin("fake/model", 0.02)
+    if fail_first_insert:
+        conn.execute(
+            "CREATE TEMP TRIGGER fail BEFORE INSERT ON spend BEGIN SELECT RAISE(ABORT, 'write failed'); END"
+        )
+    ledger.add(model="fake/model", cost_usd=0.25, request_id=request_id)
+    if fail_first_insert:
+        assert rows(conn) == []
+        conn.execute("DROP TRIGGER fail")
+    ledger.add(model="fake/model", cost_usd=0.5, request_id=request_id)
+    assert rows(conn) == [("agent", "fake/model", 0.25, 0, 0)]
+    assert ledger.total == 0.25
+    assert len(ledger.calls) == 1

@@ -853,7 +853,7 @@ class App(Router):
         began = time.perf_counter()
         from .agent.history_index import EventIndexRepair
         database = paths.db_path(data_dir)
-        self._conn = connect(database)
+        self._conn = connect(database, reconcile_spend=True)
         self._event_index = EventIndexRepair(database)
         logger.info("Startup phase=database elapsed_ms=%.1f", (time.perf_counter() - began) * 1000)
         began = time.perf_counter()

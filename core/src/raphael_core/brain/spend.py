@@ -6,11 +6,14 @@ where the next one starts. In Taipei, a call made at 01:00 on the 1st counts for
 although it is still the old month in UTC.
 """
 
+import json
+import logging
 import math
 import sqlite3
 from bisect import bisect_right
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta, tzinfo
+from uuid import uuid4
 
 from ..clock import wall_clock_ms
 from .meter import Usage
@@ -18,6 +21,7 @@ from .meter import Usage
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _ONE_DAY = timedelta(days=1)
 _ONE_MS = timedelta(milliseconds=1)
+logger = logging.getLogger(__name__)
 
 
 def _day_start_ms(day: date, zone: tzinfo) -> int:
@@ -57,6 +61,32 @@ class SpendTracker:
         self._now_ms = now_ms
         self._tz = tz
 
+    def begin(
+        self, *, purpose: str, model: str, cost_usd: float, job: str | None,
+        billing: str | None, member_id: int | None,
+    ) -> str:
+        request_id = uuid4().hex
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO pending_spend (request_id, created_at_ms, estimate) VALUES (?, ?, ?)",
+                (request_id, self._now_ms(), json.dumps(self._charge(
+                    purpose, model, cost_usd, 0, 0, None, job, billing, member_id, True,
+                ))),
+            )
+        return request_id
+
+    def discard(self, request_id: str) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM pending_spend WHERE request_id = ?", (request_id,))
+
+    def reconcile(self) -> None:
+        try:
+            pending = self._conn.execute("SELECT request_id FROM pending_spend ORDER BY created_at_ms").fetchall()
+            for (request_id,) in pending:
+                self._post_pending(request_id)
+        except sqlite3.Error as exc:
+            logger.warning("Could not reconcile provider spend: %s", type(exc).__name__)
+
     def record(
         self,
         *,
@@ -69,6 +99,8 @@ class SpendTracker:
         job: str | None = None,
         billing: str | None = None,
         member_id: int | None = None,
+        request_id: str | None = None,
+        estimated: bool = False,
     ) -> None:
         """Write down one paid call, made now.
 
@@ -79,18 +111,46 @@ class SpendTracker:
         Raises ValueError, and stores nothing, for a cost that is negative or not a finite number:
         it would lower the month's total or ruin it, and the monthly limit rests on that total.
         """
+        charge = self._charge(purpose, model, cost_usd, prompt_tokens, completion_tokens,
+                              usage, job, billing, member_id, estimated)
+        if request_id is not None:
+            with self._conn:
+                self._conn.execute(
+                    "UPDATE pending_spend SET receipt = ? WHERE request_id = ? AND receipt IS NULL",
+                    (json.dumps(charge), request_id),
+                )
+            self._post_pending(request_id)
+            return
+        with self._conn:
+            self._insert(self._now_ms(), None, charge)
+
+    @staticmethod
+    def _charge(purpose, model, cost_usd, prompt_tokens, completion_tokens, usage, job, billing,
+                member_id, estimated) -> tuple:
         if not (math.isfinite(cost_usd) and cost_usd >= 0):
             raise ValueError(f"cost_usd must be a finite number, 0 or more, not {cost_usd!r}")
-        usage = usage or Usage()
+        usage = Usage() if usage is None else usage
+        return (purpose, model, cost_usd, prompt_tokens, completion_tokens, job or purpose, billing,
+                usage.cache_read, usage.cache_write, usage.cache_write_long, usage.reasoning,
+                usage.reported_cost, member_id, int(estimated))
+
+    def _post_pending(self, request_id: str) -> None:
         with self._conn:
-            self._conn.execute(
-                "INSERT INTO spend (created_at_ms, purpose, model, cost_usd, prompt_tokens, completion_tokens,"
-                " job, billing, cache_read_tokens, cache_write_tokens, cache_write_long_tokens, reasoning_tokens,"
-                " reported_cost_usd, member_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (self._now_ms(), purpose, model, cost_usd, prompt_tokens, completion_tokens,
-                 job or purpose, billing, usage.cache_read, usage.cache_write, usage.cache_write_long,
-                 usage.reasoning, usage.reported_cost, member_id),
-            )
+            row = self._conn.execute(
+                "SELECT created_at_ms, COALESCE(receipt, estimate) FROM pending_spend WHERE request_id = ?", (request_id,),
+            ).fetchone()
+            if row is not None:
+                self._insert(row[0], request_id, json.loads(row[1]))
+                self._conn.execute("DELETE FROM pending_spend WHERE request_id = ?", (request_id,))
+
+    def _insert(self, created_at_ms: int, request_id: str | None, charge) -> None:
+        self._conn.execute(
+            "INSERT INTO spend (created_at_ms, request_id, purpose, model, cost_usd, prompt_tokens,"
+            " completion_tokens, job, billing, cache_read_tokens, cache_write_tokens, cache_write_long_tokens,"
+            " reasoning_tokens, reported_cost_usd, member_id, estimated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(request_id) DO NOTHING",
+            (created_at_ms, request_id, *charge),
+        )
 
     def month_total(self) -> float:
         """What has been spent this calendar month, in US dollars."""
