@@ -202,7 +202,7 @@ async def test_crashes_far_apart_do_not_add_up(hosts, rig):
 async def test_a_worker_that_does_not_stop_when_told_to_is_ended_after_the_grace(hosts, rig):
     host = hosts("hang", "done")
     waiting = asyncio.ensure_future(run_once(host, rig))
-    await until(lambda: host.running)
+    await until(lambda: host.running, timeout=WORKER_HELLO_S)
     await asyncio.sleep(0.2)
     host.cancel(rig.run)
     with pytest.raises(WorkerStopped):
@@ -215,7 +215,7 @@ async def test_a_worker_that_does_not_stop_when_told_to_is_ended_after_the_grace
 async def test_a_task_that_ran_out_of_time_is_ended_with_its_worker(hosts, rig):
     host = hosts("hang")
     waiting = asyncio.ensure_future(run_once(host, rig))
-    await until(lambda: host.running)
+    await until(lambda: host.running, timeout=WORKER_HELLO_S)
     await asyncio.sleep(0.2)
     rig.run.timed_out = True
     host.kill()
@@ -352,7 +352,7 @@ async def test_an_idle_worker_ends_by_itself_and_the_next_task_starts_another(ho
 async def test_a_worker_with_a_task_is_not_ended_for_idling(hosts, rig):
     host = hosts("hang", idle_s=0.2)
     waiting = asyncio.ensure_future(run_once(host, rig))
-    await until(lambda: host.running)
+    await until(lambda: host.running, timeout=WORKER_HELLO_S)
     await asyncio.sleep(0.6)
     assert host.running  # a task is under way: that is not idle
     host.kill()
