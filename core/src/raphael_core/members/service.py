@@ -2595,22 +2595,20 @@ class MembersService:
         ).fetchall():
             if row[0] is not None:
                 self._finish_run(row[0])
-        # Migration 104 databases may already have skipped rows with the original reasons.
         rows = self._conn.execute(
             "SELECT * FROM (SELECT r.id, r.routine_id, r.scheduled, r.started, r.finished,"
             f" {ROUTINE_RUN_STATUS_SQL} AS status, r.turn_id, r.summary, r.cost, NULL AS reason"
             " FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE r.routine_id=?"
-            " UNION ALL SELECT -id,routine_id,scheduled,NULL,skipped_at,'skipped',NULL,'',0,"
-            " CASE reason WHEN 'run limit reached' THEN 'run_limit'"
-            " WHEN 'outside the catch-up window' THEN 'outside_window'"
-            " WHEN 'admission refused' THEN 'refused'"
-            " WHEN 'routine changed' THEN 'routine_changed'"
-            " WHEN 'precheck unchanged' THEN 'precheck_unchanged'"
-            " WHEN 'member unavailable' THEN 'member_unavailable' ELSE reason END"
+            " UNION ALL SELECT -id,routine_id,scheduled,NULL,skipped_at,'skipped',NULL,NULL,0,reason"
             " FROM routine_slots WHERE routine_id=? AND skipped_at IS NOT NULL)"
             " ORDER BY COALESCE(started,finished) DESC, id DESC LIMIT 20", (routine_id, routine_id),
         )
-        runs = [dict(row) for row in rows]
+        runs = []
+        for row in rows:
+            run = dict(row)
+            if run["summary"] is None:
+                del run["summary"]
+            runs.append(run)
         total = self.store.run_count(routine_id)
         return {"runs": runs, "total": total}
 

@@ -12,7 +12,7 @@ const member = {id:1,name:"Sample",avatar:""};
 const routine: Routine = {id:1,member_id:1,title:"Review samples",prompt:"Review",enabled:true,
   last_run:null,next_run:at(8),schedule:{kind:"every",hours:3,from:"08:00",to:"23:00"}};
 const run = (id:number,hour:number,status:string): RoutineRun => ({id,routine_id:1,scheduled:at(hour),started:at(hour),finished:at(hour)+100,
-  status,turn_id:id,summary:"Sample report",cost:0});
+  status,turn_id:id,cost:0});
 
 test("one rhythm bar replaces hourly chips, with failed and waiting exceptions at their times", () => {
   const entries = routineEntries(routine,member,day,shiftDay(day,2),[run(1,8,"done"),run(2,11,"error"),run(3,14,"confirm")]);
@@ -68,7 +68,7 @@ test.each([
   ["zh-TW", "toString", "已略過", "已略過"],
 ] as const)("a skipped rhythm time exposes the %s status for %s without opening a transcript", (locale, reason, status, title) => {
   setLocale(locale);
-  const skipped = { ...run(-1, 11, "skipped"), started: null, turn_id: null, reason, summary: "The precheck found no change." };
+  const skipped = { ...run(-1, 11, "skipped"), started: null, turn_id: null, reason };
   const entry = routineEntries(routine, member, day, shiftDay(day, 1), [skipped])[0]!;
   const panel = openEventDetail({ left: 0, right: 100, top: 0 }, entry, { today: day });
   try {

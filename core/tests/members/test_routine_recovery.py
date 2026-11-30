@@ -132,39 +132,12 @@ async def test_a_recovered_slot_that_cannot_run_is_recorded_as_skipped(tmp_path,
             assert (turn.status, turn.text) == ("error", "背景任務已滿。請稍後再試。")
         else:
             assert not turns
-        [stored] = rig.conn.execute("SELECT reason,summary FROM routine_slots")
-        assert tuple(stored) == (reason, "")
-        assert (run["reason"], run["summary"], run["turn_id"]) == (reason, "", None)
+        [stored] = rig.conn.execute("SELECT reason FROM routine_slots")
+        assert stored["reason"] == run["reason"] == reason
+        assert run["turn_id"] is None
+        assert "summary" not in run
         assert rig.service.store.routine(routine["id"]).last_run_ms is None
         assert rig.conn.execute("SELECT COUNT(*) FROM worker_tasks").fetchone()[0] == (reason == "busy")
-
-
-@pytest.mark.parametrize(("saved", "code"), [
-    ("run limit reached", "run_limit"),
-    ("outside the catch-up window", "outside_window"),
-    ("admission refused", "refused"),
-    ("routine changed", "routine_changed"),
-    ("precheck unchanged", "precheck_unchanged"),
-    ("member unavailable", "member_unavailable"),
-    ("busy", "busy"),
-    ("paused", "paused"),
-    ("worker_disabled", "worker_disabled"),
-    ("future_reason", "future_reason"),
-])
-async def test_an_existing_skipped_slot_keeps_its_history_and_projects_a_reason_code(rig, conn, saved, code):
-    routine = await make(rig, member_id=0)
-    slot = routine["next_run"]
-    summary = "A saved explanation."
-    with conn:
-        conn.execute("INSERT INTO routine_slots(routine_id,scheduled,skipped_at,reason,summary) VALUES(?,?,?,?,?)",
-                     (routine["id"], slot, slot + 60_000, saved, summary))
-
-    history = await rig.call("routines.runs", {"routine_id": routine["id"]})
-    assert history["total"] == 0
-    [run] = history["runs"]
-    assert (run["scheduled"], run["finished"], run["status"]) == (slot, slot + 60_000, "skipped")
-    assert (run["reason"], run["summary"]) == (code, "")
-    assert tuple(conn.execute("SELECT reason,summary FROM routine_slots").fetchone()) == (saved, summary)
 
 
 async def test_an_old_database_keeps_its_runs_and_claims_a_new_slot(tmp_path, monkeypatch):
@@ -199,7 +172,9 @@ async def test_an_unchanged_precheck_records_the_skipped_slot_without_using_a_ru
         assert [(r["scheduled"], r["status"]) for r in history["runs"]] == [
             (slot + 24 * HOUR, "skipped"), (slot, "running"),
         ]
-        assert (history["runs"][0]["reason"], history["runs"][0]["summary"]) == ("precheck_unchanged", "")
+        skipped = history["runs"][0]
+        assert skipped["reason"] == "precheck_unchanged"
+        assert "summary" not in skipped
         assert len(rig.background.submitted) == 1
 
 

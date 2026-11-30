@@ -99,7 +99,7 @@ test("today shares an ordered quiet group with the arrows and is disabled when t
 
 test.each(["calendar-day", "calendar-month"])("%s keeps exceptions legible and month rhythms concise", async view => {
   api.routinesList.mockResolvedValue({routines:[{...plan,schedule:{kind:"every",hours:3,from:"08:00",to:"23:00"}}]});
-  api.routineRuns.mockResolvedValue({runs:["error","confirm"].map((status,i)=>({id:i+1,routine_id:1,started:new Date(`2026-10-24T${i?"14":"11"}:00`).getTime(),finished:null,status,turn_id:i+1,summary:"",cost:0}))});
+  api.routineRuns.mockResolvedValue({runs:["error","confirm"].map((status,i)=>({id:i+1,routine_id:1,started:new Date(`2026-10-24T${i?"14":"11"}:00`).getTime(),finished:null,status,turn_id:i+1,cost:0}))});
   const page=createAutomationsPage(app());document.body.append(page.el);page.show("2026-10-24");await flush();
   if(view==="calendar-month"){click('[data-au="view"]');click('#app-popover [data-value="month"]');await flush();}
   const exceptions=[...page.el.querySelectorAll('.cal-chip .cal-run-mark')];
@@ -286,7 +286,7 @@ test("future calendar windows account for occurrences before the visible range",
 
 test("status summaries have one separator and history appears in past calendar days",async()=>{
  const at=new Date();at.setHours(9,0,0,0);at.setDate(at.getDate()-2);
- api.routineRuns.mockResolvedValue({runs:[{id:5,routine_id:1,scheduled:at.getTime(),started:at.getTime()+120000,finished:at.getTime()+180000,status:"done",summary:"Completed。．.",cost:0,turn_id:12}]});
+ api.routineRuns.mockResolvedValue({runs:[{id:5,routine_id:1,scheduled:at.getTime(),started:at.getTime()+120000,finished:at.getTime()+180000,status:"done",cost:0,turn_id:12}]});
  const page=createAutomationsPage(app());document.body.append(page.el);page.show();await flush();
  click('[data-mini-date="'+dateKey(at)+'"]');click('[data-au="view"]');click('#app-popover [data-value="day"]');
  expect(page.el.querySelector('[data-run="5"]')).not.toBeNull();page.hide();
@@ -302,7 +302,7 @@ test.each([
   const day = "2026-10-24";
   const at = new Date(`${day}T09:00`).getTime();
   api.routineRuns.mockResolvedValue({ runs: [{ id: -1, routine_id: 1, scheduled: at, started: null,
-    finished: at + 60_000, status: "skipped", turn_id: null, reason, summary: "An earlier run was still active.", cost: 0 }] });
+    finished: at + 60_000, status: "skipped", turn_id: null, reason, cost: 0 }] });
   const page = createAutomationsPage(app());
   document.body.append(page.el);
   page.show(day);

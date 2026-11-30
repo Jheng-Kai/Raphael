@@ -65,11 +65,12 @@ async def test_rate_limited_schedule_retries_without_claiming_it_ran(rig, conn):
     assert routine.last_run_ms is None
     assert routine.next_run_ms == rig.wall.now + 60_000
     assert "200" in routine.last_error
-    [stored] = conn.execute("SELECT reason,summary FROM routine_slots WHERE routine_id=?", (item["id"],))
-    assert tuple(stored) == ("refused", "")
+    [stored] = conn.execute("SELECT reason FROM routine_slots WHERE routine_id=?", (item["id"],))
+    assert stored["reason"] == "refused"
     result = await rig.call("routines.runs", {"routine_id": item["id"]})
     skipped = result["runs"][0]
-    assert (skipped["status"], skipped["reason"], skipped["summary"]) == ("skipped", "refused", "")
+    assert (skipped["status"], skipped["reason"]) == ("skipped", "refused")
+    assert "summary" not in skipped
 
 
 async def test_history_returns_twenty_newest_but_total_still_counts_all_runs(rig, conn):

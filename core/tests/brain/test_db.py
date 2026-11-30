@@ -783,7 +783,7 @@ SCHEMA_V103 = {
 
 SCHEMA_V104 = {**SCHEMA_V103, "routine_slots": [
     "id INTEGER PK", "routine_id INTEGER NOT NULL", "scheduled INTEGER NOT NULL", "run_id INTEGER",
-    "skipped_at INTEGER", "reason TEXT", "summary TEXT NOT NULL DEFAULT ''",
+    "skipped_at INTEGER", "reason TEXT",
 ]}
 
 PENDING_UPGRADES = (63, 64, *range(67, 105))
