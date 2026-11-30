@@ -4,6 +4,7 @@
 import { formatClock } from "./format";
 import type { GoogleCalendarState, HomeItem } from "./home-types";
 import { t } from "./i18n";
+import type { MessageKey } from "./i18n/zh-TW";
 import { faceHTML, memberSlime, scheduleText } from "./members";
 import { dateKey, localDay, shiftDay } from "./schedule-picker";
 import { occurrences } from "./automation-calendar";
@@ -15,6 +16,24 @@ import "./calendar-view.css";
 
 export type EntryKind = "own" | "routine" | "event";
 export type CalendarPerson = { id: number; name: string; avatar?: string | null };
+
+const skipReasonKeys = new Map<string, Extract<MessageKey, `auto.skip${string}`>>([
+  ["run_limit", "auto.skipRunLimit"],
+  ["outside_window", "auto.skipOutsideWindow"],
+  ["busy", "auto.skipBusy"],
+  ["refused", "auto.skipRefused"],
+  ["paused", "auto.skipPaused"],
+  ["routine_changed", "auto.skipRoutineChanged"],
+  ["precheck_unchanged", "auto.skipPrecheckUnchanged"],
+  ["member_unavailable", "auto.skipMemberUnavailable"],
+  ["worker_disabled", "auto.skipWorkerDisabled"],
+  ["worker_busy", "auto.skipWorkerBusy"],
+]);
+
+export function skipReason(reason: RoutineRun["reason"]): string | undefined {
+  const key = reason == null ? undefined : skipReasonKeys.get(reason);
+  return key === undefined ? undefined : t(key);
+}
 
 /** One thing on the calendar, whichever source it comes from. `end` is exclusive; an all-day entry runs midnight to midnight. */
 export interface CalendarEntry {

@@ -62,18 +62,24 @@ test("rhythm popover shows today's status icons, next run, report, edit and off"
   expect(opened).toEqual([1]);closePanel();
 });
 
-test("a skipped rhythm time exposes the reason without opening a transcript", () => {
-  const summary = "The precheck found no change.";
-  const skipped = { ...run(-1, 11, "skipped"), started: null, turn_id: null, summary };
+test.each([
+  ["en", "precheck_unchanged", "Skipped · No change", "No change"],
+  ["zh-TW", "precheck_unchanged", "已略過 · 無變化", "無變化"],
+  ["zh-TW", "toString", "已略過", "已略過"],
+] as const)("a skipped rhythm time exposes the %s status for %s without opening a transcript", (locale, reason, status, title) => {
+  setLocale(locale);
+  const skipped = { ...run(-1, 11, "skipped"), started: null, turn_id: null, reason, summary: "The precheck found no change." };
   const entry = routineEntries(routine, member, day, shiftDay(day, 1), [skipped])[0]!;
   const panel = openEventDetail({ left: 0, right: 100, top: 0 }, entry, { today: day });
   try {
     const button = panel.el.querySelector<HTMLButtonElement>('[data-status="skipped"]')!;
     expect(button.disabled).toBe(true);
-    expect(button.title).toBe(summary);
-    expect(button.getAttribute("aria-label")).toContain(summary);
+    expect(button.title).toBe(title);
+    expect(button.textContent).not.toContain(title);
+    expect(button.getAttribute("aria-label")).toMatch(new RegExp(` · ${status}$`));
   } finally {
     closePanel();
+    setLocale("en");
   }
 });
 

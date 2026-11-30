@@ -78,11 +78,14 @@ R-RT-07: after the core resumes ticking, a timed routine catches up at most once
 hours, even if an older pending slot was already outside the window. The schedule cursor advances
 with a durable slot that can resume after interruption. A committed run has one turn and one
 task, with the scheduled time and actual start kept separately. Run history records skipped
-slots and their reasons, which the calendar shows in the timed detail and the rhythm time's tooltip.
+slots with reason codes and reads older rows into the same codes. The calendar renders reasons
+in the interface language in the timed detail and in the rhythm time's tooltip and accessible
+label. An unknown code shows the generic skipped status.
 The saved timezone sets the first weekly slot, and a failed run leaves the following slot scheduled.
-Core coverage is in `core/tests/members/test_routine_recovery.py`, `test_routines.py` and
-`test_routine_precheck.py`. `app/src/main/automations.test.ts` and `calendar-rhythm.test.ts`
-check the existing calendar detail surfaces.
+Core coverage is in `core/tests/members/test_routine_recovery.py`, `test_routine_guards.py`,
+`test_routines.py` and `test_routine_precheck.py`. `app/src/main/automations.test.ts` and
+`calendar-rhythm.test.ts` check English and Traditional Chinese reasons and the unknown-code
+fallback on the calendar detail surfaces.
 
 ## Calendar navigation review
 

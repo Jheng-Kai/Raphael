@@ -882,7 +882,7 @@ class MemberStore:
         return cursor.rowcount > 0
 
     def claim_slot(self, routine: Routine, scheduled: int, following: int | None, *,
-                   skipped_at: int | None = None, reason: str | None = None, summary: str = "") -> int | None:
+                   skipped_at: int | None = None, reason: str | None = None) -> int | None:
         """Move the cursor and record the slot in one transaction if the cursor still matches."""
         with self._conn:
             moved = self._conn.execute(
@@ -892,9 +892,9 @@ class MemberStore:
             if not moved.rowcount:
                 return None
             claim = self._conn.execute(
-                "INSERT INTO routine_slots(routine_id,scheduled,skipped_at,reason,summary) VALUES(?,?,?,?,?)"
+                "INSERT INTO routine_slots(routine_id,scheduled,skipped_at,reason) VALUES(?,?,?,?)"
                 " ON CONFLICT(routine_id,scheduled) DO NOTHING",
-                (routine.id, scheduled, skipped_at, reason, summary),
+                (routine.id, scheduled, skipped_at, reason),
             )
             if claim.rowcount and skipped_at is not None:
                 self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=?", (skipped_at, routine.id))
@@ -909,11 +909,11 @@ class MemberStore:
     def run_count(self, routine_id: int) -> int:
         return self._conn.execute("SELECT COUNT(*) FROM routine_runs WHERE routine_id=?", (routine_id,)).fetchone()[0]
 
-    def skip_slot(self, slot_id: int, at: int, reason: str, summary: str) -> bool:
+    def skip_slot(self, slot_id: int, at: int, reason: str) -> bool:
         with self._conn:
             result = self._conn.execute(
-                "UPDATE routine_slots SET skipped_at=?,reason=?,summary=?"
-                " WHERE id=? AND run_id IS NULL AND skipped_at IS NULL", (at, reason, summary, slot_id),
+                "UPDATE routine_slots SET skipped_at=?,reason=?"
+                " WHERE id=? AND run_id IS NULL AND skipped_at IS NULL", (at, reason, slot_id),
             )
             if result.rowcount:
                 self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=(SELECT routine_id FROM routine_slots WHERE id=?)",

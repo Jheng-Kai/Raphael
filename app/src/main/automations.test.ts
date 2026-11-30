@@ -292,18 +292,24 @@ test("status summaries have one separator and history appears in past calendar d
  expect(page.el.querySelector('[data-run="5"]')).not.toBeNull();page.hide();
 });
 
-test("a skipped routine shows its reason at the scheduled time", async () => {
+test.each([
+  ["en", "busy", "Skipped · Earlier run still active"],
+  ["zh-TW", "busy", "已略過 · 上次執行尚未完成"],
+  ["en", "future_reason", "Skipped"],
+  ["zh-TW", "future_reason", "已略過"],
+] as const)("a skipped routine shows the %s status for %s at the scheduled time", async (locale, reason, status) => {
+  setLocale(locale);
   const day = "2026-10-24";
   const at = new Date(`${day}T09:00`).getTime();
   api.routineRuns.mockResolvedValue({ runs: [{ id: -1, routine_id: 1, scheduled: at, started: null,
-    finished: at + 60_000, status: "skipped", turn_id: null, summary: "An earlier run was still active.", cost: 0 }] });
+    finished: at + 60_000, status: "skipped", turn_id: null, reason, summary: "An earlier run was still active.", cost: 0 }] });
   const page = createAutomationsPage(app());
   document.body.append(page.el);
   page.show(day);
   await flush();
   try {
     click('[data-run="-1"]');
-    expect(document.querySelector('.au-pop-status')?.textContent).toContain("An earlier run was still active.");
+    expect(document.querySelector('.au-pop-status')?.textContent).toBe(status);
   } finally {
     page.hide();
   }

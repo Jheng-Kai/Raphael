@@ -2595,11 +2595,18 @@ class MembersService:
         ).fetchall():
             if row[0] is not None:
                 self._finish_run(row[0])
+        # Migration 104 databases may already have skipped rows with the original reasons.
         rows = self._conn.execute(
             "SELECT * FROM (SELECT r.id, r.routine_id, r.scheduled, r.started, r.finished,"
             f" {ROUTINE_RUN_STATUS_SQL} AS status, r.turn_id, r.summary, r.cost, NULL AS reason"
             " FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE r.routine_id=?"
-            " UNION ALL SELECT -id,routine_id,scheduled,NULL,skipped_at,'skipped',NULL,summary,0,reason"
+            " UNION ALL SELECT -id,routine_id,scheduled,NULL,skipped_at,'skipped',NULL,'',0,"
+            " CASE reason WHEN 'run limit reached' THEN 'run_limit'"
+            " WHEN 'outside the catch-up window' THEN 'outside_window'"
+            " WHEN 'admission refused' THEN 'refused'"
+            " WHEN 'routine changed' THEN 'routine_changed'"
+            " WHEN 'precheck unchanged' THEN 'precheck_unchanged'"
+            " WHEN 'member unavailable' THEN 'member_unavailable' ELSE reason END"
             " FROM routine_slots WHERE routine_id=? AND skipped_at IS NOT NULL)"
             " ORDER BY COALESCE(started,finished) DESC, id DESC LIMIT 20", (routine_id, routine_id),
         )
@@ -2775,22 +2782,20 @@ class MembersService:
             assert routine.next_run_ms is not None and routine.schedule is not None
             slot = first_eligible_slot(routine.schedule, routine.next_run_ms, now - CATCH_UP_MS, tz=self._tz)
             following = next_run(routine.schedule, now, tz=self._tz)
-            reason = summary = None
+            reason = None
             if self._run_limit_reached(routine):
                 following = None
-                reason, summary = "run limit reached", "The routine reached its run limit."
+                reason = "run_limit"
             elif slot is None or slot > now:
-                reason, summary = "outside the catch-up window", "The slot was outside the catch-up window."
+                reason = "outside_window"
             elif self.routine_busy(routine.id):
-                reason, summary = "busy", "An earlier run was still active."
+                reason = "busy"
             elif not self.admit_routine(routine):
                 following = now + 60_000
-                reason = "admission refused"
-                current = self.store.routine(routine.id)
-                summary = (current and current.last_error) or "The run was refused."
+                reason = "refused"
             scheduled = slot if slot is not None and slot <= now else routine.next_run_ms
             claim_id = self.store.claim_slot(
-                routine, scheduled, following, skipped_at=now if reason else None, reason=reason, summary=summary or "",
+                routine, scheduled, following, skipped_at=now if reason else None, reason=reason,
             )
             if claim_id is None:
                 continue
@@ -2799,8 +2804,8 @@ class MembersService:
                 ran.append(routine.id)
         return ran
 
-    def _skip_slot(self, routine: Routine, claim_id: int, reason: str, summary: str) -> None:
-        if self.store.skip_slot(claim_id, self._now_ms(), reason, summary):
+    def _skip_slot(self, routine: Routine, claim_id: int, reason: str) -> None:
+        if self.store.skip_slot(claim_id, self._now_ms(), reason):
             self._changed("routines.changed", routine.member_id)
 
     def _run_limit_reached(self, routine: Routine) -> bool:
@@ -2809,15 +2814,15 @@ class MembersService:
 
     def _handle_slot(self, routine: Routine, claim_id: int, scheduled: int, now: int) -> bool:
         if scheduled < now - CATCH_UP_MS:
-            self._skip_slot(routine, claim_id, "outside the catch-up window", "The slot was outside the catch-up window.")
+            self._skip_slot(routine, claim_id, "outside_window")
         elif not routine.enabled:
-            self._skip_slot(routine, claim_id, "paused", "The routine was paused.")
+            self._skip_slot(routine, claim_id, "paused")
         elif routine.schedule is None:
-            self._skip_slot(routine, claim_id, "routine changed", "The routine no longer has a time schedule.")
+            self._skip_slot(routine, claim_id, "routine_changed")
         elif self.routine_busy(routine.id):
-            self._skip_slot(routine, claim_id, "busy", "An earlier run was still active.")
+            self._skip_slot(routine, claim_id, "busy")
         elif self._run_limit_reached(routine):
-            self._skip_slot(routine, claim_id, "run limit reached", "The routine reached its run limit.")
+            self._skip_slot(routine, claim_id, "run_limit")
         else:
             routine = replace(routine, next_run_ms=scheduled)
             if routine.precheck is not None and self._events is not None:
@@ -2859,16 +2864,16 @@ class MembersService:
         if current is None:
             return
         if not current.enabled or current.schedule is None or current.precheck != routine.precheck:
-            self._skip_slot(routine, claim_id, "routine changed", "The routine was paused or edited during its precheck.")
+            self._skip_slot(routine, claim_id, "routine_changed")
             return
         if self.routine_busy(routine.id):
-            self._skip_slot(routine, claim_id, "busy", "An earlier run was still active.")
+            self._skip_slot(routine, claim_id, "busy")
             return
         if self._run_limit_reached(current):
-            self._skip_slot(routine, claim_id, "run limit reached", "The routine reached its run limit.")
+            self._skip_slot(routine, claim_id, "run_limit")
             return
         if digest is not None and digest == current.precheck_hash:
-            self._skip_slot(routine, claim_id, "precheck unchanged", "The precheck found no change.")
+            self._skip_slot(routine, claim_id, "precheck_unchanged")
             return
         self._run(replace(current, next_run_ms=routine.next_run_ms), claim_id=claim_id, digest=digest)
 
@@ -2925,13 +2930,12 @@ class MembersService:
         completes it."""
         if not self.admit_routine(routine, allow_paused=test_run):
             if claim_id is not None:
-                current = self.store.routine(routine.id)
-                self._skip_slot(routine, claim_id, "admission refused", (current and current.last_error) or "The run was refused.")
+                self._skip_slot(routine, claim_id, "refused")
             return None
         speaker = self.store.speaker(routine.member_id)
         if speaker is None:
             if claim_id is not None:
-                self._skip_slot(routine, claim_id, "member unavailable", "The member was unavailable.")
+                self._skip_slot(routine, claim_id, "member_unavailable")
             return
         language = normalize_language(self._language())
         session_id = session or f"routine:{routine.id}"
@@ -2994,7 +2998,7 @@ class MembersService:
             if claim_id is None:
                 self._history.resolve(turn_id, prefix="", text=report, status="error")
             else:
-                self._skip_slot(routine, claim_id, refused.kind, report)
+                self._skip_slot(routine, claim_id, refused.kind)
                 turn_id = add_turn(status="error", report=report)
             logger.info("A routine could not run: %s", refused.kind)
         else:

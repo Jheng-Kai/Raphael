@@ -5,7 +5,7 @@ import { visibilityGate, windowVisible } from "../window-visibility";
 // owner's words for it in the member's composer.
 import * as api from "../api";
 import { closePanel, openEventDetail, openEventEditor, panelOpen, type EventDraft } from "../calendar-popover";
-import { allDayBars, chipClock, chipColor, chipHTML, dayLayout, dismissOffer, entryOfItem, fittedRange, googleMark, googleNoticeHTML, GOOGLE_SOURCE, isAllDayRow, isRunException, memberSource, monthEntries, OWN_SOURCE, routineEntries, type CalendarEntry, type Segment } from "../calendar-view";
+import { allDayBars, chipClock, chipColor, chipHTML, dayLayout, dismissOffer, entryOfItem, fittedRange, googleMark, googleNoticeHTML, GOOGLE_SOURCE, isAllDayRow, isRunException, memberSource, monthEntries, OWN_SOURCE, routineEntries, skipReason, type CalendarEntry, type Segment } from "../calendar-view";
 import { describeError, formatClock, formatDate } from "../format";
 import { getLocale, onLocaleChange, t } from "../i18n";
 import { chiefFirst, dayName, faceHTML, primaryIdOf } from "../members";
@@ -345,7 +345,7 @@ export function createAutomationsPage(app: AppContext): Page {
     const own = entry.kind === "own";
     const run = entry.run;
     openEventDetail(rect, entry, {
-      runStatus: run ? [runStatus(run.status), run.status === "skipped" ? run.summary : ""].filter(Boolean).join(" · ") : undefined,
+      runStatus: run ? [runStatus(run.status), run.status === "skipped" ? skipReason(run.reason) : ""].filter(Boolean).join(" · ") : undefined,
       onEdit: own ? () => openEditor(rect, { id: entry.eventId, title: entry.title, start: entry.start, end: entry.end, allDay: entry.allDay, notes: entry.notes ?? "" }, () => openDetail(chip, entry)) : undefined,
       onMore: own ? button => askToDelete(button, entry) : undefined,
       onOpenRoutine: entry.routine ? () => edit(entry.routine) : undefined,

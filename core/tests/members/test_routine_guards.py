@@ -59,12 +59,17 @@ async def test_deleting_routines_does_not_reset_the_hourly_admission_window(rig)
 async def test_rate_limited_schedule_retries_without_claiming_it_ran(rig, conn):
     item = await make(rig)
     rig.wall.now += 300_000
-    history(conn, item["id"], rig.wall.now, 200)
+    history(conn, item["id"], rig.wall.now - 1, 200)
     assert rig.service.tick() == []
     routine = rig.service.store.routine(item["id"])
     assert routine.last_run_ms is None
     assert routine.next_run_ms == rig.wall.now + 60_000
     assert "200" in routine.last_error
+    [stored] = conn.execute("SELECT reason,summary FROM routine_slots WHERE routine_id=?", (item["id"],))
+    assert tuple(stored) == ("refused", "")
+    result = await rig.call("routines.runs", {"routine_id": item["id"]})
+    skipped = result["runs"][0]
+    assert (skipped["status"], skipped["reason"], skipped["summary"]) == ("skipped", "refused", "")
 
 
 async def test_history_returns_twenty_newest_but_total_still_counts_all_runs(rig, conn):
