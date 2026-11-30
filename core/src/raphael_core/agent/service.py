@@ -1215,7 +1215,7 @@ class AgentService:
                 turn = self._history.get(ask.turn_id)
                 if turn is not None and turn.status == "running":
                     self._finish(ask, "greeting", "understood", phrase(ask.language, "denied"),
-                                 ask.ledger or Ledger(self._spend), status="cancelled")
+                                 ask.ledger or Ledger(self._spend), status=self._cancel_status(ask))
             elif done.exception() is not None:
                 self._failed(ask, "greeting", failure_kind(done.exception()), ask.ledger or Ledger(self._spend))
         task.add_done_callback(finished)
@@ -1974,13 +1974,16 @@ class AgentService:
         finally:
             if task.cancelled() and ask.turn_id:
                 self._finish(ask, "answer", "understood", phrase(ask.language, "denied"),
-                             ask.ledger or Ledger(self._spend), status="expired" if self._closing else "cancelled")
+                             ask.ledger or Ledger(self._spend), status=self._cancel_status(ask))
             if ask.quick:
                 logger.info("Quick latency ms: %s", json.dumps(ask.latency, sort_keys=True))
                 ask.trace_logged = True
             if ask.resumption is not None:
                 ask.resumption.made.extend(ask.made)
             self._leave(ask.session_id, task, (ask.speaker.id, ask.conversation_id))
+
+    def _cancel_status(self, ask):
+        return "expired" if self._closing and not ask.superseded else "cancelled"
 
     def _leave(self, session_id, task, scope):
         """The work of `task` in `scope` is over, however it began (a request, an answered card, a run on the desktop that
@@ -6014,7 +6017,8 @@ class AgentService:
             return _Silent({"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": ""})
         finally:
             if task.cancelled():
-                self._finish(ask, "answer", "understood", phrase(ask.language, "denied"), run.ledger, status="cancelled")
+                self._finish(ask, "answer", "understood", phrase(ask.language, "denied"), run.ledger,
+                             status=self._cancel_status(ask))
             self._leave(ask.session_id, task, (ask.speaker.id, ask.conversation_id))
 
     async def _resume_narrated(
@@ -6053,7 +6057,8 @@ class AgentService:
                 if isinstance(followup.loop, CliLoop):
                     followup.loop.cancel()
                 self._finish(followup.ask, "answer", "understood", phrase(pending.language, "denied"),
-                             (followup.loop or followup.ask).ledger or Ledger(self._spend), status="cancelled")
+                             (followup.loop or followup.ask).ledger or Ledger(self._spend),
+                             status=self._cancel_status(followup.ask))
             elif expired and done.exception() is not None:
                 logger.warning("An expired CLI confirmation could not resume: %s", type(done.exception()).__name__)
                 self._failed(followup.ask, "answer", "error", followup.loop.ledger)
@@ -7213,7 +7218,7 @@ class AgentService:
         question = ask.original_text if ask.original_text is not None else ask.text
         if ask.source in _NO_OWNER_WORDS:
             question, route = "", "greeting" if ask.source == "greeting" else route
-        if status == 'cancelled':
+        if status in ('cancelled', 'expired'):
             saved = [message['text'] for message in self._history.messages([ask.turn_id]).get(ask.turn_id, [])
                      if message['kind'] == 'reply'] if ask.turn_id else []
             said = '\n\n'.join(saved or ask.replies)

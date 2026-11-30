@@ -7,6 +7,8 @@ import httpx
 import pytest
 
 from raphael_core.agent.history import AgentHistory
+from raphael_core.agent.ledger import Ledger
+from raphael_core.agent.service import _Ask
 from raphael_core.agent import receipts as receipt_module
 from raphael_core.agent.receipts import ChannelReceipts, channel_key
 from raphael_core.app import App, EchoClient
@@ -838,3 +840,42 @@ async def test_the_html_of_a_piece_that_telegram_refuses_goes_as_text_and_still_
     assert receipts.units(turn) == 1
     assert await board.tell("42", [text], turn=turn) is True
     assert [mode for mode, _ in posted] == [None, "HTML"] and posted[1][1] == expected[1]
+
+
+async def test_a_message_the_owner_stopped_is_not_run_or_answered_when_it_comes_again(chat_of):
+    chat = await chat_of("telegram")
+    chat.model.hold = asyncio.Event()
+    assert chat.board._deliver(chat.make(7, "a long one")) is True
+    while not chat.model.invocations:
+        await asyncio.sleep(0.01)
+    await chat.deliver(8, "/stop")
+    chat.model.hold.set()
+    await asyncio.gather(*chat.board._tasks)
+    calls, said, turns = chat.model.invocations, list(chat.sent), len(await chat.turns())
+    assert chat.app._conn.execute("SELECT status FROM agent_turns").fetchone()[0] == "cancelled"
+    await chat.deliver(7, "a long one")
+    await chat.restart()
+    await chat.deliver(7, "a long one")
+    assert chat.sent == said and chat.model.invocations == calls and len(await chat.turns()) == turns
+
+
+@pytest.mark.parametrize(("closing", "superseded", "status"), [
+    (False, False, "cancelled"), (True, False, "expired"), (True, True, "cancelled"), (False, True, "cancelled"),
+])
+async def test_what_a_turn_cut_short_becomes_depends_on_a_shutdown_and_on_a_newer_message(chat_of, closing, superseded, status):
+    agent = (await chat_of("telegram")).app.agent
+    agent._closing = closing
+    try:
+        assert agent._cancel_status(SimpleNamespace(superseded=superseded)) == status
+    finally:
+        agent._closing = False
+
+
+@pytest.mark.parametrize("status", ["cancelled", "expired"])
+async def test_a_turn_cut_short_keeps_the_words_already_said(chat_of, status):
+    agent = (await chat_of("telegram")).app.agent
+    ask = _Ask(history_generation=agent._history_generation, session_id="telegram:42", text="hi", language="en",
+               source="telegram", speaker=agent._speaker(0), conversation_id=agent.conversations.main(0))
+    ask.replies = ["said before the stop"]
+    turn = agent._record(ask, "answer", "", "", status, None, Ledger(agent._spend))
+    assert agent._history.get(turn).text == "said before the stop"
