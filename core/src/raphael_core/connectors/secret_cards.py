@@ -409,7 +409,6 @@ class SecretCards:
             except NoSuchSecret:
                 error = "gone"
             except ValueError:
-                # Which rule a key broke, so the card says it (#281): a secret key has at least six characters.
                 error = "invalid"
             except Exception as exc:  # the vault: its message could hold anything
                 logger.warning("A card's secret could not be kept: %s", type(exc).__name__)

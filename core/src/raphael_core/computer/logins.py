@@ -3,25 +3,35 @@
 # Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
 import hashlib
 import json
+import re
 from urllib.parse import urlsplit
 
 
 PLACEHOLDER = "[private]"
 # A long value cut by a limit leaves its head at the end of a text, or its tail at the start of the next one.
 EDGE_VALUE, EDGE_PART = 12, 6
-PROGRAM_KEY_REDACT_MIN = 6
+PROGRAM_KEY_REDACT_MIN = 4
+ANYWHERE_MIN = 6
 
 
 def redactable_program_key(value):
-    """Short program keys are valid but would match ordinary text if scrubbed."""
+    """Program keys of three characters or fewer are valid but would match ordinary text if scrubbed."""
     return isinstance(value, str) and len(value) >= PROGRAM_KEY_REDACT_MIN
 
 
+def _standing_alone(representation):
+    return re.compile("(?<![A-Za-z0-9])" + re.escape(representation) + "(?![A-Za-z0-9])")
+
+
 def redact_values(values, text):
-    """`text` with every one of `values` replaced by a placeholder, whole or cut at either end of the text."""
+    """`text` with every one of `values` replaced by a placeholder, whole or cut at either end of the text. A value shorter
+    than `ANYWHERE_MIN` is replaced only where it stands alone, never inside a longer word or number."""
     for value in sorted(values, key=len, reverse=True):
         for representation in {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}:
-            text = text.replace(representation, PLACEHOLDER)
+            if len(value) >= ANYWHERE_MIN:
+                text = text.replace(representation, PLACEHOLDER)
+            else:
+                text = _standing_alone(representation).sub(PLACEHOLDER, text)
         if len(value) >= EDGE_VALUE:
             for size in range(len(value) - 1, EDGE_PART - 1, -1):
                 if text.endswith(value[:size]):
