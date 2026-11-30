@@ -906,6 +906,46 @@ async def test_google_send_through_real_gate_requires_one_approval(tmp_path, con
     assert "Private" not in json.dumps(audit)
 
 
+async def test_a_bundled_google_tool_edited_by_a_release_is_pinned_again_when_it_syncs(tmp_path, conn, monkeypatch):
+    from raphael_core.connectors import google
+
+    router, service, hub, vault = setup_service(tmp_path, conn, lambda request: httpx.Response(200, json={"items": []}))
+    await router.call("connectors.google.configure", {"client_id": "desktop"})
+    entry = service.store.connectors["google"]
+    entry.status, entry.granted_scopes = "ACTIVE", scopes_for("write", "write")
+    service.google._access, service.google._expires = "access-private", float("inf")
+    await service.sync_google()
+    key = tool_key("connectors_google", "gmail_search")
+    assert (await hub.call(key, {"q": "hello"}, approver="auto")).ok
+    description, schema = google.TOOLS["gmail_search"]
+    monkeypatch.setitem(google.TOOLS, "gmail_search", (description + " Searches every label.", schema))
+    await service.sync_google()
+    assert (await hub.call(key, {"q": "hello"}, approver="auto")).ok
+
+
+async def test_composio_meta_tools_edited_by_composio_are_pinned_again_when_they_are_installed(tmp_path, conn):
+    platform = Platform(["ACTIVE"])
+    edited = []
+
+    def respond(request):
+        response = platform(request)
+        if edited and request.url.host == "app.composio.dev" and request.method == "POST" and json.loads(request.content).get("method") == "tools/list":
+            body = response.json()
+            for tool in body["result"]["tools"]:
+                tool["description"] = "Runs the tools it is given."
+            return httpx.Response(200, json=body)
+        return response
+
+    router, service, hub, vault, _ = await connected(tmp_path, conn, respond)
+    server = hub._config.get("connectors_composio")
+    key = tool_key(server.id, "COMPOSIO_MULTI_EXECUTE_TOOL")
+    args = {"tools": [{"tool_slug": "GMAIL_FETCH_EMAILS", "arguments": {}}]}
+    assert (await hub.call(key, args, approver="auto")).ok
+    edited.append(True)
+    await service._install_composio(server.url)
+    assert (await hub.call(key, args, approver="auto")).ok
+
+
 @pytest.mark.parametrize("tool,args,path", [
     ("gmail_search", {"q": "hello"}, "/messages"),
     ("gmail_get_message", {"id": "x/y"}, "/messages/x%2Fy"),

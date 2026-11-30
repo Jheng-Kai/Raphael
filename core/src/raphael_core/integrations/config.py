@@ -136,6 +136,9 @@ class ServerConfig:
         if self.tool_pins is None:
             self.tool_pins = {tool.name: ToolPin.of(tool, legacy=legacy) for tool in self.tools}
 
+    def pin_tools_as_shipped(self) -> None:
+        self.tool_pins = {tool.name: ToolPin.of(tool) for tool in self.tools}
+
     def tool(self, name: str) -> ToolRecord | None:
         return next((tool for tool in self.tools if tool.name == name), None)
 
