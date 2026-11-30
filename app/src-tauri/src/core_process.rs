@@ -435,7 +435,6 @@ enum Phase {
     Starting {
         generation: u64,
         held: VecDeque<Notification>,
-        database_active: bool,
     },
     Ready(u64, Value),
     StartupRefused(u64, RpcError),
@@ -475,16 +474,9 @@ impl Shared {
                 Phase::Starting {
                     generation: current,
                     held,
-                    database_active,
                 } if *current == generation => {
                     if notification.method == DATABASE_STARTUP {
-                        if let Some(active) = notification.params["active"].as_bool()
-                            && *database_active != active
-                        {
-                            *database_active = active;
-                            return true;
-                        }
-                        return false;
+                        return notification.params["active"].as_bool() == Some(true);
                     }
                     if held.len() == STARTUP_NOTIFICATION_BACKLOG {
                         held.pop_front();
@@ -605,7 +597,6 @@ fn spawn_core(shared: &Arc<Shared>, exits: &mpsc::Sender<()>) -> Result<u64, Str
     shared.phase.send_replace(Phase::Starting {
         generation,
         held: VecDeque::new(),
-        database_active: false,
     });
     let threads = thread::Builder::new()
         .name("core-stderr".to_owned())
@@ -726,10 +717,7 @@ async fn say_hello(shared: &Shared, generation: u64, event: &str) -> bool {
     let deadline = tokio::time::sleep(timeout);
     tokio::pin!(hello, deadline);
     let reply = loop {
-        let database_active = matches!(
-            &*phases.borrow_and_update(),
-            Phase::Starting { generation: current, database_active: true, .. } if *current == generation
-        );
+        phases.borrow_and_update();
         tokio::select! {
             biased;
             reply = &mut hello => break reply,
@@ -739,7 +727,7 @@ async fn say_hello(shared: &Shared, generation: u64, event: &str) -> bool {
                 }
                 deadline.as_mut().reset(tokio::time::Instant::now() + timeout);
             }
-            _ = &mut deadline, if !database_active => {
+            _ = &mut deadline => {
                 break Err(RpcError::new(TIMEOUT, format!("core.hello got no answer within {timeout:?}")));
             }
         }
@@ -1354,14 +1342,23 @@ mod tests {
             let id = request["id"].clone();
             let method = request["method"].as_str();
             if method == Some("core.hello") {
-                if mode == "database-startup" {
+                if matches!(mode, "database-startup" | "database-stalled") {
                     send(
                         &json!({"jsonrpc": "2.0", "method": "core.startup.database", "params": {"active": true}}),
                     );
                 }
                 if let Some(gate) = std::env::var_os(FAKE_CORE_HELLO_GATE) {
                     let gate = Path::new(&gate);
+                    let mut last_notice = std::time::Instant::now();
                     while !gate.exists() {
+                        if mode == "database-startup"
+                            && last_notice.elapsed() >= Duration::from_millis(100)
+                        {
+                            send(
+                                &json!({"jsonrpc": "2.0", "method": "core.startup.database", "params": {"active": true}}),
+                            );
+                            last_notice = std::time::Instant::now();
+                        }
                         thread::sleep(Duration::from_millis(5));
                     }
                 }
@@ -1385,7 +1382,7 @@ mod tests {
                 Some("core.hello") if matches!(mode, "wrong" | "wrong-startup") => {
                     json!({"jsonrpc": "2.0", "id": id, "result": {"protocol": 2}})
                 }
-                Some("core.hello") if mode == "silent" => continue,
+                Some("core.hello") if matches!(mode, "silent" | "database-stalled") => continue,
                 Some("core.hello") if mode == "failed" => {
                     json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32603, "message": "Hello failed"}})
                 }
@@ -1611,6 +1608,31 @@ mod tests {
             "fake"
         );
         assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn startup_database_work_that_stops_reporting_times_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let starts = dir.path().join("starts.log");
+        let mut command = fake_core_command("database-stalled-then-serve");
+        command
+            .env
+            .push((FAKE_CORE_LOG.to_owned(), starts.display().to_string()));
+        let mut policy = quick_restarts(20);
+        policy.hello_timeout = Duration::from_millis(600);
+        let core = CoreProcess::start_with(command, policy).unwrap();
+        let mut events = core.subscribe_page();
+        let first = tokio::time::timeout(Duration::from_secs(4), async {
+            loop {
+                let event = events.recv().await.unwrap();
+                if matches!(event.method.as_str(), CORE_READY | CORE_RESTARTED) {
+                    break event.method;
+                }
+            }
+        })
+        .await
+        .expect("a core that stops reporting database work must be replaced");
+        assert_eq!(first, CORE_RESTARTED);
     }
 
     #[tokio::test]

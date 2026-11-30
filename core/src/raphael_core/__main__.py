@@ -38,6 +38,7 @@ from raphael_core.router import Router
 
 # Long enough for numpy to load from a cold disk; past this the core serves without it.
 LIBRARIES_TIMEOUT_S = 60.0
+DATABASE_PROGRESS_INTERVAL_S = 5.0
 
 
 class _StartupRefusal(Router):
@@ -110,10 +111,33 @@ def main() -> None:
     data_dir = os.environ.get("RAPHAEL_DATA_DIR")
     fake_audio = os.environ.get("RAPHAEL_FAKE_AUDIO")
 
-    def database_startup(active: bool) -> None:
+    database_notice = threading.Lock()
+    heartbeat: list[tuple[threading.Event, threading.Thread]] = []
+
+    def send_database_notice(active: bool) -> None:
         message = notification("core.startup.database", {"active": active})
-        protocol.write((json.dumps(message) + "\n").encode("ascii"))
-        protocol.flush()
+        with database_notice:
+            protocol.write((json.dumps(message) + "\n").encode("ascii"))
+            protocol.flush()
+
+    def database_startup(active: bool) -> None:
+        if not active:
+            while heartbeat:
+                finished, beat = heartbeat.pop()
+                finished.set()
+                beat.join()
+            send_database_notice(False)
+            return
+        send_database_notice(True)
+        finished = threading.Event()
+
+        def repeat() -> None:
+            while not finished.wait(DATABASE_PROGRESS_INTERVAL_S):
+                send_database_notice(True)
+
+        beat = threading.Thread(target=repeat, name="raphael-database-progress", daemon=True)
+        heartbeat.append((finished, beat))
+        beat.start()
 
     try:
         app = app_module.build_app(

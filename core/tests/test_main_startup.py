@@ -179,6 +179,51 @@ def test_database_startup_reports_integrity_work_before_hello(monkeypatch, tmp_p
     ]
 
 
+def test_database_progress_repeats_while_a_slow_backup_runs(monkeypatch, tmp_path):
+    import time
+
+    from raphael_core.brain import db
+    from raphael_core.paths import db_path
+
+    path = db_path(tmp_path)
+    with closing(db.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+
+    def migration(conn):
+        raise sqlite3.IntegrityError("the migration cannot apply")
+
+    original_backup = db._backup_database
+
+    def slow_backup(conn, file):
+        time.sleep(0.4)
+        return original_backup(conn, file)
+
+    protocol = io.BytesIO()
+
+    def serve(router, *, output):
+        with pytest.raises(RpcError):
+            asyncio.run(router.call("core.hello"))
+
+    monkeypatch.setattr(db, "_backup_database", slow_backup)
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, migration)
+    monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
+    monkeypatch.setattr(entry, "DATABASE_PROGRESS_INTERVAL_S", 0.05, raising=False)
+    monkeypatch.setattr(entry, "trust_the_system_certificates", lambda: None)
+    monkeypatch.setattr(entry, "import_speech_libraries", lambda: None)
+    monkeypatch.setattr(entry, "claim_stdout", lambda: protocol)
+    monkeypatch.setattr(entry, "run_stdio", serve)
+    monkeypatch.setattr(entry.sys, "argv", ["raphael_core"])
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("RAPHAEL_FAKE_LLM", "1")
+
+    entry.main()
+
+    states = [json.loads(line)["params"]["active"] for line in protocol.getvalue().splitlines()]
+    assert len(states) >= 4
+    assert states[0] is True and states[-1] is False
+    assert set(states[:-1]) == {True}
+
+
 def test_a_background_worker_trusts_the_system_certificates_too(monkeypatch):
     from raphael_core.worker import runner
 
