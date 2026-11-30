@@ -1832,9 +1832,12 @@ reopened and an owner denial never triggers a corrective round. The API harness
 allows one corrective round after a failed tool; two equal tool/failure pairs
 block further attempts with that tool, even with different arguments.
 
-Three private member turns in `core/tests/agent/test_harness_invariants.py` check stable tool
-definitions and cache affinity at the HTTP boundary (R-CACHE-03). OpenRouter carries up to
-four Anthropic cache markers. ChatGPT uses a conversation cache key and session header.
+Three private member turns in `core/tests/agent/test_harness_invariants.py` check stable
+system instructions, tool definitions and cache affinity at the HTTP boundary (R-CACHE-01,
+R-CACHE-03). The middle turn runs a tool, and the checks include the continuation request.
+OpenRouter carries up to four Anthropic cache markers. ChatGPT uses a conversation cache key
+and session header. Each new owner turn renders prior history and current context into its
+user message.
 A rate limit after a tool result keeps the owner's message, resends the result, and leaves
 one tool execution (R-TURN-RETRY-01).
 

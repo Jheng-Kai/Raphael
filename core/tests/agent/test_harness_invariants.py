@@ -24,20 +24,34 @@ def response(model):
     ], "usage": {"prompt_tokens": 10, "completion_tokens": 3, "cost": 0}})
 
 
-def plan_response():
+def plan_response(item=None):
+    if item is None:
+        item = {"type": "message", "content": [{"type": "output_text", "text": ANSWER}]}
     return sse(
-        {"type": "response.output_item.done", "item": {"type": "message", "content": [
-            {"type": "output_text", "text": ANSWER},
-        ]}},
+        {"type": "response.output_item.done", "item": item},
         {"type": "response.completed", "response": {"model": "plan-test", "status": "completed",
             "output": [], "usage": {"input_tokens": 10, "output_tokens": 3}}},
     )
 
 
+def tool_response(model):
+    if model == CHATGPT:
+        return plan_response({"type": "function_call", "call_id": "time-1",
+                              "name": "local_time", "namespace": "raphael", "arguments": "{}"})
+    return httpx.Response(200, json={"model": model, "choices": [
+        {"message": {"tool_calls": [
+            {"id": "time-1", "type": "function", "function": {"name": "local_time", "arguments": "{}"}},
+        ]}, "finish_reason": "tool_calls"},
+    ], "usage": {"prompt_tokens": 10, "completion_tokens": 3, "cost": 0}})
+
+
 @pytest.fixture(params=[ANTHROPIC, CHATGPT])
 async def conversation_requests(request, tmp_path):
     model = request.param
-    recorder = HttpRecorder(*(plan_response() if model == CHATGPT else response(model) for _ in range(3)))
+    replies = [plan_response() if model == CHATGPT else response(model) for _ in range(3)]
+    # The second owner turn sends a tool call and then a final reply.
+    replies.insert(1, tool_response(model))
+    recorder = HttpRecorder(*replies)
     async with httpx.AsyncClient(transport=recorder.transport) as http:
         legacy = ScriptedModel() if model == CHATGPT else OpenRouterClient(lambda: "test", http=http)
         driver = RpcDriver(tmp_path, model, legacy, Budget(12))
@@ -52,7 +66,8 @@ async def conversation_requests(request, tmp_path):
             for index in range(3):
                 result = await driver.ask(f"Give a short response to item {index}.", session=str(index))
                 assert result["text"] == "Completed.", result
-            assert len(recorder.requests) == 3
+            assert [(trace["name"], trace["outcome"]) for trace in driver.traces] == [("local_time", "ok")]
+            assert len(recorder.requests) == 4
             yield model, recorder.requests
         finally:
             await driver.aclose()
@@ -87,7 +102,8 @@ def test_member_tool_definitions_keep_their_bytes_and_order(conversation_request
     _, requests = conversation_requests
     tools = [json.loads(request.content)["tools"] for request in requests]
     assert tools[0]
-    assert wire(tools[0]) == wire(tools[1]) == wire(tools[2])
+    for current in tools[1:]:
+        assert wire(current) == wire(tools[0])
 
 
 async def test_rate_limit_after_a_tool_keeps_the_message_and_executes_the_tool_once(tmp_path):
