@@ -597,8 +597,8 @@ the safety rules' decisions, otherwise its own cause and that another way may wo
 on a failed call is sent one note of what failed and what it has not called (`failures.failure_ledger`;
 twice in a background run, with each tool's first failure for a CLI brain); the guardrails stay the
 only thing that ends a task nobody is in. An owner turn has no turn cap: the guardrails warn once on a call
-repeated with the same result, and at the fifth the API and CLI loops end the turn with one escalation to the
-owner, or to the member that asked (`worker.loop.tool_escalation`, worded by `persona.phrase`; R-PERSIST-09).
+repeated with the same result, and at the fifth the API and CLI loops end the turn with one escalation to the owner,
+or to the member that asked (`worker.loop.tool_escalation`, worded by `persona.phrase`; R-PERSIST-09).
 A failed page read is read once more by the next reader the
 owner set up (`ServiceHub.read`): a service, never a model, and never one the owner did not set up.
 
