@@ -49,6 +49,10 @@ class SlackChannel(PairedHistory):
             raise ChannelError("bad_request") from None
         if not isinstance(data, dict) or not data.get("ok"):
             error = data.get("error") if isinstance(data, dict) else None
+            if error == "ratelimited":
+                raise ChannelError("rate_limited", 5.0)
+            if error in ("internal_error", "service_unavailable", "fatal_error", "request_timeout"):
+                raise ChannelError("network")
             raise ChannelError("unauthorized" if error in ("invalid_auth", "token_revoked", "account_inactive", "missing_scope", "not_authed") else "bad_request")
         return data
 

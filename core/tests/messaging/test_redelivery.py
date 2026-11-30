@@ -3,6 +3,7 @@ import contextlib
 import sqlite3
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from raphael_core.agent.history import AgentHistory
@@ -695,10 +696,145 @@ async def test_an_old_reply_is_resumed_only_after_the_answer_being_made_for_the_
                         receipts=receipts)
     assert board._deliver(telegram_message(8, "newer")) is True
     await asyncio.sleep(0.05)
-    resumed = asyncio.ensure_future(board.resume("42", ["old reply"], turn=turn))
-    await asyncio.sleep(0.05)
+    assert await asyncio.wait_for(board.resume("42", ["old reply"], turn=turn), 1) is False
     assert sent == []
     release.set()
     await asyncio.gather(*board._tasks)
-    assert await resumed is True
+    assert await board.resume("42", ["old reply"], turn=turn) is True
     assert [text for _, text in sent] == ["new answer", "old reply"]
+
+
+def slack_over(error):
+    async def handler(request):
+        return httpx.Response(200, json={"ok": False, "error": error})
+
+    return slack.SlackChannel("token", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+
+@pytest.mark.parametrize(("error", "kind"), [
+    ("service_unavailable", "network"), ("internal_error", "network"), ("fatal_error", "network"),
+    ("request_timeout", "network"), ("ratelimited", "rate_limited"), ("channel_not_found", "bad_request"),
+    ("invalid_auth", "unauthorized"),
+])
+async def test_slack_names_what_it_refused_for_good_and_what_may_pass(error, kind):
+    channel = slack_over(error)
+    with pytest.raises(ChannelError) as raised:
+        await channel.api("chat.postMessage", channel="D42", text="hi")
+    assert raised.value.kind == kind
+
+
+async def test_a_reply_that_met_a_slack_outage_stays_pending_to_be_tried_again():
+    clock = [1_000_000]
+    receipts, turn = failing_turn(clock)
+    channel = slack_over("service_unavailable")
+    channel.retries_rate_limits = True
+    board = Switchboard(channel, ask=None, stop=None, is_allowed=lambda user: True, chat_allowed=lambda chat: True,
+                        language=lambda: "en", receipts=receipts)
+    assert await board.tell("D42", ["hello"], turn=turn) is False
+    row = receipts.find("telegram:42#7")
+    assert row["state"] == "pending" and row["attempts"] == 1 and row["retry_at_ms"] > clock[0]
+
+
+async def two_pending_chats(chat):
+    chat.app.messaging._config.channel("telegram").allowed.append(AllowedUser("43", "Bob", "43"))
+    chat.fault["send"] = True
+    await chat.deliver_incoming(telegram_message(7, "from the first", chat=42))
+    await chat.deliver_incoming(telegram_message(8, "from the second", chat=43))
+    assert chat.sent == []
+    chat.fault["send"] = False
+    chat.later(3600)
+
+
+async def test_a_chat_busy_with_a_long_turn_does_not_hold_back_the_reply_of_another_chat(chat_of):
+    chat = await chat_of("telegram")
+    await two_pending_chats(chat)
+    chat.model.hold = asyncio.Event()
+    calls = chat.model.invocations
+    assert chat.board._deliver(telegram_message(9, "a long one", chat=42)) is True
+    while chat.model.invocations == calls:
+        await asyncio.sleep(0.01)
+    await asyncio.wait_for(chat.app.messaging.resend_unsent("telegram", settle=0), 3)
+    assert [where for where, _ in chat.sent] == ["43"]
+    chat.model.hold.set()
+    await asyncio.gather(*chat.board._tasks)
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    assert sorted(where for where, _ in chat.sent) == ["42", "42", "43"]
+
+
+async def test_a_row_that_raises_does_not_starve_the_rows_after_it(chat_of, monkeypatch):
+    from raphael_core.messaging import core as switchboard_core
+
+    chat = await chat_of("telegram")
+    await two_pending_chats(chat)
+    real, calls = switchboard_core.deliverable, []
+
+    async def deliverable(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("unreadable")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(switchboard_core, "deliverable", deliverable)
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    receipts = chat.app.agent.channel_receipts
+    rows = [receipts.find(channel_key(session, "bot#" + number)) for session, number in
+            (("telegram:42", "7"), ("telegram:43", "8"))]
+    assert len(chat.sent) == 1
+    assert sorted(row["state"] for row in rows) == ["pending", "sent"]
+    failed = next(row for row in rows if row["state"] == "pending")
+    assert failed["attempts"] == 2 and failed["retry_at_ms"] > chat.app.agent.channel_receipts.now_ms()
+
+
+async def test_a_member_voice_message_delivered_again_is_neither_heard_nor_echoed_again(chat_of):
+    chat = await chat_of("telegram", member=True)
+    await chat.deliver_incoming(voice_message(9))
+    calls = chat.model.invocations
+    assert chat.heard == 1 and len(chat.sent) == 1
+    await chat.deliver_incoming(voice_message(9))
+    await chat.restart()
+    await chat.deliver_incoming(voice_message(9))
+    assert chat.heard == 1 and len(chat.sent) == 1
+    assert len(await chat.turns()) == 1 and chat.model.invocations == calls
+
+
+async def test_a_reply_given_up_because_its_chat_was_removed_is_never_sent(chat_of):
+    chat = await chat_of("telegram")
+    chat.fault["send"] = True
+    await chat.deliver(7, "hello there")
+    chat.fault["send"] = False
+    await chat.app.call("messaging.telegram.remove_user", {"user_id": "42"})
+    chat.later(3600)
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    assert chat.app.agent.channel_receipts.find(channel_key("telegram:42", "bot#7"))["state"] == "given_up"
+    user, where = PEOPLE["telegram"]
+    chat.app.messaging._config.channel("telegram").allowed = [AllowedUser(user, "Ann", where)]
+    chat.later(3600)
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    await chat.deliver(7, "hello there")
+    assert chat.sent == []
+    assert chat.app.agent.channel_receipts.find(channel_key("telegram:42", "bot#7"))["state"] == "given_up"
+
+
+async def test_the_html_of_a_piece_that_telegram_refuses_goes_as_text_and_still_counts_as_one_piece():
+    receipts, turn = a_turn()
+    posted, state = [], {"calls": 0}
+
+    async def send_message(chat_id, text, *, parse_mode=None):
+        state["calls"] += 1
+        if parse_mode == "HTML" and state["calls"] == 1:
+            raise ChannelError("bad_request")
+        if state["calls"] == 3:
+            raise ChannelError("network")
+        posted.append((parse_mode, text))
+
+    channel = telegram.TelegramChannel(SimpleNamespace(send_message=send_message))
+    text = " ".join(f"word{number:05d}" for number in range(700))
+    expected = telegram_messages(text)
+    assert len(expected) == 2
+    board = Switchboard(channel, ask=None, stop=None, is_allowed=lambda user: True, chat_allowed=lambda chat: True,
+                        language=lambda: "en", receipts=receipts)
+    assert await board.tell("42", [text], turn=turn) is False
+    assert [mode for mode, _ in posted] == [None]
+    assert receipts.units(turn) == 1
+    assert await board.tell("42", [text], turn=turn) is True
+    assert [mode for mode, _ in posted] == [None, "HTML"] and posted[1][1] == expected[1]

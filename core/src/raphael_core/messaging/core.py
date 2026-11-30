@@ -561,7 +561,10 @@ class Switchboard:
     async def resume(
         self, chat: str, text: str | Sequence[str], *, files: Sequence[File] = (), turn: int,
     ) -> bool:
-        async with self._locks.setdefault(chat, asyncio.Lock()):
+        lock = self._locks.setdefault(chat, asyncio.Lock())
+        if lock.locked():
+            return False
+        async with lock:
             return await self.tell(chat, text, files=files, turn=turn)
 
     async def welcome(self, chat: str) -> None:

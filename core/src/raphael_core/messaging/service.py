@@ -278,11 +278,15 @@ class MessagingService:
             target = session_target(row["session_id"])
             if target is None or member_account(target[0], target[1]) != kind or running.switchboard.telling(row["turn_id"]):
                 continue
-            answer = await self._recall(row["turn_id"], self._language())
-            if answer is not None:
-                await running.switchboard.resume(
-                    target[2], getattr(answer, "parts", answer), files=getattr(answer, "files", ()), turn=row["turn_id"],
-                )
+            try:
+                answer = await self._recall(row["turn_id"], self._language())
+                if answer is not None:
+                    await running.switchboard.resume(
+                        target[2], getattr(answer, "parts", answer), files=getattr(answer, "files", ()), turn=row["turn_id"],
+                    )
+            except Exception as error:
+                logger.warning("%s: a reply could not be retried (%s)", kind, type(error).__name__)
+                self._receipts.failed(row["turn_id"], "network")
 
     async def report(
         self, session: str, text: "str | Sequence[str]", *, files=(), member: int | None = None, turn: int | None = None,
