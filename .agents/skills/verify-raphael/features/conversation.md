@@ -2212,7 +2212,7 @@ Where a question card stands: a question card is the last part of its turn only 
 
 Core contracts: core/tests/background/test_owner_cards.py and
 core/tests/agent/test_owner_questions.py. The shell allowlist and its existing
-allowlist test include owner_questions.answer.
+allowlist test include owner_questions.answer. Who may answer a waiting question (the owner, or the member that handed its task over; permission cards the owner alone) is core/tests/background/test_question_answerers.py (R-OWNER-01).
 
 ## The question card's shape
 

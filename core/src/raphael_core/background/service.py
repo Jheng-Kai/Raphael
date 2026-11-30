@@ -101,6 +101,7 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn
+from ..agent.owner_questions import OWNER, Answerer, not_yours
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
 from ..agent.progress_updates import ProgressUpdates
@@ -950,7 +951,10 @@ class BackgroundService:
         # However the owner answers, what follows reads at the end of the conversation; a dismissed card stays put.
         if params.get("answer") is not None:
             self.bring_owner_question(params.get("id"))
-        return await self.owner_questions.answer(params)
+        return await self.owner_questions.answer(params, answerer=OWNER)
+
+    async def answer_as_member(self, member_id, params):
+        return await self.owner_questions.answer(params, answerer=Answerer(member_id))
 
     def recover_owner_waits(self):
         for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='waiting' AND continuation IS NOT NULL").fetchall():
@@ -2957,10 +2961,12 @@ class BackgroundService:
                                        always=params.get("always", False), never=params.get("never", False), digest=params.get("digest"))}
 
     def answer(self, task_id: int, question_id: str, approved: bool, *, source: Any = AT_THIS_COMPUTER,
-               always=False, never=False, digest=None) -> str:
+               always=False, never=False, digest=None, answerer=OWNER) -> str:
         """The owner's answer to a question of the background, from the app: "approved" or
         "denied", or what became of a question that is no longer open. RpcError for an answer that
         says it comes from anywhere but the app at this computer (a chat app): it is never taken."""
+        if answerer != OWNER:
+            raise not_yours()
         if source != AT_THIS_COMPUTER:
             logger.info("An answer to a background question from elsewhere was refused")
             raise RpcError(
