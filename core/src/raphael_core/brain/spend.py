@@ -75,12 +75,18 @@ class SpendTracker:
             )
         return request_id
 
+    def sent(self, request_id: str) -> None:
+        with self._conn:
+            self._conn.execute("UPDATE pending_spend SET sent = 1 WHERE request_id = ?", (request_id,))
+
     def discard(self, request_id: str) -> None:
         with self._conn:
             self._conn.execute("DELETE FROM pending_spend WHERE request_id = ?", (request_id,))
 
     def reconcile(self) -> None:
         try:
+            with self._conn:
+                self._conn.execute("DELETE FROM pending_spend WHERE sent = 0 AND receipt IS NULL")
             pending = self._conn.execute("SELECT request_id FROM pending_spend ORDER BY created_at_ms").fetchall()
             for (request_id,) in pending:
                 self._post_pending(request_id)

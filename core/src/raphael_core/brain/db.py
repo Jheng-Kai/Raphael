@@ -2613,7 +2613,8 @@ CREATE TABLE pending_spend (
     request_id TEXT PRIMARY KEY,
     created_at_ms INTEGER NOT NULL,
     estimate TEXT NOT NULL,
-    receipt TEXT
+    receipt TEXT,
+    sent INTEGER NOT NULL DEFAULT 0
 );
 PRAGMA user_version = 109;
 COMMIT;

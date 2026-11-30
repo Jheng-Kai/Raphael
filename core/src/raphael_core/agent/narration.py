@@ -180,7 +180,7 @@ class NarratedLoop:
         self.live = messages  # type: ignore[assignment]
         began = time.perf_counter()
         estimate = estimate_cost(self.model, len(str(messages)))
-        request_id = None
+        request = None
         try:
             # Once a turn has done something it rides out a failed call for as long as that lasts, until the owner stops
             # it: asking again repeats nothing, since the tools run only after a reply. Before that the owner learns in seconds.
@@ -193,7 +193,8 @@ class NarratedLoop:
                     refresh = getattr(self, "refresh_tools", None)
                     if refresh is not None and tools:
                         tools = refresh()
-                    request_id = self.ledger.begin(self.model, estimate)
+                    request = self.ledger.request(self.model, estimate)
+                    request.sent()
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
                         messages=list(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
@@ -203,11 +204,13 @@ class NarratedLoop:
                     self.last_failure = None
                     break
                 except Stop:
-                    self.ledger.discard(request_id)
+                    if request is not None:
+                        request.refused()
                     raise
                 except Exception as error:
-                    self.ledger.discard(request_id)
-                    request_id = None
+                    if request is not None:
+                        request.refused()
+                    request = None
                     if (smaller := smaller_output(error, self.max_tokens * room)) is not None:
                         self.max_tokens, room = smaller, 1
                         continue
@@ -227,19 +230,19 @@ class NarratedLoop:
             self.ledger.add(model=self.model, cost_usd=0, ms=int((time.perf_counter()-began)*1000), outcome="error")
             raise Stop("failed", failure_kind(error)) from None
         except asyncio.CancelledError:
-            self.ledger.add(model=self.model, cost_usd=estimate, request_id=request_id, estimated=True,
-                            ms=int((time.perf_counter()-began)*1000), outcome="cancelled")
+            if request is not None:
+                request.cut(ms=int((time.perf_counter()-began)*1000), outcome="cancelled")
             raise
         except Exception as error:
             self.last_failure = classify(error)
             raise Stop("failed", self.last_failure.kind) from None
-        self.ledger.add(
+        request.paid(
             model=answer.model, cost_usd=answer.cost_usd if answer.usage_known else max(
                 answer.cost_usd, estimate
             ),
             usage=getattr(answer, "usage", None), prompt_tokens=answer.prompt_tokens, completion_tokens=answer.completion_tokens,
             ms=int((time.perf_counter() - began) * 1000),
-            request_id=request_id, estimated=not answer.usage_known,
+            estimated=not answer.usage_known,
         )
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
             # What the model wrote into the channel of its answer is its thinking, never its reply (brain/reasoning.py).

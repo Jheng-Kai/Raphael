@@ -797,7 +797,7 @@ SCHEMA_V108 = {**SCHEMA_V107, "channel_receipts": [
 SCHEMA_V109 = {
     **SCHEMA_V108,
     "spend": [*SCHEMA_V108["spend"], "request_id TEXT", "estimated INTEGER NOT NULL DEFAULT 0"],
-    "pending_spend": ["request_id TEXT PK", "created_at_ms INTEGER NOT NULL", "estimate TEXT NOT NULL", "receipt TEXT"],
+    "pending_spend": ["request_id TEXT PK", "created_at_ms INTEGER NOT NULL", "estimate TEXT NOT NULL", "receipt TEXT", "sent INTEGER NOT NULL DEFAULT 0"],
 }
 
 PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109)

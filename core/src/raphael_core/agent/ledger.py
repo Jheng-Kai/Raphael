@@ -37,8 +37,22 @@ class Ledger:
         billing = billing_of(model)
         if billing != "api":
             return None
-        return self._spend.begin(purpose=self._purpose, model=model, cost_usd=estimate_usd,
-                                 job=self.job, billing=billing, member_id=self.member_id)
+        try:
+            return self._spend.begin(purpose=self._purpose, model=model, cost_usd=estimate_usd,
+                                     job=self.job, billing=billing, member_id=self.member_id)
+        except Exception as exc:
+            logger.warning("Could not note a provider request before sending it: %s", type(exc).__name__)
+            return None
+
+    def sent(self, request_id: str | None) -> None:
+        if request_id is not None:
+            try:
+                self._spend.sent(request_id)
+            except Exception as exc:
+                logger.warning("Could not mark a provider request as sent: %s", type(exc).__name__)
+
+    def request(self, model: str, estimate_usd: float) -> "Request":
+        return Request(self, model, estimate_usd)
 
     def discard(self, request_id: str | None) -> None:
         if request_id is not None:
@@ -111,3 +125,28 @@ class Ledger:
             )
         except Exception as exc:
             logger.warning("Could not record what the assistant spent: %s", type(exc).__name__)
+
+
+class Request:
+    def __init__(self, ledger: Ledger, model: str, estimate_usd: float) -> None:
+        self._ledger, self._model, self._estimate_usd = ledger, model, estimate_usd
+        self.request_id = ledger.begin(model, estimate_usd)
+        self.in_flight = False
+
+    def sent(self) -> None:
+        self.in_flight = True
+        self._ledger.sent(self.request_id)
+
+    def refused(self) -> None:
+        self.in_flight = False
+        self._ledger.discard(self.request_id)
+
+    def cut(self, **fields) -> None:
+        if self.in_flight:
+            self.in_flight = False
+            self._ledger.add(model=self._model, cost_usd=self._estimate_usd, request_id=self.request_id,
+                             estimated=True, **fields)
+
+    def paid(self, **fields) -> None:
+        self.in_flight = False
+        self._ledger.add(request_id=self.request_id, **fields)

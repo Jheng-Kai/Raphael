@@ -133,9 +133,15 @@ no model, member or setting call follows the event.
 ## Gotchas
 
 R-SPEND-01 covers paid model requests in member turns, tasks, computer runs and their checkpoints.
-The core stores the request identity before sending and saves usage before posting the spend row.
-Startup posts any pending requests once, with a marked estimate when the provider usage was lost.
-The subprocess crash and database write failure cases are in core/tests/agent/test_ledger.py.
+The core stores the request identity before sending, marks it sent just before the provider is asked, and saves usage
+before posting the spend row. A request refused or never sent leaves no charge; one sent and cut is one marked estimate,
+at once while the process lives and at the next start otherwise. Startup (`connect(reconcile_spend=True)` in `App`) posts
+each pending sent request once, with a marked estimate when the provider usage was lost, and drops the unsent ones.
+The subprocess crash and database write failure cases are in core/tests/agent/test_ledger.py; the paths of the task, the
+computer run and the checkpoint are in core/tests/background/test_run_spend.py and core/tests/computer/test_run_spend.py.
+Calls not under this rule yet are listed in the rule: the safety check, the tool picker, plugin tool planning, the web
+search, the memory fold and reflection, image reading, skill review, computer teaching, dictation cleanup, cloud
+speech-to-text and the learning review. Their rows are written after the call and are not reconciled after a stop.
 
 CLI allowances, spend rows and the analytics are synthetic. A real `usage.analytics` reading is core/tests/brain/test_usage.py;
 the monthly limit's null in the core (settings, `SpendTracker.is_over`, every caller) is pytest (R-USE-02). Look cannot prove provider billing or quota

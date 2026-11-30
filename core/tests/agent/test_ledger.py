@@ -1,5 +1,6 @@
 """Tests for the ledger: every paid call of a request, written to the spend and added up."""
 
+import asyncio
 import logging
 import subprocess
 import sys
@@ -9,7 +10,9 @@ import pytest
 
 from raphael_core.agent import ledger as ledger_module
 from raphael_core.agent.ledger import PURPOSE, Ledger
+from raphael_core.agent.narration import NarratedLoop
 from raphael_core.brain.db import connect
+from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.spend import SpendTracker
 
 
@@ -159,3 +162,82 @@ def test_recording_the_same_request_twice_keeps_its_first_charge(conn, spend, fa
     assert rows(conn) == [("agent", "fake/model", 0.25, 0, 0)]
     assert ledger.total == 0.25
     assert len(ledger.calls) == 1
+
+
+def pending(conn):
+    return conn.execute("SELECT COUNT(*) FROM pending_spend").fetchone()[0]
+
+
+def test_a_request_that_was_never_sent_is_not_charged_at_the_next_start(tmp_path):
+    database = tmp_path / "unsent.db"
+    with closing(connect(database)) as first:
+        Ledger(SpendTracker(first)).begin("fake/model", 0.02)
+    for _ in range(2):
+        with closing(connect(database, reconcile_spend=True)) as reopened:
+            assert rows(reopened) == [] and pending(reopened) == 0
+
+
+def test_a_request_sent_and_never_answered_is_one_marked_estimate_at_the_next_start(tmp_path):
+    database = tmp_path / "cut.db"
+    with closing(connect(database)) as first:
+        ledger = Ledger(SpendTracker(first))
+        ledger.sent(ledger.begin("fake/model", 0.02))
+    for _ in range(2):
+        with closing(connect(database, reconcile_spend=True)) as reopened:
+            assert rows(reopened) == [("agent", "fake/model", 0.02, 0, 0)]
+            assert reopened.execute("SELECT estimated FROM spend").fetchone()[0] == 1
+            assert pending(reopened) == 0
+
+
+def test_a_failing_pending_write_does_not_stop_the_call_and_the_charge_is_still_recorded(conn, spend):
+    conn.execute("CREATE TEMP TRIGGER fail BEFORE INSERT ON pending_spend BEGIN SELECT RAISE(ABORT, 'write failed'); END")
+    ledger = Ledger(spend)
+    request_id = ledger.begin("fake/model", 0.02)
+    ledger.sent(request_id)
+    ledger.add(model="fake/model", cost_usd=0.25, request_id=request_id)
+    assert request_id is None
+    assert rows(conn) == [("agent", "fake/model", 0.25, 0, 0)] and ledger.total == 0.25
+
+
+class Silent:
+    def __init__(self):
+        self.started = asyncio.Event()
+
+    async def chat_tools(self, **kwargs):
+        self.started.set()
+        await asyncio.sleep(30)
+
+
+def narrated(provider, spend):
+    return NarratedLoop(client=provider, model="fake/model", ledger=Ledger(spend), language="en",
+                        plain=True, system="", user="", tools=[], progress=print, execute=None)
+
+
+async def test_cancelling_a_turn_after_its_request_was_sent_records_one_marked_estimate_at_once(conn, spend):
+    provider = Silent()
+    task = asyncio.ensure_future(narrated(provider, spend).chat([{"role": "user", "content": "A short request."}], []))
+    await asyncio.wait_for(provider.started.wait(), 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert len(rows(conn)) == 1 and pending(conn) == 0
+    assert conn.execute("SELECT estimated, request_id IS NOT NULL FROM spend").fetchone()[:] == (1, 1)
+
+
+async def test_a_turn_cancelled_while_it_waits_to_try_again_is_not_charged_for_the_failed_request(conn, spend, monkeypatch):
+    monkeypatch.setattr("raphael_core.failures.RETRY_WAITS", (30.0,))
+    monkeypatch.setattr("raphael_core.agent.narration.RETRY_WAITS", (30.0,))
+    waiting = asyncio.Event()
+
+    class Failing:
+        async def chat_tools(self, **kwargs):
+            raise OpenRouterError(503, "server", "busy")
+
+    loop = narrated(Failing(), spend)
+    loop.progress = lambda text: waiting.set()
+    task = asyncio.ensure_future(loop.chat([{"role": "user", "content": "A short request."}], []))
+    await asyncio.wait_for(waiting.wait(), 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert rows(conn) == [] and pending(conn) == 0

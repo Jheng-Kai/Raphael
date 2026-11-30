@@ -59,6 +59,16 @@ async def test_repeated_owner_tool_loop_escalates_after_warning(make_rig, client
     assert sum(m["kind"] == "reply" and "stuck repeating" in m["text"].lower() for m in turn["messages"]) == 1
 
 
+async def test_a_failing_pending_write_does_not_fail_the_turn_and_the_charge_is_still_recorded(make_rig, client, conn):
+    rig = make_rig()
+    conn.execute("CREATE TEMP TRIGGER fail BEFORE INSERT ON pending_spend BEGIN SELECT RAISE(ABORT, 'write failed'); END")
+    client.chats = [chat('{"prefix": "Answer", "text": "It is noon."}')]
+    result = await typed(rig)
+    assert result["status"] == "done" and result["text"] == "It is noon."
+    assert len(client.chat_calls) == 1
+    assert [tuple(row) for row in conn.execute("SELECT cost_usd, request_id, estimated FROM spend")] == [(0.3, None, 0)]
+
+
 async def test_a_viewer_note_and_cancelled_handoff_add_no_chat_messages(make_rig, client, conn):
     cards = HandbackCards(conn, None)
     rig = make_rig(handbacks=cards)
