@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import pytest
 
@@ -8,12 +9,15 @@ from raphael_core.agent.harness_tools import DEFINITIONS
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.tools import ToolResult
 from raphael_core.background.snapshot import take_snapshot
+from raphael_core.computer import run as computer_run
+from raphael_core.computer.handback import HandbackCards
 from raphael_core.computer.run import ComputerRuns
 from raphael_core.memory import tool_events
 from raphael_core.worker import loop as worker_loop
 
 from background.test_run import Rig
 from computer.conftest import FakeShell, calculator, call, reply, windows
+from computer.test_handback import Desktop, hands_over
 from .test_narration import chat, use
 from .test_plugins import plugins
 from .test_service import make_rig
@@ -90,6 +94,84 @@ async def test_a_delegated_desktop_receipt_completes_after_confirmation(conn, cl
     [event] = tool_events.read(conn, asked["turn_id"])
     assert event["outcome"] == "ok"
     assert "Pressed the button." in event["redacted_result"]
+
+
+@pytest.mark.parametrize(("ending", "state"), [
+    ("esc", "refused"), ("timeout", "failed_before_effect"), ("replacement", "refused"),
+])
+async def test_desktop_confirmation_exit_settles_effect(conn, client, make_rig, monkeypatch, ending, state):
+    shell = FakeShell()
+    shell.handlers.update(apps=windows(), look=calculator())
+    runs = ComputerRuns(shell.bridge)
+    if ending == "timeout":
+        monkeypatch.setattr(computer_run, "CONFIRM_TIMEOUT_S", 0.05)
+        monkeypatch.setattr(computer_run, "QUESTION_GRACE_S", 0)
+    model = ScriptedModel(
+        chat("", use("computer", {"request": "Press the calculator button"})),
+        reply(call("computer_apps")),
+        reply(call("computer_look", window=7)),
+        chat('{"text":"Here is the new reply."}'),
+    )
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    rig = make_rig(computer=runs)
+    asked = await rig.call("agent.ask", {"session_id": "desktop", "source": "overlay", "destination": "quick",
+                                       "ui_language": "en", "text": "Press the calculator button on this desktop."})
+    assert asked["status"] == "confirm"
+    turn_id = asked["turn_id"]
+    query = "SELECT state FROM tool_effects WHERE turn_id=?"
+    assert [row["state"] for row in conn.execute(query, (turn_id,))] == ["started"]
+
+    run = runs.active
+    if ending == "esc":
+        await rig.call("agent.cancel", {"session_id": "desktop"})
+    elif ending == "replacement":
+        await rig.call("agent.ask", {"session_id": "replacement", "source": "overlay", "destination": "quick",
+                                    "ui_language": "en", "text": "Read this sample instead.",
+                                    "attachments": [{"name": "sample.txt", "mime": "text/plain", "data": "U2FtcGxlLg=="}]})
+    await asyncio.wait_for(run.task, 3)
+
+    assert [row["state"] for row in conn.execute(query, (turn_id,))] == [state]
+    assert [event["outcome"] for event in tool_events.read(conn, turn_id)] == [state]
+    assert "act" not in shell.ops()
+
+
+@pytest.mark.parametrize("confirm_first", [False, True])
+async def test_desktop_handback_settles_effect_with_a_paused_result(conn, client, make_rig, monkeypatch, confirm_first):
+    shell = FakeShell()
+    Desktop(shell)
+    if confirm_first:
+        shell.handlers["apps"]["windows"][0]["always_allowed"] = False
+    runs = ComputerRuns(shell.bridge)
+    begin = runs.begin
+
+    def start_with_handback(run):
+        run._handback = True
+        return begin(run)
+
+    monkeypatch.setattr(runs, "begin", start_with_handback)
+    cards = HandbackCards(conn, runs)
+    model = ScriptedModel(
+        chat("", use("computer", {"request": "Open the studio"})),
+        *hands_over(),
+        chat('{"text":"The computer is ready for sign-in."}'),
+    )
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    rig = make_rig(computer=runs, handbacks=cards)
+    try:
+        asked = await rig.call("agent.ask", {"session_id": "desktop", "source": "overlay", "destination": "quick",
+                                           "ui_language": "en", "text": "Open the studio on this desktop."})
+        if confirm_first:
+            assert asked["status"] == "confirm"
+            await rig.confirm(asked["confirm"]["id"])
+        [card] = cards.cards_of(asked["turn_id"])
+        assert card.state == "control"
+        [receipt] = conn.execute("SELECT state, result FROM tool_effects WHERE turn_id=?", (asked["turn_id"],))
+        assert receipt["state"] == "done"
+        assert json.loads(json.loads(receipt["result"])["content"])["paused"] is True
+        assert any('"paused": true' in message["content"]
+                   for message in model.chat_calls[-1]["messages"] if message["role"] == "tool")
+    finally:
+        await cards.aclose()
 
 
 async def test_ask_member_uses_its_own_deadline(conn, plugins, monkeypatch):

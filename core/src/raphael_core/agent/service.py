@@ -2443,9 +2443,17 @@ class AgentService:
             ask.made.append(("computer", ask.computer_digest))  # the resumed task never starts this one again
         card = self._handbacks.show(run, event, turn_id=ask.turn_id, member_id=ask.speaker.id,
                                     conversation_id=ask.conversation_id, language=ask.language, done=ask.made)
+        result = {"status": "handback", "turn_id": ask.turn_id, "card": card.view()}
+        ask.waiting_computer = True
+        if ask.computer_effect is not None:
+            effect, arguments = ask.computer_effect
+            shown = self._computer_result(None, result)
+            self._effects.finish(effect, ResultClass.DONE, publish=lambda: self._publish_foreground_effect(
+                effect, "computer", arguments, shown, True))
+            ask.computer_effect = None
         run.written = True
         self._turn_changed(ask.turn_id, ask.speaker.id)
-        return {"status": "handback", "turn_id": ask.turn_id, "card": card.view()}
+        return result
 
     def _run_question(self, run: ComputerRun, question: Question, steps: list[Step]) -> dict:
         ask: _Ask = run.context
@@ -2696,6 +2704,14 @@ class AgentService:
 
     def _computer_result(self, loop: NarratedLoop | None, result: dict) -> ToolOutcome:
         """Screen-derived answers remain untrusted for memory and future tool input."""
+        if result["status"] == "handback":
+            return ToolOutcome(True, result_class=ResultClass.DONE, content=json.dumps({
+                "paused": True, "card": "shown", "note": (
+                    "The task reached a sign-in, a password or a payment, which is the owner's to do. A card in this "
+                    "chat hands them the computer and the task is paused. End this turn now with one short sentence. "
+                    "The task carries on by itself, once, when the owner gives the computer back; never claim its "
+                    "result now."),
+            }))
         tool = ToolResult("computer", result["ok"], {"text": result["text"]},
                           None if result["ok"] else result["status"], untrusted=True,
                           result_class=result.get("result_class"))
@@ -2941,13 +2957,6 @@ class AgentService:
                     if result["status"] == "confirm":
                         loop.response = result
                         raise Stop(WAITING)
-                    if result["status"] == "handback":
-                        ask.waiting_computer = True
-                        return ToolOutcome(True, content=json.dumps({"paused": True, "card": "shown", "note": (
-                            "The task reached a sign-in, a password or a payment, which is the owner's to do. A card in this "
-                            "chat hands them the computer and the task is paused. End this turn now with one short sentence. "
-                            "The task carries on by itself, once, when the owner gives the computer back; never claim its "
-                            "result now.")}))
                     return self._computer_result(loop, result)
                 if ref is not None and ref.kind == FIND:
                     # What it finds is called with use_tool: the list, and the provider's cache, stay as they are.
