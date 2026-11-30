@@ -1,6 +1,7 @@
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -229,6 +230,48 @@ async def test_resuming_a_desktop_handback_replays_the_final_outcome(conn, clien
         assert '"paused": true' not in result
         expected = "The studio is open." if ending == "done" else "Outcome unknown"
         assert expected in result
+    finally:
+        await cards.aclose()
+
+
+@pytest.mark.parametrize(("ending", "state"), [("esc", "stopped"), ("timeout", "expired")])
+async def test_desktop_handback_exit_settles_effect_without_resuming(conn, client, make_rig, monkeypatch, ending, state):
+    shell = FakeShell()
+    Desktop(shell)
+    runs = ComputerRuns(shell.bridge)
+    begin = runs.begin
+
+    def start_with_handback(run):
+        run._handback = True
+        if ending == "timeout":
+            run.limits = replace(run.limits, handback_s=0.05)
+        return begin(run)
+
+    monkeypatch.setattr(runs, "begin", start_with_handback)
+    cards = HandbackCards(conn, runs)
+    model = ScriptedModel(
+        chat("", use("computer", {"request": "Open the studio"})),
+        *hands_over(),
+        chat('{"text":"Sign in to continue."}'),
+    )
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    rig = make_rig(computer=runs, handbacks=cards)
+    resume = AsyncMock(wraps=cards.resume)
+    monkeypatch.setattr(cards, "resume", resume)
+    try:
+        asked = await rig.call("agent.ask", {"session_id": "desktop", "source": "overlay", "destination": "quick",
+                                           "ui_language": "en", "text": "Open the studio on this desktop."})
+        turn_id = asked["turn_id"]
+        [card] = cards.cards_of(turn_id)
+        if ending == "esc":
+            assert cards.stop(card)["stopped"]
+        await asyncio.wait_for(asyncio.gather(*cards._tasks), 5)
+
+        assert cards.store.get(card.id).state == state
+        [receipt] = conn.execute("SELECT state FROM tool_effects WHERE turn_id=?", (turn_id,))
+        assert receipt["state"] == "outcome_unknown"
+        assert [event["outcome"] for event in tool_events.read(conn, turn_id)] == ["outcome_unknown"]
+        resume.assert_not_called()
     finally:
         await cards.aclose()
 
