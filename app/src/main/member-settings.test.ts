@@ -4,6 +4,8 @@
 // instructions, notifications. Long texts are one line until pressed, and every change is a call the
 // panel and the old dialog already made.
 import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { AppContext, Member, MemberPatch, MembersList } from "./types";
 
 const api = vi.hoisted(() => ({
@@ -265,6 +267,40 @@ describe("the page of a member", () => {
     $<HTMLTextAreaElement>("#ms-instructions").value = "每天出 20 題";
     blur($("#ms-instructions")); await flush();
     expect(host.update).toHaveBeenCalledWith(3, { instructions: "每天出 20 題" });
+  });
+
+  test("the row keeps its frame while editing and the placeholder starts after the caret", async () => {
+    const style = document.createElement("style");
+    style.textContent = ["styles.css", "members.css", "member-settings.css"]
+      .map(file => readFileSync(join(__dirname, file), "utf8").replace(/@import[^;]+;/g, "")).join("\n");
+    document.body.append(style);
+    for (const id of [3, 4]) {
+      await open(id);
+      await cat("soul");
+      for (const field of ["personality", "instructions"] as const) {
+        const button = $(`[data-ms="edit"][data-field="${field}"]`);
+        const card = button.parentElement!;
+        const edge = getComputedStyle(card).borderTopWidth;
+        expect(edge).toBe("1px");
+        document.documentElement.setAttribute("data-keys", "");
+        await press(`[data-ms="edit"][data-field="${field}"]`);
+        const box = $<HTMLTextAreaElement>(`#ms-${field}`);
+        expect(document.activeElement).toBe(box);
+        expect(box.parentElement).toBe(card);
+        expect(getComputedStyle(card).borderTopWidth).toBe(edge);
+        expect.soft(getComputedStyle(box).borderTopWidth, field).toBe("0px");
+        expect.soft(getComputedStyle(card).outlineStyle, field).toBe("solid");
+        expect.soft(getComputedStyle(card).outlineOffset, field).toBe("-2px");
+        document.documentElement.removeAttribute("data-keys");
+        const end = (list.members.find(m => m.id === id)![field] ?? "").length;
+        expect([box.selectionStart, box.selectionEnd]).toEqual([end, end]);
+        blur(box); await flush();
+      }
+      page.el.remove();
+    }
+    // DOM emulation does not lay out a textarea's native placeholder.
+    const placeholder = style.textContent.match(/\.ms-field::placeholder\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(placeholder).toContain("padding-inline-start: var(--sp-1)");
   });
 
   test("saving shows the words with the page's spinner for the pencil until the core answers, and says nothing when it has, as the name and the role beside it do", async () => {
