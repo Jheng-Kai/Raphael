@@ -12,7 +12,8 @@ from collections import Counter
 from contextlib import aclosing
 from dataclasses import replace
 
-from ...worker.loop import Call, Outcome, Stop, ToolOutcome, WAITING, FINAL_REPORT, NOT_MADE, OWNER_DENIED, called, failure_text
+from ...worker.loop import Call, Outcome, Stop, ToolOutcome, WAITING, FINAL_REPORT, NOT_MADE, OWNER_DENIED, called, result_text
+from ...worker.tool_results import CHECK_EXISTING_EFFECT
 from ...members.activity import StreamSteps, current, tool_step
 from ...worker.guards import wrap_untrusted
 from ...services.video import is_video, sample_all
@@ -560,12 +561,17 @@ class CliLoop:
             if not result.ok:
                 tool_failure(result.kind, result.content)  # noted for self_check
             note = self._guardrails.after_call(tool, arguments, result).note
-            if not result.ok and (ledger := self._ledger(tool, result.kind, bool(result.instruction))):
+            if (not result.ok and result.result_class not in CHECK_EXISTING_EFFECT
+                    and (ledger := self._ledger(tool, result.kind, bool(result.instruction)))):
                 note = (note + "\n\n" if note else "") + ledger
             if result.ok and result.kind == 'handoff':
                 self._handoff_pending = True
-            shown = wrap_untrusted(name, (result.instruction or result.content or result.kind or "") if result.ok
-                                   else failure_text(result), ok=result.ok, structured=result.ok)
+            if result.result_class or not result.ok:
+                shown = result_text(name, result)
+            else:
+                shown = wrap_untrusted(name, result.instruction or result.content or result.kind or "", ok=True, structured=True)
+            if result.note:
+                note = (note + "\n\n" if note else "") + result.note
             receipt.update(status="completed" if result.ok else "failed", result=shown)
             self.tool_messages.extend([
                 {"role": "assistant", "content": None, "tool_calls": [{"id": identifier, "type": "function",

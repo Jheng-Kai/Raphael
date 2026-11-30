@@ -32,6 +32,7 @@ like the rest of the conversation, and never logged.
 """
 
 from raphael_core.ui_words import ui_word, with_ui_words
+import asyncio
 import hashlib
 import json
 import logging
@@ -44,9 +45,11 @@ from typing import TYPE_CHECKING, Any
 
 from ..clock import wall_clock_ms
 from ..protocol import invalid_params
+from ..worker import loop as worker_loop
+from .effects import CURRENT_EFFECT_KEY
 from .gate import ToolGate
 from .history import AgentHistory
-from .plugins import PluginHub, PluginTool
+from .plugins import PluginHub, PluginResult, PluginTool
 from .policy import Action, Approval
 from .safety import DENY, Proposed, narrow_scope, summarize
 
@@ -558,7 +561,14 @@ class EmailDrafts:
         action = Action(tool.key, arguments)
         assert self.approve is not None, "the agent gives the drafts the door of the gate"
         approval = self.approve(action, draft.turn_id, language)
-        result = await self._gate.call_plugin(tool.key, arguments, approval=approval, action=action)
+        token = CURRENT_EFFECT_KEY.set(f"draft:{draft.id}:{draft.version}")
+        try:
+            async with asyncio.timeout(worker_loop.TOOL_DEADLINE_S):
+                result = await self._gate.call_plugin(tool.key, arguments, approval=approval, action=action)
+        except TimeoutError:
+            result = PluginResult(False, "timeout")
+        finally:
+            CURRENT_EFFECT_KEY.reset(token)
         self.store.finish(draft.id, digest, ok=result.ok, error="" if result.ok else (result.kind or "error"))
         after = self.store.get(draft.id) or draft
         self._changed(after)

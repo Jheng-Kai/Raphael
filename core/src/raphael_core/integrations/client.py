@@ -419,6 +419,7 @@ class McpConnector:
         expected: str | None = None,
         timeout_s: float = CALL_TOTAL_S,
         pool: "McpPool | None" = None,
+        idempotency_key: str | None = None,
     ) -> CallOutcome:
         """Call `tool` of `server`. McpFailure (of a kind) when it cannot be called, `gone` when the
         server has no such tool any more; a tool that ran and said it failed is a CallOutcome with
@@ -430,6 +431,7 @@ class McpConnector:
         secrets = self._secrets(server)
         if APP_TOOL_CALL.get():
             pool = None
+        metadata = {"meta": {"raphael/idempotencyKey": idempotency_key}} if idempotency_key else {}
         try:
             async with asyncio.timeout(timeout_s):
                 await self._ready()
@@ -441,6 +443,7 @@ class McpConnector:
                         self._list,
                         tool,
                         arguments,
+                        **metadata,
                     )
                 else:
                     async with self._open(server, secrets) as client:
@@ -450,7 +453,7 @@ class McpConnector:
                             raise McpFailure("gone")
                         if APP_TOOL_CALL.get() and "app" not in current.ui.get("visibility", ["model", "app"]):
                             raise McpFailure("tool_not_visible")
-                        result = await client.call_tool(tool, arguments)
+                        result = await client.call_tool(tool, arguments, **metadata)
         except Exception as exc:
             raise _failure("tool call", exc) from None
         page = None

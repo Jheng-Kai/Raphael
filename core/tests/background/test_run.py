@@ -67,7 +67,7 @@ class Rig:
     async def chat(self, messages=MESSAGES, **extra):
         return await self.run.chat({"task_id": self.task_id, "messages": messages, **extra})
 
-    async def tool(self, name, arguments=None, call_id="c1"):
+    async def tool(self, name, arguments=None, call_id=None):
         return await self.run.tool(
             {"task_id": self.task_id, "name": name, "arguments": arguments or {}, "call_id": call_id}
         )

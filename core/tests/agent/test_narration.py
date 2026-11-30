@@ -14,8 +14,9 @@ from .test_service import make_rig  # noqa: F401
 from .test_plugins import plugins, calls  # noqa: F401
 
 
-def chat(text, *calls):
-    return ChatTurn(text, [ChatToolCall(str(n), name, args, json.dumps(args)) for n, (name, args) in enumerate(calls)], "fake/model", 0.3, 10, 10, 1)
+def chat(text, *calls, call_id=None):
+    return ChatTurn(text, [ChatToolCall(call_id or f"unnamed_call_{n}", name, args, json.dumps(args))
+                           for n, (name, args) in enumerate(calls)], "fake/model", 0.3, 10, 10, 1)
 
 
 def use(name, arguments):
@@ -79,10 +80,10 @@ async def test_tool_narration_is_progress_and_only_final_is_a_reply(make_rig, cl
         assert "I will check the current time." in next(m["text"] for m in turn["messages"] if m["kind"] == "progress")
         assert kwargs["messages"][-1]["role"] == "tool"
         assert any(m.get("content") == "I will check the current time." for m in kwargs["messages"])
-        return chat("I will confirm the date too.", ("local_time", {}))
+        return chat("I will confirm the date too.", ("local_time", {}), call_id="0")
 
     client.chats = [
-        chat("I will check the current time.", ("local_time", {})), second,
+        chat("I will check the current time.", ("local_time", {}), call_id="0"), second,
         chat(json.dumps({"prefix": "Answer", "text": "It is Friday.", "detail": ""})),
     ]
     result = await typed(rig)

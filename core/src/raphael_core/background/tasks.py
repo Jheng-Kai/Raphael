@@ -628,6 +628,10 @@ class TaskStore:
                 " report_text = ?, report_detail = ?, reason = ?, handback = ? WHERE id = ?",
                 (state, self._now_ms(), prefix, text, detail, reason, handback, task_id),
             )
+            self._conn.execute("UPDATE worker_tasks SET continuation=NULL WHERE id=? "
+                               "AND json_extract(continuation,'$.tool_approval') IS NOT NULL", (task_id,))
+            self._conn.execute("UPDATE tool_effects SET state='not_sent', approval=NULL "
+                               "WHERE task_id=? AND state='approved'", (task_id,))
             stage_state = 'done' if state == 'done' else 'cancelled' if state == 'cancelled' else 'incomplete' if reason in (
                 'missing_artifact','artifact_unreadable','artifact_changed','work_without_action','missing_terminal','child_work_incomplete') else 'blocked'
             self._conn.execute('UPDATE task_stage_owners SET state=?,reason=? WHERE owner_task_id=?',
@@ -952,6 +956,27 @@ class TaskStore:
                 "UPDATE worker_questions SET state = ?, answered_at_ms = ? WHERE id = ?"
                 " AND state = 'waiting'",
                 (state, self._now_ms(), question_id),
+            )
+
+    def approve_tool(self, task_id, question_id, continuation, persist):
+        with self._conn:
+            moved = self._conn.execute(
+                "UPDATE worker_questions SET state='approved', answered_at_ms=? "
+                "WHERE id=? AND task_id=? AND state='waiting'",
+                (self._now_ms(), question_id, task_id),
+            ).rowcount
+            if not moved:
+                return False
+            self._conn.execute("UPDATE worker_tasks SET state='queued', continuation=? WHERE id=?",
+                               (json.dumps(continuation, ensure_ascii=False), task_id))
+            persist()
+        return True
+
+    def clear_tool_approval(self, task_id):
+        with self._conn:
+            self._conn.execute(
+                "UPDATE worker_tasks SET continuation=NULL WHERE id=? AND json_extract(continuation, '$.tool_approval') IS NOT NULL",
+                (task_id,),
             )
 
     def question(self, question_id: str) -> Question | None:

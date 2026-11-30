@@ -221,9 +221,11 @@ class GoogleClient:
         for name in ("client_id", "client_secret", "refresh_token"):
             self.vault.delete(PREFIX + name)
 
-    async def call(self, tool: str, args: dict) -> dict:
+    async def call(self, tool: str, args: dict, *, idempotency_key: str | None = None) -> dict:
         token = await self.access_token()
         method, url, options = api_request(tool, args)
+        if idempotency_key and tool == "calendar_create_event":
+            options["json"]["id"] = hashlib.sha256(idempotency_key.encode()).hexdigest()
         return await self.http.json(method, url, headers={"Authorization": "Bearer " + token}, **options)
 
 

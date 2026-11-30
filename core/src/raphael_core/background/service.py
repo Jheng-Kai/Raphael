@@ -117,8 +117,11 @@ from ..agent.persona import (
 )
 from ..agent.plugins import preview
 from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S
+from ..agent.effects import Effect, EffectReceipts, replay_arguments
 from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, Outcome, Pending, Tier
-from ..agent.safety import asked_with
+from ..worker.loop import ToolOutcome, result_text
+from ..worker.tool_results import ResultClass
+from ..agent.safety import PASS, asked_with
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import CONSULTED, Team, handoff_refused, native_skills_for, team_tools_for, roster_prompt
@@ -490,6 +493,7 @@ class BackgroundService:
         self._clock = clock
         self._now_ms = now_ms
         self._store = TaskStore(conn, now_ms)
+        self._effects = EffectReceipts(conn)
         self._history = AgentHistory(conn, now_ms)
         self._settings = SettingsStore(conn)
         from ..folders import default_folders
@@ -570,9 +574,33 @@ class BackgroundService:
         self._member_name: Callable[[int], str | None] | None = None
         # A task that was under way when the last process ended is over: it is never started
         # again, and is told so once the app says hello (`announce_pending`).
+        self._recover_tool_approvals()
         interrupted = self._interrupt_unfinished("restart")
         if interrupted:
             logger.info("%d background tasks were left unfinished by the last run", interrupted)
+
+    def _recover_tool_approvals(self):
+        with self._metrics_conn:
+            rows = self._metrics_conn.execute(
+                "SELECT id, state, generation, continuation FROM worker_tasks "
+                "WHERE state IN ('queued','running') AND json_extract(continuation,'$.tool_approval') IS NOT NULL"
+            ).fetchall()
+            for row in rows:
+                saved = json.loads(row["continuation"])["tool_approval"]
+                if saved["generation"] != row["generation"]:
+                    continue
+                self._metrics_conn.execute("UPDATE worker_tasks SET state='queued' WHERE id=?", (row["id"],))
+                if row["state"] == "running":
+                    self._metrics_conn.execute("UPDATE worker_steps SET outcome='cancelled', reason='cancelled' "
+                                               "WHERE task_id=? AND outcome='in_progress'", (row["id"],))
+                self._metrics_conn.execute("UPDATE task_executions SET state='interrupted',ended_at_ms=?,outcome='restart' "
+                                           "WHERE task_id=? AND state='running'", (self._now_ms(), row["id"]))
+                self._queue.append(row["id"])
+        for effect, state, _ in self._effects.unfinished(background=True):
+            if state == "started":
+                self._effects.recover_started(effect)
+            elif effect.task_id not in self._queue:
+                self._effects.finish(effect, ResultClass.NOT_SENT, before="approved")
 
     def use_cli(self, brains, quota=None) -> None:
         """Share the assistant's installed CLI brains for room member worker turns."""
@@ -2186,7 +2214,7 @@ class BackgroundService:
         recovered = json.loads(task.continuation) if task.continuation else None
         # A conversation turn that consulted colleagues answers the owner with what came back, on
         # its own brain; any other continuation goes on from the run that paused.
-        answering = recovered is not None and 'spec' not in recovered
+        answering = recovered is not None and 'spec' not in recovered and 'tool_approval' not in recovered
         room_cli = selected_model.startswith("cli:")
         # What the owner chose is what answers. A brain that cannot do this says so in its own failure, on no one else's bill.
         model = selected_model
@@ -2404,6 +2432,9 @@ class BackgroundService:
             # room's own part: the time, the shared memory, the roster. Whatever wraps the request here wraps its turn part.
             if request and request in user:
                 spec["room"] = {**given, "user": user.replace(request, given["user"], 1)}
+        if recovered is not None and recovered.get("tool_approval"):
+            await self._resume_tool_approval(task, run, spec, recovered)
+            return
         if recovered is not None and recovered.get("owner_wait"):
             from ..worker.loop import ToolOutcome
             from .run import result_text
@@ -2457,6 +2488,58 @@ class BackgroundService:
             return
         await self._carry(task, run, spec)
 
+    async def _resume_tool_approval(self, task, run, spec, continuation):
+        from .snapshot import ToolRef
+
+        saved = continuation["tool_approval"]
+        ref = ToolRef(saved["kind"], saved["key"], saved["server"], saved["name"], Tier[saved["tier"]])
+        waiting = Waiting(saved["alias"], ref, saved["arguments"] or {}, saved["call_id"], ref.tier, PASS)
+
+        async def prepare():
+            action = Action(ref.key, waiting.arguments)
+            question = self._store.question(saved["question"])
+            current = self._gate.tier_now(ref.key, waiting.arguments)
+            effect = Effect(task.turn_id, waiting.call_id, f"{ref.server}/{ref.name}", saved["digest"], task.id)
+            previous = self._effects.previous(effect)
+            if previous is not None:
+                content = result_text(waiting.alias, ToolOutcome(previous == ResultClass.DONE,
+                                      result_class=previous, effect_tool=effect.tool))
+            elif (question is None or question.state != "approved" or question.task_id != task.id
+                  or saved["generation"] != task.generation or current is None or current > ref.tier
+                  or run.effect_for(ref, waiting.arguments, waiting.call_id) is None
+                  or saved["arguments"] is None or action.digest != saved["digest"]
+                  or not run.tool_allowed(ref.key, waiting.arguments)):
+                self._effects.finish(effect, ResultClass.NOT_SENT, before="approved")
+                outcome = run._record_answer(waiting, ToolOutcome(False, result_class=ResultClass.NOT_SENT))
+                content = result_text(waiting.alias, outcome)
+            else:
+                approval = self._questions.restore_approval(question.id, action, saved["digest"])
+                content = await run.answer_call(waiting, approval, action)
+            self._store.clear_tool_approval(task.id)
+            return [
+                {"role": "system", "content": spec["system"]},
+                {"role": "user", "content": spec["user"]},
+                {"role": "assistant", "content": None, "tool_calls": [
+                    {"id": waiting.call_id, "type": "function",
+                     "function": {"name": waiting.alias, "arguments": json.dumps(waiting.arguments)}},
+                ]},
+                {"role": "tool", "tool_call_id": waiting.call_id, "content": content},
+            ]
+
+        if run.model.startswith("cli:"):
+            if self._cli_brains is None:
+                self._conclude_run(task, run, {"status": "stopped", "kind": "failed"})
+                return
+            from .cli import member_loop
+
+            messages = await prepare()
+            spec["tool_conversation"] = [message for message in messages if message.get("role") != "system"]
+            self._cli_loops[task.id] = member_loop(self._cli_brains, self._cli_quota, task, run, spec,
+                wait_s=CLI_QUESTION_WAIT_S, progress=lambda text: self._progress(task, text), sessions=self.room_sessions())
+            await self._carry_cli(task, run, spec)
+            return
+        await self._carry(task, run, spec, prepare)
+
     def room_sessions(self):
         """The one store of the native sessions of room replies, shared by every reply (its locks are too)."""
         if self._room_cli_sessions is None:
@@ -2502,10 +2585,11 @@ class BackgroundService:
             logger.warning("Could not write down that a task goes on: %s", type(exc).__name__)
         run.reopen()
         if task.id in self._cli_loops:
-            from .cli import tool_outcome
             self._store.set_state(task.id, RUNNING)
-            content = await run.answer_call(paused.waiting, approval, paused.pending.action if approved else None, expired=paused.expired)
-            self._cli_loops[task.id].continue_with(tool_outcome(content))
+            outcome = await run.answer_call(paused.waiting, approval, paused.pending.action if approved else None,
+                                            expired=paused.expired, typed=True)
+            self._store.clear_tool_approval(task.id)
+            self._cli_loops[task.id].continue_with(outcome)
             await self._carry_cli(task, run)
             return
         limits = run.limits
@@ -2523,6 +2607,7 @@ class BackgroundService:
         async def prepare() -> list[dict]:
             action = paused.pending.action if approved else None
             content = await run.answer_call(paused.waiting, approval, action, expired=paused.expired)
+            self._store.clear_tool_approval(task.id)
             return continued(paused.messages, paused.waiting.call_id, content)
 
         logger.info("Background task %d goes on: approved=%s", task.id, approved)
@@ -2994,17 +3079,33 @@ class BackgroundService:
             if state == "denied" and never:
                 self._settings.set("local_commands_mode", "never")
             self._settings.set("local_commands_seen", True)
+        waiting = paused.waiting
+        effect = paused.run.effect_for(waiting.ref, waiting.arguments, waiting.call_id) if state == "approved" else None
         paused.answer = (state == "approved", resolution.approval)
         try:
-            self._store.close_question(question_id, state)
-            self._store.set_state(task_id, QUEUED)
+            if effect is not None:
+                ref = waiting.ref
+                held = {"question": question_id, "digest": resolution.pending.digest, "generation": paused.run.generation,
+                        "alias": waiting.alias, "call_id": waiting.call_id, "kind": ref.kind, "key": ref.key,
+                        "server": ref.server, "name": ref.name, "tier": waiting.tier.name,
+                        "arguments": replay_arguments(waiting.arguments)}
+                continuation = {"tool_approval": held, "run_state": paused.run.continuation_state()}
+                if not self._store.approve_tool(task_id, question_id, continuation,
+                        lambda: self._effects.approve(effect, None, in_transaction=True)):
+                    return "unknown"
+            else:
+                self._store.close_question(question_id, state)
+                self._store.set_state(task_id, QUEUED)
         except sqlite3.Error as exc:
+            if effect is not None:
+                paused.answer = None
+                raise
             logger.warning("Could not write down an answer: %s", type(exc).__name__)
         logger.info("Background task %d was answered: %s", task_id, state)
+        self._closed(paused, state)
         # The owner just answered: the task goes on before the ones that wait.
         self._queue.appendleft(task_id)
         self._ensure_pump()
-        self._closed(paused, state)
         self._changed(task_id, QUEUED)
         self._arm_expiry()
         return state

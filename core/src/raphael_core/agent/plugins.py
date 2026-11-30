@@ -148,6 +148,7 @@ class PlannedCall:
 
     tool: PluginTool
     arguments: dict[str, Any]
+    call_id: str = ""
 
 
 @dataclass

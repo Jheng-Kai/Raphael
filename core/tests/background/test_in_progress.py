@@ -1,9 +1,81 @@
 """Tests for a call that was under way when the core ended (it leaves a step that says so), the
 tool calls of every earlier attempt of a rerun, and telling the app after it is listening."""
 
+import pytest
+
+from harness_kit import Clock, CrashPoint, InjectedCrash
+from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.persona import phrase
+from raphael_core.background.run import RunLimits
+from raphael_core.integrations.client import CallOutcome
+from raphael_core.memory import tool_events
 
 from .conftest import TASK_TEXT, call, report, turn, until, use
+
+
+async def test_tool_cap_between_effect_and_receipt(make_rig, conn, plugins, monkeypatch):
+    clock = Clock()
+    effects = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        effects.append(arguments)
+        clock.advance(11)
+        return CallOutcome("Saved the note.", False)
+
+    await plugins.connect(note="T0")
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    rig = make_rig(clock=clock, limits=RunLimits(seconds=10))
+    rig.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "save")]), report("A note was saved.")]
+    history = AgentHistory(conn)
+    turn_id = history.add(session_id="sample", question="Save a note.", route="answer", prefix="", text="", status="running")
+    task_id = rig.submit()
+    rig.service.attach_turn(task_id, turn_id)
+    await rig.wait_for_reports()
+    assert effects == [{"text": "sample"}]
+    assert rig.task(task_id).reason == "limit_time"
+    assert [entry["kind"] for entry in rig.service._store.evidence(task_id)] == ["tool_receipt"]
+    [event] = tool_events.read(conn, turn_id)
+    assert "Saved the note." in event["redacted_result"]
+    result = next(message for message in rig.client.chat_calls[-1]["messages"] if message["role"] == "tool")
+    assert result["tool_call_id"] == "save" and "Saved the note." in result["content"]
+
+
+async def test_background_approved_call_survives_restart(make_rig, conn, plugins, monkeypatch):
+    committed = []
+    crash = CrashPoint("approved")
+
+    async def backend(server, tool, arguments, **kwargs):
+        committed.append(arguments)
+        return CallOutcome("Saved the note.", False)
+
+    await plugins.connect(note="T2")
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    first = make_rig()
+    first.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "save")])]
+    history = AgentHistory(conn)
+    turn_id = history.add(session_id="sample", question="Save a note.", route="answer", prefix="", text="", status="running")
+    task_id = first.submit()
+    first.service.attach_turn(task_id, turn_id)
+    await until(lambda: first.task(task_id).state == "waiting")
+    [question] = first.service._store.waiting_questions()
+
+    def notify(method, params):
+        if method == "background.question" and params.get("state") == "approved":
+            crash("approved")
+
+    monkeypatch.setattr(first.service, "_notify", notify)
+    with pytest.raises(InjectedCrash, match="approved"):
+        await first.rpc.call("background.answer", {"task_id": task_id, "question_id": question.id, "approved": True})
+    assert committed == []
+    assert first.service._store.question(question.id).state == "approved"
+
+    restarted = make_rig()
+    restarted.client.replies = [report("The note was saved.")]
+    restarted.service.start()
+    assert restarted.task(task_id).state == "queued"
+    await restarted.wait_for_reports()
+    assert committed == [{"text": "sample"}]
+    assert "Saved the note." in restarted.client.chat_calls[-1]["messages"][-1]["content"]
 
 
 async def test_a_plugin_call_is_a_step_from_the_moment_it_is_sent(make_rig, calls):

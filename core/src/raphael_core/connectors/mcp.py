@@ -112,11 +112,14 @@ class ManagedMcp:
         except (ConnectorFailure, KeyError, TypeError):
             raise McpFailure("protocol") from None
 
-    async def call_tool(self, name, arguments):
+    async def call_tool(self, name, arguments, *, meta=None):
         if self.call_guard is not None and not self.call_guard(name, arguments):
             raise McpFailure("denied")
         try:
-            return _result(await self.rpc("tools/call", {"name": name, "arguments": arguments}))
+            params = {"name": name, "arguments": arguments}
+            if meta:
+                params["_meta"] = meta
+            return _result(await self.rpc("tools/call", params))
         except ConnectorFailure as error:
             raise McpFailure("auth" if error.kind == "auth" else "protocol") from None
 
@@ -143,9 +146,13 @@ class GoogleTools:
         return SimpleNamespace(tools=[_tool({"name": name, "description": description, "inputSchema": schema,
             "annotations": {"readOnlyHint": name in READ_TOOLS}}) for name, (description, schema) in TOOLS.items()], next_cursor=None)
 
-    async def call_tool(self, name, arguments):
+    async def call_tool(self, name, arguments, *, meta=None):
         try:
-            data = await self.service.call_google(name, arguments)
+            key = (meta or {}).get("raphael/idempotencyKey")
+            if key and name == "calendar_create_event":
+                data = await self.service.call_google(name, arguments, idempotency_key=key)
+            else:
+                data = await self.service.call_google(name, arguments)
         except ConnectorFailure as error:
             raise McpFailure("auth" if error.kind == "reconnect" else error.kind) from None
         return _result({"content": [{"type": "text", "text": json.dumps(data)}]})

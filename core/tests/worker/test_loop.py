@@ -226,6 +226,9 @@ async def test_the_time_limit_stops_a_task_whose_tool_takes_too_long():
     host = FakeHost([Turn("", [ask("Notes__look", {"topic": "x"})])], answer=slow)
     outcome = await run(host, limits=Limits(model_calls=15, tool_calls=25, seconds=0.05))
     assert (outcome.status, outcome.kind) == ("stopped", "limit_time")
+    result = next(message for message in host.conversations[-1] if message["role"] == "tool")
+    assert "outcome unknown" in result["content"].lower()
+    assert "do not redo" in result["content"].lower()
 
 
 async def test_a_stop_of_the_host_ends_the_task_with_its_kind_and_detail():

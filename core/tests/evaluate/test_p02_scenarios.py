@@ -129,7 +129,7 @@ async def test_a_refused_meeting_call_tells_the_model_what_to_fix(tmp_path):
             seen[:] = results
             calls = ([('room_meeting', {'member_ids': [0, 999], 'agenda': 'Plan the launch'})] if not results else
                      [('room_meeting', {'member_ids': [0, *members], 'agenda': 'Plan the launch'})] if len(results) == 1 else [])
-            return ChatTurn('' if calls else '已開啟會議。', [ChatToolCall(str(n), name, args, json.dumps(args))
+            return ChatTurn('' if calls else '已開啟會議。', [ChatToolCall(f"{len(results)}-{n}", name, args, json.dumps(args))
                             for n, (name, args) in enumerate(calls)], kwargs['model'], .001, 10, 10, 1)
 
     driver = RpcDriver(tmp_path, 'fake/model', Brain('S07.meeting'), Budget(40))

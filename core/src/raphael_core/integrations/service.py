@@ -1046,7 +1046,11 @@ class IntegrationsService:
             # Not sent: the service's answer would be the same, and an allowance would be spent on hearing it.
             return end("blocked", PluginResult(False, held[0], self._held_words(server, tool.name, held, made=False)))
         # A pool is passed on only when there is one: a connector of a test may not know it.
+        from ..agent.effects import CURRENT_EFFECT_KEY
+
         kept = {} if pool is None else {"pool": pool}
+        if effect_key := CURRENT_EFFECT_KEY.get():
+            kept["idempotency_key"] = effect_key
         try:
             outcome = await self._connector.call_tool(
                 server,
@@ -1085,6 +1089,14 @@ class IntegrationsService:
                     self._config.save()
                 except OSError as exc:
                     logger.warning("Could not save the plugins: %s", type(exc).__name__)
+        structured = (getattr(outcome, "mcp_result", None) or {}).get("structuredContent")
+        if outcome.is_error and isinstance(structured, dict):
+            if structured.get("effect") == "committed" and structured.get("readback") == "failed":
+                return end("error", PluginResult(False, "done_readback_failed", outcome.text, outcome.truncated,
+                                                 mcp_result=outcome.mcp_result))
+            if structured.get("effect") == "not_applied":
+                return end("error", PluginResult(False, "failed_before_effect", outcome.text, outcome.truncated,
+                                                 mcp_result=outcome.mcp_result))
         if outcome.is_error:
             # A server that says the arguments did not fit is answered with what it said and the shape that fits (R-TOOL-01).
             fitted = outcome.fresh or {t.name: t for t in outcome.listed or []}.get(tool.name) or tool

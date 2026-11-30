@@ -113,6 +113,9 @@ class CoreHost:
             blocks=reply.get("blocks") or [],
             replace_tools=reply.get("replace_tools") is True,
             note=note if isinstance(note, str) else "",
+            result_class=reply.get("result_class"),
+            effect_tool=reply.get("effect_tool", ""),
+            stop_after=reply.get("stop_after"),
         )
 
 

@@ -13,6 +13,17 @@ tool snapshots and the single CLI driver.
 - Local foreground timeout returns a failed PluginResult with timeout and partial-output
   guidance. PowerShell process defaults cover UTF-8 input/output and encoding-aware
   cmdlets, including Get-Content and Set-Content. Explicit per-command encoding wins.
+- R-TOOL-08 covers foreground and background effects. The tool receipt advances from
+  approved to started to a terminal result. Recovery dispatches an approved call
+  once and marks an unfinished dispatch outcome unknown. Connector metadata carries
+  the turn and call key. The model reads the terminal class and recovery action in
+  the tool result. Background wrap-up receives the completed result after the
+  evidence and tool event are written. If the worker stops waiting for a dispatched
+  call without a result, its final report receives the unknown outcome. Older tool
+  results keep the instruction to check an uncertain or unreadable effect when the
+  worker shortens its context. See `core/tests/agent/test_effects.py`,
+  `core/tests/background/test_in_progress.py`, `core/tests/worker/test_loop.py` and
+  `core/tests/worker/test_context.py`.
 - Startup ends legacy queued work and repairs unfinished turns of already interrupted
   tasks. Durable queued handoffs and waiting continuations remain recoverable; running
   uncertain effects are never replayed. A worker that disappears closes as interrupted

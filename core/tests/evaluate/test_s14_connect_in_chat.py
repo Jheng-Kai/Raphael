@@ -79,7 +79,7 @@ class Brain(FakeClient):
         tools = [tool["function"]["name"] for tool in kwargs["tools"]]
         results = [str(message.get("content")) for message in messages if message.get("role") == "tool"]
         text, calls = act(user, tools, results, **self.behaviour)
-        return ChatTurn(text, [ChatToolCall(str(n), name, arguments, json.dumps(arguments, ensure_ascii=False))
+        return ChatTurn(text, [ChatToolCall(f"{len(self.requests)}-{n}", name, arguments, json.dumps(arguments, ensure_ascii=False))
                                for n, (name, arguments) in enumerate(calls)], kwargs["model"], .001, 10, 10, 1)
 
 
@@ -96,12 +96,12 @@ def cli_brain(monkeypatch, seen, **behaviour):
                 listed = (await http.post(endpoint, json={"jsonrpc": "2.0", "id": 0, "method": "tools/list", "params": {}})).json()
                 tools = [tool["name"] for tool in listed["result"]["tools"]]
                 results, text = [], "我沒有完成這項工作。"
-                for _ in range(12):
+                for step in range(12):
                     text, calls = act(user, tools, results, **behaviour)
                     if not calls:
                         break
-                    for name, arguments in calls:
-                        response = await http.post(endpoint, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    for index, (name, arguments) in enumerate(calls):
+                        response = await http.post(endpoint, json={"jsonrpc": "2.0", "id": f"{step}-{index}", "method": "tools/call",
                                                                    "params": {"name": name, "arguments": arguments}})
                         result = response.json()["result"]["content"][0]["text"]
                         seen.append(result)

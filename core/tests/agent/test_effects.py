@@ -1,0 +1,124 @@
+import asyncio
+import json
+
+import pytest
+
+from harness_kit import CrashPoint, InjectedCrash, ScriptedModel
+from raphael_core.agent.permissions import PermissionCards
+from raphael_core.integrations.client import CallOutcome, McpFailure
+from raphael_core.memory import tool_events
+from raphael_core.worker import loop as worker_loop
+
+from .conftest import decision
+from .test_narration import use
+from .test_permission_cards import chat, finished, owner, typed
+from .test_plugins import plugins
+from .test_service import make_rig
+
+
+async def ask_with_backend(owner, plugins, client, monkeypatch, backend, *, read_only=False, repeat=False):
+    name = "look" if read_only else "note"
+    arguments = {"topic": "sample"} if read_only else {"text": "sample"}
+    await plugins.connect(**{name: "T0" if read_only else "T2"})
+    proposal = chat("", use(f"Notes__{name}", arguments))
+    model = ScriptedModel(proposal, *([proposal] if repeat else []), finished("Checked."))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    client.decisions.append(decision("answer"))
+    return model, await typed(owner.rig)
+
+
+@pytest.mark.parametrize("window", ["approved", "started"])
+async def test_approved_before_dispatch_recovers_once(owner, plugins, client, monkeypatch, make_rig, window):
+    effects = []
+    crash = CrashPoint(window)
+
+    async def backend(server, tool, arguments, **kwargs):
+        effects.append(arguments)
+        crash("started")
+        return CallOutcome("Saved.", False)
+
+    _, asked = await ask_with_backend(owner, plugins, client, monkeypatch, backend)
+    monkeypatch.setattr(owner.cards, "_notify", lambda *_: crash("approved"))
+    with pytest.raises(InjectedCrash, match=window):
+        await owner.confirm(asked)
+    assert len(effects) == (window == "started")
+    assert owner.cards_of(asked["turn_id"])[0].state == "allowed"
+    await owner.rig.aclose()
+
+    restarted = make_rig(plugins=plugins.hub, gate=owner.gate, permissions=PermissionCards(owner.conn))
+    restarted.service.start()
+    for _ in range(100):
+        if tool_events.read(owner.conn, asked["turn_id"]):
+            break
+        await asyncio.sleep(0.01)
+    assert effects == [{"text": "sample"}]
+    [event] = tool_events.read(owner.conn, asked["turn_id"])
+    if window == "started":
+        assert "outcome unknown" in event["redacted_result"].lower()
+    else:
+        assert "Saved." in event["redacted_result"]
+    await restarted.aclose()
+    again = make_rig(plugins=plugins.hub, gate=owner.gate, permissions=PermissionCards(owner.conn))
+    again.service.start()
+    await asyncio.sleep(0)
+    assert effects == [{"text": "sample"}]
+
+
+async def test_write_commit_then_timeout_reports_unknown(owner, plugins, client, monkeypatch):
+    effects = []
+    keys = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        effects.append(arguments)
+        keys.append(kwargs.get("idempotency_key"))
+        raise McpFailure("timeout")
+
+    model, asked = await ask_with_backend(owner, plugins, client, monkeypatch, backend, repeat=True)
+    await owner.confirm(asked)
+    assert "outcome unknown" in model.chat_calls[1]["messages"][-1]["content"].lower()
+    assert "check" in model.chat_calls[1]["messages"][-1]["content"].lower()
+    assert effects == [{"text": "sample"}]
+    assert [json.loads(key) for key in keys] == [[f"turn:{asked['turn_id']}", "0"]]
+    [event] = tool_events.read(owner.conn, asked["turn_id"])
+    assert event["outcome"] == "outcome_unknown"
+
+
+async def test_effect_succeeded_readback_failed_is_distinct(owner, plugins, client, monkeypatch):
+    effects = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        effects.append(arguments)
+        return CallOutcome("Could not read the saved note.", True, mcp_result={
+            "isError": True, "structuredContent": {"effect": "committed", "readback": "failed"},
+        })
+
+    model, asked = await ask_with_backend(owner, plugins, client, monkeypatch, backend)
+    await owner.confirm(asked)
+    result = model.chat_calls[1]["messages"][-1]["content"].lower()
+    assert "done but read-back failed" in result
+    assert "check the existing result" in result and "do not redo" in result
+    assert effects == [{"text": "sample"}]
+
+
+@pytest.mark.parametrize("read_only", [False, True], ids=["write", "read"])
+async def test_tool_deadline_marks_possible_effect(owner, plugins, client, monkeypatch, read_only):
+    monkeypatch.setattr(worker_loop, "TOOL_DEADLINE_S", 0.01, raising=False)
+    effects = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        if not read_only:
+            effects.append(arguments)
+        await asyncio.Event().wait()
+
+    async with asyncio.timeout(2):
+        model, asked = await ask_with_backend(owner, plugins, client, monkeypatch, backend, read_only=read_only)
+        if not read_only:
+            await owner.confirm(asked)
+    result = model.chat_calls[1]["messages"][-1]["content"].lower()
+    if read_only:
+        assert "failed before effect" in result and "nothing changed" in result
+        assert effects == []
+    else:
+        assert "outcome unknown" in result and "check" in result
+        assert effects == [{"text": "sample"}]

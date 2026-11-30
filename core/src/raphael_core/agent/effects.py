@@ -1,0 +1,182 @@
+import asyncio
+import json
+from contextlib import nullcontext
+from contextvars import ContextVar
+from dataclasses import dataclass
+
+from ..worker import loop
+from ..worker.tool_results import ResultClass
+from .policy import action_digest
+
+CURRENT_EFFECT_KEY = ContextVar("current_effect_key", default=None)
+
+_NOT_SENT = loop.NOT_MADE | frozenset({
+    "bad_arguments", "changed", "gone", "tool_disabled", "tool_not_visible", "unavailable",
+    "unknown_tool", "waiting_for_connection", "draft_required", "shows_on_screen",
+    "missing_secret", "needs_composio_key", "own_calendar", "unknown_member", "url_not_seen",
+})
+_REFUSED = loop.REFUSED | frozenset({"blocked", "protected_data", "approval_required", "forbidden"})
+_BEFORE_EFFECT = frozenset({"failed_before_effect", "not_configured", "disabled"})
+_TIERED_READS = frozenset({"cli_permission", "room_list", "skill_read", "skills_list", "work_status"})
+_TIER_ZERO_WRITES = frozenset({
+    "computer", "computer_hand_over", "connect_app", "connect_messaging", "email_draft", "request_secret",
+    "set_my_job", "share_template", "show", "show_page", "slack_draft", "update_page",
+})
+
+
+def builtin_writes(tool, tier, arguments):
+    from ..management import MANAGEMENT_TOOLS, only_reads
+
+    return tool in _TIER_ZERO_WRITES or (bool(tier) and tool not in _TIERED_READS
+        and not (tool == "stop_work" and "task_id" not in arguments)
+        and not (tool in MANAGEMENT_TOOLS and only_reads(tool, arguments)))
+
+
+def replay_arguments(arguments):
+    from ..memory.tool_events import safe_text
+
+    text = json.dumps(arguments, ensure_ascii=False)
+    return arguments if safe_text(arguments, len(text) + 32) == text else None
+
+
+def result_class(ok, kind, *, writes, explicit=None):
+    if explicit:
+        return ResultClass(explicit)
+    if ok:
+        return ResultClass.DONE
+    if kind == ResultClass.DONE_READBACK_FAILED:
+        return ResultClass.DONE_READBACK_FAILED
+    if kind in _NOT_SENT:
+        return ResultClass.NOT_SENT
+    if kind in _REFUSED:
+        return ResultClass.REFUSED
+    if not writes or kind in _BEFORE_EFFECT:
+        return ResultClass.FAILED_BEFORE_EFFECT
+    return ResultClass.OUTCOME_UNKNOWN
+
+
+@dataclass(frozen=True)
+class Effect:
+    turn_id: int | None
+    call_id: str
+    tool: str
+    digest: str
+    task_id: int | None = None
+
+    @classmethod
+    def of(cls, turn_id, call_id, tool, arguments, *, task_id=None):
+        return cls(turn_id, call_id, tool, action_digest(tool, arguments), task_id)
+
+    @property
+    def turn_key(self):
+        return f"turn:{self.turn_id}" if self.turn_id else f"task:{self.task_id}"
+
+    @property
+    def key(self):
+        return json.dumps([self.turn_key, self.call_id], separators=(",", ":"))
+
+
+class EffectReceipts:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def approve(self, effect, approval, *, in_transaction=False):
+        with nullcontext() if in_transaction else self.conn:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO tool_effects VALUES (?, ?, ?, ?, ?, ?, 'approved', ?)",
+                (effect.turn_key, effect.call_id, effect.turn_id, effect.task_id,
+                 effect.tool, effect.digest, json.dumps(approval)),
+            )
+
+    def claim(self, effect):
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO tool_effects VALUES (?, ?, ?, ?, ?, ?, 'approved', NULL)",
+                (effect.turn_key, effect.call_id, effect.turn_id, effect.task_id, effect.tool, effect.digest),
+            )
+            if (previous := self.previous(effect)) is not None:
+                return previous
+            uncertain = self.conn.execute(
+                "SELECT state FROM tool_effects WHERE turn_key=? AND digest=? AND call_id<>? "
+                "AND state IN ('started','outcome_unknown','done_readback_failed') LIMIT 1",
+                (effect.turn_key, effect.digest, effect.call_id),
+            ).fetchone()
+            if uncertain is not None:
+                outcome = (ResultClass.OUTCOME_UNKNOWN if uncertain["state"] == "started"
+                           else ResultClass(uncertain["state"]))
+                self._transition(effect, "approved", outcome)
+                return outcome
+            self._transition(effect, "approved", "started")
+        return None
+
+    def previous(self, effect):
+        row = self.conn.execute(
+            "SELECT digest, state FROM tool_effects WHERE turn_key=? AND call_id=?",
+            (effect.turn_key, effect.call_id),
+        ).fetchone()
+        if row is None:
+            return None
+        if row["digest"] != effect.digest:
+            return ResultClass.NOT_SENT
+        if row["state"] == "approved":
+            return None
+        if row["state"] == "started":
+            return ResultClass.OUTCOME_UNKNOWN
+        return ResultClass(row["state"])
+
+    def _transition(self, effect, before, after):
+        return self.conn.execute(
+            "UPDATE tool_effects SET state=?, approval=NULL WHERE turn_key=? AND call_id=? AND state=?",
+            (after, effect.turn_key, effect.call_id, before),
+        ).rowcount
+
+    def finish(self, effect, outcome, *, before="started", publish=None):
+        with self.conn:
+            if self._transition(effect, before, outcome) and publish is not None:
+                publish()
+
+    def unfinished(self, *, background=False):
+        task = "IS NOT NULL" if background else "IS NULL"
+        rows = self.conn.execute(
+            f"SELECT * FROM tool_effects WHERE task_id {task} AND state IN ('approved','started')"
+        ).fetchall()
+        return [
+            (Effect(row["turn_id"], row["call_id"], row["tool"], row["digest"], row["task_id"]),
+             row["state"], json.loads(row["approval"]) if row["approval"] else None)
+            for row in rows
+        ]
+
+    def recover_started(self, effect):
+        from ..memory.tool_events import record
+
+        outcome = ResultClass.OUTCOME_UNKNOWN
+        self.finish(effect, outcome, publish=lambda: record(
+            self.conn, effect.turn_id, effect.call_id, effect.tool, {},
+            outcome.next_step(effect.tool), ok=False, kind=outcome, in_transaction=True))
+
+    async def dispatch(self, work, describe, *, effect=None, writes=False, seconds=None, publish=None):
+        if effect is not None and (previous := self.claim(effect)) is not None:
+            return None, previous
+        token = CURRENT_EFFECT_KEY.set(effect.key if effect is not None else None)
+        try:
+            async with asyncio.timeout(loop.TOOL_DEADLINE_S if seconds is None else seconds):
+                result = await work()
+        except TimeoutError:
+            result = None
+            outcome = result_class(False, "timeout", writes=writes)
+        except asyncio.CancelledError:
+            if effect is not None:
+                self.recover_started(effect)
+            raise
+        except Exception:
+            if effect is not None:
+                self.recover_started(effect)
+            raise
+        else:
+            ok, kind, explicit = describe(result)
+            outcome = result_class(ok, kind, writes=writes, explicit=explicit)
+        finally:
+            CURRENT_EFFECT_KEY.reset(token)
+        if effect is not None:
+            self.finish(effect, outcome, publish=None if publish is None else lambda: publish(result, outcome))
+        return result, outcome

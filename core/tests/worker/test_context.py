@@ -26,6 +26,7 @@ from raphael_core.worker.context import (
 )
 from raphael_core.worker.guards import MAX_RESULT_CHARS, result_limit, wrap_untrusted
 from raphael_core.worker.loop import Call, Limits, Stop, ToolOutcome, Turn, result_text, run_task
+from raphael_core.worker.tool_results import ResultClass
 
 LONG = Limits(model_calls=5000, tool_calls=5000, seconds=3600)
 TOOLS = [{"type": "function", "function": {"name": name, "parameters": {"type": "object"}}}
@@ -264,6 +265,14 @@ def test_what_the_owner_refused_keeps_the_words_that_stop_a_retry():
 def test_a_failed_call_is_marked_with_why_and_never_reads_as_done():
     line = one_line("web_read", json.dumps({"url": "https://example.test"}), result_text("web_read", ToolOutcome(False, "timeout")))
     assert "FAILED, not done" in line and "timeout" in line and "read https" not in line
+
+
+@pytest.mark.parametrize("outcome", [ResultClass.OUTCOME_UNKNOWN, ResultClass.DONE_READBACK_FAILED])
+def test_shortened_effect_result_keeps_the_check_and_never_invites_a_retry(outcome):
+    result = result_text("mail_send", ToolOutcome(False, content="x" * 300, result_class=outcome))
+    line = one_line("mail_send", json.dumps({"to": "test@example.test"}), result)
+    assert outcome.next_step("mail_send") in line
+    assert "not done" not in line
 
 
 @pytest.mark.parametrize("content", [
