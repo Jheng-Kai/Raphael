@@ -334,6 +334,15 @@ def validate(value, schema):
             validate(item, schema["items"])
 
 
+def refreshes_skill_package(name, arguments):
+    if name == "member_manage":
+        name, arguments = arguments.get("action"), arguments.get("arguments")
+        if not isinstance(arguments, dict):
+            return False
+    return (name == "member_library_update" and arguments.get("refresh") is True
+            or name == "member_library_import" and "set_id" in arguments)
+
+
 def destructive(name, arguments, retention=None):
     # Tier discovery must remain total for malformed model arguments; the
     # service rejects them with a readable schema error before any mutation.

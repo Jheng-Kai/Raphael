@@ -2355,7 +2355,7 @@ class MembersService:
     def authorize_management(self, member_id, name, arguments, *, interactive=False, approval=None):
         """Recheck live authority and the consumed exact-action gate token before a write."""
         from ..agent.team_admin import DEFINITIONS, TEAM_READS
-        from ..management import REGISTRY, destructive, BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, background_actor, background_requires_approval
+        from ..management import REGISTRY, destructive, BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, background_actor, background_requires_approval, refreshes_skill_package
         from ..agent.policy import Approval, action_digest
 
         if not self.store.exists(member_id) or name not in DEFINITIONS and name not in REGISTRY:
@@ -2375,9 +2375,10 @@ class MembersService:
             validate(arguments, schema)
             item, values = resolve(name, arguments)
             validate(values, item.schema)
-            if ((destructive(name, arguments, self._settings.get("history_retention_days")) or background_requires_approval(name, arguments))
-                    and self._settings.get("action_mode") != "bypass"):
-                # In 全部允許 the mode itself is the owner's yes to these (the door, `ToolGate.firm_confirmation`, asks no card).
+            if refreshes_skill_package(name, arguments) or (
+                self._settings.get("action_mode") != "bypass" and
+                (destructive(name, arguments, self._settings.get("history_retention_days")) or background_requires_approval(name, arguments))
+            ):
                 # The legacy alias names the same exact creation, never a broader permission.
                 aliases = (name, "create_member") if name == "member_create" else (name,)
                 if (not isinstance(approval, Approval) or not approval.spent

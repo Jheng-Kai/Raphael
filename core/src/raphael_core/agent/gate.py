@@ -126,11 +126,17 @@ class ToolGate:
         return self._plugins
 
     def firm_confirmation(self, name, arguments) -> bool:
-        """Whether this call is asked about by a question of its own, whatever its tier or the owner's Always. Two floors
-        ask in every mode, 全部允許 included, because they are not permissions to give: reading Raphael's own data (the
-        owner's consent for that call) and the cards only the owner can fill (`*/fill_card`). The rest is
-        `destructive_change`: asked in every mode but 全部允許, whose very name is the owner's yes to those."""
+        from ..management import refreshes_skill_package
         if self.data_floor.access(name, arguments) == "read" or name.endswith("/fill_card"):
+            return True
+        if refreshes_skill_package(name, arguments):
+            return True
+        operations = arguments.get("operations")
+        if name == "management_batch" and isinstance(operations, list) and any(
+            isinstance(op, dict) and isinstance(op.get("arguments"), dict)
+            and refreshes_skill_package(op.get("name"), op["arguments"])
+            for op in operations
+        ):
             return True
         return not self.full_permission and self.destructive_change(name, arguments)
 
