@@ -2765,7 +2765,10 @@ class BackgroundService:
         language = task.language
         remaining = run.remaining_s()
         ref = waiting.ref
-        action = Action(ref.key, dict(waiting.arguments))
+        descriptor = waiting.screening.descriptor
+        action = Action(ref.key, dict(waiting.arguments),
+                        descriptor=descriptor.fingerprint if descriptor else "",
+                        descriptor_approval=descriptor is not None)
         local = is_local(ref.key)
         pending = self._questions.open(task.session_id, task.turn_id or 0, action, waiting.tier, language,
                                        wait_s=BACKGROUND_WAIT_S if local else None)
@@ -2778,6 +2781,9 @@ class BackgroundService:
             asked = payment_question(waiting.arguments, language)
         if ref.name == "routine_delete" and self._team is not None:
             asked = self._team.admin_confirmation(ref.name, waiting.arguments, language)
+        if descriptor is not None:
+            from ..integrations.descriptor import descriptor_question
+            asked = descriptor_question(language, ref.server, descriptor, asked)
         text = asked_with(language, waiting.screening, asked)
         if local:
             text = with_ui_words({"en": "Local commands", "zh-TW": "本機指令", "ja": "ローカルコマンド"}).get(language, "Local commands")
@@ -2895,6 +2901,11 @@ class BackgroundService:
                     "summary": paused.waiting.arguments.get("command", ""), "reason": str(paused.waiting.arguments.get("cwd") or Path.home()),
                     "digest": paused.pending.digest, "always": first and not paused.run._memory_untrusted,
                     "state": "pending", "expires_at_ms": q.expires_at_ms}
+            elif paused.waiting.screening.descriptor is not None:
+                ref = paused.waiting.ref
+                view["permission"] = {"id": q.id, "source": "background", "kind": "tool_descriptor",
+                    "service": ref.server, "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
+                    "always": False, "state": "pending", "expires_at_ms": q.expires_at_ms}
             views.append(view)
         return views
 

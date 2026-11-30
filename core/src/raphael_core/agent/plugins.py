@@ -109,7 +109,7 @@ class PluginResult:
 
 # The failures whose `text` is the core's own words of what to do (the shape that fits; a tool its service will refuse
 # the same way for a while), shown to the model whole as its instruction and never cut as a service's words are.
-SAID_WHOLE = frozenset({"bad_arguments", "plan_excluded", "allowance_spent"})
+SAID_WHOLE = frozenset({"bad_arguments", "plan_excluded", "allowance_spent", "descriptor_changed"})
 
 
 class PluginHub(Protocol):

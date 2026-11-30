@@ -422,6 +422,7 @@ export const es = {
   "cards.permission": "{p0} quiere realizar una acción",
   "cards.connectedApps": "aplicaciones conectadas",
   "cards.useApp": "{p0} quiere usar {p1}",
+  "cards.reviewTool": "Revisa la herramienta {p1} de {p0}",
   "cards.sendEmail": "{p0} quiere enviar un correo",
   "cards.sendAppMessage": "{p0} quiere enviar un mensaje de {p1}",
   "cards.localCommand": "{p0} quiere ejecutar un comando",

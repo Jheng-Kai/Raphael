@@ -422,6 +422,7 @@ export const ko = {
   "cards.permission": "{p0}이 작업을 수행하려고 합니다",
   "cards.connectedApps": "연결된 앱",
   "cards.useApp": "{p0}이 {p1}을 사용하려고 합니다",
+  "cards.reviewTool": "{p0}의 {p1} 도구 검토",
   "cards.sendEmail": "{p0}이 이메일을 보내려고 합니다",
   "cards.sendAppMessage": "{p0}이 {p1} 메시지를 보내려고 합니다",
   "cards.localCommand": "{p0}이 명령을 실행하려고 합니다",

@@ -1,5 +1,14 @@
 # Connections and MCP
 
+## Approval for a new or changed MCP tool
+
+R-CONNECT-08. The initial list and the saved list on upgrade establish the accepted fingerprints. A refreshed list
+can show newer descriptors while the accepted fingerprints stay pinned. Dispatch checks the live descriptor on the
+connection that sends the tool call, including on a warm session. The shared permission card names the app and tool
+and displays the new description and any input change before approval. A background task pauses on its existing
+waiting question when the owner can answer. Allow All records automatic acceptance in the audit and still respects
+an explicit Ask First rule. Check the foreground and background permission journeys and the fifteen card locales.
+
 ## Closing cards by choice or by sending a message
 
 R-CARD-CLOSE-01, R-CARD-CLOSE-02 and R-CARD-SKIP-01. The owner's close RPC dismisses a waiting connect, credential or computer

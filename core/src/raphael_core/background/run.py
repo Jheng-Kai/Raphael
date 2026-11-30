@@ -86,6 +86,7 @@ from ..brain.pricing import builtin_catalog
 from ..computer.vm_catalog import NOTICES
 from ..brain.spend import SpendTracker
 from ..integrations.pool import McpPool
+from ..integrations.descriptor import HELD_DESCRIPTOR
 from ..protocol import WORKER_STOPPED, RpcError, invalid_params
 from ..retry_utils import MODEL_SILENCE_S, Outage
 from ..services.attachments import Attachment
@@ -196,7 +197,7 @@ def _outcome_of(result: PluginResult) -> str:
         return "timeout"
     if result.kind == "cancelled":  # sent, and the connection ended: it may have been made
         return "cancelled"
-    if result.kind in ("blocked", "changed", "gone", "approval_required", "secret_store", "forbidden"):
+    if result.kind in ("blocked", "changed", "descriptor_changed", "gone", "approval_required", "secret_store", "forbidden"):
         return "blocked"
     return "error"
 
@@ -971,6 +972,7 @@ class TaskRun:
             return PASS
         if ref.name == ASK_MEMBER and self.ask_before_members:
             return Screening(ASK)
+        descriptor = None
         if ref.kind == BUILTIN:
             # Of Raphael's own, only adding a member (`agent.team`) and writing to the calendar are judged, by their own names.
             if ref.name in CALENDAR_WRITES or ref.name == "manage_connection":
@@ -982,7 +984,8 @@ class TaskRun:
                 self._check(paid=True)
                 proposed = Proposed(CREATE_MEMBER, team_description(CREATE_MEMBER), summarize(arguments))
         else:
-            if self._gate.reads_only(ref.server, ref.name, arguments):
+            descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool))
+            if descriptor is None and self._gate.reads_only(ref.server, ref.name, arguments):
                 return PASS
             self._check(paid=True)
             description = ""
@@ -992,7 +995,7 @@ class TaskRun:
                 description = "" if tool is None else tool.description
             proposed = Proposed(f"{ref.server} / {ref.name}", description, summarize(arguments), narrow_scope(ref.key))
         return await self._guarded(
-            self._gate.screen(proposed, language=self.language, ledger=self.ledger)
+            self._gate.screen(proposed, language=self.language, ledger=self.ledger, descriptor=descriptor)
         )
 
     async def _plugin(
@@ -1018,8 +1021,10 @@ class TaskRun:
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             reply = {"ok": False, "kind": "declined", "content": OWNER_SAID_NO_BEFORE, "truncated": False}
             return reply, "blocked", None if now is None else now.name, None
+        descriptor = None
         if now is not None:
             screening = await self._screen(ref, arguments)
+            descriptor = screening.descriptor
             if screening.verdict == DENY:
                 reply = {
                     "ok": False,
@@ -1029,12 +1034,16 @@ class TaskRun:
                 }
                 self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
                 return reply, "blocked", now.name, None
-            if needs_yes((now >= Tier.T2 or self._gate.mode_asks(ref.key, arguments)) and (not self._gate.full_permission or self._gate.firm_confirmation(ref.key, arguments)),
+            if (descriptor is not None and screening.verdict == ASK) or needs_yes((now >= Tier.T2 or self._gate.mode_asks(ref.key, arguments)) and (not self._gate.full_permission or self._gate.firm_confirmation(ref.key, arguments)),
                          screening, firm=now >= Tier.T3):
                 if self.can_wait:
                     # The task pauses here; the service asks the owner (see the module).
                     self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, now, screening)
                     raise stopped(WAITING)
+                if descriptor is not None:
+                    self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
+                    return {"ok": False, "kind": "descriptor_changed", "content": HELD_DESCRIPTOR,
+                            "truncated": False}, "blocked", now.name, None
                 if screening.verdict != PASS.verdict:
                     # A rule asks, and nobody can be asked: the call is not made.
                     self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
@@ -1053,8 +1062,9 @@ class TaskRun:
         )
         try:
             with self.scope():
+                action = Action(ref.key, arguments, descriptor.fingerprint) if descriptor is not None else None
                 result = await self._guarded(
-                    self._gate.call_plugin(ref.key, arguments, task_id=self.task_id, pool=self.pool)
+                    self._gate.call_plugin(ref.key, arguments, action=action, task_id=self.task_id, pool=self.pool)
                 )
         except (RpcError, asyncio.CancelledError):
             # The call did not come back: it may or may not have been made. A later attempt is
@@ -1119,6 +1129,8 @@ class TaskRun:
                 kind="tool", tool=ref.name, server=ref.server, tier=waiting.tier.name,
                 outcome="blocked", ms=0, reason=why,
             )  # fmt: skip
+            if waiting.screening.descriptor is not None:
+                return result_text(waiting.alias, ToolOutcome(False, "descriptor_changed", HELD_DESCRIPTOR))
             return result_text(waiting.alias, ToolOutcome(False, why, NO_ANSWER if expired else OWNER_SAID_NO))
         if ref.kind == BUILTIN:
             # Adding a member that a rule asked about (T1: the owner's yes is all it waited for).

@@ -422,6 +422,7 @@ export const ptBR = {
   "cards.permission": "{p0} quer executar uma ação",
   "cards.connectedApps": "aplicativos conectados",
   "cards.useApp": "{p0} quer usar {p1}",
+  "cards.reviewTool": "Revise a ferramenta {p1} de {p0}",
   "cards.sendEmail": "{p0} quer enviar um e-mail",
   "cards.sendAppMessage": "{p0} quer enviar uma mensagem de {p1}",
   "cards.localCommand": "{p0} quer executar um comando",

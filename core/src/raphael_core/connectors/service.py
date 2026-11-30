@@ -639,6 +639,7 @@ class ConnectorsService:
         if active and refresh:
             try:
                 server.tools = await self.hub._connector.list_tools(server)
+                server.accept_initial_tools()
                 server.tools_checked_at_ms = self.hub._now_ms()
             except Exception:
                 server.enabled = False
@@ -1212,6 +1213,7 @@ class ConnectorsService:
             self.hub._config.add(server)
         server.enabled = entry.status == "ACTIVE"
         server.tools = [tool_record(name, description, schema, name in READ_TOOLS) for name, (description, schema) in TOOLS.items()]
+        server.accept_initial_tools()
         server.tools_checked_at_ms = self.hub._now_ms()
         entry.enabled_tools = [name for name in TOOLS if self.tool_available(GOOGLE_SERVER, name)]
         self.hub._connector.invalidate(GOOGLE_SERVER)

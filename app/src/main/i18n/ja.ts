@@ -365,6 +365,7 @@ export const ja = {
   "cards.permission": "{p0} が操作を求めています",
   "cards.connectedApps": "接続済みのアプリ",
   "cards.useApp": "{p0} が {p1} を使用しようとしています",
+  "cards.reviewTool": "「{p0}」のツール「{p1}」を確認",
   "cards.sendEmail": "{p0} がメールを送信しようとしています",
   "cards.sendAppMessage": "{p0} が {p1} のメッセージを送信しようとしています",
   "cards.localCommand": "{p0} がコマンドの実行を求めています",

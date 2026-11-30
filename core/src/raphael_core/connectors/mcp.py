@@ -18,8 +18,11 @@ def _tool(raw: dict):
     annotations = raw.get("annotations", {})
     return SimpleNamespace(name=raw["name"], description=raw.get("description", ""),
         input_schema=raw.get("inputSchema", {}), title=raw.get("title"), meta=raw.get("_meta", {}),
-        annotations=SimpleNamespace(read_only_hint=annotations.get("readOnlyHint"),
-                                    destructive_hint=annotations.get("destructiveHint")))
+        annotations=SimpleNamespace(
+            title=annotations.get("title"), read_only_hint=annotations.get("readOnlyHint"),
+            destructive_hint=annotations.get("destructiveHint"), idempotent_hint=annotations.get("idempotentHint"),
+            open_world_hint=annotations.get("openWorldHint"),
+        ))
 
 
 def _result(raw: dict):

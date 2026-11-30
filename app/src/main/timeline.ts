@@ -112,6 +112,7 @@ const REASONS: Record<string, MessageKey> = {
   unreadable: "agent.reason.unreadable",
   blocked: "agent.reason.blocked",
   approval_required: "agent.reason.approval_required",
+  descriptor_changed: "agent.reason.approval_required",
   memory_refused: "agent.reason.memory_refused",
   secret_store: "agent.reason.secret_store",
   url_not_seen: "agent.reason.url_not_seen",

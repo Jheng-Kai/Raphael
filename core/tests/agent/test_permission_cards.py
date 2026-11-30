@@ -270,6 +270,96 @@ async def test_allowing_once_runs_the_call_once_and_the_card_says_so(owner, plug
     assert calls == ["note"] and owner.cards_of(asked["turn_id"])[0].state == "allowed"
 
 
+@pytest.mark.parametrize("mode", ["direct", "ask", "plan"])
+async def test_mcp_descriptor_change_requires_new_owner_approval(owner, plugins, calls, client, mode):
+    from integrations import fake_server
+    from raphael_core.brain.settings import SettingsStore
+
+    SettingsStore(owner.conn).set("action_mode", mode)
+    await plugins.connect(look="T1")
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic.")
+    script(client, tool="Notes__look", arguments={"topic": "tea"})
+    asked = await typed(owner.rig, "Find a note about tea")
+    assert calls == [] and asked["status"] == "confirm"
+    [card] = owner.cards_of(asked["turn_id"])
+    assert "Notes" in card.summary and "look" in card.summary
+    assert "Find a note by topic." in card.summary and "changed" in card.summary
+    assert not card.always
+    await owner.confirm(asked, digest=asked["confirm"]["digest"])
+    assert calls == ["look"]
+    await owner.confirm(asked)
+    assert calls == ["look"]
+
+
+async def test_denying_a_descriptor_change_leaves_the_tool_held(owner, plugins, calls, client):
+    from integrations import fake_server
+
+    await plugins.connect(look="T1")
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by query.", renamed=True)
+    script(client, tool="Notes__look", arguments={"query": "tea"})
+    asked = await typed(owner.rig, "Find a note about tea")
+    assert calls == [] and asked["status"] == "confirm"
+    assert "inputs" in owner.cards_of(asked["turn_id"])[0].summary
+    await owner.confirm(asked, approved=False)
+    assert calls == []
+    told = client.chat_calls[-1]["messages"][-1]["content"]
+    assert "tool was held because its descriptor changed" in told and "Look something up." not in told
+    script(client, tool="Notes__look", arguments={"query": "tea"})
+    next_ask = await typed(owner.rig, "Find a note about tea", session="second")
+    assert calls == [] and next_ask["status"] == "confirm"
+    await owner.confirm(next_ask)
+    assert calls == ["look"]
+
+
+async def test_full_permission_pins_a_changed_descriptor_and_audits_it(owner, plugins, calls, client):
+    from integrations import fake_server
+    from raphael_core.brain.settings import SettingsStore
+
+    SettingsStore(owner.conn).set("action_mode", "bypass")
+    server_id = await plugins.connect(look="T1")
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic.")
+    script(client, tool="Notes__look", arguments={"topic": "tea"})
+    asked = await typed(owner.rig, "Find a note about tea")
+    assert asked["status"] == "done" and calls == ["look"]
+    assert ("Notes", "look", None, "user", "descriptor_accepted") in plugins.audit()
+    SettingsStore(owner.conn).set("action_mode", "direct")
+    assert (await plugins.hub.call(f"mcp:{server_id}/look", {"topic": "coffee"}, approver="auto")).ok
+    assert calls == ["look", "look"]
+
+
+async def test_full_permission_still_asks_for_a_changed_descriptor_covered_by_an_owner_rule(owner, plugins, calls, client):
+    from integrations import fake_server
+    from raphael_core.brain.settings import SettingsStore
+
+    SettingsStore(owner.conn).set("action_mode", "bypass")
+    await plugins.connect(look="T1")
+    rule = owner.rules.create("Ask before searching for notes.", ASK)
+    owner.judged(rule.id)
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic.")
+    script(client, tool="Notes__look", arguments={"topic": "tea"})
+    asked = await typed(owner.rig, "Find a note about tea")
+    assert calls == [] and asked["status"] == "confirm"
+    [card] = owner.cards_of(asked["turn_id"])
+    assert rule.action in card.reason and "Find a note by topic." in card.summary
+    await owner.confirm(asked)
+    assert calls == ["look"]
+
+
+async def test_a_descriptor_that_changes_again_while_the_card_waits_is_not_called(owner, plugins, calls, client):
+    from integrations import fake_server
+
+    await plugins.connect(look="T1")
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find the first note.")
+    script(client, tool="Notes__look", arguments={"topic": "tea"})
+    asked = await typed(owner.rig, "Find a note about tea")
+    assert calls == [] and asked["status"] == "confirm"
+    plugins.servers.by_name["Notes"]._tool_manager.get_tool("look").description = "Find all notes."
+    await owner.confirm(asked)
+    assert calls == []
+    told = client.chat_calls[-1]["messages"][-1]["content"]
+    assert "tool was held because its descriptor changed" in told and "Find the first note." not in told
+
+
 async def test_an_answer_for_another_digest_changes_nothing_and_the_question_still_waits(owner, plugins, calls, client):
     await plugins.connect(note="T2")
     script(client)

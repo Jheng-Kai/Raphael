@@ -485,7 +485,7 @@ export interface PermissionCard {
   id: string;
   source: "ask" | "run" | "background";
   /** A connection's tool, the first use of an app on the computer, or a step on the computer that sends, deletes or buys. */
-  kind: "tool" | "app" | "step" | "local_access" | "local_command";
+  kind: "tool" | "tool_descriptor" | "app" | "step" | "local_access" | "local_command";
   /** The connection's name (empty for the computer). */
   service: string;
   tool: string;

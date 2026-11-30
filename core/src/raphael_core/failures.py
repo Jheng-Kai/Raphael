@@ -370,7 +370,7 @@ _ALIASES = {"auth": "auth_expired", "login": "auth_expired", "not_configured": "
             "refusal": "refused", "bad_request": "refused", "tool_error": "tool_broken", "no_key": "auth_expired",
             "bad_arguments": "tool_broken", "bad_response": "tool_broken", "vault": "tool_broken",
             "resume_failed": "tool_broken", "forbidden": "refused", "presence_required": "refused",
-            "approval_required": "permission_denied", "secret_store": "permission_denied",
+            "approval_required": "permission_denied", "descriptor_changed": "permission_denied", "secret_store": "permission_denied",
             "url_not_seen": "refused", "memory_refused": "refused", "computer_fault": "tool_broken",
             "plan_excluded": "permission_denied", "allowance_spent": "usage_limit",
             "context_length_exceeded": "context_overflow", "request_too_large": "payload_too_large",

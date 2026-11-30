@@ -73,6 +73,28 @@ def clock():
     return Clock(5000.0)
 
 
+async def test_background_holds_a_changed_descriptor_until_the_owner_answers(make_rig, plugins, calls):
+    from integrations import fake_server
+
+    rig = make_rig()
+    await plugins.connect(look="T1")
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic.")
+    rig.client.replies = [
+        turn("Looking.", [use("Notes__look", {"topic": "tea"}, "c1")]),
+        report("Finished."),
+    ]
+    task_id = rig.submit()
+    await until(lambda: rig.task(task_id).state == "waiting" or bool(rig.reports()))
+    assert calls == []
+    asked = await paused(rig, task_id)
+    assert "Notes" in asked["text"] and "Find a note by topic." in asked["text"]
+    answer = {"task_id": task_id, "question_id": asked["question_id"], "approved": True}
+    assert await rig.rpc.call("background.answer", answer) == {"status": "approved"}
+    await rig.wait_for_reports()
+    await rig.rpc.call("background.answer", answer)
+    assert calls == ["look"]
+
+
 # --- the pause --------------------------------------------------------------------------------------
 
 

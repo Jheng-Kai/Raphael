@@ -2569,6 +2569,13 @@ COMMIT;
 """
 
 
+_MIGRATIONS[108] = """
+BEGIN;
+ALTER TABLE permission_cards ADD COLUMN descriptor_change INTEGER NOT NULL DEFAULT 0;
+PRAGMA user_version = 108;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 
 

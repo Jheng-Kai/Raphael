@@ -422,6 +422,7 @@ export const th = {
   "cards.permission": "{p0} ต้องการดำเนินการ",
   "cards.connectedApps": "แอปที่เชื่อมต่อ",
   "cards.useApp": "{p0} ต้องการใช้ {p1}",
+  "cards.reviewTool": "ตรวจสอบเครื่องมือ {p1} ของ {p0}",
   "cards.sendEmail": "{p0} ต้องการส่งอีเมล",
   "cards.sendAppMessage": "{p0} ต้องการส่งข้อความ {p1}",
   "cards.localCommand": "{p0} ต้องการเรียกใช้คำสั่ง",

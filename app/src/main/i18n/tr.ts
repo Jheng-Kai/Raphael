@@ -422,6 +422,7 @@ export const tr = {
   "cards.permission": "{p0} bir işlem yapmak istiyor",
   "cards.connectedApps": "bağlı uygulamalar",
   "cards.useApp": "{p0}, {p1} kullanmak istiyor",
+  "cards.reviewTool": "{p0} uygulamasının {p1} aracını inceleyin",
   "cards.sendEmail": "{p0} e-posta göndermek istiyor",
   "cards.sendAppMessage": "{p0}, {p1} iletisi göndermek istiyor",
   "cards.localCommand": "{p0} bir komut çalıştırmak istiyor",

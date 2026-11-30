@@ -422,6 +422,7 @@ export const zhCN = {
   "cards.permission": "{p0} 想要运行动作",
   "cards.connectedApps": "已链接的 app",
   "cards.useApp": "{p0}想要使用 {p1}",
+  "cards.reviewTool": "检查“{p0}”的“{p1}”工具",
   "cards.sendEmail": "{p0}想要寄信",
   "cards.sendAppMessage": "{p0}想要发送 {p1} 消息",
   "cards.localCommand": "{p0} 想要运行指令",

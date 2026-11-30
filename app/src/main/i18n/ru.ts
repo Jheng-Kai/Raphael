@@ -422,6 +422,7 @@ export const ru = {
   "cards.permission": "{p0} хочет выполнить действие",
   "cards.connectedApps": "подключённые приложения",
   "cards.useApp": "{p0} хочет использовать {p1}",
+  "cards.reviewTool": "Проверьте инструмент {p1} приложения {p0}",
   "cards.sendEmail": "{p0} хочет отправить письмо",
   "cards.sendAppMessage": "{p0} хочет отправить сообщение в {p1}",
   "cards.localCommand": "{p0} хочет выполнить команду",

@@ -422,6 +422,7 @@ export const id = {
   "cards.permission": "{p0} ingin melakukan tindakan",
   "cards.connectedApps": "aplikasi terhubung",
   "cards.useApp": "{p0} ingin menggunakan {p1}",
+  "cards.reviewTool": "Tinjau alat {p1} dari {p0}",
   "cards.sendEmail": "{p0} ingin mengirim email",
   "cards.sendAppMessage": "{p0} ingin mengirim pesan {p1}",
   "cards.localCommand": "{p0} ingin menjalankan perintah",

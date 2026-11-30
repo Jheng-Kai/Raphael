@@ -364,6 +364,7 @@ export const zhTW = {
   "cards.permission": "{p0} 想要執行動作",
   "cards.connectedApps": "已連結的 app",
   "cards.useApp": "{p0}想要使用 {p1}",
+  "cards.reviewTool": "檢查「{p0}」的「{p1}」工具",
   "cards.sendEmail": "{p0}想要寄信",
   "cards.sendAppMessage": "{p0}想要傳送 {p1} 訊息",
   "cards.localCommand": "{p0} 想要執行指令",
