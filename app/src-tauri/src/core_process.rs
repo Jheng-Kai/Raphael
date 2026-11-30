@@ -476,7 +476,7 @@ impl Shared {
                     held,
                 } if *current == generation => {
                     if notification.method == DATABASE_STARTUP {
-                        return notification.params["active"].as_bool() == Some(true);
+                        return notification.params["active"].as_bool().is_some();
                     }
                     if held.len() == STARTUP_NOTIFICATION_BACKLOG {
                         held.pop_front();
@@ -1367,6 +1367,16 @@ mod tests {
                         &json!({"jsonrpc": "2.0", "method": "core.startup.database", "params": {"active": false}}),
                     );
                 }
+                if mode == "database-finishing" {
+                    send(
+                        &json!({"jsonrpc": "2.0", "method": "core.startup.database", "params": {"active": true}}),
+                    );
+                    thread::sleep(Duration::from_millis(400));
+                    send(
+                        &json!({"jsonrpc": "2.0", "method": "core.startup.database", "params": {"active": false}}),
+                    );
+                    thread::sleep(Duration::from_millis(400));
+                }
                 if matches!(mode, "startup" | "wrong-startup" | "newer") {
                     send(&json!({"jsonrpc": "2.0", "method": "brains.changed"}));
                 }
@@ -1637,6 +1647,26 @@ mod tests {
         .await
         .expect("a core that stops reporting database work must be replaced");
         assert_eq!(first, CORE_RESTARTED);
+    }
+
+    #[tokio::test]
+    async fn startup_database_work_that_finishes_restarts_the_deadline() {
+        let mut policy = quick_restarts(20);
+        policy.hello_timeout = Duration::from_millis(600);
+        let core =
+            CoreProcess::start_with(fake_core_command("database-finishing"), policy).unwrap();
+        let mut events = core.subscribe_page();
+        let first = tokio::time::timeout(Duration::from_secs(4), async {
+            loop {
+                let event = events.recv().await.unwrap();
+                if matches!(event.method.as_str(), CORE_READY | CORE_RESTARTED) {
+                    break event.method;
+                }
+            }
+        })
+        .await
+        .expect("a core that finished its database work must become ready");
+        assert_eq!(first, CORE_READY);
     }
 
     #[tokio::test]

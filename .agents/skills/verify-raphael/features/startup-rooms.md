@@ -24,7 +24,7 @@ point next to the database with the SQLite backup API before applying pending
 migrations. The core clears unfinished recovery drafts at startup and, while database work
 runs, repeats its database notice every few seconds only while the work moves (a
 statement running, a batch of backup pages copied, a migration step finished); the shell
-restarts its handshake deadline on each one, so a core that is alive but stuck, or
+restarts its handshake deadline on each one and on the notice that the work ended, so a core that is alive but stuck, or
 stops reporting, is timed out. A failed backup
 prevents migration. While it is written, a database lock, an I/O error, an interrupted
 copy or a low-memory error is retried through the restart budget; a full disk, a
