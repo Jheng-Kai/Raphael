@@ -996,6 +996,7 @@ class AgentService:
         # A message handed to a task under way is settled when the task's model reads it, and comes back to its conversation
         # as a turn of its own when the task stops running without reading it (R-QUEUE-11).
         background.owner_read = self._steered
+        background.owner_steer_refused = self._steer_refused
         background.owner_unread = self._given_back
         background.turn_removed = self._turn_removed
         # The connections to the plugins' servers, kept for a short while: a second question about
@@ -1822,6 +1823,8 @@ class AgentService:
                     if first and not waiter.done():
                         waiter.set_result(result)
                 except asyncio.CancelledError:
+                    if not self._closing:
+                        self._inbox.settle(turn_id, 'cancelled')
                     if first and not waiter.done():
                         waiter.cancel()
                     raise
@@ -1867,14 +1870,16 @@ class AgentService:
             self._release_steering(scope)
             self._start_drain(scope)
 
-    def _steered(self, turn_id, member_id):
-        """The model of the work a message was handed to has just read it: it is settled now, never to run again."""
-        row = self._inbox.get(turn_id)
-        if row is None or row['state'] != 'steering':
+    def _steered(self, turn_id, member_id, host_turn):
+        if not self._inbox.settle_steer(turn_id, host_turn):
             return
-        self._inbox.settle(turn_id, 'steered')
         self._queued_asks.pop(turn_id, None)
         self._turn_changed(turn_id, member_id)
+
+    def _steer_refused(self, turn_id, scope):
+        self._inbox.refused_steer(turn_id)
+        self._turn_changed(turn_id, scope[0])
+        self._start_drain(scope)
 
     def _release_steering(self, scope):
         """Every message of `scope` handed to running work, never read by its model and held by no work that still runs,
@@ -3196,7 +3201,9 @@ class AgentService:
         scope = (ask.speaker.id, ask.conversation_id)
         if not ask.nested and ask.source not in _NO_OWNER_WORDS:
             loop.owner_turn_id = ask.turn_id
-            loop.owner_input.on_read = lambda ticket: self._steered(ticket, scope[0])
+            loop.owner_input.on_read = lambda ticket: self._steered(ticket, scope[0], ask.turn_id)
+            if isinstance(loop, CliLoop):
+                loop.steer_refused = lambda ticket: self._steer_refused(ticket, scope)
             self._owner_loops[scope] = loop
         outcome = None
         try:
@@ -6210,6 +6217,12 @@ class AgentService:
                 "SELECT i.turn_id,i.request_id,i.payload_json FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
                 " WHERE t.session_id=? AND i.state='started' AND t.member_id=? AND t.scope='private'", (session, member)).fetchall()
                 if self._untouched(row['turn_id'])]
+            if isinstance(loop := self._owner_loops.get(scope), CliLoop):
+                for ticket in reversed(loop.unacknowledged_steers()):
+                    self._inbox.refused_steer(ticket)
+            in_flight = getattr(self._background, "unacknowledged_steers", None)
+            for ticket in reversed(in_flight(*scope) if callable(in_flight) else ()):
+                self._inbox.refused_steer(ticket)
             for row in self._inbox.cancel_scope(scope):
                 payload = json.loads(row['payload_json'])
                 returned.append(dict(session_id=payload.get('session_id', row['request_id']), text=payload.get('draft_text', payload.get('original_text') or payload['text']),
@@ -6217,6 +6230,9 @@ class AgentService:
                 self._withdraw_admission(row['turn_id'], scope)
                 if self._history.restore_previous(row['turn_id']):
                     self._turn_changed(row['turn_id'], member)
+        if callable(mark_work := getattr(self._background, "mark_stopping", None)):
+            mark_work(session)
+        self._inbox.stopping(session)
         inflight = self._inflight.get(session)
         # What exists when Stop is pressed is what was said and done; the words a stop writes come after this mark.
         mark = self._marks()
@@ -6298,9 +6314,7 @@ class AgentService:
             if active is not None:
                 active.owner_input.withdraw(row['turn_id'])
             if row['turn_id'] in self._held_by_background():
-                # A background task holds it: it lets go first, unless its model read it meanwhile, which settled it.
-                await self._background.take_back_words(row['turn_id'])
-                if self._inbox.get(row['turn_id'])['state'] != 'steering':
+                if not await self._background.take_back_words(row['turn_id']):
                     return {'sent': False}
             self._inbox.requeue(row['turn_id'])
         elif row['state'] != 'queued':

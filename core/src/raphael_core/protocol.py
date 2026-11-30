@@ -26,6 +26,7 @@ NOT_FOUND = 1005
 NO_LOCAL_MODEL = 1006
 # The installed core cannot use the database's newer schema.
 NEWER_DATABASE = 1007
+DATABASE_RECOVERY = 1008
 # The core refuses a model call or a tool call of a background task (it was cancelled, a limit was
 # reached, the model failed); `data` says which. Only the worker is ever answered this.
 WORKER_STOPPED = 1100

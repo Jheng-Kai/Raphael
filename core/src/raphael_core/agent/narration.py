@@ -167,7 +167,7 @@ class NarratedLoop:
         # The conversation as the model last saw it (the loop's own list, which it goes on adding to).
         self.live: list[dict] = []
         from ..worker.owner_input import OwnerInput
-        self.owner_input = OwnerInput()
+        self.owner_input = OwnerInput(record_tickets=True)
 
     def go_on(self, note: str) -> None:
         """Take the conversation up again after the turn was over, with one more message from the user:
@@ -176,6 +176,8 @@ class NarratedLoop:
         self.response = None
 
     async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn:
+        from ..worker.owner_input import provider_messages
+
         self.live = messages  # type: ignore[assignment]
         began = time.perf_counter()
         try:
@@ -192,7 +194,7 @@ class NarratedLoop:
                         tools = refresh()
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
-                        messages=list(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
+                        messages=provider_messages(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
                         max_tokens=self.max_tokens * room, reasoning_effort=self.reasoning_effort,
                         **cache_options(self.cache_session, self.cache_ttl),
                     )

@@ -166,8 +166,10 @@ def test_v68_is_atomic_if_cleanup_fails_after_records_move(legacy):
     extra = conversation(conn, 1, 20)
     tid = turn(conn, 1, extra, "Saved")
     conn.executescript("CREATE TRIGGER refuse_fold BEFORE DELETE ON conversations WHEN OLD.member_id=1 BEGIN SELECT RAISE(ABORT,'test rollback'); END;")
-    with pytest.raises(sqlite3.IntegrityError, match="test rollback"):
+    with pytest.raises(db.DatabaseRecoveryError, match="migration 68") as failure:
         migrate(conn)
+    assert isinstance(failure.value.__cause__, sqlite3.IntegrityError)
+    assert str(failure.value.__cause__) == "test rollback"
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 67
     assert conn.execute("SELECT conversation_id FROM agent_turns WHERE id=?", (tid,)).fetchone()[0] == extra
     assert conn.execute("SELECT COUNT(*) FROM conversations WHERE id IN (?,?)", (target, extra)).fetchone()[0] == 2

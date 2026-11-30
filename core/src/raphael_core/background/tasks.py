@@ -47,9 +47,26 @@ from .outcomes import file_named_in
 
 QUEUED, RUNNING, WAITING = "queued", "running", "waiting"
 FINAL_STATES = ("done", "failed", "limit", "cancelled", "interrupted")
-SCHEDULED_TASK_SQL = """EXISTS (
+ROUTINE_CATCH_UP_MS = 12 * 3_600_000
+ROUTINE_TASK_SQL = """EXISTS (
+    SELECT 1 FROM routine_runs r WHERE r.routine_id=worker_tasks.routine_id
+    AND r.turn_id=worker_tasks.turn_id AND r.finished IS NULL
+)"""
+_STALE_SCHEDULED_ROUTINE_SQL = f"""EXISTS (
     SELECT 1 FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id
-    WHERE r.routine_id=worker_tasks.routine_id AND r.turn_id=worker_tasks.turn_id
+    WHERE r.routine_id=worker_tasks.routine_id AND r.turn_id=worker_tasks.turn_id AND r.finished IS NULL
+    AND s.scheduled < ? - {ROUTINE_CATCH_UP_MS}
+)"""
+_STALE_MANUAL_ROUTINE_SQL = """EXISTS (
+    SELECT 1 FROM routine_runs r JOIN routines routine ON routine.id=r.routine_id
+    WHERE r.routine_id=worker_tasks.routine_id AND r.turn_id=worker_tasks.turn_id AND r.finished IS NULL
+    AND COALESCE(json_extract(r.trigger_json,'$.manual'),
+        worker_tasks.session_id='routine:' || r.routine_id
+        AND NOT EXISTS (SELECT 1 FROM routine_slots s WHERE s.run_id=r.id)
+        AND (json_extract(r.trigger_json,'$.when.webhook') IS NOT 1 OR worker_tasks.text=routine.prompt))
+    AND r.started < ? - COALESCE(1000 * (
+        unixepoch(json_extract(r.trigger_json,'$.schedule.to')) -
+        unixepoch(json_extract(r.trigger_json,'$.schedule.from'))), 86400000)
 )"""
 # File names narrow the scan only after the caller explicitly requires an artifact.
 FILE_NAMES = re.compile(r'(?i)(?<![\w/])([\w.-]+\.(?:html?|xlsx?|pdf|csv|tsv|txt|jsonl?|ndjson|md|docx?|pptx?|rtf|odt|ods|odp|epub|ipynb|'
@@ -294,6 +311,13 @@ class TaskStore:
             self._conn.execute("INSERT INTO task_executions(task_id,attempt,state,effective_model,started_at_ms) "
                 "SELECT id,(SELECT COALESCE(MAX(attempt),0)+1 FROM task_executions WHERE task_id=?),"
                 "'running',model_ref,? FROM worker_tasks WHERE id=?", (task_id,self._now_ms(),task_id))
+
+    def acknowledge_owner_resume(self, task_id, continuation):
+        with self._conn:
+            self._conn.execute(
+                "UPDATE worker_tasks SET continuation=NULL WHERE id=? AND state='running' AND continuation=?",
+                (task_id, continuation),
+            )
 
     def accept_handoff(self, *, source, parent, assignee, model, request, stage, mode, done_when, language, requires_artifact=False,
                        ask_parent=None):
@@ -597,6 +621,14 @@ class TaskStore:
                 self._conn.execute("UPDATE worker_tasks SET generation=generation+1 WHERE id=? AND state IN ('queued','running','waiting')", (row[0],))
         return [row[0] for row in rows]
 
+    def mark_session_stopping(self, session_id: str) -> None:
+        with self._conn:
+            self._conn.execute(
+                "WITH RECURSIVE tree(id) AS (SELECT id FROM worker_tasks WHERE session_id=?"
+                " AND state IN ('queued','running','waiting') UNION SELECT t.id FROM worker_tasks t JOIN tree ON"
+                " t.parent_task_id=tree.id) UPDATE worker_tasks SET reason='stopping'"
+                " WHERE id IN (SELECT id FROM tree) AND state IN ('queued','running','waiting')", (session_id,))
+
     def set_state(self, task_id: int, state: str) -> None:
         """Move a task that is not over to another state that is not over: it pauses
         ("waiting"), waits to go on ("queued") or goes on ("running")."""
@@ -632,7 +664,7 @@ class TaskStore:
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_tasks SET state = ?, finished_at_ms = ?, report_prefix = ?,"
-                " report_text = ?, report_detail = ?, reason = ?, handback = ? WHERE id = ?",
+                " report_text = ?, report_detail = ?, reason = ?, handback = ?, continuation=NULL WHERE id = ?",
                 (state, self._now_ms(), prefix, text, detail, reason, handback, task_id),
             )
             stage_state = 'done' if state == 'done' else 'cancelled' if state == 'cancelled' else 'incomplete' if reason in (
@@ -784,17 +816,40 @@ class TaskStore:
         since done another way is not started unseen hours later and a parent that waits for it is woken (R-PUMP-01). Returns
         the tasks as they are now."""
         with self._conn:
+            if reason == "restart":
+                resumable = self._conn.execute(
+                    "UPDATE worker_tasks AS w SET state='queued' WHERE w.state='running' "
+                    "AND w.continuation IS NOT NULL AND w.reason IS NOT 'stopping' AND EXISTS (SELECT 1 FROM owner_questions q "
+                    "WHERE q.task_id=w.id AND q.id=json_extract(w.continuation,'$.owner_wait') "
+                    "AND q.result IS NOT NULL) RETURNING id"
+                ).fetchall()
+                for row in resumable:
+                    self._conn.execute(
+                        "UPDATE task_executions SET state='interrupted',ended_at_ms=?,outcome='restart' "
+                        "WHERE task_id=? AND state='running'", (self._now_ms(), row["id"]),
+                    )
+                    self._conn.execute(
+                        "UPDATE task_stage_owners SET state='queued' WHERE owner_task_id=?", (row["id"],),
+                    )
             rows = self._conn.execute(
                 "SELECT id, language, (state='queued' AND mode IS NOT NULL AND started_at_ms IS NULL"
-                " AND ready_at_ms < ?) AS stale, (mode='delegate') AS silent FROM worker_tasks"
+                " AND ready_at_ms < ?) AS stale,"
+                f" (state='queued' AND started_at_ms IS NULL AND {_STALE_MANUAL_ROUTINE_SQL}) AS stale_manual,"
+                f" (state='queued' AND started_at_ms IS NULL AND {_STALE_SCHEDULED_ROUTINE_SQL}) AS stale_scheduled,"
+                " (mode='delegate' OR reason='stopping') AS silent, (reason='stopping') AS stopped FROM worker_tasks"
                 " WHERE state IN ('queued', 'running', 'waiting')"
-                " AND (stale OR mode='delegate' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL"
-                f" OR {SCHEDULED_TASK_SQL}) AND state='queued')"
+                " AND (stale OR stale_manual OR stale_scheduled OR mode='delegate' OR reason='stopping' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL"
+                f" OR {ROUTINE_TASK_SQL}) AND state='queued')"
                 " AND NOT (state='waiting' AND continuation IS NOT NULL)))",
-                (-1 if stale_before_ms is None else stale_before_ms,),
+                (-1 if stale_before_ms is None else stale_before_ms, self._now_ms(), self._now_ms()),
             ).fetchall()
             for row in rows:
-                ended = "stale_queue" if row["stale"] else reason
+                skipped = row["stale_scheduled"]
+                ended = ("outside_window" if skipped else "cancelled" if row["stopped"]
+                         else "stale_queue" if row["stale"] or row["stale_manual"] else reason)
+                state = "cancelled" if skipped or row["stopped"] else "interrupted"
+                if skipped:
+                    self._skip_stale_scheduled_run(row["id"])
                 if row["stale"]:
                     self._conn.execute("UPDATE task_stage_owners SET state='blocked',reason=? WHERE owner_task_id=?",
                                        (ended, row["id"]))
@@ -813,24 +868,41 @@ class TaskStore:
                 self._sync_routine_steps(row["id"])
                 if report is None:
                     self._conn.execute(
-                        "UPDATE worker_tasks SET state = 'interrupted', finished_at_ms = ?,"
+                        "UPDATE worker_tasks SET state = ?, finished_at_ms = ?,"
                         " reason = ? WHERE id = ?",
-                        (self._now_ms(), ended, row["id"]),
+                        (state, self._now_ms(), ended, row["id"]),
                     )
                     continue
                 # A hand-off nobody began says nothing when it ends: no report, and nothing to announce (R-STOP-01).
                 # A sub-worker's end is told to the member that waited for it, never to the owner.
-                quiet = row["stale"] or row["silent"]
+                quiet = row["stale"] or row["silent"] or skipped
                 prefix, text = ("", "") if quiet else report(row["language"], self.tool_steps(row["id"]))
                 self._conn.execute(
-                    "UPDATE worker_tasks SET state = 'interrupted', finished_at_ms = ?,"
+                    "UPDATE worker_tasks SET state = ?, finished_at_ms = ?,"
                     " reason = ?, report_prefix = ?, report_text = ?, announced = ? WHERE id = ?",
-                    (self._now_ms(), ended, prefix, text, 1 if quiet else 0, row["id"]),
+                    (state, self._now_ms(), ended, prefix, text, 1 if quiet else 0, row["id"]),
                 )
                 self._conn.execute("INSERT OR IGNORE INTO task_outbox "
                     "SELECT CAST(id AS TEXT)||':result',id,'result',source_turn_id,COALESCE(report_room_id,room_id),COALESCE(report_thread_id,thread_id),?,NULL,NULL "
                     "FROM worker_tasks WHERE id=? AND source_turn_id IS NOT NULL", (self._now_ms(),row['id']))
         return [task for task in (self.get(row["id"]) for row in rows) if task is not None]
+
+    def _skip_stale_scheduled_run(self, task_id: int) -> None:
+        run = self._conn.execute(
+            "SELECT r.id AS run, r.routine_id, s.id AS slot FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id"
+            " JOIN worker_tasks w ON w.routine_id=r.routine_id AND w.turn_id=r.turn_id WHERE w.id=?", (task_id,),
+        ).fetchone()
+        if run is None:
+            return
+        now = self._now_ms()
+        self._conn.execute("UPDATE routine_slots SET run_id=NULL,skipped_at=?,reason='outside_window' WHERE id=?",
+                           (now, run["slot"]))
+        self._conn.execute("DELETE FROM routine_runs WHERE id=?", (run["run"],))
+        self._conn.execute(
+            "UPDATE routines SET last_skipped_ms=?, last_run_ms=(SELECT MAX(r.started) FROM routine_runs r"
+            " JOIN routine_slots s ON s.run_id=r.id WHERE r.routine_id=routines.id) WHERE id=?",
+            (now, run["routine_id"]),
+        )
 
     def for_brief(self, since_ms: int, limit: int, *, member_id: int = 0) -> list[Task]:
         """The tasks that run, then the newest of those that are queued or ended at `since_ms` or

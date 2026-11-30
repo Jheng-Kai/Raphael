@@ -69,6 +69,15 @@ async def test_historical_cli_efforts_merge_and_count_each_run_once(conn):
     assert [r[0] for r in conn.execute('SELECT model FROM agent_turns ORDER BY id')] == [f'cli:codex:gpt-6.1-sol?effort={e}' for e in ('xhigh', 'high')]
 
 
+async def test_a_skipped_scheduled_routine_task_never_ran_and_is_not_a_run(conn):
+    now = at('2026-10-24')
+    conn.execute("INSERT INTO routines(id,member_id,title,prompt,schedule,next_run_ms,created_at_ms) VALUES(1,0,'Daily','Review','{}',0,0)")
+    conn.execute("INSERT INTO agent_turns(id,created_at_ms,session_id,question,route,prefix,text,status,cost_usd) VALUES(1,?,'s','Daily','routine','','','cancelled',0)", (now,))
+    conn.execute("INSERT INTO worker_tasks(id,created_at_ms,state,session_id,turn_id,routine_id,language,text,reason) VALUES(1,?,'cancelled','s',1,1,'en','Review','outside_window')", (now,))
+    result = await RunAnalytics(conn, lambda: now).read({'range': 'all'})
+    assert result['total'] == 0
+
+
 def at(day):
     return int(datetime.fromisoformat(day).replace(tzinfo=UTC).timestamp() * 1000)
 

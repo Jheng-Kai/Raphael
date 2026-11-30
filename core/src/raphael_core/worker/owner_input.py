@@ -4,40 +4,49 @@
 
 
 class OwnerInput:
-    def __init__(self):
+    def __init__(self, *, record_tickets=False):
         self.pending = []
         self.closed = False
+        self.record_tickets = record_tickets
         self._tickets = []
         self._consumed = set()
-        # Told each ticket at the moment its words reach the model. What a model read is settled then, so that however its
-        # loop ends, and when the process dies first, the same words never get a turn of their own as well.
         self.on_read = None
 
     def add(self, text, ticket=None):
         if self.closed:
             return False
-        self.pending.append({"role": "user", "content": text})
+        message = {"role": "user", "content": text}
+        if self.record_tickets and ticket is not None:
+            message["owner_ticket"] = ticket
+        self.pending.append(message)
         self._tickets.append(ticket)
         return True
 
     def drain(self, *, finishing=False):
+        held = self.pull()
+        for _, ticket in held:
+            self.mark_consumed(ticket)
+        if finishing and not held:
+            self.closed = True
+        return [message for message, _ in held]
+
+    def pull(self):
         messages, self.pending = self.pending, []
         tickets, self._tickets = self._tickets, []
-        for ticket in tickets:
-            self.mark_consumed(ticket)
-        if finishing and not messages:
-            self.closed = True
-        return messages
+        return list(zip(messages, tickets))
+
+    def take(self):
+        return self.pending.pop(0), self._tickets.pop(0)
 
     def consumed(self, ticket):
         return ticket in self._consumed
 
-    def mark_consumed(self, ticket):
+    def mark_consumed(self, ticket, *, settled=False):
         if ticket is None or ticket in self._consumed:
             return
-        self._consumed.add(ticket)
-        if self.on_read is not None:
+        if not settled and self.on_read is not None:
             self.on_read(ticket)
+        self._consumed.add(ticket)
 
     def leftover(self):
         return [ticket for ticket in self._tickets if ticket is not None]
@@ -60,3 +69,8 @@ class OwnerInput:
         self.pending = [message for message, _ in kept]
         self._tickets = [key for _, key in kept]
         return withdrawn
+
+
+def provider_messages(messages):
+    return [{key: value for key, value in message.items() if key != "owner_ticket"}
+            if "owner_ticket" in message else message for message in messages]
