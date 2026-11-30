@@ -300,6 +300,20 @@ class ChatGPTAuth:
                 "models": list(self.model_rows) if tokens else [], "signing_in": self._pending is not None,
                 "accounts": [{"id": key, **value} for key, value in state.get("accounts", {}).items()]}
 
+    def _signed_in_account(self, state):
+        account_id = state.get("active", "")
+        if account_id not in state.get("accounts", {}):
+            return ""
+        try:
+            return account_id if self._tokens(account_id).get("refresh_token") else ""
+        except OpenRouterError:
+            return ""
+
+    @staticmethod
+    def _account_of(state, identity):
+        return next((key for key, account in state.get("accounts", {}).items()
+                     if (account.get("subject"), account.get("issuer")) == (identity["subject"], identity["issuer"])), "")
+
     async def sign_in(self, params):
         timeout = params.get("timeout_s", 180)
         if type(timeout) not in (int, float) or not 0 < timeout <= 540:
@@ -330,7 +344,7 @@ class ChatGPTAuth:
         if type(timeout) not in (int, float) or not 0 < timeout <= 540:
             raise ValueError("Invalid timeout")
         state = self._state()
-        selected = params.get("account_id", state.get("active", ""))
+        selected = params["account_id"] if "account_id" in params else self._signed_in_account(state)
         if selected and selected not in state.get("accounts", {}):
             raise ValueError("Unknown ChatGPT account")
         account = state.get("accounts", {}).get(selected, {})
@@ -431,7 +445,8 @@ class ChatGPTAuth:
                 if account and (identity["subject"], identity["issuer"]) != (account["subject"], account["issuer"]):
                     raise OpenRouterError(0, "auth_expired", "ChatGPT account identity changed")
                 tokens = self._token_set(body)
-                account_id = selected or uuid.uuid4().hex
+                returning = selected or self._account_of(state, identity)
+                account_id = returning or uuid.uuid4().hex
                 step = "vault"
                 self._store(account_id, tokens)
                 state = self._state()
@@ -444,7 +459,7 @@ class ChatGPTAuth:
             self._notify("providers.changed", {})
             status = await self.status({})
             outcome.set_result(("ok" if status["plan_scope_granted"] else "no_plan", status["email"]))
-            return {**status, "first_sign_in": not account}
+            return {**status, "first_sign_in": not returning}
         except TimeoutError:
             logger.warning("ChatGPT sign-in stopped at %s: timeout", step)
             outcome.set_result(("timeout", ""))

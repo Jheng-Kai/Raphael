@@ -396,6 +396,27 @@ async def test_returning_registration_reuses_client_and_host_and_checks_subject(
     assert (await rig.auth.status({}))["signed_in"]
 
 
+async def test_signing_in_after_signing_out_takes_whoever_is_signed_in_on_the_web(rig):
+    first = await rig.sign_in()
+    await rig.auth.sign_out({})
+    rig.client_id, rig.subject = "oaiapp_second", "second-subject"
+    rig.claim_changes = {"email": "second@example.test"}
+    second = await rig.sign_in()
+    assert "login_hint" not in rig.query and "id_token_hint" not in rig.query
+    assert rig.query["client_id"] == ["dynamic_agent_client"]
+    assert second["signed_in"] and second["email"] == "second@example.test"
+    assert second["account_id"] != first["account_id"] and rig.auth._state()["active"] == second["account_id"]
+
+
+async def test_the_same_person_signing_back_in_keeps_one_account(rig):
+    first = await rig.sign_in()
+    await rig.auth.sign_out({})
+    rig.client_id = "oaiapp_again"
+    again = await rig.sign_in()
+    assert again["signed_in"] and again["account_id"] == first["account_id"] and len(again["accounts"]) == 1
+    assert rig.auth._state()["accounts"][first["account_id"]]["client_id"] == "oaiapp_again"
+
+
 async def test_accounts_with_the_same_email_keep_separate_registration_and_vault(rig):
     first = await rig.sign_in()
     rig.client_id, rig.subject = "oaiapp_second", "second-subject"

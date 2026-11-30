@@ -151,6 +151,17 @@ def test_agy_collapses_efforts_and_resolves_display_default(tmp_path, conn):
     assert brains.settings.get("agent_model") == brains.settings.get("quick_model") == "cli:gemini:gemini-4-argon-high"
 
 
+def test_agy_names_a_model_without_the_depth_it_writes_in_brackets(tmp_path):
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"model": "Gemini 4 Neon (XHigh)"}))
+    listed = ("gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-xhigh\tGemini 4 Neon (XHigh)\n"
+              "gemini-4-neon-low\tGemini 4 Neon (Low)\ngemini-pro-orchestrator-neon\tOrchestrator (Neon)\n")
+    models = agy_models(listed, settings)
+    assert [model["name"] for model in models] == ["Gemini 4 Neon", "Orchestrator (Neon)"]
+    assert models[0]["reasoning_efforts"] == ["low", "high", "xhigh"]
+    assert models[0]["is_default"] and models[0]["default_effort"] == "xhigh"
+
+
 def fake_agy(tmp_path, *, signed_in=True, delay=0.0, refuse_code=1, name="agy.py"):
     """A fake `agy`: `models` lists two models when it is signed in, and refuses as agy does when it is not (exit
     `refuse_code`). `signed_in` is True, False, or a path: signed in once that file exists, as a sign-in being done.

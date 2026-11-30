@@ -2865,8 +2865,9 @@ class AgentService:
                         if screening.verdict == DENY:
                             loop.response = self._finish(ask, "answer", "negative", forbidden(ask.language, screening), ledger)
                             raise Stop("finished")
-                    if not self._gate.full_permission and any(needs_yes((self._tier_now(planned) or Tier.T0) >= Tier.T2
-                                                                         or self._gate.mode_asks(planned.tool.key, planned.arguments), screening,
+                    if any(needs_yes(not self._gate.full_permission
+                                     and ((self._tier_now(planned) or Tier.T0) >= Tier.T2
+                                          or self._gate.mode_asks(planned.tool.key, planned.arguments)), screening,
                                      firm=(self._tier_now(planned) or Tier.T0) >= Tier.T3)
                            for (_, planned), screening in zip(batch, judged)):
                         loop.response = self.ask_in_background(ask, ledger)
@@ -3315,10 +3316,12 @@ class AgentService:
     def _asks(self, call: PlannedCall, screening: Screening) -> bool:
         """Whether the owner is asked before `call` is made: the tier, the switch that asks first, a rule or the
         screening says so (the owner's 全部允許 mode waives all of them but the two floors that are no permission:
-        reading Raphael's own data and the cards only the owner can fill, `ToolGate.firm_confirmation`)."""
+        reading Raphael's own data and the cards only the owner can fill, `ToolGate.firm_confirmation`, and the owner's
+        own Ask-first rules)."""
         tier = self._tier_now(call)
-        return tier is not None and (not self._gate.full_permission or self._gate.firm_confirmation(call.tool.key, call.arguments)) and needs_yes(
-            tier >= Tier.T2 or self._gate.mode_asks(call.tool.key, call.arguments), screening, firm=tier >= Tier.T3)
+        builtin = (tier is not None and (tier >= Tier.T2 or self._gate.mode_asks(call.tool.key, call.arguments))
+                   and (not self._gate.full_permission or self._gate.firm_confirmation(call.tool.key, call.arguments)))
+        return tier is not None and needs_yes(builtin, screening, firm=tier >= Tier.T3)
 
     def _stageable(self, ask: _Ask, call: PlannedCall) -> bool:
         """Whether a call is an administrative change (or reading) of the owner's own management chat: these are not asked
@@ -3510,9 +3513,12 @@ class AgentService:
         if screening.verdict == DENY:
             self._gate.record_unrun("cli_permission", outcome="denied")
             return ToolOutcome(False, "blocked")
-        if access != "read" and (self._gate.full_permission or self._gate.waived(Action("cli_permission", args))):
+        bypassed = self._gate.full_permission and screening.verdict != ASK
+        if access != "read" and (bypassed or self._gate.waived(Action("cli_permission", args))):
             self._gate.record_builtin("cli_permission", outcome="ok", approver="user")
             return ToolOutcome(True, None)
+        if self._gate.full_permission and screening.verdict == ASK and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
+            return ToolOutcome(False, "presence_required")
         operation = args.get("command") or args.get("tool_name") or (args.get("toolCall") or {}).get("title") or args.get("method", "CLI action")
         shown = {"operation": operation, "details": args}
         if command := command_of(args):

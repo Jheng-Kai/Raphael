@@ -5,6 +5,7 @@ script."""
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.safety import ALLOW, ASK, DENY, SafetyGuard, SafetyRules
+from raphael_core.brain.settings import SettingsStore
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.computer.run import ComputerRun
 
@@ -81,6 +82,27 @@ async def test_a_step_a_rule_asks_about_waits_for_the_yes_and_is_not_confirmed(c
     assert act == {"window": 7, "element": 3, "action": "click"}
     assert judge.shown[0].tool == "computer_act" and '"element":"七"' in judge.shown[0].summary
     assert final.status == "done"
+
+
+async def test_in_allow_all_a_step_a_rule_asks_about_still_waits_for_the_yes(conn, shell):
+    SettingsStore(conn).set("action_mode", "bypass")
+    answering(shell, always=True)
+    rules = SafetyRules(conn)
+    rules.create("按計算機", ASK)
+    run = a_run(conn, shell, press_seven(), rules, ScriptedJudge({1}))
+    asked, final = await drive(run, [(True, False)])
+    assert [q.text for q in asked] == ["此操作符合安全規則「按計算機」。是否點擊「七」？"]
+    assert final.status == "done"
+
+
+async def test_in_allow_all_a_step_that_sends_is_not_asked_about_without_a_rule(conn, shell):
+    SettingsStore(conn).set("action_mode", "bypass")
+    answering(shell, always=True)
+    rules = SafetyRules(conn)
+    rules.create("付款", ASK)
+    run = a_run(conn, shell, press_seven(final=True), rules, ScriptedJudge(set()))
+    asked, final = await drive(run, [])
+    assert asked == [] and final.status == "done"
 
 
 async def test_no_to_a_step_a_rule_asked_about_ends_the_run(conn, shell):

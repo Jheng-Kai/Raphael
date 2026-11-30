@@ -275,7 +275,7 @@ async def test_new_values_are_scrubbed_for_a_reader_already_on_the_computer(conn
     await update({"id": plain, "values": {"value": "new-site-name"}})
     assert entries.redact(7, "a new-password b new-key-value c") == "a [private] b [private] c"
     assert entries.redact(7, "old-password") == "[private]"  # earlier values stay registered
-    assert entries.redact(7, "tiny new-site-name") == "tiny new-site-name"
+    assert entries.redact(7, "tiny new-site-name") == "[private] new-site-name"
 
 
 def owner_handlers(entries):

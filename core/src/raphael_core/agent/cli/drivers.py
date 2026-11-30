@@ -335,7 +335,7 @@ class Driver:
                 raise ValueError("unknown_cli")
             if self.name == "codex":
                 environ["RAPHAEL_MCP_TOKEN"] = token
-            self.child = Child(command, environ=environ, cwd=child_cwd)
+            self.child = Child(command, environ=environ, cwd=child_cwd, low_priority=self.name != "gemini")
             self.native_diagnostic("launch", {"brain": self.name, "executable": self.command[0], "model": self.model,
                 "cwd": child_cwd, "home": environ.get("HOME"), "profile": environ.get("USERPROFILE"),
                 "appdata": environ.get("APPDATA"), "sandbox": "read-only" if self.name == "codex" else None})
