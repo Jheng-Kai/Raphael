@@ -57,7 +57,8 @@ messaging) is not here. The kinds are the same for every member and for Raphael,
 then the final connector card, with each app's own mark and its switch over the member's `tools` list),
 技能與指令 (skills as names with switches, a press opens the skill's own view, a plus adds one from a link, delete
 waits in a ⋯ and asks in the red dialog; commands), 個性與指示 (personality and instructions, R-PANEL-07: two quiet rows of
-their words, whole, each with a pencil; a press opens a field in the row's place that is as tall as its words, Enter on
+their words, whole, each with a pencil; a press opens a field in the row's place. The card keeps its frame and its
+line lengths, keyboard focus follows the card edge, and an empty field leaves room before its hint for the caret. Enter on
 one line, Ctrl+Enter or leaving it saves without a word (a spinner for the pencil meanwhile), Escape restores; nothing written is one quiet line of
 what could stand there; Raphael's too), 通知 (one switch, R-NOTIFY-01). The model is chosen at the composer
 alone, members have no voice (the release has none), and the group is the sidebar's. A cover picture moves up and
@@ -737,8 +738,11 @@ exchange/routine turns.
 CLI memory checks the loop's failure state before parsing its final text: an owner-facing quota/login message
 is not a successful JSON answer. Claude uses its native JSON schema output without a permission callback absent
 from the tool-less catalog. Failures log a known kind and fixed short reason, never model text, stderr, notes
-or provider excerpts. Background failures retain the watermark, stop before consolidation and retry after 15,
-30, 60 minutes, doubling up to six hours; success resets the pause. Claude member and memory turns use empty
+or provider excerpts. A failed reflection retains that member's watermark while the other eligible members
+reflect within the same pass. Consolidation waits for a later pass. A member retries after 15, 30, 60 minutes,
+doubling up to six hours, and its success resets its pause. Clearing its conversation discards late results from
+those turns. `core/tests/memory/test_service.py` covers independent retry timing and the cleared conversation.
+Claude member and memory turns use empty
 `--setting-sources` and `--disable-slash-commands` (verified with installed CLI help offline).
 
 Core-only regression scope: `tests/memory`, `tests/agent`, plus `tests/background/test_memory_tools.py` and

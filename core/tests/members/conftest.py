@@ -29,6 +29,7 @@ class FakeBackground:
     written down as the real one writes them (so that a turn can be tied to one)."""
 
     def __init__(self, conn):
+        self.conn = conn
         self.store = TaskStore(conn)
         self.submitted = []
         self.attached = []
@@ -36,17 +37,21 @@ class FakeBackground:
         self.cancelled = []
         self.refuse = None
 
-    def submit(self, *, session_id, text, language, model, member_id=0, routine_id=None, attachments=(), **_):
+    def submit(self, *, session_id, text, language, model, member_id=0, routine_id=None, attachments=(),
+               prepare_routine_turn=None, **_):
         if self.refuse:
             raise Refused(self.refuse)
+        with self.conn:
+            turn_id = prepare_routine_turn() if prepare_routine_turn else None
+            task_id = self.store.create(session_id=session_id, language=language, text=text, member_id=member_id,
+                                        routine_id=routine_id, turn_id=turn_id, in_transaction=True)
+        if turn_id is not None:
+            self.attached.append((task_id, turn_id))
         self.submitted.append(
             {"session_id": session_id, "text": text, "language": language, "model": model,
              "member_id": member_id, "routine_id": routine_id, **({"attachments": list(attachments)} if attachments else {})}
         )  # fmt: skip
-        return self.store.create(
-            session_id=session_id, language=language, text=text, member_id=member_id,
-            routine_id=routine_id,
-        )  # fmt: skip
+        return task_id
 
     def task(self, task_id):
         return self.store.get(task_id)

@@ -6,20 +6,19 @@ import { esc, ico, patchHTML } from "./ui";
 import { updateErrorText, UPDATE_STATUS_MS } from "./updates";
 
 export function updateNoticeHTML(view: api.UpdateView | null, busy = false): string {
-  const version = view?.version && view.state !== "installing" ? view.version : "";
-  if (!version) return "";
-  const waiting = view?.state === "waiting";
-  const label = waiting ? t("update.waiting") : busy ? t("update.downloading")
-    : view?.state === "error" ? updateErrorText(view.error) : t("update.found", { p0: version });
-  // The release row shows only what the press does. Screen readers also hear the version.
-  const ready = !busy && (view?.state === "found" || view?.state === "ready");
-  const action = waiting ? t("update.cancel") : t("update.restart");
-  const shown = waiting || busy || view?.state === "error" ? label : version;
-  const words = ready ? `<span class="nav-t">${esc(action)}</span>`
-    : `<span class="nav-t"${waiting ? " data-update-waiting" : ""}>${esc(shown)}</span><span class="sidebar-update-act">${esc(action)}</span>`;
-  const details = ready ? " data-update-ready" : ` title="${esc(label)}"`;
-  return `<button type="button" class="nav sidebar-update-btn" data-update-now aria-label="${esc(label + " " + action)}"${details}${busy ? " disabled" : ""}>` +
-    `${ico(waiting ? "x" : "download")}${words}</button>`;
+  if (!view?.version || view.state === "installing") return "";
+  if (!busy && !["found", "ready", "waiting", "error"].includes(view.state)) return "";
+
+  const waiting = view.state === "waiting";
+  const failed = view.state === "error" && !busy;
+  const action = waiting ? t("update.cancel") : busy ? t("update.updating") : t("update.restart");
+  const label = waiting ? t("update.waiting") : failed ? updateErrorText(view.error) : action;
+  const name = `${t("update.found", { p0: view.version })} ${label}${waiting || failed ? ` ${action}` : ""}`;
+  const state = waiting ? "" : failed ? " data-update-error" : busy ? " data-update-updating" : " data-update-ready";
+  const title = waiting || failed ? ` title="${esc(label)}"` : "";
+  return `<button type="button" class="nav sidebar-update-btn" data-update-now aria-label="${esc(name)}"${state}${title}${busy ? " disabled" : ""}>` +
+    `${ico(waiting ? "x" : "download")}<span class="nav-t"${waiting ? " data-update-waiting" : ""}>${esc(label)}</span>` +
+    `${waiting ? `<span class="sidebar-update-act">${esc(action)}</span>` : ""}</button>`;
 }
 
 export function mountUpdateNotice(slot: HTMLElement): () => void {

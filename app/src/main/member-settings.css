@@ -72,7 +72,7 @@
 .ms-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); min-width: 0; }
 .ms-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--h-ctl-sm); }
 .ms-head > h2 { margin: 0; font-size: var(--fs-xs); font-weight: var(--weight-medium); color: var(--text-2); }
-.ms-list { display: grid; grid-template-columns: minmax(0, 1fr); max-width: none; }
+.ms-list { display: grid; grid-template-columns: minmax(0, 1fr); max-width: none; --ms-value-width: 70ch; }
 .ms-list > .ms-row { flex-wrap: nowrap; gap: var(--sp-3); min-width: 0; font-size: var(--fs-sm); }
 .ms-row > .ms-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A folder's whole path is read, wrapped where it must, never cut (R-PC-05). */
@@ -102,14 +102,15 @@
    many lines as they take (a line break of the owner's stays, a long word wraps, nothing is cut), no wider than a page of
    text reads, with the pencil at the first line's height. Nothing written: one quiet line of what could stand there. */
 .ms-list > .btn.ms-open.ms-value { align-items: flex-start; flex-wrap: nowrap; height: auto; padding-block: calc((52px - 1lh) / 2); line-height: 1.6; text-wrap: pretty; }
-.btn.ms-open.ms-value > .ms-label { max-width: 70ch; overflow: visible; text-overflow: clip; white-space: pre-wrap; overflow-wrap: anywhere; }
+.btn.ms-open.ms-value > .ms-label { max-width: var(--ms-value-width); overflow: visible; text-overflow: clip; white-space: pre-wrap; overflow-wrap: anywhere; }
 .btn.ms-open.ms-value > .ms-label.is-empty { color: var(--text-2); }
 .btn.ms-open.ms-value > .i { margin-top: calc((1lh - 16px) / 2); }
 /* While the words are on their way to the core the pencil is the page's own spinner, as wide as the pencil. */
 .btn.ms-open.ms-value > .spin { margin: calc((1lh - 12px) / 2) calc(var(--sp-1) / 2) 0; color: var(--text-3); }
-/* A press turns the row into a field in the row's own place: the same box, the same padding less its edge, the same type,
-   so the words stay where they were. It is as tall as its words (up to a long page of them) and has no grip of its own. */
-.ms-list > .mb-ta.ms-field { display: block; box-sizing: border-box; width: 100%; min-height: 52px; max-height: calc(24lh + 2 * var(--sp-3)); padding: calc((52px - 1lh) / 2 - 1px) 0; border-radius: var(--r-md); background: var(--content); font-size: var(--fs-sm); line-height: 1.6; resize: none; field-sizing: content; overflow-wrap: anywhere; }
+/* The card owns the frame in both states. The editor keeps the row's text origin. */
+.ms-list > .mb-ta.ms-field { display: block; box-sizing: border-box; width: 100%; min-height: 52px; max-height: calc(24lh + 2 * var(--sp-3)); padding: calc((52px - 1lh) / 2) 0; padding-inline-end: max(calc(100% - var(--ms-value-width)), calc(var(--sp-3) + 16px)); border: 0; background: transparent; font-size: var(--fs-sm); line-height: 1.6; resize: none; field-sizing: content; overflow-wrap: anywhere; text-wrap: pretty; }
+.ms-field::placeholder { padding-inline-start: var(--sp-1); }
+:root[data-keys] .ms-list:has(.ms-field:focus) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .ms-add { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
 .ms-add > .mb-fin { flex: 1; min-width: 0; background: var(--content); }
 .ms-list > .missing-note, .ms-list > .note { margin: var(--sp-1); }

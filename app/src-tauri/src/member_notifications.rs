@@ -5,9 +5,13 @@
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::{NotificationExt, PermissionState};
-use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::broadcast::error::RecvError;
 
-use crate::{core_process::CoreProcess, notices::LanguageCell, rpc::Notification};
+use crate::{
+    core_process::CoreProcess,
+    notices::LanguageCell,
+    rpc::{Notification, Notifications},
+};
 
 #[derive(Debug, PartialEq, Eq)]
 struct MemberNotice {
@@ -68,11 +72,7 @@ impl Notifier for DesktopNotifier {
     }
 }
 
-async fn listen<N: Notifier>(
-    mut events: broadcast::Receiver<Notification>,
-    notifier: N,
-    language: LanguageCell,
-) {
+async fn listen<N: Notifier>(mut events: Notifications, notifier: N, language: LanguageCell) {
     loop {
         match events.recv().await {
             Ok(event) => {
@@ -118,7 +118,7 @@ pub fn spawn(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rpc::lock;
+    use crate::rpc::{RpcClient, lock};
     use serde_json::json;
     use std::sync::{
         Mutex,
@@ -223,17 +223,18 @@ mod tests {
 
     #[tokio::test]
     async fn core_listener_delivers_both_kinds_without_a_window_or_page() {
-        let (sender, receiver) = broadcast::channel(8);
+        let sender = RpcClient::new();
+        let receiver = sender.subscribe();
         let checked = Arc::new(AtomicUsize::new(0));
         let shown = Arc::new(Mutex::new(Vec::new()));
-        sender.send(event("finished")).unwrap();
-        sender.send(event("needs_input")).unwrap();
+        sender.notify_local(event("finished"));
+        sender.notify_local(event("needs_input"));
         let mut disabled = event("finished");
         disabled.params["notify"] = json!(false);
-        sender.send(disabled).unwrap();
+        sender.notify_local(disabled);
         let mut page_event = event("finished");
         page_event.method = "agent.turn".into();
-        sender.send(page_event).unwrap();
+        sender.notify_local(page_event);
         drop(sender);
         let language = LanguageCell::default();
         language.set("ja");
@@ -267,11 +268,12 @@ mod tests {
     #[tokio::test]
     async fn denied_permissions_and_os_errors_do_not_stop_the_listener() {
         for permission in [Ok(false), Err(()), Ok(true)] {
-            let (sender, receiver) = broadcast::channel(4);
+            let sender = RpcClient::new();
+            let receiver = sender.subscribe();
             let checked = Arc::new(AtomicUsize::new(0));
             let shown = Arc::new(Mutex::new(Vec::new()));
-            sender.send(event("finished")).unwrap();
-            sender.send(event("needs_input")).unwrap();
+            sender.notify_local(event("finished"));
+            sender.notify_local(event("needs_input"));
             drop(sender);
             listen(
                 receiver,

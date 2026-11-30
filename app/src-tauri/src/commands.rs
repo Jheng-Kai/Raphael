@@ -63,7 +63,7 @@ use tauri::{AppHandle, Manager, State, Webview};
 use tauri_plugin_autostart::ManagerExt;
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::core_process::{CORE_RESTARTED, CoreApi, CoreProcess};
+use crate::core_process::{CORE_DOWN, CORE_READY, CORE_RESTARTED, CoreApi, CoreProcess};
 use crate::device_settings::{
     self, Appearance, DeviceSettings, DeviceStore, DictationMode, FILE_NAME, Subtitles,
 };
@@ -1407,7 +1407,10 @@ fn model_role(value: &serde_json::Value) -> Option<String> {
 pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<MainEvent> {
     let params = &notification.params;
     match notification.method.as_str() {
-        "core.restarted" => Some(MainEvent::CoreReady),
+        CORE_READY | CORE_RESTARTED => Some(MainEvent::CoreReady),
+        CORE_DOWN => Some(MainEvent::SetupMissing {
+            missing: json!({"requirement": "startup", "resource": "app", "state": "broken", "repair": null}),
+        }),
         "audio.level" => {
             if !monitoring || !params.get("session_id").is_none_or(Value::is_null) {
                 return None;
@@ -1611,22 +1614,18 @@ pub async fn main_events(
             }
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         };
-        let mut notifications = core.subscribe();
-        // Subscribe before the probe, then replay readiness for this page even if initial hello was earlier.
-        if core.call("core.hello", json!({})).await.is_ok() {
-            crate::webview_power::startup_trace("CoreReady_sent");
-            if channel.send(MainEvent::CoreReady).is_err() {
-                return;
-            }
-        }
+        let mut notifications = core.subscribe_page();
         loop {
             match notifications.recv().await {
                 Ok(notification) => {
                     let monitoring = MONITORING.load(Ordering::Relaxed);
-                    if let Some(event) = main_event_from(&notification, monitoring)
-                        && channel.send(event).is_err()
-                    {
-                        break; // the page is gone
+                    if let Some(event) = main_event_from(&notification, monitoring) {
+                        if event == MainEvent::CoreReady {
+                            crate::webview_power::startup_trace("CoreReady_sent");
+                        }
+                        if channel.send(event).is_err() {
+                            break; // the page is gone
+                        }
                     }
                 }
                 // The core sends the loudness many times a second, and one of them is as good
@@ -4428,16 +4427,18 @@ mod tests {
 
     #[test]
     fn other_notifications_are_not_forwarded() {
-        for method in ["core.down", "dictation.partial"] {
-            assert_eq!(
-                main_event_from(&notification(method, json!({})), true),
-                None
-            );
-        }
+        assert_eq!(
+            main_event_from(&notification("dictation.partial", json!({})), true),
+            None
+        );
     }
 
     #[test]
     fn a_restarted_core_reaches_existing_readiness_consumers() {
+        assert_eq!(
+            main_event_from(&notification(CORE_READY, json!({})), false),
+            Some(MainEvent::CoreReady)
+        );
         assert_eq!(
             main_event_from(&notification("core.restarted", json!({})), false),
             Some(MainEvent::CoreReady)
@@ -4445,6 +4446,20 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&MainEvent::CoreReady).unwrap(),
             r#"{"type":"CoreReady"}"#
+        );
+    }
+
+    #[test]
+    fn a_core_that_cannot_start_reaches_the_existing_startup_notice() {
+        assert_eq!(
+            serde_json::to_value(main_event_from(
+                &notification("core.down", json!({})),
+                false
+            ))
+            .unwrap(),
+            json!({"type": "SetupMissing", "missing": {
+                "requirement": "startup", "resource": "app", "state": "broken", "repair": null,
+            }})
         );
     }
 

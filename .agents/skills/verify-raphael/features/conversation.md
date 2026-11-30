@@ -2377,14 +2377,16 @@ Routine event lines distinguish once, weekdays, daily, weekly and every in zh-TW
 ja and en, including start_date, until and max_runs. Evidence:
 core/tests/agent/test_routine_event.py and core/tests/members/test_harness.py.
 
-## Local paths in member replies
+## Local paths in messages
 
-A link to a file on this computer never shows its raw words (R-UI-185): a `file://` address is the path it names, and a
-file linked under its own name (`[report.md](file:///…/report.md)`, in code marks or not) shows that name, with the whole
-path as its title and the press. A label of other words keeps them beside the whole path. The owner's file manager wrote
-230 such links in 44 replies (plain names, names in code marks, encoded spaces); each now renders with no `](`, `file://`
-or `%20` left in its words. A checked local path is inline code in the conversation, with the same text, background and
-spacing as other code. Hover or keyboard focus adds a thin underline and a pointer. Keyboard
+Owner messages and member replies share Markdown file link rendering (R-UI-185). A plain `file://` link labeled with
+the file's name shows that name, including a label in code marks. A distinct label remains beside the path. When the URL
+has a query or fragment, the path is displayed by file name. Line references such as `#L49`, `#L49-L70` and `#L49C3`
+append `:49` or `:49-70`. The hover and opener use the decoded full path, including Windows drives and percent-encoded
+spaces or characters, with the query and fragment stripped. Unreadable URLs and other hosts' URLs show their label alone.
+`message-content.test.ts` checks both renderers and the checked-path press. A checked local path is inline code in the
+conversation, with the same text, background and spacing as other code. Hover or keyboard focus adds a thin underline
+and a pointer. Keyboard
 focus also shows the shared focus ring. A path outside the member's workspace, the team files,
 the member and team shared folders and the remembered projects stays plain code. The core resolves
 links and parent components before deciding, and checks the current roots again on press.
@@ -2429,6 +2431,8 @@ after the words changed), so drafts, history, dictation, the @ and / menus, the 
 bubble, in a conversation, a group and a side thread, draws the owner's Markdown as a reply does (`ownerMessageHTML`); a reply
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`).
 
+Switching slimes focuses the composer with a single caret at the end of the restored draft, including an empty draft.
+If loading hides the composer, it takes focus when it returns unless the owner has moved focus elsewhere.
 Sending, changing conversations, restoring a draft or recalling history starts a fresh editor state. Empty words give one
 plain paragraph and clear the bar's active formats. A restored draft keeps the headings and marks in its Markdown. An
 empty heading can still take typed words in the current message, and it adds no words to a saved draft. The field,

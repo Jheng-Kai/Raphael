@@ -13,7 +13,7 @@ use std::fmt;
 use std::future::Future;
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ pub const TIMEOUT: i64 = -32001;
 
 /// How many notifications a subscriber may fall behind before it starts to lose the oldest ones.
 /// The core sends `audio.level` 30 to 60 times a second, so this is a few seconds of backlog.
-const NOTIFICATION_BACKLOG: usize = 1024;
+pub(crate) const NOTIFICATION_BACKLOG: usize = 1024;
 
 /// An error that crosses the boundary: the `error` of a response, or one made up here for a call
 /// that could not be completed ([`CORE_EXITED`], [`TIMEOUT`]). The core's own codes are 1001 and
@@ -65,6 +65,59 @@ impl std::error::Error for RpcError {}
 pub struct Notification {
     pub method: String,
     pub params: Value,
+}
+
+#[derive(Clone)]
+struct QueuedNotification {
+    generation: Option<u64>,
+    notification: Notification,
+}
+
+/// Drops buffered events from a core whose pipe has since been retired.
+pub struct Notifications {
+    generation: Arc<AtomicU64>,
+    queue: broadcast::Receiver<QueuedNotification>,
+    replay: Option<QueuedNotification>,
+}
+
+impl Notifications {
+    pub fn replay(&mut self, generation: Option<u64>, notification: Notification) {
+        self.replay = Some(QueuedNotification {
+            generation,
+            notification,
+        });
+    }
+
+    fn current(&self, item: QueuedNotification) -> Option<Notification> {
+        item.generation
+            .is_none_or(|generation| generation == self.generation.load(Ordering::Acquire))
+            .then_some(item.notification)
+    }
+
+    pub async fn recv(&mut self) -> Result<Notification, broadcast::error::RecvError> {
+        loop {
+            let item = match self.replay.take() {
+                Some(item) => item,
+                None => self.queue.recv().await?,
+            };
+            if let Some(notification) = self.current(item) {
+                return Ok(notification);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub fn try_recv(&mut self) -> Result<Notification, broadcast::error::TryRecvError> {
+        loop {
+            let item = match self.replay.take() {
+                Some(item) => item,
+                None => self.queue.try_recv()?,
+            };
+            if let Some(notification) = self.current(item) {
+                return Ok(notification);
+            }
+        }
+    }
 }
 
 /// One line from the core, understood.
@@ -148,7 +201,8 @@ pub struct RpcClient {
     pending: Mutex<HashMap<u64, oneshot::Sender<Reply>>>,
     /// Where requests go: the core's stdin. `None` while there is no core to talk to.
     writer: Mutex<Option<Box<dyn Write + Send>>>,
-    notifications: broadcast::Sender<Notification>,
+    generation: Arc<AtomicU64>,
+    notifications: broadcast::Sender<QueuedNotification>,
 }
 
 impl Default for RpcClient {
@@ -163,6 +217,7 @@ impl RpcClient {
             next_id: AtomicU64::new(1),
             pending: Mutex::new(HashMap::new()),
             writer: Mutex::new(None),
+            generation: Arc::new(AtomicU64::new(0)),
             notifications: broadcast::channel(NOTIFICATION_BACKLOG).0,
         }
     }
@@ -175,12 +230,32 @@ impl RpcClient {
         drop(old);
     }
 
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
+    pub fn advance_generation(&self) -> u64 {
+        self.generation.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
     /// Sends a request and waits for its answer, for at most `timeout`. Fails with [`CORE_EXITED`]
     /// if there is no core, if it cannot be written to, or if it exits first ([`Self::fail_all`]),
     /// and with [`TIMEOUT`] if no answer comes in time. However the call ends, even by being
     /// dropped, its entry in the pending map is gone.
+    #[cfg(test)]
     pub async fn call(
         &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, RpcError> {
+        self.call_for(self.generation(), method, params, timeout)
+            .await
+    }
+
+    pub async fn call_for(
+        &self,
+        generation: u64,
         method: &str,
         params: Value,
         timeout: Duration,
@@ -191,7 +266,7 @@ impl RpcClient {
         lock(&self.pending).insert(id, reply_tx);
         let _registration = Registration { client: self, id };
 
-        self.send(id, method, params)?;
+        self.send(generation, id, method, params)?;
 
         match tokio::time::timeout(timeout, reply_rx).await {
             Ok(Ok(reply)) => reply,
@@ -208,7 +283,7 @@ impl RpcClient {
         }
     }
 
-    fn send(&self, id: u64, method: &str, params: Value) -> Result<(), RpcError> {
+    fn send(&self, generation: u64, id: u64, method: &str, params: Value) -> Result<(), RpcError> {
         let mut request = json!({ "jsonrpc": "2.0", "id": id, "method": method });
         if !params.is_null() {
             request["params"] = params;
@@ -220,6 +295,9 @@ impl RpcClient {
         // Requests are small, and the core reads its stdin on a thread of its own, so this write
         // does not wait for the core to be busy with something else.
         let mut writer = lock(&self.writer);
+        if generation != self.generation() {
+            return Err(RpcError::new(CORE_EXITED, "the core was replaced"));
+        }
         let Some(writer) = writer.as_mut() else {
             return Err(RpcError::new(CORE_EXITED, "the core is not running"));
         };
@@ -236,10 +314,19 @@ impl RpcClient {
 
     /// Takes one line the core printed: completes the call it answers, or passes the notification
     /// on to the subscribers. Anything else is logged and dropped.
+    #[cfg(test)]
     pub fn handle_line(&self, line: &str) {
+        let generation = self.generation();
+        if let Some(notification) = self.handle_line_for(generation, line) {
+            self.notify_for(generation, notification);
+        }
+    }
+
+    /// Resolves replies and returns notifications for the process supervisor to route.
+    pub fn handle_line_for(&self, generation: u64, line: &str) -> Option<Notification> {
         let line = line.trim();
-        if line.is_empty() {
-            return;
+        if line.is_empty() || generation != self.generation() {
+            return None;
         }
         match parse_line(line) {
             Some(Incoming::Response { id, result }) => {
@@ -250,15 +337,13 @@ impl RpcClient {
                     None => log::debug!("ignoring the reply to call {id}: nobody is waiting"),
                 }
             }
-            // Err: nobody is subscribed.
-            Some(Incoming::Notification(notification)) => {
-                drop(self.notifications.send(notification))
-            }
+            Some(Incoming::Notification(notification)) => return Some(notification),
             None => log::warn!(
                 "ignoring a line from the core that is not a JSON-RPC reply or notification ({})",
                 unreadable(line)
             ),
         }
+        None
     }
 
     /// Ends every waiting call with `err`. The process manager calls it when the core exits.
@@ -271,14 +356,28 @@ impl RpcClient {
 
     /// A receiver for the core's notifications and for [`Self::notify_local`]. One that falls more
     /// than [`NOTIFICATION_BACKLOG`] messages behind loses the oldest (`RecvError::Lagged`).
-    pub fn subscribe(&self) -> broadcast::Receiver<Notification> {
-        self.notifications.subscribe()
+    pub fn subscribe(&self) -> Notifications {
+        Notifications {
+            generation: self.generation.clone(),
+            queue: self.notifications.subscribe(),
+            replay: None,
+        }
     }
 
     /// Tells the subscribers something the core could not say itself (`core.restarted`).
     pub fn notify_local(&self, notification: Notification) {
         // Err: nobody is subscribed.
-        drop(self.notifications.send(notification));
+        drop(self.notifications.send(QueuedNotification {
+            generation: None,
+            notification,
+        }));
+    }
+
+    pub fn notify_for(&self, generation: u64, notification: Notification) {
+        drop(self.notifications.send(QueuedNotification {
+            generation: Some(generation),
+            notification,
+        }));
     }
 }
 

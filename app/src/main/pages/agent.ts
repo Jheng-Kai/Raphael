@@ -133,7 +133,7 @@ import { btn, closeMenu, copyButton, esc, ico, iconButton, openMenu, patchHTML, 
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
 import { bindActionMode, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot } from "../chat-composer";
-import { mountRichField } from "../composer-rich-field";
+import { mountRichField, richFieldOf } from "../composer-rich-field";
 import { mountComposerBrain } from "../composer-brain";
 import { mountComposerFolder } from "../composer-folder";
 import { mountComposerPlus } from "../composer-plus";
@@ -1795,7 +1795,8 @@ export function createAgent(app: AppContext, places?: {
    */
   function focusComposer(): void {
     if (!visible || composer.hidden || !composer.isConnected) return;
-    if (document.activeElement !== input) input.focus({ preventScroll: true });
+    // The editor restores its document selection as it takes focus after a draft switch.
+    richFieldOf(input)!.view.focus();
     const end = input.value.length;
     if (input.selectionStart !== end || input.selectionEnd !== end) input.setSelectionRange(end, end);
   }
@@ -2198,13 +2199,18 @@ export function createAgent(app: AppContext, places?: {
     if (listening && voiceMember === memberId() && !question) drawComposerTask();
     if (visible) {
       const generation = loads + 1;
-      void load(false).then(() => {
-        if (generation === loads && visible && !scroller.hidden && !thread.querySelector(".is-search-target")) finishOpening();
+      const loading = load(false);
+      // The first history read can hide the dock. A hidden editor cannot take the browser selection.
+      const focusWhileHidden = dock.hidden ? document.activeElement : null;
+      if (!dock.hidden) focusComposer();
+      void loading.then(() => {
+        if (generation !== loads || !visible || scroller.hidden) return;
+        if (!thread.querySelector(".is-search-target")) finishOpening();
+        if (focusWhileHidden && document.activeElement === focusWhileHidden && !members.settings.isOpen() && !roomPane.active) focusComposer();
       });
       desktop.refresh();
       void slashMenu.refresh();
       drawBackgroundQuestions();
-      focusComposer();
     } else slashStale = true;
   }
 

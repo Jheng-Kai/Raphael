@@ -923,7 +923,7 @@ Migration 52 installs login cards and computer_logins before migration 53 instal
 
 ## Moving routine triggers
 
-Schedule JSON extends the existing registry with monthly day and every minutes, without rewriting routines. The Calendar retains R-CAL-03 rhythm projection; the bounded month projection now covers the five-minute minimum. MembersService advances skipped schedule slots while its existing TaskStore says that same routine has queued/running/waiting work.
+Schedule JSON extends the existing registry with monthly day and every minutes, without rewriting routines. The Calendar retains R-CAL-03 rhythm projection; the bounded month projection now covers the five-minute minimum. Migration 104 keeps a unique slot for each scheduled occurrence admitted by the timed scheduler. It advances the cursor and claims the slot in one transaction. A second transaction links the run, turn and queued task together. The scheduler recovers pending slots, and background recovery owns committed tasks. A skipped slot leaves the run count available for later slots. The slot stores a reason code. Run history returns the stored code, and the Calendar renders it in the interface language.
 
 The internal routine_webhook_port setting reuses SettingsStore, with no UI switch or migration. The listener rebinds that port across restarts; only address-in-use permits a random replacement and address_changed notice. members/webhooks.py owns the lazy loopback asyncio listener, exact-body HMAC, bounded requests, rate admission and vault-only per-routine secrets. App passes its existing OS vault. The existing when_json stores only {webhook:true}; polling ignores it. Shutdown cancels only its own clients and closes its own listener. POST feeds wrap_untrusted into the existing member/background engine. No relay, tunnel, public listener or provider is introduced. routines.webhook is an owner-window RPC on the Rust allowlist; model tools never expose its secret.
 
@@ -1224,8 +1224,8 @@ source are removed. Existing untracked copies and revision/undo journals are ret
 Shell/browser privilege separation remains a separate hardening unit (D03 in report).
 
 First start-up. The core is spawned
-before any window (lib.rs); the windows are created and shown without waiting for it, and the window's calls queue
-in the core's pipe until `core.hello` is answered. `__main__` starts a thread that imports the speech libraries
+before any window (lib.rs), and the windows are created and shown without waiting for it. Calls wait in the shell until
+the current core answers `core.hello` with a compatible protocol. `__main__` starts a thread that imports the speech libraries
 while the main thread imports the application and builds it, and joins that thread before the stdin reader starts
 (numpy hangs if it first loads while stdin is being read; app.py). The window (`startup-reads.ts`) holds optional
 reads until the first view is asked for and answered; `models.catalog`, `brains.cli`, the Connect apps lists and
