@@ -938,7 +938,7 @@ class TaskRun:
 
     async def _dispatch_tool(self, ref, arguments, work, *, effect=None, plugin=False, alias=None):
         writes = self._writes(ref, arguments)
-        deadline = tool_deadline(ref.name, server=ref.server)
+        deadline = tool_deadline(ref.name)
 
         def publish(item, terminal):
             if item is None:

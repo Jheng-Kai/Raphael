@@ -104,3 +104,26 @@ async def test_ask_member_uses_its_own_deadline(conn, plugins, monkeypatch):
     finally:
         await rig.meteo.http.aclose()
     assert "The requested answer." in result["content"]
+
+
+async def test_computer_server_reads_keep_the_general_deadline(conn, plugins, monkeypatch):
+    from raphael_core.integrations.client import CallOutcome
+
+    entered = []
+
+    async def backend(server, name, arguments, **kwargs):
+        entered.append(name)
+        await asyncio.sleep(0.05)
+        return CallOutcome("A late result.", False)
+
+    await plugins.connect(name="computer", look="T0")
+    monkeypatch.setattr(plugins.hub, "offered_for", lambda _: plugins.hub.offered(), raising=False)
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    monkeypatch.setattr(worker_loop, "TOOL_DEADLINE_S", 0.01)
+    rig = Rig(conn, plugins)
+    try:
+        result = await rig.tool("computer__look", {"topic": "sample"})
+    finally:
+        await rig.meteo.http.aclose()
+    assert entered == ["look"]
+    assert result["result_class"] == "failed_before_effect"

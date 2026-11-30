@@ -3102,7 +3102,7 @@ class AgentService:
                     result, outcome = await self._effects.dispatch(
                         lambda: execute(call_id, name, args, receipt_id, effect),
                         lambda item: (item.ok, item.kind, item.result_class), effect=effect, writes=writes, publish=received,
-                        seconds=tool_deadline(name, server=ref.server if ref else None),
+                        seconds=tool_deadline(name),
                     )
                     result = self._observed_result(name, result, outcome, writes)
                 if result.ok and digest and writes:
@@ -4063,7 +4063,7 @@ class AgentService:
             result, outcome = await self._effects.dispatch(
                 lambda: self._make_call_result(ask, call, approval, ledger, action, steps=steps),
                 lambda item: (item.ok, item.error, item.result_class), effect=effect, writes=writes, publish=publish,
-                seconds=tool_deadline(call.tool.name, server=call.tool.server),
+                seconds=tool_deadline(call.tool.name),
             )
         result = self._effect_result(call, result, outcome, writes)
         if self._tool_observer is not None:

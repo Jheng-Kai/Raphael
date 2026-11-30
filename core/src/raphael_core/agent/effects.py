@@ -40,10 +40,8 @@ def builtin_writes(tool, tier, arguments):
         and not (tool in MANAGEMENT_TOOLS and only_reads(tool, arguments)))
 
 
-def tool_deadline(tool, *, server=None):
-    from ..computer.tools import PRESENCE_TOOLS
-
-    if tool in ("ask_member", "computer") or tool in PRESENCE_TOOLS or server == "computer":
+def tool_deadline(tool):
+    if tool in ("ask_member", "computer"):
         return None
     return loop.TOOL_DEADLINE_S
 

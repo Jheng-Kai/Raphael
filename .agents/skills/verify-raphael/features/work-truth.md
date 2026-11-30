@@ -20,8 +20,9 @@ tool snapshots and the single CLI driver.
   gives its model the stored result of a completed call it replays. Migration 109
   installs the receipt schema after earlier database upgrades. Delegated desktop
   requests track computer input through confirmation and recovery. Observations,
-  screenshots and display cards remain repeatable. A read deadline reports that nothing changed,
-  and member exchanges and computer operations keep their own limits.
+  screenshots and display cards remain repeatable. A read deadline reports that
+  nothing changed. Only `ask_member` and `computer` keep their own longer
+  limits. Other tools on the computer server keep the general deadline.
 - The model reads the terminal class and the tool's instruction. Definite failures
   remain retryable and count toward the loop's failure checks. An uncertain dispatch
   directs the member to check the destination. Background completion commits the
