@@ -32,18 +32,20 @@ import threading
 from pathlib import Path
 
 from raphael_core.stdio_server import claim_stdout, run_stdio
-from raphael_core.protocol import NEWER_DATABASE, RpcError
+from raphael_core.protocol import DATABASE_RECOVERY, NEWER_DATABASE, RpcError
 from raphael_core.router import Router
 
 # Long enough for numpy to load from a cold disk; past this the core serves without it.
 LIBRARIES_TIMEOUT_S = 60.0
 
 
-class _NewerDatabaseRouter(Router):
-    """Keep the startup error on the normal RPC channel without building the application."""
+class _StartupRefusal(Router):
+    def __init__(self, code, message, data=None):
+        super().__init__()
+        self.code, self.message, self.data = code, message, data
 
     async def call(self, method: str, params: dict | None = None) -> None:
-        raise RpcError(NEWER_DATABASE, "newer_database")
+        raise RpcError(self.code, self.message, self.data)
 
 
 def import_speech_libraries() -> None:
@@ -100,7 +102,7 @@ def main() -> None:
     preload = threading.Thread(target=import_speech_libraries, name="raphael-preload", daemon=True)
     preload.start()
     app_module = load_application()  # native libraries: only after the claim
-    from raphael_core.brain.db import NewerDatabaseError
+    from raphael_core.brain.db import DatabaseRecoveryError, NewerDatabaseError
 
     logging.info("Startup phase=app_import since_process_start_ms=%.1f", elapsed_ms())
 
@@ -112,10 +114,16 @@ def main() -> None:
             fake_audio=Path(fake_audio) if fake_audio else None,
             fake_llm=os.environ.get("RAPHAEL_FAKE_LLM") == "1",
         )
-    except NewerDatabaseError as error:
+    except (NewerDatabaseError, DatabaseRecoveryError) as error:
         logging.error("%s", error)
+        if isinstance(error, DatabaseRecoveryError):
+            refusal = _StartupRefusal(DATABASE_RECOVERY, "database_recovery", {
+                "database": str(error.path), "backup": str(error.backup) if error.backup else None,
+            })
+        else:
+            refusal = _StartupRefusal(NEWER_DATABASE, "newer_database")
         preload.join(LIBRARIES_TIMEOUT_S)
-        run_stdio(_NewerDatabaseRouter(), output=protocol)
+        run_stdio(refusal, output=protocol)
         return
     # numpy hangs on Windows if it first loads while stdin is being read: see app.py.
     preload.join(LIBRARIES_TIMEOUT_S)

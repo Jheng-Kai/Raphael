@@ -432,7 +432,7 @@ fn hide_console_window(_command: &mut Command) {}
 enum Phase {
     Starting(u64, VecDeque<Notification>),
     Ready(u64, Value),
-    NewerDatabase(u64, RpcError),
+    StartupRefused(u64, RpcError),
     Gone,
     Down,
 }
@@ -727,10 +727,13 @@ async fn say_hello(shared: &Shared, generation: u64, event: &str) -> bool {
                     shared.rpc.notify_for(generation, notification);
                 }
             }
-            Err(err) if err.code == 1007 && err.message == "newer_database" => {
-                // The refusal router built no application. Keep its error available to the
-                // startup screen and updater without opening the pipe for ordinary calls.
-                *phase = Phase::NewerDatabase(generation, err);
+            Err(err)
+                if matches!(
+                    (err.code, err.message.as_str()),
+                    (1007, "newer_database") | (1008, "database_recovery")
+                ) =>
+            {
+                *phase = Phase::StartupRefused(generation, err);
             }
             Ok(hello) => {
                 let other = hello.get("protocol").and_then(Value::as_u64);
@@ -887,7 +890,7 @@ impl CoreProcess {
                 {
                     return Ok((*generation, hello.clone()));
                 }
-                Phase::NewerDatabase(generation, error)
+                Phase::StartupRefused(generation, error)
                     if starting.is_none_or(|start| start == *generation) =>
                 {
                     return Err(error.clone());
@@ -1350,6 +1353,10 @@ mod tests {
                 _ if mode == "newer" => {
                     json!({"jsonrpc": "2.0", "id": id, "error": {"code": 1007, "message": "newer_database"}})
                 }
+                Some("core.hello") if mode == "recovery" => {
+                    json!({"jsonrpc": "2.0", "id": id, "error": {"code": 1008, "message": "database_recovery",
+                        "data": {"database": "example.sqlite3", "backup": "example.recovery.sqlite3", "private": "discard"}}})
+                }
                 Some("core.hello") => {
                     json!({"jsonrpc": "2.0", "id": id, "result": {"protocol": 1, "version": "fake"}})
                 }
@@ -1681,6 +1688,23 @@ mod tests {
                 .unwrap_err()
                 .to_string(),
             "[1007] newer_database"
+        );
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn handshake_preserves_database_recovery_on_the_startup_screen() {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, mut events) = start_with_subscriber(fake_core_command("recovery"), &dir);
+        let error = core.call("settings.get", json!({})).await.unwrap_err();
+        assert_eq!(error.code, 1008);
+        assert_eq!(
+            crate::commands::window_error("settings.get", &error),
+            r#"[1008] database_recovery {"backup":"example.recovery.sqlite3","database":"example.sqlite3"}"#
+        );
+        assert_eq!(
+            crate::commands::window_error("members.list", &error),
+            "[1008] database_recovery"
         );
         assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
     }

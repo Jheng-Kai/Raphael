@@ -15,6 +15,64 @@ from raphael_core.brain.settings import SettingsStore
 from .conftest import item
 
 
+def test_migration_has_reopenable_recovery_point(tmp_path, monkeypatch):
+    path = tmp_path / "memory.db"
+    with closing(db.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        with conn:
+            conn.execute("CREATE TABLE recovery_sample(value TEXT)")
+            conn.execute("INSERT INTO recovery_sample VALUES ('preserve me')")
+
+    previous = set(tmp_path.glob("memory.db.recovery-*.sqlite3"))
+
+    def failed_migration(conn):
+        conn.execute("INSERT INTO recovery_sample VALUES ('migration write')")
+        raise sqlite3.OperationalError("forced migration failure")
+
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, failed_migration)
+    monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
+    with pytest.raises(db.DatabaseRecoveryError) as failure:
+        db.connect(path)
+    backups = list(set(tmp_path.glob("memory.db.recovery-*.sqlite3")) - previous)
+    assert len(backups) == 1
+    assert failure.value.backup == backups[0]
+    with closing(sqlite3.connect(backups[0])) as backup:
+        assert backup.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        assert backup.execute("PRAGMA user_version").fetchone()[0] == version
+        assert backup.execute("SELECT value FROM recovery_sample").fetchall() == [("preserve me",)]
+
+
+def test_corrupt_database_refuses_to_open_without_touching_files(tmp_path):
+    path = tmp_path / "memory.db"
+    original = b"not a valid SQLite database"
+    path.write_bytes(original)
+
+    with pytest.raises(db.DatabaseRecoveryError) as failure:
+        db.connect(path)
+    assert failure.value.path == path
+    assert failure.value.backup is None
+    assert {file.name: file.read_bytes() for file in tmp_path.iterdir()} == {path.name: original}
+
+
+def test_startup_checks_integrity_of_a_readable_database(tmp_path):
+    path = tmp_path / "memory.db"
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("CREATE TABLE sample(value INTEGER CHECK(value > 0))")
+        conn.execute("PRAGMA ignore_check_constraints=ON")
+        with conn:
+            conn.execute("INSERT INTO sample VALUES (-1)")
+        conn.execute(f"PRAGMA user_version={db.LATEST_VERSION}")
+        assert conn.execute("SELECT value FROM sample").fetchone()[0] == -1
+        conn.execute("PRAGMA ignore_check_constraints=OFF")
+        assert conn.execute("PRAGMA quick_check").fetchone()[0] != "ok"
+    original = path.read_bytes()
+
+    with pytest.raises(RuntimeError, match="Database startup failed") as failure:
+        db.connect(path).close()
+    assert type(failure.value).__name__ == "DatabaseRecoveryError"
+    assert {file.name: file.read_bytes() for file in tmp_path.iterdir()} == {path.name: original}
+
+
 @pytest.mark.parametrize("extended_path", [False, pytest.param(True, marks=pytest.mark.skipif(
     sys.platform != "win32", reason="Windows extended paths"
 ))])
@@ -435,7 +493,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 104
+LATEST = 106
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -781,12 +839,16 @@ SCHEMA_V103 = {
     "worker_tasks": [*SCHEMA_V100["worker_tasks"], "after_room_message_id INTEGER"],
 }
 
-SCHEMA_V104 = {**SCHEMA_V103, "routine_slots": [
-    "id INTEGER PK", "routine_id INTEGER NOT NULL", "scheduled INTEGER NOT NULL", "run_id INTEGER",
-    "skipped_at INTEGER", "reason TEXT",
-]}
+SCHEMA_V106 = {
+    **SCHEMA_V103,
+    "routine_slots": [
+        "id INTEGER PK", "routine_id INTEGER NOT NULL", "scheduled INTEGER NOT NULL", "run_id INTEGER",
+        "skipped_at INTEGER", "reason TEXT",
+    ],
+    "agent_inbox": [*SCHEMA_V103["agent_inbox"], "steered_into INTEGER"],
+}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105))
+PENDING_UPGRADES = (63, 64, *range(67, 105), 106)
 
 
 def test_upgrade_preserves_computer_choice_and_removes_desktop_control(monkeypatch, tmp_path):
@@ -855,7 +917,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
     db.migrate(conn)
     assert steps == expected_steps
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V104.items():
+    for table, columns in SCHEMA_V106.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry = conn.execute("SELECT kind,label,hint,origin,members,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1024,7 +1086,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V104) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V106) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1046,7 +1108,7 @@ def test_connect_creates_the_latest_schema(conn):
         "room_message_arrivals",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V104.items():
+    for table, columns in SCHEMA_V106.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [
@@ -1072,10 +1134,9 @@ def test_unread_migration_keeps_turn_and_manual_marks_after_read_only_preflight(
                 conn.executemany("INSERT INTO member_unread(member_id, unread_from) VALUES (?, ?)",
                                  [(0, turn), (2, None), (3, missing_turn)])
 
-    original = path.read_bytes()
+    original = {file.name: file.read_bytes() for file in tmp_path.iterdir()}
     db._check_existing_database(path)
-    assert path.read_bytes() == original
-    assert list(tmp_path.iterdir()) == [path]
+    assert {file.name: file.read_bytes() for file in tmp_path.iterdir()} == original
 
     with closing(db.connect(path)) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
@@ -1391,8 +1452,9 @@ def test_a_failed_v9_migration_leaves_the_database_at_v8(tmp_path):
     raw = sqlite3.connect(path)
     raw.execute("CREATE TABLE worker_tasks (x)")  # in the way of the v9 migration
     raw.commit()
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
+    assert isinstance(failure.value.__cause__, sqlite3.OperationalError)
     assert not raw.in_transaction
     assert raw.execute("PRAGMA user_version").fetchone()[0] == 8
     assert "task_id" not in [row[1] for row in raw.execute("PRAGMA table_info(tool_audit)")]
@@ -1430,8 +1492,9 @@ def test_a_failed_v10_migration_leaves_the_database_at_v9(tmp_path):
     raw = sqlite3.connect(path)
     raw.execute("CREATE TABLE open_targets (x)")  # in the way of the v10 migration
     raw.commit()
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
+    assert isinstance(failure.value.__cause__, sqlite3.OperationalError)
     assert not raw.in_transaction
     assert raw.execute("PRAGMA user_version").fetchone()[0] == 9
     raw.close()
@@ -1469,8 +1532,9 @@ def test_a_failed_v11_migration_leaves_the_database_at_v10(tmp_path):
     raw = sqlite3.connect(path)
     raw.execute("CREATE TABLE agent_steps (x)")  # in the way of the v11 migration
     raw.commit()
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
+    assert isinstance(failure.value.__cause__, sqlite3.OperationalError)
     assert not raw.in_transaction
     assert raw.execute("PRAGMA user_version").fetchone()[0] == 10
     assert "source" not in [c[1] for c in raw.execute("PRAGMA table_info(agent_turns)")]
@@ -1483,8 +1547,9 @@ def test_a_failed_v8_migration_leaves_the_database_at_v7(tmp_path):
     raw = sqlite3.connect(path)
     raw.execute("CREATE TABLE tool_audit (x)")  # in the way of the v8 migration
     raw.commit()
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
+    assert isinstance(failure.value.__cause__, sqlite3.OperationalError)
     assert not raw.in_transaction
     assert raw.execute("PRAGMA user_version").fetchone()[0] == 7
     assert "tool_audit_at" not in schema_names(raw, "index")
@@ -1512,8 +1577,9 @@ def test_a_failed_v5_migration_leaves_the_database_at_v4(tmp_path):
     raw = sqlite3.connect(path)
     raw.execute("CREATE TABLE agent_turns (x)")  # in the way of the v5 migration
     raw.commit()
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
+    assert isinstance(failure.value.__cause__, sqlite3.OperationalError)
     assert not raw.in_transaction
     assert raw.execute("PRAGMA user_version").fetchone()[0] == 4
     assert "agent_turns_created" not in schema_names(raw, "index")
@@ -1682,8 +1748,9 @@ def test_a_failed_v15_migration_leaves_the_database_at_v14(tmp_path, monkeypatch
     path = tmp_path / "v14.db"
     v14_database(path)
     monkeypatch.setattr(db, "_MEMBERS_TABLES", (*db._MEMBERS_TABLES, "NOT SQL"))
-    with pytest.raises(sqlite3.Error):
+    with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.connect(path)
+    assert isinstance(failure.value.__cause__, sqlite3.Error)
     raw = sqlite3.connect(path)
     assert raw.execute("PRAGMA user_version").fetchone()[0] == 14
     assert raw.execute("SELECT text FROM agent_summary").fetchone()[0] == "the summary"

@@ -7,6 +7,8 @@ use it, so open it on the thread that runs the brain's handlers.
 import json
 import sqlite3
 import logging
+import os
+import re
 import shutil
 import tempfile
 import time
@@ -2582,10 +2584,58 @@ COMMIT;
 
 
 LATEST_VERSION = max(_MIGRATIONS)
+RECOVERY_POINTS_KEPT = 3
 
 
 class NewerDatabaseError(RuntimeError):
     """The database was migrated by a newer build of Raphael."""
+
+
+class DatabaseRecoveryError(RuntimeError):
+    def __init__(self, path: Path, backup: Path | None, reason: str):
+        super().__init__(f"Database startup failed: {reason}")
+        self.path, self.backup = path, backup
+
+
+def _recovery_points(path: Path) -> list[Path]:
+    pattern = re.compile(re.escape(path.name) + r"\.recovery-\d{20}\.sqlite3")
+    try:
+        return sorted((file for file in path.parent.iterdir() if pattern.fullmatch(file.name) and file.is_file()),
+                      reverse=True)
+    except OSError:
+        return []
+
+
+def _recovery_error(path: Path, reason: str) -> DatabaseRecoveryError:
+    backups = _recovery_points(path)
+    return DatabaseRecoveryError(path, backups[0] if backups else None, reason)
+
+
+def _backup_database(conn: sqlite3.Connection, path: Path) -> Path:
+    previous = _recovery_points(path)
+    newest = int(previous[0].name[len(path.name) + len(".recovery-"):-len(".sqlite3")]) if previous else 0
+    backup = path.with_name(f"{path.name}.recovery-{max(time.time_ns(), newest + 1):020d}.sqlite3")
+    descriptor, temporary = tempfile.mkstemp(prefix=".recovery-", suffix=".tmp", dir=path.parent)
+    os.close(descriptor)
+    draft = Path(temporary)
+    try:
+        with closing(sqlite3.connect(draft)) as target:
+            conn.backup(target)
+            target.execute("PRAGMA journal_mode=DELETE")
+        draft.replace(backup)
+    finally:
+        draft.unlink(missing_ok=True)
+    for older in previous[RECOVERY_POINTS_KEPT - 1:]:
+        try:
+            older.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not rotate a database recovery point")
+    return backup
+
+
+def _check_integrity(conn: sqlite3.Connection) -> None:
+    if conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+        raise sqlite3.DatabaseError("Database integrity check failed")
 
 
 def _supported_version(conn: sqlite3.Connection) -> int:
@@ -2595,19 +2645,18 @@ def _supported_version(conn: sqlite3.Connection) -> int:
     return version
 
 
-def _check_existing_database(path: Path) -> None:
-    """Check without SQLite recovery or sidecar writes in the original directory."""
+def _check_existing_database(path: Path) -> bool:
     try:
         path.stat()
     except FileNotFoundError:
-        return
+        return False
     sidecars = [p for suffix in ("-wal", "-journal") if (p := path.with_name(path.name + suffix)).exists()]
     if not sidecars:
         # Keep UNC and extended Windows paths in the URI's path, where SQLite can open them.
         uri = "file:" + quote(str(path), safe="") + "?immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as reader:
             _supported_version(reader)
-        return
+        return False
     # SQLite ignores a WAL in immutable mode. Let it read the committed version and recover
     # if needed in a private snapshot. The desktop takes its single-instance lock before startup.
     with tempfile.TemporaryDirectory(prefix="raphael-schema-") as folder:
@@ -2617,6 +2666,8 @@ def _check_existing_database(path: Path) -> None:
             shutil.copyfile(sidecar, snapshot.with_name(sidecar.name))
         with closing(sqlite3.connect(snapshot)) as reader:
             _supported_version(reader)
+            _check_integrity(reader)
+    return True
 
 
 def connect(path: Path | str) -> sqlite3.Connection:
@@ -2624,16 +2675,26 @@ def connect(path: Path | str) -> sqlite3.Connection:
 
     Rows come back as sqlite3.Row. A file database runs in WAL mode.
     """
-    if path != ":memory:":
-        _check_existing_database(Path(path).absolute())
-    conn = sqlite3.connect(path)
+    file = Path(path).absolute() if path != ":memory:" else None
+    conn = None
     try:
+        checked_snapshot = file is not None and _check_existing_database(file)
+        conn = sqlite3.connect(path)
         conn.row_factory = sqlite3.Row
         _supported_version(conn)
+        if not checked_snapshot:
+            _check_integrity(conn)
         conn.execute("PRAGMA journal_mode=WAL")
         migrate(conn)
+    except (sqlite3.Error, OSError) as error:
+        if conn is not None:
+            conn.close()
+        if file is not None:
+            raise _recovery_error(file, "open") from error
+        raise
     except BaseException:
-        conn.close()
+        if conn is not None:
+            conn.close()
         raise
     return conn
 
@@ -2648,6 +2709,16 @@ def migrate(conn: sqlite3.Connection) -> None:
     from ..memory.terms import index_terms
     conn.create_function("raphael_search_pairs", 1, lambda text: index_terms(text or "", "", "").pairs, deterministic=True)
     conn.create_function("raphael_search_chars", 1, lambda text: index_terms(text or "", "", "").chars, deterministic=True)
+    backup = None
+    if version < LATEST_VERSION:
+        filename = conn.execute("PRAGMA database_list").fetchone()[2]
+        if filename:
+            file = Path(filename)
+            try:
+                conn.commit()
+                backup = _backup_database(conn, file)
+            except (OSError, sqlite3.Error) as error:
+                raise _recovery_error(file, "backup") from error
     for target in sorted(target for target in _MIGRATIONS if version < target <= LATEST_VERSION):
         step = _MIGRATIONS[target]
         began = time.perf_counter()
@@ -2656,7 +2727,12 @@ def migrate(conn: sqlite3.Connection) -> None:
                 step(conn)
             else:
                 conn.executescript(step)
+        except Exception as error:
+            conn.rollback()
+            if backup is not None:
+                raise DatabaseRecoveryError(file, backup, f"migration {target}") from error
+            raise
         except BaseException:
-            conn.rollback()  # a failed statement leaves the script's transaction open
+            conn.rollback()
             raise
         logger.info("Startup migration=%d elapsed_ms=%.1f", target, (time.perf_counter() - began) * 1000)

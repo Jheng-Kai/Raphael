@@ -14,10 +14,17 @@ core. First start and successful restarts reach the same CoreReady consumers.
 Notifications from a starting core reach existing subscribers in arrival order
 just after its readiness event. The startup queue drops the oldest notification
 when full and is discarded when the handshake fails, the core is replaced or it
-refuses a newer database. Failures use the restart budget and its existing
+refuses to open the database. Failures use the restart budget and its existing
 unavailable notice. A refusal to open a newer database still reaches the startup
 update screen (R-START-08). Optional core maintenance remains deferred. Buffered
 replies and notifications from a replaced core are discarded.
+
+R-START-10: the core runs SQLite quick check during startup and writes a recovery
+point next to the database with the SQLite backup API before applying pending
+migrations. It keeps the three latest recovery points. If integrity or migration
+fails, the startup notice shows the database path and localized recovery steps,
+including the latest backup path when available. The core, handshake and window
+tests cover this path through a failed migration and a corrupt database.
 
 Manual launch must not suspend the main webview before its first successful show.
 The shared show path resumes before showing and marks the successful first show;

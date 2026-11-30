@@ -52,6 +52,38 @@ export function mountNewerDataUpdate(panel: HTMLElement): void {
   draw();
 }
 
+export interface DatabaseRecovery {
+  database: string | null;
+  backup: string | null;
+}
+
+export function databaseRecovery(error: unknown): DatabaseRecovery | null {
+  const text = error instanceof Error ? error.message : error;
+  const prefix = "[1008] database_recovery";
+  if (typeof text !== "string" || (text !== prefix && !text.startsWith(prefix + " "))) return null;
+  try {
+    const data: unknown = JSON.parse(text.slice(prefix.length));
+    if (data && typeof data === "object") {
+      return {
+        database: "database" in data && typeof data.database === "string" ? data.database : null,
+        backup: "backup" in data && typeof data.backup === "string" ? data.backup : null,
+      };
+    }
+  } catch {}
+  return { database: null, backup: null };
+}
+
+export function mountDatabaseRecovery(panel: HTMLElement, recovery: DatabaseRecovery): () => void {
+  const draw = (): void => {
+    const { database, backup } = recovery;
+    patchHTML(panel, `<div class="startup-update"><p class="missing-note" role="status">${esc(t("missing.databaseRecovery"))}</p>` +
+      `${database ? `<p class="startup-update-result">${esc(t("missing.databaseRecoveryPath", { p0: database }))}</p>` : ""}` +
+      `<p class="startup-update-result">${esc(backup ? t("missing.databaseRecoveryBackup", { p0: backup }) : t("missing.databaseRecoveryNoBackup"))}</p></div>`);
+  };
+  draw();
+  return onLocaleChange(draw);
+}
+
 export interface Missing {
   resource: string;
   requirement: string;
@@ -60,7 +92,8 @@ export interface Missing {
 }
 
 const repairs = new Set(["models", "connections", "store", "search", "read", "vision", "pdf", "computer", "dictation"]);
-type MissingKey = Extract<MessageKey, `missing.${string}`> | "conn.emptyInstalled";
+type MissingKey = Exclude<Extract<MessageKey, `missing.${string}`>,
+  "missing.databaseRecoveryPath" | "missing.databaseRecoveryBackup"> | "conn.emptyInstalled";
 const messages: Record<string, MissingKey> = {
   "hidden": "missing.hidden",
   "routines": "missing.routines",
