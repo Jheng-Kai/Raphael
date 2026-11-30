@@ -163,6 +163,47 @@ async def test_send_now_leaves_drained_words_with_the_worker(wired, client, monk
     assert not background.service.words_held()
 
 
+async def test_steer_survives_core_exit_between_read_and_chat(wired, make_rig, client, monkeypatch):
+    import json
+
+    agent, background = wired
+    started, release = asyncio.Event(), asyncio.Event()
+    held = []
+    correction = "Use the new date."
+
+    async def thinking(**kwargs):
+        started.set()
+        await release.wait()
+        return turn("Checking the time.", [call("local_time", {}, "t1")])
+
+    background.client.replies = [thinking, report("The visit is planned.")]
+    client.chats = [answer("Recovered the correction.")]
+    _, task_id = start_task(agent, background)
+    await asyncio.wait_for(started.wait(), 5)
+    said = await typed(agent, correction)
+    assert said["steered"]
+    link = background.links.last
+    write = link.worker_peer._write
+
+    def hold_chat(line):
+        if json.loads(line).get("method") == "host.chat":
+            held.append(line)
+        else:
+            write(line)
+
+    with monkeypatch.context() as wire:
+        wire.setattr(link.worker_peer, "_write", hold_chat)
+        release.set()
+        await until(lambda: held)
+        assert agent.service._inbox.get(said["turn_id"])["state"] == "steering"
+        restarted = make_rig()
+        restarted.service.start()
+        await until(lambda: not restarted.service._drains)
+    assert restarted.service._inbox.get(said["turn_id"])["outcome"] == "completed"
+    assert len(client.chat_calls) == 1 and correction in str(client.chat_calls[0]["messages"])
+    assert restarted.service.turn(said["turn_id"]).text == "Recovered the correction."
+
+
 @pytest.mark.parametrize("brain", ["api", "cli"])
 async def test_words_a_background_task_reads_are_settled_once_and_a_restart_never_runs_them(wired, make_rig, client, monkeypatch,
                                                                                            tmp_path, brain):
