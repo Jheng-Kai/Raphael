@@ -11,10 +11,13 @@ The shell waits for a compatible `core.hello` before admitting calls or publishi
 ready on first start or after a restart (R-START-09). `main_events` subscribes to
 the supervisor's events and replays current readiness once for an already-ready
 core. First start and successful restarts reach the same CoreReady consumers.
-Failures use the restart budget and its existing unavailable notice. A refusal to
-open a newer database still reaches the startup update screen (R-START-08).
-Optional core maintenance remains deferred. Buffered replies and notifications
-from a replaced core are discarded.
+Notifications from a starting core reach existing subscribers in arrival order
+just after its readiness event. The startup queue drops the oldest notification
+when full and is discarded when the handshake fails, the core is replaced or it
+refuses a newer database. Failures use the restart budget and its existing
+unavailable notice. A refusal to open a newer database still reaches the startup
+update screen (R-START-08). Optional core maintenance remains deferred. Buffered
+replies and notifications from a replaced core are discarded.
 
 Manual launch must not suspend the main webview before its first successful show.
 The shared show path resumes before showing and marks the successful first show;
@@ -36,7 +39,8 @@ hidden state. Native runner tests cover twenty independent launch plans,
 request-versus-completion evidence and pre-CDP page instrumentation.
 Rust webview_power tests protect manual startup and explicit autostart; commands
 tests protect CoreReady's wire shape, the restarted-core mapping and the startup
-notice. The `core_process` sidecar tests cover a compatible hello, incompatible
+notice. The `core_process` sidecar tests cover notifications immediately before
+and after hello on first start and restart, a full startup queue, incompatible
 versions, RPC errors, timeouts, stale replies and notifications, and the newer-data
 refusal. The core's `test_main_startup.py` and `test_startup_latency.py` cover the
 refusal router and deferred maintenance.

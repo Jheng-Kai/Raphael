@@ -34,7 +34,9 @@ use tokio::sync::watch;
 mod stderr;
 
 pub use crate::rpc::CoreApi;
-use crate::rpc::{CORE_EXITED, Notification, Notifications, RpcClient, RpcError, lock};
+use crate::rpc::{
+    CORE_EXITED, NOTIFICATION_BACKLOG, Notification, Notifications, RpcClient, RpcError, lock,
+};
 
 /// Sent after the initial process answers with the shell's protocol version.
 pub const CORE_READY: &str = "core.ready";
@@ -52,6 +54,8 @@ type ExitHook = Box<dyn Fn() + Send + Sync>;
 /// The protocol version this app speaks (`PROTOCOL_VERSION` in the core's `protocol.py`).
 const PROTOCOL_VERSION: u64 = 1;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(60);
+// Leave room for the readiness event when the startup queue is released to subscribers.
+const STARTUP_NOTIFICATION_BACKLOG: usize = NOTIFICATION_BACKLOG - 1;
 
 /// Thirty days: long enough that no turn ever meets it, while the wait stays a plain deadline like every other call's.
 const TURN_TIMEOUT_S: u64 = 30 * 24 * 3600;
@@ -425,9 +429,8 @@ fn hide_console_window(command: &mut Command) {
 #[cfg(not(windows))]
 fn hide_console_window(_command: &mut Command) {}
 
-#[derive(Clone)]
 enum Phase {
-    Starting(u64),
+    Starting(u64, VecDeque<Notification>),
     Ready(u64, Value),
     NewerDatabase(u64, RpcError),
     Gone,
@@ -453,6 +456,31 @@ struct Shared {
 impl Shared {
     fn is_stopping(&self) -> bool {
         self.stopping.load(Ordering::SeqCst)
+    }
+
+    fn handle_line(&self, generation: u64, line: &str) {
+        let Some(notification) = self.rpc.handle_line_for(generation, line) else {
+            return;
+        };
+        // Use the same phase lock as readiness and retirement so a live notification cannot
+        // pass the readiness event or the startup queue.
+        self.phase.send_if_modified(|phase| {
+            match phase {
+                Phase::Starting(current, held) if *current == generation => {
+                    if held.len() == STARTUP_NOTIFICATION_BACKLOG {
+                        held.pop_front();
+                        log::warn!("discarded the oldest core startup notification: queue full");
+                    }
+                    held.push_back(notification);
+                }
+                Phase::Ready(current, _) if *current == generation => {
+                    self.rpc.notify_for(generation, notification);
+                }
+                _ => {}
+            }
+            // Queue changes do not wake calls waiting for the core's phase to change.
+            false
+        });
     }
 
     /// Kills the running core, if there is one.
@@ -553,7 +581,9 @@ fn spawn_core(shared: &Arc<Shared>, exits: &mpsc::Sender<()>) -> Result<u64, Str
 
     shared.rpc.set_writer(Some(Box::new(stdin)));
     let generation = shared.rpc.advance_generation();
-    shared.phase.send_replace(Phase::Starting(generation));
+    shared
+        .phase
+        .send_replace(Phase::Starting(generation, VecDeque::new()));
     let threads = thread::Builder::new()
         .name("core-stderr".to_owned())
         .spawn(move || log_stderr(stderr))
@@ -626,10 +656,7 @@ fn read_stdout(shared: &Shared, generation: u64, stdout: ChildStdout, exits: &mp
         match read_pipe_line(&mut lines, &mut line, MAX_RPC_LINE) {
             Ok(PipeLine::End) => break,
             Ok(PipeLine::Complete) => {
-                let ready = matches!(*shared.phase.borrow(), Phase::Ready(current, _) if current == generation);
-                shared
-                    .rpc
-                    .handle_line_for(generation, &String::from_utf8_lossy(&line), ready);
+                shared.handle_line(generation, &String::from_utf8_lossy(&line));
             }
             Ok(PipeLine::Oversized) => log::warn!("discarded an oversized core protocol line"),
             Err(err) => {
@@ -680,7 +707,10 @@ async fn say_hello(shared: &Shared, generation: u64, event: &str) -> bool {
         )
         .await;
     shared.phase.send_if_modified(|phase| {
-        if !matches!(*phase, Phase::Starting(current) if current == generation) || shared.is_stopping() {
+        let Phase::Starting(current, held) = phase else {
+            return false;
+        };
+        if *current != generation || shared.is_stopping() {
             return false;
         }
         match reply {
@@ -690,8 +720,12 @@ async fn say_hello(shared: &Shared, generation: u64, event: &str) -> bool {
                     "core.hello: protocol {PROTOCOL_VERSION}, core version {}",
                     hello.get("version").and_then(Value::as_str).unwrap_or("?")
                 );
+                let held = std::mem::take(held);
                 *phase = Phase::Ready(generation, hello);
                 shared.rpc.notify_for(generation, local_notification(event));
+                for notification in held {
+                    shared.rpc.notify_for(generation, notification);
+                }
             }
             Err(err) if err.code == 1007 && err.message == "newer_database" => {
                 // The refusal router built no application. Keep its error available to the
@@ -845,30 +879,29 @@ impl CoreProcess {
 
     async fn ready_for_call(&self) -> Result<(u64, Value), RpcError> {
         let mut phases = self.shared.phase.subscribe();
-        let mut phase = phases.borrow_and_update().clone();
-        let starting = match phase {
-            Phase::Starting(generation) => Some(generation),
-            _ => None,
-        };
+        let mut starting = None;
         loop {
-            match phase {
+            match &*phases.borrow_and_update() {
                 Phase::Ready(generation, hello)
-                    if starting.is_none_or(|start| start == generation) =>
+                    if starting.is_none_or(|start| start == *generation) =>
                 {
-                    return Ok((generation, hello));
+                    return Ok((*generation, hello.clone()));
                 }
                 Phase::NewerDatabase(generation, error)
-                    if starting.is_none_or(|start| start == generation) =>
+                    if starting.is_none_or(|start| start == *generation) =>
                 {
-                    return Err(error);
+                    return Err(error.clone());
                 }
-                Phase::Starting(generation) if starting == Some(generation) => {}
+                Phase::Starting(generation, _)
+                    if starting.is_none_or(|start| start == *generation) =>
+                {
+                    starting = Some(*generation);
+                }
                 _ => break,
             }
             if phases.changed().await.is_err() {
                 break;
             }
-            phase = phases.borrow_and_update().clone();
         }
         Err(RpcError::new(CORE_EXITED, "the core is not running"))
     }
@@ -1225,6 +1258,7 @@ mod tests {
     const FAKE_CORE: &str = "RAPHAEL_TEST_FAKE_CORE";
     /// A file the stand-in core adds a line to each time it starts.
     const FAKE_CORE_LOG: &str = "RAPHAEL_TEST_FAKE_CORE_LOG";
+    const FAKE_CORE_HELLO_GATE: &str = "RAPHAEL_TEST_FAKE_CORE_HELLO_GATE";
     const FAKE_APP: &str = "RAPHAEL_TEST_FAKE_APP";
 
     #[test]
@@ -1275,8 +1309,27 @@ mod tests {
                 continue;
             };
             let id = request["id"].clone();
-            let reply = match request["method"].as_str() {
-                Some("core.hello") if mode == "wrong" => {
+            let method = request["method"].as_str();
+            if method == Some("core.hello") {
+                if let Some(gate) = std::env::var_os(FAKE_CORE_HELLO_GATE) {
+                    let gate = Path::new(&gate);
+                    while !gate.exists() {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                }
+                if matches!(mode, "startup" | "wrong-startup" | "newer") {
+                    send(&json!({"jsonrpc": "2.0", "method": "brains.changed"}));
+                }
+                if mode == "startup-overflow" {
+                    for sequence in 0..NOTIFICATION_BACKLOG {
+                        send(
+                            &json!({"jsonrpc": "2.0", "method": "test.startup", "params": sequence}),
+                        );
+                    }
+                }
+            }
+            let reply = match method {
+                Some("core.hello") if matches!(mode, "wrong" | "wrong-startup") => {
                     json!({"jsonrpc": "2.0", "id": id, "result": {"protocol": 2}})
                 }
                 Some("core.hello") if mode == "silent" => continue,
@@ -1315,6 +1368,9 @@ mod tests {
                 }
             };
             send(&reply);
+            if method == Some("core.hello") && mode == "startup" {
+                send(&json!({"jsonrpc": "2.0", "method": "member.notice"}));
+            }
         }
         if mode == "stubborn" {
             // A core that never notices that its input has closed. (Not for ever, so that a test
@@ -1347,6 +1403,21 @@ mod tests {
             delay: Duration::from_millis(delay_ms),
             ..RestartPolicy::DEFAULT
         }
+    }
+
+    /// Subscribe while the child is still waiting to write its hello and startup events.
+    fn start_with_subscriber(
+        mut command: CoreCommand,
+        dir: &tempfile::TempDir,
+    ) -> (Arc<CoreProcess>, Notifications) {
+        let gate = dir.path().join("hello");
+        command
+            .env
+            .push((FAKE_CORE_HELLO_GATE.to_owned(), gate.display().to_string()));
+        let core = CoreProcess::start_with(command, quick_restarts(20)).unwrap();
+        let events = core.subscribe_page();
+        std::fs::write(&gate, []).unwrap();
+        (core, events)
     }
 
     /// The next notification called `method`, skipping the others.
@@ -1475,12 +1546,9 @@ mod tests {
         // The supervisor reaps the old process before replacement. Deliver its buffered frames
         // at the stdout decoder here, where a late frame must still be rejected.
         let late = std::fs::read_to_string(starts.with_extension("reply")).unwrap();
-        core.shared.rpc.handle_line_for(retired, &late, true);
-        core.shared.rpc.handle_line_for(
-            retired,
-            r#"{"jsonrpc":"2.0","method":"audio.level"}"#,
-            true,
-        );
+        core.shared.handle_line(retired, &late);
+        core.shared
+            .handle_line(retired, r#"{"jsonrpc":"2.0","method":"audio.level"}"#);
         assert_eq!(
             core.call("core.hello", json!({})).await.unwrap()["version"],
             "fake"
@@ -1500,6 +1568,78 @@ mod tests {
         assert!(matches!(reloaded.try_recv(), Err(TryRecvError::Empty)));
         core.kill_child_for_test();
         wait_for(&mut events, CORE_RESTARTED, Duration::from_secs(4)).await;
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    async fn next_startup_event(events: &mut Notifications, expected: &str) -> Notification {
+        let event = tokio::time::timeout(Duration::from_secs(2), events.recv())
+            .await
+            .unwrap_or_else(|_| panic!("timed out waiting for {expected}"))
+            .unwrap();
+        assert_eq!(event.method, expected);
+        event
+    }
+
+    async fn assert_startup_notifications(
+        core: &CoreProcess,
+        events: &mut Notifications,
+        readiness: &str,
+    ) {
+        next_startup_event(events, readiness).await;
+        next_startup_event(events, "brains.changed").await;
+        next_startup_event(events, "member.notice").await;
+        // The fake core answers only after writing both notifications.
+        core.call("test.echo", json!({})).await.unwrap();
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn handshake_delivers_startup_notifications_after_first_ready() {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, mut events) = start_with_subscriber(fake_core_command("startup"), &dir);
+        assert_startup_notifications(&core, &mut events, CORE_READY).await;
+    }
+
+    #[tokio::test]
+    async fn handshake_discards_startup_notifications_from_incompatible_core() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut command = fake_core_command("wrong-startup-then-serve");
+        let starts = dir.path().join("starts.log");
+        command
+            .env
+            .push((FAKE_CORE_LOG.to_owned(), starts.display().to_string()));
+        let (core, mut events) = start_with_subscriber(command, &dir);
+        next_startup_event(&mut events, CORE_GONE).await;
+        next_startup_event(&mut events, CORE_RESTARTED).await;
+        core.call("test.echo", json!({})).await.unwrap();
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn handshake_delivers_startup_notifications_after_restart() {
+        let core =
+            CoreProcess::start_with(fake_core_command("startup"), quick_restarts(20)).unwrap();
+        core.call("test.echo", json!({})).await.unwrap();
+        let mut events = core.subscribe();
+        assert_eq!(
+            core.call("test.crash", json!({})).await.unwrap_err().code,
+            CORE_EXITED
+        );
+        next_startup_event(&mut events, CORE_GONE).await;
+        assert_startup_notifications(&core, &mut events, CORE_RESTARTED).await;
+    }
+
+    #[tokio::test]
+    async fn handshake_keeps_readiness_when_startup_notifications_overflow() {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, mut events) = start_with_subscriber(fake_core_command("startup-overflow"), &dir);
+        // Let the entire batch arrive before reading to cover the broadcast capacity too.
+        core.call("test.echo", json!({})).await.unwrap();
+        next_startup_event(&mut events, CORE_READY).await;
+        for sequence in 1..NOTIFICATION_BACKLOG {
+            let event = next_startup_event(&mut events, "test.startup").await;
+            assert_eq!(event.params, json!(sequence));
+        }
         assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
     }
 
@@ -1526,8 +1666,8 @@ mod tests {
 
     #[tokio::test]
     async fn handshake_preserves_newer_database_refusal() {
-        let core = CoreProcess::start_with(fake_core_command("newer"), quick_restarts(20)).unwrap();
-        let mut events = core.subscribe_page();
+        let dir = tempfile::tempdir().unwrap();
+        let (core, mut events) = start_with_subscriber(fake_core_command("newer"), &dir);
         assert_eq!(
             core.call("settings.get", json!({}))
                 .await

@@ -27,7 +27,7 @@ pub const TIMEOUT: i64 = -32001;
 
 /// How many notifications a subscriber may fall behind before it starts to lose the oldest ones.
 /// The core sends `audio.level` 30 to 60 times a second, so this is a few seconds of backlog.
-const NOTIFICATION_BACKLOG: usize = 1024;
+pub(crate) const NOTIFICATION_BACKLOG: usize = 1024;
 
 /// An error that crosses the boundary: the `error` of a response, or one made up here for a call
 /// that could not be completed ([`CORE_EXITED`], [`TIMEOUT`]). The core's own codes are 1001 and
@@ -316,13 +316,17 @@ impl RpcClient {
     /// on to the subscribers. Anything else is logged and dropped.
     #[cfg(test)]
     pub fn handle_line(&self, line: &str) {
-        self.handle_line_for(self.generation(), line, true);
+        let generation = self.generation();
+        if let Some(notification) = self.handle_line_for(generation, line) {
+            self.notify_for(generation, notification);
+        }
     }
 
-    pub fn handle_line_for(&self, generation: u64, line: &str, notify: bool) {
+    /// Resolves replies and returns notifications for the process supervisor to route.
+    pub fn handle_line_for(&self, generation: u64, line: &str) -> Option<Notification> {
         let line = line.trim();
         if line.is_empty() || generation != self.generation() {
-            return;
+            return None;
         }
         match parse_line(line) {
             Some(Incoming::Response { id, result }) => {
@@ -333,15 +337,13 @@ impl RpcClient {
                     None => log::debug!("ignoring the reply to call {id}: nobody is waiting"),
                 }
             }
-            Some(Incoming::Notification(notification)) if notify => {
-                self.notify_for(generation, notification);
-            }
-            Some(Incoming::Notification(_)) => {}
+            Some(Incoming::Notification(notification)) => return Some(notification),
             None => log::warn!(
                 "ignoring a line from the core that is not a JSON-RPC reply or notification ({})",
                 unreadable(line)
             ),
         }
+        None
     }
 
     /// Ends every waiting call with `err`. The process manager calls it when the core exits.
