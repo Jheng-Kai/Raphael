@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from raphael_core.agent.owner_questions import OWNER
 from raphael_core.agent.history import AgentHistory
 from raphael_core.members.service import CATCH_UP_MS, TICK_S
 
@@ -138,7 +139,7 @@ async def test_routine_waiting_status_comes_from_its_real_background_question_st
     exceptions = [item for item in overview["calendar_items"] if item.get("run_status") == "confirm"]
     assert bool(exceptions) == (kind != "children")
     if kind == "ask_owner":
-        questions.settle(card["id"], {"state":"answered", "answer":"Sample A"})
+        questions.settle(card["id"], {"state":"answered", "answer":"Sample A"}, answerer=OWNER)
     elif kind == "permission":
         store.close_question("sample-permission", "approved")
     assert (await rig.call("routines.runs", {"routine_id":routine["id"]}))["runs"][0]["status"] == "running"

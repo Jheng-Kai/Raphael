@@ -13,6 +13,7 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs"
 import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { failureExcerpt } from "./verify-checks.mjs";
 
 /** How many shares: RAPHAEL_VERIFY_SHARES, or half the cores and at most the eight CI uses (the machine is shared with
  *  the app, a build or a look run). */
@@ -27,6 +28,13 @@ export function summary(log) {
   const failures = lines.filter(line => /^(FAILED|ERROR) /.test(line));
   const last = [...lines].reverse().find(line => /\b(passed|failed|errors?|no tests ran|deselected)\b/.test(line)) ?? "";
   return { failures, last: last.replace(/^=+\s*|\s*=+$/g, "") };
+}
+
+export function report(index, shares, code, text) {
+  const { failures, last } = summary(text), ok = code === 0 || code === 5;
+  const lines = [`share ${index}/${shares}: ${ok ? "PASS" : `FAIL (exit ${code})`} ${last}`, ...failures.map(line => `  ${line}`)];
+  if (!ok) lines.push(failures.length ? failureExcerpt(text) : text.split(/\r?\n/).slice(-40).join("\n"));
+  return { ok, lines };
 }
 
 /** One pytest process for share `index` of `shares`, its output in `log`; resolves to its exit code. */
@@ -46,11 +54,9 @@ export async function run([python, ...pytest], shares = shareCount()) {
   const results = await Promise.all(Array.from({ length: shares }, (_, i) => share(python, pytest, i + 1, shares, base)));
   let failed = false;
   for (const { index, code, log } of results) {
-    const text = readFileSync(log, "utf8"), { failures, last } = summary(text), ok = code === 0 || code === 5;
+    const { ok, lines } = report(index, shares, code, readFileSync(log, "utf8"));
     failed ||= !ok;
-    console.log(`share ${index}/${shares}: ${ok ? "PASS" : `FAIL (exit ${code})`} ${last}`);
-    for (const line of failures) console.log(`  ${line}`);
-    if (!ok && !failures.length) console.log(text.split(/\r?\n/).slice(-40).join("\n"));
+    for (const line of lines) console.log(line);
   }
   rmSync(base, { recursive: true, force: true });
   return failed ? 1 : 0;

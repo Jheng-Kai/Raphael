@@ -1,5 +1,6 @@
 """Activity follows real worker RPC callbacks, including a reused worker peer."""
 
+from raphael_core.agent.owner_questions import OWNER
 from .conftest import call, report, turn, until, use
 
 
@@ -27,7 +28,7 @@ async def test_background_approval_is_blocked_then_tracks_approved_tool(make_rig
     await until(lambda: not rig.service.activity.running)
     assert states(rig)[-1] == "blocked" and "done" not in states(rig)
     [question] = rig.service.waiting_questions()
-    rig.service.answer(task, question["id"], True)
+    rig.service.answer(task, question["id"], True, answerer=OWNER)
     await until(lambda: rig.task(task).state == "done")
     await until(lambda: not rig.service.activity.running)
     assert states(rig)[-5:] == ["thinking", "working", "thinking", "done", "idle"]
