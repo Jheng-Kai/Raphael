@@ -43,7 +43,7 @@ export function createAutomationsPage(app: AppContext): Page {
   /** The slimes a routine can be dragged onto, the chief first; `everyone` also has Raphael, whose routines still show. */
   let members: Member[] = [], everyone: Member[] = [], routines: Routine[] = [];
   let items: HomeItem[] = [];
-  let google: GoogleCalendarState | undefined;
+  let google: GoogleCalendarState | undefined, googleReason = "";
   let runCounts = new Map<number, number>();
   let logs = new Map<number, RoutineRun[]>(), period: Period = "week", date = new Date(), mini = new Date();
   let focusedHomeItem = "", detailOnLoad = false, createOnLoad = false;
@@ -91,12 +91,12 @@ export function createAutomationsPage(app: AppContext): Page {
       const [people, plans, home] = await Promise.all([api.membersList(getLocale()), api.routinesList(), api.homeOverview(false, month)]);
       const histories = await Promise.all(plans.routines.map(async r => [r.id, await api.routineRuns(r.id)] as const));
       if (mine !== loads || !visible) return;
-      const stamp = JSON.stringify([people, plans, histories, home.calendar_events ?? home.calendar, home.calendar_google]);
+      const stamp = JSON.stringify([people, plans, histories, home.calendar_events ?? home.calendar, home.calendar_google, home.calendar_note]);
       const same = stamp === readStamp && !pending;
       readStamp = stamp;
       everyone = people.members; members = chiefFirst(people.members, primaryIdOf(people)); routines = plans.routines;
       items = (home.calendar_events ?? home.calendar).filter(item => item.kind === "event" || item.kind === "own");
-      google = home.calendar_google;
+      google = home.calendar_google; googleReason = home.calendar_note ?? "";
       logs = new Map(histories.map(([id, h]) => [id, h.runs])); runCounts = new Map(histories.map(([id, h]) => [id, h.total ?? h.runs.length])); pending = false; if (!same) draw();
       if (focusedHomeItem) {
         const target = [...el.querySelectorAll<HTMLElement>("[data-calendar-item]")].find(item => item.dataset.calendarItem === focusedHomeItem ||
@@ -114,8 +114,8 @@ export function createAutomationsPage(app: AppContext): Page {
       const home = await api.homeOverview(true, month);
       if (mine !== loads || !visible) return;
       const next = (home.calendar_events ?? home.calendar).filter(item => item.kind === "event" || item.kind === "own");
-      if (JSON.stringify(next) === JSON.stringify(items) && home.calendar_google === google) return;
-      items = next; google = home.calendar_google; draw();
+      if (JSON.stringify(next) === JSON.stringify(items) && home.calendar_google === google && (home.calendar_note ?? "") === googleReason) return;
+      items = next; google = home.calendar_google; googleReason = home.calendar_note ?? ""; draw();
     } catch { /* The first paint stays; the next load reads it again. */ }
   }
 
@@ -168,7 +168,7 @@ export function createAutomationsPage(app: AppContext): Page {
       `<span class="au-check">${ico("check")}</span>${lead}<span class="au-source-name">${esc(label)}</span></button>`;
   }
   function railHTML(): string {
-    const notice = googleNoticeHTML(google, { go: 'data-calendar-go="connections"', dismiss: "data-calendar-dismiss", wordsAfter: true });
+    const notice = googleNoticeHTML(google, { go: 'data-calendar-go="connections"', dismiss: "data-calendar-dismiss", wordsAfter: true, reason: googleReason });
     return `<aside class="au-calendar-side">` +
       btn(ico("plus") + esc(t("auto.create")), "pri au-create", ' data-au="new"') +
       `<div class="au-month-head"><b>${esc(monthLabel(mini))}</b><span class="au-step">${iconButton("left", t("auto.monthPrevious"), ' data-au="month-prev"')}${iconButton("right", t("auto.monthNext"), ' data-au="month-next"')}</span></div>${monthGrid(mini, dateKey(date), "data-mini-date")}` +

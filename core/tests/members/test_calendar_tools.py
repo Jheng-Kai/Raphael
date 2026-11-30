@@ -289,7 +289,7 @@ class Connected:
     async def call_google(self, name, args):
         from raphael_core.connectors.http import ConnectorFailure
         if self.fails:
-            raise ConnectorFailure("network")
+            raise ConnectorFailure(self.fails if isinstance(self.fails, str) else "network")
         return {"timeZone": "UTC", "items": [{"id": "g1", "summary": "外部會議", "start": {"dateTime": f"{TODAY}T10:00:00+00:00"}, "end": {"dateTime": f"{TODAY}T11:30:00+00:00"}}]}
 
 
@@ -371,6 +371,31 @@ async def test_a_google_event_has_its_length_and_a_read_that_works_again_clears_
     assert value["calendar_google"] == "connected"
     [event] = [item for item in value["calendar_events"] if item["kind"] == "event"]
     assert event["end_ms"] - event["at_ms"] == 90 * 60_000
+
+
+async def test_a_calendar_read_held_for_a_changed_tool_says_why_and_a_failed_one_says_nothing_more(setup, home):
+    import asyncio
+    from raphael_core.home import ConnectedCalendar
+    rig, team = setup
+    composio = {"id": "composio:googlecalendar", "status": "ACTIVE", "enabled_tools": ["GOOGLECALENDAR_EVENTS_LIST"]}
+    link = Connected([composio], "descriptor_changed")
+    clock = [0]
+    home.calendar_events = ConnectedCalendar(link, link, now_ms=lambda: clock[0])
+    await rig.call("home.overview", {"refresh": True})
+    await asyncio.gather(*home.calendar_events._tasks.values())
+    value = await rig.call("home.overview", {"ui_language": "en"})
+    assert value["calendar_google"] == "unreadable"
+    assert "COMPOSIO_MULTI_EXECUTE_TOOL" in value["calendar_note"] and "changed" in value["calendar_note"]
+    link.fails = True
+    clock[0] = 60_000
+    await rig.call("home.overview", {"refresh": True})
+    await asyncio.gather(*home.calendar_events._tasks.values())
+    assert (await rig.call("home.overview"))["calendar_note"] == ""
+    link.fails = False
+    clock[0] = 120_000
+    await rig.call("home.overview", {"refresh": True})
+    await asyncio.gather(*home.calendar_events._tasks.values())
+    assert (await rig.call("home.overview"))["calendar_google"] == "connected"
 
 
 async def test_a_connection_error_is_unreadable_too(setup, home):

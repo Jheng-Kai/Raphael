@@ -12,6 +12,7 @@ from .clock import wall_clock_ms
 from .agent.speaker import RAPHAEL_NAMES
 from .agent.owner_questions import OwnerQuestions
 from .connectors.http import ConnectorFailure
+from .integrations.descriptor import held_words
 from .members.schedule import first_eligible_slot, next_run
 from .members.store import ROUTINE_RUN_STATUS_SQL
 from .own_calendar import CalendarStore, own_item
@@ -26,6 +27,7 @@ CALENDAR_RANGE_LIMIT = 24
 GOOGLE_CONNECTED = "connected"
 GOOGLE_NOT_CONNECTED = "not_connected"
 GOOGLE_UNREADABLE = "unreadable"
+CALENDAR_HELD = ("Composio", "COMPOSIO_MULTI_EXECUTE_TOOL")
 logger = logging.getLogger(__name__)
 
 
@@ -61,6 +63,7 @@ class Overview(TypedDict):
     calendar_days: list[str]
     calendar_events: list[HomeItem]
     calendar_google: str
+    calendar_note: str
     calendar_items: list[HomeItem]
     calendar_counts: dict[str, int]
     counts: dict[str, int]
@@ -92,6 +95,7 @@ class ConnectedCalendar:
     def __init__(self, router, connectors, *, now_ms=wall_clock_ms, notify=None):
         self.router, self.connectors = router, connectors
         self.failed = False  # the last read of a connected calendar did not come back
+        self.held = False  # ... because its tool changed and waits for a review
         self.now_ms, self.notify = now_ms, notify
         self._cache = OrderedDict()
         self._attempts = OrderedDict()
@@ -117,6 +121,9 @@ class ConnectedCalendar:
         return (toolkit.get("status") == "ACTIVE" and toolkit.get("enabled", True)
                 and "GOOGLECALENDAR_EVENTS_LIST" in toolkit.get("enabled_tools", [])
                 and "GOOGLECALENDAR_EVENTS_LIST" not in toolkit.get("disabled_tools", []))
+
+    def note(self, language: str) -> str:
+        return held_words(language, CALENDAR_HELD[0], CALENDAR_HELD[1]) if self.failed and self.held else ""
 
     async def state(self) -> str:
         """What the owner is told of Google beside the calendar. Reads no provider."""
@@ -196,12 +203,13 @@ class ConnectedCalendar:
                 items = self._parse(response, start_ms, end_ms)
                 if key in self._attempts:
                     self._keep(self._cache, key, items)
-                self.failed = False
+                self.failed = self.held = False
                 return items
         except Exception as exc:
             # Provider failures must not hide pending work or expose private diagnostics; the window says it could not read.
             logger.warning("Google Calendar could not be read: %s", type(exc).__name__)
             self.failed = True
+            self.held = isinstance(exc, ConnectorFailure) and exc.kind == "descriptor_changed"
         finally:
             self._tasks.pop(key, None)
             if before != (self._cache.get(key, []), self.failed) and self.notify:
@@ -514,7 +522,8 @@ class HomeOverview:
         today.sort(key=lambda r: (r["at_ms"], r["id"]))
         calendar.sort(key=lambda r: (r["at_ms"], r["id"]))
         google = await self.google_state()
+        note = self.calendar_events.note(self.members._ui_language(params)) if isinstance(self.calendar_events, ConnectedCalendar) else ""
         return {"generated_at_ms": now, "today": today, "reports": reports[:REPORT_LIMIT],
                 "calendar": calendar[:CALENDAR_LIMIT], "calendar_days": sorted(calendar_days), "calendar_events": events,
-                "calendar_google": google, "counts": {"today": len(today), "reports": len(reports), "calendar": len(calendar)},
+                "calendar_google": google, "calendar_note": note if google == GOOGLE_UNREADABLE else "", "counts": {"today": len(today), "reports": len(reports), "calendar": len(calendar)},
                 "calendar_items": [value for key in sorted(month_items) for value in month_items[key]], "calendar_counts": month_counts}

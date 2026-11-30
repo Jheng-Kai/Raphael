@@ -668,8 +668,8 @@ describe("the calendar's own events",()=>{
 });
 
 describe("what the calendar says of Google",()=>{
- const open=async(state:string,items:HomeItem[]=[own(4,"Dentist",at(14),at(15))]):Promise<{page:ReturnType<typeof createAutomationsPage>;go:ReturnType<typeof vi.fn>}>=>{
-  api.homeOverview.mockResolvedValue({calendar:[],calendar_events:items,calendar_google:state});
+ const open=async(state:string,items:HomeItem[]=[own(4,"Dentist",at(14),at(15))],note=""):Promise<{page:ReturnType<typeof createAutomationsPage>;go:ReturnType<typeof vi.fn>}>=>{
+  api.homeOverview.mockResolvedValue({calendar:[],calendar_events:items,calendar_google:state,calendar_note:note});
   const context=app();const page=createAutomationsPage(context);document.body.append(page.el);page.show("calendar-week:2026-10-24" as never);await flush();
   return {page,go:context.go as ReturnType<typeof vi.fn>};
  };
@@ -695,6 +695,14 @@ describe("what the calendar says of Google",()=>{
   // The button names the sidebar's own entry (Connect apps), never a Settings path that no longer exists.
   expect(page.el.querySelector('[data-calendar-go]')!.textContent).toContain("Connect apps");
   click('[data-calendar-go]');expect(go).toHaveBeenCalledWith("settings","connections");
+  page.hide();
+ });
+ test("a read held for a changed tool says the core's reason in place of the general one",async()=>{
+  const reason="Composio's tool COMPOSIO_MULTI_EXECUTE_TOOL changed since you approved it, so it was not run.";
+  const {page}=await open("unreadable",[own(4,"Dentist",at(14),at(15))],reason);
+  const words=page.el.querySelector('.cal-notice .cal-notice-words')!.textContent;
+  expect(words).toBe(reason);
+  expect(page.el.querySelector('[data-calendar-dismiss]')).toBeNull();
   page.hide();
  });
  test("connected, nothing is said and Google has a row of its own",async()=>{

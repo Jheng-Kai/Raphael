@@ -257,10 +257,10 @@ export function dismissOffer(state: GoogleCalendarState): void {
  * go. Not being connected is offered once: closed, it is never made again, and `wordsAfter` leaves its bare words where
  * the list of sources stands. A read that failed stays until it works, and says where to check.
  */
-export function googleNoticeHTML(state: GoogleCalendarState | undefined, o: { go: string; dismiss: string; wordsAfter?: boolean }): string {
+export function googleNoticeHTML(state: GoogleCalendarState | undefined, o: { go: string; dismiss: string; wordsAfter?: boolean; reason?: string }): string {
   if (!state || state === "connected") return "";
   const failed = state === "unreadable";
-  const words = t(failed ? "cal.googleFailed" : "cal.googleOff");
+  const words = failed && o.reason ? o.reason : t(failed ? "cal.googleFailed" : "cal.googleOff");
   const closed = !failed && offerDismissed(state);
   if (closed && !o.wordsAfter) return "";
   const action = closed ? "" : btn(esc(t(state === "not_connected" ? "cal.googleConnect" : "cal.googleCheck")), "sm", ` ${o.go}`);
