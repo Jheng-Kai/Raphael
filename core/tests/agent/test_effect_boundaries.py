@@ -170,8 +170,9 @@ async def test_desktop_handback_keeps_the_effect_pending(conn, client, make_rig,
         assert card.state == "control"
         [receipt] = conn.execute("SELECT state, result FROM tool_effects WHERE turn_id=?", (asked["turn_id"],))
         assert (receipt["state"], receipt["result"]) == ("started", None)
-        assert any('"paused": true' in message["content"]
-                   for message in model.chat_calls[-1]["messages"] if message["role"] == "tool")
+        result = next(message["content"] for message in model.chat_calls[-1]["messages"]
+                      if message["role"] == "tool" and '"paused": true' in message["content"])
+        assert "Done. Use the existing result" not in result
     finally:
         await cards.aclose()
 

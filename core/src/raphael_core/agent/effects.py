@@ -298,10 +298,10 @@ class EffectReceipts:
                 self.recover_started(effect)
             raise
         else:
+            if defer is not None and defer(result):
+                return result, None
             ok, kind, explicit = describe(result)
             outcome = result_class(ok, kind, writes=writes, explicit=explicit)
-            if defer is not None and defer(result):
-                return result, outcome
         finally:
             MCP_DISPATCH_STATE.reset(dispatch_token)
             CURRENT_EFFECT_KEY.reset(token)

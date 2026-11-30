@@ -4231,7 +4231,7 @@ class AgentService:
     def _observed_result(name, result, outcome, writes):
         if result is None:
             result = ToolOutcome(outcome == ResultClass.DONE, outcome if writes else "timeout", effect_tool=name)
-        if writes or not result.ok:
+        if outcome is not None and (writes or not result.ok):
             result.result_class = outcome
         return result
 
