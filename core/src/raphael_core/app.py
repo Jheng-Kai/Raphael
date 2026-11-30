@@ -833,6 +833,7 @@ class App(Router):
         model_client: Any | None = None,
         agent_tool_observer: Callable[..., None] | None = None,
         agent_model_observer: Callable[..., None] | None = None,
+        database_startup: Callable[[bool], None] | None = None,
     ) -> None:
         super().__init__()
         self._fake_audio = fake_audio
@@ -849,7 +850,13 @@ class App(Router):
         began = time.perf_counter()
         from .agent.history_index import EventIndexRepair
         database = paths.db_path(data_dir)
-        self._conn = connect(database)
+        if database_startup is not None:
+            database_startup(True)
+        try:
+            self._conn = connect(database)
+        finally:
+            if database_startup is not None:
+                database_startup(False)
         self._event_index = EventIndexRepair(database)
         logger.info("Startup phase=database elapsed_ms=%.1f", (time.perf_counter() - began) * 1000)
         began = time.perf_counter()
@@ -2102,7 +2109,8 @@ class App(Router):
 
 
 def build_app(
-    *, data_dir: Path | None = None, fake_audio: Path | None = None, fake_llm: bool = False
+    *, data_dir: Path | None = None, fake_audio: Path | None = None, fake_llm: bool = False,
+    database_startup: Callable[[bool], None] | None = None,
 ) -> App:
     """The core's App (its Router), with the speech side already loading.
 
@@ -2118,6 +2126,7 @@ def build_app(
         models_dir=paths.models_dir() if data_dir is None else None,
         fake_audio=None if fake_audio is None else Path(fake_audio),
         fake_llm=fake_llm,
+        database_startup=database_startup,
     )
     app.start()
     return app

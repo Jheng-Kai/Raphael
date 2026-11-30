@@ -2,7 +2,11 @@
 
 import ast
 import asyncio
+import io
+import json
+import sqlite3
 import threading
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -116,13 +120,63 @@ def test_corrupt_database_returns_recovery_details_on_startup_channel(monkeypatc
 
     monkeypatch.setattr(entry, "trust_the_system_certificates", lambda: None)
     monkeypatch.setattr(entry, "import_speech_libraries", lambda: None)
-    monkeypatch.setattr(entry, "claim_stdout", object)
+    monkeypatch.setattr(entry, "claim_stdout", io.BytesIO)
     monkeypatch.setattr(entry, "run_stdio", serve)
     monkeypatch.setattr(entry.sys, "argv", ["raphael_core"])
     monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("RAPHAEL_FAKE_LLM", "1")
     entry.main()
     assert served == ["core.hello", "settings.get"]
+
+
+def test_database_startup_reports_integrity_work_before_hello(monkeypatch, tmp_path):
+    from raphael_core.brain import db
+    from raphael_core.paths import db_path
+
+    path = db_path(tmp_path)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("CREATE TABLE sample(value INTEGER CHECK(value > 0))")
+        conn.execute("PRAGMA ignore_check_constraints=ON")
+        with conn:
+            conn.execute("INSERT INTO sample VALUES (-1)")
+        conn.execute(f"PRAGMA user_version={db.LATEST_VERSION}")
+
+    protocol = io.BytesIO()
+    start_messages = []
+    original_connect = sqlite3.connect
+
+    def open_connection(source, **kwargs):
+        conn = original_connect(source, **kwargs)
+        if source == path:
+            def trace(sql):
+                if sql == "PRAGMA quick_check":
+                    start_messages.extend(map(json.loads, protocol.getvalue().splitlines()))
+
+            conn.set_trace_callback(trace)
+        return conn
+
+    def serve(router, *, output):
+        with pytest.raises(RpcError) as error:
+            asyncio.run(router.call("core.hello"))
+        assert error.value.code == 1008
+
+    monkeypatch.setattr(sqlite3, "connect", open_connection)
+    monkeypatch.setattr(entry, "trust_the_system_certificates", lambda: None)
+    monkeypatch.setattr(entry, "import_speech_libraries", lambda: None)
+    monkeypatch.setattr(entry, "claim_stdout", lambda: protocol)
+    monkeypatch.setattr(entry, "run_stdio", serve)
+    monkeypatch.setattr(entry.sys, "argv", ["raphael_core"])
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("RAPHAEL_FAKE_LLM", "1")
+
+    entry.main()
+
+    messages = list(map(json.loads, protocol.getvalue().splitlines()))
+    assert [message["params"] for message in start_messages] == [{"active": True}]
+    assert [(message["method"], message["params"]) for message in messages] == [
+        ("core.startup.database", {"active": True}),
+        ("core.startup.database", {"active": False}),
+    ]
 
 
 def test_a_background_worker_trusts_the_system_certificates_too(monkeypatch):

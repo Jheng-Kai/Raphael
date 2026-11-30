@@ -35,7 +35,8 @@ mod stderr;
 
 pub use crate::rpc::CoreApi;
 use crate::rpc::{
-    CORE_EXITED, NOTIFICATION_BACKLOG, Notification, Notifications, RpcClient, RpcError, lock,
+    CORE_EXITED, NOTIFICATION_BACKLOG, Notification, Notifications, RpcClient, RpcError, TIMEOUT,
+    lock,
 };
 
 /// Sent after the initial process answers with the shell's protocol version.
@@ -54,6 +55,7 @@ type ExitHook = Box<dyn Fn() + Send + Sync>;
 /// The protocol version this app speaks (`PROTOCOL_VERSION` in the core's `protocol.py`).
 const PROTOCOL_VERSION: u64 = 1;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(60);
+const DATABASE_STARTUP: &str = "core.startup.database";
 // Leave room for the readiness event when the startup queue is released to subscribers.
 const STARTUP_NOTIFICATION_BACKLOG: usize = NOTIFICATION_BACKLOG - 1;
 
@@ -430,7 +432,11 @@ fn hide_console_window(command: &mut Command) {
 fn hide_console_window(_command: &mut Command) {}
 
 enum Phase {
-    Starting(u64, VecDeque<Notification>),
+    Starting {
+        generation: u64,
+        held: VecDeque<Notification>,
+        database_active: bool,
+    },
     Ready(u64, Value),
     StartupRefused(u64, RpcError),
     Gone,
@@ -466,14 +472,29 @@ impl Shared {
         // pass the readiness event or the startup queue.
         self.phase.send_if_modified(|phase| {
             match phase {
-                Phase::Starting(current, held) if *current == generation => {
+                Phase::Starting {
+                    generation: current,
+                    held,
+                    database_active,
+                } if *current == generation => {
+                    if notification.method == DATABASE_STARTUP {
+                        if let Some(active) = notification.params["active"].as_bool()
+                            && *database_active != active
+                        {
+                            *database_active = active;
+                            return true;
+                        }
+                        return false;
+                    }
                     if held.len() == STARTUP_NOTIFICATION_BACKLOG {
                         held.pop_front();
                         log::warn!("discarded the oldest core startup notification: queue full");
                     }
                     held.push_back(notification);
                 }
-                Phase::Ready(current, _) if *current == generation => {
+                Phase::Ready(current, _)
+                    if *current == generation && notification.method != DATABASE_STARTUP =>
+                {
                     self.rpc.notify_for(generation, notification);
                 }
                 _ => {}
@@ -581,9 +602,11 @@ fn spawn_core(shared: &Arc<Shared>, exits: &mpsc::Sender<()>) -> Result<u64, Str
 
     shared.rpc.set_writer(Some(Box::new(stdin)));
     let generation = shared.rpc.advance_generation();
-    shared
-        .phase
-        .send_replace(Phase::Starting(generation, VecDeque::new()));
+    shared.phase.send_replace(Phase::Starting {
+        generation,
+        held: VecDeque::new(),
+        database_active: false,
+    });
     let threads = thread::Builder::new()
         .name("core-stderr".to_owned())
         .spawn(move || log_stderr(stderr))
@@ -697,17 +720,32 @@ fn log_stderr(stderr: ChildStderr) {
 
 /// Publishes the start result only while this process still owns the pipe.
 async fn say_hello(shared: &Shared, generation: u64, event: &str) -> bool {
-    let reply = shared
-        .rpc
-        .call_for(
-            generation,
-            "core.hello",
-            json!({}),
-            shared.policy.hello_timeout,
-        )
-        .await;
+    let mut phases = shared.phase.subscribe();
+    let timeout = shared.policy.hello_timeout;
+    let hello = shared.rpc.call_pending(generation, "core.hello", json!({}));
+    let deadline = tokio::time::sleep(timeout);
+    tokio::pin!(hello, deadline);
+    let reply = loop {
+        let database_active = matches!(
+            &*phases.borrow_and_update(),
+            Phase::Starting { generation: current, database_active: true, .. } if *current == generation
+        );
+        tokio::select! {
+            biased;
+            reply = &mut hello => break reply,
+            changed = phases.changed() => {
+                if changed.is_err() {
+                    return false;
+                }
+                deadline.as_mut().reset(tokio::time::Instant::now() + timeout);
+            }
+            _ = &mut deadline, if !database_active => {
+                break Err(RpcError::new(TIMEOUT, format!("core.hello got no answer within {timeout:?}")));
+            }
+        }
+    };
     shared.phase.send_if_modified(|phase| {
-        let Phase::Starting(current, held) = phase else {
+        let Phase::Starting { generation: current, held, .. } = phase else {
             return false;
         };
         if *current != generation || shared.is_stopping() {
@@ -897,7 +935,7 @@ impl CoreProcess {
                 {
                     return Err(error.clone());
                 }
-                Phase::Starting(generation, _)
+                Phase::Starting { generation, .. }
                     if starting.is_none_or(|start| start == *generation) =>
                 {
                     starting = Some(*generation);
@@ -1316,11 +1354,21 @@ mod tests {
             let id = request["id"].clone();
             let method = request["method"].as_str();
             if method == Some("core.hello") {
+                if mode == "database-startup" {
+                    send(
+                        &json!({"jsonrpc": "2.0", "method": "core.startup.database", "params": {"active": true}}),
+                    );
+                }
                 if let Some(gate) = std::env::var_os(FAKE_CORE_HELLO_GATE) {
                     let gate = Path::new(&gate);
                     while !gate.exists() {
                         thread::sleep(Duration::from_millis(5));
                     }
+                }
+                if mode == "database-startup" {
+                    send(
+                        &json!({"jsonrpc": "2.0", "method": "core.startup.database", "params": {"active": false}}),
+                    );
                 }
                 if matches!(mode, "startup" | "wrong-startup" | "newer") {
                     send(&json!({"jsonrpc": "2.0", "method": "brains.changed"}));
@@ -1713,12 +1761,38 @@ mod tests {
 
     #[tokio::test]
     async fn startup_database_recovery_allows_update_installation() {
-        let core = CoreProcess::start_with(fake_core_command("recovery"), quick_restarts(20)).unwrap();
+        let core =
+            CoreProcess::start_with(fake_core_command("recovery"), quick_restarts(20)).unwrap();
         assert_eq!(
             core.call("members.list", json!({})).await.unwrap_err().code,
             1008
         );
         assert!(crate::updates::safe_to_install(&core).await);
+    }
+
+    #[tokio::test]
+    async fn startup_waits_past_hello_timeout_for_database_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let gate = dir.path().join("database_ready");
+        let mut command = fake_core_command("database-startup");
+        command.env.push((
+            FAKE_CORE_HELLO_GATE.to_owned(),
+            gate.to_string_lossy().into_owned(),
+        ));
+        let mut policy = quick_restarts(20);
+        policy.hello_timeout = Duration::from_millis(450);
+        policy.max_restarts = 0;
+        let core = CoreProcess::start_with(command, policy).unwrap();
+        let mut events = core.subscribe();
+        tokio::time::sleep(policy.hello_timeout + Duration::from_millis(150)).await;
+        std::fs::write(gate, "").unwrap();
+
+        assert_eq!(
+            core.call("core.hello", json!({})).await.unwrap()["protocol"],
+            1
+        );
+        next_startup_event(&mut events, CORE_READY).await;
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
     }
 
     #[cfg(windows)]

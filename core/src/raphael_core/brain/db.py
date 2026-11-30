@@ -2619,11 +2619,24 @@ def _recovery_error(path: Path, reason: str) -> DatabaseRecoveryError:
     return DatabaseRecoveryError(path, backups[0] if backups else None, reason)
 
 
+def _clean_recovery_drafts(path: Path) -> None:
+    pattern = re.compile(r"(?:\." + re.escape(path.name) + r")?\.recovery-[a-z0-9_]{8}\.tmp(?:-journal|-wal|-shm)?")
+    try:
+        drafts = [draft for draft in path.parent.iterdir() if pattern.fullmatch(draft.name)]
+    except OSError:
+        return
+    for draft in drafts:
+        try:
+            draft.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove an unfinished database recovery point")
+
+
 def _backup_database(conn: sqlite3.Connection, path: Path) -> Path:
     previous = _recovery_points(path)
     newest = int(previous[0].name[len(path.name) + len(".recovery-"):-len(".sqlite3")]) if previous else 0
     backup = path.with_name(f"{path.name}.recovery-{max(time.time_ns(), newest + 1):020d}.sqlite3")
-    descriptor, temporary = tempfile.mkstemp(prefix=".recovery-", suffix=".tmp", dir=path.parent)
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.recovery-", suffix=".tmp", dir=path.parent)
     os.close(descriptor)
     draft = Path(temporary)
     try:
@@ -2686,6 +2699,8 @@ def connect(path: Path | str) -> sqlite3.Connection:
     file = Path(path).absolute() if path != ":memory:" else None
     conn = None
     try:
+        if file is not None:
+            _clean_recovery_drafts(file)
         checked_snapshot = file is not None and _check_existing_database(file)
         conn = sqlite3.connect(path)
         conn.row_factory = sqlite3.Row

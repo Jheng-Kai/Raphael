@@ -69,6 +69,52 @@ def test_locked_database_can_be_retried_after_the_writer_releases_it(tmp_path, m
         assert reopened.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
 
 
+def test_startup_removes_stale_recovery_drafts(tmp_path):
+    path = tmp_path / "memory.db"
+    with closing(db.connect(path)):
+        pass
+    draft = tmp_path / ".recovery-1234_abz.tmp"
+    journal = tmp_path / ".recovery-1234_abz.tmp-journal"
+    other = tmp_path / ".recovery-not-a-draft.tmp"
+    for file in (draft, journal, other):
+        file.write_bytes(b"example")
+
+    with closing(db.connect(path)):
+        pass
+
+    assert not draft.exists()
+    assert not journal.exists()
+    assert other.read_bytes() == b"example"
+
+
+def test_backup_write_failure_leaves_the_schema_untouched(tmp_path, monkeypatch):
+    path = tmp_path / "memory.db"
+    with closing(db.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+
+    original_connect = sqlite3.connect
+
+    class Connection(sqlite3.Connection):
+        def backup(self, *args, **kwargs):
+            raise OSError("Backup disk is full")
+
+    def open_connection(source, **kwargs):
+        if source == path:
+            kwargs["factory"] = Connection
+        return original_connect(source, **kwargs)
+
+    def migration(conn):
+        pytest.fail("A migration began without a backup")
+
+    monkeypatch.setattr(sqlite3, "connect", open_connection)
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, migration)
+    monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
+    with pytest.raises(OSError, match="Backup disk is full"):
+        db.connect(path)
+    with closing(original_connect(path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == version
+
+
 def test_os_open_error_remains_retryable(tmp_path, monkeypatch):
     path = tmp_path / "memory.db"
     stat = Path.stat

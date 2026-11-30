@@ -25,6 +25,7 @@ fd 1 goes to stderr, with the log.
 from raphael_core.startup import elapsed_ms
 
 import faulthandler
+import json
 import logging
 import os
 import sys
@@ -32,7 +33,7 @@ import threading
 from pathlib import Path
 
 from raphael_core.stdio_server import claim_stdout, run_stdio
-from raphael_core.protocol import DATABASE_RECOVERY, NEWER_DATABASE, RpcError
+from raphael_core.protocol import DATABASE_RECOVERY, NEWER_DATABASE, RpcError, notification
 from raphael_core.router import Router
 
 # Long enough for numpy to load from a cold disk; past this the core serves without it.
@@ -108,11 +109,18 @@ def main() -> None:
 
     data_dir = os.environ.get("RAPHAEL_DATA_DIR")
     fake_audio = os.environ.get("RAPHAEL_FAKE_AUDIO")
+
+    def database_startup(active: bool) -> None:
+        message = notification("core.startup.database", {"active": active})
+        protocol.write((json.dumps(message) + "\n").encode("ascii"))
+        protocol.flush()
+
     try:
         app = app_module.build_app(
             data_dir=Path(data_dir) if data_dir else None,
             fake_audio=Path(fake_audio) if fake_audio else None,
             fake_llm=os.environ.get("RAPHAEL_FAKE_LLM") == "1",
+            database_startup=database_startup,
         )
     except (NewerDatabaseError, DatabaseRecoveryError) as error:
         logging.error("%s", error)

@@ -260,6 +260,21 @@ impl RpcClient {
         params: Value,
         timeout: Duration,
     ) -> Result<Value, RpcError> {
+        match tokio::time::timeout(timeout, self.call_pending(generation, method, params)).await {
+            Ok(reply) => reply,
+            Err(_) => Err(RpcError::new(
+                TIMEOUT,
+                format!("{method} got no answer within {timeout:?}"),
+            )),
+        }
+    }
+
+    pub(crate) async fn call_pending(
+        &self,
+        generation: u64,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, RpcError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (reply_tx, reply_rx) = oneshot::channel();
         // Registered before the request is written, so the answer cannot arrive first.
@@ -268,19 +283,12 @@ impl RpcClient {
 
         self.send(generation, id, method, params)?;
 
-        match tokio::time::timeout(timeout, reply_rx).await {
-            Ok(Ok(reply)) => reply,
-            // The sender was dropped without a reply. `fail_all` always sends one, so this is
-            // only the client itself going away.
-            Ok(Err(_)) => Err(RpcError::new(
+        reply_rx.await.unwrap_or_else(|_| {
+            Err(RpcError::new(
                 CORE_EXITED,
                 format!("the core never answered {method}"),
-            )),
-            Err(_) => Err(RpcError::new(
-                TIMEOUT,
-                format!("{method} got no answer within {timeout:?}"),
-            )),
-        }
+            ))
+        })
     }
 
     fn send(&self, generation: u64, id: u64, method: &str, params: Value) -> Result<(), RpcError> {
