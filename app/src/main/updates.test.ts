@@ -119,6 +119,7 @@ it("shows localized database recovery instructions and escapes both paths", () =
     for (const { id } of LOCALES) {
       setLocale(id);
       expect(panel.textContent).toContain(t("missing.databaseRecovery"));
+      expect(panel.querySelector("[data-startup-update]")?.textContent).toBe(t("update.now"));
       expect(panel.textContent).toContain(database);
       expect(panel.textContent).toContain(backup);
     }
@@ -133,4 +134,20 @@ it("shows localized database recovery instructions and escapes both paths", () =
   } finally { stopWithoutBackup(); }
   expect(databaseRecovery(new Error(`[1008] database_recovery ${JSON.stringify(data)}`))).toEqual(data);
   expect(databaseRecovery("[1007] newer_database")).toBeNull();
+});
+
+it("lets the owner install an update while recovery instructions remain visible", async () => {
+  const panel = document.createElement("main");
+  setLocale("en");
+  const stop = mountDatabaseRecovery(panel, { database: "example.sqlite3", backup: null });
+  vi.mocked(api.updateControl).mockResolvedValueOnce(state("installing", "1.2.0"));
+  try {
+    const button = panel.querySelector<HTMLButtonElement>("[data-startup-update]");
+    expect(button?.textContent).toBe(t("update.now"));
+    button!.click();
+    await Promise.resolve();
+    expect(vi.mocked(api.updateControl)).toHaveBeenCalledWith("install");
+    expect(panel.textContent).toContain(t("missing.databaseRecovery"));
+    expect(panel.textContent).toContain(t("update.restart"));
+  } finally { stop(); }
 });

@@ -54,6 +54,38 @@ def test_corrupt_database_refuses_to_open_without_touching_files(tmp_path):
     assert {file.name: file.read_bytes() for file in tmp_path.iterdir()} == {path.name: original}
 
 
+def test_locked_database_can_be_retried_after_the_writer_releases_it(tmp_path, monkeypatch):
+    path = tmp_path / "memory.db"
+    original_connect = sqlite3.connect
+    with closing(original_connect(path)) as writer:
+        writer.execute(f"PRAGMA user_version={db.LATEST_VERSION}")
+        writer.execute("BEGIN EXCLUSIVE")
+        monkeypatch.setattr(sqlite3, "connect", lambda source, **kwargs: original_connect(source, timeout=0, **kwargs))
+        with pytest.raises(sqlite3.OperationalError) as failure:
+            db.connect(path)
+        assert failure.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
+        writer.rollback()
+    with closing(db.connect(path)) as reopened:
+        assert reopened.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
+
+
+def test_os_open_error_remains_retryable(tmp_path, monkeypatch):
+    path = tmp_path / "memory.db"
+    stat = Path.stat
+
+    def temporarily_denied(file, **kwargs):
+        if file == path:
+            raise PermissionError("File temporarily unavailable")
+        return stat(file, **kwargs)
+
+    with monkeypatch.context() as filesystem:
+        filesystem.setattr(Path, "stat", temporarily_denied)
+        with pytest.raises(PermissionError, match="File temporarily unavailable"):
+            db.connect(path)
+    with closing(db.connect(path)) as reopened:
+        assert reopened.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
+
+
 def test_startup_checks_integrity_of_a_readable_database(tmp_path):
     path = tmp_path / "memory.db"
     with closing(sqlite3.connect(path)) as conn:

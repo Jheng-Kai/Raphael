@@ -23,7 +23,8 @@ R-START-10: the core runs SQLite quick check during startup and writes a recover
 point next to the database with the SQLite backup API before applying pending
 migrations. It keeps the three latest recovery points. If integrity or migration
 fails, the startup notice shows the database path and localized recovery steps,
-including the latest backup path when available. The core, handshake and window
+including the latest backup path when available. The same screen offers the signed
+update action. File access errors and database locks use the restart budget. The core, handshake and window
 tests cover this path through a failed migration and a corrupt database.
 
 Manual launch must not suspend the main webview before its first successful show.

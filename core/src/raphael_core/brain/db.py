@@ -2597,6 +2597,14 @@ class DatabaseRecoveryError(RuntimeError):
         self.path, self.backup = path, backup
 
 
+class _IntegrityCheckError(sqlite3.DatabaseError):
+    pass
+
+
+def _sqlite_code(error: BaseException) -> int:
+    return getattr(error, "sqlite_errorcode", 0) & 0xff
+
+
 def _recovery_points(path: Path) -> list[Path]:
     pattern = re.compile(re.escape(path.name) + r"\.recovery-\d{20}\.sqlite3")
     try:
@@ -2635,7 +2643,7 @@ def _backup_database(conn: sqlite3.Connection, path: Path) -> Path:
 
 def _check_integrity(conn: sqlite3.Connection) -> None:
     if conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-        raise sqlite3.DatabaseError("Database integrity check failed")
+        raise _IntegrityCheckError("Database integrity check failed")
 
 
 def _supported_version(conn: sqlite3.Connection) -> int:
@@ -2686,15 +2694,12 @@ def connect(path: Path | str) -> sqlite3.Connection:
             _check_integrity(conn)
         conn.execute("PRAGMA journal_mode=WAL")
         migrate(conn)
-    except (sqlite3.Error, OSError) as error:
+    except BaseException as error:
         if conn is not None:
             conn.close()
-        if file is not None:
-            raise _recovery_error(file, "open") from error
-        raise
-    except BaseException:
-        if conn is not None:
-            conn.close()
+        if file is not None and (isinstance(error, _IntegrityCheckError)
+                                 or _sqlite_code(error) in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)):
+            raise _recovery_error(file, "integrity") from error
         raise
     return conn
 
@@ -2714,11 +2719,8 @@ def migrate(conn: sqlite3.Connection) -> None:
         filename = conn.execute("PRAGMA database_list").fetchone()[2]
         if filename:
             file = Path(filename)
-            try:
-                conn.commit()
-                backup = _backup_database(conn, file)
-            except (OSError, sqlite3.Error) as error:
-                raise _recovery_error(file, "backup") from error
+            conn.commit()
+            backup = _backup_database(conn, file)
     for target in sorted(target for target in _MIGRATIONS if version < target <= LATEST_VERSION):
         step = _MIGRATIONS[target]
         began = time.perf_counter()
@@ -2729,7 +2731,7 @@ def migrate(conn: sqlite3.Connection) -> None:
                 conn.executescript(step)
         except Exception as error:
             conn.rollback()
-            if backup is not None:
+            if backup is not None and _sqlite_code(error) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
                 raise DatabaseRecoveryError(file, backup, f"migration {target}") from error
             raise
         except BaseException:

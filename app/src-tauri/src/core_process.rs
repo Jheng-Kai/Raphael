@@ -727,12 +727,7 @@ async fn say_hello(shared: &Shared, generation: u64, event: &str) -> bool {
                     shared.rpc.notify_for(generation, notification);
                 }
             }
-            Err(err)
-                if matches!(
-                    (err.code, err.message.as_str()),
-                    (1007, "newer_database") | (1008, "database_recovery")
-                ) =>
-            {
+            Err(err) if startup_database_refusal(&err) => {
                 *phase = Phase::StartupRefused(generation, err);
             }
             Ok(hello) => {
@@ -747,6 +742,13 @@ async fn say_hello(shared: &Shared, generation: u64, event: &str) -> bool {
         }
         true
     })
+}
+
+pub(crate) fn startup_database_refusal(error: &RpcError) -> bool {
+    matches!(
+        (error.code, error.message.as_str()),
+        (1007, "newer_database") | (1008, "database_recovery")
+    )
 }
 
 fn local_notification(method: &str) -> Notification {
@@ -1707,6 +1709,16 @@ mod tests {
             "[1008] database_recovery"
         );
         assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn startup_database_recovery_allows_update_installation() {
+        let core = CoreProcess::start_with(fake_core_command("recovery"), quick_restarts(20)).unwrap();
+        assert_eq!(
+            core.call("members.list", json!({})).await.unwrap_err().code,
+            1008
+        );
+        assert!(crate::updates::safe_to_install(&core).await);
     }
 
     #[cfg(windows)]
