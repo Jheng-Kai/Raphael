@@ -412,6 +412,7 @@ class TaskRun:
         # Told the ticket (a message's turn id) of words of the owner the task was handed, the moment its model reads them
         # (the worker's `host.read`); the service settles that message then (BackgroundService._owner_read).
         self.owner_read: Callable[[int], None] = lambda ticket: None
+        self.owner_withdrawn: Callable[[int], bool] = lambda ticket: False
 
     # --- cancelling -----------------------------------------------------------------------------
 

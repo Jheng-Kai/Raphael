@@ -743,6 +743,21 @@ fn validate_memory_call(method: &str, params: &Value) -> Result<(), String> {
 /// as JSON, and nothing else the core's handler put in `data`.
 pub fn window_error(method: &str, err: &crate::rpc::RpcError) -> String {
     let text = err.to_string();
+    if method == "settings.get" && err.code == 1008 && err.message == "database_recovery" {
+        let data = err.data.as_ref();
+        let mut safe = json!({
+            "database": data.and_then(|value| value.get("database")).and_then(Value::as_str),
+            "backup": data.and_then(|value| value.get("backup")).and_then(Value::as_str),
+        });
+        if data
+            .and_then(|value| value.get("reason"))
+            .and_then(Value::as_str)
+            == Some("backup")
+        {
+            safe["reason"] = json!("backup");
+        }
+        return format!("{text} {safe}");
+    }
     if method != "members.avatar_generate" {
         return text;
     }

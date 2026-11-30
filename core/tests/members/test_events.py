@@ -1,6 +1,7 @@
 """Event routines use fake connected tools and the scheduler's fake wall clock."""
 
 import asyncio
+import hashlib
 import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -206,33 +207,31 @@ async def test_crash_after_task_submit_recovers_without_duplicate(rig, monkeypat
 
 
 @pytest.mark.parametrize("finished", [False, True])
-async def test_crash_before_turn_attachment_repairs_the_existing_task_link(rig, monkeypatch, finished):
+async def test_crash_before_turn_attachment_repairs_the_existing_task_link(rig, finished):
     hub, routine = await setup(rig)
     await rig.service.poll_events()
     hub.items += [{"id": "unattached", "sender": "client@example.com"}]
-    attach = rig.background.attach_turn
     from raphael_core.agent.answers import parse_reply
     paragraphs = [(f"Section {n}: " + "complete finding " * 150).strip() for n in range(6)]
     full = "\n\n".join(paragraphs)
-
-    def interrupted(*args):
-        if finished:
-            report = parse_reply({"messages": paragraphs}, "en", plain=True)
-            with rig.conn:
-                rig.conn.execute("UPDATE worker_tasks SET state='done',report_text=? WHERE id=?", (report.text, args[0]))
-        raise RuntimeError("simulated process loss before attachment")
-
-    monkeypatch.setattr(rig.background, "attach_turn", interrupted)
+    session = f"routine:{routine['id']}:event:" + hashlib.sha256(b"unattached").hexdigest()
+    turn_id = rig.service._history.add(
+        session_id=session, question=routine["title"], route="routine", prefix="", text="",
+        status="running", source="routine", member_id=routine["member_id"],
+    )
+    task_id = rig.background.submit(session_id=session, text="Read", language="en", model="",
+                                    member_id=routine["member_id"], routine_id=routine["id"])
+    if finished:
+        report = parse_reply({"messages": paragraphs}, "en", plain=True)
+        with rig.conn:
+            rig.conn.execute("UPDATE worker_tasks SET state='done',report_text=? WHERE id=?", (report.text, task_id))
+    assert rig.background.task(task_id).turn_id is None
     rig.wall.now += POLL_MS
     await rig.service.poll_events()
     assert len(rig.background.submitted) == 1
-    monkeypatch.setattr(rig.background, "attach_turn", attach)
-    rig.wall.now += POLL_MS * 2
-    await rig.service.poll_events()
-    assert len(rig.background.submitted) == 1
-    assert rig.conn.execute("SELECT turn_id FROM worker_tasks").fetchone()[0] is not None
+    assert rig.background.task(task_id).turn_id == turn_id
+    assert rig.conn.execute("SELECT state FROM routine_receipts WHERE item_id='unattached'").fetchone()[0] == "fired"
     if finished:
-        turn_id = rig.conn.execute("SELECT turn_id FROM worker_tasks").fetchone()[0]
         assert rig.service._history.get(turn_id).text == full
 
 

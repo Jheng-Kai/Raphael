@@ -1,5 +1,9 @@
 """Schema 102: Raphael keeps one conversation; its quick conversation is folded into its main one."""
 
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
 import pytest
 
 from raphael_core.agent.cli.loop import Sessions
@@ -96,9 +100,14 @@ def test_the_quick_conversation_is_folded_into_the_main_one_with_everything_it_h
 
 def test_the_main_conversation_takes_the_quick_ones_title_when_it_has_none(old):
     main = conversation(old, "standard", title="")
-    conversation(old, "quick", title="Spoken")
+    quick = conversation(old, "quick", title="Spoken")
     migrate(old)
     assert old.execute("SELECT title FROM conversations WHERE id = ?", (main,)).fetchone()[0] == "Spoken"
+    path = Path(old.execute("PRAGMA database_list").fetchone()[2])
+    with closing(sqlite3.connect(max(path.parent.glob(f"{path.name}.recovery-*.sqlite3")))) as backup:
+        assert backup.execute("PRAGMA user_version").fetchone()[0] == 101
+        assert backup.execute("SELECT title FROM conversations WHERE id = ?", (main,)).fetchone()[0] == ""
+        assert backup.execute("SELECT title FROM conversations WHERE id = ?", (quick,)).fetchone()[0] == "Spoken"
 
 
 def test_the_quick_conversation_becomes_the_main_one_when_raphael_has_none(old):

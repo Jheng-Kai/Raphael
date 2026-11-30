@@ -1,8 +1,3 @@
-"""Durable FIFO admission. Started work is never replayed.
-
-Raphael deliberately has no queue limit or epochs.
-"""
-
 import json
 import uuid
 
@@ -92,15 +87,34 @@ class AgentInbox:
                 (outcome, self.now_ms(), turn_id),
             )
 
+    def stopping(self, session_id):
+        with self.conn:
+            self.conn.execute(
+                "UPDATE agent_inbox SET outcome='stopping' WHERE state='started'"
+                " AND turn_id IN (SELECT id FROM agent_turns WHERE session_id=?)", (session_id,),
+            )
+
+    def settle_steer(self, turn_id, host_turn):
+        with self.conn:
+            return bool(self.conn.execute(
+                "UPDATE agent_inbox SET state='terminal',outcome='steered',settled_at_ms=?,steered_into=? "
+                "WHERE turn_id=? AND state='steering'",
+                (self.now_ms(), host_turn, turn_id),
+            ).rowcount)
+
+    def refused_steer(self, turn_id):
+        with self.conn:
+            self._requeue(turn_id, True, settled=True)
+
     def requeue(self, turn_id, *, front=False):
         """A message handed to running work goes back to waiting. `front` puts it before every message queued in its
         conversation: it was said before them, and the work it was meant for ended without reading it."""
         with self.conn:
             self._requeue(turn_id, front)
 
-    def _requeue(self, turn_id, front):
+    def _requeue(self, turn_id, front, *, settled=False):
         row = self.get(turn_id)
-        if not row or row['state'] != 'steering':
+        if not row or (row['outcome'] != 'steered' if settled else row['state'] != 'steering'):
             return
         seq = row['seq']
         if front:
@@ -110,23 +124,44 @@ class AgentInbox:
             ).fetchone()[0]
             if first is not None and first <= seq:
                 seq = first - 1
-        self.conn.execute("UPDATE agent_inbox SET state='queued',boot_id=NULL,seq=? WHERE turn_id=? AND state='steering'", (seq, turn_id))
+        request = row['request_id']
+        if settled and self.find(row['member_id'], row['conversation_id'], request):
+            request = uuid.uuid4().hex
+        self.conn.execute(
+            "UPDATE agent_inbox SET state='queued',boot_id=NULL,seq=?,request_id=?,"
+            "outcome=NULL,settled_at_ms=NULL,steered_into=NULL WHERE turn_id=?", (seq, request, turn_id),
+        )
         self.conn.execute("UPDATE agent_turns SET status='queued',route='answer' WHERE id=?", (turn_id,))
 
     def recover(self):
         with self.conn:
             self.conn.execute(
+                "UPDATE agent_turns SET status='cancelled' WHERE status IN ('running','confirm','queued') AND id IN"
+                " (SELECT turn_id FROM agent_inbox WHERE state='started' AND outcome='stopping')"
+            )
+            steers = self.conn.execute(
+                "SELECT i.turn_id,i.state FROM agent_inbox i LEFT JOIN agent_turns t ON t.id=i.steered_into "
+                "WHERE i.state='steering' OR (i.outcome='steered' "
+                "AND (t.status IN ('running','confirm','queued') "
+                "OR (t.status='error' AND EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id "
+                "AND w.state='interrupted' AND w.reason='restart'))) "
+                "AND NOT EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id "
+                "AND w.state IN ('waiting','queued','running') AND w.continuation IS NOT NULL)) ORDER BY i.seq DESC"
+            ).fetchall()
+            self.conn.execute(
                 "UPDATE agent_inbox AS i SET state='terminal', settled_at_ms=?, outcome=CASE t.status"
-                " WHEN 'done' THEN 'completed' WHEN 'error' THEN 'failed' WHEN 'expired' THEN 'failed' ELSE 'cancelled' END"
+                " WHEN 'error' THEN 'failed' WHEN 'expired' THEN 'failed' WHEN 'cancelled' THEN 'cancelled'"
+                " WHEN 'superseded' THEN 'cancelled' WHEN 'denied' THEN 'cancelled' WHEN 'withdrawn' THEN 'cancelled'"
+                " ELSE 'completed' END"
                 " FROM agent_turns AS t WHERE i.turn_id=t.id AND i.state='started'"
-                " AND t.status IN ('done','error','expired','cancelled','superseded','denied','withdrawn')", (self.now_ms(),),
+                " AND (t.status IN ('done','error','expired','cancelled','superseded','denied','withdrawn')"
+                " OR EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id"
+                " AND w.state IN ('waiting','queued') AND w.continuation IS NOT NULL))", (self.now_ms(),),
             )
             self.conn.execute("UPDATE agent_turns SET status='expired' WHERE id IN (SELECT turn_id FROM agent_inbox WHERE state='started')")
             self.conn.execute("UPDATE agent_inbox SET state='terminal',outcome='lost',settled_at_ms=? WHERE state='started'", (self.now_ms(),))
-            # Handed to work of a process that is gone, and never read by its model (a read one was settled as it was read):
-            # each goes back once, to the front of its conversation, in the order it was said.
-            for row in self.conn.execute("SELECT turn_id FROM agent_inbox WHERE state='steering' ORDER BY seq DESC").fetchall():
-                self._requeue(row['turn_id'], True)
+            for row in steers:
+                self._requeue(row['turn_id'], True, settled=row['state'] == 'terminal')
 
     def scopes(self):
         return [tuple(row) for row in self.conn.execute("SELECT DISTINCT member_id,conversation_id FROM agent_inbox WHERE state='queued'")]

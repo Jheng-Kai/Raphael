@@ -194,9 +194,7 @@ class Worker:
             raise RpcError(BUSY, "That task is running")
         cancelled = self._cancelled[task_id] = asyncio.Event()
         from .owner_input import OwnerInput
-        inbox = self._owner_inputs[task_id] = OwnerInput()
-        # The core settles a message the moment its words reach the model: told before the request that gives them.
-        inbox.on_read = lambda ticket: self._peer.notify("host.read", {"task_id": task_id, "ticket": ticket})
+        inbox = self._owner_inputs[task_id] = OwnerInput(record_tickets=True)
         for item in unread:
             inbox.add(item["text"], ticket=item["ticket"])
         window = params.get("context_window")

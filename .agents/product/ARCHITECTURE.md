@@ -856,8 +856,10 @@ Its partial unique index permits only one unanswered question per worker task. T
 existing Stop("waiting"), Waiting, worker messages and worker_tasks.continuation
 release the carrier and persist the continuation, counters, cost, declined tools,
 seen URLs and untrusted-content marker. An answered question conditionally queues
-that task once; unanswered questions remain waiting through restart. Crash recovery
-never replays uncertain running effects.
+that task once. Its answer and call ID stay with the continuation until the receiving
+worker requests its first model call, or the CLI reports activity from the resumed
+turn. A restart before receipt requeues the same task. Unanswered questions remain
+waiting through restart. Crash recovery never replays uncertain running effects.
 
 AgentService supplies the existing connect, secret, draft and page services to the
 worker through a limited callback. It returns only card completion metadata, never
