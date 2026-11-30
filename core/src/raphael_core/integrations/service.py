@@ -72,6 +72,7 @@ from .config import (
     ToolRecord,
     ToolPin,
     parse_new_server,
+    shape_fingerprint,
 )
 from .descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR
 from .inventory import app_state, mark_duplicates, read_inventory, unreadable
@@ -1086,7 +1087,7 @@ class IntegrationsService:
         kept = {} if pool is None else {"pool": pool}
         visibility = "app" if APP_TOOL_CALL.get() else "model"
         admission = ADMITTED_DESCRIPTOR.get()
-        descriptor = admission[1] if admission is not None and admission[0] == key else ""
+        descriptor, shape = admission[1:] if admission is not None and admission[0] == key else ("", "")
 
         def prepare(current: ToolRecord, listed: list[ToolRecord]) -> dict[str, Any] | CallOutcome:
             if self._config.get(server.id) is not server or self._usable(key) is None:
@@ -1097,7 +1098,8 @@ class IntegrationsService:
             pin = ToolPin.of(current)
             accepted = (server.tool_pins or {}).get(current.name)
             matches_pin = accepted is not None and accepted.matches(current)
-            if (descriptor and descriptor != pin.descriptor) or (not descriptor and not matches_pin):
+            admitted = descriptor == pin.descriptor or bool(shape) and shape == shape_fingerprint(current)
+            if (descriptor and not admitted) or (not descriptor and not matches_pin):
                 return CallOutcome(HELD_DESCRIPTOR, True, kind="descriptor_changed")
             if accepted != pin:
                 previous = server.tool_pins

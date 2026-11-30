@@ -166,6 +166,13 @@ def descriptor_fingerprint(tool: ToolRecord, *, full: bool = True) -> str:
     return fingerprint(tool.name, tool.description, fields)
 
 
+def shape_fingerprint(tool: ToolRecord) -> str:
+    return fingerprint(tool.name, "", {"schema": tool.input_schema, "ui": tool.ui, "read_only": tool.read_only_hint,
+                                       "destructive": tool.destructive_hint, "title": tool.title,
+                                       "inputs": tool.inputs_fingerprint, "idempotent": tool.idempotent_hint,
+                                       "open_world": tool.open_world_hint})
+
+
 def _without_words(schema: Any) -> Any:
     """`schema` without the keywords that only explain it, at every depth. The names of its properties are the tool's own
     and stay, a property called `description` or `title` too; values (an enum, a default) are never looked into."""

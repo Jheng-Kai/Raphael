@@ -1062,7 +1062,8 @@ class TaskRun:
         )
         try:
             with self.scope():
-                action = Action(ref.key, arguments, descriptor.fingerprint) if descriptor is not None else None
+                action = (Action(ref.key, arguments, descriptor.fingerprint, descriptor_shape=descriptor.shape)
+                          if descriptor is not None else None)
                 result = await self._guarded(
                     self._gate.call_plugin(ref.key, arguments, action=action, task_id=self.task_id, pool=self.pool)
                 )

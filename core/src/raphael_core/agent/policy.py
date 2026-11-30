@@ -88,6 +88,7 @@ class Action:
     args: Mapping[str, Any] = field(default_factory=dict)
     descriptor: str = ""
     descriptor_approval: bool = False
+    descriptor_shape: str = ""
 
     @property
     def digest(self) -> str:

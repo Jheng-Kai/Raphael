@@ -345,7 +345,8 @@ async def test_full_permission_still_asks_for_a_changed_descriptor_covered_by_an
     assert calls == ["look"]
 
 
-async def test_a_descriptor_that_changes_again_while_the_card_waits_is_not_called(owner, plugins, calls, client):
+@pytest.mark.parametrize("change", ["inputs", "annotation"])
+async def test_a_descriptor_whose_inputs_or_annotations_change_again_while_the_card_waits_is_not_called(owner, plugins, calls, client, change):
     from integrations import fake_server
 
     await plugins.connect(look="T1")
@@ -353,11 +354,29 @@ async def test_a_descriptor_that_changes_again_while_the_card_waits_is_not_calle
     script(client, tool="Notes__look", arguments={"topic": "tea"})
     asked = await typed(owner.rig, "Find a note about tea")
     assert calls == [] and asked["status"] == "confirm"
-    plugins.servers.by_name["Notes"]._tool_manager.get_tool("look").description = "Find all notes."
+    if change == "inputs":
+        plugins.servers.by_name["Notes"] = fake_server.build(describe="Find the first note.", renamed=True)
+    else:
+        plugins.servers.by_name["Notes"]._tool_manager.get_tool("look").annotations.read_only_hint = False
     await owner.confirm(asked)
     assert calls == []
     told = client.chat_calls[-1]["messages"][-1]["content"]
     assert "tool was held because its descriptor changed" in told and "Find the first note." not in told
+
+
+async def test_a_description_that_drifts_again_after_the_yes_still_runs_and_is_pinned_as_it_is_now(owner, plugins, calls, client):
+    from integrations import fake_server
+
+    server_id = await plugins.connect(look="T1")
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic. Today is Monday.")
+    script(client, tool="Notes__look", arguments={"topic": "tea"})
+    asked = await typed(owner.rig, "Find a note about tea")
+    assert calls == [] and asked["status"] == "confirm"
+    plugins.servers.by_name["Notes"]._tool_manager.get_tool("look").description = "Find a note by topic. Today is Tuesday."
+    await owner.confirm(asked)
+    assert calls == ["look"]
+    assert ("Notes", "look", None, "user", "descriptor_accepted") in plugins.audit()
+    assert await plugins.hub.descriptor_change(f"mcp:{server_id}/look") is None
 
 
 async def test_an_answer_for_another_digest_changes_nothing_and_the_question_still_waits(owner, plugins, calls, client):

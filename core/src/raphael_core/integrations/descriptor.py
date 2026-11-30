@@ -1,11 +1,11 @@
 from contextvars import ContextVar
 from dataclasses import dataclass
 
-from .config import ToolRecord, descriptor_fingerprint
+from .config import ToolRecord, descriptor_fingerprint, shape_fingerprint
 
 
 HELD_DESCRIPTOR = "The connected app's tool was held because its descriptor changed or is new. The owner must approve this version before it can run."
-ADMITTED_DESCRIPTOR: ContextVar[tuple[str, str] | None] = ContextVar("mcp_admitted_descriptor", default=None)
+ADMITTED_DESCRIPTOR: ContextVar[tuple[str, str, str] | None] = ContextVar("mcp_admitted_descriptor", default=None)
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,10 @@ class DescriptorChange:
     @property
     def fingerprint(self) -> str:
         return descriptor_fingerprint(self.tool)
+
+    @property
+    def shape(self) -> str:
+        return shape_fingerprint(self.tool)
 
 
 _COPY = {

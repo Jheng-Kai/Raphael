@@ -2768,7 +2768,8 @@ class BackgroundService:
         descriptor = waiting.screening.descriptor
         action = Action(ref.key, dict(waiting.arguments),
                         descriptor=descriptor.fingerprint if descriptor else "",
-                        descriptor_approval=descriptor is not None)
+                        descriptor_approval=descriptor is not None,
+                        descriptor_shape=descriptor.shape if descriptor else "")
         local = is_local(ref.key)
         pending = self._questions.open(task.session_id, task.turn_id or 0, action, waiting.tier, language,
                                        wait_s=BACKGROUND_WAIT_S if local else None)

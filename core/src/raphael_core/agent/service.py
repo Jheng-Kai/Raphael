@@ -3827,7 +3827,8 @@ class AgentService:
             # call with a question that waits in its thread, answered in the app alone.
             return self.ask_in_background(ask, ledger)
         made = await asyncio.gather(*(self._make_call(
-            ask, call, None, ledger, Action(call.tool.key, call.arguments, screening.descriptor.fingerprint)
+            ask, call, None, ledger, Action(call.tool.key, call.arguments, screening.descriptor.fingerprint,
+                                            descriptor_shape=screening.descriptor.shape)
             if screening.descriptor is not None else None,
         ) for call, screening in automatic))
         results = [*results, *made]
@@ -4914,7 +4915,8 @@ class AgentService:
                                  question, str(call.arguments.get("cwd") or Path.home()), first and not ask_context(ask)[1] and self._tier_now(call) < Tier.T3)
         action = Action(call.tool.key, dict(call.arguments),
                         descriptor=screening.descriptor.fingerprint if screening.descriptor else "",
-                        descriptor_approval=screening.descriptor is not None)
+                        descriptor_approval=screening.descriptor is not None,
+                        descriptor_shape=screening.descriptor.shape if screening.descriptor else "")
         reply = self._open_question(ask, action, "answer", text, ledger, card=card)
         self._followups[reply["confirm"]["id"]] = _Followup(
             ask, call, results, always_ok=card is not None and card.always, rule=screening.rule)
