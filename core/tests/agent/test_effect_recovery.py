@@ -7,7 +7,7 @@ import pytest
 from harness_kit import CrashPoint, InjectedCrash, ScriptedModel
 from raphael_core.agent.permissions import PermissionCards
 from raphael_core.computer.handback import ComputerReport
-from raphael_core.integrations.client import CallOutcome
+from raphael_core.integrations.client import CallOutcome, McpFailure
 from raphael_core.memory import tool_events
 from raphael_core.worker.guards import canonical
 
@@ -98,18 +98,24 @@ async def test_resuming_after_restart_reuses_a_completed_write(owner, plugins, c
         assert "Saved note number 42." in resumed.chat_calls[2]["messages"][-1]["content"]
 
 
-@pytest.mark.parametrize(("original", "resumed", "sent", "results"), [
-    pytest.param(("A", "B"), ("B", "A"), ("A", "B"), ("Saved 2.", "Saved 1."), id="reordered"),
-    pytest.param(("A",), (None, "A"), ("A",), ("not sent", "Saved 1."), id="refused-first"),
+@pytest.mark.parametrize(("original", "resumed", "sent", "results", "first_unsent"), [
+    pytest.param(("A", "B"), ("B", "A"), ("A", "B"), ("Saved 2.", "Saved 1."), False, id="reordered"),
+    pytest.param(("A",), (None, "A"), ("A",), ("not sent", "Saved 1."), False, id="refused-first"),
     pytest.param(("A", "B", "A"), ("A", "A", "A"), ("A", "B", "A", "A"),
-                 ("Saved 1.", "Saved 3.", "Saved 4."), id="repeated"),
+                 ("Saved 1.", "Saved 3.", "Saved 4."), False, id="repeated"),
+    pytest.param(("A", "B", "A"), ("A",), ("B", "A"), ("Saved 2.",), True, id="fail-other-retry"),
 ])
-async def test_resume_matches_each_occurrence_of_the_same_write(owner, plugins, client, monkeypatch,
-                                                               original, resumed, sent, results):
+async def test_resume_matches_each_occurrence_of_the_same_write(owner, plugins, client, monkeypatch, make_rig,
+                                                               original, resumed, sent, results, first_unsent):
+    attempted = []
     applied = []
 
     async def backend(server, name, arguments, **kwargs):
-        applied.append((arguments["text"], kwargs["idempotency_key"]))
+        call = (arguments["text"], kwargs["idempotency_key"])
+        attempted.append(call)
+        if first_unsent and len(attempted) == 1:
+            raise McpFailure("gone", dispatched=False)
+        applied.append(call)
         return CallOutcome(f"Saved {len(applied)}.", False)
 
     def proposals(texts, prefix):
@@ -121,20 +127,28 @@ async def test_resume_matches_each_occurrence_of_the_same_write(owner, plugins, 
     initial = ScriptedModel(*proposals(original, "initial"), finished("Saved."))
     monkeypatch.setattr(client, "chat_tools", initial.chat_tools)
     client.decisions.append(decision("answer"))
-    asked = await typed(owner.rig)
+    rig = owner.rig
+    turn_id = (await typed(rig))["turn_id"]
+    if first_unsent:
+        assert [row["state"] for row in owner.conn.execute(
+            "SELECT state FROM tool_effects WHERE turn_id=? ORDER BY rowid", (turn_id,),
+        )] == ["not_sent", "done", "done"]
+        await rig.aclose()
+        rig = make_rig(plugins=plugins.hub, gate=owner.gate, permissions=PermissionCards(owner.conn))
+        rig.service.start()
 
     resumed_model = ScriptedModel(*proposals(resumed, "resumed"), finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", resumed_model.chat_tools)
     client.decisions.append(decision("answer"))
     done = tuple((f"mcp:{server_id}/note", hashlib.sha256(canonical({"text": text}).encode()).hexdigest())
-                 for text in dict.fromkeys(original))
+                 for text in dict.fromkeys(original)) if not first_unsent else ()
     report = ComputerReport("done", "Ready.", "sign_in", "Sample", "en", done=done)
-    await owner.rig.service.resume_turn(asked["turn_id"], report=report)
+    await rig.service.resume_turn(turn_id, report=report)
 
-    assert tuple(text for text, _ in applied) == sent
-    assert len({key for _, key in applied}) == len(applied)
-    for index, (text, key) in enumerate(applied):
-        assert json.loads(key)[-1] == sent[:index].count(text)
+    assert tuple(text for text, _ in applied) == sent, applied
+    assert len({key for _, key in attempted}) == len(attempted)
+    for index, (text, key) in enumerate(attempted):
+        assert json.loads(key)[-1] == sum(prior == text for prior, _ in attempted[:index])
     for call, expected in zip(resumed_model.chat_calls[1:], results, strict=True):
         assert expected.lower() in call["messages"][-1]["content"].lower()
 

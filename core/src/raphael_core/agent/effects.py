@@ -217,8 +217,9 @@ class EffectReceipts:
         if row is None:
             row = self.conn.execute(
                 chain + result_query + "WHERE e.rowid=(SELECT max(e.rowid) FROM tool_effects e WHERE "
-                + matches + "AND rowid<=? GROUP BY COALESCE(idempotency_key, json_array(turn_key, call_id)) "
-                "ORDER BY min(rowid) LIMIT 1 OFFSET ?) AND e.state='done'",
+                + matches + "AND e.rowid<=? GROUP BY COALESCE(e.idempotency_key, json_array(e.turn_key, e.call_id)) "
+                "HAVING max(e.rowid)=max(CASE WHEN e.state='done' THEN e.rowid END) "
+                "ORDER BY min(e.rowid) LIMIT 1 OFFSET ?)",
                 (*arguments, limit, position),
             ).fetchone()
         if row is None:
