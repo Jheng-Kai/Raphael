@@ -31,3 +31,17 @@ async def test_a_member_asked_by_another_assistant_is_refused_without_reaching_t
     result = await rig.service.team_tool(b.asked_by(a), "delegate_task", {"goal": "x"}, language="en", ledger=None,
                                          session_id="s", source_turn_id=7)
     assert not result.ok and result.error == "nested" and result.instruction
+
+
+async def test_the_assistant_hands_the_answering_tool_to_the_background_for_the_speaker_and_its_turn(setup):
+    rig, team = setup
+    writer = member(team, name="Writer").speaker()
+    seen = []
+
+    async def answer_work(speaker, arguments, *, source_turn_id):
+        seen.append((speaker.id, arguments, source_turn_id))
+        return ToolResult("answer_work", True, {"questions": []})
+
+    rig.service._background.answer_work = answer_work
+    result = await rig.service.team_tool(writer, "answer_work", {}, language="en", ledger=None, session_id="s", source_turn_id=7)
+    assert result.ok and seen == [(writer.id, {}, 7)]

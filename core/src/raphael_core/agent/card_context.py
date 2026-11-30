@@ -136,7 +136,7 @@ def _fact(table, row, now_ms):
             text = f" for {_label(payload.get('question', ''))}"
             if state == "answered" and isinstance(result.get("answer"), (str, list)):
                 chosen = result["answer"] if isinstance(result["answer"], str) else "; ".join(map(str, result["answer"]))
-                text += f"; owner answer {_label(chosen)}"
+                text += f"; {'colleague' if result.get('by_member') is not None else 'owner'} answer {_label(chosen)}"
             elif state == "answered" and result.get("skipped"):
                 text += "; the owner skipped it"
             elif result.get("by") == "message":

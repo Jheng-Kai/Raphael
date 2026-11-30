@@ -4,6 +4,7 @@ import json
 from datetime import timezone
 
 from members.conftest import QuietModel
+from raphael_core.agent.owner_questions import OWNER
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.brain.settings import SettingsStore
@@ -94,7 +95,7 @@ async def test_under_ask_first_a_task_waits_for_the_owners_yes_before_it_writes(
         await until(lambda: rig.task(task).state == "waiting")
         assert events(conn) == []
         [question] = rig.service.waiting_questions()
-        assert rig.service.answer(task, question["id"], True) == "approved"
+        assert rig.service.answer(task, question["id"], True, answerer=OWNER) == "approved"
         await until(lambda: rig.task(task).state == "done")
         assert len(events(conn)) == 1
     finally:

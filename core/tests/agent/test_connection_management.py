@@ -2,6 +2,7 @@
 
 import pytest
 
+from raphael_core.agent.owner_questions import OWNER
 from .test_service import make_rig  # noqa: F401
 from .test_narration import chat, typed, use
 from .test_service import until
@@ -153,7 +154,7 @@ async def test_background_own_routine_delete_waits_and_names_the_routine(wired_c
     [question] = background.service.waiting_questions()
     assert question["tier"] == "T3" and "Morning report" in question["text"]
     assert agent.service._team.store.routine(routine["id"])
-    background.service.answer(identifier, question["id"], approved)
+    background.service.answer(identifier, question["id"], approved, answerer=OWNER)
     await until(lambda: background.task(identifier).state in ("done", "failed"))
     assert background.task(identifier).state == "done"
     assert bool(agent.service._team.store.routine(routine["id"])) != approved

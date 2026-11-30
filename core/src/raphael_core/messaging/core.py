@@ -73,6 +73,7 @@ class Ask(Protocol):
         /,
         *,
         attachments: Sequence[File] = (),
+        message: str | None = None,
     ) -> Awaitable[str]: ...
 
 
@@ -89,9 +90,12 @@ class Answer(str):
     """An answer: `text` is all of it; `parts` are its messages as the app shows them, which are
     sent one by one."""
 
-    def __new__(cls, text: str, files: Sequence[File] = (), parts: Sequence[str] = ()):
+    def __new__(
+        cls, text: str, files: Sequence[File] = (), parts: Sequence[str] = (), turn: int | None = None,
+        redelivered: bool = False,
+    ):
         value = super().__new__(cls, text)
-        value.text, value.files = text, list(files)
+        value.text, value.files, value.turn, value.redelivered = text, list(files), turn, redelivered
         value.parts = [part for part in parts if part.strip()] or [text]
         return value
 
@@ -105,6 +109,7 @@ class _Album:
     attachments: list[Attachment] = field(default_factory=list)
     caption: str | None = None
     timer: "asyncio.Task[None] | None" = None
+    messages: list[str] = field(default_factory=list)
 
 
 class VoiceTooLarge(Exception):
@@ -145,6 +150,12 @@ class _Say(Exception):
     """Stop what is under way and send this text instead."""
 
 
+class _Again(Exception):
+    def __init__(self, answer: "Answer") -> None:
+        super().__init__()
+        self.answer = answer
+
+
 class Switchboard:
     """Routes the private messages of one channel.
 
@@ -169,7 +180,12 @@ class Switchboard:
         album_wait: float = ALBUM_WAIT_SECONDS,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         find: FindLinked | None = None,
+        receipts=None,
+        redelivered: Callable[[str, str], Awaitable["Answer | None"]] | None = None,
     ) -> None:
+        self._receipts = receipts
+        self._redelivered = redelivered
+        self._telling: set[int] = set()
         self._sleep = sleep
         self._find = find
         self._channel = channel
@@ -247,19 +263,19 @@ class Switchboard:
                 return
             voice = next((a for a in message.attachments if a.kind == "voice"), None)
             if voice is not None and self._transcribe is not None:
-                await self._converse(message.chat, language, voice=voice)
+                await self._converse(message.chat, language, voice=voice, message=message.message_id)
             else:
                 await self._take_files(
-                    message.chat, language, message.attachments, message.caption
+                    message.chat, language, message.attachments, message.caption, message.message_id
                 )
             return
         if text.startswith("/"):
             await self._command(message.chat, text, language)
             return
-        await self._converse(message.chat, language, text=text)
+        await self._converse(message.chat, language, text=text, message=message.message_id)
 
     async def _take_files(
-        self, chat: str, language: str, attachments: list[Attachment], caption: str | None
+        self, chat: str, language: str, attachments: list[Attachment], caption: str | None, message: str | None = None
     ) -> None:
         """A message (or an album) without text: its images and PDFs are asked about, with the
         caption as the request; one with none of them gets the reply that says what is read."""
@@ -267,7 +283,7 @@ class Switchboard:
                  self._channel.kind in ("slack", "discord") and a.kind == "other"]
         if files:
             await self._converse(
-                chat, language, text=caption or "", files=files
+                chat, language, text=caption or "", files=files, message=message
             )
         elif attachments:
             logger.info(
@@ -286,6 +302,8 @@ class Switchboard:
         album.attachments.extend(message.attachments[: max(room, 0)])
         if album.caption is None and message.caption:
             album.caption = message.caption
+        if message.message_id is not None:
+            album.messages.append(message.message_id)
         if album.timer is not None:
             album.timer.cancel()
         album.timer = self._spawn(lambda: self._end_album(key))
@@ -295,7 +313,9 @@ class Switchboard:
         await asyncio.sleep(self._album_wait)
         album = self._albums.pop(key, None)
         if album is not None:
-            await self._take_files(key[0], album.language, album.attachments, album.caption)
+            await self._take_files(
+                key[0], album.language, album.attachments, album.caption, ",".join(sorted(set(album.messages))) or None
+            )
 
     async def _meet_stranger(self, message: Incoming, language: str) -> None:
         code = self.pairing.issue(message.user, message.chat, message.name)
@@ -317,7 +337,7 @@ class Switchboard:
             await self._reply(chat, words(language, "intro"))
 
     async def _converse(
-        self, chat, language, *, text=None, voice=None, files=(),
+        self, chat, language, *, text=None, voice=None, files=(), message=None,
     ):
         if voice is None and not files and not (text or "").strip():
             return
@@ -328,7 +348,7 @@ class Switchboard:
             # Scheduling the notice never delays registration with the per-chat FIFO lock.
             self._spawn(lambda: self._reply(chat, words(language, "queued")))
         try:
-            await self._converse_in_order(chat, language, text=text, voice=voice, files=files)
+            await self._converse_in_order(chat, language, text=text, voice=voice, files=files, message=message)
         finally:
             remaining = self._pending_chats[chat] - 1
             if remaining:
@@ -345,9 +365,11 @@ class Switchboard:
         text: str | None = None,
         voice: Attachment | None = None,
         files: Sequence[Attachment] = (),
+        message: str | None = None,
     ) -> None:
         if voice is None and not files and not (text or "").strip():
             return
+        asked = {} if message is None else {"message": message}
         # One question at a time for a chat: a second would cancel the first in the assistant.
         lock = self._locks.setdefault(chat, asyncio.Lock())
         async with lock:
@@ -357,6 +379,9 @@ class Switchboard:
             try:
                 async with self._channel.busy(chat):
                     session, source = session_id(self._channel.kind, chat), self._channel.kind
+                    if voice is not None and message is not None and self._redelivered is not None:
+                        if (again := await self._redelivered(session, message)) is not None:
+                            raise _Again(again)
                     if voice is not None:
                         text = await self._hear(voice, language)
                         prefix = heard(language, text) + "\n\n"
@@ -375,23 +400,27 @@ class Switchboard:
                             if not self._chat_allowed(chat):
                                 return
                             answer = await self._ask(
-                                session, text or "", language, source, attachments=taken
+                                session, text or "", language, source, attachments=taken, **asked
                             )
                         finally:
                             del taken
                     else:
                         if not self._chat_allowed(chat):
                             return
-                        answer = await self._ask(session, text or "", language, source)
+                        answer = await self._ask(session, text or "", language, source, **asked)
             except asyncio.CancelledError:
                 raise
+            except _Again as again:
+                prefix, answer = "", again.answer
             except _Say as say:
                 prefix, answer = "", str(say)
             except Exception as exc:
                 logger.warning("%s: the assistant failed (%s)", self._channel.kind, type(exc).__name__)
                 prefix, answer = "", words(language, "failed")
             if isinstance(answer, Answer):
-                await self.tell(chat, [prefix + answer.parts[0], *answer.parts[1:]], files=answer.files)
+                if answer.redelivered:
+                    prefix = ""
+                await self.tell(chat, [prefix + answer.parts[0], *answer.parts[1:]], files=answer.files, turn=answer.turn)
             else:
                 await self.tell(chat, prefix + answer)
 
@@ -453,41 +482,90 @@ class Switchboard:
     async def _send(self, chat: str, text: str) -> None:
         """One message, sent again after the pause the app asks for when it is rate limited. A
         channel that retries its own pieces (`retries_rate_limits`) is not asked twice."""
+        send = getattr(self._channel, "send_piece", None) or self._channel.send
         if getattr(self._channel, "retries_rate_limits", False):
-            await self._reply(chat, text)
+            await send(chat, text)
         else:
-            await send_through_rate_limits(lambda: self._reply(chat, text), self._sleep)
+            await send_through_rate_limits(lambda: send(chat, text), self._sleep)
+
+    def _pieces(self, message: str) -> list[str]:
+        pieces = getattr(self._channel, "pieces", None)
+        return [piece for piece in ([message] if pieces is None else pieces(message)) if piece.strip()]
+
+    def telling(self, turn: int) -> bool:
+        return turn in self._telling
+
+    def _advance(self, turn: int | None, units: int) -> None:
+        if self._receipts is not None and turn:
+            self._receipts.advance(turn, units)
 
     async def tell(
         self, chat: str, text: str | Sequence[str], *, files: Sequence[File] = (), member: int | None = None,
-    ) -> None:
+        turn: int | None = None,
+    ) -> bool:
         """Send `text` (or each of several messages, in order) to a chat that is allowed (an answer, a
         background report). A chat that is not allowed, or a failure, sends nothing.
 
         Every message passes `links.deliverable` first (R-MSG-LINK-03): a link the owner's phone cannot open goes as the
         file it names, after the messages with `files`, when `find` finds it in the computer of `member` (the bot's own
         member when None), and is otherwise said in plain words; a public link is left as it is."""
+        kept = self._receipts is not None and bool(turn)
         if not self._chat_allowed(chat):
-            return
-        messages = [text] if isinstance(text, str) else list(text)
-        find = None if self._find is None else (lambda kind, target: self._find(member, kind, target))
-        messages, linked = await deliverable(messages, find, self._language(), sent=files)
-        files = [*files, *linked]
+            if kept:
+                self._receipts.failed(turn, "forbidden")
+            return False
+        if turn and turn in self._telling:
+            return False
+        if kept and self._receipts.is_sent(turn):
+            return True
+        if turn:
+            self._telling.add(turn)
         try:
+            messages = [text] if isinstance(text, str) else list(text)
+            find = None if self._find is None else (lambda kind, target: self._find(member, kind, target))
+            messages, linked = await deliverable(messages, find, self._language(), sent=files)
+            files = [*files, *linked]
+            done = self._receipts.units(turn) if kept else 0
+            step = 0
             for message in messages:
-                if message.strip():
-                    await self._send(chat, message)
+                for piece in self._pieces(message):
+                    step += 1
+                    if step > done:
+                        await self._send(chat, piece)
+                        self._advance(turn, step)
             for file in files:
                 if not self._chat_allowed(chat):
-                    break
-                if not await self._channel.send_attachment(chat, file):
+                    if kept:
+                        self._receipts.failed(turn, "forbidden")
+                    return False
+                step += 1
+                if step > done and not await self._channel.send_attachment(chat, file):
                     language = self._language()
                     note = with_ui_words({"zh-TW": f"「{file.name}」超過 Telegram 的檔案大小限制，請在 Raphael 的原對話中開啟附件。",
                             "ja": f"「{file.name}」は Telegram のサイズ制限を超えています。Raphael の元の会話で添付ファイルを開いてください。",
                             "en": f'"{file.name}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.'}, lambda _ui_language: ui_word('"{p0}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.', _ui_language).format(p0=file.name))
                     await self._reply(chat, note.get(language, note["en"]).replace("Telegram", self._channel.kind.title()))
+                if step > done:
+                    self._advance(turn, step)
         except ChannelError as error:
             logger.warning("%s: could not send a report (%s)", self._channel.kind, error.kind)
+            if kept:
+                self._receipts.failed(turn, error.kind, error.retry_after)
+            return False
+        finally:
+            self._telling.discard(turn)
+        if kept:
+            self._receipts.finish(turn)
+        return True
+
+    async def resume(
+        self, chat: str, text: str | Sequence[str], *, files: Sequence[File] = (), turn: int,
+    ) -> bool:
+        lock = self._locks.setdefault(chat, asyncio.Lock())
+        if lock.locked():
+            return False
+        async with lock:
+            return await self.tell(chat, text, files=files, turn=turn)
 
     async def welcome(self, chat: str) -> None:
         """Tell a user whose code was just approved that they are in."""

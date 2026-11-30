@@ -179,10 +179,10 @@ def child_user(goal: str, context: str, parent: str) -> str:
 
 def status_of(state: str, reason: str | None, *, timed_out: bool) -> str:
     """How a child ended, in the words a member reads."""
-    if timed_out:
-        return "timeout"
     if state == "done":
         return "completed"
+    if timed_out and state not in ("failed", "interrupted", "limit"):
+        return "timeout"
     if state == "cancelled":
         return "cancelled"
     if state == "interrupted":
