@@ -1244,11 +1244,14 @@ class BackgroundService:
         if self._host.disabled:
             return refused('worker_disabled')
         parent = source_task if source.scope != "room" else None
+        ask_parent = None
         if parent is None and source.scope == 'private' and source.status == 'running':
             # The conversation turn waits for what it handed on as a task, to come back with it and go on. Live, a chief
             # that handed out work in a chat was never told how it went, and the rest of the job stayed undone.
-            parent = self._store.asker(source, language=language, model=getattr(self._speaker(source.member_id), 'model', None)
-                                       or self._settings.get('agent_model'))
+            parent = self._store.existing_asker(source.id)
+            if parent is None:
+                ask_parent = {'language': language, 'model': getattr(self._speaker(source.member_id), 'model', None)
+                              or self._settings.get('agent_model')}
         # Bound durable task chains independently from conversational @ reply hops.
         ancestor = parent
         depth = 0
@@ -1271,7 +1274,7 @@ class BackgroundService:
         try:
             task_id, duplicate = self._store.accept_handoff(source=source,parent=parent,assignee=member,
                 model=model,request=request.strip(),stage=stage.strip(),mode=mode,done_when=done_when.strip(),language=language,
-                requires_artifact=requires_artifact)
+                requires_artifact=requires_artifact,ask_parent=ask_parent)
         except Refused as error:
             return refused(error.kind)
         task = self._store.get(task_id)

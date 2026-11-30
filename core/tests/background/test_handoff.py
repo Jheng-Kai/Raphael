@@ -917,3 +917,31 @@ async def test_batched_handoffs_preserve_literal_views_order_and_room_scoping(ma
     both = rig.service.handoff_views(room_id=room.room_id, source_turn_id=private.id)
     assert [view['task_id'] for view in both] == sorted(view['task_id'] for views in expected.values() for view in views)
     assert rig.service.handoff_views() == []
+
+
+async def test_a_first_handoff_that_aborts_in_admission_leaves_nothing_and_is_admitted_once_on_retry(make_rig):
+    import sqlite3
+    rig=make_rig()
+    target,source=setup(rig,room=False)
+    tables=('worker_tasks','task_stage_owners','task_outbox','agent_turns')
+    def counts():
+        return {table:rig.conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] for table in tables}
+    before=counts()
+    rig.conn.execute("CREATE TRIGGER fail_admission BEFORE INSERT ON task_outbox "
+                     "BEGIN SELECT RAISE(ABORT,'injected admission failure'); END")
+    with pytest.raises(sqlite3.Error):
+        rig.service.handoff(RAPHAEL,args(target,stage_id='first'),source_turn_id=source.id,language='en')
+    assert counts()==before
+    assert not rig.conn.execute("SELECT 1 FROM worker_tasks WHERE idempotency_key IS NOT NULL").fetchone()
+    assert rig.service._store.asking(source.id) is None
+    rig.conn.execute('DROP TRIGGER fail_admission')
+    first=rig.service.handoff(RAPHAEL,args(target,stage_id='first'),source_turn_id=source.id,language='en')
+    assert first.ok and not first.data['duplicate']
+    child=rig.task(first.data['task_id'])
+    asker=rig.service._store.asking(source.id)
+    assert asker is not None and child.parent_task_id==asker.id
+    admitted=counts()
+    assert admitted=={table:before[table]+added for table,added in zip(tables,(2,1,1,2))}
+    again=rig.service.handoff(RAPHAEL,args(target,stage_id='first'),source_turn_id=source.id,language='en')
+    assert again.data['task_id']==first.data['task_id'] and again.data['duplicate']
+    assert counts()==admitted
