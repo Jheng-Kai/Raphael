@@ -26,8 +26,10 @@ tool snapshots and the single CLI driver.
   an earlier uncertain effect still requires checking.
 - Delegated desktop requests track effects through confirmation and recovery.
   Esc, expiry, and a replacement request settle the receipt when they end a
-  confirmation wait. When a desktop run hands control to the owner, its receipt
-  is done with a paused result. Observations, screenshots and display cards
+  confirmation wait. A desktop handback keeps the receipt pending. The original
+  turn gets the pause instruction. A repeat after handback gets the final desktop
+  result or an unknown outcome if the run could not confirm completion.
+  Observations, screenshots and display cards
   remain repeatable. A read deadline reports that nothing changed. Only
   `ask_member` and `computer` keep their own longer limits. Other tools on the
   computer server keep the general deadline.

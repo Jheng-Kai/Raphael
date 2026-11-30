@@ -246,7 +246,7 @@ class EffectReceipts:
             self.conn, effect.turn_id, effect.event_id, effect.tool, {},
             outcome.next_step(effect.tool), ok=False, kind=outcome, in_transaction=True))
 
-    async def dispatch(self, work, describe, *, seconds, effect=None, writes=False, publish=None):
+    async def dispatch(self, work, describe, *, seconds, effect=None, writes=False, publish=None, defer=None):
         from ..integrations.client import MCP_DISPATCH_STATE, McpDispatchState
 
         if effect is not None and (previous := self.claim(effect)) is not None:
@@ -281,6 +281,8 @@ class EffectReceipts:
         else:
             ok, kind, explicit = describe(result)
             outcome = result_class(ok, kind, writes=writes, explicit=explicit)
+            if defer is not None and defer(result):
+                return result, outcome
         finally:
             MCP_DISPATCH_STATE.reset(dispatch_token)
             CURRENT_EFFECT_KEY.reset(token)

@@ -1,5 +1,4 @@
 import asyncio
-import json
 from types import SimpleNamespace
 
 import pytest
@@ -138,7 +137,7 @@ async def test_desktop_confirmation_exit_settles_effect(conn, client, make_rig, 
 
 
 @pytest.mark.parametrize("confirm_first", [False, True])
-async def test_desktop_handback_settles_effect_with_a_paused_result(conn, client, make_rig, monkeypatch, confirm_first):
+async def test_desktop_handback_keeps_the_effect_pending(conn, client, make_rig, monkeypatch, confirm_first):
     shell = FakeShell()
     Desktop(shell)
     if confirm_first:
@@ -168,10 +167,58 @@ async def test_desktop_handback_settles_effect_with_a_paused_result(conn, client
         [card] = cards.cards_of(asked["turn_id"])
         assert card.state == "control"
         [receipt] = conn.execute("SELECT state, result FROM tool_effects WHERE turn_id=?", (asked["turn_id"],))
-        assert receipt["state"] == "done"
-        assert json.loads(json.loads(receipt["result"])["content"])["paused"] is True
+        assert (receipt["state"], receipt["result"]) == ("started", None)
         assert any('"paused": true' in message["content"]
                    for message in model.chat_calls[-1]["messages"] if message["role"] == "tool")
+    finally:
+        await cards.aclose()
+
+
+@pytest.mark.parametrize("completed", [True, False], ids=["done", "unknown"])
+@pytest.mark.parametrize("desktop_available", [True, False], ids=["desktop-available", "replay-only"])
+async def test_resuming_a_desktop_handback_replays_the_final_outcome(conn, client, make_rig, monkeypatch,
+                                                                   completed, desktop_available):
+    shell = FakeShell()
+    desktop = Desktop(shell)
+    runs = ComputerRuns(shell.bridge)
+    begin = runs.begin
+    started = []
+
+    def start_with_handback(run):
+        started.append(run.request)
+        run._handback = True
+        return begin(run)
+
+    monkeypatch.setattr(runs, "begin", start_with_handback)
+    cards = HandbackCards(conn, runs)
+    request = use("computer", {"request": "Open the studio"})
+    desktop_result = reply(content="The studio is open.") if completed else RuntimeError("Desktop work failed")
+    model = ScriptedModel(
+        chat("", request),
+        *hands_over(),
+        chat('{"text":"Sign in to continue."}'),
+        desktop_result,
+        chat("", request, call_id="resumed_desktop"),
+        chat('{"text":"Checked the desktop result."}'),
+    )
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    rig = make_rig(computer=runs, handbacks=cards)
+    if desktop_available:
+        monkeypatch.setattr(rig.service, "_owner_screen", lambda ask: True)
+    try:
+        asked = await rig.call("agent.ask", {"session_id": "desktop", "source": "overlay", "destination": "quick",
+                                           "ui_language": "en", "text": "Open the studio on this desktop."})
+        [card] = cards.cards_of(asked["turn_id"])
+        desktop.signed_in = True
+        assert cards.finish(card)["done"]
+        await asyncio.wait_for(asyncio.gather(*cards._tasks), 5)
+
+        assert started == ["Open the studio"]
+        result = next(message["content"] for message in model.chat_calls[-1]["messages"]
+                      if message.get("tool_call_id") == "resumed_desktop")
+        assert '"paused": true' not in result
+        expected = "The studio is open." if completed else "Outcome unknown"
+        assert expected in result
     finally:
         await cards.aclose()
 
