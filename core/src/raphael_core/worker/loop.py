@@ -71,7 +71,7 @@ from .stall_guards import (
     MAX_PIECES,
     stalled,
 )
-from .tool_guardrails import ToolGuardrails
+from .tool_guardrails import READ_ONLY, ToolGuardrails
 from .tool_results import CHECK_EXISTING_EFFECT, ResultClass
 
 # The most a reply of the model may be, in tokens. Every provider takes this much: the lowest ceilings still
@@ -184,6 +184,7 @@ class Call:
     name: str
     arguments: Any
     raw: str = ""
+    writes: bool | None = None
 
 
 @dataclass
@@ -456,8 +457,10 @@ async def _run_task(
                         )
                     except _Deadline:
                         tool, _ = called(call.name, call.arguments)
-                        content = result_text(call.name, ToolOutcome(False,
-                            result_class=ResultClass.OUTCOME_UNKNOWN, effect_tool=tool))
+                        writes = call.writes if call.writes is not None else tool not in READ_ONLY
+                        terminal = ResultClass.OUTCOME_UNKNOWN if writes else ResultClass.FAILED_BEFORE_EFFECT
+                        content = result_text(call.name, ToolOutcome(False, "timeout",
+                            result_class=terminal, effect_tool=tool))
                         messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
                         raise
                     except Stop as stop:

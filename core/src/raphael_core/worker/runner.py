@@ -80,6 +80,7 @@ class CoreHost:
                 name=str(call.get("name", "")),
                 arguments=call.get("arguments"),
                 raw=str(call.get("raw", "")),
+                writes=call.get("writes"),
             )
             for call in reply.get("calls", [])
             if isinstance(call, dict)

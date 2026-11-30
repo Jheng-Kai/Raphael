@@ -231,6 +231,18 @@ async def test_the_time_limit_stops_a_task_whose_tool_takes_too_long():
     assert "do not redo" in result["content"].lower()
 
 
+async def test_read_deadline_reports_that_nothing_changed():
+    async def slow(name, arguments):
+        await asyncio.Event().wait()
+
+    tools = [{"type": "function", "function": {"name": "web_read", "parameters": {}}}]
+    host = FakeHost([Turn("", [ask("web_read", {"url": "https://example.com"})])], answer=slow)
+    outcome = await run(host, tools=tools, limits=Limits(seconds=0.02))
+    assert outcome.kind == "limit_time"
+    result = next(message for message in host.conversations[-1] if message["role"] == "tool")
+    assert "nothing changed" in result["content"].lower()
+
+
 async def test_a_stop_of_the_host_ends_the_task_with_its_kind_and_detail():
     host = FakeHost([Stop("failed", "offline")])
     outcome = await run(host)

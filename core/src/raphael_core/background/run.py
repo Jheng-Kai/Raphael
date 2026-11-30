@@ -744,7 +744,8 @@ class TaskRun:
             **({"finish_reason": "length"} if getattr(turn, "finish_reason", "") == "length" else {}),
             **({"prompt_tokens": turn.prompt_tokens} if turn.prompt_tokens else {}),
             "calls": [
-                {"id": c.id, "name": c.name, "arguments": c.arguments, "raw": c.raw_arguments}
+                {"id": c.id, "name": c.name, "arguments": c.arguments, "raw": c.raw_arguments,
+                 "writes": self._call_writes(c.name, c.arguments)}
                 for c in turn.calls
             ],
         }
@@ -910,6 +911,17 @@ class TaskRun:
             if missing:
                 self._artifact({"missing": missing.wire()})
         return reply
+
+    def _call_writes(self, name, arguments):
+        if not isinstance(arguments, dict):
+            return False
+        if name == USE_TOOL:
+            used = self.snapshot.use(arguments)
+            if isinstance(used, str):
+                return False
+            name, arguments = used
+        ref = self.snapshot.ref(name)
+        return ref is not None and self._writes(ref, arguments)
 
     def _writes(self, ref, arguments):
         if ref.kind == MCP:
