@@ -35,7 +35,8 @@ database needs no backup. If integrity or migration
 fails, the startup notice shows the database path and localized recovery steps,
 including the latest backup path when available. The same screen offers the signed
 update action. File access errors, I/O and disk errors, and database locks, also during a
-migration, use the restart budget: the core exits and the shell restarts it. The core, handshake and window
+migration, use the restart budget: the core exits and the shell restarts it. During a migration only a file error of the
+database's own folder or a disk condition does; any other file error of the migration's own code shows the recovery screen. The core, handshake and window
 tests cover this path through a failed migration and a corrupt database.
 
 Manual launch must not suspend the main webview before its first successful show.

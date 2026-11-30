@@ -4,6 +4,7 @@ One connection is shared by all the stores. sqlite3 lets only the thread that op
 use it, so open it on the thread that runs the brain's handlers.
 """
 
+import errno
 import json
 import sqlite3
 import logging
@@ -2649,8 +2650,25 @@ _RETRYABLE_BACKUP_CODES = frozenset({
 })
 
 
-def _retryable_failure(error: BaseException) -> bool:
-    return isinstance(error, OSError) or _sqlite_code(error) in _RETRYABLE_CODES
+_DISK_ERRNOS = frozenset(
+    code for name in ("EIO", "ENOSPC", "EDQUOT", "EROFS", "EBUSY", "EAGAIN", "EINTR", "ENOMEM", "EMFILE", "ENFILE",
+                      "ETIMEDOUT", "ENODEV", "ENXIO")
+    if (code := getattr(errno, name, None)) is not None
+)
+
+
+def _of_the_database_folder(error: OSError, folder: Path) -> bool:
+    names = [name for name in (error.filename, error.filename2) if name is not None]
+    try:
+        return any(folder in Path(os.fsdecode(name)).absolute().parents for name in names)
+    except (OSError, ValueError):
+        return False
+
+
+def _retryable_failure(error: BaseException, database: Path | None = None) -> bool:
+    if isinstance(error, OSError):
+        return error.errno in _DISK_ERRNOS or (database is not None and _of_the_database_folder(error, database.parent))
+    return _sqlite_code(error) in _RETRYABLE_CODES
 
 
 def _recovery_points(path: Path) -> list[Path]:
@@ -2814,7 +2832,7 @@ def migrate(conn: sqlite3.Connection) -> None:
             _note_progress()
         except Exception as error:
             conn.rollback()
-            if filename and not _retryable_failure(error):
+            if filename and not _retryable_failure(error, file):
                 raise DatabaseRecoveryError(file, backup, f"migration {target}") from error
             raise
         except BaseException:

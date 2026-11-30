@@ -1,3 +1,4 @@
+import errno
 import json
 import logging
 import sqlite3
@@ -148,6 +149,43 @@ def test_a_transient_migration_error_remains_retryable(tmp_path, monkeypatch, co
 ])
 def test_a_logic_or_corruption_migration_error_needs_recovery(tmp_path, monkeypatch, code):
     path = _failing_migration(tmp_path, monkeypatch, code)
+    with pytest.raises(db.DatabaseRecoveryError):
+        db.connect(path)
+
+
+def _migration_raising(tmp_path, monkeypatch, make_error):
+    path = tmp_path / "memory.db"
+    with closing(db.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+
+    def migration(conn):
+        raise make_error(path)
+
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, migration)
+    monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
+    return path
+
+
+@pytest.mark.parametrize("make_error", [
+    lambda path: OSError(errno.EIO, "Input/output error"),
+    lambda path: OSError(errno.ENOSPC, "No space left on device"),
+    lambda path: PermissionError(errno.EACCES, "Permission denied", str(path)),
+    lambda path: FileNotFoundError(errno.ENOENT, "No such file", str(path.with_name(path.name + "-wal"))),
+], ids=["io", "full", "denied-database-file", "missing-database-sidecar"])
+def test_a_disk_error_of_the_database_during_a_migration_remains_retryable(tmp_path, monkeypatch, make_error):
+    path = _migration_raising(tmp_path, monkeypatch, make_error)
+    with pytest.raises(OSError) as failure:
+        db.connect(path)
+    assert not isinstance(failure.value, db.DatabaseRecoveryError)
+
+
+@pytest.mark.parametrize("make_error", [
+    lambda path: FileNotFoundError(errno.ENOENT, "No such file", "elsewhere/data.json"),
+    lambda path: PermissionError(errno.EACCES, "Permission denied", "elsewhere/data.json"),
+    lambda path: OSError("a bug of the migration"),
+], ids=["missing-other-file", "denied-other-file", "no-errno"])
+def test_an_os_error_of_the_migration_code_needs_recovery(tmp_path, monkeypatch, make_error):
+    path = _migration_raising(tmp_path, monkeypatch, make_error)
     with pytest.raises(db.DatabaseRecoveryError):
         db.connect(path)
 
