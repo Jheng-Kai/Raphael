@@ -3,6 +3,7 @@ import json
 from contextlib import nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
+from uuid import uuid4
 
 from ..worker import loop
 from ..worker.tool_results import ResultClass
@@ -39,6 +40,14 @@ def replay_arguments(arguments):
     return arguments if safe_text(arguments, len(text) + 32) == text else None
 
 
+def _scope_key(turn_id, task_id):
+    return f"task:{task_id}" if task_id is not None else f"turn:{turn_id}"
+
+
+def call_event_id(task_id, call_id):
+    return json.dumps([_scope_key(None, task_id), call_id], separators=(",", ":")) if task_id is not None else call_id
+
+
 def result_class(ok, kind, *, writes, explicit=None):
     if explicit:
         return ResultClass(explicit)
@@ -69,16 +78,28 @@ class Effect:
 
     @property
     def turn_key(self):
-        return f"turn:{self.turn_id}" if self.turn_id else f"task:{self.task_id}"
+        return _scope_key(self.turn_id, self.task_id)
 
     @property
     def key(self):
         return json.dumps([self.turn_key, self.call_id], separators=(",", ":"))
 
+    @property
+    def event_id(self):
+        return call_event_id(self.task_id, self.call_id)
+
 
 class EffectReceipts:
     def __init__(self, conn):
         self.conn = conn
+
+    def new_call_id(self, turn_id, call_id, *, task_id=None):
+        used = self.conn.execute("SELECT 1 FROM tool_effects WHERE turn_key=? AND call_id=?",
+                                 (_scope_key(turn_id, task_id), call_id)).fetchone()
+        if used is None and turn_id is not None:
+            used = self.conn.execute("SELECT 1 FROM turn_tool_events WHERE turn_id=? AND call_id=?",
+                                     (turn_id, call_event_id(task_id, call_id))).fetchone()
+        return f"{call_id}:{uuid4().hex}" if used else call_id
 
     def approve(self, effect, approval, *, in_transaction=False):
         with nullcontext() if in_transaction else self.conn:
@@ -151,7 +172,7 @@ class EffectReceipts:
 
         outcome = ResultClass.OUTCOME_UNKNOWN
         self.finish(effect, outcome, publish=lambda: record(
-            self.conn, effect.turn_id, effect.call_id, effect.tool, {},
+            self.conn, effect.turn_id, effect.event_id, effect.tool, {},
             outcome.next_step(effect.tool), ok=False, kind=outcome, in_transaction=True))
 
     async def dispatch(self, work, describe, *, effect=None, writes=False, seconds=None, publish=None):

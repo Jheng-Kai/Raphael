@@ -61,7 +61,7 @@ from http import HTTPStatus
 from typing import Any, Protocol, TypeVar
 from uuid import uuid4
 
-from ..agent.effects import Effect, EffectReceipts, builtin_writes
+from ..agent.effects import Effect, EffectReceipts, builtin_writes, call_event_id
 from ..agent.failure import failure_kind
 from ..failures import Failure
 from ..agent.gate import ToolGate
@@ -251,6 +251,11 @@ class Waiting:
     tier: Tier
     screening: Screening
     owner_card: str | None = None
+    effect_id: str | None = None
+
+    @property
+    def receipt_id(self):
+        return self.effect_id or self.call_id
 
 
 class TaskRun:
@@ -789,17 +794,20 @@ class TaskRun:
                 async with self.action(name, arguments) as status:
                     from ..management import background_management
                     task = self._store.get(self.task_id)
+                    ref = self.snapshot.ref(name)
+                    receipt_id = self._effects.new_call_id(task.turn_id if task else None, call_id, task_id=self.task_id)
+                    effect = self.effect_for(ref, arguments, receipt_id) if ref is not None else None
                     with background_management(task.member_id if task else 0):
-                        reply = await self._tool(name, arguments, call_id)
+                        reply = await self._tool(name, arguments, call_id, effect=effect)
                     if task and task.turn_id:
                         from ..memory.tool_events import record_async as record_tool_event
-                        ref = self.snapshot.refs.get(name)
                         shown = reply.get("content", "")
                         if reply.get("result_class"):
                             shown = result_text(name, ToolOutcome(reply["ok"], reply.get("kind"), shown,
                                 instruction=reply.get("instruction", ""), result_class=reply["result_class"],
                                 effect_tool=f"{ref.server}/{ref.name}" if ref else name))
-                        await record_tool_event(self._store._conn, task.turn_id, call_id, name, arguments, shown,
+                        await record_tool_event(self._store._conn, task.turn_id, call_event_id(self.task_id, receipt_id),
+                                          name, arguments, shown,
                                           ok=reply.get("ok", False), kind=reply.get("result_class") or reply.get("kind"),
                                           external=bool(ref and (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment"))))
                     if status is not None:
@@ -820,7 +828,7 @@ class TaskRun:
             self.ceiling = stop
         return self.ceiling
 
-    async def _tool(self, name: str, arguments: dict, call_id: str = "") -> dict:
+    async def _tool(self, name: str, arguments: dict, call_id: str, *, effect=None) -> dict:
         ref = self.snapshot.ref(name)
         paying = ref is not None and (ref.kind == BUILTIN and ref.name in _PAID_TOOLS or ref.server == "media")
         self._check(tool=True, paid=paying)
@@ -843,7 +851,7 @@ class TaskRun:
         if ref.kind == MCP and (said := self._repeat_refusal(ref, arguments, name)) is not None:
             reply, outcome, tier = {"ok": False, "kind": "repeat_failed", "content": "", "instruction": said, "truncated": False}, "blocked", None
         elif ref.kind == MCP:
-            reply, outcome, tier, sent = await self._plugin(ref, arguments, name, call_id)
+            reply, outcome, tier, sent = await self._plugin(ref, arguments, name, call_id, effect=effect)
             self._note_failure(ref, arguments, reply)
             if reply.get("billing"):
                 detail = json.dumps(reply["billing"])
@@ -854,7 +862,7 @@ class TaskRun:
         elif ref.kind == USE:
             reply, outcome, tier = self._refused_use(arguments)
         else:
-            reply, outcome, tier, detail = await self._builtin(ref, arguments, name, call_id)
+            reply, outcome, tier, detail = await self._builtin(ref, arguments, name, call_id, effect=effect)
         self._note_result(ref, reply)
         made = bool(reply.get("ok")) or reply.get("result_class") == ResultClass.DONE_READBACK_FAILED
         self._note_action(ref, arguments, made)
@@ -865,7 +873,7 @@ class TaskRun:
             self.handoff_receipts.append(json.loads(reply['content']))
             reply['kind'] = 'handoff'
         if made and reply.get('kind') not in NOTICES:
-            self._store.record_evidence(self.task_id,call_id or str(self.tool_calls),kind='tool_receipt',
+            self._store.record_evidence(self.task_id,effect.call_id if effect else call_id,kind='tool_receipt',
                 uri=ref.key,digest=hashlib.sha256(reply.get('content','').encode()).hexdigest(),mime='text/plain')
         named = arguments.get("name") if ref.kind == USE else None
         fields = {
@@ -916,11 +924,11 @@ class TaskRun:
                 return replace(effect, tool=f"{ref.server}/{ref.name}")
         return None
 
-    async def _dispatch_tool(self, ref, arguments, call_id, work, *, plugin=False):
+    async def _dispatch_tool(self, ref, arguments, work, *, effect=None, plugin=False):
         writes = self._writes(ref, arguments)
         result, outcome = await self._effects.dispatch(
             work, lambda item: (item.ok, item.kind if plugin else item.error, item.result_class),
-            effect=self.effect_for(ref, arguments, call_id), writes=writes,
+            effect=effect, writes=writes,
             seconds=min(worker_loop.TOOL_DEADLINE_S, self._remaining_s()),
         )
         if result is None:
@@ -1048,7 +1056,7 @@ class TaskRun:
         )
 
     async def _plugin(
-        self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = ""
+        self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None
     ) -> tuple[dict, str, str | None, int | None]:
         from ..agent.data_floor import WRITE_REFUSAL
         if not self.tool_allowed(ref.key, arguments):
@@ -1085,7 +1093,8 @@ class TaskRun:
                          screening, firm=now >= Tier.T3):
                 if self.can_wait:
                     # The task pauses here; the service asks the owner (see the module).
-                    self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, now, screening)
+                    self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, now, screening,
+                                           effect_id=effect.call_id if effect else None)
                     raise stopped(WAITING)
                 if screening.verdict != PASS.verdict:
                     # A rule asks, and nobody can be asked: the call is not made.
@@ -1105,9 +1114,9 @@ class TaskRun:
         )
         try:
             with self.scope():
-                result, terminal = await self._dispatch_tool(ref, arguments, call_id, lambda: self._guarded(
+                result, terminal = await self._dispatch_tool(ref, arguments, lambda: self._guarded(
                     self._gate.call_plugin(ref.key, arguments, task_id=self.task_id, pool=self.pool)
-                ), plugin=True)
+                ), effect=effect, plugin=True)
         except (RpcError, asyncio.CancelledError):
             # The call did not come back: it may or may not have been made. A later attempt is
             # told so.
@@ -1176,11 +1185,12 @@ class TaskRun:
                 outcome="blocked", ms=0, reason=why,
             )  # fmt: skip
             return ToolOutcome(False, why, NO_ANSWER if expired else OWNER_SAID_NO)
+        effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id)
         if ref.kind == BUILTIN:
             # Adding a member that a rule asked about (T1: the owner's yes is all it waited for).
             began = time.perf_counter()
-            result, terminal = await self._dispatch_tool(ref, waiting.arguments, waiting.call_id,
-                lambda: self._lookup(ref.name, waiting.arguments, approval=approval, action=action))
+            result, terminal = await self._dispatch_tool(ref, waiting.arguments,
+                lambda: self._lookup(ref.name, waiting.arguments, approval=approval, action=action), effect=effect)
             if result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
                 self.waiting = Waiting(waiting.alias, ref, dict(waiting.arguments), waiting.call_id, waiting.tier, PASS,
                                        result.data["owner_wait"])
@@ -1214,12 +1224,12 @@ class TaskRun:
         self._memory_untrusted = True
         try:
             with self.scope():
-                result, terminal = await self._dispatch_tool(ref, waiting.arguments, waiting.call_id, lambda: self._guarded(
+                result, terminal = await self._dispatch_tool(ref, waiting.arguments, lambda: self._guarded(
                     self._gate.call_plugin(
                         ref.key, waiting.arguments, approval=approval, action=action,
                         task_id=self.task_id, pool=self.pool,
                     )
-                ), plugin=True)
+                ), effect=effect, plugin=True)
         except (RpcError, asyncio.CancelledError):
             self._end_step(
                 sent, tool=ref.name, server=ref.server, tier=None if now is None else now.name,
@@ -1254,11 +1264,12 @@ class TaskRun:
         content = result_text(waiting.alias, outcome)
         task = self._store.get(self.task_id)
         if task is not None:
-            record(self._store._conn, task.turn_id, waiting.call_id, waiting.ref.name, waiting.arguments,
+            record(self._store._conn, task.turn_id, call_event_id(self.task_id, waiting.receipt_id),
+                   waiting.ref.name, waiting.arguments,
                    content, ok=outcome.ok, kind=outcome.result_class or outcome.kind,
                    external=waiting.ref.kind == MCP)
         if outcome.ok or outcome.result_class == ResultClass.DONE_READBACK_FAILED:
-            self._store.record_evidence(self.task_id, waiting.call_id, kind="tool_receipt", uri=waiting.ref.key,
+            self._store.record_evidence(self.task_id, waiting.receipt_id, kind="tool_receipt", uri=waiting.ref.key,
                 digest=hashlib.sha256(outcome.content.encode()).hexdigest(), mime="text/plain")
         if self._ceiling_after_tool():
             outcome.note = WRAP_UP
@@ -1291,7 +1302,7 @@ class TaskRun:
         return {"ok": False, "kind": kind, "content": "", "instruction": told, "truncated": False}, "blocked", "T0"
 
     async def _builtin(
-        self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = ""
+        self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None
     ) -> tuple[dict, str, str | None, str | None]:
         """(the reply, how it ended, the tier, the service it used) of one of Raphael's own."""
         gate = self._gate
@@ -1324,7 +1335,8 @@ class TaskRun:
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None
                 if self.can_wait:
-                    self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier, screening)
+                    self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier, screening,
+                                           effect_id=effect.call_id if effect else None)
                     raise stopped(WAITING)
                 gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                 return _refused(), "blocked", tier.name, None
@@ -1336,14 +1348,14 @@ class TaskRun:
                 return (await self._owner_tool(ref.name, arguments) if self._owner_tool else
                         ToolResult(ref.name, False, None, "unavailable"))
 
-            result, terminal = await self._dispatch_tool(ref, arguments, call_id, owner_tool)
+            result, terminal = await self._dispatch_tool(ref, arguments, owner_tool, effect=effect)
             if result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
                 self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier or Tier.T0, PASS,
                                        result.data["owner_wait"])
                 raise stopped(WAITING)
         else:
-            result, terminal = await self._dispatch_tool(ref, arguments, call_id,
-                lambda: self._lookup(ref.name, arguments))
+            result, terminal = await self._dispatch_tool(ref, arguments,
+                lambda: self._lookup(ref.name, arguments), effect=effect)
         self._memory_untrusted = self._memory_untrusted or result.untrusted
         if result.error == "url_not_seen":
             outcome = "blocked"

@@ -139,3 +139,24 @@ async def test_tool_deadline_marks_possible_effect(owner, plugins, client, monke
     else:
         assert "outcome unknown" in result and "check" in result
         assert effects == [{"text": "sample"}]
+
+
+@pytest.mark.parametrize("second", ["sample", "another sample"])
+async def test_reused_provider_id_dispatches_each_write(owner, plugins, client, monkeypatch, second):
+    calls = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        calls.append((arguments["text"], kwargs["idempotency_key"]))
+        return CallOutcome("Saved.", False)
+
+    await plugins.connect(note="T0")
+    proposals = [chat("", use("Notes__note", {"text": text})) for text in ("sample", second)]
+    model = ScriptedModel(*proposals, finished("Checked."))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    client.decisions.append(decision("answer"))
+    asked = await typed(owner.rig)
+
+    assert [text for text, _ in calls] == ["sample", second]
+    assert len({key for _, key in calls}) == 2
+    assert len(tool_events.read(owner.conn, asked["turn_id"])) == 2

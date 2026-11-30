@@ -2493,20 +2493,21 @@ class BackgroundService:
 
         saved = continuation["tool_approval"]
         ref = ToolRef(saved["kind"], saved["key"], saved["server"], saved["name"], Tier[saved["tier"]])
-        waiting = Waiting(saved["alias"], ref, saved["arguments"] or {}, saved["call_id"], ref.tier, PASS)
+        waiting = Waiting(saved["alias"], ref, saved["arguments"] or {}, saved["call_id"], ref.tier, PASS,
+                          effect_id=saved.get("effect_id"))
 
         async def prepare():
             action = Action(ref.key, waiting.arguments)
             question = self._store.question(saved["question"])
             current = self._gate.tier_now(ref.key, waiting.arguments)
-            effect = Effect(task.turn_id, waiting.call_id, f"{ref.server}/{ref.name}", saved["digest"], task.id)
+            effect = Effect(task.turn_id, waiting.receipt_id, f"{ref.server}/{ref.name}", saved["digest"], task.id)
             previous = self._effects.previous(effect)
             if previous is not None:
                 content = result_text(waiting.alias, ToolOutcome(previous == ResultClass.DONE,
                                       result_class=previous, effect_tool=effect.tool))
             elif (question is None or question.state != "approved" or question.task_id != task.id
                   or saved["generation"] != task.generation or current is None or current > ref.tier
-                  or run.effect_for(ref, waiting.arguments, waiting.call_id) is None
+                  or run.effect_for(ref, waiting.arguments, waiting.receipt_id) is None
                   or saved["arguments"] is None or action.digest != saved["digest"]
                   or not run.tool_allowed(ref.key, waiting.arguments)):
                 self._effects.finish(effect, ResultClass.NOT_SENT, before="approved")
@@ -3080,13 +3081,14 @@ class BackgroundService:
                 self._settings.set("local_commands_mode", "never")
             self._settings.set("local_commands_seen", True)
         waiting = paused.waiting
-        effect = paused.run.effect_for(waiting.ref, waiting.arguments, waiting.call_id) if state == "approved" else None
+        effect = paused.run.effect_for(waiting.ref, waiting.arguments, waiting.receipt_id) if state == "approved" else None
         paused.answer = (state == "approved", resolution.approval)
         try:
             if effect is not None:
                 ref = waiting.ref
                 held = {"question": question_id, "digest": resolution.pending.digest, "generation": paused.run.generation,
-                        "alias": waiting.alias, "call_id": waiting.call_id, "kind": ref.kind, "key": ref.key,
+                        "alias": waiting.alias, "call_id": waiting.call_id, "effect_id": effect.call_id,
+                        "kind": ref.kind, "key": ref.key,
                         "server": ref.server, "name": ref.name, "tier": waiting.tier.name,
                         "arguments": replay_arguments(waiting.arguments)}
                 continuation = {"tool_approval": held, "run_state": paused.run.continuation_state()}

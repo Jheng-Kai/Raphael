@@ -2863,7 +2863,7 @@ class AgentService:
                     return PlannedCall(harness_tool(name), args)
                 return None
 
-            async def execute(call_id: str, name: str, args: dict) -> ToolOutcome:
+            async def execute(call_id: str, name: str, args: dict, receipt_id: str) -> ToolOutcome:
                 nonlocal checked_batch, screenings
                 assert loop is not None
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
@@ -2940,7 +2940,7 @@ class AgentService:
                     return ToolOutcome(False, "unknown_tool", instruction=USE_REFUSALS["unknown_tool"])
                 planned = plan(name, args)
                 if planned is not None:
-                    planned = replace(planned, call_id=call_id)
+                    planned = replace(planned, call_id=receipt_id)
                 if (planned is not None and ask.setup and planned.tool.key == "member_update"
                         and "name" in planned.arguments and str(planned.arguments["name"]).strip() not in ask.text):
                     # A new member takes a new name only when the owner's answer gives it in so many words.
@@ -3064,21 +3064,22 @@ class AgentService:
                                               else builtin_writes(ref.key, ref.tier, args))
                 external = bool(ask.memory_untrusted or ref and
                                 (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment")))
+                receipt_id = self._effects.new_call_id(ask.turn_id, call_id) if ask.turn_id else call_id
                 effect = None
                 if planned:
-                    result = await execute(call_id, name, args)
+                    result = await execute(call_id, name, args, receipt_id)
                 else:
                     from ..memory.tool_events import record
 
-                    effect = Effect.of(ask.turn_id, call_id, name, args) if writes and ask.turn_id else None
+                    effect = Effect.of(ask.turn_id, receipt_id, name, args) if writes and ask.turn_id else None
 
                     def received(item, terminal):
                         shown = self._observed_result(name, item, terminal, writes)
-                        record(self._conn, ask.turn_id, call_id, name, args, result_text(name, shown),
+                        record(self._conn, ask.turn_id, receipt_id, name, args, result_text(name, shown),
                                ok=shown.ok, kind=terminal, external=external or ask.memory_untrusted, in_transaction=True)
 
                     result, outcome = await self._effects.dispatch(
-                        lambda: execute(call_id, name, args),
+                        lambda: execute(call_id, name, args, receipt_id),
                         lambda item: (item.ok, item.kind, item.result_class), effect=effect, writes=writes, publish=received,
                     )
                     result = self._observed_result(name, result, outcome, writes)
@@ -3087,7 +3088,7 @@ class AgentService:
                     ask.made.append((key, digest))
                 from ..memory.tool_events import record_async as record_tool_event
                 if effect is None and (not planned or not writes or result.result_class is None):
-                    await record_tool_event(self._conn, ask.turn_id, call_id, name, args,
+                    await record_tool_event(self._conn, ask.turn_id, receipt_id, name, args,
                                       result_text(name, result) if result.result_class else result.content,
                                       ok=result.ok, kind=result.result_class or result.kind,
                                       external=external or ask.memory_untrusted)

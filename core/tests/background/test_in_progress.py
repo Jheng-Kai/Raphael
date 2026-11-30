@@ -78,6 +78,27 @@ async def test_background_approved_call_survives_restart(make_rig, conn, plugins
     assert "Saved the note." in restarted.client.chat_calls[-1]["messages"][-1]["content"]
 
 
+async def test_background_tasks_sharing_a_turn_get_distinct_receipts(make_rig, conn, plugins, monkeypatch):
+    keys = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        keys.append(kwargs["idempotency_key"])
+        return CallOutcome("Saved the note.", False)
+
+    await plugins.connect(note="T0")
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    rig = make_rig()
+    turn_id = AgentHistory(conn).add(session_id="sample", question="Save two notes.", route="answer",
+                                    prefix="", text="", status="running")
+    for index in (1, 2):
+        rig.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "call_0")]), report("Saved.")]
+        task_id = rig.submit()
+        rig.service.attach_turn(task_id, turn_id)
+        await rig.wait_for_reports(index)
+    assert len(keys) == 2 and keys[0] != keys[1]
+    assert len(tool_events.read(conn, turn_id)) == 2
+
+
 async def test_a_plugin_call_is_a_step_from_the_moment_it_is_sent(make_rig, calls):
     rig = make_rig()
     await rig.plugins.connect(slow="T0")
