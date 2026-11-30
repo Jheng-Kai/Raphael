@@ -23,7 +23,7 @@ from .composio import KEY, ComposioClient, segment, trusted_url
 from .google import PREFIX, READ_TOOLS, TOOLS, GoogleClient, permitted, scopes_for
 from .http import ConnectorFailure
 from .mcp import GoogleTools, ManagedMcp
-from .router_tools import COMPOSIO_NAME, META, META_EXECUTE, META_READ, is_shipped, offered_words
+from .router_tools import COMPOSIO_NAME, META, META_EXECUTE, META_READ, as_shipped, is_shipped, offered_words
 from .store import STATUSES, Connector, ConnectorStore
 from .toolkits import KEY as NEEDS_KEY, OWN_APP, SIGN_IN, check_values, credentials_of, needs_of_row, plan_of, view_of
 
@@ -153,6 +153,20 @@ class ConnectorsService:
         for server in integrations._config.servers():
             if server.managed_by and server.id not in (COMPOSIO_SERVER, GOOGLE_SERVER):
                 server.enabled = False
+            if server.id == COMPOSIO_SERVER and server.managed_by == "composio":
+                self._repin_router(server)
+
+    @staticmethod
+    def _repin_router(server) -> None:
+        pins = dict(server.tool_pins or {})
+        tools = []
+        for tool in server.tools:
+            pin = pins.get(tool.name)
+            shipped_tool = as_shipped(tool) if pin is not None and pin.legacy else None
+            if shipped_tool is not None:
+                pins[tool.name] = ToolPin.of(shipped_tool)
+            tools.append(shipped_tool or tool)
+        server.tools, server.tool_pins = tools, pins
 
     def register(self, router) -> None:
         methods = {"catalog": self.catalog, "categories": self.categories, "toolkit": self.toolkit, "connect": self.connect,

@@ -800,6 +800,20 @@ async def test_a_refresh_keeps_offering_the_approved_text_and_the_change_still_s
     assert calls == []
 
 
+async def test_a_release_file_with_stored_tools_and_no_pins_keeps_every_tool_offered_and_asks_nothing(conn, tmp_path, vault, connector, rpc, servers):
+    server_id = await add(rpc, servers)
+    path = tmp_path / "integrations.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    names = {tool["name"] for server in saved["servers"] for tool in server["tools"]}
+    for server in saved["servers"]:
+        server.pop("tool_pins", None)
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    upgraded = IntegrationsService(conn, tmp_path, vault, connector=connector)
+    assert {tool.name for tool in upgraded.offered()} == names
+    for name in names:
+        assert await upgraded.descriptor_change(f"mcp:{server_id}/{name}") is None, name
+
+
 async def test_a_tool_added_after_connection_is_never_offered_and_a_call_to_it_asks(service, rpc, servers, calls):
     server_id = await add(rpc, servers)
     server = servers.by_name["Notes"]
