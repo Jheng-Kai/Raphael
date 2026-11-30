@@ -1824,6 +1824,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                         notices::TIDY_CONNECTION
                     }
                     Some("timeout" | "error:timeout") => notices::TIDY_TIMEOUT,
+                    Some("error:usage_limit") => notices::TIDY_LIMIT,
                     _ => notices::TIDY_FAILED,
                 },
                 _ => notices::TIDY_FAILED,
@@ -5827,8 +5828,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_tidy_that_fails_pastes_nothing_and_never_pastes_the_raw_text() {
-        let replies: [(&str, Result<Value, RpcError>); 8] = [
+        let replies: [(&str, Result<Value, RpcError>); 9] = [
             ("the call failed", Err(RpcError::new(-32603, "boom"))),
+            (
+                "the usage is used up",
+                Ok(json!({"cleaned": false, "fallback_reason": "error:usage_limit"})),
+            ),
             (
                 "no model",
                 Ok(json!({"cleaned": false, "fallback_reason": "no_model"})),
@@ -5872,6 +5877,7 @@ mod tests {
                         "no model" => notices::TIDY_MODEL.zh,
                         "auth expired" => notices::TIDY_CONNECTION.zh,
                         "it timed out" => notices::TIDY_TIMEOUT.zh,
+                        "the usage is used up" => notices::TIDY_LIMIT.zh,
                         _ => TIDY_FAILED.zh,
                     })
                 ],

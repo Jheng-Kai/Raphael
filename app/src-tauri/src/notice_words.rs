@@ -21,6 +21,47 @@ pub(super) fn text(source: &str, language: &str) -> Option<&'static str> {
             "tr" => Some("《Düzenlenen metin kopyalandı. İstediğiniz yere yapıştırın.》"),
             _ => None,
         },
+        "《Negative. The text tidying model's usage is used up. The text is unchanged. Wait for it to reset or choose another model in Models.》" => {
+            match language {
+                "zh-CN" => Some(
+                    "《文本整理模型的用量已用完，原文未改动。请等待用量重设，或在“模型”中换一个模型。》",
+                ),
+                "ko" => Some(
+                    "《텍스트 정리 모델의 사용량을 모두 썼습니다. 원문은 그대로입니다. 초기화를 기다리거나 '모델'에서 다른 모델을 선택하세요.》",
+                ),
+                "es" => Some(
+                    "《Se agotó el uso del modelo de corrección. El texto no cambió. Espera a que se restablezca o elige otro modelo en Modelos.》",
+                ),
+                "fr" => Some(
+                    "《L’utilisation du modèle de révision est épuisée. Le texte n’a pas changé. Attendez la réinitialisation ou choisissez un autre modèle dans Modèles.》",
+                ),
+                "de" => Some(
+                    "《Das Kontingent des Überarbeitungsmodells ist aufgebraucht. Der Text bleibt unverändert. Warte auf die Zurücksetzung oder wähle unter Modelle ein anderes Modell.》",
+                ),
+                "pt-BR" => Some(
+                    "《O uso do modelo de revisão acabou. O texto não mudou. Aguarde a renovação ou escolha outro modelo em Modelos.》",
+                ),
+                "it" => Some(
+                    "《L’utilizzo del modello di revisione è esaurito. Il testo non è cambiato. Attendi il ripristino o scegli un altro modello in Modelli.》",
+                ),
+                "ru" => Some(
+                    "《Лимит модели правки текста исчерпан. Текст не изменён. Дождитесь сброса или выберите другую модель в разделе «Модели».》",
+                ),
+                "vi" => Some(
+                    "《Hạn mức của mô hình chỉnh văn bản đã dùng hết. Văn bản giữ nguyên. Hãy chờ đặt lại hoặc chọn mô hình khác trong Mô hình.》",
+                ),
+                "th" => Some(
+                    "《โควตาของโมเดลปรับข้อความหมดแล้ว ข้อความยังเหมือนเดิม รอให้รีเซ็ตหรือเลือกโมเดลอื่นใน โมเดล》",
+                ),
+                "id" => Some(
+                    "《Kuota model perapian teks sudah habis. Teks tidak berubah. Tunggu hingga direset atau pilih model lain di Model.》",
+                ),
+                "tr" => Some(
+                    "《Metin düzenleme modelinin kullanım hakkı bitti. Metin değişmedi. Sıfırlanmasını bekleyin ya da Modeller bölümünden başka bir model seçin.》",
+                ),
+                _ => None,
+            }
+        }
         "《Negative. Text tidying timed out. Try again.》" => match language {
             "zh-CN" => Some("《文本整理超时，请重试。》"),
             "ko" => Some("《텍스트 정리 시간이 초과되었습니다. 다시 시도하세요.》"),
