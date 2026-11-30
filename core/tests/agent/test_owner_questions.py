@@ -164,15 +164,15 @@ else:
             conversation_id=agent.service.conversations.main())
         task_id = background.service.submit(session_id="cli-job", text="Arrange a visit", language="en", model="cli:claude", routine_id=1 if path == "routine" else None)
         background.service.attach_turn(task_id, origin)
-        await until(lambda: background.task(task_id).state == "waiting")
-        await until(lambda: task_id not in background.service._active)
+        await until(lambda: background.task(task_id).state == "waiting", timeout=CLI_RUN_S)
+        await until(lambda: task_id not in background.service._active, timeout=CLI_RUN_S)
         assert task_id not in background.service._cli_loops
 
     [turn] = [item for item in await agent.turns() if item.get("owner_questions")]
     [question] = turn["owner_questions"]
     assert not agent.service._cli_loops
     await background.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "Wednesday after lunch"})
-    await until(lambda: background.task(question["task_id"]).state in ("done", "failed", "limit"))
+    await until(lambda: background.task(question["task_id"]).state in ("done", "failed", "limit"), timeout=CLI_RUN_S)
     assert background.task(question["task_id"]).state == "done", background.task(question["task_id"])
     assert "Tuesday confirmed" in background.task(question["task_id"]).report_text
     await connector.cards.aclose()
