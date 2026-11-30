@@ -547,6 +547,7 @@ class BackgroundService:
         # task id -> the future of a sub-worker some call of `delegate_task` waits for, and what its run counted when it ended.
         self._delegates: dict[int, asyncio.Future] = {}
         self._delegate_stats: dict[int, dict] = {}
+        self._budget_stopped: set[int] = set()
         # turn id of an owner's message handed to a task under way (`steer` with its ticket) -> that task's run and the words,
         # held until its model reads them (`_owner_read`), the owner takes them back (`take_back_words`, `drop_words`) or the
         # task stops running without reading them (`_give_back`). A task that waits for the owner's yes keeps them for when
@@ -1464,6 +1465,7 @@ class BackgroundService:
                         worked[identifier] += elapsed
                     if worked[identifier] >= limit or now - began >= budget:
                         timed_out.add(identifier)
+                        self._budget_stopped.add(identifier)
                         await self._cancel({"task_id": identifier})
         finally:
             # The member's turn ended (the owner's Stop) while some were still at work: they end with it.
@@ -1472,6 +1474,7 @@ class BackgroundService:
                     await self._cancel({"task_id": identifier})
                     self._delegates[identifier].cancel()
                 self._delegates.pop(identifier, None)
+                self._budget_stopped.discard(identifier)
         return timed_out
 
     def _delegate_ended(self, task: Task, run: TaskRun | None) -> None:
@@ -3343,7 +3346,8 @@ class BackgroundService:
         current = self._store.get(task.id)
         if current is None or current.state in ('done','failed','limit','cancelled','interrupted'):
             return
-        if (run.cancelled and not run.timed_out) or current.generation != run.generation:
+        answered_in_time = status == "done" and task.id in self._budget_stopped
+        if ((run.cancelled and not run.timed_out) or current.generation != run.generation) and not answered_in_time:
             status = 'cancelled'
         if status == "done":
             from .final import validate_terminal

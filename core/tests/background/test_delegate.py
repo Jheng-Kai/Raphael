@@ -565,6 +565,42 @@ async def test_a_child_that_finishes_as_the_budget_runs_out_is_reported_complete
     stuck.release.set()
 
 
+async def test_a_child_whose_answer_was_given_before_the_budget_stop_took_effect_is_completed_through_the_real_cancel(make_rig, monkeypatch):
+    from raphael_core.background import service
+
+    monkeypatch.setattr(service, "DELEGATE_HEARTBEAT_S", 0.01)
+    clock = Clock(5000.0)
+    rig = make_rig(clock=clock)
+    member, source = member_turn(rig)
+    rig.client.replies.append(said_by_goal(**{"finishing part": "The finishing part is written up in full."}))
+    real_run = rig.service._host.run
+
+    async def answered_then_stopped(run, spec):
+        answer = await real_run(run, spec)
+        clock.now += 6
+        await until(lambda: run.cancelled)
+        return answer
+
+    monkeypatch.setattr(rig.service._host, "run", answered_then_stopped)
+    result = await asyncio.wait_for(delegate(rig, member, source, tasks=[{"goal": "finishing part"}], timeout_seconds=5), 10)
+    [only] = result.data["results"]
+    assert only["status"] == "completed" and only["summary"] == "The finishing part is written up in full."
+    assert [row["state"] for row in children(rig)] == ["done"]
+
+
+def test_a_stop_for_the_budget_never_hides_how_a_child_really_ended():
+    from raphael_core.agent.delegate import status_of
+
+    assert status_of("failed", "error", timed_out=True) == "failed"
+    assert status_of("interrupted", None, timed_out=True) == "interrupted"
+    assert status_of("limit", "limit_cost", timed_out=True) == "limit"
+    assert status_of("limit", "limit_time", timed_out=True) == "timeout"
+    assert status_of("cancelled", "cancelled", timed_out=True) == "timeout"
+    assert status_of("running", None, timed_out=True) == "timeout"
+    assert status_of("done", None, timed_out=True) == "completed"
+    assert status_of("cancelled", "cancelled", timed_out=False) == "cancelled"
+
+
 async def test_the_owners_stop_ends_every_child_with_the_members_turn(make_rig):
     rig = make_rig()
     member, source = member_turn(rig)
