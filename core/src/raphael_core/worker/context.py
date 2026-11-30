@@ -723,28 +723,32 @@ class ContextKeeper:
         tokens, then, _ = self._reading
         return max(int(budget) - max(tokens - then, 0), 0)
 
-    async def fit(self, messages: MutableSequence[dict[str, Any]], tools: Sequence[dict] = ()) -> None:
-        """Shrink `messages` in place if the next prompt is due to: see the module."""
+    async def fit(self, messages: MutableSequence[dict[str, Any]], tools: Sequence[dict] = ()) -> bool:
         before = self.used(messages, tools)
         if before < self.trigger:
-            return
+            return True
         now = self._clock()
         asked = self._summarize is not None and now >= self._paused_until and now >= self._blocked_until
+        attempted = False
         if asked:
-            if await self._fold(messages, self._room(self.tail), excess=before - self.trigger):
+            folded = await self._fold(messages, self._room(self.tail), excess=before - self.trigger)
+            if folded is not None:
+                attempted = True
                 after = self.used(messages, tools)
-                if after < before * SAVED_ENOUGH and after < self.trigger:
+                if folded and after < before * SAVED_ENOUGH and after <= self.input_limit:
                     self._ineffective = 0
-                    return
+                    return True
                 self._ineffective += 1
                 if self._ineffective >= 2:
                     self._blocked_until = self._clock() + ANTI_THRASH_S
-                    self._ineffective = 1  # the next try is a probe: one more that does not help blocks again
+                    self._ineffective = 1
         shorten_results(messages, _tail_start(messages, self._room(self.trigger * KEEP_SHARE)))
         if not asked and self._clock() >= self._blocked_until:
             used = self.used(messages, tools)
             if used >= self.trigger * ENOUGH_SHARE:
-                await self._fold(messages, self._room(self.tail), excess=used - self.trigger)
+                folded = await self._fold(messages, self._room(self.tail), excess=used - self.trigger)
+                attempted = folded is not None
+        return self.used(messages, tools) < before or not (attempted or self._clock() < self._blocked_until)
 
     async def overflowed(self, messages: MutableSequence[dict[str, Any]], window: int | None = None) -> bool:
         """The provider refused the prompt as too long, and may have said what its window is. Shrink
@@ -776,25 +780,30 @@ class ContextKeeper:
 
     async def _fold(
         self, messages: MutableSequence[dict[str, Any]], tail: int, *, excess: int = 0, force: bool = False,
-    ) -> bool:
-        """Replace the rounds between the owner's request and a tail of `tail` tokens with a checkpoint."""
+    ) -> bool | None:
         request = next((i for i, message in enumerate(messages) if message.get("role") == "user"), None)
         if request is None:
-            return False
+            return None
         if excess > 0:
             # The system and request stay. Their size can push the prompt over budget even when all rounds fit in the tail.
             tail = min(tail, max(total_tokens(messages[request + 1 :]) - excess, 0))
         cut = _tail_start(messages, tail)
         if cut <= request + 1:
-            return False
+            return None
         middle = messages[request + 1 : cut]
         calls = _calls_by_id(messages)
         previous, _, retained = _checkpoint_of(messages[request]).partition(TASK_DETAILS)
         checkpoint = await self._checkpoint(previous, middle, calls, force)
         if details := _retain_task_details(retained, middle, calls):
             checkpoint += TASK_DETAILS + "\n".join(details)
-        messages[request : cut] = [_with_checkpoint(messages[request], checkpoint)]
-        messages[:] = sanitize_tool_pairs(messages)
+        candidate = sanitize_tool_pairs([
+            *[dict(message) for message in messages[:request]],
+            _with_checkpoint(messages[request], checkpoint),
+            *[dict(message) for message in messages[cut:]],
+        ])
+        if total_tokens(candidate) >= total_tokens(messages):
+            return False
+        messages[:] = candidate
         return True
 
     async def _checkpoint(self, previous: str, middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]], force: bool) -> str:

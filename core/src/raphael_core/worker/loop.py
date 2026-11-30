@@ -350,7 +350,6 @@ async def _run_task(
     async def ask(room: int = 1) -> Turn:
         nonlocal model_calls, offered
         check_before("limit_model", model_calls, limits.model_calls)
-        await _until(keeper.fit(messages, tools), cancelled, stall(), clock)
         max_tokens = keeper.output_room(messages, tools)
         if max_tokens < MIN_OUTPUT:
             raise Stop("failed", CONTEXT_OVERFLOW)
@@ -369,10 +368,17 @@ async def _run_task(
         model_calls += 1
         return turn
 
+    retrying = False
     try:
         while True:
             if owner_input:
-                messages.extend(owner_input.drain())
+                pending = owner_input.drain()
+                messages.extend(pending)
+                retrying = retrying and not pending
+            check_before("limit_model", model_calls, limits.model_calls)
+            if not retrying and not await _until(keeper.fit(messages, tools), cancelled, stall(), clock):
+                raise Stop("failed", CONTEXT_OVERFLOW)
+            retrying = False
             try:
                 turn = await ask()
                 if turn.finish_reason == LENGTH and turn.calls:
@@ -384,6 +390,7 @@ async def _run_task(
                             raise
             except Stop as stop:
                 if stop.detail == CONTEXT_OVERFLOW and await _until(keeper.overflowed(messages, stop.window), cancelled, stall(), clock):
+                    retrying = True
                     continue
                 raise
             if _looped(turn):

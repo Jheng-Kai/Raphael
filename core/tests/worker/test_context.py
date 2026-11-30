@@ -518,6 +518,26 @@ async def test_checkpoint_preserves_older_task_details(needed):
     assert needed in plain_text(provider.conversations[0])
 
 
+async def test_ineffective_fold_does_not_send_grown_prompt():
+    messages = opened(*rounds(6, body="read"))
+    messages[1]["content"] = "Original request: " + "details " * 2_600
+    before = size_of(messages)
+    assert 5_250 < total_tokens(messages) < 6_000
+    provider = Provider(lambda *_: Turn('{"text":"done"}'), summarize=lambda *_: CHECKPOINT.format(
+        actions="1. READ the ledger.\n" + "An expanded checkpoint entry. " * 130,
+    ))
+
+    outcome = await run_task(provider, system="", user="", tools=TOOLS, limits=LONG,
+                             messages=messages, context_window=8_000)
+
+    assert provider.summaries
+    if provider.conversations:
+        assert size_of(provider.conversations[0]) < before
+        assert "An expanded checkpoint entry" not in plain_text(provider.conversations[0])
+    else:
+        assert (outcome.status, outcome.detail) == ("stopped", CONTEXT_OVERFLOW)
+
+
 async def test_a_summary_that_does_not_help_stops_being_paid_for_a_while():
     now = [0.0]
     calls = []
@@ -543,6 +563,9 @@ async def test_a_summary_that_does_not_help_stops_being_paid_for_a_while():
     keeper.saw(30_000, messages)
     await keeper.fit(messages)
     assert len(calls) == 3  # the probe did not help either: blocked again
+    before = copy.deepcopy(messages)
+    assert not await keeper.fit(messages)
+    assert messages == before
 
 
 # --- overflow ------------------------------------------------------------------------------------
