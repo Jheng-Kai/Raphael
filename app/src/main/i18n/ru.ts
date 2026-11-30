@@ -196,6 +196,7 @@ export const ru = {
   "update.ready": "Обновление проверено; можно перезапустить.",
   "update.install": "Скачать и перезапустить",
   "update.restart": "Перезапустить для обновления",
+  "update.updating": "Обновление…",
   "update.now": "Обновить",
   "desktop.update": "Обновить",
   "members.setUp": "Настроить",

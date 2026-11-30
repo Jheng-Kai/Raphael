@@ -196,6 +196,7 @@ export const tr = {
   "update.ready": "Güncelleme doğrulandı; yeniden başlatmaya hazır.",
   "update.install": "İndir ve yeniden başlat",
   "update.restart": "Güncellemek için yeniden başlat",
+  "update.updating": "Güncelleniyor",
   "update.now": "Güncelle",
   "desktop.update": "Güncelle",
   "members.setUp": "Kur",

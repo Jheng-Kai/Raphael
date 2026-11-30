@@ -173,6 +173,7 @@ export const zhTW = {
   "update.ready": "更新已驗證，等待重新啟動。",
   "update.install": "下載並重新啟動",
   "update.restart": "重新啟動以更新",
+  "update.updating": "更新中",
   "update.now": "更新",
   "members.setUp": "設定",
   "chat.ask.setupTelegram": "幫我設定 Telegram",

@@ -196,6 +196,7 @@ export const ptBR = {
   "update.ready": "Atualização verificada; pronto para reiniciar.",
   "update.install": "Baixar e reiniciar",
   "update.restart": "Reiniciar para atualizar",
+  "update.updating": "Atualizando",
   "update.now": "Atualizar",
   "desktop.update": "Atualizar",
   "members.setUp": "Configurar",

@@ -196,6 +196,7 @@ export const zhCN = {
   "update.ready": "更新已验证，等待重新启动。",
   "update.install": "下载并重新启动",
   "update.restart": "重新启动以更新",
+  "update.updating": "更新中",
   "update.now": "更新",
   "desktop.update": "更新",
   "members.setUp": "设置",

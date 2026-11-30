@@ -196,6 +196,7 @@ export const ko = {
   "update.ready": "업데이트가 확인되어 재시작할 수 있습니다.",
   "update.install": "다운로드 후 재시작",
   "update.restart": "업데이트를 위해 재시작",
+  "update.updating": "업데이트 중",
   "update.now": "업데이트",
   "desktop.update": "업데이트",
   "members.setUp": "설정",

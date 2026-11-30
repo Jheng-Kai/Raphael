@@ -196,6 +196,7 @@ export const id = {
   "update.ready": "Pembaruan terverifikasi; siap dimulai ulang.",
   "update.install": "Unduh dan mulai ulang",
   "update.restart": "Mulai ulang untuk memperbarui",
+  "update.updating": "Memperbarui",
   "update.now": "Perbarui",
   "desktop.update": "Perbarui",
   "members.setUp": "Siapkan",

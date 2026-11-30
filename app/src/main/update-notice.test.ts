@@ -1,12 +1,18 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
+import { ico } from "./ui";
 
 const api = vi.hoisted(() => ({ updateControl: vi.fn() }));
 vi.mock("./api", () => api);
 const { mountUpdateNotice, updateNoticeHTML } = await import("./update-notice");
 
 const flush = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+const icon = (name: "download" | "x"): string => {
+  const template = document.createElement("template");
+  template.innerHTML = ico(name);
+  return template.innerHTML;
+};
 afterEach(() => { setLocale("zh-TW"); document.body.innerHTML = ""; api.updateControl.mockReset(); });
 
 test("a found or ready update shows only the restart action and names the version to screen readers", () => {
@@ -14,6 +20,7 @@ test("a found or ready update shows only the restart action and names the versio
   for (const state of ["found", "ready"] as const) {
     document.body.innerHTML = updateNoticeHTML({ state, version: "1.1.0", notes: "", error: "", installed: "" });
     const button = document.querySelector<HTMLButtonElement>("[data-update-now]")!;
+    expect(button.innerHTML).toBe(`${icon("download")}<span class="nav-t">重新啟動以更新</span>`);
     expect(button.textContent).toBe("重新啟動以更新");
     expect(button.hasAttribute("title")).toBe(false);
     expect(button.getAttribute("aria-label")).toBe("新版本 1.1.0 重新啟動以更新");
@@ -34,6 +41,40 @@ test("the restart action reads in every language, and there is no row when there
   }
 });
 
+test.each(["idle", "checking", "downloading"] as const)("a background %s state with a version has no row", (state) => {
+  expect(updateNoticeHTML({ state, version: "1.3.0", notes: "", error: "", installed: "" })).toBe("");
+});
+
+test("an update error shows only its full message and names the version to screen readers", () => {
+  setLocale("en");
+  document.body.innerHTML = updateNoticeHTML({ state: "error", version: "1.3.0", notes: "", error: "verification" });
+  const button = document.querySelector<HTMLButtonElement>("[data-update-now]")!;
+  expect(button.textContent).toBe(t("update.signatureError"));
+  expect(button.title).toBe(t("update.signatureError"));
+  expect(button.getAttribute("aria-label")).toContain("1.3.0");
+});
+
+test("the waiting row keeps its cancel action and names the version to screen readers", async () => {
+  setLocale("en");
+  api.updateControl.mockResolvedValueOnce({ state: "waiting", version: "1.3.0", notes: "", error: "" });
+  api.updateControl.mockResolvedValueOnce({ state: "ready", version: "1.3.0", notes: "", error: "" });
+  const slot = document.body.appendChild(document.createElement("div"));
+  const stop = mountUpdateNotice(slot);
+  try {
+    await flush();
+    const button = slot.querySelector<HTMLButtonElement>("[data-update-now]")!;
+    expect(button.innerHTML).toBe(`${icon("x")}<span class="nav-t" data-update-waiting="">${t("update.waiting")}</span>` +
+      `<span class="sidebar-update-act">${t("update.cancel")}</span>`);
+    expect(button.title).toBe(t("update.waiting"));
+    expect(button.textContent).not.toContain("1.3.0");
+    expect(button.getAttribute("aria-label")).toContain("1.3.0");
+    button.click();
+    await flush();
+    expect(api.updateControl).toHaveBeenLastCalledWith("cancel");
+    expect(slot.textContent).toBe(t("update.restart"));
+  } finally { stop(); }
+});
+
 test("the row reads the updater, and a press installs now", async () => {
   api.updateControl.mockResolvedValueOnce({ state: "ready", version: "1.3.0", notes: "", error: "", installed: "" });
   api.updateControl.mockResolvedValueOnce({ state: "installing", version: "1.3.0", notes: "", error: "", installed: "" });
@@ -41,11 +82,35 @@ test("the row reads the updater, and a press installs now", async () => {
   slot.hidden = true;
   document.body.append(slot);
   const stop = mountUpdateNotice(slot);
-  await flush();
-  expect(api.updateControl).toHaveBeenCalledWith("status");
-  expect(slot.hidden).toBe(false);
-  slot.querySelector<HTMLButtonElement>("[data-update-now]")!.click();
-  await flush();
-  expect(api.updateControl).toHaveBeenLastCalledWith("install");
-  stop();
+  try {
+    await flush();
+    expect(api.updateControl).toHaveBeenCalledWith("status");
+    expect(slot.hidden).toBe(false);
+    slot.querySelector<HTMLButtonElement>("[data-update-now]")!.click();
+    const button = slot.querySelector<HTMLButtonElement>("[data-update-now]")!;
+    expect(button.disabled).toBe(true);
+    expect(button.innerHTML).toBe(`${icon("download")}<span class="nav-t">更新中</span>`);
+    expect(button.getAttribute("aria-label")).toContain("1.3.0");
+    await flush();
+    expect(api.updateControl).toHaveBeenLastCalledWith("install");
+    expect(slot.hidden).toBe(true);
+  } finally { stop(); }
+});
+
+test("the mounted row stays hidden through a background download and appears when ready", async () => {
+  api.updateControl.mockResolvedValueOnce({ state: "downloading", version: "1.3.0", notes: "", error: "" });
+  api.updateControl.mockResolvedValueOnce({ state: "ready", version: "1.3.0", notes: "", error: "" });
+  const slot = document.body.appendChild(document.createElement("div"));
+  slot.hidden = true;
+  const stop = mountUpdateNotice(slot);
+  try {
+    await flush();
+    expect(slot.hidden).toBe(true);
+    expect(slot.childElementCount).toBe(0);
+    window.dispatchEvent(new Event("focus"));
+    await flush();
+    expect(slot.hidden).toBe(false);
+    expect(slot.textContent).toBe(t("update.restart"));
+    expect(api.updateControl.mock.calls).toEqual([["status"], ["status"]]);
+  } finally { stop(); }
 });

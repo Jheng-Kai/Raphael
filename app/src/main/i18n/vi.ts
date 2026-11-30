@@ -196,6 +196,7 @@ export const vi = {
   "update.ready": "Đã xác minh bản cập nhật; có thể khởi động lại.",
   "update.install": "Tải xuống và khởi động lại",
   "update.restart": "Khởi động lại để cập nhật",
+  "update.updating": "Đang cập nhật",
   "update.now": "Cập nhật",
   "desktop.update": "Cập nhật",
   "members.setUp": "Thiết lập",

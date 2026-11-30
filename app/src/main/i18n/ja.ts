@@ -174,6 +174,7 @@ export const ja = {
   "update.ready": "更新の検証が完了しました。再起動できます。",
   "update.install": "ダウンロードして再起動",
   "update.restart": "再起動して更新",
+  "update.updating": "更新中",
   "update.now": "更新",
   "members.setUp": "設定",
   "chat.ask.setupTelegram": "Telegram の設定を手伝って",

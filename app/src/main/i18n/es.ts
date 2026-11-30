@@ -196,6 +196,7 @@ export const es = {
   "update.ready": "Actualización verificada; lista para reiniciar.",
   "update.install": "Descargar y reiniciar",
   "update.restart": "Reiniciar para actualizar",
+  "update.updating": "Actualizando",
   "update.now": "Actualizar",
   "desktop.update": "Actualizar",
   "members.setUp": "Configurar",

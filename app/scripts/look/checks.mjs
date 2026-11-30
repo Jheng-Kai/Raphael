@@ -1487,18 +1487,36 @@ export function checkRendered(name, context = {}) {
     require(section.querySelector('[data-k="auto-update"]').getAttribute("aria-checked") === (name === "app-update-auto" ? "true" : "false"), "the switch reflects whether background checks are enabled");
     return {check:name};
   }
-  if (name === "sidebar-update") {
-    // R-APP-UPDATE-01: the blue download icon leads the restart action and stands alone on the rail.
+  if (name === "sidebar-update" || name.startsWith("sidebar-update:")) {
+    // R-APP-UPDATE-01: the ready and updating pill has a blue outline and download icon.
     const button = document.querySelector(".side .sidebar-update-btn"), act = button?.querySelector(".nav-t"), icon = button?.querySelector("svg.i");
     const root = document.documentElement, zh = root.lang === "zh-TW", collapsed = root.hasAttribute("data-sidebar-collapsed");
-    require(visible(button) && visible(icon), "the update button and download icon are visible");
+    const [, state = "ready"] = name.split(":");
+    const waiting = state === "waiting", ordinary = waiting || state === "error", updating = state === "updating";
+    require(visible(button) && (waiting ? act?.hasAttribute("data-update-waiting") : button.hasAttribute(`data-update-${state}`)),
+      `the ${state} update row is visible`);
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const color = value => {
+      probe.style.color = value;
+      return getComputedStyle(probe).color;
+    };
+    const blue = color("var(--raphael-icon)"), textColor = color("var(--text)"), line = color("var(--line)");
+    const transparent = color("transparent"), buttonStyle = getComputedStyle(button);
+    probe.remove();
+    const hasBorder = color => ["Top", "Right", "Bottom", "Left"].every(side =>
+      buttonStyle[`border${side}Width`] === "1px" && buttonStyle[`border${side}Style`] === "solid" &&
+      buttonStyle[`border${side}Color`] === color);
+    if (collapsed) require(hasBorder(transparent), "the rail button has a transparent border");
+    else if (ordinary) require(hasBorder(line), "the waiting or error row has the ordinary 1px border");
+    else require(hasBorder(blue), "the update pill has a 1px Raphael-blue border");
+    if (ordinary) return {check:name};
+
+    const action = updating ? "更新中" : "重新啟動以更新";
+    require(visible(icon), "the download icon is visible");
     require(!button.hasAttribute("title"), "the update button has no tooltip");
-    require(!zh || button.getAttribute("aria-label") === "新版本 1.1.0 重新啟動以更新", "the accessible name includes the release version and the restart action");
-    const color = document.createElement("span");
-    color.style.color = "var(--raphael-icon)";
-    document.body.append(color);
-    const blue = getComputedStyle(color).color;
-    color.remove();
+    require(!zh || button.getAttribute("aria-label") === `新版本 1.1.0 ${action}`, "the accessible name includes the release version and the update action");
+    require(button.disabled === updating, "only the updating row is disabled");
     require(getComputedStyle(icon).color === blue, "the download icon uses Raphael's blue");
 
     const words = button.innerText.trim(), box = button.getBoundingClientRect(), iconBox = icon.getBoundingClientRect();
@@ -1510,13 +1528,16 @@ export function checkRendered(name, context = {}) {
         Math.abs(iconBox.left + iconBox.right - box.left - box.right) <= 1 &&
         Math.abs(iconBox.top + iconBox.bottom - box.top - box.bottom) <= 1, "the icon is centered in the 36px rail button");
     } else {
-      require(visible(act) && words === (zh ? "重新啟動以更新" : act.textContent), `only the restart action is visible (saw "${words}")`);
+      require(visible(act) && words === (zh ? action : act.textContent), `only the update action is visible (saw "${words}")`);
+      require(getComputedStyle(act).color === textColor, "the update action uses the normal text colour");
       const range = document.createRange();
       range.selectNodeContents(act);
       const text = range.getBoundingClientRect(), actBox = act.getBoundingClientRect();
       require(act.scrollWidth <= act.clientWidth + 1 && text.left >= Math.max(box.left, iconBox.right) - 0.5 &&
         text.right <= Math.min(box.right, actBox.right) + 0.5 && text.top >= box.top - 0.5 && text.bottom <= box.bottom + 0.5,
-        "the whole restart action fits after the icon and inside the button");
+        "the whole update action fits after the icon and inside the button");
+      require(getComputedStyle(act).textAlign === "center" && Math.abs(iconBox.left + actBox.right - box.left - box.right) <= 1,
+        "the download icon and update action are centred in the button");
     }
     return {check:name};
   }

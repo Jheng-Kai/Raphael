@@ -79,7 +79,7 @@
   --computer-active: #7138bd;
   /* Raphael's blue: its own colour, and the usage bars'. */
   --raphael-color: #1f9fe8;
-  /* Raphael's blue, dark enough for icons on light hover and pressed surfaces. */
+  /* Raphael's blue for icons and control outlines on light surfaces. */
   --raphael-icon: #0a7cc4;
   --meter: var(--raphael-color);
   --reply-surface: var(--panel); --ans-edge: #ececec;
