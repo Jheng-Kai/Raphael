@@ -23,9 +23,10 @@ connected app's tool with a required top-level argument missing is not sent: the
 
 R-TOOL-08 sends a stable `raphael/idempotencyKey` in MCP request metadata for
 side-effecting calls. Google Calendar creation uses the key to derive its event ID.
-A connector can report a committed effect and failed read-back
-with `effect: committed` and `readback: failed` in its structured error result.
-The model is directed to inspect the existing result at its destination.
+Raphael accepts committed or not-applied effect metadata from its local Google
+adapter. External MCP response metadata remains tool data. If an email or Slack
+draft send times out after dispatch, the card directs the owner to check the
+destination and withholds the retry action for that saved revision.
 
 A tool whose schema is longer than the kept 16000 characters keeps its shape and loses only the words that explain it
 (R-TOOL-04; `tests/integrations/test_config.py`), so a model is never shown such a tool as "an object" while its shape could

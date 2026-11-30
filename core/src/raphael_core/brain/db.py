@@ -2581,6 +2581,7 @@ CREATE TABLE tool_effects (
     state TEXT NOT NULL CHECK(state IN ('approved','started','not_sent','refused','failed_before_effect',
         'outcome_unknown','done','done_readback_failed')),
     approval TEXT,
+    result TEXT,
     PRIMARY KEY (turn_key, call_id)
 );
 CREATE INDEX tool_effects_turn ON tool_effects(turn_id);

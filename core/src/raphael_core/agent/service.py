@@ -3064,7 +3064,7 @@ class AgentService:
                 planned = plan(name, args) is not None
                 external = bool(ask.memory_untrusted or ref and
                                 (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment")))
-                receipt_id = self._effects.new_call_id(ask.turn_id, call_id) if ask.turn_id else call_id
+                receipt_id = self._effects.new_call_id(ask.turn_id, call_id, writes=writes) if ask.turn_id else call_id
                 effect = None
                 if planned:
                     result = await execute(call_id, name, args, receipt_id)

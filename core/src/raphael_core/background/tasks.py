@@ -482,8 +482,8 @@ class TaskStore:
     def evidence(self, task_id):
         return [dict(row) for row in self._conn.execute("SELECT * FROM task_evidence WHERE task_id=? ORDER BY id", (task_id,))]
 
-    def record_evidence(self, task_id, call_id, *, kind, uri, digest, mime):
-        with self._conn:
+    def record_evidence(self, task_id, call_id, *, kind, uri, digest, mime, in_transaction=False):
+        with nullcontext() if in_transaction else self._conn:
             self._conn.execute("INSERT OR IGNORE INTO task_evidence(task_id,tool_call_id,kind,uri,digest,mime,scope,verified_at_ms,verdict) "
                 "SELECT id,?,?,?,?,?,scope,?,'verified' FROM worker_tasks WHERE id=?",
                 (call_id,kind,uri,digest,mime,self._now_ms(),task_id))

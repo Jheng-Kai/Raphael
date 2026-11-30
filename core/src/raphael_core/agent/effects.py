@@ -106,10 +106,10 @@ class EffectReceipts:
     def __init__(self, conn):
         self.conn = conn
 
-    def new_call_id(self, turn_id, call_id, *, task_id=None):
+    def new_call_id(self, turn_id, call_id, *, task_id=None, writes=True):
         used = self.conn.execute("SELECT 1 FROM tool_effects WHERE turn_key=? AND call_id=?",
                                  (_scope_key(turn_id, task_id), call_id)).fetchone()
-        if used is None and turn_id is not None:
+        if used is None and writes and turn_id is not None:
             used = self.conn.execute("SELECT 1 FROM turn_tool_events WHERE turn_id=? AND call_id=?",
                                      (turn_id, call_event_id(task_id, call_id))).fetchone()
         return f"{call_id}:{uuid4().hex}" if used else call_id
@@ -117,7 +117,7 @@ class EffectReceipts:
     def approve(self, effect, approval, *, in_transaction=False):
         with nullcontext() if in_transaction else self.conn:
             self.conn.execute(
-                "INSERT OR IGNORE INTO tool_effects VALUES (?, ?, ?, ?, ?, ?, 'approved', ?)",
+                "INSERT OR IGNORE INTO tool_effects VALUES (?, ?, ?, ?, ?, ?, 'approved', ?, NULL)",
                 (effect.turn_key, effect.call_id, effect.turn_id, effect.task_id,
                  effect.tool, effect.digest, json.dumps(approval)),
             )
@@ -125,7 +125,7 @@ class EffectReceipts:
     def claim(self, effect):
         with self.conn:
             self.conn.execute(
-                "INSERT OR IGNORE INTO tool_effects VALUES (?, ?, ?, ?, ?, ?, 'approved', NULL)",
+                "INSERT OR IGNORE INTO tool_effects VALUES (?, ?, ?, ?, ?, ?, 'approved', NULL, NULL)",
                 (effect.turn_key, effect.call_id, effect.turn_id, effect.task_id, effect.tool, effect.digest),
             )
             if (previous := self.previous(effect)) is not None:
@@ -168,6 +168,15 @@ class EffectReceipts:
         with self.conn:
             if self._transition(effect, before, outcome) and publish is not None:
                 publish()
+
+    def result(self, effect):
+        row = self.conn.execute("SELECT result FROM tool_effects WHERE turn_key=? AND call_id=?",
+                                (effect.turn_key, effect.call_id)).fetchone()
+        return row["result"] if row else None
+
+    def save_result(self, effect, content):
+        self.conn.execute("UPDATE tool_effects SET result=? WHERE turn_key=? AND call_id=?",
+                          (content, effect.turn_key, effect.call_id))
 
     def unfinished(self, *, background=False):
         task = "IS NOT NULL" if background else "IS NULL"

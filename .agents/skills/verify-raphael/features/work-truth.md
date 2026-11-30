@@ -13,17 +13,20 @@ tool snapshots and the single CLI driver.
 - Local foreground timeout returns a failed PluginResult with timeout and partial-output
   guidance. PowerShell process defaults cover UTF-8 input/output and encoding-aware
   cmdlets, including Get-Content and Set-Content. Explicit per-command encoding wins.
-- R-TOOL-08 covers foreground and background effects. The tool receipt advances from
-  approved to started to a terminal result. Recovery dispatches an approved call
-  once and marks an unfinished dispatch outcome unknown. Connector metadata carries
-  the turn and call key. The model reads the terminal class and recovery action in
-  the tool result. Background wrap-up receives the completed result after the
-  evidence and tool event are written. If the worker stops waiting for a dispatched
-  call without a result, its final report receives the unknown outcome. Older tool
-  results keep the instruction to check an uncertain or unreadable effect when the
-  worker shortens its context. See `core/tests/agent/test_effects.py`,
-  `core/tests/background/test_in_progress.py`, `core/tests/worker/test_loop.py` and
-  `core/tests/worker/test_context.py`.
+- R-TOOL-08 covers foreground and background effects. Each dispatch has a receipt
+  scoped to its foreground turn or background task, even when a provider repeats
+  a call ID. Recovery uses the saved identity, dispatches an approved call once
+  and settles each interrupted dispatch independently. Observations, screenshots
+  and display cards remain repeatable. A read deadline reports that nothing changed,
+  and member exchanges and computer operations keep their own limits.
+- The model reads the terminal class and the tool's instruction. Definite failures
+  remain retryable and count toward the loop's failure checks. An uncertain dispatch
+  directs the member to check the destination. Background completion commits the
+  model result and evidence together with the receipt, and approval recovery returns
+  the saved result. Shortening context preserves the guidance to check a possible
+  effect. See `core/tests/agent/test_effects.py`, `core/tests/agent/test_effect_boundaries.py`,
+  `core/tests/agent/test_effect_recovery.py`, `core/tests/background/test_in_progress.py`,
+  `core/tests/worker/test_loop.py` and `core/tests/worker/test_context.py`.
 - Startup ends legacy queued work and repairs unfinished turns of already interrupted
   tasks. Durable queued handoffs and waiting continuations remain recoverable; running
   uncertain effects are never replayed. A worker that disappears closes as interrupted

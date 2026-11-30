@@ -2503,7 +2503,7 @@ class BackgroundService:
             effect = Effect(task.turn_id, waiting.receipt_id, f"{ref.server}/{ref.name}", saved["digest"], task.id)
             previous = self._effects.previous(effect)
             if previous is not None:
-                content = result_text(waiting.alias, ToolOutcome(previous == ResultClass.DONE,
+                content = self._effects.result(effect) or result_text(waiting.alias, ToolOutcome(previous == ResultClass.DONE,
                                       result_class=previous, effect_tool=effect.tool))
             elif (question is None or question.state != "approved" or question.task_id != task.id
                   or saved["generation"] != task.generation or current is None or current > ref.tier
@@ -2511,7 +2511,7 @@ class BackgroundService:
                   or saved["arguments"] is None or action.digest != saved["digest"]
                   or not run.tool_allowed(ref.key, waiting.arguments)):
                 self._effects.finish(effect, ResultClass.NOT_SENT, before="approved")
-                outcome = run._record_answer(waiting, ToolOutcome(False, result_class=ResultClass.NOT_SENT))
+                outcome = run._record_answer(waiting, ToolOutcome(False, result_class=ResultClass.NOT_SENT), effect=effect)
                 content = result_text(waiting.alias, outcome)
             else:
                 approval = self._questions.restore_approval(question.id, action, saved["digest"])

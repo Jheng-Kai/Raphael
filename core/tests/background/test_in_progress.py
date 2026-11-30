@@ -99,6 +99,57 @@ async def test_background_tasks_sharing_a_turn_get_distinct_receipts(make_rig, c
     assert len(tool_events.read(conn, turn_id)) == 2
 
 
+async def test_background_completed_result_and_evidence_survive_approval_restart(make_rig, conn, plugins, monkeypatch):
+    calls = []
+    await plugins.connect(note="T2")
+
+    async def backend(server, tool, arguments, **kwargs):
+        calls.append(arguments)
+        return CallOutcome("Saved the note with reference 42.", False)
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    rig = make_rig()
+    rig.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "save")])]
+    turn_id = AgentHistory(conn).add(session_id="sample", question="Save a note.", route="answer",
+                                    prefix="", text="", status="running")
+    task_id = rig.submit()
+    rig.service.attach_turn(task_id, turn_id)
+    await until(lambda: rig.task(task_id).state == "waiting")
+    [question] = rig.service._store.waiting_questions()
+    approved = CrashPoint("approved")
+
+    def notify(method, params):
+        if method == "background.question" and params.get("state") == "approved":
+            approved("approved")
+
+    monkeypatch.setattr(rig.service, "_notify", notify)
+    with pytest.raises(InjectedCrash, match="approved"):
+        await rig.rpc.call("background.answer", {"task_id": task_id, "question_id": question.id, "approved": True})
+    carrying = make_rig()
+    assert carrying.service._queue.popleft() == task_id
+    crash = CrashPoint("committed")
+    original = carrying.service._effects.__class__.finish
+
+    def finish(receipts, effect, outcome, **kwargs):
+        original(receipts, effect, outcome, **kwargs)
+        if effect.task_id == task_id and outcome == "done":
+            crash("committed")
+
+    with monkeypatch.context() as boundary:
+        boundary.setattr(type(carrying.service._effects), "finish", finish)
+        with pytest.raises(InjectedCrash, match="committed"):
+            await carrying.service._carry_out(task_id)
+    assert [entry["kind"] for entry in carrying.service._store.evidence(task_id)] == ["tool_receipt"]
+    [event] = tool_events.read(conn, turn_id)
+    assert "reference 42" in event["redacted_result"]
+    restarted = make_rig()
+    restarted.client.replies = [report("Saved.")]
+    restarted.service.start()
+    await restarted.wait_for_reports()
+    assert calls == [{"text": "sample"}]
+    assert "reference 42" in restarted.client.chat_calls[-1]["messages"][-1]["content"]
+
+
 async def test_a_plugin_call_is_a_step_from_the_moment_it_is_sent(make_rig, calls):
     rig = make_rig()
     await rig.plugins.connect(slow="T0")

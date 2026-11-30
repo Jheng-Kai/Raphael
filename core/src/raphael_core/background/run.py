@@ -799,7 +799,7 @@ class TaskRun:
                     effect = self.effect_for(ref, arguments, receipt_id) if ref is not None else None
                     with background_management(task.member_id if task else 0):
                         reply = await self._tool(name, arguments, call_id, effect=effect)
-                    if task and task.turn_id:
+                    if task and task.turn_id and (effect is None or self._effects.result(effect) is None):
                         from ..memory.tool_events import record_async as record_tool_event
                         shown = reply.get("content", "")
                         if reply.get("result_class"):
@@ -872,8 +872,8 @@ class TaskRun:
         if ref.name == 'handoff' and reply.get('ok'):
             self.handoff_receipts.append(json.loads(reply['content']))
             reply['kind'] = 'handoff'
-        if made and reply.get('kind') not in NOTICES:
-            self._store.record_evidence(self.task_id,effect.call_id if effect else call_id,kind='tool_receipt',
+        if effect is None and made and reply.get('kind') not in NOTICES:
+            self._store.record_evidence(self.task_id,call_id,kind='tool_receipt',
                 uri=ref.key,digest=hashlib.sha256(reply.get('content','').encode()).hexdigest(),mime='text/plain')
         named = arguments.get("name") if ref.kind == USE else None
         fields = {
@@ -935,19 +935,50 @@ class TaskRun:
                 return replace(effect, tool=f"{ref.server}/{ref.name}")
         return None
 
-    async def _dispatch_tool(self, ref, arguments, work, *, effect=None, plugin=False):
+    async def _dispatch_tool(self, ref, arguments, work, *, effect=None, plugin=False, alias=None):
         writes = self._writes(ref, arguments)
         deadline = tool_deadline(ref.name, server=ref.server)
+
+        def publish(item, terminal):
+            if item is None:
+                item = PluginResult(False, terminal) if plugin else ToolResult(ref.name, False, None, terminal)
+            shown = self._tool_outcome(ref, item, terminal, plugin=plugin)
+            self._publish_effect(effect, ref, alias or ref.name, arguments, shown)
+
         result, outcome = await self._effects.dispatch(
             work, lambda item: (item.ok, item.kind if plugin else item.error, item.result_class),
             effect=effect, writes=writes,
             seconds=self._remaining_s() if deadline is None else min(deadline, self._remaining_s()),
+            publish=publish,
         )
         if result is None:
             ok = outcome == ResultClass.DONE
             kind = None if ok else outcome if writes else "timeout"
             result = PluginResult(ok, kind) if plugin else ToolResult(ref.name, ok, None, kind)
         return result, outcome if writes or (result.kind if plugin else result.error) == "timeout" else None
+
+    @staticmethod
+    def _tool_outcome(ref, result, terminal, *, plugin):
+        if plugin:
+            text, cut = _cut(result.text)
+            return ToolOutcome(result.ok, result.kind, text, cut or result.truncated,
+                               instruction=result.text if result.kind in SAID_WHOLE else "",
+                               result_class=terminal, effect_tool=f"{ref.server}/{ref.name}")
+        limit = 2 * 128 * 1024 + 1000 if ref.name == "skill_read" else None
+        text, cut = _cut(json.dumps(result.shown, ensure_ascii=False), limit) if result.ok else ("", False)
+        return ToolOutcome(result.ok, result.error, text, cut, instruction=result.instruction or "",
+                           result_class=terminal, effect_tool=ref.name)
+
+    def _publish_effect(self, effect, ref, alias, arguments, outcome):
+        from ..memory.tool_events import RESULT_CHARS, record, safe_text
+
+        if (outcome.ok or outcome.result_class == ResultClass.DONE_READBACK_FAILED) and outcome.kind not in NOTICES:
+            self._store.record_evidence(self.task_id, effect.call_id, kind="tool_receipt", uri=ref.key,
+                digest=hashlib.sha256(outcome.content.encode()).hexdigest(), mime="text/plain", in_transaction=True)
+        content = safe_text(result_text(alias, outcome), RESULT_CHARS)
+        self._effects.save_result(effect, content)
+        record(self._store._conn, effect.turn_id, effect.event_id, alias, arguments, content,
+               ok=outcome.ok, kind=outcome.result_class, external=ref.kind == MCP, in_transaction=True)
 
     @staticmethod
     def _call_key(ref: ToolRef, arguments: dict) -> tuple[str, str]:
@@ -1128,7 +1159,7 @@ class TaskRun:
             with self.scope():
                 result, terminal = await self._dispatch_tool(ref, arguments, lambda: self._guarded(
                     self._gate.call_plugin(ref.key, arguments, task_id=self.task_id, pool=self.pool)
-                ), effect=effect, plugin=True)
+                ), effect=effect, plugin=True, alias=alias)
         except (RpcError, asyncio.CancelledError):
             # The call did not come back: it may or may not have been made. A later attempt is
             # told so.
@@ -1144,15 +1175,16 @@ class TaskRun:
             raise
         finally:
             self._in_plugin_call = False
-        text, cut = _cut(result.text)
+        shown = self._tool_outcome(ref, result, terminal, plugin=True)
+        text = shown.content
         if not result.ok and now is None and result.kind in ("blocked", "gone", "changed"):
             text = "This tool is no longer enabled or connected. Read connections_list for current access; do not retry its old alias."
         reply = {
             "ok": result.ok,
             "kind": result.kind,
             "content": text,
-            "truncated": cut or result.truncated,
-            **({"instruction": result.text} if result.kind in SAID_WHOLE and result.text else {}),
+            "truncated": shown.truncated,
+            **({"instruction": shown.instruction} if shown.instruction else {}),
             **({"blocks": result.blocks} if result.blocks else {}),
             **({"billing": result.billing} if result.billing else {}),
         }
@@ -1202,7 +1234,8 @@ class TaskRun:
             # Adding a member that a rule asked about (T1: the owner's yes is all it waited for).
             began = time.perf_counter()
             result, terminal = await self._dispatch_tool(ref, waiting.arguments,
-                lambda: self._lookup(ref.name, waiting.arguments, approval=approval, action=action), effect=effect)
+                lambda: self._lookup(ref.name, waiting.arguments, approval=approval, action=action),
+                effect=effect, alias=waiting.alias)
             if result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
                 self.waiting = Waiting(waiting.alias, ref, dict(waiting.arguments), waiting.call_id, waiting.tier, PASS,
                                        result.data["owner_wait"])
@@ -1213,13 +1246,12 @@ class TaskRun:
                 kind="tool", tool=ref.name, server=ref.server, tier=waiting.tier.name,
                 outcome=outcome, ms=_ms(began), reason=reason_of(outcome, result.error),
             )  # fmt: skip
-            content = json.dumps(result.shown, ensure_ascii=False) if result.ok else ""
             self._note_result(ref, {"ok": result.ok, "kind": result.error})
             self._note_action(ref, waiting.arguments, result.ok or terminal == ResultClass.DONE_READBACK_FAILED)
             if status is not None:
                 status.update(outcome=outcome, reason=reason_of(outcome, result.error))
-            shown = ToolOutcome(result.ok, result.error, content, result_class=terminal, effect_tool=ref.name)
-            return self._record_answer(waiting, shown)
+            shown = self._tool_outcome(ref, result, terminal, plugin=False)
+            return self._record_answer(waiting, shown, effect=effect)
         if not self.tool_allowed(ref.key, waiting.arguments):
             return ToolOutcome(False, "tool_disabled", "The owner disabled this connection for this member.")
         now = self._gate.tier_now(ref.key, waiting.arguments)
@@ -1241,7 +1273,7 @@ class TaskRun:
                         ref.key, waiting.arguments, approval=approval, action=action,
                         task_id=self.task_id, pool=self.pool,
                     )
-                ), effect=effect, plugin=True)
+                ), effect=effect, plugin=True, alias=waiting.alias)
         except (RpcError, asyncio.CancelledError):
             self._end_step(
                 sent, tool=ref.name, server=ref.server, tier=None if now is None else now.name,
@@ -1250,7 +1282,7 @@ class TaskRun:
             raise
         finally:
             self._in_plugin_call = False
-        text, cut = _cut(result.text)
+        shown = self._tool_outcome(ref, result, terminal, plugin=True)
         outcome = _outcome_of(result)
         if result.billing:
             self.ledger.include_media(result.billing)
@@ -1261,26 +1293,25 @@ class TaskRun:
             cost_usd=(result.billing["cost_usd"] or 0) if result.billing else None,
         )  # fmt: skip
         if result.ok:
-            self.seen_urls.add_from(text)
+            self.seen_urls.add_from(shown.content)
         self._note_result(ref, {"ok": result.ok, "kind": result.kind})
         self._note_action(ref, waiting.arguments, result.ok or terminal == ResultClass.DONE_READBACK_FAILED)
-        shown = ToolOutcome(result.ok, result.kind, text, cut or result.truncated,
-                            result_class=terminal, effect_tool=f"{ref.server}/{ref.name}")
         if status is not None:
             status.update(outcome=outcome, reason=reason_of(outcome, result.kind))
-        return self._record_answer(waiting, shown)
+        return self._record_answer(waiting, shown, effect=effect)
 
-    def _record_answer(self, waiting, outcome):
+    def _record_answer(self, waiting, outcome, *, effect=None):
         from ..memory.tool_events import record
 
         content = result_text(waiting.alias, outcome)
         task = self._store.get(self.task_id)
-        if task is not None:
+        published = effect is not None and self._effects.result(effect) is not None
+        if task is not None and not published:
             record(self._store._conn, task.turn_id, call_event_id(self.task_id, waiting.receipt_id),
                    waiting.ref.name, waiting.arguments,
                    content, ok=outcome.ok, kind=outcome.result_class or outcome.kind,
                    external=waiting.ref.kind == MCP)
-        if outcome.ok or outcome.result_class == ResultClass.DONE_READBACK_FAILED:
+        if effect is None and (outcome.ok or outcome.result_class == ResultClass.DONE_READBACK_FAILED):
             self._store.record_evidence(self.task_id, waiting.receipt_id, kind="tool_receipt", uri=waiting.ref.key,
                 digest=hashlib.sha256(outcome.content.encode()).hexdigest(), mime="text/plain")
         if self._ceiling_after_tool():
@@ -1360,28 +1391,25 @@ class TaskRun:
                 return (await self._owner_tool(ref.name, arguments) if self._owner_tool else
                         ToolResult(ref.name, False, None, "unavailable"))
 
-            result, terminal = await self._dispatch_tool(ref, arguments, owner_tool, effect=effect)
+            result, terminal = await self._dispatch_tool(ref, arguments, owner_tool, effect=effect, alias=alias)
             if result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
                 self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier or Tier.T0, PASS,
                                        result.data["owner_wait"])
                 raise stopped(WAITING)
         else:
             result, terminal = await self._dispatch_tool(ref, arguments,
-                lambda: self._lookup(ref.name, arguments), effect=effect)
+                lambda: self._lookup(ref.name, arguments), effect=effect, alias=alias)
         self._memory_untrusted = self._memory_untrusted or result.untrusted
         if result.error == "url_not_seen":
             outcome = "blocked"
         else:
             outcome = "ok" if result.ok else ("timeout" if result.error == "timeout" else "error")
         gate.record_builtin(ref.name, outcome=outcome, task_id=self.task_id)
-        if result.ok:
-            limit = 2 * 128 * 1024 + 1000 if ref.name == "skill_read" else None
-            text, cut = _cut(json.dumps(result.shown, ensure_ascii=False), limit)
-            reply = {"ok": True, "kind": None, "content": text, "truncated": cut}
-        else:
-            reply = {"ok": False, "kind": result.error or "error", "content": "", "truncated": False}
-            if result.instruction:
-                reply["instruction"] = result.instruction
+        shown = self._tool_outcome(ref, result, terminal, plugin=False)
+        reply = {"ok": shown.ok, "kind": None if shown.ok else shown.kind or "error",
+                 "content": shown.content, "truncated": shown.truncated}
+        if shown.instruction and not shown.ok:
+            reply["instruction"] = shown.instruction
         if terminal:
             reply.update(result_class=terminal, effect_tool=ref.name)
         return reply, outcome, None if tier is None else tier.name, "external_content" if result.untrusted and ref.name in ("session_search", "session_read", "history_search") else result.detail

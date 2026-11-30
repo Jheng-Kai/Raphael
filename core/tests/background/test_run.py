@@ -111,7 +111,7 @@ async def test_a_model_call_is_made_with_the_tools_of_the_snapshot_and_paid_into
     assert reply == {
         "content": "Looking.",
         "prompt_tokens": 100,
-        "calls": [{"id": "c1", "name": "weather", "arguments": {"city": "Taipei"}, "raw": '{"city": "Taipei"}'}],
+        "calls": [{"id": "c1", "name": "weather", "arguments": {"city": "Taipei"}, "raw": '{"city": "Taipei"}', "writes": False}],
     }
     sent = rig.client.chat_calls[0]
     # The tools the worker names are not the tools the model is offered: the snapshot's are.
