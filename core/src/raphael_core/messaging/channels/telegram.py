@@ -234,7 +234,7 @@ def _incoming(update: dict) -> Incoming | None:
         item = message.get(field_name)
         if isinstance(item, dict) and isinstance(item.get("file_id"), str):
             attachments.append(Attachment("other", item["file_id"]))
-    caption, group = message.get("caption"), message.get("media_group_id")
+    caption, group, message_id = message.get("caption"), message.get("media_group_id"), message.get("message_id")
     return Incoming(
         chat=str(chat_id),
         user=str(user_id),
@@ -245,6 +245,7 @@ def _incoming(update: dict) -> Incoming | None:
         attachments=attachments,
         caption=caption if isinstance(caption, str) else None,
         group=group if isinstance(group, str) and group else None,
+        message_id=str(message_id) if type(message_id) is int else None,
     )
 
 
@@ -343,12 +344,17 @@ class TelegramChannel:
     # text again when this gives up (it would repeat the pieces that went out).
     retries_rate_limits = True
 
+    def pieces(self, text: str) -> list[str]:
+        return telegram_messages(text)
+
+    async def send_piece(self, chat: str, piece: str) -> None:
+        await self._send_piece(int(chat), piece)
+
     async def send(self, chat: str, text: str) -> None:
         """`text` (Markdown) as Telegram HTML, in as many messages as it needs."""
-        chat_id = int(chat)
-        pieces = telegram_messages(text)
+        pieces = self.pieces(text)
         for piece in pieces:
-            await self._send_piece(chat_id, piece)
+            await self.send_piece(chat, piece)
         logger.info("Telegram: sent %d message(s)", len(pieces))
 
     async def _send_piece(self, chat_id: int, piece: str) -> None:
