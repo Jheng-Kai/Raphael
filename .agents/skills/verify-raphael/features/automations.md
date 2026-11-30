@@ -78,8 +78,8 @@ R-RT-07: after the core resumes ticking, a timed routine catches up at most once
 hours, even if an older pending slot was already outside the window. The schedule cursor advances
 with a durable slot that can resume after interruption. Manual and scheduled admission commit
 the run, turn and linked task together. Restart keeps scheduled tasks available. A queued manual
-run can resume within its original daily slot window's duration, or within 24 hours when no
-window was set. An older manual run ends as interrupted with the `stale_queue` reason.
+run can resume within the slot length of its routine, which only a routine that repeats every few
+minutes or hours between a from and a to time has; every other routine uses 24 hours. An older manual run ends as interrupted with the `stale_queue` reason.
 Restart finishes the run history when an interrupted task has already ended its turn. The scheduled
 time and actual start stay separate. Run history returns the stored
 reason codes for skipped slots. The calendar renders reasons in the interface language in the
