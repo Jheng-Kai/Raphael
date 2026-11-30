@@ -129,8 +129,9 @@ class EffectReceipts:
             scope,
         ).fetchone()
         position = self.conn.execute(
-            "SELECT count(DISTINCT COALESCE(idempotency_key, call_id)) FROM tool_effects WHERE turn_key=? AND tool=?",
-            scope,
+            "SELECT count(DISTINCT COALESCE(idempotency_key, call_id)) FROM tool_effects "
+            "WHERE turn_key=? AND tool=? AND digest=?",
+            (*scope, effect.digest),
         ).fetchone()[0]
         key = json.dumps([effect.turn_key, effect.tool, effect.digest, position], separators=(",", ":"))
         if (latest is not None and latest["digest"] == effect.digest and latest["state"] in
@@ -203,16 +204,17 @@ class EffectReceipts:
             "LEFT JOIN turn_tool_events t ON t.turn_id=e.turn_id AND t.call_id=e.call_id "
         )
         row = self.conn.execute(
-            result_query + "WHERE e.turn_key=? AND e.digest=? "
+            result_query + "WHERE e.turn_key=? AND e.tool=? AND e.digest=? "
             "AND e.state IN ('started','outcome_unknown','done_readback_failed') ORDER BY e.rowid LIMIT 1",
-            (effect.turn_key, effect.digest),
+            (effect.turn_key, effect.tool, effect.digest),
         ).fetchone()
         if row is None:
             row = self.conn.execute(
-                result_query + "WHERE e.rowid=(SELECT max(rowid) FROM tool_effects WHERE turn_key=? AND tool=? AND rowid<=? "
+                result_query + "WHERE e.rowid=(SELECT max(rowid) FROM tool_effects "
+                "WHERE turn_key=? AND tool=? AND digest=? AND rowid<=? "
                 "GROUP BY COALESCE(idempotency_key, call_id) ORDER BY min(rowid) LIMIT 1 OFFSET ?) "
-                "AND e.digest=? AND e.state='done'",
-                (effect.turn_key, effect.tool, limit, position, effect.digest),
+                "AND e.state='done'",
+                (effect.turn_key, effect.tool, effect.digest, limit, position),
             ).fetchone()
         if row is None:
             return None

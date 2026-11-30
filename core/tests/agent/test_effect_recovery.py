@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import pytest
 
@@ -93,3 +94,41 @@ async def test_resuming_after_restart_reuses_a_completed_write(owner, plugins, c
     assert f"Saved note number {number}." in resumed.chat_calls[1]["messages"][-1]["content"]
     if replay == "additional":
         assert "Saved note number 42." in resumed.chat_calls[2]["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize(("original", "resumed", "sent", "results"), [
+    pytest.param(("A", "B"), ("B", "A"), ("A", "B"), ("Saved 2.", "Saved 1."), id="reordered"),
+    pytest.param(("A",), (None, "A"), ("A",), ("not sent", "Saved 1."), id="refused-first"),
+    pytest.param(("A", "B", "A"), ("A", "A", "A"), ("A", "B", "A", "A"),
+                 ("Saved 1.", "Saved 3.", "Saved 4."), id="repeated"),
+])
+async def test_resume_matches_each_occurrence_of_the_same_write(owner, plugins, client, monkeypatch,
+                                                               original, resumed, sent, results):
+    applied = []
+
+    async def backend(server, name, arguments, **kwargs):
+        applied.append((arguments["text"], kwargs["idempotency_key"]))
+        return CallOutcome(f"Saved {len(applied)}.", False)
+
+    def proposals(texts, prefix):
+        return [chat("", use("Notes__note", {} if text is None else {"text": text}), call_id=f"{prefix}_{i}")
+                for i, text in enumerate(texts)]
+
+    await plugins.connect(note="T0")
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    initial = ScriptedModel(*proposals(original, "initial"), finished("Saved."))
+    monkeypatch.setattr(client, "chat_tools", initial.chat_tools)
+    client.decisions.append(decision("answer"))
+    asked = await typed(owner.rig)
+
+    resumed_model = ScriptedModel(*proposals(resumed, "resumed"), finished("Checked."))
+    monkeypatch.setattr(client, "chat_tools", resumed_model.chat_tools)
+    client.decisions.append(decision("answer"))
+    await owner.rig.service.resume_turn(asked["turn_id"], report=ComputerReport("done", "Ready.", "sign_in", "Sample", "en"))
+
+    assert tuple(text for text, _ in applied) == sent
+    assert len({key for _, key in applied}) == len(applied)
+    for index, (text, key) in enumerate(applied[:len(original)]):
+        assert json.loads(key)[-1] == original[:index].count(text)
+    for call, expected in zip(resumed_model.chat_calls[1:], results, strict=True):
+        assert expected.lower() in call["messages"][-1]["content"].lower()

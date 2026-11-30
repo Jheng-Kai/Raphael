@@ -522,7 +522,7 @@ class _Ask:
     call_base: int = 0
     effect_replay_turn: int = 0
     effect_replay_limit: int | None = None
-    replay_effect_positions: dict[str, int] = field(default_factory=dict)
+    replay_effect_positions: dict[tuple[str, str], int] = field(default_factory=dict)
     # What was done for the request so far; written with its turn.
     steps: list[Step] = field(default_factory=list)
     # The files handed with the request, in memory only.
@@ -3091,10 +3091,12 @@ class AgentService:
                 if writes and replay_turn:
                     if ask.effect_replay_limit is None:
                         ask.effect_replay_limit = self._effects.foreground_replay_limit(replay_turn)
-                    position = ask.replay_effect_positions.get(label, 0)
-                    ask.replay_effect_positions[label] = position + 1
+                    effect_digest = action_digest(key, args)
+                    effect_signature = (label, effect_digest)
+                    position = ask.replay_effect_positions.get(effect_signature, 0)
+                    ask.replay_effect_positions[effect_signature] = position + 1
                     previous = self._effects.foreground_replay(
-                        Effect(replay_turn, call_id, label, action_digest(key, args)), position, ask.effect_replay_limit)
+                        Effect(replay_turn, call_id, label, effect_digest), position, ask.effect_replay_limit)
                     if previous is not None:
                         ask.memory_untrusted |= ref.kind == MCP or name == "computer"
                         return previous

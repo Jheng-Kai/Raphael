@@ -15,13 +15,13 @@ tool snapshots and the single CLI driver.
   cmdlets, including Get-Content and Set-Content. Explicit per-command encoding wins.
 - R-TOOL-08 covers foreground and background effects. Each dispatch has a receipt
   scoped to its foreground turn or background task. The MCP key uses that scope,
-  the tool, its position among that tool's effectful calls, and the argument digest.
+  the tool, the argument digest, and the occurrence number for those arguments.
   A consecutive retry with the same arguments after a definite failure keeps the
   key. Changed arguments and a new call after a success get a new key. Recovery
   dispatches an approved call once and settles each interrupted dispatch
   independently. A resumed foreground turn matches a completed call by the
-  original turn, the position for that tool, and the argument digest. A match
-  returns the saved result even with a fresh provider call ID. A new position or
+  original turn, tool, argument digest and occurrence number for those arguments.
+  A match returns the saved result even with a fresh provider call ID. A new occurrence or
   changed arguments go through the ordinary dispatch checks. An exact repeat of
   an earlier uncertain effect still requires checking.
 - Delegated desktop requests track effects through confirmation and recovery.
