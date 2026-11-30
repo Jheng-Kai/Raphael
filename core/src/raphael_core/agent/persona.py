@@ -295,7 +295,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         worker_waiting="{member} 等你處理。",
         worker_waiting_self="有一件事等你處理。",
         worker_expired="三十分鐘內未獲回應，該操作未執行，可再請我做一次。",
-        tool_loop="同一個步驟（{step}）已試了好幾次，結果都相同，目前卡在重複。請告知接下來要如何進行。",
+        tool_loop="同一個步驟（{step}）重複了好幾次，結果都相同，所以停了下來。請告知接下來要如何進行。",
         tool_loop_asker="同一個步驟（{step}）已重複多次，結果都相同，因此停止而沒有答案。請換個方式再問一次，或改用別的做法。",
     ),
     "en": Phrases(
@@ -390,7 +390,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         worker_waiting="{member} is waiting for you.",
         worker_waiting_self="Something is waiting for you.",
         worker_expired="No answer came in thirty minutes. That action was not done; ask again.",
-        tool_loop="I tried the same step several times ({step}) and kept getting the same result. I am stuck repeating it. How would you like me to continue?",
+        tool_loop="I repeated the same step ({step}) with the same result, so I stopped. Tell me how to continue.",
         tool_loop_asker="I am stuck repeating the same step ({step}) with the same result, so I stopped without an answer. Ask again with a different request, or try another way.",
     ),
     "ja": Phrases(
@@ -478,7 +478,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         worker_waiting="{member}があなたの対応を待っています。",
         worker_waiting_self="あなたの対応を待っている件があります。",
         worker_expired="30分応答がなかったため、その操作は実行していません。再依頼できます。",
-        tool_loop="同じ手順（{step}）を何度か試しましたが、結果は同じで、繰り返しから抜け出せません。どのように進めるか教えてください。",
+        tool_loop="同じ手順（{step}）を繰り返しても結果が同じだったため停止しました。どのように進めるか教えてください。",
         tool_loop_asker="同じ手順（{step}）を繰り返しても結果が同じだったため、答えのないまま停止しました。依頼を変えて再度お願いするか、別の方法を試してください。",
     ),
 })

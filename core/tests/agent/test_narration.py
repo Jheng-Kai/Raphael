@@ -46,7 +46,7 @@ async def test_repeated_owner_tool_loop_escalates_after_warning(make_rig, client
     ]
 
     result = await typed(rig)
-    assert "stuck repeating" in result["text"].lower()
+    assert "repeated the same step" in result["text"].lower()
     assert "time" in result["text"].lower()
     assert len(client.chat_calls) == 5
     contents = [message.get("content") for message in client.chat_calls[-1]["messages"]]
@@ -56,7 +56,7 @@ async def test_repeated_owner_tool_loop_escalates_after_warning(make_rig, client
     assert [tuple(row) for row in conn.execute(
         "SELECT turn_id, status, detail FROM terminal_updates WHERE status <> 'running'"
     )] == [(turn["id"], "error", "tool_loop")]
-    assert sum(m["kind"] == "reply" and "stuck repeating" in m["text"].lower() for m in turn["messages"]) == 1
+    assert sum(m["kind"] == "reply" and "repeated the same step" in m["text"].lower() for m in turn["messages"]) == 1
 
 
 @pytest.mark.parametrize(("language", "question", "words"), [
@@ -69,7 +69,7 @@ async def test_an_escalation_is_worded_in_the_language_of_the_turn(make_rig, cli
     client.chats = [*[chat("", ("local_time", {})) for _ in range(7)], chat('{"prefix": "Answer", "text": "Done."}')]
     result = await typed(rig, question, language=language)
     assert words in result["text"]
-    assert "stuck repeating" not in result["text"].lower() and "local time" in result["text"]
+    assert "repeated the same step" not in result["text"].lower() and "local time" in result["text"]
 
 
 async def test_a_failing_pending_write_does_not_fail_the_turn_and_the_charge_is_still_recorded(make_rig, client, conn):

@@ -62,7 +62,7 @@ async def test_repeated_owner_cli_tool_loop_escalates_after_warning(monkeypatch,
     rig = recovery_rig(monkeypatch, tmp_path, play)
     outcome = await asyncio.wait_for(rig.loop.run(), timeout=10)
     assert (outcome.status, outcome.kind) == ("stopped", "escalation")
-    assert "stuck repeating" in rig.loop.reply(outcome).text.lower()
+    assert "repeated the same step" in rig.loop.reply(outcome).text.lower()
     assert len(rig.effects) == 5 and len(rig.calls) == 1
     assert sum("identical calls in a row" in result.content for result in results) == 1
     assert rig.loop.task.done() and rig.loop._queue.empty()
@@ -94,7 +94,7 @@ async def test_eight_harness_retries_that_repeat_the_same_call_never_escalate(mo
     outcome = await rig.loop.run()
     assert len(rig.calls) == 8 and len(rig.effects) == 8
     assert outcome.kind != "escalation" and rig.loop.failure == "network"
-    assert not any("stuck repeating" in line.lower() for line in rig.lines)
+    assert not any("repeated the same step" in line.lower() for line in rig.lines)
 
 
 @pytest.mark.parametrize("brain", ["codex", "claude"])

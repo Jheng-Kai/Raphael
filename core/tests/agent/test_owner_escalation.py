@@ -18,7 +18,7 @@ TERMINAL_UPDATES = """
 
 
 @pytest.mark.parametrize("language, question, words", [
-    ("en", "Check the time", "stuck repeating"),
+    ("en", "Check the time", "repeated the same step"),
     ("zh-TW", "現在幾點？", "重複"),
 ])
 async def test_a_cli_turn_that_repeats_a_step_ends_once_in_history_in_its_language(
