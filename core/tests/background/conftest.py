@@ -6,7 +6,6 @@ No test here spends money, presses a key or touches the network.
 """
 
 import asyncio
-import inspect
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -30,6 +29,7 @@ from raphael_core.worker.runner import Worker
 
 # The fake servers of the plugins' own tests (tests/integrations/fake_server.py).
 from integrations import fake_server  # isort: skip
+from harness_kit import Clock, ScriptedModel
 
 NOW_MS = int(datetime(2026, 10, 21, 6, 5, tzinfo=timezone.utc).timestamp() * 1000)
 LOCAL_NOW = datetime(2026, 10, 21, 14, 5, 9, tzinfo=timezone(timedelta(hours=8)))
@@ -55,14 +55,6 @@ async def until(predicate, timeout=5.0):
     while not predicate():
         assert asyncio.get_running_loop().time() < deadline, "timed out waiting for a condition"
         await asyncio.sleep(0.005)
-
-
-class Clock:
-    def __init__(self, now=1000.0):
-        self.now = now
-
-    def __call__(self):
-        return self.now
 
 
 async def _lines(queue: asyncio.Queue):
@@ -135,32 +127,16 @@ def report(text="All looked up.", prefix="告", detail="", cost=0.001):
     return turn(json.dumps({"prefix": prefix, "text": text, "detail": detail}), cost=cost)
 
 
-class FakeModel:
+class FakeModel(ScriptedModel):
     """Stands in for the OpenRouter client. The replies of `chat_tools` are queued; one that is an
     exception is raised, one that is a function is called with the keyword arguments (and awaited if
     it is a coroutine function). The arguments of every call are kept, with the conversation as it
     was at the time. `chat_text` answers a web search."""
 
     def __init__(self):
-        self.replies = []
-        self.chat_calls = []
-        self.text_calls = []
+        super().__init__()
         self.search_text = "Searched."
         self.search_cost = 0.01
-
-    async def chat_tools(self, **kwargs):
-        import copy
-
-        self.chat_calls.append({**kwargs, "messages": copy.deepcopy(kwargs["messages"])})
-        assert self.replies, "an unexpected model call"
-        answer = self.replies.pop(0)
-        if callable(answer):
-            answer = answer(**kwargs)
-            if inspect.isawaitable(answer):
-                answer = await answer
-        if isinstance(answer, BaseException):
-            raise answer
-        return answer
 
     async def chat_text(self, **kwargs):
         self.text_calls.append(kwargs)

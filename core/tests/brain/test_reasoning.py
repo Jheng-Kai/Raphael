@@ -6,6 +6,8 @@ import json
 import httpx
 import pytest
 
+from harness_kit import ScriptedModel
+
 from raphael_core.agent.failure import AgentFailure
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.narration import NarratedLoop
@@ -151,14 +153,6 @@ async def test_bedrock_reasoning_blocks_are_not_the_reply():
 # --- the turn: the thinking part gets the reasoning, the reply never does -------------------------------------
 
 
-class Scripted:
-    def __init__(self, *answers):
-        self.answers = list(answers)
-
-    async def chat_tools(self, **kwargs):
-        return self.answers.pop(0)
-
-
 def turn_of(content, reasoning=""):
     from raphael_core.brain.openrouter import ChatTurn
     return ChatTurn(content, [], "vendor/model", 0.0, 1, 1, 1, reasoning=reasoning)
@@ -167,7 +161,7 @@ def turn_of(content, reasoning=""):
 def narrated(conn, *answers, thoughts):
     async def execute(call_id, name, arguments):
         raise AssertionError("no tool was called")
-    return NarratedLoop(client=Scripted(*answers), model="vendor/model", ledger=Ledger(SpendTracker(conn)), language="zh-TW",
+    return NarratedLoop(client=ScriptedModel(*answers), model="vendor/model", ledger=Ledger(SpendTracker(conn)), language="zh-TW",
                         plain=True, system="Answer.", user="AAPL?", tools=[], progress=lambda text: None, execute=execute,
                         thinking=thoughts.append)
 

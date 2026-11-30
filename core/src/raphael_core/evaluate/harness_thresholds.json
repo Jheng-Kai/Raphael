@@ -1,0 +1,6 @@
+{
+  "min_completed_fraction": 0.9,
+  "max_gave_up": 3,
+  "max_first_visible_text_ms": 90000,
+  "max_turns_per_scenario": 32
+}

@@ -49,26 +49,27 @@ class CredentialKeyStore:
     enters the key again.
     """
 
-    def __init__(self, service: str = "Raphael", username: str = "openrouter") -> None:
+    def __init__(self, service: str = "Raphael", username: str = "openrouter", *, door=None) -> None:
         self._service = service
         self._username = username
+        self._door = keychain if door is None else door
 
     def get(self) -> str | None:
-        return keychain.read(self._service, self._username)
+        return self._door.read(self._service, self._username)
 
     def peek(self) -> "str | None | keychain._Unread":
-        return keychain.peek(self._service, self._username)
+        return self._door.peek(self._service, self._username)
 
     def filled(self) -> bool:
         return keychain.filled(self.peek())
 
     def set(self, key: str) -> None:
         self.clear()
-        keychain.write(self._service, self._username, key)
+        self._door.write(self._service, self._username, key)
 
     def clear(self) -> None:
         with contextlib.suppress(PasswordDeleteError):
-            keychain.remove(self._service, self._username)
+            self._door.remove(self._service, self._username)
 
 
 class MemoryKeyStore:

@@ -254,6 +254,30 @@ timeouts. The nightly API-only workflow needs no CLI login and is explicitly opt
 The scenario contracts S01–S22, the tool-coverage manifest and the exit codes are in
 [scenarios.md](scenarios.md); an unbuilt contract reports FAIL "not implemented".
 
+To run the implemented Guardian RPC scenarios through Raphael's guarded loop on a
+ChatGPT plan, use the local-only `--harness-live` check. From `app/`, select an installed
+core Python with `RAPHAEL_CORE_PYTHON` and sign in once:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path ../core/src).Path
+& $env:RAPHAEL_CORE_PYTHON -m raphael_core.evaluate.harness_live sign-in
+npm.cmd run verify -- --harness-live --harness-model '@chatgpt:gpt-6-sol?effort=low'
+```
+
+Omit `--harness-model` to use `DEFAULT_MODEL` in `evaluate/harness_live.py`. This standalone
+check uses only the plan endpoints, with the profile at `core/.live/chatgpt-plan/profile/`
+and its own OS credential service. The selected plan model answers the safety judge's
+existing questions and both sides of S16. The C/A matrix and coverage manifest retain
+their own gates. CI and signed-out runs exit nonzero before any inference.
+
+Each run saves `scorecard.json` and `scorecard.md` in
+`core/.live/chatgpt-plan/runs/run-*/`. It lists Guardian cells awaiting a driver and
+scores each executed cell. First visible text comes from core reply or progress
+notifications. Recoveries are successful tool calls after an error for the same tool
+and scope. Compactions count distinct checkpoints sent to the provider. Turns count
+model requests, including retries and safety decisions, up to the Guardian hard cap.
+The limits in `evaluate/harness_thresholds.json` fail the command and name each miss.
+
 Use the PR template to record rule IDs, commands/exits, look/judge/live artifacts,
 images inspected and all incomplete/native acceptance. Never infer deployed or native
 acceptance from offline gates.
