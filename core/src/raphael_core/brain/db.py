@@ -2605,6 +2605,16 @@ def _sqlite_code(error: BaseException) -> int:
     return getattr(error, "sqlite_errorcode", 0) & 0xff
 
 
+_RETRYABLE_CODES = frozenset({
+    sqlite3.SQLITE_IOERR, sqlite3.SQLITE_FULL, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY,
+    sqlite3.SQLITE_PERM, sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_INTERRUPT,
+})
+
+
+def _retryable_failure(error: BaseException) -> bool:
+    return isinstance(error, OSError) or _sqlite_code(error) in _RETRYABLE_CODES
+
+
 def _recovery_points(path: Path) -> list[Path]:
     pattern = re.compile(re.escape(path.name) + r"\.recovery-\d{20}\.sqlite3")
     try:
@@ -2758,7 +2768,7 @@ def migrate(conn: sqlite3.Connection) -> None:
                 conn.executescript(step)
         except Exception as error:
             conn.rollback()
-            if filename and _sqlite_code(error) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            if filename and not _retryable_failure(error):
                 raise DatabaseRecoveryError(file, backup, f"migration {target}") from error
             raise
         except BaseException:

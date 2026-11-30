@@ -114,21 +114,62 @@ def test_locked_database_can_be_retried_after_the_writer_releases_it(tmp_path, m
         assert reopened.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
 
 
+def _failing_migration(tmp_path, monkeypatch, code):
+    path = tmp_path / "memory.db"
+    with closing(db.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+
+    def migration(conn):
+        error = sqlite3.OperationalError("migration failed")
+        if code is not None:
+            error.sqlite_errorcode = code
+        raise error
+
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, migration)
+    monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
+    return path
+
+
+@pytest.mark.parametrize("code", [
+    sqlite3.SQLITE_IOERR, sqlite3.SQLITE_IOERR_WRITE, sqlite3.SQLITE_FULL, sqlite3.SQLITE_CANTOPEN,
+    sqlite3.SQLITE_READONLY, sqlite3.SQLITE_PERM, sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED,
+])
+def test_a_transient_migration_error_remains_retryable(tmp_path, monkeypatch, code):
+    path = _failing_migration(tmp_path, monkeypatch, code)
+    with pytest.raises(sqlite3.OperationalError) as failure:
+        db.connect(path)
+    assert not isinstance(failure.value, db.DatabaseRecoveryError)
+    assert failure.value.sqlite_errorcode == code
+
+
+@pytest.mark.parametrize("code", [
+    None, sqlite3.SQLITE_ERROR, sqlite3.SQLITE_CONSTRAINT, sqlite3.SQLITE_CONSTRAINT_UNIQUE,
+    sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB,
+])
+def test_a_logic_or_corruption_migration_error_needs_recovery(tmp_path, monkeypatch, code):
+    path = _failing_migration(tmp_path, monkeypatch, code)
+    with pytest.raises(db.DatabaseRecoveryError):
+        db.connect(path)
+
+
 def test_startup_removes_stale_recovery_drafts(tmp_path):
     path = tmp_path / "memory.db"
     with closing(db.connect(path)):
         pass
-    draft = tmp_path / ".recovery-1234_abz.tmp"
-    journal = tmp_path / ".recovery-1234_abz.tmp-journal"
+    drafts = [
+        tmp_path / ".recovery-1234_abz.tmp",
+        tmp_path / ".recovery-1234_abz.tmp-journal",
+        tmp_path / ".memory.db.recovery-1234_abz.tmp",
+        tmp_path / ".memory.db.recovery-1234_abz.tmp-wal",
+    ]
     other = tmp_path / ".recovery-not-a-draft.tmp"
-    for file in (draft, journal, other):
+    for file in (*drafts, other):
         file.write_bytes(b"example")
 
     with closing(db.connect(path)):
         pass
 
-    assert not draft.exists()
-    assert not journal.exists()
+    assert [draft for draft in drafts if draft.exists()] == []
     assert other.read_bytes() == b"example"
 
 
