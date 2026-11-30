@@ -881,7 +881,7 @@ class TaskStore:
         return [task for task in (self.get(row["id"]) for row in rows) if task is not None]
 
     def _skip_stale_scheduled_run(self, task_id: int) -> None:
-        run =self._conn.execute(
+        run = self._conn.execute(
             "SELECT r.id AS run, r.routine_id, s.id AS slot FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id"
             " JOIN worker_tasks w ON w.routine_id=r.routine_id AND w.turn_id=r.turn_id WHERE w.id=?", (task_id,),
         ).fetchone()

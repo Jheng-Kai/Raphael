@@ -2773,8 +2773,9 @@ class MembersService:
         handled = set()
         for routine in self.store.routines():
             if (routine.enabled and routine.schedule is not None and routine.next_run_ms is None
-                    and not self._run_limit_reached(routine)):
-                self.store.advance(routine.id, next_run_ms=next_run(routine.schedule, now, tz=self._tz), ran_at_ms=None)
+                    and not self._run_limit_reached(routine)
+                    and (due := next_run(routine.schedule, now, tz=self._tz)) is not None):
+                self.store.advance(routine.id, next_run_ms=due, ran_at_ms=None)
         for claim in self.store.pending_slots(now):
             routine = self.store.routine(claim["routine_id"])
             if routine is None:
