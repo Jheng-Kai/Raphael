@@ -1499,8 +1499,8 @@ class AgentService:
             )
         if channel_message is not None and ask.source in _PLATFORMS:
             ask.channel_key = f"{ask.session_id}#{channel_message}"
-            if (seen := self._inbox.receipts.find(ask.channel_key)) is not None:
-                return {"status": "duplicate", "turn_id": seen["turn_id"]}
+            if (again := self._redelivered(ask.channel_key)) is not None:
+                return again
         ask.draft_text = ask.original_text if ask.original_text is not None else ask.text
         if ask.attachments and not ask.text.strip():
             ask.text = _LOOK_AT_THIS[self._chat_language(ask)]
@@ -1511,7 +1511,8 @@ class AgentService:
             # A messaging chat's reply that answers the question waiting there is that answer, and nothing else to run.
             recorded = self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             if ask.channel_key and recorded:
-                self._inbox.receipts.claim(ask.channel_key, recorded)
+                with self._conn:
+                    self._inbox.receipts.claim(ask.channel_key, recorded)
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
             return await self._queue_ask(ask)
@@ -1526,6 +1527,33 @@ class AgentService:
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         return await self._run_ask(ask)
+
+    @property
+    def channel_receipts(self):
+        return self._inbox.receipts
+
+    def stored_reply(self, turn_id):
+        turn = self._history.get(turn_id)
+        if turn is None or turn.status != "done" or turn.route == "owner_input":
+            return None
+        said = [m["text"] for m in self._history.messages([turn_id]).get(turn_id, []) if m["kind"] == "reply"]
+        reply = {"status": "done", "turn_id": turn_id, "prefix": turn.prefix, "text": turn.text}
+        if len(said) > 1:
+            reply["messages"] = said
+        return reply
+
+    def _redelivered(self, key):
+        receipts = self._inbox.receipts
+        seen = receipts.find(key)
+        if seen is None:
+            return None
+        turn = self._history.get(seen["turn_id"])
+        if turn is not None and turn.status in ("error", "expired") and seen["state"] != "sent":
+            receipts.forget(key)
+            return None
+        if seen["state"] == "sent":
+            return {"status": "duplicate", "turn_id": seen["turn_id"]}
+        return self.stored_reply(seen["turn_id"]) or {"status": "duplicate", "turn_id": seen["turn_id"]}
 
     def _close_waiting_question(self, ask) -> bool:
         """Something the owner wrote, in a conversation where a question card waits, closes that card unanswered (one
@@ -1609,8 +1637,8 @@ class AgentService:
         self._admitting.append(ask)
         try:
             async with lock:
-                if ask.channel_key and (seen := self._inbox.receipts.find(ask.channel_key)) is not None:
-                    return {"status": "duplicate", "turn_id": seen["turn_id"]}
+                if ask.channel_key and (again := self._redelivered(ask.channel_key)) is not None:
+                    return again
                 existing = self._inbox.find(*scope, ask.session_id)
                 if existing and ask.source not in _PLATFORMS and (not ask.place or existing['turn_id'] != ask.place[0]):
                     return {"status": "queued", "turn_id": existing['turn_id']}

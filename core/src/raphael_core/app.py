@@ -789,10 +789,9 @@ async def _messaging_answer(app: "App", reply: dict, language: str) -> str:
         question = reply["confirm"]
         await app.call("agent.confirm", {"id": question["id"], "approved": False})
         return f"{question['text']}\n{words(language, 'confirm')}"
-    if reply.get("status") == "duplicate":
-        from .messaging.core import Answer
-        return Answer("")
     from .messaging.core import Answer
+    if reply.get("status") == "duplicate":
+        return Answer("")
     from .services.artifacts import turn_files
     from .answer_forms import forms_plain_text
     # Every message of the reply, unframed, as the app shows them: never only the last one.
@@ -806,7 +805,8 @@ async def _messaging_answer(app: "App", reply: dict, language: str) -> str:
         if waiting:
             written = question_text(language, waiting[0])
             parts = [*parts[:-1], written] if parts and parts[-1].strip() == waiting[0]["question"] else [*parts, written]
-    return Answer("\n\n".join(parts), list(turn_files(app.agent._history, reply.get("turn_id", 0), app.attachment_store)), parts)
+    turn = reply["turn_id"] if reply.get("status") == "done" and type(reply.get("turn_id")) is int else None
+    return Answer("\n\n".join(parts), list(turn_files(app.agent._history, reply.get("turn_id", 0), app.attachment_store)), parts, turn)
 
 
 class App(Router):
@@ -1203,6 +1203,8 @@ class App(Router):
             stop=self._stop_from_messaging,
             transcribe=self._transcribe_from_messaging,
             language=lambda: self.agent.language,
+            receipts=self.agent.channel_receipts,
+            recall=self._stored_answer,
             members=lambda: {0: self.members.name_of(0) or "Raphael", **{
                 member.id: member.name for member in self.members.store.members() if member.id not in self.members.deleting}},
         )
@@ -1604,7 +1606,12 @@ class App(Router):
 
     async def _report_platform_reply(self, session, language, reply):
         answer = await _messaging_answer(self, reply, language)
-        await self.messaging.report(session, getattr(answer, "parts", answer), files=getattr(answer, "files", ()))
+        await self.messaging.report(session, getattr(answer, "parts", answer), files=getattr(answer, "files", ()),
+                                    turn=getattr(answer, "turn", None))
+
+    async def _stored_answer(self, turn_id, language):
+        reply = self.agent.stored_reply(turn_id)
+        return None if reply is None else await _messaging_answer(self, reply, language)
 
     async def _transcribe_room(self, audio: bytes, language: str) -> str:
         return await self._transcribe_from_messaging(audio, language, cleanup=True)

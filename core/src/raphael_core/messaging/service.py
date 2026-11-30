@@ -26,6 +26,10 @@ from .pairing import Pairing
 
 logger = logging.getLogger(__name__)
 
+RESEND_EVERY_SECONDS = 60
+RESEND_SETTLE_SECONDS = 30
+RESEND_WINDOW_SECONDS = 24 * 3600
+
 
 def secret_name(kind: str, name: str) -> str:
     """The vault entry of a secret of a messaging app."""
@@ -41,6 +45,7 @@ def member_account(member_id: int, platform: str = "telegram") -> str:
 class _Running:
     switchboard: Switchboard
     task: asyncio.Task[None]
+    resender: asyncio.Task[None] | None = None
 
 
 class MessagingService:
@@ -60,7 +65,11 @@ class MessagingService:
         http: httpx.AsyncClient | None = None,
         types: dict[str, ChannelType] | None = None,
         members: Callable[[], dict[int, str]] = lambda: {0: "Raphael"},
+        receipts=None,
+        recall=None,
     ) -> None:
+        self._receipts = receipts
+        self._recall = recall
         self._store = store
         self._vault = vault
         self._ask = ask
@@ -210,15 +219,19 @@ class MessagingService:
             language=self._language,
             pairing=Pairing(changed=lambda event, pairing: self.cards.event(kind, event, pairing) if self.cards else None),
             find=find,
+            receipts=self._receipts,
         )
-        self._running[kind] = _Running(switchboard, asyncio.ensure_future(switchboard.run()))
+        resender = asyncio.ensure_future(self._resend_forever(kind)) if self._receipts and self._recall else None
+        self._running[kind] = _Running(switchboard, asyncio.ensure_future(switchboard.run()), resender)
 
     async def _stop_receiving(self, kind: str) -> None:
         running = self._running.pop(kind, None)
         if running is None:
             return
         running.task.cancel()
-        await asyncio.gather(running.task, return_exceptions=True)
+        if running.resender is not None:
+            running.resender.cancel()
+        await asyncio.gather(running.task, *([running.resender] if running.resender else []), return_exceptions=True)
         await running.switchboard.aclose()
         if self.cards:
             self.cards.stopped(kind)
@@ -230,7 +243,32 @@ class MessagingService:
         target = session_target(session)
         return target is not None and target[1] in self._base_types and (target[0] == 0 or target[0] in self._members())
 
-    async def report(self, session: str, text: "str | Sequence[str]", *, files=(), member: int | None = None) -> None:
+    async def _resend_forever(self, kind: str) -> None:
+        while True:
+            try:
+                await self.resend_unsent(kind)
+            except Exception as error:
+                logger.warning("%s: unsent replies could not be retried (%s)", kind, type(error).__name__)
+            await asyncio.sleep(RESEND_EVERY_SECONDS)
+
+    async def resend_unsent(self, kind: str, *, settle: float = RESEND_SETTLE_SECONDS) -> None:
+        running = self._running.get(kind)
+        if running is None or self._receipts is None or self._recall is None:
+            return
+        now = self._receipts.now_ms()
+        for row in self._receipts.unsent(now - int(settle * 1000), now - RESEND_WINDOW_SECONDS * 1000):
+            target = session_target(row["session_id"])
+            if target is None or member_account(target[0], target[1]) != kind or running.switchboard.telling(row["turn_id"]):
+                continue
+            answer = await self._recall(row["turn_id"], self._language())
+            if answer is not None:
+                await running.switchboard.tell(
+                    target[2], getattr(answer, "parts", answer), files=getattr(answer, "files", ()), turn=getattr(answer, "turn", None),
+                )
+
+    async def report(
+        self, session: str, text: "str | Sequence[str]", *, files=(), member: int | None = None, turn: int | None = None,
+    ) -> None:
         """A background task of a chat has ended: tell that chat (one message, or several in order). `member` is whose
         work it was when that is not the chat's own member (a member's task handed over in Raphael's chat)."""
         target = session_target(session)
@@ -239,7 +277,7 @@ class MessagingService:
         owner, kind, chat = target
         running = self._running.get(member_account(owner, kind))
         if running is not None:
-            await running.switchboard.tell(chat, text, files=files, member=member)
+            await running.switchboard.tell(chat, text, files=files, member=member, turn=turn)
 
     async def remove_member(self, member: int) -> None:
         """Stop the member's owned poller and in-flight requests before its history is removed."""

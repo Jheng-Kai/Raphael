@@ -10,3 +10,41 @@ class ChannelReceipts:
             "INSERT OR IGNORE INTO channel_receipts(channel_key,turn_id,received_at_ms) VALUES (?,?,?)",
             (key, turn_id, self.now_ms()),
         )
+
+    def forget(self, key):
+        with self.conn:
+            self.conn.execute("DELETE FROM channel_receipts WHERE channel_key=?", (key,))
+
+    def of_turn(self, turn_id):
+        return self.conn.execute("SELECT * FROM channel_receipts WHERE turn_id=?", (turn_id,)).fetchone()
+
+    def is_sent(self, turn_id):
+        row = self.of_turn(turn_id)
+        return row is not None and row["state"] == "sent"
+
+    def units(self, turn_id):
+        row = self.of_turn(turn_id)
+        return row["units"] if row is not None else 0
+
+    def advance(self, turn_id, units):
+        with self.conn:
+            self.conn.execute(
+                "UPDATE channel_receipts SET units=MAX(units,?) WHERE turn_id=? AND state='pending'", (units, turn_id),
+            )
+
+    def finish(self, turn_id):
+        with self.conn:
+            self.conn.execute(
+                "UPDATE channel_receipts SET state='sent',sent_at_ms=? WHERE turn_id=? AND state='pending'",
+                (self.now_ms(), turn_id),
+            )
+
+    def unsent(self, settled_before_ms, received_after_ms):
+        return self.conn.execute(
+            "SELECT r.turn_id AS turn_id, t.session_id AS session_id FROM channel_receipts r"
+            " JOIN agent_turns t ON t.id=r.turn_id LEFT JOIN agent_inbox i ON i.turn_id=r.turn_id"
+            " WHERE r.state='pending' AND t.status='done' AND t.route!='owner_input'"
+            " AND (i.state IS NULL OR i.state='terminal') AND COALESCE(i.settled_at_ms,0)<=?"
+            " AND r.received_at_ms>=? ORDER BY r.received_at_ms",
+            (settled_before_ms, received_after_ms),
+        ).fetchall()

@@ -90,9 +90,9 @@ class Answer(str):
     """An answer: `text` is all of it; `parts` are its messages as the app shows them, which are
     sent one by one."""
 
-    def __new__(cls, text: str, files: Sequence[File] = (), parts: Sequence[str] = ()):
+    def __new__(cls, text: str, files: Sequence[File] = (), parts: Sequence[str] = (), turn: int | None = None):
         value = super().__new__(cls, text)
-        value.text, value.files = text, list(files)
+        value.text, value.files, value.turn = text, list(files), turn
         value.parts = [part for part in parts if part.strip()] or [text]
         return value
 
@@ -171,7 +171,10 @@ class Switchboard:
         album_wait: float = ALBUM_WAIT_SECONDS,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         find: FindLinked | None = None,
+        receipts=None,
     ) -> None:
+        self._receipts = receipts
+        self._telling: set[int] = set()
         self._sleep = sleep
         self._find = find
         self._channel = channel
@@ -399,7 +402,7 @@ class Switchboard:
                 logger.warning("%s: the assistant failed (%s)", self._channel.kind, type(exc).__name__)
                 prefix, answer = "", words(language, "failed")
             if isinstance(answer, Answer):
-                await self.tell(chat, [prefix + answer.parts[0], *answer.parts[1:]], files=answer.files)
+                await self.tell(chat, [prefix + answer.parts[0], *answer.parts[1:]], files=answer.files, turn=answer.turn)
             else:
                 await self.tell(chat, prefix + answer)
 
@@ -466,9 +469,17 @@ class Switchboard:
         else:
             await send_through_rate_limits(lambda: self._reply(chat, text), self._sleep)
 
+    def telling(self, turn: int) -> bool:
+        return turn in self._telling
+
+    def _advance(self, turn: int | None, units: int) -> None:
+        if self._receipts is not None and turn:
+            self._receipts.advance(turn, units)
+
     async def tell(
         self, chat: str, text: str | Sequence[str], *, files: Sequence[File] = (), member: int | None = None,
-    ) -> None:
+        turn: int | None = None,
+    ) -> bool:
         """Send `text` (or each of several messages, in order) to a chat that is allowed (an answer, a
         background report). A chat that is not allowed, or a failure, sends nothing.
 
@@ -476,26 +487,47 @@ class Switchboard:
         file it names, after the messages with `files`, when `find` finds it in the computer of `member` (the bot's own
         member when None), and is otherwise said in plain words; a public link is left as it is."""
         if not self._chat_allowed(chat):
-            return
-        messages = [text] if isinstance(text, str) else list(text)
-        find = None if self._find is None else (lambda kind, target: self._find(member, kind, target))
-        messages, linked = await deliverable(messages, find, self._language(), sent=files)
-        files = [*files, *linked]
+            return False
+        if turn and turn in self._telling:
+            return False
+        kept = self._receipts is not None and bool(turn)
+        if kept and self._receipts.is_sent(turn):
+            return True
+        if turn:
+            self._telling.add(turn)
         try:
+            messages = [text] if isinstance(text, str) else list(text)
+            find = None if self._find is None else (lambda kind, target: self._find(member, kind, target))
+            messages, linked = await deliverable(messages, find, self._language(), sent=files)
+            files = [*files, *linked]
+            done = self._receipts.units(turn) if kept else 0
+            step = 0
             for message in messages:
                 if message.strip():
-                    await self._send(chat, message)
+                    step += 1
+                    if step > done:
+                        await self._send(chat, message)
+                        self._advance(turn, step)
             for file in files:
                 if not self._chat_allowed(chat):
-                    break
-                if not await self._channel.send_attachment(chat, file):
+                    return False
+                step += 1
+                if step > done and not await self._channel.send_attachment(chat, file):
                     language = self._language()
                     note = with_ui_words({"zh-TW": f"「{file.name}」超過 Telegram 的檔案大小限制，請在 Raphael 的原對話中開啟附件。",
                             "ja": f"「{file.name}」は Telegram のサイズ制限を超えています。Raphael の元の会話で添付ファイルを開いてください。",
                             "en": f'"{file.name}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.'}, lambda _ui_language: ui_word('"{p0}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.', _ui_language).format(p0=file.name))
                     await self._reply(chat, note.get(language, note["en"]).replace("Telegram", self._channel.kind.title()))
+                if step > done:
+                    self._advance(turn, step)
         except ChannelError as error:
             logger.warning("%s: could not send a report (%s)", self._channel.kind, error.kind)
+            return False
+        finally:
+            self._telling.discard(turn)
+        if kept:
+            self._receipts.finish(turn)
+        return True
 
     async def welcome(self, chat: str) -> None:
         """Tell a user whose code was just approved that they are in."""
