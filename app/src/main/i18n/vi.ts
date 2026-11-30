@@ -520,6 +520,7 @@ export const vi = {
   "missing.databaseRecoveryPath": "Tệp cơ sở dữ liệu: {p0}",
   "missing.databaseRecoveryBackup": "Bản sao lưu khôi phục: {p0}. Chuyển cơ sở dữ liệu hiện tại và các tệp WAL, SHM tương ứng vào thư mục an toàn. Sao chép bản sao lưu vào đường dẫn cơ sở dữ liệu ban đầu, rồi mở bằng phiên bản Raphael tương thích.",
   "missing.databaseRecoveryNoBackup": "Hãy giữ lại cơ sở dữ liệu và các tệp đi kèm. Khôi phục từ bản sao lưu đã xác nhận dùng được hoặc liên hệ bộ phận hỗ trợ.",
+  "missing.databaseBackupFailed": "Raphael không thể lưu bản sao khôi phục dữ liệu trước khi cập nhật nên đã không thay đổi gì. Hãy giải phóng dung lượng ổ đĩa hoặc cho phép ghi vào thư mục dữ liệu, rồi mở lại Raphael.",
   "missing.composioGuide": "Lấy khóa dự án từ Settings > Project Settings > API Keys trên trang Composio rồi nhập và lưu bên dưới. Không dán vào cuộc trò chuyện.",
   "missing.learned": "Thông báo học từ vựng không khả dụng. Kiểm tra Đọc chính tả > Từ điển hoặc khởi động lại Raphael để khôi phục.",
   "missing.models": "Chưa nhận được danh sách mô hình của tài khoản. Tải lại; nếu thất bại, đăng nhập lại.",

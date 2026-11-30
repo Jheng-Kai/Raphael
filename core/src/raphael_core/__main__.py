@@ -104,7 +104,7 @@ def main() -> None:
     preload = threading.Thread(target=import_speech_libraries, name="raphael-preload", daemon=True)
     preload.start()
     app_module = load_application()  # native libraries: only after the claim
-    from raphael_core.brain.db import DatabaseRecoveryError, NewerDatabaseError
+    from raphael_core.brain.db import DatabaseBackupError, DatabaseRecoveryError, NewerDatabaseError
 
     logging.info("Startup phase=app_import since_process_start_ms=%.1f", elapsed_ms())
 
@@ -149,9 +149,10 @@ def main() -> None:
     except (NewerDatabaseError, DatabaseRecoveryError) as error:
         logging.error("%s", error)
         if isinstance(error, DatabaseRecoveryError):
-            refusal = _StartupRefusal(DATABASE_RECOVERY, "database_recovery", {
-                "database": str(error.path), "backup": str(error.backup) if error.backup else None,
-            })
+            details = {"database": str(error.path), "backup": str(error.backup) if error.backup else None}
+            if isinstance(error, DatabaseBackupError):
+                details["reason"] = "backup"
+            refusal = _StartupRefusal(DATABASE_RECOVERY, "database_recovery", details)
         else:
             refusal = _StartupRefusal(NEWER_DATABASE, "newer_database")
         preload.join(LIBRARIES_TIMEOUT_S)

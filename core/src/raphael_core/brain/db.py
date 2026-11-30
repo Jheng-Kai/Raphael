@@ -2597,6 +2597,11 @@ class DatabaseRecoveryError(RuntimeError):
         self.path, self.backup = path, backup
 
 
+class DatabaseBackupError(DatabaseRecoveryError):
+    def __init__(self, path: Path):
+        super().__init__(path, None, "backup")
+
+
 class _IntegrityCheckError(sqlite3.DatabaseError):
     pass
 
@@ -2757,7 +2762,12 @@ def migrate(conn: sqlite3.Connection) -> None:
         if filename:
             file = Path(filename)
             conn.commit()
-            backup = _backup_database(conn, file)
+            try:
+                backup = _backup_database(conn, file)
+            except Exception as error:
+                if _sqlite_code(error) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    raise
+                raise DatabaseBackupError(file) from error
     for target in sorted(target for target in _MIGRATIONS if version < target <= LATEST_VERSION):
         step = _MIGRATIONS[target]
         began = time.perf_counter()

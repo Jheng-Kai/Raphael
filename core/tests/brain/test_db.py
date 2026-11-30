@@ -195,10 +195,39 @@ def test_backup_write_failure_leaves_the_schema_untouched(tmp_path, monkeypatch)
     monkeypatch.setattr(sqlite3, "connect", open_connection)
     monkeypatch.setitem(db._MIGRATIONS, version + 1, migration)
     monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
-    with pytest.raises(OSError, match="Backup disk is full"):
+    with pytest.raises(db.DatabaseBackupError) as failure:
         db.connect(path)
+    assert failure.value.path == path and failure.value.backup is None
+    assert isinstance(failure.value, db.DatabaseRecoveryError)
+    assert isinstance(failure.value.__cause__, OSError) and "Backup disk is full" in str(failure.value.__cause__)
     with closing(original_connect(path)) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == version
+
+
+def test_a_backup_that_meets_a_lock_remains_retryable(tmp_path, monkeypatch):
+    path = tmp_path / "memory.db"
+    with closing(db.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+
+    original_connect = sqlite3.connect
+
+    class Connection(sqlite3.Connection):
+        def backup(self, *args, **kwargs):
+            error = sqlite3.OperationalError("database is locked")
+            error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+            raise error
+
+    def open_connection(source, **kwargs):
+        if source == path:
+            kwargs["factory"] = Connection
+        return original_connect(source, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", open_connection)
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, lambda conn: None)
+    monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
+    with pytest.raises(sqlite3.OperationalError) as failure:
+        db.connect(path)
+    assert not isinstance(failure.value, db.DatabaseRecoveryError)
 
 
 def test_os_open_error_remains_retryable(tmp_path, monkeypatch):

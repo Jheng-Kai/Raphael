@@ -520,6 +520,7 @@ export const ptBR = {
   "missing.databaseRecoveryPath": "Arquivo do banco de dados: {p0}",
   "missing.databaseRecoveryBackup": "Backup de recuperação: {p0}. Mova o banco de dados atual e os arquivos WAL e SHM correspondentes para uma pasta segura. Copie o backup para o caminho original do banco de dados e abra-o com uma versão compatível do Raphael.",
   "missing.databaseRecoveryNoBackup": "Guarde o banco de dados e os arquivos associados. Restaure um backup válido ou entre em contato com o suporte.",
+  "missing.databaseBackupFailed": "O Raphael não conseguiu salvar uma cópia de recuperação dos dados antes de atualizá-los, por isso não alterou nada. Libere espaço em disco ou permita a gravação na pasta de dados e abra o Raphael novamente.",
   "missing.composioGuide": "Obtenha uma chave de projeto em Settings > Project Settings > API Keys no site Composio e insira e salve abaixo. Não cole em uma conversa.",
   "missing.learned": "Os avisos de vocabulário estão indisponíveis. Confira Ditado > Dicionário ou reinicie o Raphael para restaurá-los.",
   "missing.models": "A lista de modelos da conta ainda não chegou. Recarregue; se falhar, entre novamente.",

@@ -1404,6 +1404,10 @@ mod tests {
                     json!({"jsonrpc": "2.0", "id": id, "error": {"code": 1008, "message": "database_recovery",
                         "data": {"database": "example.sqlite3", "backup": "example.recovery.sqlite3", "private": "discard"}}})
                 }
+                Some("core.hello") if mode == "recovery-backup" => {
+                    json!({"jsonrpc": "2.0", "id": id, "error": {"code": 1008, "message": "database_recovery",
+                        "data": {"database": "example.sqlite3", "backup": null, "reason": "backup", "private": "discard"}}})
+                }
                 Some("core.hello") => {
                     json!({"jsonrpc": "2.0", "id": id, "result": {"protocol": 1, "version": "fake"}})
                 }
@@ -1779,6 +1783,18 @@ mod tests {
             "[1008] database_recovery"
         );
         assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn handshake_tells_the_startup_screen_that_a_backup_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, _events) = start_with_subscriber(fake_core_command("recovery-backup"), &dir);
+        let error = core.call("settings.get", json!({})).await.unwrap_err();
+        assert_eq!(error.code, 1008);
+        assert_eq!(
+            crate::commands::window_error("settings.get", &error),
+            r#"[1008] database_recovery {"backup":null,"database":"example.sqlite3","reason":"backup"}"#
+        );
     }
 
     #[tokio::test]

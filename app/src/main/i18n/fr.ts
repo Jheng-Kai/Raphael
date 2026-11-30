@@ -520,6 +520,7 @@ export const fr = {
   "missing.databaseRecoveryPath": "Fichier de la base de données : {p0}",
   "missing.databaseRecoveryBackup": "Sauvegarde de récupération : {p0}. Déplacez la base de données actuelle et les fichiers WAL et SHM associés dans un dossier sûr. Copiez la sauvegarde à l’emplacement d’origine de la base et ouvrez-la avec une version compatible de Raphael.",
   "missing.databaseRecoveryNoBackup": "Conservez la base de données et ses fichiers associés. Restaurez une sauvegarde valide ou contactez l’assistance.",
+  "missing.databaseBackupFailed": "Raphael n'a pas pu enregistrer de copie de récupération de ses données avant de les mettre à jour, il n'a donc rien modifié. Libérez de l'espace disque ou rendez le dossier de données accessible en écriture, puis rouvrez Raphael.",
   "missing.composioGuide": "Obtenez une clé de projet dans Settings > Project Settings > API Keys sur le site Composio, puis saisissez-la et enregistrez-la ci-dessous. Ne la collez pas dans une conversation.",
   "missing.learned": "Les avis d’apprentissage du vocabulaire sont indisponibles. Vérifiez Dictée > Dictionnaire ou redémarrez Raphael pour les restaurer.",
   "missing.models": "La liste des modèles du compte n’est pas arrivée. Rechargez-la ; en cas d’échec, reconnectez-vous.",

@@ -520,6 +520,7 @@ export const id = {
   "missing.databaseRecoveryPath": "Berkas basis data: {p0}",
   "missing.databaseRecoveryBackup": "Cadangan pemulihan: {p0}. Pindahkan basis data saat ini serta berkas WAL dan SHM terkait ke folder yang aman. Salin cadangan ke lokasi asal basis data lalu buka dengan versi Raphael yang kompatibel.",
   "missing.databaseRecoveryNoBackup": "Simpan basis data dan berkas pendampingnya. Pulihkan dari cadangan yang diketahui berfungsi atau hubungi dukungan.",
+  "missing.databaseBackupFailed": "Raphael tidak dapat menyimpan salinan pemulihan datanya sebelum memperbaruinya, sehingga tidak ada yang diubah. Kosongkan sebagian ruang disk atau buat folder data dapat ditulisi, lalu buka Raphael lagi.",
   "missing.composioGuide": "Dapatkan kunci proyek dari Settings > Project Settings > API Keys di situs Composio, lalu masukkan dan simpan di bawah. Jangan tempel di percakapan.",
   "missing.learned": "Notifikasi pembelajaran kosakata tidak tersedia. Periksa Dikte > Kamus atau mulai ulang Raphael untuk memulihkannya.",
   "missing.models": "Daftar model akun belum diterima. Muat ulang; jika gagal, login kembali.",

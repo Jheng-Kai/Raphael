@@ -520,6 +520,7 @@ export const ko = {
   "missing.databaseRecoveryPath": "데이터베이스 파일: {p0}",
   "missing.databaseRecoveryBackup": "복구 백업: {p0}. 현재 데이터베이스와 관련 WAL 및 SHM 파일을 안전한 폴더로 옮기세요. 백업을 원래 데이터베이스 경로에 복사한 뒤 호환되는 Raphael 버전으로 여세요.",
   "missing.databaseRecoveryNoBackup": "데이터베이스와 관련 파일을 보관하세요. 정상 백업을 복원하거나 지원팀에 문의하세요.",
+  "missing.databaseBackupFailed": "Raphael이 데이터를 업데이트하기 전에 복구용 사본을 저장하지 못해 아무것도 변경하지 않았습니다. 디스크 공간을 확보하거나 데이터 폴더에 쓸 수 있게 한 뒤 Raphael을 다시 여세요.",
   "missing.composioGuide": "Composio 웹사이트의 Settings > Project Settings > API Keys에서 프로젝트 키를 받아 아래에 입력하고 저장하세요. 대화에 붙여넣지 마세요.",
   "missing.learned": "어휘 학습 알림을 사용할 수 없습니다. 받아쓰기 > 사전을 확인하거나 Raphael을 재시작하여 알림을 복구하세요.",
   "missing.models": "이 계정의 모델 목록이 아직 도착하지 않았습니다. 모델을 다시 불러오고 실패하면 다시 로그인하세요.",

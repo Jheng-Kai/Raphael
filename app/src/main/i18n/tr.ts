@@ -520,6 +520,7 @@ export const tr = {
   "missing.databaseRecoveryPath": "Veritabanı dosyası: {p0}",
   "missing.databaseRecoveryBackup": "Kurtarma yedeği: {p0}. Mevcut veritabanını ve ilgili WAL ve SHM dosyalarını güvenli bir klasöre taşıyın. Yedeği veritabanının özgün yoluna kopyalayın ve uyumlu bir Raphael sürümüyle açın.",
   "missing.databaseRecoveryNoBackup": "Veritabanını ve yardımcı dosyalarını saklayın. Sağlam olduğu bilinen bir yedeği geri yükleyin veya destek ekibine başvurun.",
+  "missing.databaseBackupFailed": "Raphael verileri güncellemeden önce bir kurtarma kopyası kaydedemedi, bu yüzden hiçbir şeyi değiştirmedi. Disk alanı açın veya veri klasörünü yazılabilir yapın, sonra Raphael'i yeniden açın.",
   "missing.composioGuide": "Composio sitesindeki Settings > Project Settings > API Keys bölümünden proje anahtarı alın, aşağıya girip kaydedin. Görüşmeye yapıştırmayın.",
   "missing.learned": "Sözcük öğrenme bildirimleri kullanılamıyor. Dikte > Sözlük bölümünü kontrol edin veya bildirimleri geri getirmek için Raphael’i yeniden başlatın.",
   "missing.models": "Hesabın model listesi henüz gelmedi. Modelleri yeniden yükleyin; olmazsa yeniden oturum açın.",

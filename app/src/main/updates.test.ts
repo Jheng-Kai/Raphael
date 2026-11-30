@@ -136,6 +136,23 @@ it("shows localized database recovery instructions and escapes both paths", () =
   expect(databaseRecovery("[1007] newer_database")).toBeNull();
 });
 
+it("says the recovery copy could not be written when a backup fails", () => {
+  const panel = document.createElement("main");
+  const data = { database: "example.sqlite3", backup: null, reason: "backup" };
+  expect(databaseRecovery(new Error(`[1008] database_recovery ${JSON.stringify(data)}`))).toEqual(data);
+  const stop = mountDatabaseRecovery(panel, { database: data.database, backup: null, reason: "backup" });
+  try {
+    for (const { id } of LOCALES) {
+      setLocale(id);
+      expect(panel.textContent).toContain(t("missing.databaseBackupFailed"));
+      expect(panel.textContent).not.toContain(t("missing.databaseRecovery"));
+      expect(panel.textContent).not.toContain(t("missing.databaseRecoveryNoBackup"));
+      expect(panel.textContent).toContain(data.database);
+      expect(panel.querySelector("[data-startup-update]")?.textContent).toBe(t("update.now"));
+    }
+  } finally { stop(); }
+});
+
 it("lets the owner install an update while recovery instructions remain visible", async () => {
   const panel = document.createElement("main");
   setLocale("en");

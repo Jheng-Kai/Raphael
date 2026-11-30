@@ -129,6 +129,41 @@ def test_corrupt_database_returns_recovery_details_on_startup_channel(monkeypatc
     assert served == ["core.hello", "settings.get"]
 
 
+def test_a_failed_backup_is_refused_with_the_reason_on_the_startup_channel(monkeypatch, tmp_path):
+    from raphael_core.brain import db
+    from raphael_core.paths import db_path
+
+    path = db_path(tmp_path)
+    with closing(db.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+
+    def full_disk(conn, file):
+        raise OSError("No space left on device")
+
+    served = []
+
+    def serve(router, *, output):
+        for method in ("core.hello", "settings.get"):
+            with pytest.raises(RpcError) as refusal:
+                asyncio.run(router.call(method))
+            assert (refusal.value.code, refusal.value.message) == (1008, "database_recovery")
+            assert refusal.value.data == {"database": str(path), "backup": None, "reason": "backup"}
+            served.append(method)
+
+    monkeypatch.setattr(db, "_backup_database", full_disk)
+    monkeypatch.setitem(db._MIGRATIONS, version + 1, lambda conn: None)
+    monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
+    monkeypatch.setattr(entry, "trust_the_system_certificates", lambda: None)
+    monkeypatch.setattr(entry, "import_speech_libraries", lambda: None)
+    monkeypatch.setattr(entry, "claim_stdout", io.BytesIO)
+    monkeypatch.setattr(entry, "run_stdio", serve)
+    monkeypatch.setattr(entry.sys, "argv", ["raphael_core"])
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("RAPHAEL_FAKE_LLM", "1")
+    entry.main()
+    assert served == ["core.hello", "settings.get"]
+
+
 def test_database_startup_reports_integrity_work_before_hello(monkeypatch, tmp_path):
     from raphael_core.brain import db
     from raphael_core.paths import db_path

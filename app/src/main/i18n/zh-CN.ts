@@ -520,6 +520,7 @@ export const zhCN = {
   "missing.databaseRecoveryPath": "数据库文件：{p0}",
   "missing.databaseRecoveryBackup": "恢复备份：{p0}。请将当前数据库及对应的 WAL、SHM 文件移到安全的文件夹。将备份复制到原数据库路径，再使用兼容版本的 Raphael 打开。",
   "missing.databaseRecoveryNoBackup": "请保留数据库及其附属文件。从确认可用的备份恢复，或联系支持人员。",
+  "missing.databaseBackupFailed": "Raphael 在更新数据前无法保存恢复备份，因此没有更改任何内容。请释放一些磁盘空间或让数据文件夹可写入，然后重新打开 Raphael。",
   "missing.composioGuide": "请到 Composio 网站的「Settings › Project Settings › API Keys」取得项目密钥，在下方填入并保存。请勿贴在对话中。",
   "missing.learned": "词汇学习通知暂时无法显示，请到「听写 › 字典」确认结果，或重新启动拉斐尔恢复通知。",
   "missing.models": "尚未取得这个帐号的模型清单，请重新读取模型，仍然失败时重新登录。",

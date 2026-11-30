@@ -67,6 +67,7 @@ export function mountNewerDataUpdate(panel: HTMLElement): void {
 export interface DatabaseRecovery {
   database: string | null;
   backup: string | null;
+  reason?: "backup";
 }
 
 export function databaseRecovery(error: unknown): DatabaseRecovery | null {
@@ -79,6 +80,7 @@ export function databaseRecovery(error: unknown): DatabaseRecovery | null {
       return {
         database: "database" in data && typeof data.database === "string" ? data.database : null,
         backup: "backup" in data && typeof data.backup === "string" ? data.backup : null,
+        ...("reason" in data && data.reason === "backup" ? { reason: "backup" as const } : {}),
       };
     }
   } catch {}
@@ -86,10 +88,14 @@ export function databaseRecovery(error: unknown): DatabaseRecovery | null {
 }
 
 export function mountDatabaseRecovery(panel: HTMLElement, recovery: DatabaseRecovery): () => void {
-  const { database, backup } = recovery;
+  const { database, backup, reason } = recovery;
+  const path = database ? `<p class="startup-update-result">${esc(t("missing.databaseRecoveryPath", { p0: database }))}</p>` : "";
+  if (reason === "backup") {
+    return mountStartupUpdate(panel, () => `<p class="missing-note" role="status">${esc(t("missing.databaseBackupFailed"))}</p>${path}`);
+  }
   return mountStartupUpdate(panel, () =>
     `<p class="missing-note" role="status">${esc(t("missing.databaseRecovery"))}</p>` +
-      `${database ? `<p class="startup-update-result">${esc(t("missing.databaseRecoveryPath", { p0: database }))}</p>` : ""}` +
+      path +
       `<p class="startup-update-result">${esc(backup ? t("missing.databaseRecoveryBackup", { p0: backup }) : t("missing.databaseRecoveryNoBackup"))}</p>`);
 }
 
