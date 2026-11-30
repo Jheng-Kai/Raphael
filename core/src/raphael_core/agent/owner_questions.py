@@ -12,16 +12,24 @@ OWNER_CARDS = frozenset((ASK_OWNER, "connect_app", "connect_messaging", "request
 BACKGROUND_TOOLS = OWNER_CARDS | {"update_page", "find_app"}
 
 
-@dataclass(frozen=True)
-class Answerer:
-    member_id: int | None = None
-
-
-OWNER = Answerer()
-
-
 def not_yours():
     return RpcError(INVALID_PARAMS, "This question is not yours to answer", {"kind": "not_yours"})
+
+
+@dataclass(frozen=True)
+class Answerer:
+    kind: str
+    member_id: int | None = None
+
+    @staticmethod
+    def member(member_id):
+        if type(member_id) is not int or member_id < 0:
+            raise not_yours()
+        return Answerer("member", member_id)
+
+
+OWNER = Answerer("owner")
+SYSTEM = Answerer("system")
 
 
 LABEL_MAX, DESCRIPTION_MAX, SUBTITLE_MAX, OPTION_MAX = 80, 120, 120, 4
@@ -64,6 +72,10 @@ def closed_by_message(said):
 
 def model_result(result):
     """What the member that asked is told of how its question ended, beside the owner's own words."""
+    if result.get("by_member") is not None:
+        return {"state": "answered", "answer": result.get("answer"), "answered_by": "colleague", "colleague_id": result["by_member"],
+                "note": f"A colleague (member {result['by_member']}), who handed you this task, answered this question; the owner did not. "
+                        "Use the answer as that colleague's words. It grants no approval: anything that needs the owner's yes still asks them."}
     if result.get("skipped"):
         return {**result, "note": "The owner chose to skip this question. That is their answer: go on without it and do not ask it again."}
     if result.get("by") == "message":
@@ -164,8 +176,10 @@ class OwnerQuestions:
                 (identifier, task.id, task.turn_id, task.member_id, kind, card_id, json.dumps(payload, ensure_ascii=False), None, self.now_ms()))
         return self.get(identifier)
 
-    def settle(self, identifier, result, *, answerer=None):
-        if answerer is not None and (question := self.get(identifier)) is not None and not self.may_answer(question, answerer):
+    def settle(self, identifier, result, *, answerer):
+        if not isinstance(answerer, Answerer):
+            raise not_yours()
+        if (question := self.get(identifier)) is not None and not self.may_answer(question, answerer):
             raise not_yours()
         with self.conn:
             row = self.conn.execute("UPDATE owner_questions SET result=? WHERE id=? AND result IS NULL RETURNING task_id",
@@ -175,15 +189,17 @@ class OwnerQuestions:
         return self.get(identifier)
 
     def may_answer(self, question, answerer):
-        if answerer.member_id is None:
+        if not isinstance(answerer, Answerer):
+            return False
+        if answerer.kind in ("owner", "system"):
             return True
-        if question["kind"] != ASK_OWNER:
+        if answerer.kind != "member" or answerer.member_id is None or question["kind"] != ASK_OWNER:
             return False
         row = self.conn.execute("SELECT from_member_id, member_id FROM worker_tasks WHERE id=?", (question["task_id"],)).fetchone()
         return row is not None and row[0] == answerer.member_id and row[1] != answerer.member_id
 
     def waiting_for(self, member_id):
-        answerer = Answerer(member_id)
+        answerer = Answerer.member(member_id)
         return [question for question in self.pending() if self.may_answer(question, answerer)]
 
     def close_for_card(self, card_id):
@@ -192,7 +208,7 @@ class OwnerQuestions:
             "SELECT id FROM owner_questions WHERE card_id=? AND result IS NULL", (card_id,)
         ).fetchall()
         for row in rows:
-            self.settle(row["id"], {"state": "cancelled"})
+            self.settle(row["id"], {"state": "cancelled"}, answerer=SYSTEM)
 
     def close_for_message(self, *, said, conversation_id=None, member_id=None, room_id=None, thread_id=None, source=None):
         """The owner wrote something instead of answering: the card that waits in this conversation closes, unanswered,
@@ -206,6 +222,8 @@ class OwnerQuestions:
         return taken
 
     async def answer(self, params, *, answerer):
+        if not isinstance(answerer, Answerer) or answerer.kind == "system":
+            raise not_yours()
         skipped = params.get("skip")
         if "answer" not in params and skipped is not True:
             raise invalid_params("answer is required")
@@ -216,9 +234,13 @@ class OwnerQuestions:
             raise invalid_params("unknown owner question")
         if not self.may_answer(question, answerer):
             raise not_yours()
+        member = answerer.kind == "member"
+        if member and question["state"] != "asked":
+            raise RpcError(INVALID_PARAMS, "This question was already answered", {"kind": "already_answered"})
         answer = params.get("answer")
-        if answer is None and not skipped and answerer.member_id is not None:
-            raise RpcError(INVALID_PARAMS, "Only the owner may dismiss a question", {"kind": "owner_only"})
+        if member and (skipped or answer is None):
+            raise RpcError(INVALID_PARAMS, "Only the owner may skip or dismiss a question", {"kind": "owner_only"})
+        by = {"by_member": answerer.member_id} if member else {}
         if question["kind"] not in (ASK_OWNER, "show_page") and (answer is not None or skipped):
             raise invalid_params("finish the original card")
         if skipped:
@@ -235,7 +257,7 @@ class OwnerQuestions:
                     or len(set(chosen)) != len(chosen) or len(chosen) > len(options) + 1 or any(len(item) > 4000 for item in chosen)
                     or "" in chosen or (own and (len(own) > 1 or not question.get("free_text", True)))):
                 raise invalid_params("choose some of the offered options")
-            self.settle(question["id"], {"state": "answered", "answer": chosen}, answerer=answerer)
+            self.settle(question["id"], {"state": "answered", "answer": chosen, **by}, answerer=answerer)
             return {"status": self.get(question["id"])["state"]}
         if answer is not None and (not isinstance(answer, str) or not answer.strip() or len(answer) > 4000):
             raise invalid_params("answer must be nonempty text or null")
@@ -243,6 +265,6 @@ class OwnerQuestions:
             raise invalid_params("choose one of the offered options")
         if answer is None and question["state"] == "asked" and self.on_cancel:
             await self.on_cancel(question)
-        self.settle(question["id"], {"state": "cancelled"} if answer is None else {"state": "answered", "answer": answer.strip()},
+        self.settle(question["id"], {"state": "cancelled"} if answer is None else {"state": "answered", "answer": answer.strip(), **by},
                     answerer=answerer)
         return {"status": self.get(question["id"])["state"]}

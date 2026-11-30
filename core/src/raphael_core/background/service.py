@@ -101,7 +101,7 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn
-from ..agent.owner_questions import OWNER, Answerer, not_yours
+from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
 from ..agent.progress_updates import ProgressUpdates
@@ -122,7 +122,7 @@ from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, O
 from ..agent.safety import asked_with
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
-from ..agent.team import CONSULTED, Team, handoff_refused, native_skills_for, team_tools_for, roster_prompt
+from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, handoff_refused, native_skills_for, team_tools_for, roster_prompt
 from ..agent.tools import ToolResult, Tools, without_internal_ids
 from ..brain.catalog import CatalogEntry, context_window
 from ..brain.model_ref import CLI_NAMES
@@ -954,7 +954,62 @@ class BackgroundService:
         return await self.owner_questions.answer(params, answerer=OWNER)
 
     async def answer_as_member(self, member_id, params):
-        return await self.owner_questions.answer(params, answerer=Answerer(member_id))
+        answerer = Answerer.member(member_id)
+        identifier = params.get("id")
+        question = self.owner_questions.get(identifier) if isinstance(identifier, str) else None
+        if (question is not None and question["state"] == "asked" and params.get("answer") is not None
+                and self.owner_questions.may_answer(question, answerer)):
+            self.bring_owner_question(identifier)
+        return await self.owner_questions.answer(params, answerer=answerer)
+
+    def _tasks_above(self, source_turn_id) -> set[int]:
+        held: set[int] = set()
+        pending = [row[0] for row in self._metrics_conn.execute(
+            "SELECT id FROM worker_tasks WHERE turn_id=?", (source_turn_id,))] if source_turn_id else []
+        while pending:
+            identifier = pending.pop()
+            if identifier in held:
+                continue
+            held.add(identifier)
+            above = self._metrics_conn.execute("SELECT parent_task_id FROM worker_tasks WHERE id=?", (identifier,)).fetchone()
+            if above and above[0]:
+                pending.append(above[0])
+        return held
+
+    def _colleague_question(self, question) -> dict:
+        task = self._store.get(question["task_id"])
+        speaker = self._speaker(task.member_id)
+        return {"task_id": task.id, "title": title(task.text), "member_id": task.member_id,
+                "member_name": (speaker.name if speaker else "") or f"#{task.member_id}",
+                "question": question["question"], "options": question.get("options", []),
+                "multiple": bool(question.get("multiple")), "free_text": question.get("free_text", True), "skip_allowed": False}
+
+    async def answer_work(self, speaker, arguments, *, source_turn_id=None) -> ToolResult:
+        name = "answer_work"
+        held = self._tasks_above(source_turn_id)
+        waiting = [question for question in self.owner_questions.waiting_for(speaker.id) if question["task_id"] not in held]
+        if not arguments or arguments == {"task_id": None}:
+            return ToolResult(name, True, {"questions": [self._colleague_question(question) for question in waiting]})
+        wanted = arguments.get("task_id")
+        if set(arguments) - {"task_id", "answer"} or type(wanted) is not int or "answer" not in arguments:
+            return ToolResult(name, False, None, "bad_arguments", instruction=ANSWER_WORK_REFUSALS["bad_arguments"])
+        question = next((item for item in waiting if item["task_id"] == wanted), None)
+        if question is None:
+            latest = self._metrics_conn.execute(
+                "SELECT id FROM owner_questions WHERE task_id=? ORDER BY created_at_ms DESC, rowid DESC LIMIT 1", (wanted,)).fetchone()
+            closed = self.owner_questions.get(latest[0]) if latest else None
+            if (closed is None or closed["state"] == "asked" or wanted in held
+                    or not self.owner_questions.may_answer(closed, Answerer.member(speaker.id))):
+                return ToolResult(name, False, None, "not_yours", instruction=ANSWER_WORK_REFUSALS["not_yours"])
+            question = closed
+        try:
+            result = await self.answer_as_member(speaker.id, {"id": question["id"], "answer": arguments["answer"]})
+        except RpcError as refused:
+            kind = refused.data.get("kind") if isinstance(refused.data, dict) else None
+            if kind in ANSWER_WORK_REFUSALS:
+                return ToolResult(name, False, None, kind, instruction=ANSWER_WORK_REFUSALS[kind])
+            return ToolResult(name, False, None, "bad_arguments", instruction=f"{refused.message}. {ANSWER_WORK_REFUSALS['bad_arguments']}")
+        return ToolResult(name, True, {"task_id": wanted, "status": result["status"]})
 
     def recover_owner_waits(self):
         for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='waiting' AND continuation IS NOT NULL").fetchall():
@@ -1463,17 +1518,7 @@ class BackgroundService:
         rows = self._metrics_conn.execute(
             "SELECT id FROM worker_tasks WHERE state IN ('queued','running','waiting') AND scope != 'room'"
             " AND (member_id=? OR from_member_id=?) ORDER BY id", (member, member)).fetchall()
-        held: set[int] = set()
-        pending = [row[0] for row in self._metrics_conn.execute(
-            "SELECT id FROM worker_tasks WHERE turn_id=?", (source_turn_id,))] if source_turn_id else []
-        while pending:
-            identifier = pending.pop()
-            if identifier in held:
-                continue
-            held.add(identifier)
-            above = self._metrics_conn.execute("SELECT parent_task_id FROM worker_tasks WHERE id=?", (identifier,)).fetchone()
-            if above and above[0]:
-                pending.append(above[0])
+        held = self._tasks_above(source_turn_id)
         own = [self._store.get(row[0]) for row in rows if row[0] not in held]
         own = [task for task in own if task is not None]
         wanted = arguments.get("task_id")
@@ -1493,7 +1538,7 @@ class BackgroundService:
 
     def settle_asker(self, turn_id: int, *, answered: bool) -> None:
         """A conversation turn that consulted colleagues has ended. When it was `answered`, its task
-        (`TaskStore.asker`) is tied to it, waits for their answers and goes on once, when every
+        (`TaskStore.asker_in_admission`) is tied to it, waits for their answers and goes on once, when every
         one is in; when it was stopped, refused or failed, the questions it sent stop with it."""
         task = self._store.asking(turn_id)
         if task is None:
@@ -2961,10 +3006,11 @@ class BackgroundService:
         if type(approved) is not bool:
             raise invalid_params("approved must be true or false")
         return {"status": self.answer(task_id, question_id, approved, source=source,
-                                       always=params.get("always", False), never=params.get("never", False), digest=params.get("digest"))}
+                                       always=params.get("always", False), never=params.get("never", False), digest=params.get("digest"),
+                                       answerer=OWNER)}
 
     def answer(self, task_id: int, question_id: str, approved: bool, *, source: Any = AT_THIS_COMPUTER,
-               always=False, never=False, digest=None, answerer=OWNER) -> str:
+               always=False, never=False, digest=None, answerer) -> str:
         """The owner's answer to a question of the background, from the app: "approved" or
         "denied", or what became of a question that is no longer open. RpcError for an answer that
         says it comes from anywhere but the app at this computer (a chat app): it is never taken."""
@@ -3853,7 +3899,7 @@ class BackgroundService:
                 if question["state"] == "asked":
                     if self.owner_questions.on_cancel:
                         await self.owner_questions.on_cancel(question)
-                    self.owner_questions.settle(question["id"], {"state": "cancelled"})
+                    self.owner_questions.settle(question["id"], {"state": "cancelled"}, answerer=SYSTEM)
             for child in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE parent_task_id=? AND state IN ('queued','running','waiting')",(task_id,)).fetchall():
                 await self._cancel({'task_id':child[0],'_tree':True})
             return {'cancelled':True}

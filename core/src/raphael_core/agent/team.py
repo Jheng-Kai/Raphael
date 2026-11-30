@@ -56,13 +56,16 @@ ROOM_MEETING = "room_meeting"
 ROOM_TOOLS = ("room_list", "room_post")
 HANDOFF = "handoff"
 STOP_WORK = "stop_work"
+ANSWER_WORK = "answer_work"
+_ANSWER_VERB = re.compile(r"answer|respond|reply|回答|回覆|回复|答え|返答", re.I)
+_ANSWER_WHO = re.compile(r"colleague|teammate|member|handed|delegat|同事|成員|成员|交辦|交办|仲間", re.I)
 _STOP_WORK = re.compile(r"stop|cancel|abort|kill|halt|停|取消|中止|終止|终止|中斷|中断|止め|キャンセル", re.I)
 _MEETING = re.compile(r"meeting|discuss|brainstorm|開會|會議|会议|会議|討論|讨论|商量", re.I)
 _SKILLS = re.compile(r"skill|procedure|學會|技能|技巧|スキル|手順", re.I)
-TEAM_TOOLS = (ASK_MEMBER, CREATE_MEMBER, *SKILL_TOOLS, ROOM_MEETING, *ROOM_TOOLS, HANDOFF, "work_status", STOP_WORK, DELEGATE_TASK)
+TEAM_TOOLS = (ASK_MEMBER, CREATE_MEMBER, *SKILL_TOOLS, ROOM_MEETING, *ROOM_TOOLS, HANDOFF, "work_status", STOP_WORK, ANSWER_WORK, DELEGATE_TASK)
 # The team tools a member finds with find_tools and calls with use_tool instead of having them listed: the default prompt is held
 # to a size budget (R-STOP-02, R-DELEGATE-01), and a member uses each of these seldom.
-FOUND_TEAM_TOOLS = (STOP_WORK, DELEGATE_TASK)
+FOUND_TEAM_TOOLS = (STOP_WORK, ANSWER_WORK, DELEGATE_TASK)
 TEAM_SERVER = "Raphael"
 TEAM_TIER = Tier.T1
 # The most of a request one member hands another, and of the answer that comes back, in characters.
@@ -99,6 +102,13 @@ CONSULTED = (
     "conversation itself; if you do not know, say so plainly."
 )
 
+ANSWER_WORK_REFUSALS = {
+    "not_yours": "That question is not yours to answer: only a plain question of a task you handed to a colleague, never a request for the owner's yes. Call answer_work without arguments to list the ones you may answer.",
+    "owner_only": "Only the owner may skip or dismiss a question. Give one of the offered options, or leave the question to the owner.",
+    "already_answered": "That question was already answered; the task goes on with that answer.",
+    "bad_arguments": "Call answer_work with no arguments to list your colleagues' questions, then with task_id and answer: an offered option, your own words when the question takes them, or a list of options when it takes several.",
+}
+
 # What the model is told when the hand-off tool refuses, by the refusal's code.
 HANDOFF_REFUSALS = {
     "self_handoff": "You are already doing this background work; finish it here or hand a distinct part to a colleague.",
@@ -130,6 +140,13 @@ def _definition(name: str) -> dict[str, Any]:
     if name == STOP_WORK:
         return {"description": "Stop one of your own unfinished background tasks, queued or running: one you handed on or that was handed to you, never another member's or the owner's. Without task_id it lists them (task_id, title, state, member_id); with it that task and the work waiting on it end, and nothing is posted in any conversation.",
                 "parameters": {"type": "object", "properties": {"task_id": {"type": "integer", "minimum": 1}}, "additionalProperties": False}}
+    if name == ANSWER_WORK:
+        return {"description": "Answer a question that a colleague's task asks while it waits, when you handed that task over. Without arguments it lists those questions (task_id, title, the colleague, the question, its options). With task_id and answer it gives your answer, and the task goes on. answer is one of the offered options, your own words when the question takes them, or a list of options when it takes several. It is your answer, not the owner's: it grants no approval, never answers a request for the owner's yes, and a question cannot be skipped or dismissed. You are not woken when a question is asked; call this while you work.",
+                "parameters": {"type": "object", "properties": {
+                    "task_id": {"type": "integer", "minimum": 1},
+                    "answer": {"anyOf": [{"type": "string", "maxLength": 4000},
+                                         {"type": "array", "items": {"type": "string", "maxLength": 4000}, "minItems": 1}]}},
+                    "additionalProperties": False}}
     if name == HANDOFF:
         return {"description": "Assign real work NOW to a colleague, or use your own member_id in a private chat or meeting to start your own background lane. Do not self-handoff again inside a worker. Hand off now only what can start now: work that needs another's result waits until that result comes back to you. Once it is handed off the work is theirs: do not do it yourself as well. End your turn with one short sentence; each result comes back to you and you go on from there. Returns a durable task receipt immediately. Use handoff for assigned work; an @mention only requests a conversation reply. Source dates and deadlines NEVER schedule or defer work. Supply a stable stage_id per action item (a key for the system, never said to the owner: name the work by its title and the colleague by name); retries of the same stage return the same receipt. Results return to this room/thread or requesting chat. The colleague's report is its own claim: the result carries a state (completed, error or cancelled), the evidence the system recorded and the handles the colleague gave (URL, id, absolute path); check those before you call the work done. Never claim done from a promise. Only an explicit owner schedule request may use the routine tool instead.",
                 "parameters": {"type":"object", "properties": {
@@ -376,6 +393,8 @@ def team_tools_for(
     # is not in the default prompt, which has a size budget).
     if team is not None and not always and _STOP_WORK.search(text):
         tools.append(STOP_WORK)
+    if team is not None and (always or (_ANSWER_VERB.search(text) and _ANSWER_WHO.search(text))):
+        tools.append(ANSWER_WORK)
     if team is not None and (always or _MEETING.search(text)):
         tools.extend(ROOM_TOOLS)
     if team is None or not speaker.may_ask:

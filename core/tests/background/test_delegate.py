@@ -16,7 +16,7 @@ from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.agent.delegate import DELEGATE_TASK, MAX_BATCH
 from raphael_core.agent.harness_tools import CALENDAR_WRITES, ROUTINE_TOOLS
 from raphael_core.agent.history import AgentHistory
-from raphael_core.agent.owner_questions import OWNER_CARDS
+from raphael_core.agent.owner_questions import OWNER, OWNER_CARDS
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.agent.team import TEAM_TIER, TEAM_TOOLS, team_tool, team_tools_for, worker_definition
@@ -355,7 +355,7 @@ async def test_a_child_asks_the_owner_through_the_members_own_card_and_goes_on_a
     assert calls == [] and not running.done()
     child = rig.task(asked["task_id"])
     assert child.mode == "delegate" and child.state == "waiting"
-    assert rig.service.answer(asked["task_id"], asked["question_id"], True) == "approved"
+    assert rig.service.answer(asked["task_id"], asked["question_id"], True, answerer=OWNER) == "approved"
     result = await running
     assert calls == ["note"] and result.data["results"][0]["status"] == "completed"
 
@@ -377,7 +377,7 @@ async def test_a_no_to_one_child_leaves_the_others_to_finish(make_rig, plugins, 
     running = asyncio.ensure_future(delegate(rig, member, source, tasks=[{"goal": "first part"}, {"goal": "second part"}]))
     await until(lambda: questions(rig))
     asked = questions(rig)[-1]
-    assert rig.service.answer(asked["task_id"], asked["question_id"], False) == "denied"
+    assert rig.service.answer(asked["task_id"], asked["question_id"], False, answerer=OWNER) == "denied"
     result = await running
     assert calls == [] and [item["status"] for item in result.data["results"]] == ["completed", "completed"]
     assert [item["summary"] for item in result.data["results"]] == ["The first part was not allowed to write.",
@@ -415,7 +415,7 @@ async def test_in_plan_mode_a_child_is_told_to_change_nothing_and_every_change_s
     await until(lambda: questions(rig))
     assert calls == [] and "<plan_mode>" in rig.client.chat_calls[0]["messages"][0]["content"]
     asked = questions(rig)[-1]
-    rig.service.answer(asked["task_id"], asked["question_id"], False)
+    rig.service.answer(asked["task_id"], asked["question_id"], False, answerer=OWNER)
     assert (await running).ok
 
 

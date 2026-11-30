@@ -338,7 +338,7 @@ class TaskStore:
         now = self._now_ms()
         with self._conn:
             if ask_parent:
-                parent = self.asker(source, **ask_parent)
+                parent = self.asker_in_admission(source, **ask_parent)
                 scope_key = f"root:{parent.id}"
             cursor = self._conn.execute("INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,member_id,"
                 "scope,room_id,thread_id,parent_task_id,root_task_id,stage_id,from_member_id,source_turn_id,model_ref,"
@@ -434,7 +434,7 @@ class TaskStore:
                                  (f'handoff:{task.turn_id}',)).fetchone()
         return row[0] if row else None
 
-    def asker(self, source, *, model, language):
+    def asker_in_admission(self, source, *, model, language):
         """The task a conversation turn that consults colleagues waits as, made once for the turn.
         It is the parent of the questions the turn sends; it runs while the turn does and is tied
         to the turn only when the turn ends (`BackgroundService.settle_asker`), to answer the
