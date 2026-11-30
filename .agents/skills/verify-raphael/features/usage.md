@@ -2,6 +2,12 @@
 
 ## Sub-features
 
+For direct Anthropic requests (R-CACHE-03), the system tail and recent history
+carry the prompt cache's lifetimes. Marked tools share the four-marker limit.
+One-shot requests carry no markers. The meter keeps reads, five-minute writes
+and one-hour writes in distinct token counts. `test_prompt_cache.py` captures the
+native Messages request and checks the reported usage without a live model call.
+
 用量 is a Settings tab of its own, right after 模型 (R-USE-01), with two small tabs (ui.ts `tabs()`): 概覽 and 分析.
 模型 shows the models in use, the subscription accounts and the providers directly, with no tabs inside.
 

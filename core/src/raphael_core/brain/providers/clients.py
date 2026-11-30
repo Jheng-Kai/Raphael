@@ -12,6 +12,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
+from .. import meter, prompt_cache
 from ..openrouter import OpenRouterClient, OpenRouterError, Transcription, _Reply, exchange, retry_after_of
 from ..streams import MalformedStream
 from .presets import OPTIONAL_KEY_KINDS
@@ -440,11 +441,18 @@ def _anthropic_content(content):
             blocks.append({"type": "image", "source": source})
         else:
             raise OpenRouterError(0, "unsupported", "Unsupported Anthropic content type")
+        if "cache_control" in part:
+            blocks[-1]["cache_control"] = part["cache_control"]
     return blocks
 
 
 class AnthropicProvider(CompatibleProvider):
     """Native Messages API; structured JSON uses a forced tool with the requested schema."""
+
+    async def chat_tools(self, *, messages, tools, cache_ttl=None, **kwargs):
+        if cache_ttl:
+            messages = prompt_cache.mark(messages, tools, cache_ttl)
+        return await super().chat_tools(messages=messages, tools=tools, **kwargs)
 
     async def _request(self, method, path, key, timeout_s, body=None, **kwargs):
         if path != "/chat/completions":
@@ -459,8 +467,15 @@ class AnthropicProvider(CompatibleProvider):
                 continue
             if role == "tool":
                 role = "user"
-                content = [{"type": "tool_result", "tool_use_id": message["tool_call_id"],
-                            "content": message.get("content") or ""}]
+                result = message.get("content") or ""
+                block = {"type": "tool_result", "tool_use_id": message["tool_call_id"], "content": result}
+                if isinstance(result, list):
+                    parts = _anthropic_content(result)
+                    for part in parts:
+                        if "cache_control" in part:
+                            block["cache_control"] = part.pop("cache_control")
+                    block["content"] = parts
+                content = [block]
             else:
                 content = _anthropic_content(message.get("content"))
                 for call in message.get("tool_calls", []):
@@ -487,9 +502,10 @@ class AnthropicProvider(CompatibleProvider):
                 native["thinking"] = {"type": "enabled", "budget_tokens": budget}
                 native["max_tokens"] += budget
         if system:
-            native["system"] = system[0]["text"] if len(system) == 1 else system
+            native["system"] = system[0]["text"] if len(system) == 1 and "cache_control" not in system[0] else system
         tools = [{"name": t["function"]["name"], "description": t["function"].get("description", ""),
-                  "input_schema": t["function"]["parameters"]} for t in body.get("tools", [])]
+                  "input_schema": t["function"]["parameters"],
+                  **({"cache_control": t["cache_control"]} if "cache_control" in t else {})} for t in body.get("tools", [])]
         structured = body.get("response_format", {}).get("json_schema")
         if structured:
             tools = [{"name": structured["name"], "input_schema": structured["schema"]}]
@@ -514,16 +530,16 @@ class AnthropicProvider(CompatibleProvider):
                     calls.append({"id": block["id"], "type": "function", "function": {
                         "name": block["name"], "arguments": json.dumps(block.get("input", {}))}})
         usage = data.get("usage") or {}
-        prompt_tokens = sum(int(amount(usage.get(field)) or 0) for field in
-                            ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+        metered = meter.anthropic(usage)
         normalized = {"model": data.get("model", body["model"]), "choices": [{
             "finish_reason": "length" if data.get("stop_reason") == "max_tokens" else "stop",
             "message": {"content": json_content if json_content is not None else "".join(content), "tool_calls": calls}}],
-            "usage": {"prompt_tokens": prompt_tokens,
-                      "completion_tokens": usage.get("output_tokens", 0), "cost": usage.get("cost"),
+            "usage": {"prompt_tokens": metered.prompt,
+                      "completion_tokens": metered.output, "cost": metered.reported_cost,
                       # What Anthropic's cache read and wrote, in Chat Completions' words (brain/meter.py `chat`).
-                      "prompt_tokens_details": {"cached_tokens": int(amount(usage.get("cache_read_input_tokens")) or 0),
-                                                "cache_write_tokens": int(amount(usage.get("cache_creation_input_tokens")) or 0)}}}
+                      "prompt_tokens_details": {"cached_tokens": metered.cache_read,
+                                                "cache_write_tokens": metered.cache_write,
+                                                "cache_write_long_tokens": metered.cache_write_long}}}
         self._usage(normalized, body["model"])
         return _Reply(reply.status, normalized, reply.latency_ms)
 
