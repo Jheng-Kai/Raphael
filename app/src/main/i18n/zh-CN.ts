@@ -1680,6 +1680,7 @@ export const zhCN = {
   "conn.audit.denied": "你拒绝了",
   "conn.audit.expired": "没有回答",
   "conn.audit.blocked": "已挡下",
+  "conn.audit.accepted": "已接受更改",
   "conn.audit.auto": "自动运行",
   "conn.audit.user": "你确认",
   "conn.form.type": "连接方式",

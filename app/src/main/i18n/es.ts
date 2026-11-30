@@ -1680,6 +1680,7 @@ export const es = {
   "conn.audit.denied": "Dijiste que no",
   "conn.audit.expired": "Sin respuesta",
   "conn.audit.blocked": "Bloqueado",
+  "conn.audit.accepted": "Cambio aceptado",
   "conn.audit.auto": "Se ejecutó automáticamente",
   "conn.audit.user": "Lo confirmaste",
   "conn.form.type": "Conexión",

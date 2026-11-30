@@ -1680,6 +1680,7 @@ export const ru = {
   "conn.audit.denied": "Вы отказали",
   "conn.audit.expired": "Нет ответа",
   "conn.audit.blocked": "Заблокировано",
+  "conn.audit.accepted": "Изменение принято",
   "conn.audit.auto": "Выполнено автоматически",
   "conn.audit.user": "Вы подтвердили",
   "conn.form.type": "Подключение",

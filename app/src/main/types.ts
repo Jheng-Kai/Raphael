@@ -1473,7 +1473,7 @@ export interface AuditEntry {
   server: string;
   tool: string;
   approver: "auto" | "user" | "none";
-  outcome: "ok" | "error" | "timeout" | "denied" | "expired" | "blocked";
+  outcome: "ok" | "error" | "timeout" | "denied" | "expired" | "blocked" | "descriptor_accepted";
 }
 
 /** What the user typed to connect a server. The values of `env` and `headers` go to the vault of the core and nowhere else. */

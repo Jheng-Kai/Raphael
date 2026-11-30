@@ -1680,6 +1680,7 @@ export const ptBR = {
   "conn.audit.denied": "Você recusou",
   "conn.audit.expired": "Sem resposta",
   "conn.audit.blocked": "Bloqueado",
+  "conn.audit.accepted": "Alteração aceita",
   "conn.audit.auto": "Executado automaticamente",
   "conn.audit.user": "Você confirmou",
   "conn.form.type": "Conexão",

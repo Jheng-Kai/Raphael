@@ -1680,6 +1680,7 @@ export const tr = {
   "conn.audit.denied": "Reddettiniz",
   "conn.audit.expired": "Yanıt yok",
   "conn.audit.blocked": "Engellendi",
+  "conn.audit.accepted": "Değişiklik kabul edildi",
   "conn.audit.auto": "Otomatik çalıştırıldı",
   "conn.audit.user": "Onayladınız",
   "conn.form.type": "Bağlantı",

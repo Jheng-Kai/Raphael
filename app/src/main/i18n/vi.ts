@@ -1680,6 +1680,7 @@ export const vi = {
   "conn.audit.denied": "Bạn đã từ chối",
   "conn.audit.expired": "Không có trả lời",
   "conn.audit.blocked": "Đã chặn",
+  "conn.audit.accepted": "Đã chấp nhận thay đổi",
   "conn.audit.auto": "Đã chạy tự động",
   "conn.audit.user": "Bạn đã xác nhận",
   "conn.form.type": "Kết nối",

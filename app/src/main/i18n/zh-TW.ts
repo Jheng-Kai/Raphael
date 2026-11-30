@@ -1420,6 +1420,7 @@ export const zhTW = {
   "conn.audit.denied": "你拒絕了",
   "conn.audit.expired": "沒有回答",
   "conn.audit.blocked": "已擋下",
+  "conn.audit.accepted": "已接受變更",
   "conn.audit.auto": "自動執行",
   "conn.audit.user": "你確認",
   "conn.audit.none": "沒有執行",

@@ -668,6 +668,7 @@ function auditHTML(v: ConnectionsView, server: string): string {
     denied: { kind: "idle", key: "conn.audit.denied" },
     expired: { kind: "idle", key: "conn.audit.expired" },
     blocked: { kind: "warn", key: "conn.audit.blocked" },
+    descriptor_accepted: { kind: "idle", key: "conn.audit.accepted" },
   };
   const approvers: Record<AuditEntry["approver"], MessageKey> = { auto: "conn.audit.auto", user: "conn.audit.user", none: "conn.audit.none" };
   const head = btn(

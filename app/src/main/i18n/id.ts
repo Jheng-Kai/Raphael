@@ -1680,6 +1680,7 @@ export const id = {
   "conn.audit.denied": "Anda menolak",
   "conn.audit.expired": "Tidak ada jawaban",
   "conn.audit.blocked": "Diblokir",
+  "conn.audit.accepted": "Perubahan diterima",
   "conn.audit.auto": "Dijalankan otomatis",
   "conn.audit.user": "Anda mengonfirmasi",
   "conn.form.type": "Koneksi",

@@ -938,6 +938,23 @@ describe("the page of a connected app", () => {
     expect(open).not.toMatch(/T[0-3]\b/);
   });
 
+  test("says in its own words that a changed tool was accepted, and never calls it a failure", () => {
+    const audit = [{ ...AUDIT[0]!, approver: "user" as const, outcome: "descriptor_accepted" as const }];
+    const open = groupPage("ab12", { audit, auditOpen: true });
+    expect(open).toContain("已接受變更");
+    expect(open).not.toContain("失敗");
+  });
+
+  test("knows every outcome the core records", () => {
+    const source = readFileSync(join(__dirname, "../../../core/src/raphael_core/integrations/audit.py"), "utf8");
+    const outcomes = [...(/^OUTCOMES = \(([^)]*)\)/m.exec(source)?.[1] ?? "").matchAll(/"([a-z_]+)"/g)].map((match) => match[1]!);
+    expect(outcomes).toContain("descriptor_accepted");
+    for (const outcome of outcomes.filter((name) => name !== "error")) {
+      const audit = [{ ...AUDIT[0]!, outcome: outcome as AuditEntry["outcome"] }];
+      expect(groupPage("ab12", { audit, auditOpen: true }), outcome).not.toContain("失敗");
+    }
+  });
+
   test("has no levels, no review step and no word about pending tools", () => {
     for (const html of [groupPage("ab12", { toolsOpen: true }), groupPage("ab12"), connectionsHTML(view()), appPage("linear"), connectedList()]) {
       expect(html).not.toMatch(/T[0-3]\b|決定權限|先問我|按住確認|待決定|conn-tier|conn-draft|conn-all|review/);

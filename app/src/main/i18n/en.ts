@@ -1421,6 +1421,7 @@ export const en = {
   "conn.audit.denied": "You said no",
   "conn.audit.expired": "No answer",
   "conn.audit.blocked": "Blocked",
+  "conn.audit.accepted": "Change accepted",
   "conn.audit.auto": "Ran automatically",
   "conn.audit.user": "You confirmed",
   "conn.audit.none": "Not run",

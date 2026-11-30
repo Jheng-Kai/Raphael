@@ -1421,6 +1421,7 @@ export const ja = {
   "conn.audit.denied": "拒否しました",
   "conn.audit.expired": "回答なし",
   "conn.audit.blocked": "ブロック済み",
+  "conn.audit.accepted": "変更を承認済み",
   "conn.audit.auto": "自動で実行",
   "conn.audit.user": "確認済み",
   "conn.audit.none": "実行されず",

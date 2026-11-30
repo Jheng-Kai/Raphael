@@ -1680,6 +1680,7 @@ export const ko = {
   "conn.audit.denied": "거부함",
   "conn.audit.expired": "응답 없음",
   "conn.audit.blocked": "차단됨",
+  "conn.audit.accepted": "변경 승인됨",
   "conn.audit.auto": "자동 실행됨",
   "conn.audit.user": "확인함",
   "conn.form.type": "연결",

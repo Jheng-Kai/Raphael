@@ -1680,6 +1680,7 @@ export const th = {
   "conn.audit.denied": "คุณปฏิเสธ",
   "conn.audit.expired": "ไม่มีคำตอบ",
   "conn.audit.blocked": "ถูกบล็อก",
+  "conn.audit.accepted": "ยอมรับการเปลี่ยนแปลงแล้ว",
   "conn.audit.auto": "ทำงานอัตโนมัติแล้ว",
   "conn.audit.user": "คุณยืนยันแล้ว",
   "conn.form.type": "การเชื่อมต่อ",
