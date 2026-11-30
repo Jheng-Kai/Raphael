@@ -839,13 +839,12 @@ class TaskStore:
                 (-1 if stale_before_ms is None else stale_before_ms, self._now_ms(), self._now_ms()),
             ).fetchall()
             for row in rows:
-                ended = ("cancelled" if row["stopped"] else "stale_queue" if row["stale"] or row["stale_manual"]
-                         or row["stale_scheduled"] else reason)
-                if row["stale_scheduled"]:
-                    self._conn.execute(
-                        "UPDATE routine_slots SET reason='outside_window' WHERE run_id=(SELECT r.id FROM routine_runs r"
-                        " JOIN worker_tasks w ON w.routine_id=r.routine_id AND w.turn_id=r.turn_id WHERE w.id=?)", (row["id"],),
-                    )
+                skipped = row["stale_scheduled"]
+                ended = ("outside_window" if skipped else "cancelled" if row["stopped"]
+                         else "stale_queue" if row["stale"] or row["stale_manual"] else reason)
+                state = "cancelled" if skipped or row["stopped"] else "interrupted"
+                if skipped:
+                    self._skip_stale_scheduled_run(row["id"])
                 if row["stale"]:
                     self._conn.execute("UPDATE task_stage_owners SET state='blocked',reason=? WHERE owner_task_id=?",
                                        (ended, row["id"]))
@@ -864,24 +863,39 @@ class TaskStore:
                 self._sync_routine_steps(row["id"])
                 if report is None:
                     self._conn.execute(
-                        "UPDATE worker_tasks SET state = 'interrupted', finished_at_ms = ?,"
+                        "UPDATE worker_tasks SET state = ?, finished_at_ms = ?,"
                         " reason = ? WHERE id = ?",
-                        (self._now_ms(), ended, row["id"]),
+                        (state, self._now_ms(), ended, row["id"]),
                     )
                     continue
                 # A hand-off nobody began says nothing when it ends: no report, and nothing to announce (R-STOP-01).
                 # A sub-worker's end is told to the member that waited for it, never to the owner.
-                quiet = row["stale"] or row["silent"]
+                quiet = row["stale"] or row["silent"] or skipped
                 prefix, text = ("", "") if quiet else report(row["language"], self.tool_steps(row["id"]))
                 self._conn.execute(
-                    "UPDATE worker_tasks SET state = 'interrupted', finished_at_ms = ?,"
+                    "UPDATE worker_tasks SET state = ?, finished_at_ms = ?,"
                     " reason = ?, report_prefix = ?, report_text = ?, announced = ? WHERE id = ?",
-                    (self._now_ms(), ended, prefix, text, 1 if quiet else 0, row["id"]),
+                    (state, self._now_ms(), ended, prefix, text, 1 if quiet else 0, row["id"]),
                 )
                 self._conn.execute("INSERT OR IGNORE INTO task_outbox "
                     "SELECT CAST(id AS TEXT)||':result',id,'result',source_turn_id,COALESCE(report_room_id,room_id),COALESCE(report_thread_id,thread_id),?,NULL,NULL "
                     "FROM worker_tasks WHERE id=? AND source_turn_id IS NOT NULL", (self._now_ms(),row['id']))
         return [task for task in (self.get(row["id"]) for row in rows) if task is not None]
+
+    def _skip_stale_scheduled_run(self, task_id: int) -> None:
+        """A scheduled run that waited past its window is the slot of an unclaimed one: skipped as outside the window,
+        with no run left to count toward the routine's limit or to speak for it."""
+        run = self._conn.execute(
+            "SELECT r.id AS run, r.routine_id, s.id AS slot FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id"
+            " JOIN worker_tasks w ON w.routine_id=r.routine_id AND w.turn_id=r.turn_id WHERE w.id=?", (task_id,),
+        ).fetchone()
+        if run is None:
+            return
+        now = self._now_ms()
+        self._conn.execute("UPDATE routine_slots SET run_id=NULL,skipped_at=?,reason='outside_window' WHERE id=?",
+                           (now, run["slot"]))
+        self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=?", (now, run["routine_id"]))
+        self._conn.execute("DELETE FROM routine_runs WHERE id=?", (run["run"],))
 
     def for_brief(self, since_ms: int, limit: int, *, member_id: int = 0) -> list[Task]:
         """The tasks that run, then the newest of those that are queued or ended at `since_ms` or

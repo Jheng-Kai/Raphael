@@ -96,7 +96,7 @@ async def test_stop_keeps_the_waiting_work_of_its_session_from_resuming_after_a_
 
     restarted = BackgroundRig(conn, plugins)
     try:
-        assert (restarted.task(task_id).state, restarted.task(task_id).reason) == ("interrupted", "cancelled")
+        assert (restarted.task(task_id).state, restarted.task(task_id).reason) == ("cancelled", "cancelled")
         assert restarted.task(other).state == "waiting"
     finally:
         await restarted.close()

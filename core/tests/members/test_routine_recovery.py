@@ -424,12 +424,18 @@ async def test_a_queued_routine_run_older_than_the_window_does_not_start_after_r
         try:
             worker.use_team(rig.service, None)
             rig.service.tick()
-            [task] = rig.conn.execute("SELECT state, reason, started_at_ms FROM worker_tasks")
-            assert (task["state"], task["reason"], task["started_at_ms"]) == ("interrupted", "stale_queue", None)
+            [task] = rig.conn.execute("SELECT state, reason, started_at_ms, turn_id FROM worker_tasks")
+            assert (task["state"], task["reason"], task["started_at_ms"]) == ("cancelled", "outside_window", None)
             assert not worker._active
-            [stored] = rig.conn.execute("SELECT reason FROM routine_slots WHERE scheduled=?", (slot,))
+            [stored] = rig.conn.execute("SELECT run_id, skipped_at, reason FROM routine_slots WHERE scheduled=?", (slot,))
+            assert stored["run_id"] is None and stored["skipped_at"] is not None
             assert stored["reason"] == "outside_window"
+            assert rig.conn.execute("SELECT status FROM agent_turns WHERE id=?", (task["turn_id"],)).fetchone()[0] == "cancelled"
+            assert rig.service.store.run_count(routine["id"]) == 0
+            assert rig.service.store.routine(routine["id"]).last_error == ""
             [run] = (await rig.call("routines.runs", {"routine_id": routine["id"]}))["runs"]
-            assert (run["scheduled"], run["status"], run["reason"]) == (slot, "error", "stale_queue")
+            assert (run["scheduled"], run["status"], run["reason"]) == (slot, "skipped", "outside_window")
+            [listed] = (await rig.call("routines.list", {}))["routines"]
+            assert "last_failed" not in listed
         finally:
             await worker.aclose()

@@ -1762,7 +1762,7 @@ class BackgroundService:
             logger.warning("Could not close the background tasks: %s", type(exc).__name__)
             return 0
         for task in tasks:
-            if task.reason == "stale_queue" and task.routine_id is None:
+            if task.reason in ("cancelled", "outside_window") or (task.reason == "stale_queue" and task.routine_id is None):
                 # Nobody was working on it and nobody is told: its turn just ends, empty (R-STOP-01).
                 self._resolve_interrupted(task.turn_id, "", "", status="cancelled")
                 continue
