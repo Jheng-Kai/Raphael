@@ -465,6 +465,11 @@ routines.runs routines.template safety.rules.list secrets.status services.status
 status.check_openrouter status.get toolsets.list usage.allowances usage.analytics usage.export usage.runs
 """.split())
 OWNER_ONLY["routines.webhook"] = "Webhook addresses and secrets are owner-only."
+OWNER_ONLY["agent.confirm"] = "The owner's yes or no to a pending question or permission card."
+OWNER_ONLY["computer.reply"] = "The app's own reply to a request of the computer bridge."
+MEMBER_ANSWER_TOOLS = {
+    "answer_work": "A member answers only a plain question of a task it handed to a colleague, through the team tool, never a card.",
+}
 
 
 SELF_ACTIONS = frozenset({

@@ -268,9 +268,11 @@ from ..ui_languages import interface_language_name
 from .permissions import AT_A_CHAT, message_preview, owner_screen as reaches_owner_screen, permission_identity, qualifies as permission_cards_for
 from .safety import ASK, DENY, PASS, Proposed, Screening, asked_with, forbidden, narrow_scope, needs_yes, rule_lead, summarize
 from .steps import Step, reason_of, step_view as _step_view
+from .owner_questions import SYSTEM
 from .targets import OpenTargets
 from .team import (
     ANSWER_MAX_CHARS,
+    ANSWER_WORK,
     ASK_MEMBER,
     CONSULTED,
     CREATE_MEMBER,
@@ -4827,7 +4829,7 @@ class AgentService:
                 state = row["state"]
             else:
                 continue
-            questions.settle(question["id"], {"state": "cancelled" if state in ("discarded", "expired") else state})
+            questions.settle(question["id"], {"state": "cancelled" if state in ("discarded", "expired") else state}, answerer=SYSTEM)
 
     async def failure_turn(self, turn_id: int, failure: Failure) -> Resumed:
         return await self.resume_turn(turn_id, failure=failure)
@@ -5180,7 +5182,7 @@ class AgentService:
         team = self._team
         if team is None or name not in TEAM_TOOLS:
             return ToolResult(name, False, None, "blocked", instruction="This team tool is unavailable here. Answer with the information already available or tell the owner what is missing.")
-        if name not in (*SKILL_TOOLS, "handoff", "work_status", "stop_work", DELEGATE_TASK, *ROOM_TOOLS) and not speaker.may_ask:
+        if name not in (*SKILL_TOOLS, "handoff", "work_status", "stop_work", ANSWER_WORK, DELEGATE_TASK, *ROOM_TOOLS) and not speaker.may_ask:
             return ToolResult(name, False, None, "blocked", instruction="This consultation chain is at its depth limit. Answer with what you have and name what is missing; do not ask another colleague in this chain.")
         current = self._speaker(speaker.id)
         if name in (CREATE_MEMBER, "room_meeting") and (current is None or speaker.depth):
@@ -5195,6 +5197,10 @@ class AgentService:
             if self._background is None:
                 return ToolResult(name, False, None, "unavailable")
             return await self._background.stop_own_work(speaker, dict(arguments), source_turn_id=source_turn_id)
+        if name == ANSWER_WORK:
+            if self._background is None:
+                return ToolResult(name, False, None, "unavailable")
+            return await self._background.answer_work(speaker, dict(arguments), source_turn_id=source_turn_id)
         if name == DELEGATE_TASK:
             # Sub-workers of the member's own, whose results come back in this very turn (agent/delegate.py). What the member
             # was asked by another assistant is no work of its own to split.

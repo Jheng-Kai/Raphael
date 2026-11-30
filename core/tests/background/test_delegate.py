@@ -16,7 +16,7 @@ from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.agent.delegate import DELEGATE_TASK, MAX_BATCH
 from raphael_core.agent.harness_tools import CALENDAR_WRITES, ROUTINE_TOOLS
 from raphael_core.agent.history import AgentHistory
-from raphael_core.agent.owner_questions import OWNER_CARDS
+from raphael_core.agent.owner_questions import OWNER, OWNER_CARDS
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.agent.team import TEAM_TIER, TEAM_TOOLS, team_tool, team_tools_for, worker_definition
@@ -355,7 +355,7 @@ async def test_a_child_asks_the_owner_through_the_members_own_card_and_goes_on_a
     assert calls == [] and not running.done()
     child = rig.task(asked["task_id"])
     assert child.mode == "delegate" and child.state == "waiting"
-    assert rig.service.answer(asked["task_id"], asked["question_id"], True) == "approved"
+    assert rig.service.answer(asked["task_id"], asked["question_id"], True, answerer=OWNER) == "approved"
     result = await running
     assert calls == ["note"] and result.data["results"][0]["status"] == "completed"
 
@@ -377,7 +377,7 @@ async def test_a_no_to_one_child_leaves_the_others_to_finish(make_rig, plugins, 
     running = asyncio.ensure_future(delegate(rig, member, source, tasks=[{"goal": "first part"}, {"goal": "second part"}]))
     await until(lambda: questions(rig))
     asked = questions(rig)[-1]
-    assert rig.service.answer(asked["task_id"], asked["question_id"], False) == "denied"
+    assert rig.service.answer(asked["task_id"], asked["question_id"], False, answerer=OWNER) == "denied"
     result = await running
     assert calls == [] and [item["status"] for item in result.data["results"]] == ["completed", "completed"]
     assert [item["summary"] for item in result.data["results"]] == ["The first part was not allowed to write.",
@@ -415,7 +415,7 @@ async def test_in_plan_mode_a_child_is_told_to_change_nothing_and_every_change_s
     await until(lambda: questions(rig))
     assert calls == [] and "<plan_mode>" in rig.client.chat_calls[0]["messages"][0]["content"]
     asked = questions(rig)[-1]
-    rig.service.answer(asked["task_id"], asked["question_id"], False)
+    rig.service.answer(asked["task_id"], asked["question_id"], False, answerer=OWNER)
     assert (await running).ok
 
 
@@ -528,6 +528,77 @@ async def test_a_child_that_works_past_its_time_is_stopped_and_reported_as_a_tim
     assert (slow["status"], quick["status"]) == ("timeout", "completed")
     assert [row["state"] for row in children(rig)] == ["cancelled", "done"]
     gate.release.set()
+
+
+async def test_a_child_that_finishes_as_the_budget_runs_out_is_reported_completed(make_rig, monkeypatch):
+    from raphael_core.background import service
+
+    monkeypatch.setattr(service, "DELEGATE_HEARTBEAT_S", 0.01)
+    clock = Clock(5000.0)
+    rig = make_rig(clock=clock)
+    member, source = member_turn(rig)
+    finishing, stuck = Gate(), Gate()
+
+    async def planned(**kwargs):
+        gate = finishing if "finishing part" in json.dumps(kwargs["messages"], ensure_ascii=False) else stuck
+        return await gate.hold(**kwargs)
+
+    rig.client.replies.extend([planned] * 2)
+    real_cancel = rig.service._cancel
+
+    async def cancel_once_the_first_has_finished(params):
+        row = next(row for row in children(rig) if row["id"] == params["task_id"])
+        if "finishing part" in row["text"]:
+            finishing.release.set()
+            await until(lambda: next(item for item in children(rig) if item["id"] == row["id"])["state"] == "done")
+        return await real_cancel(params)
+
+    monkeypatch.setattr(rig.service, "_cancel", cancel_once_the_first_has_finished)
+    running = asyncio.ensure_future(delegate(rig, member, source, tasks=[{"goal": "finishing part"}, {"goal": "stuck part"}],
+                                             timeout_seconds=5))
+    await until(lambda: finishing.active == 1 and stuck.active == 1)
+    clock.now += 6
+    result = await asyncio.wait_for(running, 5)
+    first, second = result.data["results"]
+    assert (first["status"], second["status"]) == ("completed", "timeout")
+    assert [row["state"] for row in children(rig)] == ["done", "cancelled"]
+    stuck.release.set()
+
+
+async def test_a_child_whose_answer_was_given_before_the_budget_stop_took_effect_is_completed_through_the_real_cancel(make_rig, monkeypatch):
+    from raphael_core.background import service
+
+    monkeypatch.setattr(service, "DELEGATE_HEARTBEAT_S", 0.01)
+    clock = Clock(5000.0)
+    rig = make_rig(clock=clock)
+    member, source = member_turn(rig)
+    rig.client.replies.append(said_by_goal(**{"finishing part": "The finishing part is written up in full."}))
+    real_run = rig.service._host.run
+
+    async def answered_then_stopped(run, spec):
+        answer = await real_run(run, spec)
+        clock.now += 6
+        await until(lambda: run.cancelled)
+        return answer
+
+    monkeypatch.setattr(rig.service._host, "run", answered_then_stopped)
+    result = await asyncio.wait_for(delegate(rig, member, source, tasks=[{"goal": "finishing part"}], timeout_seconds=5), 10)
+    [only] = result.data["results"]
+    assert only["status"] == "completed" and only["summary"] == "The finishing part is written up in full."
+    assert [row["state"] for row in children(rig)] == ["done"]
+
+
+def test_a_stop_for_the_budget_never_hides_how_a_child_really_ended():
+    from raphael_core.agent.delegate import status_of
+
+    assert status_of("failed", "error", timed_out=True) == "failed"
+    assert status_of("interrupted", None, timed_out=True) == "interrupted"
+    assert status_of("limit", "limit_cost", timed_out=True) == "limit"
+    assert status_of("limit", "limit_time", timed_out=True) == "timeout"
+    assert status_of("cancelled", "cancelled", timed_out=True) == "timeout"
+    assert status_of("running", None, timed_out=True) == "timeout"
+    assert status_of("done", None, timed_out=True) == "completed"
+    assert status_of("cancelled", "cancelled", timed_out=False) == "cancelled"
 
 
 async def test_the_owners_stop_ends_every_child_with_the_members_turn(make_rig):
