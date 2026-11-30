@@ -71,6 +71,31 @@ async def test_a_tool_a_rule_asks_about_waits_for_the_yes(guarded, rules, plugin
     assert done["text"] == "記好了。" and calls == ["note"]
 
 
+async def test_in_allow_all_a_tool_a_rule_asks_about_still_waits_for_the_yes(guarded, rules, plugins, client, calls):
+    guarded.settings.set("action_mode", "bypass")
+    await plugins.connect(note="T2")
+    rules.create("寫筆記", ASK)
+    client.decisions += [decision("answer"), judged(1)]
+    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    asked = await guarded.ask("幫我記一下")
+    assert asked["status"] == "confirm" and calls == []
+    assert asked["confirm"]["text"].startswith("此操作符合安全規則「寫筆記」。")
+    client.replies.append(spoken("答", "記好了。"))
+    done = await guarded.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True})
+    assert done["text"] == "記好了。" and calls == ["note"]
+
+
+async def test_in_allow_all_a_tool_no_rule_matches_goes_straight_on(guarded, rules, plugins, client, calls):
+    guarded.settings.set("action_mode", "bypass")
+    await plugins.connect(note="T2")
+    rules.create("寫筆記", ASK)
+    client.decisions += [decision("answer"), judged()]
+    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    client.replies.append(spoken("答", "記好了。"))
+    done = await guarded.ask("幫我記一下")
+    assert done["status"] != "confirm" and calls == ["note"]
+
+
 async def test_allow_never_waives_the_question_of_a_tool_that_needs_a_yes(
     guarded, rules, plugins, client, calls
 ):
