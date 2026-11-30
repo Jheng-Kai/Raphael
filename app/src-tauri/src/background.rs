@@ -31,10 +31,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tauri::AppHandle;
-use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::broadcast::error::RecvError;
 
 use crate::core_process::{CORE_DOWN, CORE_RESTARTED, CoreApi, CoreProcess};
-use crate::rpc::{Notification, lock};
+use crate::rpc::{Notification, Notifications, lock};
 use crate::tray;
 
 /// The core's report of a task that ended (done, stopped, interrupted, out of a limit ...).
@@ -208,10 +208,7 @@ async fn drain<S: ReportStage>(
 /// (`worker.announce_pending`). It is asked here, once the reports have a listener, and not by the
 /// core when it says hello: a report sent before anyone listens is lost, and the core would have
 /// counted it as said. It is asked again each time the core is started again.
-pub fn announce_pending(
-    core: Arc<CoreProcess>,
-    mut notifications: broadcast::Receiver<Notification>,
-) {
+pub fn announce_pending(core: Arc<CoreProcess>, mut notifications: Notifications) {
     tauri::async_runtime::spawn(async move {
         loop {
             if let Err(err) = core
@@ -237,11 +234,8 @@ fn restarts_the_core(notification: &Notification) -> bool {
 }
 
 /// Follows the core's notifications: says the reports on `stage` and keeps the tray's item right.
-pub fn spawn<S>(
-    app: &AppHandle,
-    stage: Arc<S>,
-    mut notifications: broadcast::Receiver<Notification>,
-) where
+pub fn spawn<S>(app: &AppHandle, stage: Arc<S>, mut notifications: Notifications)
+where
     S: ReportStage + Send + Sync + 'static,
 {
     let app = app.clone();

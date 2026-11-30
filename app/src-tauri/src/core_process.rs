@@ -28,17 +28,17 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tokio::sync::broadcast;
+use tokio::sync::watch;
 
 #[path = "core_stderr.rs"]
 mod stderr;
 
 pub use crate::rpc::CoreApi;
-use crate::rpc::{CORE_EXITED, Notification, RpcClient, RpcError, lock};
+use crate::rpc::{CORE_EXITED, Notification, Notifications, RpcClient, RpcError, lock};
 
-/// Sent to the subscribers each time the core has been started again, once `core.hello` has been
-/// tried on the new process. If that process died at once (the log says so), another
-/// `core.restarted`, or `core.down`, follows.
+/// Sent after the initial process answers with the shell's protocol version.
+pub const CORE_READY: &str = "core.ready";
+/// Sent after a replacement process answers with the shell's protocol version.
 pub const CORE_RESTARTED: &str = "core.restarted";
 /// Sent to the subscribers when the core has died too often and will not be started again.
 pub const CORE_DOWN: &str = "core.down";
@@ -51,6 +51,7 @@ type ExitHook = Box<dyn Fn() + Send + Sync>;
 
 /// The protocol version this app speaks (`PROTOCOL_VERSION` in the core's `protocol.py`).
 const PROTOCOL_VERSION: u64 = 1;
+const HELLO_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Thirty days: long enough that no turn ever meets it, while the wait stays a plain deadline like every other call's.
 const TURN_TIMEOUT_S: u64 = 30 * 24 * 3600;
@@ -59,7 +60,7 @@ const TURN_TIMEOUT_S: u64 = 30 * 24 * 3600;
 pub fn timeout_for(method: &str) -> Duration {
     let seconds = match method {
         // The startup handshake runs in the background.
-        "core.hello" => 60,
+        "core.hello" => return HELLO_TIMEOUT,
         // A narrated conversation may work for thirty minutes before its final reply or next
         // permission question. Leave time for routing and transport; Esc still stops it earlier.
         // A turn works until the job is done or the owner stops it.
@@ -255,6 +256,7 @@ struct RestartPolicy {
     /// How many restarts are allowed within `window`.
     max_restarts: usize,
     window: Duration,
+    hello_timeout: Duration,
 }
 
 impl RestartPolicy {
@@ -262,6 +264,7 @@ impl RestartPolicy {
         delay: Duration::from_secs(1),
         max_restarts: 5,
         window: Duration::from_secs(60),
+        hello_timeout: HELLO_TIMEOUT,
     };
 }
 
@@ -422,11 +425,21 @@ fn hide_console_window(command: &mut Command) {
 #[cfg(not(windows))]
 fn hide_console_window(_command: &mut Command) {}
 
+#[derive(Clone)]
+enum Phase {
+    Starting(u64),
+    Ready(u64, Value),
+    NewerDatabase(u64, RpcError),
+    Gone,
+    Down,
+}
+
 /// What the threads of one [`CoreProcess`] share.
 struct Shared {
     command: CoreCommand,
     policy: RestartPolicy,
     rpc: RpcClient,
+    phase: watch::Sender<Phase>,
     /// Kept for as long as the app runs: the OS kills the core when the app's handle to it closes.
     job: Job,
     /// The running core. `None` between its death and its restart.
@@ -482,7 +495,7 @@ fn kill_and_reap(child: &mut Child) -> Option<ExitStatus> {
 /// output. When this returns `Ok`, the stdout thread will send one `()` on `exits` when the core's
 /// output ends. When it returns an error, nothing of the process is left and nothing is sent, so
 /// there is never more than one core, or one pending exit, at a time.
-fn spawn_core(shared: &Arc<Shared>, exits: &mpsc::Sender<()>) -> Result<(), String> {
+fn spawn_core(shared: &Arc<Shared>, exits: &mpsc::Sender<()>) -> Result<u64, String> {
     let command = &shared.command;
     let mut process = Command::new(&command.program);
     process
@@ -539,6 +552,8 @@ fn spawn_core(shared: &Arc<Shared>, exits: &mpsc::Sender<()>) -> Result<(), Stri
     }
 
     shared.rpc.set_writer(Some(Box::new(stdin)));
+    let generation = shared.rpc.advance_generation();
+    shared.phase.send_replace(Phase::Starting(generation));
     let threads = thread::Builder::new()
         .name("core-stderr".to_owned())
         .spawn(move || log_stderr(stderr))
@@ -546,9 +561,10 @@ fn spawn_core(shared: &Arc<Shared>, exits: &mpsc::Sender<()>) -> Result<(), Stri
             let (shared, exits) = (shared.clone(), exits.clone());
             thread::Builder::new()
                 .name("core-stdout".to_owned())
-                .spawn(move || read_stdout(&shared, stdout, &exits))
+                .spawn(move || read_stdout(&shared, generation, stdout, &exits))
         });
     if let Err(err) = threads {
+        shared.phase.send_replace(Phase::Gone);
         shared.rpc.set_writer(None);
         if let Some(mut child) = lock(&shared.child).take() {
             kill_and_reap(&mut child);
@@ -557,7 +573,7 @@ fn spawn_core(shared: &Arc<Shared>, exits: &mpsc::Sender<()>) -> Result<(), Stri
             "could not start the threads that read the core's output: {err}"
         ));
     }
-    Ok(())
+    Ok(generation)
 }
 
 const MAX_RPC_LINE: usize = 64 * 1024 * 1024;
@@ -603,13 +619,18 @@ fn read_pipe_line(
 }
 
 /// Feeds the core's stdout to the RPC client until it ends, then cleans up after the core.
-fn read_stdout(shared: &Shared, stdout: ChildStdout, exits: &mpsc::Sender<()>) {
+fn read_stdout(shared: &Shared, generation: u64, stdout: ChildStdout, exits: &mpsc::Sender<()>) {
     let mut lines = BufReader::new(stdout);
     let mut line = Vec::new();
     loop {
         match read_pipe_line(&mut lines, &mut line, MAX_RPC_LINE) {
             Ok(PipeLine::End) => break,
-            Ok(PipeLine::Complete) => shared.rpc.handle_line(&String::from_utf8_lossy(&line)),
+            Ok(PipeLine::Complete) => {
+                let ready = matches!(*shared.phase.borrow(), Phase::Ready(current, _) if current == generation);
+                shared
+                    .rpc
+                    .handle_line_for(generation, &String::from_utf8_lossy(&line), ready);
+            }
             Ok(PipeLine::Oversized) => log::warn!("discarded an oversized core protocol line"),
             Err(err) => {
                 log::error!("could not read the core's output: {err}");
@@ -617,6 +638,10 @@ fn read_stdout(shared: &Shared, stdout: ChildStdout, exits: &mpsc::Sender<()>) {
             }
         }
     }
+    shared.phase.send_modify(|phase| {
+        shared.rpc.advance_generation();
+        *phase = Phase::Gone;
+    });
     // The core is gone. What was done for it stops first, here and now (a run on the desktop is
     // revoked before any job queued for it can act), then nothing may be written to it any more,
     // and the calls still waiting for an answer will never get one. This happens here, not in the
@@ -643,26 +668,48 @@ fn log_stderr(stderr: ChildStderr) {
     });
 }
 
-/// Asks the core for its protocol version and logs the answer.
-async fn say_hello(rpc: &RpcClient) {
-    match rpc
-        .call("core.hello", json!({}), timeout_for("core.hello"))
-        .await
-    {
-        Ok(hello) => match hello.get("protocol").and_then(Value::as_u64) {
-            Some(PROTOCOL_VERSION) => {
+/// Publishes the start result only while this process still owns the pipe.
+async fn say_hello(shared: &Shared, generation: u64, event: &str) -> bool {
+    let reply = shared
+        .rpc
+        .call_for(
+            generation,
+            "core.hello",
+            json!({}),
+            shared.policy.hello_timeout,
+        )
+        .await;
+    shared.phase.send_if_modified(|phase| {
+        if !matches!(*phase, Phase::Starting(current) if current == generation) || shared.is_stopping() {
+            return false;
+        }
+        match reply {
+            Ok(hello) if hello.get("protocol").and_then(Value::as_u64) == Some(PROTOCOL_VERSION) => {
                 crate::webview_power::startup_trace("core_hello");
                 log::info!(
                     "core.hello: protocol {PROTOCOL_VERSION}, core version {}",
                     hello.get("version").and_then(Value::as_str).unwrap_or("?")
                 );
+                *phase = Phase::Ready(generation, hello);
+                shared.rpc.notify_for(generation, local_notification(event));
             }
-            other => log::error!(
-                "the core speaks protocol {other:?}, but this app needs protocol {PROTOCOL_VERSION}"
-            ),
-        },
-        Err(err) => log::error!("core.hello failed: {err}"),
-    }
+            Err(err) if err.code == 1007 && err.message == "newer_database" => {
+                // The refusal router built no application. Keep its error available to the
+                // startup screen and updater without opening the pipe for ordinary calls.
+                *phase = Phase::NewerDatabase(generation, err);
+            }
+            Ok(hello) => {
+                let other = hello.get("protocol").and_then(Value::as_u64);
+                log::error!("the core speaks protocol {other:?}, but this app needs protocol {PROTOCOL_VERSION}");
+                return false;
+            }
+            Err(err) => {
+                log::error!("core.hello failed: {err}");
+                return false;
+            }
+        }
+        true
+    })
 }
 
 fn local_notification(method: &str) -> Notification {
@@ -673,11 +720,24 @@ fn local_notification(method: &str) -> Notification {
 }
 
 /// Starts the core again whenever it dies, until it has died too often.
-fn supervise(shared: &Arc<Shared>, exits: &mpsc::Receiver<()>, spawn_exits: &mpsc::Sender<()>) {
+fn supervise(
+    shared: &Arc<Shared>,
+    exits: &mpsc::Receiver<()>,
+    spawn_exits: &mpsc::Sender<()>,
+    mut generation: u64,
+) {
     let mut budget = RestartBudget::new(shared.policy.max_restarts, shared.policy.window);
-    // `spawn_exits` keeps the channel open, so this waits for an exit for as long as it has to.
-    while exits.recv().is_ok() {
-        if shared.is_stopping() {
+    let mut unready_restarts = 0;
+    let mut event = CORE_READY;
+    loop {
+        if tauri::async_runtime::block_on(say_hello(shared, generation, event)) {
+            unready_restarts = 0;
+        } else {
+            shared.kill_child();
+        }
+        // Only this thread starts a replacement, after the old reader has closed the pipe and
+        // failed pending calls. An old handshake cannot run alongside a new one.
+        if exits.recv().is_err() || shared.is_stopping() {
             return;
         }
         match shared.reap_child() {
@@ -686,28 +746,36 @@ fn supervise(shared: &Arc<Shared>, exits: &mpsc::Receiver<()>, spawn_exits: &mps
         }
 
         loop {
-            if !budget.allow(Instant::now()) {
+            // A hello timeout can take the whole sliding window. Consecutive starts that
+            // never reached ready still have to run out of retries.
+            if unready_restarts >= shared.policy.max_restarts || !budget.allow(Instant::now()) {
                 log::error!(
-                    "the core exited more than {} times within {:?}; not starting it again",
+                    "the core exhausted its restart budget ({} within {:?} or consecutive failed starts)",
                     shared.policy.max_restarts,
                     shared.policy.window
                 );
-                shared.rpc.notify_local(local_notification(CORE_DOWN));
+                shared.phase.send_modify(|phase| {
+                    *phase = Phase::Down;
+                    shared.rpc.notify_local(local_notification(CORE_DOWN));
+                });
                 return;
             }
+            unready_restarts += 1;
             thread::sleep(shared.policy.delay);
             if shared.is_stopping() {
                 return;
             }
             log::info!("restarting the core");
             match spawn_core(shared, spawn_exits) {
-                Ok(()) => break,
+                Ok(started) => {
+                    generation = started;
+                    break;
+                }
                 Err(err) => log::error!("could not restart the core: {err}"),
             }
         }
 
-        tauri::async_runtime::block_on(say_hello(&shared.rpc));
-        shared.rpc.notify_local(local_notification(CORE_RESTARTED));
+        event = CORE_RESTARTED;
     }
 }
 
@@ -718,8 +786,7 @@ pub struct CoreProcess {
 
 impl CoreProcess {
     /// Starts the core and the thread that restarts it when it dies. Returns once the process has
-    /// started, without waiting for it to be ready: `core.hello` is sent in the background and its
-    /// answer is logged.
+    /// spawned. The supervisor verifies `core.hello` in the background before admitting calls.
     pub fn start(command: CoreCommand) -> Result<Arc<Self>, String> {
         Self::start_with(command, RestartPolicy::DEFAULT)
     }
@@ -729,19 +796,20 @@ impl CoreProcess {
             command,
             policy,
             rpc: RpcClient::new(),
+            phase: watch::channel(Phase::Gone).0,
             job: Job::new()?,
             child: Mutex::new(None),
             stopping: AtomicBool::new(false),
             exit_hooks: Mutex::new(Vec::new()),
         });
         let (exits_tx, exits_rx) = mpsc::channel();
-        spawn_core(&shared, &exits_tx)?;
+        let generation = spawn_core(&shared, &exits_tx)?;
 
         let supervisor = {
             let shared = shared.clone();
             thread::Builder::new()
                 .name("core-supervisor".to_owned())
-                .spawn(move || supervise(&shared, &exits_rx, &exits_tx))
+                .spawn(move || supervise(&shared, &exits_rx, &exits_tx, generation))
         };
         if let Err(err) = supervisor {
             shared.shut_down();
@@ -750,16 +818,59 @@ impl CoreProcess {
             ));
         }
 
-        let hello = shared.clone();
-        tauri::async_runtime::spawn(async move { say_hello(&hello.rpc).await });
         Ok(Arc::new(Self { shared }))
     }
 
     /// A receiver for the core's notifications (`audio.level`, ...) and for `core.gone`,
     /// `core.restarted` and `core.down`, which this app makes up. One that falls too far behind
     /// loses the oldest.
-    pub fn subscribe(&self) -> broadcast::Receiver<Notification> {
+    pub fn subscribe(&self) -> Notifications {
         self.shared.rpc.subscribe()
+    }
+
+    /// A new page hears the current ready or down state even if the transition already happened.
+    /// Holding the phase while subscribing makes the replay and live event mutually exclusive.
+    pub fn subscribe_page(&self) -> Notifications {
+        let phase = self.shared.phase.borrow();
+        let mut events = self.subscribe();
+        match *phase {
+            Phase::Ready(generation, _) => {
+                events.replay(Some(generation), local_notification(CORE_READY))
+            }
+            Phase::Down => events.replay(None, local_notification(CORE_DOWN)),
+            _ => {}
+        }
+        events
+    }
+
+    async fn ready_for_call(&self) -> Result<(u64, Value), RpcError> {
+        let mut phases = self.shared.phase.subscribe();
+        let mut phase = phases.borrow_and_update().clone();
+        let starting = match phase {
+            Phase::Starting(generation) => Some(generation),
+            _ => None,
+        };
+        loop {
+            match phase {
+                Phase::Ready(generation, hello)
+                    if starting.is_none_or(|start| start == generation) =>
+                {
+                    return Ok((generation, hello));
+                }
+                Phase::NewerDatabase(generation, error)
+                    if starting.is_none_or(|start| start == generation) =>
+                {
+                    return Err(error);
+                }
+                Phase::Starting(generation) if starting == Some(generation) => {}
+                _ => break,
+            }
+            if phases.changed().await.is_err() {
+                break;
+            }
+            phase = phases.borrow_and_update().clone();
+        }
+        Err(RpcError::new(CORE_EXITED, "the core is not running"))
     }
 
     /// Calls `hook` each time the core's output ends (it exited, or is about to), at once, on the
@@ -778,10 +889,7 @@ impl Drop for CoreProcess {
 
 impl CoreApi for CoreProcess {
     async fn call(&self, method: &str, params: Value) -> Result<Value, RpcError> {
-        self.shared
-            .rpc
-            .call(method, params, timeout_for(method))
-            .await
+        self.call_within(method, params, timeout_for(method)).await
     }
 
     async fn call_within(
@@ -790,7 +898,20 @@ impl CoreApi for CoreProcess {
         params: Value,
         timeout: Duration,
     ) -> Result<Value, RpcError> {
-        self.shared.rpc.call(method, params, timeout).await
+        let (generation, hello) = self.ready_for_call().await?;
+        let result = if method == "core.hello" {
+            Ok(hello)
+        } else {
+            self.shared
+                .rpc
+                .call_for(generation, method, params, timeout)
+                .await
+        };
+        if generation == self.shared.rpc.generation() {
+            result
+        } else {
+            Err(RpcError::new(CORE_EXITED, "the core exited"))
+        }
     }
 }
 
@@ -812,7 +933,7 @@ mod tests {
     use serde_json::{Value, json};
     use std::ffi::OsString;
     use std::time::{Duration, Instant};
-    use tokio::sync::broadcast::{Receiver, error::RecvError, error::TryRecvError};
+    use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
     #[test]
     fn pipe_lines_bound_allocation_discard_oversized_content_and_resume() {
@@ -1132,7 +1253,12 @@ mod tests {
         // protocol line starts a line of its own.
         println!();
         eprintln!("fake core ({mode}) started");
+        let mut mode = mode;
         if let Some(log) = std::env::var_os(FAKE_CORE_LOG) {
+            let restarted = Path::new(&log).exists();
+            if let Some((first, later)) = mode.split_once("-then-") {
+                mode = if restarted { later } else { first };
+            }
             let mut log = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -1150,6 +1276,27 @@ mod tests {
             };
             let id = request["id"].clone();
             let reply = match request["method"].as_str() {
+                Some("core.hello") if mode == "wrong" => {
+                    json!({"jsonrpc": "2.0", "id": id, "result": {"protocol": 2}})
+                }
+                Some("core.hello") if mode == "silent" => continue,
+                Some("core.hello") if mode == "failed" => {
+                    json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32603, "message": "Hello failed"}})
+                }
+                Some("core.hello") if mode == "slow" => {
+                    let reply = json!({"jsonrpc": "2.0", "id": id, "result": {"protocol": 1, "version": "slow"}});
+                    let log = PathBuf::from(std::env::var_os(FAKE_CORE_LOG).unwrap());
+                    std::fs::write(log.with_extension("reply"), reply.to_string()).unwrap();
+                    std::thread::sleep(Duration::from_secs(10));
+                    reply
+                }
+                Some("core.hello") if mode == "delayed" => {
+                    std::thread::sleep(Duration::from_millis(150));
+                    json!({"jsonrpc": "2.0", "id": id, "result": {"protocol": 1}})
+                }
+                _ if mode == "newer" => {
+                    json!({"jsonrpc": "2.0", "id": id, "error": {"code": 1007, "message": "newer_database"}})
+                }
                 Some("core.hello") => {
                     json!({"jsonrpc": "2.0", "id": id, "result": {"protocol": 1, "version": "fake"}})
                 }
@@ -1204,7 +1351,7 @@ mod tests {
 
     /// The next notification called `method`, skipping the others.
     async fn wait_for(
-        notifications: &mut Receiver<Notification>,
+        notifications: &mut Notifications,
         method: &str,
         within: Duration,
     ) -> Notification {
@@ -1219,6 +1366,183 @@ mod tests {
         })
         .await;
         found.unwrap_or_else(|_| panic!("no {method} notification within {within:?}"))
+    }
+
+    #[tokio::test]
+    async fn handshake_rejects_incompatible_first_start() {
+        let core =
+            CoreProcess::start_with(fake_core_command("wrong"), quick_restarts(100)).unwrap();
+        let mut events = core.subscribe_page();
+        let hello = core.call("core.hello", json!({})).await;
+        assert!(
+            hello.is_err(),
+            "the initial readiness probe accepted {hello:?}"
+        );
+        assert_eq!(
+            core.call("test.echo", json!({})).await.unwrap_err().code,
+            CORE_EXITED
+        );
+        assert_stays_unready_until_down(&mut events, "wrong").await;
+    }
+
+    async fn assert_stays_unready_until_down(events: &mut Notifications, mode: &str) {
+        let next = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let event = events.recv().await.unwrap();
+                if matches!(
+                    event.method.as_str(),
+                    CORE_READY | CORE_RESTARTED | CORE_DOWN
+                ) {
+                    break event.method;
+                }
+            }
+        })
+        .await
+        .expect("failed handshakes must exhaust the restart budget");
+        assert_eq!(next, CORE_DOWN, "{mode} announced readiness");
+    }
+
+    async fn assert_failed_restarts(mode: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let starts = dir.path().join("starts.log");
+        let mut command = fake_core_command(mode);
+        command
+            .env
+            .push((FAKE_CORE_LOG.to_owned(), starts.display().to_string()));
+        let mut policy = quick_restarts(20);
+        policy.max_restarts = 2;
+        policy.hello_timeout = Duration::from_millis(600);
+        if mode.ends_with("silent") {
+            policy.window = Duration::from_millis(100);
+        }
+        let core = CoreProcess::start_with(command, policy).unwrap();
+        let mut notifications = core.subscribe_page();
+        core.call("core.hello", json!({})).await.unwrap();
+        wait_for(&mut notifications, CORE_READY, Duration::from_secs(2)).await;
+        assert_eq!(
+            core.call("test.crash", json!({})).await.unwrap_err().code,
+            CORE_EXITED
+        );
+        assert_stays_unready_until_down(&mut notifications, mode).await;
+        assert_eq!(std::fs::read_to_string(starts).unwrap().lines().count(), 3);
+        assert_eq!(
+            core.call("test.echo", json!({})).await.unwrap_err().code,
+            CORE_EXITED
+        );
+        assert!(matches!(notifications.try_recv(), Err(TryRecvError::Empty)));
+        assert_eq!(core.subscribe_page().try_recv().unwrap().method, CORE_DOWN);
+    }
+
+    #[tokio::test]
+    async fn handshake_mismatched_restarts_spend_the_budget_without_announcing_ready() {
+        assert_failed_restarts("serve-then-wrong").await;
+    }
+
+    #[tokio::test]
+    async fn handshake_errored_restarts_spend_the_budget_without_announcing_ready() {
+        assert_failed_restarts("serve-then-failed").await;
+    }
+
+    #[tokio::test]
+    async fn handshake_silent_restarts_spend_the_budget_without_announcing_ready() {
+        assert_failed_restarts("serve-then-silent").await;
+    }
+
+    #[tokio::test]
+    async fn handshake_slow_first_attempt_is_replaced_before_it_can_announce_ready() {
+        let dir = tempfile::tempdir().unwrap();
+        let starts = dir.path().join("starts.log");
+        let mut command = fake_core_command("slow-then-serve");
+        command
+            .env
+            .push((FAKE_CORE_LOG.to_owned(), starts.display().to_string()));
+        let mut policy = quick_restarts(20);
+        policy.hello_timeout = Duration::from_millis(600);
+        let core = CoreProcess::start_with(command, policy).unwrap();
+        let retired = core.shared.rpc.generation();
+        let mut events = core.subscribe_page();
+        let first = tokio::time::timeout(Duration::from_secs(4), async {
+            loop {
+                let event = events.recv().await.unwrap();
+                if matches!(event.method.as_str(), CORE_READY | CORE_RESTARTED) {
+                    break event.method;
+                }
+            }
+        })
+        .await
+        .expect("the delayed hello must time out and allow a replacement to handshake");
+        assert_eq!(first, CORE_RESTARTED);
+        // The supervisor reaps the old process before replacement. Deliver its buffered frames
+        // at the stdout decoder here, where a late frame must still be rejected.
+        let late = std::fs::read_to_string(starts.with_extension("reply")).unwrap();
+        core.shared.rpc.handle_line_for(retired, &late, true);
+        core.shared.rpc.handle_line_for(
+            retired,
+            r#"{"jsonrpc":"2.0","method":"audio.level"}"#,
+            true,
+        );
+        assert_eq!(
+            core.call("core.hello", json!({})).await.unwrap()["version"],
+            "fake"
+        );
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn handshake_announces_first_ready_and_restart_once_each() {
+        let core =
+            CoreProcess::start_with(fake_core_command("delayed"), quick_restarts(20)).unwrap();
+        let mut events = core.subscribe_page();
+        wait_for(&mut events, CORE_READY, Duration::from_secs(2)).await;
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+        let mut reloaded = core.subscribe_page();
+        assert_eq!(reloaded.try_recv().unwrap().method, CORE_READY);
+        assert!(matches!(reloaded.try_recv(), Err(TryRecvError::Empty)));
+        core.kill_child_for_test();
+        wait_for(&mut events, CORE_RESTARTED, Duration::from_secs(4)).await;
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn handshake_drops_notifications_queued_by_a_replaced_core() {
+        let core = CoreProcess::start_with(fake_core_command("serve"), quick_restarts(20)).unwrap();
+        let mut old_events = core.subscribe();
+        let mut current_events = core.subscribe();
+        core.call("core.hello", json!({})).await.unwrap();
+        core.call("test.notify", json!({})).await.unwrap();
+        core.kill_child_for_test();
+        wait_for(&mut current_events, CORE_RESTARTED, Duration::from_secs(4)).await;
+        loop {
+            let event = old_events.recv().await.unwrap();
+            assert_ne!(
+                event.method, "audio.level",
+                "an older core's notification survived its replacement"
+            );
+            if event.method == CORE_RESTARTED {
+                break;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn handshake_preserves_newer_database_refusal() {
+        let core = CoreProcess::start_with(fake_core_command("newer"), quick_restarts(20)).unwrap();
+        let mut events = core.subscribe_page();
+        assert_eq!(
+            core.call("settings.get", json!({}))
+                .await
+                .unwrap_err()
+                .to_string(),
+            "[1007] newer_database"
+        );
+        assert_eq!(
+            core.call("members.list", json!({}))
+                .await
+                .unwrap_err()
+                .to_string(),
+            "[1007] newer_database"
+        );
+        assert!(matches!(events.try_recv(), Err(TryRecvError::Empty)));
     }
 
     #[cfg(windows)]
@@ -1360,8 +1684,14 @@ mod tests {
 
     #[tokio::test]
     async fn gives_up_after_five_restarts_and_says_so() {
-        let core = CoreProcess::start_with(fake_core_command("die"), quick_restarts(100)).unwrap();
-        let mut notifications = core.subscribe();
+        let core =
+            CoreProcess::start_with(fake_core_command("serve"), quick_restarts(100)).unwrap();
+        let mut notifications = core.subscribe_page();
+        wait_for(&mut notifications, CORE_READY, Duration::from_secs(4)).await;
+        assert_eq!(
+            core.call("test.crash", json!({})).await.unwrap_err().code,
+            CORE_EXITED
+        );
 
         let (mut restarts, mut gone) = (0, 0);
         loop {
@@ -1371,7 +1701,13 @@ mod tests {
                 .unwrap();
             match next.method.as_str() {
                 CORE_GONE => gone += 1,
-                CORE_RESTARTED => restarts += 1,
+                CORE_RESTARTED => {
+                    restarts += 1;
+                    assert_eq!(
+                        core.call("test.crash", json!({})).await.unwrap_err().code,
+                        CORE_EXITED
+                    );
+                }
                 CORE_DOWN => break,
                 other => panic!("unexpected notification {other}"),
             }
