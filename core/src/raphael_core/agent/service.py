@@ -6102,9 +6102,9 @@ class AgentService:
             if isinstance(loop := self._owner_loops.get(scope), CliLoop):
                 for ticket in reversed(loop.unacknowledged_steers()):
                     self._inbox.refused_steer(ticket)
-            if self._background:
-                for ticket in reversed(self._background.unacknowledged_steers(*scope)):
-                    self._inbox.refused_steer(ticket)
+            in_flight = getattr(self._background, "unacknowledged_steers", None)
+            for ticket in reversed(in_flight(*scope) if callable(in_flight) else ()):
+                self._inbox.refused_steer(ticket)
             for row in self._inbox.cancel_scope(scope):
                 payload = json.loads(row['payload_json'])
                 returned.append(dict(session_id=payload.get('session_id', row['request_id']), text=payload.get('draft_text', payload.get('original_text') or payload['text']),
