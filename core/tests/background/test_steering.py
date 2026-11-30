@@ -54,3 +54,36 @@ async def test_room_input_reaches_only_the_active_room_thread(make_rig, conn):
     await until(lambda: rig.task(task_id).state == "done")
     assert rig.client.chat_calls[-1]["messages"][-1] == {"role": "user", "content": "Include the prices"}
     assert not await rig.service.steer_room(room, thread, "After completion", [])
+
+
+async def test_stopped_steer_not_read_after_late_forget(make_rig, conn):
+    rig = make_rig()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def working(**kwargs):
+        started.set()
+        await release.wait()
+        return report("Old answer")
+
+    rig.client.replies = [working, report("Answer without the words")]
+    history = AgentHistory(conn)
+    turn_id = history.add(session_id="s1", question="Work", route="delegate", prefix="", text="Working", status="running", cost_usd=0)
+    task_id = rig.submit()
+    rig.service.attach_turn(task_id, turn_id)
+    await asyncio.wait_for(started.wait(), 2)
+    conversation_id = history.get(turn_id).conversation_id
+    held = []
+    original_forget = rig.host.forget
+    rig.host.forget = lambda run, ticket: held.append((run, ticket))
+    settled = []
+    rig.service.owner_read = lambda *args: settled.append(args)
+    words = "Take the other route."
+    assert await rig.service.steer(0, conversation_id, words, ticket=77)
+    rig.service.drop_words(77)
+    assert len(held) == 1
+    release.set()
+    await rig.wait_for_reports()
+    for run, ticket in held:
+        original_forget(run, ticket)
+    assert all(words not in str(call["messages"]) for call in rig.client.chat_calls)
+    assert settled == []

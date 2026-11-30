@@ -551,6 +551,7 @@ class BackgroundService:
         # task stops running without reading them (`_give_back`). A task that waits for the owner's yes keeps them for when
         # it goes on (R-QUEUE-11).
         self._handed: dict[int, tuple[TaskRun, str]] = {}
+        self._withdrawn: set[int] = set()
         self.owner_read: Callable[[int, int, int], None] | None = None
         self.owner_steer_refused: Callable[[int, tuple[int, int]], None] | None = None
         self.owner_unread: Callable[[list[int]], None] | None = None
@@ -724,7 +725,9 @@ class BackgroundService:
         if ticket is not None:
             # Held before they are sent: a model may read them before the answer that it took them comes back.
             self._handed[ticket] = (run, text)
+            self._withdrawn.discard(ticket)
             run.owner_read = lambda read, task_id=run.task_id: self._owner_read(task_id, read)
+            run.owner_withdrawn = lambda withdrawn: withdrawn in self._withdrawn
         accepted = False
         try:
             loop = self._cli_loops.get(run.task_id)
@@ -817,6 +820,7 @@ class BackgroundService:
         entry = self._handed.pop(ticket, None)
         if entry is None:
             return
+        self._withdrawn.add(ticket)
         run = entry[0]
         if (loop := self._cli_loops.get(run.task_id)) is not None:
             loop.owner_input.withdraw(ticket)

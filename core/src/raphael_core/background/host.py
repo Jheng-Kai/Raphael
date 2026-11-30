@@ -452,6 +452,8 @@ class WorkerHost:
             acknowledge()
         messages = params.get("messages")
         if isinstance(messages, list) and all(isinstance(message, dict) for message in messages):
+            messages = [message for message in messages
+                        if type(ticket := message.get("owner_ticket")) is not int or not run.owner_withdrawn(ticket)]
             for message in messages:
                 if type(ticket := message.get("owner_ticket")) is int:
                     run.owner_read(ticket)
