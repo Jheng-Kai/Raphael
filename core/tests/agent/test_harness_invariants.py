@@ -208,6 +208,22 @@ async def test_clock_change_leaves_marked_prefix_bytes_identical(tmp_path):
     assert before.content != after.content
 
 
+async def test_permission_mode_flip_keeps_cached_prefix(tmp_path):
+    clock = Clock(1_800_000_000)
+    async with recorded_conversation(tmp_path, ANTHROPIC, clock, *(response(ANTHROPIC) for _ in range(3))) as (driver, requests):
+        settings = SettingsStore(driver.app._conn)
+        settings.set("action_mode", "bypass")
+        assert (await driver.ask("First permission question.", session="first"))["text"] == "Completed."
+        assert (await driver.ask("Second permission question.", session="second"))["text"] == "Completed."
+        settings.set("action_mode", "plan")
+        assert (await driver.ask("Third permission question.", session="third"))["text"] == "Completed."
+    _, previous, current = requests
+    assert_marked_prefix(previous, current)
+    blocks = anthropic_blocks(current)
+    assert b"<plan_mode>" in wire(blocks[through_marker(current):])
+    assert b"<full_permission>" not in current.content
+
+
 def test_cache_marker_budget_and_stable_affinity(conversation_requests):
     model, requests = conversation_requests
     payloads = [json.loads(request.content) for request in requests]

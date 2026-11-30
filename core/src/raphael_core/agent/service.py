@@ -2619,12 +2619,8 @@ class AgentService:
                 await prepare(ask.speaker.id)
             context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick, omit_cards=ask.skipped_cards)
             memory = None if self._memory is None else await self._memory.snapshot_async(ask.speaker.id)
-            # The system prompt says who the speaker is and how it works, and is the same turn after turn: a
-            # change in it has the provider read the whole conversation again at full price. What holds for
-            # this turn only (the team as it is now, the memory files, who is asking) goes with the turn's
-            # message. The owner's permission mode stays here: it changes seldom, and
-            # a rule the whole turn obeys belongs where the model reads its rules.
-            if brain_ref(settings.model):
+            native = brain_ref(settings.model)
+            if native:
                 system = cli_system_prompt(
                     name=None if ask.speaker.is_raphael else ask.speaker.name,
                     role=ask.speaker.role, instructions=ask.speaker.instructions,
@@ -2642,15 +2638,14 @@ class AgentService:
             system += self._owner_context(ask.speaker.id)
             if ask.speaker.has_no_job and ask.scope == "private" and ask.exchange_speakers is None:
                 system += NEW_MEMBER
-            if self._gate.plan_first:
-                system += PLAN_MODE
-            if self._gate.full_permission:
-                system += FULL_PERMISSION
+            permission = PLAN_MODE if self._gate.plan_first else FULL_PERMISSION if self._gate.full_permission else ""
+            if native:
+                system += permission
             # A CLI's own session already holds what it was told: it gets the team and the files as sections
             # below, whole at first and then only their edits.
-            standing = [] if brain_ref(settings.model) else [
+            standing = [] if native else [
                 roster_prompt(self._team, ask.speaker, self._chat_language(ask)).strip(),
-                memory_files(memory) if memory is not None else ""]
+                memory_files(memory) if memory is not None else "", permission.strip()]
             from ..management import tools_for_request
             management_tools = tools_for_request(ask.text, member_named=bool(
                 self._team and getattr(self._team, "named_in", lambda _: [])(ask.text)))
@@ -2660,8 +2655,13 @@ class AgentService:
             if self._management_chat(ask):
                 system += ("\nEvery member has the same owner-private management tools. Find them with find_tools when needed "
                            "and call them with use_tool. "
-                           "They manage members, folders, group chats, conversations, connections, models and settings. "
-                           + ("" if self._gate.full_permission else "Destructive and permission changes always wait for the owner's approval."))
+                           "They manage members, folders, group chats, conversations, connections, models and settings. ")
+                if not self._gate.full_permission:
+                    warning = "Destructive and permission changes always wait for the owner's approval."
+                    if native:
+                        system += warning
+                    else:
+                        standing.append(warning)
                 system += "\nTemplate CreateAgent instructions map to member_create (legacy alias: create_member)."
             owner_text = ask.original_text if ask.original_text is not None else ask.text
             if ask.attachments:
@@ -2670,7 +2670,7 @@ class AgentService:
                                or any(detect_language(line) for line in owner_lines(context.turns)))
             cache_format = (
                 self._client.cache_format(settings.model)
-                if ask.scope == "private" and isinstance(self._client, ProviderRouter) and not brain_ref(settings.model)
+                if ask.scope == "private" and isinstance(self._client, ProviderRouter) and not native
                 else None
             )
             message_args = dict(

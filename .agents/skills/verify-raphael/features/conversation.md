@@ -1836,8 +1836,8 @@ Three private member turns in `core/tests/agent/test_harness_invariants.py` chec
 system instructions, tool definitions and cache affinity at the HTTP boundary (R-CACHE-01,
 R-CACHE-03). The middle turn runs a tool, and the checks include the continuation request.
 OpenRouter and direct Anthropic requests put each past turn in its own content block and
-mark the last stable block before the current time, attachments, team and memory. The
-next owner request preserves the preceding marked bytes. Tool continuations can also
+mark the last stable block before the current time, attachments, team, memory and
+permission mode. The next owner request preserves the preceding marked bytes. Tool continuations can also
 mark current content and recent results within the shared four-marker budget. ChatGPT
 uses a conversation cache key and session header.
 A rate limit after a tool result keeps the owner's message, resends the result, and leaves

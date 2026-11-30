@@ -661,10 +661,10 @@ that turn's message: the memory files and the team as it is now (`build_user_mes
 (`CONSULTED`), the guidance one request needs (`LEADERSHIP`), and for background work the
 team and what the one task must deliver (`background.service._execute_scoped`). A CLI's
 own session gets the team and the files as sections, whole at first and then their edits
-(`agent/cli/context.py`). The owner's permission mode and a new member's first-job note stay
-in the system prompt: they change seldom, and a rule a whole turn obeys belongs with the
-rules. The tool list is fixed per member (decision 2), a Claude Code member has one working
-directory (decision 3), a named conversation stays on one OpenRouter upstream and names
+(`agent/cli/context.py`). API conversations carry the current permission mode and its
+management guidance with the turn. A CLI's permission mode and a new member's first-job
+note stay in the system prompt. The tool list is fixed per member (decision 2), a Claude
+Code member has one working directory (decision 3), a named conversation stays on one OpenRouter upstream and names
 itself to ChatGPT (decision 4), and Anthropic's markers (`brain/prompt_cache.py`) keep the
 system prompt for the conversation's lifetime and the messages five minutes (decision 1).
 OpenRouter for Anthropic models and direct Anthropic mark the last stable history block
