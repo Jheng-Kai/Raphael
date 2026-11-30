@@ -1026,6 +1026,12 @@ class ConnectorsService:
                 self._stale(a) for c in self.store.connectors.values() if c.kind == "composio" for a in c.accounts):
             async with self._lock:
                 await self._sweep()
+        google = self.hub._config.get(GOOGLE_SERVER)
+        if ("google" in self.store.connectors and google is not None and not self._lock.locked()
+                and google.tools != self._shipped_google()):
+            async with self._lock:
+                await self.sync_google()
+                self._save()
         return {"connectors": [self._view(c) for c in self.store.connectors.values()],
                 "composio_configured": self.vault.filled(KEY),
                 "google_configured": self.vault.filled(PREFIX + "client_id"),
@@ -1236,6 +1242,10 @@ class ConnectorsService:
             self._signing_in.discard(GOOGLE_SIGN_IN)
         return {"connected": True, "connector": self._view(entry)}
 
+    @staticmethod
+    def _shipped_google():
+        return [tool_record(name, description, schema, name in READ_TOOLS) for name, (description, schema) in TOOLS.items()]
+
     async def sync_google(self):
         entry = self.store.connectors.get("google")
         if entry is None:
@@ -1245,7 +1255,7 @@ class ConnectorsService:
             server = ServerConfig(id=GOOGLE_SERVER, name="Google (private)", transport="stdio", managed_by="google", enabled=False)
             self.hub._config.add(server)
         server.enabled = entry.status == "ACTIVE"
-        server.tools = [tool_record(name, description, schema, name in READ_TOOLS) for name, (description, schema) in TOOLS.items()]
+        server.tools = self._shipped_google()
         server.pin_tools_as_shipped()
         server.tools_checked_at_ms = self.hub._now_ms()
         entry.enabled_tools = [name for name in TOOLS if self.tool_available(GOOGLE_SERVER, name)]

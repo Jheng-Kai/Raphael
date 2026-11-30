@@ -923,6 +923,33 @@ async def test_a_bundled_google_tool_edited_by_a_release_is_pinned_again_when_it
     assert (await hub.call(key, {"q": "hello"}, approver="auto")).ok
 
 
+async def test_opening_connect_apps_pins_a_bundled_google_tool_a_release_changed(tmp_path, conn, monkeypatch):
+    from raphael_core.connectors import google
+
+    router, service, hub, vault = setup_service(tmp_path, conn, lambda request: httpx.Response(200, json={"items": []}))
+    await router.call("connectors.google.configure", {"client_id": "desktop"})
+    entry = service.store.connectors["google"]
+    entry.status, entry.granted_scopes = "ACTIVE", scopes_for("write", "write")
+    service.google._access, service.google._expires = "access-private", float("inf")
+    await service.sync_google()
+    key = tool_key("connectors_google", "gmail_search")
+    assert (await hub.call(key, {"q": "hello"}, approver="auto")).ok
+    description, schema = google.TOOLS["gmail_search"]
+    monkeypatch.setitem(google.TOOLS, "gmail_search", (description + " Searches every label.", schema))
+    assert (await hub.call(key, {"q": "hello"}, approver="auto")).kind == "descriptor_changed"
+    await router.call("connectors.status", {"refresh": False})
+    assert (await hub.call(key, {"q": "hello"}, approver="auto")).ok
+
+
+async def test_only_the_bundled_google_tools_are_said_to_be_refreshed_in_connect_apps(tmp_path, conn):
+    router, service, hub, vault, _ = await connected(tmp_path, conn, Platform(["ACTIVE"]))
+    await router.call("connectors.google.configure", {"client_id": "desktop"})
+    await service.sync_google()
+    assert hub.repinned_in_apps(tool_key("connectors_google", "gmail_search"))
+    assert not hub.repinned_in_apps(tool_key("connectors_composio", "COMPOSIO_MULTI_EXECUTE_TOOL"))
+    assert not hub.repinned_in_apps("mcp:notes/look")
+
+
 async def test_composio_meta_tools_edited_by_composio_are_pinned_again_when_they_are_installed(tmp_path, conn):
     platform = Platform(["ACTIVE"])
     edited = []

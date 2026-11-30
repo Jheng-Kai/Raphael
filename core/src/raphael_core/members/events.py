@@ -165,8 +165,8 @@ class EventPoller:
         tool = self._tool(routine, arguments)
         if tool is None:
             return None
-        managed = getattr(self.gate.plugins, "is_managed", lambda key: False)(tool.key)
-        return held_words(self.service._language(), tool.server, tool.name, managed=managed)
+        repinned = getattr(self.gate.plugins, "repinned_in_apps", lambda key: False)(tool.key)
+        return held_words(self.service._language(), tool.server, tool.name, managed=repinned)
 
     def report_held(self, routine):
         message = self._held_words(self._as_event(routine, routine.precheck), routine.precheck["arguments"])
