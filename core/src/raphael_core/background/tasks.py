@@ -47,9 +47,15 @@ from .outcomes import file_named_in
 
 QUEUED, RUNNING, WAITING = "queued", "running", "waiting"
 FINAL_STATES = ("done", "failed", "limit", "cancelled", "interrupted")
+ROUTINE_CATCH_UP_MS = 12 * 3_600_000
 ROUTINE_TASK_SQL = """EXISTS (
     SELECT 1 FROM routine_runs r WHERE r.routine_id=worker_tasks.routine_id
     AND r.turn_id=worker_tasks.turn_id AND r.finished IS NULL
+)"""
+_STALE_SCHEDULED_ROUTINE_SQL = f"""EXISTS (
+    SELECT 1 FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id
+    WHERE r.routine_id=worker_tasks.routine_id AND r.turn_id=worker_tasks.turn_id AND r.finished IS NULL
+    AND s.scheduled < ? - {ROUTINE_CATCH_UP_MS}
 )"""
 _STALE_MANUAL_ROUTINE_SQL = """EXISTS (
     SELECT 1 FROM routine_runs r JOIN routines routine ON routine.id=r.routine_id
@@ -814,15 +820,21 @@ class TaskStore:
                 "SELECT id, language, (state='queued' AND mode IS NOT NULL AND started_at_ms IS NULL"
                 " AND ready_at_ms < ?) AS stale,"
                 f" (state='queued' AND started_at_ms IS NULL AND {_STALE_MANUAL_ROUTINE_SQL}) AS stale_manual,"
+                f" (state='queued' AND started_at_ms IS NULL AND {_STALE_SCHEDULED_ROUTINE_SQL}) AS stale_scheduled,"
                 " (mode='delegate') AS silent FROM worker_tasks"
                 " WHERE state IN ('queued', 'running', 'waiting')"
-                " AND (stale OR stale_manual OR mode='delegate' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL"
+                " AND (stale OR stale_manual OR stale_scheduled OR mode='delegate' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL"
                 f" OR {ROUTINE_TASK_SQL}) AND state='queued')"
                 " AND NOT (state='waiting' AND continuation IS NOT NULL)))",
-                (-1 if stale_before_ms is None else stale_before_ms, self._now_ms()),
+                (-1 if stale_before_ms is None else stale_before_ms, self._now_ms(), self._now_ms()),
             ).fetchall()
             for row in rows:
-                ended = "stale_queue" if row["stale"] or row["stale_manual"] else reason
+                ended = "stale_queue" if row["stale"] or row["stale_manual"] or row["stale_scheduled"] else reason
+                if row["stale_scheduled"]:
+                    self._conn.execute(
+                        "UPDATE routine_slots SET reason='outside_window' WHERE run_id=(SELECT r.id FROM routine_runs r"
+                        " JOIN worker_tasks w ON w.routine_id=r.routine_id AND w.turn_id=r.turn_id WHERE w.id=?)", (row["id"],),
+                    )
                 if row["stale"]:
                     self._conn.execute("UPDATE task_stage_owners SET state='blocked',reason=? WHERE owner_task_id=?",
                                        (ended, row["id"]))

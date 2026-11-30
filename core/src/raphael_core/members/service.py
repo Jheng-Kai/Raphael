@@ -101,7 +101,7 @@ from typing import Any
 from ..agent.history import AgentHistory, Turn
 from ..agent.persona import normalize_language, phrase
 from ..agent.speaker import BUILTIN_TOOL_IDS, RAPHAEL_NAMES, Speaker, is_raphael_name
-from ..background.tasks import Refused
+from ..background.tasks import ROUTINE_CATCH_UP_MS, Refused
 from ..brain.settings import SettingsStore
 from ..clock import wall_clock_ms
 from ..folders import default_folders
@@ -138,7 +138,7 @@ logger = logging.getLogger(__name__)
 
 TICK_S = 30.0
 # A routine due while the core was not running runs once if it was due within this long.
-CATCH_UP_MS = 12 * 3_600_000
+CATCH_UP_MS = ROUTINE_CATCH_UP_MS
 ROUTINE_HOURLY_TOTAL = 300
 ROUTINE_HOURLY_MEMBER = 200
 OWNER_ABSENCE_MS = 30 * 24 * 3_600_000

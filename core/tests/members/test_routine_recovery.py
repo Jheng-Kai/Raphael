@@ -396,3 +396,40 @@ async def test_routine_run_finishes_after_exit_at_worker_start(tmp_path, monkeyp
             assert tuple(run) == ("error", slot, turn_id)
         finally:
             await worker.aclose()
+
+
+async def test_a_queued_routine_run_older_than_the_window_does_not_start_after_restart(tmp_path):
+    from raphael_core.agent.gate import ToolGate
+    from raphael_core.agent.tools import Tools
+    from raphael_core.background.service import BackgroundService
+
+    def install(rig):
+        worker = BackgroundService(rig.conn, None, ToolGate(), Tools(None), now_ms=rig.wall, notify=lambda *_: None)
+        rig.service._background = worker
+        return worker
+
+    async with open_scheduler(tmp_path) as rig:
+        worker = install(rig)
+        try:
+            routine = await make(rig, member_id=0)
+            rig.wall.now = slot = routine["next_run"]
+            assert rig.service.tick() == [routine["id"]]
+            [task] = rig.conn.execute("SELECT state FROM worker_tasks")
+            assert task["state"] == "queued"
+        finally:
+            await worker.aclose()
+
+    async with open_scheduler(tmp_path, slot + CATCH_UP_MS + HOUR) as rig:
+        worker = install(rig)
+        try:
+            worker.use_team(rig.service, None)
+            rig.service.tick()
+            [task] = rig.conn.execute("SELECT state, reason, started_at_ms FROM worker_tasks")
+            assert (task["state"], task["reason"], task["started_at_ms"]) == ("interrupted", "stale_queue", None)
+            assert not worker._active
+            [stored] = rig.conn.execute("SELECT reason FROM routine_slots WHERE scheduled=?", (slot,))
+            assert stored["reason"] == "outside_window"
+            [run] = (await rig.call("routines.runs", {"routine_id": routine["id"]}))["runs"]
+            assert (run["scheduled"], run["status"], run["reason"]) == (slot, "error", "stale_queue")
+        finally:
+            await worker.aclose()

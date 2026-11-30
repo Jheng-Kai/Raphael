@@ -77,7 +77,8 @@ existing row, icon and typography with ordinary routines and event error rows.
 R-RT-07: after the core resumes ticking, a timed routine catches up at most once within twelve
 hours, even if an older pending slot was already outside the window. The schedule cursor advances
 with a durable slot that can resume after interruption. Manual and scheduled admission commit
-the run, turn and linked task together. Restart keeps scheduled tasks available. A queued manual
+the run, turn and linked task together. Restart keeps scheduled tasks available while their slot is within the twelve-hour window; an older
+queued scheduled run ends as interrupted with the `stale_queue` reason and its slot records `outside_window`. A queued manual
 run can resume within the slot length of its routine, which only a routine that repeats every few
 minutes or hours between a from and a to time has; every other routine uses 24 hours. An older manual run ends as interrupted with the `stale_queue` reason.
 Restart finishes the run history when an interrupted task has already ended its turn. The scheduled
