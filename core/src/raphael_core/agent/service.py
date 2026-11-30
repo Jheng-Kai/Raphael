@@ -174,7 +174,7 @@ from ..services.urls import SeenUrls
 from ..messaging.words import compose
 from ..worker.loop import Stop, ToolOutcome, WAITING
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_limit, canonical
-from .answers import Reply, Voice, build_user_message, owner_script, parse_reply, turn_text
+from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
 from .attribution import labelled_lines, owner_lines, owner_words, relayed_answer
 from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
@@ -2668,11 +2668,16 @@ class AgentService:
                 owner_text = ask.draft_text
             has_owner_words = ((ask.exchange_speakers is None and detect_language(owner_text))
                                or any(detect_language(line) for line in owner_lines(context.turns)))
+            cache_format = (
+                self._client.cache_format(settings.model)
+                if ask.scope == "private" and isinstance(self._client, ProviderRouter) and not brain_ref(settings.model)
+                else None
+            )
             message_args = dict(
                 fallback_language=None if has_owner_words else ask.language,
                 question=labelled_lines(ask.exchange_speakers[0], ask.text) if ask.exchange_speakers else ask.text,
-                moment=self._moment(), context=context.turns, tools=[],
-                background=background_block(self._briefs(ask.speaker.id)), summary=context.summary, narrated=True,
+                moment=self._moment(), context=[] if cache_format else context.turns, tools=[],
+                background=background_block(self._briefs(ask.speaker.id)), summary="" if cache_format else context.summary, narrated=True,
                 quote=ask.quote,
                 recall=self._recall(ask, context), source=ask.source, messaging=self._messaging_context(ask.speaker.id),
                 viewing=viewing_text(ask.viewing),
@@ -3071,6 +3076,13 @@ class AgentService:
                 # cached for an hour.
                 loop.cache_session = f"raphael-{ask.speaker.id}-{ask.conversation_id}"
                 loop.cache_ttl = "1h"
+                if cache_format == "anthropic":
+                    history = history_blocks(context.summary, context.turns)
+                    loop.messages = [
+                        {"role": "system", "content": loop.system},
+                        {"role": "user", "content": [{"type": "text", "text": text} for text in [*history, user]],
+                         "_history_blocks": len(history)},
+                    ]
             def listed():
                 extra = [item for item in loop.tools if item["function"]["name"] in ("cli_permission", "approve")]
                 loop.tools[:] = [*snapshot.definitions, *extra]

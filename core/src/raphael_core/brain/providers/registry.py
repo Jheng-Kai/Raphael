@@ -706,6 +706,14 @@ class ProviderRouter:
         """The services a model reference may name for API work: all but those on this computer."""
         return {pid for pid in self.registry.ids() if BY_KIND.get(self.registry.config(pid)["kind"], {}).get("group") != "local"}
 
+    def cache_format(self, model):
+        reference, _ = split_api_ref(model)
+        pid, slug = self.registry.resolve(reference)
+        kind = self.registry.config(pid)["kind"]
+        if kind == "anthropic" or (kind == "openrouter" and slug.startswith("anthropic/")):
+            return "anthropic"
+        return None
+
     def owner_fallbacks(self):
         # Conversation fallback controls were removed. Hidden legacy settings do not
         # authorize switching the owner's chosen conversation or routing model.
