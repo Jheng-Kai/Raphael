@@ -2644,6 +2644,11 @@ _RETRYABLE_CODES = frozenset({
 })
 
 
+_RETRYABLE_BACKUP_CODES = frozenset({
+    sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_INTERRUPT,
+})
+
+
 def _retryable_failure(error: BaseException) -> bool:
     return isinstance(error, OSError) or _sqlite_code(error) in _RETRYABLE_CODES
 
@@ -2794,7 +2799,7 @@ def migrate(conn: sqlite3.Connection) -> None:
             try:
                 backup = _backup_database(conn, file)
             except Exception as error:
-                if _sqlite_code(error) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                if _sqlite_code(error) in _RETRYABLE_BACKUP_CODES:
                     raise
                 raise DatabaseBackupError(file) from error
     for target in sorted(target for target in _MIGRATIONS if version < target <= LATEST_VERSION):

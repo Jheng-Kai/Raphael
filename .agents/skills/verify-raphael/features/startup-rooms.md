@@ -26,7 +26,10 @@ runs, repeats its database notice every few seconds only while the work moves (a
 statement running, a batch of backup pages copied, a migration step finished); the shell
 restarts its handshake deadline on each one, so a core that is alive but stuck, or
 stops reporting, is timed out. A failed backup
-prevents migration and the startup screen says that no recovery copy could be saved.
+prevents migration. While it is written, a database lock, an I/O error, an interrupted
+copy or a low-memory error is retried through the restart budget; a full disk, a
+read-only or unopenable backup location, or any file error of the backup shows the
+startup screen saying that no recovery copy could be saved.
 Raphael keeps the three latest recovery points per schema version. A fresh empty
 database needs no backup. If integrity or migration
 fails, the startup notice shows the database path and localized recovery steps,

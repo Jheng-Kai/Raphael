@@ -204,7 +204,7 @@ def test_backup_write_failure_leaves_the_schema_untouched(tmp_path, monkeypatch)
         assert conn.execute("PRAGMA user_version").fetchone()[0] == version
 
 
-def test_a_backup_that_meets_a_lock_remains_retryable(tmp_path, monkeypatch):
+def _backup_failing_with(tmp_path, monkeypatch, code):
     path = tmp_path / "memory.db"
     with closing(db.connect(path)) as conn:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
@@ -213,8 +213,8 @@ def test_a_backup_that_meets_a_lock_remains_retryable(tmp_path, monkeypatch):
 
     class Connection(sqlite3.Connection):
         def backup(self, *args, **kwargs):
-            error = sqlite3.OperationalError("database is locked")
-            error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+            error = sqlite3.OperationalError("the backup failed")
+            error.sqlite_errorcode = code
             raise error
 
     def open_connection(source, **kwargs):
@@ -225,9 +225,26 @@ def test_a_backup_that_meets_a_lock_remains_retryable(tmp_path, monkeypatch):
     monkeypatch.setattr(sqlite3, "connect", open_connection)
     monkeypatch.setitem(db._MIGRATIONS, version + 1, lambda conn: None)
     monkeypatch.setattr(db, "LATEST_VERSION", version + 1)
+    return path
+
+
+@pytest.mark.parametrize("code", [
+    sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_IOERR_WRITE,
+    sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_INTERRUPT,
+])
+def test_a_backup_that_meets_a_lock_remains_retryable(tmp_path, monkeypatch, code):
+    path = _backup_failing_with(tmp_path, monkeypatch, code)
     with pytest.raises(sqlite3.OperationalError) as failure:
         db.connect(path)
     assert not isinstance(failure.value, db.DatabaseRecoveryError)
+
+
+@pytest.mark.parametrize("code", [sqlite3.SQLITE_FULL, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN])
+def test_a_backup_that_cannot_be_written_shows_the_backup_screen(tmp_path, monkeypatch, code):
+    path = _backup_failing_with(tmp_path, monkeypatch, code)
+    with pytest.raises(db.DatabaseBackupError) as failure:
+        db.connect(path)
+    assert failure.value.path == path and failure.value.backup is None
 
 
 def test_startup_progress_moves_with_a_running_statement():
