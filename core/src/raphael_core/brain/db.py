@@ -2599,9 +2599,12 @@ def _note_progress(*_status: object) -> int:
 
 
 def startup_progress() -> int:
-    """A count that moves whenever the work of opening the database does: a statement running, a page batch of
-    the backup copied, a chunk of a file read, a migration step finished. A stuck open leaves it where it was."""
     return _startup_progress
+
+
+def _backup_progress(status: int, remaining: int, total: int) -> None:
+    if status in (sqlite3.SQLITE_OK, sqlite3.SQLITE_DONE):
+        _note_progress()
 
 
 def _watch(conn: sqlite3.Connection) -> sqlite3.Connection:
@@ -2718,7 +2721,7 @@ def _backup_database(conn: sqlite3.Connection, path: Path) -> Path | None:
     draft = Path(temporary)
     try:
         with closing(sqlite3.connect(draft)) as target:
-            conn.backup(target, pages=BACKUP_PAGES_PER_STEP, progress=_note_progress)
+            conn.backup(target, pages=BACKUP_PAGES_PER_STEP, progress=_backup_progress)
             target.execute("PRAGMA journal_mode=DELETE")
         draft.replace(backup)
     finally:

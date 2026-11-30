@@ -304,6 +304,44 @@ def test_startup_progress_moves_with_each_page_batch_of_a_backup(tmp_path, monke
         assert db.startup_progress() - before >= 400 // 20
 
 
+def test_a_backup_step_that_meets_a_lock_is_not_progress(tmp_path):
+    path = tmp_path / "locked.db"
+    with closing(db.connect(path)) as prepared:
+        prepared.execute("PRAGMA journal_mode=DELETE")
+        with prepared:
+            prepared.execute("CREATE TABLE bulk(value BLOB)")
+            prepared.executemany("INSERT INTO bulk VALUES (?)", [(bytes(4000),)] * 50)
+
+    class Stop(Exception):
+        pass
+
+    statuses = []
+
+    class Connection(sqlite3.Connection):
+        def backup(self, target, **kwargs):
+            holder = sqlite3.connect(path, isolation_level=None)
+            holder.execute("BEGIN EXCLUSIVE")
+            progress = kwargs["progress"]
+
+            def counted(*status):
+                statuses.append(status[0])
+                progress(*status)
+                if len(statuses) == 4:
+                    raise Stop
+
+            try:
+                super().backup(target, pages=kwargs["pages"], progress=counted, sleep=0.01)
+            finally:
+                holder.close()
+
+    with closing(sqlite3.connect(path, factory=Connection)) as source:
+        before = db.startup_progress()
+        with pytest.raises(Stop):
+            db._backup_database(source, path)
+    assert statuses and set(statuses) <= {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}
+    assert db.startup_progress() == before
+
+
 def test_startup_progress_moves_with_each_migration_step(tmp_path, monkeypatch):
     path = tmp_path / "memory.db"
     with closing(db.connect(path)) as conn:
