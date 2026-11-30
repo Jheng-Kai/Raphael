@@ -1833,7 +1833,11 @@ lines, empty events and ping packets do not, so a stream of keep-alives ends as 
 (`test_stream_heartbeats.py`, with a fake clock for `brain.streams.monotonic`). A stream cut after words arrived
 (R-STREAM-03) puts them on the error (`OpenRouterError.partial`: text only, never a piece of a call); the call is never
 made, the model is asked again, and only if the turn ends with no reply are the words said once, ending with the
-ellipsis mark, before the failure (`NarratedLoop._keep_cut`; `test_cut_stream.py`). Core-only change: no visual scene.
+ellipsis mark, before the failure (`NarratedLoop._keep_cut`; `test_cut_stream.py`). One conformance suite
+(R-STREAM-04, `test_adapter_conformance.py`) plays the same conversation (words, one call, its result, the answer,
+usage with cache reads and writes) through every adapter at its HTTP or process boundary, the three CLI brains
+through their real driver parsers, and compares the story and the counted use; Bedrock counts its cache reads and
+writes, and Antigravity's missing cache-write count is a strict expected failure. Core-only change: no visual scene.
 Room/background CLI turns retain their 30/60/120/240-second waits. Failed
 connection and secret cards return a redacted diagnostic to the original member
 and conversation, preserving completed-action receipts. No card is automatically
