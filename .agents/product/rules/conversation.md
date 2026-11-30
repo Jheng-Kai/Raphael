@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## A reply that streams in is read as the provider sent it
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-STREAM-01 | 2026-12-01 | A reply that streams in comes out the same wherever the network cuts it: a packet split across pieces, inside a character of any language, with keep-alive and comment lines, events of a kind Raphael does not use and packets of a shape no provider documents between the real ones, gives the same words, calls and usage as the whole reply read at once, from the OpenAI-protocol providers and from the ChatGPT plan (the other providers answer whole). Only a line feed, a carriage return or both end a line of the stream, so a separator character inside a model's words (U+2028, U+0085) stays in the words. A packet whose choices or calls are not the shape a provider sends is skipped and the rest of the reply is read; a packet that is not JSON stays a bad response. | pytest | hard | core/tests/brain/test_stream_fuzz.py::test_a_chat_stream_reads_the_same_wherever_the_network_cuts_it; core/tests/brain/test_stream_fuzz.py::test_a_plan_stream_reads_the_same_wherever_the_network_cuts_it; core/tests/brain/test_stream_fuzz.py::test_a_separator_that_is_not_a_line_end_stays_inside_its_packet; core/tests/brain/test_stream_fuzz.py::test_a_packet_with_choices_in_a_shape_nobody_sends_is_skipped; core/tests/brain/test_streaming.py::test_a_packet_may_be_split_across_the_pieces_the_network_delivers; core/tests/brain/test_streaming.py::test_a_packet_that_is_not_json_is_a_bad_response_and_not_a_hang |
+
 ## Conversation arrival order
 
 | ID | Date | Rule | Check | Force | Evidence |

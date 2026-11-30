@@ -9,11 +9,33 @@ complete `httpx.RemoteProtocolError`: the errors the callers already turn into a
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator, Callable
 
 import httpx
 
 from .. import retry_utils
+
+_LINE_BREAK = re.compile(r"\r\n|\n|\r")
+
+
+async def _lines(response: httpx.Response) -> AsyncIterator[str]:
+    held = ""
+    async for chunk in response.aiter_text():
+        held += chunk
+        start = 0
+        for match in _LINE_BREAK.finditer(held):
+            if match.end() == len(held) and match.group() == "\r":
+                break
+            yield held[start:match.start()]
+            start = match.end()
+        held = held[start:]
+    if held:
+        yield held.removesuffix("\r")
+
+
+def _list(value: object) -> list:
+    return value if isinstance(value, list) else []
 
 
 class MalformedStream(ValueError):
@@ -41,7 +63,7 @@ class Packets:
         self.finished = False
 
     async def __aiter__(self) -> AsyncIterator[dict]:
-        lines = self._response.aiter_lines().__aiter__()
+        lines = _lines(self._response).__aiter__()
         limit, data = self._quiet_s, []
         while True:
             try:
@@ -72,7 +94,7 @@ class Packets:
 
 def _answering(packet: dict) -> bool:
     """Words or a call have begun to arrive. The first, empty chunk and the model's reasoning are not the answer."""
-    for choice in packet.get("choices") or ():
+    for choice in _list(packet.get("choices")):
         delta = choice.get("delta") if isinstance(choice, dict) else None
         if isinstance(delta, dict) and (delta.get("content") or delta.get("tool_calls")):
             return True
@@ -92,8 +114,9 @@ async def chat_completion(response: httpx.Response, quiet_s: float) -> dict:
             error = packet["error"]
         if isinstance(packet.get("usage"), dict):
             usage = packet["usage"]
-        model = packet.get("model") or model
-        for choice in packet.get("choices") or ():
+        if isinstance(packet.get("model"), str) and packet["model"]:
+            model = packet["model"]
+        for choice in _list(packet.get("choices")):
             if not isinstance(choice, dict):
                 continue
             finish = choice.get("finish_reason") or finish
@@ -104,14 +127,16 @@ async def chat_completion(response: httpx.Response, quiet_s: float) -> dict:
                 text.append(delta["content"])
             if isinstance(delta.get("refusal"), str):
                 refusal.append(delta["refusal"])
-            for part in delta.get("tool_calls") or ():
+            for part in _list(delta.get("tool_calls")):
                 if not isinstance(part, dict):
+                    continue
+                function = part.get("function") if isinstance(part.get("function"), dict) else {}
+                if not any(isinstance(value, str) for value in (part.get("id"), function.get("name"), function.get("arguments"))):
                     continue
                 call = calls.setdefault(part["index"] if type(part.get("index")) is int else len(calls),
                                         {"type": "function", "function": {"name": "", "arguments": ""}})
                 if isinstance(part.get("id"), str) and part["id"]:
                     call["id"] = part["id"]
-                function = part.get("function") if isinstance(part.get("function"), dict) else {}
                 for field in ("name", "arguments"):
                     if isinstance(function.get(field), str):
                         call["function"][field] += function[field]

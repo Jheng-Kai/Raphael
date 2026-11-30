@@ -1825,6 +1825,10 @@ outage that says when it tries again. A usage limit says when it resets when the
 does. API replies stream (OpenRouter and the OpenAI-protocol providers in
 `STREAMING_KINDS`; ChatGPT as before): connecting may take 30 s, the model may think in
 silence for 30 minutes, and once its answer flows a 10-minute gap is a dead connection.
+The stream is read as the provider sent it (R-STREAM-01): only a line feed or carriage return ends a line, so a
+U+2028 inside a model's words stays inside them, and a packet with choices or calls in a shape no provider sends is
+skipped. `core/tests/brain/test_stream_fuzz.py` cuts a seeded reply at every byte, with filler lines, for the
+OpenAI-protocol route and the ChatGPT plan. Core-only change: no visual scene.
 Room/background CLI turns retain their 30/60/120/240-second waits. Failed
 connection and secret cards return a redacted diagnostic to the original member
 and conversation, preserving completed-action receipts. No card is automatically
