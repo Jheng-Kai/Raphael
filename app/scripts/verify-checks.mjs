@@ -58,6 +58,15 @@ export function textReaders(front, tests = frontendTests(), read = path => readF
   return tests.filter(test => !front.includes(test) && named.test(read(test)));
 }
 
+const FAILURE_SUMMARY = /Failed Tests|^=+ FAILURES =+$|^failures:$|short test summary info/;
+
+export function failureExcerpt(text) {
+  const lines = text.replace(/\r/g, "").split("\n");
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  const start = lines.findIndex(line => FAILURE_SUMMARY.test(line));
+  return (start < 0 ? lines.slice(-60) : lines.slice(start, start + 400)).join("\n");
+}
+
 /** The checks one verify run makes, in order. `directory` is the run's own folder, `judge` a look run to review,
  *  `changed` the repository paths the change touched (for --changed: committed since it left origin/main, or not yet). */
 export function verifyChecks({ args, directory, judge, environment = process.env, changed = [] }) {

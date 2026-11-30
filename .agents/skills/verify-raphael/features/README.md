@@ -682,7 +682,9 @@ is `chatgpt.status`, `chatgpt.sign_in`, `chatgpt.cancel`, `chatgpt.sign_out`,
 `enable_plan` (explicit consent) and `timeout_s` (greater than 0, at most 540, default 180).
 Status reports signed_in, account_id, email, plan_scope_granted, models,
 signing_in and separate saved registrations. Models preserve server ordering and
-only visibility=list. Sign-out reports whether remote revocation was confirmed.
+only visibility=list. Sign-out reports whether remote revocation was confirmed. Signing in after
+signing out offers the last account's registration with no hint of who it was, so the same person
+keeps one registration (ChatGPT lists Raphael once) and another person gets their own.
 
 The sign-in ends on a page of `core/src/raphael_core/sign_in_page.py` that says what really became of it,
 served by the one-shot listener with a strict CSP and no external load. The listener answers only its own

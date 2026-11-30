@@ -353,6 +353,8 @@ class ChatGPTAuth:
         if selected and selected not in state.get("accounts", {}):
             raise ValueError("Unknown ChatGPT account")
         account = state.get("accounts", {}).get(selected, {})
+        last = {} if selected or "account_id" in params else state.get("accounts", {}).get(state.get("active", ""), {})
+        registration = account or last
         if not state.get("host_id"):
             state["host_id"] = "urn:uuid:" + str(uuid.uuid4())
             self._save(state)
@@ -403,20 +405,20 @@ class ChatGPTAuth:
             # The first registration uses the documented port, unless something on this computer holds it
             # (another app signing in). Only the port may differ, and reauthorization varies it anyway.
             try:
-                server = await asyncio.start_server(callback, "127.0.0.1", 0 if account else 1455, limit=16384)
+                server = await asyncio.start_server(callback, "127.0.0.1", 0 if registration else 1455, limit=16384)
             except OSError:
-                if account:
+                if registration:
                     raise
                 server = await asyncio.start_server(callback, "127.0.0.1", 0, limit=16384)
             port = server.sockets[0].getsockname()[1]
             redirect = f"http://127.0.0.1:{port}/auth/callback"
-            query = {"client_id": account.get("client_id", "dynamic_agent_client"), "response_type": "code",
+            query = {"client_id": registration.get("client_id", "dynamic_agent_client"), "response_type": "code",
                 "redirect_uri": redirect, "scope": SCOPE, "resource": RESOURCE, "state": expected_state,
                 "nonce": nonce, "code_challenge_method": "S256", "ext_agent_host_id": state["host_id"],
                 "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()}
-            if not account:
+            if not registration:
                 query["agent_name_hint"] = "Raphael"
-            else:
+            elif account:
                 # Unreadable credentials are what signing in again is for: they never stand in its way.
                 try:
                     tokens = self._tokens(selected)
@@ -436,7 +438,7 @@ class ChatGPTAuth:
             result = await asyncio.wait_for(asyncio.shield(future), timeout)
             if result.get("error"):
                 raise OpenRouterError(0, "permission_denied", "ChatGPT sign-in was declined")
-            client_id = result.get("client_id", account.get("client_id", ""))
+            client_id = result.get("client_id", registration.get("client_id", ""))
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", client_id) or client_id == "dynamic_agent_client" or (
                     account and client_id != account["client_id"]) or not result.get("code"):
                 raise OpenRouterError(0, "auth_expired", "Invalid ChatGPT registration callback")
