@@ -156,6 +156,15 @@ def _tool_line(result: ToolResult) -> str:
     return f"{name}: unavailable ({result.error}){data}"
 
 
+def history_blocks(summary: str, context: Sequence[Turn]) -> list[str]:
+    blocks = [f"{SUMMARY_HEADER}\n<summary>\n{summary}\n</summary>"] if summary else []
+    if context:
+        lines = [turn_text(turn, detail=turn.route == "discuss") for turn in context]
+        lines[0] = "Conversation so far (oldest first):\n" + lines[0]
+        blocks.extend(lines)
+    return blocks
+
+
 def build_user_message(
     question: str,
     moment: Mapping[str, str],
@@ -183,14 +192,9 @@ def build_user_message(
     `narrated` and `member` retain call compatibility. `standing` is what holds for the turn and may differ at the next: the team as it
     is now and the memory files. It comes after the conversation, so that the system prompt and the
     conversation before it stay as the provider cached them."""
-    parts = []
-    if summary:
-        parts.append(f"{SUMMARY_HEADER}\n<summary>\n{summary}\n</summary>")
+    parts = history_blocks(summary, ())
     if context:
-        lines = [
-            turn_text(turn, detail=turn.route == "discuss") for turn in context
-        ]
-        parts.append("Conversation so far (oldest first):\n" + "\n".join(lines))
+        parts.append("\n".join(history_blocks("", context)))
     parts.append(
         f"Current date and time: {moment['date']} {moment['time']}, {moment['weekday']} "
         f"({moment['utc_offset']})"
