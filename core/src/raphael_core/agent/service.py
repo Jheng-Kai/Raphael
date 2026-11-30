@@ -1761,7 +1761,6 @@ class AgentService:
         self._history.add_steps(effect.turn_id, ask.steps)
         self._restore_effect_status(effect, ResultClass(result.result_class), cost=ledger.total)
 
-
     def _settle_unsent_effect(self, effect):
         from ..memory.tool_events import record
 

@@ -60,7 +60,7 @@ async def test_a_tool_in_flight_is_no_stall_for_a_reply_with_a_short_window(conn
 
     rig = RunRig(conn, plugins, team=exchange, snapshot=take_snapshot(plugins.hub, team=["ask_member"]))
     rig.run.limits = RunLimits(seconds=180)
-    rig.run.tool_seconds = 1800  # a task's own window, as the service gives a reply
+    rig.run.tool_seconds = 1800
     rig.run.touch()
     reply = await rig.tool("ask_member", {"member": "Sample", "request": "What is the answer?"})
     assert "The requested answer." in reply["content"]
