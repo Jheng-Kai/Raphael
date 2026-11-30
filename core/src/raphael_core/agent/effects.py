@@ -194,28 +194,32 @@ class EffectReceipts:
                                 (effect.turn_key, effect.call_id)).fetchone()
         return row["result"] if row else None
 
-    def foreground_replay_limit(self, turn_id):
-        return self.conn.execute("SELECT COALESCE(max(rowid), 0) FROM tool_effects WHERE turn_key=?",
-                                 (_scope_key(turn_id, None),)).fetchone()[0]
+    def foreground_replay_limit(self):
+        return self.conn.execute("SELECT COALESCE(max(rowid), 0) FROM tool_effects").fetchone()[0]
 
-    def foreground_replay(self, effect, origin_turn_id, position, limit, *, publish):
-        origin_scope = _scope_key(origin_turn_id, None)
+    def foreground_replay(self, effect, origin_turn_id, position, limit, *, resume_source, publish):
+        chain = (
+            "WITH RECURSIVE replay_turns(id) AS (VALUES (?) UNION "
+            "SELECT t.source_turn_id FROM agent_turns t JOIN replay_turns r ON t.id=r.id "
+            "WHERE t.source=? AND t.source_turn_id IS NOT NULL) "
+        )
+        matches = "e.turn_id IN (SELECT id FROM replay_turns) AND e.task_id IS NULL AND e.tool=? AND e.digest=? "
+        arguments = (origin_turn_id, resume_source, effect.tool, effect.digest)
         result_query = (
-            "SELECT e.call_id, e.idempotency_key, e.state, e.result, t.redacted_result FROM tool_effects e "
+            "SELECT e.turn_id, e.call_id, e.idempotency_key, e.state, e.result, t.redacted_result FROM tool_effects e "
             "LEFT JOIN turn_tool_events t ON t.turn_id=e.turn_id AND t.call_id=e.call_id "
         )
         row = self.conn.execute(
-            result_query + "WHERE e.turn_key=? AND e.tool=? AND e.digest=? "
-            "AND e.state IN ('started','outcome_unknown','done_readback_failed') ORDER BY e.rowid LIMIT 1",
-            (origin_scope, effect.tool, effect.digest),
+            chain + result_query + "WHERE " + matches
+            + "AND e.state IN ('started','outcome_unknown','done_readback_failed') ORDER BY e.rowid LIMIT 1",
+            arguments,
         ).fetchone()
         if row is None:
             row = self.conn.execute(
-                result_query + "WHERE e.rowid=(SELECT max(rowid) FROM tool_effects "
-                "WHERE turn_key=? AND tool=? AND digest=? AND rowid<=? "
-                "GROUP BY COALESCE(idempotency_key, call_id) ORDER BY min(rowid) LIMIT 1 OFFSET ?) "
-                "AND e.state='done'",
-                (origin_scope, effect.tool, effect.digest, limit, position),
+                chain + result_query + "WHERE e.rowid=(SELECT max(e.rowid) FROM tool_effects e WHERE "
+                + matches + "AND rowid<=? GROUP BY COALESCE(idempotency_key, json_array(turn_key, call_id)) "
+                "ORDER BY min(rowid) LIMIT 1 OFFSET ?) AND e.state='done'",
+                (*arguments, limit, position),
             ).fetchone()
         if row is None:
             return None
@@ -224,7 +228,7 @@ class EffectReceipts:
         outcome = loop.ToolOutcome(terminal == ResultClass.DONE, None if terminal == ResultClass.DONE else terminal,
                                    result_class=terminal, effect_tool=effect.tool, **saved)
         if effect.turn_id and effect.turn_id != origin_turn_id:
-            key = row["idempotency_key"] or Effect(origin_turn_id, row["call_id"], effect.tool, effect.digest).key
+            key = row["idempotency_key"] or Effect(row["turn_id"], row["call_id"], effect.tool, effect.digest).key
             with self.conn:
                 inserted = self.conn.execute(
                     "INSERT OR IGNORE INTO tool_effects "

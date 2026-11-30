@@ -3186,7 +3186,7 @@ class AgentService:
                 receipt_id = self._effects.new_call_id(ask.turn_id, call_id, writes=writes or replay_desktop) if ask.turn_id else call_id
                 if replay_turn and (writes or replay_desktop):
                     if ask.effect_replay_limit is None:
-                        ask.effect_replay_limit = self._effects.foreground_replay_limit(replay_turn)
+                        ask.effect_replay_limit = self._effects.foreground_replay_limit()
                     effect_digest = action_digest(key, args)
                     effect_signature = (label, effect_digest)
                     position = ask.replay_effect_positions.get(effect_signature, 0)
@@ -3194,7 +3194,7 @@ class AgentService:
                     effect = Effect(ask.turn_id, receipt_id, label, effect_digest, provider_call_id=call_id)
                     ask.memory_untrusted |= name == "computer" or ref is not None and ref.kind == MCP
                     previous = self._effects.foreground_replay(
-                        effect, replay_turn, position, ask.effect_replay_limit,
+                        effect, replay_turn, position, ask.effect_replay_limit, resume_source=RESUMED,
                         publish=lambda outcome: self._publish_foreground_effect(effect, name, args, outcome, ask.memory_untrusted),
                     )
                     if previous is not None:

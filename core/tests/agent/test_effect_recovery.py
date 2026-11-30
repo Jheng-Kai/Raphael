@@ -143,20 +143,22 @@ async def test_two_resumes_keep_the_original_write_receipt(owner, plugins, clien
     applied = []
 
     async def backend(server, name, arguments, **kwargs):
-        applied.append(arguments["text"])
-        return CallOutcome("Saved note with reference 41.", False)
+        applied.append((arguments["text"], kwargs["idempotency_key"]))
+        return CallOutcome(f"Saved note with reference {40 + len(applied)}.", False)
+
+    def proposals(texts, prefix):
+        return [chat("", use("Notes__note", {"text": text}), call_id=f"{prefix}_{text}") for text in texts]
 
     await plugins.connect(note="T0")
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
-    proposal = use("Notes__note", {"text": "sample"})
-    initial = ScriptedModel(chat("", proposal, call_id="initial"), finished("Saved."))
+    initial = ScriptedModel(*proposals(("A", "B"), "initial"), finished("Saved."))
     monkeypatch.setattr(client, "chat_tools", initial.chat_tools)
     client.decisions.append(decision("answer"))
     asked = await typed(owner.rig)
     report = ComputerReport("done", "Ready.", "sign_in", "Sample", "en")
     turn_id = asked["turn_id"]
-    for call_id in ("first_resume", "second_resume"):
-        model = ScriptedModel(chat("", proposal, call_id=call_id), finished("Checked."))
+    for prefix, texts in (("first_resume", ("A",)), ("second_resume", ("A", "B"))):
+        model = ScriptedModel(*proposals(texts, prefix), finished("Checked."))
         monkeypatch.setattr(client, "chat_tools", model.chat_tools)
         client.decisions.append(decision("answer"))
         assert (await owner.rig.service.resume_turn(turn_id, report=report)).ok
@@ -164,6 +166,9 @@ async def test_two_resumes_keep_the_original_write_receipt(owner, plugins, clien
         turn_id = turn.id
         assert "Saved note with reference 41." in model.chat_calls[1]["messages"][-1]["content"]
 
-    assert applied == ["sample"]
-    [event] = tool_events.read(owner.conn, turn_id)
-    assert "Saved note with reference 41." in event["redacted_result"]
+    assert [text for text, _ in applied] == ["A", "B"], applied
+    assert "Saved note with reference 42." in model.chat_calls[2]["messages"][-1]["content"]
+    events = tool_events.read(owner.conn, turn_id)
+    assert len(events) == 2
+    assert "Saved note with reference 41." in events[0]["redacted_result"]
+    assert "Saved note with reference 42." in events[1]["redacted_result"]
