@@ -11,6 +11,7 @@ from raphael_core.integrations.client import CallOutcome
 from raphael_core.memory import tool_events
 
 from .conftest import TASK_TEXT, call, report, turn, until, use
+from .test_run import Rig as ToolRig
 
 
 async def test_tool_cap_between_effect_and_receipt(make_rig, conn, plugins, monkeypatch):
@@ -194,6 +195,36 @@ async def test_a_call_left_in_progress_by_a_crash_is_cut_off_when_the_core_start
     await second.wait_for_reports()
     user = second.client.chat_calls[-1]["messages"][1]["content"]
     assert "Gmail / send_email: cut off, may have run" in user
+
+
+async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins, make_rig):
+    effects = []
+    crash = CrashPoint("event_added")
+
+    async def calendar(name, arguments):
+        effects.append((name, arguments))
+        crash("event_added")
+
+    name = "calendar_add"
+    arguments = {"title": "Sample event", "start": "2026-12-01T12:00:00"}
+    first = ToolRig(conn, plugins, calendar=calendar)
+    first.store.start(first.task_id)
+    try:
+        with pytest.raises(InjectedCrash, match="event_added"):
+            await first.tool("use_tool", {"name": name, "arguments": arguments}, "add_event")
+    finally:
+        await first.meteo.http.aclose()
+    assert effects == [(name, arguments)]
+
+    restarted = make_rig()
+    assert restarted.task(first.task_id).state == "interrupted"
+    assert [(step.tool, step.outcome, step.reason) for step in restarted.steps(first.task_id)
+            if step.kind == "tool"] == [(name, "cancelled", "cancelled")]
+    restarted.client.replies = [report("Checked the calendar.")]
+    await restarted.rpc.call("worker.rerun", {"task_id": first.task_id})
+    await restarted.wait_for_reports()
+    prompt = restarted.client.chat_calls[-1]["messages"][1]["content"]
+    assert f"Raphael / {name}: cut off, may have run" in prompt
 
 
 async def test_a_rerun_of_a_rerun_still_knows_what_the_first_attempt_did(make_rig):

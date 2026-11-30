@@ -862,7 +862,7 @@ class TaskRun:
         elif ref.kind == USE:
             reply, outcome, tier = self._refused_use(arguments)
         else:
-            reply, outcome, tier, detail = await self._builtin(ref, arguments, name, call_id, effect=effect)
+            reply, outcome, tier, detail, sent = await self._builtin(ref, arguments, name, call_id, effect=effect)
         self._note_result(ref, reply)
         made = bool(reply.get("ok")) or reply.get("result_class") == ResultClass.DONE_READBACK_FAILED
         self._note_action(ref, arguments, made)
@@ -890,10 +890,7 @@ class TaskRun:
             fields["detail"] = detail
         if reply.get("billing"):
             fields["cost_usd"] = reply["billing"]["cost_usd"] or 0
-        if ref.kind == MCP:
-            self._end_step(sent, **fields)  # the step written when the call was sent
-        else:
-            self._step(kind="tool", **fields)
+        self._end_step(sent, **fields)
         if reply.get("ok") and (ref is not None and (ref.server == "media" or ref.server == "computer" and ref.name in ("attach_file", "dataset"))):
             from ..services.artifacts import artifact_payload
             payload = artifact_payload(reply.get("content", ""), self._attachment_store)
@@ -1347,7 +1344,7 @@ class TaskRun:
 
     async def _builtin(
         self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None
-    ) -> tuple[dict, str, str | None, str | None]:
+    ) -> tuple[dict, str, str | None, str | None, int | None]:
         """(the reply, how it ended, the tier, the service it used) of one of Raphael's own."""
         gate = self._gate
         tier = gate.tier_now(ref.key, arguments)
@@ -1362,7 +1359,7 @@ class TaskRun:
                 gate.check(Action(ref.key, arguments), None, worker=True)
         except (UnknownTool, NotApproved):
             gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
-            return _refused(), "blocked", None if tier is None else tier.name, None
+            return _refused(), "blocked", None if tier is None else tier.name, None, None
         if (judged or (ref.name == ASK_MEMBER and self.ask_before_members)) and tier is not None:
             screening = await self._screen(ref, arguments)
             if screening.verdict == DENY:
@@ -1373,33 +1370,44 @@ class TaskRun:
                     "content": FORBIDDEN_BY_RULE.format(rule=screening.rule or ""),
                     "truncated": False,
                 }
-                return reply, "blocked", tier.name, None
+                return reply, "blocked", tier.name, None, None
             if needs_yes(tier >= Tier.T2, screening, firm=firm) and (firm or not gate.full_permission):
                 if ref.key in self._unanswered:  # an earlier question about this tool ran out: not asked again in this task
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
-                    return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None
+                    return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None, None
                 if self.can_wait:
                     self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier, screening,
                                            effect_id=effect.call_id if effect else None)
                     raise stopped(WAITING)
                 gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
-                return _refused(), "blocked", tier.name, None
+                return _refused(), "blocked", tier.name, None, None
         from ..agent.owner_questions import BACKGROUND_TOOLS
         from ..agent.harness_tools import ROUTINE_TOOLS
         from ..agent.team_admin import TEAM_READS
-        if ref.name in BACKGROUND_TOOLS or ref.name in ROUTINE_TOOLS or ref.name in CONNECTION_TOOLS or ref.name in TEAM_READS:
-            async def owner_tool():
+        owner_tool = ref.name in BACKGROUND_TOOLS or ref.name in ROUTINE_TOOLS or ref.name in CONNECTION_TOOLS or ref.name in TEAM_READS
+
+        async def work():
+            if owner_tool:
                 return (await self._owner_tool(ref.name, arguments) if self._owner_tool else
                         ToolResult(ref.name, False, None, "unavailable"))
+            return await self._lookup(ref.name, arguments)
 
-            result, terminal = await self._dispatch_tool(ref, arguments, owner_tool, effect=effect, alias=alias)
-            if result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
-                self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier or Tier.T0, PASS,
-                                       result.data["owner_wait"])
-                raise stopped(WAITING)
-        else:
-            result, terminal = await self._dispatch_tool(ref, arguments,
-                lambda: self._lookup(ref.name, arguments), effect=effect, alias=alias)
+        tier_name = tier.name if tier is not None else None
+        step = {"tool": ref.name, "server": ref.server, "tier": tier_name}
+        began = time.perf_counter()
+        sent = self._step(kind="tool", outcome="in_progress", ms=0, **step) if effect is not None else None
+        try:
+            result, terminal = await self._dispatch_tool(ref, arguments, work, effect=effect, alias=alias)
+        except (RpcError, asyncio.CancelledError):
+            if effect is not None:
+                self._end_step(sent, outcome="cancelled", reason="cancelled", ms=_ms(began), **step)
+            raise
+        if owner_tool and result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
+            if sent is not None:
+                self._end_step(sent, outcome="ok", ms=_ms(began), **step)
+            self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier or Tier.T0, PASS,
+                                   result.data["owner_wait"])
+            raise stopped(WAITING)
         self._memory_untrusted = self._memory_untrusted or result.untrusted
         if result.error == "url_not_seen":
             outcome = "blocked"
@@ -1413,7 +1421,8 @@ class TaskRun:
             reply["instruction"] = shown.instruction
         if terminal:
             reply.update(result_class=terminal, effect_tool=ref.name)
-        return reply, outcome, None if tier is None else tier.name, "external_content" if result.untrusted and ref.name in ("session_search", "session_read", "history_search") else result.detail
+        detail = "external_content" if result.untrusted and ref.name in ("session_search", "session_read", "history_search") else result.detail
+        return reply, outcome, tier_name, detail, sent
 
     async def _lookup(self, name: str, arguments: dict, *, approval: Approval | None = None, action: Action | None = None) -> ToolResult:
         """One of Raphael's own lookups. It never raises for a failure of the world."""
