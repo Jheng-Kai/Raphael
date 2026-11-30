@@ -614,6 +614,16 @@ class TaskStore:
                 self._conn.execute("UPDATE worker_tasks SET generation=generation+1 WHERE id=? AND state IN ('queued','running','waiting')", (row[0],))
         return [row[0] for row in rows]
 
+    def mark_session_stopping(self, session_id: str) -> None:
+        """Write down that Stop was pressed for this session before any of its tasks is ended, so that a restart between
+        the press and the end of the tasks does not put one of them back to work (`interrupt_unfinished`)."""
+        with self._conn:
+            self._conn.execute(
+                "WITH RECURSIVE tree(id) AS (SELECT id FROM worker_tasks WHERE session_id=?"
+                " AND state IN ('queued','running','waiting') UNION SELECT t.id FROM worker_tasks t JOIN tree ON"
+                " t.parent_task_id=tree.id) UPDATE worker_tasks SET reason='stopping'"
+                " WHERE id IN (SELECT id FROM tree) AND state IN ('queued','running','waiting')", (session_id,))
+
     def set_state(self, task_id: int, state: str) -> None:
         """Move a task that is not over to another state that is not over: it pauses
         ("waiting"), waits to go on ("queued") or goes on ("running")."""
@@ -804,7 +814,7 @@ class TaskStore:
             if reason == "restart":
                 resumable = self._conn.execute(
                     "UPDATE worker_tasks AS w SET state='queued' WHERE w.state='running' "
-                    "AND w.continuation IS NOT NULL AND EXISTS (SELECT 1 FROM owner_questions q "
+                    "AND w.continuation IS NOT NULL AND w.reason IS NOT 'stopping' AND EXISTS (SELECT 1 FROM owner_questions q "
                     "WHERE q.task_id=w.id AND q.id=json_extract(w.continuation,'$.owner_wait') "
                     "AND q.result IS NOT NULL) RETURNING id"
                 ).fetchall()
@@ -821,15 +831,16 @@ class TaskStore:
                 " AND ready_at_ms < ?) AS stale,"
                 f" (state='queued' AND started_at_ms IS NULL AND {_STALE_MANUAL_ROUTINE_SQL}) AS stale_manual,"
                 f" (state='queued' AND started_at_ms IS NULL AND {_STALE_SCHEDULED_ROUTINE_SQL}) AS stale_scheduled,"
-                " (mode='delegate') AS silent FROM worker_tasks"
+                " (mode='delegate' OR reason='stopping') AS silent, (reason='stopping') AS stopped FROM worker_tasks"
                 " WHERE state IN ('queued', 'running', 'waiting')"
-                " AND (stale OR stale_manual OR stale_scheduled OR mode='delegate' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL"
+                " AND (stale OR stale_manual OR stale_scheduled OR mode='delegate' OR reason='stopping' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL"
                 f" OR {ROUTINE_TASK_SQL}) AND state='queued')"
                 " AND NOT (state='waiting' AND continuation IS NOT NULL)))",
                 (-1 if stale_before_ms is None else stale_before_ms, self._now_ms(), self._now_ms()),
             ).fetchall()
             for row in rows:
-                ended = "stale_queue" if row["stale"] or row["stale_manual"] or row["stale_scheduled"] else reason
+                ended = ("cancelled" if row["stopped"] else "stale_queue" if row["stale"] or row["stale_manual"]
+                         or row["stale_scheduled"] else reason)
                 if row["stale_scheduled"]:
                     self._conn.execute(
                         "UPDATE routine_slots SET reason='outside_window' WHERE run_id=(SELECT r.id FROM routine_runs r"

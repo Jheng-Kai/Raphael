@@ -3965,6 +3965,11 @@ class BackgroundService:
         for identifier in sorted(identifiers,reverse=True):
             await self._cancel({'task_id':identifier,'_tree':True})
 
+    def mark_stopping(self, session_id: str) -> None:
+        """Write down, before the tasks of this session are ended one by one, that Stop was pressed for it: a restart in
+        between ends them instead of putting them back to work."""
+        self._store.mark_session_stopping(session_id)
+
     async def cancel_session(self, session_id: str, *, turn_id: int | None = None) -> bool:
         """Stop the task of this session that runs and take its queued ones out of the queue; the
         tasks of other sessions are left alone. Whether anything was stopped."""
