@@ -2582,7 +2582,7 @@ COMMIT;
 """
 
 
-_MIGRATIONS[111] = """
+_MIGRATIONS[108] = """
 BEGIN;
 CREATE TABLE IF NOT EXISTS channel_receipts (
     channel_key TEXT PRIMARY KEY,
@@ -2599,7 +2599,7 @@ CREATE INDEX IF NOT EXISTS channel_receipts_pending ON channel_receipts(received
 CREATE TRIGGER IF NOT EXISTS channel_receipts_delete AFTER DELETE ON agent_turns BEGIN
     DELETE FROM channel_receipts WHERE turn_id = OLD.id;
 END;
-PRAGMA user_version = 111;
+PRAGMA user_version = 108;
 COMMIT;
 """
 

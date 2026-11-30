@@ -16,7 +16,7 @@ def test_a_database_before_it_gains_the_table_and_keeps_its_turns(tmp_path, monk
     assert "channel_receipts" not in tables(before)
     before.close()
     after = db.connect(path)
-    assert after.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION >= 111
+    assert after.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION >= 108
     assert "channel_receipts" in tables(after)
     assert AgentHistory(after).get(turn).text == "hello"
     after.close()
@@ -25,7 +25,7 @@ def test_a_database_before_it_gains_the_table_and_keeps_its_turns(tmp_path, monk
 def test_the_migration_runs_twice_without_harm():
     conn = db.connect(":memory:")
     ChannelReceipts(conn, lambda: 1).claim("telegram:1#7", 1)
-    conn.executescript(db._MIGRATIONS[111])
+    conn.executescript(db._MIGRATIONS[108])
     assert conn.execute("SELECT count(*) FROM channel_receipts").fetchone()[0] == 1
 
 

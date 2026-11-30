@@ -360,7 +360,7 @@ core/tests/agent/test_card_context.py (the note in the next actual prompt). Not 
 
 Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
 `id`); an album is keyed by the sorted ids of its messages. `agent.ask` takes it as `channel_message`; the messaging service puts
-the bot's identity before it, and the core keeps `<session>#<bot>#<id>` in `channel_receipts` (schema 111), written in the same
+the bot's identity before it, and the core keeps `<session>#<bot>#<id>` in `channel_receipts` (schema 108), written in the same
 transaction as the turn (`AgentInbox.admit`, or `_record` for a message that answers a waiting question or joins running work). A
 message seen again returns `duplicate`, or the stored reply of its turn when that reply was not sent; a turn that ended in error
 or expired (a crash, or a core that closed mid-turn) is run again. A voice message is looked up (`Switchboard` `redelivered`)
