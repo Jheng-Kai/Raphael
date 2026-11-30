@@ -22,7 +22,9 @@ connected app's tool with a required top-level argument missing is not sent: the
 `bad_arguments`), as is a server's own refusal of arguments. A connected app's call that has failed twice with the same error is not made a third time: the model is told what it said, the shape and to try another way, and the run goes on (only its step budget ends it). No scene draws either; the refusal is a tool result inside the run.
 
 R-TOOL-08 sends a stable `raphael/idempotencyKey` in MCP request metadata for
-side-effecting calls. Google Calendar creation uses the key to derive its event ID.
+side-effecting calls. The key identifies the scoped provider call and its argument
+digest, and stays stable across retries. A separate successful operation gets its
+own key even if the provider reuses its ID. Google Calendar derives its event ID from that key.
 Raphael accepts committed or not-applied effect metadata from its local Google
 adapter. External MCP response metadata remains tool data. If an email or Slack
 draft send times out after dispatch, the card directs the owner to check the

@@ -796,7 +796,7 @@ class TaskRun:
                     task = self._store.get(self.task_id)
                     ref = self.snapshot.ref(name)
                     receipt_id = self._effects.new_call_id(task.turn_id if task else None, call_id, task_id=self.task_id)
-                    effect = self.effect_for(ref, arguments, receipt_id) if ref is not None else None
+                    effect = self.effect_for(ref, arguments, receipt_id, provider_call_id=call_id) if ref is not None else None
                     with background_management(task.member_id if task else 0):
                         reply = await self._tool(name, arguments, call_id, effect=effect)
                     if task and task.turn_id and (effect is None or self._effects.result(effect) is None):
@@ -927,11 +927,12 @@ class TaskRun:
             return not self._gate.reads_only(ref.server, ref.name, arguments)
         return ref.kind == BUILTIN and builtin_writes(ref.key, ref.tier, arguments)
 
-    def effect_for(self, ref, arguments, call_id):
+    def effect_for(self, ref, arguments, call_id, *, provider_call_id=None):
         if call_id and self._writes(ref, arguments):
             task = self._store.get(self.task_id)
             if task is not None:
-                effect = Effect.of(task.turn_id, call_id, ref.key, arguments, task_id=task.id)
+                effect = Effect.of(task.turn_id, call_id, ref.key, arguments, task_id=task.id,
+                                   provider_call_id=provider_call_id)
                 return replace(effect, tool=f"{ref.server}/{ref.name}")
         return None
 
@@ -1229,7 +1230,7 @@ class TaskRun:
                 outcome="blocked", ms=0, reason=why,
             )  # fmt: skip
             return ToolOutcome(False, why, NO_ANSWER if expired else OWNER_SAID_NO)
-        effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id)
+        effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id, provider_call_id=waiting.call_id)
         if ref.kind == BUILTIN:
             # Adding a member that a rule asked about (T1: the owner's yes is all it waited for).
             began = time.perf_counter()

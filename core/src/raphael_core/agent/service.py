@@ -2939,7 +2939,7 @@ class AgentService:
                     return ToolOutcome(False, "unknown_tool", instruction=USE_REFUSALS["unknown_tool"])
                 planned = plan(name, args)
                 if planned is not None:
-                    planned = replace(planned, call_id=receipt_id)
+                    planned = replace(planned, call_id=receipt_id, provider_call_id=call_id)
                 if (planned is not None and ask.setup and planned.tool.key == "member_update"
                         and "name" in planned.arguments and str(planned.arguments["name"]).strip() not in ask.text):
                     # A new member takes a new name only when the owner's answer gives it in so many words.
@@ -3070,7 +3070,8 @@ class AgentService:
                 else:
                     from ..memory.tool_events import record
 
-                    effect = Effect.of(ask.turn_id, receipt_id, name, args) if writes and ask.turn_id else None
+                    effect = Effect.of(ask.turn_id, receipt_id, name, args,
+                                       provider_call_id=call_id) if writes and ask.turn_id else None
 
                     def received(item, terminal):
                         shown = self._observed_result(name, item, terminal, writes)
@@ -4091,7 +4092,8 @@ class AgentService:
         if writes is None:
             writes = self._planned_writes(call)
         if writes and ask.turn_id and call.call_id:
-            return Effect(ask.turn_id, call.call_id, _label(call), action_digest(call.tool.key, call.arguments))
+            return Effect(ask.turn_id, call.call_id, _label(call), action_digest(call.tool.key, call.arguments),
+                          provider_call_id=call.provider_call_id)
         return None
 
     def _reads_images(self, ask: _Ask) -> bool:

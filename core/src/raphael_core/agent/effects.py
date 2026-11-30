@@ -84,10 +84,11 @@ class Effect:
     tool: str
     digest: str
     task_id: int | None = None
+    provider_call_id: str | None = None
 
     @classmethod
-    def of(cls, turn_id, call_id, tool, arguments, *, task_id=None):
-        return cls(turn_id, call_id, tool, action_digest(tool, arguments), task_id)
+    def of(cls, turn_id, call_id, tool, arguments, *, task_id=None, provider_call_id=None):
+        return cls(turn_id, call_id, tool, action_digest(tool, arguments), task_id, provider_call_id)
 
     @property
     def turn_key(self):
@@ -116,18 +117,26 @@ class EffectReceipts:
 
     def approve(self, effect, approval, *, in_transaction=False):
         with nullcontext() if in_transaction else self.conn:
-            self.conn.execute(
-                "INSERT OR IGNORE INTO tool_effects VALUES (?, ?, ?, ?, ?, ?, 'approved', ?, NULL)",
-                (effect.turn_key, effect.call_id, effect.turn_id, effect.task_id,
-                 effect.tool, effect.digest, json.dumps(approval)),
-            )
+            self._insert(effect, json.dumps(approval))
+
+    def _insert(self, effect, approval):
+        provider_id = effect.provider_call_id or effect.call_id
+        completed = self.conn.execute(
+            "SELECT count(*) FROM tool_effects WHERE turn_key=? AND provider_call_id=? AND digest=? AND state='done'",
+            (effect.turn_key, provider_id, effect.digest),
+        ).fetchone()[0]
+        key = json.dumps([effect.turn_key, provider_id, effect.digest, completed], separators=(",", ":"))
+        self.conn.execute(
+            "INSERT OR IGNORE INTO tool_effects "
+            "(turn_key,call_id,turn_id,task_id,tool,digest,state,approval,provider_call_id,idempotency_key) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?)",
+            (effect.turn_key, effect.call_id, effect.turn_id, effect.task_id, effect.tool, effect.digest,
+             approval, provider_id, key),
+        )
 
     def claim(self, effect):
         with self.conn:
-            self.conn.execute(
-                "INSERT OR IGNORE INTO tool_effects VALUES (?, ?, ?, ?, ?, ?, 'approved', NULL, NULL)",
-                (effect.turn_key, effect.call_id, effect.turn_id, effect.task_id, effect.tool, effect.digest),
-            )
+            self._insert(effect, None)
             if (previous := self.previous(effect)) is not None:
                 return previous
             uncertain = self.conn.execute(
@@ -200,7 +209,12 @@ class EffectReceipts:
     async def dispatch(self, work, describe, *, seconds, effect=None, writes=False, publish=None):
         if effect is not None and (previous := self.claim(effect)) is not None:
             return None, previous
-        token = CURRENT_EFFECT_KEY.set(effect.key if effect is not None else None)
+        key = None
+        if effect is not None:
+            row = self.conn.execute("SELECT idempotency_key FROM tool_effects WHERE turn_key=? AND call_id=?",
+                                    (effect.turn_key, effect.call_id)).fetchone()
+            key = row["idempotency_key"] or effect.key
+        token = CURRENT_EFFECT_KEY.set(key)
         try:
             async with asyncio.timeout(seconds):
                 result = await work()

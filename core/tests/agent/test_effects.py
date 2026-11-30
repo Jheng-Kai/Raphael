@@ -5,6 +5,7 @@ import pytest
 
 from harness_kit import CrashPoint, InjectedCrash, ScriptedModel
 from raphael_core.agent.permissions import PermissionCards
+from raphael_core.agent.policy import action_digest
 from raphael_core.integrations.client import CallOutcome, McpFailure
 from raphael_core.memory import tool_events
 from raphael_core.worker import loop as worker_loop
@@ -79,7 +80,9 @@ async def test_write_commit_then_timeout_reports_unknown(owner, plugins, client,
     assert "outcome unknown" in model.chat_calls[1]["messages"][-1]["content"].lower()
     assert "check" in model.chat_calls[1]["messages"][-1]["content"].lower()
     assert effects == [{"text": "sample"}]
-    assert [json.loads(key) for key in keys] == [[f"turn:{asked['turn_id']}", "0"]]
+    [tool] = plugins.hub.offered()
+    digest = action_digest(tool.key, {"text": "sample"})
+    assert [json.loads(key) for key in keys] == [[f"turn:{asked['turn_id']}", "0", digest, 0]]
     [event] = tool_events.read(owner.conn, asked["turn_id"])
     assert event["outcome"] == "outcome_unknown"
 
@@ -160,3 +163,25 @@ async def test_reused_provider_id_dispatches_each_write(owner, plugins, client, 
     assert [text for text, _ in calls] == ["sample", second]
     assert len({key for _, key in calls}) == 2
     assert len(tool_events.read(owner.conn, asked["turn_id"])) == 2
+
+
+async def test_retry_reuses_the_idempotency_key_for_the_same_arguments(owner, plugins, client, monkeypatch):
+    calls = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        calls.append((arguments["text"], kwargs["idempotency_key"]))
+        if len(calls) == 1:
+            raise McpFailure("timeout", dispatched=False)
+        return CallOutcome("Saved.", False)
+
+    await plugins.connect(note="T0")
+    proposals = [chat("", use("Notes__note", {"text": text})) for text in ("sample", "sample", "another sample")]
+    model = ScriptedModel(*proposals, finished("Checked."))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    client.decisions.append(decision("answer"))
+    asked = await typed(owner.rig)
+
+    assert [text for text, _ in calls] == ["sample", "sample", "another sample"]
+    assert calls[0][1] == calls[1][1] != calls[2][1]
+    assert len(tool_events.read(owner.conn, asked["turn_id"])) == 3

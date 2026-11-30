@@ -789,6 +789,7 @@ SCHEMA_V104 = {**SCHEMA_V103, "routine_slots": [
 SCHEMA_V109 = {**SCHEMA_V104, "tool_effects": [
     "turn_key TEXT PK NOT NULL", "call_id TEXT PK NOT NULL", "turn_id INTEGER", "task_id INTEGER",
     "tool TEXT NOT NULL", "digest TEXT NOT NULL", "state TEXT NOT NULL", "approval TEXT", "result TEXT",
+    "provider_call_id TEXT", "idempotency_key TEXT",
 ]}
 
 PENDING_UPGRADES = (63, 64, *range(67, 105), 109)
