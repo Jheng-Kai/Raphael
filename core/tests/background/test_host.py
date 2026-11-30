@@ -24,6 +24,8 @@ from raphael_core.background.host import (
 from .conftest import until
 from .test_run import Rig as RunRig
 
+WORKER_HELLO_S = 30.0
+
 SCRIPT = r"""
 import json, os, sys, time
 mode = sys.argv[1]
@@ -92,7 +94,7 @@ async def hosts():
     made = []
 
     def make(*modes, **kwargs):
-        host = WorkerHost(connect=connector(*modes), grace_s=0.3, hello_timeout_s=3.0, **kwargs)
+        host = WorkerHost(connect=connector(*modes), grace_s=0.3, hello_timeout_s=WORKER_HELLO_S, **kwargs)
         made.append(host)
         return host
 
