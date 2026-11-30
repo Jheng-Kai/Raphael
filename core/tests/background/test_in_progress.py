@@ -6,9 +6,12 @@ import pytest
 from harness_kit import Clock, CrashPoint, InjectedCrash
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.persona import phrase
+from raphael_core.agent.policy import Action, Confirmations
+from raphael_core.agent.safety import ASK, Screening
 from raphael_core.background.run import RunLimits
 from raphael_core.integrations.client import CallOutcome
 from raphael_core.memory import tool_events
+from raphael_core.protocol import RpcError
 
 from .conftest import TASK_TEXT, call, report, turn, until, use
 from .test_run import Rig as ToolRig
@@ -197,7 +200,8 @@ async def test_a_call_left_in_progress_by_a_crash_is_cut_off_when_the_core_start
     assert "Gmail / send_email: cut off, may have run" in user
 
 
-async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins, make_rig):
+@pytest.mark.parametrize("approved", [False, True], ids=["ordinary", "approved"])
+async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins, make_rig, monkeypatch, approved):
     effects = []
     crash = CrashPoint("event_added")
 
@@ -207,11 +211,27 @@ async def test_builtin_effect_cut_by_restart_leaves_a_cut_off_step(conn, plugins
 
     name = "calendar_add"
     arguments = {"title": "Sample event", "start": "2026-12-01T12:00:00"}
-    first = ToolRig(conn, plugins, calendar=calendar)
+    first = ToolRig(conn, plugins, calendar=calendar, can_wait=approved)
     first.store.start(first.task_id)
     try:
+        if approved:
+            async def ask(*args, **kwargs):
+                return Screening(ASK)
+
+            monkeypatch.setattr(first.gate, "screen", ask)
+            with pytest.raises(RpcError) as paused:
+                await first.tool("use_tool", {"name": name, "arguments": arguments}, "add_event")
+            assert paused.value.data["stop"] == "waiting"
+            waiting = first.run.waiting
+            action = Action(waiting.ref.key, waiting.arguments)
+            confirmations = Confirmations()
+            question = confirmations.open("sample", 0, action, waiting.tier, "en")
+            approval = confirmations.resolve(question.id, True).approval
         with pytest.raises(InjectedCrash, match="event_added"):
-            await first.tool("use_tool", {"name": name, "arguments": arguments}, "add_event")
+            if approved:
+                await first.run.answer_call(waiting, approval, action)
+            else:
+                await first.tool("use_tool", {"name": name, "arguments": arguments}, "add_event")
     finally:
         await first.meteo.http.aclose()
     assert effects == [(name, arguments)]

@@ -1231,19 +1231,25 @@ class TaskRun:
         if ref.kind == BUILTIN:
             # Adding a member that a rule asked about (T1: the owner's yes is all it waited for).
             began = time.perf_counter()
-            result, terminal = await self._dispatch_tool(ref, waiting.arguments,
-                lambda: self._lookup(ref.name, waiting.arguments, approval=approval, action=action),
-                effect=effect, alias=waiting.alias)
+            step = {"tool": ref.name, "server": ref.server, "tier": waiting.tier.name}
+            sent = self._step(kind="tool", outcome="in_progress", ms=0, **step) if effect is not None else None
+            try:
+                result, terminal = await self._dispatch_tool(ref, waiting.arguments,
+                    lambda: self._lookup(ref.name, waiting.arguments, approval=approval, action=action),
+                    effect=effect, alias=waiting.alias)
+            except (RpcError, asyncio.CancelledError):
+                if sent is not None:
+                    self._end_step(sent, outcome="cancelled", reason="cancelled", ms=_ms(began), **step)
+                raise
             if result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
+                if sent is not None:
+                    self._end_step(sent, outcome="ok", ms=_ms(began), **step)
                 self.waiting = Waiting(waiting.alias, ref, dict(waiting.arguments), waiting.call_id, waiting.tier, PASS,
                                        result.data["owner_wait"])
                 raise stopped(WAITING)
             outcome = "ok" if result.ok else ("timeout" if result.error == "timeout" else "error")
             self._gate.record_builtin(ref.name, outcome=outcome, task_id=self.task_id)
-            self._step(
-                kind="tool", tool=ref.name, server=ref.server, tier=waiting.tier.name,
-                outcome=outcome, ms=_ms(began), reason=reason_of(outcome, result.error),
-            )  # fmt: skip
+            self._end_step(sent, outcome=outcome, ms=_ms(began), reason=reason_of(outcome, result.error), **step)
             self._note_result(ref, {"ok": result.ok, "kind": result.error})
             self._note_action(ref, waiting.arguments, result.ok or terminal == ResultClass.DONE_READBACK_FAILED)
             if status is not None:
