@@ -76,8 +76,10 @@ existing row, icon and typography with ordinary routines and event error rows.
 
 R-RT-07: after the core resumes ticking, a timed routine catches up at most once within twelve
 hours, even if an older pending slot was already outside the window. The schedule cursor advances
-with a durable slot that can resume after interruption. A committed run has one turn and one
-task, with the scheduled time and actual start kept separately. Run history returns the stored
+with a durable slot that can resume after interruption. Manual and scheduled admission commit
+the run, turn and linked task together. Restart keeps queued routine tasks available and
+finishes the run history when an interrupted task has already ended its turn. The scheduled
+time and actual start stay separate. Run history returns the stored
 reason codes for skipped slots. The calendar renders reasons in the interface language in the
 timed detail and in the rhythm time's tooltip and accessible label. An unknown code shows the
 generic skipped status.

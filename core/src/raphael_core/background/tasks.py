@@ -47,9 +47,9 @@ from .outcomes import file_named_in
 
 QUEUED, RUNNING, WAITING = "queued", "running", "waiting"
 FINAL_STATES = ("done", "failed", "limit", "cancelled", "interrupted")
-SCHEDULED_TASK_SQL = """EXISTS (
-    SELECT 1 FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id
-    WHERE r.routine_id=worker_tasks.routine_id AND r.turn_id=worker_tasks.turn_id
+ROUTINE_TASK_SQL = """EXISTS (
+    SELECT 1 FROM routine_runs r WHERE r.routine_id=worker_tasks.routine_id
+    AND r.turn_id=worker_tasks.turn_id AND r.finished IS NULL
 )"""
 # File names narrow the scan only after the caller explicitly requires an artifact.
 FILE_NAMES = re.compile(r'(?i)(?<![\w/])([\w.-]+\.(?:html?|xlsx?|pdf|csv|tsv|txt|jsonl?|ndjson|md|docx?|pptx?|rtf|odt|ods|odp|epub|ipynb|'
@@ -804,7 +804,7 @@ class TaskStore:
                 " AND ready_at_ms < ?) AS stale, (mode='delegate') AS silent FROM worker_tasks"
                 " WHERE state IN ('queued', 'running', 'waiting')"
                 " AND (stale OR mode='delegate' OR (NOT ((mode IS NOT NULL OR continuation IS NOT NULL"
-                f" OR {SCHEDULED_TASK_SQL}) AND state='queued')"
+                f" OR {ROUTINE_TASK_SQL}) AND state='queued')"
                 " AND NOT (state='waiting' AND continuation IS NOT NULL)))",
                 (-1 if stale_before_ms is None else stale_before_ms,),
             ).fetchall()

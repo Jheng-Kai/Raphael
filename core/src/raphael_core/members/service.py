@@ -2543,7 +2543,7 @@ class MembersService:
         if run is None:
             return
         turn = self._history.get(turn_id)
-        if turn is None or turn.status in ("running", "confirm"):
+        if turn is None or turn.status in ("queued", "running", "confirm"):
             return
         summary = _line(turn.text or turn.detail or "")
         if turn.status == "error":
@@ -2746,6 +2746,11 @@ class MembersService:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
+        for row in self._conn.execute(
+            "SELECT DISTINCT r.turn_id FROM routine_runs r JOIN agent_turns t ON t.id=r.turn_id "
+            "WHERE r.finished IS NULL AND t.status NOT IN ('queued','running','confirm')"
+        ).fetchall():
+            self._finish_run(row["turn_id"])
         self._ticking = loop.create_task(self._tick_forever())
 
     async def _tick_forever(self) -> None:
@@ -2949,11 +2954,11 @@ class MembersService:
 
         turn_id = None
 
-        def prepare_turn() -> int:
+        def prepare_turn(*, status="running", report="") -> int:
             nonlocal turn_id
             started = self._now_ms()
             self._settings.set("routine_run_window", [*self._run_window(), [routine.member_id, started]], in_transaction=True)
-            turn_id = add_turn(in_transaction=True)
+            turn_id = add_turn(status=status, report=report, in_transaction=True)
             trigger = {key: value for key, value in routine_view(routine).items()
                        if key in ("id", "member_id", "title", "schedule", "when", "app_name")}
             run = self._conn.execute(
@@ -2975,9 +2980,6 @@ class MembersService:
             self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (routine.id,))
             return turn_id
 
-        if claim_id is None:
-            with self._conn:
-                prepare_turn()
         model = speaker.model or self._settings.get("agent_model")
         model = model.strip() if isinstance(model, str) and model.strip() else ""
         task_id = None
@@ -2989,19 +2991,18 @@ class MembersService:
                 model=model,
                 member_id=routine.member_id,
                 routine_id=routine.id,
-                **({"prepare_routine_turn": prepare_turn} if claim_id is not None else {}),
+                prepare_routine_turn=prepare_turn,
             )
         except Refused as refused:
             report = phrase(language, refused.kind)
             if claim_id is None:
-                self._history.resolve(turn_id, prefix="", text=report, status="error")
+                with self._conn:
+                    prepare_turn(status="error", report=report)
             else:
                 self._skip_slot(routine, claim_id, refused.kind)
                 turn_id = add_turn(status="error", report=report)
             logger.info("A routine could not run: %s", refused.kind)
         else:
-            if claim_id is None:
-                self._background.attach_turn(task_id, turn_id)
             logger.info("A routine runs: %d (task %d)", routine.id, task_id)
         assert turn_id is not None
         self.turn_arrived(turn_id)

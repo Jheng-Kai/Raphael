@@ -151,7 +151,7 @@ from .routine_outcome import failure as routine_failure
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
 from .outcomes import computer_files, exists_unreadable, file_named_in, named_files, worker_trace
 from .handback import title
-from .tasks import FINAL_STATES, QUEUED, RUNNING, SCHEDULED_TASK_SQL, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
+from .tasks import FINAL_STATES, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
 
 logger = logging.getLogger(__name__)
 
@@ -1026,7 +1026,7 @@ class BackgroundService:
         self.recover_owner_waits()
         self._deliver_handoffs()
         for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='queued'"
-                f" AND (mode IS NOT NULL OR continuation IS NOT NULL OR {SCHEDULED_TASK_SQL})"):
+                f" AND (mode IS NOT NULL OR continuation IS NOT NULL OR {ROUTINE_TASK_SQL})"):
             if row[0] not in self._queue:
                 self._queue.append(row[0])
         for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE state='waiting' AND continuation IS NOT NULL"):
