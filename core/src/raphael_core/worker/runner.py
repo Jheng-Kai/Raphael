@@ -88,6 +88,7 @@ class CoreHost:
         content, prompt_tokens = reply.get("content"), reply.get("prompt_tokens")
         return Turn(content if isinstance(content, str) else "", calls,
                     responses_output=reply.get("responses_output", []),
+                    anthropic_output=reply.get("anthropic_output", []),
                     finish_reason=LENGTH if reply.get("finish_reason") == LENGTH else "",
                     prompt_tokens=prompt_tokens if type(prompt_tokens) is int else 0,
                     tools=[item for item in reply["tools"] if _is_tool(item)] if isinstance(reply.get("tools"), list) else None)

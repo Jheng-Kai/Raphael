@@ -274,7 +274,7 @@ class NarratedLoop:
         return Turn(answer.content, [
             Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls
         ], responses_output=getattr(answer, "responses_output", []), finish_reason=getattr(answer, "finish_reason", ""),
-            prompt_tokens=answer.prompt_tokens, tools=list(tools))
+            prompt_tokens=answer.prompt_tokens, tools=list(tools), anthropic_output=getattr(answer, "anthropic_output", []))
 
     def _fits(self, text: str) -> bool:
         """Whether `text`, said between steps, is in the owner's language."""

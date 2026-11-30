@@ -189,6 +189,7 @@ class Turn:
     finish_reason: str = ""
     prompt_tokens: int = 0
     tools: list[dict] | None = None
+    anthropic_output: list[dict] = field(default_factory=list, repr=False)
 
 
 @dataclass
@@ -264,6 +265,8 @@ def _assistant_message(turn: Turn) -> dict[str, Any]:
     message: dict[str, Any] = {"role": "assistant", "content": turn.content or None}
     if turn.responses_output:
         message["responses_output"] = turn.responses_output
+    if turn.anthropic_output:
+        message["anthropic_output"] = turn.anthropic_output
     if turn.calls:
         message["tool_calls"] = [
             {

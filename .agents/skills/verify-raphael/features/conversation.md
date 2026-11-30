@@ -1944,9 +1944,11 @@ unresolved errors (R-CONTEXT-02). A failed summary falls back to a static checkp
 Compaction installs only smaller checkpoints. If it cannot shrink the request, the
 turn reports the context limit, including during the summarizer's pause (R-CONTEXT-03).
 A provider's "too long" shrinks and sends again, at most three times. Contracts:
-`core/tests/worker/test_context.py`, `core/tests/background/test_long_job.py`, and for
-the ChatGPT plan's Responses items `core/tests/brain/test_chatgpt.py`. No fake here
-proves what the real Responses API accepts: run one real long round on a sign-in.
+`core/tests/worker/test_context.py` and `core/tests/background/test_long_job.py`.
+The captured requests also check Anthropic signed and redacted thinking and
+Responses reasoning and tool pairs after compaction (R-CONTEXT-04). The ChatGPT
+plan's stream contracts are in `core/tests/brain/test_chatgpt.py`. Provider
+acceptance requires a real long round.
 
 ## The one conversation and scroll fade
 

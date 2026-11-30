@@ -288,8 +288,9 @@ def _tokens(text: str) -> int:
 def estimate(message: dict[str, Any]) -> int:
     """About how many tokens `message` is to a provider."""
     total = 4
-    if message.get("responses_output"):  # what goes on the wire in place of its words and calls
-        return total + _tokens(json.dumps(message["responses_output"], ensure_ascii=False, default=str))
+    native = message.get("responses_output") or message.get("anthropic_output")
+    if native:
+        return total + _tokens(json.dumps(native, ensure_ascii=False, default=str))
     content = message.get("content")
     if isinstance(content, str):
         total += _tokens(content)
@@ -488,22 +489,21 @@ def _dedupe_results(messages: Sequence[dict[str, Any]], calls: dict[str, tuple[s
 
 
 def shorten_results(messages: Sequence[dict[str, Any]], kept_from: int) -> None:
-    """Identical results left to the newest copy; the results before `kept_from` made one line each,
-    still marked as data, and their rounds without reasoning items. A call whose reasoning item is gone
-    may not name the id it came with (the API asks for the item it is bound to), so what goes is the
-    whole of `responses_output`: the provider sends the round from its words and calls, with no ids."""
     calls = _calls_by_id(messages)
     _dedupe_results(messages, calls)
-    for message in messages[: max(kept_from, 0)]:
-        role = message.get("role")
-        if role == "assistant":
-            message.pop("responses_output", None)
-        elif role == "tool" and not _is_short(message.get("content")):
+    older = messages[:max(kept_from, 0)]
+    for message in older:
+        if message.get("role") == "tool" and not _is_short(message.get("content")):
             name, raw_arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
             if _tool_details(name, raw_arguments, message.get("content")):
                 continue
             ok = _unwrapped(message.get("content"))[0]
             message["content"] = wrap_untrusted(name, SHORTENED + scrub(one_line(name, raw_arguments, message.get("content"))), ok=ok)
+    stubbed = {message.get("tool_call_id") for message in older if message.get("role") == "tool"
+               and _unwrapped(message.get("content"))[1].startswith(SHORTENED)}
+    for message in older:
+        if message.get("role") == "assistant" and all(call.get("id") in stubbed for call in message.get("tool_calls", ())):
+            message.pop("responses_output", None)
 
 
 def shorten_old_rounds(messages: Sequence[dict[str, Any]], keep: int) -> None:
@@ -536,21 +536,29 @@ def _tail_start(messages: Sequence[dict[str, Any]], budget: int) -> int:
 
 
 def sanitize_tool_pairs(messages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """`messages` without a result whose call is gone or a call whose result is, which a provider
-    refuses. The last batch of calls may still be waiting for its results, and stays. A round that
-    lost a call loses its `responses_output`: that would send the call again."""
     calls = _calls_by_id(messages)
     answered = {message.get("tool_call_id") for message in messages if message.get("role") == "tool"}
     kept = [message for message in messages if message.get("role") != "tool" or message.get("tool_call_id") in calls]
     last = next((i for i in range(len(kept) - 1, -1, -1) if kept[i].get("role") != "tool"), -1)
     under_way = kept[last] if last >= 0 and kept[last].get("role") == "assistant" else None
-    for message in kept:
-        if message is under_way or not _asks_for_calls(message):
+    for index in range(len(kept) - 1, -1, -1):
+        message = kept[index]
+        if not _asks_for_calls(message):
             continue
         made = [call for call in message["tool_calls"] if call.get("id") in answered]
+        if message is under_way and not made:
+            continue
         if len(made) == len(message["tool_calls"]):
             continue
+        if made and (message.get("responses_output") or message.get("anthropic_output")):
+            for position, call in enumerate(message["tool_calls"], index + 1):
+                if call.get("id") not in answered:
+                    name = call["function"]["name"]
+                    receipt = wrap_untrusted(name, "Not made: no result was recorded for this call.", ok=False)
+                    kept.insert(position, {"role": "tool", "tool_call_id": call["id"], "content": receipt})
+            continue
         message.pop("responses_output", None)
+        message.pop("anthropic_output", None)
         if made:
             message["tool_calls"] = made
         else:

@@ -746,6 +746,7 @@ class TaskRun:
             "content": turn.content,
             **({"tools": list(self.snapshot.definitions)} if not wrap_up and previous_tools != self.snapshot.definitions else {}),
             **({"responses_output": turn.responses_output} if getattr(turn, "responses_output", None) else {}),
+            **({"anthropic_output": turn.anthropic_output} if getattr(turn, "anthropic_output", None) else {}),
             # Only a reply the output limit cut off is reported as such.
             **({"finish_reason": "length"} if getattr(turn, "finish_reason", "") == "length" else {}),
             **({"prompt_tokens": turn.prompt_tokens} if turn.prompt_tokens else {}),

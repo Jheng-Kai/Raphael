@@ -452,7 +452,7 @@ class AnthropicProvider(CompatibleProvider):
     async def chat_tools(self, *, messages, tools, cache_ttl=None, **kwargs):
         if cache_ttl:
             messages = prompt_cache.mark(messages, tools, cache_ttl)
-        return await super().chat_tools(messages=messages, tools=tools, **kwargs)
+        return await super().chat_tools(messages=messages, tools=tools, _native_anthropic=True, **kwargs)
 
     async def _request(self, method, path, key, timeout_s, body=None, **kwargs):
         if path != "/chat/completions":
@@ -476,6 +476,14 @@ class AnthropicProvider(CompatibleProvider):
                             block["cache_control"] = part.pop("cache_control")
                     block["content"] = parts
                 content = [block]
+            elif role == "assistant" and message.get("anthropic_output"):
+                content = list(message["anthropic_output"])
+                marked = _anthropic_content(message.get("content"))
+                marker = next((part["cache_control"] for part in reversed(marked) if "cache_control" in part), None)
+                if marker is not None:
+                    index = next((i for i in range(len(content) - 1, -1, -1) if content[i]["type"] == "text"), None)
+                    if index is not None:
+                        content[index] = {**content[index], "cache_control": marker}
             else:
                 content = _anthropic_content(message.get("content"))
                 for call in message.get("tool_calls", []):
@@ -491,16 +499,23 @@ class AnthropicProvider(CompatibleProvider):
                 messages.append({"role": role, "content": content})
         native = {"model": body["model"], "messages": messages, "max_tokens": body["max_tokens"]}
         effort = body.get("reasoning", {}).get("effort", "none")
+        total_budget = body.get("_total_output_budget", False)
         if effort != "none":
             if re.match(r"claude-[a-z]+-(?:4[.-][6-9]|[5-9](?:[.-]|$))", body["model"]):
                 native["thinking"] = {"type": "adaptive"}
                 native["output_config"] = {"effort": effort if effort in ("low", "medium", "high") else
                                           "low" if effort == "minimal" else "high"}
-                native["max_tokens"] += 2048
+                if not total_budget:
+                    native["max_tokens"] += 2048
             else:
                 budget = {"minimal": 1024, "low": 1024, "medium": 2048, "high": 4096}.get(effort, 4096)
+                if total_budget:
+                    budget = min(budget, native["max_tokens"] - 1)
+                    if budget < 1024:
+                        raise OpenRouterError(400, "context_overflow", "Insufficient context for the configured thinking budget")
+                else:
+                    native["max_tokens"] += budget
                 native["thinking"] = {"type": "enabled", "budget_tokens": budget}
-                native["max_tokens"] += budget
         if system:
             native["system"] = system[0]["text"] if len(system) == 1 and "cache_control" not in system[0] else system
         tools = [{"name": t["function"]["name"], "description": t["function"].get("description", ""),
@@ -541,7 +556,11 @@ class AnthropicProvider(CompatibleProvider):
                                                 "cache_write_tokens": metered.cache_write,
                                                 "cache_write_long_tokens": metered.cache_write_long}}}
         self._usage(normalized, body["model"])
-        return _Reply(reply.status, normalized, reply.latency_ms)
+        blocks = data["content"]
+        preserved = []
+        if calls and any(block.get("type") in ("thinking", "redacted_thinking") for block in blocks):
+            preserved = [block for block in blocks if block.get("type") in ("thinking", "redacted_thinking", "text", "tool_use")]
+        return _Reply(reply.status, normalized, reply.latency_ms, anthropic_output=preserved)
 
     async def models(self, timeout_s=5):
         rows = await self._pages("/v1/models", "data", timeout_s)

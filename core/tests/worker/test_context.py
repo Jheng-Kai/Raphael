@@ -6,11 +6,13 @@ import itertools
 import json
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from raphael_core.agent.narration import NarratedLoop
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, OpenRouterError, TextCompletion
-from raphael_core.brain.providers.chatgpt import _input
+from raphael_core.brain.providers.chatgpt import ChatGPTProvider, _input
+from raphael_core.brain.providers.clients import AnthropicProvider
 from raphael_core.worker import context as context_module
 from raphael_core.worker.context import (
     CONTEXT_OVERFLOW,
@@ -854,6 +856,92 @@ def responses_round(n, size=3000):
          "tool_calls": [{"id": f"c{n}", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}]},
         {"role": "tool", "tool_call_id": f"c{n}", "content": wrap_untrusted("read_file", "r" * size + str(n), ok=True)},
     ]
+
+
+async def test_compacted_anthropic_thinking_tool_round_is_still_accepted():
+    signed = {"type": "thinking", "thinking": "Consider the latest receipt.", "signature": "fixture-signature"}
+    redacted = {"type": "redacted_thinking", "data": "fixture-redacted"}
+    call = {"type": "tool_use", "id": "toolu_signed", "name": "read_file", "input": {"path": "receipt.md"}}
+    requests = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        requests.append(body)
+        input_tokens = len(request.content) // 4
+        if len(requests) == 1:
+            blocks = [signed, redacted, call]
+            input_tokens = 5_300
+        elif "tools" in body:
+            blocks = [{"type": "text", "text": '{"text":"Done."}'}]
+        else:
+            blocks = [{"type": "text", "text": CHECKPOINT.format(actions="1. READ earlier receipts.")}]
+        return httpx.Response(200, json={"content": blocks, "usage": {"input_tokens": input_tokens}})
+
+    async def execute(*_):
+        return ToolOutcome(True, content="new receipt " * 380)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        client = AnthropicProvider("anthropic", "https://example.com", lambda: "fixture", http=http)
+        loop = NarratedLoop(client=client, model="claude-sonnet-4-5", ledger=SimpleNamespace(add=lambda **_: None),
+                            language="en", plain=True, system="S", user="U", tools=TOOLS,
+                            progress=lambda _: None, execute=execute, context_window=8_000, reasoning_effort="low")
+        loop.messages = opened(*rounds(4, body="plain " * 550))
+        outcome = await loop.run()
+
+    assert outcome.status == "done"
+    sent = requests[-1]["messages"]
+    assert "<context_summary>" in plain_text(sent)
+    index = next(i for i, message in enumerate(sent) if any(block.get("id") == call["id"] for block in message["content"]))
+    assert sent[index]["content"] == [signed, redacted, call]
+    assert sent[index + 1]["content"][0]["tool_use_id"] == call["id"]
+    for request in (requests[0], requests[-1]):
+        assert request["thinking"]["budget_tokens"] < request["max_tokens"] <= 2_000
+
+
+async def test_compacted_responses_round_keeps_reasoning_for_the_surviving_result():
+    assistant, result = responses_round(100, size=100)
+    reasoning, surviving = assistant["responses_output"]
+    assistant["responses_output"].append({**surviving, "id": "fc_missing", "call_id": "c_missing"})
+    assistant["tool_calls"].append({
+        "id": "c_missing", "type": "function", "function": {"name": "read_file", "arguments": "{}"},
+    })
+    messages = opened(*rounds(34), assistant, result, *responses_round(101, size=200))
+    requests = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        requests.append(body)
+        text = '{"text":"Done."}' if "tools" in body else CHECKPOINT.format(actions="1. READ earlier receipts.")
+        packet = {"type": "response.completed", "response": {"status": "completed", "output": [
+            {"type": "message", "content": [{"type": "output_text", "text": text}]},
+        ]}}
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=f"data: {json.dumps(packet)}\n\n")
+
+    async def access_token():
+        return "fixture"
+
+    async def execute(*_):
+        pytest.fail("resuming a tool round must not replay tools")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        auth = SimpleNamespace(access_token=access_token, session=lambda: None, check_session=lambda _: None,
+                               http=lambda: http, model_rows=[])
+        loop = NarratedLoop(client=ChatGPTProvider(auth), model="chosen-model", ledger=SimpleNamespace(add=lambda **_: None),
+                            language="en", plain=True, system="S", user="U", tools=TOOLS,
+                            progress=lambda _: None, execute=execute, context_window=32_000)
+        loop.messages = messages
+        outcome = await loop.run()
+
+    assert outcome.status == "done"
+    items = requests[-1]["input"]
+    assert "<context_summary>" in plain_text(items)
+    assert reasoning in items
+    assert surviving in items
+    assert any(item.get("type") == "function_call_output" and item["call_id"] == surviving["call_id"] for item in items)
+    calls = [item["call_id"] for item in items if item.get("type") == "function_call"]
+    results = [item["call_id"] for item in items if item.get("type") == "function_call_output"]
+    assert calls == results
+    assert any(item.get("call_id") == "c_missing" and "Not made:" in item.get("output", "") for item in items)
 
 
 async def test_old_rounds_lose_their_reasoning_and_item_ids_and_what_is_sent_is_still_well_formed():
