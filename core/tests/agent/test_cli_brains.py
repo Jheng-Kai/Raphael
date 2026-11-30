@@ -1146,7 +1146,8 @@ def test_a_released_mac_window_is_never_ended_by_the_sign_in_time(tmp_path):
     follow.start()
     follow.join(0.2)
     assert follow.is_alive() and window.poll() is None, "the time a sign-in may take ended it"
-    (window.folder / "code").write_text("0\n", encoding="utf-8")
+    (window.folder / "code.part").write_text("0\n", encoding="utf-8")
+    os.replace(window.folder / "code.part", window.folder / "code")
     follow.join(5)
     assert ended == [0] and not window.folder.exists()
 
