@@ -2569,9 +2569,9 @@ COMMIT;
 """
 
 
-_MIGRATIONS[105] = """
+_MIGRATIONS[109] = """
 BEGIN;
-CREATE TABLE tool_effects (
+CREATE TABLE IF NOT EXISTS tool_effects (
     turn_key TEXT NOT NULL,
     call_id TEXT NOT NULL,
     turn_id INTEGER REFERENCES agent_turns(id) ON DELETE CASCADE,
@@ -2584,16 +2584,16 @@ CREATE TABLE tool_effects (
     result TEXT,
     PRIMARY KEY (turn_key, call_id)
 );
-CREATE INDEX tool_effects_turn ON tool_effects(turn_id);
-CREATE INDEX tool_effects_task ON tool_effects(task_id);
-CREATE INDEX tool_effects_unfinished ON tool_effects(state) WHERE state IN ('approved','started');
-CREATE TRIGGER clear_turn_tool_effects AFTER DELETE ON agent_turns BEGIN
+CREATE INDEX IF NOT EXISTS tool_effects_turn ON tool_effects(turn_id);
+CREATE INDEX IF NOT EXISTS tool_effects_task ON tool_effects(task_id);
+CREATE INDEX IF NOT EXISTS tool_effects_unfinished ON tool_effects(state) WHERE state IN ('approved','started');
+CREATE TRIGGER IF NOT EXISTS clear_turn_tool_effects AFTER DELETE ON agent_turns BEGIN
     DELETE FROM tool_effects WHERE turn_id=OLD.id;
 END;
-CREATE TRIGGER clear_task_tool_effects AFTER DELETE ON worker_tasks BEGIN
+CREATE TRIGGER IF NOT EXISTS clear_task_tool_effects AFTER DELETE ON worker_tasks BEGIN
     DELETE FROM tool_effects WHERE task_id=OLD.id;
 END;
-PRAGMA user_version = 105;
+PRAGMA user_version = 109;
 COMMIT;
 """
 

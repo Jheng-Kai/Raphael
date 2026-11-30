@@ -435,7 +435,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 105
+LATEST = 109
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -786,12 +786,29 @@ SCHEMA_V104 = {**SCHEMA_V103, "routine_slots": [
     "skipped_at INTEGER", "reason TEXT",
 ]}
 
-SCHEMA_V105 = {**SCHEMA_V104, "tool_effects": [
+SCHEMA_V109 = {**SCHEMA_V104, "tool_effects": [
     "turn_key TEXT PK NOT NULL", "call_id TEXT PK NOT NULL", "turn_id INTEGER", "task_id INTEGER",
     "tool TEXT NOT NULL", "digest TEXT NOT NULL", "state TEXT NOT NULL", "approval TEXT", "result TEXT",
 ]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 106))
+PENDING_UPGRADES = (63, 64, *range(67, 105), 109)
+
+
+def test_effect_receipts_are_migrated_after_schema_107(monkeypatch, tmp_path):
+    path = tmp_path / "v107.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 104)
+        conn = db.connect(path)
+    with conn:
+        conn.execute("ALTER TABLE agent_turns ADD COLUMN plan_input TEXT")
+        conn.execute("PRAGMA user_version = 107")
+    conn.close()
+
+    upgraded = db.connect(path)
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 109
+    assert "tool_effects" in schema_names(upgraded, "table")
+    assert "plan_input" in {row[1] for row in upgraded.execute("PRAGMA table_info(agent_turns)")}
+    upgraded.close()
 
 
 def test_upgrade_preserves_computer_choice_and_removes_desktop_control(monkeypatch, tmp_path):
@@ -860,7 +877,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
     db.migrate(conn)
     assert steps == expected_steps
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V105.items():
+    for table, columns in SCHEMA_V109.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry = conn.execute("SELECT kind,label,hint,origin,members,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1029,7 +1046,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V105) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V109) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1054,7 +1071,7 @@ def test_connect_creates_the_latest_schema(conn):
         "tool_effects_unfinished",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V105.items():
+    for table, columns in SCHEMA_V109.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [
