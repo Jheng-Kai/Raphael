@@ -74,7 +74,7 @@ from .config import (
     parse_new_server,
     shape_fingerprint,
 )
-from .descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR
+from .descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR, tool_traits
 from .inventory import app_state, mark_duplicates, read_inventory, unreadable
 from .oauth import OpenBrowser, VaultTokenStorage, open_in_browser, revoke
 from .toolsets import tool_kind
@@ -1010,7 +1010,10 @@ class IntegrationsService:
             return None
         pin = (server.tool_pins or {}).get(tool.name)
         if pin is None or not pin.matches(current):
-            return DescriptorChange(current, pin is None, pin is not None and pin.inputs_changed(current))
+            if pin is None:
+                return DescriptorChange(current, True, False)
+            return DescriptorChange(current, False, pin.inputs_changed(current),
+                                    tool.description != current.description, tool_traits(tool) != tool_traits(current))
         return None
 
     def _keep_descriptors(self, server: ServerConfig, listed: list[ToolRecord]) -> None:

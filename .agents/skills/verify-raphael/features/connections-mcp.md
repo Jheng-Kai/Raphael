@@ -4,10 +4,18 @@
 
 R-CONNECT-08. The initial list and the saved list on upgrade establish the accepted fingerprints. A refreshed list
 can show newer descriptors while the accepted fingerprints stay pinned. Dispatch checks the live descriptor on the
-connection that sends the tool call, including on a warm session. The shared permission card names the app and tool
-and displays the new description and any input change before approval. A background task pauses on its existing
-waiting question when the owner can answer. Allow All records automatic acceptance in the audit and still respects
-an explicit Ask First rule. Check the foreground and background permission journeys and the fifteen card locales.
+connection that sends the tool call, including on a warm session. The shared permission card names the app and tool,
+displays the new description, and says what changed: its description, its inputs, or what the tool says about itself.
+Until the owner accepts, the model is still offered the approved text and inputs. A yes covers a wording-only change that
+keeps differing on every listing. A background task pauses on its existing waiting question when the owner can answer.
+A call with nobody to ask (a routine's trigger or precheck, the home calendar, a plain read) is held with a reason the
+owner sees: the routine's error and one notice in its thread name the app and tool and where to review it, and one
+review pins the tool so the next run passes. The owner's own Send of a mail or Slack draft accepts the live tool, audited,
+unless a Never forbids it. A call refused for another reason (a tool turned off, a read of Raphael's own data without
+consent) is told as that reason. Raphael's own connectors are pinned again from what Raphael installs when it syncs them;
+editing a custom server to another place drops its old pins. The recent actions list an accepted change in its own words,
+never as a failure. Allow All records automatic acceptance in the audit and still respects an explicit Ask First rule.
+Check the foreground and background permission journeys and the fifteen card locales.
 
 ## Closing cards by choice or by sending a message
 

@@ -291,6 +291,27 @@ async def test_mcp_descriptor_change_requires_new_owner_approval(owner, plugins,
     assert calls == ["look"]
 
 
+@pytest.mark.parametrize("what, said, unsaid", [
+    ("description", "Its description changed.", ("Its inputs changed.", "about itself")),
+    ("inputs", "Its inputs changed.", ("Its description changed.", "about itself")),
+    ("annotations", "What it says about itself changed.", ("Its description changed.", "Its inputs changed.")),
+])
+async def test_the_card_for_a_changed_tool_says_what_changed(owner, plugins, calls, client, what, said, unsaid):
+    from integrations import fake_server
+
+    await plugins.connect(look="T1")
+    live = fake_server.build(describe="Find a note by topic." if what == "description" else "Look something up.",
+                             renamed=what == "inputs")
+    live._tool_manager.get_tool("look").annotations.read_only_hint = what != "annotations"
+    plugins.servers.by_name["Notes"] = live
+    script(client, tool="Notes__look", arguments={"query" if what == "inputs" else "topic": "tea"})
+    asked = await typed(owner.rig, "Find a note about tea")
+    assert calls == [] and asked["status"] == "confirm"
+    [card] = owner.cards_of(asked["turn_id"])
+    assert said in card.summary
+    assert not any(other in card.summary for other in unsaid)
+
+
 async def test_denying_a_descriptor_change_leaves_the_tool_held(owner, plugins, calls, client):
     from integrations import fake_server
 
