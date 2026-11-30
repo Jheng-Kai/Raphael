@@ -3,22 +3,24 @@
 ## Approval for a new or changed MCP tool
 
 R-CONNECT-08. The model reads only descriptor text that was approved or that the app ships; a call never runs on a changed
-descriptor without a yes, except the one call of a draft the owner sends; nothing pins a descriptor the owner has not seen.
-The initial list and the saved list on upgrade establish the accepted fingerprints. A refreshed list or a new sign-in can
-show newer descriptors, but only the approved ones are saved and offered: a changed or added tool keeps its approved text
-and inputs, or is stored held, until it is accepted. Dispatch checks the live descriptor on the connection that sends the
-tool call, including on a warm session, and on the connection a background task keeps. The shared permission card names the
-app and tool, displays the new description, and says what changed: its description, its inputs, or what the tool says about
-itself. A yes pins the descriptor the card showed; a wording-only drift after the yes still runs once and pins nothing.
-A call with nobody to ask (a routine's trigger or precheck, the home calendar, a plain read) is held with a reason the
-owner sees: the routine's error and one notice in its thread name the app and tool and where to review it, the calendar
-page says the same reason, a later change is told again, and one review pins the tool so the next run passes. The owner's
-own Send of a mail or Slack draft runs the live tool once, audited, and pins nothing, unless a Never forbids it. A call
-refused for another reason (a tool turned off, a read of Raphael's own data without consent) is told as that reason. The
-bundled Google tools that the app ships are pinned again from what the app ships when they sync and when Connect apps is
-opened; Composio's three router tools are pinned again only while their inputs and hints are the expected ones; editing a
-custom server to another place drops its old pins. The recent actions list an accepted change in its own words, never as a
-failure. Allow All records automatic acceptance in the audit and still respects an explicit Ask First rule.
+descriptor without a yes, except the one call of a draft the owner sends and a call under Allow All; nothing pins a
+descriptor the owner has not seen. The initial list and the saved list on upgrade establish the accepted fingerprints. A
+refresh, a new sign-in or an edit that keeps a server's address saves a tool only while it matches what was approved, and the
+model is offered only such tools: a changed tool keeps its approved text and inputs, an added tool is not offered at all.
+Dispatch checks the live descriptor on the connection that sends the call, including on a warm session and on the one a
+background task keeps. The shared permission card names the app and tool, shows the new description and says what changed:
+its description, its inputs, or what the tool says about itself. A yes pins the descriptor the card showed; a wording-only
+drift after the yes still runs once and pins nothing. A call under Allow All, and the owner's own Send of a mail or Slack
+draft, runs the live tool once, pins nothing and is audited as a plain call, never as an accepted change; a Never still
+refuses the send. A call with nobody to ask (a routine's trigger or precheck, the home calendar, a plain read) is held with a
+reason the owner sees: the routine's error and one notice in its thread name the app and tool and where to review it, the
+calendar page says the same reason, a later change is told again, and the next run passes once the change is reviewed or
+undone. A call refused for another reason (a tool turned off, a read of Raphael's own data without consent) is told as that
+reason. The bundled Google tools that the app ships are pinned again from what the app ships when they sync and when Connect
+apps is opened. Composio's three router tools are offered with descriptions the app ships and no explanatory word in their
+inputs, and a listing is accepted only when its inputs have the shape the app expects; any other change, or a router tool of
+an unknown shape, keeps the approved tool and asks. Editing a custom server to another place drops its old pins. The recent
+actions list an accepted change in its own words, never as a failure. Allow All still respects an explicit Ask First rule.
 Check the foreground and background permission journeys and the fifteen card locales.
 
 ## Closing cards by choice or by sending a message
