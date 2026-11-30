@@ -2,15 +2,18 @@ import { Window } from "happy-dom";
 import { expect, it, vi } from "vitest";
 import { checkRendered } from "./checks.mjs";
 
-it.each(["light", "dark"])("checks the expanded sidebar release row's colour and alignment in %s", theme => {
+it.each(["light", "dark"])("checks the sidebar release row's colour and alignment in %s", theme => {
   const browser = new Window();
   const { document } = browser;
-  const blue = "#086ba9";
-  const iconBlue = theme === "light" ? "#0a7cc4" : blue;
+  const blue = theme === "light" ? "#0a7cc4" : "#5cc4ff";
+  const text = theme === "light" ? "#0a0a0a" : "#f5f5f5";
+  const line = theme === "light" ? "#dedede" : "#303030";
   document.body.innerHTML = `<style>
-      :root { --raphael-icon: ${iconBlue}; --raphael-text: ${blue}; }
-      .sidebar-update-btn { color: var(--raphael-text); text-align: center; }
-    </style><nav class="side"><button class="sidebar-update-btn"><svg class="i"></svg><span class="nav-t">Restart to update</span></button></nav>`;
+      :root { --raphael-icon: ${blue}; --text: ${text}; --line: ${line}; }
+      .sidebar-update-btn { color: var(--text); border: 1px solid var(--line); text-align: center; }
+      .sidebar-update-btn[data-update-ready], .sidebar-update-btn[data-update-updating] { border-color: var(--raphael-icon); }
+      .sidebar-update-btn .i { color: var(--raphael-icon); }
+    </style><nav class="side"><button class="sidebar-update-btn" data-update-ready><svg class="i"></svg><span class="nav-t">Restart to update</span></button></nav>`;
   const button = document.querySelector("button"), icon = button.querySelector("svg"), words = button.querySelector(".nav-t");
   const rect = (left, right) => ({ left, right, width: right - left, top: 0, bottom: 20, height: 20 });
   button.getBoundingClientRect = () => rect(0, 200);
@@ -20,11 +23,49 @@ it.each(["light", "dark"])("checks the expanded sidebar release row's colour and
   vi.stubGlobal("document", document);
   vi.stubGlobal("innerWidth", 1120);
   vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
+  const ready = () => checkRendered("sidebar-update");
   try {
-    expect(checkRendered("sidebar-update")).toEqual({ check: "sidebar-update" });
+    for (const state of ["ready", "updating"]) {
+      button.toggleAttribute("data-update-ready", state === "ready");
+      button.toggleAttribute("data-update-updating", state === "updating");
+      button.disabled = state === "updating";
+      words.textContent = state === "ready" ? "Restart to update" : "Updating";
+      const name = state === "ready" ? "sidebar-update" : "sidebar-update:updating";
+      const check = () => checkRendered(name);
+      expect.soft(check()).toEqual({ check: name });
+      button.style.borderColor = "var(--line)";
+      expect.soft(check).toThrow("the update pill has a 1px Raphael-blue border");
+      button.style.removeProperty("border-color");
+      words.style.color = "var(--raphael-icon)";
+      expect.soft(check).toThrow("the update action uses the normal text colour");
+      words.style.removeProperty("color");
+    }
+    button.removeAttribute("data-update-updating");
+    button.disabled = false;
+    words.setAttribute("data-update-waiting", "");
+    words.textContent = "Waiting for members";
+    button.title = words.textContent;
+    const waiting = () => checkRendered("sidebar-update:waiting");
+    expect.soft(waiting).not.toThrow();
+    expect.soft(ready).toThrow("the ready update row is visible");
+    button.style.borderColor = "var(--raphael-icon)";
+    expect.soft(waiting).toThrow("the waiting or error row has the ordinary 1px border");
+    button.style.removeProperty("border-color");
+
+    words.removeAttribute("data-update-waiting");
+    button.setAttribute("data-update-error", "");
+    const error = () => checkRendered("sidebar-update:error");
+    expect.soft(error).not.toThrow();
+    button.style.borderColor = "var(--raphael-icon)";
+    expect.soft(error).toThrow("the waiting or error row has the ordinary 1px border");
+    button.removeAttribute("data-update-error");
+    words.textContent = "Restart to update";
+    button.removeAttribute("title");
+    button.setAttribute("data-update-ready", "");
+    button.style.removeProperty("border-color");
     icon.getBoundingClientRect = () => rect(12, 28);
     words.getBoundingClientRect = () => rect(36, 140);
-    expect(() => checkRendered("sidebar-update")).toThrow("centred in the button");
+    expect.soft(ready).toThrow("centred in the button");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

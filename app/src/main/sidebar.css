@@ -80,7 +80,7 @@
 :root[data-sidebar-collapsed] .side-foot .nav-t { display: none; }
 :root[data-sidebar-collapsed] .sidebar-apps-icon { display: inline-flex; }
 :root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn { border-color: transparent; }
-:root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn:is([data-update-ready], [data-update-updating], [data-update-error]) { border-radius: var(--r-pill); color: var(--raphael-icon); }
+:root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn:is([data-update-ready], [data-update-updating], [data-update-error]) { border-radius: var(--r-pill); }
 :root[data-sidebar-collapsed] .side .side-foot .sidebar-update-act { display: none; }
 :root[data-sidebar-narrow] .side-edge { display: none; }
 /* Where a dragged row lands: one line between two rows, the row itself dimmed in its place. */
@@ -117,7 +117,9 @@
 .side .side-foot .sidebar-update[hidden] { display: none; }
 .side .side-foot .sidebar-update-btn { justify-content: center; text-align: center; width: 100%; min-height: 40px; height: auto; border: 1px solid var(--line); border-radius: var(--r-pill); padding-inline: 12px; background: transparent; color: var(--text); }
 .side .side-foot .sidebar-update-btn:is(:hover, :active):not(:disabled) { background: var(--hover); }
-.side .side-foot .sidebar-update-btn:is([data-update-ready], [data-update-updating]) { color: var(--raphael-text); font-size: var(--fs-sm); font-weight: var(--weight-medium); }
+.side .side-foot .sidebar-update-btn:is([data-update-ready], [data-update-updating]) { border-color: var(--raphael-icon); font-size: var(--fs-sm); font-weight: var(--weight-medium); }
+.side .side-foot .sidebar-update-btn:is([data-update-ready], [data-update-updating]) > .i,
+:root[data-sidebar-collapsed] .side .side-foot .sidebar-update-btn[data-update-error] > .i { color: var(--raphael-icon); }
 .side .side-foot .sidebar-update-btn .nav-t { overflow-wrap: anywhere; }
 :root:not([data-sidebar-collapsed]) .side .side-foot .sidebar-update-btn[data-update-error] > .i { display: none; }
 .side .side-foot .sidebar-update-btn [data-update-waiting] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: normal; text-align: start; overflow-wrap: normal; }

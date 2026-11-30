@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { columnHTML } from "./member-column";
 import { setLocale } from "./i18n";
 import { createSidebar } from "./sidebar";
+import { updateNoticeHTML } from "./update-notice";
 import { iconHTML } from "./service-mark";
 import { serviceIconOf } from "./service-icons";
 import { ownerFaceHTML, ownerName, setOwnerProfile } from "./owner-avatar";
@@ -340,12 +341,61 @@ test("private timeline events use the full conversation column", () => {
   expect(css).toMatch(/\.page-agent \.tn > \.ra \{[^}]*max-width: 100%;/);
 });
 
-test("the update row centres its content and uses Raphael's blue for ready and updating", () => {
-  const css = readFileSync("src/main/sidebar.css", "utf8");
-  const base = css.match(/^\.side \.side-foot \.sidebar-update-btn \{([^}]*)\}/m)?.[1];
-  const blue = css.match(/^\.side \.side-foot \.sidebar-update-btn:is\(\[data-update-ready\], \[data-update-updating\]\) \{([^}]*)\}/m)?.[1];
-  expect.soft(base).toContain("justify-content: center;");
-  expect.soft(base).toContain("text-align: center;");
-  expect.soft(base).toContain("color: var(--text);");
-  expect(blue).toContain("color: var(--raphael-text);");
+test.each(["light", "dark"])("the update row centres its content and outlines ready and updating in Raphael's blue (%s)", theme => {
+  const root = document.documentElement;
+  const style = document.createElement("style");
+  style.textContent = ["src/main/styles.css", "src/main/sidebar.css"]
+    .map(path => readFileSync(path, "utf8").replace(/^@import .+$/gm, "")).join("\n");
+  const sidebar = document.createElement("nav");
+  sidebar.className = "side";
+  document.head.append(style);
+  document.body.append(sidebar);
+  const previousTheme = root.getAttribute("data-theme");
+  const wasCollapsed = root.hasAttribute("data-sidebar-collapsed");
+  root.setAttribute("data-theme", theme);
+  try {
+    const probe = document.createElement("span");
+    sidebar.before(probe);
+    const color = (token: string): string => {
+      probe.style.color = `var(--${token})`;
+      return getComputedStyle(probe).color;
+    };
+    const blue = color("raphael-icon"), text = color("text"), line = color("line");
+    probe.remove();
+    const cases = [
+      { label: "ready", state: "ready", busy: false, collapsed: false, border: blue },
+      { label: "updating", state: "ready", busy: true, collapsed: false, border: blue },
+      { label: "waiting", state: "waiting", busy: false, collapsed: false, border: line },
+      { label: "error", state: "error", busy: false, collapsed: false, border: line },
+      { label: "collapsed", state: "ready", busy: false, collapsed: true, border: "transparent" },
+    ] as const;
+    for (const { label, state, busy, collapsed, border } of cases) {
+      root.toggleAttribute("data-sidebar-collapsed", collapsed);
+      const markup = updateNoticeHTML({ state, version: "1.1.0", notes: "", error: "" }, busy);
+      sidebar.innerHTML = `<div class="side-foot">${markup}</div>`;
+      const button = sidebar.querySelector("button")!;
+      const words = button.querySelector(".nav-t")!;
+      const buttonStyle = getComputedStyle(button);
+      expect.soft(buttonStyle.borderTopColor, `${label} border`).toBe(border);
+      expect.soft(buttonStyle.borderTopWidth, `${label} border width`).toBe("1px");
+      expect.soft(buttonStyle.justifyContent, `${label} contents`).toBe("center");
+      expect.soft(buttonStyle.textAlign, `${label} alignment`).toBe("center");
+      if (collapsed) {
+        expect.soft(getComputedStyle(words).display, `${label} words`).toBe("none");
+      } else {
+        expect.soft(getComputedStyle(words).color, `${label} words`).toBe(text);
+      }
+      if (state === "ready") {
+        expect.soft(getComputedStyle(button.querySelector(".i")!).color, `${label} icon`).toBe(blue);
+        expect.soft(buttonStyle.fontSize, `${label} font size`).toBe(getComputedStyle(root).getPropertyValue("--fs-sm"));
+        expect.soft(buttonStyle.fontWeight, `${label} font weight`).toBe(getComputedStyle(root).getPropertyValue("--weight-medium"));
+      }
+    }
+  } finally {
+    sidebar.remove();
+    style.remove();
+    if (previousTheme === null) root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", previousTheme);
+    root.toggleAttribute("data-sidebar-collapsed", wasCollapsed);
+  }
 });
