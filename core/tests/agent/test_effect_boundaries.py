@@ -1,5 +1,6 @@
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -177,10 +178,10 @@ async def test_desktop_handback_keeps_the_effect_pending(conn, client, make_rig,
         await cards.aclose()
 
 
-@pytest.mark.parametrize("completed", [True, False], ids=["done", "unknown"])
+@pytest.mark.parametrize("ending", ["done", "unknown", "receipt-write-error"])
 @pytest.mark.parametrize("desktop_available", [True, False], ids=["desktop-available", "replay-only"])
 async def test_resuming_a_desktop_handback_replays_the_final_outcome(conn, client, make_rig, monkeypatch,
-                                                                   completed, desktop_available):
+                                                                   ending, desktop_available):
     shell = FakeShell()
     desktop = Desktop(shell)
     runs = ComputerRuns(shell.bridge)
@@ -195,7 +196,7 @@ async def test_resuming_a_desktop_handback_replays_the_final_outcome(conn, clien
     monkeypatch.setattr(runs, "begin", start_with_handback)
     cards = HandbackCards(conn, runs)
     request = use("computer", {"request": "Open the studio"})
-    desktop_result = reply(content="The studio is open.") if completed else RuntimeError("Desktop work failed")
+    desktop_result = RuntimeError("Desktop work failed") if ending == "unknown" else reply(content="The studio is open.")
     model = ScriptedModel(
         chat("", request),
         *hands_over(),
@@ -212,15 +213,21 @@ async def test_resuming_a_desktop_handback_replays_the_final_outcome(conn, clien
         asked = await rig.call("agent.ask", {"session_id": "desktop", "source": "overlay", "destination": "quick",
                                            "ui_language": "en", "text": "Open the studio on this desktop."})
         [card] = cards.cards_of(asked["turn_id"])
+        failed_write = Mock(side_effect=OSError("Receipt write failed"))
+        if ending == "receipt-write-error":
+            monkeypatch.setattr(rig.service._effects, "finish", failed_write)
         desktop.signed_in = True
         assert cards.finish(card)["done"]
         await asyncio.wait_for(asyncio.gather(*cards._tasks), 5)
 
+        if ending == "receipt-write-error":
+            failed_write.assert_called_once()
+        assert cards.store.get(card.id).state == "done"
         assert started == ["Open the studio"]
         result = next(message["content"] for message in model.chat_calls[-1]["messages"]
                       if message.get("tool_call_id") == "resumed_desktop")
         assert '"paused": true' not in result
-        expected = "The studio is open." if completed else "Outcome unknown"
+        expected = "The studio is open." if ending == "done" else "Outcome unknown"
         assert expected in result
     finally:
         await cards.aclose()

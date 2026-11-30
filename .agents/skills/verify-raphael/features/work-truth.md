@@ -28,7 +28,8 @@ tool snapshots and the single CLI driver.
 - Delegated desktop requests track effects through confirmation and recovery.
   Esc, expiry, and a replacement request settle the receipt when they end a
   confirmation wait. A desktop handback keeps the receipt pending. The original
-  turn gets the pause instruction. Only a narrated turn marks its activity as
+  turn gets the pause instruction. After handback the card closes and the task
+  resumes even if persisting the final receipt fails. Only a narrated turn marks its activity as
   waiting for the desktop. A repeat after handback gets the final desktop result
   or an unknown outcome if the run could not confirm completion. Observations,
   screenshots and display cards remain repeatable. A read deadline reports that nothing changed. Only

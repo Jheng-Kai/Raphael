@@ -357,9 +357,11 @@ class HandbackCards:
                     if not self._ask_in_chat(run, card, event):
                         run.answer(event.id, False)
                 else:
-                    if on_end is not None:
-                        on_end(event)
-                    await self._ended(run, card, event)
+                    try:
+                        if on_end is not None:
+                            on_end(event)
+                    finally:
+                        await self._ended(run, card, event)
                     return
         except asyncio.CancelledError:
             raise
