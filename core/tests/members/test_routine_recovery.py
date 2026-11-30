@@ -289,6 +289,63 @@ async def test_routine_admission_recovers_at_each_write(tmp_path, monkeypatch, s
             await worker.aclose()
 
 
+@pytest.mark.parametrize(("window", "scheduled", "stale", "legacy"), [
+    (True, False, True, False), (False, False, True, False), (True, False, True, True),
+    (True, False, False, False), (True, True, False, False), (True, True, False, True),
+])
+async def test_manual_routine_recovery_respects_its_slot_window(tmp_path, window, scheduled, stale, legacy):
+    from raphael_core.agent.gate import ToolGate
+    from raphael_core.agent.tools import Tools
+    from raphael_core.background.service import BackgroundService
+
+    def install(rig):
+        worker = BackgroundService(rig.conn, None, ToolGate(), Tools(None), now_ms=rig.wall, notify=lambda *_: None)
+        rig.service._background = worker
+        return worker
+
+    snapshot = tmp_path / "reopened"
+    snapshot.mkdir()
+    schedule = {"kind": "every", "hours": 1, "from": "09:00", "to": "11:00"} if window else None
+    async with open_scheduler(tmp_path) as rig:
+        worker = install(rig)
+        try:
+            routine = await make(rig, member_id=0, schedule=schedule)
+            rig.wall.now = routine["next_run"]
+            if scheduled:
+                assert rig.service.tick() == [routine["id"]]
+            else:
+                result = await rig.call("routines.run", {"id": routine["id"]})
+                assert result["turn_id"]
+            [task] = rig.conn.execute("SELECT state, turn_id FROM worker_tasks")
+            assert task["state"] == "queued"
+            queued_at = rig.wall.now
+            with closing(sqlite3.connect(snapshot / "routines.db")) as copy:
+                rig.conn.backup(copy)
+                if legacy:
+                    with copy:
+                        copy.execute("UPDATE routine_runs SET trigger_json=json_remove(trigger_json,'$.manual')")
+        finally:
+            await worker.aclose()
+
+    limit = (2 if window else 24) * HOUR
+    async with open_scheduler(snapshot, queued_at + limit + (1 if stale or scheduled else 0)) as rig:
+        worker = install(rig)
+        try:
+            worker.use_team(rig.service, None)
+            [task] = rig.conn.execute("SELECT state, reason, turn_id FROM worker_tasks")
+            assert task["state"] == ("interrupted" if stale else "queued")
+            if stale:
+                assert task["reason"] == "stale_queue"
+                assert not worker._active
+                runs = await rig.call("routines.runs", {"routine_id": routine["id"]})
+                [run] = runs["runs"]
+                assert (run["status"], run["finished"], run["turn_id"]) == ("error", rig.wall.now, task["turn_id"])
+                assert run["reason"] == "stale_queue"
+                assert run["summary"]
+        finally:
+            await worker.aclose()
+
+
 async def test_routine_run_finishes_after_exit_at_worker_start(tmp_path, monkeypatch):
     from raphael_core.agent.gate import ToolGate
     from raphael_core.agent.tools import Tools

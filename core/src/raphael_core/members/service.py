@@ -2597,7 +2597,8 @@ class MembersService:
                 self._finish_run(row[0])
         rows = self._conn.execute(
             "SELECT * FROM (SELECT r.id, r.routine_id, r.scheduled, r.started, r.finished,"
-            f" {ROUTINE_RUN_STATUS_SQL} AS status, r.turn_id, r.summary, r.cost, NULL AS reason"
+            f" {ROUTINE_RUN_STATUS_SQL} AS status, r.turn_id, r.summary, r.cost,"
+            " (SELECT w.reason FROM worker_tasks w WHERE w.turn_id=r.turn_id AND w.reason='stale_queue' LIMIT 1) AS reason"
             " FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE r.routine_id=?"
             " UNION ALL SELECT -id,routine_id,scheduled,NULL,skipped_at,'skipped',NULL,NULL,0,reason"
             " FROM routine_slots WHERE routine_id=? AND skipped_at IS NOT NULL)"
@@ -2961,6 +2962,7 @@ class MembersService:
             turn_id = add_turn(status=status, report=report, in_transaction=True)
             trigger = {key: value for key, value in routine_view(routine).items()
                        if key in ("id", "member_id", "title", "schedule", "when", "app_name")}
+            trigger["manual"] = test_run
             run = self._conn.execute(
                 "INSERT INTO routine_runs (routine_id, scheduled, started, status, turn_id, trigger_json)"
                 " VALUES (?, ?, ?, 'running', ?, ?)", (routine.id, routine.next_run_ms, started, turn_id, json.dumps(trigger)),
