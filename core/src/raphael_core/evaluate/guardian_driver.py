@@ -207,6 +207,7 @@ class RpcDriver:
         self.actions = RecordingActions()
         self.recorder = RecordingConnector(nonce=self.nonce)
         self.app = App(data_dir=Path(directory) / "data", memory_dir=Path(directory) / "memory",
+                       models_dir=Path(directory) / "models",
                        fake_llm=True, model_client=self.transport, agent_actions=self.actions,
                        agent_tool_observer=self.observe, agent_model_observer=self.actual_cli_models.append)
         self.app.set_notifier(lambda method, params: self.events.append((method, params)))

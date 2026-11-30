@@ -53,6 +53,7 @@ Add to it only what the change itself calls for:
 | Rust that no owner build or CI run will compile before hand-off | `--rust` |
 | A path offline tests cannot reach (a container, a native call, a provider) | one real run of that path, or record it as unverified |
 | The brain/tool path | `npm run verify -- --live` in an authorized live environment |
+| ChatGPT plan harness acceptance | `npm run verify -- --harness-live` locally with an isolated ChatGPT plan sign-in |
 | The computer image, the container's shape in `vm.py` or the view path | `npm run verify -- --computer` with Docker already running (it never starts Docker, never runs in CI) |
 
 Not run locally unless the table above asks for it: the whole `npm run verify`, `--core`, `--contract` and

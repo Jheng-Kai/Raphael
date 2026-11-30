@@ -16,9 +16,10 @@ PREFIX = "raphael-vault-v1:"
 
 
 class ProviderCredentialStore:
-    def __init__(self, username):
+    def __init__(self, username, *, key_store=CredentialKeyStore):
         self.username = username
-        self.root = CredentialKeyStore(username=username)
+        self._key_store = key_store
+        self.root = key_store(username=username)
 
     def _parts(self, value):
         if not value or not value.startswith(PREFIX):
@@ -28,7 +29,8 @@ class ProviderCredentialStore:
             token, count = manifest["token"], manifest["count"]
             if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{32}", token) or type(count) is not int or not 1 <= count <= 128:
                 raise ValueError
-            return [CredentialKeyStore(username=f"{self.username}:{token}:{index}") for index in range(count)]
+            return [self._key_store(username=f"{self.username}:{token}:{index}")
+                    for index in range(count)]
         except (ValueError, KeyError, TypeError):
             raise ValueError("Invalid provider credential manifest") from None
 

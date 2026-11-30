@@ -61,6 +61,10 @@ export function textReaders(front, tests = frontendTests(), read = path => readF
 /** The checks one verify run makes, in order. `directory` is the run's own folder, `judge` a look run to review,
  *  `changed` the repository paths the change touched (for --changed: committed since it left origin/main, or not yet). */
 export function verifyChecks({ args, directory, judge, environment = process.env, changed = [] }) {
+  if (args.includes("--harness-live")) {
+    const model = args.find(arg => arg.startsWith("--harness-model="))?.slice("--harness-model=".length);
+    return [coreCheck("harness-live", model ? ["--model", model] : [])];
+  }
   const vitest = [join(app, "node_modules/vitest/vitest.mjs")], vitestOptions = ["--configLoader", "runner", `--maxWorkers=${environment.CI ? CI_WORKERS : 2}`, "--no-cache", "--fsModuleCachePath", join(directory, "vitest-cache")];
   const core = join(root, "core"), python = environment.RAPHAEL_CORE_PYTHON || join(core, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
   // The core tests run in shares at once, as CI deals them over its machines (pytest-shards.mjs); CI itself runs one share
