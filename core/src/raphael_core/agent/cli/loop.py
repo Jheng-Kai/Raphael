@@ -567,7 +567,8 @@ class CliLoop:
             if result.ok and result.kind == 'handoff':
                 self._handoff_pending = True
             if result.result_class or not result.ok:
-                shown = result_text(name, result)
+                shown = result_text(name, replace(result, content=result.instruction or result.content or result.kind or "")
+                                    if result.ok else result)
             else:
                 shown = wrap_untrusted(name, result.instruction or result.content or result.kind or "", ok=True, structured=True)
             if result.note:
