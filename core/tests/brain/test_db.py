@@ -791,6 +791,7 @@ SCHEMA_V107 = {**SCHEMA_V104, "agent_turns": [*SCHEMA_V104["agent_turns"], "plan
 SCHEMA_V111 = {**SCHEMA_V107, "channel_receipts": [
     "channel_key TEXT PK", "turn_id INTEGER NOT NULL", "received_at_ms INTEGER NOT NULL",
     "state TEXT NOT NULL DEFAULT 'pending'", "units INTEGER NOT NULL DEFAULT 0", "sent_at_ms INTEGER",
+    "attempts INTEGER NOT NULL DEFAULT 0", "retry_at_ms INTEGER",
 ]}
 
 PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 111)

@@ -114,11 +114,16 @@ class SlackChannel(PairedHistory):
     async def run(self, deliver):
         await receive(self, self.poll, deliver)
 
+    def pieces(self, text):
+        return [text[start:start + 40000] for start in range(0, len(text), 40000)]
+
+    async def send_piece(self, chat, piece):
+        await send_through_rate_limits(lambda: self.api("chat.postMessage", channel=chat, text=piece,
+            unfurl_links=False, unfurl_media=False), asyncio.sleep)
+
     async def send(self, chat, text):
-        for start in range(0, len(text), 40000):
-            part = text[start:start + 40000]
-            await send_through_rate_limits(lambda: self.api("chat.postMessage", channel=chat, text=part,
-                unfurl_links=False, unfurl_media=False), asyncio.sleep)
+        for piece in self.pieces(text):
+            await self.send_piece(chat, piece)
 
     async def send_attachment(self, chat, file):
         if len(file.data) > 1024 * 1024 * 1024:

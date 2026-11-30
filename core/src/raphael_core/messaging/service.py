@@ -188,6 +188,8 @@ class MessagingService:
         running = self._running.get(kind)
         if self._ended or (running is not None and not running.task.done()):
             return
+        if running is not None and running.resender is not None:
+            running.resender.cancel()
         secrets = self._secrets(kind)
         if secrets is None:
             return
@@ -236,8 +238,9 @@ class MessagingService:
             receipts=self._receipts,
             redelivered=redelivered,
         )
-        resender = asyncio.ensure_future(self._resend_forever(kind)) if self._receipts and self._recall else None
-        self._running[kind] = _Running(switchboard, asyncio.ensure_future(switchboard.run()), resender)
+        running = self._running[kind] = _Running(switchboard, asyncio.ensure_future(switchboard.run()))
+        if self._receipts and self._recall:
+            running.resender = asyncio.ensure_future(self._resend_forever(kind, running))
 
     async def _stop_receiving(self, kind: str) -> None:
         running = self._running.pop(kind, None)
@@ -258,13 +261,13 @@ class MessagingService:
         target = session_target(session)
         return target is not None and target[1] in self._base_types and (target[0] == 0 or target[0] in self._members())
 
-    async def _resend_forever(self, kind: str) -> None:
-        while True:
+    async def _resend_forever(self, kind: str, running: _Running) -> None:
+        while self._running.get(kind) is running and not running.task.done():
             try:
                 await self.resend_unsent(kind)
             except Exception as error:
                 logger.warning("%s: unsent replies could not be retried (%s)", kind, type(error).__name__)
-            await asyncio.sleep(RESEND_EVERY_SECONDS)
+            await asyncio.wait({running.task}, timeout=RESEND_EVERY_SECONDS)
 
     async def resend_unsent(self, kind: str, *, settle: float = RESEND_SETTLE_SECONDS) -> None:
         running = self._running.get(kind)

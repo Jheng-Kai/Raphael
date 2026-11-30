@@ -344,12 +344,17 @@ class TelegramChannel:
     # text again when this gives up (it would repeat the pieces that went out).
     retries_rate_limits = True
 
+    def pieces(self, text: str) -> list[str]:
+        return telegram_messages(text)
+
+    async def send_piece(self, chat: str, piece: str) -> None:
+        await self._send_piece(int(chat), piece)
+
     async def send(self, chat: str, text: str) -> None:
         """`text` (Markdown) as Telegram HTML, in as many messages as it needs."""
-        chat_id = int(chat)
-        pieces = telegram_messages(text)
+        pieces = self.pieces(text)
         for piece in pieces:
-            await self._send_piece(chat_id, piece)
+            await self.send_piece(chat, piece)
         logger.info("Telegram: sent %d message(s)", len(pieces))
 
     async def _send_piece(self, chat_id: int, piece: str) -> None:

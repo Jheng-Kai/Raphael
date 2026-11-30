@@ -1,3 +1,9 @@
+MAX_ATTEMPTS = 6
+RETRY_BACKOFF_SECONDS = 60.0
+RETRY_BACKOFF_MAX_SECONDS = 3600.0
+RETRYABLE = ("network", "rate_limited")
+
+
 def channel_key(session, message):
     return f"{session}#{message}"
 
@@ -36,6 +42,21 @@ class ChannelReceipts:
                 "UPDATE channel_receipts SET units=MAX(units,?) WHERE turn_id=? AND state='pending'", (units, turn_id),
             )
 
+    def failed(self, turn_id, kind, retry_after=0.0):
+        with self.conn:
+            row = self.conn.execute(
+                "SELECT attempts FROM channel_receipts WHERE turn_id=? AND state='pending'", (turn_id,),
+            ).fetchone()
+            if row is None:
+                return
+            attempts = row["attempts"] + 1
+            final = kind not in RETRYABLE or attempts >= MAX_ATTEMPTS
+            wait = max(retry_after, min(RETRY_BACKOFF_SECONDS * 2 ** (attempts - 1), RETRY_BACKOFF_MAX_SECONDS))
+            self.conn.execute(
+                "UPDATE channel_receipts SET attempts=?,state=?,retry_at_ms=? WHERE turn_id=?",
+                (attempts, "given_up" if final else "pending", self.now_ms() + int(wait * 1000), turn_id),
+            )
+
     def finish(self, turn_id):
         with self.conn:
             self.conn.execute(
@@ -49,6 +70,6 @@ class ChannelReceipts:
             " JOIN agent_turns t ON t.id=r.turn_id LEFT JOIN agent_inbox i ON i.turn_id=r.turn_id"
             " WHERE r.state='pending' AND t.status='done' AND t.route!='owner_input'"
             " AND (i.state IS NULL OR i.state='terminal') AND COALESCE(i.settled_at_ms,0)<=?"
-            " AND r.received_at_ms>=? ORDER BY r.received_at_ms",
-            (settled_before_ms, received_after_ms),
+            " AND r.received_at_ms>=? AND (r.retry_at_ms IS NULL OR r.retry_at_ms<=?) ORDER BY r.received_at_ms",
+            (settled_before_ms, received_after_ms, self.now_ms()),
         ).fetchall()

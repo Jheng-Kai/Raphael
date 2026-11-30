@@ -482,10 +482,15 @@ class Switchboard:
     async def _send(self, chat: str, text: str) -> None:
         """One message, sent again after the pause the app asks for when it is rate limited. A
         channel that retries its own pieces (`retries_rate_limits`) is not asked twice."""
+        send = getattr(self._channel, "send_piece", None) or self._channel.send
         if getattr(self._channel, "retries_rate_limits", False):
-            await self._reply(chat, text)
+            await send(chat, text)
         else:
-            await send_through_rate_limits(lambda: self._reply(chat, text), self._sleep)
+            await send_through_rate_limits(lambda: send(chat, text), self._sleep)
+
+    def _pieces(self, message: str) -> list[str]:
+        pieces = getattr(self._channel, "pieces", None)
+        return [piece for piece in ([message] if pieces is None else pieces(message)) if piece.strip()]
 
     def telling(self, turn: int) -> bool:
         return turn in self._telling
@@ -504,11 +509,13 @@ class Switchboard:
         Every message passes `links.deliverable` first (R-MSG-LINK-03): a link the owner's phone cannot open goes as the
         file it names, after the messages with `files`, when `find` finds it in the computer of `member` (the bot's own
         member when None), and is otherwise said in plain words; a public link is left as it is."""
+        kept = self._receipts is not None and bool(turn)
         if not self._chat_allowed(chat):
+            if kept:
+                self._receipts.failed(turn, "forbidden")
             return False
         if turn and turn in self._telling:
             return False
-        kept = self._receipts is not None and bool(turn)
         if kept and self._receipts.is_sent(turn):
             return True
         if turn:
@@ -521,13 +528,15 @@ class Switchboard:
             done = self._receipts.units(turn) if kept else 0
             step = 0
             for message in messages:
-                if message.strip():
+                for piece in self._pieces(message):
                     step += 1
                     if step > done:
-                        await self._send(chat, message)
+                        await self._send(chat, piece)
                         self._advance(turn, step)
             for file in files:
                 if not self._chat_allowed(chat):
+                    if kept:
+                        self._receipts.failed(turn, "forbidden")
                     return False
                 step += 1
                 if step > done and not await self._channel.send_attachment(chat, file):
@@ -540,6 +549,8 @@ class Switchboard:
                     self._advance(turn, step)
         except ChannelError as error:
             logger.warning("%s: could not send a report (%s)", self._channel.kind, error.kind)
+            if kept:
+                self._receipts.failed(turn, error.kind, error.retry_after)
             return False
         finally:
             self._telling.discard(turn)

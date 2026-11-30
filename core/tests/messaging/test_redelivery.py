@@ -6,10 +6,12 @@ from types import SimpleNamespace
 import pytest
 
 from raphael_core.agent.history import AgentHistory
-from raphael_core.agent.receipts import ChannelReceipts
+from raphael_core.agent import receipts as receipt_module
+from raphael_core.agent.receipts import ChannelReceipts, channel_key
 from raphael_core.app import App, EchoClient
 from raphael_core.brain import db
 from raphael_core.messaging.channels import discord, slack, telegram
+from raphael_core.messaging.channels.telegram_format import telegram_messages
 from raphael_core.messaging.channels.base import Attachment, ChannelError, ChannelType, Identity, Incoming
 from raphael_core.messaging.config import AllowedUser
 from raphael_core.messaging.core import Answer, Switchboard
@@ -54,11 +56,13 @@ class FakeChannel:
         self.kind, self.sent, self.fault = kind, sent, fault
 
     async def run(self, deliver):
-        await asyncio.Event().wait()
+        await self.fault.get("stop", asyncio.Event()).wait()
 
     async def send(self, chat, text):
+        if self.fault.get("hold"):
+            await self.fault["hold"].wait()
         if self.fault["send"] and self.fault["send"] in (True, text):
-            raise ChannelError("network")
+            raise ChannelError(self.fault.get("kind", "network"))
         self.sent.append((chat, text))
         if self.fault["crash"]:
             raise Crash()
@@ -118,7 +122,7 @@ class Chat:
         self.directory, self.kind, self.make = directory, kind, MAKE[kind]
         self.model = CountingModel()
         self.sent = []
-        self.fault = {"send": False, "crash": False}
+        self.fault = {"send": False, "crash": False, "stop": asyncio.Event()}
         self.identity = {"id": "bot"}
         self.heard = 0
         self.app = None
@@ -151,6 +155,11 @@ class Chat:
         board = self.board
         assert board._deliver(message) is True
         await asyncio.gather(*board._tasks)
+
+    def later(self, seconds):
+        receipts = self.app.agent.channel_receipts
+        now = receipts.now_ms
+        receipts.now_ms = lambda: now() + int(seconds * 1000)
 
     async def restart(self):
         await self.stop()
@@ -271,6 +280,7 @@ async def test_a_reply_that_failed_to_send_is_retried_without_the_message_coming
     calls = chat.model.invocations
     assert chat.sent == []
     chat.fault["send"] = False
+    chat.later(3600)
     await chat.app.messaging.resend_unsent(kind, settle=0)
     assert len(chat.sent) == 1 and chat.model.invocations == calls and len(await chat.turns()) == 1
     await chat.app.messaging.resend_unsent(kind, settle=0)
@@ -283,11 +293,16 @@ async def test_a_reply_that_is_still_being_sent_is_not_sent_again_by_the_retry(c
     chat.fault["send"] = True
     await chat.deliver(7, "hello there")
     chat.fault["send"] = False
-    turn = (await chat.turns())[0]["id"]
-    chat.board._telling.add(turn)
+    chat.later(3600)
+    chat.fault["hold"] = asyncio.Event()
+    first = asyncio.ensure_future(chat.app.messaging.resend_unsent("telegram", settle=0))
+    await asyncio.sleep(0.05)
+    assert chat.board.telling((await chat.turns())[0]["id"])
     await chat.app.messaging.resend_unsent("telegram", settle=0)
     assert chat.sent == []
-    chat.board._telling.discard(turn)
+    chat.fault["hold"].set()
+    await first
+    assert len(chat.sent) == 1
     await chat.app.messaging.resend_unsent("telegram", settle=0)
     assert len(chat.sent) == 1
 
@@ -429,3 +444,154 @@ async def test_a_reply_that_answers_a_waiting_question_is_admitted_with_its_rece
     monkeypatch.setattr(ChannelReceipts, "claim", refused)
     await chat.deliver(7, "the answer")
     assert chat.app._conn.execute("SELECT count(*) FROM agent_turns").fetchone()[0] == 0
+
+
+class Posts:
+    def __init__(self, fail_at=None):
+        self.calls, self.posted, self.fail_at = 0, [], fail_at
+
+    async def post(self, text):
+        self.calls += 1
+        if self.calls == self.fail_at:
+            raise ChannelError("network")
+        self.posted.append(text)
+
+
+def discord_channel(posts):
+    channel = discord.DiscordChannel("token", None)
+
+    async def api(method, path, **kwargs):
+        await posts.post(kwargs["json"]["content"])
+        return {}
+
+    channel.api = api
+    return channel, "x" * 2000 + "y" * 1000, ["x" * 2000, "y" * 1000]
+
+
+def slack_channel(posts):
+    channel = slack.SlackChannel("token", None)
+
+    async def api(method, **params):
+        await posts.post(params["text"])
+        return {"ok": True}
+
+    channel.api = api
+    return channel, "x" * 40000 + "y" * 1000, ["x" * 40000, "y" * 1000]
+
+
+def telegram_channel(posts):
+    async def send_message(chat_id, text, *, parse_mode=None):
+        await posts.post(text)
+
+    channel = telegram.TelegramChannel(SimpleNamespace(send_message=send_message))
+    text = " ".join(f"word{number:05d}" for number in range(700))
+    return channel, text, telegram_messages(text)
+
+
+@pytest.mark.parametrize("make", [discord_channel, slack_channel, telegram_channel])
+async def test_the_pieces_of_one_message_that_went_out_are_not_sent_again_when_a_later_piece_fails(make):
+    receipts, turn = a_turn()
+    posts = Posts(fail_at=2)
+    channel, text, expected = make(posts)
+    assert len(expected) == 2
+    board = Switchboard(channel, ask=None, stop=None, is_allowed=lambda user: True, chat_allowed=lambda chat: True,
+                        language=lambda: "en", receipts=receipts)
+    assert await board.tell("42", [text], turn=turn) is False
+    assert posts.posted == expected[:1]
+    assert await board.tell("42", [text], turn=turn) is True
+    assert posts.posted == expected
+    assert await board.tell("42", [text], turn=turn) is True
+    assert posts.posted == expected
+
+
+def failing_turn(clock):
+    conn = db.connect(":memory:")
+    turn = AgentHistory(conn).add(session_id="telegram:42", question="hi", route="answer", prefix="", text="a", status="done")
+    receipts = ChannelReceipts(conn, lambda: clock[0])
+    receipts.claim("telegram:42#7", turn)
+    return receipts, turn
+
+
+def test_a_reply_that_keeps_failing_is_retried_later_each_time_and_then_given_up():
+    clock = [1_000_000]
+    receipts, turn = failing_turn(clock)
+    gaps, attempts = [], 0
+    while True:
+        attempts += 1
+        receipts.failed(turn, "network")
+        row = receipts.find("telegram:42#7")
+        if row["state"] == "given_up":
+            break
+        assert receipts.unsent(clock[0], 0) == []
+        gaps.append(row["retry_at_ms"] - clock[0])
+        clock[0] = row["retry_at_ms"]
+        assert len(receipts.unsent(clock[0], 0)) == 1
+    assert attempts == receipt_module.MAX_ATTEMPTS and gaps == sorted(gaps) and gaps[0] < gaps[-1]
+    clock[0] += 10**9
+    assert receipts.unsent(clock[0], 0) == []
+
+
+def test_a_rate_limit_is_waited_out_for_as_long_as_the_app_asked():
+    clock = [1_000_000]
+    receipts, turn = failing_turn(clock)
+    receipts.failed(turn, "rate_limited", 900.0)
+    assert receipts.find("telegram:42#7")["retry_at_ms"] >= clock[0] + 900_000
+
+
+@pytest.mark.parametrize("failure", ["bad_request", "unauthorized", "conflict"])
+def test_a_reply_the_app_refused_for_good_is_given_up_at_once(failure):
+    clock = [1_000_000]
+    receipts, turn = failing_turn(clock)
+    receipts.failed(turn, failure)
+    assert receipts.find("telegram:42#7")["state"] == "given_up"
+    assert receipts.unsent(clock[0] + 10**9, 0) == []
+
+
+@pytest.mark.parametrize("failure", ["bad_request", "unauthorized"])
+async def test_a_reply_the_app_refused_for_good_is_neither_retried_nor_sent_when_the_message_comes_again(chat_of, failure):
+    chat = await chat_of("telegram")
+    chat.fault.update(send=True, kind=failure)
+    await chat.deliver(7, "hello there")
+    calls = chat.model.invocations
+    chat.fault["send"] = False
+    chat.later(3600)
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    await chat.deliver(7, "hello there")
+    await chat.restart()
+    await chat.deliver(7, "hello there")
+    assert chat.sent == [] and chat.model.invocations == calls and len(await chat.turns()) == 1
+    row = chat.app.agent.channel_receipts.find(channel_key("telegram:42", "bot#7"))
+    assert row["state"] == "given_up"
+
+
+@pytest.mark.parametrize("failure", ["network", "rate_limited"])
+async def test_a_reply_that_could_not_get_there_is_retried_after_a_wait_and_not_at_once(chat_of, failure):
+    chat = await chat_of("telegram")
+    chat.fault.update(send=True, kind=failure)
+    await chat.deliver(7, "hello there")
+    chat.fault["send"] = False
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    assert chat.sent == []
+    chat.later(3600)
+    await chat.app.messaging.resend_unsent("telegram", settle=0)
+    assert len(chat.sent) == 1
+
+
+async def test_the_retry_of_a_channel_ends_when_the_channel_ends(chat_of):
+    chat = await chat_of("telegram")
+    running = chat.app.messaging._running["telegram"]
+    assert not running.resender.done()
+    chat.fault["stop"].set()
+    await asyncio.wait({running.resender}, timeout=5)
+    assert running.resender.done()
+
+
+async def test_the_retry_of_an_ended_channel_does_not_outlive_the_channel_that_replaces_it(chat_of):
+    chat = await chat_of("telegram")
+    old = chat.app.messaging._running["telegram"].resender
+    chat.fault["stop"].set()
+    await asyncio.sleep(0.05)
+    chat.fault["stop"] = asyncio.Event()
+    await chat.app.messaging._set_enabled("telegram", {"enabled": True})
+    assert old.done()
+    assert not chat.app.messaging._running["telegram"].resender.done()
