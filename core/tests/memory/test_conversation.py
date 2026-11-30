@@ -1,15 +1,18 @@
 """Tests for the one continuous conversation: what the model reads (the summary, then the latest
 turns), when the oldest turns are folded into the summary, and which turns never are yet."""
 
+import sqlite3
 import time
+from contextlib import closing
 
 import pytest
 
 from raphael_core.agent.answers import build_user_message
 from raphael_core.agent.conversations import Conversations
-from raphael_core.agent.history import Turn
+from raphael_core.agent.history import AgentHistory, Turn
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.steps import Step
+from raphael_core.brain.db import connect
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.memory import conversation as conversation_module
@@ -330,6 +333,74 @@ async def test_a_fold_updates_the_summary_in_place_and_writes_the_spend(conversa
     assert [tuple(r) for r in conn.execute("SELECT purpose, cost_usd FROM spend")] == [("memory", 0.0004)]
     # The folded turns are still there, and still found.
     assert len(history.after(0)) == 31 and history.search("第")
+
+
+@pytest.mark.parametrize("named", [False, True])
+async def test_a_crash_before_the_fragment_watermark_keeps_the_committed_source_range(tmp_path, clock, named):
+    path = tmp_path / "history.sqlite"
+    model = FakeModel({"summary": "Head checkpoint"})
+
+    def opened(db):
+        conversation = Conversation(db, model, now_ms=clock.ms, clock=clock.mono, conversation_id=scope)
+        conversation.context_window = 8_000
+        conversation.summary_window = lambda _: 8_000
+        return conversation, Ledger(SpendTracker(db, clock.ms), "memory")
+
+    with closing(connect(path)) as db:
+        conversation_id = Conversations(db, clock.ms).main()
+        scope = conversation_id if named else None
+        history = AgentHistory(db, clock.ms)
+        for n in range(2):
+            add_turn(history, f"Opening {n}")
+        original = "SOURCE_HEAD " + "amber " * 10_000 + " SOURCE_END"
+        giant = add_turn(history, original)
+        for n in range(20):
+            add_turn(history, f"Recent {n}: " + "later " * 120)
+        log_ids = ids(history.after(0))
+        conversation, ledger = opened(db)
+        table = "conversation_context_summaries" if named else "conversation_summaries"
+        db.execute(f"""
+            CREATE TEMP TRIGGER stop_before_watermark BEFORE INSERT ON memory_state
+            WHEN NEW.key LIKE 'summary_fragment:%'
+              AND EXISTS (SELECT 1 FROM {table} WHERE text = 'Head checkpoint')
+            BEGIN SELECT RAISE(ABORT, 'simulated crash before watermark'); END
+        """)
+        with pytest.raises(sqlite3.IntegrityError, match="simulated crash before watermark"):
+            await conversation.fold("synthetic", ledger)
+
+    def summarize(**_):
+        return {"summary": "Head checkpoint"}
+
+    with closing(connect(path)) as db:
+        conversation, ledger = opened(db)
+        assert conversation.summary().text == "", "an uncommitted fragment survived reopening"
+        assert conversation.summary().through_turn_id == 0
+        model.replies.append(summarize)
+        assert await conversation.fold("synthetic", ledger)
+        summary = conversation.summary()
+        assert summary.source_from_turn_id == giant
+        assert summary.through_turn_id < giant
+        assert summary.fragment_turn_id == giant and summary.fragment_offset > 0
+
+    with closing(connect(path)) as db:
+        conversation, ledger = opened(db)
+        assert conversation.summary() == summary
+        for _ in range(10):
+            if conversation.summary().through_turn_id >= giant:
+                break
+            model.replies.append(summarize)
+            assert await conversation.fold("synthetic", ledger)
+        assert conversation.summary().source_from_turn_id == giant
+        assert conversation.summary().through_turn_id >= giant
+        assert conversation.summary().fragment_offset == 0
+        turns = AgentHistory(db, clock.ms).after(0)
+        assert ids(turns) == log_ids
+        assert next(turn.question for turn in turns if turn.id == giant) == original
+
+    inputs = [call["user"].split("<turns>\n", 1)[1].split("\n</turns>", 1)[0] for call in model.calls]
+    assert "SOURCE_HEAD" in inputs[0] and "SOURCE_HEAD" in inputs[1]
+    assert all("SOURCE_HEAD" not in part for part in inputs[2:])
+    assert sum("SOURCE_END" in part for part in inputs) == 1
 
 
 async def test_a_fold_shows_each_turn_with_its_own_time(conversation, history, conn, clock):
