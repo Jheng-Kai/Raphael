@@ -989,6 +989,7 @@ class AgentService:
         # A message handed to a task under way is settled when the task's model reads it, and comes back to its conversation
         # as a turn of its own when the task stops running without reading it (R-QUEUE-11).
         background.owner_read = self._steered
+        background.owner_steer_refused = self._steer_refused
         background.owner_unread = self._given_back
         background.turn_removed = self._turn_removed
         # The connections to the plugins' servers, kept for a short while: a second question about
@@ -1820,14 +1821,16 @@ class AgentService:
             self._release_steering(scope)
             self._start_drain(scope)
 
-    def _steered(self, turn_id, member_id):
-        """The model of the work a message was handed to has just read it: it is settled now, never to run again."""
-        row = self._inbox.get(turn_id)
-        if row is None or row['state'] != 'steering':
+    def _steered(self, turn_id, member_id, host_turn):
+        if not self._inbox.settle_steer(turn_id, host_turn):
             return
-        self._inbox.settle(turn_id, 'steered')
         self._queued_asks.pop(turn_id, None)
         self._turn_changed(turn_id, member_id)
+
+    def _steer_refused(self, turn_id, scope):
+        self._inbox.refused_steer(turn_id)
+        self._turn_changed(turn_id, scope[0])
+        self._start_drain(scope)
 
     def _release_steering(self, scope):
         """Every message of `scope` handed to running work, never read by its model and held by no work that still runs,
@@ -3091,7 +3094,9 @@ class AgentService:
         scope = (ask.speaker.id, ask.conversation_id)
         if not ask.nested and ask.source not in _NO_OWNER_WORDS:
             loop.owner_turn_id = ask.turn_id
-            loop.owner_input.on_read = lambda ticket: self._steered(ticket, scope[0])
+            loop.owner_input.on_read = lambda ticket: self._steered(ticket, scope[0], ask.turn_id)
+            if isinstance(loop, CliLoop):
+                loop.steer_refused = lambda ticket: self._steer_refused(ticket, scope)
             self._owner_loops[scope] = loop
         outcome = None
         try:

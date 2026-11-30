@@ -551,9 +551,8 @@ class BackgroundService:
         # task stops running without reading them (`_give_back`). A task that waits for the owner's yes keeps them for when
         # it goes on (R-QUEUE-11).
         self._handed: dict[int, tuple[TaskRun, str]] = {}
-        # Told (turn id, member id) when a task's model reads a message's words, and the turn ids of the words a task that
-        # stopped running never read, for their conversation to take back as a turn of their own (the agent service's).
-        self.owner_read: Callable[[int, int], None] | None = None
+        self.owner_read: Callable[[int, int, int], None] | None = None
+        self.owner_steer_refused: Callable[[int, tuple[int, int]], None] | None = None
         self.owner_unread: Callable[[list[int]], None] | None = None
         # The questions of the background: only `Confirmations.resolve` makes a yes, for one call.
         self._questions = Confirmations(clock, timeout_s=QUESTION_WAIT_S)
@@ -731,6 +730,7 @@ class BackgroundService:
             loop = self._cli_loops.get(run.task_id)
             if loop is not None:
                 loop.owner_input.on_read = lambda read, task_id=run.task_id: self._owner_read(task_id, read)
+                loop.steer_refused = lambda refused, task_id=run.task_id: self._steer_refused(task_id, refused)
                 accepted = await loop.steer(text, ticket=ticket)
             else:
                 steer = getattr(self._host, "steer", None)
@@ -746,15 +746,29 @@ class BackgroundService:
         return set(self._handed)
 
     def _owner_read(self, task_id, ticket):
-        """The model of task `task_id` has just been given the owner's words of `ticket`: their message is settled now, and
-        never given back."""
         entry = self._handed.get(ticket)
         if entry is None or entry[0].task_id != task_id:
             return
-        del self._handed[ticket]
         task = self._store.get(task_id)
-        if self.owner_read is not None and task is not None:
-            self.owner_read(ticket, task.member_id)
+        if self.owner_read is not None and task is not None and task.turn_id is not None:
+            self.owner_read(ticket, task.member_id, task.turn_id)
+        del self._handed[ticket]
+
+    def _steer_refused(self, task_id, ticket):
+        task = self._store.get(task_id)
+        turn = self._history.get(task.turn_id) if task and task.turn_id else None
+        if turn is not None and self.owner_steer_refused is not None:
+            self.owner_steer_refused(ticket, (turn.member_id, turn.conversation_id))
+
+    def _restore_steers(self, turn_id, messages):
+        included = {message.get("owner_ticket") for message in messages}
+        steers = self._metrics_conn.execute(
+            "SELECT turn_id,payload_json FROM agent_inbox WHERE steered_into=? ORDER BY seq", (turn_id,),
+        )
+        return [*messages, *(
+            {"role": "user", "content": json.loads(row["payload_json"])["text"], "owner_ticket": row["turn_id"]}
+            for row in steers if row["turn_id"] not in included
+        )]
 
     def _give_back(self, run):
         """The task of `run` runs no more (it ended, handed its work off, or waits on its own question to the owner): what the
@@ -933,6 +947,7 @@ class BackgroundService:
                                   scope=origin.scope, room_id=origin.room_id, thread_id=origin.thread_id)
         with self._metrics_conn:
             self._metrics_conn.execute("UPDATE owner_questions SET turn_id=? WHERE id=?", (moved, question["id"]))
+            self._metrics_conn.execute("UPDATE agent_inbox SET steered_into=? WHERE steered_into=?", (moved, origin.id))
         self.attach_turn(question["task_id"], moved)
         if origin.scope == "room":
             self._show_owner_wait(self._store.get(question["task_id"]), request_id=f"owner-question-{question['id']}-{moved}")
@@ -2422,6 +2437,7 @@ class BackgroundService:
             content = result_text(question["kind"], ToolOutcome(True, content=json.dumps(result, ensure_ascii=False)))
             messages = continued([message for message in recovered["messages"] if not (
                 message.get("role") == "tool" and message.get("tool_call_id") == recovered["call_id"])], recovered["call_id"], content)
+            messages = self._restore_steers(task.turn_id, messages)
             spec = {**spec, "messages": messages}
             if room_cli:
                 # The CLI's loop reads the conversation and records its steps (agent/cli/loop.py), without the
@@ -2435,11 +2451,18 @@ class BackgroundService:
             if answering:
                 told = origin.text.strip() if origin is not None else ''
                 spec['user'] += ('\nWhat you told the owner as you handed it on: ' + neutralize(told) if told else '') + '\n' + _results_message(results)
+                steers = self._restore_steers(task.turn_id, [])
+                if steers:
+                    spec["messages"] = [{"role": "system", "content": spec["system"]},
+                                        {"role": "user", "content": spec["user"]}, *steers]
+                    if room_cli:
+                        spec["tool_conversation"] = steers
             else:
-                spec = {**recovered['spec'],'messages':[*recovered['messages'],
+                spec = {**recovered['spec'],'messages':[*self._restore_steers(task.turn_id, recovered['messages']),
                     {'role':'user','content':_results_message(results)}]}
                 if room_cli:
                     spec['user'] += '\n'+HANDOFF_RESULTS_NOTE+'\n'+json.dumps(results,ensure_ascii=False)
+                    spec["tool_conversation"] = [message for message in spec["messages"] if "owner_ticket" in message]
         if origin is not None and origin.source == "room":
             def room_budget():
                 row = self._metrics_conn.execute("SELECT e.cost FROM room_exchanges e JOIN room_messages m "

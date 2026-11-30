@@ -2569,6 +2569,18 @@ COMMIT;
 """
 
 
+_MIGRATIONS[106] = """
+BEGIN;
+ALTER TABLE agent_inbox ADD COLUMN steered_into INTEGER;
+CREATE INDEX agent_inbox_steered_into ON agent_inbox(steered_into, seq) WHERE steered_into IS NOT NULL;
+CREATE TRIGGER agent_inbox_forget_steers AFTER DELETE ON agent_turns BEGIN
+    UPDATE agent_inbox SET steered_into=NULL WHERE steered_into=OLD.id;
+END;
+PRAGMA user_version = 106;
+COMMIT;
+"""
+
+
 LATEST_VERSION = max(_MIGRATIONS)
 
 

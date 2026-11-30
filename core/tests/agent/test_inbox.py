@@ -246,7 +246,9 @@ async def test_a_message_while_background_work_runs_in_its_conversation_joins_th
         # The work holds the typed message until its model reads it (R-QUEUE-10); then it is settled, once.
         assert rig.service._inbox.get(answer["turn_id"])["state"] == "steering"
         held.discard(answer["turn_id"])
-        rig.service._background.owner_read(answer["turn_id"], 0)
+        origin = rig.history.add(session_id="work", question="Check the files", route="delegate",
+                                 prefix="", text="", status="running", conversation_id=joined[0][1])
+        rig.service._background.owner_read(answer["turn_id"], 0, origin)
         assert rig.service._inbox.get(answer["turn_id"])["outcome"] == "steered"
     assert not rig.service._drains
 

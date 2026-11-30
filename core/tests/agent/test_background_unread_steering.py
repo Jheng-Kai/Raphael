@@ -151,9 +151,10 @@ async def test_words_a_background_task_reads_are_settled_once_and_a_restart_neve
         else:
             await until(lambda: state.results)
             assert "Request R" in state.results[0].content
-        # The task still runs, and what its model read is settled already: a core that dies now cannot run it again.
         row = agent.service._inbox.get(said["turn_id"])
         assert (row["state"], row["outcome"]) == ("terminal", "steered")
+        state.finish.set()
+        await until(lambda: background.task(task_id).state == "done" and not agent.service._drains)
         restarted = make_rig()
         assert restarted.service._inbox.get(said["turn_id"])["outcome"] == "steered"
         assert restarted.service.turn(said["turn_id"]).route == "owner_input"

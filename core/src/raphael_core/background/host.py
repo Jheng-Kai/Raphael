@@ -445,7 +445,16 @@ class WorkerHost:
         return run
 
     async def _chat(self, params: dict) -> dict:
-        return await self._run_for(params).chat(params)
+        from ..worker.owner_input import provider_messages
+
+        run = self._run_for(params)
+        messages = params.get("messages")
+        if isinstance(messages, list) and all(isinstance(message, dict) for message in messages):
+            for message in messages:
+                if type(ticket := message.get("owner_ticket")) is int:
+                    run.owner_read(ticket)
+            params = {**params, "messages": provider_messages(messages)}
+        return await run.chat(params)
 
     async def _tool(self, params: dict) -> dict:
         run = self._run_for(params)

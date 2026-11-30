@@ -708,8 +708,12 @@ class ContextKeeper:
         if cut <= request + 1:
             return False
         middle = messages[request + 1 : cut]
-        checkpoint = await self._checkpoint(_checkpoint_of(messages[request]), middle, _calls_by_id(messages), force)
-        messages[request : cut] = [_with_checkpoint(messages[request], checkpoint)]
+        steers = [message for message in middle if "owner_ticket" in message]
+        rounds = [message for message in middle if "owner_ticket" not in message]
+        if not rounds:
+            return False
+        checkpoint = await self._checkpoint(_checkpoint_of(messages[request]), rounds, _calls_by_id(messages), force)
+        messages[request : cut] = [_with_checkpoint(messages[request], checkpoint), *steers]
         messages[:] = sanitize_tool_pairs(messages)
         return True
 

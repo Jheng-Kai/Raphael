@@ -2,19 +2,92 @@ import asyncio
 import json
 import sqlite3
 import threading
+from contextlib import closing
 from types import SimpleNamespace
 
 import pytest
 
+from harness_kit import CrashPoint, InjectedCrash, ScriptedModel, Wait, provider_error, reply
 from raphael_core.agent.service import _Ask
+from raphael_core.brain.db import connect
 from raphael_core.members.store import MemberStore
 from raphael_core.services.attachment_store import AttachmentStore
 from raphael_core.services.attachments import Attachment
 from second_conversation import another_conversation
 
-from .test_service import make_rig, until  # noqa: F401
+from .test_service import Rig, make_rig, until  # noqa: F401
 from .test_narration import chat, typed
 from .test_inbox import blocked_cli
+
+
+@pytest.mark.parametrize("retry", [False, True], ids=["first-send", "retry"])
+async def test_steer_survives_exit_before_provider_send(tmp_path, client, actions, monkeypatch, retry):
+    path = tmp_path / "conversation.sqlite3"
+    correction = "Use the revised delivery date."
+    initial = Wait(chat("Checking the time", ("local_time", {})))
+    model = ScriptedModel(initial, *([provider_error(429, "rate_limit", "Try again")] if retry else []))
+    crash = CrashPoint("before_provider_send")
+
+    async def send(**kwargs):
+        if len(model.chat_calls) == 1 + retry:
+            crash("before_provider_send")
+        return await model.chat_tools(**kwargs)
+
+    monkeypatch.setattr(client, "chat_tools", send)
+    monkeypatch.setattr("raphael_core.agent.narration.RETRY_WAITS", (0,))
+    with closing(connect(path)) as conn:
+        rig = Rig(conn, client, actions)
+        first = asyncio.create_task(typed(rig, "Plan the delivery."))
+        try:
+            await asyncio.wait_for(initial.entered.wait(), 2)
+            added = await typed(rig, correction)
+            assert added["steered"]
+            [drain] = rig.service._drains.values()
+            initial.release()
+            with pytest.raises(InjectedCrash, match="before_provider_send"):
+                await asyncio.wait_for(drain, 3)
+            assert rig.service._inbox.get(added["turn_id"])["outcome"] == "steered"
+        finally:
+            first.cancel()
+            await asyncio.gather(first, return_exceptions=True)
+            await rig.aclose()
+
+    recovered = ScriptedModel(reply("The revised date is confirmed."))
+    monkeypatch.setattr(client, "chat_tools", recovered.chat_tools)
+    with closing(connect(path)) as conn:
+        restarted = Rig(conn, client, actions)
+        try:
+            restarted.service.start()
+            await until(lambda: not restarted.service._drains)
+            assert len(recovered.chat_calls) == 1
+            assert sum(str(message.get("content")).count(correction) for message in recovered.chat_calls[0]["messages"]) == 1
+            assert restarted.history.get(added["turn_id"]).text == "The revised date is confirmed."
+        finally:
+            await restarted.aclose()
+
+
+async def test_retried_request_carries_settled_steer_once(make_rig, client, monkeypatch):
+    rig = make_rig()
+    correction = "Use the revised delivery date."
+    initial = Wait(chat("Checking the time", ("local_time", {})))
+    model = ScriptedModel(initial, provider_error(429, "rate_limit", "Try again"), reply("Confirmed."))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    monkeypatch.setattr("raphael_core.agent.narration.RETRY_WAITS", (0,))
+    first = asyncio.create_task(typed(rig, "Plan the delivery."))
+    try:
+        await asyncio.wait_for(initial.entered.wait(), 2)
+        added = await typed(rig, correction)
+        initial.release()
+        answer = await asyncio.wait_for(first, 3)
+        assert answer["text"] == "Confirmed."
+        assert len(model.chat_calls) == 3
+        for request in model.chat_calls[1:]:
+            assert sum(message.get("content") == correction for message in request["messages"]) == 1
+        row = rig.service._inbox.get(added["turn_id"])
+        assert dict(row).get("steered_into") == answer["turn_id"]
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
 
 
 async def test_restart_drains_queued_with_attachments_but_never_replays_started(make_rig, client, tmp_path):

@@ -2848,7 +2848,8 @@ Keep R-PERF-02's existing 120ms/12% limits and R-UI-71's stable node identity.
 Compare queued withdraw/action rows with owner-addition and the existing pending
 Stop scenes at matching dimensions. See core/tests/agent/test_inbox*.py,
 test_steering.py, test_cli_steering.py and app/src/main/pages/agent-stop.test.ts.
-Codex takes input during a turn through turn/steer. Claude Code and Antigravity
+Codex takes input during a turn through turn/steer after all open tools return.
+Claude Code and Antigravity
 cannot (their stream-json input is one message), but their built-in tools are off, so
 every step they take is a call to Raphael's own tools: a message said meanwhile
 (no files, nothing queued before it) rides on the result of the next such call under
@@ -2866,13 +2867,19 @@ waiting on a card that is refused or runs out (`_drop_followup`). They go back t
 they were said and are each answered as a turn of their own, before anything queued after them. One step does it,
 `AgentService._release_steering`, wherever the inbox is read (`_claim` before every drain step, every admission,
 「立即送出」, the end of every loop): a steering row stays only while a live loop (its turn running or waiting on a card,
-its input open) still holds it unread. What a model reads is settled at that moment (`OwnerInput.on_read`, `_steered`),
-so start-up (`AgentInbox.recover`) puts back only unread steering rows, once, at the front. 「立即送出」 on a steering row
+its input open) still holds it unread. At a safe point the inbox settles the ticket and binds its stored words to
+the receiving turn in one transaction. Later requests keep each ticket once through retries and compaction.
+At startup a durable continuation keeps its steers. If the turn was interrupted without a continuation or answer,
+`AgentInbox.recover` returns those words and any unread steering rows to the front in order. 「立即送出」 on a steering row
 that no work holds takes it back; on a queued row behind one, the drain takes both in order. The app is unchanged: its
 button was never disabled; the core answered `sent: true` while its claim refused every row behind the left steering
 row. Evidence: core/tests/agent/test_unread_steering.py, core/tests/agent/test_owner_questions.py (asks the owner, API
 and CLI) and core/tests/test_e2e_steering.py (a real core over stdio, the fake LLM and the `[native-steer:ask]` journey
 script of native_journeys.py).
+
+The crash fixtures in `test_inbox_recovery.py` reopen the database after the first provider send or retry is
+interrupted at dispatch and assert one actionable correction. `test_native_steer_waits_for_tool_boundary` holds
+a native tool open and verifies the delivery order.
 
 A message queued behind running work is either taken by the model at its next step or sent now. Both are built: the model takes a new message at its next step, and 「立即送出」 on a
 queued bubble (a quiet text button beside 取消, in a right-aligned row beneath the bubble; both controls are frameless at rest) interrupts the work now and adds the message as context. R-QUEUE-05:
@@ -2915,12 +2922,12 @@ that work when it accepts the text, as before the inbox. test_e2e_worker.py runs
 this through a real worker process.
 
 R-QUEUE-11: a typed message that joined a background task stays `steering` in the inbox until
-that task's model reads it. Its turn id is the ticket `AgentService._queue_ask` passes to
+the task reaches a safe point and settles it. Its turn id is the ticket `AgentService._queue_ask` passes to
 `BackgroundService.steer`, which holds it in `_handed` (`words_held`) before handing the words
 over: a CLI task's `OwnerInput` takes it and tells `on_read`; the worker takes it with
-`task.steer {ticket}` and tells the core `host.read {task_id, ticket}` (`TaskRun.owner_read`) the
-moment the words reach its model, before the request that gives them. Either way
-`_owner_read` calls `AgentService._steered`, which settles the message then, once. A task that
+`task.steer {ticket}` and carries the ticket in the messages sent to `host.chat`. The core settles
+the ticket against the task's turn and removes internal ticket IDs before sending the model request.
+Continuation messages retain the IDs, so resumption can restore each settled message once. A task that
 stops running with words unread gives them back (`_give_back`: the end of `_carry` and
 `_carry_cli` unless it waits for a yes, `_drop_paused`, `_conclude`), and
 `AgentService._given_back` puts them at the front of their conversation's inbox
@@ -2928,12 +2935,10 @@ stops running with words unread gives them back (`_give_back`: the end of `_carr
 the owner's yes keeps them: its CLI loop holds them, and a worker task gets them again as
 `owner_input` in the `task.run` that goes on. Held words never hold the conversation up:
 `AgentInbox.claim(aside=words_held())` runs a message the task could not take meanwhile.
-「立即送出」 takes them back (`take_back_words`, the worker's answer to `task.withdraw` comes after
-any `host.read` it sent first, so a read message answers `sent: false`); a retract or Stop
+「立即送出」 takes them back (`take_back_words`, a settled message answers `sent: false`); a retract or Stop
 drops them unwaited (`drop_words`). While the core closes, a task keeps what it holds, and the
-next start puts the unread rows back (`AgentInbox.recover`). Before this, the inbox settled the
-message `steered` the moment the task accepted it, and a background Claude Code turn that made no
-further call, or any task that failed, was stopped or asked the owner, dropped it unanswered.
+next start recovers them (`AgentInbox.recover`). A settled message from an interrupted task
+without a saved continuation also returns to the inbox when its turn gave no answer.
 Evidence: core/tests/agent/test_background_unread_steering.py (API worker and CLI, every way a
 task stops, a task waiting for a yes, 「立即送出」, a restart) and core/tests/test_e2e_steering.py
 (a real core and worker process with the fake LLM: the parked `[native-steer:ask]` work goes on
