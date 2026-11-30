@@ -259,6 +259,15 @@ def carrying_partial(error: OpenRouterError, cause: Exception) -> OpenRouterErro
     return error
 
 
+def keeping_words(error: OpenRouterError, body: object) -> OpenRouterError:
+    choices = body.get("choices") if isinstance(body, dict) else None
+    choice = choices[0] if isinstance(choices, list) and choices else None
+    message = choice.get("message") if isinstance(choice, dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    error.partial = split_reasoning(content)[0] if isinstance(content, str) else ""
+    return error
+
+
 def request_timeout(timeout_s: float) -> httpx.Timeout:
     """Connecting is quick or it is not going to happen; every other wait of the request is `timeout_s`."""
     return httpx.Timeout(timeout_s, connect=min(timeout_s, CONNECT_TIMEOUT_S))
@@ -595,8 +604,8 @@ def _to_chat_turn(reply: _Reply, requested_model: str) -> ChatTurn:
     if not isinstance(choice, dict):
         raise _failure(reply.status, "bad_response", "The reply has no choices")
     if choice.get("finish_reason") == "error":
-        raise _reported_error(
-            _error_object(choice), reply.status, "The model ended its reply with an error"
+        raise keeping_words(
+            _reported_error(_error_object(choice), reply.status, "The model ended its reply with an error"), body
         )
     message = choice.get("message")
     message = message if isinstance(message, dict) else {}
@@ -1152,5 +1161,5 @@ class OpenRouterClient:
             # that is reported in the body.
             error = {**error, "message": redact(_message(error, "OpenRouter reported an error"),
                                                 secrets=headers.values())}
-            raise _reported_error(error, status, "OpenRouter reported an error")
+            raise keeping_words(_reported_error(error, status, "OpenRouter reported an error"), decoded)
         return _Reply(status, decoded, latency_ms)

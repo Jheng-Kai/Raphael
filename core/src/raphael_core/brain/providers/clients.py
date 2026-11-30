@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote, urlsplit
 import httpx
 
 from .. import meter, prompt_cache
-from ..openrouter import OpenRouterClient, OpenRouterError, Transcription, _Reply, carrying_partial, exchange, retry_after_of
+from ..openrouter import OpenRouterClient, OpenRouterError, Transcription, _Reply, carrying_partial, exchange, keeping_words, retry_after_of
 from ..streams import MalformedStream
 from .presets import OPTIONAL_KEY_KINDS
 
@@ -236,7 +236,7 @@ class CompatibleProvider(OpenRouterClient):
                 from ...failures import classify
                 error = OpenRouterError(status, "server", "Provider failed while answering")
                 error.diagnostic = classify({"kind": "server", "message": error.message})
-                raise error
+                raise keeping_words(error, decoded)
             if not isinstance(decoded, dict) or decoded.get("error"):
                 raise ValueError
         except ValueError:

@@ -145,3 +145,44 @@ async def test_the_words_of_a_cut_stream_are_on_the_error_and_a_call_never_is(ki
         with pytest.raises(OpenRouterError) as error:
             await ask(tools=TOOLS, timeout_s=5, max_tokens=50, **arguments)
     assert error.value.partial == SAID
+
+
+def failed_stream(kind, how):
+    pieces = (SAID[:7], SAID[7:])
+    if kind == "plan":
+        events = [{"type": "response.output_text.delta", "delta": piece} for piece in pieces]
+        events.append({"type": "response.failed", "response": {"status": "failed", "error": {"code": "server_error", "message": "boom"}}}
+                      if how == "packet" else {"type": "error", "code": "server_error", "message": "boom"})
+    else:
+        events = [chunk({"content": piece}) for piece in pieces]
+        events.append({"error": {"code": 500, "message": "boom"}} if how == "packet" else
+                      {"error": {"code": 500, "message": "boom"}, **chunk({}, "error")})
+    return event_stream([data_line(event) for event in events])
+
+
+FAILURES = [(kind, how) for kind in KINDS for how in ("packet", "finish")]
+
+
+@pytest.mark.parametrize(("kind", "how"), FAILURES)
+async def test_a_reply_that_fails_after_it_began_keeps_what_it_said_marked_and_once(make_turn, kind, how):
+    turn = make_turn(kind, [lambda: failed_stream(kind, how)])
+    outcome = await turn.loop.run()
+    with pytest.raises(AgentFailure):
+        turn.loop.reply(outcome)
+    assert turn.executed == [] and turn.progress == []
+    assert [reply.text for reply in turn.replies] == [SAID + "…"]
+
+
+@pytest.mark.parametrize(("kind", "how"), FAILURES)
+async def test_the_words_of_a_reply_that_failed_after_it_began_are_on_the_error(kind, how):
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: failed_stream(kind, how))) as http:
+        if kind == "plan":
+            ask = plan_provider(http).chat_tools
+            arguments = {"model": "plan-model", "messages": [{"role": "user", "content": "hi"}]}
+        else:
+            ask = (OpenRouterClient(lambda: "sk-or-v1-test", http=http) if kind == "openrouter" else
+                   CompatibleProvider("openai", "https://api.openai.com/v1", lambda: "sk-test", http=http)).chat_tools
+            arguments = {"model": "gpt-4.1", "fallbacks": [], "messages": [{"role": "user", "content": "hi"}]}
+        with pytest.raises(OpenRouterError) as error:
+            await ask(tools=TOOLS, timeout_s=5, max_tokens=50, **arguments)
+    assert error.value.partial == SAID

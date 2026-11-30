@@ -154,7 +154,7 @@ class ChatGPTProvider:
                     if kind == "response.incomplete" and _cut_by_output_limit(packet.get("response")):
                         completed, cut = packet["response"], True  # what it wrote is still a reply, cut short
                     elif kind in ("response.failed", "response.incomplete", "error"):
-                        raise failure(200, packet.get("response", packet), response.headers.get("x-request-id"))
+                        raise _saying(failure(200, packet.get("response", packet), response.headers.get("x-request-id")), said)
                     if kind == "response.output_text.delta" and isinstance(packet.get("delta"), str):
                         said.append(packet["delta"])
                     if kind == "response.output_item.done":
