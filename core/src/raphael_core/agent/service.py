@@ -6112,6 +6112,7 @@ class AgentService:
                 self._withdraw_admission(row['turn_id'], scope)
                 if self._history.restore_previous(row['turn_id']):
                     self._turn_changed(row['turn_id'], member)
+        self._inbox.stopping(session)
         inflight = self._inflight.get(session)
         # What exists when Stop is pressed is what was said and done; the words a stop writes come after this mark.
         mark = self._marks()

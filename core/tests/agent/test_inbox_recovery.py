@@ -75,6 +75,45 @@ async def test_steer_survives_exit_before_provider_send(tmp_path, client, action
             await restarted.aclose()
 
 
+async def test_stopped_turn_is_not_resumed_after_restart(tmp_path, client, actions, monkeypatch):
+    path = tmp_path / "conversation.sqlite3"
+    initial = Wait(chat("Checking the time", ("local_time", {})))
+    model = ScriptedModel(initial)
+    crash = CrashPoint("after_stop_marker")
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    with closing(connect(path)) as conn, closing(connect(path)) as reopened:
+        rig = Rig(conn, client, actions)
+        original_cancel = rig.service._cancel
+
+        async def cancel(params):
+            crash("after_stop_marker")
+            return await original_cancel(params)
+
+        monkeypatch.setattr(rig.service, "_cancel", cancel)
+        first = asyncio.create_task(typed(rig, "Plan the delivery."))
+        try:
+            await asyncio.wait_for(initial.entered.wait(), 2)
+            turn_id = rig.service._inbox.find(0, rig.service.conversations.main(0), "live")["turn_id"]
+            with pytest.raises(InjectedCrash, match="after_stop_marker"):
+                await rig.call("agent.history.stop", {"session_id": "live"})
+            assert rig.service._inbox.get(turn_id)["state"] == "started"
+            recovered = ScriptedModel(reply("This must not be asked."))
+            monkeypatch.setattr(client, "chat_tools", recovered.chat_tools)
+            restarted = Rig(reopened, client, actions)
+            try:
+                restarted.service.start()
+                await until(lambda: not restarted.service._drains)
+                assert recovered.chat_calls == []
+                assert restarted.service._inbox.get(turn_id)["outcome"] == "cancelled"
+                assert restarted.history.get(turn_id).status == "cancelled"
+            finally:
+                await restarted.aclose()
+        finally:
+            first.cancel()
+            await asyncio.gather(first, return_exceptions=True)
+            await rig.aclose()
+
+
 async def test_restart_does_not_replay_a_steer_from_a_failed_turn(make_rig, client, monkeypatch):
     rig = make_rig()
     correction = "Use the revised delivery date."

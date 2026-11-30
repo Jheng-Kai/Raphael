@@ -80,6 +80,13 @@ class AgentInbox:
                 (outcome, self.now_ms(), turn_id),
             )
 
+    def stopping(self, session_id):
+        with self.conn:
+            self.conn.execute(
+                "UPDATE agent_inbox SET outcome='stopping' WHERE state='started'"
+                " AND turn_id IN (SELECT id FROM agent_turns WHERE session_id=?)", (session_id,),
+            )
+
     def settle_steer(self, turn_id, host_turn):
         with self.conn:
             return bool(self.conn.execute(
@@ -121,6 +128,10 @@ class AgentInbox:
 
     def recover(self):
         with self.conn:
+            self.conn.execute(
+                "UPDATE agent_turns SET status='cancelled' WHERE status IN ('running','confirm','queued') AND id IN"
+                " (SELECT turn_id FROM agent_inbox WHERE state='started' AND outcome='stopping')"
+            )
             steers = self.conn.execute(
                 "SELECT i.turn_id,i.state FROM agent_inbox i LEFT JOIN agent_turns t ON t.id=i.steered_into "
                 "WHERE i.state='steering' OR (i.outcome='steered' "
