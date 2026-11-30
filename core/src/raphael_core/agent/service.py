@@ -5505,7 +5505,7 @@ class AgentService:
         if not result.ok and result.error == "timeout":
             text = phrase(language, "plugin_unsure", server=call.tool.server)
             return self._outcome(pending, "negative", text, "error")
-        if not result.ok and result.error != "tool_error":
+        if not result.ok and result.error not in ("tool_error", "descriptor_changed"):
             return self._outcome(pending, "negative", phrase(language, "failed"), "error")
         settings = self._ask_settings(followup.ask)
         try:

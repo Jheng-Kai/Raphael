@@ -221,6 +221,10 @@ class McpPool:
             held.task.add_done_callback(self._tasks.discard)
         return held
 
+    def has_connection(self, key: str) -> bool:
+        held = self._connections.get(key)
+        return held is not None and not held.closed
+
     async def run(self, key: str, open_client: OpenClient, request: Request) -> Any:
         if self._closed:
             raise McpFailure("gone")

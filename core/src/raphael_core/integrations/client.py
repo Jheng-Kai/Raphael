@@ -355,8 +355,7 @@ class McpConnector:
         try:
             async with asyncio.timeout(timeout_s):
                 await self._ready()
-                if pool is not None:
-                    self._pools.add(pool)
+                if pool is not None and pool.has_connection(server.id):
                     return await pool.run(server.id, lambda: self._open(server, secrets), self._list)
                 async with self._open(server, secrets) as client:
                     return await self._list(client)
