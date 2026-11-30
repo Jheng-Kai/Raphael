@@ -68,6 +68,35 @@ async def test_repeated_owner_cli_tool_loop_escalates_after_warning(monkeypatch,
     assert rig.loop.task.done() and rig.loop._queue.empty()
 
 
+async def test_a_cli_loop_that_does_not_escalate_is_reminded_at_every_repeat_from_the_third(monkeypatch, tmp_path):
+    results = []
+
+    async def play(loop, attempt):
+        for n in range(7):
+            results.append(await loop._tool(str(n), "draft_look", {}))
+        yield Event("final", "Everything is done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, escalate_repetition=False)
+    outcome = await asyncio.wait_for(rig.loop.run(), timeout=10)
+    assert outcome.kind != "escalation" and outcome.final == "Everything is done."
+    assert len(rig.effects) == 7
+    assert [("identical calls in a row" in result.content) for result in results] == [False, False, True, True, True, True, True]
+
+
+async def test_eight_harness_retries_that_repeat_the_same_call_never_escalate(monkeypatch, tmp_path):
+    async def play(loop, attempt):
+        await loop._tool("save", "save_draft", {})
+        yield Event("error", "network")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play)
+    monkeypatch.setattr(cli, "RATE_LIMIT_WAITS_S", (0., 0., 0.))
+    monkeypatch.setattr(cli, "PATIENT_WAITS", (0., 0., 0., 0.))
+    outcome = await rig.loop.run()
+    assert len(rig.calls) == 8 and len(rig.effects) == 8
+    assert outcome.kind != "escalation" and rig.loop.failure == "network"
+    assert not any("stuck repeating" in line.lower() for line in rig.lines)
+
+
 @pytest.mark.parametrize("brain", ["codex", "claude"])
 @pytest.mark.parametrize("session", [None, "native-session"])
 @pytest.mark.parametrize("failure", ["rate_limit", "overloaded", "network", "eof", "exit"])
@@ -342,7 +371,7 @@ async def test_after_reads_alone_a_failing_cli_has_done_nothing_and_gets_only_th
     assert "notes_look" in rig.calls[3]["user"] and "Recorded steps: 4 completed" in result.final
 
     async def writes(loop, attempt):
-        await loop._tool("save", "save_draft", {"path": f"draft-{attempt}.txt"})
+        await loop._tool("save", "save_draft", {})
         yield Event("error", "network")
 
     rig = recovery_rig(monkeypatch, tmp_path, writes)

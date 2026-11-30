@@ -160,7 +160,7 @@ class NarratedLoop:
         self.response: dict | None = None
         self.seen: list[ToolResult] = []
         self.batch_calls = []
-        self.guardrails = ToolGuardrails()
+        self.guardrails = ToolGuardrails(escalates=True)
         self._escalation: Outcome | None = None
         self.last_failure = None
         # Why the turn does not count although it answered (UNCHECKED), as a CLI loop's `failure` says it; else None.

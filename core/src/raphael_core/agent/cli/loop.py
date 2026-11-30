@@ -386,7 +386,7 @@ class CliLoop:
         # What each run of the CLI sent, counted (`hear`): a turn that ends with no words says what it did receive.
         self._heard_runs = []
         self._usage = {}
-        self._guardrails = ToolGuardrails()
+        self._guardrails = ToolGuardrails(escalates=escalate_repetition)
         self._escalate_repetition = escalate_repetition
         self._escalated = False
         # What failed in this turn and what was called, for the note after a tool's first failure (R-PERSIST-03): a CLI
@@ -1138,6 +1138,7 @@ class CliLoop:
             # A child may die while an MCP request is still returning. Settle it before building the next prompt.
             async with self._serial:
                 self._attempts += 1
+                self._guardrails.restart()
                 pending = self.owner_input.drain() if recovering else []
                 self.tool_messages.extend(pending)
                 if pending:

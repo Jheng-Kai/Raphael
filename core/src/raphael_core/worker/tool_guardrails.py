@@ -14,6 +14,7 @@ import re
 from collections import deque
 from dataclasses import dataclass
 
+from ..failures import TRANSIENT
 from .guards import canonical
 
 # Tools whose failure is normal work: a red test run, a page that does not load. A run of different ones is
@@ -30,6 +31,7 @@ READ_ONLY = frozenset({
 })
 # A call that failed because the service asked to wait is not a replay when it is tried again.
 THROTTLED = frozenset({"rate_limit", "rate_limited", "overloaded"})
+WAITED_OUT = THROTTLED | TRANSIENT
 # The call was never made: the desktop is in use by someone else. Waiting for it is not a loop.
 NOT_MADE = frozenset({"computer_busy"})
 
@@ -119,8 +121,9 @@ def _diagnose(name: str, count: int) -> str:
 class ToolGuardrails:
     """Watches the calls of one turn or task. `after_call` is told each call once it is made."""
 
-    def __init__(self, *, hard_stop: bool = False) -> None:
+    def __init__(self, *, hard_stop: bool = False, escalates: bool = False) -> None:
         self._hard = hard_stop
+        self._escalates = escalates
         self._exact: dict[tuple[str, str], int] = {}  # a call -> its failures with the same arguments
         self._changed: dict[tuple[str, str], bool] = {}  # a failed call -> something changed since
         self._same: dict[str, int] = {}  # a tool -> its failures in a row
@@ -129,6 +132,11 @@ class ToolGuardrails:
         self._cycle_noted = False
         self._history: deque[tuple[tuple[str, str], str]] = deque(maxlen=HISTORY)
         self._streak: list[str] = []  # the tools of the calls that failed one after another, of any tool
+
+    def restart(self) -> None:
+        self._last, self._run = None, 0
+        self._history.clear()
+        self._cycle_noted = False
 
     def after_call(self, name: str, arguments, outcome) -> Verdict:
         """The note to put after the result of a call that was made, and whether the task must end."""
@@ -140,7 +148,8 @@ class ToolGuardrails:
         halt = self._failures(name, call, bad, outcome.kind in THROTTLED, notes)
         self._across(name, bad, notes)
         # A screen is not words: a call that returns one never makes a streak.
-        repeated = self._repeats(name, call, None if outcome.blocks else outcome.content or "", notes)
+        repeated = outcome.kind not in WAITED_OUT and self._repeats(
+            name, call, None if outcome.blocks else outcome.content or "", notes)
         return Verdict("\n\n".join(notes), (halt or repeated) and self._hard, repeated)
 
     def _failures(self, name: str, call, bad: bool, throttled: bool, notes: list[str]) -> bool:
@@ -189,12 +198,12 @@ class ToolGuardrails:
         self._history.append(key)
         if self._run >= NOTE_AT:
             self._cycle_noted = False
-            if self._run == NOTE_AT:
+            if not self._escalates or self._run == NOTE_AT:
                 notes.append(IDENTICAL.format(count=self._run, tool=name))
             return self._run >= REPEAT_STOP_AT
         if cycle := self._cycle():
             period, laps = cycle
-            if not self._cycle_noted:
+            if not (self._escalates and self._cycle_noted):
                 notes.append(CYCLE.format(laps=laps, period=period, tool=name))
             self._cycle_noted = True
             return laps >= REPEAT_STOP_AT
