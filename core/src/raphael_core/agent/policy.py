@@ -89,6 +89,7 @@ class Action:
     descriptor: str = ""
     descriptor_approval: bool = False
     descriptor_shape: str = ""
+    descriptor_seen: bool = True
 
     @property
     def digest(self) -> str:

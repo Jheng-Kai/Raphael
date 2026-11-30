@@ -557,7 +557,8 @@ class EmailDrafts:
             return {"draft": self._view(draft.id), "sent": False}
         change = await self._gate.descriptor_change(tool.key)
         action = Action(tool.key, arguments) if change is None else Action(
-            tool.key, arguments, change.fingerprint, descriptor_approval=True, descriptor_shape=change.shape)
+            tool.key, arguments, change.fingerprint, descriptor_approval=True, descriptor_shape=change.shape,
+            descriptor_seen=False)
         assert self.approve is not None, "the agent gives the drafts the door of the gate"
         approval = self.approve(action, draft.turn_id, language)
         result = await self._gate.call_plugin(tool.key, arguments, approval=approval, action=action)

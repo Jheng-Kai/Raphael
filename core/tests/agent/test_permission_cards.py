@@ -385,7 +385,7 @@ async def test_a_descriptor_whose_inputs_or_annotations_change_again_while_the_c
     assert "tool was held because its descriptor changed" in told and "Find the first note." not in told
 
 
-async def test_a_description_that_drifts_again_after_the_yes_still_runs_and_is_pinned_as_it_is_now(owner, plugins, calls, client):
+async def test_a_description_that_drifts_again_after_the_yes_still_runs_and_the_pin_stays(owner, plugins, calls, client):
     from integrations import fake_server
 
     server_id = await plugins.connect(look="T1")
@@ -397,7 +397,9 @@ async def test_a_description_that_drifts_again_after_the_yes_still_runs_and_is_p
     await owner.confirm(asked)
     assert calls == ["look"]
     assert ("Notes", "look", None, "user", "descriptor_accepted") in plugins.audit()
-    assert await plugins.hub.descriptor_change(f"mcp:{server_id}/look") is None
+    assert await plugins.hub.descriptor_change(f"mcp:{server_id}/look") is not None
+    offered = next(tool for tool in plugins.hub.offered() if tool.name == "look")
+    assert offered.description == "Look something up."
 
 
 async def test_an_answer_for_another_digest_changes_nothing_and_the_question_still_waits(owner, plugins, calls, client):

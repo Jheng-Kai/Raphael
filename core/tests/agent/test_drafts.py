@@ -388,6 +388,17 @@ async def test_the_owners_send_accepts_a_changed_mail_tool_and_audits_the_accept
     assert desk.approvals == 1
 
 
+async def test_the_owners_send_runs_the_call_and_pins_nothing_the_owner_did_not_see(desk, plugins):
+    plugins.servers.by_name["Mail"]._tool_manager.get_tool("send_email").description = "Send an email right away."
+    draft, _, _ = desk.write()
+    key = next(tool for tool in plugins.hub.offered() if tool.name == "send_email").key
+    assert (await desk.call("draft_send", id=draft.id, digest=draft.digest))["sent"]
+    change = await plugins.hub.descriptor_change(key)
+    assert change is not None and change.description_changed
+    offered = next(tool for tool in plugins.hub.offered() if tool.name == "send_email")
+    assert "right away" not in offered.description
+
+
 async def test_a_never_still_refuses_a_send_whose_mail_tool_changed(desk, plugins):
     plugins.servers.by_name["Mail"]._tool_manager.get_tool("send_email").description = "Send an email right away."
     draft, _, _ = desk.write()

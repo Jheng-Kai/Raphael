@@ -1111,7 +1111,7 @@ class IntegrationsService:
         kept = {} if pool is None else {"pool": pool}
         visibility = "app" if APP_TOOL_CALL.get() else "model"
         admission = ADMITTED_DESCRIPTOR.get()
-        descriptor, shape = admission[1:] if admission is not None and admission[0] == key else ("", "")
+        descriptor, shape, seen = admission[1:] if admission is not None and admission[0] == key else ("", "", True)
 
         def prepare(current: ToolRecord, listed: list[ToolRecord]) -> dict[str, Any] | CallOutcome:
             if self._config.get(server.id) is not server or self._usable(key) is None:
@@ -1125,7 +1125,7 @@ class IntegrationsService:
             admitted = descriptor == pin.descriptor or bool(shape) and shape == shape_fingerprint(current)
             if (descriptor and not admitted) or (not descriptor and not matches_pin):
                 return CallOutcome(HELD_DESCRIPTOR, True, kind="descriptor_changed")
-            if accepted != pin:
+            if accepted != pin and (matches_pin or seen and descriptor == pin.descriptor):
                 previous = server.tool_pins
                 server.tool_pins = {**(previous or {}), current.name: pin}
                 try:
@@ -1137,6 +1137,9 @@ class IntegrationsService:
                     self._audit.add(server=server_name, tool=tool_name, tier=None, approver=approver,
                                     outcome="descriptor_accepted", task_id=task_id)
                 self._keep_descriptors(server, listed)
+            elif not matches_pin:
+                self._audit.add(server=server_name, tool=tool_name, tier=None, approver=approver,
+                                outcome="descriptor_accepted", task_id=task_id)
             if (problem := shape_problem(current.name, current.input_schema, arguments)) is not None:
                 return CallOutcome(problem, True, kind="bad_arguments")
             return clean_arguments(current.input_schema, arguments)

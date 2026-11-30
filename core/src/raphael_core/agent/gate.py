@@ -433,7 +433,8 @@ class ToolGate:
                 return PluginResult(False, "descriptor_changed", HELD_DESCRIPTOR)
             approver = "none"
         kept = {} if pool is None else {"pool": pool}  # a hub of a test may not know it
-        token = ADMITTED_DESCRIPTOR.set((key, action.descriptor, action.descriptor_shape) if action.descriptor else None)
+        admitted = (key, action.descriptor, action.descriptor_shape, action.descriptor_seen) if action.descriptor else None
+        token = ADMITTED_DESCRIPTOR.set(admitted)
         try:
             return await plugins.call(key, arguments, approver=approver, task_id=task_id, **kept)
         except Exception as exc:  # not the hub's own failures, which it reports in the outcome

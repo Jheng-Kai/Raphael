@@ -5,7 +5,7 @@ from .config import ToolRecord, descriptor_fingerprint, shape_fingerprint
 
 
 HELD_DESCRIPTOR = "The connected app's tool was held because its descriptor changed or is new. The owner must approve this version before it can run."
-ADMITTED_DESCRIPTOR: ContextVar[tuple[str, str, str] | None] = ContextVar("mcp_admitted_descriptor", default=None)
+ADMITTED_DESCRIPTOR: ContextVar[tuple[str, str, str, bool] | None] = ContextVar("mcp_admitted_descriptor", default=None)
 
 
 @dataclass(frozen=True)
