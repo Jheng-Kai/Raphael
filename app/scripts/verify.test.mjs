@@ -31,6 +31,15 @@ describe("the checks of a verify run", () => {
   it("checks formatting once when the Rust checks are asked for", () => {
     expect(names(["--core", "--rust"])).toEqual(["tsc", "vitest", "contrast", "pytest", "rustfmt", "cargo", "listener", "clippy"]);
   });
+  it("schedules the plan harness only by explicit request and forwards its model", () => {
+    for (const args of [[], ["--contract"], ["--live"]]) expect(names(args)).not.toContain("harness-live");
+    const args = ["--harness-live", "--harness-model=@chatgpt:plan-test?effort=low"];
+    const checks = verifyChecks({ args, directory: "run", environment: {} });
+    expect(checks.map(check => check.name)).toEqual(["harness-live"]);
+    expect(checks[0].args.slice(-3)).toEqual([
+      "raphael_core.evaluate.harness_live", "--model", "@chatgpt:plan-test?effort=low",
+    ]);
+  });
   it("runs isolated computer acceptance only when explicitly requested and keeps its JSON in the verify run", () => {
     for (const args of [[], ["--core"], ["--contract"], ["--live"]]) expect(names(args)).not.toContain("computer");
     expect(names([], { CI: "true" })).not.toContain("computer");

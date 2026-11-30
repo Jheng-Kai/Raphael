@@ -495,6 +495,11 @@ architecture rule references run through normal Vitest/pytest. Brain/tool change
 also need the live matrix; API-only nightly coverage cannot establish CLI
 subscription acceptance. See the parent skill's Guardian hand-off gates.
 
+The standalone `--harness-live` check runs implemented Guardian RPC scenarios with
+the ChatGPT plan provider in Raphael's loop. The isolated profile and per-run scorecard
+are described in the parent skill. Offline checks in `core/tests/evaluate/test_harness_live.py`
+cover sign-in isolation, local admission, the scorecard and threshold failures.
+
 ## Content width
 
 R-UI-45: no page becomes a stripe at any window size.
