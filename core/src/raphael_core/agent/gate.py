@@ -419,14 +419,14 @@ class ToolGate:
             if action.descriptor and not action.descriptor_approval and not self.full_permission:
                 raise NotApproved(key)
             approver = self._door(action, approval)
-        except (UnknownTool, NotApproved):
-            if action.descriptor:
-                self.record_unrun(key, outcome="blocked", task_id=task_id)
-                return PluginResult(False, "descriptor_changed", HELD_DESCRIPTOR)
+        except (UnknownTool, NotApproved) as refusal:
             if self.data_floor.access(key, arguments) == "read":
                 from .data_floor import READ_CONSENT
                 self.record_unrun(key, outcome="blocked", task_id=task_id)
                 return PluginResult(False, "approval_required", READ_CONSENT)
+            if action.descriptor and isinstance(refusal, NotApproved):
+                self.record_unrun(key, outcome="blocked", task_id=task_id)
+                return PluginResult(False, "descriptor_changed", HELD_DESCRIPTOR)
             approver = "none"
         kept = {} if pool is None else {"pool": pool}  # a hub of a test may not know it
         token = ADMITTED_DESCRIPTOR.set((key, action.descriptor, action.descriptor_shape) if action.descriptor else None)
