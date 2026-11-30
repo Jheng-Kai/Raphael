@@ -1,5 +1,6 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +14,7 @@ from raphael_core.computer import run as computer_run
 from raphael_core.computer.handback import HandbackCards
 from raphael_core.computer.run import ComputerRuns
 from raphael_core.memory import tool_events
+from raphael_core.members.service import MembersService
 from raphael_core.worker import loop as worker_loop
 
 from background.test_run import Rig
@@ -209,3 +211,46 @@ async def test_computer_server_reads_keep_the_general_deadline(conn, plugins, mo
         await rig.meteo.http.aclose()
     assert entered == ["look"]
     assert result["result_class"] == "failed_before_effect"
+
+
+async def test_foreground_tool_deadlines_follow_the_tool_name(conn, client, plugins, make_rig, monkeypatch, tmp_path):
+    monkeypatch.setattr(worker_loop, "TOOL_DEADLINE_S", 0.02)
+    entered = []
+
+    async def look(server, name, arguments, **kwargs):
+        entered.append((server.name, name))
+        await asyncio.Event().wait()
+
+    async def colleague(*args, **kwargs):
+        await asyncio.sleep(0.06)
+        return True, "The requested answer."
+
+    async def desktop(**kwargs):
+        await asyncio.sleep(0.06)
+        return reply(content="The desktop task finished.")
+
+    await plugins.connect(name="computer", look="T0")
+    monkeypatch.setattr(plugins.hub, "offered_for", lambda _: plugins.hub.offered(), raising=False)
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", look)
+    team = MembersService(conn, tmp_path, background=SimpleNamespace())
+    team.store.create_member(name="Reader", role="Research")
+    rig = make_rig(plugins=plugins.hub, team=team, computer=ComputerRuns(FakeShell().bridge))
+    monkeypatch.setattr(rig.service, "answer_for", colleague)
+    model = ScriptedModel(
+        chat("", use("computer__look", {"topic": "sample"})),
+        chat("", use("ask_member", {"member": "Reader", "request": "What is the answer?"})),
+        chat('{"text":"Checked."}'),
+        chat("", use("computer", {"request": "Check the sample document"})),
+        desktop,
+        chat('{"text":"Finished."}'),
+    )
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    async with asyncio.timeout(5):
+        await rig.call("agent.ask", {"session_id": "typed", "source": "app",
+                                    "ui_language": "en", "text": "Check the sample and ask Reader about it."})
+        await rig.call("agent.ask", {"session_id": "desktop", "source": "overlay", "destination": "quick",
+                                    "ui_language": "en", "text": "Check the sample document on this desktop."})
+    assert entered == [("computer", "look")]
+    assert "Failed before effect. Nothing changed." in model.chat_calls[1]["messages"][-1]["content"]
+    assert "The requested answer." in model.chat_calls[2]["messages"][-1]["content"]
+    assert "The desktop task finished." in model.chat_calls[-1]["messages"][-1]["content"]
