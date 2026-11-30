@@ -745,6 +745,15 @@ class BackgroundService:
         or one that waits for the owner's yes, so their conversation neither runs them nor waits behind them."""
         return set(self._handed)
 
+    def unacknowledged_steers(self, member_id, conversation_id) -> tuple[int, ...]:
+        tickets = []
+        for task_id, loop in self._cli_loops.items():
+            task = self._store.get(task_id)
+            origin = self._history.get(task.turn_id) if task and task.turn_id else None
+            if task and task.member_id == member_id and origin is not None and origin.conversation_id == conversation_id:
+                tickets.extend(loop.unacknowledged_steers())
+        return tuple(tickets)
+
     def _owner_read(self, task_id, ticket):
         entry = self._handed.get(ticket)
         if entry is None or entry[0].task_id != task_id:

@@ -281,6 +281,53 @@ async def test_native_steer_send_failure_returns_the_words(wired, client, monkey
     assert len(client.chat_calls) == 1
 
 
+async def test_stop_returns_a_native_steer_in_flight_on_a_background_task(wired, client, monkeypatch, tmp_path):
+    agent, background = wired
+    tool_started, tool_finished, sending = (asyncio.Event() for _ in range(3))
+    send_reply = asyncio.get_running_loop().create_future()
+
+    class Driver:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def run(self, **kwargs):
+            yield Event("tool_start", data={"id": "command", "name": "commandExecution"})
+            tool_started.set()
+            await tool_finished.wait()
+            yield Event("tool_end", data={"id": "command", "ok": True})
+            await asyncio.Event().wait()
+
+        async def steer(self, text):
+            sending.set()
+            return await send_reply
+
+        async def interrupt(self):
+            send_reply.cancel()
+
+    monkeypatch.setattr(cli, "Driver", Driver)
+    brains = agent.service._cli_brains
+    brains.home = tmp_path
+    monkeypatch.setattr(brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    background.service.use_cli(brains)
+    client.chats = [answer("This must not run after Stop.")]
+    origin, task_id = start_task(agent, background, "cli:codex:fake")
+    await asyncio.wait_for(tool_started.wait(), 5)
+    said = await typed(agent, "Use the new date.")
+    assert said["steered"]
+    tool_finished.set()
+    await asyncio.wait_for(sending.wait(), 5)
+
+    stopped = await agent.call("agent.history.stop", {"session_id": "work"})
+    await until(lambda: background.task(task_id).state in ("cancelled", "interrupted", "failed", "done"))
+    await asyncio.sleep(0.2)
+
+    assert [item["text"] for item in stopped.get("returned", [])] == ["Use the new date."]
+    assert agent.service._inbox.get(said["turn_id"])["outcome"] == "cancelled"
+    assert not agent.service._drains
+    assert not client.chat_calls
+
+
 async def test_a_task_waiting_for_a_yes_keeps_the_words_and_reads_them_when_it_goes_on(wired, client, plugins):
     agent, background = wired
     await plugins.connect(note="T2")
