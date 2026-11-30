@@ -691,6 +691,7 @@ class MemberStore:
         conversation, memory and picture are the service's to delete."""
         with self.transaction():
             self._conn.execute("UPDATE members SET primary_contact = 0 WHERE id = ?", (member_id,))
+            self._conn.execute("DELETE FROM routine_slots WHERE routine_id IN (SELECT id FROM routines WHERE member_id = ?)", (member_id,))
             self._conn.execute("DELETE FROM routine_runs WHERE routine_id IN (SELECT id FROM routines WHERE member_id = ?)", (member_id,))
             self._conn.execute("DELETE FROM room_members WHERE member_id = ?", (member_id,))
             self._conn.execute("DELETE FROM member_skills WHERE member_id = ?", (member_id,))
@@ -852,6 +853,7 @@ class MemberStore:
 
     def delete_routine(self, routine_id: int) -> bool:
         with self._conn:
+            self._conn.execute("DELETE FROM routine_slots WHERE routine_id = ?", (routine_id,))
             self._conn.execute("DELETE FROM routine_runs WHERE routine_id = ?", (routine_id,))
             cursor = self._conn.execute("DELETE FROM routines WHERE id = ?", (routine_id,))
         return cursor.rowcount > 0
@@ -866,9 +868,7 @@ class MemberStore:
         return [routine for routine in map(_routine, rows) if routine is not None]
 
     def advance(self, routine_id: int, *, next_run_ms: int | None, ran_at_ms: int | None) -> bool:
-        """Set when a routine is next due, and when it ran if it does now (`ran_at_ms`), before it
-        is carried out: a routine is run at most once for each time it is due, whatever happens to
-        the run. Whether the routine is still there."""
+        """Update when a routine is next due and when it last ran. Return whether it still exists."""
         with self._conn:
             if ran_at_ms is None:
                 cursor = self._conn.execute(
@@ -880,6 +880,45 @@ class MemberStore:
                     (next_run_ms, ran_at_ms, routine_id),
                 )
         return cursor.rowcount > 0
+
+    def claim_slot(self, routine: Routine, scheduled: int, following: int | None, *,
+                   skipped_at: int | None = None, reason: str | None = None, summary: str = "") -> int | None:
+        """Move the cursor and record the slot in one transaction if the cursor still matches."""
+        with self._conn:
+            moved = self._conn.execute(
+                "UPDATE routines SET next_run_ms=? WHERE id=? AND enabled=1 AND next_run_ms=?",
+                (following, routine.id, routine.next_run_ms),
+            )
+            if not moved.rowcount:
+                return None
+            claim = self._conn.execute(
+                "INSERT INTO routine_slots(routine_id,scheduled,skipped_at,reason,summary) VALUES(?,?,?,?,?)"
+                " ON CONFLICT(routine_id,scheduled) DO NOTHING",
+                (routine.id, scheduled, skipped_at, reason, summary),
+            )
+            if claim.rowcount and skipped_at is not None:
+                self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=?", (skipped_at, routine.id))
+            return claim.lastrowid if claim.rowcount else None
+
+    def pending_slots(self, now: int) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT id,routine_id,scheduled FROM routine_slots WHERE run_id IS NULL AND skipped_at IS NULL"
+            " AND scheduled<=? ORDER BY scheduled,id", (now,),
+        ).fetchall()
+
+    def run_count(self, routine_id: int) -> int:
+        return self._conn.execute("SELECT COUNT(*) FROM routine_runs WHERE routine_id=?", (routine_id,)).fetchone()[0]
+
+    def skip_slot(self, slot_id: int, at: int, reason: str, summary: str) -> bool:
+        with self._conn:
+            result = self._conn.execute(
+                "UPDATE routine_slots SET skipped_at=?,reason=?,summary=?"
+                " WHERE id=? AND run_id IS NULL AND skipped_at IS NULL", (at, reason, summary, slot_id),
+            )
+            if result.rowcount:
+                self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=(SELECT routine_id FROM routine_slots WHERE id=?)",
+                                   (at, slot_id))
+            return bool(result.rowcount)
 
     # --- what the owner has not seen ---------------------------------------------------------------
 

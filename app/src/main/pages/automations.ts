@@ -343,8 +343,9 @@ export function createAutomationsPage(app: AppContext): Page {
     }
     const rect = chip.getBoundingClientRect();
     const own = entry.kind === "own";
+    const run = entry.run;
     openEventDetail(rect, entry, {
-      runStatus: entry.run ? runStatus(entry.run.status) : undefined,
+      runStatus: run ? [runStatus(run.status), run.status === "skipped" ? run.summary : ""].filter(Boolean).join(" · ") : undefined,
       onEdit: own ? () => openEditor(rect, { id: entry.eventId, title: entry.title, start: entry.start, end: entry.end, allDay: entry.allDay, notes: entry.notes ?? "" }, () => openDetail(chip, entry)) : undefined,
       onMore: own ? button => askToDelete(button, entry) : undefined,
       onOpenRoutine: entry.routine ? () => edit(entry.routine) : undefined,

@@ -28,6 +28,7 @@ import copy
 import json
 import re
 import sqlite3
+from contextlib import nullcontext
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -502,12 +503,13 @@ class SettingsStore:
             return None  # saved as "none", which is not the same as never saved
         return copy.deepcopy(default) if saved is None else saved
 
-    def set(self, key: str, value: Any) -> None:
+    def set(self, key: str, value: Any, *, in_transaction: bool = False) -> None:
         """Save a value.
 
         Raises KeyError for an unknown key, TypeError for a value of the wrong type and ValueError
         for a number JSON cannot hold (nan, inf), a value that is not one of the key's choices, a
         blank or absurd text or a selection of languages that is not valid.
+        With `in_transaction`, the caller commits the write.
         """
         key, value = checked(key, value)
         if key == "stt_engine" and value == "local" and self.get("stt_local_model") is None:
@@ -524,7 +526,7 @@ class SettingsStore:
             names = project_names(value, self.project_mount_names(self.get("project_folders")))
             old = self.get("member_work_folder")
         encoded = json.dumps(value, allow_nan=False)
-        with self._conn:
+        with nullcontext() if in_transaction else self._conn:
             self._conn.execute(
                 "INSERT INTO settings (key, value) VALUES (?, ?)"
                 " ON CONFLICT(key) DO UPDATE SET value = excluded.value",

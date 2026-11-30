@@ -234,7 +234,9 @@ export function openEventDetail(rect: Pick<DOMRect, "left" | "right" | "top">, e
   const runsHTML = entry.rhythm ? `<div class="au-rhythm-runs" aria-label="${esc(t("auto.todayRuns"))}">${todayRuns.map(r=>{
     const status=r.run?.status ?? "coming", label=t(status==="done" ? "auto.done" : status==="error" ? "auto.error" : status==="confirm" ? "auto.waiting" : status==="running" ? "auto.running" : status==="skipped" ? "auto.skipped" : "auto.coming");
     const icon=status==="done" ? "check" : status==="error" ? "x" : status==="confirm" ? "info" : "clock";
-    return btn(ico(icon)+`<time>${esc(formatClock(r.at))}</time>`,"sm",` data-rhythm-time="${r.at}" data-status="${status}" aria-label="${esc(formatClock(r.at)+" · "+label)}"${r.run?.turn_id ? "" : " disabled"}`);
+    const reason = status === "skipped" ? r.run?.summary : undefined;
+    const description = [formatClock(r.at), label, reason].filter(Boolean).join(" · ");
+    return btn(ico(icon)+`<time>${esc(formatClock(r.at))}</time>`,"sm",` data-rhythm-time="${r.at}" data-status="${status}" aria-label="${esc(description)}"${reason ? ` title="${esc(reason)}"` : ""}${r.run?.turn_id ? "" : " disabled"}`);
   }).join("")}</div><p class="au-pop-time">${esc(t("auto.nextRun"))} · ${entry.routine?.next_run ? esc(whenDay(entry.routine.next_run)+" · "+formatClock(entry.routine.next_run)) : esc(t("auto.notYet"))}</p>` : "";
   panel.el.innerHTML =
     `<header class="au-pop-tools"><h2>${esc(entry.title)}</h2>` +

@@ -75,10 +75,14 @@ Inspect the full-size paused reason in both themes/all sizes, comparing its
 existing row, icon and typography with ordinary routines and event error rows.
 
 R-RT-07: after the core resumes ticking, a timed routine catches up at most once within twelve
-hours, even if an older pending slot was already outside the window. History records the
-selected slot and the actual start separately, including after a precheck. The saved timezone
-sets the first weekly slot, and a failed run leaves the following slot scheduled. Core coverage
-is in `core/tests/members/test_routines.py` and `core/tests/members/test_routine_precheck.py`.
+hours, even if an older pending slot was already outside the window. The schedule cursor advances
+with a durable slot that can resume after interruption. A committed run has one turn and one
+task, with the scheduled time and actual start kept separately. Run history records skipped
+slots and their reasons, which the calendar shows in the timed detail and the rhythm time's tooltip.
+The saved timezone sets the first weekly slot, and a failed run leaves the following slot scheduled.
+Core coverage is in `core/tests/members/test_routine_recovery.py`, `test_routines.py` and
+`test_routine_precheck.py`. `app/src/main/automations.test.ts` and `calendar-rhythm.test.ts`
+check the existing calendar detail surfaces.
 
 ## Calendar navigation review
 

@@ -387,7 +387,7 @@ class MembersService:
         self.activity.viewing = lambda: self._viewing
         self._waiting_sources: list[Callable[[], Iterable[int | tuple[int, str, int | None]]]] = []
         self._events = None
-        self._prechecks: set[asyncio.Task] = set()
+        self._prechecks: dict[asyncio.Task, int] = {}
         self._event_poll_task: asyncio.Task | None = None
         self._ticking: asyncio.Task[None] | None = None
         self._ingress_start: asyncio.Task[None] | None = None
@@ -2596,12 +2596,15 @@ class MembersService:
             if row[0] is not None:
                 self._finish_run(row[0])
         rows = self._conn.execute(
-            "SELECT r.id, r.routine_id, r.scheduled, r.started, r.finished,"
-            f" {ROUTINE_RUN_STATUS_SQL} AS status, r.turn_id, r.summary, r.cost"
-            " FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE r.routine_id = ? ORDER BY r.id DESC LIMIT 20", (routine_id,)
+            "SELECT * FROM (SELECT r.id, r.routine_id, r.scheduled, r.started, r.finished,"
+            f" {ROUTINE_RUN_STATUS_SQL} AS status, r.turn_id, r.summary, r.cost, NULL AS reason"
+            " FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE r.routine_id=?"
+            " UNION ALL SELECT -id,routine_id,scheduled,NULL,skipped_at,'skipped',NULL,summary,0,reason"
+            " FROM routine_slots WHERE routine_id=? AND skipped_at IS NOT NULL)"
+            " ORDER BY COALESCE(started,finished) DESC, id DESC LIMIT 20", (routine_id, routine_id),
         )
         runs = [dict(row) for row in rows]
-        total = self._conn.execute("SELECT COUNT(*) FROM routine_runs WHERE routine_id = ?", (routine_id,)).fetchone()[0]
+        total = self.store.run_count(routine_id)
         return {"runs": runs, "total": total}
 
     def _event_name(self, when) -> str:
@@ -2752,62 +2755,95 @@ class MembersService:
             await asyncio.sleep(self._tick_s)
 
     def tick(self, now_ms: int | None = None) -> list[int]:
-        """Run the routines that are due now; the ids of those that were run. Each is moved to its
-        next time before it runs. At most one pending slot in the catch-up window runs."""
+        """Recover claims before taking new slots. Each routine catches up at most once per tick."""
         now = self._now_ms() if now_ms is None else now_ms
         self.pause_absent_routines()
         ran: list[int] = []
+        handled = set()
+        for claim in self.store.pending_slots(now):
+            routine = self.store.routine(claim["routine_id"])
+            if routine is None:
+                continue
+            if routine.id in self._prechecks.values():
+                handled.add(routine.id)
+            elif self._handle_slot(routine, claim["id"], claim["scheduled"], now):
+                handled.add(routine.id)
+                ran.append(routine.id)
         for routine in self.store.due(now):
-            assert routine.next_run_ms is not None
+            if routine.id in handled:
+                continue
+            assert routine.next_run_ms is not None and routine.schedule is not None
             slot = first_eligible_slot(routine.schedule, routine.next_run_ms, now - CATCH_UP_MS, tz=self._tz)
-            due = slot is not None and slot <= now
-            catch_up = due and not self.routine_busy(routine.id)
             following = next_run(routine.schedule, now, tz=self._tz)
-            count = self._conn.execute(
-                "SELECT COUNT(*) FROM routine_runs WHERE routine_id = ?", (routine.id,)
-            ).fetchone()[0]
-            if routine.schedule.max_runs is not None and count >= routine.schedule.max_runs:
-                self.store.advance(routine.id, next_run_ms=None, ran_at_ms=None)
-                self._changed("routines.changed", routine.member_id)
-                continue
-            if catch_up and not self.admit_routine(routine):
-                self.store.advance(routine.id, next_run_ms=now + 60_000, ran_at_ms=None)
-                continue
-            # A routine with a precheck may be skipped, so its last permitted run is not known to be this one: the check at the
-            # top of the loop ends it once its runs are all made.
-            checked = routine.precheck is not None and self._events is not None
-            if catch_up and routine.schedule.max_runs is not None and count + 1 >= routine.schedule.max_runs and not checked:
+            reason = summary = None
+            if self._run_limit_reached(routine):
                 following = None
-            still_there = self.store.advance(
-                routine.id, next_run_ms=following, ran_at_ms=now if catch_up and not checked else None
+                reason, summary = "run limit reached", "The routine reached its run limit."
+            elif slot is None or slot > now:
+                reason, summary = "outside the catch-up window", "The slot was outside the catch-up window."
+            elif self.routine_busy(routine.id):
+                reason, summary = "busy", "An earlier run was still active."
+            elif not self.admit_routine(routine):
+                following = now + 60_000
+                reason = "admission refused"
+                current = self.store.routine(routine.id)
+                summary = (current and current.last_error) or "The run was refused."
+            scheduled = slot if slot is not None and slot <= now else routine.next_run_ms
+            claim_id = self.store.claim_slot(
+                routine, scheduled, following, skipped_at=now if reason else None, reason=reason, summary=summary or "",
             )
-            if not still_there:
+            if claim_id is None:
                 continue
             self._changed("routines.changed", routine.member_id)
-            if not catch_up:
-                reason = "busy" if due else "outside the catch-up window"
-                logger.info("A routine slot was skipped: %d (%s)", routine.id, reason)
-                continue
-            routine = replace(routine, next_run_ms=slot)
-            if checked:
-                self._start_checked(routine, now)
-            else:
-                self._run(routine)
-            ran.append(routine.id)
+            if reason is None and self._handle_slot(routine, claim_id, scheduled, now):
+                ran.append(routine.id)
         return ran
 
-    def _start_checked(self, routine: Routine, now: int) -> None:
+    def _skip_slot(self, routine: Routine, claim_id: int, reason: str, summary: str) -> None:
+        if self.store.skip_slot(claim_id, self._now_ms(), reason, summary):
+            self._changed("routines.changed", routine.member_id)
+
+    def _run_limit_reached(self, routine: Routine) -> bool:
+        limit = routine.schedule.max_runs
+        return limit is not None and self.store.run_count(routine.id) >= limit
+
+    def _handle_slot(self, routine: Routine, claim_id: int, scheduled: int, now: int) -> bool:
+        if scheduled < now - CATCH_UP_MS:
+            self._skip_slot(routine, claim_id, "outside the catch-up window", "The slot was outside the catch-up window.")
+        elif not routine.enabled:
+            self._skip_slot(routine, claim_id, "paused", "The routine was paused.")
+        elif routine.schedule is None:
+            self._skip_slot(routine, claim_id, "routine changed", "The routine no longer has a time schedule.")
+        elif self.routine_busy(routine.id):
+            self._skip_slot(routine, claim_id, "busy", "An earlier run was still active.")
+        elif self._run_limit_reached(routine):
+            self._skip_slot(routine, claim_id, "run limit reached", "The routine reached its run limit.")
+        else:
+            routine = replace(routine, next_run_ms=scheduled)
+            if routine.precheck is not None and self._events is not None:
+                self._start_checked(routine, claim_id)
+            else:
+                self._run(routine, claim_id=claim_id)
+            return True
+        return False
+
+    def _start_checked(self, routine: Routine, claim_id: int) -> None:
         """A due routine that has a precheck: its tool is read first, off the loop, and the run is made only if what it returned
         is not what it returned the time before (`_checked_run`)."""
         try:
-            task = asyncio.get_running_loop().create_task(self._checked_run(routine, now))
+            task = asyncio.get_running_loop().create_task(self._checked_run(routine, claim_id))
         except RuntimeError:  # no loop to wait on: the run is made, as it is when the precheck cannot be read
-            self._ran(routine, now, None)
+            self._run(routine, claim_id=claim_id)
             return
-        self._prechecks.add(task)
-        task.add_done_callback(self._prechecks.discard)
+        self._prechecks[task] = routine.id
+        task.add_done_callback(self._precheck_done)
 
-    async def _checked_run(self, routine: Routine, now: int) -> None:
+    def _precheck_done(self, task: asyncio.Task) -> None:
+        self._prechecks.pop(task, None)
+        if not task.cancelled() and (error := task.exception()) is not None:
+            logger.warning("A routine precheck could not finish: %s", type(error).__name__)
+
+    async def _checked_run(self, routine: Routine, claim_id: int) -> None:
         digest = None
         try:
             result = await self._events.read_precheck(routine)
@@ -2820,24 +2856,21 @@ class MembersService:
         except Exception as exc:  # a precheck that cannot be read never holds the work back
             logger.info("A routine precheck could not be read: %d (%s)", routine.id, type(exc).__name__)
         current = self.store.routine(routine.id)
-        if current is None or not current.enabled or current.precheck != routine.precheck:
-            return  # deleted, paused or changed while the tool was read
+        if current is None:
+            return
+        if not current.enabled or current.schedule is None or current.precheck != routine.precheck:
+            self._skip_slot(routine, claim_id, "routine changed", "The routine was paused or edited during its precheck.")
+            return
+        if self.routine_busy(routine.id):
+            self._skip_slot(routine, claim_id, "busy", "An earlier run was still active.")
+            return
+        if self._run_limit_reached(current):
+            self._skip_slot(routine, claim_id, "run limit reached", "The routine reached its run limit.")
+            return
         if digest is not None and digest == current.precheck_hash:
-            with self._conn:
-                self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=?", (self._now_ms(), routine.id))
-            logger.info("A routine run was skipped: its precheck has not changed: %d", routine.id)
-            self._changed("routines.changed", routine.member_id)
+            self._skip_slot(routine, claim_id, "precheck unchanged", "The precheck found no change.")
             return
-        self._ran(replace(current, next_run_ms=routine.next_run_ms), now, digest)
-
-    def _ran(self, routine: Routine, now: int, digest: str | None) -> None:
-        """The run of a routine with a precheck: when it ran, and what its precheck had returned for it, are written down once
-        the run was made (one that the hourly limits refused is tried again at the next time, against the same answer)."""
-        if self._run(routine) is None:
-            return
-        with self._conn:
-            self._conn.execute("UPDATE routines SET last_run_ms=?, precheck_hash=? WHERE id=?",
-                               (now, digest if digest is not None else routine.precheck_hash, routine.id))
+        self._run(replace(current, next_run_ms=routine.next_run_ms), claim_id=claim_id, digest=digest)
 
     def _guard_reason(self, kind: str) -> str:
         messages = with_ui_words({
@@ -2886,35 +2919,64 @@ class MembersService:
     def routine_busy(self, routine_id: int) -> bool:
         return self._conn.execute("SELECT 1 FROM worker_tasks WHERE routine_id=? AND state IN ('queued','running','waiting') LIMIT 1", (routine_id,)).fetchone() is not None
 
-    def _run(self, routine: Routine, *, text: str | None = None, session: str | None = None, test_run: bool = False) -> int | None:
+    def _run(self, routine: Routine, *, text: str | None = None, session: str | None = None, test_run: bool = False,
+             claim_id: int | None = None, digest: str | None = None) -> int | None:
         """A routine's run: a turn of its thread, and a background task of its member that
         completes it."""
         if not self.admit_routine(routine, allow_paused=test_run):
+            if claim_id is not None:
+                current = self.store.routine(routine.id)
+                self._skip_slot(routine, claim_id, "admission refused", (current and current.last_error) or "The run was refused.")
             return None
-        self._settings.set("routine_run_window", [*self._run_window(), [routine.member_id, self._now_ms()]])
-        with self._conn:
-            self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (routine.id,))
         speaker = self.store.speaker(routine.member_id)
         if speaker is None:
+            if claim_id is not None:
+                self._skip_slot(routine, claim_id, "member unavailable", "The member was unavailable.")
             return
         language = normalize_language(self._language())
         session_id = session or f"routine:{routine.id}"
-        turn_id = self._history.add(
-            session_id=session_id,
-            question=routine.title,
-            route="routine",
-            prefix="",
-            text="",
-            status="running",
-            source="routine",
-            member_id=routine.member_id,
-        )
-        model = speaker.model or self._settings.get("agent_model")
-        with self._conn:
-            self._conn.execute(
-                "INSERT INTO routine_runs (routine_id, scheduled, started, status, turn_id, trigger_json) VALUES (?, ?, ?, 'running', ?, ?)",
-                (routine.id, routine.next_run_ms, self._now_ms(), turn_id, json.dumps({key: value for key, value in routine_view(routine).items() if key in ("id", "member_id", "title", "schedule", "when", "app_name")})),
+        from ..agent.conversations import Conversations
+        conversation = Conversations(self._conn, self._now_ms).main(routine.member_id)
+
+        def add_turn(*, status="running", report="", in_transaction=False):
+            return self._history.add(
+                session_id=session_id, question=routine.title, route="routine", prefix="", text=report,
+                status=status, source="routine", member_id=routine.member_id, conversation_id=conversation,
+                in_transaction=in_transaction,
             )
+
+        turn_id = None
+
+        def prepare_turn() -> int:
+            nonlocal turn_id
+            started = self._now_ms()
+            self._settings.set("routine_run_window", [*self._run_window(), [routine.member_id, started]], in_transaction=True)
+            turn_id = add_turn(in_transaction=True)
+            trigger = {key: value for key, value in routine_view(routine).items()
+                       if key in ("id", "member_id", "title", "schedule", "when", "app_name")}
+            run = self._conn.execute(
+                "INSERT INTO routine_runs (routine_id, scheduled, started, status, turn_id, trigger_json)"
+                " VALUES (?, ?, ?, 'running', ?, ?)", (routine.id, routine.next_run_ms, started, turn_id, json.dumps(trigger)),
+            )
+            if claim_id is not None:
+                settled = self._conn.execute(
+                    "UPDATE routine_slots SET run_id=? WHERE id=? AND run_id IS NULL AND skipped_at IS NULL",
+                    (run.lastrowid, claim_id),
+                )
+                if not settled.rowcount:
+                    raise RuntimeError("The routine slot has already been settled")
+                self._conn.execute(
+                    "UPDATE routines SET last_run_ms=?,precheck_hash=COALESCE(?,precheck_hash),"
+                    " next_run_ms=CASE WHEN ? THEN NULL ELSE next_run_ms END WHERE id=?",
+                    (started, digest, self._run_limit_reached(routine), routine.id),
+                )
+            self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (routine.id,))
+            return turn_id
+
+        if claim_id is None:
+            with self._conn:
+                prepare_turn()
+        model = speaker.model or self._settings.get("agent_model")
         model = model.strip() if isinstance(model, str) and model.strip() else ""
         task_id = None
         try:
@@ -2925,15 +2987,21 @@ class MembersService:
                 model=model,
                 member_id=routine.member_id,
                 routine_id=routine.id,
+                **({"prepare_routine_turn": prepare_turn} if claim_id is not None else {}),
             )
         except Refused as refused:
-            self._history.resolve(
-                turn_id, prefix="", text=phrase(language, refused.kind), status="error"
-            )
+            report = phrase(language, refused.kind)
+            if claim_id is None:
+                self._history.resolve(turn_id, prefix="", text=report, status="error")
+            else:
+                self._skip_slot(routine, claim_id, refused.kind, report)
+                turn_id = add_turn(status="error", report=report)
             logger.info("A routine could not run: %s", refused.kind)
         else:
-            self._background.attach_turn(task_id, turn_id)
+            if claim_id is None:
+                self._background.attach_turn(task_id, turn_id)
             logger.info("A routine runs: %d (task %d)", routine.id, task_id)
+        assert turn_id is not None
         self.turn_arrived(turn_id)
         if self._notify is not None:
             self._notify("agent.turn", {"turn_id": turn_id, "member_id": routine.member_id})
@@ -2952,4 +3020,9 @@ class MembersService:
         if polling is not None:
             polling.cancel()
             await asyncio.gather(polling, return_exceptions=True)
+        prechecks = tuple(self._prechecks)
+        for task in prechecks:
+            task.cancel()
+        if prechecks:
+            await asyncio.gather(*prechecks, return_exceptions=True)
         await self.webhooks.close()

@@ -62,6 +62,21 @@ test("rhythm popover shows today's status icons, next run, report, edit and off"
   expect(opened).toEqual([1]);closePanel();
 });
 
+test("a skipped rhythm time exposes the reason without opening a transcript", () => {
+  const summary = "The precheck found no change.";
+  const skipped = { ...run(-1, 11, "skipped"), started: null, turn_id: null, summary };
+  const entry = routineEntries(routine, member, day, shiftDay(day, 1), [skipped])[0]!;
+  const panel = openEventDetail({ left: 0, right: 100, top: 0 }, entry, { today: day });
+  try {
+    const button = panel.el.querySelector<HTMLButtonElement>('[data-status="skipped"]')!;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe(summary);
+    expect(button.getAttribute("aria-label")).toContain(summary);
+  } finally {
+    closePanel();
+  }
+});
+
 test("a chip's run marks are one group inside the chip, after its title, and a done run has only the dot", () => {
   const entries=routineEntries({...routine,schedule:{kind:"daily",time:"08:00"}},member,day,shiftDay(day,1),[run(1,8,"error")]);
   const host=document.createElement('div');

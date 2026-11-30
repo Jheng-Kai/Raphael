@@ -2552,6 +2552,24 @@ COMMIT;
 """
 
 
+_MIGRATIONS[104] = """
+BEGIN;
+CREATE TABLE routine_slots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    routine_id INTEGER NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+    scheduled INTEGER NOT NULL,
+    run_id INTEGER UNIQUE,
+    skipped_at INTEGER,
+    reason TEXT,
+    summary TEXT NOT NULL DEFAULT '',
+    UNIQUE (routine_id, scheduled)
+);
+CREATE INDEX routine_slots_pending ON routine_slots(scheduled, id) WHERE run_id IS NULL AND skipped_at IS NULL;
+PRAGMA user_version = 104;
+COMMIT;
+"""
+
+
 LATEST_VERSION = max(_MIGRATIONS)
 
 

@@ -292,6 +292,23 @@ test("status summaries have one separator and history appears in past calendar d
  expect(page.el.querySelector('[data-run="5"]')).not.toBeNull();page.hide();
 });
 
+test("a skipped routine shows its reason at the scheduled time", async () => {
+  const day = "2026-10-24";
+  const at = new Date(`${day}T09:00`).getTime();
+  api.routineRuns.mockResolvedValue({ runs: [{ id: -1, routine_id: 1, scheduled: at, started: null,
+    finished: at + 60_000, status: "skipped", turn_id: null, summary: "An earlier run was still active.", cost: 0 }] });
+  const page = createAutomationsPage(app());
+  document.body.append(page.el);
+  page.show(day);
+  await flush();
+  try {
+    click('[data-run="-1"]');
+    expect(document.querySelector('.au-pop-status')?.textContent).toContain("An earlier run was still active.");
+  } finally {
+    page.hide();
+  }
+});
+
 const at=(hour:number,minute=0,day=24):number=>new Date(2026,9,day,hour,minute).getTime();
 const entry=(id:string,start:number,end:number,more:Partial<CalendarEntry>={}):CalendarEntry=>({id,kind:"own",title:id,start,end,allDay:false,source:"own",...more});
 const own=(id:number,title:string,start:number,end:number,more:Partial<HomeItem>={}):HomeItem=>({id:`own:${id}`,kind:"own",event_id:id,title,summary:"",at_ms:start,end_ms:end,member_id:-1,name:"",avatar:"",turn_id:null,conversation_id:null,routine_id:null,all_day:false,notes:"",added_by:null,...more});

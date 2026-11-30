@@ -45,7 +45,10 @@ export function isRhythm(schedule: Routine["schedule"]): boolean {
 
 /** Scheduled work shares one quiet bar; only a failure or owner question interrupts the hours. */
 export function routineEntries(routine: Routine, member: CalendarPerson | undefined, from: Date, to: Date, history: readonly RoutineRun[], remaining = Infinity): CalendarEntry[] {
-  const runs = history.map(run => ({at:run.scheduled ?? run.started,run})).filter(o=>o.at>=from.getTime() && o.at<to.getTime());
+  const runs = history.flatMap(run => {
+    const at = run.scheduled ?? run.started;
+    return at !== null && at >= from.getTime() && at < to.getTime() ? [{ at, run }] : [];
+  });
   const upcoming = occurrences(routine,from,to,remaining).filter(o=>!runs.some(r=>r.at===o.at));
   const moments: {at:number;run?:RoutineRun}[] = [...runs,...upcoming].sort((a,b)=>a.at-b.at);
   const timed = (o: {at:number;run?:RoutineRun}): CalendarEntry => ({id:`routine:${routine.id}:${o.at}`,kind:"routine",title:routine.title,start:o.at,end:o.at+ROUTINE_DRAWN_MS,allDay:false,
