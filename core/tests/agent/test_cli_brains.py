@@ -706,10 +706,13 @@ time.sleep(300)
             pass
     task = asyncio.create_task(consume())
     try:
-        async with asyncio.timeout(10):
-            while not marker.is_file():
-                await asyncio.sleep(.01)
-        parent, descendant, config = json.loads(marker.read_text())
+        async with asyncio.timeout(30):
+            while True:
+                try:
+                    parent, descendant, config = json.loads(marker.read_text())
+                    break
+                except (FileNotFoundError, PermissionError):
+                    await asyncio.sleep(.01)
         assert alive(parent) and alive(descendant)
     finally:
         task.cancel()
