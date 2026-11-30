@@ -2938,7 +2938,7 @@ the owner's yes keeps them: its CLI loop holds them, and a worker task gets them
 「立即送出」 takes them back only if the worker releases them. If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
 drops them unwaited (`drop_words`). While the core closes, a task keeps what it holds, and the
 next start recovers them (`AgentInbox.recover`). A settled message from an interrupted task
-without a saved continuation also returns to the inbox when its turn gave no answer.
+without a saved continuation returns as a separate turn. A provider that received the request before the crash may therefore see the words again. An ordinary failed turn keeps its settled message.
 Evidence: core/tests/agent/test_background_unread_steering.py (API worker and CLI, every way a
 task stops, a task waiting for a yes, 「立即送出」, a restart) and core/tests/test_e2e_steering.py
 (a real core and worker process with the fake LLM: the parked `[native-steer:ask]` work goes on

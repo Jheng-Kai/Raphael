@@ -62,8 +62,42 @@ async def test_steer_survives_exit_before_provider_send(tmp_path, client, action
             assert len(recovered.chat_calls) == 1
             assert sum(str(message.get("content")).count(correction) for message in recovered.chat_calls[0]["messages"]) == 1
             assert restarted.history.get(added["turn_id"]).text == "The revised date is confirmed."
+            assert restarted.service._inbox.get(added["turn_id"])["steered_into"] is None
         finally:
             await restarted.aclose()
+    with closing(connect(path)) as conn:
+        restarted = Rig(conn, client, actions)
+        try:
+            restarted.service.start()
+            assert not restarted.service._drains
+            assert len(recovered.chat_calls) == 1
+        finally:
+            await restarted.aclose()
+
+
+async def test_restart_does_not_replay_a_steer_from_a_failed_turn(make_rig, client, monkeypatch):
+    rig = make_rig()
+    correction = "Use the revised delivery date."
+    initial = Wait(chat("Checking the time", ("local_time", {})))
+    model = ScriptedModel(initial, provider_error(400, "bad_request", "Request refused"))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    first = asyncio.create_task(typed(rig, "Plan the delivery."))
+    try:
+        await asyncio.wait_for(initial.entered.wait(), 2)
+        added = await typed(rig, correction)
+        assert added["steered"]
+        initial.release()
+        result = await asyncio.wait_for(first, 3)
+        assert rig.history.get(result["turn_id"]).status == "error"
+        assert sum(message.get("content") == correction for message in model.chat_calls[1]["messages"]) == 1
+        assert rig.service._inbox.get(added["turn_id"])["outcome"] == "steered"
+        restarted = make_rig()
+        assert restarted.service._inbox.get(added["turn_id"])["outcome"] == "steered"
+        restarted.service.start()
+        assert not restarted.service._drains
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
 
 
 async def test_retried_request_carries_settled_steer_once(make_rig, client, monkeypatch):

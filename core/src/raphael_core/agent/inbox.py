@@ -124,7 +124,9 @@ class AgentInbox:
             steers = self.conn.execute(
                 "SELECT i.turn_id,i.state FROM agent_inbox i LEFT JOIN agent_turns t ON t.id=i.steered_into "
                 "WHERE i.state='steering' OR (i.outcome='steered' "
-                "AND t.status IN ('running','confirm','queued','expired','error') "
+                "AND (t.status IN ('running','confirm','queued') "
+                "OR (t.status='error' AND EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id "
+                "AND w.state='interrupted' AND w.reason='restart'))) "
                 "AND NOT EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id "
                 "AND w.state IN ('waiting','queued','running') AND w.continuation IS NOT NULL)) ORDER BY i.seq DESC"
             ).fetchall()
