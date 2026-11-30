@@ -1710,40 +1710,57 @@ class AgentService:
 
     async def _recover_effects(self, unfinished):
         for effect, state, saved in unfinished:
-            if state == "started":
-                self._effects.recover_started(effect)
-                self._restore_effect_status(effect, ResultClass.OUTCOME_UNKNOWN)
-                continue
-            turn = self._history.get(effect.turn_id)
-            card = self._confirmation_cards.get(saved["card"]) if saved else None
-            speaker = self._speaker(turn.member_id) if turn is not None else None
-            arguments = saved.get("arguments") if saved else None
-            if (turn is None or turn.status in ("cancelled", "superseded") or speaker is None
-                    or card is None or card.state not in ("allowed", "always") or arguments is None):
-                self._settle_unsent_effect(effect)
-                continue
-            action = Action(saved["key"], arguments)
-            now = self._gate.tier_now(action.tool, arguments)
-            if action.tool.startswith(PLUGIN_PREFIX):
-                offered_for = getattr(self._plugins, "offered_for", None)
-                offered = offered_for(speaker.id) if offered_for else self._plugins.offered() if self._plugins else ()
-                tool = next((item for item in offered if item.key == action.tool), None)
-            else:
-                tool = PluginTool(action.tool, BUILTIN_SERVER, effect.tool, "", {}, now)
-            call = PlannedCall(tool, arguments, effect.call_id) if tool is not None else None
-            if (call is None or now is None or now > Tier[saved["tier"]] or action.digest != effect.digest
-                    or card.turn_id != effect.turn_id or action.digest != card.digest or not self._planned_writes(call)):
-                self._settle_unsent_effect(effect)
-                continue
-            ask = _Ask(turn.session_id, turn.question, card.language, conversation_id=turn.conversation_id,
-                       turn_id=effect.turn_id, source=turn.source, speaker=speaker, scope=turn.scope,
-                       room_id=turn.room_id, thread_id=turn.thread_id, quick=saved["quick"],
-                       history_generation=self._history_generation)
-            approval = self._confirmations.restore_approval(card.id, action, card.digest)
-            ledger = Ledger(self._spend)
-            result = await self._make_call(ask, call, approval, ledger, action)
-            self._history.add_steps(effect.turn_id, ask.steps)
-            self._restore_effect_status(effect, ResultClass(result.result_class), cost=ledger.total)
+            try:
+                await self._recover_effect(effect, state, saved)
+            except Exception as error:
+                logger.warning("Could not recover a tool effect: %s", type(error).__name__)
+                try:
+                    previous = self._effects.previous(effect)
+                    if previous is None:
+                        self._settle_unsent_effect(effect)
+                    else:
+                        if previous == ResultClass.OUTCOME_UNKNOWN:
+                            self._effects.recover_started(effect)
+                        self._restore_effect_status(effect, previous)
+                except Exception as failure:
+                    logger.warning("Could not settle a required tool effect: %s", type(failure).__name__)
+
+    async def _recover_effect(self, effect, state, saved):
+        if state == "started":
+            self._effects.recover_started(effect)
+            self._restore_effect_status(effect, ResultClass.OUTCOME_UNKNOWN)
+            return
+        turn = self._history.get(effect.turn_id)
+        card = self._confirmation_cards.get(saved["card"]) if saved else None
+        speaker = self._speaker(turn.member_id) if turn is not None else None
+        arguments = saved.get("arguments") if saved else None
+        if (turn is None or turn.status in ("cancelled", "superseded") or speaker is None
+                or card is None or card.state not in ("allowed", "always") or arguments is None):
+            self._settle_unsent_effect(effect)
+            return
+        action = Action(saved["key"], arguments)
+        now = self._gate.tier_now(action.tool, arguments)
+        if action.tool.startswith(PLUGIN_PREFIX):
+            offered_for = getattr(self._plugins, "offered_for", None)
+            offered = offered_for(speaker.id) if offered_for else self._plugins.offered() if self._plugins else ()
+            tool = next((item for item in offered if item.key == action.tool), None)
+        else:
+            tool = PluginTool(action.tool, BUILTIN_SERVER, effect.tool, "", {}, now)
+        call = PlannedCall(tool, arguments, effect.call_id) if tool is not None else None
+        if (call is None or now is None or now > Tier[saved["tier"]] or action.digest != effect.digest
+                or card.turn_id != effect.turn_id or action.digest != card.digest or not self._planned_writes(call)):
+            self._settle_unsent_effect(effect)
+            return
+        ask = _Ask(turn.session_id, turn.question, card.language, conversation_id=turn.conversation_id,
+                   turn_id=effect.turn_id, source=turn.source, speaker=speaker, scope=turn.scope,
+                   room_id=turn.room_id, thread_id=turn.thread_id, quick=saved["quick"],
+                   history_generation=self._history_generation)
+        approval = self._confirmations.restore_approval(card.id, action, card.digest)
+        ledger = Ledger(self._spend)
+        result = await self._make_call(ask, call, approval, ledger, action)
+        self._history.add_steps(effect.turn_id, ask.steps)
+        self._restore_effect_status(effect, ResultClass(result.result_class), cost=ledger.total)
+
 
     def _settle_unsent_effect(self, effect):
         from ..memory.tool_events import record
