@@ -84,21 +84,38 @@ async def test_write_commit_then_timeout_reports_unknown(owner, plugins, client,
     assert event["outcome"] == "outcome_unknown"
 
 
-async def test_effect_succeeded_readback_failed_is_distinct(owner, plugins, client, monkeypatch):
+async def test_effect_succeeded_readback_failed_is_distinct(make_rig, conn, tmp_path, client, monkeypatch):
+    from raphael_core.agent.plugins import make_offer
+    from raphael_core.connectors.google import scopes_for
+    from test_connectors import setup_service
+
+    router, service, hub, _ = setup_service(tmp_path, conn, None)
+    await router.call("connectors.google.configure", {"client_id": "desktop"})
+    entry = service.store.connectors["google"]
+    entry.status, entry.granted_scopes = "ACTIVE", scopes_for("write", "write")
+    await service.sync_google()
+    rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
+    name = next(alias for alias, tool in make_offer(hub.offered()).by_alias.items()
+                if tool.name == "calendar_create_event")
+    arguments = {"summary": "Sample", "start": {"date": "2026-10-25"}, "end": {"date": "2026-10-26"}}
     effects = []
 
     async def backend(server, tool, arguments, **kwargs):
         effects.append(arguments)
-        return CallOutcome("Could not read the saved note.", True, mcp_result={
+        return CallOutcome("Could not read the saved event.", True, mcp_result={
             "isError": True, "structuredContent": {"effect": "committed", "readback": "failed"},
         })
 
-    model, asked = await ask_with_backend(owner, plugins, client, monkeypatch, backend)
-    await owner.confirm(asked)
+    model = ScriptedModel(chat("", use(name, arguments)), finished("Checked."))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    monkeypatch.setattr(hub._connector, "call_tool", backend)
+    client.decisions.append(decision("answer"))
+    asked = await typed(rig, text="Create a sample calendar event.")
+    await rig.confirm(asked["confirm"]["id"])
     result = model.chat_calls[1]["messages"][-1]["content"].lower()
     assert "done but read-back failed" in result
     assert "check the existing result" in result and "do not redo" in result
-    assert effects == [{"text": "sample"}]
+    assert effects == [arguments]
 
 
 @pytest.mark.parametrize("read_only", [False, True], ids=["write", "read"])

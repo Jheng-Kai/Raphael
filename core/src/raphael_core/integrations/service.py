@@ -1093,7 +1093,7 @@ class IntegrationsService:
                 except OSError as exc:
                     logger.warning("Could not save the plugins: %s", type(exc).__name__)
         structured = (getattr(outcome, "mcp_result", None) or {}).get("structuredContent")
-        if outcome.is_error and isinstance(structured, dict):
+        if server.managed_by == "google" and outcome.is_error and isinstance(structured, dict):
             if structured.get("effect") == "committed" and structured.get("readback") == "failed":
                 return end("error", PluginResult(False, "done_readback_failed", outcome.text, outcome.truncated,
                                                  mcp_result=outcome.mcp_result))
