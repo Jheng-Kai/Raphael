@@ -100,6 +100,41 @@ async def test_restart_does_not_replay_a_steer_from_a_failed_turn(make_rig, clie
         await asyncio.gather(first, return_exceptions=True)
 
 
+async def test_restart_gives_back_a_steer_of_a_turn_its_task_lost_to_the_restart_once(make_rig, client, monkeypatch):
+    rig = make_rig()
+    correction = "Use the revised delivery date."
+    initial = Wait(chat("Checking the time", ("local_time", {})))
+    model = ScriptedModel(initial, provider_error(400, "bad_request", "Request refused"))
+    monkeypatch.setattr(client, "chat_tools", model.chat_tools)
+    first = asyncio.create_task(typed(rig, "Plan the delivery."))
+    try:
+        await asyncio.wait_for(initial.entered.wait(), 2)
+        added = await typed(rig, correction)
+        initial.release()
+        result = await asyncio.wait_for(first, 3)
+        assert rig.history.get(result["turn_id"]).status == "error"
+        with rig.conn:
+            rig.conn.execute(
+                "INSERT INTO worker_tasks(created_at_ms,state,reason,session_id,turn_id,language,text)"
+                " VALUES(1,'interrupted','restart','live',?,'en','Plan the delivery.')", (result["turn_id"],))
+        recovered = ScriptedModel(reply("Confirmed."))
+        monkeypatch.setattr(client, "chat_tools", recovered.chat_tools)
+        restarted = make_rig()
+        restarted.service.start()
+        await until(lambda: not restarted.service._drains)
+        assert len(recovered.chat_calls) == 1
+        assert str(recovered.chat_calls[0]["messages"]).count(correction) == 1
+        assert restarted.service._inbox.get(added["turn_id"])["outcome"] == "completed"
+        assert restarted.history.get(added["turn_id"]).text == "Confirmed."
+        again = make_rig()
+        again.service.start()
+        assert not again.service._drains
+        assert len(recovered.chat_calls) == 1
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
+
+
 async def test_retried_request_carries_settled_steer_once(make_rig, client, monkeypatch):
     rig = make_rig()
     correction = "Use the revised delivery date."
