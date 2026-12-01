@@ -361,6 +361,7 @@ class TaskRun:
         # The tools whose question nobody answered in time: they are not asked about again in this task, and nothing
         # else is held back by it (what needs no yes goes on).
         self._unanswered: set[str] = set()
+        self._denied: set[str] = set()
         # The files of the task, by number from 1, and the addresses it has seen (see the module).
         self.attachments = list(attachments)
         self.seen_urls = SeenUrls([request])
@@ -1289,6 +1290,7 @@ class TaskRun:
             else:
                 if ref.kind == MCP:
                     self._declined.add(ref.key)
+                self._denied.add(Action(ref.key, waiting.arguments).digest)
                 self._gate.record_unrun(ref.key, outcome="denied", task_id=self.task_id)
             self._step(
                 kind="tool", tool=ref.name, server=ref.server, tier=waiting.tier.name,
@@ -1458,6 +1460,9 @@ class TaskRun:
                 if ref.key in self._unanswered:  # an earlier question about this tool ran out: not asked again in this task
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None, None
+                if Action(ref.key, arguments).digest in self._denied:
+                    gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
+                    return {"ok": False, "kind": "declined", "content": OWNER_SAID_NO_BEFORE, "truncated": False}, "blocked", tier.name, None, None
                 if self.can_wait:
                     self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier, screening,
                                            effect_id=effect.call_id if effect else None)

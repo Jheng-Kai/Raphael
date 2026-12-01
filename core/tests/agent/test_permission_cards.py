@@ -442,6 +442,27 @@ async def test_an_answer_for_another_digest_changes_nothing_and_the_question_sti
     assert proper["text"] == "好了。" and calls == ["note"]
 
 
+async def test_changed_call_identity_requires_new_approval(owner, plugins, calls, client):
+    await plugins.connect(note="T2")
+
+    def noting(call_id):
+        arguments = {"name": "Notes__note", "arguments": {"text": "記下牛奶"}}
+        return ChatTurn("Noting.", [ChatToolCall(call_id, "use_tool", arguments, json.dumps(arguments))], "fake/model", 0.3, 10, 10, 1)
+
+    client.decisions.append(decision("answer"))
+    client.chats = [noting("c1"), noting("c2"), finished()]
+    asked = await typed(owner.rig)
+    again = await owner.confirm(asked, True)
+    assert again["status"] == "confirm" and calls == ["note"]
+    assert again["confirm"]["id"] != asked["confirm"]["id"] and again["confirm"]["digest"] == asked["confirm"]["digest"]
+    for replay in ({}, {"digest": again["confirm"]["digest"]}):
+        stale = await owner.confirm(asked, True, **replay)
+        assert stale["turn_id"] == 0 and calls == ["note"]
+    assert [card.state for card in owner.cards_of(asked["turn_id"])] == ["allowed", "pending"]
+    done = await owner.confirm(again, True)
+    assert done["text"] == "好了。" and calls == ["note", "note"]
+
+
 async def test_inputs_changed_after_the_question_never_use_the_yes(owner, plugins, calls, client):
     await plugins.connect(note="T2")
     script(client)
@@ -599,6 +620,22 @@ async def test_a_no_is_remembered_by_the_request_so_that_no_other_way_to_the_sam
     other = await service._carry_out(ask, [PlannedCall(other_tool, {})], [], ask.ledger)
     assert [(result.ok, result.error) for result in other] == [(False, "declined")]
     assert calls == [] and owner.cards.store.for_turns([asked["turn_id"]])[asked["turn_id"]][0].state == "denied"
+
+
+async def test_unchanged_denial_cannot_reopen_prompt(owner, plugins, calls, client):
+    from integrations import fake_server
+
+    await plugins.connect(look="T1")
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by query.", renamed=True)
+    client.decisions.append(decision("answer"))
+    client.chats = [chat("Looking.", use("Notes__look", {"query": "tea"})),
+                    chat("Once more.", use("Notes__look", {"query": "tea"})), finished()]
+    asked = await typed(owner.rig, "Find a note about tea")
+    assert asked["status"] == "confirm"
+    answered = await owner.confirm(asked, approved=False)
+    assert answered["status"] != "confirm" and calls == []
+    assert [card.state for card in owner.cards_of(asked["turn_id"])] == ["denied"]
+    assert len(client.chat_calls) == 3
 
 
 # --- who is shown a card ---------------------------------------------------------------------------------

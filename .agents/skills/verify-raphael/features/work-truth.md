@@ -229,3 +229,18 @@ receipts only for calls it dispatched. One visible change: Raphael's own backgro
 the negative prefix, as a CLI task with no answer already did. Offline: `core/tests/worker/test_stalls.py`,
 `core/tests/worker/test_loop.py`, `core/tests/background/test_outcomes.py`, `core/tests/agent/test_narration.py`.
 
+## An owner's yes covers one call, and a no is not asked again (R-TOOL-12, R-TOOL-13, R-AG-37)
+
+`agent/policy.py::Confirmations.resolve` makes an `Approval` bound to the pending action and its digest, spent by one run,
+and every card or question has a new id, so a second call id with the same arguments opens its own `agent.confirm` card or
+background question; `background.answer` answers only the question its task is paused on and returns a closed question's
+state for any other. `background/run.py::TaskRun._answered_call` keeps the digest of each call the owner said no to
+(`_denied`), and `_builtin` answers a later call with that digest with `OWNER_SAID_NO_BEFORE` before anything is asked;
+connected tools keep the per-tool `_declined` refusal, and a conversation turn ends at a no or declines every later asking
+call (`AgentService._carry_out`). The unattended matrix runs a `TaskRun` for each mode, tier and can-wait cell: a 自動 T2
+call with nobody to ask is refused at the hub's door (audit approver `none`, effect receipt `refused`), the other refusals
+inside the run; T3 tools stay out of the snapshot outside 全部允許 (`SNAPSHOT_MAX_TIER`). Offline:
+`core/tests/agent/test_permission_cards.py`, `core/tests/background/test_questions.py`,
+`core/tests/background/test_unattended_matrix.py`. Not covered: the denied digests are not written to a task's
+continuation, so a task resumed after the core restarts can ask about a refused call again.
+
