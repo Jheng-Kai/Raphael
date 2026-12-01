@@ -21,6 +21,14 @@ class ChannelReceipts:
             (key, turn_id, self.now_ms()),
         )
 
+    def reopen(self, turn_id, key):
+        with self.conn:
+            if not self.conn.execute(
+                "UPDATE channel_receipts SET state='pending',attempts=0,retry_at_ms=NULL,received_at_ms=? WHERE turn_id=?",
+                (self.now_ms(), turn_id),
+            ).rowcount:
+                self.claim(key, turn_id)
+
     def forget(self, key):
         with self.conn:
             self.conn.execute("DELETE FROM channel_receipts WHERE channel_key=?", (key,))

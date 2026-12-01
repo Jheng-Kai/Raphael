@@ -1607,10 +1607,10 @@ class App(Router):
         reply = await self.call("agent.ask", params)
         return await _messaging_answer(self, reply, language)
 
-    async def _report_platform_reply(self, session, language, reply):
+    async def _report_platform_reply(self, session, language, reply, member=None):
         answer = await _messaging_answer(self, reply, language)
         await self.messaging.report(session, getattr(answer, "parts", answer), files=getattr(answer, "files", ()),
-                                    turn=getattr(answer, "turn", None))
+                                    member=member, turn=getattr(answer, "turn", None))
 
     async def _redelivery(self, key, language):
         reply = self.agent.redelivered(key)
@@ -1724,13 +1724,21 @@ class App(Router):
             return
         from .services.artifacts import turn_files
         from .messaging.core import session_target
+        from .agent.receipts import channel_key
         files = list(turn_files(self.agent._history, task.turn_id or 0, self.attachment_store))
         options: dict[str, Any] = {"files": files} if files else {}
         chat = session_target(task.session_id)
         if chat is not None and type(task.member_id) is int and task.member_id != chat[0]:
             # A member's work handed over in another bot's chat: the links of its report name that member's computer.
             options["member"] = task.member_id
-        sent = loop.create_task(self.messaging.report(task.session_id, text[0] if len(text) == 1 else text, **options))
+        turn = self.agent._history.get(task.turn_id) if task.turn_id else None
+        reply = self.agent.stored_reply(turn.id) if turn is not None and turn.session_id == task.session_id else None
+        if reply is not None:
+            self.agent.channel_receipts.reopen(turn.id, channel_key(task.session_id, f"task:{task.id}"))
+            sent = loop.create_task(self._report_platform_reply(task.session_id, self.agent.language, reply,
+                                                                options.get("member")))
+        else:
+            sent = loop.create_task(self.messaging.report(task.session_id, text[0] if len(text) == 1 else text, **options))
         sent.add_done_callback(lambda t: t.cancelled() or t.exception())
 
     def _tell_chat_to_answer_here(self, task_id: object) -> None:
