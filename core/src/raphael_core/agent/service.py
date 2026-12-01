@@ -4275,7 +4275,7 @@ class AgentService:
 
     def _planned_writes(self, call, live=None):
         if call.tool.key.startswith(PLUGIN_PREFIX):
-            return not self._gate.reads_only(call.tool.server, call.tool.name, call.arguments, live)
+            return not self._gate.reads_only(call.tool.server, call.tool.name, call.arguments, *(() if live is None else (live,)))
         return builtin_writes(call.tool.key, call.tool.tier, call.arguments)
 
     def _planned_effect(self, ask, call, *, writes=None):

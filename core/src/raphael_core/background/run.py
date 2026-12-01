@@ -959,7 +959,7 @@ class TaskRun:
 
     def _writes(self, ref, arguments, live=None):
         if ref.kind == MCP:
-            return not self._gate.reads_only(ref.server, ref.name, arguments, live)
+            return not self._gate.reads_only(ref.server, ref.name, arguments, *(() if live is None else (live,)))
         return ref.kind == BUILTIN and builtin_writes(ref.key, ref.tier, arguments)
 
     def effect_for(self, ref, arguments, call_id, live=None):
