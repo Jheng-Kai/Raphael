@@ -1891,6 +1891,11 @@ refer to it. An OpenAI-compatible provider has no markers: its one user message 
 each owner request starts with the bytes of the previous one's (`test_compatible_provider_preserves_prefix_through_previous_history`).
 A rate limit after a tool result keeps the owner's message, resends the result, and leaves
 one tool execution (R-TURN-RETRY-01).
+A provider that refuses a request because its output limit is too large is asked again with the smaller limit it
+names (`smaller_output`), at most three times (`OUTPUT_HINT_RETRIES` in `agent/narration.py`); the fourth refusal ends
+the turn with the invalid-request failure (R-TURN-RETRY-02, `test_long_turn.py`, which also checks the words shown).
+A background task's model call (`background/run.py` `_chat`) still follows every such refusal down to the smallest
+useful reply, with no cap of its own yet.
 
 Every interactive and background brain receives the T0 `self_check` and
 `raphael_help` tools plus the shared diagnosis doctrine and About Raphael index.

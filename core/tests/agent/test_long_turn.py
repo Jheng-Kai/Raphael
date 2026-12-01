@@ -219,6 +219,21 @@ async def test_a_cli_brain_that_repeats_a_call_is_noted_after_the_result_and_nev
     assert ["harness_note" in outcome.content for outcome in shown] == [False, False, True]
 
 
+async def test_successive_lower_output_hints_are_bounded(make_rig, client):
+    def less(**kwargs):
+        asked = kwargs["max_tokens"]
+        return OpenRouterError(400, "bad_request", f"max_tokens: {asked} > {asked - 500}, which is the maximum allowed number of output tokens")
+
+    rig = make_rig()
+    client.decisions.append(decision("answer"))
+    client.chats = [less] * 20
+    result = await typed(rig)
+    [turn] = await rig.turns()
+    assert [sent["max_tokens"] for sent in client.chat_calls] == [8192, 7628, 7064, 6500]
+    assert turn["status"] == "error" and turn["failure"]["kind"] == "invalid_request"
+    assert "Update Raphael" in result["text"]
+
+
 async def test_a_call_cut_off_by_the_output_limit_is_asked_again_with_more_room(make_rig, client):
     rig = make_rig()
     client.decisions.append(decision("answer"))
