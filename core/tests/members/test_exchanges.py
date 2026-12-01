@@ -1,13 +1,9 @@
-"""Room exchanges: everyone reads and decides for themselves, addresses are answered, concurrent turns on a shared snapshot."""
 import pytest
 from raphael_core.agent.history import AgentHistory
 from raphael_core.members.rooms import RoomsService
 
 
 class Decision:
-    """A listener asked before a member's turn whether it would speak, as rooms once did: it records every question, so a
-    test can show that nothing asks any more (members decide in their own turns)."""
-
     def __init__(self, *speakers, **urgency):
         self.speakers = list(speakers)
         self.urgency = urgency
@@ -45,7 +41,6 @@ async def test_speech_cost_counts_toward_exchange_cap_and_deleted_rooms_leave_no
 
 
 async def team(rig, **patch):
-    # The chief of staff leads the room as the first slime made; `rig.lead` is its id.
     rig.lead = (await rig.call("members.create", {"name":"Lead", "role":"Chief of staff"}))["member"]["id"]
     ids = [(await rig.call("members.create", {"name":name, "role":role}))["member"]["id"]
            for name, role in (("Alice","PM"), ("Bob","CTO"))]
@@ -65,7 +60,6 @@ async def finish(rig, exchange, text, cost=.001):
 
 
 def meeting_source(rig, key, member_id=None):
-    """A real private chief turn, stable across retries of the same tool call."""
     session = f'meeting-source-{key}'
     row = rig.conn.execute('SELECT id FROM agent_turns WHERE session_id=?', (session,)).fetchone()
     return row[0] if row else AgentHistory(rig.conn).add(session_id=session, question='Review the release',

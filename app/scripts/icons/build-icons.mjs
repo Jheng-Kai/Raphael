@@ -1,9 +1,5 @@
-// Writes src/main/icon-set.ts from the pinned lucide-static devDependency: the app's line icons are Lucide's (ISC; some
-// from Feather, MIT; both notices in app/scripts/release-licenses/lucide-static-1.61.0-LICENSE.txt). The app ships the
-// generated module, never the package. Run `node scripts/icons/build-icons.mjs` after changing the map or the version.
 import { readFileSync, writeFileSync } from "node:fs";
 
-/** The app's icon names and the Lucide icon each one draws. */
 const MAP = {
   menu: "menu", sidebar: "panel-left", person: "user", crown: "crown", reply: "reply", pin: "pin", eyeOff: "eye-off",
   clock: "clock", book: "book", down: "chevron-down", up: "chevron-up", plus: "plus", copy: "copy",
@@ -20,12 +16,10 @@ const MAP = {
   alert: "circle-alert", success: "circle-check", volume: "volume-2", volumeOff: "volume-x",
   app: "blocks", slash: "square-slash",
   hand: "hand", scroll: "scroll-text", zap: "zap", warning: "triangle-alert", unplug: "unplug", compass: "compass",
-  // The composer's formats (composer-rich-toolbar.ts).
   bold: "bold", italic: "italic", underline: "underline", strike: "strikethrough", codeInline: "code-xml", highlight: "highlighter", unlink: "unlink",
   heading1: "heading-1", heading2: "heading-2", heading3: "heading-3", bullets: "list", numbers: "list-ordered", tasks: "list-todo", quote: "quote",
   codeBlock: "square-code", equation: "sigma", paragraph: "pilcrow", table: "table",
 };
-/** Drawings of the app's own, in Lucide's stroke and grid, kept here so a rebuild never drops them. */
 const OWN = {
   gitBranch: '<path d="M6 3v12m0-1c0-4 12-1 12-7"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="4" r="3"/>',
 };

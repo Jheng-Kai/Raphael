@@ -1,7 +1,3 @@
-"""Links a phone cannot open in what goes to an outside chat (R-MSG-LINK-03): the one judgement (`unreachable`), the words
-and files that go instead (`deliverable`, `LinkedFiles`), and the real send path to a fake Telegram Bot API. Nothing here
-touches the network; every name, path and address is made up."""
-
 import asyncio
 import json
 
@@ -103,8 +99,7 @@ async def test_a_file_found_goes_as_the_file_and_its_link_becomes_its_name():
         ["Done: /home/cua/workspace/plan.md是最終版。", "Also [the plan](/home/cua/workspace/plan.md), see https://example.com/a."],
         find, "en")
     assert messages == ["Done: plan.md是最終版。", "Also the plan (plan.md), see https://example.com/a."]
-    assert files == [plan]  # named twice, sent once
-    # The longest place the path may end is asked first, then each place a file's extension ends.
+    assert files == [plan]
     assert asked[:2] == [(PATH, "/home/cua/workspace/plan.md是最終版"), (PATH, "/home/cua/workspace/plan.md")]
 
 
@@ -126,7 +121,6 @@ async def test_what_is_not_found_is_said_in_plain_words_and_no_dead_link_is_left
     assert words(language, "link_file", name=STORED) in message
     assert words(language, "link_file", name="old.pdf") in message
     assert message.count(words(language, "link_local")) == 2
-    # Without any lookup at all (no app), the same words.
     assert (await deliverable([text], None, language))[0] == [message]
 
 
@@ -183,13 +177,13 @@ async def test_the_member_computer_folders_the_store_and_a_page_are_where_files_
     assert (page.name, page.mime, page.data) == ("Weekly plan.html", "text/html", b"<!doctype html><p>plan</p>")
 
     for member, kind, target in [
-        (3, PATH, "/home/cua/workspace/../outside.txt"),  # never out of the folder
+        (3, PATH, "/home/cua/workspace/../outside.txt"),
         (3, PATH, "/home/cua/workspace/missing.txt"),
-        (3, PATH, "/home/cua/workspace/notes"),  # a folder is no file
-        (3, PATH, "/tmp/plan.txt"),  # not a folder this PC keeps
-        (3, PATH, str(tmp_path / "outside.txt")),  # a path of this PC is never sent for a link (R-BATCH-02)
+        (3, PATH, "/home/cua/workspace/notes"),
+        (3, PATH, "/tmp/plan.txt"),
+        (3, PATH, str(tmp_path / "outside.txt")),
         (3, PATH, (tmp_path / "outside.txt").as_uri()),
-        (4, PATH, "/home/cua/workspace/notes/plan.txt"),  # another member's computer, or one on another host
+        (4, PATH, "/home/cua/workspace/notes/plan.txt"),
         (3, ATTACHMENT, "attachment:../../outside.txt"),
         (3, ATTACHMENT, "attachment:" + "0" * 32 + ".png"),
         (3, PAGE, "http://127.0.0.1:5000/p/unknown"),
@@ -223,9 +217,6 @@ async def test_the_switchboard_sends_the_file_a_reply_names_and_asks_in_the_writ
 
 
 class BotApi:
-    """The Bot API as far as a reply goes: one owner's message to answer, then every sent message and file recorded. The
-    message comes only once the test has allowed its sender (`open`): polling starts as the channel connects, before that."""
-
     def __init__(self, owner):
         self.owner, self.given, self.open, self.sent, self.files = owner, False, False, [], []
 
@@ -282,7 +273,6 @@ async def test_a_reply_and_a_report_over_telegram_carry_the_file_and_no_dead_lin
             assert words("en", "link_local") in text
             [(method, body)] = api.files
             assert method == "sendDocument" and b"%PDF-1.4 the summary" in body and str(owner).encode() in body
-            # A member's work handed over in Raphael's chat names that member's computer.
             await service.report(f"telegram:{owner}", "Notes: /home/cua/workspace/notes.txt", member=3)
             assert api.sent[-1] == "Notes: notes.txt"
             assert b"member three's notes" in api.files[-1][1]

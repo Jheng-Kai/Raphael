@@ -76,11 +76,10 @@ def test_the_prompt_names_the_chosen_project_where_it_is_and_whether_it_is_writt
 
     assert project(4) == {"name": "work", "on_this_pc": str(work), "writable": True}
     assert project(4, mounted) == {"name": "work", "on_this_pc": str(work), "in_docker": "/home/cua/projects/work", "writable": True}
-    # Docker cannot add a folder to a running computer: the member is told so, not left in its own workspace unaware.
     said = project(4, waiting)
     assert said["on_this_pc"] == str(work) and said["writable"] is True and "in_docker" not in said
     assert "restarts" in said["docker"] and "not mounted" in said["docker"]
-    assert project(9) is None and project(9, mounted) is None  # no project chosen: nothing to name
+    assert project(9) is None and project(9, mounted) is None
 
 
 def test_the_prompt_says_a_chosen_project_is_read_only_in_the_computer(conn, tmp_path):
@@ -97,7 +96,7 @@ def test_the_prompt_says_a_chosen_project_is_read_only_in_the_computer(conn, tmp
 
     assert "read-only to commands in your computer" in says(4, target)
     assert "local command tool" in says(4, target)
-    assert "read-only" not in says(4) and "read-only" not in says(9, target)  # the PC's own tools, and no project chosen
+    assert "read-only" not in says(4) and "read-only" not in says(9, target)
 
 
 def test_a_removed_project_falls_back_to_the_members_own_folder(conn, tmp_path):
@@ -131,7 +130,6 @@ def test_project_paths_must_be_absolute(conn, path):
 
 
 def test_the_prompt_says_plainly_which_folder_the_member_works_in_and_to_start_there(conn, tmp_path):
-    # Data inside the profile block is read as data: the assignment is a sentence outside it, in few words.
     settings = SettingsStore(conn)
     work, team, own = (tmp_path / name for name in ("work", "team", "own"))
     for path in (work, team, own):
@@ -151,5 +149,5 @@ def test_the_prompt_says_plainly_which_folder_the_member_works_in_and_to_start_t
     assert f"Your working folder is work at {work} (/home/cua/projects/work in the computer)." in here
     assert "Start there" in here and "your own workspace (/home/cua/workspace)" in here
     assert "not in the computer yet" in says(4, waiting) and "Start there" in says(4, waiting)
-    assert "working folder" not in says(9) and "working folder" not in says(9, mounted)  # no project chosen: nothing said
+    assert "working folder" not in says(9) and "working folder" not in says(9, mounted)
     assert len(here.split()) < 110

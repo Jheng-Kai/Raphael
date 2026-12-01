@@ -1,30 +1,3 @@
-"""A long task's conversation, kept inside its model's window, so that a job can run for hours.
-
-Every result stays as it came while the conversation fits. What counts is what the provider said
-the last prompt came to (`saw`), plus an estimate of what was added since. When that passes the
-trigger (`fit`):
-
-1. A model writes a checkpoint of the older rounds from their results as they came, updating the last
-   one (`SUMMARY_SYSTEM`), and it replaces them, at the end of the owner's request. The system message
-   and the request stay, and so does a tail of the newest rounds; calls and results stay paired. What a
-   job learned from a result is in the result: live, a job cut its old results down first, had nothing
-   left of them, and could not say what it had read.
-2. With no model to ask (none, or one that failed a moment ago) or if that was not enough: identical
-   results are left to the newest copy, and results older than the newest half of the budget become one
-   line that says what the call was and how it went (`one_line`). A call that failed or was refused says
-   so, so that it is never read as done. Those rounds lose their reasoning items too: they grow without
-   bound and only the latest rounds need them. The newest round, which the model has not read yet, is
-   never touched.
-
-A summary call that fails, or a summary that forgets what was done, costs nothing but quality: a
-static checkpoint is made from the rounds themselves, so that what was done is never simply lost, and
-the next call waits out a pause that grows. A summary that does not help is not paid for again for
-a while. The provider's own "too long" (`overflowed`) shrinks harder and sends again, a bounded number
-of times; "the reply may not be that long" shrinks the reply, which is the host's (`smaller_output`).
-
-Nothing here logs a prompt, an argument, a result or a summary.
-"""
-
 import hashlib
 import json
 import logging
@@ -43,22 +16,16 @@ from .tool_results import CHECK_EXISTING_EFFECT
 
 logger = logging.getLogger(__name__)
 
-# What a task is told to stop for by a host whose provider said the prompt is too long: the kind of failure of that name.
 CONTEXT_OVERFLOW = "context_overflow"
 
-# A model the catalog does not know is taken for a small one (`memory.conversation` holds the same).
 DEFAULT_WINDOW = 32_000
 REPLY_TOKENS = 8192
 OUTPUT_RESERVE = 4_000
-# Reserve more headroom for large windows to bound input cost and latency.
 LARGE_WINDOW = 512_000
 SHARE_OF_WINDOW, SHARE_OF_LARGE_WINDOW = 0.75, 0.50
-# Results are kept in the newest half of the trigger; shorter than this share of it, no summary is due.
 KEEP_SHARE = 0.5
 ENOUGH_SHARE = 0.85
-# What a summary keeps in full: a tenth of the window, within these.
 TAIL_SHARE, TAIL_MIN, TAIL_MAX = 0.10, 8_000, 40_000
-# A result this short is no longer than the line that would replace it.
 SHORT_CHARS = 200
 SHORTENED = "(shortened) "
 RETAINED_RESULT_FIELDS = "Retained task fields: "
@@ -67,17 +34,12 @@ DUPLICATE = "(shortened) same output as a later call of this tool"
 REASON_CHARS = 240
 ARGUMENT_CHARS = 80
 
-# Bound summary size to a share of the context it covers.
 SUMMARY_SHARE, SUMMARY_MIN = 0.20, 2_000
 SUMMARY_WINDOW_SHARE, SUMMARY_CEILING = 0.05, 10_000
-# What the summariser reads of one message and of one call's arguments, and at most in all.
 SUMMARY_MESSAGE_CHARS, SUMMARY_ARGUMENT_CHARS, SUMMARY_INPUT_CHARS = 6_000, 1_500, 160_000
-# The pauses after a summary call that failed, each no shorter than the call may take; the last repeats.
 SUMMARY_PAUSES_S = (120.0, 300.0, 900.0)
-# A summary that left the conversation too long twice waits this long, then gets one more try.
 ANTI_THRASH_S = 300.0
 SAVED_ENOUGH = 0.9
-# After each "too long", the tail and the results kept are this share of the usual.
 OVERFLOW_SHARES = (0.7, 0.5, 0.25)
 IMAGE_TOKENS = 1_500
 
@@ -135,7 +97,6 @@ SUMMARY_UPDATE = (
     "last, and what is finished moved out of \"Active state\" and \"Blocked\"."
 )
 
-# What an old call came to, by the tool's name (a computer's tools are called `computer__<name>`).
 _TEMPLATES = {
     "web_read": "read {url} ({size:,} chars)",
     "web_search": "searched the web for '{query}' ({size:,} chars)",
@@ -164,7 +125,6 @@ _REFUSED = re.compile(
 )
 _ACTION = re.compile(r"^\s*\d+[.)]\s")
 
-# The wording providers say "too long" in. A rate limit or a bill can say tokens too, so those are told by status.
 _OVERFLOW_WORDS = (
     "context length", "context_length", "context size", "context window", "maximum context", "prompt is too long",
     "prompt too long", "input is too long", "too many tokens", "reduce the length", "max_model_len",
@@ -184,7 +144,6 @@ _WINDOW_PATTERNS = (
     r"(\d{4,})\s*(?:max(?:imum)?)\b",
     r"supports?\s+(?:only\s+)?up\s+to\s+(\d{4,})",
 )
-# Wording that says the reply may not be that long, each with what makes a number readable from it.
 _OUTPUT_CAP_GROUPS = (
     ("max_tokens", "available_tokens"), ("max_tokens", "available tokens"), ("in the output", "maximum context length"),
     ("maximum context length", "in the completion"), ("maximum context length", "for the completion"),
@@ -205,15 +164,12 @@ _OUTPUT_CAP_PATTERNS = (
 _OUTPUT_CAP_WORDS = ("max_tokens", "max_output_tokens", "max_completion_tokens", "tokens for the completion")
 _OUTPUT_CAP_SIGNS = ("should be", "less than or equal", "must be", "too large", "maximum output tokens", "limited to", "output limit", "available_tokens", "available tokens")
 _INPUT_SIGNS = ("prompt is too long", "prompt too long", "input is too long", "input token", "prompt length", "prompt contains", "reduce the length")
-# A reply shorter than this is no use: the prompt is what has to give.
 MIN_OUTPUT = 256
 PROVIDER_OUTPUT_MARGIN = 64
 WINDOW_MARGIN_SHARE = 0.02
 
 
 def is_context_overflow(error: object) -> bool:
-    """Whether `error` says the prompt does not fit the model's window, and not that the reply may not
-    be so long (`smaller_output`), nor a rate or a bill that happens to speak of tokens."""
     details = getattr(error, "details", None)
     if isinstance(details, dict) and details.get("code") == "context_length_exceeded":
         return True
@@ -228,8 +184,6 @@ def is_context_overflow(error: object) -> bool:
 
 
 def provider_window(error: object) -> int | None:
-    """The window a provider's error names, if it names one. Nothing is guessed from one that does
-    not: a wrong small window would cost a job its results for nothing."""
     text = str(error).lower()
     if ("output limit" in text or "output token" in text) and "context" not in text:
         return None
@@ -241,7 +195,6 @@ def provider_window(error: object) -> int | None:
 
 
 def _available_output(text: str) -> int | None:
-    """How long a reply may be, by the error. None when it does not say, or when the prompt alone fills the window."""
     if not any(all(words in text for words in group) for group in _OUTPUT_CAP_GROUPS):
         return None
     for pattern in _OUTPUT_CAP_PATTERNS:
@@ -269,8 +222,6 @@ def _is_output_cap(text: str) -> bool:
 
 
 def smaller_output(error: object, current: int) -> int | None:
-    """The `max_tokens` to ask again with when `error` says the reply may not be `current` long; None
-    when it says something else, or when so short a reply is of no use and the prompt has to give."""
     if getattr(error, "status", None) in _NOT_OVERFLOW_STATUS or not hasattr(error, "kind"):
         return None
     text = str(error).lower()
@@ -285,7 +236,6 @@ def smaller_output(error: object, current: int) -> int | None:
 
 
 def _tokens(text: str) -> int:
-    # A CJK character is about one token and four others are: on the high side, as budgets should be.
     if text.isascii():
         return math.ceil(len(text) / 4)
     plain = len(text.encode("ascii", "ignore"))
@@ -308,7 +258,6 @@ OPAQUE_CHARS_PER_TOKEN = 6
 
 
 def estimate(message: dict[str, Any]) -> int:
-    """About how many tokens `message` is to a provider."""
     total = 4
     native = message.get("responses_output") or message.get("anthropic_output")
     if native:
@@ -397,7 +346,6 @@ def _clip(value: object, limit: int = ARGUMENT_CHARS) -> str:
 
 
 def _failure_suffix(payload: dict) -> str:
-    """` FAILED: <why>` for a result that says inside a success that it failed."""
     error = payload.get("error")
     if not error and payload.get("success") is not False:
         return ""
@@ -405,8 +353,6 @@ def _failure_suffix(payload: dict) -> str:
 
 
 def _not_done(name: str, args: dict, ok: bool, body: str, *, quote: bool = True) -> str | None:
-    """The line of a call that did nothing the model may count on, or None when it was made. A line
-    that says "ran" or "read" of a refused call would be taken as done after the rounds are gone."""
     target = next((args[key] for key in ("command", "path", "url", "name") if args.get(key)), None)
     if target is None and args:
         target = next(iter(args.values()))
@@ -430,7 +376,6 @@ class _Arguments(dict):
 
 
 def _describe(name: str, raw_arguments: str, content: object, *, quote: bool = True) -> tuple[str, bool]:
-    """One line for an old call, and whether it was made and worked."""
     ok, body, footer = _unwrapped(content)
     if check := _effect_check(footer):
         return f"[{name}] {check}", False
@@ -457,8 +402,6 @@ def _describe(name: str, raw_arguments: str, content: object, *, quote: bool = T
 
 
 def one_line(name: str, raw_arguments: str, content: object, *, quote: bool = True) -> str:
-    """What is left of an old result: what the call was and how it went. It never raises: a malformed
-    old call must not break a task."""
     try:
         return _describe(name, raw_arguments, content, quote=quote)[0]
     except Exception as exc:
@@ -701,8 +644,6 @@ def _drop_older_native_output(messages: Sequence[dict[str, Any]]) -> None:
 
 
 def shorten_old_rounds(messages: Sequence[dict[str, Any]], keep: int) -> None:
-    """`shorten_results` for all but the newest `keep` rounds: for a run whose older results are stale
-    however much room there is (an old look at a desktop names ids that are gone)."""
     _drop_older_native_output(messages)
     rounds = [index for index, message in enumerate(messages) if _asks_for_calls(message)]
     if len(rounds) > keep:
@@ -710,7 +651,6 @@ def shorten_old_rounds(messages: Sequence[dict[str, Any]], keep: int) -> None:
 
 
 def _align_boundary_backward(messages: Sequence[dict[str, Any]], index: int) -> int:
-    """Move a boundary that falls among a round's results back to the round's start."""
     if index <= 0 or index >= len(messages) or messages[index].get("role") != "tool":
         return index
     parent = next((i for i in range(index - 1, -1, -1) if messages[i].get("role") != "tool"), -1)
@@ -718,8 +658,6 @@ def _align_boundary_backward(messages: Sequence[dict[str, Any]], index: int) -> 
 
 
 def _tail_start(messages: Sequence[dict[str, Any]], budget: int) -> int:
-    """Where the newest messages that come to `budget` tokens begin: never inside a round, and never
-    after the start of the newest round, which the model has not read yet."""
     newest = next((i for i in range(len(messages) - 1, -1, -1) if _asks_for_calls(messages[i])), len(messages))
     total, start = 0, len(messages)
     for index in range(len(messages) - 1, -1, -1):
@@ -764,7 +702,6 @@ def sanitize_tool_pairs(messages: Sequence[dict[str, Any]]) -> list[dict[str, An
 
 
 def _transcript(middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]]) -> str:
-    """The rounds as the summariser reads them: as text, bounded, with no credentials and no tag of ours."""
     from .loop import is_harness_user_message
 
     parts = []
@@ -806,7 +743,6 @@ def _count_actions(text: str) -> int:
 
 
 def _static_checkpoint(previous: str, middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]], limit: int) -> str:
-    """A checkpoint made without a model: the last one, with the calls of the rounds it now covers."""
     sections = _sections(previous)
     done = sections.setdefault("Completed actions", [])
     number = _count_actions(previous)
@@ -839,7 +775,6 @@ def _static_checkpoint(previous: str, middle: Sequence[dict[str, Any]], calls: d
 
 
 def _split_checkpoint(text: str) -> tuple[str, str]:
-    """The owner's request, and the checkpoint at the end of it, if it has one."""
     start = text.rfind(SUMMARY_OPEN)
     if start < 0 or not text.endswith(SUMMARY_CLOSE):
         return text, ""
@@ -860,15 +795,10 @@ def _with_checkpoint(message: dict[str, Any], checkpoint: str) -> dict[str, Any]
     if isinstance(content, list):
         kept = [part for part in content if not str(part.get("text", "")).startswith(SUMMARY_OPEN)]
         return {**message, "content": [*kept, {"type": "text", "text": block}]}
-    # In the request's own message: a second user message in a row is refused by strict chat templates.
     return {**message, "content": f"{_split_checkpoint(content or '')[0]}\n\n{block}"}
 
 
 class ContextKeeper:
-    """Keeps one run's conversation inside `window` tokens (None: not known). `summarize(system, user,
-    max_tokens)` asks a model for a checkpoint, and may be None; whatever it raises but a `Stop` is a
-    failed summary. `clock` is a monotonic clock in seconds."""
-
     def __init__(
         self,
         summarize: Callable[[str, str, int], Awaitable[str]] | None = None,
@@ -910,14 +840,11 @@ class ContextKeeper:
         return result_limit(tool, self.window)
 
     def saw(self, prompt_tokens: object, messages: Sequence[dict[str, Any]], tools: Sequence[dict] = ()) -> None:
-        """A reply came to `messages`, whose prompt the provider says was `prompt_tokens` long."""
         self._overflows = 0
         if isinstance(prompt_tokens, int) and prompt_tokens > 0:
             self._reading = (prompt_tokens, total_tokens(messages), tool_tokens(tools))
 
     def used(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict] = ()) -> int:
-        """What the next prompt comes to: the provider's count and what changed since. Before it has
-        counted anything, an estimate, with the tools that a count would hold."""
         now = total_tokens(messages)
         if self._reading is None:
             return now + tool_tokens(tools)
@@ -930,8 +857,6 @@ class ContextKeeper:
         return self.known_window - self.used(messages, tools) - window_margin(self.known_window)
 
     def _room(self, budget: float) -> int:
-        """`budget` less what the prompt holds besides the messages (the tools, and whatever else the
-        provider counts): no shrinking reaches that."""
         if self._reading is None:
             return int(budget)
         tokens, then, _ = self._reading
@@ -962,8 +887,6 @@ class ContextKeeper:
         return self.used(messages, tools) <= self.input_limit
 
     async def overflowed(self, messages: MutableSequence[dict[str, Any]], window: int | None = None) -> bool:
-        """The provider refused the prompt as too long, and may have said what its window is. Shrink
-        harder than `fit`, whatever the pauses say; whether it is worth sending again."""
         if isinstance(window, int) and window > 0 and (self.known_window is None or window < self.known_window):
             self.known_window = window
         before = total_tokens(messages)
@@ -974,7 +897,6 @@ class ContextKeeper:
             await self._fold(messages, self._room(self.tail * share), force=True)
             if total_tokens(messages) < before:
                 return True
-            # Only the round the model has not read is left to give: rather than end the job, it reads the two ends of it.
             limit = int(self.result_limit("") * share)
             newest = next((i for i in range(len(messages) - 1, -1, -1) if _asks_for_calls(messages[i])), len(messages))
             calls = _calls_by_id(messages)
@@ -1004,7 +926,6 @@ class ContextKeeper:
         if request is None:
             return None
         if excess > 0:
-            # The system and request stay. Their size can push the prompt over budget even when all rounds fit in the tail.
             tail = min(tail, max(total_tokens(messages[request + 1 :]) - excess, 0))
         cut = _tail_start(messages, tail)
         if cut <= request + 1:
@@ -1039,7 +960,7 @@ class ContextKeeper:
         return True
 
     async def _checkpoint(self, previous: str, middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]], force: bool) -> str:
-        from .loop import Stop  # the loop imports this module
+        from .loop import Stop
 
         ceiling = self._summary_ceiling
         if self._summarize is not None and (force or self._clock() >= self._paused_until):
@@ -1057,7 +978,6 @@ class ContextKeeper:
                 output = request_output_limit(self.window, budget, request, ())
                 text = scrub((await self._summarize(system, user, output)).strip()) if output >= MIN_OUTPUT else ""
                 text = text.partition(TASK_DETAILS)[0]
-                # Lookups may be merged, but a list that shrinks by half has lost what was done.
                 if "## Completed actions" in text and _count_actions(text) * 2 >= _count_actions(previous):
                     self._failures = 0
                     return head_tail_split(text, ceiling * 8)[0]

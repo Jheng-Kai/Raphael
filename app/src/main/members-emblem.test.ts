@@ -1,10 +1,4 @@
 // @vitest-environment happy-dom
-// Raphael's face on the 拉斐爾 page is its emblem exactly as it is at the bottom right: bare, with no
-// background, border, ring, disc, shadow or circle crop, in the member column, the pill, the details
-// panel and the thread. These tests inspect style rules that could reach the emblem's element or
-// its drawing surface, along with the rendered HTML.
-// Only a face inside a composite group avatar has its own
-// round background and a 2px separator matching the surface behind that group.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -18,29 +12,20 @@ const sheets = readdirSync(MAIN)
   .filter((name) => name.endsWith(".css"))
   .map((name) => ({ name, css: readFileSync(join(MAIN, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "") }));
 
-/** Every selector with its declarations, at any depth of @media. */
 const rules = sheets.flatMap(({ name, css }) =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body]) =>
     selectors.trim().startsWith("@") ? [] : selectors.split(",").map((selector) => ({ name, selector: selector.trim().replace(/\s+/g, " "), body })),
   ),
 );
 
-/** The last compound of a selector: what the rule styles (pseudo-elements kept, they draw on it too). */
 const subject = (selector: string): string => selector.split(/\s+|>|\+|~/).filter(Boolean).pop() ?? "";
 
-/**
- * Whether a rule styles the element of Raphael's face, or the one it is drawn into on this page:
- * `.av` itself (not a member's `.mb-av`, nor the person's own picture, `.av-custom`, which is cut in
- * a circle by design), the pill's face, the panel's face button, Raphael's place in the column,
- * the face of a turn and of the card.
- */
 function reachesEmblem(selector: string): boolean {
   if (/\.av-custom|\.mb-av\b|\.mb-av-/.test(selector)) return false;
   const last = subject(selector);
   return /\.av(?![\w-])|\.mb-pill-face|\.sys-face|\.mb-avbtn|\.ra-face|\.ask-face|\.nav-face/.test(last);
 }
 
-/** A declaration that would draw something around or behind the emblem. */
 function framing(body: string): string[] {
   return body
     .split(";")
@@ -62,7 +47,6 @@ describe("Raphael's emblem stands bare", () => {
   });
   test("no style sheet gives the emblem, or what it is drawn into, a background, an edge, a shadow or a round crop", () => {
     const hits = rules.filter((r) => reachesEmblem(r.selector));
-    // the rules that size and place it are found, so the reading works
     expect(hits.some((r) => r.name === "avatar.css" && /^\.av$/.test(r.selector))).toBe(true);
     expect(hits.some((r) => r.name === "members.css" && /mb-row > \.av/.test(r.selector))).toBe(true);
     const bad = hits.flatMap((r) => framing(r.body).map((d) => `${r.name}: ${r.selector} { ${d} }`));
@@ -77,7 +61,6 @@ describe("Raphael's emblem stands bare", () => {
       expect(html).toContain("#3DB5FF");
       expect(html).not.toContain("app-emblem");
     }
-    // Its entry in the account menu wears the same slime, small, where the other entries have an icon.
     const menu = document.createElement("div");
     menu.innerHTML = accountMenuHTML([]);
     const face = menu.querySelector('[data-account="raphael"] .ck > .av')!;

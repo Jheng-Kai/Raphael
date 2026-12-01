@@ -69,14 +69,12 @@ const service = (id: string, name: string, over: Partial<StoreService> = {}): St
   examples: { "zh-TW": [`跟${name}說一`, `跟${name}說二`], en: [`Tell ${name} one`, `Tell ${name} two`], ja: [`${name}に一`, `${name}に二`] },
   server_id: null, ...over,
 });
-// All four are of the category "docs" (檔案與文件); Notion is connected, and Linear is one of the well-known apps.
 const CATALOG: StoreService[] = [
   service("notion", "Notion", { icon: "notion", popular: true, server_id: "ab12" }),
   service("linear", "Linear", { icon: "linear", popular: true }),
   service("sentry", "Sentry", { icon: "sentry" }),
   service("canva", "Canva", { popular: true }),
 ];
-/** `count` more apps of the category "docs", named "Extra 000", "Extra 001" and so on. */
 const many = (count: number, over: Partial<StoreService> = {}): StoreService[] =>
   Array.from({ length: count }, (_, n) => service(`extra-${n}`, `Extra ${String(n).padStart(3, "0")}`, over));
 
@@ -100,7 +98,6 @@ const custom: ConnectionGroup = {
 };
 const GROUPS = [notes, custom];
 const AUDIT: AuditEntry[] = [{ id: 1, at_ms: NOW - 60_000, server: "Notion", tool: "create_page", approver: "auto", outcome: "ok" }];
-/** What the core counts of the two services above: both can be called now. */
 const app = (id: string, name: string, over: Partial<InventoryApp> = {}): InventoryApp => ({ id, name, enabled: true, state: "ready", tools: 2, connected: true, ...over });
 const inventoryOf = (apps: InventoryApp[]): AppsInventory => ({ state: "complete", count: apps.filter((a) => a.connected).length, apps });
 const INVENTORY = inventoryOf([app("ab12", "Notion"), app("cu1", "Files", { tools: 1 })]);
@@ -114,12 +111,10 @@ const lastToast = (): string => {
   const calls = vi.mocked(toaster.info).mock.calls;
   return calls[calls.length - 1]![0] as string;
 };
-/** The page of a connected app (by the id of its connection), and the page of an app of the catalog (by the id of its entry). */
 const groupPage = (id: string, over: Partial<ConnectionsView> = {}): string => connectionsHTML(view({ open: { kind: "group", id }, ...over }));
 const appPage = (id: string, over: Partial<ConnectionsView> = {}): string => connectionsHTML(view({ open: { kind: "app", id }, ...over }));
 const connectedList = (over: Partial<ConnectionsView> = {}): string => connectionsHTML(view({ screen: "connected", ...over }));
 
-/** The markup as a document, to be asked by selector. */
 function dom(html: string): Document {
   const browser = new Window();
   browsers.push(browser);
@@ -127,15 +122,12 @@ function dom(html: string): Document {
   return browser.document as unknown as Document;
 }
 const texts = (root: ParentNode, selector: string): string[] => [...root.querySelectorAll(selector)].map((el) => (el.textContent ?? "").trim());
-/** The names of the apps a view lists, in order. */
 const namesIn = (html: string): string[] => texts(dom(html), ".cs-card .nm");
-/** The sections of 全部: their titles, the apps in them, and whether they offer 查看全部. */
 const sectionsOf = (html: string) => [...dom(html).querySelectorAll(".cs-sec")].map((sec) => ({
   title: sec.querySelector("h2")!.textContent, names: texts(sec, ".cs-card .nm"), all: sec.querySelector(".cs-viewall")?.getAttribute("data-conn") ?? null,
 }));
 const cardOf = (id: string, over: Partial<ConnectionsView> = {}): HTMLElement =>
   dom(connectionsHTML(view(over))).querySelector(`.cs-card [data-id="${id}"]`)!.closest(".cs-card") as HTMLElement;
-/** The rows of an app page's information card, as label -> value. */
 const infoOf = (html: string): Record<string, string> =>
   Object.fromEntries([...dom(html).querySelectorAll(".cs-info-row")].map((r) => [r.querySelector(".k")!.textContent, r.querySelector(".v")!.textContent]));
 
@@ -144,7 +136,6 @@ describe("the one view", () => {
     const html = connectionsHTML(view());
     const d = dom(html);
     expect(d.querySelectorAll(".cs.cs-apps")).toHaveLength(1);
-    // the tabs, the pager, the store's pending fill and the modal of an app are gone
     for (const gone of ['[role="tab"]', '[role="tablist"]', ".tabs", '[data-conn="tab"]', ".cs-store-pages", ".cs-store-groups", "[data-cs-pending]", ".cs-dialog", ".cs-scrim", ".cs-list", ".cs-item"]) {
       expect(d.querySelector(gone), gone).toBeNull();
     }
@@ -181,7 +172,6 @@ describe("the one view", () => {
     const failed = dom(connectionsHTML(view({ catalog: "failed" })));
     expect(failed.querySelector(".core-note")!.textContent).toContain("無法讀取連接");
     expect(failed.querySelector('[data-conn="retry-builtin-store"]')).not.toBeNull();
-    // the connected apps being read or not to be had never keeps the apps from being listed
     for (const groups of ["loading", "failed"] as const) {
       const d = dom(connectionsHTML(view({ groups })));
       expect(d.querySelector('[data-conn="connected"]')).toBeNull();
@@ -193,12 +183,10 @@ describe("the one view", () => {
     const setup = dom(connectionsHTML(view({ configured: false })));
     expect(setup.querySelector(".cs-composio-setup")!.textContent).toContain(t("plugins.moreApps"));
     expect(setup.querySelector('.cs-composio-setup [data-conn="configure-composio"]')).not.toBeNull();
-    // The row ends the scrolling list, in its body: that is what lets it stay whole on the dialog's bottom edge (the look check composio-foot).
     expect(setup.querySelector("[data-cs-scroll] > [data-cs-body]")!.lastElementChild!.classList.contains("cs-composio-setup")).toBe(true);
     expect(connectionsHTML(view({ configured: true, composioCatalog: "loading" }))).toContain("讀取中");
     const failed = dom(connectionsHTML(view({ configured: true, composioCatalog: "failed" })));
     expect(failed.querySelector('[data-conn="retry-store"]')).not.toBeNull();
-    // nothing about Composio while it is not known whether it is set up
     expect(connectionsHTML(view({ configured: null }))).not.toContain("configure-composio");
   });
 
@@ -206,10 +194,8 @@ describe("the one view", () => {
     for (const composioCatalog of [[], "loading", "failed"] as const) {
       const d = dom(connectionsHTML(view({ configured: true, composioCatalog: composioCatalog as ConnectionsView["composioCatalog"] }), "<h1>連結應用程式</h1>", '<button class="modal-x"></button>'));
       expect(d.querySelector('[data-conn="configure-composio"], [data-k="cs-key-settings"], .cs-composio-setup')).toBeNull();
-      // The header is the title, the chip of the connected apps and the close, as before.
       expect([...d.querySelector(".cs-top")!.children].map(child => child.localName === "h1" ? "h1" : child.getAttribute("data-conn") ?? child.className)).toEqual(["h1", "connected", "modal-x"]);
     }
-    // No key yet: the row at the end of the list still adds the first one.
     expect(dom(connectionsHTML(view({ configured: false }))).querySelector('.cs-composio-setup [data-conn="configure-composio"]')).not.toBeNull();
   });
 
@@ -249,7 +235,6 @@ describe("the chip of the connected apps", () => {
     const inventory = inventoryOf(groups.map((g, n) => app(g.id, g.name, n < 3 ? {} : { state: "needs_sign_in", connected: false, tools: 0 })));
     const shown = chip({ groups, inventory })!;
     expect(shown.querySelector(".cs-have-t")!.textContent).toBe("3 個已連結");
-    // a mark for each connected app, and none for the three that wait
     expect(shown.querySelectorAll(".cs-mini")).toHaveLength(3);
     const every = chip({ groups, inventory: inventoryOf(groups.map((g) => app(g.id, g.name))) })!;
     expect(every.querySelectorAll(".cs-mini")).toHaveLength(4);
@@ -266,7 +251,7 @@ describe("the chip of the connected apps", () => {
   });
 
   test("no count of the catalogue appears anywhere: not on the chips, the sections, a list or the search", () => {
-    const catalog = [...CATALOG, ...many(37)]; // with n8n and the owner's own Google: 43 apps, 41 of them in 檔案與文件
+    const catalog = [...CATALOG, ...many(37)];
     for (const over of [{}, { category: "documents" }, { search: "Extra" }, { search: "zzz" }, { recommendedAll: true }] as Partial<ConnectionsView>[]) {
       const d = dom(connectionsHTML(view({ catalog, ...over })));
       expect(d.querySelector(".cs-apps .n, .cs-apps .num, .cs-apps .cs-count"), JSON.stringify(over)).toBeNull();
@@ -298,21 +283,19 @@ describe("the sections of 全部", () => {
     expect(all.getAttribute("data-id")).toBe("documents");
     expect(all.textContent).toBe("查看全部");
     expect(all.tagName).toBe("BUTTON");
-    // nothing more than six in any section, however long the catalogue is
     for (const section of sectionsOf(connectionsHTML(view({ catalog: [...CATALOG, ...many(200)] })))) expect(section.names.length).toBeLessThanOrEqual(6);
   });
 
   test("the recommended never repeat in the category sections, and every one that is left stands in its own", () => {
     const popular = ["gmail", "slack", "github", "outlook", "telegram", "discord", "jira", "spotify"].map((id) => service(id, id.charAt(0).toUpperCase() + id.slice(1)));
-    const catalog = [...CATALOG, ...popular]; // nine well-known apps that are not connected: Linear and these
+    const catalog = [...CATALOG, ...popular];
     const [recommended, ...rest] = sectionsOf(connectionsHTML(view({ catalog })));
     expect(recommended!.title).toBe("為你推薦");
-    expect(recommended!.names).toEqual(["Gmail", "Slack", "Github", "Outlook", "Telegram", "Discord"]); // the order of the well-known list
+    expect(recommended!.names).toEqual(["Gmail", "Slack", "Github", "Outlook", "Telegram", "Discord"]);
     expect(recommended!.all).toBe("recommended-all");
     const elsewhere = rest.flatMap((section) => section.names);
     for (const name of recommended!.names) expect(elsewhere).not.toContain(name);
     expect(elsewhere).toEqual(expect.arrayContaining(["Linear", "Jira", "Spotify"]));
-    // 查看全部 of 為你推薦 lists them all, and then there is no button
     const [every, ...others] = sectionsOf(connectionsHTML(view({ catalog, recommendedAll: true })));
     expect(every!.names).toHaveLength(9);
     expect(every!.all).toBeNull();
@@ -327,7 +310,6 @@ describe("the sections of 全部", () => {
     const rest = sections.slice(1).flatMap((section) => section.names);
     expect(rest).toEqual(expect.arrayContaining(["Slack", "Gmail", "Notion"]));
     expect(cardOf("gmail", { catalog, groups: [...GROUPS, slack] }).querySelector(".cs-state")).not.toBeNull();
-    // with nothing left to recommend there is no such section
     const none = sectionsOf(connectionsHTML(view({ catalog: [service("sentry", "Sentry")] })));
     expect(none.map((s) => s.title)).not.toContain("為你推薦");
   });
@@ -388,7 +370,6 @@ describe("the chips of the categories", () => {
   test("fitChips hides the chips that do not fit, keeps the chosen one, and leaves 更多 to show them", () => {
     const fit = (over: Partial<ConnectionsView>): { hidden: string[]; moreHidden: boolean } => {
       const row = dom(connectionsHTML(view(over))).querySelector<HTMLElement>("[data-cs-chips]")!;
-      // each chip that stands is 100 px wide, the row 650 px
       Object.defineProperty(row, "clientWidth", { get: () => 650, configurable: true });
       Object.defineProperty(row, "scrollWidth", { get: () => [...row.children].filter((el) => !(el as HTMLElement).hidden).length * 100, configurable: true });
       fitChips(row);
@@ -398,7 +379,6 @@ describe("the chips of the categories", () => {
       };
     };
     expect(fit({})).toEqual({ hidden: ["marketing", "sales", "finance", "media", "other"], moreHidden: false });
-    // a chosen chip is never the one that goes
     expect(fit({ category: "marketing" })).toEqual({ hidden: ["documents", "sales", "finance", "media", "other"], moreHidden: false });
   });
 });
@@ -416,14 +396,13 @@ describe("a chosen category", () => {
   });
 
   test("draws two dozen rows at a time and says whether there are more", () => {
-    const catalog = [...CATALOG, ...many(100)]; // 104 in 檔案與文件
+    const catalog = [...CATALOG, ...many(100)];
     expect(namesIn(connectionsHTML(view({ catalog, category: "documents" })))).toHaveLength(24);
     expect(namesIn(connectionsHTML(view({ catalog, category: "documents", shown: 96 })))).toHaveLength(96);
     expect(namesIn(connectionsHTML(view({ catalog, category: "documents", shown: 200 })))).toHaveLength(104);
     expect(moreRows(view({ catalog, category: "documents" }))).toBe(true);
     expect(moreRows(view({ catalog, category: "documents", shown: 96 }))).toBe(true);
     expect(moreRows(view({ catalog, category: "documents", shown: 200 }))).toBe(false);
-    // sections are short and never scroll into more
     expect(moreRows(view({ catalog }))).toBe(false);
     expect(moreRows(view({ catalog, search: "Extra" }))).toBe(true);
   });
@@ -438,7 +417,7 @@ describe("the search", () => {
     const d = dom(html);
     expect(d.querySelector(".cs-body > .cs-sec")).toBeNull();
     expect(d.querySelectorAll(".cs-body > .cs-grid")).toHaveLength(1);
-    expect(found("一句話")).toEqual(["Notion", "Linear", "Canva", "Sentry"]); // by their summaries, the well-known first
+    expect(found("一句話")).toEqual(["Notion", "Linear", "Canva", "Sentry"]);
     expect(found("N8N")).toEqual(["n8n"]);
   });
 
@@ -457,17 +436,16 @@ describe("the search", () => {
   });
 
   test("the app whose name is what was typed comes first, then names that start with it or hold it, then the rest", () => {
-    // A search for 「line」 must not list apps whose descriptions say "timeline" or "online" before LINE itself.
     const catalog = [service("timely", "Timely"), service("onliner", "Onliner"), service("linear", "Linear"), service("line", "LINE")];
     expect(found("line", { catalog }).slice(0, 3)).toEqual(["LINE", "Linear", "Onliner"]);
-    expect(found("line", { catalog })).toContain("Timely"); // its description still finds it, last
+    expect(found("line", { catalog })).toContain("Timely");
   });
 
   test("a typo or swapped letters still finds the app by its name, after what it finds as typed", () => {
     const catalog = [service("gmail", "Gmail", { icon: "gmail" }), service("gmailer", "Mailer Gmail Tools"), ...CATALOG];
     expect(found("gamil", { catalog })).toEqual(["Gmail", "Mailer Gmail Tools"]);
     expect(found("linaer", { catalog })).toEqual(["Linear"]);
-    expect(found("sentry", { catalog })).toEqual(["Sentry"]); // as typed, nothing near is added
+    expect(found("sentry", { catalog })).toEqual(["Sentry"]);
     expect(found("360", { catalog })).toEqual([]);
   });
 
@@ -540,8 +518,8 @@ describe("a row of the apps", () => {
     expect(html).toContain(genericGlyph());
     expect(html).not.toContain(ico("plug"));
     expect(html).not.toContain(">C<");
-    expect(html).toMatch(/class="mono md logo-mono" style="--brand:#5E6AD2"/); // Linear
-    expect(cardOf("notion").innerHTML).toMatch(/class="mono md logo-mono">/); // Notion: the colour of the text
+    expect(html).toMatch(/class="mono md logo-mono" style="--brand:#5E6AD2"/);
+    expect(cardOf("notion").innerHTML).toMatch(/class="mono md logo-mono">/);
     expect(html).not.toMatch(/class="mono[^"]*tile|background/);
   });
 
@@ -553,7 +531,6 @@ describe("a row of the apps", () => {
     expect(card.querySelector('[data-conn="join"]')).toBeNull();
     expect(card.querySelector<HTMLButtonElement>('[data-conn="cancel-login"]')!.disabled).toBe(false);
     expect(cardOf("sentry", { login }).querySelector<HTMLButtonElement>('[data-conn="join"]')!.disabled).toBe(false);
-    // a managed sign-in is cancelled like any other (the core gives back the account it made)
     const catalog = [...CATALOG, service("slack", "Slack", { source: "composio" })];
     expect(cardOf("slack", { catalog, login: { target: "slack", name: "Slack" } }).querySelector<HTMLButtonElement>('[data-conn="cancel-login"]')!.disabled).toBe(false);
     expect(cardOf("slack", { catalog, login }).querySelector<HTMLButtonElement>('[data-conn="join"]')!.disabled).toBe(false);
@@ -593,12 +570,11 @@ describe("the connected apps", () => {
     expect(notion!.innerHTML).toMatch(/class="tg" role="switch" aria-checked="true" aria-label="開啟 Notion" data-conn="enable" data-id="ab12"/);
     expect(notion!.matches('[data-row="connected-app"]')).toBe(true);
     expect([...notion!.children]).toEqual([main, notion!.querySelector(".tg")]);
-    // A server of the user's own: where it is reached, and the generic app mark.
     expect(files!.textContent).toContain("npx");
     expect(files!.querySelector(".mono.md svg.logo-generic")).not.toBeNull();
     expect(files!.querySelector(".logo-mono")).toBeNull();
     expect(html).toContain(genericGlyph());
-    expect(files!.querySelector(".cs-tile")!.textContent).toBe(""); // the generic mark, never a letter
+    expect(files!.querySelector(".cs-tile")!.textContent).toBe("");
     const remote = rows(connectedList({ groups: [{ ...custom, transport: "http", url: "https://example.com/mcp" }] }))[0]!;
     expect(remote.querySelector(".ds")!.textContent).toBe("https://example.com/mcp");
   });
@@ -616,7 +592,6 @@ describe("the connected apps", () => {
     expect(switchOf([notes])).toBe("true");
     const allOn: ConnectionGroup = { ...notes, tools: notes.tools.map((x) => ({ ...x, enabled: true })) };
     expect(switchOf([allOn])).toBe("true");
-    // Tool exclusions never create a middle state, even before a managed tool list is read.
     const managed: ConnectionGroup = { ...allOn, source: "composio", tools: [], disabled_tools: ["NOTION_DELETE"] };
     expect(switchOf([managed])).toBe("true");
     expect(connectedList()).not.toContain('aria-checked="mixed"');
@@ -661,24 +636,19 @@ describe("the connected apps", () => {
       expect(texts(sections[0]!, ".nm")).toEqual(["Notion", "Files"]);
       const later = sections[1]!, offSection = sections[2]!;
       expect(texts(later, ".nm")).toEqual(["Slack", "Notion 2", "Empty"]);
-      // why each one is not one of the connected: a sign-in is waited for, a second way to an app that is counted, every tool off
       expect(later.textContent).toContain("需要重新登入");
       expect(later.textContent).toContain("與另一個連線重複");
       expect(later.textContent).toContain("工具已全部關閉");
-      // what is switched off stands last under 已關閉, with its switch and the words it always had
       expect(texts(offSection, ".nm")).toEqual(["Notes"]);
       expect(offSection.textContent).toContain("npx -y notes");
       expect(offSection.innerHTML).toMatch(/aria-checked="false" aria-label="開啟 Notes"/);
       expect(later.querySelectorAll('[data-conn="enable"]')).toHaveLength(3);
       expect(offSection.querySelectorAll('.cs-linked[data-conn="open"]')).toHaveLength(1);
-      // with nothing switched off there is no 已關閉
       const noOff = dom(connectionsHTML(view({ groups: [notes, custom, slack], inventory, screen: "connected" })));
       expect([...noOff.querySelectorAll(".cs-body > .cs-sec h2")].map((h) => h.textContent)).toEqual(["應用程式", "尚未連結"]);
-      // and the chip has a mark for each connected app only: none for the ones that wait, failed or are off
       const chip = dom(connectionsHTML(view({ groups: [notes, custom, slack, twin, empty, off], inventory })));
       expect(chip.querySelectorAll(".cs-have .cs-mini")).toHaveLength(2);
       expect(chip.querySelector(".cs-have-t")!.textContent).toBe("2 個已連結");
-      // With every app connected the list is one list and needs no heading.
       expect(dom(connectedList()).querySelector(".cs-body h2")).toBeNull();
     });
 
@@ -699,7 +669,6 @@ describe("the connected apps", () => {
     });
 
     test("the dialog holds connectors only: no skills section, no import button, no skill rows", () => {
-      // Skills belong to each member and are managed in that member's own panel.
       const states = [view(), all, view({ groups: [] }), view({ search: "zzz" }), view({ category: "documents" }), view({ open: { kind: "group", id: "ab12" } }), view({ open: { kind: "app", id: "linear" } }), view({ screen: "connected" })];
       for (const state of states) {
         const html = connectionsHTML(state);
@@ -711,7 +680,6 @@ describe("the connected apps", () => {
   });
 });
 
-// A connected row is one button like the others, and the back chevron is big enough to hit.
 describe("a connected row and the back chevron", () => {
   const css = readFileSync(join(__dirname, "connections.css"), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (selector: string): string => css.split("\n").filter((line) => line.startsWith(`${selector} {`)).pop() ?? "";
@@ -724,7 +692,6 @@ describe("a connected row and the back chevron", () => {
     expect(main.querySelector(".ds")).not.toBeNull();
     expect(main.querySelector('[role="switch"]')).toBeNull();
     expect(notion!.querySelector(':scope > [role="switch"]')!.getAttribute("data-conn")).toBe("enable");
-    // The row itself opens too, so the gap between the button and the switch is no dead place.
     expect(notion!.getAttribute("data-conn")).toBe("open");
     expect(groupPage("ab12")).toBe(appPage("notion"));
   });
@@ -736,24 +703,20 @@ describe("a connected row and the back chevron", () => {
     expect(state.closest(".btn.cs-main")).toBe(card.querySelector(".cs-main"));
     expect(card.querySelectorAll("button")).toHaveLength(1);
     expect(rule(".cs-card:hover .cs-state")).toMatch(/color:/);
-    // an app that is not connected: 連結 still joins, and the rest of its row opens the page
     const linear = cardOf("linear");
     expect(linear.querySelector(".cs-connect")!.closest("[data-conn]")!.getAttribute("data-conn")).toBe("join");
     expect(linear.querySelector(".cs-main")!.getAttribute("data-conn")).toBe("open-store");
   });
 
   test("a row is one button: the pointer and one hover fill over the whole row, with 連結 or its switch on it, in the connected list and the main view alike", () => {
-    // One fill over the whole row, 8 px of padding given back by the margin so the mark stays on the content's edge.
     expect(rule(".cs-linked, .cs-card")).toMatch(/cursor:\s*pointer;\s*padding-inline:\s*var\(--sp-2\);\s*margin-inline:\s*0;\s*border-radius:\s*var\(--r-md\)/);
     expect(rule(".cs-card:hover, .cs-linked:hover")).toMatch(/background:\s*var\(--float-hover\)/);
     expect(rule(".cs-card:has(> .btn.cs-main:active), .cs-linked:has(> .btn.cs-main:active)")).toMatch(/background:\s*var\(--pressed\)/);
     expect(rule(".cs-card .btn.cs-main:is(:hover, :active):not(:disabled), .cs-linked .btn.cs-main:is(:hover, :active):not(:disabled)")).toMatch(/background:\s*transparent/);
-    // The fill stays inside the row's own box, so the list never cuts its corners square; the heads stand on the marks' line.
     expect(rule(".cs-sec-head")).toMatch(/padding-inline:\s*var\(--sp-2\)/);
   });
 
   test("the connected list and app pages use the shared round back button", () => {
-    // The list's title row and an app's page carry the same button, and the one view carries none.
     for (const html of [connectedList(), groupPage("ab12"), appPage("linear")]) expect(dom(html).querySelectorAll(".cs-back.back-button[data-nav-back]")).toHaveLength(1);
     expect(dom(connectionsHTML(view())).querySelector(".cs-back")).toBeNull();
   });
@@ -772,7 +735,6 @@ describe("the page of a connected app", () => {
     expect(back.dataset.k).toBe("cs-back");
     expect(back.getAttribute("aria-label")).toBe("返回");
     expect(back.getAttribute("title")).toBe("返回");
-    // a page whose app is gone is the view alone
     const gone = dom(groupPage("nope"));
     expect(gone.querySelector(".cs-apps")).not.toBeNull();
     expect(gone.querySelector(".cs-page")).toBeNull();
@@ -804,7 +766,6 @@ describe("the page of a connected app", () => {
     expect(menu.getAttribute("title")).toBe(menu.getAttribute("aria-label"));
     expect(join.querySelector('[data-conn="join"], .cs-connect')).toBeNull();
     expect(page(groupPage("ab12")).querySelector(".cs-desc")!.textContent).toBe("Notion的說明");
-    // busy: the switch and the menu wait
     const busy = page(groupPage("ab12", { busy: new Set(["ab12"]) })).querySelector(".cs-join")!;
     expect(busy.querySelector<HTMLButtonElement>('[role="switch"]')!.disabled).toBe(true);
     expect(busy.querySelector<HTMLButtonElement>('[data-conn="server-menu"]')!.disabled).toBe(true);
@@ -846,7 +807,6 @@ describe("the page of a connected app", () => {
     const onlyRead = dom(groupPage("cu1"));
     expect(onlyRead.querySelector<HTMLButtonElement>('[data-kind="write"]')!.disabled).toBe(true);
     expect(onlyRead.querySelector<HTMLButtonElement>('[data-kind="write"]')!.getAttribute("aria-checked")).toBe("false");
-    // a server of the user's own has no entry in the catalogue; its switches are live all the same
     expect(onlyRead.querySelector<HTMLButtonElement>('[data-kind="read"]')!.disabled).toBe(false);
     for (const state of [view(), view({ open: { kind: "group", id: "ab12" } }), view({ screen: "connected" })]) {
       expect(connectionsHTML(state)).not.toContain('aria-checked="mixed"');
@@ -865,10 +825,9 @@ describe("the page of a connected app", () => {
     expect(open.querySelectorAll('[data-conn="tool"]')).toHaveLength(3);
     expect(texts(open, ".cs-plugin-tools h3")).toEqual(["會改動", "只讀取"]);
     expect(texts(open, ".tool-name")).toEqual(["Create page", "Delete page", "Search"]);
-    expect(open.querySelector('.tool-name[title="search"]')).not.toBeNull(); // the raw name stays in the tooltip
+    expect(open.querySelector('.tool-name[title="search"]')).not.toBeNull();
     expect(html).toMatch(/aria-checked="false" aria-label="開啟工具 Delete page" data-conn="tool" data-id="ab12" data-tool="delete_page"/);
     expect(dom(groupPage("cu1", { toolsOpen: true })).querySelectorAll('[data-conn="tool"]')).toHaveLength(1);
-    // no button holds another control
     expect(html).not.toMatch(/<button(?:(?!<\/button>).)*<button/s);
   });
 
@@ -897,14 +856,12 @@ describe("the page of a connected app", () => {
     const loading = dom(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools: [], tools_state: "loading" }, custom] }));
     expect(loading.querySelector('[role="status"]')!.textContent).toBe("讀取中…");
     expect(loading.querySelector('[data-conn="kind"]')).toBeNull();
-    // tools that are known stay while they are read again, so a switch just pressed does not shrink the page from under the pointer
     const again = dom(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools_state: "loading" }, custom] }));
     expect(again.querySelector('[role="status"]')).toBeNull();
     expect(again.querySelectorAll('[data-conn="kind"]').length).toBeGreaterThan(0);
     const failed = dom(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools_state: "failed" }, custom] }));
     expect(failed.querySelector('.note[role="alert"] [data-conn="refresh"]')).not.toBeNull();
     expect(failed.querySelector('[data-conn="kind"]')).toBeNull();
-    // and the information card does not count tools it does not have
     expect(Object.keys(infoOf(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools: [], tools_state: "loading" }, custom] })))).not.toContain(t("conn.toolsHeading"));
   });
 
@@ -916,7 +873,6 @@ describe("the page of a connected app", () => {
     expect(examplePrompt(CATALOG[0])).toBe("Tell Notion one");
     expect(examplePrompt(undefined)).toBeNull();
     expect(examplePrompt({ ...CATALOG[0]!, examples: { "zh-TW": [], en: [], ja: [] } })).toBeNull();
-    // a server of the user's own has nothing to try
     expect(groupPage("cu1")).not.toContain('data-conn="try"');
   });
 
@@ -928,7 +884,6 @@ describe("the page of a connected app", () => {
     expect(acts.indexOf('data-conn="refresh"')).toBeLessThan(acts.indexOf('data-conn="try"'));
     expect(acts).toMatch(/class="btn sm" data-conn="relogin" data-id="ab12"[^>]*>重新登入</);
     expect(acts).toMatch(/class="btn sm" data-conn="refresh" data-id="ab12"[^>]*>重新讀取工具</);
-    // a service with no login has none to do again
     expect(groupPage("cu1")).not.toContain('data-conn="relogin"');
   });
 
@@ -959,7 +914,7 @@ describe("the page of a connected app", () => {
     expect(open).not.toContain(">List<");
     expect(open).toContain("自動執行");
     expect(open).toContain("只記錄時間、工具和結果，不記錄內容。");
-    expect(groupPage("cu1")).not.toContain("最近的動作"); // none of its own
+    expect(groupPage("cu1")).not.toContain("最近的動作");
     expect(groupPage("ab12", { audit: [] })).not.toContain("最近的動作");
     expect(open).not.toMatch(/T[0-3]\b/);
   });
@@ -989,7 +944,7 @@ describe("the page of a connected app", () => {
 
   test("a server that changed its tools shows them all the same, new ones on", () => {
     const grown: ConnectionGroup = { ...notes, tools: [...notes.tools, { name: "fresh", description: "New.", enabled: true, kind: "read" }], tool_count: 4, read_count: 2, enabled_count: 3 };
-    expect(groupPage("ab12", { groups: [grown] })).toContain("已開啟 3/4 個工具（2 個會改動、2 個只讀取）"); // Delete page is still off
+    expect(groupPage("ab12", { groups: [grown] })).toContain("已開啟 3/4 個工具（2 個會改動、2 個只讀取）");
     const html = groupPage("ab12", { groups: [grown], toolsOpen: true });
     expect(html).toMatch(/aria-checked="true" aria-label="開啟工具 Fresh"/);
     expect(html).not.toMatch(/>新<|待決定/);
@@ -1003,7 +958,6 @@ describe("the page of a connected app", () => {
     expect(meta.textContent).toContain("npx");
     expect(meta.textContent).toContain("API_KEY");
     expect(d.querySelector('[data-conn="tool-list"]')!.textContent).toContain("已開啟 1/1 個工具（0 個會改動、1 個只讀取）");
-    // no provider, no category: it is no app of the catalogue
     expect(infoOf(groupPage("cu1"))).toEqual({ [t("conn.info.signIn")]: t("conn.info.none"), [t("conn.toolsHeading")]: "1" });
     const remote = { ...custom, transport: "http" as const, url: "https://example.com/mcp", command: "" };
     expect(infoOf(groupPage("cu1", { groups: [notes, remote] }))[t("conn.server")]).toBe("https://example.com/mcp");
@@ -1023,13 +977,10 @@ describe("the page of a connected app", () => {
     expect(d.querySelector('.cs-accts [data-conn="add-account"]')).not.toBeNull();
     const google: ConnectionGroup = { ...notes, id: "google", source: "google", accounts: [{ status: "ACTIVE" }] };
     expect(groupPage("google", { groups: [google] })).toContain("你的 Google 帳號");
-    // never an account's name or address: the core does not give one, and the page invents none
     expect(d.body.textContent).not.toMatch(/@|\bca_/);
-    // a server that is signed in to has one row; one that needs no login has none
     expect(texts(dom(groupPage("ab12", { groups: [notes] })), ".cs-acct")).toHaveLength(1);
     expect(dom(groupPage("ab12", { groups: [notes] })).querySelector(".cs-acct")!.textContent).toContain("已登入");
     expect(groupPage("cu1")).not.toContain('class="cs-acct"');
-    // after it signs in again the old account may still be there: both are told, and the app is still one
     expect(groupPage("ab12", { groups: [{ ...managed, status: "error", error: "auth" }] })).toContain("需要重新登入");
   });
 
@@ -1052,7 +1003,7 @@ describe("the names of tools", () => {
     expect(toolLabel(tool("notion_get_users"), "Notion")).toBe("Get users");
     expect(toolLabel(tool("create_page"), "Notion")).toBe("Create page");
     expect(toolLabel(tool("list-issues"), "Linear")).toBe("List issues");
-    expect(toolLabel(tool("linear"), "Linear")).toBe("Linear"); // a name that is only the prefix stays
+    expect(toolLabel(tool("linear"), "Linear")).toBe("Linear");
     expect(toolLabel(tool("-_"), "")).toBe("-_");
     expect(toolLabel(tool("getUser"), "")).toBe("GetUser");
   });
@@ -1072,7 +1023,6 @@ describe("the page of an app that is not connected", () => {
     expect(d.querySelector(".cs-desc")!.textContent).toBe("Linear的說明");
     expect(d.querySelector(".cs-say")!.previousElementSibling!.textContent).toBe("可以這樣說");
     expect(texts(d, ".cs-say li")).toEqual(["跟Linear說一", "跟Linear說二"]);
-    // nothing of a connected app: no state, switch, menu, tools or actions
     for (const gone of [".cs-state", '[role="switch"]', '[data-conn="server-menu"]', '[data-conn="tool-list"]', ".cs-acts", ".cs-accts", ".cs-needs"]) expect(d.querySelector(gone), gone).toBeNull();
     expect(infoOf(html)).toEqual({
       [t("conn.info.provider")]: t("conn.info.builtIn"),
@@ -1122,7 +1072,6 @@ describe("the page of an app that is not connected", () => {
     expect(appPage("linear", { loginError: { target: "linear", kind: "timeout" } })).toContain("太久沒有登入");
     expect(appPage("linear", { loginError: { target: "linear", kind: "network" } })).toContain(t("conn.err.network"));
     expect(appPage("sentry", { loginError: { target: "linear", kind: "denied" } })).not.toContain("拒絕");
-    // another sign-in under way: this page's button stays pressable (pressing it ends the other one)
     expect(dom(appPage("linear", { login: { target: "sentry", name: "Sentry" } })).querySelector<HTMLButtonElement>('[data-conn="join"]')!.disabled).toBe(false);
   });
 });
@@ -1160,7 +1109,6 @@ describe("the form that connects a server of the user's own", () => {
 });
 
 describe("the rules for this dialog", () => {
-  // Slack waits for its sign-in (two accounts, one expired)
   const slack: ConnectionGroup = { ...notes, id: "w1", name: "Slack", source: "composio", status: "error", error: "auth", accounts: [{ status: "EXPIRED" }, { status: "ACTIVE" }] };
   const more = {
     groups: [...GROUPS, slack],
@@ -1186,8 +1134,6 @@ describe("the rules for this dialog", () => {
 
   test("everything that does something is a button or a switch with a shape, and every choice is a dropdown", () => {
     const all = pages().join("") + connectionsHTML(view({ keyOpen: true }));
-    // A row of the connected list and the dimmed part around the key's dialog take a click too, each beside a real
-    // button that does the same (the row's name, the dialog's ×).
     const acts = [...all.matchAll(/<(\w+)[^>]*data-conn="([\w-]+)"/g)].filter((m) => !(m[1] === "div" && ["open", "scrim"].includes(m[2]!))).map((m) => m[1]);
     expect(acts.length).toBeGreaterThan(30);
     expect(new Set(acts)).toEqual(new Set(["button"]));
@@ -1217,7 +1163,6 @@ describe("the rules for this dialog", () => {
     const all = pages().join("");
     for (const zh of ["已安裝", "已連結", "商店", "加入", "中斷連線", "熱門", "只讀取", "會改動", "請在瀏覽器登入", "重新登入", "重新讀取工具", "最近的動作", "沒有符合", "技能", "尚未連結", "帳號", "為你推薦", "搜尋應用程式", "查看全部", "返回", "更多", "資訊"]) expect(all).not.toContain(zh);
     if (locale === "en") {
-      // what the service itself says (here the fake store's own words) is the catalog's, in English
       expect(all).toContain(">Connected<");
       expect(all).toContain("2 connected");
       expect(all).toContain("Recommended for you");
@@ -1257,7 +1202,6 @@ describe("what the dialog does", () => {
   };
   const input = (id: string, value: string): HTMLInputElement => ({ id, value }) as HTMLInputElement;
   const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
-  /** Draws the controller's view into a document that stands for the page, until `done` is called. */
   const mounted = async (c: ReturnType<typeof createConnections>): Promise<{ document: Document; done: () => Promise<void> }> => {
     const browser = new Window();
     browser.document.body.innerHTML = connectionsHTML(c.view());
@@ -1305,10 +1249,9 @@ describe("what the dialog does", () => {
     const c = createConnections(host);
     await c.load();
     expect(c.view().inventory).toBe("failed");
-    expect(c.view().groups).toEqual(GROUPS); // the list is there; only the number is not
+    expect(c.view().groups).toEqual(GROUPS);
     await c.load();
     expect(c.view().inventory).toEqual(INVENTORY);
-    // a switch, a sign-in, an uninstall: the services and the count are read again together
     api.integrationsInventory.mockResolvedValue(inventoryOf([app("cu1", "Files", { tools: 1 })]));
     c.followEvent({ type: "ConnectionsChanged" });
     await settle();
@@ -1357,11 +1300,10 @@ describe("what the dialog does", () => {
     const d = dom(connectionsHTML(c.view()));
     expect(d.querySelector('[data-conn="connected"]')).toBeNull();
     expect(d.querySelector(".cs-apps")).not.toBeNull();
-    // asked for anyway, the connected list is not drawn: there is nothing in it
     c.click(button("connected"));
     expect(dom(connectionsHTML(c.view())).querySelector(".cs-connected")).toBeNull();
     await c.load();
-    expect(c.view().screen).toBe("connected"); // a read does not move the choice
+    expect(c.view().screen).toBe("connected");
   });
 
   test("names each view for the way back and comes back from the name: the connected list, an app's page over it, and none for a gone app", async () => {
@@ -1449,13 +1391,11 @@ describe("what the dialog does", () => {
     await settle();
     c.click(button("connected"));
     host.redraw.mockClear();
-    // The core says the connections changed (it does after every tool call of every member) and nothing on the list is different.
     api.toolsetsList.mockClear();
     c.followEvent({ type: "ConnectionsChanged" });
     await settle();
     expect(api.toolsetsList, "it did read").toHaveBeenCalledTimes(1);
     expect(host.redraw, "the page stands as it is").not.toHaveBeenCalled();
-    // The same on an app's page, and on the one view.
     c.click(button("open", { id: "ab12" }));
     host.redraw.mockClear();
     c.followEvent({ type: "ConnectionsChanged" });
@@ -1466,7 +1406,6 @@ describe("what the dialog does", () => {
     c.followEvent({ type: "ConnectionsChanged" });
     await settle();
     expect(host.redraw).not.toHaveBeenCalled();
-    // A reading that finds something (the count moved) draws, once.
     api.integrationsInventory.mockResolvedValue(inventoryOf([app("cu1", "Files", { tools: 1 })]));
     c.followEvent({ type: "ConnectionsChanged" });
     await settle();
@@ -1482,13 +1421,12 @@ describe("what the dialog does", () => {
     await c.load();
     await settle();
     c.click(button("connected"));
-    c.click(button("open", { id: "composio:gmail" })); // the tools are asked for, and are slow
+    c.click(button("open", { id: "composio:gmail" }));
     c.click(button("back"));
     host.redraw.mockClear();
     arrive({ items: [{ slug: "GMAIL_FETCH_EMAILS", name: "搜尋郵件", description: "", kind: "read", enabled: true }] });
     await settle();
     expect(host.redraw, "the list the owner is on is not drawn again for tools it does not show").not.toHaveBeenCalled();
-    // the same reading, with the page open, draws it
     api.connectorsTools.mockImplementation(() => Promise.resolve({ items: [{ slug: "GMAIL_FETCH_EMAILS", name: "搜尋郵件", description: "", kind: "read", enabled: true }, { slug: "GMAIL_CREATE_DRAFT", name: "撰寫草稿", description: "", kind: "write", enabled: true }] }));
     host.redraw.mockClear();
     c.click(button("open", { id: "composio:gmail" }));
@@ -1504,10 +1442,9 @@ describe("what the dialog does", () => {
     c.click(button("connected"));
     host.redraw.mockClear();
     c.click(button("enable", { id: "ab12" }));
-    expect(c.view().busy.has("ab12")).toBe(true); // drawn waiting
+    expect(c.view().busy.has("ab12")).toBe(true);
     await settle();
     expect(c.view().busy.size).toBe(0);
-    // the last draw is after the wait ended: the switch is not left disabled on the page
     expect(host.redraw.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(connectionsHTML(c.view())).not.toMatch(/data-id="ab12"[^>]*disabled/);
   });
@@ -1520,20 +1457,18 @@ describe("what the dialog does", () => {
     c.click(button("open", { id: "ab12" }));
     expect(c.view().open).toEqual({ kind: "group", id: "ab12" });
     c.click(button("back"));
-    expect(c.view()).toMatchObject({ open: null, screen: "connected" }); // to the list it was opened from
+    expect(c.view()).toMatchObject({ open: null, screen: "connected" });
     c.click(button("back"));
     expect(c.view().screen).toBe("apps");
     host.redraw.mockClear();
-    c.click(button("back")); // nothing to go back from
+    c.click(button("back"));
     expect(host.redraw).not.toHaveBeenCalled();
     c.click(button("open-store", { id: "linear" }));
     expect(c.view().open).toEqual({ kind: "app", id: "linear" });
     c.click(button("back"));
     expect(c.view()).toMatchObject({ open: null, screen: "apps" });
-    // the tabs are gone
     expect(c.click(button("tab", { id: "store" }))).toBe(false);
     expect(c.click(button("manage", { id: "ab12" }))).toBe(false);
-    // a row that is not there opens nothing
     c.click(button("open", { id: "nope" }));
     c.click(button("open-store", { id: "nope" }));
     expect(c.view().open).toBeNull();
@@ -1548,7 +1483,7 @@ describe("what the dialog does", () => {
     expect(c.view().open).toBeNull();
     c.click(button("open-store", { id: "linear" }));
     api.integrationsCatalog.mockResolvedValue({ services: [CATALOG[0]!] });
-    api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false }); // else the managed catalog offers Linear
+    api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false });
     await c.load();
     expect(c.view().open).toBeNull();
   });
@@ -1562,7 +1497,6 @@ describe("what the dialog does", () => {
     expect(d.querySelector('[data-k="cs-dlg-enable"]')).not.toBeNull();
     expect(d.querySelector('[data-conn="join"]')).toBeNull();
     await settle();
-    // its enable switch acts on the connection
     c.click(button("enable", { id: "ab12" })); await settle();
     expect(api.integrationsSetEnabled).toHaveBeenLastCalledWith("ab12", false);
   });
@@ -1572,7 +1506,7 @@ describe("what the dialog does", () => {
     await c.load();
     await settle();
     const catalog = c.view().composioCatalog;
-    expect(api.connectorsCatalog).toHaveBeenCalledTimes(1); // one read: it is the first load that reads it
+    expect(api.connectorsCatalog).toHaveBeenCalledTimes(1);
     host.redraw.mockClear();
     c.click(button("retry-store"));
     await settle();
@@ -1584,7 +1518,6 @@ describe("what the dialog does", () => {
     await settle();
     expect(c.view().composioCatalog).toEqual([]);
     expect(host.redraw).toHaveBeenCalledTimes(1);
-    // a later load does not read it again: it is there already
     await c.load();
     expect(api.connectorsCatalog).toHaveBeenCalledTimes(3);
   });
@@ -1637,7 +1570,6 @@ describe("what the dialog does", () => {
     c.click(button("tool-list"));
     c.click(button("audit"));
     expect(c.view().auditOpen).toBe(true);
-    // opening it again starts folded
     c.click(button("back"));
     c.click(button("open", { id: "ab12" }));
     expect(c.view()).toMatchObject({ open: { kind: "group", id: "ab12" }, toolsOpen: false, auditOpen: false });
@@ -1658,7 +1590,6 @@ describe("what the dialog does", () => {
     expect(c.view()).toMatchObject({ open: null, screen: "connected" });
     expect(c.key(key("Escape"))).toBe(true);
     expect(c.view().screen).toBe("apps");
-    // Esc with nothing open is the panel's (it closes the settings), and an Escape that was handled already is left alone
     const last = key("Escape");
     expect(c.key(last)).toBe(false);
     expect(last.preventDefault).not.toHaveBeenCalled();
@@ -1676,15 +1607,13 @@ describe("what the dialog does", () => {
     const c = createConnections(host);
     await c.load();
     c.click(button("open", { id: "ab12" }));
-    c.click(button("close")); // there is no dialog: the page stays
+    c.click(button("close"));
     expect(c.view().open).not.toBeNull();
     c.click(button("configure-composio"));
     const scrim: { dataset: { conn: string }; closest?: () => unknown } = { dataset: { conn: "scrim" } };
     scrim.closest = () => scrim;
-    // a click inside the dialog on no control finds the dimmed part around it, and does nothing
     expect(c.click({ closest: () => scrim } as unknown as Element)).toBe(true);
     expect(c.view().keyOpen).toBe(true);
-    // A raw target cannot establish where the pointer press began.
     expect(c.click(scrim as unknown as Element)).toBe(true);
     expect(c.view().keyOpen).toBe(true);
     c.click(button("close"));
@@ -1704,11 +1633,10 @@ describe("what the dialog does", () => {
       expect(c.view().search).toBe("linear");
       expect(texts(document, ".cs-card .nm")).toEqual(["Linear"]);
       expect(document.querySelector(".cs-body .cs-sec")).toBeNull();
-      expect(document.querySelector('[data-cs-chips] [aria-pressed="true"]')).toBeNull(); // no chip is chosen over a search
+      expect(document.querySelector('[data-cs-chips] [aria-pressed="true"]')).toBeNull();
       expect(host.redraw).not.toHaveBeenCalled();
       expect(document.querySelector("#conn-search")).toBe(search);
       expect(document.querySelector(".cs")).toBe(shell);
-      // cleared, the sections are back
       c.input(input("conn-search", ""));
       expect(document.querySelectorAll(".cs-body > .cs-sec").length).toBeGreaterThan(1);
       expect(document.querySelector('[data-cs-chips] [aria-pressed="true"]')!.getAttribute("data-id")).toBe("");
@@ -1725,18 +1653,15 @@ describe("what the dialog does", () => {
       c.input(field);
       expect(texts(document, ".cs-card .nm")).toEqual(["Linear"]);
       host.redraw.mockClear();
-      // a chip: the search is cleared, in the box too
       c.click(document.querySelector('[data-cs-chips] [data-id="documents"]') as unknown as Element);
       expect(c.view()).toMatchObject({ category: "documents", search: "" });
       expect(field.value).toBe("");
       expect(texts(document, ".cs-card .nm")).toEqual(["Notion", "Linear", "Canva", "Sentry"]);
       expect(document.querySelector('[data-cs-chips] [aria-pressed="true"]')!.getAttribute("data-id")).toBe("documents");
-      // a search over the chosen chip: the whole catalog answers
       field.value = "n8n";
       c.input(field);
       expect(texts(document, ".cs-card .nm")).toEqual(["n8n"]);
-      expect(c.view().category).toBe("documents"); // the choice is remembered, only not used
-      // pressing 全部 clears the search and brings back the sections
+      expect(c.view().category).toBe("documents");
       c.click(document.querySelector('[data-cs-chips] [data-id=""]') as unknown as Element);
       expect(c.view()).toMatchObject({ category: "", search: "" });
       expect(document.querySelectorAll(".cs-body > .cs-sec").length).toBeGreaterThan(1);
@@ -1762,9 +1687,8 @@ describe("what the dialog does", () => {
       expect(document.querySelector("#conn-search")).toBe(search);
       const chosen = document.querySelector<HTMLElement>('[data-cs-chips] [data-id="documents"]')!;
       expect(chosen.getAttribute("aria-pressed")).toBe("true");
-      expect(document.activeElement).toBe(chosen); // the focus stays on the chip, which was drawn again
-      expect(list.scrollTop).toBe(0); // a new category starts at the top
-      // pressing the chosen one again changes nothing
+      expect(document.activeElement).toBe(chosen);
+      expect(list.scrollTop).toBe(0);
       const html = document.querySelector("[data-cs-body]")!.innerHTML;
       c.click(chosen as unknown as Element);
       expect(document.querySelector("[data-cs-body]")!.innerHTML).toBe(html);
@@ -1774,18 +1698,15 @@ describe("what the dialog does", () => {
   test("更多 lists exactly the categories that are not in the row, and choosing one lists its apps", async () => {
     const c = createConnections(host);
     await c.load();
-    // not drawn: the five that stand, the rest are capped
     const menu = c.menuFor("conn-more")!;
     expect(menu.choices.map((x) => x.value)).toEqual(STORE_GROUPS.slice(5));
     expect(menu.choices.map((x) => x.label)).toEqual(["銷售與客服", "財務", "設計與媒體", "其他"]);
     expect(menu.current).toBe("");
     menu.pick("sales");
     expect(c.view().category).toBe("sales");
-    // the chosen one stands in the row; the last of the standing goes to the menu
     const after = c.menuFor("conn-more")!;
     expect(after.choices.map((x) => x.value)).toEqual(["marketing", "finance", "media", "other"]);
     expect(after.current).toBe("sales");
-    // drawn: what the row hid is what the menu offers
     const { document, done } = await mounted(c);
     try {
       const row = document.querySelector<HTMLElement>("[data-cs-chips]")!;
@@ -1817,7 +1738,7 @@ describe("what the dialog does", () => {
       expect(cards()).toBe(24);
       expect(c.view().shown).toBe(24);
       place(1000); c.scrolled(scroll);
-      expect(cards()).toBe(24); // far from the end
+      expect(cards()).toBe(24);
       place(4300); c.scrolled(scroll);
       expect(cards()).toBe(48);
       expect(texts(document, ".cs-body > .cs-grid > .cs-card .nm").slice(22, 26)).toEqual(texts(dom(bodyHTML(view({ catalog: [...CATALOG, ...many(100)], category: "documents", shown: 200 }))), ".cs-card .nm").slice(22, 26));
@@ -1828,8 +1749,7 @@ describe("what the dialog does", () => {
       place(4300); c.scrolled(scroll);
       expect(cards()).toBe(104);
       place(4300); c.scrolled(scroll);
-      expect(cards()).toBe(104); // nothing more to draw
-      // something that scrolled and is not the list is none of its business
+      expect(cards()).toBe(104);
       c.scrolled(document.body as unknown as Element);
       expect(cards()).toBe(104);
     } finally { await done(); }
@@ -1856,7 +1776,6 @@ describe("what the dialog does", () => {
       c.scrolled(scroll);
       expect(grid.document.querySelectorAll(".cs-card")).toHaveLength(0);
       expect(c.view().shown).toBe(24);
-      // and on the view itself it draws the next rows
       c.click(button("back"));
       c.scrolled(scroll);
       expect(grid.document.querySelectorAll(".cs-card")).toHaveLength(24);
@@ -1864,7 +1783,6 @@ describe("what the dialog does", () => {
     } finally { vi.unstubAllGlobals(); await grid.happyDOM.abort(); }
   });
 
-  // Everything beyond a sign-in or one key is done in the conversation.
   test("連結 on n8n, or on an app that needs a developer app, leaves for the conversation with the owner's words", async () => {
     api.integrationsCatalog.mockResolvedValue({ services: [...CATALOG, service("acme", "Acme", { needs: "own_app" })] });
     const c = createConnections(host);
@@ -1880,7 +1798,6 @@ describe("what the dialog does", () => {
 
   test("連結 on an app that asks for a key hands it to Raphael with its slug, and signing it in again does too, a sign-in stays one click", async () => {
     api.integrationsCatalog.mockResolvedValue({ services: [...CATALOG, service("acme", "Acme", { needs: "key" }), service("linear", "Linear", { needs: "sign_in" })] });
-    // Acme is connected, but its sign-in ran out.
     api.toolsetsList.mockResolvedValue({ groups: [{ ...notes, id: "ac01", name: "Acme", catalog_id: "acme", status: "error", error: "auth" }] });
     api.integrationsConnect.mockResolvedValue({ connected: true, server: { id: "li01" } });
     const askConnect = vi.fn();
@@ -1897,14 +1814,12 @@ describe("what the dialog does", () => {
     expect(api.integrationsConnect).not.toHaveBeenCalled();
     expect(host.tryPrompt).not.toHaveBeenCalled();
     expect(c.view().form).toBeNull();
-    // A direct sign-in keeps its one click.
     c.click(button("join", { id: "linear" }));
     await settle();
     expect(api.integrationsConnect).toHaveBeenCalledWith({ catalog_id: "linear" });
     expect(askConnect).toHaveBeenCalledTimes(3);
   });
 
-  // The owner's own Google is reachable where the Google row is.
   test("the view offers the owner's own Google, and its 連結 leaves for the conversation where the card walks the steps", async () => {
     const c = createConnections(host);
     await c.load();
@@ -1915,10 +1830,8 @@ describe("what the dialog does", () => {
     c.click(button("join", { id: "google" }));
     expect(host.tryPrompt).toHaveBeenLastCalledWith("幫我連接我自己的 Google 帳號");
     expect(c.view().form).toBeNull();
-    // Nothing is sent from here: no Composio call, no form of its own.
     expect(api.connectorsConnect).not.toHaveBeenCalled();
     expect(api.connectorsGoogleConnect).not.toHaveBeenCalled();
-    // Once the private Google connection exists the row is connected.
     expect(ownGoogleEntry("google").server_id).toBe("google");
   });
 
@@ -1939,7 +1852,6 @@ describe("what the dialog does", () => {
       await settle(); await settle();
       expect(api.connectorsSetKey).toHaveBeenCalledWith("comp_new");
       expect(document.querySelector<HTMLInputElement>("#conn-key")!.value).toBe("");
-      // The core forgot the apps of the old key: the connections and the catalog are both read again.
       expect(api.connectorsStatus.mock.calls.length).toBeGreaterThan(reads);
       expect(api.connectorsCatalog).toHaveBeenCalledTimes(2);
       expect(c.view().keyOpen).toBe(false);
@@ -1964,7 +1876,6 @@ describe("what the dialog does", () => {
       api.connectorsStatus.mockReturnValueOnce(new Promise((resolve) => { status = resolve; }));
       c.click(button("save-key"));
       await settle();
-      // The old key's list arrives after the save and before the connections are read again: it is not taken.
       oldCatalog({ categories: [], items: [{ slug: "oldapp", name: "Oldapp", description: "", logo: "", categories: [], needs: "sign_in", no_auth: false }] });
       await settle();
       status({ connectors: [], composio_configured: true, google_configured: false });
@@ -1992,7 +1903,6 @@ describe("what the dialog does", () => {
       field.value = "comp_second";
       c.click(button("save-key"));
       await settle();
-      // The second waits: the core still checks the first, and would otherwise keep whichever answers last.
       expect(api.connectorsSetKey.mock.calls.map(call => call[0])).toEqual(["comp_first"]);
       first({ configured: true });
       await settle(); await settle(); await settle();
@@ -2008,7 +1918,6 @@ describe("what the dialog does", () => {
     await settle();
     expect(c.view().composioApps).toBe(true);
     expect(api.connectorsCatalog).toHaveBeenCalledTimes(1);
-    // Settings › 安全 › 保管箱 saved a new key; the list of the connections fails from here on.
     api.toolsetsList.mockRejectedValue(new Error("network"));
     api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: true, google_configured: false });
     await c.keyReplaced();
@@ -2017,7 +1926,6 @@ describe("what the dialog does", () => {
     expect(Array.isArray(groups) && groups.some(g => g.source === "composio")).toBe(false);
     expect(c.view().composioApps).toBe(false);
     expect(api.connectorsCatalog).toHaveBeenCalledTimes(2);
-    // The key removed there: Connect apps knows Composio is no longer set up.
     api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false });
     await c.keyReplaced();
     expect(c.view().configured).toBe(false);
@@ -2036,13 +1944,11 @@ describe("what the dialog does", () => {
     const { document, done } = await mounted(c);
     try {
       const field = document.querySelector<HTMLInputElement>("#conn-key")!;
-      // The same key again: the core keeps its apps, and so does the page.
       field.value = "comp_same";
       api.connectorsSetKey.mockResolvedValueOnce({ configured: true });
       c.click(button("save-key"));
       await settle(); await settle(); await settle();
       expect(hasGmail(c)).toBe(true);
-      // Another key, and the dialog closed before the core answers: the old apps still leave the page.
       c.click(button("configure-composio"));
       field.value = "comp_other";
       let answer!: (value: unknown) => void;
@@ -2095,7 +2001,7 @@ describe("what the dialog does", () => {
     c.click(button("join", { id: "linear" }));
     expect(api.integrationsConnect).toHaveBeenCalledWith({ catalog_id: "linear" });
     expect(c.view().login).toEqual({ target: "linear", name: "Linear" });
-    c.click(button("join", { id: "linear" })); // the same app pressed while it waits starts nothing
+    c.click(button("join", { id: "linear" }));
     expect(api.integrationsConnect).toHaveBeenCalledTimes(1);
     finish({ connected: true }); await settle();
     expect(c.view().login).toBeNull();
@@ -2109,7 +2015,6 @@ describe("what the dialog does", () => {
     await c.load();
     c.click(button("open-store", { id: "linear" }));
     expect(dom(connectionsHTML(c.view())).querySelector(".cs-join .cs-connect")).not.toBeNull();
-    // the core now has the connection, and the catalog says so
     const linear: ConnectionGroup = { ...notes, id: "li1", name: "Linear", catalog_id: "linear" };
     api.toolsetsList.mockResolvedValue({ groups: [...GROUPS, linear] });
     api.integrationsCatalog.mockResolvedValue({ services: CATALOG.map((s) => (s.id === "linear" ? { ...s, server_id: "li1" } : s)) });
@@ -2137,20 +2042,17 @@ describe("what the dialog does", () => {
     expect(c.view().login).toBeNull();
     expect(toaster.info).not.toHaveBeenCalled();
     expect(connectionsHTML(c.view())).toContain("你在瀏覽器上拒絕了，所以沒有加入。");
-    // pressed again the failure goes at once; a refusal that is none of the core's words is a plain error
     api.integrationsConnect.mockRejectedValueOnce(new Error("boom"));
     c.click(button("join", { id: "linear" }));
     expect(c.view().loginError).toBeNull();
     await settle();
     expect(c.view().loginError).toEqual({ target: "linear", kind: "error" });
     c.click(button("back"));
-    // from a row the page is not there to say it: a toast does
     api.integrationsConnect.mockResolvedValueOnce({ connected: false, error: "network" });
     c.click(button("join", { id: "sentry" }));
     await settle();
     expect(lastToast()).toBe(t("plugins.connectFailed"));
     vi.mocked(toaster.info).mockClear();
-    // a sign-in left until it ran out is no error the owner needs a toast for
     api.integrationsConnect.mockResolvedValueOnce({ connected: false, error: "timeout" });
     c.click(button("join", { id: "sentry" }));
     await settle();
@@ -2167,7 +2069,7 @@ describe("what the dialog does", () => {
     const c = createConnections(host);
     await c.load();
     c.click(button("cancel-login"));
-    expect(api.integrationsConnectCancel).toHaveBeenCalledTimes(1); // the core is told whenever it is asked
+    expect(api.integrationsConnectCancel).toHaveBeenCalledTimes(1);
     c.click(button("join", { id: "linear" }));
     expect(dom(connectionsHTML(c.view())).querySelector('.cs-card [data-conn="cancel-login"]')).not.toBeNull();
     c.click(button("open-store", { id: "linear" }));
@@ -2184,7 +2086,7 @@ describe("what the dialog does", () => {
     let finishFirst: (value: { connected: boolean; error?: string }) => void = () => undefined;
     api.integrationsConnect.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }));
     api.integrationsConnectCancel.mockImplementation(async () => { finishFirst({ connected: false, error: "cancelled" }); return { cancelled: true }; });
-    api.integrationsConnect.mockReturnValueOnce(new Promise(() => undefined)); // the second one waits for the browser as well
+    api.integrationsConnect.mockReturnValueOnce(new Promise(() => undefined));
     const c = createConnections(host);
     await c.load();
     c.click(button("join", { id: "linear" }));
@@ -2197,7 +2099,6 @@ describe("what the dialog does", () => {
     expect(c.view().login).toEqual({ target: "sentry", name: "Sentry" });
     expect(c.view().loginError).toBeNull();
     expect(toaster.info).not.toHaveBeenCalled();
-    // the same app pressed again while it waits starts nothing
     c.click(button("join", { id: "sentry" }));
     await settle();
     expect(api.integrationsConnect).toHaveBeenCalledTimes(2);
@@ -2261,7 +2162,6 @@ describe("what the dialog does", () => {
         const names = texts(dom(connectionsHTML(c.view())), ".cs-acct .nm");
         expect(names).toEqual([`帳號 1 · ${formatShortDateTime(first.created_at * 1000)}`, `帳號 2 · ${formatShortDateTime(second.created_at * 1000)} · 最新`]);
       } finally { c.reset(); }
-      // One account is still just "帳號 1"; an account with a name keeps it, and a note of its time is not added.
       const one = await openGmail([{ id: "a1", status: "ACTIVE", created_at: first.created_at }, { id: "a2", status: "ACTIVE", label: "Me", created_at: second.created_at, newest: true }]);
       try { expect(texts(dom(connectionsHTML(one.view())), ".cs-acct .nm")[1]).toBe("Me"); } finally { one.reset(); }
       const alone = await openGmail([{ id: "a1", status: "ACTIVE", created_at: first.created_at }]);
@@ -2269,7 +2169,6 @@ describe("what the dialog does", () => {
     });
 
     test("the page reads Composio's accounts after it draws, and draws again only when one was removed elsewhere", async () => {
-      // The core keeps what it read: the second reading of what is stored already has the one account that is left.
       let held = [{ id: "a1", status: "ACTIVE", label: "Old" }, { id: "a2", status: "ACTIVE", label: "New" }];
       api.connectorsStatus.mockReset();
       api.connectorsStatus.mockImplementation(async (accounts?: boolean) => {
@@ -2284,7 +2183,6 @@ describe("what the dialog does", () => {
         c.click(button("open", { id: "composio:gmail" }));
         expect(texts(dom(connectionsHTML(c.view())), ".cs-acct .nm")).toEqual(["New"]);
       } finally { c.reset(); }
-      // Nothing changed at Composio: one extra reading, and no second drawing.
       api.connectorsStatus.mockClear();
       const quiet = createConnections(host);
       await quiet.load();
@@ -2330,12 +2228,11 @@ describe("what the dialog does", () => {
         c.click(items[0]!);
         await settle();
         expect(api.connectorsConnect).toHaveBeenCalledWith("gmail", undefined, ["a9"], true);
-        expect(openDialog).not.toHaveBeenCalled();  // it keeps the name it had
+        expect(openDialog).not.toHaveBeenCalled();
       } finally { await done(); c.reset(); }
     });
 
     test("重新登入 on the app lets the core choose what it replaces and asks no new name, while 加入另一個帳號 replaces nothing and asks one", async () => {
-      // The list here may be older than the core's last read (it still says connected): the core decides, not this list.
       vi.mocked(openDialog).mockClear();
       const c = await openGmail([{ id: "a1", status: "ACTIVE", label: "Jack" }]);
       api.connectorsConnect.mockResolvedValueOnce({ connected: true, connector: gmail([{ id: "a2", status: "ACTIVE", label: "Jack" }]) });
@@ -2397,7 +2294,7 @@ describe("what the dialog does", () => {
         await settle();
         expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("Gmail", { words: { title: "中斷連線 Gmail？", hint: "重新連線之前，就不能再使用它。", action: "中斷連線" } });
         expect(api.connectorsRemoveAccount).not.toHaveBeenCalled();
-        expect(api.connectorsDisconnect).not.toHaveBeenCalled(); // Cancel did nothing
+        expect(api.connectorsDisconnect).not.toHaveBeenCalled();
         c.click(button("account-remove", { id: "composio:gmail", account: "a1" }));
         await settle();
         expect(confirmDelete).toHaveBeenCalledTimes(2);
@@ -2428,7 +2325,7 @@ describe("what the dialog does", () => {
       expect(confirmDelete).not.toHaveBeenCalled();
       expect(api.connectorsRemoveAccount).toHaveBeenCalledWith("composio:gmail", "a3");
       api.connectorsStatus.mockResolvedValue({ connectors: [gmail(TWO.slice(0, 2))], composio_configured: true, google_configured: false });
-      ends({ connected: false, error: "cancelled" });  // the core ended the wait it was removing the account of
+      ends({ connected: false, error: "cancelled" });
       await settle();
       const view = c.view();
       expect(view.login).toBeNull();
@@ -2465,7 +2362,7 @@ describe("what the dialog does", () => {
     c.click(button("disconnect", { id: "ab12" }));
     await settle();
     expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("Notion", { words: { title: "刪除「Notion」？", hint: "此操作無法復原。", action: "刪除" } });
-    expect(api.integrationsDisconnect).not.toHaveBeenCalled(); // Cancel, Escape and the scrim do nothing
+    expect(api.integrationsDisconnect).not.toHaveBeenCalled();
     expect(c.view().open).not.toBeNull();
     api.toolsetsList.mockResolvedValue({ groups: [custom] });
     c.click(button("disconnect", { id: "ab12" }));

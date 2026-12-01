@@ -1,5 +1,3 @@
-"""Skill sources and downloads are constrained to bounded Markdown data."""
-
 import httpx
 import pytest
 

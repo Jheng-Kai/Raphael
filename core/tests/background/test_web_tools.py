@@ -1,7 +1,3 @@
-"""The tools of the services in a background task: a page is read only at an address the task has
-seen (`url_not_seen` for any other), the search uses the service chosen, and the task's own files
-are read by their number. Fakes for every service: no test reaches the network."""
-
 import json
 
 import httpx
@@ -60,7 +56,6 @@ async def web_rig(conn, plugins):
         hub = ServiceHub(
             conn, rig.client, keys, transport=httpx.MockTransport(web.handle), resolver=resolve
         )
-        # The task's lookups, on the services chosen (the app gives the worker its Tools so).
         rig.run._tools = Tools(rig.client, http=rig.meteo.http, now=lambda: LOCAL_NOW, services=hub)
         rig.web, rig.keys, rig.hub = web, keys, hub
         rigs.append(rig)
@@ -110,7 +105,7 @@ async def test_a_search_with_the_service_chosen_makes_its_results_readable(web_r
     rig.keys.set("brave", "k")
     found = await rig.tool("web_search", {"query": "something"})
     assert found["ok"] and json.loads(found["content"])["results"][0]["url"] == "https://found.example/article"
-    assert rig.client.text_calls == []  # not OpenRouter's search
+    assert rig.client.text_calls == []
     reply = await rig.tool("web_read", {"url": "https://found.example/article"})
     assert reply["ok"]
     search, read = rig.steps()
@@ -148,13 +143,12 @@ async def test_a_task_handed_over_with_files_is_told_of_them_and_offered_the_too
     user = first["messages"][1]["content"]
     assert "<files>\n1. image/png: receipt.png\n</files>" in user
     assert "read_attachment" in [t["function"]["name"] for t in first["tools"]]
-    assert rig.service._attachments == {}  # gone with the task, never written down
+    assert rig.service._attachments == {}
     row = rig.conn.execute("SELECT * FROM worker_tasks WHERE id = ?", (task_id,)).fetchone()
     assert "receipt" not in repr(tuple(row))
 
 
 async def test_a_task_without_files_is_listed_the_same_tools_and_refused_the_read(web_rig):
-    # The list does not follow the task's files: it is the same with or without them.
     rig, with_files = web_rig(), web_rig([checked("photo.png", "image/png", PNG)])
     assert rig.run.snapshot.definitions == with_files.run.snapshot.definitions
     assert {"read_attachment", "web_read"} <= {d["function"]["name"] for d in rig.run.snapshot.definitions}
@@ -162,7 +156,6 @@ async def test_a_task_without_files_is_listed_the_same_tools_and_refused_the_rea
 
 
 async def test_a_refused_read_of_a_file_says_which_case_it_is(web_rig):
-    # The model reads why: no files at all, a number out of range (with the files it can read), or a bad window.
     empty = await web_rig().tool("read_attachment", {"index": 1})
     assert empty["kind"] == "bad_arguments" and "no attachments" in empty["instruction"]
     rig = web_rig([checked("photo.png", "image/png", PNG), checked("notes.txt", "text/plain", b"a b")])

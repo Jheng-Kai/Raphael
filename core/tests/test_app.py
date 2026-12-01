@@ -1,12 +1,3 @@
-"""Tests for the entry point's wiring.
-
-The speech side is a fake kit: a microphone that delivers scripted chunks, a segmenter that makes
-one segment per chunk, an engine that always hears the same words, and the real DictationService.
-So the whole wiring (router, brain, models, dictation, the level meter) runs here without a
-microphone, a speech model, sherpa-onnx at work or the network. The real thing, in a child process
-with the real models, is tests/test_e2e.py.
-"""
-
 import asyncio
 import json
 import logging
@@ -71,7 +62,6 @@ async def wait_until(predicate, timeout: float = 10.0) -> None:
 
 
 def make_models(root: Path, names=APP_MODELS) -> None:
-    """The files that make each model 'ready' (existence is all the registry looks at)."""
     for name in names:
         for relative in REGISTRY[name].files:
             path = root / name / relative
@@ -79,12 +69,7 @@ def make_models(root: Path, names=APP_MODELS) -> None:
             path.write_bytes(b"x")
 
 
-# --- a fake speech side -----------------------------------------------------------------------
-
-
 class FakeMic:
-    """A microphone: start() delivers the kit's scripted chunks at once, on the calling thread."""
-
     def __init__(self, kit, on_frames, device=None):
         self.kit = kit
         self.on_frames = on_frames
@@ -127,9 +112,6 @@ class FakeWav:
 
 
 class FakeSegmenter:
-    """One segment per chunk. `speech_seconds` starts again at the first chunk after a flush.
-    Every chunk is speech, so `silence_seconds` stays at 0 unless a test sets it."""
-
     def __init__(self, kit, path, **kwargs):
         self.path = path
         self.kwargs = kwargs
@@ -139,7 +121,7 @@ class FakeSegmenter:
         self._flushed = False
         self.fail_on_accept = False
         self.calls_from: set[int] = set()
-        self.max_segment_s: list[float] = []  # each limit it was told, as set_max_segment_s keeps
+        self.max_segment_s: list[float] = []
         kit.segmenters.append(self)
 
     def set_max_segment_s(self, seconds):
@@ -175,7 +157,6 @@ class FakeEngine:
 
 
 def make_kit(*, script=None, devices=None, engine_gate=None, segmenter_gate=None):
-    """The things the app imports lazily, with fakes for the speech side."""
     kit = SimpleNamespace(
         script=[loud(), loud()] if script is None else script,
         mics=[],
@@ -224,7 +205,6 @@ def make_kit(*, script=None, devices=None, engine_gate=None, segmenter_gate=None
 
 @pytest.fixture
 async def make_app(tmp_path):
-    """`make_app(kit, ...)` is a started App on a data directory of its own."""
     apps: list[App] = []
 
     def make(
@@ -260,8 +240,6 @@ async def make_app(tmp_path):
 
 @pytest.fixture
 def notes():
-    """Every notification an App sends, as (method, params)."""
-
     class Notes(list):
         def methods(self, method):
             return [params for name, params in self if name == method]
@@ -278,9 +256,6 @@ async def dictate(app, session="s1"):
     return await app.call("dictation.stop", {"session_id": session, "target_app": "notepad.exe"})
 
 
-# --- the fake LLM -----------------------------------------------------------------------------
-
-
 async def test_the_fake_llm_gives_the_transcript_back_at_no_cost():
     client = EchoClient()
     text = "嗯 我想 呃 想買 OpenRouter 的額度"
@@ -288,7 +263,7 @@ async def test_the_fake_llm_gives_the_transcript_back_at_no_cost():
         model="m",
         fallbacks=[],
         system="s",
-        user=build_user_message(text),  # how the cleanup service words its question
+        user=build_user_message(text),
         schema={},
         schema_name="x",
         timeout_s=1.0,
@@ -296,7 +271,7 @@ async def test_the_fake_llm_gives_the_transcript_back_at_no_cost():
     )
     assert done.data == {"text": text}
     assert done.cost_usd == 0.0 and done.prompt_tokens == 0 and done.completion_tokens == 0
-    assert (await client.key_info()).label  # a key check passes
+    assert (await client.key_info()).label
     client.warm_up()
     await client.aclose()
 
@@ -305,7 +280,6 @@ async def test_the_fake_llm_has_no_model_list_as_if_there_were_no_network(make_a
     with pytest.raises(OpenRouterError) as failed:
         await EchoClient().models(timeout_s=1.0)
     assert failed.value.kind == "network"
-    # So the catalog is Raphael's own models, and nothing went wrong on the way there.
     with caplog.at_level(logging.WARNING):
         listed = await make_app().call("models.catalog")
     assert listed["source"] == "builtin" and listed["llm"] and listed["stt"]
@@ -327,12 +301,7 @@ async def test_the_fake_llm_keeps_a_transcript_with_line_breaks_whole():
     assert done.data == {"text": text}
 
 
-# --- the models, loaded once and shared -------------------------------------------------------
-
-
 class Loads:
-    """Stand-ins for the segmenter and the engine of SpeechModels, counting their loads."""
-
     def __init__(self, engine_gate=None, segmenter_gate=None):
         self.engine_gate = engine_gate
         self.segmenter_gate = segmenter_gate
@@ -406,7 +375,7 @@ def test_require_models_says_not_configured_for_what_is_missing(speech_in):
         speech.require_models()
     assert caught.value.code == NOT_CONFIGURED and "qwen3-asr" in caught.value.message
     make_models(manager.dir("qwen3-asr").parent, ("qwen3-asr",))
-    speech.require_models()  # on disk is enough: it is loaded on the way
+    speech.require_models()
 
 
 def test_the_engine_call_waits_for_a_load_that_is_under_way(speech_in):
@@ -421,7 +390,7 @@ def test_the_engine_call_waits_for_a_load_that_is_under_way(speech_in):
     waiter = threading.Thread(target=lambda: got.append(speech.engine()))
     waiter.start()
     waiter.join(0.3)
-    assert waiter.is_alive() and not got  # still loading: it waits, it does not load a second one
+    assert waiter.is_alive() and not got
     gate.set()
     waiter.join(10)
     loader.join(10)
@@ -445,7 +414,6 @@ def test_the_segmenter_call_waits_for_a_load_that_is_under_way(speech_in):
 
 
 def test_the_segmenter_is_there_as_soon_as_it_is_built_not_when_the_engine_is_too(speech_in):
-    # The first dictation's audio can be cut into speech at once; the engine loads for seconds more.
     gate = threading.Event()
     speech, loads, _ = speech_in(engine_gate=gate)
     loader = threading.Thread(target=speech.load_pending)
@@ -454,7 +422,7 @@ def test_the_segmenter_is_there_as_soon_as_it_is_built_not_when_the_engine_is_to
     waiter = threading.Thread(target=lambda: got.append(speech.dictation_segmenter.accept(loud())))
     waiter.start()
     waiter.join(5)
-    assert not waiter.is_alive() and got == [[]]  # fed to the detector, with the engine unloaded
+    assert not waiter.is_alive() and got == [[]]
     assert loads.engines == [] and loader.is_alive()
     gate.set()
     loader.join(10)
@@ -464,24 +432,24 @@ def test_the_segmenter_is_there_as_soon_as_it_is_built_not_when_the_engine_is_to
 def test_a_model_that_arrives_later_is_loaded_when_it_is_asked_for(speech_in):
     speech, loads, manager = speech_in(ready=())
     speech.load_pending()
-    make_models(manager.dir("qwen3-asr").parent, ("qwen3-asr",))  # downloaded since
+    make_models(manager.dir("qwen3-asr").parent, ("qwen3-asr",))
     assert speech.engine() is loads.engines[0]
 
 
 def test_an_engine_that_failed_to_load_is_tried_again(speech_in):
     speech, loads, _ = speech_in()
     loads.engine_errors += [RuntimeError("out of memory"), RuntimeError("still no memory")]
-    speech.load_pending()  # the first try fails: logged, and start-up goes on
+    speech.load_pending()
     with pytest.raises(RuntimeError, match="still no memory"):
-        speech.engine()  # asking tries again
-    assert speech.engine() is loads.engines[0]  # and again
+        speech.engine()
+    assert speech.engine() is loads.engines[0]
 
 
 def test_flushing_the_shared_segmenter_before_anything_was_built_builds_nothing(speech_in):
     speech, loads, _ = speech_in()
     shared = speech.dictation_segmenter
-    assert shared.flush() == [] and shared.speech_seconds == 0.0  # nothing built or heard yet
-    assert loads.segmenters == []  # and asking did not build one
+    assert shared.flush() == [] and shared.speech_seconds == 0.0
+    assert loads.segmenters == []
     speech.load_pending()
     loads.segmenters[0].speech_seconds = 2.5
     assert shared.speech_seconds == 2.5
@@ -494,12 +462,8 @@ def test_close_lets_go_of_the_models(speech_in):
     speech.load_pending()
     speech.close()
     assert speech.built_segmenter() is None
-    # Closed for good: nothing is loaded again behind it.
     speech.load_pending()
     assert len(loads.segmenters) == 1
-
-
-# --- the local speech model the user chose ----------------------------------------------------
 
 
 def test_the_engine_is_built_for_the_model_that_was_selected(speech_in):
@@ -523,7 +487,6 @@ def test_a_new_selection_keeps_the_old_engine_until_the_new_one_is_built(speech_
     deadline = time.monotonic() + 10
     while not loader.is_alive() and time.monotonic() < deadline:
         time.sleep(0.005)
-    # A dictation that starts while the new engine loads uses the old one and does not wait.
     assert speech.engine() is old
     gate.set()
     loader.join(10)
@@ -564,7 +527,6 @@ def test_the_engine_that_is_asked_for_is_the_selected_one_when_nothing_is_loaded
 
 @pytest.fixture
 def local_models(monkeypatch):
-    """Tiny stand-ins for two models of the catalogue, served by a mock transport."""
     served: list[str] = []
     specs = {
         "silero-vad": ModelSpec(
@@ -705,7 +667,7 @@ async def test_a_download_that_fails_leaves_the_engine_in_use_and_says_why(
     assert settings["stt_local_model"] == "qwen3-asr" and settings["stt_engine"] == "cloud"
     assert not (tmp_path / "data" / "models" / "paraformer-zh").exists()
     assert len(kit.engines) == 1
-    assert (await app.call("models.local"))["downloading"] is None  # and another try is allowed
+    assert (await app.call("models.local"))["downloading"] is None
 
 
 @pytest.mark.parametrize("params", [{}, {"name": 3}, {"name": "silero-vad"}, {"name": "nope"}])
@@ -716,8 +678,6 @@ async def test_models_local_use_takes_only_a_model_of_the_catalogue(make_app, pa
 
 
 class SlowManager(ModelManager):
-    """A manager whose download of a model goes on until it is told to end, a chunk at a time."""
-
     def __init__(self, root):
         super().__init__(root)
         self.started = threading.Event()
@@ -728,7 +688,7 @@ class SlowManager(ModelManager):
             return self.dir(name)
         for done in range(1, 1000):
             if progress is not None:
-                progress(done, 1000)  # raises when the download is cancelled
+                progress(done, 1000)
             self.started.set()
             if self.finish.wait(0.01):
                 break
@@ -777,7 +737,7 @@ async def test_dictation_does_not_wait_for_a_download(make_app, tmp_path):
     await wait_until(lambda: kit.engines)
     task = asyncio.create_task(app.call("models.local_use", {"name": "sensevoice"}))
     await wait_until(manager.started.is_set)
-    result = await asyncio.wait_for(dictate(app), 5)  # the download is still under way
+    result = await asyncio.wait_for(dictate(app), 5)
     assert result["text"] == WORDS + WORDS and not task.done()
     manager.finish.set()
     await asyncio.wait_for(task, 10)
@@ -876,9 +836,6 @@ async def test_a_model_the_disk_will_not_let_go_of_is_an_error_that_says_so(
     assert "sensevoice" in caught.value.message and "in use by another" in caught.value.message
 
 
-# --- the level meter --------------------------------------------------------------------------
-
-
 class MeterMic:
     def __init__(self, on_frames):
         self.on_frames = on_frames
@@ -951,7 +908,7 @@ async def test_the_meter_sends_at_most_hz_levels_a_second(meter):
     on_frames = meter.mics[0].on_frames
     for _ in range(5):
         on_frames(np.full(320, 0.1, dtype=np.float32))
-    meter.clock.now += 0.05  # half of a tenth of a second
+    meter.clock.now += 0.05
     on_frames(np.full(320, 0.1, dtype=np.float32))
     meter.clock.now += 0.06
     on_frames(np.full(320, 0.3, dtype=np.float32))
@@ -966,10 +923,10 @@ async def test_switching_the_meter_off_closes_the_microphone_and_ends_the_levels
     mic = meter.mics[0]
     await meter.monitor.set_on(False)
     assert not mic.open
-    mic.on_frames(np.full(320, 0.9, dtype=np.float32))  # a late block
+    mic.on_frames(np.full(320, 0.9, dtype=np.float32))
     await asyncio.sleep(0.05)
     assert meter.notes.methods("audio.level") == []
-    await meter.monitor.set_on(False)  # again: nothing to do
+    await meter.monitor.set_on(False)
 
 
 async def test_switching_the_meter_on_twice_opens_one_microphone(meter):
@@ -995,7 +952,7 @@ async def test_a_meter_that_failed_to_open_is_not_wanted_when_a_dictation_ends(m
     meter.state.unplugged = False
     await meter.monitor.suspend()
     await meter.monitor.resume()
-    assert not meter.mics[-1].open  # the page was told it failed; it asks again if it wants to
+    assert not meter.mics[-1].open
 
 
 async def test_the_meter_gives_the_microphone_up_to_a_dictation_and_takes_it_back(meter):
@@ -1019,7 +976,7 @@ async def test_a_meter_that_was_off_stays_off_after_a_dictation(meter):
 async def test_switching_the_meter_on_during_a_dictation_waits_for_its_end(meter):
     await meter.monitor.suspend()
     await meter.monitor.set_on(True)
-    assert meter.mics == []  # the dictation has the microphone
+    assert meter.mics == []
     await meter.monitor.resume()
     assert len(meter.mics) == 1 and meter.mics[0].open
 
@@ -1028,10 +985,10 @@ async def test_a_microphone_that_cannot_be_taken_back_is_logged_not_raised(meter
     await meter.monitor.set_on(True)
     await meter.monitor.suspend()
     meter.state.unplugged = True
-    await meter.monitor.resume()  # the dictation is over; the meter's microphone is gone
+    await meter.monitor.resume()
     assert not meter.mics[-1].open and "meter" in caplog.text
     meter.state.unplugged = False
-    await meter.monitor.restart()  # the user picks another one in the settings
+    await meter.monitor.restart()
     assert meter.mics[-1].open
 
 
@@ -1049,7 +1006,7 @@ async def test_restart_leaves_a_meter_that_is_off_alone(meter):
 async def test_resume_leaves_the_meter_off_while_a_dictation_still_has_the_microphone(meter):
     await meter.monitor.set_on(True)
     await meter.monitor.suspend()
-    await meter.monitor.resume(lambda: False)  # a new dictation took the microphone meanwhile
+    await meter.monitor.resume(lambda: False)
     assert len(meter.mics) == 1 and not meter.mics[0].open
     await meter.monitor.resume(lambda: True)
     assert len(meter.mics) == 2 and meter.mics[1].open
@@ -1059,10 +1016,10 @@ async def test_resume_asks_whether_it_may_once_it_holds_the_meter(meter):
     await meter.monitor.set_on(True)
     await meter.monitor.suspend()
     state = SimpleNamespace(free=True)
-    await meter.monitor._lock.acquire()  # someone else is busy with the meter
+    await meter.monitor._lock.acquire()
     resuming = asyncio.create_task(meter.monitor.resume(lambda: state.free))
     await asyncio.sleep(0.05)
-    state.free = False  # a dictation starts while the resume waits its turn
+    state.free = False
     meter.monitor._lock.release()
     await resuming
     assert not any(mic.open for mic in meter.mics)
@@ -1072,9 +1029,6 @@ async def test_closing_the_meter_closes_the_microphone(meter):
     await meter.monitor.set_on(True)
     await meter.monitor.aclose()
     assert not meter.mics[0].open
-
-
-# --- the app: what it answers while the speech side loads -------------------------------------
 
 
 EXPECTED_METHODS = {
@@ -1129,7 +1083,6 @@ async def test_every_method_is_there_from_the_start_even_while_the_kit_loads(tmp
     app.start()
     try:
         assert EXPECTED_METHODS <= set(app.methods())
-        # The app asks for all of these as soon as the core is up, long before the speech side is.
         assert await app.call("core.hello") == {
             "protocol": PROTOCOL_VERSION,
             "version": raphael_core.__version__,
@@ -1140,7 +1093,7 @@ async def test_every_method_is_there_from_the_start_even_while_the_kit_loads(tmp
         assert (await app.call("secrets.status")) == {"has_key": True}
         pending = asyncio.ensure_future(app.call("dictation.cancel"))
         await asyncio.sleep(0.2)
-        assert not pending.done()  # the dictation side is not there yet; it waits, it does not fail
+        assert not pending.done()
         release.set()
         assert await asyncio.wait_for(pending, 10) == {}
     finally:
@@ -1159,7 +1112,7 @@ async def test_a_request_that_gives_up_waiting_for_the_speech_side_does_not_spoi
     try:
         waiting = asyncio.ensure_future(app.call("dictation.cancel"))
         await asyncio.sleep(0.1)
-        waiting.cancel()  # the page closed, say
+        waiting.cancel()
         with pytest.raises(asyncio.CancelledError):
             await waiting
         release.set()
@@ -1208,7 +1161,7 @@ async def test_wait_for_libraries_gives_up_after_its_timeout(tmp_path, caplog):
             await asyncio.to_thread(app.wait_for_libraries, 0.2)
         assert 0.15 < time.monotonic() - started < 5
         errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
-        assert len(errors) == 1 and "0.2 s" in errors[0].getMessage()  # said, not silent
+        assert len(errors) == 1 and "0.2 s" in errors[0].getMessage()
     finally:
         release.set()
         await app.aclose()
@@ -1221,7 +1174,7 @@ async def test_wait_for_libraries_returns_when_the_import_failed(tmp_path):
     app = App(data_dir=tmp_path, fake_llm=True, load_kit=broken)
     app.start()
     try:
-        await asyncio.to_thread(app.wait_for_libraries, 10)  # does not raise; the use reports it
+        await asyncio.to_thread(app.wait_for_libraries, 10)
     finally:
         await app.aclose()
 
@@ -1246,7 +1199,6 @@ async def test_the_plugins_are_there_and_keep_their_secrets_in_memory_with_the_f
         },
     )
     assert added["server"]["env"] == ["TOKEN"]
-    # The run with the fake LLM never touches the user's vault, nor writes a secret to disk.
     assert memory_keyring.credentials == {}
     assert "s3cret-value" not in (tmp_path / "data" / "integrations.json").read_text(encoding="utf-8")
     assert await app.call("integrations.audit") == {"entries": []}
@@ -1299,8 +1251,6 @@ async def test_the_assistant_reads_the_brains_catalog_to_tell_whether_a_model_ta
             "INSERT INTO settings (key, value) VALUES (?, ?)",
             (pricing.CACHE_KEY, json.dumps(saved)),
         )
-    # The list OpenRouter gave last says the model takes no tools: the next request leaves the
-    # plugins out. The assistant and the brain read the same catalog.
     assert [e.id for e in app.brain.known_models()] == [luna]
     assert app.agent._tool_support.supports(luna) is False
 
@@ -1310,11 +1260,8 @@ async def test_before_any_list_was_read_the_assistant_takes_raphaels_own_models_
 ):
     app = make_app()
     assert app.brain.known_models() is None
-    assert app.agent._tool_support.supports("openai/gpt-6-luna") is True  # the builtin table
+    assert app.agent._tool_support.supports("openai/gpt-6-luna") is True
     assert app.agent._tool_support.supports("some/other-model") is None
-
-
-# --- start-up loads the heavy things, not the first key press ---------------------------------
 
 
 async def test_the_models_load_at_start_without_any_dictation(make_app):
@@ -1323,7 +1270,7 @@ async def test_the_models_load_at_start_without_any_dictation(make_app):
     await wait_until(lambda: kit.segmenters and kit.engines)
     segmenter, engine = kit.segmenters[0], kit.engines[0]
     assert DICTATION_SEGMENT_SECONDS == 10.0 and STT_THREADS == 4
-    assert segmenter.kwargs == {"max_segment_s": 10.0}  # speech without pauses is cut
+    assert segmenter.kwargs == {"max_segment_s": 10.0}
     assert segmenter.path == app.manager.dir("silero-vad") / "silero_vad_v5.onnx"
     assert engine.kwargs == {"name": "qwen3-asr", "num_threads": 4}
 
@@ -1347,9 +1294,6 @@ async def test_the_openrouter_client_is_warmed_up_at_start(make_app):
     await wait_until(lambda: app.client.openrouter.warmed_up)
 
 
-# --- models.status and models.ensure ----------------------------------------------------------
-
-
 async def test_models_status_lists_the_two_models_the_app_uses(make_app):
     app = make_app(ready=())
     assert await app.call("models.status") == {
@@ -1371,7 +1315,6 @@ async def test_models_status_follows_what_is_on_disk(make_app, tmp_path):
 
 @pytest.fixture
 def downloads(monkeypatch):
-    """Tiny stand-ins for the two registry models, served by a mock transport."""
     served: list[str] = []
     specs = {
         "silero-vad": ModelSpec(
@@ -1418,7 +1361,6 @@ async def test_models_ensure_downloads_and_reports_progress(make_app, downloads,
     first = [p for p in progress if p["name"] == "silero-vad"]
     assert first and first[-1] == {"name": "silero-vad", "done": 200_000, "total": 200_000}
     assert all(set(p) == {"name", "done", "total"} for p in progress)
-    # In order, and all of it before the answer: the page ends on a full bar.
     order = [p["name"] for p in progress]
     assert order == sorted(order, key=APP_MODELS.index)
     assert [m["ready"] for m in (await app.call("models.status"))["models"]] == [True, True]
@@ -1429,7 +1371,6 @@ async def test_models_ensure_throttles_the_progress_it_sends(make_app, downloads
     listen(app, notes)
     await app.call("models.ensure", {"names": ["qwen3-asr"]})
     await asyncio.sleep(0.05)
-    # 1.5 MB in 512 KiB chunks is 3 chunks; a burst this quick is not sent chunk by chunk.
     sent = [p for p in notes.methods("models.progress") if p["total"] == 1_500_000]
     assert 1 <= len(sent) < 3 and sent[-1]["done"] == 1_500_000
 
@@ -1440,7 +1381,7 @@ async def test_the_speech_models_load_once_they_are_downloaded(make_app, downloa
     await asyncio.sleep(0.2)
     assert kit.segmenters == [] and kit.engines == []
     await app.call("models.ensure", {"names": ["silero-vad", "qwen3-asr"]})
-    await wait_until(lambda: kit.segmenters and kit.engines)  # with no dictation asked for
+    await wait_until(lambda: kit.segmenters and kit.engines)
     result = await dictate(app)
     assert result["text"] == WORDS + WORDS and len(kit.segmenters) == 1
 
@@ -1456,7 +1397,7 @@ async def test_models_ensure_of_nothing_is_fine(make_app):
         {"names": "qwen3-asr"},
         {"names": [1]},
         {"names": ["no-such-model"]},
-        {"names": ["breeze-asr-25"]},  # evaluation only: the app does not download it
+        {"names": ["breeze-asr-25"]},
         {"names": ["sensevoice"]},
     ],
 )
@@ -1484,9 +1425,6 @@ async def test_a_download_that_fails_is_an_error_and_loads_nothing(
     assert "404" in caught.value.message
     await asyncio.sleep(0.1)
     assert kit.segmenters == []
-
-
-# --- the microphone ---------------------------------------------------------------------------
 
 
 async def test_audio_devices_lists_the_microphones_and_the_selected_one(make_app):
@@ -1544,8 +1482,6 @@ async def test_audio_devices_can_read_automatic_resolution_without_restarting_me
 
 
 async def test_audio_devices_reads_with_the_meter_closed_and_gives_the_meter_back(make_app):
-    """Listing the microphones reads the devices again, which is not done while a stream is open:
-    the settings meter's stream is closed for it and opened again after."""
     kit = make_kit()
     open_while_listing = []
 
@@ -1557,8 +1493,8 @@ async def test_audio_devices_reads_with_the_meter_closed_and_gives_the_meter_bac
     app = make_app(kit)
     await app.call("audio.monitor", {"on": True})
     await app.call("audio.devices")
-    assert open_while_listing == [[False]]  # the meter's first microphone was closed meanwhile
-    assert len(kit.mics) == 2 and kit.mics[1].open  # and the meter is back
+    assert open_while_listing == [[False]]
+    assert len(kit.mics) == 2 and kit.mics[1].open
 
 
 async def test_audio_devices_opens_no_meter_that_is_not_wanted(make_app):
@@ -1579,9 +1515,9 @@ async def test_audio_devices_during_a_dictation_leaves_the_meter_for_the_dictati
     await app.call("dictation.start", {"session_id": "s"})
     assert len(kit.mics) == 2 and kit.mics[1].open and not kit.mics[0].open
     await app.call("audio.devices")
-    assert len(kit.mics) == 2 and kit.mics[1].open  # the dictation's microphone is untouched
+    assert len(kit.mics) == 2 and kit.mics[1].open
     await app.call("dictation.stop", {"session_id": "s", "target_app": None})
-    assert len(kit.mics) == 3 and kit.mics[2].open  # the meter comes back with the dictation's end
+    assert len(kit.mics) == 3 and kit.mics[2].open
 
 
 async def test_audio_devices_still_answers_when_the_meter_cannot_come_back(make_app, caplog):
@@ -1607,11 +1543,11 @@ async def test_the_selected_microphone_is_the_one_a_dictation_opens(make_app):
     await app.call("audio.set_device", {"name": "Array"})
     await dictate(app, "a")
     assert kit.mics[-1].device == "Array"
-    await app.call("audio.set_device", {"name": None})  # null: the system default
+    await app.call("audio.set_device", {"name": None})
     await dictate(app, "b")
     assert kit.mics[-1].device is None
     await app.call("audio.set_device", {"name": "Headset"})
-    await app.call("audio.set_device", {})  # left out is null too
+    await app.call("audio.set_device", {})
     assert (await app.call("audio.devices"))["selected"] is None
 
 
@@ -1678,9 +1614,9 @@ async def test_a_dictation_takes_the_microphone_from_the_meter_and_gives_it_back
     await app.call("audio.monitor", {"on": True})
     meter = kit.mics[0]
     await app.call("dictation.start", {"session_id": "s"})
-    assert not meter.open and kit.mics[1].open  # one microphone open, and it is the dictation's
+    assert not meter.open and kit.mics[1].open
     await app.call("dictation.stop", {"session_id": "s", "target_app": None})
-    assert len(kit.mics) == 3 and kit.mics[2].open  # the meter is back
+    assert len(kit.mics) == 3 and kit.mics[2].open
     await app.call("audio.monitor", {"on": False})
     assert not any(mic.open for mic in kit.mics)
 
@@ -1690,7 +1626,7 @@ async def test_a_meter_switched_on_during_a_dictation_waits_for_its_end(make_app
     app = make_app(kit)
     await app.call("dictation.start", {"session_id": "s"})
     await app.call("audio.monitor", {"on": True})
-    assert len(kit.mics) == 1 and kit.mics[0].open  # only the dictation's
+    assert len(kit.mics) == 1 and kit.mics[0].open
     await app.call("dictation.stop", {"session_id": "s", "target_app": None})
     assert len(kit.mics) == 2 and kit.mics[1].open and not kit.mics[0].open
 
@@ -1713,7 +1649,7 @@ async def test_a_meter_that_cannot_make_way_or_come_back_does_not_spoil_the_dict
     original = kit.MicRecorder
 
     def flaky(on_frames, device=None):
-        if len(kit.mics) >= 2:  # the meter's second microphone, after the dictation's
+        if len(kit.mics) >= 2:
             raise OSError("PortAudio went away")
         return original(on_frames, device)
 
@@ -1722,9 +1658,9 @@ async def test_a_meter_that_cannot_make_way_or_come_back_does_not_spoil_the_dict
     def will_not_close():
         raise OSError("it will not close")
 
-    kit.mics[0].stop = will_not_close  # making way fails, and then taking back
+    kit.mics[0].stop = will_not_close
     result = await dictate(app)
-    assert result["text"] == WORDS + WORDS  # the dictation went on without the meter
+    assert result["text"] == WORDS + WORDS
     assert caplog.text.count("The level meter could not") == 2
 
 
@@ -1735,34 +1671,34 @@ async def test_a_stop_that_ends_while_a_new_start_makes_way_does_not_reopen_the_
     await app.call("dictation.start", {"session_id": "s1"})
     service = app._service.result()
     monitor = app._monitor
-    await monitor._lock.acquire()  # the meter is busy (a restart, say)
+    await monitor._lock.acquire()
     starting = asyncio.create_task(app.call("dictation.start", {"session_id": "s2"}))
-    await asyncio.sleep(0.05)  # s2 waits to make way for itself ...
+    await asyncio.sleep(0.05)
     stopping = asyncio.create_task(
         app.call("dictation.stop", {"session_id": "s1", "target_app": None})
     )
-    await wait_until(lambda: not service.active)  # ... and s1's stop is over, waiting to resume
+    await wait_until(lambda: not service.active)
     await asyncio.sleep(0.05)
     monitor._lock.release()
     await stopping
-    assert await starting == {}  # s1 was over by the time s2 got that far
+    assert await starting == {}
     await asyncio.sleep(0.1)
     assert service.active
-    assert sum(mic.open for mic in kit.mics) == 1  # s2's: no meter beside a dictation
+    assert sum(mic.open for mic in kit.mics) == 1
     await app.call("dictation.stop", {"session_id": "s2", "target_app": None})
-    assert kit.mics[-1].open and sum(mic.open for mic in kit.mics) == 1  # the meter is back
+    assert kit.mics[-1].open and sum(mic.open for mic in kit.mics) == 1
 
 
 async def test_silence_never_ends_a_dictation_and_a_failed_detector_tells_the_app(make_app, notes):
     kit = make_kit()
     app = make_app(kit)
     listen(app, notes)
-    await dictate(app)  # the first dictation has the detector built
+    await dictate(app)
     assert notes.methods("dictation.silence") == []
     kit.segmenters[-1].silence_seconds = 60.0
     await app.call("dictation.start", {"session_id": "s2"})
     await asyncio.sleep(0.05)
-    assert notes.methods("dictation.silence") == []  # silence never ends a recording
+    assert notes.methods("dictation.silence") == []
     result = await app.call("dictation.stop", {"session_id": "s2", "target_app": None})
     assert result["text"] == WORDS + WORDS
     kit.segmenters[-1].fail_on_accept = True
@@ -1778,11 +1714,11 @@ async def test_the_meter_comes_back_after_a_session_nobody_stopped(make_app, mon
     kit = make_kit()
     app = make_app(kit)
     await app.call("audio.monitor", {"on": True})
-    await app.call("dictation.start", {"session_id": "s"})  # and nobody stops it
+    await app.call("dictation.start", {"session_id": "s"})
     service = app._service.result()
-    service._tell_silence(service._session)  # it can hear nothing more, and the app was told
-    await wait_until(lambda: not service.active)  # the watchdog cancelled it
-    await wait_until(lambda: len(kit.mics) == 3 and kit.mics[2].open)  # the meter is back
+    service._tell_silence(service._session)
+    await wait_until(lambda: not service.active)
+    await wait_until(lambda: len(kit.mics) == 3 and kit.mics[2].open)
     assert sum(mic.open for mic in kit.mics) == 1
 
 
@@ -1792,12 +1728,9 @@ async def test_a_dictation_that_fails_to_start_gives_the_microphone_back_too(mak
     await app.call("settings.set", {"key": "stt_engine", "value": "local"})
     await app.call("audio.monitor", {"on": True})
     with pytest.raises(RpcError) as caught:
-        await app.call("dictation.start", {"session_id": "s"})  # no engine downloaded
+        await app.call("dictation.start", {"session_id": "s"})
     assert caught.value.code == NOT_CONFIGURED
     assert kit.mics[-1].open and sum(mic.open for mic in kit.mics) == 1
-
-
-# --- dictation through the app ----------------------------------------------------------------
 
 
 async def test_a_dictation_goes_through_the_whole_app(make_app, notes):
@@ -1807,7 +1740,7 @@ async def test_a_dictation_goes_through_the_whole_app(make_app, notes):
     await app.call("dictionary.add", {"word": "拉斐爾"})
     await app.call("settings.set", {"key": "languages", "value": ["zh-TW"]})
     result = await dictate(app)
-    assert result["text"] == WORDS + WORDS  # joined without a space: CJK on both sides
+    assert result["text"] == WORDS + WORDS
     assert result["cleaned"] is True and result["fallback_reason"] is None
     assert result["audio_seconds"] == pytest.approx(1.0)
     assert kit.transcriptions == [{"hints": ["拉斐爾"], "language": "auto"}] * 2
@@ -1816,7 +1749,6 @@ async def test_a_dictation_goes_through_the_whole_app(make_app, notes):
     assert history[0]["text"] == result["text"] and history[0]["target_app"] == "notepad.exe"
     assert history[0]["model"] == "fake/echo" and history[0]["cost_usd"] == 0
     assert (await app.call("history.latest"))["item"]["id"] == result["id"]
-    # The ring of the overlay: levels with the session's id.
     assert {level["session_id"] for level in notes.methods("audio.level")} == {"s1"}
 
 
@@ -1838,19 +1770,18 @@ async def test_an_agent_dictation_goes_through_shared_cleanup_with_ask_history(m
     result = await app.call("dictation.stop", {"session_id": "a1", "target_app": "notepad.exe", "member_id": 0})
     assert result == {
         "purpose": "agent",
-        "text": "哈囉世界哈囉世界",  # the dictionary's replacement, joined as a dictation is
+        "text": "哈囉世界哈囉世界",
         "stt": "qwen3-asr",
         "audio_seconds": pytest.approx(1.0),
         "silent": False,
     }
-    assert len(asked) == 1  # the same cleanup request as dictation
+    assert len(asked) == 1
     [history] = (await app.call("history.list"))["items"]
     assert history["kind"] == "ask" and history["target_app"] == "拉斐爾"
     assert history["text"] == history["raw_text"] == result["text"]
     assert "。" not in history["text"]
-    assert (await app.call("history.latest"))["item"] is None  # nothing for "paste last"
+    assert (await app.call("history.latest"))["item"] is None
     assert (await app.call("status.get"))["spend"]["month_usd"] == 0
-    # The next one is a dictation as ever.
     again = await dictate(app, "d1")
     assert again["cleaned"] is True and len(asked) == 2
 
@@ -1861,11 +1792,11 @@ async def test_one_segmenter_and_one_engine_serve_every_dictation(make_app):
     first = await dictate(app, "a")
     second = await dictate(app, "b")
     assert first["text"] == second["text"] == WORDS + WORDS
-    assert second["audio_seconds"] == pytest.approx(1.0)  # not 2.0: per dictation
+    assert second["audio_seconds"] == pytest.approx(1.0)
     assert len(kit.segmenters) == 1 and len(kit.engines) == 1
     assert kit.segmenters[0].flushes == 2
     assert kit.segmenters[0].path == Path(app.manager.dir("silero-vad")) / "silero_vad_v5.onnx"
-    assert len(kit.mics) == 2  # a recorder for each dictation
+    assert len(kit.mics) == 2
 
 
 async def test_the_audio_goes_to_the_segmenter_on_a_worker_thread(make_app):
@@ -1880,7 +1811,7 @@ async def test_start_does_not_wait_for_the_engine_and_stop_does(make_app):
     kit = make_kit(engine_gate=gate)
     app = make_app(kit)
     started = await asyncio.wait_for(app.call("dictation.start", {"session_id": "s"}), 5)
-    assert started == {}  # recording, with the engine still loading
+    assert started == {}
     stopping = asyncio.ensure_future(
         app.call("dictation.stop", {"session_id": "s", "target_app": None})
     )
@@ -1913,7 +1844,6 @@ async def test_dictating_without_the_models_is_not_configured_and_opens_no_micro
         await app.call("dictation.start", {"session_id": "s"})
     assert caught.value.code == NOT_CONFIGURED
     assert kit.mics == []
-    # The service is idle again: with the models in place the next one works.
     make_models(Path(app.manager.dir("silero-vad")).parent)
     assert (await dictate(app, "t"))["text"] == WORDS + WORDS
 
@@ -1928,13 +1858,12 @@ async def test_a_dictation_with_the_wav_file_of_fake_audio_uses_it_instead_of_th
     assert kit.mics == [] and len(kit.wavs) == 1
     assert (
         kit.wavs[0].path == wav and kit.wavs[0].realtime is True
-    )  # in real time, at the pace of speech
+    )
     await app.call("dictation.cancel", {"session_id": "s"})
     assert kit.wavs[0].stopped == 1
 
 
 async def test_without_a_key_the_text_comes_back_as_spoken(make_app):
-    # The real client with no key stored, and no request: the cleanup falls back before asking.
     app = make_app(fake_llm=False)
     assert await app.call("secrets.status") == {"has_key": False}
     result = await dictate(app)
@@ -1947,7 +1876,6 @@ async def test_the_fake_llm_has_a_key(make_app):
 
 
 async def test_a_dictation_cancelled_while_its_text_is_cleaned_is_not_the_latest(make_app):
-    # Esc during the cleaning: the app drops the result, and "paste last" must not find the text.
     app = make_app()
     await dictate(app, "s0")
     kept = (await app.call("history.latest"))["item"]
@@ -1974,13 +1902,10 @@ async def test_a_dictation_cancelled_while_its_text_is_cleaned_is_not_the_latest
     assert dropped.value.code == NOT_FOUND
     assert (await app.call("history.latest"))["item"] == kept
     assert len((await app.call("history.list"))["items"]) == 1
-    # The next dictation is kept as ever.
     app.client.openrouter.complete_json = echo
     again = await dictate(app, "s2")
     assert (await app.call("history.latest"))["item"]["id"] == again["id"]
 
-
-# --- the voice assistant ----------------------------------------------------------------------
 
 async def test_home_overview_is_wired_without_waiting_for_speech(make_app, monkeypatch):
     async def no_clis(brains):
@@ -1995,7 +1920,6 @@ async def test_home_overview_is_wired_without_waiting_for_speech(make_app, monke
     assert app.vm.timezone() is None
     value = await app.call("home.overview", {"tz": "Asia/Taipei", "ui_language": "en"})
     assert app.vm.timezone() == "Asia/Taipei"
-    # Home answers before the desktops follow; each sync reads the zone as it then is.
     await app.home._timezone_task
     with pytest.raises(RpcError):
         await app.call("home.overview", {"tz": "invalid/timezone"})
@@ -2005,12 +1929,10 @@ async def test_home_overview_is_wired_without_waiting_for_speech(make_app, monke
     await app.home._timezone_task
     assert timezone_updates == ["Asia/Taipei", "Europe/Paris"]
     assert value["today"] == value["reports"] == value["calendar"] == []
-    # Home is gone: the overview serves the calendar only, with no usage or dictation figures.
     assert "usage" not in value and "dictation" not in value
 
 
 async def test_home_answers_while_desktops_reconcile_a_new_time_zone(make_app, monkeypatch):
-    # Recreating a desktop for a new zone takes seconds; Home stayed on its skeleton while it waited.
     async def no_clis(brains):
         return {"brains": []}
 
@@ -2038,8 +1960,6 @@ ASSISTANT_METHODS = {
 
 
 class RecordingActions:
-    """What the assistant does to the computer, written down instead of done."""
-
     def __init__(self):
         self.calls = []
         self.listed = 0
@@ -2077,7 +1997,6 @@ async def test_the_assistants_methods_are_on_the_app_from_the_start(tmp_path):
     app.start()
     try:
         assert ASSISTANT_METHODS <= set(app.methods())
-        # The assistant does not wait for the speech side: it needs no microphone.
         result = await asyncio.wait_for(app.call("agent.ask", ask_params("你好")), 5)
         assert result["status"] == "done"
     finally:
@@ -2096,7 +2015,7 @@ async def test_the_assistant_answers_through_the_whole_app_with_the_fake_llm(mak
         ("hello", "chat", "done"),
         ("你好", "chat", "done"),
     ]
-    assert (await app.call("status.get"))["spend"]["month_usd"] == 0  # the fake LLM is free
+    assert (await app.call("status.get"))["spend"]["month_usd"] == 0
     assert await app.call("agent.history.clear", {}) == {"deleted": 2}
 
 
@@ -2154,7 +2073,7 @@ async def test_a_dictation_for_the_assistant_and_its_question_go_together(make_a
     [history] = (await app.call("history.list"))["items"]
     assert history["kind"] == "ask" and history["target_app"] == "拉斐爾"
     assert history["text"] == heard["text"]
-    assert (await app.call("history.latest"))["item"] is None  # ask is not a paste-last source
+    assert (await app.call("history.latest"))["item"] is None
 
 
 async def test_closing_the_app_ends_the_assistants_requests_before_closing_the_client(make_app):
@@ -2171,8 +2090,6 @@ async def test_closing_the_app_ends_the_assistants_requests_before_closing_the_c
     assert order == [("agent", False)]
     assert app.client.openrouter.closed
 
-
-# --- the background worker --------------------------------------------------------------------
 
 WORKER_METHODS = {"worker.cancel", "worker.rerun", "worker.announce_pending"}
 
@@ -2194,18 +2111,15 @@ async def test_a_task_for_the_background_goes_through_the_whole_app_with_the_fak
     app.set_notifier(lambda method, params: sent.append((method, params)))
     handed = await app.call("agent.ask", ask_params("[delegate] what time is it", "en"))
     assert (handed["prefix"], handed["text"]) == ("Understood", "Handed to the background.")
-    # The worker is a process of its own, started for the task; its report comes by itself.
     await wait_until(lambda: any(method == "worker.report" for method, _ in sent), timeout=60)
     (report,) = [params for method, params in sent if method == "worker.report"]
     assert (report["state"], report["prefix"], report["text"]) == (
         "done", "Notice", "The scripted task saw 1 results.",
     )  # fmt: skip
-    # The turn that handed it over was completed with the report, at no cost.
     (turn,) = (await app.call("agent.history.list", {"conversation_id": app.agent.conversations.main(0)}))["turns"]
     assert (turn["route"], turn["prefix"], turn["text"], turn["status"]) == (
         "delegate", "Notice", "The scripted task saw 1 results.", "done",
     )  # fmt: skip
-    # The conversation shows the task with the turn, and the worker's steps.
     assert (turn["task"]["id"], turn["task"]["state"]) == (report["task_id"], "done")
     assert [(step["kind"], step["tool"], step["server"]) for step in turn["steps"]] == [
         ("model", None, None),
@@ -2218,7 +2132,7 @@ async def test_a_task_for_the_background_goes_through_the_whole_app_with_the_fak
     ]
     assert (await app.call("status.get"))["spend"]["month_usd"] == 0
     assert await app.call("agent.history.clear", {}) == {"deleted": 1}
-    assert app.background.task(report["task_id"]) is None  # the tasks go with the history
+    assert app.background.task(report["task_id"]) is None
 
 
 async def test_closing_the_app_ends_the_background_tasks_and_the_worker_before_the_client(make_app):
@@ -2233,9 +2147,6 @@ async def test_closing_the_app_ends_the_background_tasks_and_the_worker_before_t
     app.background.aclose = background_aclose
     await app.aclose()
     assert order == [("background", False)]
-
-
-# --- shutting down ----------------------------------------------------------------------------
 
 
 async def test_closing_the_app_closes_the_microphone_of_a_dictation_in_progress(make_app):
@@ -2292,13 +2203,13 @@ async def test_a_close_step_that_fails_does_not_skip_the_rest(make_app, caplog):
     service.aclose = broken("dictation")
     app._monitor.aclose = broken("meter")
     app.client.aclose = broken("client")
-    await app.aclose()  # logs, does not raise
+    await app.aclose()
     assert app._speech._closed
     with pytest.raises(RpcError):
-        await app.call("history.list")  # the database is closed too
+        await app.call("history.list")
     for what in ("dictation", "meter", "client"):
         assert f"the {what} will not close" in caplog.text
-    await closes.service()  # let the test leave nothing running
+    await closes.service()
 
 
 async def test_closing_the_app_twice_is_fine(make_app):
@@ -2319,7 +2230,7 @@ async def test_closing_the_app_does_not_wait_for_a_load_that_has_not_begun(tmp_p
     app = App(data_dir=tmp_path, fake_llm=True, load_kit=lambda: release.wait(30) and make_kit())
     app.start()
     started = time.monotonic()
-    await app.aclose(patience=0.2)  # the kit is still loading; no point waiting for what it builds
+    await app.aclose(patience=0.2)
     assert time.monotonic() - started < 5
     release.set()
 
@@ -2336,7 +2247,7 @@ async def test_core_shutdown_tells_the_server_to_stop(make_app):
     app = make_app()
     waiting = asyncio.ensure_future(app.wait_for_shutdown())
     await asyncio.sleep(0.05)
-    assert not waiting.done()  # nothing asked for it yet
+    assert not waiting.done()
     await app.call("core.shutdown")
     await asyncio.wait_for(waiting, 5)
 
@@ -2378,7 +2289,6 @@ async def test_starting_the_app_charges_a_sent_request_that_was_never_answered_o
 
 
 def test_the_real_kit_takes_the_arguments_the_app_gives_it():
-    # The fake kit of these tests would take anything; the real one has to take what the app passes.
     import inspect
 
     from raphael_core.app import _import_kit
@@ -2394,11 +2304,7 @@ def test_the_real_kit_takes_the_arguments_the_app_gives_it():
     assert issubclass(kit.NoMicrophoneError, Exception)
 
 
-# --- build_app, with the real kit -------------------------------------------------------------
-
-
 def test_build_app_is_typed_as_returning_the_app():
-    # __main__ uses what only an App has (wait_for_libraries, aclose, startup_running).
     import typing
 
     assert typing.get_type_hints(build_app)["return"] is App
@@ -2410,9 +2316,7 @@ async def test_build_app_returns_a_router_that_answers(tmp_path):
         assert isinstance(app, App) and isinstance(app, Router)
         assert (await app.call("core.hello"))["protocol"] == 1
         assert (await app.call("secrets.status")) == {"has_key": True}
-        # Nothing is downloaded in an empty data directory.
         assert [m["ready"] for m in (await app.call("models.status"))["models"]] == [False, False]
-        # The real kit loads (sherpa-onnx, numpy, PortAudio): the dictation methods answer.
         with pytest.raises(RpcError) as caught:
             await app.call("dictation.start", {"session_id": "s"})
         assert caught.value.code == NOT_CONFIGURED
@@ -2456,7 +2360,7 @@ async def test_nothing_is_built_for_an_app_that_was_closed_while_the_kit_loaded(
     await wait_until(lambda: not app.startup_running)
     assert kit.segmenters == [] and kit.engines == []
     with pytest.raises(RuntimeError, match="closing"):
-        app._service.result()  # and the dictation methods say so instead of waiting
+        app._service.result()
 
 
 async def test_the_keyring_backend_is_found_ahead_of_time_only_when_it_will_be_used(
@@ -2466,13 +2370,12 @@ async def test_the_keyring_backend_is_found_ahead_of_time_only_when_it_will_be_u
     monkeypatch.setattr(app_module.keyring, "get_keyring", lambda: found.append(1))
     make_app(make_kit(), fake_llm=True)
     await asyncio.sleep(0.3)
-    assert found == []  # the fake LLM has an in-memory key
+    assert found == []
     make_app(make_kit(), fake_llm=False)
     await wait_until(lambda: found)
 
 
 def test_importing_the_entry_point_does_not_load_the_speech_libraries():
-    # core.hello has to answer quickly: numpy, sherpa-onnx and PortAudio take seconds to import.
     code = (
         "import sys, raphael_core.app, raphael_core.__main__\n"
         "loaded = {'numpy', 'sherpa_onnx', 'sounddevice', 'soxr'} & set(sys.modules)\n"
@@ -2484,12 +2387,8 @@ def test_importing_the_entry_point_does_not_load_the_speech_libraries():
     assert done.returncode == 0, done.stderr
 
 
-# --- main -------------------------------------------------------------------------------------
-
-
 @pytest.fixture
 def entry_point(monkeypatch, tmp_path):
-    """`entry.main()` with build_app and run_stdio replaced, to see what it passes them."""
     seen = SimpleNamespace(built=None, ran=None, exits=[], steps=[], waited=None)
 
     def wait_for_libraries(timeout=None):
@@ -2515,7 +2414,7 @@ def entry_point(monkeypatch, tmp_path):
 
     protocol = BytesIO()
 
-    def claim():  # the real one would take pytest's own stdout
+    def claim():
         seen.steps.append("claim_stdout")
         return protocol
 
@@ -2546,8 +2445,6 @@ def test_main_builds_the_app_from_the_environment_and_serves_it(entry_point, mon
 
 
 def test_main_waits_for_numpy_before_it_reads_stdin(entry_point):
-    # On Windows numpy's DLLs hang while loading if another thread is blocked reading the stdin
-    # pipe, which is what run_stdio's reader is from its start (see the docstring of app.py).
     entry.main()
     assert entry_point.steps == ["claim_stdout", "build_app", "wait_for_libraries", "run_stdio"]
     assert entry_point.waited == entry.LIBRARIES_TIMEOUT_S
@@ -2564,7 +2461,6 @@ def test_main_stops_serving_when_core_shutdown_asks(entry_point):
 
 
 def test_main_claims_stdout_before_any_native_library_is_imported():
-    # OpenCC comes in with the app module; ONNX Runtime and PortAudio with its start-up thread.
     code = (
         "import sys\n"
         "import raphael_core.__main__ as entry\n"
@@ -2594,27 +2490,16 @@ def test_only_a_one_turns_the_fake_llm_on(entry_point, monkeypatch, value):
 
 
 def test_main_leaves_at_once_when_start_up_is_still_in_native_code(entry_point):
-    # A thread inside ONNX Runtime cannot be stopped; waiting for the interpreter to tear it down
-    # risks a crash on the way out, and the app is closing anyway.
     entry_point.app.startup_running = True
     entry.main()
     assert entry_point.exits == [0]
 
-
-# --- speech-to-text in the cloud or on this computer ------------------------------------------
 
 CLOUD_KEY = "sk-or-v1-test"
 
 
 @pytest.fixture
 async def openrouter_mock():
-    """`openrouter_mock(app, transcription)` sends the app's OpenRouter requests to a mock.
-
-    `transcription(request)` answers POST /audio/transcriptions; GET /models is OpenRouter's
-    model list as recorded (tests/brain/fixtures/openrouter_catalog.json); every cleanup call fails
-    with a 500, so the cleanup falls back to the text as heard. `requests` keeps the bodies, by
-    path.
-    """
     opened: list[httpx.AsyncClient] = []
     listed = json.loads(
         (Path(__file__).parent / "brain" / "fixtures" / "openrouter_catalog.json").read_text(
@@ -2653,7 +2538,6 @@ def cloud_says(text="cloud words", cost=0.0001):
 
 
 async def choose_cloud_stt_from_the_list(app, model):
-    """Choose a cloud speech model after the catalog has refreshed in the background."""
     await app.call("models.catalog")
     await app.brain._provider_refresh
     catalog = await app.call("models.catalog")
@@ -2669,17 +2553,17 @@ async def test_speech_to_text_is_in_the_cloud_by_default(make_app, openrouter_mo
     await choose_cloud_stt_from_the_list(app, "openai/gpt-transcribe")
     result = await dictate(app)
     assert result["text"] == "cloud words cloud words"
-    assert kit.transcriptions == []  # the local engine heard nothing
-    assert len(requests["transcriptions"]) == 2  # one per segment
+    assert kit.transcriptions == []
+    assert len(requests["transcriptions"]) == 2
     body = requests["transcriptions"][0]
     assert body["model"] == "openai/gpt-transcribe"
     assert body["input_audio"]["format"] == "wav"
     assert body["provider"]["options"]["openai"]["languages"] == ["zh"]
-    assert kit.segmenters[0].max_segment_s == [30.0]  # longer stretches for the cloud
+    assert kit.segmenters[0].max_segment_s == [30.0]
     item = (await app.call("history.latest"))["item"]
     assert item["stt"] == "openai/gpt-transcribe"
     spend = (await app.call("status.get"))["spend"]
-    assert spend["month_usd"] == pytest.approx(0.0002)  # both segments were paid for
+    assert spend["month_usd"] == pytest.approx(0.0002)
 
 
 async def test_several_languages_go_to_gpt_transcribe_as_the_ones_to_detect_among(
@@ -2715,13 +2599,13 @@ async def test_a_cloud_that_times_out_falls_back_to_the_local_engine(make_app, o
     result = await dictate(app)
     assert result["text"] == WORDS + WORDS
     assert len(kit.transcriptions) == 2
-    assert len(requests["transcriptions"]) == 1  # after a failure, the rest of it stays local
+    assert len(requests["transcriptions"]) == 1
     assert (await app.call("history.latest"))["item"]["stt"] == "qwen3-asr"
 
 
 async def test_without_a_key_the_cloud_falls_back_to_the_local_engine(make_app):
     kit = make_kit()
-    app = make_app(kit, fake_llm=False)  # the real client, and no key stored
+    app = make_app(kit, fake_llm=False)
     result = await dictate(app)
     assert result["text"] == WORDS + WORDS and len(kit.transcriptions) == 2
 
@@ -2757,9 +2641,6 @@ async def test_a_change_of_engine_takes_effect_from_the_next_dictation(make_app,
     await dictate(app, "c")
     assert len(requests["transcriptions"]) == 4 and len(kit.transcriptions) == 2
     assert kit.segmenters[0].max_segment_s == [30.0, 10.0, 30.0]
-
-
-# --- the local model that backs up the cloud ----------------------------------------------------
 
 
 def test_with_no_local_model_the_engine_is_none_and_asking_for_it_says_so(speech_in):
@@ -2858,7 +2739,7 @@ async def test_without_a_local_model_the_cloud_still_dictates_and_the_start_asks
 
 async def test_a_cloud_failure_without_a_local_model_is_a_recognisable_error(make_app):
     kit = make_kit()
-    app = make_app(kit)  # the fake LLM cannot transcribe: the cloud fails
+    app = make_app(kit)
     await wait_until(lambda: kit.engines)
     await app.call("models.local_delete", {"name": "qwen3-asr"})
     await app.call("dictation.start", {"session_id": "s1"})
@@ -2997,7 +2878,7 @@ async def test_a_fallback_that_is_not_downloaded_cuts_the_dictation_short_like_n
     make_app, openrouter_mock
 ):
     kit = make_kit()
-    app = make_app(kit, fake_llm=False, ready=("silero-vad",))  # qwen3-asr is named, not there
+    app = make_app(kit, fake_llm=False, ready=("silero-vad",))
     heard = []
 
     def first_then_fail(request):
@@ -3048,9 +2929,9 @@ async def test_choosing_a_model_that_was_deleted_while_waiting_for_the_lock_fail
     make_app, tmp_path
 ):
     app = make_app(ready=(*APP_MODELS, "sensevoice"))
-    async with app._models_lock:  # a delete of the model holds it
+    async with app._models_lock:
         task = asyncio.create_task(app.call("models.local_use", {"name": "sensevoice"}))
-        await asyncio.sleep(0.1)  # it has found the model on disk and waits
+        await asyncio.sleep(0.1)
         shutil.rmtree(tmp_path / "data" / "models" / "sensevoice")
     with pytest.raises(RpcError) as caught:
         await asyncio.wait_for(task, 10)

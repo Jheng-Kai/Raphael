@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The details panel (member-details.ts): what it shows for a member and for Raphael: its routines, bots, library and
-// computer, and the calls those make. What the owner changes about a member is the member settings page
-// (member-settings.test.ts); the panel's gear opens it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
@@ -122,7 +119,6 @@ describe("a member's panel", () => {
     panel.el.querySelector<HTMLElement>('[data-panel-file="page:def"]')!.click();
     expect(openPage.mock.calls).toEqual([[{ id: 'abc', title: 'Tokyo list', conversation: 12, turn: 41 }], [{ id: 'def', title: 'No conversation', conversation: undefined, turn: 42 }]]);
     expect(openTurn).not.toHaveBeenCalled();
-    // A host that cannot open a page itself still takes the owner to the reply that holds its card.
     host.openPage = undefined;
     panel.el.querySelector<HTMLElement>('[data-panel-file="page:abc"]')!.click();
     expect(openTurn).toHaveBeenCalledExactlyOnceWith(3, 12, 41);
@@ -176,7 +172,6 @@ describe("a member's panel", () => {
     expect(panel.el.querySelector('.mb-det-head > :first-child')?.getAttribute('data-det')).toBe('gear');
     expect(panel.el.querySelector<HTMLElement>('[data-det="gear"]')!.getAttribute('aria-label')).toBe(t('computer.settings'));
     for (const gone of ['share', 'back', 'edit', 'hide', 'draft']) expect(panel.el.querySelector(`[data-det="${gone}"]`), gone).toBeNull();
-    // Nothing of the member's settings stands in the panel: no fields, no rows that open settings pages.
     expect(panel.el.querySelector('input, textarea, [data-tab="settings"], [data-tab="memory"], [data-tab="skills"], [data-tab="commands"], [data-tab="voice"], [data-det="group"]')).toBeNull();
     expect(panel.el.dataset.detailsTab).toBe('details');
   });
@@ -228,7 +223,6 @@ describe("Raphael's panel", () => {
     await flush();
     expect(panel.el.querySelector("input, textarea")).toBeNull();
     expect(panel.el.querySelector(".mb-panel-identity > b")!.textContent).toBe("拉斐爾");
-    // The first blue slime: its emblem shows only in voice. It is a face, not a button: nothing of it is changed here.
     expect(panel.el.querySelector(".mb-panel-identity > .av.mb-av-slime svg.slime")).not.toBeNull();
     expect(panel.el.querySelector(".mb-face-edit")).toBeNull();
     expect(panel.el.querySelector('[data-det="group"]')).toBeNull();
@@ -271,7 +265,6 @@ test("a member's face picker offers the slimes alone, under a swatch for each co
   expect(picker.classList.contains("mb-avpop")).toBe(true);
   expect(picker.querySelectorAll("[data-slime-character], [data-slime-color]").length).toBeGreaterThan(0);
   expect(picker.querySelector("[data-avp-tab], [data-avp-pane], textarea, input")).toBeNull();
-  // The tabs are the colours of the slimes, one chosen, and none of them draws a picture.
   const tabs = [...picker.querySelectorAll<HTMLElement>('[role="tab"]')];
   expect(tabs.map(tab => tab.dataset.slimeTab)).toEqual(["black", "brown", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"]);
   expect(picker.querySelector("[data-slime-color]")).toBeNull();
@@ -327,14 +320,12 @@ test("訊息平台: a bot not set up is one row whose 設定 asks the member in 
   expect(api.memberMessagingStatus).toHaveBeenCalledWith(current, "slack");
   const suggest = panel.el.querySelector<HTMLElement>(".mb-panel-suggest")!;
   expect(suggest.querySelector(".mb-dh")!.textContent).toBe("訊息平台");
-  // The bots are all that stands under the routines: the member's settings are a page of their own.
   expect(suggest.querySelectorAll(".mb-dh")).toHaveLength(1);
   expect(suggest.querySelector("input")).toBeNull();
   expect(suggest.textContent).toContain("@ada_slack");
   expect([...suggest.querySelectorAll<HTMLElement>('[data-det="setup"]')].map((button) => button.dataset.intent)).toEqual(["setup-telegram", "setup-discord"]);
   suggest.querySelector<HTMLButtonElement>('[data-intent="setup-telegram"]')!.click(); await flush();
   expect(api.agentAskText).toHaveBeenCalledWith("幫我設定 Telegram", [], current, { intent: "setup-telegram" });
-  // Raphael's own bots are in its panel now, Settings no longer holds them.
   current = 0; panel.showMember(); await flush();
   expect(panel.el.querySelectorAll('.mb-panel-suggest [data-det="setup"]').length).toBeGreaterThan(0);
 });
@@ -408,7 +399,6 @@ describe("Raphael's panel and the chief's", () => {
   });
 });
 
-// R-PANEL-12: every section of the panel is a muted label over one card, in every state of its content.
 describe("the panel's sections share one card pattern", () => {
   const sectionShape = (el: HTMLElement): string[] =>
     [...el.querySelectorAll<HTMLElement>(".mb-tab-body > section")].map(section => [...section.children].map(node => node.matches(".mb-dh") ? "label" : node.matches(".mb-card") ? "card" : `other:${node.className}`).join("+"));
@@ -418,7 +408,6 @@ describe("the panel's sections share one card pattern", () => {
     const panel = mount(); await flush();
     expect(sectionShape(panel.el)).toEqual(["label+card", "label+card"]);
     expect(panel.el.querySelector(".mb-panel-routines > .mb-card.mb-rts .mb-routine-row")).not.toBeNull();
-    // The chat platforms are the rows of the one card, never one loose group each.
     expect(panel.el.querySelector(".mb-panel-suggest > .mb-card.member-msg .sgroup")).not.toBeNull();
     expect(panel.el.querySelectorAll(".mb-tab-body > section > .sgroup, .mb-tab-body > section > .slist")).toHaveLength(0);
   });
@@ -453,12 +442,10 @@ describe("the panel's sections share one card pattern", () => {
     const css = readFileSync(join(__dirname, "member-panel.css"), "utf8");
     expect(css).toMatch(/\.mb-det \.mb-card \{[^}]*padding: var\(--mb-card-pad\)[^}]*border: 1px solid var\(--edge\)[^}]*background: var\(--surface-2\)/);
     expect(css).toMatch(/--mb-row-h:/);
-    // The routines' row, the platforms' row and the Library's row take their side inset from the one token.
     for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row", ".lib-row.btn"]) {
       const rule = css.split("\n").find(line => line.startsWith(selector + " {"));
       expect(rule, selector).toMatch(/--mb-row-pad/);
     }
-    // No section of the panel is a tinted list, a loose group or a differently framed card any more.
     expect(css).not.toMatch(/\.mb-rts \{[^}]*color-mix/);
     expect(css).not.toMatch(/\.mp-empty \{[^}]*color-mix/);
     expect(css).not.toMatch(/\.lib-card \{/);

@@ -1,10 +1,3 @@
-// A report page a member shows (core agent/report_page.py), drawn here in the app's own design and theme. It is a link card in the
-// conversation that opens the page in the conversation's place, the composer staying below it. The page is a title,
-// the time its data is from and the promise that it only states recorded facts, its contents, findings with coloured
-// status words under a summary box, tables with tabs for their groups, and the team as boxes in each member's colour
-// joined by labelled arrows. Everything in it is the member's plain text, escaped here: no markup or script of a model
-// ever runs, so a report needs no frame (R-PAGE-01). Shared, it is a file of this same drawing (`reportFile`). Its figures
-// and charts (R-PAGE-04) are drawn by report-chart.ts.
 import "./report-page.css";
 import pageStyle from "./report-page.css?raw";
 import * as api from "./api";
@@ -16,7 +9,6 @@ import type { Report, ReportCell, ReportEdge, ReportItem, ReportNode, ReportRow,
 import type { PageView } from "./page-view";
 import { esc, ico, openMenu, sel, tabs, toaster } from "./ui";
 
-/** Who a member is on a report: its name and its colour, as the conversation's own roster has them now. */
 export interface ReportPeople {
   nameOf(id: number): string;
   colorOf(id: number): string;
@@ -26,7 +18,6 @@ const STATUS_WORDS = {
   running: "page.status.running", done: "page.status.done", pending: "page.status.pending", waiting: "page.status.waiting",
   blocked: "page.status.blocked", paused: "page.status.paused", failed: "page.status.failed",
 } as const satisfies Record<ReportStatus, string>;
-/** The colour a status word takes: the theme's own good, waiting and error colours, or its third grey. */
 const TONES: Record<ReportStatus, "ok" | "warn" | "err" | "muted"> = {
   running: "ok", done: "ok", pending: "warn", waiting: "warn", blocked: "err", failed: "err", paused: "muted",
 };
@@ -34,11 +25,6 @@ const TONES: Record<ReportStatus, "ok" | "warn" | "err" | "muted"> = {
 const statusHTML = (status: ReportStatus, label?: string): string =>
   `<span class="rp-st" data-tone="${TONES[status]}">${esc(label || t(STATUS_WORDS[status]))}</span>`;
 
-/**
- * The line under the title. The member's own summary when it gave one (one line
- * of what the page holds); else the time the report's data is from, in the window's language, with the promise that it only
- * states recorded facts: 「資料截至 2026/11/10 09:30 · 只寫有紀錄的事實」.
- */
 function subtitle(report: Report): string {
   if (report.summary) return report.summary;
   const at = Date.parse(report.as_of);
@@ -55,17 +41,14 @@ function findingsHTML(section: Extract<ReportSection, { kind: "findings" }>): st
 }
 
 const words = (cell: ReportCell): string => (typeof cell === "string" ? cell : cell.text);
-/** A number with its sign, currency or unit, and an empty cell's dash. */
 const FIGURE = /^[+\-−–]?\s?(?:NT\$|US\$|[$¥€£])?\s?\d[\d,.]*\s?(?:%|％|[A-Za-z°]{1,3}|元|件|分|萬|億|筆|人|次)?$/;
 const BLANK = /^[—–-]?$/;
 
-/** The columns of figures: every cell with words in it is a number. They are set at the right. */
 export function figureColumns(section: Extract<ReportSection, { kind: "table" }>): boolean[] {
   return section.columns.map((_, at) => at > 0 && section.rows.some(row => !BLANK.test(words(row.cells[at] ?? "").trim())) &&
     section.rows.every(row => { const value = words(row.cells[at] ?? "").trim(); return BLANK.test(value) || FIGURE.test(value); }));
 }
 
-/** The columns of short words (areas, kinds, links, figures): they keep to one line, so a long column beside them cannot squeeze them. */
 const SHORT = 12;
 function shortColumns(section: Extract<ReportSection, { kind: "table" }>, figures: readonly boolean[]): boolean[] {
   return section.columns.map((_, at) => at > 0 && (figures[at] || section.rows.every(row => [...words(row.cells[at] ?? "")].length <= SHORT)));
@@ -77,18 +60,14 @@ function tableHTML(section: Extract<ReportSection, { kind: "table" }>, people: R
   const columns = [...section.columns, ...(statuses ? [section.status_title || t("page.report.status")] : [])];
   const figures = figureColumns(section), short = shortColumns(section, figures);
   const marks = (at: number): string => `${figures[at] ? " data-num" : ""}${short[at] ? " data-short" : ""}`;
-  // A dropdown over one column's values: a choice needs at least two values, and a
-  // file has nothing to run it with.
   const filterAt = tabbed && section.filter ? section.columns.indexOf(section.filter) : -1;
   const values = filterAt < 0 ? [] : [...new Set(section.rows.map(row => words(row.cells[filterAt] ?? "").trim()).filter(Boolean))];
   const dropdown = values.length > 1 ? `<div class="rp-filter"><span class="rp-filter-l">${esc(section.filter!)}</span>` +
     `${sel(filterChoices(values), "", section.filter!, " data-report-filter")}</div>` : "";
-  // A tab per group over its table; only where there is more than one group to choose.
   const filter = tabbed && groups.length > 1 ? tabs([
     { id: "all", label: t("page.report.all"), count: section.rows.length, attrs: ' data-report-tab="all"' },
     ...groups.map((group, index) => ({ id: `g${index}`, label: group, count: section.rows.filter(row => row.group === group).length, attrs: ` data-report-tab="g${index}"` })),
   ], "all", { label: section.title || t("page.report.all"), kind: "nav", plain: true }) : "";
-  // A cell's words are one piece, so a narrow page can set its column's name beside them. A link opens in the owner's browser.
   const cell = (row: ReportRow, value: ReportCell, index: number): string => {
     const dot = index === 0 && row.member_id !== undefined ? `<span class="rp-dot" style="--rp-c:${esc(people.colorOf(row.member_id))}"></span>` : "";
     const said = typeof value === "string" ? esc(value) : `<a class="rp-link" href="${esc(value.url)}" rel="noopener noreferrer" data-report-link>${esc(value.text)}</a>`;
@@ -100,19 +79,13 @@ function tableHTML(section: Extract<ReportSection, { kind: "table" }>, people: R
   return `<div class="rp-table-box">${dropdown}${filter}<table class="rp-table"><thead><tr>${columns.map((name, at) => `<th scope="col"${marks(at)}>${esc(name)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-/** 「全部」 and each value of the filtered column. */
 const filterChoices = (values: readonly string[]): { value: string; label: string }[] => [{ value: "", label: t("page.report.all") }, ...values.map(value => ({ value, label: value }))];
 
-/** A note with an icon and a heading of its own, in the tone of what it says (info, warn or ok). */
 function calloutHTML(section: Extract<ReportSection, { kind: "callout" }>): string {
   const icon = section.tone === "warn" ? "alert" : section.tone === "ok" ? "success" : "info";
   return `<div class="rp-note" data-tone="${section.tone}">${ico(icon)}<div>${section.heading ? `<b>${esc(section.heading)}</b>` : ""}<p>${esc(section.text)}</p></div></div>`;
 }
 
-/**
- * The rows a table shows: those of the chosen tab and the chosen value of its dropdown. What the two leave may be none (a tab
- * and a value that no row has together): then the table says so, in a row where the rows were.
- */
 function showRows(box: HTMLElement): void {
   const tab = box.dataset.tab ?? "all", value = box.dataset.filter ?? "";
   let shown = 0;
@@ -130,7 +103,6 @@ function showRows(box: HTMLElement): void {
   }
 }
 
-/** What a team box says: a member by its current name, the owner by the owner's own, anyone else by the given name. */
 function nodeName(node: ReportNode, people: ReportPeople): string {
   if (node.member_id !== undefined) return people.nameOf(node.member_id) || t("page.report.gone");
   return node.owner ? ownerName() : node.name ?? "";
@@ -138,10 +110,8 @@ function nodeName(node: ReportNode, people: ReportPeople): string {
 
 function teamHTML(section: Extract<ReportSection, { kind: "team" }>, index: number, people: ReportPeople, file?: FileDrawing): string {
   const names = new Map(section.nodes.map(node => [node.id, nodeName(node, people)]));
-  // Read aloud as the arrows say it: 「你 → 拉斐爾：交辦」.
   const said = section.edges.map(edge => `${names.get(edge.from)} → ${names.get(edge.to)}${edge.label ? `: ${edge.label}` : ""}`).join("; ");
   const notes = section.notes?.length ? `<dl class="rp-notes">${section.notes.map(note => `<div><dt>${esc(note.label)}</dt><dd>${esc(note.text)}</dd></div>`).join("")}</dl>` : "";
-  // In a file the team is drawn at once, for each width it may be read at; in the app once its width is known.
   const drawn = file ? FILE_TEAMS.map((team, at) => `<div class="rp-team-at" data-at="${at}">${teamDiagramHTML(section, team.width, people, file.font)}</div>`).join("") : "";
   return `<div class="rp-team" data-report-team="${index}" role="img" aria-label="${esc(said || [...names.values()].join(", "))}">${drawn}</div>${notes}`;
 }
@@ -158,14 +128,8 @@ function sectionHTML(section: ReportSection, index: number, people: ReportPeople
     `${section.title ? `<h2 class="rp-h2">${esc(section.title)}</h2>` : ""}${body}</section>`;
 }
 
-/** A chart this short reads well at half the width. */
 const PAIRED_LABELS = 12;
 
-/**
- * The sections that stand beside another: two half sections in a row are a pair; a half section alone takes the width.
- * Where the member gave no span at all (a live model gave none even when told),
- * two charts in a row of at most twelve labels each pair the same way, so a dashboard reads as one.
- */
 export function halves(sections: readonly ReportSection[]): Set<number> {
   const given = sections.some(section => section.span === "half");
   const half = (section: ReportSection): boolean =>
@@ -177,16 +141,9 @@ export function halves(sections: readonly ReportSection[]): Set<number> {
   return paired;
 }
 
-/**
- * The whole page. In the app its team diagrams are laid out once their width is known (`layoutTeam`); in a file
- * (`file`) they are drawn at once and the table has no tabs, since nothing runs in a file to switch them. A pair of half
- * sections stands side by side where the page is wide enough (report-page.css), one above the other where it is not.
- */
 export function reportHTML(title: string, report: Report, people: ReportPeople, file?: FileDrawing): string {
   const titled = report.sections.flatMap((section, index) => (section.title ? [{ title: section.title, index }] : []));
   const contents = t("page.report.contents");
-  // A bordered box that lists the titled sections, each a link to its section (two or more of them); a long list (more than six
-  // titles) runs in two columns where the page is wide.
   const toc = titled.length > 1 ? `<nav class="rp-toc"${titled.length > 6 ? " data-many" : ""} aria-label="${esc(contents)}"><span class="rp-toc-h">${esc(contents)}</span><ul>` +
     titled.map(entry => `<li><a href="#rp-s${entry.index}" data-report-goto="rp-s${entry.index}">${esc(entry.title)}</a></li>`).join("") + `</ul></nav>` : "";
   const paired = halves(report.sections);
@@ -194,45 +151,25 @@ export function reportHTML(title: string, report: Report, people: ReportPeople, 
     `<div class="rp-body">${report.sections.map((section, index) => sectionHTML(section, index, people, paired.has(index), file)).join("")}</div>`;
 }
 
-// ---------- the page as a file ----------
-
-/**
- * The owner shares a report as a file (存成檔案): this same drawing as one HTML
- * document that any browser opens, in its reader's light or dark theme and white on paper. Nothing in it runs or loads,
- * as its policy says first; the core checks it so before writing it (agent/report_page.py `checked_file`).
- */
 export const FILE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'";
-/**
- * The team in a file, drawn for each width it may be read at, widest first, since nothing runs in a file to lay it out
- * again: `from` is the least width of the page's column that holds `width` (the column is at most 960 px, with the contents above it:
- * report-page.css).
- */
 const FILE_TEAMS = [{ width: 704, from: 704 }, { width: 480, from: 480 }, { width: 300, from: 0 }] as const;
-/** How a file is drawn: the font its team labels are measured in. */
 interface FileDrawing { font: string }
-/** The theme's own words, as the window's stylesheet holds them: light, and what the dark theme changes. */
 export interface ThemeWords { light: ReadonlyMap<string, string>; dark: ReadonlyMap<string, string> }
 
-/**
- * What a file needs of the window's base styles (styles.css), the page being the whole document there: the column of a
- * conversation (agent.css --pa-colw) and room at its sides, less on a narrow screen.
- */
 const FILE_BASE = "*{box-sizing:border-box}" +
   "body{margin:0;padding:0 var(--sp-6);--pa-colw:var(--layout-thread-max);background:var(--content);color:var(--text);font:var(--fs-md)/1.6 var(--ui);-webkit-font-smoothing:antialiased;container-type:inline-size}" +
   "@media (max-width: 640px){body{padding-inline:var(--sp-4)}}" +
   "h1,h2,b{font-weight:var(--weight-semibold)}::selection{background:var(--selection);color:var(--on-selection)}" +
   "svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}" +
   ".rp-sec{scroll-margin-top:var(--sp-5)}" +
-  // One drawing of the team shows, the one its page's width holds. (No `<` in a file's style: the core refuses it.)
   `.rp-team-at:not([data-at="0"]){display:none}` +
   FILE_TEAMS.slice(1).map((_, at) => `@container (max-width: ${FILE_TEAMS[at]!.from - 0.02}px){.rp-team-at[data-at="${at}"]{display:none}.rp-team-at[data-at="${at + 1}"]{display:block}}`).join("");
 
-/** The theme's words in `sheets` (styles.css `:root` and `:root[data-theme="dark"]`). */
 export function themeWords(sheets: Iterable<CSSStyleSheet> = document.styleSheets): ThemeWords {
   const light = new Map<string, string>(), dark = new Map<string, string>();
   for (const sheet of sheets) {
     let rules: CSSRuleList;
-    try { rules = sheet.cssRules; } catch { continue; } // a sheet of another origin keeps its rules to itself
+    try { rules = sheet.cssRules; } catch { continue; }
     for (const rule of Array.from(rules)) {
       if (!(rule instanceof CSSStyleRule)) continue;
       const into = rule.selectorText === ":root" ? light : rule.selectorText === ':root[data-theme="dark"]' ? dark : null;
@@ -245,7 +182,6 @@ export function themeWords(sheets: Iterable<CSSStyleSheet> = document.styleSheet
   return { light, dark };
 }
 
-/** A file's style: the theme's words its rules use, the dark ones only on a dark screen, then the page's own rules. */
 export function fileStyle(words: ThemeWords): string {
   const rules = FILE_BASE + pageStyle.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
   const named = (text: string): string[] => [...text.matchAll(/var\((--[\w-]+)/g)].map(match => match[1]!);
@@ -261,7 +197,6 @@ export function fileStyle(words: ThemeWords): string {
     `@media screen and (prefers-color-scheme: dark){:root{${declared(words.dark)}color-scheme:dark}}${rules}`;
 }
 
-/** The report as the file it is shared as: its policy, its style (`fileStyle`) and the page drawn for a file. */
 export function reportFile(title: string, report: Report, people: ReportPeople, look: { style: string; font: string }): string {
   return `<!doctype html><html lang="${esc(document.documentElement.lang || "zh-TW")}"><head><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="${FILE_POLICY}"><meta name="viewport" content="width=device-width, initial-scale=1">` +
@@ -269,17 +204,13 @@ export function reportFile(title: string, report: Report, people: ReportPeople, 
     `<body><article class="rp-doc">${reportHTML(title, report, people, { font: look.font })}</article></body></html>`;
 }
 
-// ---------- the team diagram ----------
-
 export interface Box { id: string; x: number; y: number; w: number; h: number }
 export interface Placed { box: Box; row: number }
 export interface Line { from: string; to: string; points: [number, number][]; label?: { text: string; x: number; y: number; w: number } }
 export interface TeamLayout { width: number; height: number; nodes: Placed[]; lines: Line[] }
 
-// SIDE leaves a lane free beside the outer boxes, for an arrow that passes a row on the outside.
 const NODE_W = 168, NODE_H = 56, GAP_X = 56, GAP_Y = 72, SIDE = 44, TRACK = 24, LABEL_H = 20, CLEAR = 10, LANE_PAD = 6, NARROW = 64;
 
-/** Ranks by the longest way in from the top, after the arrows that close a circle are set aside (they then go up). */
 function rankNodes(ids: string[], edges: readonly ReportEdge[]): Map<string, number> {
   const out = new Map(ids.map(id => [id, [] as { to: string; index: number }[]]));
   edges.forEach((edge, index) => out.get(edge.from)?.push({ to: edge.to, index }));
@@ -295,7 +226,6 @@ function rankNodes(ids: string[], edges: readonly ReportEdge[]): Map<string, num
   ids.forEach(id => { if (!state.has(id)) visit(id); });
   const forward = edges.filter((_, index) => !back.has(index));
   const rank = new Map(ids.map(id => [id, 0]));
-  // At most twelve boxes: relaxing as many times as there are boxes settles every longest way.
   for (let pass = 0; pass < ids.length; pass++) {
     let moved = false;
     for (const edge of forward) {
@@ -304,14 +234,12 @@ function rankNodes(ids: string[], edges: readonly ReportEdge[]): Map<string, num
     }
     if (!moved) break;
   }
-  // A box nobody is joined to waits on the last row, out of the way of those who work together.
   const joined = new Set(edges.flatMap(edge => [edge.from, edge.to]));
   const last = Math.max(0, ...[...rank.entries()].filter(([id]) => joined.has(id)).map(([, value]) => value));
   for (const id of ids) if (joined.size && !joined.has(id)) rank.set(id, last);
   return rank;
 }
 
-/** Orders each rank by where its neighbours stand, twice down and up, so fewer arrows cross. */
 function orderRanks(layers: string[][], edges: readonly ReportEdge[]): void {
   const place = (): Map<string, number> => new Map(layers.flatMap(layer => layer.map((id, index) => [id, index - (layer.length - 1) / 2] as const)));
   const sweep = (index: number, toward: "up" | "down"): void => {
@@ -334,14 +262,8 @@ function orderRanks(layers: string[][], edges: readonly ReportEdge[]): void {
   }
 }
 
-/** One horizontal stretch of an arrow in a gap between rows, with the uprights it meets above and below it. */
 interface Span { key: number; from: number; to: number; up: number[]; down: number[] }
 
-/**
- * Gives each horizontal stretch in one gap a track. Where an upright of one stretch stands inside another stretch, the
- * other goes on the side it does not cross (above an upright that goes down, below one that goes up); stretches that do
- * not overlap share a track. Track 0 is the top one.
- */
 function tracks(spans: Span[]): { of: Map<number, number>; count: number } {
   const lo = (span: Span): number => Math.min(span.from, span.to), hi = (span: Span): number => Math.max(span.from, span.to);
   const inside = (x: number, span: Span): boolean => x > lo(span) + 0.5 && x < hi(span) - 0.5;
@@ -355,7 +277,6 @@ function tracks(spans: Span[]): { of: Map<number, number>; count: number } {
   }));
   const of = new Map<number, number>(), left = [...spans];
   while (left.length) {
-    // The next stretch has every stretch that must be above it placed; on a circle, the one with the fewest waiting.
     const waiting = (span: Span): number => [...above.get(span.key)!].filter(key => !of.has(key) && key !== span.key).length;
     left.sort((a, b) => waiting(a) - waiting(b) || lo(a) - lo(b));
     const span = left.shift()!;
@@ -367,12 +288,6 @@ function tracks(spans: Span[]): { of: Map<number, number>; count: number } {
   return { of, count: of.size ? Math.max(...of.values()) + 1 : 0 };
 }
 
-/**
- * Places the boxes in rows (wrapping a rank that is wider than `width`), each under those it works with in the rows
- * above, and draws each arrow at right angles: down out of the bottom of one box into the top of the next, up for an
- * arrow that closes a circle, side to side between neighbours in a row, and through a free lane past the rows an arrow
- * skips. `measure` gives a label's width in px.
- */
 export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportEdge[], width: number, measure: (text: string) => number): TeamLayout {
   const ids = nodes.map(node => node.id);
   const nodeW = width >= 2 * NODE_W + GAP_X + 2 * SIDE ? NODE_W : Math.max(120, Math.min(240, width - 2 * SIDE));
@@ -389,14 +304,12 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
   const rowOf = new Map<string, number>();
   rows.forEach((row, index) => row.forEach(id => rowOf.set(id, index)));
 
-  // A box stands under the boxes it works with in the rows above, its row kept in order and its boxes apart.
   const centre = new Map<string, number>();
   const least = SIDE + nodeW / 2, most = total - SIDE - nodeW / 2;
   rows.forEach((row, index) => {
     const start = (total - (row.length * nodeW + (row.length - 1) * GAP_X)) / 2 + nodeW / 2;
     const slots = row.map((_, place) => start + place * pitch);
     const xs = row.map((id, place) => {
-      // Only those who hand it work count: an arrow it sends up to close a circle does not pull it aside.
       const near = edges.flatMap(edge => (edge.to === id ? [edge.from] : []))
         .filter(other => centre.has(other) && rowOf.get(other)! < index);
       return near.length ? near.reduce((sum, other) => sum + centre.get(other)!, 0) / near.length : slots[place]!;
@@ -417,8 +330,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
   });
   const xOf = (id: string): number => centre.get(id)! - nodeW / 2;
 
-  // An arrow that skips rows goes down (or up) a lane free of their boxes: in the middle of a gap between boxes or past
-  // them, as near the straight way as there is, and apart from the other lanes.
   const lanes: number[] = [];
   const lane = (between: number[], near: number): number => {
     const blocks = between.flatMap(index => rows[index]!.map(id => [xOf(id) - CLEAR, xOf(id) + nodeW + CLEAR] as const)).sort((a, b) => a[0] - b[0]);
@@ -426,7 +337,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
     let edge = SIDE / 2;
     for (const [from, to] of blocks) { if (from > edge) free.push([edge, from]); edge = Math.max(edge, to); }
     if (edge < total - SIDE / 2) free.push([edge, total - SIDE / 2]);
-    // A narrow gap between boxes is crossed down its middle; a wide one as near the straight way as it allows.
     const candidates = free.filter(([from, to]) => to - from >= 2 * LANE_PAD).flatMap(([from, to]) => to - from < NARROW ? [(from + to) / 2]
       : [Math.min(to - LANE_PAD, Math.max(from + LANE_PAD, near)), (from + to) / 2, from + LANE_PAD, to - LANE_PAD]);
     const chosen = candidates.filter(x => lanes.every(other => Math.abs(other - x) >= CLEAR))
@@ -442,7 +352,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
     laneOf.set(index, lane(between, (centre.get(edge.from)! + centre.get(edge.to)!) / 2));
   });
 
-  // The ends of each arrow on the sides of its boxes, spread along a side in the order of where each arrow turns to.
   type Side = "top" | "bottom";
   const ends: { edge: number; node: string; side: Side; toward: number }[] = [];
   const kinds = edges.map((edge, index) => {
@@ -470,7 +379,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
     list.sort((a, b) => a.toward - b.toward || a.edge - b.edge)
       .forEach((end, place) => portX.set(`${end.edge}:${end.node}:${end.side}`, xOf(end.node) + nodeW * (place + 1) / (list.length + 1)));
   }
-  // A nearly straight arrow between two rows is drawn straight, with no little step in it.
   edges.forEach((edge, index) => {
     if ((kinds[index] !== "down" && kinds[index] !== "up") || laneOf.has(index)) return;
     const down = kinds[index] === "down";
@@ -481,7 +389,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
   });
   const port = (edge: number, node: string, side: Side): number => portX.get(`${edge}:${node}:${side}`)!;
 
-  // Each arrow as its stretches along the gaps it crosses, with the uprights each stretch meets above and below.
   interface Plan { edge: number; start: Side | "side"; end: Side | "side"; spans: (Span & { gap: number })[] }
   const plans: Plan[] = edges.map((edge, index) => {
     const from = rowOf.get(edge.from)!, to = rowOf.get(edge.to)!, kind = kinds[index];
@@ -493,7 +400,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
     const down = kind === "down";
     const a = port(index, edge.from, down ? "bottom" : "top"), b = port(index, edge.to, down ? "top" : "bottom");
     const first = down ? from : from - 1, last = down ? to - 1 : to;
-    // Going down, a stretch meets the way it came from above it; going up, below it.
     const span = (gap: number, step: number, x: number, y: number): Span & { gap: number } =>
       ({ gap, key: index * 2 + step, from: x, to: y, up: [down ? x : y], down: [down ? y : x] });
     const x = laneOf.get(index);
@@ -502,7 +408,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
   });
   const gapCount = rows.length;
   const settled = Array.from({ length: gapCount }, (_, gap) => tracks(plans.flatMap(plan => plan.spans.filter(span => span.gap === gap))));
-  // A gap is as tall as its tracks need; the gap under the last row is there only when an arrow runs under that row.
   const gapHeight = settled.map((gap, index) => (index === gapCount - 1 ? (gap.count ? (gap.count + 1) * TRACK : 0) : Math.max(GAP_Y, (gap.count + 1) * TRACK)));
   const top: number[] = [];
   rows.forEach((_, index) => { top.push(index ? top[index - 1]! + NODE_H + gapHeight[index - 1]! : 0); });
@@ -515,7 +420,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
   const lines: Line[] = plans.map(plan => {
     const edge = edges[plan.edge]!, a = box(edge.from), b = box(edge.to);
     if (plan.start === "side") {
-      // Neighbours in a row: straight across; a pair joined both ways keeps its two arrows apart.
       const both = edges.some(other => other.from === edge.to && other.to === edge.from);
       const right = a.x < b.x, y = a.y + NODE_H / 2 + (both ? (right ? -6 : 6) : 0);
       return { from: edge.from, to: edge.to, points: [[right ? a.x + a.w : a.x, y], [right ? b.x : b.x + b.w, y]] };
@@ -529,7 +433,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
     return { from: edge.from, to: edge.to, points: points.filter((point, index) => index === 0 || point[0] !== points[index - 1]![0] || point[1] !== points[index - 1]![1]) };
   });
 
-  // A label sits on its arrow's longest stretch that holds it, moved along it until it covers no box and no other label.
   const height = top[top.length - 1]! + NODE_H + gapHeight[gapCount - 1]!;
   const boxes = ids.map(box);
   const taken: { x: number; y: number; w: number; h: number }[] = [];
@@ -566,7 +469,6 @@ export function layoutTeam(nodes: readonly ReportNode[], edges: readonly ReportE
 }
 
 let markers = 0;
-/** A label's width in the label's own font, measured once per text; an estimate where there is no canvas (tests). */
 const widths = new Map<string, number>();
 let measurer: CanvasRenderingContext2D | null | undefined;
 function measureLabel(text: string, font: string): number {
@@ -602,23 +504,13 @@ function teamDiagramHTML(section: Extract<ReportSection, { kind: "team" }>, widt
     `${boxes}${labels}</div>`;
 }
 
-// ---------- the page in the conversation's place ----------
-
 export interface ReportView {
-  /** Shows the report in the conversation's place; `from` gets the focus back when it closes. */
   open(pageId: string, from?: HTMLElement | null): Promise<void>;
   close(): void;
-  /** The report on screen and its revision, if one is. */
   shown(): { id: string; rev: number } | null;
-  /** The same report again, where the owner was reading it, after its member changed it. */
   refresh(): Promise<void>;
 }
 
-/**
- * The report view of one conversation (a member's or a group's): it takes the thread's place in the conversation's page
- * view (`page-view.ts`, which keeps the thread's place and scroll under it and the composer where it is, so the owner can
- * ask for changes) and goes back with the header's arrow. Saving it as a file is the header's button at the top right.
- */
 export function mountReportView(pages: PageView, people: () => ReportPeople): ReportView {
   let view: HTMLElement | null = null;
   let current: { id: string; rev: number; title: string; report: Report } | null = null;
@@ -627,7 +519,6 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
   let drawnWidth = 0;
   let saving = false;
 
-  /** The font a team's labels are measured in: the page's own. */
   const labelFont = (): string => `12px ${getComputedStyle(view!.querySelector<HTMLElement>(".rp-h2") ?? view!).fontFamily}`;
 
   function layout(force = false): void {
@@ -642,10 +533,6 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
     }
   }
 
-  /**
-   * 存成檔案: the report on screen saved as a file, in the member's work folder or else in
-   * Downloads, shown selected in its folder, and a word of where it went.
-   */
   async function share(): Promise<void> {
     if (!view || !current || saving) return;
     saving = true;
@@ -659,7 +546,6 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
     }
   }
 
-  /** What scrolls: the page (`.rp-scroll`), never the view around it. */
   const scroller = (): HTMLElement | null => view?.querySelector<HTMLElement>(":scope > .rp-scroll") ?? null;
 
   function element(): HTMLElement {
@@ -672,13 +558,11 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
       if (goto) {
         event.preventDefault();
         const section = view!.querySelector<HTMLElement>(`#${CSS.escape(goto.dataset.reportGoto!)}`);
-        // The section's title lands where the page's own title stands at rest, clear of the fade.
         if (section) scroller()?.scrollTo({ top: section.offsetTop - 40, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         return;
       }
       const link = target.closest<HTMLAnchorElement>("a[data-report-link]");
       if (link) {
-        // The window never navigates to it: the owner's own browser does.
         event.preventDefault();
         void api.openExternalUrl(link.getAttribute("href") ?? "").catch(() => toaster.show(t("page.failed")));
         return;
@@ -712,7 +596,6 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
     return view;
   }
 
-  /** The report is put away: the view is already closed (the arrow, Escape, or its card leaving the thread). */
   function leave(): void {
     generation++;
     view?.replaceChildren();
@@ -733,18 +616,12 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
     if (mine !== generation || opened?.kind !== "report") return;
     const host = element(), place = keep ? scroller()?.scrollTop ?? 0 : 0;
     current = { id, rev: opened.rev, title: opened.title, report: opened.report };
-    // The view stands first and is measured while it is still empty (one cheap layout); the report is drawn into it after, so a long
-    // report is laid out once, not once for the view's foot, again for its width and again for where it was read.
     if (!host.isConnected) pages.body.replaceChildren(host);
-    // Nothing floats over the report. Saving it as a file is the page's one action, and it stands where a thread's share
-    // stands, at the header's top right (page-view.ts), drawn as a file with an arrow into it: never the arrow out of a
-    // box, which shares a member (the two must not look alike).
     pages.open({ id, title: opened.title, kind: "report", opener, leave, reopen: () => { void show(id, false); }, action: { icon: "fileDown", label: t("page.report.share"), run: () => { void share(); } } });
     host.innerHTML = `<div class="rp-scroll" tabindex="-1"><article class="rp-doc">${reportHTML(opened.title, opened.report, people())}</article></div>`;
     layout(true);
     const page = scroller()!;
     if (place > 0) page.scrollTop = place;
-    // The page takes the keys, so the arrows and Page Down read it.
     if (!keep) page.focus({ preventScroll: true });
   }
 

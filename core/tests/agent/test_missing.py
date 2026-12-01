@@ -1,4 +1,3 @@
-"""Missing prerequisites stay specific through provider checks and persisted steps."""
 import pytest
 
 from raphael_core.failures import Missing, Failure, classify, missing_for

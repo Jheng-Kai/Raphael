@@ -1,19 +1,3 @@
-"""Opening anything: what may be opened, and how a spoken name becomes something to open.
-
-"Open Reddit", "open Spotify" and "open Bluetooth settings" are one command, `open`. What it opens is
-one of three things: a page of the web (`url`), an app of the Start menu (`app`) or a page of the
-Windows settings (`settings`). Which of them a name stands for is found without a list of sites
-(`service`): the apps installed, then what opening has taught Raphael (`targets`), then a domain
-said outright, then the settings pages below, then one question to the language model.
-
-This module is the part that does not move: the rules that every address passes before it is
-opened, whoever suggested it (the speaker, a learned name, the model), and the table of the
-settings pages. The rules are strict on purpose. Only `https://` pages of the public web are
-opened (`http://` when the speaker said it outright); nothing that names this computer or its
-network, no address written as numbers, no login in the address, no other scheme (`file:`,
-`javascript:`, `steam:`...), and nothing that ends in a program or a script.
-"""
-
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -22,8 +6,6 @@ from urllib.parse import urlsplit
 MAX_URL_CHARS = 2048
 _MAX_TARGET_CHARS = 60
 
-# Words that wrap a request in politeness. English ones are whole words, taken out wherever they
-# are; the Chinese and Japanese ones are taken off the ends.
 FILLERS = frozenset(
     "please kindly can could would you the a an my for me now just to it this".split()
 )
@@ -45,15 +27,11 @@ SUFFIXES = tuple(
     )
 )  # fmt: skip
 
-# What is never opened, as the end of an address or of a name: programs, scripts, installers,
-# shortcuts and the like. (A real top-level domain is never one of these.)
 EXECUTABLE_ENDINGS = frozenset(
     "exe bat cmd com ps1 vbs vbe js jse msi msix appx lnk url scr hta dll reg pif msc jar wsf cpl"
     .split()
 )  # fmt: skip
-# ... of which `com` is also the commonest top-level domain, and is kept out of the host check.
 _NOT_A_HOST_ENDING = EXECUTABLE_ENDINGS - {"com"}
-# Top-level domains (and the names under `arpa`) of the local network, never of the public web.
 _LOCAL_ENDINGS = frozenset(
     "local localhost internal lan home corp intranet private localdomain arpa invalid test".split()
 )
@@ -62,9 +40,6 @@ _TLD = re.compile(r"[a-z]{2,63}|xn--[a-z0-9-]{1,59}")
 
 
 def _host_ok(host: str) -> bool:
-    """Whether `host` (ASCII, lower case) is the name of a machine on the public internet: two
-    labels or more, a top-level domain of letters (so no address written as numbers), and not one
-    that is local, or a program."""
     labels = host.split(".")
     if len(labels) < 2 or len(host) > 253:
         return False
@@ -74,10 +49,6 @@ def _host_ok(host: str) -> bool:
 
 
 def validate_url(url: str, *, allow_http: bool = False) -> str | None:
-    """`url` (without the white space around it) if it may be opened, else None.
-
-    `allow_http` is for an address the speaker said with `http://` in it.
-    """
     url = url.strip()
     if not url or len(url) > MAX_URL_CHARS or re.search(r"[\s\x00-\x1f\x7f]", url):
         return None
@@ -108,9 +79,6 @@ _DOMAIN = re.compile(r"(?:(https?)://)?([^\s/?#:@]+)([/?#]\S*)?", re.IGNORECASE)
 
 
 def parse_domain(spoken: str) -> str | None:
-    """The page that `spoken` names when it is a domain (`reddit.com`, `github.com/notifications`,
-    `https://example.org`): an `https://` address, or `http://` when that was said. None when it
-    is anything else, or an address that may not be opened."""
     found = _DOMAIN.fullmatch(unicodedata.normalize("NFKC", spoken).strip())
     if found is None or "." not in found.group(2):
         return None
@@ -119,13 +87,7 @@ def parse_domain(spoken: str) -> str | None:
     return validate_url(f"{scheme}://{found.group(2).lower()}{rest}", allow_http=scheme == "http")
 
 
-# --- the target as it is kept ---------------------------------------------------------------------
-
-
 def clean_target(target: str) -> str:
-    """What is to be opened, as it is compared and kept: in lower case with full-width letters made
-    plain, the English polite words and the Chinese and Japanese ones at the ends taken off, the
-    words one space apart."""
     folded = unicodedata.normalize("NFKC", target).casefold()
     text = " ".join(word for word in folded.split() if word not in FILLERS)
     changed = True
@@ -140,10 +102,6 @@ def clean_target(target: str) -> str:
     return text[:_MAX_TARGET_CHARS].strip()
 
 
-# --- the Windows settings pages -------------------------------------------------------------------
-
-# page -> (the ms-settings: address, the names it is asked for by: Traditional Chinese, English and
-# Japanese, lower case). A name is on one page only.
 SETTINGS_PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
     "bluetooth": ("ms-settings:bluetooth", ("bluetooth", "藍牙", "蓝牙", "ブルートゥース")),
     "display": (
@@ -367,15 +325,12 @@ SETTINGS_PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
 SETTINGS_URIS = frozenset(uri for uri, _ in SETTINGS_PAGES.values())
 _PAGE_OF_NAME = {name: uri for uri, names in SETTINGS_PAGES.values() for name in names}
 
-# The words that say "the settings of": taken off a target before it is looked for among the names.
 _SETTINGS_WORDS = re.compile(
     r"設定アプリ|設定頁面|設定画面|設定を|の設定|設定|设置|設置|頁面|页面|\bsettings\b|\bsetting\b|\bpage\b"
 )
 
 
 def _contains(text: str, name: str) -> bool:
-    """Whether `name` is in `text` as a name: where it starts or ends with a letter or digit of
-    ASCII, it is not the middle of a longer word."""
     start = text.find(name)
     while start != -1:
         end = start + len(name)
@@ -390,13 +345,6 @@ def _contains(text: str, name: str) -> bool:
 
 
 def match_settings(target: str, *, bare: bool) -> str | None:
-    """The `ms-settings:` address of the page `target` asks for, or None.
-
-    With the word for settings in it ("bluetooth settings", "藍牙設定"), the target is a page when
-    it holds the name of one. Without it, only when it is a name and nothing more, and only if
-    `bare`: that is the last stage of finding what to open, after the apps, so that a name that is
-    also an app (the camera) is the app. A sentence that only mentions a page is none.
-    """
     text = clean_target(target)
     core = " ".join(_SETTINGS_WORDS.sub(" ", text).split())
     if not core:
@@ -413,12 +361,8 @@ def match_settings(target: str, *, bare: bool) -> str | None:
 
 @dataclass(frozen=True)
 class Opening:
-    """What is to be opened, and how it was found."""
-
-    kind: str  # "url", "app" (target: the id of an app of the Start menu) or "settings"
-    target: str  # the address, the app id or the ms-settings: address
-    step: str  # "settings", "app", "learned", "domain", "model" (what found it; logged)
-    # The name to teach Raphael when the opening worked; set for an address the model found.
+    kind: str
+    target: str
+    step: str
     learn_as: str | None = None
-    # What to call it when saying it was opened: an app's name as the Start menu shows it, a site's name or address.
     label: str = ""

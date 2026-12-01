@@ -1,4 +1,3 @@
-"""Public activity separates owner attention from task dependencies."""
 import pytest
 from raphael_core.members.activity import Activity, step
 

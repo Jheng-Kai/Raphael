@@ -1,5 +1,3 @@
-"""CLI stream steps use the shared activity table, without launching a CLI."""
-
 from types import SimpleNamespace
 
 import pytest

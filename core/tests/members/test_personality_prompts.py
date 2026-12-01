@@ -1,5 +1,3 @@
-"""Only the selected speaker's character reaches the answering model."""
-
 import pytest
 from raphael_core.agent.history import AgentHistory
 
@@ -21,14 +19,11 @@ async def test_narrated_prompt_contains_only_its_own_persona_and_thread(setup, c
     await typed(rig, "Start", who.id if who else 0, source=source)
     system, team_now = (message["content"] for message in client.chat_calls[0]["messages"][:2])
     messages = str(client.chat_calls[0]["messages"])
-    # The team as it is now comes with the message; the system prompt holds the speaker and its rules alone, so it
-    # is the same at the next turn (tests/agent/test_cache_sessions.py).
     assert "<team_roster>" in team_now and "<team_roster>" not in system
     for person in (first, second):
         if who is None or person.id != who.id:
             assert person.name in team_now and person.role in team_now
     if who:
-        # Raphael is the guide, not a slime: the roster lists the slimes only.
         assert '"name": "Raphael"' not in team_now and "拉斐爾" not in team_now and '"coordination_duty": "primary_contact"' in team_now
     assert "ask_member" in system and "another member's thread" in system
     assert "Without one, use the interface language." in system
@@ -59,7 +54,7 @@ async def test_voice_answer_keeps_raphael_persona_without_member_personalities(s
     system, told = client.json_calls[0]["system"], client.json_calls[0]["user"]
     assert "You are Raphael" in system and "主人" not in system
     assert "MEMBER-ONLY-CHARACTER" not in system + told
-    assert "<team_roster>" in told and "<team_roster>" not in system  # the team comes with the message
+    assert "<team_roster>" in told and "<team_roster>" not in system
 
 
 @pytest.mark.parametrize("caller", ["raphael", "coach"])
@@ -78,7 +73,6 @@ async def test_naming_another_members_lesson_queries_the_member_as_itself(setup,
     caller_system, caller_told = (message["content"] for message in client.chat_calls[0]["messages"][:2])
     target_system = client.chat_calls[1]["messages"][0]["content"]
     assert "ask_member" in caller_system and "another member's thread" in caller_system
-    # Who is on the team comes with the message, never a colleague's character.
     assert teacher.name in caller_told and teacher.role in caller_told
     assert teacher.personality not in caller_system + caller_told
     assert teacher.personality in target_system and coach.personality not in target_system
@@ -116,18 +110,15 @@ async def test_relaying_a_lesson_preserves_the_owner_as_the_japanese_quotes_spea
     assert f"owner: {question}" in target_prompt
     assert f"assistant (member {teacher.id}): 今天練習自我介紹。" in target_prompt
     assert f"assistant (member {teacher.id}): 先用中文說說你的興趣。" in target_prompt
-    # The fake repeats the live model's unmarked quote; provenance comes from the real thread.
     assert f"小葵: {answer.splitlines()[0]}" in str(tool)
     assert f"owner: {question}" in str(tool)
     scope = {"member_id": 0}
     if source == "voice":
         scope["conversation_id"] = rig.service.conversations.main(0)
     assert not any(t["route"] == "exchange" for t in (await rig.call("agent.history.list", scope))["turns"])
-    # Both sides keep the exchange: the asked member's chat holds the question it was asked.
     taught = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     assert [t["question"] for t in taught if t["route"] == "exchange"] == [request]
     [exchange] = [AgentHistory(rig.conn).get(r[0]) for r in rig.conn.execute("SELECT id FROM agent_turns WHERE scope='exchange'")]
-    # The record keeps the plain words; only the tool data the asker reads carries the speakers.
     assert (exchange.question, exchange.text) == (request, answer)
 
 
@@ -202,7 +193,6 @@ async def test_team_creation_keeps_personality_separate_from_work_instructions(s
     created = team.members.find("Teacher")
     assert created is not None and created.personality == "Strict, patient."
     assert created.instructions == "Teach N1."
-    # member_create is found, not listed (decision 2): find_tools returns this schema with its personality field.
     from raphael_core.management import DEFINITIONS
     assert "member_create" not in {t["function"]["name"] for t in client.chat_calls[0]["tools"]}
     assert "personality" in DEFINITIONS["member_create"]["parameters"]["properties"]

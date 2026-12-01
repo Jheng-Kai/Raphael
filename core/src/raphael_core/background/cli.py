@@ -1,4 +1,3 @@
-"""Adapt the existing CLI member loop to the background worker's tool/approval contract."""
 import json
 import re
 from types import SimpleNamespace
@@ -11,13 +10,10 @@ from ..worker.loop import WRAP_UP, Stop, ToolOutcome
 from ..computer.local_tools import command_of, command_scope, is_local, on_screen_refusal, run_context, BACKGROUND_WAIT_S
 from .snapshot import USE_TOOL
 
-# How many calls a task that reached a ceiling may make after being asked to report, before it is ended.
 CEILING_PATIENCE = 3
 
 
 def room_conversation(room_id, thread_id):
-    """The conversation id of a member's native session in a room thread (a folder name too: Codex and Gemini keep their
-    home beside the workspace)."""
     return f"room-{room_id}-{thread_id}"
 
 
@@ -25,14 +21,6 @@ _ROOM_THREAD = re.compile(r"room-(\d+)-(\d+)")
 
 
 class RoomCliSessions:
-    """The native CLI sessions of room replies and tasks.
-
-    A conversation id of the form `room-<room>-<thread>` (`room_conversation`) is a member's one session in that room
-    thread: with a database it is kept in `room_cli_sessions`, so that a CLI member resumes it reply after reply, sent only
-    what is new, and after a restart. It goes with its room, its thread and its member (the table's triggers), and with
-    the clear-all paths (`Sessions.clear`). Any other id (a task's own `room-task-<id>`, a memory pass) is kept in memory
-    for the loop that uses it: it resumes nothing else. `locks` are shared by every loop that uses this object, so two
-    replies of one member in one thread take turns."""
     def __init__(self, conn=None, now_ms=wall_clock_ms):
         self.locks = {}
         self.conversations = SimpleNamespace(resolve=lambda member, conversation: conversation)
@@ -55,7 +43,6 @@ class RoomCliSessions:
         if room := self._room(conversation_id):
             if not isinstance(session, str) or not 0 < len(session) <= 512:
                 return
-            # A deleted room or thread is not revived by a late notification; a new session id starts without a cursor.
             with self._conn:
                 self._conn.execute(
                     "INSERT INTO room_cli_sessions(room_id,thread_id,member_id,brain,session_id,state,updated_at_ms) "
@@ -97,13 +84,10 @@ class RoomCliSessions:
 
 def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=None):
     refused = [0]
-    # A CLI member's reply in a room thread goes on in its own session there (`RoomCliSessions`), sent what is new
-    # (agent/cli/context.py `resumed_user`); `spec["room"]` is what the room gave it for that (members/rooms.py).
     room = spec.get("room") if task.scope == "room" and sessions is not None else None
 
     async def execute(call_id, name, arguments):
         if name == "cli_permission":
-            # Native shell/file permission is not an alternative to Raphael's tool gate, unless the owner gave them all.
             if task.scope == "room":
                 return ToolOutcome(False,"room_speech_only",instruction="Start this as private work with handoff.")
             from ..agent.data_floor import WRITE_REFUSAL
@@ -113,10 +97,8 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
             with command_scope(run_context(run)):
                 words = run._gate.refused_for_call(name, arguments)
             if words:
-                # A write into a project that is not the member's is refused before anything is asked, in every mode (R-FILE-06).
                 return ToolOutcome(False, "forbidden", instruction=words)
             if refusal := on_screen_refusal(command_of(arguments)):
-                # A task shows nothing on the owner's screen, 全部允許 or not (R-PC-06).
                 return ToolOutcome(False, "shows_on_screen", instruction=refusal)
             if access == "read":
                 from .snapshot import BUILTIN, ToolRef
@@ -130,8 +112,6 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
             data = error.data if isinstance(error.data, dict) else {}
             stop = data.get("stop")
             if isinstance(stop, str) and stop.startswith("limit_") and refused[0] < CEILING_PATIENCE:
-                # A ceiling: the CLI makes its own model calls, so it is told to report in place of the call it
-                # asked for, and its final answer is the task's result (`TaskRun.ceiling`).
                 refused[0] += 1
                 run.ceiling = stop
                 return ToolOutcome(False, "limit", instruction=WRAP_UP)
@@ -139,7 +119,7 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
                 called = arguments.get("name") if name == USE_TOOL and isinstance(arguments, dict) else name
                 ref = run.snapshot.refs.get(called) if isinstance(called, str) else None
                 if ref is not None and is_local(ref.key):
-                    loop.approval_wait_s = BACKGROUND_WAIT_S + 60  # the question's own end (BackgroundService._expire) comes first
+                    loop.approval_wait_s = BACKGROUND_WAIT_S + 60
                 raise Stop(stop, data.get("detail")) from None
             raise
         outcome = tool_outcome(result)
@@ -147,9 +127,6 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
             run.ceiling = outcome.stop_after
             outcome.note = WRAP_UP
         if outcome.replace_tools:
-            # The member's computer changed (the driver's own catalog): the one change of the list a
-            # task takes, and the CLI starts again in its own session to read it. What find_tools finds is
-            # called with use_tool and changes nothing.
             listed()
             outcome.tools = list(loop.tools)
             loop.reload_note, loop.catalog_changed = cli_loop.COMPUTER_CHANGED, True
@@ -167,8 +144,6 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
         thinking=lambda text: None, event=progress, skill_notice=getattr(run, "skill_notice", None),
         reply=getattr(run, "_reply", None), execute=execute, quota=quota, wait_timeout_s=wait_s,
         rate_limit_waits=cli_loop.ROOM_RATE_LIMIT_WAITS_S, alive=run.touch, acted=lambda: run.acted,
-        # The task's own clock of the last word to the owner: its updates are messages through `run._reply`, as an API
-        # task's are (agent/progress_updates.py); a meeting's reply and a routine have none.
         updates=getattr(run, "updates", None), owner_language=getattr(run, "owner_language", None),
         escalate_repetition=False)
     def listed():

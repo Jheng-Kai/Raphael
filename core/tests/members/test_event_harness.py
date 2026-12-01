@@ -1,5 +1,3 @@
-"""API and CLI turns manage when through the existing shared routine tools."""
-
 import pytest
 
 from agent.test_narration import chat

@@ -1,35 +1,23 @@
-// Where Raphael and its bubble stand beside what the tour points at. Pure geometry: the view measures, this decides.
-
 export interface Box { left: number; top: number; width: number; height: number }
-/** The side of the target the bubble stands on. It can move inside when a large dialog leaves no room beside it. */
 export type Side = "right" | "left" | "above" | "below" | "inside";
 
 export interface PlaceInput {
-  /** What is pointed at, with the room it is given round it; null when nothing is (the group stands in the middle). */
   spot: Box | null;
   view: { width: number; height: number };
   bubble: { width: number; height: number };
-  /** Raphael's slime is a square of this side. */
   slime: number;
-  /** The light extends beyond both sides of the portrait. */
   slimeInset?: number;
-  /** Other surfaces to keep clear, such as the control that opened a highlighted dialog. */
   clear?: readonly Box[];
-  /** Controls that remain visible around the target or in its open layer. */
   controls?: readonly Box[];
   slimeFirst?: boolean;
-  /** The sides to try first. */
   prefer: readonly Side[];
-  /** Above or below the target Raphael stands over its middle (`center`) or at its left edge (`start`). */
   align?: "center" | "start";
 }
 
 export interface Placement { side: Side; slime: Box; bubble: Box }
 
-/** The space between Raphael and its words, and between the group and the target. */
 export const GROUP_GAP = 8;
 export const SPOT_GAP = 12;
-/** What the group keeps clear of the window's edges; the top also clears the caption strip. */
 export const EDGE = 12;
 export const EDGE_TOP = 44;
 
@@ -45,14 +33,12 @@ const clamp = (value: number, low: number, high: number): number => Math.max(low
 
 export const groundBox = (slime: Box, inset: number): Box => ({ ...slime, left: slime.left - inset, width: slime.width + 2 * inset });
 
-/** The two boxes of a group, from where its slime stands (`slimeLeft` to its left edge, with the words on the side `words` says). */
 function group(input: PlaceInput, slimeLeft: number, bubbleTop: number, words: "after" | "before"): Placement & { all: Box } {
   const { slime, bubble, slimeInset = 0 } = input;
   slimeLeft = Math.round(slimeLeft);
   bubbleTop = Math.round(bubbleTop);
   const bubbleLeft = words === "after" ? slimeLeft + slime + GROUP_GAP : slimeLeft - GROUP_GAP - bubble.width;
   const bubbleBox: Box = { left: bubbleLeft, top: bubbleTop, width: bubble.width, height: bubble.height };
-  // Raphael stands on the ground of the words: its feet at the bubble's foot (over the bubble's top when the words are one short line).
   const slimeBox: Box = { left: slimeLeft, top: bubbleTop + bubble.height - slime, width: slime, height: slime };
   const ground = groundBox(slimeBox, slimeInset);
   const left = Math.min(bubbleBox.left, ground.left), right = Math.max(bubbleBox.left + bubbleBox.width, ground.left + ground.width);
@@ -77,23 +63,19 @@ function candidate(side: Side, input: PlaceInput): Placement & { all: Box } {
   if (side === "above" || side === "below") {
     const top = side === "above" ? spot.top - SPOT_GAP - bubble.height : spot.top + spot.height + SPOT_GAP;
     const slimeLeft = align === "start" ? spot.left : spot.left + spot.width / 2 - slime / 2;
-    // The words go to the right of Raphael; where the window has no room for them, to its left.
     const after = input.slimeFirst || slimeLeft + slime + GROUP_GAP + bubble.width <= view.width - EDGE;
     const placed = group(input, slimeLeft, top, after ? "after" : "before");
-    // A group that sticks out sideways slides back in, Raphael still over (or under) the target.
     const minShift = Math.max(-placed.all.left, EDGE - placed.bubble.left, EDGE - placed.slime.left);
     const maxShift = Math.min(view.width - placed.all.left - placed.all.width,
       view.width - EDGE - placed.bubble.left - bubble.width, view.width - EDGE - placed.slime.left - slime);
     const shift = clamp(0, minShift, maxShift);
     return { ...group(input, slimeLeft + shift, top, after ? "after" : "before"), side };
   }
-  // inside: the lower right of the target, kept in the window (a target too small to hold it still gives a group that is in view).
   const right = Math.min(spot.left + spot.width, view.width) - 24, bottom = Math.min(spot.top + spot.height, view.height) - 24;
   const top = Math.max(EDGE_TOP + Math.max(0, slime - bubble.height), bottom - bubble.height);
   return { ...group(input, Math.max(EDGE, right - bubble.width - GROUP_GAP - slime), top, "after"), side };
 }
 
-/** Move a box the shortest distance to a free position, within the given bounds. */
 function nearestFree(box: Box, bounds: Box, obstacles: readonly Box[]): Box | undefined {
   const { width, height } = box;
   const right = bounds.left + bounds.width, bottom = bounds.top + bounds.height;
@@ -115,7 +97,6 @@ function nearestFree(box: Box, bounds: Box, obstacles: readonly Box[]): Box | un
   return best;
 }
 
-/** Try the sides of an open layer, its header, then the dim above or below it. */
 export function placeAroundLayer(input: PlaceInput, layer: Box, header?: Box): Placement | null {
   const { view, spot } = input;
   const clampArea = (left: number, top: number, right: number, bottom: number): Box => {
@@ -149,10 +130,6 @@ export function placeAroundLayer(input: PlaceInput, layer: Box, header?: Box): P
   return null;
 }
 
-/**
- * A strip beside a layer too narrow for Raphael beside its words (a narrow sidebar, a long language): the bubble fills the strip
- * against the layer's edge and Raphael stands on its top edge, `foot` being where the portrait's drawn foot is in its box.
- */
 export function placeStacked(input: PlaceInput, strip: Box, against: "left" | "right", foot: number): Placement | null {
   const { bubble, slime, view, spot } = input;
   if (bubble.width > strip.width) return null;
@@ -168,10 +145,6 @@ export function placeStacked(input: PlaceInput, strip: Box, against: "left" | "r
   return within(placed.slime, view) && within(placed.bubble, view) ? placed : null;
 }
 
-/**
- * The last resort while something that fills the window is looked at: the group stands on it, at its lower right, clear of what
- * must stay readable there (its title, a composer). A box that covers most of the area is what is looked at itself, not a control.
- */
 export function placeInside(input: PlaceInput, area: Box): Placement {
   const { view } = input;
   const placed = candidate("inside", { ...input, spot: area });
@@ -184,7 +157,6 @@ export function placeInside(input: PlaceInput, area: Box): Placement {
   return { side: "inside", slime: shift(placed.slime), bubble: shift(placed.bubble) };
 }
 
-/** Search the free window when the usual anchors are crowded. */
 function placeInWindow(input: PlaceInput, placed: ReturnType<typeof candidate>, obstacles: readonly Box[]): Placement {
   const { view, slimeInset = 0 } = input;
   const bounds = { left: EDGE, top: EDGE_TOP, width: view.width - 2 * EDGE, height: view.height - EDGE_TOP - EDGE };
@@ -199,7 +171,6 @@ function placeInWindow(input: PlaceInput, placed: ReturnType<typeof candidate>, 
   return candidate("inside", { ...input, spot: null });
 }
 
-/** The first side whose group fits in the window and clears the target and other surfaces. */
 export function placeGroup(input: PlaceInput): Placement {
   const order = [...input.prefer, ...ALL.filter(side => !input.prefer.includes(side))].filter(side => side !== "inside");
   const clear = [...(input.clear ?? []), ...(input.controls ?? [])];
@@ -213,7 +184,6 @@ export function placeGroup(input: PlaceInput): Placement {
     const found = candidate(side, input);
     if (fits(found)) return found;
     if (side === "below") continue;
-    // A target may be lower than a nearby control or panel. Try again above its top edge.
     for (const box of clear) {
       const top = box.top - SPOT_GAP - found.bubble.height;
       if (top >= found.bubble.top) continue;

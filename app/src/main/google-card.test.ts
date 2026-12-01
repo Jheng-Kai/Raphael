@@ -26,18 +26,15 @@ describe("the owner's own Google card", () => {
   test("walks the steps, gives the scopes and the address to copy, and asks for the two fields", () => {
     const html = connectorCardHTML(card());
     expect(visible(html)).toContain("用你自己的 Google 帳號連接 Gmail 與日曆，不經過 Composio。");
-    // Five numbered steps, open (this is the card's work), then what to copy.
     expect([...html.matchAll(/<li>/g)]).toHaveLength(5);
     expect(html).toContain('aria-expanded="true"');
     expect(html).not.toMatch(/class="card-detail"[^>]* hidden/);
     expect(html).toContain(`data-copy="${SCOPES.join("\n")}"`);
     expect(html).toContain('data-copy="http://127.0.0.1"');
     expect(html).toContain(`>${SCOPES.join("\n")}</textarea>`);
-    // The secret is masked; nothing typed or kept is in the markup.
     expect(html).toMatch(/type="password" data-setup-field="client_secret"/);
     expect(html).toMatch(/type="text" data-setup-field="client_id"/);
     expect(html).not.toMatch(/ value="(?!http:\/\/127\.0\.0\.1)/);
-    // One primary button, inside the form: no second footer action, and the title names the app.
     expect([...html.matchAll(/data-inline-submit/g)]).toHaveLength(1);
     expect(visible(html)).toContain("連接 Google");
     expect(actions(html)).toEqual([]);
@@ -52,7 +49,6 @@ describe("the owner's own Google card", () => {
     expect(actions(pending)).toEqual(["card-connect"]);
     expect(visible(pending)).toContain("連接 Google");
     expect(visible(connectorCardHTML(card({ google: kept, reconnect: true })))).toContain("重新連接 Google");
-    // Not signed in because the owner declined: the same single button, with the cause said.
     const denied = connectorCardHTML(card({ google: kept, state: "failed", error: "denied", retry: true, fix: null }));
     expect(visible(denied)).toContain(t("card.denied"));
     expect(actions(denied)).toEqual(["card-connect"]);
@@ -90,11 +86,10 @@ describe("the owner's own Google card", () => {
     const connect = vi.fn(async (_id: string, _fields: Record<string, string>) => ({ connected: true }));
     const controller = mountInlineConnectionSetup(thread, connect);
     await vi.waitFor(() => expect(thread.querySelectorAll("[data-setup-field]")).toHaveLength(2));
-    // The form is the card's own: nothing is read from the catalog.
     expect(api.connectorsToolkit).not.toHaveBeenCalled();
     const [id, secret] = [...thread.querySelectorAll<HTMLInputElement>("[data-setup-field]")];
     thread.querySelector<HTMLButtonElement>("[data-inline-submit]")!.click();
-    expect(connect).not.toHaveBeenCalled(); // both are required
+    expect(connect).not.toHaveBeenCalled();
     id!.value = "123-abc.apps.googleusercontent.com"; secret!.value = "GOCSPX-synthetic-secret";
     thread.querySelector<HTMLButtonElement>("[data-inline-submit]")!.click();
     await vi.waitFor(() => expect(connect).toHaveBeenCalledExactlyOnceWith("g1", { client_id: "123-abc.apps.googleusercontent.com", client_secret: "GOCSPX-synthetic-secret" }));

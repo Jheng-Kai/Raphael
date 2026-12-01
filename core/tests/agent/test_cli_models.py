@@ -1,5 +1,3 @@
-"""Model discovery uses public metadata, never inference or credential contents."""
-
 import json
 import sys
 from pathlib import Path
@@ -14,7 +12,6 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def no_program_read(monkeypatch):
-    """The fake CLIs here are Python scripts: there is no program file of the CLI's to read its registry from."""
     monkeypatch.setattr("raphael_core.agent.cli.models.claude_registry", lambda command: [])
 
 
@@ -44,7 +41,6 @@ def test_claude_config_resolves_alias_default(tmp_path):
     assert all(m["reasoning_efforts"] == ["low", "medium", "high", "xhigh", "max"] for m in models)
 
 
-# The shape the installed CLI (2.1.316) answers `initialize` with, as seen live.
 CLAUDE_INITIALIZE = [
     {"value": "default", "resolvedModel": "claude-opus-5-5", "displayName": "Default (recommended)", "supportedEffortLevels": ["low", "max"]},
     {"value": "opus", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5", "description": "For complex work", "supportsEffort": True,
@@ -203,9 +199,6 @@ def test_agy_names_a_model_without_the_depth_it_writes_in_brackets(tmp_path):
 
 
 def fake_agy(tmp_path, *, signed_in=True, delay=0.0, refuse_code=1, name="agy.py"):
-    """A fake `agy`: `models` lists two models when it is signed in, and refuses as agy does when it is not (exit
-    `refuse_code`). `signed_in` is True, False, or a path: signed in once that file exists, as a sign-in being done.
-    It answers after `delay` seconds, and checks that it is asked in a private Gemini folder, never the owner's own."""
     marker = str(signed_in) if isinstance(signed_in, Path) else None
     script = tmp_path / name
     script.write_text(f"""import os, sys, time
@@ -230,8 +223,6 @@ else:
 
 
 async def test_antigravity_says_its_own_sign_in_and_lists_its_models_in_a_private_folder(tmp_path):
-    """R-CLI-SIGNIN-07: agy may keep its sign-in somewhere no item says (a token too large for the system's store goes to
-    its own file), so what it says listing its models, asked as a member's run starts it, is its sign-in."""
     from raphael_core.agent.cli.discovery import CliBrains
 
     folder = tmp_path / ".gemini"
@@ -240,7 +231,7 @@ async def test_antigravity_says_its_own_sign_in_and_lists_its_models_in_a_privat
     brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": fake_agy(tmp_path)})
     try:
         source = (await brains.list())["clis"][2]
-        assert source["name"] == "Antigravity" and source["logged_in"] is False  # nothing has said so yet
+        assert source["name"] == "Antigravity" and source["logged_in"] is False
         assert source["login_command"] == "agy"
         await asyncio.wait_for(brains._model_refresh, 5)
         source = (await brains.list())["clis"][2]
@@ -252,24 +243,21 @@ async def test_antigravity_says_its_own_sign_in_and_lists_its_models_in_a_privat
 
 
 async def test_antigravity_that_says_it_is_signed_out_is_signed_out_until_its_sign_in_changes(tmp_path):
-    """R-CLI-SIGNIN-07: an item agy can no longer use is no sign-in when agy says so; the item written anew is asked about."""
     from raphael_core.agent.cli.discovery import CliBrains, SIGNED_OUT_ASK_S
 
     item = ["stamp 1"]
     brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": fake_agy(tmp_path, signed_in=False)},
                        credentials=lambda: item[0])
     try:
-        assert (await brains.list())["clis"][2]["logged_in"] is True  # the item is there, agy not yet asked
+        assert (await brains.list())["clis"][2]["logged_in"] is True
         await asyncio.wait_for(brains._model_refresh, 5)
         source = (await brains.list())["clis"][2]
         assert source["logged_in"] is False and not source["available"] and source["models"] == []
         assert brains._verdict["gemini"] == (False, "stamp 1")
-        # Asked again now and then, not at every read.
         assert not brains._needs_models("gemini")
         brains._last_used += SIGNED_OUT_ASK_S + 1
         assert brains._needs_models("gemini")
         brains._last_used -= SIGNED_OUT_ASK_S + 1
-        # A sign-in done in a terminal writes the item anew: it is the sign-in until agy is asked again.
         item[0] = "stamp 2"
         brains.invalidate("gemini")
         assert brains.logged_in("gemini") is True and brains._needs_models("gemini")
@@ -278,7 +266,6 @@ async def test_antigravity_that_says_it_is_signed_out_is_signed_out_until_its_si
 
 
 def test_the_retired_gemini_clis_files_are_no_sign_in_of_antigravity(tmp_path):
-    """R-CLI-SIGNIN-07: agy reads neither `oauth_creds.json` nor `google_accounts.json`; they only remain from Gemini CLI."""
     from raphael_core.agent.cli.discovery import CliBrains
 
     (tmp_path / ".gemini").mkdir()
@@ -289,7 +276,6 @@ def test_the_retired_gemini_clis_files_are_no_sign_in_of_antigravity(tmp_path):
 
 
 async def test_only_models_listed_say_antigravity_is_signed_in(tmp_path):
-    """R-CLI-SIGNIN-07: agy's refusal is its verdict whatever its exit code, and a list with no model says nothing."""
     from raphael_core.agent.cli.models import antigravity_models
 
     folder = tmp_path / "private" / ".gemini"
@@ -308,8 +294,6 @@ async def test_only_models_listed_say_antigravity_is_signed_in(tmp_path):
 
 
 async def test_a_refused_antigravity_run_has_agy_asked_again_at_the_next_read(tmp_path):
-    """R-CLI-SIGNIN-07: agy that listed its models an hour's worth ago is asked again as soon as a run is refused for its
-    sign-in, so a sign-in it can no longer use reads 未登入 at the next read instead of after the hour."""
     from raphael_core.agent.cli.discovery import CliBrains
 
     marker = tmp_path / "signed-in"
@@ -319,7 +303,7 @@ async def test_a_refused_antigravity_run_has_agy_asked_again_at_the_next_read(tm
         await brains.list()
         await asyncio.wait_for(brains._model_refresh, 5)
         assert (await brains.list())["clis"][2]["logged_in"] is True and not brains._needs_models("gemini")
-        marker.unlink()  # the token was revoked
+        marker.unlink()
         brains.sign_in_lost("gemini", "expired")
         assert brains._needs_models("gemini")
         await brains.list()

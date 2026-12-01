@@ -1,5 +1,3 @@
-"""Native skill mounting uses fake CLI processes and synthetic packages only."""
-
 import json
 import os
 import sys
@@ -76,9 +74,6 @@ for line in sys.stdin:
 
 
 async def test_codex_is_told_of_every_skill_and_handed_none_of_their_documents_in_a_turn(tmp_path):
-    """A member given thirty skills on Codex: every turn named all of them as `skill` inputs, which Codex takes as the owner
-    calling each one (codex-rs skills/selection.rs, an explicit mention). In Codex itself a skill is known from its listing and
-    read when it is needed, and only the one the owner names is called; Raphael's / call carries that one in the words."""
     skills = []
     for index in range(30):
         folder = tmp_path / "skills" / f"skill-{index}"
@@ -185,7 +180,6 @@ print(json.dumps({"type": "result", "subtype": "success", "result": body}))
     monkeypatch.setattr(tempfile.TemporaryDirectory, "cleanup", observed_cleanup)
     for expected in ("first", "first", "second"):
         if expected == "second":
-            # Editing a nested file in place leaves the package root's directory mtime alone.
             helper.write_text(expected, encoding="utf-8")
         with monkeypatch.context() as patch:
             patch.setattr(Path, "open", observed)

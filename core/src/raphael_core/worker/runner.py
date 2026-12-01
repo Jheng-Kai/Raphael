@@ -1,37 +1,3 @@
-"""The worker process: `raphael-core.exe --worker` (`python -m raphael_core --worker`).
-
-It speaks JSON-RPC with the core that started it, on stdin and stdout, and ends when stdin closes:
-a core that is gone leaves it nothing to do. The core calls:
-
-- `worker.hello {}`: answered with the protocol version and the process id (the start-up handshake);
-- `task.run {task_id, system, user, tools, limits, context_window}`: carry the task out
-  (`loop.run_task`) and answer with how it ended. Tasks run side by side, one per id. A task that goes
-  on after the owner answered its question is given `messages` (the whole conversation, as it was given
-  back) in place of `system` and `user`; a task that pauses for a question answers with the conversation
-  as it stands (`messages`) and the id of the call that waits (`waiting_call`). Words of the owner the
-  task was handed and had not read when it paused come again with it (`owner_input`, each `{text, ticket}`);
-- `task.cancel {task_id}` (a notification): stop the task at once;
-- `task.steer {task_id, text, ticket}`: words of the owner for the task's model at its next step, answered
-  with whether the task took them. `ticket` (optional) is their message's turn id;
-- `task.withdraw {task_id, ticket}`: take those words back before the model reads them, answered with
-  whether they were still unread (sent as a notification, it is not answered).
-
-and, while a task runs, the worker calls the core's `host.chat {task_id, messages, tools}` for a
-reply of the model (with `room`, how many times the usual limit on a reply, when it asks again for a
-call that the limit cut off; the reply says `finish_reason: "length"` when it was cut off),
-`host.tool {task_id, call_id, name, arguments}` for the result of a tool (with `note`, a line of the core's that
-goes after it) and
-`host.summarize {task_id, system, user, max_tokens}` for the checkpoint of a long task. A refusal of
-any comes as an error whose data says `stop`, and the loop ends with it. A task here has nobody in it
-to read a note about a call that repeats itself, so the loop ends it (`tool_guardrails`). It tells the core
-`host.read {task_id, ticket}` (a notification) the moment the model is given words of the owner that came
-with a ticket, before the request that gives them: the core settles that message then (R-QUEUE-11).
-
-stdout is claimed for the protocol before anything else is done (`stdio_server.claim_stdout`). This
-module imports the loop and the channel and nothing of the core's other side: no keys, no database,
-no plugins (see the package docstring). Nothing here logs a task, a prompt, an argument or a result.
-"""
-
 import asyncio
 import contextlib
 import logging
@@ -53,8 +19,6 @@ logger = logging.getLogger(__name__)
 
 
 class CoreHost:
-    """The core, as the loop's `Host`: every call is a request to it."""
-
     def __init__(self, peer: Peer, task_id: int) -> None:
         self._peer = peer
         self._task_id = task_id
@@ -156,9 +120,6 @@ def _result(outcome: Outcome) -> dict:
 
 
 class Worker:
-    """What the process does with its peer: the methods the core calls. Tasks run side by side, each
-    on its own id; the core decides how many."""
-
     def __init__(self, peer: Peer) -> None:
         self._peer = peer
         self._cancelled: dict[int, asyncio.Event] = {}
@@ -210,9 +171,7 @@ class Worker:
                 messages=messages,
                 limits=_limits(params.get("limits")),
                 cancelled=cancelled,
-                guardrails=ToolGuardrails(hard_stop=True),  # nobody is in a background task to read a note
-                # Nobody is there to say "try again" either: a run that ends on a failed call is told what failed and
-                # what it has not tried, up to twice (R-PERSIST-03).
+                guardrails=ToolGuardrails(hard_stop=True),
                 corrective_rounds=2,
                 context_window=window if type(window) is int else None,
             )
@@ -260,15 +219,13 @@ def _is_tool(tool: Any) -> bool:
 
 
 async def _lines_from_stdin() -> AsyncIterator[str]:
-    """The lines of stdin. A thread reads them (asyncio's pipe support for stdin is unreliable on
-    Windows), as in `stdio_server`."""
     loop = asyncio.get_running_loop()
     inbox: asyncio.Queue[str | None] = asyncio.Queue()
 
     def post(item: str | None) -> None:
         try:
             loop.call_soon_threadsafe(inbox.put_nowait, item)
-        except RuntimeError:  # the loop is closed: we are stopping
+        except RuntimeError:
             pass
 
     def read() -> None:
@@ -301,7 +258,6 @@ async def serve(output: Any) -> None:
 
 
 def main() -> None:
-    """The entry point of `--worker`. Returns when the core closes our stdin."""
     logging.basicConfig(
         stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )

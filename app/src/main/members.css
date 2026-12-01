@@ -1,35 +1,13 @@
-/* The members of the 拉斐爾 page (members-shell.ts): the member column, the chat between, the details
-   panel, and their dialogs. Colours are the app's tokens (styles.css); Raphael's gold (--rg-*) is only
-   where a question waits for the owner. The sizes are the page's own fluid
-   tokens (--pa-*, at the top of agent.css): compact in a small window, roomy in a maximised one.
-
-   Raphael's face is its emblem exactly as it is at the bottom right: bare, with no background,
-   border, ring, disc, shadow or circle crop, wherever it shows (the column, the pill, the panel, the
-   thread). So no rule here styles `.av` itself or the element a face is drawn into beyond its size:
-   the members' own faces are styled by `.mb-av` alone, which Raphael's never carries (members.ts
-   `faceHTML`). A test reads this sheet to keep it so (members-emblem.test.ts). */
-
-/* ---------- the page: the column, the chat, the panel ---------- */
 .page.page-agent { position: relative; max-width: none; height: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) max(300px, min(var(--panel-live, var(--pa-det)), calc(100% - var(--pa-conv-min)))); }
-/* The chat has no strip above it: its header is the window's top row (`--pa-top`) and the thread passes under it. The header takes no
-   room (its row is as tall as its negative margin), so the stage reaches the window's top; the thread keeps `--row-lead` of padding
-   so that its first message stands clear of the row, and what scrolls up fades out as it reaches the row (conversations.css). */
 .mb-chat { --row-edge: var(--pa-chat-pad); --row-hang: 0px; --row-lead: calc(var(--pa-top) + var(--row-hang)); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; padding: 0 var(--pa-chat-pad); }
-/* A quick question's caption hangs under the pill (agent.ts): the thread starts below it. */
 .mb-chat[data-chat-caption] { --row-hang: 20px; }
-/* Tools at the top right stop short of the window's buttons where the pane reaches the window's edge; where another pane stands at
-   the right (the details panel as a column, a room's side thread) that pane's own top row carries them and the tools go to the
-   pane's edge. */
 .mb-chat { --row-end: max(0px, calc(var(--pa-top-end) - var(--row-edge))); --row-start: max(0px, calc(var(--pa-top-start) - var(--row-edge))); }
 @media (min-width: 1120px) { .page-agent[data-det="open"]:not(.is-room) .mb-chat { --row-end: 0px; } }
 @media (min-width: 1100px) { .au-room-pane.has-side-thread { --row-end: 0px; } }
 
-/* ---------- the member column ---------- */
 .mb-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--side); border-right: 0; padding-top: calc(var(--window-controls-height) + 4px); }
 .mb-top { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--pa-pad) 6px; }
-/* The search card: in the middle of the window, both ways (a height of its own, so that the words typed never move it), over a dimmed page, the field above a
-   hairline, every member in two lines, what the words find in the messages, and 新增角色 at the foot. */
 .menu.side-search { display: flex; flex-direction: column; width: min(560px, calc(100vw - 24px)); max-width: none; height: min(480px, calc(100vh - 96px)); padding: 0; overflow: hidden; border-radius: var(--r-lg); background: var(--dialog); box-shadow: 0 0 0 100vmax var(--scrim), var(--pop); }
 .side-search-field { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: 52px; padding: 0 var(--sp-4); border-bottom: 1px solid var(--line); color: var(--text-3); }
 .side-search-field .i { flex: none; width: 16px; height: 16px; }
@@ -45,7 +23,6 @@
 .side-search-main b { color: var(--text); font-size: var(--fs-sm); font-weight: var(--weight-semibold); }
 .side-search-main span { color: var(--text-2); font-size: var(--fs-xs); }
 .side-search-main span:empty { display: none; }
-/* The first row is what Enter opens, so it carries the soft fill while the field has the keys. */
 .side-search:has(.side-search-input:focus) .side-search-rows > button:first-of-type { background: var(--hover); }
 .nav.side-search-new { flex: none; display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; margin: 0 var(--sp-2) var(--sp-2); padding: 0 var(--sp-2) 0 calc(var(--sp-2) + 5px); border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-sm); }
 .nav.side-search-new .i { width: 16px; height: 16px; }
@@ -53,7 +30,6 @@
 .mb-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 var(--pa-pad) 14px; }
 .mb-list { display: flex; flex-direction: column; gap: var(--sp-1); }
 
-/* a group: its header folds it away, the body slides */
 .mb-sec { margin-top: var(--sp-1); }
 .mb-ghead { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--pa-gh-h); padding: 0 var(--sp-1) 0 var(--sp-2); font-size: var(--pa-gh-fs); color: var(--text-3); }
 .mb-gname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -69,7 +45,6 @@
 .mb-gclip { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--sp-1); }
 .mb-none { margin: var(--sp-4) var(--sp-2); font-size: var(--pa-dfs); color: var(--text-3); text-align: center; }
 
-/* a member: its picture, name, role and last line; a dot when something waits or is new */
 .mb-item { position: relative; }
 .mb-item.is-new { animation: row-in 0.2s ease-out backwards; }
 .nav.mb-row { display: grid; grid-template-columns: var(--pa-row-av) minmax(0, 1fr) auto; gap: var(--pa-row-gap); align-items: center; min-height: var(--pa-row-h); padding: var(--sp-2); border-radius: var(--pa-row-r); color: var(--text); }
@@ -80,28 +55,22 @@
 .mb-row-t { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .mb-row-t b { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); font-size: var(--pa-row-name); line-height: 1.35; }
 .mb-row-t b:not(:only-child) { max-width: 70%; }
-/* the role is a small chip after the name, in a tint of the text so that it shows on the selected row too */
 .mb-row-t i { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px calc(5px + 3 * var(--pa-u)); border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 7%, transparent); font-style: normal; font-size: var(--pa-row-role); line-height: 1.5; color: var(--text-3); }
 .mb-row-p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pa-row-pv); line-height: 1.45; color: var(--text-3); }
 .mb-row-p.is-wait { color: var(--rg-ink); }
 .mb-dot { display: block; flex: none; width: var(--pa-dot); height: var(--pa-dot); border-radius: var(--r-pill); }
-/* One still dot per row (sidebar-light.ts): orange waits for the owner, red went wrong, green ended well, the text colour is a new message. It never moves. */
 .mb-dot.is-wait { background: var(--wait); }
 .mb-dot.is-failed { background: var(--err); }
 .mb-dot.is-done { background: var(--ok); }
 .mb-dot.is-unread { background: var(--text); }
-/* A row draws no 「more」 (its right click is the menu, styles.css), so nothing makes room for one: the light and the words
-   stand still under the pointer (R-SIDE-04). */
 
 .mb-who-face { position: relative; display: inline-flex; }
 
-/* ---------- the members' faces (never Raphael's: see the top) ---------- */
 .av.mb-av { overflow: hidden; border-radius: var(--r-pill); }
 .av.mb-av-placeholder { display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--text-2); user-select: none; }
 .av.mb-av-placeholder > svg.i { width: 20px; height: 20px; }
 .av.mb-av-pic > img { object-fit: cover; }
 
-/* ---------- the chat's top row: the narrow windows' dropdown, the pill, the tools ---------- */
 .page-head.mb-head { position: relative; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--sp-2); height: var(--pa-top); min-height: 0; margin-bottom: calc(-1 * var(--pa-top)); }
 .mb-h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mb-head-l { justify-self: start; min-width: 0; max-width: 100%; margin-left: var(--row-start); }
@@ -112,7 +81,6 @@
 .sel.mb-pick { display: none; max-width: 180px; }
 .sel.mb-pick .mb-dot { margin-left: -2px; }
 
-/* ---------- the thread of a member ---------- */
 .ask-card.is-member { border-color: var(--edge); background: var(--panel); box-shadow: none; animation: none; }
 .ask-card.is-member .ask-q { color: var(--text); }
 .page-agent .ask-card.is-member .btn { border-color: var(--edge); color: var(--text); background: var(--surface-2); }
@@ -123,17 +91,12 @@
 .bgq-card.is-member .btn { border-color: var(--edge); color: var(--text); background: var(--surface-2); }
 .bgq-card.is-member .btn:hover:not(:disabled) { background: var(--hover); }
 .bgq-card.is-member .btn:active:not(:disabled) { background: var(--pressed); }
-/* the line of a routine's run */
 .sys { align-self: center; display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; font-size: var(--pa-sys); color: var(--text-3); }
 .sys .av { --av: var(--pa-sys-face) !important; }
 .sys b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); color: var(--text-2); }
 
-/* ---------- the details panel ---------- */
-/* The panel reaches the window's top: its own head is its top row, the window's buttons at its right (`--pa-top`). */
 .mb-det { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--side); border-left: 0; padding-top: 0; }
-/* The panel's left edge drags it (members-shell.ts): no handle, a thin line only while it moves or has the keyboard. */
 .det-edge { position: absolute; top: 0; left: 0; bottom: 0; z-index: 5; width: 6px; cursor: col-resize; touch-action: none; outline: none; }
-/* The details' edge, as the sidebar's: a quiet line that brightens under the pointer. */
 .det-edge::after { content: ""; position: absolute; top: 0; left: 0; bottom: 0; width: 0; border-left: 1px solid var(--line); transition: border-color 0.16s ease; }
 .det-edge:hover::after, :root[data-keys] .det-edge:focus-visible::after, .det-edge.is-dragging::after { border-left-color: var(--line-lit); }
 :root[data-desktop-expanded] .det-edge, :root[data-desktop-watch] .det-edge { display: none; }
@@ -141,17 +104,12 @@
 .mb-det.leaving { animation: mb-det-out 0.16s ease-in forwards; pointer-events: none; }
 @keyframes mb-det-in { from { opacity: 0; transform: translateX(16px); } }
 @keyframes mb-det-out { to { opacity: 0; transform: translateX(16px); } }
-/* In the panel, everything in it follows its width: the gear on the left edge, close on the right, and every
-   card and the computer's screen as wide as the panel is. */
-/* Two round buttons never touch: back and the gear keep a gap between them. */
 .mb-det-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); box-sizing: border-box; width: 100%; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--pa-dpad); }
 .mb-det-fill { flex: 1; }
 .mb-det-scroll { flex: 1; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: var(--pa-dgap); padding: var(--sp-2) var(--pa-dpad) calc(18px + 6 * var(--pa-u)); }
 .mb-det-scrim { display: none; }
-/* Under 1120 px the scrim dims the header too: its top row, the header's place, moves the window as the header does. */
 .mb-det-scrim-row { position: absolute; inset: 0 0 auto; height: var(--pa-top); }
 .mb-who { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: calc(2px + 3 * var(--pa-u)); text-align: center; }
-/* the face is the button that changes it: no edge and no fill, so that Raphael's emblem stands bare */
 .page-agent .btn.mb-avbtn { width: var(--pa-det-av); height: var(--pa-det-av); min-height: var(--pa-det-av); margin-bottom: calc(4px + 4 * var(--pa-u)); padding: 0; border-color: transparent; background: transparent; transition: opacity 0.15s ease; }
 .page-agent .btn.mb-avbtn .av { --av: var(--pa-det-av) !important; }
 .page-agent .btn.mb-avbtn:hover:not(:disabled), .page-agent .btn.mb-avbtn:active:not(:disabled) { border-color: transparent; background: transparent; opacity: 0.85; }
@@ -164,17 +122,14 @@
 .mb-brain { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); max-width: 100%; color: var(--text-2); font-size: var(--fs-sm); }
 .mb-brain .mono.md { width: 16px; height: 16px; flex: none; }
 .mb-who-role::placeholder { color: var(--text-3); }
-/* The panel tabs: the shared small pills side by side in the middle. */
 .mb-tabs:has(> .tabs.plain) { display: flex; justify-content: center; }
 .mb-tabs .tabs.plain .tab { min-height: var(--pa-dtab-h); font-size: var(--pa-dtab); }
-/* the sections of a tab (個性, 指示, 分組, 模型, 例行任務) are set apart, each label close to its own field */
 .mb-tab-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(16px + 6 * var(--pa-u)); }
 .mb-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .mb-dh { display: flex; align-items: center; justify-content: space-between; min-height: var(--pa-gh-btn); font-size: var(--pa-dlabel); color: var(--text-3); }
 .page-agent .mb-dh .btn.icon { width: var(--pa-gh-btn); min-height: var(--pa-gh-btn); border-radius: var(--r-sm); }
 .mb-fin { width: 100%; min-width: 0; min-height: var(--h-field); padding: 4px var(--sp-2); border: 1px solid var(--btn-edge); border-radius: var(--r-sm); background: var(--field, var(--panel)); font-size: var(--pa-dfs); color: var(--text); outline: 0; }
 .mb-fin:focus-visible { outline: 0; }
-/* A field the owner must correct, as .field[data-invalid] marks one: the same edge and a line below that says what to do. */
 .mb-fin[aria-invalid="true"] { border-color: var(--err); }
 .field-error { margin: 0; color: var(--err); }
 .mb-ta { min-height: calc(72px + 32 * var(--pa-u)); resize: vertical; line-height: 1.55; }
@@ -182,7 +137,6 @@
 .mb-field .sel > span, .mb-frow .sel > span { flex: 1; min-width: 0; text-align: left; }
 
 
-/* routines: a row each, the switch at its end; the pencil and the trash show under the pointer */
 .mb-rts { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(6px + 4 * var(--pa-u)); }
 .mb-rt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1); padding: calc(8px + 4 * var(--pa-u)) calc(8px + 4 * var(--pa-u)) calc(8px + 4 * var(--pa-u)) calc(10px + 6 * var(--pa-u)); border: 1px solid var(--edge); border-radius: var(--r-lg); }
 .mb-rt-main { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
@@ -202,7 +156,6 @@
 .mb-chip { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; min-width: 0; padding: calc(2px + 2 * var(--pa-u)) calc(8px + 4 * var(--pa-u)); border-radius: var(--r-pill); background: var(--surface-2); font-size: var(--fs-2xs); color: var(--text-2); overflow-wrap: anywhere; }
 .mb-chip .chip-x { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: -4px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); }
 .mb-chip .chip-x:hover { background: transparent; color: var(--text); }
-/* 記憶: the list of the settings, narrower */
 .mb-det .sgroup { margin-top: 0; }
 .mb-det .slist { --slist-pad: 10px; }
 .mb-det .slist > .row { min-height: calc(44px + 12 * var(--pa-u)); padding: var(--sp-2) 0; }
@@ -212,9 +165,6 @@
 .mb-det .row .d { font-size: var(--fs-2xs); }
 .mb-det .sgroup + .sgroup { margin-top: var(--sp-3); }
 
-/* ---------- dialogs ---------- */
-/* Choosing a kind of schedule adds a row: the dialog grows downward, so the choice stays under the pointer. */
-/* A dialog whose schedule adds rows stays in the middle too: it starts at the top only when it is taller than the window. */
 .mb-scrim:has(.au-chips) { place-items: start center; overflow-y: auto; }
 .mb-scrim:has(.au-chips) > .mb-dialog { margin-block: auto; }
 .mb-scrim { position: fixed; inset: 0; z-index: 110; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: calc(var(--window-controls-height) + var(--sp-2)) var(--sp-4) var(--sp-4); background: var(--scrim); animation: scrim-in 0.2s ease-out; }
@@ -236,9 +186,6 @@
 .mb-offer-t { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .mb-offer-t b { font-size: var(--pa-dfs); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .mb-offer-t > .routine-sentence { font-size: var(--pa-rt-s); overflow-wrap: anywhere; }
-/* A confirmation: a 440 px panel, its
-   question in a compact semibold head over a hairline, what it does in secondary words, and a footer over a hairline with
-   Cancel then the action at the right. With a Cancel there is no × as well: Escape and the scrim still close it. */
 .mb-dialog.mb-confirm { width: min(440px, 100%); gap: 0; padding: 0; border: 1px solid var(--edge); border-radius: var(--r-lg); }
 .mb-confirm .mb-dlg-head { align-items: center; min-height: 48px; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); }
 .mb-confirm .mb-dlg-head h2 { font-size: var(--fs-sm); font-weight: var(--weight-semibold); }
@@ -247,36 +194,26 @@
 .mb-confirm .mb-dlg-body { padding: var(--sp-4); font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
 .mb-confirm .mb-dlg-body p { margin: 0; }
 .mb-confirm .mb-dlg-act { padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line); }
-/* With nothing to say under the question, one hairline parts it from the buttons, not two. */
 .mb-confirm:has(.mb-dlg-body:empty) .mb-dlg-act { border-top: 0; }
 .mb-confirm .mb-dlg-act .btn { padding-inline: var(--sp-4); }
-/* The delete question, the app's one: a 320 px
-   box with 16 px at the sides and 12 px over and under, no × and no line inside; the title over one sentence in the ordinary text
-   colour (6 px between them, 8 here), then, 24 px lower, one row of two buttons of the same width filling the box, Cancel in the
-   ordinary button colour and the primary action's colour, fully rounded. */
 .mb-dialog.mb-confirm.mb-delete { width: min(320px, 100%); gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
 .mb-confirm.mb-delete .mb-dlg-head { min-height: 0; padding: 0; border-bottom: 0; }
 .mb-confirm.mb-delete .mb-dlg-head h2 { font-size: var(--fs-sm); line-height: 1.5; }
-/* The sentence runs to the box's right edge as ordinary text does; `pretty` only keeps a lone word or two off its last line
-   (`balance` cut it into two half-width lines). */
 .mb-confirm.mb-delete .mb-dlg-body { padding: 0; line-height: 1.5; color: var(--text); text-wrap: pretty; }
 .mb-confirm.mb-delete .mb-dlg-act { flex-wrap: nowrap; gap: var(--sp-2); margin-top: calc(var(--sp-5) - var(--sp-2)); padding: 0; border-top: 0; }
 .mb-confirm.mb-delete .mb-dlg-act .btn { flex: 1 1 0; min-width: 0; padding-inline: var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-sm); }
 .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri { border-color: var(--close); background: var(--close); color: var(--on-close); }
 .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled), .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled) { border-color: var(--close); background: var(--close); filter: brightness(0.9); }
-/* A dialog's footer buttons are the field height, as a card's are. */
 .mb-dlg-act .btn:not(.icon) { min-height: var(--h-field); padding-block: 0; line-height: calc(var(--h-field) - 2px); }
 .mb-addrow { display: flex; gap: var(--sp-2); }
 .mb-addrow .mb-fin { flex: 1; }
 
-/* the popovers: the slimes and 從電腦選…, and a member's or group's actions */
 .menu.mb-avpop, .menu.mb-menu { max-width: min(calc(360px + 80 * var(--pa-u)), calc(100vw - 16px)); }
 
 .menu.mb-avpop { min-width: calc(200px + 60 * var(--pa-u)); }
 .menu.mb-menu { min-width: calc(180px + 40 * var(--pa-u)); }
 .mb-presets { display: grid; grid-template-columns: repeat(4, var(--pa-preset)); gap: calc(6px + 4 * var(--pa-u)); padding: calc(6px + 4 * var(--pa-u)); }
 .menu.mb-avpop .mb-preset { width: var(--pa-preset); height: var(--pa-preset); min-height: var(--pa-preset); padding: 0; justify-content: center; border-radius: var(--r-pill); overflow: hidden; }
-/* A picture drawn earlier as a member's face (members.ts faceHTML) still shows; new faces are slimes. */
 .mb-av-pic { display: inline-flex; flex: none; width: var(--av); height: var(--av); border-radius: var(--r-pill); overflow: hidden; }
 .mb-av-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
@@ -285,16 +222,12 @@
   .mb-gbody, .mb-fold .i, .btn.mb-avbtn { transition: none !important; }
 }
 
-/* The icons are drawn on a 16 px grid and are shown at 16 or 20 px, never between (ui-rules.test.ts): so
-   they do not follow the fluid sizes, they step from 16 to 20 px once the window is wide. */
 @media (min-width: 1280px) {
   .page-agent .btn.mb-tool .i, :is(.page-agent, .side) .mb-item .btn.mb-more .i, .page-agent .mb-det-head .btn.icon:where(:not(.back-button, .close-button)) .i, .page-agent .mb-dh .btn.icon .i, .mb-dialog .btn.icon:where(:not(.back-button, .close-button)) .i { width: 20px; height: 20px; }
   .sys .i { width: 20px; height: 20px; }
   .menu.mb-avpop :is(.ck, .ck svg, svg.i), .menu.mb-menu :is(.ck, .ck svg, svg.i) { width: 20px; height: 20px; }
 }
 
-/* ---------- narrower windows ---------- */
-/* Under 1120 px the panel lies over the chat, at its right. */
 @media (max-width: 1119px) {
   .page-agent[data-det="open"]:not(.is-room) > .mb-det-scrim { display: block; position: absolute; inset: 0; z-index: 19; background: var(--scrim); }
   .page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr); }
@@ -302,7 +235,6 @@
 }
 @media (max-width: 859px) { .mb-chat { --row-edge: var(--sp-4); padding-inline: var(--sp-4); } }
 
-/* 個性 and 指示: closed, one line behind a button (the name, the first line, a chevron); open, the box. */
 .mb-fold-field { gap: var(--sp-2); }
 .mb-field .btn.mb-fold-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--btn-edge); border-radius: var(--r-md); background: var(--btn); color: var(--text); text-align: left; font-weight: 400; }
 .mb-field .btn.mb-fold-head:hover:not(:disabled) { background: var(--hover); }

@@ -1,8 +1,3 @@
-// The activity grid of the home page: one square a day, a column a week (Sunday on top), tinted by
-// how many words were dictated that day. Days the history no longer knows (before the first day it
-// has, or pruned by the retention) are hatched; days still to come in this week are outlines. A day
-// says its words under the pointer; no day is a button and none opens the history.
-
 import { t } from "./i18n";
 
 import { formatCount, longDate } from "./stats";
@@ -18,12 +13,10 @@ export interface Cell {
   state: CellState;
 }
 
-/** `YYYY-MM-DD` -> a Date at noon UTC that day (noon: no time zone can move it to another day). */
 const parse = (date: string): Date => new Date(`${date}T12:00:00Z`);
 const iso = (d: Date): string => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number): Date => new Date(d.getTime() + n * 86_400_000);
 
-/** The tint of a day with `words` words when the busiest day shown has `max`: 1 to 4, 0 for none. */
 export function level(words: number, max: number): 0 | 1 | 2 | 3 | 4 {
   if (words <= 0 || max <= 0) return 0;
   const share = words / max;
@@ -34,22 +27,15 @@ export function level(words: number, max: number): 0 | 1 | 2 | 3 | 4 {
 }
 
 export interface Grid {
-  /** Columns of seven days, Sunday first, oldest column first. */
   weeks: Cell[][];
-  /** Whether there are older weeks to page back to (within what `by_day` holds). */
   older: boolean;
 }
 
-/**
- * Lays `byDay` (oldest first, today last) out in `count` week columns, the newest of them `back`
- * columns before the one of today. The tints are measured against the busiest day in view.
- */
 export function buildGrid(byDay: StatsSummary["by_day"], count: number, back = 0): Grid {
   if (byDay.length === 0 || count <= 0) return { weeks: [], older: false };
   const known = new Map(byDay.map((d) => [d.date, d]));
   const today = parse(byDay[byDay.length - 1].date);
   const firstKnown = parse(byDay[0].date);
-  // The first day with a dictation: days before it hold no data, even when `by_day` lists them.
   const firstUsed = byDay.find((d) => d.dictations > 0)?.date;
   const thisSunday = addDays(today, -today.getUTCDay());
   const lastSunday = addDays(thisSunday, -7 * back);
@@ -75,14 +61,12 @@ export function buildGrid(byDay: StatsSummary["by_day"], count: number, back = 0
   return { weeks, older: firstSunday > firstKnown };
 }
 
-/** The months that begin in the view: the column where each first shows up, and its name. */
 export function monthLabels(weeks: Cell[][]): { column: number; text: string }[] {
   const labels: { column: number; text: string }[] = [];
   let last = -1;
   weeks.forEach((column, k) => {
     const month = Number(column[0].date.slice(5, 7));
     if (month !== last) {
-      // a month that starts in the last days of the first column is named from the next one
       if (k > 0 || Number(column[0].date.slice(8, 10)) <= 7) labels.push({ column: k, text: t("heatmap.001", { p0: month }) });
       last = month;
     }
@@ -97,13 +81,8 @@ const PITCH = CELL + GAP;
 const LEFT = 20;
 const BOTTOM = 18;
 
-/** How many weeks fit in `width` px. */
 export const weeksThatFit = (width: number): number => Math.max(6, Math.min(53, Math.floor((width - LEFT + GAP) / PITCH)));
 
-/**
- * The grid as inline SVG; the whole has a label for a screen reader. A day's words show under the pointer, in the app's
- * own tip, never the browser's title: each day carries them in `data-tip` for the page to show.
- */
 export function heatmapSVG(grid: Grid): string {
   const weeks = grid.weeks;
   const width = LEFT + weeks.length * PITCH - GAP;
@@ -132,8 +111,6 @@ export function heatmapSVG(grid: Grid): string {
   const rows = DAY_NAMES().map((name, d) =>
     d % 2 === 1 ? `<text class="ax" x="0" y="${d * PITCH + CELL - 2}">${name}</text>` : "",
   ).join("");
-  // A month that begins in one of the last two weeks has less room than its name: it ends at the grid's right edge
-  // instead of running past it, where the drawing cut it off ("11" with no 月 in the first days of a month).
   const months = monthLabels(weeks)
     .map((m) => m.column >= weeks.length - 2
       ? `<text class="ax" x="${width}" y="${7 * PITCH - GAP + 14}" text-anchor="end">${esc(m.text)}</text>`

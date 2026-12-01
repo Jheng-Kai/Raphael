@@ -1,4 +1,3 @@
-"""Local-only sign-in page for the existing Docker native journey. No credentials persist."""
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -32,7 +31,7 @@ class SignIn(BaseHTTPRequestHandler):
 
     def do_POST(self):
         size = min(4096, int(self.headers.get("Content-Length", 0)))
-        self.rfile.read(size)  # Discard owner input without retaining or reporting it.
+        self.rfile.read(size)
         if self.path == "/finish":
             if not self.signed_in or self.continued:
                 self.reply(b"refused", 409)

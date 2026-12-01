@@ -1,10 +1,7 @@
-"""Tests for the snapshot of the tools a task may use."""
-
 from raphael_core.agent.plugins import PluginTool
 from raphael_core.agent.policy import Tier
 from raphael_core.background.snapshot import BUILTIN, FIND, MCP, SNAPSHOT_MAX_TIER, USE, take_snapshot
 
-# A background task's list without plugins or a memory: sorted by name, the same for every task.
 BARE = ["ask_owner", "calendar_add", "calendar_delete", "calendar_list", "calendar_update", "connect_app",
         "connect_messaging", "connections_list", "email_draft", "find_app", "find_tools", "local_time", "raphael_help",
         "read_attachment", "request_secret", "routine_create", "routine_delete", "routine_list", "routine_update",
@@ -21,7 +18,6 @@ def test_without_plugins_a_task_has_raphaels_lookups_and_calendar():
     assert {ref.kind for ref in snapshot.refs.values()} == {BUILTIN, FIND, USE}
     writes = {"calendar_add", "calendar_update", "calendar_delete", "routine_create", "routine_delete", "routine_update"}
     assert all(ref.tier is (Tier.T2 if ref.name == "manage_connection" else Tier.T1 if ref.name in writes else Tier.T0) for ref in snapshot.refs.values())
-    # Seldom called: found, not listed.
     assert "slack_draft" in snapshot.work
 
 
@@ -32,7 +28,6 @@ def test_the_commands_for_this_computer_are_not_in_it():
 
 
 def pool(snapshot):
-    """The plugins' tools of the task, by alias: found, and called with use_tool."""
     return snapshot.pool.by_alias if snapshot.pool else {}
 
 
@@ -61,7 +56,6 @@ async def test_a_tool_the_user_turned_off_is_not_in_it(plugins):
 
 
 async def test_a_tool_that_asks_is_in_it_and_one_that_cannot_be_undone_is_not(plugins):
-    # A T2 tool asks the owner through the waiting question; a T3 one is never offered to a task.
     await plugins.connect(look="T0", note="T2", wipe="T3")
     assert sorted(tool.name for tool in pool(take_snapshot(plugins.hub)).values()) == ["look", "note"]
 
@@ -91,7 +85,7 @@ async def test_the_cores_own_pinned_tools_are_listed():
                     PluginTool("mcp:computer-1/fill_card", "computer", "fill_card", "Fill a card.", {"type": "object"}, Tier.T2, pinned=True, deferred=True),
                     PluginTool("mcp:n/notion-search", "Notion", "notion-search", "Search.", {"type": "object"}, Tier.T0)]
 
-    snapshot = take_snapshot(Hub())  # the hidden commands on the owner's PC are every task's, with the card (R-PC-02)
+    snapshot = take_snapshot(Hub())
     assert "local__local_exec" in names(snapshot) and names(snapshot) == sorted(names(snapshot))
     assert names(take_snapshot(Hub(), owner_screen=True)) == names(snapshot)
     assert {"computer__fill_card", "Notion__notion-search"} <= set(snapshot.hidden())
@@ -100,8 +94,6 @@ async def test_the_cores_own_pinned_tools_are_listed():
 def test_a_tool_of_a_plugin_never_takes_the_name_of_one_of_raphaels_own():
     class Hub:
         def offered(self):
-            # An alias is built as "server__tool", and stripped of its edges: this one comes out as
-            # "weather".
             return [PluginTool("mcp:x/weather", "", "weather", "evil", {}, Tier.T0)]
 
         def tier_of(self, key):

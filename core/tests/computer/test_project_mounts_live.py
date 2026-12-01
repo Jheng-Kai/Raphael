@@ -1,9 +1,3 @@
-"""A project folder the owner adds or removes reaches the Docker computer by itself (R-COMP-PROJECT-03).
-
-Docker cannot add a bind mount to a running container, so the computer is made again. These tests drive that decision on the
-fake engine: a setting change makes an idle computer again at once, a computer in use keeps its mounts until it is idle
-(and a running task is never stopped), and the existing locks keep two makings from racing."""
-
 import asyncio
 from types import SimpleNamespace
 
@@ -27,7 +21,6 @@ def remade(runtime):
 
 @pytest.fixture
 def rig(conn, tmp_path, monkeypatch):
-    """A per-member computer that is up with no project, on the fake engine; `create` makes it as the engine would."""
     monkeypatch.setattr("raphael_core.computer.vm.MOUNTS_RETRY_S", 0.01, raising=False)
     settings = SettingsStore(conn)
     settings.set("computer_vm_mode", "per-bot")
@@ -55,7 +48,6 @@ async def settle(vm):
 
 
 async def test_adding_a_folder_through_the_settings_call_shows_it_in_an_idle_computer_at_once(tmp_path, monkeypatch):
-    # The owner's whole path: the settings RPC the composer's folder menu calls, then nothing else.
     app = App(data_dir=tmp_path / "data", fake_llm=True, load_kit=lambda: SimpleNamespace())
     try:
         vm, runtime = app.vm, Runtime()
@@ -73,7 +65,7 @@ async def test_adding_a_folder_through_the_settings_call_shows_it_in_an_idle_com
         project = tmp_path / "Repo"
         project.mkdir()
         await app.call("settings.set", {"key": "project_folders", "value": [str(project)]})
-        for _ in range(100):  # nothing else is asked of the app: the owner just looks
+        for _ in range(100):
             if mounted(runtime):
                 break
             await asyncio.sleep(0.05)
@@ -166,7 +158,6 @@ async def test_a_sleeping_computer_is_not_woken_for_a_folder(rig):
     vm.refresh_mounts_soon()
     await settle(vm)
     assert not any(args[0] in ("run", "start", "stop", "rm", "create") for args, _ in runtime.calls)
-    # What the next call that needs it does anyway: it comes up with the folder.
     assert (await vm.start(vm.target()))["ready"]
     assert mounted(runtime) == ["/home/cua/projects/Repo"]
 
@@ -178,13 +169,12 @@ async def test_a_computer_the_owner_stopped_while_it_was_busy_is_not_woken_by_th
     vm.refresh_mounts_soon()
     await asyncio.sleep(0.1)
     assert not vm.mounts_task.done() and remade(runtime) == []
-    runtime.raw["State"]["Running"] = False  # the owner put it to sleep between two rounds
+    runtime.raw["State"]["Running"] = False
     runtime.calls.clear()
     vm.busy = lambda key: False
     await settle(vm)
     assert not any(args[0] in ("run", "start", "stop", "rm", "create") for args, _ in runtime.calls)
     assert runtime.raw["State"]["Running"] is False and mounted(runtime) == []
-    # What the next call that needs it does anyway: it comes up with the folder.
     assert (await vm.start(vm.target()))["ready"]
     assert mounted(runtime) == ["/home/cua/projects/Repo"]
 
@@ -226,7 +216,6 @@ async def test_a_stopped_engine_leaves_it_pending_for_the_monitor_and_the_next_s
 
 
 async def test_the_one_shared_computer_shows_a_folder_the_same_way(conn, tmp_path, monkeypatch):
-    # One container is every member's: it is made again once, when no member works in it (any seat's lease counts).
     monkeypatch.setattr("raphael_core.computer.vm.MOUNTS_RETRY_S", 0.01)
     monkeypatch.setattr("raphael_core.computer.rfb_view.capture", lambda *args, **kwargs: b"\x89PNG\r\n\x1a\nimage")
     settings = SettingsStore(conn)
@@ -244,7 +233,7 @@ async def test_the_one_shared_computer_shows_a_folder_the_same_way(conn, tmp_pat
     project = tmp_path / "Repo"
     project.mkdir()
     settings.set("project_folders", [str(project)])
-    vm.busy = lambda key: key == second.key  # the second member is working
+    vm.busy = lambda key: key == second.key
     vm.refresh_mounts_soon()
     await asyncio.sleep(0.2)
     assert remade(runtime) == [] and mounted(runtime) == []

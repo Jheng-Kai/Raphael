@@ -1445,7 +1445,6 @@ export const ja = {
   "conn.form.trustTitle": "信頼できるプログラムだけを接続してください。",
   "conn.form.trustBody": "渡したパスワードを使い、パソコン上で動作できます。ツールの説明はサーバー自身が書いたもので、正しいとは限りません。",
   "conn.tryIt": "Try it",
-  // Small words the member settings page shares (the memory words are gone with the memory page)
   "mem.editLabel": "{p0}を編集",
   "skills.learnedNotice": "習得しました：{p0}",
   "skills.updatedNotice": "更新しました：{p0}",
@@ -1495,7 +1494,6 @@ export const ja = {
   "rules.err.too_many": "これ以上ルールを追加できません",
   "bgq.gone": "この質問は終わりました",
   "backend.memoryBody": "記憶が長すぎます",
-  // Messaging apps (Telegram)
   "msg.loadFailed": "Telegram の設定を読み込めませんでした。詳細をもう一度開き、それでも失敗する場合はラファエルを再起動してください。",
   "msg.tg.step1": "Telegram の BotFather に /newbot を送り、ボットを作成してトークンをここに貼り付け、接続してください。",
   "msg.createBot": "ボットを作成",
@@ -1528,7 +1526,6 @@ export const ja = {
   "msg.tg.disconnectAbout": "メッセージの受信を止め、この bot のトークンを削除します",
   "msg.tg.disconnectHint": "メッセージの受信を止め、この bot のトークンを削除します。再び接続するにはトークンをもう一度貼り付けてください。",
   "msg.tg.codeGone": "このコードは期限切れです",
-  // Members (the 拉斐爾 page)
   "members.title": "チームを離れました",
   "members.add": "追加",
   "members.sidePickerHint": "名前を検索",

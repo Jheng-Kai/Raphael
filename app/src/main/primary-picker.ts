@@ -1,12 +1,3 @@
-// 「選擇主要聯絡對象」: the window where the owner chooses their primary contact, the member that new work is
-// brought to and that hands it to the colleague it belongs to. The members to choose from are real
-// buttons (a radio group made of them), one chosen at a time; 「取消」 and the primary 「設為主要」, which
-// waits for a choice, close it. The member whose menu opened it is chosen already. Raphael is one of the
-// choices (it is the primary until another is chosen, and the owner can give it back), and the member
-// that is the primary now is not offered. Resolves with the id chosen (0 is Raphael), or null when it is left.
-//
-// With `immediate` the same window serves 換成其他角色 on a pinned tile: it carries that action's own title, has no 設為主要 and no check, and one press on a member answers at once.
-
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { faceHTML, memberRole, memberMatches } from "./members";
@@ -14,13 +5,9 @@ import type { Member } from "./types";
 import { btn, esc, ico } from "./ui";
 
 export interface PrimaryPickerOptions {
-  /** Who can be chosen, in the order the column shows them: not the primary now, and nobody hidden. */
   members: readonly Member[];
-  /** The member chosen when the window opens, if it is one of them. */
   chosen?: number;
-  /** The window's title, when it is not the primary's own. */
   title?: string;
-  /** One press on a member answers at once: no 設為主要, no check (replacing a pinned tile). */
   immediate?: boolean;
 }
 
@@ -56,7 +43,6 @@ export function openPrimaryPicker(o: PrimaryPickerOptions): Promise<number | nul
         } else if (act === "set") done(d);
         else d.close();
       },
-      // Enter in the search takes the first member it shows when one press is the answer.
       onEnter: d => { if (o.immediate && first !== null) { answer = first; d.close(); } else done(d); },
       onClose: () => resolve(answer),
     });
@@ -67,7 +53,6 @@ export function openPrimaryPicker(o: PrimaryPickerOptions): Promise<number | nul
       const focused = document.activeElement instanceof HTMLElement && choices.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
       const shown = o.members.filter((member) => memberMatches(member, input.value));
       first = shown[0]?.id ?? null;
-      // A choice the search has taken out of sight is not kept: what 設為主要 sets is always what is shown chosen.
       if (!shown.some((member) => member.id === chosen)) chosen = null;
       choices.innerHTML = shown.length
         ? shown

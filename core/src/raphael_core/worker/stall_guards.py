@@ -1,17 +1,7 @@
-"""A model that stops short: it says what it will do and makes no call, or the output limit cuts its reply off.
-
-The continuation checks recognize English, Chinese and Japanese endings.
-
-A false alarm costs one more model call that sends the same answer again, so the nudges are few and bounded.
-"""
-
 import json
 import re
 
-# The finish reason of a reply that the output limit cut off.
 LENGTH = "length"
-# How often a turn is told to go on after a reply that only says what it will do; how often a text cut off by
-# the limit is continued; how often a reply that went round in circles is asked for again.
 MAX_NUDGES = 2
 MAX_PIECES = 4
 MAX_LOOPS = 2
@@ -29,11 +19,7 @@ LOOPED = (
     "with the task from where it stands.</harness_note>"
 )
 
-# Only the tail of a reply that announces the next step counts, so "I will" in the middle of a sentence never
-# does. A longer reply is an answer, not a dangling "let me".
 _MAX_CHARS = 400
-# A step announced with a verb of looking or doing counts too (R-PERSIST-04: 「我先去看看今天的新聞。」
-# ended a turn with nothing done): "I'll first check", 「我先查」, 「先看一下」, 「接著打開」, 「まず確認します」.
 _STEP = r"(?:看|查|找|讀|读|開|开|打開|打开|搜|試|试|確認|确认|檢查|检查|讀取|读取|下載|下载|整理|處理|处理|做)"
 _INTENT = re.compile(
     r"(?:\blet me now\b|\bi(?:['’])?ll now\b|\bi will now\b|\bnow i(?:['’]ll| will)\b|\bnext[,:] i\b"
@@ -49,14 +35,11 @@ _INTENT = re.compile(
 
 
 def trailing_continue_intent(text: str) -> bool:
-    """Whether `text` is a short reply that ends on an announced next step."""
     text = (text or "").strip()
     return bool(text) and len(text) <= _MAX_CHARS and bool(_INTENT.search(text[-160:]))
 
 
 def _spoken(content: str) -> tuple[str, bool]:
-    """The words of a reply that the owner would read, and whether it holds a progress line and nothing
-    else (the form of a reply between tool rounds)."""
     try:
         data = json.loads(content)
     except ValueError:
@@ -72,6 +55,5 @@ def _spoken(content: str) -> tuple[str, bool]:
 
 
 def stalled(content: str) -> bool:
-    """Whether a reply that made no call ends on what it will do next, or says nothing but progress."""
     said, progress_only = _spoken(content)
     return progress_only or trailing_continue_intent(said)

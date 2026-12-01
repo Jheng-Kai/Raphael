@@ -1,11 +1,8 @@
 import { scene, member, room, wait, key, click, check, paste, typing } from "./steps.mjs";
 
-// The rich field: the words the owner writes are shown as they will read, and what is sent is Markdown. Every typing step goes
-// through the real keyboard (driver.mjs `typing`), since what a field turns typed words into never happens to a value written into it.
 const field = ".composer .cmp-input";
 const SHIFT = "{Shift+Enter}";
 
-// The reply the owner copied out of the app (a heading and five numbered items), as the app draws it, with the plain words a copy carries.
 const ITEMS = ["先把這週的重點整理成一頁", "確認每個角色手上的工作", "把需要決定的事列出來", "約好下週一的討論時間", "會後把結論寄給大家"];
 export const COPIED_REPLY = {
   html: `<div class="ans"><div class="message-text"><h1>拉斐爾分開了</h1><ol>${ITEMS.map(item => `<li>${item}</li>`).join("")}</ol></div></div>`,
@@ -13,7 +10,6 @@ export const COPIED_REPLY = {
 };
 const example = [member(1), paste(field, COPIED_REPLY), wait(`${field} h1`), wait(`${field} ol > li:nth-child(5)`)];
 
-// Each block once, typed with its shortcut: `# `, `- `, `1. `, `[] `, `> `, `>> `, three backticks, `$$ `, `---`, and the marks around words.
 const lists = [
   typing(field, "# 本週計畫", SHIFT, "- 整理資料", SHIFT, "寫成摘要", SHIFT, SHIFT, "1. 先看報告", SHIFT, "再問問題", SHIFT, "最後下結論", SHIFT, SHIFT, "[] 寄出摘要", SHIFT, "更新行事曆"),
   wait(`${field} li.cmp-task`),
@@ -30,8 +26,6 @@ const marks = [typing(field, "這是**粗體**、*斜體*、`程式碼`、~~刪�
 const SENT_ALL = [typing(field, "# 標題", SHIFT, "- 一", SHIFT, "二", SHIFT, SHIFT, "> 引用", SHIFT, SHIFT, "公式 $a^2+b^2=c^2$ 與 **粗體**"), key("Enter"),
   wait(".tn.is-pending .owner-message .bubble h1"), wait(".tn.is-pending .owner-message .bubble .katex")];
 
-// The owner's sent messages as the thread draws them again from its history, once each turn is over: numbered lists short and
-// long, after words, holding bullets, past 9, tasks, and a bubble that starts with a quote or is only code.
 const sentTurn = (question, index) => ({ id: 700 + index, session_id: `owner-sent-${index}`, member_id: 1, conversation_id: 11, created_at_ms: 1792807154000 + index * 60000,
   question, route: "answer", source: "app", prefix: "", text: "好的。", detail: null, status: "done", cost_usd: 0, model: "openai/gpt-6-sol",
   messages: [{ seq: 1, kind: "reply", text: "好的。", at_ms: 1792807154000 + index * 60000 + 5000 }], steps: [], attachments: [] });
@@ -54,14 +48,12 @@ export const SENT_MARKS = [
   "$$\nE = mc^2\n$$\n\n---\n\n結尾",
 ];
 const sentThread = (questions, from) => ({ turns: questions.map((question, index) => sentTurn(question, from + index)) });
-// Every format by its shortcut: Ctrl+B, I, U, Shift+S, E, Shift+H around words typed, then the bar over a selection.
 const CTRL = "{Control+";
 const keys = [typing(field, "重點 ", `${CTRL}b}`, "粗體", `${CTRL}b}`, " ", `${CTRL}i}`, "斜體", `${CTRL}i}`, " ", `${CTRL}u}`, "底線", `${CTRL}u}`, " ", "{Control+Shift+s}", "刪除線", "{Control+Shift+s}", " ", `${CTRL}e}`, "程式碼", `${CTRL}e}`, " ", "{Control+Shift+h}", "螢光", "{Control+Shift+h}", " 結束")];
 const selected = [typing(field, "把這一句話的重點選起來", "{Shift+Home}"), wait(".cmp-fmt:not([hidden])")];
 const bar = id => `.cmp-fmt [data-bar="${id}"]`;
 
 export default [
-  // What the owner pasted: the heading and the five numbered items stay a heading and a numbered list.
   scene("composer-rich-example", "A reply copied out of the app and pasted into the composer keeps its heading, its numbers and its indent", [...example, check("composer-rich-example")]),
   scene("composer-rich-example-sent", "That pasted reply is sent as Markdown, and the owner's own bubble draws the same heading and numbered list", [...example, key("Enter"), wait(".tn.is-pending .owner-message .bubble h1"), check("composer-rich-example-sent")], { stopPending: true }),
   scene("composer-rich-example-room", "A group's composer keeps the pasted reply's structure the same way", [room(1), paste("#room-message", COPIED_REPLY), wait("#room-message h1"), wait("#room-message ol > li:nth-child(5)"), check("composer-rich-example-room")]),

@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The member settings page (member-settings.ts): a cover, the face across it, the name and role in place, and one tinted
-// list per section. Every member has the same kinds, Raphael too: computer, tools, skills and commands, personality and
-// instructions, notifications. Long texts are one line until pressed, and every change is a call the
-// panel and the old dialog already made.
 import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -70,7 +66,6 @@ async function open(id = 3): Promise<HTMLElement> {
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T => page.el.querySelector<T>(selector)!;
 const press = async (selector: string): Promise<void> => { $(selector).click(); await flush(); };
 const blur = (field: HTMLElement): void => { field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); };
-/** Chooses a kind in the column on the left. */
 const cat = (id: string): Promise<void> => press(`[data-ms="cat"][data-cat="${id}"]`);
 const kinds = (): string[] => [...page.el.querySelectorAll<HTMLElement>('.ms-nav [data-ms="cat"]')].map((b) => b.dataset.cat!);
 const sections = (): string[] => [...page.el.querySelectorAll<HTMLElement>(".ms-section[data-k]")].map((s) => s.dataset.k!);
@@ -127,20 +122,16 @@ describe("the page of a member", () => {
     expect($('.ms-cover > [data-ms="cover"]').classList.contains("icon")).toBe(true);
     expect(page.el.style.getPropertyValue("--ms-tint")).not.toBe("");
     expect(page.el.getAttribute("aria-label")).toBe(t("computer.settings"));
-    // The face is the button of the picture picker, with the same pencil as the panel's.
     const face = $(".ms-id > .mb-face-edit");
     expect(face.dataset.ms).toBe("avatar");
     expect(face.querySelector('.mb-face-pencil[aria-hidden="true"] svg.i')).not.toBeNull();
     expect($<HTMLInputElement>("#ms-name").value).toBe("日文老師");
     expect($<HTMLInputElement>("#ms-role").value).toBe("N2 嚴格版");
-    // The kinds stand in a column on the left, with the first one selected on open.
     expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     expect($('[data-cat="computer"]').getAttribute("aria-current")).toBe("page");
     await cat("soul");
     expect(sections()).toEqual(["ms-personality", "ms-instructions"]);
     for (const section of page.el.querySelectorAll(".ms-section[data-k]")) expect(section.querySelector(":scope > .ms-head > h2")!.textContent!.length, section.getAttribute("data-k")!).toBeGreaterThan(0);
-    // What the panel beside the page shows is not here: routines and messaging. The model is chosen at the composer
-    // alone, members have no voice, and the group is the sidebar's.
     expect(page.el.querySelector('[data-cat="routines"], [data-cat="messaging"], .member-msg, [data-cat="model"], [data-cat="voice"], [data-cat="general"], [data-slot="model"]')).toBeNull();
   });
 
@@ -181,7 +172,6 @@ describe("the page of a member", () => {
         throw new Error(`a text button in ${kind}: ${button.textContent}`);
       }
       expect([...page.el.querySelectorAll<HTMLElement>("button")].some(button => /^(編輯|Edit)$/.test(button.textContent ?? ""))).toBe(false);
-      // The panel's old rows stay where the sidebar's menu has them: nothing hides a member from here.
       expect(page.el.textContent).not.toContain("從側欄隱藏");
     }
     await cat("soul");
@@ -202,7 +192,6 @@ describe("the page of a member", () => {
     expect(document.querySelector('#app-popover [data-cover-act="remove"]')).toBeNull();
     swatches[1]!.click();
     expect(host.update).toHaveBeenCalledWith(3, { cover: "pattern:grid" });
-    // A picture is shown as the cover, and its menu can take it off.
     list = { ...LIST, members: LIST.members.map(m => m.id === 3 ? { ...m, cover: { kind: "image" as const, url: "data:image/png;base64,AAAA" } } : m) };
     page.draw();
     expect($(".ms-cover").dataset.pattern).toBe("image");
@@ -222,7 +211,6 @@ describe("the page of a member", () => {
     expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(true);
     expect(page.el.querySelector('[data-ms="cover"]')).toBeNull();
     expect($('[data-ms="cover-save"]').textContent).toBe(t("memberSettings.savePosition"));
-    // Nothing moved: saving changes nothing; Escape leaves the move, and the picture stays where it was.
     await press('[data-ms="cover-save"]');
     expect(host.update).not.toHaveBeenCalled();
     expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
@@ -240,7 +228,6 @@ describe("the page of a member", () => {
     await open();
     await cat("soul");
     expect($('[data-ms="edit"][data-field="personality"]').textContent).toContain("嚴厲但耐心");
-    // The row says every line of the words, as they are, and the two are the same kind of row.
     const instructions = $('[data-ms="edit"][data-field="instructions"]');
     expect(instructions.querySelector(".ms-label")!.textContent).toBe("每天出 10 題\n第二行");
     expect(page.el.querySelectorAll('.slist > .row.row-open.ms-value[data-ms="edit"]')).toHaveLength(2);
@@ -249,16 +236,13 @@ describe("the page of a member", () => {
     const box = $<HTMLTextAreaElement>("#ms-personality");
     expect(box.maxLength).toBe(2000);
     expect(document.activeElement).toBe(box);
-    // It opens with the caret after the words, and is one line to start with: the stylesheet sizes it to its words.
     expect([box.selectionStart, box.selectionEnd]).toEqual([box.value.length, box.value.length]);
     expect(box.getAttribute("rows")).toBe("1");
     expect(box.closest(".ms-list")).not.toBeNull();
     box.value = "  親切。\n直接稱呼你。  ";
     blur(box); await flush();
     expect(host.update).toHaveBeenCalledWith(3, { personality: "親切。\n直接稱呼你。" });
-    // closed again after the save
     expect(page.el.querySelector("#ms-personality")).toBeNull();
-    // unchanged text is not saved
     host.update.mockClear();
     await press('[data-ms="edit"][data-field="instructions"]');
     blur($("#ms-instructions")); await flush();
@@ -298,7 +282,6 @@ describe("the page of a member", () => {
       }
       page.el.remove();
     }
-    // DOM emulation does not lay out a textarea's native placeholder.
     const placeholder = style.textContent.match(/\.ms-field::placeholder\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(placeholder).toContain("padding-inline-start: var(--sp-1)");
   });
@@ -316,16 +299,13 @@ describe("the page of a member", () => {
     expect(row.querySelector(".ms-label")!.textContent).toBe("每天出 20 題");
     expect(row.querySelector(".spin")).not.toBeNull();
     expect(row.querySelector("svg.i")).toBeNull();
-    // A row still being saved is not opened again.
     await press('[data-ms="edit"][data-field="instructions"]');
     expect(page.el.querySelector("#ms-instructions")).toBeNull();
     expect(document.querySelector(".toast")).toBeNull();
     answer(true); await flush();
-    // Saved: the pencil is back and nothing is said, as for the name and the role.
     expect(document.querySelector(".toast")).toBeNull();
     expect($('[data-ms="edit"][data-field="instructions"]').querySelector("svg.i")).not.toBeNull();
     expect(page.el.querySelector(".spin")).toBeNull();
-    // The core refused (the host has said why): the row goes back to the words it had, with no second note.
     host.update.mockResolvedValueOnce(false);
     await press('[data-ms="edit"][data-field="personality"]');
     $<HTMLTextAreaElement>("#ms-personality").value = "輕鬆";
@@ -342,7 +322,6 @@ describe("the page of a member", () => {
       target.dispatchEvent(event);
       return event;
     };
-    // One line: Enter saves (the field is left, which saves it).
     await press('[data-ms="edit"][data-field="personality"]');
     let box = $<HTMLTextAreaElement>("#ms-personality");
     box.value = "沉著";
@@ -350,13 +329,11 @@ describe("the page of a member", () => {
     expect(document.activeElement).not.toBe(box);
     await flush();
     expect(host.update).toHaveBeenCalledWith(3, { personality: "沉著" });
-    // Shift+Enter, and an input method still composing, write instead.
     await press('[data-ms="edit"][data-field="personality"]');
     box = $<HTMLTextAreaElement>("#ms-personality");
     box.value = "沉著";
     expect(press_(box, { shiftKey: true }).defaultPrevented).toBe(false);
     expect(press_(box, { isComposing: true }).defaultPrevented).toBe(false);
-    // Several lines: Enter writes the next line; Ctrl+Enter saves.
     box.value = "沉著\n直接";
     expect(press_(box, {}).defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(box);
@@ -374,7 +351,6 @@ describe("the page of a member", () => {
     expect(quiet.classList.contains("is-empty")).toBe(true);
     expect($('[data-ms="edit"][data-field="personality"]').querySelector("svg.i")).not.toBeNull();
     expect(page.el.querySelector("textarea")).toBeNull();
-    // Pressing the line opens the same field, with the same words as its placeholder.
     await press('[data-ms="edit"][data-field="personality"]');
     expect($<HTMLTextAreaElement>("#ms-personality").placeholder).toBe(t("members.personalityHint"));
     expect($<HTMLTextAreaElement>("#ms-personality").value).toBe("");
@@ -456,7 +432,6 @@ describe("skills and commands", () => {
   test("skills are names with switches; the switch calls the core and a press opens the skill's own view", async () => {
     await open();
     await cat("skills");
-    // Its own skills only: what the team library gives it is shown read-only under the library's name (R-SKILL-17).
     const rows = [...page.el.querySelectorAll<HTMLElement>('[data-k^="ms-skill:"]')];
     expect(rows.map((row) => row.querySelector(".ms-label")!.textContent)).toEqual(["research-summary"]);
     expect(rows.map((row) => row.querySelector('[role="switch"]')!.getAttribute("aria-checked"))).toEqual(["true"]);
@@ -560,7 +535,6 @@ describe("tools and notifications", () => {
   });
 
   test("an app we draw no mark for shows the catalogue's picture of it, the one source every place draws from", async () => {
-    // Outlook shows its logo, never a plug, in a member's tools.
     const logo = "https://logos.composio.dev/api/outlook";
     api.membersToolChoices.mockResolvedValue({ tools: [], connections: [{ id: "composio:outlook", name: "Outlook", enabled: true, logo }] });
     await open();
@@ -614,7 +588,6 @@ describe("going back", () => {
     expect(page.el.dataset.view).toBe("command");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(page.el.dataset.view).toBe("main");
-    // Back on the page, the kind that was open is still the one shown.
     expect($('[data-cat="skills"]').getAttribute("aria-current")).toBe("page");
     expect(host.back).toHaveBeenCalledTimes(2);
   });
@@ -697,7 +670,6 @@ describe("Raphael's page and the chief slime's", () => {
     expect(page.el.querySelector("#ms-name, #ms-role, .ms-role, [data-ms=\"avatar\"]")).toBeNull();
     expect($(".ms-id .mb-av-slime")).not.toBeNull();
     expect(page.el.querySelector(".ms-id img")).toBeNull();
-    // Its other settings are the ones every slime has.
     expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     await cat("soul");
     expect(sections()).toEqual(["ms-personality", "ms-instructions"]);

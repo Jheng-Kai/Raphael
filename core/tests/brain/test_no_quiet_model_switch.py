@@ -1,4 +1,3 @@
-"""What the owner chose is what answers: nothing moves to another model or another bill by itself (R-MODEL-02)."""
 import re
 from pathlib import Path
 
@@ -8,7 +7,6 @@ import raphael_core
 from raphael_core.brain.settings import api_model, hosted_providers
 
 SOURCE = Path(raphael_core.__file__).parent
-# The only calls that may leave the chosen model, each for a reason the owner can see or the model itself imposes.
 MAY_LEAVE = {
     ("agent/service.py", "search_model = api_model(self._settings, settings.model)"): "the search service the owner picked is OpenRouter's",
     ("agent/service.py", "ask, self._tools.web_search(ask.text, api_model(self._settings, settings.model), ledger)"): "the same search",

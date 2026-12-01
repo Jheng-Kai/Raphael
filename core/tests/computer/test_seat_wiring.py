@@ -1,5 +1,3 @@
-"""Seat routing and unit lifecycle contracts without containers or network."""
-
 import asyncio
 import json
 from dataclasses import replace
@@ -427,11 +425,8 @@ async def test_one_computer_for_every_member_is_the_default_on_this_pc_and_a_rem
     settings = SettingsStore(conn)
     vm = LocalVm(tmp_path, settings=settings, runner=Runtime())
     try:
-        # A new data folder: nothing chose a mode.
         assert not settings.chosen("computer_vm_mode") and vm.mode == "shared"
         assert vm.target(1).container == "shared" and vm.target(2).name == vm.target(1).name
-        # Seats, six screens and the carry-over have never run on a real remote host: there the members keep a
-        # computer each until the owner's data says otherwise.
         settings.set("computer_ssh_alias", "studio-mini")
         assert vm.mode == "per-bot" and not vm.target(1).container and vm.target(1).name != vm.target(2).name
         settings.set("computer_vm_mode", "shared")
@@ -629,7 +624,6 @@ async def test_final_seat_publish_failure_restores_the_exact_screen_or_reports_f
     vm, _ = shared_vm
     vm.seats = ComputerSeats(conn, count=3, clock=iter(range(100)).__next__)
     vm.seats.restore('', 2, 3)
-    # A lower numbered free screen appears during cleanup. Rollback must still restore screen 3.
     vm.seats.restore('', 3, 1)
     vm.seats.restore('', 4, 2)
     old = vm.target(2)
@@ -687,7 +681,6 @@ async def test_a_new_holder_requires_proof_of_an_empty_screen(shared_vm, failure
     assert vm.seats.holders("") == ({1: 1} if displace else {})
     assert vm.target(2).screen == 0 and not vm.seat_lock.locked()
     assert not any("kill" in part for args, _ in runtime.calls for part in args)
-    # A failed attempt leaves no durable quarantine; a new attempt must list again.
     vm.seat_windows = AsyncMock(return_value={"windows": []})
     assert (await vm.seat(2)).screen == 1
     vm.seat_windows.assert_awaited_once()
@@ -709,8 +702,6 @@ async def test_cleanup_has_a_total_bound_even_when_the_window_list_never_answers
 
 
 async def test_a_failed_hand_over_leaves_the_idle_member_first_in_line(shared_vm):
-    # Seen on a real computer: the holder put back after a failed hand-over was stamped "just used", so the
-    # retry took the other, busier member's screen.
     from raphael_core.computer.seats import ComputerSeats
     vm, runtime = shared_vm
     ticks = iter(range(1, 100))
@@ -729,8 +720,6 @@ async def test_a_failed_hand_over_leaves_the_idle_member_first_in_line(shared_vm
 
 
 async def test_the_desktops_own_windows_never_keep_a_screen_from_a_new_holder(shared_vm):
-    # As an idle six-screen computer lists itself (measured): ONE desktop window across the whole canvas and a
-    # panel on each screen. Counting the desktop window left every screen occupied: no member could ever sit down.
     from raphael_core.computer.seat_view import wmctrl_windows
     vm, runtime = shared_vm
     panels = [(0x00c00003, 567, 851), (0x00c00007, 1847, 851), (0x00c0000b, 3127, 851),
@@ -743,7 +732,6 @@ async def test_the_desktops_own_windows_never_keep_a_screen_from_a_new_holder(sh
     vm.seat_windows = AsyncMock(return_value=wmctrl_windows(geometry, classes))
     assert [(await vm.seat(member)).screen for member in (1, 2, 3)] == [1, 2, 3]
     assert not any("wmctrl" in args and "-c" in args for args, _ in runtime.calls)
-    # A member's window on the next screen is still in the way, and it is the only thing closed.
     listed = wmctrl_windows(geometry + "0x02000003  0 100 950 600 400 host Terminal\n",
                             classes + "0x02000003  0 xfce4-terminal.Xfce4-terminal  host Terminal\n")
     vm.seat_windows = AsyncMock(side_effect=[listed, wmctrl_windows(geometry, classes)])
@@ -753,9 +741,6 @@ async def test_the_desktops_own_windows_never_keep_a_screen_from_a_new_holder(sh
 
 
 async def test_a_seated_members_window_is_never_a_leftover_of_the_screen_beside_it(shared_vm):
-    # Seen in the real app: member A opened its browser, member B was then given the screen beside it,
-    # and A's screen showed only the wallpaper. Whatever touched the free screen was closed, and a browser's frame
-    # reaches 16 px past its own screen's edge.
     from raphael_core.computer.seat_view import wmctrl_windows
     vm, runtime = shared_vm
     runtime.raw = container(vm, vm.shared_target("", 1, 1), runtime)
@@ -765,13 +750,11 @@ async def test_a_seated_members_window_is_never_a_leftover_of_the_screen_beside_
               "0x02000003  0 xfce4-terminal.Xfce4-terminal  host Terminal\n"
     vm.seat_windows = AsyncMock(return_value=wmctrl_windows("", ""))
     assert (await vm.seat(1)).screen == 1
-    # The browser's centre is on screen 1, which member 1 holds; the terminal's is on screen 2, which nobody holds.
     listed = [wmctrl_windows(browser + stray, classes), wmctrl_windows(browser, classes)]
     vm.seat_windows = AsyncMock(side_effect=listed + [listed[-1]] * 20)
     assert (await vm.seat(2)).screen == 2
     closed = [args[args.index("-c") + 1] for args, _ in runtime.calls if "wmctrl" in args and "-c" in args]
     assert closed == [str(0x02000003)]
-    # Once its member is gone the same window is a leftover like any other.
     vm.seats.release("", 1)
     vm.seat_windows = AsyncMock(side_effect=[wmctrl_windows(browser, classes)] + [wmctrl_windows("", "")] * 20)
     assert (await vm.seat(3)).screen == 1
@@ -787,8 +770,6 @@ async def test_dirty_free_screens_are_skipped_and_delayed_closure_is_observed(sh
     calls = []
     async def rows(target):
         calls.append(target.screen)
-        # The first window only overlaps screen 1; it is centre-owned by screen 2.
-        # Screen 2 cannot be claimed either until that same window has gone.
         return {"windows": [window(10, 1279)] if target.screen == 1 or calls.count(2) == 1 else [window(99, 1300, "xfce4-panel")]}
     vm.seat_windows = rows
     taken = await vm.seat(2)
@@ -812,8 +793,6 @@ async def test_an_existing_holder_is_never_cleaned_and_stopped_computers_need_no
 
 
 async def test_with_docker_closed_a_new_member_takes_the_idlest_screen_instead_of_hearing_every_screen_is_in_use(shared_vm):
-    # Seen on a real computer: six screens had holders, Docker Desktop was closed, and a seventh member was told "every screen
-    # of the computer is in use" by every computer tool for an hour while nobody used it.
     from raphael_core.computer.seats import ComputerSeats
     vm, runtime = shared_vm
     vm.seats = ComputerSeats(count=1)
@@ -824,7 +803,6 @@ async def test_with_docker_closed_a_new_member_takes_the_idlest_screen_instead_o
     assert taken.screen == 1 and vm.seats.holders("") == {1: 2}
     assert old.screen == 1 and vm.target(1).screen == 0
     vm.seat_windows.assert_not_awaited()
-    # An engine that answers but cannot say what runs keeps the screen with its holder, as before.
     runtime.up = True
     vm.inspect = AsyncMock(side_effect=VmError("invalid_status"))
     with pytest.raises(VmError, match="seats_full"):

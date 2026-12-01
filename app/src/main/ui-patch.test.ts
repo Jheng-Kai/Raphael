@@ -137,7 +137,6 @@ test('a picture of a slime is kept as it is by a redraw, and another member take
   expect(one?.hasAttribute('data-slime-still')).toBe(true);
   patchHTML(root, picture(1) + picture(2, 'coral'));
   expect([...root.querySelectorAll('.slime-surface')]).toEqual([one, two]);
-  // Another member's picture where this one stood is a new element, as a moving face is.
   patchHTML(root, `<div>${slimeSVG({ color: 'sky' }, { member: 5 })}</div>`);
   expect(root.querySelector('.slime-surface')).not.toBe(one);
   expect(root.querySelector('.slime-surface')?.getAttribute('data-slime-still')).toBe('5');

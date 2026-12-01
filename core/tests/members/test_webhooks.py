@@ -1,5 +1,3 @@
-"""Requests use fake streams and an in-memory vault; no socket is opened."""
-
 import asyncio
 import errno
 import hashlib

@@ -5,7 +5,6 @@ import { coreCheck } from "./guardian.mjs";
 import { scenes } from "./look/scenes/index.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
-// RAPHAEL_STAGED_DOCS names a folder that mirrors the tree with edited documents not applied yet.
 const staged = process.env.RAPHAEL_STAGED_DOCS ? resolve(root, process.env.RAPHAEL_STAGED_DOCS) : null;
 const located = path => staged && existsSync(resolve(staged, path)) ? resolve(staged, path) : resolve(root, path);
 const read = path => readFileSync(located(path), "utf8");
@@ -18,7 +17,6 @@ it("CI enforces the offline layers a PR reaches, and the rendered matrix stays l
   expect(ci).toContain("out true true true");
   expect(ci).toContain("node app/scripts/ci-layers.mjs");
   expect(ci).not.toContain("schedule:");
-  // A full look run took two hours on the runner; it is local acceptance (AGENTS.md).
   expect(ci).not.toContain("npm run look");
   expect(ci).not.toContain("npm run judge");
   expect(ci).not.toContain("secrets.OPENROUTER_API_KEY");
@@ -46,11 +44,8 @@ it("a release asks CI for a run on its commit in which every layer passed, and d
   expect(release).not.toContain('.name == "Guardian required gates"');
   const ci = read(".github/workflows/ci.yml");
   for (const job of ["Frontend tests and build", "Windows Rust and Tauri shell", "macOS Rust and Tauri shell", "Python tests (${{ matrix.share }} of 12)", "share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]"]) expect(ci).toContain(job);
-  // A push run on main checks only the Rust dependencies, so it cannot stand for the whole suite.
   expect(release).toContain('.event != "push"');
-  // The suites take longer than a release job may run; CI runs them.
   for (const repeated of ["npm test", "pytest", "cargo test", "cargo clippy"]) expect(release).not.toContain(repeated);
-  // Every job has a time limit.
   expect(release.match(/^ {4}timeout-minutes:/gm)).toHaveLength(5);
 });
 
@@ -61,7 +56,6 @@ it("CI deals the Python shards by recorded seconds and runs the packaging smoke 
   expect(existsSync(located("core/tests/shard-durations.json"))).toBe(true);
   expect(ci).toContain("packaging: ${{ steps.packaging.outputs.packaging }}");
   expect(ci).toContain("needs.changes.outputs.packaging == 'true'");
-  // The smoke test is informational: the required gates stay the three layers.
   expect(ci).toContain("needs: [changes, frontend, python, windows-shell, macos-shell]");
   expect(ci).not.toMatch(/needs: [[^]]*packaging/);
 });

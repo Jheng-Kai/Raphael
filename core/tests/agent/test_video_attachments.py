@@ -1,6 +1,3 @@
-"""A video the owner attaches reaches a CLI member as frames, as its original in its own computer, and by `read_attachment`
-(R-ATTACH-VIDEO-01..04): a private conversation, and the worker's prompt that a room speaker and a task are given."""
-
 import base64
 import json
 import shutil
@@ -69,8 +66,6 @@ def payload(clip):
 
 
 class Computer:
-    """The member's computer as far as this turn goes: it exists, and nothing runs on it."""
-
     def stop_scope(self, *args, **kwargs):
         pass
 
@@ -98,11 +93,9 @@ async def test_claude_is_handed_frames_with_their_times_and_told_where_the_origi
     text = content[0]["text"]
     pictures = [block for block in content if block["type"] == "image"]
     labels = [block["text"] for block in content[1:] if block["type"] == "text"]
-    # Eight frames at the least, each after its time, as JPEG of a recording 1920 wide: nothing of it left to the model to pull.
     assert len(pictures) == 8 and labels == [f"Frame at {t}:" for t in ("0:01", "0:03", "0:06", "0:08", "0:11", "0:13", "0:16", "0:18")]
     assert all(block["source"]["media_type"] == "image/jpeg" for block in pictures)
     assert [block["type"] for block in content[1:3]] == ["text", "image"]
-    # The prompt names the original in the member's own computer, beside the owner's copy that the computer cannot open.
     listed = json.loads(text[text.index("\nFiles: ") + len("\nFiles: "):].split("\n", 1)[0])
     stored = Path(listed[0]["path"])
     assert listed[0]["computer_path"] == f"/home/cua/team/attachments/{stored.name}"
@@ -120,7 +113,6 @@ async def test_codex_is_handed_each_frame_after_its_time(setup, tmp_path, clip):
     assert result["text"] == "I watched it"
     items = json.loads(record.read_text(encoding="utf-8"))
     assert items[0]["type"] == "text" and "File 1 is a video" in items[0]["text"]
-    # Without a computer folder nothing is claimed about one.
     assert "computer_path" not in items[0]["text"].split("\nFiles: ", 1)[1].split("\n", 1)[0]
     pairs = [(items[n]["text"], items[n + 1]["type"]) for n in range(1, len(items) - 1, 2)]
     assert len(items) == 1 + 2 * 8 and all(label.startswith("Frame at ") and kind == "localImage" for label, kind in pairs)
@@ -137,7 +129,6 @@ async def test_a_video_that_cannot_be_read_never_stops_the_turn(setup, tmp_path)
               "attachments": [{"name": "broken.mp4", "mime": "video/mp4", "data": base64.b64encode(b"not a video" * 50).decode()}]}
     assert (await rig.call("agent.ask", broken))["text"] == "I watched it"
     content = json.loads(record.read_text(encoding="utf-8"))
-    # No frames: the message goes as plain text, and says what the file is and how to read it.
     assert isinstance(content, str) and "File 1 is a video" in content and "read_attachment" in content
 
 

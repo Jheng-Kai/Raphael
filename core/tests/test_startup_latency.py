@@ -1,5 +1,3 @@
-"""Startup grace and phase telemetry never require a live model or owner database."""
-
 import asyncio
 import logging
 
@@ -37,7 +35,7 @@ async def test_hello_keeps_ingress_immediate_and_defers_maintenance(tmp_path, mo
             await app.aclose()
             assert handle.cancelled() and app._startup_handle is None
             await asyncio.sleep(0.06)
-            app._start_deferred()  # A callback already taken from the timer queue must also be harmless.
+            app._start_deferred()
             await app.call('core.hello')
             assert started == ['messaging', 'agent', 'webhooks'] * 2
         else:

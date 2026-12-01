@@ -6,14 +6,9 @@ import { esc, ico } from "./ui";
 
 export const QUOTE_MAX_CHARS = 20_000;
 
-/**
- * The same bounded visual excerpt in a sent bubble and in its editable draft. A quoted picture (its words are only the link
- * to its stored file, pictureQuote) shows its thumbnail and the word for a picture, never the link (R-UI-156).
- */
 export function quoteHTML(quote: MessageQuote, jump = false): string {
   const tag = jump ? 'button type="button" data-act="jump-quote"' : "span";
   const picture = quotedPicture(quote.text);
-  // A quoted video shows the play mark and the word for a video, never the link (R-MEDIA-02).
   const video = picture ? null : quotedVideo(quote.text);
   const shown = picture ? `<img class="quote-thumb" data-attachment="${esc(picture.id)}" alt=""><span class="quote-text">${esc(t("chat.image"))}</span>`
     : video ? `<span class="quote-thumb quote-mark" aria-hidden="true">${ico("play")}</span><span class="quote-text">${esc(t("chat.video"))}</span>`
@@ -21,7 +16,6 @@ export function quoteHTML(quote: MessageQuote, jump = false): string {
   return `<${tag} class="message-quote${picture || video ? " has-picture" : ""}"><span class="quote-author">${esc(quote.author)}</span>${shown}</${jump ? "button" : "span"}>`;
 }
 
-/** A selection can quote exactly one message; toolbar/composer selections are never eligible. */
 export function selectionQuote(options: {
   host: HTMLElement; thread: HTMLElement; active: () => boolean;
   author: (message: HTMLElement) => string; onQuote: (quote: MessageQuote) => void;
@@ -37,7 +31,6 @@ export function selectionQuote(options: {
   const messageOf = (node: Node | null): HTMLElement | null =>
     (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>(".bubble, .message-text") ?? null;
   const update = (): void => {
-    // Typing changes a field's selection every key. It cannot quote a message, and querying it can force layout.
     const focused = document.activeElement;
     if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement || (focused as HTMLElement | null)?.isContentEditable) { hide(); return; }
     const selection = document.getSelection();

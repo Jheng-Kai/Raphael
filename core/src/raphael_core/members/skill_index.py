@@ -1,19 +1,9 @@
-"""What a model is told of the files of a skill beyond its document, so it can reach them: the document first, then the other
-files by name and size, read on demand. A script or a program is run by its path and never read; a binary is a name and a size.
-
-The index is cheap: it looks at names, sizes and the first bytes of a file, never at a whole file, so a skill with large assets
-costs no more to open than one without.
-"""
-
 import os
 from pathlib import Path
 
-# How many files a listing names and how many it looks at: a plugin of tens of thousands of files is told as its folders.
 LISTED = 80
 LOOKED = 5000
-# Never listed: what the library writes beside a skill's own files.
 HIDDEN = (".raphael-source.json", ".raphael-commands")
-# The folders of a plugin that are entry points, in the order a model is told of them.
 ENTRY_POINTS = ("commands", "agents", "hooks", "scripts", "bin")
 _SKIPPED_FOLDERS = frozenset({"node_modules", "__pycache__", ".git", ".claude-plugin", ".codex-plugin", ".cursor-plugin"})
 
@@ -26,7 +16,6 @@ def size_of(size):
 
 
 def is_binary(path):
-    """Whether a file is no text (a NUL or bytes that are no UTF-8 in its first kilobyte), judged from its start alone."""
     try:
         with open(path, "rb") as stream:
             head = stream.read(1024)
@@ -37,14 +26,11 @@ def is_binary(path):
     try:
         head.decode("utf-8")
     except UnicodeDecodeError as error:
-        # A multibyte character cut by the end of what was read is no sign of a binary.
         return error.start < len(head) - 4
     return False
 
 
 def files_below(folder, *, skip=(), keep=None):
-    """`(files, looked_at_all)`: the files under `folder` as `(path from it, size)`, sorted, never entering a link or a generated
-    folder, and leaving out the paths of `skip` and the ones `keep` refuses."""
     folder = Path(folder)
     found, seen = [], 0
     pending = [folder]
@@ -74,7 +60,6 @@ def listing(folder, files, whole, *, binary=True, limit=LISTED):
         note = ", binary" if binary and is_binary(Path(folder) / relative) else ""
         lines.append(f"- {relative} ({size_of(size)}{note})")
     if len(files) > limit or not whole:
-        # What is not named is told by its folders, so that the model knows where to look: a folder is read by its path.
         rest = {}
         for relative, _ in files[limit:]:
             top = relative.split("/")[0] + "/" if "/" in relative else "."
@@ -86,15 +71,11 @@ def listing(folder, files, whole, *, binary=True, limit=LISTED):
 
 
 def skill_files(folder, inlined):
-    """The lines naming the files of one skill's folder that its text did not carry (the ones `inlined` already are in it)."""
     files, whole = files_below(folder, skip={"SKILL.md", *inlined})
     return listing(folder, files, whole)
 
 
 def plugin_entry_points(root, document=""):
-    """The lines naming a plugin's entry points: its commands, agents, hooks, scripts and programs by file, and what else it holds by
-    folder. The skills' own files are listed with each skill. A folder the skill's `document` points to (its actions, say) is named
-    by file too, as the document sends the model to read them."""
     from .skill_references import mentions
 
     files, whole = files_below(Path(root))

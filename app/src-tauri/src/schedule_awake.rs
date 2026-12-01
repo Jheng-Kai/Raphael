@@ -1,9 +1,3 @@
-//! One long-lived OS thread owns the Windows execution-state request. Windows associates this
-//! request with the calling thread, so applying it on arbitrary async pool threads is incorrect.
-//! The worker acknowledges changes after Windows accepts them and the preference is saved. The
-//! OS clears the request when this process exits; turning it off explicitly restores ES_CONTINUOUS.
-//! On macOS the same worker holds an IOKit power assertion that prevents idle system sleep (the
-//! display may still sleep), released when it is turned off or the process exits.
 use std::sync::{OnceLock, mpsc};
 use std::time::Duration;
 
@@ -32,7 +26,6 @@ fn apply(enabled: bool) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 fn apply(enabled: bool) -> Result<(), String> {
     use std::sync::Mutex;
-    // Only the worker thread calls this; the assertion lives here while it is held.
     static HELD: Mutex<Option<crate::macos::power::Awake>> = Mutex::new(None);
     let mut held = HELD
         .lock()

@@ -1,5 +1,3 @@
-"""Event reads use the production Composio hub and gate, with a fake HTTP transport."""
-
 import json
 import asyncio
 

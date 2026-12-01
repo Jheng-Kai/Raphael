@@ -1,11 +1,3 @@
-"""The cost of a request to the assistant: every paid call, written to the spend and added up.
-
-A request can make several: Jev's decision, the language model's answer, a web search. Each is one
-row of the spend with the purpose "agent", so the monthly limit counts them, and the total is what
-the turn cost, for the history. The memory's own calls (folding the conversation into its summary,
-the reflection pass) are written the same way, with the purpose "memory".
-"""
-
 import logging
 import math
 import time
@@ -19,17 +11,12 @@ PURPOSE = "agent"
 
 
 class Ledger:
-    """One request's paid calls. Use it on the thread that owns the spend's database."""
-
     def __init__(self, spend: SpendTracker, purpose: str = PURPOSE) -> None:
         self._spend = spend
         self._purpose = purpose
         self.total = 0.0
-        # The model of the latest paid call: the one that worded the answer, for the history.
         self.model: str | None = None
         self.calls: list[dict] = []
-        # What kind of work these calls do ("chat", "room", "work", "memory" ...) and for which member, written
-        # with every call (brain/meter.py); a call may name its own.
         self.job: str | None = None
         self.member_id: int | None = None
         self._counted_requests: set[str] = set()
@@ -63,7 +50,6 @@ class Ledger:
                 logger.warning("Could not discard a refused provider request: %s", type(exc).__name__)
 
     def include_media(self, billing: dict) -> None:
-        """Include a media call already recorded under its own spend purpose, without billing twice."""
         cost = billing.get("cost_usd")
         self.total += cost if isinstance(cost, (int, float)) and math.isfinite(cost) and cost >= 0 else 0
         self.calls.append({"model": billing["model"], "at_ms": self._spend._now_ms(), "ms": 0,
@@ -90,13 +76,6 @@ class Ledger:
         duration_ms: int | None = None,
         retry_of: str | None = None,
     ) -> None:
-        """Write down a call that was paid for. A cost the spend refuses (negative, not a number)
-        is counted as nothing, and a database that fails does not lose the request: both are
-        logged by the type of the error. A cost that was reported is added to the total even when
-        it could not be written, since it was spent.
-
-        `usage` is the call's exact split (brain/meter.py); when it is given it also counts the tokens,
-        every input token included, cached or not. `job` and `member_id` default to the ledger's own."""
         if usage is not None:
             prompt_tokens, completion_tokens = usage.prompt, usage.output
         if not (math.isfinite(cost_usd) and cost_usd >= 0):

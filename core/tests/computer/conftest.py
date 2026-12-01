@@ -1,6 +1,3 @@
-"""Fakes for the run on the owner's desktop: a shell that answers the bridge from a script, and a
-model that answers from a queue. No test here reaches a real desktop, UI Automation or a model."""
-
 import asyncio
 import itertools
 import json
@@ -28,7 +25,6 @@ def element(id, role="Button", name="", depth=1, **extra):
 
 
 def calculator(window=7, elements=None, **extra):
-    """A look at a calculator window: a display, the digits, a Send button, a password box."""
     rows = elements or [
         element(1, "Window", "計算機", depth=0, actions=[]),
         element(2, "Text", "顯示為 0", value="0", actions=[]),
@@ -45,15 +41,10 @@ def windows(*, always=False, title="計算機 - 私人帳本"):
 
 
 class FakeShell:
-    """The shell as the bridge sees it. `handlers` maps an operation to what it answers: a dict
-    (the result), a str (the kind of a failure), or a function of the arguments returning either.
-    An operation with no handler is never answered. Every request and every state are kept, and
-    the run each said it was for (`request_runs`, `state_runs`)."""
-
     def __init__(self):
         self.handlers = {}
-        self.requests = []  # (op, args)
-        self.states = []  # (phase, line)
+        self.requests = []
+        self.states = []
         self.request_runs = []
         self.state_runs = []
         self.bridge = ShellBridge(self.notify)
@@ -65,7 +56,7 @@ class FakeShell:
             self.state_runs.append(params.get("run"))
             return
         assert method == "computer.request", method
-        json.dumps(params)  # it must cross the pipe
+        json.dumps(params)
         self.requests.append((params["op"], params["args"]))
         self.request_runs.append(params.get("run"))
         handler = self.handlers.get(params["op"])
@@ -107,9 +98,6 @@ def reply(*calls, content="", cost=0.001):
 
 
 class FakeModel:
-    """The model of a run: each `chat_tools` takes the next of `turns` (a ChatTurn, an exception,
-    or a function of the messages). The messages of every call are kept, copied."""
-
     def __init__(self, *turns):
         self.turns = list(turns)
         self.calls = []
@@ -137,8 +125,6 @@ class Clock:
 
 @pytest.fixture
 def make_run(conn, shell):
-    """A run of the request "在小算盤按七" against the fake shell, with `model`'s replies."""
-
     def make(model, *, language="zh-TW", limits=RunLimits(), over_budget=lambda: False,
              open_app=None, clock=None, handback=False):  # fmt: skip
         async def no_app(name):
@@ -164,8 +150,6 @@ def make_run(conn, shell):
 
 
 async def drive(run, answers=()):
-    """Run `run` to its end, answering its questions in turn with `answers` ((approved, always)
-    pairs). Returns the questions it asked and how it ended."""
     answers = list(answers)
     asked = []
     run.start()
@@ -176,9 +160,6 @@ async def drive(run, answers=()):
         asked.append(event)
         approved, always = answers.pop(0) if answers else (False, False)
         assert run.answer(event.id, approved, always)
-
-
-# --- the assistant, for the `operate` route ---------------------------------------------------------
 
 
 @pytest.fixture
@@ -207,10 +188,8 @@ def rig(make_rig):
 
 @pytest.fixture(autouse=True)
 def the_working_folder_gains_nothing():
-    """A path built from strings (a host path joined to a guest path, a POSIX path given to a Windows `Path`) lands in the
-    folder the tests run from instead of under `tmp_path`. A test that leaves anything there fails at its end."""
     def entries():
-        with os.scandir(os.getcwd()) as scan:  # `os.listdir` is patched by the tests of the Docker Desktop probe
+        with os.scandir(os.getcwd()) as scan:
             return {entry.name for entry in scan}
 
     before = entries()

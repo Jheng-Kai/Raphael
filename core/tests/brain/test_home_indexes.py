@@ -1,5 +1,3 @@
-"""Home's metadata indexes upgrade existing history without rewriting its payloads."""
-
 from raphael_core.brain import db
 
 

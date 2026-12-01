@@ -1,5 +1,3 @@
-"""Current messaging facts and repeated setup use the service's own state."""
-
 import asyncio
 import json
 from types import SimpleNamespace

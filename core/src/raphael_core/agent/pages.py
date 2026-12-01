@@ -1,9 +1,4 @@
-"""Durable conversation pages and their ephemeral, isolated loopback host.
-
-No page is served from the application's origin.
-
-Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
-"""
+# Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
 
 import asyncio
 import base64
@@ -28,24 +23,17 @@ CDNS = ("https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unp
 
 
 class PageError(Exception):
-    """A value-free refusal suitable for a model or an RPC caller."""
-
     def __init__(self, kind, message):
         super().__init__(message)
         self.kind = kind
 
 
-# What an embedded file or a library's fingerprint holds is content, not a credential: a picture's or a font's bytes in
-# base64 and a script's integrity hash are set aside, so that no run of them can pass for a key's shape. A text file (an
-# SVG, JSON, plain text) is decoded and read like the rest of the page; a binary one is not read. Only credentials and
-# payment secrets are refused on a page (`memory/scan.py`): an address, an article or an ID is content.
 _EMBEDDED = re.compile(r"data:([\w.+-]+/[\w.+-]+)?((?:;[\w.+-]+=[\w.+-]+)*);base64,([A-Za-z0-9+/=\s]+)", re.I)
 _TEXT_FILES = re.compile(r"text/[\w.+-]+|image/svg\+xml|application/(?:json|xml|javascript|ld\+json)", re.I)
 _INTEGRITY = re.compile(r"\bsha(?:256|384|512)-[A-Za-z0-9+/]{40,}={0,2}")
 
 
 def _readings(value):
-    """The text the scanner reads of `value`: it with embedded files and fingerprints set aside, and each embedded text."""
     texts = []
 
     def embedded(match):
@@ -64,14 +52,12 @@ def checked_text(value, name, limit, *, required=False):
         raise PageError("bad_arguments", f"{name} must be nonempty text")
     if len(value.encode("utf-8")) > limit:
         raise PageError("too_large", f"{name} exceeds {limit} UTF-8 bytes; shorten it and try again")
-    # Decode character references too, so HTML cannot disguise a secret from the existing scanner.
     if any(find_secret(text) for text in (*_readings(value), *_readings(html_lib.unescape(value)))):
         raise PageError("secret", f"{name} contains a secret; remove credentials and try again")
     return value
 
 
 def domains(values):
-    """Keep at most sixteen explicit public HTTPS origins; no CSP patterns or local networks."""
     kept = []
     if not isinstance(values, list):
         return kept
@@ -122,9 +108,6 @@ def page_csp(page):
     ))
 
 
-# The app's own theme (app/src/main/styles.css; app/src/main/page-theme.test.ts keeps the two equal), so a page reads as a
-# part of the app in either theme: its surfaces, three greys of text, its line, links, status colours and the eight chart
-# colours a report's charts draw with (report-chart.ts), in that order.
 CHART = {"light": ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"),
          "dark": ("#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767")}
 THEME = {
@@ -139,10 +122,6 @@ THEME = {
 FONT = '"Inter","Noto Sans TC","PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif'
 
 
-# A page open in the whole area is shown as a browser shows it (R-PAGE-10): its frame is the page's window, to the window's foot
-# (R-PAGE-11), and the page scrolls in it. The height it says only sizes its card in the thread. The window tells it how much of its
-# foot the small composer pill floats over (`foot`) and how much of its head the header's buttons do (`head`), so its first and last
-# lines scroll clear of them. Nothing is drawn across its foot: the page's own content shows around the pill.
 _HELPER = "<script>" + FRAME_NAVIGATION + """
 (() => {
   const post = (type, data) => parent.postMessage({raphaelPage: 1, type, ...data}, '*');
@@ -377,8 +356,6 @@ STATE_BYTES = 64 * 1024
 
 
 def checked_state(value):
-    """What the window saves of a page (R-PAGE-14): its fields, its storage and its script's own value, at most 64 KB as
-    JSON, and no credential in it (a page that holds one keeps nothing until it is gone)."""
     if not isinstance(value, dict) or set(value) - {"fields", "storage", "custom"}:
         raise invalid_params("state must hold fields, storage and custom only")
     fields, storage = value.get("fields", {}), value.get("storage", {})
@@ -396,8 +373,6 @@ def checked_state(value):
 
 
 def state_script(state):
-    """The saved state of a page as the script the helper reads first (`window.__raphaelState`), empty for none. A `<` is
-    written as its escape, so nothing in it can close the script."""
     if not state:
         return ""
     text = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
@@ -405,17 +380,11 @@ def state_script(state):
 
 
 def theme_script(theme):
-    """The app's theme on the page's root as `data-theme`, before the page's own markup: a page written with a light and a
-    dark palette (`html[data-theme="light"]`) reads in the window's theme, even one whose `<html data-theme="dark">` names
-    a default (the parser keeps an attribute the root already has). The page's own script may still change it, a toggle of
-    its own, and the frame is drawn again when the window's theme changes."""
     name = "dark" if theme == "dark" else "light"
     return f"<script>document.documentElement.setAttribute('data-theme','{name}')</script>"
 
 
 def document(page, theme, state=None):
-    """Prepend host styles/helper to a fragment or a full document, after its preamble. `state` is what the owner left on
-    the page (R-PAGE-14): the helper puts it back."""
     content = page["html"]
     while True:
         before = content
@@ -429,8 +398,6 @@ def document(page, theme, state=None):
         if content == before:
             break
     variables = ";".join(f"--{key}:{value}" for key, value in {**THEME[theme], "font": FONT}.items())
-    # The app's base style (page_style.py) for the pages a member writes, ahead of the page's own, which wins over it; a
-    # plugin's page comes with its own design and is left as it is.
     base = BASE if page["source"] == "html" else ""
     return ('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
             f"<title>{html_lib.escape(page['title'])}</title><style>:root{{{variables};color-scheme:{theme}}}"
@@ -439,11 +406,6 @@ def document(page, theme, state=None):
 
 
 def page_file(page):
-    """An HTML page as one file the owner can pass on (R-PAGE-08): the stored page as `document()` draws it, without the
-    helper that talks to the window, in its reader's own theme (the dark words stand under `prefers-color-scheme`), and
-    with the page's own policy first in its head: the same sources, no connection, no form, no frame. The sandbox of that
-    policy is a header's alone, and a meta element cannot carry it."""
-    # A file follows its reader's own theme (prefers-color-scheme below), so it carries neither the helper nor the theme.
     text = document(page, "light").replace(_HELPER, "", 1).replace(theme_script("light"), "", 1)
     policy = "; ".join(part for part in page_csp(page).split("; ") if not part.startswith("sandbox"))
     dark = ";".join(f"--{key}:{value}" for key, value in {**THEME["dark"], "font": FONT}.items())
@@ -457,7 +419,6 @@ class PageStore:
         self.conn, self.now_ms = conn, now_ms
 
     def state(self, page_id):
-        """What the owner left on the page (R-PAGE-14), or None."""
         row = self.conn.execute("SELECT state FROM page_state WHERE page_id=?", (page_id,)).fetchone()
         return json.loads(row[0]) if row else None
 
@@ -494,7 +455,6 @@ class PageStore:
         inputs, result = json.dumps(tool_input or {}, ensure_ascii=False), json.dumps(tool_result or {}, ensure_ascii=False)
         checked_text(inputs, "tool_input", 64 * 1024)
         checked_text(result, "tool_result", 256 * 1024)
-        # The turn is authoritative; tools cannot attach a page to someone else's conversation.
         turn = self.conn.execute("SELECT member_id, conversation_id FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
         if turn is None or turn["member_id"] != member_id or turn["conversation_id"] != conversation_id:
             raise PageError("gone", "The page's conversation is gone")
@@ -510,8 +470,6 @@ class PageStore:
         return self.get(page_id)
 
     def update(self, page_id, html, title=None, tool_input=None):
-        """Replace a page's HTML; `tool_input` replaces what it was made from too (a report's content, or {} once it
-        becomes plain HTML)."""
         page = self.get(page_id)
         if page is None:
             raise PageError("gone", "The page is gone; use show_page to create another")
@@ -534,7 +492,6 @@ class PageStore:
                           " (SELECT rev-10 FROM pages WHERE id=?)", (page_id, page_id))
 
     def listed(self, member_id, conversation_id, limit=5):
-        """The newest pages of a member's conversation, for the words that refuse an update: what a member can still name."""
         return [dict(row) for row in self.conn.execute(
             "SELECT id, title, rev, source FROM pages WHERE member_id=? AND conversation_id IS ? ORDER BY updated_at_ms DESC, rowid DESC LIMIT ?",
             (member_id, conversation_id, limit))]
@@ -551,7 +508,6 @@ class PageStore:
 
 
 def is_report(page):
-    """A report page (agent/report_page.py): its content is structured, kept as its tool_input, and the app draws it."""
     return page["source"] == "html" and isinstance(page["tool_input"], dict) and "report" in page["tool_input"]
 
 
@@ -560,13 +516,11 @@ def card(page):
             "kind": "report" if is_report(page) else "page"}
 
 
-# A YouTube video's id, the only thing `/v/` serves (PageHost.video_base).
 _VIDEO_PATH = re.compile(r"/v/([A-Za-z0-9_-]{6,20})")
 _VIDEO_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com"
 
 
 def video_player(video_id, start=0):
-    """The page that holds YouTube's player for `video_id`, filling its frame, from `start` seconds."""
     query = f"?start={start}" if start else ""
     return ("<!doctype html><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"strict-origin-when-cross-origin\">"
             "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%}</style>"
@@ -576,8 +530,6 @@ def video_player(video_id, start=0):
 
 
 class PageHost:
-    """One host per core; bearer tokens exist only in memory and are never page ids."""
-
     def __init__(self, store):
         self.store, self.server = store, None
         self.tokens = {}
@@ -596,7 +548,6 @@ class PageHost:
         return f"http://127.0.0.1:{port}/p/{token}?theme={theme}"
 
     def page_at(self, url):
-        """The page this host serves at `url` (an address `url` gave while it runs), or None."""
         if self.server is None or not isinstance(url, str):
             return None
         try:
@@ -611,9 +562,6 @@ class PageHost:
         return self.store.get(page_id) if page_id else None
 
     async def video_base(self):
-        """Where a YouTube video plays inside the window on a Mac (`/v/<id>`): WebKit sends YouTube no referrer from the
-        app's own `tauri://` page, and YouTube then refuses to play (its error 153), so the player is put in a page of this
-        host, which names itself to YouTube. Only a video id is ever served there, and nothing of the owner's."""
         async with self.lock:
             port = await self._port()
         return f"http://127.0.0.1:{port}/v/"
@@ -678,7 +626,6 @@ class Pages:
         self.host = PageHost(self.store)
         self.notify, self.tool_call = notify, None
         self.project_folder = project_folder
-        # The page the owner has open in front of them, as the window last said (`pages.viewing`): in memory only.
         self._viewing = None
 
     def register(self, router):
@@ -687,7 +634,6 @@ class Pages:
         router.register("pages.viewing", self.viewing)
         router.register("pages.state", self.keep_state)
         router.register("pages.tool_call", self.call)
-        # The shell's alone (`report_save`): the window may not call it, so it never names a folder.
         router.register("pages.export", self.export)
 
     async def video_base(self, _params=None):
@@ -713,7 +659,6 @@ class Pages:
         result.pop("fallback")
         result.pop("id")
         if result["kind"] == "report":
-            # The app draws a report itself from its checked content: no frame, so the host is not started for it.
             return {**result, "report": page["tool_input"]["report"]}
         result["url"] = await self.host.url(page["id"], theme)
         if page["source"] == "mcp":
@@ -721,14 +666,11 @@ class Pages:
         return result
 
     async def keep_state(self, params):
-        """What the owner left on a page, as its frame told the window (R-PAGE-14): served back with the page next time."""
         page = self.of(params)
         self.store.keep_state(page["id"], checked_state(params.get("state")))
         return {"kept": True}
 
     async def viewing(self, params):
-        """The window's word, before it sends what the owner wrote, of the page that stands open beside it (null: none).
-        The member that answers is told which page "here" and "this" mean (`viewed_by`)."""
         page_id = params.get("id")
         if page_id is None:
             self._viewing = None
@@ -740,8 +682,6 @@ class Pages:
         return {"viewing": page["id"]}
 
     def viewed_by(self, member_id, conversation_id):
-        """The page open in front of the owner, when it is one of this member's conversation; else None. The window
-        says so again at every send, so a word older than a few hours is a window that closed without saying."""
         if self._viewing is None:
             return None
         page_id, at = self._viewing
@@ -752,13 +692,10 @@ class Pages:
         return page
 
     def file_at(self, url):
-        """The page this core serves at `url`, as the file `export` saves of it (`page_file`, R-PAGE-08), for a chat on a
-        phone that cannot open this PC's addresses (R-MSG-LINK-03): (name, html), or None for no such page and for a
-        report or a plugin's page, which only the window can draw."""
         page = self.host.page_at(url)
         if page is None or page["source"] != "html" or is_report(page):
             return None
-        from .report_page import FILE_BYTES, file_name  # report_page imports this module
+        from .report_page import FILE_BYTES, file_name
         try:
             return file_name(page["title"]) + ".html", checked_text(page_file(page), "the page file", FILE_BYTES)
         except PageError:
@@ -771,11 +708,7 @@ class Pages:
         return await self.tool_call(page, params)
 
     async def export(self, params):
-        """Saves a page as a file the owner can pass on: a
-        report as the document the app drew of it (`html`, checked by report_page.checked_file), an HTML page as the file
-        this core builds of what is stored (`page_file`: nothing the window says goes into it). Named after the page, in
-        the member's selected project, or Downloads. Answers where it went; the shell selects it."""
-        from .report_page import FILE_BYTES, checked_file, file_name, save_file  # report_page imports this module
+        from .report_page import FILE_BYTES, checked_file, file_name, save_file
         page = self.of(params)
         try:
             if is_report(page):
@@ -783,7 +716,6 @@ class Pages:
             elif page["source"] == "html":
                 text = checked_text(page_file(page), "the page file", FILE_BYTES)
             else:
-                # A plugin's page works through its host, which a file does not have.
                 raise RpcError(NOT_FOUND, "Only a report or an HTML page is saved as a file", {"kind": "not_shareable"})
         except PageError as error:
             raise invalid_params(str(error)) from None

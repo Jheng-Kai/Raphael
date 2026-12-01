@@ -1,7 +1,3 @@
-// 新增角色: one small dialog over the
-// dimmed window. The slime as it will be, large; the name directly under it, the only thing asked; the same tabbed slime picker the
-// face popover uses (slime-tabs.ts), then 取消 and 建立. The member then opens and asks what it is for (the core's greeting), and the
-// owner's answer becomes its job: nothing else is asked here. The store and the templates have their own entry (member-store.ts).
 import "./member-creator.css";
 import { t } from "./i18n";
 import { type Dialog, openDialog } from "./member-dialogs";
@@ -14,11 +10,8 @@ import { btn, esc } from "./ui";
 const FACE_SIZE = 96, ARRIVING_MS = 700;
 
 export interface MemberCreatorOptions {
-  /** The group it starts in (the one the menu was opened from), null for 未分組. */
   groupId: number | null;
-  /** The names already taken (the names are unique). */
   taken: readonly string[];
-  /** Makes the member: what it became, or null when it could not, which was said. */
   create(member: NewMember): Promise<Member | null>;
 }
 
@@ -33,9 +26,7 @@ export function openMemberCreator(o: MemberCreatorOptions): Dialog {
     cls: "cr-dialog mb-confirm",
     body: `<div class="cr-face"></div>` +
       `<input id="mb-new-name" class="mb-fin cr-name" placeholder="${esc(t("members.name"))}" aria-label="${esc(t("members.name"))}" autocomplete="off" spellcheck="false">` +
-      // A name another member has is refused here, in the owner's words, and goes when the name is typed again.
       `<p class="note field-error" role="alert" hidden></p>` +
-      // The picker's rules belong to `.menu.mb-avpop` (slime.css); the dialog stands it in its body unchanged and takes off only the popover's chrome.
       `<div class="menu mb-avpop cr-picker" role="group" aria-label="${esc(t("settings.avatar"))}">${slimePickerHTML(avatar, esc)}</div>`,
     actions: {
       secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'),
@@ -91,7 +82,6 @@ export function openMemberCreator(o: MemberCreatorOptions): Dialog {
     cancel.disabled = true;
     start.textContent = t("members.creating");
     try {
-      // A refusal is said by whoever refused it (the core's words, or the unique-name rule): the dialog stays, with what was typed.
       const made = await o.create({ name: wanted, group_id: o.groupId, avatar, greet: true });
       if (!made) return;
       busy = false;
@@ -109,7 +99,6 @@ export function openMemberCreator(o: MemberCreatorOptions): Dialog {
   picker.addEventListener("click", event => {
     const button = (event.target as Element).closest<HTMLElement>("button");
     if (!button || busy) return;
-    // A tab shows its group in the place the others stand in; the chip row's arrows scroll the row (chip-scroll.ts).
     if (button.dataset.slimeTab) { selectSlimeTab(picker, button.dataset.slimeTab); return; }
     const next = pickSlime(button);
     if (!next) return;

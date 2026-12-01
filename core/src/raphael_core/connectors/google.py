@@ -1,5 +1,3 @@
-"""Private Desktop OAuth with loopback + PKCE and a small scoped API surface."""
-
 import asyncio
 import base64
 import contextlib
@@ -12,7 +10,6 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from .http import ConnectorFailure, PrivateHttp
 
 PREFIX = "connectors:google:"
-# The return address of the sign-in: a Desktop client accepts any port of it, so nothing has to be registered in Google Cloud.
 LOOPBACK = "http://127.0.0.1"
 SCOPE = "https://www.googleapis.com/auth/"
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -30,8 +27,6 @@ def scopes_for(gmail: str, calendar: str) -> list[str]:
 
 
 class Loopback:
-    """Take exactly one callback request on a random IPv4 loopback port, then close."""
-
     def __init__(self, state: str, timeout: float = 120) -> None:
         self.state = state
         self.timeout = timeout
@@ -84,8 +79,6 @@ class Loopback:
                     or len(query.get("state", [])) != 1
                     or not secrets.compare_digest(query["state"][0], self.state)):
                 raise ConnectorFailure("state")
-            # An unauthenticated request must not end the owner's sign-in.
-            # Another callback may have won while this request was being read.
             if self.claimed:
                 return
             self.claimed = True
@@ -170,7 +163,6 @@ class GoogleClient:
                                                hide=(client.get("client_secret"), code, verifier))
         except TimeoutError:
             raise ConnectorFailure("timeout") from None
-        # Missing granted scopes is not evidence of a grant. Fail closed until re-consent.
         if not isinstance(data.get("scope"), str):
             raise ConnectorFailure("missing_scopes")
         self._accept(data, require_refresh=True)
@@ -194,9 +186,6 @@ class GoogleClient:
             return self._access
 
     async def account_address(self) -> str:
-        """The address of the Google account that just signed in, from Gmail's profile: "" when the grant has no Gmail
-        scope or Google would not say. A 403 with the Gmail scope granted means the Gmail API is not turned on in the
-        owner's Google Cloud project, which every Gmail tool would meet too: `api_disabled`."""
         if not {SCOPE + "gmail.readonly", SCOPE + "gmail.modify"} & set(self.scopes or []):
             return ""
         try:
@@ -212,9 +201,6 @@ class GoogleClient:
         token = self.vault.get(PREFIX + "refresh_token")
         if token:
             response = await self.http.response("POST", REVOKE, data={"token": token})
-            # 400 is Google no longer knowing the token (its seven days in Testing ran out, the owner removed the access in
-            # their account, or the client is gone): nothing is left to revoke, so the disconnect goes on. Only a failure
-            # that may pass (a 5xx, the network) keeps everything for a retry.
             if response.status_code not in (200, 400):
                 raise ConnectorFailure("revocation_failed", response.status_code)
         self.forget_access()

@@ -1,7 +1,4 @@
 /// <reference types="node" />
-// R-UI-164: every app, tool server and service the app knows wears a mark of its own wherever it is listed (the 工具 tab, the
-// @ menu, 連結應用程式, the Connections pill, the cards and the work steps all draw from service-mark.ts), drawn in one square
-// whatever the size or shape of its picture. An app nobody drew wears the one generic app mark, never the plug or a letter.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -10,7 +7,6 @@ import { entryIcon, genericGlyph, genericMark, iconHTML, isIcon, pillMarks } fro
 import { ownGoogleEntry, ownServerApps } from "./connections";
 import { connectionMarkHTML } from "./secret-card";
 
-/** A mark of its own: our drawn mark, a logo file or the catalogue's picture, each a `.logo` the shared square reaches. */
 const own = (html: string): boolean =>
   !html.includes("logo-generic") && !html.includes('class="i"') &&
   (/<svg class="logo" viewBox="[-\d. ]+" aria-hidden="true" focusable="false">(?:<path fill="[^"]+" d="[^"]+"\/>)+<\/svg>/.test(html) ||
@@ -25,7 +21,6 @@ describe("every app the app knows wears its own mark", () => {
   });
 
   test("every brand of the set is found by its own name, so a card or a list that only knows the name draws it", () => {
-    // The name an app of each brand goes by where it is not the mark's title.
     const named: Partial<Record<keyof typeof SERVICE_ICONS, string>> = { brave: "Brave Search" };
     for (const [id, { title }] of Object.entries(SERVICE_ICONS) as [keyof typeof SERVICE_ICONS, { title: string }][]) {
       const name = named[id] ?? title;
@@ -45,7 +40,6 @@ describe("every app the app knows wears its own mark", () => {
     expect(labels.length).toBeGreaterThan(10);
     for (const name of ["Google", ...labels]) {
       expect(serviceIconOf({ name }), name).toBe("google");
-      // the 工具 tab gives the connection's id as its icon; the @ menu and the cards know only its name
       expect(entryIcon({ name, icon: "google" }, "md"), name).toBe(iconHTML(name, "google", "md"));
       expect(entryIcon({ name }, "md"), name).toBe(iconHTML(name, "google", "md"));
     }
@@ -81,7 +75,6 @@ describe("an app nobody drew", () => {
       expect(entryIcon({ name: "團隊資料庫", icon: "remote" }, size)).toBe(genericMark(size));
     }
     expect(genericMark("md")).toBe(`<span class="mono md" aria-hidden="true">${genericGlyph()}</span>`);
-    // a mark, sized by the shared square like every other one, and a line drawing in the colour around it
     expect(genericGlyph()).toMatch(/^<svg class="logo logo-generic" viewBox="0 0 24 24" aria-hidden="true">/);
     expect(connectionMarkHTML("天氣服務")).toBe(genericMark("md"));
   });
@@ -104,12 +97,9 @@ describe("every mark is drawn in one square", () => {
   const ruleOf = (selector: string) => rules.filter((rule) => rule.file.endsWith("connections.css") && rule.selectors.includes(selector)).pop();
 
   test("the box is one grid cell and the mark a square as tall as it, whatever its picture's own size or shape", () => {
-    // Without the cell a picture's height has nothing to resolve against: a catalogue's 128 px picture (Outlook's) was drawn
-    // as wide as the 28 px box while the marks beside it were 22.
     expect(value(ruleOf(".mono")!.body, "grid-template")).toBe("minmax(0, 1fr) / minmax(0, 1fr)");
     const mark = ruleOf(".mono .logo")!.body;
     expect([value(mark, "width"), value(mark, "height"), value(mark, "max-width"), value(mark, "aspect-ratio")]).toEqual(["auto", "100%", "100%", "1"]);
-    // the full-colour pictures are fitted in that square, never stretched back to the box
     const art = ruleOf(".logo-art .logo")!.body;
     expect([value(art, "width"), value(art, "height"), value(art, "object-fit")]).toEqual([undefined, undefined, "contain"]);
   });

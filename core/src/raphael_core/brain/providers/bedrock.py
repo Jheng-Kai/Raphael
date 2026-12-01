@@ -1,5 +1,3 @@
-"""AWS Signature Version 4 and Bedrock Converse, without an AWS SDK."""
-
 import base64
 import hashlib
 import hmac
@@ -16,7 +14,6 @@ from .clients import CompatibleProvider, model_info
 
 
 def sign_v4(method, url, payload, key_id, secret, region, *, service="bedrock", now=None, headers=None):
-    """Sign the exact serialized bytes, with canonical URI, query and header values."""
     now = now or datetime.now(timezone.utc)
     stamp, date = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
     parts = urlsplit(url)
@@ -26,7 +23,6 @@ def sign_v4(method, url, payload, key_id, secret, region, *, service="bedrock", 
     values = "".join(f"{name}:{canonical_headers[name]}\n" for name in sorted(canonical_headers))
     query = "&".join(f"{k}={v}" for k, v in sorted(
         (quote(k, safe="-_.~"), quote(v, safe="-_.~")) for k, v in parse_qsl(parts.query, keep_blank_values=True)))
-    # Standard SigV4 services encode an already escaped path again (unlike S3).
     uri = quote(parts.path or "/", safe="/-_.~")
     canonical = "\n".join((method.upper(), uri, query, values, names, hashlib.sha256(payload).hexdigest()))
     scope = f"{date}/{region}/{service}/aws4_request"

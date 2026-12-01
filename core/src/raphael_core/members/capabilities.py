@@ -1,9 +1,3 @@
-"""Member slash templates and shared/private skill documents with local package support.
-
-Remote package imports read bounded GitHub snapshots as data. Local imports
-preserve installed packages as data. Only the ordinary command tool may execute scripts.
-"""
-
 import asyncio
 import json
 import re
@@ -16,27 +10,21 @@ from .skill_library import SHARED, SkillHomes, SkillLibrary
 from .skill_plugins import PluginSets
 
 MAX_SKILL_BYTES = 128 * 1024
-# What `skill_read` gives of the other files in a skill's folder: text a run uses (a page template, a stylesheet, data).
 MAX_SKILL_FILE_BYTES = 256 * 1024
 _SECRET_FILE = re.compile(r"secret|credential|passw|token|vault|\.env|id_rsa|\.pem$|\.key$|\.db(?:-|$)|\.sqlite", re.I)
 DOWNLOAD_SECONDS = 3600
 DOWNLOAD_STALL_SECONDS = 120
 _COMMAND = re.compile(r"[a-z][a-z0-9_-]{0,31}")
-# A `/name` that begins a word: the start of the message, or after a space or a line break; never inside a word, a path or an address.
 _SLASH_WORD = re.compile(r"(?<!\S)/(\S+)")
 
 
 async def download_skills(source: object, *, plugins=False):
-    """The skills of a GitHub or skills.sh source, each with its folder (members/skill_github.py); with `plugins`, the whole plugin
-    when the source is one (skill_layouts.PluginTree)."""
     from .skill_github import fetch
 
     return await fetch(source, plugins=plugins)
 
 
 def skill_metadata(text: str, *, writing=False, previous_name=None, path="") -> tuple[str, str]:
-    """Read only plain metadata; YAML tags and object constructors are never interpreted. A document whose description
-    cannot be read is refused with the line to look at (`path` names its file when it has one)."""
     lines = text.splitlines()
     values: dict[str, str] = {}
     at: dict[str, int] = {}
@@ -71,7 +59,6 @@ def skill_metadata(text: str, *, writing=False, previous_name=None, path="") -> 
         from .skill_errors import front_matter
         problem = "none" if not lines or lines[0].strip() != "---" else "unclosed" if not closing else "no_description"
         raise front_matter(problem, at.get("description") or closing or 1, path)
-    # A long description is cut to what a list can hold, never a reason to refuse a skill someone else wrote.
     description = _text(description if len(description) <= 1000 else description[:999].rstrip() + "…", "description", 1000, blank=False)
     return name, description
 
@@ -88,13 +75,10 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         self.skill_home = Path.home()
         self.homes.migrate()
         self.unify_library()
-        # Where the library is in the computer a member works in (`guest_library`: its guest path for a Docker computer that
-        # mounts the library, None for this PC): the app sets it, and a skill tells the path its commands can run (R-SKILL-29).
         self.guest_library = None
         self._skill_cache = {}
         self._skill_cache_revision = None
         self._skill_detail_reads = {}
-        # Triggers cover management, migrations' cascades and direct SQL writes alike.
         conn.execute("CREATE TEMP TABLE IF NOT EXISTS skill_cache_revision AS SELECT 0 AS revision")
         for table in ("member_skills", "skill_packages", "skill_sets", "member_commands"):
             for action in ("INSERT", "UPDATE", "DELETE"):
@@ -103,18 +87,12 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
                              "UPDATE skill_cache_revision SET revision=revision+1; END")
 
     def library_folder(self) -> Path:
-        """The one folder the team's skills and plugins are kept in, which the Docker computers mount as it is."""
         return self.homes.home(SHARED) / "skills"
 
     def guest(self, member_id):
-        """The library's path in `member_id`'s Docker computer, or None. It reads the database (the member's computer and the
-        computer's mounts), so it is asked on the event loop's thread, never in a thread that reads files."""
         return self.guest_library(member_id) if self.guest_library is not None and member_id is not None else None
 
     def where(self, member_id, path, *, guest=...) -> str:
-        """`path` as the commands of `member_id` reach it: below the mounted library when its computer is a Docker one that mounts
-        it (the guest path), else the path on this PC, always written with `/`. `guest` is the member's `guest()` when it was
-        asked already."""
         path = Path(path)
         guest = self.guest(member_id) if guest is ... else guest
         if guest:
@@ -238,8 +216,6 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         self.homes.mirror(member_id, "skills.json", json.dumps(skills, ensure_ascii=False, indent=2) + "\n")
 
     async def _mirror_async(self, member_id, overrides=None):
-        # A concurrent mutation may finish while the filesystem snapshot is open.
-        # Refresh from the latest rows in that case before returning.
         while True:
             revision = self.skill_revision()
             try:
@@ -287,7 +263,6 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         return self._skill(member_id, cursor.lastrowid)
 
     def keep_recipe(self, member_id, text, files):
-        """Install the validated public text dependencies through the same local package writer."""
         from ..bots.homes import atomic
         skill = self.keep_skill(member_id, "member-template", text)
         folder = self._path(member_id, skill["id"]).parent
@@ -310,7 +285,6 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         return self._skill(member_id, skill_id)
 
     def copy_package_access(self, from_member: int, to_member: int) -> None:
-        """A copied member has the shared library's skills switched on or off as the original has them (#278)."""
         self.check(from_member)
         self.check(to_member)
         with self.conn:
@@ -328,8 +302,6 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         return self._skill_detail_inputs([skill], member_id)
 
     def document(self, member_id: int, skill_id: int) -> tuple[dict, str]:
-        """A skill and its whole Markdown document, as the owner's page for it shows them (one that is
-        switched off too: only the model's `read_skill` leaves those out)."""
         return self._document(self._single_skill_inputs(member_id, skill_id))
 
     async def document_async(self, member_id, skill_id):
@@ -352,10 +324,6 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             raise MemberError("io", "could not read the skill document") from None
 
     def rewrite_skill(self, member_id: int, skill_id: int, text: object, *, mirror=True) -> dict:
-        """Replace the document of a skill with what the owner edited it to. Its name and description, which
-        are what the model is shown of it and say when to use it, are read from the new document, so they
-        change with it; the next `read_skill` gives the new text at once. The old document stays when the new
-        one cannot be kept."""
         self.require_owned(member_id, skill_id)
         current = self._skill(member_id, skill_id)
         if not isinstance(text, str):
@@ -399,8 +367,6 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         return bool(cursor.rowcount)
 
     def _reference_target(self, member_id, inputs, reference):
-        """`(its parts, the folder they are in)` for a file a skill's document names: a path in the skill's own folder, `plugin:` and a
-        path in its plugin, or the whole path the document gave (on this PC or in the member's computer)."""
         _, _, path, plugin = inputs
         folder, root = path.parent, (Path(plugin["root"]) if plugin else None)
         text = reference.strip().replace("\\", "/") if isinstance(reference, str) else reference
@@ -415,18 +381,11 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
                 if text.startswith(prefix + "/"):
                     return self._reference_parts(text[len(prefix) + 1:]), real
         parts = self._reference_parts(reference)
-        # A file the document names as the plugin lays it out (`actions/how.md` of a skill whose plugin keeps `actions/` at its
-        # root) is read there when the skill's own folder has none.
         if root is not None and not folder.joinpath(*parts).exists() and root.joinpath(*parts).exists():
             return parts, root
         return parts, folder
 
     def read_skill_file(self, member_id: int, name: object, reference: object) -> str:
-        """A text file that lies in the folder of an enabled skill (a page template, a data file, a script's source) by
-        its path in that folder: what a run reads to do what the skill says, through the tool meant for it
-        (`skill_read`) and not through a command, which the data floor does not let touch Raphael's own folders.
-        The folder of ONE skill, UTF-8 text only, no secret-looking name, no link out: the database, the vault, keys and
-        `.env` are never in it, and a path that leaves it is refused. MemberError names what is wrong."""
         parts, folder = self._named_reference(member_id, name, reference)
         return self._read_reference(parts, folder)
 
@@ -476,7 +435,6 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
 
     @staticmethod
     def _reference_parts(reference: object) -> list[str]:
-        """The parts of a relative path inside a skill's folder, excluding secret filenames and traversal."""
         if not isinstance(reference, str) or not reference.strip() or "\x00" in reference:
             raise MemberError("reference", "give a path in the skill's folder, such as templates/page.html")
         parts = [part for part in reference.strip().replace("\\", "/").split("/") if part not in ("", ".")]
@@ -506,17 +464,11 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             inputs = self._named_skill(member_id, name)
             if inputs is None:
                 return None
-            # The guest path reads the database, whose connection belongs to this thread: it is asked here, and the files
-            # are read in a thread with it (a member on a Docker computer could read no skill: SQLite refused the thread).
             text = await asyncio.to_thread(self._read_skill_text, inputs, member_id, self.guest(member_id))
             if revision == self.skill_revision():
                 return text
 
     def _read_skill_text(self, inputs, member_id=None, guest=...):
-        """The skill's document with what a model needs to reach the rest of it: where its folder is in the member's own computer
-        and its other files by name and size, its references among them (skill_index.py), each read when it is needed, as Codex,
-        Claude Code and the Agent Skills format do. Read in a thread, it is given the member's `guest()` path, which it may not
-        ask for there."""
         from .skill_index import plugin_entry_points, skill_files
 
         guest = self.guest(member_id) if guest is ... else guest
@@ -602,14 +554,6 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
                 return result, error is None
 
     def _plan_slash(self, member_id, text):
-        """Expands the one command or skill a message calls by `/name`.
-
-        A call is a `/name` that begins a word (at the start, or after a space or a line break; never inside a
-        word, a path or an address such as `a/b` or `https://x.com/y`) whose whole token is a command or an
-        enabled skill of this member. The first such call, wherever it stands, is the one that loads; any
-        other `/word` (an unknown name, a second call) stays words. What the message says apart from the call
-        is the request (`{input}`, `$ARGUMENTS`): the words after a call at the start, or, after other words,
-        the words before and after it with the token taken out. A custom command wins over a skill."""
         if "/" not in text:
             return text, None
         calls = list(_SLASH_WORD.finditer(text))
@@ -629,9 +573,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             elif not after.strip():
                 rest = before.rstrip()
             else:
-                # A call begins a word and ends at a space or the end, so both sides meet at white space.
                 after = after.lstrip(" \t")
-                # A call alone on its line leaves no empty line behind.
                 rest = before + (after[1:] if before.endswith("\n") and after.startswith("\n") else after)
             if command is not None:
                 return command["template"].replace("{input}", rest), None
@@ -645,7 +587,6 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
 
         _, skill, path, _ = inputs
         try:
-            # The folder is looked at, not read: a skill with large assets costs no more to call than one without.
             fingerprint(self.homes.safe(path).parent)
             document = self._read_skill_text(inputs, member_id, guest)
             if document is None:

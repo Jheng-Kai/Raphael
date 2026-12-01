@@ -141,7 +141,6 @@ impl Windows {
     }
 }
 
-/// No worker exists while there are no controls. A worker only reads the cursor, never hooks it.
 pub(crate) struct Mouse {
     window: WebviewWindow,
     state: Mutex<Regions>,
@@ -224,7 +223,6 @@ impl Mouse {
         }
         let change = ClickChange::new(&self.changes, on);
         let window = self.window.clone();
-        // A UI-thread hide may run before an older worker task reaches that thread.
         match self.window.run_on_main_thread(move || {
             if let Some(on) = change.current() {
                 match window.set_ignore_cursor_events(!on) {
@@ -247,7 +245,6 @@ pub(crate) fn cursor_position(window: &WebviewWindow) -> Option<PhysicalPosition
         use windows::Win32::{Foundation::POINT, UI::WindowsAndMessaging::GetCursorPos};
         let _ = window;
         let mut point = POINT::default();
-        // SAFETY: GetCursorPos writes one live POINT and can run off the window thread.
         unsafe { GetCursorPos(&mut point) }.ok()?;
         Some(PhysicalPosition::new(
             f64::from(point.x),
@@ -267,7 +264,6 @@ mod tests {
         let serial = Arc::new(AtomicU64::new(0));
         let enter = ClickChange::new(&serial, true);
         let hide = ClickChange::new(&serial, false);
-        // An IPC handler can run the hide before an older queued UI task is dispatched.
         assert_eq!(hide.current(), Some(false));
         assert_eq!(enter.current(), None);
         let next_button = ClickChange::new(&serial, true);

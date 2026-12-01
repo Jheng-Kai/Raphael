@@ -1,13 +1,6 @@
-// Hotkeys on the settings page: what they are called, which ones are offered, and recording a new
-// one. Keys are `KeyboardEvent.code` names (`AltRight`, `Space`, `KeyV`); a binding is such names
-// joined by `+`, in the spelling `hotkey::parse_binding` takes. The Rust side checks a binding
-// again (`device_settings::validate_binding`), with the same rules.
-
 import { t } from "./i18n";
 import { IS_MAC } from "../shared/platform";
 
-// The keyboard of a Mac names its modifiers Control, Option (the same key code as Alt, and the
-// i18n words `keys.001`/`keys.002` say so on macOS) and Command (the Meta key).
 const LABELS: Record<string, string> = {
   get AltRight() { return t("keys.001"); },
   get AltLeft() { return t("keys.002"); },
@@ -45,7 +38,6 @@ const LABELS: Record<string, string> = {
   Slash: "/",
 };
 
-/** What a key is called on the page: `AltRight` is 「右 Alt」, `KeyV` is 「V」. */
 export function keyLabel(part: string): string {
   const known = LABELS[part];
   if (known !== undefined) return known;
@@ -55,27 +47,18 @@ export function keyLabel(part: string): string {
   if (digit) return digit[1];
   const pad = /^Numpad(.+)$/.exec(part);
   if (pad) return `Num ${pad[1]}`;
-  // The settings file spells the default paste-last key "AltRight+V".
   if (part.length === 1) return part.toUpperCase();
   return part;
 }
 
-/** The labels of the keys of a binding: `AltRight+V` is 「右 Alt」, 「V」. */
-/** How each part of a window shortcut is written: as macOS writes it in its menus, or as Windows does. */
 const SHORTCUT_PARTS: Record<"mac" | "windows", Record<string, string>> = {
   mac: { Primary: "⌘", Shift: "⇧", Alt: "⌥", Control: "⌃" },
   windows: { Primary: "Ctrl", Shift: "Shift", Alt: "Alt", Control: "Ctrl" },
 };
 
-/**
- * A shortcut of the window for this system, from its parts: "Primary" is the system's command key
- * (`primaryKey`: ⌘ or Ctrl), "Alt" is Option on a Mac. A Mac writes them run together in its order (⇧⌘F, ⌥↑),
- * Windows joins them with "+" (Ctrl+Shift+F, Alt+↑).
- */
 export function shortcutText(parts: string[], mac = IS_MAC): string {
   const names = SHORTCUT_PARTS[mac ? "mac" : "windows"];
   if (!mac) return parts.map(part => names[part] ?? part).join("+");
-  // macOS writes the modifiers in one order, ⌃⌥⇧⌘, before the key.
   const order = ["Control", "Alt", "Shift", "Primary"];
   const modifiers = order.filter(part => parts.includes(part)).map(part => names[part]);
   return modifiers.join("") + parts.filter(part => !order.includes(part)).join("");
@@ -85,10 +68,6 @@ export function bindingLabels(binding: string): string[] {
   return binding.split("+").map((part) => keyLabel(part.trim()));
 }
 
-/**
- * The name two spellings of a key share: the settings file writes the paste key `AltRight+V`, the
- * recorder `AltRight+KeyV`, and the core's `Ctrl` is `Control`.
- */
 export function canonicalKey(part: string): string {
   const name = part.trim().toLowerCase();
   if (/^[a-z]$/.test(name)) return `key${name}`;
@@ -96,22 +75,15 @@ export function canonicalKey(part: string): string {
   return name.replace(/^ctrl(left|right)$/, "control$1").replace(/^cmd(left|right)$/, "meta$1");
 }
 
-/** Whether two bindings are the same keys, in whatever order and spelling. */
 export function sameBinding(a: string, b: string): boolean {
   const canonical = (binding: string): string => binding.split("+").map(canonicalKey).sort().join("+");
   return canonical(a) === canonical(b);
 }
 
-/**
- * The name of the first action in `taken` that already uses `binding`, or null. Each action has the
- * name to tell the person and the bindings it uses.
- */
 export function bindingClash(binding: string, taken: ReadonlyArray<readonly [name: string, bindings: readonly string[]]>): string | null {
   for (const [name, bindings] of taken) if (bindings.some((other) => sameBinding(binding, other))) return name;
   return null;
 }
-
-// ---------- which combinations are offered ----------
 
 const MODIFIERS = new Set([
   "AltLeft",
@@ -126,12 +98,6 @@ const MODIFIERS = new Set([
 const SHIFT = new Set(["ShiftLeft", "ShiftRight"]);
 const FUNCTION_KEY = /^F([1-9]|1\d|2[0-4])$/;
 
-/**
- * Why the keys `codes` cannot be a hotkey, or null if they can. A hotkey must not get in the way of
- * typing: a key without a modifier is only a hotkey if it is a function key; Shift is no modifier
- * for this, since Shift+V is a capital V; a modifier on its own must be Right Alt, never Left Alt,
- * Shift, Ctrl or Win alone; and Esc cancels a dictation, so it is never a hotkey.
- */
 export function validateCodes(codes: string[]): string | null {
   const modifiers = codes.filter((code) => MODIFIERS.has(code));
   const keys = codes.filter((code) => !MODIFIERS.has(code));
@@ -146,42 +112,25 @@ export function validateCodes(codes: string[]): string | null {
   return t("keys.006");
 }
 
-/** The binding for the keys `codes`: the modifiers, then the key, whatever order they were pressed in. */
 export function bindingFromCodes(codes: string[]): string {
   const modifiers = codes.filter((code) => MODIFIERS.has(code));
   const keys = codes.filter((code) => !MODIFIERS.has(code));
   return [...modifiers, ...keys].join("+");
 }
 
-// ---------- recording ----------
-
 export type RecorderResult =
-  /** Keys are down: this is what has been pressed so far. */
   | { type: "progress"; codes: string[] }
-  /** Every key is up again: this is the combination. */
   | { type: "done"; codes: string[] }
-  /** Esc was pressed with nothing held. */
   | { type: "cancel" };
 
-/**
- * Records one combination: everything that is pressed until all keys are released again. Feed it
- * the `keydown` and `keyup` events of the page.
- */
-/** The modifier keys, by their codes. */
 const MODIFIER_CODES = new Set(["AltLeft", "AltRight", "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "MetaLeft", "MetaRight"]);
 
 export class KeyRecorder {
   private recorded: string[] = [];
   private held = new Set<string>();
 
-  /** `mac`: macOS sends no release for a key let go while ⌘ is down, so ⌘'s release lets go of the others. */
   constructor(private readonly mac = IS_MAC) {}
 
-  /**
-   * `altGraph`: the event says AltGr is down (`getModifierState("AltGraph")`). On a keyboard
-   * layout with AltGr, Windows presses the left Ctrl first and then Right Alt; that Ctrl was not
-   * pressed by the user and is left out.
-   */
   keyDown(code: string, options: { altGraph?: boolean } = {}): RecorderResult {
     if (code === "Escape" && this.held.size === 0 && this.recorded.length === 0) {
       return { type: "cancel" };
@@ -195,7 +144,6 @@ export class KeyRecorder {
     return { type: "progress", codes: [...this.recorded] };
   }
 
-  /** Null for a key that was not pressed during the recording (the Enter that pressed the button). */
   keyUp(code: string): RecorderResult | null {
     if (!this.held.delete(code)) return null;
     if (this.mac && (code === "MetaLeft" || code === "MetaRight")) {

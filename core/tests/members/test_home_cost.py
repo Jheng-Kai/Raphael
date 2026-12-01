@@ -1,5 +1,3 @@
-"""Owner-sized offline timings, query plans and bounded aggregation work of the calendar's overview and the team's ended work."""
-
 import cProfile
 import json
 from statistics import median
@@ -15,7 +13,6 @@ from raphael_core.home_digest import _ended
 async def owner_home(tmp_path, monkeypatch):
     app = App(data_dir=tmp_path, fake_llm=True)
     monkeypatch.setattr(app.memory, "may_spend", lambda member_id=0: False)
-    # No executable discovery or provider calls on the developer's own accounts.
     app.agent._cli_brains.commands = {}
     app.agent._cli_brains.environ = {}
     conn = app._conn
@@ -33,7 +30,6 @@ async def owner_home(tmp_path, monkeypatch):
                          " VALUES(?,?,?,?,?,?,?,?,?)",
                          [(now - n * 1000, now - n * 500, "failed" if n % 17 == 0 else "done", "synthetic", n, "en",
                            f"Task {n}", "R" * 22400, mids[n % 12]) for n in range(1, 623)])
-        # Linked routine runs exercise both NOT EXISTS anti-joins, including old history.
         for mid in mids:
             conn.execute("INSERT INTO routines(member_id,title,prompt,schedule,enabled,created_at_ms,next_run_ms) VALUES(?,?,?,?,?,?,?)",
                          (mid, "Review", "Review notes", '{"kind":"daily","time":"09:00"}', 0, now, None))
@@ -78,7 +74,6 @@ async def test_owner_sized_overview_cost(owner_home):
     assert value["calendar_google"] == "not_connected"
     assert all("report_text" not in sql and ".*" not in sql for sql in ended_statements)
     assert not any(step.startswith("SCAN ") for plan in plans.values() for step in plan)
-    # A deterministic work bound; elapsed timings above are evidence, not a flaky pass condition.
     assert query_count <= 100
 
 
@@ -109,8 +104,6 @@ async def test_the_overview_resolves_no_cli_and_the_composer_resolves_each_once(
 
 
 async def test_the_open_conversation_tells_the_core_the_owners_zone_now_that_home_does_not(owner_home):
-    # Home asked for the overview with the zone at every start; the window opens on a conversation now, and its `members.viewing` carries
-    # the zone to the calendar's own zone and the computers' clock (app.py wires `members.timezone_seen`).
     assert owner_home.home.timezone_name is None
     await owner_home.call("members.viewing", {"id": None, "tz": "Asia/Taipei"})
     assert owner_home.home.timezone_name == "Asia/Taipei"

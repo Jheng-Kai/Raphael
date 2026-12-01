@@ -1,5 +1,3 @@
-"""A page the chosen reader could not read is read once more by the next reader the owner set up (R-PERSIST-06). A reader is a service: the model never changes. No request leaves the test."""
-
 import pytest
 
 from raphael_core.brain.settings import SettingsStore
@@ -10,8 +8,6 @@ from raphael_core.services.keys import memory_keys
 
 
 class Readers:
-    """Plays the readers: each service either fails with a kind or returns a page, and every call is recorded."""
-
     def __init__(self, **outcomes):
         self.outcomes, self.calls = outcomes, []
 
@@ -42,7 +38,7 @@ async def test_the_built_in_reader_that_fails_is_followed_once_by_the_reader_the
     assert page["reader_fallback"] == {"chosen": "builtin", "failed": "timeout"}
     assert readers.calls == ["builtin", "jina"]
     readers.outcomes["builtin"] = "ok"
-    assert (await hub.read("https://news.example/b"))[0] == "builtin"  # the next read goes to the chosen reader again
+    assert (await hub.read("https://news.example/b"))[0] == "builtin"
 
 
 async def test_with_no_other_reader_set_up_the_url_goes_to_no_service_and_the_first_failure_stands(setup):

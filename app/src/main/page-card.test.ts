@@ -13,14 +13,11 @@ const turn = (cards: PageCard[]): AgentTurn => ({ pages: cards }) as unknown as 
 const opened = { url: "http://127.0.0.1:9/p/abc?theme=light", title: "藍色背包", rev: 0, height: 400, source: "html", server: null } as const;
 const flush = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
 
-/** A press inside a frame leaves the focus on it. */
 const focusOn = (element: Element): void => {
   Object.defineProperty(document, "activeElement", { value: element, configurable: true });
 };
-/** Where the app last heard the pointer; a frame in the test window stands at 0,0. */
 const pointerAt = (x: number, y: number): void => { window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y })); };
 
-/** A conversation pane as the app draws it: the header with its top-left slot, the stage with the thread and the composer's dock. */
 function mount(cards: PageCard[] = [card]) {
   const pane = document.createElement("section");
   pane.className = "mb-chat";
@@ -36,23 +33,19 @@ function mount(cards: PageCard[] = [card]) {
   const pages = mountPages(thread, { place, shell });
   pages.sync();
   const frame = thread.querySelector("iframe")!;
-  // The test window loads no frames, so each is given a window of its own for messages to come from.
   Object.defineProperty(frame, "contentWindow", { value: { postMessage: vi.fn() }, configurable: true });
   focusOn(frame);
   pointerAt(10, 10);
   return { thread, place, pages, frame, stage, shell };
 }
 
-/** A message from the frame, as `window` would deliver it. */
 function fromFrame(frame: HTMLIFrameElement, data: unknown): void {
   const event = new MessageEvent("message", { data });
   Object.defineProperty(event, "source", { value: frame.contentWindow });
   window.dispatchEvent(event);
 }
 
-/** The page's own load: only then the card is a control, as in the app. */
 const loaded = (frame: HTMLIFrameElement): void => { frame.dispatchEvent(new Event("load")); };
-/** The owner opens the page in the conversation's place: only there does it take a press and place words (R-CARD-11). */
 const openPage = (thread: HTMLElement, frame: HTMLIFrameElement): void => {
   loaded(frame);
   thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
@@ -91,7 +84,6 @@ test("a page that cannot open says so, then what it knows, and offers to try aga
   await flush();
   const failed = thread.querySelector<HTMLElement>(".pg-failed")!;
   expect(failed.hidden).toBe(false);
-  // What failed comes first, as the card's own body line (the judge read the page's words alone as a success).
   expect(failed.firstElementChild!.matches('.card-body[role="alert"]')).toBe(true);
   expect(failed.firstElementChild!.textContent).toBe(t("page.failed"));
   expect(failed.querySelector(".card-well")!.textContent).toBe("背包 1,200 元");
@@ -116,7 +108,6 @@ test("a page carries its × only while it failed, so a link that fails keeps its
   await flush();
   const head = thread.querySelector<HTMLElement>(".pg-card > .card-head")!;
   expect(head.querySelector(".card-close")).toBeNull();
-  // A link the page could not open: the shared failure, whose × puts only that notice away and keeps the page.
   vi.spyOn(api, "openExternalUrl").mockRejectedValueOnce(new Error("Unavailable"));
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
   fromFrame(frame, { raphaelPage: 1, type: "open", url: "https://example.invalid/guide" });
@@ -160,7 +151,6 @@ test("a failed page can be closed without retrying its service", async () => {
   vi.mocked(api.pagesOpen).mockRejectedValueOnce(new Error("gone"));
   const { thread } = mount();
   await flush();
-  // The × at the card's top right, never a 「關閉」 beside 重試.
   expect(thread.querySelector(".pg-failed [data-card-failed-close]")).toBeNull();
   const close = thread.querySelector<HTMLButtonElement>(".pg-card > .card-head [data-card-failed-close]");
   expect(close).not.toBeNull();
@@ -324,7 +314,6 @@ test("pressing the card takes the same frame to the conversation's place, with n
   const view = stage.querySelector<HTMLElement>(".pgv")!;
   expect(stage.classList.contains("is-page") && stage.dataset.pageKind === "page" && !view.hidden).toBe(true);
   expect(view.querySelector(".pgv-frame-box > iframe")).toBe(frame);
-  // The composer stays under it, and nothing stands over it: no dialog, no scrim, no ×.
   expect(view.nextElementSibling!.classList.contains("ra-dock")).toBe(true);
   expect(document.querySelector(".mb-scrim, .mb-dialog, .pg-view-dialog, [data-dlg=close]")).toBeNull();
   expect(view.querySelector(".btn, [data-dlg], .modal-x")).toBeNull();
@@ -345,7 +334,6 @@ test("an open page runs under the composer: the view says how tall the composer'
   thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
   expect(stage.style.getPropertyValue("--pgv-dock")).toBe("132px");
   expect(stage.style.getPropertyValue("--pgv-say")).toBe("0px");
-  // The member works on a change asked for under the page: its line floats over the composer, and the page can scroll clear of it too.
   const status = stage.querySelector<HTMLElement>(".pgv-status")!;
   Object.defineProperty(status, "offsetHeight", { value: 36, configurable: true });
   await pages.sent();
@@ -365,29 +353,21 @@ test("the page runs to the window's foot under a floating composer: the dock is 
   expect(css).toContain(".ra-stage.is-page > .pgv { grid-area: 1 / 1 / 3 / 2; }");
   expect(css).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*z-index: 2;[^}]*background: none;[^}]*pointer-events: none;/);
   expect(css).toContain(".ra-stage.is-page > .ra-dock > * { pointer-events: auto; }");
-  // The thread hidden under the page keeps its own row beside the composer, so its place does not move.
   expect(css).toContain(".ra-stage.is-page > .ra-scroll { grid-area: 1 / 1; visibility: hidden; }");
-  // The frame is the page's own window (R-PAGE-10): it fills the area from under the header's band to the window's foot (R-PAGE-11), and
-  // the page scrolls in it, so the area has no scroll, no growth from the page's height and no room after the frame.
   expect(css).toMatch(/\.pgv-page \{[^}]*overflow: hidden;[^}]*padding: 0;/);
   expect(css).not.toMatch(/\.pgv-page \{[^}]*padding:[^;}]*(--pgv-under|--row-lead)/);
   expect(css).toContain(".pgv-frame-box { position: relative; width: 100%; height: 100%; }");
   expect(css).not.toMatch(/--pgv-h\b|pgv-frame-box::after/);
-  // Nothing is painted behind the page: no strip of the window's own colour under the frame, whatever the page's background is. What the
-  // composer covers is only measured (`.pgv-foot`, told to the page), and a page that says its background is not painted over it.
   expect(css).not.toMatch(/\.pgv-page::(before|after)|--pgv-bg/);
   expect(css).toMatch(/\.pgv-head, \.pgv-foot \{[^}]*position: absolute;[^}]*visibility: hidden;[^}]*pointer-events: none;/);
   expect(css).toMatch(/\.pgv-foot \{[^}]*height: var\(--pgv-under, 0px\);/);
   expect(css).toMatch(/\.pgv-head \{[^}]*top: 0;[^}]*height: var\(--row-lead\);/);
-  // The window's own buttons stand over the page's head with no plate, in the ink the page's tone asks for, and a soft fill only under the pointer;
-  // a page of no one tone (a gradient or a picture) keeps the pill's surface for them (R-PAGE-17).
   expect(css).toMatch(/:root\[data-page-tone="light"\] \.window-chrome \.window-button \{ color: var\(--caption-ink-on-light\); \}/);
   expect(css).toMatch(/:root\[data-page-tone="dark"\] \.window-chrome \.window-button \{ color: var\(--caption-ink-on-dark\); \}/);
   expect(css).toMatch(/\.window-button:not\(\.window-close\):hover[^{]*\{ background: color-mix\(in srgb, currentColor 14%, transparent\); \}/);
   expect(css).toMatch(/\[data-page-tone="mixed"\] \.window-chrome\[data-conversation-caption\] \.window-controls \{[^}]*background: var\(--surface-2\);/);
   expect(css).not.toMatch(/has\(\.mb-chat\[data-conversation-page\]\) \.window-chrome/);
   expect(css).toMatch(/\.ra-stage\.is-page \.rp-scroll \{[^}]*padding-bottom: var\(--pgv-under\);/);
-  // The answer line floats just over the composer, on its own surface, and takes no pointer from the page.
   expect(css).toMatch(/\.pgv-status \{[^}]*position: absolute;[^}]*bottom: calc\(var\(--pgv-dock, 0px\) \+ var\(--sp-1\)\);[^}]*pointer-events: none;/);
   expect(css).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*border: 1px solid var\(--edge\);[^}]*background: var\(--panel\);[^}]*box-shadow: var\(--composer-shadow\);/);
 });
@@ -403,7 +383,6 @@ test("the way back is the round arrow at the header's top left, named 返回, wh
   expect(arrow.hidden).toBe(false);
   expect(arrow.classList.contains("icon") && arrow.getAttribute("aria-label") === "返回" && arrow.textContent === "").toBe(true);
   expect(arrow.querySelector("svg")).not.toBeNull();
-  // The search is the thread's, and the thread is not in sight: the css puts it away, and the page's title is in sight in the header's pill.
   const css = readFileSync(join(__dirname, "page-view.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   expect(css).toContain('.mb-chat[data-conversation-page] .mb-head [data-act="status"] { display: none; }');
   const pill = document.querySelector<HTMLElement>(".mb-head-c > .pgv-pill")!;
@@ -414,7 +393,6 @@ test("the way back is the round arrow at the header's top left, named 返回, wh
   expect(document.querySelector(".pgv")!.getAttribute("aria-label")).toBe("藍色背包 <b>");
   arrow.click();
   expect(arrow.hidden).toBe(true);
-  // The member's pill comes back with the thread: the page's own is put away.
   expect(pill.hidden).toBe(true);
 });
 
@@ -435,7 +413,6 @@ test("a page in the conversation's place has no dialog: its css has no scrim, no
   const css = readFileSync(join(__dirname, "page-card.css"), "utf8") + readFileSync(join(__dirname, "page-view.css"), "utf8");
   expect(css).not.toMatch(/pg-view|mb-scrim|mb-dialog|mb-dlg|modal-x/);
   const source = readFileSync(join(__dirname, "page-card.ts"), "utf8");
-  // A dialog is still the owner's to confirm a link a page asks to open, and nothing else: a page itself is never in one.
   expect(source.match(/openDialog\(/g)).toHaveLength(1);
 });
 
@@ -446,14 +423,12 @@ test("an open page's frame is the page's window: it is no taller for what the pa
   loaded(frame);
   thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
   const box = stage.querySelector<HTMLElement>(".pgv-frame-box")!;
-  // The page scrolls in its frame as in a browser (R-PAGE-10): what it says its height is never sizes the frame there.
   for (const height of [243.4, 9000, 99999]) {
     fromFrame(frame, { raphaelPage: 1, type: "height", height });
     expect(box.style.getPropertyValue("--pgv-h")).toBe("");
     expect(box.getAttribute("style")).toBeNull();
     expect(stage.querySelector<HTMLElement>(".pgv-page")!.style.getPropertyValue("--pgv-h")).toBe("");
   }
-  // The card keeps its own height while the page is out, and takes the page's up to its own bound once it is back.
   expect(card.style.getPropertyValue("--pg-h")).toBe("400px");
   back().click();
   expect(card.style.getPropertyValue("--pg-h")).toBe("2400px");
@@ -467,35 +442,29 @@ test("where the owner read is kept from the page's own scroll messages: it is pu
   loaded(frame);
   const posted = vi.mocked(frame.contentWindow!.postMessage);
   thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
-  // Nothing was read yet: the page stays at its top and is told nothing.
   expect(posted).not.toHaveBeenCalled();
-  // The area does not scroll (the page does, in its frame), so its own scroll is no reading place.
   const area = stage.querySelector<HTMLElement>(".pgv-page")!;
   area.scrollTop = 99;
   area.dispatchEvent(new Event("scroll"));
   fromFrame(frame, { raphaelPage: 1, type: "scroll", y: 520.4 });
   fromFrame(frame, { raphaelPage: 1, type: "scroll", y: "far" });
   back().click();
-  // Going back, the card shows the page's top again.
   expect(posted).toHaveBeenCalledOnce();
   expect(posted).toHaveBeenLastCalledWith({ raphaelPage: 1, type: "scroll-to", y: 0 }, "*");
-  // A scroll the card's frame reports is not where the owner is reading.
   fromFrame(frame, { raphaelPage: 1, type: "scroll", y: 0 });
   thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
   expect(posted).toHaveBeenCalledTimes(2);
   expect(posted).toHaveBeenLastCalledWith({ raphaelPage: 1, type: "scroll-to", y: 520 }, "*");
-  // A frame that had to load again is told once it has.
   frame.dispatchEvent(new Event("load"));
   expect(posted).toHaveBeenCalledTimes(3);
   expect(posted).toHaveBeenLastCalledWith({ raphaelPage: 1, type: "scroll-to", y: 520 }, "*");
   back().click();
 });
 
-/** A ResizeObserver the test drives: the callback runs when the test says the measured box changed. */
 class Watching {
   static all: Watching[] = [];
   constructor(readonly callback: () => void) { Watching.all.push(this); }
-  observe(): void { /* the test says when */ }
+  observe(): void { }
   disconnect(): void { Watching.all = Watching.all.filter(item => item !== this); }
 }
 
@@ -506,8 +475,6 @@ test("the page is told how much of its foot the composer and of its head the hea
     await flush();
     loaded(frame);
     const posted = vi.mocked(frame.contentWindow!.postMessage);
-    // The rooms over the page are measured on boxes of their own in the area: at the foot the composer's dock, the gap and the answer line
-    // over it, at the head the row the header's buttons stand in.
     const probe = (foot: number, head: number): void => {
       Object.defineProperty(stage.querySelector<HTMLElement>(".pgv-foot")!, "offsetHeight", { value: foot, configurable: true });
       Object.defineProperty(stage.querySelector<HTMLElement>(".pgv-head")!, "offsetHeight", { value: head, configurable: true });
@@ -515,23 +482,18 @@ test("the page is told how much of its foot the composer and of its head the hea
     };
     const said = (): unknown[] => posted.mock.calls.map(([message]) => message);
     thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
-    // Nothing covers the page yet: it is told nothing.
     expect(posted).not.toHaveBeenCalled();
     probe(96, 60);
     expect(said()).toEqual([{ raphaelPage: 1, type: "foot", y: 96 }, { raphaelPage: 1, type: "head", y: 60 }]);
-    // The same rooms again say nothing; a taller foot (the answer line came) says both again.
     probe(96, 60);
     expect(posted).toHaveBeenCalledTimes(2);
     probe(140, 60);
     expect(said().slice(-2)).toEqual([{ raphaelPage: 1, type: "foot", y: 140 }, { raphaelPage: 1, type: "head", y: 60 }]);
-    // A page that loads again in the whole area is told again.
     frame.dispatchEvent(new Event("load"));
     expect(said().slice(-2)).toEqual([{ raphaelPage: 1, type: "foot", y: 140 }, { raphaelPage: 1, type: "head", y: 60 }]);
-    // No room is told past what the helper takes.
     probe(99999, 99999);
     expect(said().slice(-2)).toEqual([{ raphaelPage: 1, type: "foot", y: 2000 }, { raphaelPage: 1, type: "head", y: 2000 }]);
     probe(96, 60);
-    // Put away: the page is told both are its own again, then its frame goes back to the card.
     back().click();
     expect(said()).toContainEqual({ raphaelPage: 1, type: "foot", y: 0 });
     expect(said()).toContainEqual({ raphaelPage: 1, type: "head", y: 0 });
@@ -550,15 +512,12 @@ test("the window's buttons take the ink of the tone the page says: set while the
   await flush();
   loaded(frame);
   const tone = (): string | undefined => document.documentElement.dataset.pageTone;
-  // A page still in its card is no tone of the window's.
   fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "dark" });
   expect(tone()).toBeUndefined();
   thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
   for (const good of ["light", "dark", "mixed"]) { fromFrame(frame, { raphaelPage: 1, type: "tone", tone: good }); expect(tone()).toBe(good); }
-  // Nothing else gets into the root's attributes: not a colour, a name, a number or nothing.
   fromFrame(frame, { raphaelPage: 1, type: "tone", tone: "light" });
   for (const bad of ["red", "rgb(0, 0, 0)", "light; x", 3, null, { tone: "dark" }]) { fromFrame(frame, { raphaelPage: 1, type: "tone", tone: bad }); expect(tone()).toBe("light"); }
-  // It goes with the page: put away, the window's buttons are the app's own again.
   back().click();
   expect(tone()).toBeUndefined();
   expect(stage.classList.contains("is-page")).toBe(false);
@@ -587,7 +546,6 @@ test("a page changed while it stands in the whole area loads beside it, takes it
   pages.sync();
   await flush();
   const frames = [...stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")];
-  // The changed page is a second frame, unseen until it has drawn; the page on screen stays as it is.
   expect(frames).toHaveLength(2);
   const next = frames[1]!;
   expect(frames[0]).toBe(frame);
@@ -595,23 +553,19 @@ test("a page changed while it stands in the whole area loads beside it, takes it
   expect(next.style.visibility).toBe("hidden");
   expect(next.hasAttribute("inert")).toBe(false);
   Object.defineProperty(next, "contentWindow", { value: { postMessage: vi.fn() }, configurable: true });
-  // It says how tall it is (for its card) while it loads.
   fromFrame(next, { raphaelPage: 1, type: "height", height: 1500 });
   fromFrame(next, { raphaelPage: 1, type: "scroll", y: 3 });
   expect(next.contentWindow!.postMessage).not.toHaveBeenCalled();
-  // Once loaded it is scrolled to where the owner was reading, before it shows.
   next.dispatchEvent(new Event("load"));
   expect(next.contentWindow!.postMessage).toHaveBeenCalledWith({ raphaelPage: 1, type: "scroll-to", y: 420 }, "*");
   expect(frame.isConnected).toBe(true);
   await new Promise(resolve => setTimeout(resolve, 300));
   expect([...stage.querySelectorAll(".pgv iframe")]).toEqual([next]);
   expect(next.style.visibility).toBe("");
-  // Where the owner reads is still the page's own word, and the card follows the changed page's height once it is back.
   fromFrame(next, { raphaelPage: 1, type: "scroll", y: 430 });
   expect(thread.querySelector<HTMLElement>(".pg-card")!.style.getPropertyValue("--pg-h")).toBe("400px");
   expect(stage.classList.contains("is-page") && !stage.querySelector<HTMLElement>(".pgv")!.hidden).toBe(true);
   expect(thread.querySelectorAll(".pg-card")).toHaveLength(1);
-  // Going back, the card holds the changed page.
   back().click();
   expect(thread.querySelector(".pg-body iframe")).toBe(next);
   expect(api.pagesOpen).toHaveBeenCalledTimes(2);
@@ -638,7 +592,6 @@ test("a changed page that cannot be read stays as it was, and one that never say
   expect(next.contentWindow!.postMessage).not.toHaveBeenCalled();
 });
 
-// Share (R-PAGE-08): one button at the header's right on every page; the core builds the file of the page it keeps.
 test("an HTML page has Share at the header's right: it saves the page by its id, with no text of the window's, and shows no toast", async () => {
   const { thread, frame } = mount();
   await flush();
@@ -652,10 +605,8 @@ test("an HTML page has Share at the header's right: it saves the page by its id,
   share.click();
   expect(api.pageSave).toHaveBeenCalledExactlyOnceWith("p1");
   await flush();
-  // The file is shown selected in its folder: no toast says where it went (R-TOAST-01).
   expect(document.querySelector(".toast")).toBeNull();
   back().click();
-  // It left with the page: no button of Share's stands in the header of the thread.
   expect(document.querySelector(".mb-head .ra-tools > [data-page-act]")).toBeNull();
 });
 
@@ -683,12 +634,10 @@ test("a plugin's page, which needs its host to work, has no Share: a file does n
   back().click();
 });
 
-// The Library's press (R-PAGE-08): the page opens from wherever its card stands in the thread.
 test("a page asked for by its id opens whole once its card has read the page, and the view stands at once", async () => {
   const { thread, pages, frame, stage, shell } = mount();
   const done = vi.fn();
   const opening = pages.show("p1", "藍色背包", done);
-  // The view is up with the page's title before its card is ready; the thread's card closing nothing.
   expect(stage.classList.contains("is-page") && document.querySelector(".pgv-pill")?.textContent === "藍色背包").toBe(true);
   expect(shell.fold).toHaveBeenCalledOnce();
   pages.sync();
@@ -747,7 +696,6 @@ test("Escape goes back and leaves the composer's draft alone, except where a tas
   field.value = "還沒送出的草稿";
   thread.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
   const escape = (): KeyboardEvent => { const event = new KeyboardEvent("keydown", { key: "Escape", cancelable: true }); window.dispatchEvent(event); return event; };
-  // A task is running: its Stop is armed first (R-UI-46), and the page stays.
   const stop = document.createElement("button");
   document.body.append(stop);
   const cancel = vi.fn();
@@ -757,7 +705,6 @@ test("Escape goes back and leaves the composer's draft alone, except where a tas
   expect(stop.dataset.cancelArmed).toBe("true");
   unregister();
   cancelGesture().clear();
-  // A menu has its own Escape.
   const menu = document.createElement("div");
   menu.setAttribute("role", "menu");
   document.body.append(menu);
@@ -768,7 +715,6 @@ test("Escape goes back and leaves the composer's draft alone, except where a tas
   expect(stage.classList.contains("is-page")).toBe(false);
   expect(field.value).toBe("還沒送出的草稿");
   expect(cancel).not.toHaveBeenCalled();
-  // Nothing open: Escape is nobody's here.
   expect(escape().defaultPrevented).toBe(false);
 });
 
@@ -811,7 +757,6 @@ test("sending with a page open tells the core which page it is, keeps the page, 
   line.className = "tn";
   line.innerHTML = `<div class="me"><div class="owner-message"><div class="message-text">把價格改低一點</div></div></div><div class="ra"><div class="live-presence" data-tooltip="改頁面中"><span class="live-action">改頁面中</span></div></div>`;
   thread.append(line);
-  // The view draws on the frame after the thread changed: one frame to see the change, one for the line.
   const frames = (): Promise<void> => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   await pages.sent();
   expect(viewing).toHaveBeenCalledExactlyOnceWith("p1");
@@ -820,12 +765,10 @@ test("sending with a page open tells the core which page it is, keeps the page, 
   expect(status.hidden).toBe(false);
   expect(status.querySelector(".live-action")!.textContent).toBe("改頁面中");
   expect(stage.classList.contains("is-page")).toBe(true);
-  // The member answers: its first words stay under the page, and the arrow brings the whole reply.
   line.querySelector(".ra")!.innerHTML = `<div class="chat-message"><div class="message-text">好了，價格改成 NT$ 990，標題沒有動。</div></div>`;
   await frames();
   expect(status.querySelector(".live-action")).toBeNull();
   expect(status.querySelector(".pgv-reply")!.textContent).toBe("好了，價格改成 NT$ 990，標題沒有動。");
-  // Put away, and said again to the core at the next send: no page is open then.
   back().click();
   expect(status.hidden).toBe(true);
   await pages.sent();
@@ -894,7 +837,6 @@ test("oversized page text and a removed page never reach the composer", async ()
   expect(place).not.toHaveBeenCalled();
 });
 
-/** The rule of a selector in page-card.css, comments stripped; "" when it has none. */
 const pageRule = (selector: string): string => {
   const css = readFileSync(join(__dirname, "page-card.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const at = css.indexOf(`\n${selector} {`);
@@ -905,22 +847,18 @@ test("a page is a card of one fixed height: its title row and a preview, no expa
   const thread = document.createElement("div");
   thread.innerHTML = pageCardsHTML(turn([card]));
   const body = thread.querySelector<HTMLElement>(".pg-card > .pg-body")!;
-  // One control, named with the page's title, not a loose icon button in a footer.
   expect(body.getAttribute("role")).toBe("button");
   expect(body.getAttribute("aria-label")).toBe(t("page.open", { title: card.title }));
   expect(body.dataset.pageAct).toBe("expand");
   expect(thread.querySelector(".pg-card > .card-actions, .pg-card .btn.icon")).toBeNull();
-  // The height is the shared token, the same for a loading, a ready and a failed card, so a change of state moves nothing.
   expect(pageRule(".pg-body")).toContain("height: var(--h-page-peek); overflow: hidden;");
   expect(pageRule(".pg-failed")).toContain("height: var(--h-page-peek);");
   expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toMatch(/--h-page-peek: \d+px;/);
 });
 
 test("the preview shows only the top of the page: the frame keeps the page's height behind the clip, takes no pointer and fades into the card", () => {
-  // The frame is as tall as the page says, so the page never scrolls inside the clip; the clip, not a scrollbar, cuts it.
   expect(pageRule(".pg-body > .pg-frame")).toContain("height: var(--pg-h, 320px); pointer-events: none;");
   expect(pageRule(".pg-body")).toContain("overflow: hidden;");
-  // The cut fades into the card's own surface (--panel, as the card), never to a colour of its own: no light edge in the dark theme.
   expect(pageRule('.pg-body[data-state="ready"]::after')).toContain("linear-gradient(to bottom, transparent, var(--panel))");
 });
 
@@ -942,14 +880,12 @@ test("pressing the preview, its title row, or Enter or Space on it opens the pag
   const press = (key: string): void => { body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); };
   const shown = (): boolean => document.querySelector(".ra-stage.is-page") !== null;
   const close = (): void => { back().click(); };
-  // Loading: a placeholder, not a control.
   expect(body.hasAttribute("tabindex")).toBe(false);
   expect(body.getAttribute("aria-disabled")).toBe("true");
   body.click(); press("Enter");
   expect(shown()).toBe(false);
   await flush();
   loaded(frame);
-  // Ready: one focusable control.
   expect(body.tabIndex).toBe(0);
   expect(body.hasAttribute("aria-disabled")).toBe(false);
   press("a");
@@ -962,19 +898,15 @@ test("pressing the preview, its title row, or Enter or Space on it opens the pag
   expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
 });
 
-// A page whose load waits on a style sheet or font from elsewhere that never comes once stood as an empty grey box under
-// 準備就緒 (R-PAGE-13).
 test("a page that speaks is ready though its load never comes, and a line drawn again while it is on its way stays loading", async () => {
   const { thread, frame, pages } = mount();
   await flush();
   const state = (): string | undefined => thread.querySelector<HTMLElement>(".pg-body")!.dataset.state;
   expect(state()).toBe("loading");
-  // Its address alone is not a page that drew: a redraw of its line keeps the placeholder.
   thread.innerHTML = pageCardsHTML(turn([card]));
   pages.sync();
   expect(state()).toBe("loading");
   expect(thread.querySelector(".pg-body iframe")).toBe(frame);
-  // The page's helper says how tall it is once the page is read: the preview stands, with no load event.
   fromFrame(frame, { raphaelPage: 1, type: "height", height: 4681 });
   expect(state()).toBe("ready");
   expect(thread.querySelector<HTMLElement>(".pg-body")!.tabIndex).toBe(0);
@@ -992,18 +924,15 @@ test("a page that neither loads nor speaks says on its card that it could not be
     await vi.advanceTimersByTimeAsync(14000);
     expect(body.dataset.state).toBe("loading");
     await vi.advanceTimersByTimeAsync(1500);
-    // Words, not an empty box: what happened, then 再試一次, under a pill that no longer says ready.
     expect(body.hidden).toBe(true);
     expect(failed.hidden).toBe(false);
     expect(failed.querySelector(".card-body")!.textContent).toBe(t("page.notDrawn"));
     expect(thread.querySelector(".card-status.is-failed")).not.toBeNull();
     expect(thread.querySelector('[data-page-act="retry"]')).not.toBeNull();
-    // A redraw of its line says it again.
     thread.innerHTML = pageCardsHTML(turn([{ ...card, fallback: "" }]));
     pages.sync();
     expect(thread.querySelector(".pg-failed .card-body")!.textContent).toBe(t("page.notDrawn"));
     expect(thread.querySelector<HTMLElement>(".pg-failed")!.hidden).toBe(false);
-    // It came after all: the preview stands and the words go.
     fromFrame(frame, { raphaelPage: 1, type: "height", height: 900 });
     expect(thread.querySelector<HTMLElement>(".pg-body")!.dataset.state).toBe("ready");
     expect(thread.querySelector<HTMLElement>(".pg-failed")!.hidden).toBe(true);

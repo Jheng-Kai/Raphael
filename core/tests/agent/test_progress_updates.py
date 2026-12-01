@@ -1,11 +1,3 @@
-"""Long work tells the owner how it goes (R-PROGRESS-01).
-
-Without a word of progress the owner cannot tell a long task from a crash. A member's task of
-37 minutes and 71 calls wrote 142 steps and not one message. Two minutes into a run with no message, then five minutes
-after the last, the next tool result asks for a two-sentence update, and what the member says next is a message, not
-progress in the folded work. The clock is the test's: no test waits.
-"""
-
 import json
 from datetime import timedelta
 from types import SimpleNamespace
@@ -40,9 +32,6 @@ def minutes(text):
     return int(text.split("It has been ", 1)[1].split(" minutes", 1)[0])
 
 
-# --- the clock -----------------------------------------------------------------------------------------------------
-
-
 def test_the_first_word_is_owed_after_two_minutes_and_the_next_five_minutes_after_the_last():
     assert (FIRST_UPDATE_S, NEXT_UPDATE_S) == (120.0, 300.0)
     clock = Clock()
@@ -51,7 +40,6 @@ def test_the_first_word_is_owed_after_two_minutes_and_the_next_five_minutes_afte
     assert not updates.due() and updates.reminder() == ""
     clock.now += 1
     assert updates.due() and minutes(updates.reminder()) == 2
-    # One reminder at a time: one nobody answered is said again only after another five minutes.
     clock.now += 299
     assert updates.due() and updates.reminder() == ""
     clock.now += 1
@@ -68,20 +56,15 @@ def test_a_run_that_told_the_owner_something_lately_is_asked_for_nothing():
     clock = Clock()
     updates = ProgressUpdates(clock)
     clock.now += 100
-    updates.shown()  # the opening, say
-    clock.now += 150  # four minutes into the run, two and a half after the message
+    updates.shown()
+    clock.now += 150
     assert not updates.due() and updates.reminder() == ""
-    updates.restart()  # the owner answered a card: the run starts again
+    updates.restart()
     clock.now += 119
     assert updates.reminder() == ""
 
 
-# --- a CLI brain ----------------------------------------------------------------------------------------------------
-
-
 def cli_run(monkeypatch, tmp_path, steps, final="The summary is ready.", *, opening=None):
-    """A CLI turn whose steps (`steps`: what it says before a step, and how long the step takes) go through the loop's own
-    MCP callback, on the test's clock. Returns what the loop's results said, the messages and the progress lines."""
     clock = Clock()
     seen = SimpleNamespace(results=[], said=[], progress=[])
 
@@ -104,7 +87,7 @@ def cli_run(monkeypatch, tmp_path, steps, final="The summary is ready.", *, open
                 yield Event("text_delta", opening + "\n<<<next message>>>\n")
                 yield Event("message", opening + "\n<<<next message>>>\n")
             for index, (speech, _) in enumerate(steps):
-                if speech:  # plain words between steps, as Claude Code and Codex write them
+                if speech:
                     yield Event("text_delta", speech)
                     yield Event("message", speech)
                 yield Event("tool_start", data={"id": str(index), "name": "mcp__raphael__notes_look"})
@@ -131,10 +114,8 @@ async def test_a_cli_turn_is_asked_for_a_word_at_two_minutes_then_five_and_its_u
     outcome = await loop.run()
     assert outcome.status == "done"
     asked_at = [index for index, text in enumerate(seen.results) if asked(text)]
-    # 150 s into the run (the first result past two minutes), then 350 s after the update (the first past five).
     assert asked_at == [2, 6]
     assert minutes(seen.results[2]) == 2 and minutes(seen.results[6]) == 5
-    # After the result, outside the data it wraps; the records of the turn keep the result as it came.
     assert seen.results[2].index("note 2 read") < seen.results[2].index("It has been")
     assert seen.results[2].index("</") < seen.results[2].index("It has been")
     kept = json.dumps([loop.tool_messages, loop._receipts], ensure_ascii=False)
@@ -150,7 +131,6 @@ async def test_a_cli_turn_is_asked_for_a_word_at_two_minutes_then_five_and_its_u
 async def test_a_reminder_nobody_answered_comes_again_only_after_five_minutes(monkeypatch, tmp_path):
     loop, seen = cli_run(monkeypatch, tmp_path, [("", 60)] * 10)
     await loop.run()
-    # Results at 60, 120, …, 600 s: asked at 120, 420 (300 later); 600 is not five minutes after 420.
     assert [index for index, text in enumerate(seen.results) if asked(text)] == [1, 6]
     assert seen.said == ["The summary is ready."]
 
@@ -159,7 +139,6 @@ async def test_a_cli_turn_whose_opening_was_shown_lately_is_asked_for_nothing_ye
     loop, seen = cli_run(monkeypatch, tmp_path, [("", 100), ("Reading on.", 100), ("", 90)],
                          opening="I will read every note, then write the summary.")
     await loop.run()
-    # The opening counts: 290 s after it, nothing is owed, and what it said meanwhile stays progress.
     assert not any(asked(text) for text in seen.results)
     assert seen.said == ["I will read every note, then write the summary.", "The summary is ready."]
     assert "Reading on." in seen.progress
@@ -167,13 +146,10 @@ async def test_a_cli_turn_whose_opening_was_shown_lately_is_asked_for_nothing_ye
 
 async def test_a_turn_with_no_clock_never_asks(monkeypatch, tmp_path):
     loop, seen = cli_run(monkeypatch, tmp_path, [("Reading.", 200), ("Still reading.", 200)])
-    loop.updates = None  # a meeting's reply, a routine, a greeting
+    loop.updates = None
     await loop.run()
     assert not any(asked(text) for text in seen.results)
     assert seen.said == ["The summary is ready."] and "Still reading." in seen.progress
-
-
-# --- a conversation turn, through the service ----------------------------------------------------------------------
 
 
 def replies(rig):

@@ -76,7 +76,6 @@ export function startupEvidence(log, probe) {
 }
 
 export function assertWindowSlept({ ticks, hiddenAt, showAt }) {
-  // Allow the asynchronous TrySuspend transition, then observe six full seconds.
   const from = hiddenAt + 1500;
   if (showAt - from < 6000) throw new Error("Hidden counter observation was shorter than six seconds");
   const before = ticks.filter(at => at < from).length;
@@ -98,7 +97,6 @@ export async function forwardMainWindow(wakePage) {
   } finally { await session.detach(); }
 }
 
-/** The window runs beside whatever the owner is doing on this PC: their taking the focus is not what a journey tests. */
 async function keepFocus(page) {
   const session = await page.createCDPSession();
   await session.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -106,7 +104,6 @@ async function keepFocus(page) {
 
 async function details(page) {
   if (await page.$('.conversation-trigger[aria-expanded="false"]')) await click(page, ".conversation-trigger");
-  // A member settings page the last step left open gives way to the conversation.
   for (let back; (back = await page.$('.ms-pane:not([hidden]) [data-ms="back"]')); await pause(50)) { await back.click(); await back.dispose(); }
   await wait(page, '.mb-det[data-details-tab="details"] [data-det="gear"]');
 }
@@ -114,8 +111,6 @@ async function chat(page) {
   await click(page, '.mb-chief');
   await wait(page, ".composer .cmp-input");
 }
-// A member has one conversation (the app has no button that makes another): opening the member opens it, and this returns
-// its id. The name stays for the journeys that ask for "a conversation to write in".
 async function newConversation(context, member = 0) {
   await chat(context.page);
   if (member !== 0) {
@@ -140,7 +135,6 @@ async function typed(context, text, conversation) {
   throw new Error(`Typed turn did not finish in conversation ${conversation}: ${text}`);
 }
 
-// Inspect visible UI text nodes and field labels, retaining exact offending elements.
 export function wrongLanguage(locale, otherPhrases, deviceNames = []) {
   const violations = [];
   const knownNames = [...new Set(deviceNames.flatMap(name => [name, name.split(" (")[0]]))].sort((a, b) => b.length - a.length);
@@ -148,13 +142,10 @@ export function wrongLanguage(locale, otherPhrases, deviceNames = []) {
     if (!text.trim() || !element.getBoundingClientRect().width || !element.checkVisibility({ checkVisibilityCSS: true })) return;
     if (element.closest('script,style,textarea,.chat-message,.bubble,[contenteditable],.lm-name,.mc-name')) return;
     if (text.trim() === "Raphael") return;
-    // Device names come from the OS, but surrounding application labels must still translate.
     let checked = text;
       const rule = element.closest(".rules-row")?.querySelector(".rules-what")?.textContent.trim();
       if (rule) checked = checked.split(rule).join("");
     if (element.closest('[data-k="mic"], [data-ob="mic"], .mic-ctl')) {
-      // Closed controls abbreviate an OS name to its kind before the device parentheses.
-      // Match only known device text; the application's Automatic/Disconnected wording stays checked.
       for (const name of knownNames) checked = checked.split(name).join("");
     }
     const wrong = locale === "en" ? /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(checked) :
@@ -166,7 +157,6 @@ export function wrongLanguage(locale, otherPhrases, deviceNames = []) {
   for (const element of document.querySelectorAll('[placeholder],[aria-label],[title]')) {
     for (const attribute of ["placeholder", "aria-label", "title"]) inspect(element, element.getAttribute(attribute) || "", attribute);
   }
-  // The language selector deliberately names all available languages in their own scripts.
   return violations.filter(item => !/^(繁體中文|日本語|English)$/.test(item.text));
 }
 
@@ -225,7 +215,6 @@ export async function drive(name, context) {
         result.windowSleep.cycles.push(cycle);
         await page.evaluate(() => {
           window.__nativeWindowProbe = { ticks: [] };
-          // Deliberately unconditional: a visibility-gated counter cannot prove suspension.
           window.__nativeWindowProbe.timer = setInterval(() => window.__nativeWindowProbe.ticks.push(Date.now()), 100);
         });
         await pause(350);
@@ -233,8 +222,6 @@ export async function drive(name, context) {
         if (cycle.before.count < 2 || cycle.before.visibility !== "visible") throw new Error("The visible page counter was not running");
         await capture(`${action}-before`);
         const question = `Offline reply completed while ${action} hides the window`;
-        // Start the existing typed RPC while visible; the fake brain waits four seconds in the core.
-        // No page evaluation, animation-frame wait or screenshot may wake it during the hidden dwell.
         await page.evaluate(({ text, memberId, conversationId }) => {
           void window.__TAURI_INTERNALS__.invoke("agent_ask_text", { text, memberId, conversationId })
             .catch(error => console.error(`Hidden-window typed turn: ${error}`));
@@ -254,7 +241,6 @@ export async function drive(name, context) {
         cycle.stillHidden = await context.windowAction("state");
         if (action === "close" ? cycle.stillHidden.visible : !cycle.stillHidden.minimized) throw new Error("The window returned before its hidden reply was stored");
         cycle.showAt = Date.now();
-        // Only the never-suspended learned page invokes the tray's shared Resume/show/restore path.
         await forwardMainWindow(wakePage);
         cycle.shownWindow = await context.windowAction("state");
         if (!cycle.shownWindow.visible || cycle.shownWindow.minimized) throw new Error("The main window did not return visible and restored");
@@ -266,7 +252,7 @@ export async function drive(name, context) {
         cycle.after = await page.evaluate(() => ({ ticks: window.__nativeWindowProbe.ticks, visibility: document.visibilityState }));
         cycle.counter = assertWindowSlept({ ticks: cycle.after.ticks, hiddenAt: cycle.hiddenAt, showAt: cycle.showAt });
         let replyText = cycle.reply.text;
-        try { replyText = JSON.parse(replyText).text ?? replyText; } catch { /* Plain stored replies need no decoding. */ }
+        try { replyText = JSON.parse(replyText).text ?? replyText; } catch { }
         await page.waitForFunction(({ id, text }) => {
           const reply = document.querySelector(`.tn[data-id="${id}"] .ra`);
           if (!reply?.innerText.replace(/\s+/g, " ").includes(text.replace(/\s+/g, " "))) return false;
@@ -279,8 +265,6 @@ export async function drive(name, context) {
         await capture(`${action}-returned`);
         await page.evaluate(() => clearInterval(window.__nativeWindowProbe.timer));
       }
-      // A return that races the suspension (minimized, then back before or while it settles) must
-      // still leave a responsive page after it stops.
       result.windowSleep.rapid = [];
       await page.evaluate(() => {
         window.__nativeWindowProbe = { ticks: [] };
@@ -347,7 +331,6 @@ export async function drive(name, context) {
       await pause(250);
       result.layout.push(await page.evaluate(checkRendered, "foot-rest"));
       result.layout.push(await page.evaluate(checkRendered, "sidebar-shell"));
-      // The rail (under 860px) has no search button; the wide list keeps its own.
       if (width >= 860) {
         await page.evaluate(checkRendered, "sidebar-search-before");
         await click(page, '[data-col="search"]');
@@ -495,7 +478,6 @@ export async function drive(name, context) {
       const free = llm.filter(model => model.free && model.roles?.answer?.usable && !model.id.startsWith("@") && !model.id.startsWith("cli:"));
       if (!free.length) throw new Error("OpenRouter lists no free model that can answer");
       await context.rpc("settings.set", { key: "cleanup_model", value: free[0].id }).catch(() => undefined);
-      // A free model is often rate limited by whoever hosts it: that says nothing of the route through the key.
       for (const model of free.slice(0, 6)) {
         const outcome = await askOn("openrouter", model.id);
         if (outcome.status === "done" && outcome.text?.trim()) return;
@@ -507,7 +489,6 @@ export async function drive(name, context) {
       let cli;
       for (let i = 0; i < 300; i++) {
         cli = (await context.rpc("brains.cli", {})).clis.find(row => row.id === id);
-        // Claude Code's list first has aliases (until the CLI has answered), then the exact models it runs.
         if (!cli?.available || (cli.models.length && (id !== "claude" || cli.models[0].id.startsWith("cli:claude:claude-")))) break;
         await pause(200);
       }
@@ -528,7 +509,6 @@ export async function drive(name, context) {
     return;
   }
   if (name === "room-cli") {
-    // Room tool lists must retain the permission callback named on the CLI command line to avoid premature EOF.
     await keepFocus(page);
     let cli;
     for (let i = 0; i < 300; i++) {
@@ -562,7 +542,6 @@ export async function drive(name, context) {
     await capture("room-cli");
     const silent = messages.some(row => /暫時沒有回應|not responding|応答がありません/.test(String(row.text ?? "")));
     const answered = both.every(id => turns.some(row => row.member_id === id && row.status === "done") && messages.some(row => row.member_id === id && String(row.text ?? "").trim()));
-    // Member replies display their text rather than the reply envelope.
     const envelope = messages.some(row => row.member_id !== null && /^\s*(?:```(?:json)?\s*)?\{\s*"(?:text|detail|prefix|messages)"\s*:/.test(String(row.text ?? "")));
     if (silent || !answered || envelope) throw new Error(`The group on Claude Code did not answer in words: ${JSON.stringify(result.roomCli)}`);
     return;
@@ -577,7 +556,6 @@ export async function drive(name, context) {
       throw new Error(`${what}: saved ${await savedModel()}, composer ${await composerName()}`);
     };
     await chat(page);
-    // A menu closes when the window loses focus or changes size, which a window driven in the background can do.
     await page.evaluate(() => {
       const log = window.__menuClosers = [];
       for (const type of ["blur", "resize", "focus"]) window.addEventListener(type, () => log.push(`${type}@${Math.round(performance.now())}${document.querySelector(".cb-menu") ? " open" : ""}`), true);
@@ -634,7 +612,6 @@ export async function drive(name, context) {
     await capture("turn-on-codex");
     result.turn = { model: turn.model, status: turn.status, text: turn.text.slice(0, 80) };
     if (turn.status !== "done" || !turn.model.startsWith("cli:codex") || !turn.text.trim()) throw new Error(`The turn did not answer on Codex: ${JSON.stringify(result.turn)}`);
-    // Each member holds its own: a choice in one conversation moves no one else.
     const { member: colleague } = await context.rpc("members.create", { name: "NativeSync", role: "Model sync" });
     const { member: other } = await context.rpc("members.create", { name: "NativeOther", role: "Keeps its model" });
     await context.rpc("members.update", { id: colleague.id, model: "cli:claude:haiku" });
@@ -718,7 +695,7 @@ export async function drive(name, context) {
     }
     if (!codex) throw new Error("The real Codex listed no models");
     await context.rpc("settings.set", { key: "agent_model", value: `${codex.id}?effort=medium` });
-    await context.computerSignin(0);  // the owner has let Raphael use a computer; those it makes have one too
+    await context.computerSignin(0);
     await newConversation(context);
     const text = "幫我做一個 3D 的 Bots 辦公室：先想好需要哪些角色，把團隊成員建立起來，分派給他們一起完成。成品是一個用瀏覽器打開就能看的 three.js 網頁，放在團隊資料夾，裡面每位成員有自己的辦公桌和史萊姆造型，可以用滑鼠環顧。做好後告訴我檔案在哪裡，以及每個人做了什麼。";
     await type(page, ".composer .cmp-input", text);
@@ -805,7 +782,6 @@ export async function drive(name, context) {
     if (member.avatar !== "slime:goggles-green") throw new Error(`The member lost its slime: ${member.avatar}`);
     const conversation = (await snapshot()).conversations.find(row => row.member_id === member.id);
     if (!conversation) throw new Error("The member has no conversation");
-    // The member's own model writes its first words (R-COLLEAGUE-02), so the greeting is a hidden turn to wait for.
     let greet;
     for (let i = 0; i < 900 && !greet; i++) {
       greet = (await snapshot()).agent_turns.find(row => row.conversation_id === conversation.id && row.question === "" && ["done", "error"].includes(row.status));
@@ -852,8 +828,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     };
     const inFrame = (frame, id) => frame.$eval(id, el => el.textContent);
     const asked = async question => (await snapshot()).agent_turns.filter(row => row.question === question);
-    // A page in its card is only a preview (inert, R-PAGE-02): the owner presses the card, and the page opens in the conversation's place
-    // (R-PAGE-01), where it takes a press and speaks; the header's arrow goes back.
     const larger = async () => {
       if (await page.$(".pgv-frame-box iframe")) return;
       await click(page, ".pg-card .pg-body");
@@ -864,8 +838,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       await click(page, ".mb-head [data-page-back]");
       await page.waitForSelector(".ra-stage.is-page", { hidden: true });
     };
-    // What a page says goes into the composer under it, with the line that says where it came from (R-CARD-11): the owner
-    // alone sends it, or deletes it as here.
     const composerNow = () => page.evaluate(() => ({ text: document.querySelector(".composer .cmp-input")?.value ?? "", note: !document.querySelector(".composer .cmp-page-note")?.hidden }));
     const clearComposer = async () => {
       if (!(await composerNow()).text) return;
@@ -888,7 +860,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     result.page.fit = fit;
     if (fit.content > fit.inner) throw new Error(`The page scrolls inside its card: ${JSON.stringify(fit)}`);
     await capture("shown");
-    // Made larger by pressing its card, where the page works. Right after that press, a page that sends by itself has the app's activation, and takes the focus.
     await larger();
     frame = await frameNow();
     await pause(2500);
@@ -941,7 +912,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     }
     await page.setViewport({ width: 1120, height: 900 });
     result.page.lightBackground = await frame.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
-    // Settings open from the owner's face at the sidebar's foot (R-SIDE-01).
     await perform(page, { action: "account-menu", item: "settings" });
     await wait(page, ".modal-scrim [data-pane]");
     await perform(page, { action: "settle-motion" });
@@ -951,7 +921,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await click(page, '[data-k="appearance"]');
     await click(page, '.menu [data-value="dark"]');
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
-    // The theme reloads the page, and this one tries to speak each time it loads: with no press, nothing reaches the composer.
     await pause(2000);
     if ((await asked("Sent by the page alone")).length) throw new Error("A page reloaded by the theme spoke for the owner");
     await click(page, '.modal-scrim [data-act="close"]');
@@ -1025,7 +994,7 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await click(page, '.modal-scrim [data-act="close"]');
     const assertTurn = async (model, effort, label, conversation) => {
       let before = 0;
-      try { before = (await context.modelRequests()).length; } catch { /* No model requests yet. */ }
+      try { before = (await context.modelRequests()).length; } catch { }
       await typed(context, `Native model selection ${label}`, conversation);
       const requests = (await context.modelRequests()).slice(before);
       if (!requests.some(request => request.model === model && request.effort === effort)) throw new Error(`Next ${label} turn did not use the selected model/effort: ${JSON.stringify(requests)}`);
@@ -1035,7 +1004,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await chat(page); await perform(page, { action: "member", id: 0 });
     const main = (await snapshot()).conversations.find(row => row.member_id === 0 && row.is_default);
     await assertTurn(answer.id, "high", "answer", main.id);
-    // The quick model is saved above and read back; a quick question itself is the Alt+Space key's, not typed text, so it is not asked here.
     const created = await context.rpc("members.create", { name: "NativeModel", role: "Model routing audit" });
     await perform(page, { action: "member", id: created.member.id });
     const other = await context.rpc("members.create", { name: "NativeOther", role: "Keeps its own model" });
@@ -1066,13 +1034,10 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
   }
   if (name === "computer-speed") { result.paid_requests = 0; return; }
   if (name === "member-computer") {
-    // The pre-launch smoke deliberately creates a desktop before Home knows TZ.
-    // Await the real app's timezone propagation before checking that same VM.
     const ownerZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
     await context.rpc("home.overview", { tz: ownerZone });
     const minutes = -new Date().getTimezoneOffset();
     const expected = `${minutes < 0 ? "-" : "+"}${String(Math.floor(Math.abs(minutes) / 60)).padStart(2, "0")}${String(Math.abs(minutes) % 60).padStart(2, "0")}`;
-    // Home schedules reconciliation asynchronously; its RPC reply is not readiness.
     const timezoneChecks = [], timezoneDeadline = Date.now() + 120000;
     let clock;
     do {
@@ -1084,7 +1049,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     result.computer.timezone = { ...clock, ownerZone, expected, checks: timezoneChecks };
     if (clock?.offset !== expected) throw new Error(`VM UTC offset ${clock?.offset ?? "unavailable"} differs from host ${expected}`);
     await chat(page);
-    // The panel's Computer tab shows the computer on demand (no header button), until something is at work on it.
     if (await page.$eval('.mb-chat .conversation-trigger', button => button.getAttribute('aria-expanded') !== 'true')) await click(page, '.mb-chat .conversation-trigger');
     await click(page, '#member-tab-computer');
     await wait(page, ' .desktop-panel:not([hidden])');
@@ -1106,7 +1070,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     };
     await inspectDesktop("viewer");
     await capture("viewer");
-    // The preview opens the larger view, and Take control is there.
     await click(page, '[data-desktop="enlarge"]');
     await page.waitForSelector('.desktop-panel[data-expanded] [data-desktop="take"]:not(:disabled)', { visible: true, timeout: 60000 });
     await click(page, '[data-desktop="take"]');
@@ -1140,10 +1103,7 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await ownerFrame.waitForSelector('#noVNC_container canvas', { visible: true, timeout: 60000 });
     const canvas = await ownerFrame.$('#noVNC_container canvas');
     const desktopBox = await canvas.boundingBox();
-    // The local page focuses Email when the owner clicks its background. Avoid
-    // browser accelerators, which WebView2 can intercept before noVNC sees them.
     await canvas.click({ offset: { x: Math.floor(desktopBox.width * 0.1), y: Math.floor(desktopBox.height * 0.75) } });
-    // All owner input travels through the real noVNC keyboard connection.
     await page.keyboard.type("owner@example.test"); await page.keyboard.press("Tab");
     await page.keyboard.type("native-only-dummy"); await page.keyboard.press("Tab"); await page.keyboard.press("Enter");
     await pause(700);
@@ -1174,7 +1134,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
   }
   if (name === "shared-computer") {
     await keepFocus(page);
-    // Nothing here chooses the mode: the journey is what a new data folder gets.
     const mode = (await context.rpc("settings.get", {})).settings.computer_vm_mode;
     if (mode !== "shared") throw new Error(`A new data folder's computer mode is ${mode}, not shared`);
     let codex;
@@ -1190,14 +1149,12 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     if (!first || !second) throw new Error("The journey's two members are missing");
     const computerCalls = async () => (await snapshot()).tool_audit.filter(row => row.server === "computer");
     const ask = async (member, text) => {
-      // A member has one conversation: the owner opens it and writes.
       await perform(page, { action: "member", id: member.id });
       await wait(page, ".composer .cmp-input");
       const before = (await computerCalls()).length, began = Date.now();
       await type(page, ".composer .cmp-input", text);
       await click(page, ".cmp-send");
       for (let i = 0; i < 3600; i++) {
-        // A computer tool asks nothing; anything else that asks is not this journey's to approve.
         if (await page.$('.page-agent [data-act="perm-once"]:not([disabled])')) throw new Error(`A card was shown for: ${text}`);
         const turn = (await snapshot()).agent_turns.find(row => row.member_id === member.id && row.question === text && ["done", "error"].includes(row.status));
         if (turn) {
@@ -1209,16 +1166,10 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       throw new Error(`No answer to: ${text}`);
     };
     const seats = async () => Object.fromEntries((await snapshot()).computer_seats.map(row => [row.member_id, row.seat]));
-    // The pictures of the conversation are for the reader. Whether the sidebar's slimes have come to rest when one is
-    // taken is another journey's subject (slime-sharp), so here a picture that cannot be taken is written down.
     const picture = async label => { try { await capture(label); } catch (error) { (result.computer.pictures ??= []).push(`${label}: ${String(error.message).slice(0, 120)}`); } };
-    // "Your computer" is the member's own Linux computer, said so: asked to "run a command", one real turn took it
-    // for the owner's PC (whose commands are off here) and did not look at its computer at all.
     const one = await ask(first, "請在你自己的那台 Linux 電腦裡（不是我這台 PC）建立檔案 native-seat-a.txt，內容只有一行 alpha，再用那台電腦上的瀏覽器打開 https://example.com ，最後只回答我那個網頁的標題。");
     result.computer.first = { status: one.turn.status, calls: one.calls, seconds: one.seconds, text: one.turn.text.slice(0, 120) };
     if (one.turn.status !== "done" || one.turn.member_id !== first.id) throw new Error(`The first member did not finish: ${JSON.stringify(result.computer.first)}`);
-    // Which browser tools it reaches for is the model's choice (the first real run used browser_prepare and
-    // get_browser_state, not browser_open); that the page was read on its computer is what is asked.
     const browsed = calls => calls.some(call => /^(browser_open|browser_navigate|get_browser_state):ok$/.test(call));
     if (!browsed(one.calls) || !one.calls.some(call => call === "vm_exec:ok")) throw new Error(`The first member did not use its computer's shell and browser: ${one.calls}`);
     if (!/Example Domain/i.test(one.turn.text)) throw new Error(`The first member did not read the page: ${one.turn.text.slice(0, 200)}`);
@@ -1226,26 +1177,20 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     const two = await ask(second, "請在你自己的那台 Linux 電腦裡（不是我這台 PC）讀出檔案 native-seat-a.txt 的內容，原樣告訴我；再用那台電腦上的瀏覽器打開 https://example.org ，告訴我那個網頁的標題。");
     result.computer.second = { status: two.turn.status, calls: two.calls, seconds: two.seconds, text: two.turn.text.slice(0, 120) };
     if (two.turn.status !== "done" || two.turn.member_id !== second.id) throw new Error(`The second member did not finish: ${JSON.stringify(result.computer.second)}`);
-    // The workspace is one for every member: the second reads what the first wrote.
     if (!/alpha/.test(two.turn.text)) throw new Error(`The second member did not read the first member's file: ${two.turn.text.slice(0, 200)}`);
     if (!browsed(two.calls)) throw new Error(`The second member did not use a browser window of its own: ${two.calls}`);
     if (!/Example Domain/i.test(two.turn.text)) throw new Error(`The second member did not read its page: ${two.turn.text.slice(0, 200)}`);
     await picture("second-answered");
-    // A member's first use of its computer once replaced its whole tool list (the list kept with the code was not
-    // the driver's), so the CLI turn started again and the call just made lost its result. The core writes a line
-    // each time a turn starts again for changed tools.
     result.computer.restarts = (await context.nativeLog()).split(/\r?\n/).filter(line => line.includes("CLI turn starts again, tools changed")).map(line => line.slice(-90));
     if (result.computer.restarts.some(line => line.includes("computer tool catalog"))) throw new Error(`A member's use of its computer started its turn again: ${JSON.stringify(result.computer.restarts)}`);
     result.computer.seats = await seats();
     if (result.computer.seats[first.id] !== 1 || result.computer.seats[second.id] !== 2) throw new Error(`Expected seats 1 and 2, observed ${JSON.stringify(result.computer.seats)}`);
-    // Each member's browser window is still on its own screen after the other was seated beside it and opened its own.
     result.computer.windows = await context.computerWindows();
     const browsers = result.computer.windows.geometry.map(line => line.trim().split(/\s+/)).filter(parts => /(Chromium|Google Chrome)$/.test(parts.slice(7).join(" ")))
       .map(parts => ({ id: parts[0], x: Number(parts[2]), y: Number(parts[3]), width: Number(parts[4]), height: Number(parts[5]) }));
     const screenOf = row => { const cx = row.x + row.width / 2, cy = row.y + row.height / 2; return cy < 900 ? Math.floor(cx / 1280) + 1 : Math.floor(cx / 1280) + 4; };
     result.computer.browserScreens = browsers.map(screenOf).sort();
     if (JSON.stringify(result.computer.browserScreens) !== "[1,2]") throw new Error(`Expected one browser window on screen 1 and one on screen 2, observed ${JSON.stringify(browsers)}`);
-    // The app shows each member the screen it sits at, from the one computer.
     const targets = new Set();
     for (const [label, member] of [["first", first], ["second", second]]) {
       const state = await context.rpc("computer.viewer_status", { member_id: member.id });
@@ -1257,7 +1202,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       await click(page, '#member-tab-computer');
       try { await page.waitForSelector('.desktop-panel[data-desktop-state="member"]', { visible: true, timeout: 60000 }); }
       catch (error) {
-        // What the panel and the core said when the view did not come: the evidence a later reader needs.
         result.computer.viewFailure = { member: label, panel: await page.$eval('.desktop-panel', el => ({ ...el.dataset })).catch(() => null),
           status: await context.rpc("computer.viewer_status", { member_id: member.id }).then(({ viewer_url, ...rest }) => rest).catch(reason => String(reason)),
           windows: await context.computerWindows().catch(reason => String(reason)) };
@@ -1268,13 +1212,11 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       await desktop.waitForFunction(() => document.querySelector('#noVNC_container canvas')?.width > 100, { timeout: 60000 });
       if (await page.$eval('.desktop-panel iframe', element => /password/i.test(element.src))) throw new Error("Credential in viewer URL");
       const size = await desktop.evaluate(() => { const canvas = document.querySelector('#noVNC_container canvas'); return [canvas.width, canvas.height]; });
-      // One screen of the six, never the canvas they share.
       if (size[0] !== 1280 || size[1] !== 900) throw new Error(`${label}: the view is ${size.join("x")}, not one 1280x900 screen`);
       (result.computer.frames ??= []).push({ state: label, ...await desktop.evaluate(checkRendered, "desktop-frame") });
       await pause(1500);
       await capture(`seat-${label}`);
       if (member === second) {
-        // The owner takes the second member's screen and hands it back; the first member's is not held meanwhile.
         await click(page, '[data-desktop="enlarge"]');
         await page.waitForSelector('.desktop-panel[data-expanded] [data-desktop="take"]:not(:disabled)', { visible: true, timeout: 60000 });
         await click(page, '[data-desktop="take"]');
@@ -1288,14 +1230,10 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
         if ((await context.rpc("computer.viewer_status", { member_id: second.id })).control !== "member") throw new Error("Handback retained the lease");
         result.computer.takeover = "second seat taken and handed back; first seat stayed the member's";
       }
-      // Putting the panel away is tidying, not a thing this journey asks of the app.
       const close = await page.$('.mb-det [data-det="close"]');
       if (close && await close.isVisible()) await close.click();
     }
     if (targets.size !== 2) throw new Error("Both members report the same seat target");
-    // A member asks its owner to sign in at its seat, which is how an owner gives every member their own account: the
-    // owner opens that screen larger, takes it and types. An owner was shown "you are in control" there with nothing
-    // getting in. A computer per member has had this journey since it was built; a seat had not.
     const third = people.find(row => row.name === "NativeSeatC");
     if (!third) throw new Error("The journey's third member is missing");
     await context.computerSignin(third.id);
@@ -1312,7 +1250,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await step("the member asks", () => page.waitForSelector('[data-desktop-work][data-work-state="waiting_control"]', { visible: true, timeout: 180000 }));
     await picture("signin-asked");
     const callsBefore = (await computerCalls()).length;
-    // The conversation's own card is where the app offers the seat: a picture of it, and "take over".
     await click(page, '[data-desktop-work][data-work-state="waiting_control"] .card-actions [data-card-desktop="take"], [data-desktop-work][data-work-state="waiting_control"] button.pri[data-card-desktop="take"]');
     await step("the seat opens larger", () => page.waitForSelector('.desktop-panel[data-expanded]', { visible: true, timeout: 60000 }));
     await step("the seat is the owner's", () => page.waitForSelector('.desktop-panel[data-interactive="true"]', { visible: true, timeout: 60000 }));
@@ -1320,11 +1257,7 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     const seat = await (await page.$('.desktop-panel iframe')).contentFrame();
     await seat.waitForSelector('#noVNC_container canvas', { visible: true, timeout: 60000 });
     const canvas = await seat.$('#noVNC_container canvas'), box = await canvas.boundingBox();
-    // The page gives its first field the focus when its background is pressed; every key goes through the real noVNC.
     await canvas.click({ offset: { x: Math.floor(box.width * 0.1), y: Math.floor(box.height * 0.75) } });
-    // Typed as a person types it, Shift held for the at sign. A seat's screen is served by a server that presses
-    // exactly the keys it is sent: a character sent without its Shift (a script's "@", capitals from a Caps Lock that
-    // was on before the view opened) is not typed there. A computer of a member's own adds the Shift itself.
     await page.keyboard.type("owner");
     await page.keyboard.down("Shift"); await page.keyboard.press("Digit2"); await page.keyboard.up("Shift");
     await page.keyboard.type("example.test"); await page.keyboard.press("Tab");
@@ -1341,8 +1274,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     }
     const after = (await computerCalls()).slice(callsBefore).map(row => `${row.tool}:${row.outcome}`);
     result.computer.signin = { status: resumed?.status, text: resumed?.text?.slice(0, 80), after, seat: (await seats())[third.id] };
-    // The member's own check of the page is what says the owner's typing arrived: it reads the page's state and
-    // continues only when the form was sent.
     if (resumed?.status !== "done" || !resumed.text.includes("繼續一次")) { result.computer.signinFailure = { step: "the member continues", ...await panelSays() }; throw new Error(`The owner's sign-in did not reach the member's page: ${JSON.stringify(result.computer.signin)}`); }
     await picture("signin-continued");
     return;
@@ -1353,7 +1284,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await perform(page, { action: "member", id: colleague.id });
     await details(page);
     await click(page, '.mb-det [data-det="gear"]');
-    // The page holds no memory; the core keeps it.
     await page.waitForSelector('.ms-pane .ms-nav [data-cat="tools"]');
     result.memoryShown = await page.$$eval('.ms-pane [data-cat="memory"], .ms-pane [data-mem-space]', elements => elements.length);
     await capture("member-page");
@@ -1398,7 +1328,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await details(page);
     await click(page, '.mb-det [data-det="gear"]');
     await page.waitForSelector('.ms-pane [data-ms="skill-open"]');
-    // The learned skill is the one whose view says so, with its date.
     for (const id of await page.$$eval('.ms-pane [data-ms="skill-open"]', rows => rows.map(row => row.dataset.id))) {
       await click(page, `.ms-pane [data-ms="skill-open"][data-id="${id}"]`);
       await page.waitForSelector('.ms-pane .ms-meta');
@@ -1466,7 +1395,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
         await page.waitForFunction(() => !!document.querySelector('[data-connector][data-card-state="cancelled"]'));
       }
     }
-    // 連結應用程式 opens from the sidebar only, as a dialog of its own (R-UI-111); it is one view of the apps (R-APPS-01).
     await click(page, '#nav .sidebar-apps');
     await type(page, '#conn-search', app);
     const previousAccounts = new Set((await pendingAccounts()).map(account => account.id));
@@ -1486,7 +1414,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     return;
   }
   if (name === "store-finder") {
-    // 連結應用程式 opens from the sidebar only, as a dialog of its own (R-UI-111); it is one view of the apps (R-APPS-01).
     await click(page, '#nav .sidebar-apps');
     const catalog = await context.rpc("connectors.catalog", {});
     result.catalog = catalog;
@@ -1590,7 +1517,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       result.layout.push(entry);
       await capture(label);
     };
-    // Persist prerequisites through production RPC; UI geometry is never replaced.
     for (const [groupIndex, count] of [[1, 1], [2, 8]]) {
       const { group } = await context.rpc("groups.create", { name: `Layout group ${groupIndex}` });
       for (let index = 0; index < count; index++) await context.rpc("members.create", {
@@ -1661,7 +1587,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await page.setViewport({ width: 1280, height: 800 });
     await perform(page, { action: "account-menu", item: "calendar" }); await wait(page, ".au-day-col");
     await inspectPage("week-empty", ["calendar-shell", "calendar-now"]);
-    // The owner, by hand: 建立, then the small form beside the placeholder.
     await click(page, '[data-au="new"]');
     await wait(page, ".au-pop-editor");
     await inspectPage("create-form", ["calendar-editor"]);
@@ -1672,7 +1597,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     const chip = `.cal-chip.is-own[data-entry="own:${made.id}"]`;
     await wait(page, chip);
     await inspectPage("created", ["calendar-shell"]);
-    // A drag down moves it, a drag on its edge changes when it ends; a detail never opens for either.
     await perform(page, { action: "pointer-drag", selector: chip, dx: 0, dy: await page.evaluate(() => parseFloat(document.querySelector(".au-page").style.getPropertyValue("--au-hour"))), y: .3 });
     const moved = (await until(rows => rows[0].start_ms !== made.start_ms, "the moved event"))[0];
     if (moved.end_ms - moved.start_ms !== made.end_ms - made.start_ms) throw new Error("Moving the event changed how long it lasts");
@@ -1682,7 +1606,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     if (resized.start_ms !== moved.start_ms || resized.end_ms <= moved.end_ms) throw new Error("The edge did not change only the end");
     if (await page.$(".au-pop-detail")) throw new Error("A drag opened the detail");
     await capture("moved-resized");
-    // A member, through the real tool: the owner's words, a scripted provider choice, the production gate and store.
     await chat(page);
     await perform(page, { action: "member-column", collapsed: false });
     await click(page, '.mb-col [data-col="add"]');
@@ -1701,7 +1624,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     const state = await snapshot();
     if (!state.agent_steps.some(step => step.tool === "calendar_add" && step.outcome === "ok")) throw new Error("The member's turn has no successful calendar_add step");
     await capture("member-added");
-    // The Calendar page draws both (it opens on today from the account menu), and a click on the member's event opens its detail.
     await perform(page, { action: "account-menu", item: "calendar" });
     await wait(page, ".au-day-col");
     const memberEvent = `.cal-chip.is-own[data-entry="own:${added.id}"]`;
@@ -1712,7 +1634,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     const detail = await page.$eval(".au-pop-detail", node => node.textContent);
     if (!detail.includes("NativeSecretary") || !detail.includes("From the member")) throw new Error(`The detail does not say who added it: ${detail}`);
     await inspectPage("member-event-detail", ["calendar-detail-own"]);
-    // The ⋯ asks in the red dialog, then the event is gone from the store and the page.
     await click(page, '.au-pop-detail [data-pop="more"]');
     await click(page, "#app-popover [data-pick]");
     await click(page, '.mb-delete [data-dlg="delete"]');
@@ -1738,7 +1659,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await typed(context, "請幫我整理 Gmail [native-diagnosis]", conversation.id);
     await wait(page, '[data-connector][data-card-state="pending"]');
     await capture("pending");
-    // The isolated fake vault has neither OAuth configuration nor a Composio key.
     await click(page, '[data-connector] [data-act="card-connect"]');
     await wait(page, '[data-connector][data-card-state="failed"]');
     await capture("failed");
@@ -1843,15 +1763,12 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     const before = "Please ask Allice and Cloude to review the next release notes carefully.";
     const middle = before.replace("Allice","Alice"), after = middle.replace("Cloude","Claude");
     const edits = [{before,after:middle},{before:middle,after}];
-    // Learning is the owner's switch, off by default (R-LEARN-TERM-01): off, the batch learns nothing.
     result.learningOff = await context.rpc("dictionary.correct",{edits});
     if (result.learningOff.learned.length) throw new Error(`Learning ran while its switch was off: ${JSON.stringify(result.learningOff)}`);
     await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("device_settings_set", { patch: { auto_learn: true } }));
     result.batch = await context.rpc("dictionary.correct",{edits});
     if (JSON.stringify([...result.batch.learned].sort()) !== JSON.stringify(["Alice","Claude"])) throw new Error(`Native Tracker did not learn the complete batch: ${JSON.stringify(result.batch)}`);
     await learned.waitForSelector('#learned-pill:not([hidden])',{visible:true});
-    // The pill is up five seconds from its reveal, wherever the real desktop pointer is (R-UI-51); Undo is pressed
-    // within them.
     const learnedWindow = windows => windows.windows.find(window => window.rounded && window.title === "");
     for (let i = 0; i < 20; i++) {
       result.focusDuring = await context.windows();
@@ -1873,7 +1790,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
         throw new Error(`The hovered learned caption did not stay visible, passive and click-through: ${JSON.stringify(hoveredWindow)}`);
       }
       if (!Number.isInteger(hoveredWindow.frame) || hoveredWindow.frame & 0x00C80000) throw new Error(`Native learned pill has a title bar in its window style: ${JSON.stringify(hoveredWindow)}`);
-      // 16 logical pixels above the taskbar, at any scale from 100% to 300%.
       if (Math.abs((left+right)/2-(work[0]+work[2])/2)>1 || work[3]-bottom<16 || work[3]-bottom>48 || top<work[1]) throw new Error(`Native pill is not centred just above the taskbar of the active monitor: ${JSON.stringify({pill:pillWindow.rect,work})}`);
       if (result.focusBefore.foreground !== result.focusDuring.foreground) throw new Error("Publishing the learned pill changed the foreground window");
       await capture("learned-hover", learned);
@@ -1883,12 +1799,10 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       for (const table of ["dictionary","dictionary_evidence"]) if (JSON.stringify(result.beforeLearning[table]) !== JSON.stringify(result.afterUndo[table])) throw new Error(`Native Undo did not restore ${table} exactly`);
       result.focusAfter = await context.windows();
       if (result.focusBefore.foreground !== result.focusAfter.foreground) throw new Error("Undo stole the foreground focus");
-      // The window goes entirely after fade (R-LEARN-WIN-02).
       for (let waited = 0; learnedWindow(result.focusAfter)?.visible && waited < 20; waited++) { await pause(100); result.focusAfter = await context.windows(); }
       if (learnedWindow(result.focusAfter)?.visible) throw new Error("Undo left the learned window on the screen");
       if (!Number.isInteger(learnedWindow(result.focusAfter).frame) || learnedWindow(result.focusAfter).frame & 0x00C80000) throw new Error("Undo left a title bar in the learned window's style");
 
-      // The pointer resting where the pill appears never holds it: it goes five seconds after its reveal.
       await context.cursor(...overPill);
       result.expiringBatch = await context.rpc("dictionary.correct",{edits});
       await learned.waitForSelector('#learned-pill:not([hidden])',{visible:true});
@@ -1912,7 +1826,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await click(page, ".composer .cmp-voice");
     await page.waitForSelector(".is-voice", { timeout: 15000 });
     await capture("voice-listening");
-    // Toggle mode: the first click starts the WAV; the next ends capture, as the owner does.
     await pause(context.audioMs + 700);
     await click(page, ".composer .cmp-voice");
     let spoken = [];
@@ -1941,7 +1854,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await keepFocus(page);
     const learnedPage = await context.learnedPage();
     if (!learnedPage) throw new Error("Native learned notification target is missing");
-    // The corrected message goes to a free model: the journey pays only for speech and cleanup.
     const { llm } = await context.rpc("models.catalog", {});
     const free = llm.filter(model => model.free && model.roles?.answer?.usable && !model.id.startsWith("@") && !model.id.startsWith("cli:"));
     if (!free.length) throw new Error("OpenRouter lists no free model to answer the corrected message");
@@ -1956,14 +1868,12 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       const before = (await context.rpc("history.latest", {})).item?.id ?? 0;
       await click(page, ".composer .cmp-input");
       await page.$eval(".composer .cmp-input", el => { el.value = ""; el.dispatchEvent(new Event("input", { bubbles: true })); });
-      // A dictation pastes into the window in front when the key is released: only ours may be there.
       if (!(await context.windowAction("front")).front) throw new Error("The journey's window could not come to the front; nothing was dictated");
       const mark = (await context.nativeLog()).length;
       await page.keyboard.press("AltRight");
       await logged("dictation: recording", mark, "The dictation key did not start a recording");
       await pause(context.audioMs + 900);
       if (!(await context.windowAction("state")).front) {
-        // Someone else's window took the front: cancel, so the words go nowhere.
         await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
         throw new Error("Another window came to the front during the recording; the dictation was cancelled");
       }
@@ -1977,11 +1887,9 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       return { raw: item.raw_text, text: item.text, stt: item.stt, model: item.model, cleaned: item.cleaned, pasted };
     };
 
-    // 1. A word the owner's dictionary holds comes out as the dictionary spells it.
     result.first = await dictate("dictated-first");
     if (!result.first.pasted.includes("pinebot")) throw new Error(`pinebot did not come out as the dictionary spells it: ${JSON.stringify(result.first)}`);
 
-    // 2. The owner corrects the name speech-to-text got wrong, in the composer, and sends.
     const misheard = result.first.pasted.match(/[Hh]er+d\w*/)?.[0];
     result.misheard = misheard ?? null;
     if (!misheard || misheard === "herdr") throw new Error(`No misheard 「herdr」 to correct: ${result.first.pasted}`);
@@ -1997,13 +1905,10 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     result.entry = entry ?? null;
     if (!entry || entry.source !== "learned" || !entry.heard.includes(misheard)) throw new Error(`The correction was not saved with how it was heard: ${JSON.stringify(entry)}`);
     if (!result.pill.includes("herdr")) throw new Error(`The learned pill does not name the word: ${result.pill}`);
-    // The answer is no part of this journey: two Escapes stop it (R-UI-46), so the model does nothing more.
     await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
     await page.waitForSelector('.composer[data-task-state="idle"]', { timeout: 20000 }).catch(() => undefined);
 
-    // 3. The dictionary page shows it, with how it was heard.
     await perform(page, { action: "account-menu", item: "dictation" });
-    // The page opens with a motion of its own; the tab is pressed once it stands still.
     await wait(page, '[data-dictation-tab="dictionary"]');
     await settleMotion(page);
     await pause(400);
@@ -2013,7 +1918,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await capture("dictionary-after");
     if (!result.row?.includes(misheard)) throw new Error(`The dictionary row does not show how herdr was heard: ${result.row}`);
 
-    // 4. The next dictation spells it.
     await newConversation(context);
     result.second = await dictate("dictated-second");
     if (!result.second.pasted.includes("herdr") || !result.second.pasted.includes("pinebot")) throw new Error(`The next dictation did not use what was learned: ${JSON.stringify(result.second)}`);
@@ -2023,8 +1927,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     const conversation = await newConversation(context);
     await typed(context, "Native journey first typed turn", conversation);
     await typed(context, "Native journey second typed turn", conversation);
-    // No panel lists conversations, a member's one conversation has no delete, and nothing in Raphael's header clears it: no ⋯, and
-    // never a start screen of its own (a message is deleted one at a time, from its own menu).
     result.beforeDelete = await snapshot();
     await details(page);
     result.noConversationList = !await page.$(".mb-det .conversation-list, .mb-det .conversation-row");
@@ -2053,7 +1955,6 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     await click(page, '[data-connector] [data-act="card-connect"]');
     await page.waitForFunction(() => [...document.querySelectorAll('[data-connector]')].some(card => ["authorizing", "failed", "connected", "expired", "cancelled"].includes(card.dataset.cardState)), { timeout: 30000 }).catch(error => {
       if (error.name !== "TimeoutError") throw error;
-      // A human sign-in remains authorizing; never follow or approve its Google consent page.
     });
     result.card = await page.$eval('[data-connector]', element => ({ state: element.dataset.cardState, error: element.dataset.cardError, text: element.innerText }));
     result.card.stored = (await snapshot()).connect_cards;

@@ -1,4 +1,3 @@
-"""Bounded disk uploads use the same admission and readers as existing files."""
 import base64
 import mmap
 
@@ -17,7 +16,6 @@ async def test_native_open_refuses_unreviewed_file_associations(tmp_path, suffix
     file = store.save(checked(f"invoice.{suffix}", "application/octet-stream", b"synthetic attachment"))
     with pytest.raises(RpcError, match="cannot be opened"):
         await store.open_path({"id": file.stored_id})
-    # Refusing native execution does not prevent attaching or reading the file.
     assert (await store.get({"id": file.stored_id}))["data"]
 
 
@@ -33,7 +31,6 @@ async def test_native_open_retains_reviewed_document_media_and_archive_types(tmp
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("name", "mime"), [("office.png", "image/png"), ("clip.mp4", "video/mp4"), ("note.m4a", "audio/mp4")])
 async def test_the_path_of_a_stored_file_names_the_type_it_was_stored_as(tmp_path, name, mime):
-    """The shell serves a stored picture, video or sound by its id with the stored type (media_protocol.rs)."""
     from raphael_core.services.attachments import Attachment
     store = AttachmentStore(tmp_path)
     file = store.save(Attachment(name, mime, b"synthetic attachment"))
@@ -104,7 +101,6 @@ async def test_limits_are_checked_from_metadata_before_large_allocation(tmp_path
     assert MAX_ATTACHMENTS == 20
     for mime, limit in [("application/pdf",250*1024*1024),("video/mp4",1024*1024*1024)]:
         token = (await store.upload({"action":"begin","name":"sample.bin","mime":mime,"size":limit}))["token"]
-        # The same base64 length can encode a full chunk or two extra decoded bytes.
         with pytest.raises(RpcError):
             await store.upload({"action":"append","token":token,"offset":0,"data":base64.b64encode(b"a" * (1024*1024+1)).decode()})
         with pytest.raises(RpcError):
@@ -115,7 +111,6 @@ async def test_limits_are_checked_from_metadata_before_large_allocation(tmp_path
 @pytest.mark.asyncio
 @pytest.mark.parametrize("suffix", ["tgz", "exe", "unknown", "pdf"])
 async def test_a_copy_for_the_clipboard_takes_any_type_under_the_name_it_was_sent_with(tmp_path, suffix):
-    """Copying runs nothing, so a type that opening refuses is still copied, and the copy keeps its own name."""
     store = AttachmentStore(tmp_path)
     from raphael_core.services.attachments import Attachment
     file = store.save(Attachment(f"季度報告.{suffix}", "application/octet-stream", b"synthetic attachment"))
@@ -127,7 +122,6 @@ async def test_a_copy_for_the_clipboard_takes_any_type_under_the_name_it_was_sen
 
 @pytest.mark.asyncio
 async def test_the_copy_before_stays_until_the_next_and_a_shown_name_is_never_a_path(tmp_path):
-    """The copy before the latest may still be being pasted, or still be on the clipboard when the latest fails."""
     from pathlib import Path
     store = AttachmentStore(tmp_path)
     file = store.save(checked("note.txt", "text/plain", b"synthetic attachment"))

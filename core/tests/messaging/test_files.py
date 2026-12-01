@@ -1,7 +1,3 @@
-"""Images and PDFs sent to the bot: a photo (its largest size) or a document is fetched into memory,
-checked, and handed to the assistant with its caption as the request; an album is one request. The
-Bot API is the fake of test_voice, which also serves files; nothing here touches the network."""
-
 import asyncio
 import contextlib
 import logging
@@ -15,7 +11,7 @@ from raphael_core.services.attachments import MAX_IMAGE_BYTES, MAX_PDF_BYTES
 
 from .test_switchboard import FakeChannel
 from .test_telegram import OWNER, TOKEN
-from .test_voice import files, files_http  # noqa: F401 (fixtures)
+from .test_voice import files, files_http  # noqa: F401
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
@@ -23,8 +19,6 @@ PDF = b"%PDF-1.7\n" + b"\x00" * 32
 
 
 async def settle(predicate, seconds=3.0):
-    """Wait for `predicate` by the clock on the wall. (A sleep of a few milliseconds may end at
-    once on Windows, so counting them does not measure the album's wait.)"""
     deadline = time.monotonic() + seconds
     while not predicate():
         if time.monotonic() > deadline:
@@ -42,7 +36,6 @@ async def run_until(gateway, predicate):
 
 
 def gateway_for(fake, http, *, answer="《答》好", allowed=(OWNER,), album_wait=0.05):
-    """A switchboard on the fake Bot API whose assistant records each request with its files."""
     asked: list[dict] = []
 
     async def ask(session, text, language, source, /, *, attachments=()):
@@ -72,16 +65,11 @@ def gateway_for(fake, http, *, answer="《答》好", allowed=(OWNER,), album_wa
 
 
 def photo_sizes(prefix="p", size=len(JPEG)):
-    """A photo as Telegram sends it: the same picture in sizes from a thumbnail up, the largest
-    not last, so that the choice is by the pixels and not by the order."""
     return [
         {"file_id": f"{prefix}-small", "width": 90, "height": 60, "file_size": 100},
         {"file_id": f"{prefix}-large", "width": 1280, "height": 853, "file_size": size},
         {"file_id": f"{prefix}-medium", "width": 320, "height": 213, "file_size": 900},
     ]
-
-
-# --- one file ---
 
 
 async def test_a_photo_is_asked_about_at_its_largest_with_the_caption(files, files_http):
@@ -181,7 +169,7 @@ async def test_a_file_that_is_not_what_its_type_says_is_refused(files, files_htt
 async def test_a_file_the_bot_api_reports_as_larger_than_the_message_said_is_not_downloaded(
     files, files_http
 ):
-    files.files["p-large"] = JPEG + b"\x00" * MAX_IMAGE_BYTES  # getFile tells its real size
+    files.files["p-large"] = JPEG + b"\x00" * MAX_IMAGE_BYTES
     files.message(OWNER, None, photo=photo_sizes(size=10))
     gateway = gateway_for(files, files_http)
     await run_until(gateway, lambda: files.sent)
@@ -198,9 +186,6 @@ async def test_a_strangers_photo_gets_a_code_and_is_not_fetched(files, files_htt
     assert gateway.pairing.pending()[0][0].code in files.sent[0][1]
 
 
-# --- albums ---
-
-
 async def test_an_album_is_one_request_with_its_caption(files, files_http):
     files.files["a-large"], files.files["b-large"] = JPEG + b"a", JPEG + b"b"
     files.message(OWNER, None, photo=photo_sizes("a"), media_group_id="g1")
@@ -210,7 +195,7 @@ async def test_an_album_is_one_request_with_its_caption(files, files_http):
     await asyncio.sleep(0.1)
     [request] = gateway.asked
     assert request["text"] == "compare these"
-    assert [f.data[-1:] for f in request["files"]] == [b"a", b"b"]  # in the order they were sent
+    assert [f.data[-1:] for f in request["files"]] == [b"a", b"b"]
     assert files.sent == [(OWNER, "《答》好")]
 
 
@@ -241,15 +226,11 @@ async def test_two_albums_are_two_requests(files, files_http):
     files.message(OWNER, None, photo=photo_sizes("a"), media_group_id="one")
     files.message(OWNER, None, photo=photo_sizes("b"), media_group_id="two")
     gateway = gateway_for(files, files_http)
-    # Two answers, whatever else is said meanwhile: the second album may come while the first is answered, and then a
-    # "queued" line is sent between them, which a count of everything sent could jump over.
     await run_until(gateway, lambda: sum(text == "《答》好" for _, text in files.sent) == 2)
     assert [len(r["files"]) for r in gateway.asked] == [1, 1]
 
 
 class FileChannel(FakeChannel):
-    """The channel of test_switchboard, serving the bytes of its attachments."""
-
     def __init__(self, served):
         super().__init__()
         self.served = served
@@ -291,7 +272,7 @@ async def test_an_album_that_arrives_over_two_polls_is_still_one_request():
     task = asyncio.ensure_future(board.run())
     try:
         await channel.inbox.put(item("a", "two photos"))
-        await asyncio.sleep(0.06)  # less than the wait: the album is not over
+        await asyncio.sleep(0.06)
         assert asked == []
         await channel.inbox.put(item("b"))
         await settle(lambda: channel.sent)
@@ -300,9 +281,6 @@ async def test_an_album_that_arrives_over_two_polls_is_still_one_request():
         with contextlib.suppress(asyncio.CancelledError):
             await task
     assert asked == [("two photos", 2)]
-
-
-# --- the log ---
 
 
 async def test_no_caption_file_name_or_file_id_reaches_the_log(files, files_http, caplog):

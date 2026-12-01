@@ -13,7 +13,6 @@ const turn = (over: Partial<AgentTurn>): AgentTurn => ({
   id: 7, created_at_ms: 0, question: "幫我寄信", route: "answer", prefix: "", text: "", detail: null, status: "confirm", source: "app", steps: [], task: null, ...over,
 });
 const status = (html: string): string => html.match(/<span data-card-status-text>([^<]*)<\/span>/)?.[1] ?? "";
-// What a card offers to press: its answers and its ×, not the disclosure that unfolds its words.
 const buttons = (html: string): number => [...html.matchAll(/<button[^>]*(?:data-act|data-card-close|data-owner-answer)/g)].length;
 
 const permission = { id: "q1", source: "ask", kind: "tool", service: "Gmail", tool: "send_email", summary: "是否讓「Gmail」執行「send_email」？", reason: null, digest: "d".repeat(64), always: true, state: "cancelled", expires_at_ms: 0 };

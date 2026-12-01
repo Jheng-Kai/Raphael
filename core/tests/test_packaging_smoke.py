@@ -1,13 +1,3 @@
-"""The packaging smoke test (core/packaging/smoke.py), run against the development core.
-
-The smoke test is made for the frozen executable, which only the release workflow builds, so a
-change that broke the script itself would be found at the release. Here a launcher stands in for the
-executable: it runs `python -m raphael_core` in this environment. That says nothing about the bundle
-(its data files, its DLLs), only that both passes of the script do what they claim. No key is read
-and no request leaves the machine: the first pass has the fail-closed keyring, the second the fake
-LLM.
-"""
-
 import importlib.util
 import shutil
 import sys
@@ -39,7 +29,6 @@ def launcher(tmp_path_factory):
     folder = tmp_path_factory.mktemp("launcher")
     if sys.platform == "win32":
         path = folder / "raphael-core.cmd"
-        # %* passes on what the smoke test gives the executable (--worker).
         path.write_text(f'@echo off\r\n"{sys.executable}" -m raphael_core %*\r\n', encoding="ascii")
     else:
         path = folder / "raphael-core"
@@ -50,7 +39,6 @@ def launcher(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def report(smoke, launcher):
-    """Both passes (a core each), run once for the tests that read what they did."""
     return smoke.smoke(launcher)
 
 
@@ -59,7 +47,6 @@ def test_both_passes_pass_on_the_development_core(report):
     assert report["keyring_backend"] == "keyring.backends.fail.Keyring"
     cleanup = report["cleanup_pass"]
     assert cleanup["passed"] is True and cleanup["fake_llm"] is True and cleanup["cleaned"] is True
-    # One cleaned dictation for each Chinese variant, each with an OpenCC configuration of its own.
     assert cleanup["languages"] == ["zh-TW", "zh-HK", "zh-CN"]
     assert cleanup["exit_code"] == 0 and report["exit_code"] == 0
 
@@ -71,7 +58,6 @@ def test_the_second_pass_dictates_with_cleanup_and_the_first_without(smoke, repo
         if call["method"] == "brain.finalize_dictation"
     ]
     first, *cleaned = dictations
-    # A fresh install has no tidying model, so the first pass pastes the words as spoken before any key is asked.
     assert first["cleaned"] is False and first["fallback_reason"] == "no_model"
     assert [item["cleaned"] for item in cleaned] == [True, True, True]
     assert [item["text"] for item in cleaned] == [
@@ -82,8 +68,6 @@ def test_the_second_pass_dictates_with_cleanup_and_the_first_without(smoke, repo
 def test_the_second_pass_fails_when_the_prompt_is_missing_from_the_core(
     smoke, launcher, tmp_path, monkeypatch
 ):
-    # What a bundle without the cleanup prompt would do: every dictation falls back to its raw
-    # text and nothing else shows. The core here is a copy of the package without the prompt.
     shadow = tmp_path / "shadow"
     shutil.copytree(
         CORE / "src" / "raphael_core",
@@ -105,7 +89,6 @@ def test_the_second_pass_fails_when_the_prompt_is_missing_from_the_core(
 def test_the_second_pass_hands_a_task_to_a_worker_the_core_starts(report):
     cleanup = report["cleanup_pass"]
     assert cleanup["background_task"] is True
-    # The scripted task of the fake LLM, carried out by a second process of the same program.
     asked = [c for c in report["calls"] if c["method"] == "agent.ask"]
     handed = [c["response"]["result"] for c in asked if "Handed" in str(c["response"])]
     assert [h["text"] for h in handed] == ["Handed to the background."]
@@ -121,8 +104,6 @@ def test_the_third_pass_starts_the_worker_by_itself_and_it_ends_with_its_stdin(r
 
 
 def test_the_smoke_fails_when_the_bundle_cannot_start_a_worker(smoke, launcher, tmp_path, monkeypatch):
-    # A bundle that left the worker out: the executable cannot start with --worker, and a task for
-    # the background would never be carried out.
     shadow = tmp_path / "shadow"
     shutil.copytree(
         CORE / "src" / "raphael_core",

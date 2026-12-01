@@ -1,5 +1,3 @@
-"""One run on the owner's desktop, against a fake shell and a fake model."""
-
 import asyncio
 import json
 
@@ -21,7 +19,6 @@ LOOK_AND_PRESS_SEVEN = (
 
 @pytest.fixture(autouse=True)
 def windows_chord_words(monkeypatch):
-    """The run's lines are checked in Windows' key names and phrases on any system; the Mac's are tested on their own."""
     monkeypatch.setattr("raphael_core.computer.safety.MAC", False)
     monkeypatch.setattr("raphael_core.system_words.MAC", False)
 
@@ -45,14 +42,12 @@ async def test_a_run_looks_asks_for_the_app_once_acts_and_reports(make_run, shel
     model = FakeModel(*LOOK_AND_PRESS_SEVEN)
     run = make_run(model)
     asked, final = await drive(run, [(True, False)])
-    # the owner was asked once, about the app, with the third answer
     (question,) = asked
     assert question.always and question.text == "是否允許操作「Calculator」？"
     assert (final.which, final.text, final.status, final.kind) == ("notice", "已按下「七」。", "done", "done")
     assert shell.ops() == ["apps", "look", "act", "look"]
     act = dict(shell.requests)["act"]
     assert act == {"window": 7, "element": 3, "action": "click"}
-    # allowed once: nothing is kept for next time
     assert "allow" not in shell.ops()
     steps = run.take_steps()
     assert [(s.kind, s.tool, s.server, s.outcome) for s in steps] == [
@@ -61,7 +56,6 @@ async def test_a_run_looks_asks_for_the_app_once_acts_and_reports(make_run, shel
         ("computer", "click", "Calculator", "ok"),
         ("computer", "look", "Calculator", "ok"),
     ]
-    # the overlay: the run began, said its steps, paused for the question and ended
     phases = [phase for phase, _ in shell.states]
     assert phases[0] == "begin" and phases[-1] == "end" and "pause" in phases
     assert ("step", "《告。操作中：點擊「七」》") in shell.states
@@ -202,11 +196,8 @@ async def test_one_step_per_reply_and_only_on_a_look_the_model_has_seen(make_run
     answering(shell, always=True)
     model = FakeModel(
         reply(call("computer_apps")),
-        # a step before any look
         reply(call("computer_act", window=7, element=3, action="click", final=False)),
-        # a look and a step in one reply: the step's ids are not of a look the model saw
         reply(call("computer_look", window=7), call("computer_act", window=7, element=3, action="click", final=False)),
-        # two steps in one reply: the second is refused
         reply(
             call("computer_act", window=7, element=3, action="click", final=False),
             call("computer_act", window=7, element=3, action="click", final=False),
@@ -272,7 +263,7 @@ async def test_the_time_a_question_waits_is_not_the_runs(make_run, shell):
     run = make_run(FakeModel(*LOOK_AND_PRESS_SEVEN), clock=clock, limits=RunLimits(seconds=20))
     run.start()
     question = await asyncio.wait_for(run.next_event(), 5)
-    clock.now += 25  # the owner takes a while: longer than the run's time, within the question's
+    clock.now += 25
     run.answer(question.id, True, False)
     final = await asyncio.wait_for(run.next_event(), 5)
     assert final.status == "done"
@@ -309,7 +300,7 @@ async def test_the_owners_input_or_esc_stops_the_run_at_once(make_run, shell, re
     final = await asyncio.wait_for(run.next_event(), 5)
     assert (final.which, final.text, final.status) == ("understood", "已停止。", "denied")
     assert shell.states[-1] == ("end", line)
-    assert run.ledger.total > 0  # the call that was given up may be billed: it is charged
+    assert run.ledger.total > 0
 
 
 async def test_a_stop_while_a_question_waits_ends_the_run(make_run, shell):
@@ -320,7 +311,7 @@ async def test_a_stop_while_a_question_waits_ends_the_run(make_run, shell):
     run.stop("interrupted")
     final = await asyncio.wait_for(run.next_event(), 5)
     assert final.kind == "stopped"
-    assert not run.answer(question.id, True)  # too late: nobody waits on it
+    assert not run.answer(question.id, True)
     assert "look" not in shell.ops()
 
 
@@ -380,7 +371,6 @@ async def test_the_lines_of_the_run_are_in_the_owners_language(make_run, shell):
 
 
 def test_the_prompt_asks_for_the_owners_language_and_names_no_interface_language():
-    # The desktop prompt's shared rules remain stable across interface locales.
     from raphael_core.agent.persona import REPLY_LANGUAGE
     prompt = run_module.system_prompt()
     assert REPLY_LANGUAGE in prompt
@@ -396,9 +386,6 @@ async def test_nothing_of_the_screen_is_logged(make_run, shell, caplog):
         assert secret not in logged
 
 
-# --- a run is revocable, a line break asks, hand-offs follow the focus, the looks are capped --------
-
-
 async def test_every_request_and_state_says_its_run_and_two_runs_differ(make_run, shell):
     answering(shell)
     first = make_run(FakeModel(*LOOK_AND_PRESS_SEVEN))
@@ -410,7 +397,6 @@ async def test_every_request_and_state_says_its_run_and_two_runs_differ(make_run
 
 
 async def test_the_shell_saying_the_run_is_over_stops_it(make_run, shell):
-    # the shell revokes a run on the owner's own input before the core hears of it
     answering(shell, always=True, act="stopped")
     model = FakeModel(
         reply(call("computer_apps")),
@@ -492,7 +478,6 @@ async def test_the_looks_after_the_steps_count_toward_the_limit(make_run, shell)
         reply(call("computer_apps")),
         reply(call("computer_look", window=7)),
         reply(call("computer_act", window=7, element=3, action="click", final=False)),
-        # the look after this step would be the third
         reply(call("computer_act", window=7, element=3, action="click", final=False)),
     )
     _, final = await drive(make_run(model, limits=RunLimits(looks=2)))
@@ -513,8 +498,6 @@ async def test_a_step_that_could_not_be_looked_at_after_is_never_taken(make_run,
     assert final.kind == "limit"
     assert "act" not in shell.ops() and run.looks == 1
 
-
-# --- keys that delete what is selected, and a focus the keys could not be sure of -------------------
 
 EXPLORER = [
     element(1, "Window", "Downloads - File Explorer", depth=0, actions=[]),
@@ -568,7 +551,6 @@ async def test_the_shell_refusing_keys_it_cannot_be_sure_of_tells_the_model_why(
         reply(content="無法完成。"),
     )
     _, final = await drive(make_run(model))
-    # the run goes on: the model is told why, and looks again
     assert told in everything_the_model_saw(model)
     assert final.status == "done"
 
@@ -602,9 +584,6 @@ async def test_enter_with_no_element_on_a_look_without_a_focus_asks_first(make_r
     asked, final = await drive(make_run(model), [(False, False)])
     assert [q.text for q in asked] == ["是否按下 Enter？"]
     assert "act" not in shell.ops() and final.status == "denied"
-
-
-# --- opening apps is limited, and a run without the watch on the owner's input does not go on -----
 
 
 async def test_opening_apps_counts_as_steps_and_is_capped(make_run, shell):
@@ -654,11 +633,10 @@ async def test_a_run_whose_input_watch_did_not_start_ends_at_once(make_run, shel
 
 @pytest.mark.parametrize("answer, kind", [("watch", "unavailable"), ("stopped", "stopped"), (None, "unavailable")])
 async def test_an_app_is_opened_only_for_a_run_the_shell_has_taken(make_run, shell, monkeypatch, answer, kind):
-    # opening an app changes the desktop: not for a run the owner's input cannot stop
     answering(shell, always=True)
     if answer is None:
         monkeypatch.setattr(run_module, "APPS_TIMEOUT_S", 0.01)
-        del shell.handlers["check"]  # the shell does not answer
+        del shell.handlers["check"]
     else:
         shell.handlers["check"] = answer
     opened = []
@@ -675,7 +653,7 @@ async def test_an_app_is_opened_only_for_a_run_the_shell_has_taken(make_run, she
 
 async def test_an_app_the_shell_cannot_operate_for_is_not_opened(make_run, shell):
     answering(shell, always=True)
-    shell.handlers["check"] = "failed"  # no UI Automation in the shell
+    shell.handlers["check"] = "failed"
     opened = []
 
     async def open_app(name):
@@ -689,7 +667,6 @@ async def test_an_app_the_shell_cannot_operate_for_is_not_opened(make_run, shell
 
 
 async def test_a_button_renamed_since_the_look_is_asked_about_again(make_run, shell):
-    # the look said 「七」; by the click the page called it Delete, and the shell refuses it
     answering(shell, always=True, act="unconfirmed")
     model = FakeModel(
         reply(call("computer_apps")),
@@ -718,7 +695,6 @@ async def test_a_close_button_is_never_clicked_and_the_model_is_told(make_run, s
 
 
 async def test_the_shell_refusing_a_close_button_tells_the_model_the_same(make_run, shell):
-    # a title-bar button the look named otherwise, refused by the shell on its automation id
     answering(shell, always=True, act="closes")
     model = FakeModel(
         reply(call("computer_apps")),

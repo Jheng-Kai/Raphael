@@ -13,7 +13,6 @@ import { ownerFaceHTML, ownerName, setOwnerProfile } from "./owner-avatar";
 import { roomAvatarHTML } from "./group-chats";
 import type { Member, MembersList } from "./types";
 
-// R-PERF-25: the width a pointer drags is written to the grid that holds the panes, not to the root every element inherits from.
 const live = (): string => document.body.style.getPropertyValue("--side-live");
 
 test("the foot is one row, the owner's face and the Connections pill, and refreshes only changed app marks", async () => {
@@ -31,9 +30,7 @@ test("the foot is one row, the owner's face and the Connections pill, and refres
   column.innerHTML = '<div class="mb-top"><button data-col="add"></button></div>';
   createSidebar(nav, column, { onEvent: handler => { event = handler; return () => {}; } } as AppContext);
   await vi.waitFor(() => expect(nav.querySelectorAll('.sidebar-app-marks .mono')).toHaveLength(3));
-  // 連結應用程式 opens its own dialog, not a page of Settings (R-UI-111).
   expect(nav.querySelector('.side-foot .sidebar-apps')?.hasAttribute('data-connect-apps')).toBe(true);
-  // One row (R-SIDE-01): the face (a button named by the owner's name, opening the account menu), then the pill; no page buttons.
   expect([...nav.querySelector('.sidebar-foot-row')!.children].map(el => el.className.split(' ').filter(name => name.startsWith('sidebar-'))[0])).toEqual(['sidebar-account', 'sidebar-apps']);
   expect(nav.querySelectorAll('.side-foot [data-go], .sidebar-dictation, .sidebar-home')).toHaveLength(0);
   const account = nav.querySelector<HTMLElement>('.sidebar-account')!;
@@ -42,9 +39,7 @@ test("the foot is one row, the owner's face and the Connections pill, and refres
   expect(account.getAttribute('aria-haspopup')).toBe('menu');
   expect(account.querySelector('.owner-face')).not.toBeNull();
   expect(nav.querySelector('.sidebar-apps')?.getAttribute('aria-label')).toContain('4');
-  // The pill says its own words: nothing more shows under the pointer.
   expect(nav.querySelector('.sidebar-apps')?.hasAttribute('data-tooltip') || nav.querySelector('.sidebar-apps')?.hasAttribute('title')).toBe(false);
-  // Each mark knows its place against the middle one, for the pill's hover: -1, 0 and +1 of the 3 px spread.
   expect([...nav.querySelectorAll<HTMLElement>('.sidebar-app-mark')].map(mark => mark.style.getPropertyValue('--spread'))).toEqual(['-1', '0', '1']);
   const mutations: MutationRecord[] = [];
   const observer = new MutationObserver(records => mutations.push(...records));
@@ -72,7 +67,6 @@ test("with nothing connected the pill shows Gmail, Notion and Google Calendar, t
   const mark = (name: string): string => { const box = document.createElement('div'); box.innerHTML = iconHTML(name, serviceIconOf({ name }), 'md'); return box.innerHTML; };
   await vi.waitFor(() => expect(nav.querySelectorAll('.sidebar-app-marks .mono')).toHaveLength(3));
   expect(drawn()).toEqual(['Gmail', 'Notion', 'Google Calendar'].map(mark));
-  // An app we draw no mark for (Outlook) shows the catalogue's picture, as every other place does; one with neither is left out.
   const logo = "https://logos.composio.dev/api/outlook";
   read.mockResolvedValue({ state: "complete", count: 3, apps: [{ name: "Slack", connected: true, last_used_at: 5 }, { name: "Outlook", connected: true, last_used_at: 4, logo }, { name: "Unknown sample", connected: true, last_used_at: 3 }] } as never);
   event({ type: 'ConnectionsChanged' });
@@ -80,7 +74,6 @@ test("with nothing connected the pill shows Gmail, Notion and Google Calendar, t
   expect(drawn()).toHaveLength(3);
   expect(drawn()[0]).toBe(mark('Slack'));
   expect(nav.querySelector<HTMLImageElement>('.sidebar-app-mark .logo-art img.logo')!.getAttribute('src')).toBe(logo);
-  // The third is the first starter: the one with no mark of its own leaves no hole.
   expect(drawn()[2]).toBe(mark('Gmail'));
   read.mockRestore();
 });
@@ -108,21 +101,16 @@ test("the pill always shows three marks: the connected apps' own first, the star
   expect(await reads([app("Slack", 1), app("GitHub", 2)])).toEqual(["github", "slack", "gmail"]);
   expect(await reads([app("Slack", 3), app("GitHub", 2), app("Linear", 1)])).toEqual(["slack", "github", "linear"]);
   expect(await reads(["Slack", "GitHub", "Linear", "Figma", "Stripe"].map((name, at) => app(name, 9 - at)))).toEqual(["slack", "github", "linear"]);
-  // A connected app that is a starter stands once, first, and the other starters follow in their own order.
   expect(await reads([app("Notion", 1)])).toEqual(["notion", "gmail", "googlecalendar"]);
   expect(await reads([app("google calendar", 2), app("GMAIL", 1)])).toEqual(["googlecalendar", "gmail", "notion"]);
-  // A starter is told by its mark, not by how it is written; an app that is not connected counts for nothing.
   expect(await reads([app("Gmail (work)", 1, { connected: false }), app("Slack", 1)])).toEqual(["slack", "gmail", "notion"]);
-  // An app with no mark of its own is left out, and the row is still filled to three.
   expect(await reads([app("Unknown sample", 5), app("Slack", 4)])).toEqual(["slack", "gmail", "notion"]);
-  // The same reading again draws the same marks and touches nothing.
   const mutations: MutationRecord[] = [];
   const observer = new MutationObserver(records => mutations.push(...records));
   observer.observe(nav.querySelector('.sidebar-apps')!, { attributes: true, childList: true, subtree: true });
   expect(await reads([app("Unknown sample", 5), app("Slack", 4)])).toEqual(["slack", "gmail", "notion"]);
   expect(mutations).toHaveLength(0);
   observer.disconnect();
-  // A reading that failed shows no marks at all.
   read.mockRejectedValue(new Error("unavailable"));
   event({ type: "ConnectionsChanged" });
   await vi.waitFor(() => expect(keys()).toEqual([]));
@@ -141,7 +129,6 @@ test("the chief is an ordinary row until it is pinned, then a larger centered fa
   expect(el.querySelector('.mb-tile > b')?.textContent).toBe("Mochi");
   expect(el.querySelector('.mb-tile .mb-row-p')).toBeNull();
   expect(el.querySelectorAll('[data-member="4"]')).toHaveLength(1);
-  // Raphael is in neither drawing.
   expect(el.querySelector('[data-member="0"]')).toBeNull();
 });
 
@@ -182,7 +169,6 @@ test("the sidebar has no brand and no fold button, names its face by the owner i
   expect(document.documentElement.hasAttribute("data-sidebar-collapsed")).toBe(true);
   expect(live()).toBe("");
   expect(add.parentElement!.className).toBe("side-foot");
-  // The rail has no search: only the plus stands in its foot.
   expect(pair()).toEqual(["add"]);
   expect(localStorage.getItem("raphael.sidebar.collapsed")).toBe("true");
   drag(72, 110);
@@ -232,7 +218,6 @@ test("a slow drag through the fold point folds the list once and opens it once, 
   sweep(72, 320);
   expect(flips).toBe(2);
   expect(folded).toBe(false);
-  // Held still near the fold point, small pointer tremors change nothing.
   for (const x of [161, 159, 162, 158, 160]) { edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 300, bubbles: true })); edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true })); count(); }
   expect(flips).toBeLessThanOrEqual(3);
   edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
@@ -256,7 +241,6 @@ test("a window under 860 px shows the rail of faces: no menu button or drawer, a
     expect(document.querySelector('[data-sidebar="open"], .sidebar-toggle, .sidebar-scrim')).toBeNull();
     expect(nav.inert).toBe(false);
     expect([...nav.querySelectorAll(".side-foot [data-col]")].map(button => button.getAttribute("data-col"))).toEqual(["add"]);
-    // The Connections button shows nothing under the pointer on the rail either; a screen reader still has its name.
     expect(nav.querySelector<HTMLElement>(".sidebar-apps")!.hasAttribute("data-tooltip")).toBe(false);
     expect(nav.querySelector<HTMLElement>(".sidebar-apps")!.getAttribute("aria-label")).toBeTruthy();
   } finally { read.mockRestore(); vi.unstubAllGlobals(); document.documentElement.removeAttribute("data-sidebar-collapsed"); document.documentElement.removeAttribute("data-sidebar-narrow"); }
@@ -323,13 +307,11 @@ test("a row is a 54 px highlight 58 px from the next, and the foot is one row", 
   expect(css).toMatch(/\.side \.nav\.mb-row \{[^}]*min-height: var\(--side-row\)[^}]*border-radius: var\(--r-md\)/);
   expect(css).toMatch(/\.side \.mb-row-t b \{ font-size: var\(--fs-sm\)/);
   expect(css).toMatch(/\.side \.mb-row-p \{ font-size: var\(--fs-xs\)/);
-  // The face and the Connections pill share one row (the face 32 px, the pill 36 px and round, on --surface-2); only the rail unwraps it.
   expect(css).toMatch(/\.side \.side-foot \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
   expect(css).toMatch(/\n\.sidebar-foot-row \{ display: flex; align-items: center;/);
   expect(css).toMatch(/:root\[data-sidebar-collapsed\] \.sidebar-foot-row \{ display: contents; \}/);
   expect(css).toMatch(/\.side \.sidebar-account \{[^}]*width: 32px; height: 32px/);
   expect(css).toMatch(/\.sidebar-apps \{[^}]*height: 36px[^}]*border-radius: var\(--r-pill\); background: var\(--surface-2\)/);
-  // The hover's values live in named custom properties on the pill, and the motion is a transform under no-preference only.
   expect(css).toMatch(/--marks-spread: 3px; --marks-lift: 1\.5px; --marks-scale: 1\.1; --marks-turn: 8deg; --marks-time-in: 180ms; --marks-ease-in: ease-out; --marks-time-out: 280ms; --marks-ease-out: ease-in-out/);
   expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*\.sidebar-apps:hover \.sidebar-app-mark \{[^}]*transform: translate\(/);
   expect(css).not.toMatch(/sidebar-account-name|sidebar-dictation|sidebar-home/);

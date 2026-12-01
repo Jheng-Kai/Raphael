@@ -1,121 +1,3 @@
-//! The dictation controller: hotkey → recording → processing → paste, and hotkey → question →
-//! answer.
-//!
-//! [`DictationController`] turns the dictation key's events (through [`HoldTap`], in the mode the
-//! person chose: press to start and again to stop, or hold while talking) into calls to
-//! the core (`dictation.start`, `dictation.stop`, `dictation.cancel`), drives the overlay, and
-//! hands the finished text to the [`Paster`]. It updates its state at once and runs the core calls
-//! in tasks of their own, so Esc is handled while a stop call is still in flight. Each recording
-//! has its own session id; a result for a session that is no longer the current one (cancelled,
-//! or the core restarted meanwhile) is dropped.
-//!
-//! The voice slot owns the microphone and overlay, with only one voice session at a time.
-//! Typed turns have independent session states keyed by request id and never occupy that slot.
-//! Neither does a question once its words are in, whether it was said into a conversation or to the
-//! overlay (Alt+Space): it goes on as a turn of its own, so the dictation key starts a dictation
-//! at once while the answer is worked on or on screen ("dictation always wins the key"). The
-//! microphone is the slot's; the overlay is whoever holds it, and a recording always takes it.
-//! A turn's model call is never cancelled by that. The answer of a question said to the overlay is
-//! not lost to the recording: it is held, and shown for its ordinary time when the overlay is free
-//! (the dictation's words are typed), unless a newer question was asked meanwhile, when only the
-//! newest answer shows ([`DictationController::speak`], [`DictationController::wait_for_overlay`]).
-//! Every answer is in Raphael's one conversation of the core as ever; only its showing waits.
-//!
-//! There are two kinds of voice session:
-//!
-//! - **Dictation** (the dictation keys): the text is cleaned up and pasted.
-//! - **Agent** (the agent keys, `Right Alt+Space`): the recording is a question for Raphael, who
-//!   greets it on the overlay while it listens (a dictation shows the emblem alone). The
-//!   core starts it with `purpose: "agent"` and transcribes it without cleanup; the text goes to
-//!   `agent.ask`, and the answer is shown by the overlay (`say`). An answer that needs a YES/NO
-//!   first is shown as a question (`ask`) whose buttons answer through
-//!   [`DictationController::on_answer`]; Esc and the clock answer NO; then `agent.confirm` gives
-//!   the answer, which for a run on the desktop may be the next question (the app first, then
-//!   each step that sends, deletes or buys; a question about an app has a third answer,
-//!   「一律允許」). Esc while the answer is with the agent stops what it goes on with. An agent
-//!   session never pastes and never touches the clipboard of the focused window.
-//!
-//! A third key tidies text that is already written ([`DictationController::tidy_at`], Right Alt+T):
-//! the text selected in the focused window is copied (`Paster::copy_selection`, which puts the
-//! user's clipboard back), tidied by the core (`dictation.tidy`: the cleanup's model, dictionary,
-//! languages and tone, for typed text) and pasted over the selection with the dictation's own
-//! paster, with the dictation's overlay (thinking, then done). Like Right Alt+V it starts as a
-//! Right Alt press that began a dictation, which it drops quietly. The work is a processing
-//! session of its own, so the window's Stop ends it and the dictation key waits for it. The raw
-//! text is never pasted as if it were tidied: any failure leaves the selection and the clipboard
-//! as they were and says so.
-//!
-//! A recording has no time limit, and silence never ends it: it ends only when the key stops it
-//! or Esc cancels it. When what listens or transcribes in the core has failed for good and the
-//! session can hear nothing more, the core says so (`dictation.silence`, named from when silence
-//! ended a recording too) and the recording is stopped as the key would stop it ([`on_silence`]).
-//! The wait for the core's `dictation.stop` grows with the length of the recording
-//! ([`dictation_stop_timeout`]).
-//!
-//! Rules that keep it out of trouble with the real core, overlay and paster:
-//!
-//! - Overlay calls are made outside the state lock: they can wait for the main thread (placing
-//!   the window asks it where the window is), and the tasks that make the core calls look at the
-//!   state in the meantime. The cancel switch is only a flag (a channel send), so it is set under
-//!   the lock, together with the phase it follows.
-//! - `hide` never follows a `notice`: a hide cancels the notice and the ones queued after it.
-//! - The core hears of a session's `stop` or `cancel` only after it has answered that session's
-//!   `dictation.start`: the calls are made by separate tasks, and a stop that overtook its start
-//!   would find no session, leaving the microphone open and the core busy for good.
-//! - Right Alt+Space is two keys in a row: Right Alt alone starts a dictation, as it does for
-//!   Right Alt+V, and the Space that follows within a second takes that recording over. The
-//!   dictation is cancelled quietly (the emblem it showed stays, and is the agent's, with
-//!   Raphael's greeting beside it), the core starts the question only after it has cancelled the
-//!   dictation, and the release of Right Alt does nothing. While a question is being listened to
-//!   or transcribed the dictation key starts no dictation (the core has one session at a time); in
-//!   toggle mode it ends the question that is listening, as it ends a dictation, and the Space of a Right Alt+Space pressed to stop it does nothing more.
-//! - The music and video that play are paused while a recording lasts ([`MediaHold`]). The pause
-//!   begins with the recording and the resume comes when it ends, whichever way: the key that
-//!   stops it, Esc, a failed start, the core going away. The recording is over when the key
-//!   stops it, not when the text is ready. A question that takes over a dictation is one
-//!   recording, so the media is paused once and resumed once. Both are only a channel send, made
-//!   under the state lock with the phase they follow, like the cancel switch; the media is dealt
-//!   with elsewhere (`media`), and never holds a recording up.
-//!
-//! - A report of the background worker (`background`) is said on the overlay only when the controller
-//!   is idle ([`ReportStage`]): not over a recording, a question or an answer. It takes no part in a
-//!   session, so whatever begins next replaces it.
-//!
-//! The main window takes part in two ways ([`Desk`]). A question typed in its composer
-//! ([`DictationController::ask_composed_in`]) is an independent agent turn without a recording: it goes to
-//! `agent.ask` with the source `app` and on from there as a spoken one does, the overlay showing the
-//! answer and any YES/NO question only once the person has left the window (see below), and never
-//! the reports of the wait (the window shows its own). And
-//! the YES/NO question on screen is the window's too: it hears of every question that opens and
-//! closes ([`QuestionNews`]), and its card answers through [`DictationController::on_answer`]
-//! as the overlay's buttons do. Whichever answers first wins; the other finds nothing to answer.
-//! Multiple typed turns may run concurrently, including in different conversations of one member.
-//! They never block dictation, spoken questions or paste-last. Esc targets the voice slot first;
-//! while it is idle, Esc targets the typed turn on the overlay, or the first active typed turn.
-//! Typed progress never reaches the overlay. A typed YES/NO question opens its window card at
-//! once, but waits for the overlay while a voice session or another typed question owns it.
-//! Its original deadline keeps running; either card may answer it even while queued. Once the
-//! overlay is free, polling shows the question with its remaining time. Starting voice revokes
-//! typed overlay ownership without cancelling the turn. Late answers, failures and playback
-//! completion cannot hide or replace a voice overlay; failure notices wait until it is free.
-//!
-//! The overlay is for a question asked from elsewhere. While the main window is in front with the
-//! 拉斐爾 page on screen ([`AppFront`]), that page shows the question itself: its voice mode while
-//! Raphael listens, the conversation, and the card of a YES/NO question. Then the overlay shows
-//! nothing of it, not the greeting, not the reports of the wait, not the answer nor the question,
-//! whether the question was typed, asked with the page's voice button or with the agent keys. This
-//! is looked at again at each of those calls, so a person who leaves the window while Raphael
-//! thinks finds the answer or the question on the overlay, and one who comes back finds it in the
-//! window, where whatever of the session the overlay still showed is hidden. While a YES/NO question
-//! waits, the overlay follows the window too: it shows the question once the person leaves the window
-//! and hides it once they come back, so that the question is never out of sight. The notices of a
-//! failure (no microphone, no sound, the agent could not answer) still go to the overlay: the page
-//! has no place for them. A dictation, and a report of the background worker, never look at the
-//! window.
-//!
-//! [`spawn`] builds the controller from the app state and runs it in a task that listens to the
-//! hotkeys, the core's notifications and the overlay's buttons.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -139,28 +21,14 @@ use crate::overlay::{AskPrompt, Confirmation, Mode, OverlayApi, Progress, Stage,
 use crate::paste::{CopyReason, PasteDelivery, PasteOutcome, Paster, Selection, Target};
 use crate::rpc::{CORE_EXITED, CoreApi, Notification, RpcError, TIMEOUT, lock};
 
-/// `BUSY` in the core's `protocol.py`: a dictation session is already active.
 const BUSY: i64 = 1003;
-/// `NO_MICROPHONE` in the core's `protocol.py`.
 const NO_MICROPHONE: i64 = 1004;
-/// `NOT_CONFIGURED` in the core's `protocol.py`: the speech model is not ready.
 const NOT_CONFIGURED: i64 = 1001;
-/// `NO_LOCAL_MODEL` in the core's `protocol.py`: the cloud failed and there is no local model.
 const NO_LOCAL_MODEL: i64 = 1006;
-/// A paste-last or agent key press this soon after a dictation started cancels it: Right Alt+V or
-/// Right Alt+Space pressed the dictation key first.
 const CHORD_CANCELS_WITHIN_MS: u64 = 1000;
-/// The most characters the tidy key takes in one selection (`TIDY_MAX_CHARS` in the core's
-/// `brain/service.py`): a whole document selected by mistake is not sent to a model.
 const TIDY_MAX_CHARS: usize = 30_000;
-/// The characters of written text that count as a second of speech for the progress of a tidy:
-/// the cleanup's expected time follows the length of what it is given.
 const TIDY_CHARS_PER_SECOND: f32 = 5.0;
 
-/// The dictation mode that is in force: written by the device settings (at start, and when the
-/// person changes it), read by the controller each time a dictation begins. Clones share the
-/// value. A change while a dictation is under way does not touch that dictation ([`HoldTap`] keeps
-/// the mode it started with).
 #[derive(Clone, Debug, Default)]
 pub struct ModeCell(Arc<Mutex<DictationMode>>);
 
@@ -174,54 +42,36 @@ impl ModeCell {
     }
 }
 
-/// Where the session is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Idle,
     Recording,
-    /// The key is released; the core is finishing the text, or it is being pasted. For a question
-    /// to Raphael this lasts until its answer has been shown.
     Processing,
 }
 
-/// What a session is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
-    /// The text is cleaned up and pasted.
     Dictation,
-    /// The text is a question for Raphael; nothing is pasted.
     Agent,
 }
 
-/// What a question to Raphael is doing, more closely than its [`Phase`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AgentStage {
-    /// The microphone is open (`Phase::Recording`).
     Listening,
-    /// The key is released and the core is turning the speech into text.
     Transcribing,
-    /// The text is with the agent (`agent.ask`).
     Thinking,
-    /// A YES/NO question is on screen, waiting for the answer.
     Asking,
-    /// The answer is with the agent (`agent.confirm`).
     Confirming,
-    /// The answer is on screen. It is the end of the session for all but the cancel keys, which
-    /// dismiss it, and the keys that begin something new, which replace it.
     Speaking,
 }
 
-/// What became of a session's `dictation.start` call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Started {
-    /// The core has not answered yet.
     Pending,
     Yes,
-    /// The call failed: the core has no such session, so there is nothing to stop or cancel.
     Failed,
 }
 
-/// A recording's session: its id, what it is for, and whether the core has finished starting it.
 #[derive(Clone)]
 struct Session {
     id: String,
@@ -233,9 +83,6 @@ struct Session {
 }
 
 impl Session {
-    /// Waits for the core's answer to this session's `dictation.start`. True if it started; false
-    /// if the call failed (or its task is gone without an answer): then a `dictation.stop` or
-    /// `dictation.cancel` would find no session.
     async fn start_succeeded(&self) -> bool {
         let mut started = self.started.clone();
         let answer = started
@@ -246,22 +93,13 @@ impl Session {
     }
 }
 
-/// The YES/NO question on screen. Whoever answers it (a button of the overlay, the card of the
-/// main window, Esc, the clock) takes it out of the state and sends the answer: the first to do so
-/// wins, and the others find nothing to answer.
 struct PendingAsk {
-    /// The question as the overlay shows it: its id, its tier (the YES to a `T3` one waits for the
-    /// long press), its words and how long it waits.
     prompt: AskPrompt,
-    /// When the question was put on screen.
     shown: tokio::time::Instant,
     answer: oneshot::Sender<Answer>,
 }
 
 impl PendingAsk {
-    /// The question with the time it has left as its `timeout_ms`: what the main window's card
-    /// shows when the page opens after it was asked, and what the overlay shows when it takes the
-    /// question over from the window.
     fn remaining(&self) -> AskPrompt {
         let spent = u64::try_from(self.shown.elapsed().as_millis()).unwrap_or(u64::MAX);
         let mut prompt = self.prompt.clone();
@@ -272,9 +110,6 @@ impl PendingAsk {
     }
 }
 
-/// The answer to a YES/NO question, whether it came from the main window, which has the focus
-/// when it is clicked (the overlay never takes it), and whether it was the third answer of a
-/// question that has one (「一律允許」: a YES kept for next time).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Answer {
     approved: bool,
@@ -283,7 +118,6 @@ struct Answer {
 }
 
 impl Answer {
-    /// Esc, the clock, or an answer that never came: NO, from no window.
     const NO: Self = Self {
         approved: false,
         in_app: false,
@@ -291,28 +125,19 @@ impl Answer {
     };
 }
 
-/// The most questions one turn asks in a row. Only a run on the desktop asks more than one (the
-/// app first, then each step that sends, deletes or buys); a core that asked on and on would be
-/// broken, and its next question is denied.
 pub const MAX_QUESTIONS_IN_A_TURN: usize = 12;
 
-/// A YES/NO question that opened or closed (answered, run out, or dropped with its session), as the
-/// main window hears of it: the card of the 拉斐爾 page shows it while it is open.
 #[derive(Clone, Debug, PartialEq)]
 pub enum QuestionNews {
     Open(Box<AskPrompt>),
     Closed(String),
 }
 
-/// Told of every YES/NO question that opens or closes (see [`QuestionNews`]).
 pub type QuestionReport = Arc<dyn Fn(QuestionNews) + Send + Sync>;
 
-/// Why a typed question was not taken: its request id is already active.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Busy;
 
-/// A question from the composer, including its attachments and conversation context. `quick` is
-/// one asked the quick way.
 pub struct TypedQuestion<'a> {
     pub intent: Option<String>,
     pub text: &'a str,
@@ -325,9 +150,6 @@ pub struct TypedQuestion<'a> {
     pub quick: bool,
 }
 
-/// What a composer holds when its voice button ends a recording: the words typed there, its
-/// attachments and its quote. They go to `agent.ask` with the words that were said, as a typed
-/// send would carry them.
 #[derive(Default)]
 pub struct VoiceExtra {
     pub text: String,
@@ -335,7 +157,6 @@ pub struct VoiceExtra {
     pub quote: Option<Value>,
 }
 
-/// The first agent call for a typed or spoken question, with optional transcription timing.
 struct AgentQuestion<'a> {
     intent: Option<String>,
     text: &'a str,
@@ -350,11 +171,7 @@ struct AgentQuestion<'a> {
     transcript_ms: Option<f64>,
 }
 
-/// What the main window may ask of the controller (commands.rs). Kept in the app state as a
-/// [`DeskHandle`], so that the commands need not know the controller's types.
 pub trait Desk: Send + Sync {
-    /// Asks Raphael `text`, typed in the composer, with the images and PDFs attached to it, or the
-    /// member `member` (not 0) in its own thread (see [`DictationController::ask_composed_in`]).
     fn ask_typed(
         &self,
         text: &str,
@@ -380,96 +197,48 @@ pub trait Desk: Send + Sync {
         member: u64,
         turn_id: Option<u64>,
     ) -> JoinHandle<Result<Value, RpcError>>;
-    /// The composer's voice button is ending its recording with `extra` in the composer: false when
-    /// no such recording is being made, which leaves the composer as it is.
     fn voice_composed(&self, member: u64, conversation: u64, extra: VoiceExtra) -> bool;
-    /// The YES/NO question that waits for its answer now, with the time it has left as its
-    /// `timeout_ms`.
     fn open_question(&self) -> Option<AskPrompt>;
 }
 
-/// The controller as the main window's commands reach it.
 #[derive(Clone)]
 pub struct DeskHandle(pub Arc<dyn Desk>);
 
-/// Whether the main window shows the 拉斐爾 page in front now: the window is visible, not
-/// minimised and the foreground window, and the page is on screen, with neither the settings over
-/// it nor the first-run guide in its place. A question to Raphael is then shown by that page and
-/// not by the overlay (see the module's notes). Asked at every overlay call of a question, so it
-/// must be quick and must not wait for the main thread.
 pub type AppFront = Arc<dyn Fn() -> bool + Send + Sync>;
 
-/// Whether this app may record, asked before anything shows that a recording began: `None` when it
-/// may, or the notice that says why not. macOS asks the person once and then gives an app it was
-/// refused nothing but silence, so a refused microphone is said at once instead of after a recording
-/// of nothing, which the automatic microphone choice would also count against the microphone. It
-/// never waits for macOS's question (`macos_microphone_gate`): a recording that waited showed
-/// 「聆聽中」 before it could hear, and a key let go meanwhile stopped it the moment it started.
 pub type MicrophoneGate = Arc<dyn Fn() -> Option<Notice> + Send + Sync>;
 
-/// How often the controller looks at the window while a YES/NO question waits, to show it on the
-/// overlay once the person leaves the window and to hide it there once they come back.
 const FRONT_POLL: Duration = Duration::from_millis(250);
 
-/// The source of a question typed in the main window (`agent.ask {source}`).
 pub const TYPED_SOURCE: &str = "app";
 
-/// The destination an Alt+Space question names (`agent.ask {destination}`): written to Raphael's
-/// one conversation like any turn and answered the quick way, by the quick model.
 pub const QUICK_DESTINATION: &str = "quick";
 
 struct State {
     phase: Phase,
-    /// The dictation key.
     holdtap: HoldTap,
-    /// The agent key, which follows the dictation mode too.
     agent_holdtap: HoldTap,
-    /// The current recording's session, while not idle.
     session: Option<Session>,
-    /// What the current session does, if it is a question to Raphael.
     agent: Option<AgentStage>,
-    /// The question on screen, while there is one.
     ask: Option<PendingAsk>,
     drafts: Option<Vec<Value>>,
     group_drafts: Option<Vec<Value>>,
-    /// What the composer held when its voice button ended the recording: it goes with the words
-    /// that were said (see [`DictationController::voice_composed`]).
     voice_extra: Option<VoiceExtra>,
-    /// When the current recording started, on the clock of [`DictationController::on_hotkey`].
     started_ms: u64,
-    /// The fallback notices already shown in this app session: each is shown once.
     shown: Vec<Notice>,
-    /// [`notices::CORE_DOWN`] was shown since the core last (re)started: it is shown once per
-    /// down-state.
     down_noticed: bool,
-    /// Whether the media that was playing when the recording began is held paused.
     media: MediaHold,
-    /// Told of each YES/NO question that opens or closes: the main window shows it too.
     questions: Option<QuestionReport>,
-    /// Whether the overlay shows something of the current question to Raphael (its greeting, the
-    /// emblem of the dictation it took over, its reports of the wait, the answer or the YES/NO
-    /// question), which must be hidden once the main window shows the question instead.
     on_overlay: bool,
-    /// The core preference for routing an app-typed reply outside its conversation.
     notify_overlay: bool,
-    /// Set on the turn of a question said to the overlay (Alt+Space) once it has left the voice
-    /// slot: the number it was given when its words were in, so that the newest question is known.
-    /// Its answer belongs to the overlay and waits for it (see [`DictationController::speak`]).
     quick_order: Option<u64>,
-    /// The answer of that turn, while it is on the overlay or waits for it: prefix and text.
     reading: Option<(String, String)>,
-    /// Counts the times the answer was put up (shown, or set to wait): a timer or a wait that
-    /// belongs to an earlier one finds the number changed and does nothing.
     speech: u64,
 }
 
-/// Which quick question is the newest, across the turns that left the voice slot: an answer of
-/// an older one is never put on the overlay after a newer question was asked.
 #[derive(Default)]
 struct QuickLedger {
-    /// The last number given to a question that was asked.
     asked: AtomicU64,
-    /// The highest number whose answer was put up.
     presented: AtomicU64,
 }
 
@@ -480,10 +249,6 @@ impl State {
         self.session.as_ref().map(|session| session.kind)
     }
 
-    /// Back to idle for any reason other than a key: nothing is recording, no key is half pressed,
-    /// no question is open (its answer is dropped, which wakes whoever waits for it), and the
-    /// media that was paused is played again if that has not happened. Returns the session that
-    /// ended.
     fn go_idle(&mut self) -> Option<Session> {
         self.media.end();
         self.phase = Phase::Idle;
@@ -500,7 +265,6 @@ impl State {
         self.session.take()
     }
 
-    /// Puts a YES/NO question on screen, and tells the main window.
     fn open_ask(&mut self, ask: PendingAsk) {
         if let Some(report) = &self.questions {
             report(QuestionNews::Open(Box::new(ask.prompt.clone())));
@@ -508,8 +272,6 @@ impl State {
         self.ask = Some(ask);
     }
 
-    /// Takes the question off the state, if one is open, and tells the main window it is closed.
-    /// A report is a channel send, so it may be made under the lock, like the cancel switch.
     fn take_ask(&mut self) -> Option<PendingAsk> {
         let ask = self.ask.take();
         if let (Some(ask), Some(report)) = (&ask, &self.questions) {
@@ -519,48 +281,28 @@ impl State {
     }
 }
 
-/// Told where a dictation (`agent` false) or a question to Raphael (`agent` true) is: the first-run
-/// guide's lessons follow it. Only the phase, never what was said.
 pub type PhaseReport = Arc<dyn Fn(DictationPhase, bool, Option<u64>) + Send + Sync>;
 
-/// Told the microphone's loudness (0 to 1) while a question to Raphael is being recorded: the main
-/// window's voice mode lets the ring around the person's picture follow it, as the overlay does.
 pub type VoiceLevelReport = Arc<dyn Fn(f32) + Send + Sync>;
 
-/// The dictation controller. Cheap to clone: the clones share their state.
 pub struct DictationController<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> {
     core: Arc<C>,
     overlay: Arc<O>,
     paster: Arc<P>,
     cancel: Arc<S>,
     mode: ModeCell,
-    /// The language of every notice the controller shows.
     language: LanguageCell,
     state: Arc<Mutex<State>>,
-    /// Typed turns reuse the conversation lifecycle with their own state, never the voice slot.
     typed: TypedTurns,
-    /// Present only in a typed turn's context; the root state owns microphone and overlay priority.
     voice: Option<Arc<Mutex<State>>>,
-    /// Esc stays registered while any turn or recording needs it. Each context owns one entry.
     cancel_owners: Arc<Mutex<BTreeSet<(bool, String)>>>,
     cancel_owner: String,
-    /// Serializes state transitions with their overlay calls, so that the calls of one cannot come
-    /// between those of another. A quick look at the state (is this session still the current
-    /// one?) takes only `state`, which is never held across an overlay call.
     transitions: Arc<Mutex<()>>,
-    /// Told of each dictation that was pasted and each that starts: learns from the user's
-    /// corrections (`learn`).
     after_paste: Option<Arc<dyn AfterPaste>>,
-    /// Told of each phase a session reaches (see [`PhaseReport`]).
     phase_report: Option<PhaseReport>,
-    /// Told the loudness while a question is recorded (see [`VoiceLevelReport`]).
     voice_level: Option<VoiceLevelReport>,
-    /// Whether the main window shows a question to Raphael itself (see [`AppFront`]). Without
-    /// it, the overlay shows every question.
     front: Option<AppFront>,
-    /// The order of the quick questions, shared by the voice slot and every turn.
     quick: Arc<QuickLedger>,
-    /// Asked before each recording (see [`MicrophoneGate`]); none lets every recording start.
     microphone: Option<MicrophoneGate>,
 }
 
@@ -592,8 +334,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> Clone
 }
 
 impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<C, O, P, S> {
-    /// A controller that takes the dictation mode from `mode`, which the device settings keep up
-    /// to date.
     pub fn new(
         core: Arc<C>,
         overlay: Arc<O>,
@@ -643,21 +383,17 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The controller, asking `gate` before each recording whether the app may record.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn with_microphone_gate(mut self, gate: MicrophoneGate) -> Self {
         self.microphone = Some(gate);
         self
     }
 
-    /// The controller, asking `front` whether the main window shows a question to Raphael itself
-    /// before it puts the question on the overlay.
     pub fn with_app_front(mut self, front: AppFront) -> Self {
         self.front = Some(front);
         self
     }
 
-    /// Only an answer already with the brain uses the in-app two-press gesture.
     fn cancels_immediately(&self) -> bool {
         let state = lock(&self.state);
         state.phase != Phase::Idle
@@ -668,12 +404,10 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 ))
     }
 
-    /// Whether the main window shows the current question to Raphael itself now ([`AppFront`]).
     fn app_shows_question(&self) -> bool {
         self.front.as_ref().is_some_and(|front| front())
     }
 
-    /// The desktop hotkey keeps its overlay even when Raphael's conversation is in front.
     fn app_owns_question(&self) -> bool {
         let state = lock(&self.state);
         !state.notify_overlay
@@ -686,9 +420,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                         .is_some_and(|session| session.conversation_id.is_some())))
     }
 
-    /// Sends the current question's update to the overlay with `call`. When the front window owns
-    /// the question, its overlay is hidden. Returns whether the overlay got the update.
-    /// Called with the transitions held, and never with the state lock.
     fn question_on_overlay(&self, call: impl FnOnce(&O)) -> bool {
         if self.app_owns_question() {
             let shown = std::mem::replace(&mut lock(&self.state).on_overlay, false);
@@ -706,7 +437,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         true
     }
 
-    /// Snapshot before locking turn states: never hold the registry over a state/window call.
     fn typed_contexts(&self) -> Vec<Self> {
         let turns: Vec<_> = lock(&self.typed)
             .iter()
@@ -735,8 +465,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         self.cancel.set(!owners.is_empty());
     }
 
-    /// Called with transitions held. Voice always has priority; typed questions share the free
-    /// overlay one at a time.
     fn overlay_available(&self) -> bool {
         let Some(voice) = &self.voice else {
             return true;
@@ -758,8 +486,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         true
     }
 
-    /// Replacing a typed reading answer revokes its later hide/release. Only a publication may
-    /// claim ownership; checking availability alone must not change another turn's ownership.
     fn claim_typed_overlay(&self) {
         if self.voice.is_some() {
             for turn in self.typed_contexts() {
@@ -770,14 +496,10 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// A recording replaces any typed overlay, but leaves every typed turn and question alive. The
-    /// answer of a quick question that was on the overlay is not lost: it waits for the recording to
-    /// end ([`Self::wait_for_overlay`]).
     fn take_voice_overlay(&self) {
         let mut shown = false;
         for turn in self.typed_contexts() {
             let was = std::mem::replace(&mut lock(&turn.state).on_overlay, false);
-            // The recording's own emblem replaces an answer that waits; nothing is hidden between.
             shown |= was && !turn.hold_answer();
         }
         if shown {
@@ -785,10 +507,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The answer of this quick question was on the overlay and a recording took it: it is set to
-    /// wait for the overlay again, and will be shown for its ordinary time. Anything else
-    /// (another kind of turn, a question still being worked on) is left as it is. Returns whether
-    /// an answer was set to wait.
     fn hold_answer(&self) -> bool {
         let (id, round) = {
             let mut state = lock(&self.state);
@@ -809,9 +527,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         true
     }
 
-    /// Whether a question newer than the quick one numbered `order` was asked, or its answer was
-    /// put up already: then the answer of this one stays in the conversation and never reaches
-    /// the overlay.
     fn quick_superseded(&self, order: u64) -> bool {
         self.quick.presented.load(Ordering::SeqCst) > order
             || self
@@ -820,10 +535,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 .any(|turn| lock(&turn.state).quick_order > Some(order))
     }
 
-    /// The answer of this quick question has no overlay yet: it is held, and shown for its
-    /// ordinary time as soon as the overlay is free (the voice slot is idle again, which is after
-    /// a dictation's words are typed). A newer quick question, Esc
-    /// (`cancel_current`), a restart of the core or `round` having moved on ends the wait.
     fn wait_for_overlay(&self, id: &str, round: u64) {
         let (this, id) = (self.clone(), id.to_owned());
         tokio::spawn(async move {
@@ -871,25 +582,21 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The controller, telling `report` where each session is.
     pub fn with_phase_report(mut self, report: PhaseReport) -> Self {
         self.phase_report = Some(report);
         self
     }
 
-    /// The controller, telling `report` the loudness while a question is recorded.
     pub fn with_voice_level(mut self, report: VoiceLevelReport) -> Self {
         self.voice_level = Some(report);
         self
     }
 
-    /// The controller, telling `report` of each YES/NO question that opens or closes.
     pub fn with_question_report(self, report: QuestionReport) -> Self {
         lock(&self.state).questions = Some(report);
         self
     }
 
-    /// Tells the report, if there is one, that a dictation or question reached `phase`.
     fn tell(&self, phase: DictationPhase, agent: bool) {
         if let Some(report) = &self.phase_report {
             let member = lock(&self.state)
@@ -900,20 +607,16 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The controller, pausing the media that plays with `media` while a recording lasts.
     pub fn with_media(self, media: Arc<dyn MediaPauser>) -> Self {
         lock(&self.state).media = MediaHold::new(media);
         self
     }
 
-    /// The controller, telling `hook` of its pastes.
     pub fn with_after_paste(mut self, hook: Arc<dyn AfterPaste>) -> Self {
         self.after_paste = Some(hook);
         self
     }
 
-    /// The controller, showing its notices in the language `language` holds, which the device
-    /// settings keep up to date.
     pub fn with_language(mut self, language: LanguageCell) -> Self {
         self.language = language;
         self
@@ -923,25 +626,17 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         lock(&self.state).phase
     }
 
-    /// Whether the overlay is nobody's: nothing is going on, or only an answer is on screen,
-    /// which whatever comes next replaces.
     fn is_quiet(&self) -> bool {
         let state = lock(&self.state);
         state.phase == Phase::Idle || state.agent == Some(AgentStage::Speaking)
     }
 
-    /// Handles a key event that happened at `now_ms` (any millisecond clock that only goes
-    /// forward). Returns the task that makes the core calls, if any. Must be called from within
-    /// a Tokio runtime.
     pub fn on_hotkey(&self, ev: HotkeyEvent, now_ms: u64) -> Option<JoinHandle<()>> {
         let _transition = lock(&self.transitions);
         match ev {
             HotkeyEvent::CancelKey | HotkeyEvent::CancelReset => None,
             HotkeyEvent::DictationDown => {
-                // An answer that is only being shown does not keep a dictation waiting.
                 self.end_speaking();
-                // Only a press that begins a dictation looks at the mode; one that is under way
-                // keeps the mode it began with.
                 let mode = self.mode.get();
                 let action = {
                     let mut state = lock(&self.state);
@@ -950,8 +645,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                         return None;
                     }
                     if state.kind() == Some(Kind::Agent) {
-                        // In toggle mode the worker only forwards this press for a standalone
-                        // dictation key. It ends the question without starting a dictation.
                         if state.agent_holdtap.on_stop_key() != Action::StopRecording {
                             log::debug!("dictation key ignored: Raphael is listening");
                             return None;
@@ -987,8 +680,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             HotkeyEvent::Cancel => self.cancel_current(),
             HotkeyEvent::PasteLast => {
                 if self.chord_question_waits(now_ms) {
-                    // Like the other keys: while a question waits for its answer, nothing else
-                    // may put a report or a paste in its way.
                     log::debug!("paste-last key ignored: Raphael is asking");
                     return None;
                 }
@@ -1004,8 +695,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// Whether a YES/NO question waits for its answer, in the voice slot or in a typed turn that
-    /// the voice slot is not busy with.
     fn question_waits(&self) -> bool {
         lock(&self.state).agent == Some(AgentStage::Asking)
             || (self.phase() == Phase::Idle
@@ -1015,10 +704,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     .any(|turn| lock(&turn.state).agent == Some(AgentStage::Asking)))
     }
 
-    /// `question_waits` for a Right Alt chord (Right Alt+V, Right Alt+T). The hook reports the
-    /// dictation key first, so the chord arrives over a recording its Right Alt has just started,
-    /// which `question_waits` reads as busy and so lets a typed question waiting go unseen. A
-    /// typed question waiting holds the chord back then as it does at rest.
     fn chord_question_waits(&self, now_ms: u64) -> bool {
         let fresh_chord = {
             let state = lock(&self.state);
@@ -1034,8 +719,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     .any(|turn| lock(&turn.state).agent == Some(AgentStage::Asking)))
     }
 
-    /// The microphone's loudness, from 0 to 1. Shown only while recording; while a question is
-    /// recorded the main window hears it too.
     pub fn on_level(&self, level: f32) {
         let _transition = lock(&self.transitions);
         if self.phase() == Phase::Recording {
@@ -1047,8 +730,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The shell's allow-list of notifications that may drive this controller. Unknown
-    /// methods never reach the overlay, and speech metadata is never shown or logged.
     pub fn on_notification(&self, notification: &Notification, now_ms: u64) {
         match notification.method.as_str() {
             "audio.level" => {
@@ -1090,8 +771,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             self.question_on_overlay(|overlay| overlay.step(text, language));
             return;
         }
-        // A question said to the overlay goes on being reported while it still has the overlay; a
-        // recording that took it has the overlay, and the reports wait for nothing.
         let quick = self.typed_contexts().into_iter().find(|turn| {
             let state = lock(&turn.state);
             state.quick_order.is_some()
@@ -1107,15 +786,12 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The core's `dictation.progress`: shown on the emblem if it is about the current session and
-    /// the key has been released. Anything else (another session's, a malformed one) is dropped.
     pub fn on_progress(&self, params: &Value) {
         let Some((session, progress)) = parse_progress(params) else {
             log::debug!("dictation.progress ignored: {params}");
             return;
         };
         let _transition = lock(&self.transitions);
-        // A question to Raphael is transcribed without the stages that a dictation goes through.
         let current = {
             let state = lock(&self.state);
             state.phase == Phase::Processing
@@ -1129,15 +805,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The core's `dictation.silence`: the recording of the session it names can hear nothing
-    /// more (what listens or transcribes has failed). If that session is the current one and
-    /// still recording, it is stopped at `now_ms` (on the clock of [`Self::on_hotkey`]) exactly
-    /// as the key would stop it: what was said is transcribed and pasted, or asked, and a
-    /// recording in which nothing was said ends as one does when the key stops it with nothing
-    /// heard. Whatever the keys were in the middle of is forgotten, as when Esc ends a recording:
-    /// the release of a key that is still held (hold mode), or the next press (toggle mode), is a
-    /// new start, not a stop. A notification about any other session (stopped or cancelled
-    /// meanwhile, or from before a restart) is dropped.
     pub fn on_silence(&self, params: &Value, now_ms: u64) -> Option<JoinHandle<()>> {
         let Some(session) = params.get("session_id").and_then(Value::as_str) else {
             log::debug!("dictation.silence ignored: {params}");
@@ -1172,11 +839,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The core's `dictation.sound` (`{session_id, heard}`): whether the microphone of the recording it names
-    /// gives any sound. A muted microphone is said a second in, beside the listening emblem
-    /// ([`notices::MIC_QUIET`]), instead of only after the key is released, and the line goes as soon as sound
-    /// arrives. The recording goes on either way. A notification about any other session, one whose `heard` is
-    /// not a boolean, or a question that the 拉斐爾 page shows instead of the emblem, is dropped.
     pub fn on_sound(&self, params: &Value) {
         let (Some(session), Some(heard)) = (
             params.get("session_id").and_then(Value::as_str),
@@ -1212,21 +874,15 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The core was started again: whatever it was doing is lost (see [`Self::reset`]). If it goes
-    /// down again, that is a new down-state, worth a new [`notices::CORE_DOWN`].
     pub fn on_core_restarted(&self) {
         lock(&self.state).down_noticed = false;
         self.reset();
     }
 
-    /// The core is gone for good (`core.down`): whatever it was doing is lost (see
-    /// [`Self::reset`]). The next dictation's failure says so, once.
     pub fn on_core_down(&self) {
         self.reset();
     }
 
-    /// Back to idle; the overlay is hidden only if a dictation was showing, so a notice stays. An
-    /// answer stays as well.
     fn reset(&self) {
         let _transition = lock(&self.transitions);
         for turn in self.typed_contexts() {
@@ -1240,7 +896,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             lock(&turn.state).go_idle();
             turn.set_cancel(false);
             turn.forget_typed();
-            // An answer stays, as one in the voice slot does; one that was waiting is lost.
             if shown && !answer && self.phase() == Phase::Idle {
                 self.overlay.hide();
             }
@@ -1275,10 +930,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// Starts a session of `kind`. A question to Raphael may take over the dictation that Right
-    /// Alt, the first half of Right Alt+Space, has just started (see [`Self::agent_down`]): that
-    /// one is dropped, the emblem it showed is kept and greets the question, and the core hears of
-    /// the question only after it has cancelled the dictation.
     fn start(&self, kind: Kind, now_ms: u64, member: u64) -> Option<JoinHandle<()>> {
         self.start_in(kind, now_ms, member, None)
     }
@@ -1290,8 +941,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         member: u64,
         destination: Option<(u64, bool)>,
     ) -> Option<JoinHandle<()>> {
-        // The microphone first: nothing shows that a recording began, and nothing is recorded, until
-        // macOS lets this app use it. A press that cannot start (busy) asks nothing.
         if let Some(gate) = &self.microphone {
             let free = {
                 let state = lock(&self.state);
@@ -1335,12 +984,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             });
             state.agent = (kind == Kind::Agent).then_some(AgentStage::Listening);
             state.voice_extra = None;
-            // The emblem of a dictation that a question takes over is the question's now.
             state.on_overlay = kind == Kind::Agent && replaced.is_some();
             state.started_ms = now_ms;
             self.set_cancel(true);
-            // A recording that takes another over is the same recording, and already holds the
-            // media: nothing is paused twice, and nothing is played in between.
             state.media.begin();
             replaced
         };
@@ -1349,9 +995,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             hook.dictation_started();
         }
         match kind {
-            // Raphael greets a question, on the emblem of the dictation it took over too. A
-            // dictation shows the emblem alone, so the two are never mistaken for each other.
-            // Voice started from the composer uses the page's own voice mode when it is in front.
             Kind::Agent => {
                 let greeting = notices::GREETING.text(&self.language.get());
                 self.question_on_overlay(|overlay| overlay.greet(greeting));
@@ -1363,12 +1006,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let ui_language = self.language.get();
         let this = self.clone();
         Some(tokio::spawn(async move {
-            // The core runs one session at a time: the dictation this one took over from has to
-            // be gone first, or the core would answer BUSY.
             if let Some(old) = &replaced {
                 cancel_after_start(this.core.as_ref(), old).await;
-                // Esc may have come meanwhile: nobody wants the question any more, so the core
-                // is not asked to open the microphone for it.
                 if !this.is_current(&id) {
                     log::info!("the question was cancelled before it started; no dictation.start");
                     answered.send_replace(Started::Failed);
@@ -1397,24 +1036,14 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 ),
                 _ => log::warn!("dictation.start failed: {err}"),
             }
-            // BUSY: some other session holds the core. TIMEOUT: the core may yet start this one,
-            // late, and nobody would stop it. Either way the recovery cancel names no session
-            // (for BUSY our id means nothing to the core): the core cancels whatever is active.
-            // The next press then starts normally; this dictation is not retried. It is sent
-            // while this session is still current, so no new session can have started and fall
-            // victim to it, and not at all if the session was cancelled meanwhile (the next
-            // BUSY recovers).
             if matches!(err.code, BUSY | TIMEOUT) && this.is_current(&id) {
                 recovery_cancel(this.core.as_ref()).await;
             }
             this.finish(&id, |this| this.show_failure(&err, kind == Kind::Agent));
-            // Only now: a stop or cancel waiting for this answer has nothing left to stop.
             answered.send_replace(Started::Failed);
         }))
     }
 
-    /// Ends the recording of a dictation at `now_ms`, on the clock of [`Self::on_hotkey`]: the key
-    /// stopped it, or the core heard nothing more ([`Self::on_silence`]).
     fn stop(&self, now_ms: u64) -> Option<JoinHandle<()>> {
         let (session, wait) = {
             let mut state = lock(&self.state);
@@ -1427,22 +1056,16 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             state.media.end();
             (session, stop_timeout(&state, now_ms))
         };
-        // The window to paste into is the one that has focus when the key is released.
         let target = self.paster.foreground();
         self.overlay.set_mode(Mode::Thinking);
         self.tell(DictationPhase::Processing, false);
 
         let this = self.clone();
         Some(tokio::spawn(async move {
-            // Released before the core answered the start? Then wait: a stop that got there first
-            // would find no session. If the start failed, its own error path has dealt with the
-            // overlay and there is nothing to stop.
             if !session.start_succeeded().await {
                 log::info!("dictation.start failed; no dictation.stop to send");
                 return;
             }
-            // Esc may have come while waiting; its cancel is on its way, and a stop would only
-            // have the core transcribe speech nobody wants.
             if !this.is_current(&session.id) {
                 log::info!("the dictation was cancelled before it started; no dictation.stop");
                 return;
@@ -1471,8 +1094,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             };
             let text = reply.get("text").and_then(Value::as_str).unwrap_or("");
             if text.is_empty() {
-                // Nothing to paste. If the microphone also delivered no sound, say so, every
-                // time: the person would otherwise think the app is broken.
                 let silent = reply
                     .get("silent")
                     .and_then(Value::as_bool)
@@ -1492,7 +1113,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 }
                 return;
             }
-            // Text is ready, but the page must wait for confirmed delivery before showing 100%.
             {
                 let _transition = lock(&this.transitions);
                 if !this.is_current(&id) {
@@ -1524,11 +1144,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     },
                     false,
                 );
-                // Incomplete text is reported every time, in the language of this recording.
                 let fallback = if incomplete {
                     Some(notices::INCOMPLETE)
                 } else {
-                    // Text pasted uncleaned is told every time; a missing key or connection once.
                     match notices::notice_for_fallback(reason.as_deref()) {
                         Some(notices::NOT_CLEANED) => Some(notices::NOT_CLEANED),
                         other => this.first_time(other),
@@ -1545,9 +1163,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }))
     }
 
-    /// Esc. It ends the session, wherever it is: a dictation or a question to Raphael that is
-    /// listening, transcribing, thinking, confirming or being shown. Only a YES/NO question on
-    /// screen is different: Esc answers NO, and the turn goes on with the denial.
     fn cancel_current(&self) -> Option<JoinHandle<()>> {
         if self.voice.is_none() && self.phase() == Phase::Idle {
             let turns = self.typed_contexts();
@@ -1566,7 +1181,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             }
             let stage = state.agent;
             if stage == Some(AgentStage::Asking) {
-                // The turn waits for this answer, and sends `agent.confirm` and shows the reply.
                 let pending = state.take_ask();
                 drop(state);
                 log::info!("agent: Esc denies the question");
@@ -1597,26 +1211,19 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let core = self.core.clone();
         Some(tokio::spawn(async move {
             match stage {
-                // The text is with the agent, or the answer to its question is: it hears that
-                // nobody wants what comes next (a run on the desktop that goes on after a yes stops).
                 Some(AgentStage::Thinking | AgentStage::Confirming) => {
                     agent_cancel(core.as_ref(), &session.id).await
                 }
-                // The agent has answered: nothing is left in the core to cancel.
                 Some(AgentStage::Speaking) => {}
                 _ => cancel_after_start(core.as_ref(), &session).await,
             }
         }))
     }
 
-    /// The paste-last hotkey: pastes the latest dictation from the history into the window that
-    /// has focus now.
     fn paste_last_at(&self, now_ms: u64) -> JoinHandle<()> {
         if let Some(hook) = &self.after_paste {
             hook.paste_started();
         }
-        // Right Alt+V: the Right Alt went down first and started a dictation. Drop it quietly.
-        // (A question to Raphael that is listening is not the Right Alt's doing, and stays.)
         let cancelled = {
             let mut state = lock(&self.state);
             let fresh = state.phase == Phase::Recording
@@ -1636,8 +1243,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
 
         let this = self.clone();
         tokio::spawn(async move {
-            // The cancel waits for the session's start reply; the paste does not wait for the
-            // cancel, so a slow start cannot hold up the text the user asked for.
             let cancel = async {
                 if let Some(session) = &cancelled {
                     cancel_after_start(this.core.as_ref(), session).await;
@@ -1659,22 +1264,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The tidy key: the text selected in the focused window is tidied and put in its place.
-    ///
-    /// Right Alt+T reports Right Alt first, and that started a dictation. If it did so a moment
-    /// ago, the T is the second half of the chord and the recording is dropped quietly, as
-    /// Right Alt+V drops it ([`Self::paste_last_at`]): nothing is left recording, the Right Alt's
-    /// release does nothing, and the next press starts a dictation. A dictation that has been
-    /// running longer is a real one, and the key does nothing; neither does it while something is
-    /// being processed. An answer that is only being shown gives way.
-    ///
-    /// The work is a session of its own (processing, with no recording), so the window's Stop
-    /// ends it and the dictation key waits for it; Esc is not taken, as while a dictation is
-    /// processed. It is not a dictation: it tells the guide nothing, saves
-    /// nothing to the history and watches nothing for learning.
     fn tidy_at(&self, now_ms: u64) -> Option<JoinHandle<()>> {
         let id = uuid::Uuid::new_v4().to_string();
-        // Nothing is started in the core, so there is nothing to wait for.
         let (_answered, started) = watch::channel(Started::Yes);
         let dropped = {
             let mut state = lock(&self.state);
@@ -1696,24 +1287,19 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 started,
             });
             state.started_ms = now_ms;
-            // Esc stays the app's: nothing is recorded, as while a dictation is processed.
             self.set_cancel(false);
             dropped
         };
         log::info!("tidy: the selection is copied");
         if let Some(hook) = &self.after_paste {
-            // The field's text is about to change under whatever is being watched.
             hook.paste_started();
         }
         self.take_voice_overlay();
-        // The window to paste into is the one that has focus when the key is pressed.
         let target = self.paster.foreground();
         self.overlay.show(Mode::Thinking);
 
         let this = self.clone();
         Some(tokio::spawn(async move {
-            // The cancel of the dropped recording waits for its start reply; the tidy does not
-            // wait for the cancel.
             let cancel = async {
                 if let Some(session) = &dropped {
                     cancel_after_start(this.core.as_ref(), session).await;
@@ -1723,8 +1309,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }))
     }
 
-    /// The work of [`Self::tidy_at`] for the session `id`: copy, tidy, paste. Whenever it ends
-    /// without tidied text, the original stays. A changed selection gets the result on the clipboard.
     async fn tidy_selection(&self, id: String, target: Option<Target>) {
         let paster = self.paster.clone();
         let at_key = target.clone();
@@ -1770,7 +1354,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             if !self.is_current(&id) {
                 return;
             }
-            // The percentage follows the cleanup of a text of this length, as for a dictation.
             self.overlay.progress(Progress {
                 stage: Stage::Cleaning,
                 done: 0,
@@ -1850,7 +1433,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             .deliver_checked(tidied, target, Some(&id), Some(text))
             .await;
         let language = self.language.get();
-        // Nothing is learned from it: the words are not the dictation's.
         self.finish(&id, |this| {
             if delivery
                 .as_ref()
@@ -1879,7 +1461,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The text of the latest dictation in the history, if there is one.
     async fn latest_text(&self) -> Option<String> {
         let latest = match self.core.call("history.latest", json!({})).await {
             Ok(latest) => latest,
@@ -1899,13 +1480,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         text.map(str::to_owned)
     }
 
-    /// Pastes on a blocking thread: the paster can take seconds.
-    ///
-    /// With a `session`, the paste is dropped if that session is no longer current when the
-    /// blocking thread gets to it (Esc, or a core restart, came while it waited in the queue).
-    /// That is the last point where Esc can stop it: once `Paster::deliver` has begun, the paste
-    /// completes (it takes the clipboard and sends the keys), and a cancel arriving then only
-    /// hides the emblem.
     async fn deliver(
         &self,
         text: String,
@@ -1952,8 +1526,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// Shows what became of a delivery: the notice for text that was only copied, then the
-    /// fallback notice. With neither, a dictation's emblem is hidden (`hide_if_quiet`).
     fn report(
         &self,
         delivery: Option<&PasteDelivery>,
@@ -1998,7 +1570,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// Shows `notice` in the interface language, and only in that one.
     fn show(&self, notice: Notice) {
         self.show_with_connection(notice, None);
     }
@@ -2033,8 +1604,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         show(self);
     }
 
-    /// The end of a dictation whose `dictation.start` or `dictation.stop` failed: Raphael's
-    /// notice for the errors the user can do something about, a plain hide for the others.
     fn show_failure(&self, err: &RpcError, agent: bool) {
         self.tell(DictationPhase::Failed, agent);
         match self.failure_notice(err) {
@@ -2071,7 +1640,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             ),
             NO_LOCAL_MODEL => Some(notices::NO_LOCAL_MODEL),
             CORE_EXITED => {
-                // Said once for the whole app, not once for each turn that leaves the voice slot.
                 let mut state = lock(self.voice.as_ref().unwrap_or(&self.state));
                 if state.down_noticed {
                     return None;
@@ -2083,7 +1651,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// `notice`, unless it was shown before in this app session.
     fn first_time(&self, notice: Option<Notice>) -> Option<Notice> {
         let notice = notice?;
         let mut state = lock(&self.state);
@@ -2101,8 +1668,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             .is_some_and(|current| current.id == session)
     }
 
-    /// Ends `session` if it is still the current one: back to idle, cancel keys off. Returns
-    /// whether it was current; if not, whoever ended it has taken care of the overlay.
     fn end_session(&self, session: &str) -> bool {
         let mut state = lock(&self.state);
         if state
@@ -2113,35 +1678,19 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             return false;
         }
         state.go_idle();
-        // Under the lock, with the phase: a dictation started right after this one must not have
-        // its cancel keys switched off by us. The switch is a flag (a channel send), so this
-        // neither waits nor calls the overlay.
         self.set_cancel(false);
         drop(state);
         self.forget_typed();
         true
     }
 
-    // ---------- questions to Raphael ----------
-
-    /// The agent key went down. It follows the dictation mode: a press starts a question and, in
-    /// toggle mode, the next one stops it (so does Right Alt alone, see [`Self::on_hotkey`]); in
-    /// hold mode its release stops it.
-    ///
-    /// In hold mode the modifier can start recording before Space arrives. A fresh recording is
-    /// handed to the question ([`Self::start`]), and a longer dictation keeps the microphone.
-    /// A press while the previous recording is processing is ignored.
     fn agent_down(
         &self,
         now_ms: u64,
         member: u64,
         destination: Option<(u64, bool)>,
     ) -> Option<JoinHandle<()>> {
-        // An answer that is only being shown does not keep a new question waiting.
         self.end_speaking();
-        // A YES/NO question that waits for its answer is not buried by another question (the
-        // dictation key does start, see `on_hotkey`). A question that is being recorded still
-        // ends with its key.
         let recording_question = {
             let state = lock(&self.state);
             state.phase == Phase::Recording && state.kind() == Some(Kind::Agent)
@@ -2185,7 +1734,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// Ends the recording of a question at `now_ms`, as [`Self::stop`] does a dictation's.
     fn stop_agent(&self, now_ms: u64) -> Option<JoinHandle<()>> {
         let (session, wait) = {
             let mut state = lock(&self.state);
@@ -2199,11 +1747,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             state.media.end();
             (session, stop_timeout(&state, now_ms))
         };
-        // The app the person was in when the key was released is the one the question is about.
         let target = self.paster.foreground();
-        // No percentage: nothing reports how far an answer has come. Raphael's reports on the
-        // analysis, in the interface language, change in its place until the answer. (The 拉斐爾
-        // page in front shows its own.)
         self.question_on_overlay(|overlay| overlay.think_quietly(&[]));
         self.tell(DictationPhase::Processing, true);
 
@@ -2214,9 +1758,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }))
     }
 
-    /// The rest of a question after the key was released (or the core heard nothing more): the
-    /// core transcribes it, within `wait`, the agent answers it, the overlay shows the answer.
-    /// Never logs the words of the question or the answer.
     async fn agent_turn(
         &self,
         session: Session,
@@ -2224,7 +1765,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         wait: Duration,
         released: std::time::Instant,
     ) {
-        // Released before the core answered the start? Then wait, like a dictation does.
         if !session.start_succeeded().await {
             log::info!("dictation.start failed; no dictation.stop to send");
             return;
@@ -2235,7 +1775,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
         let id = session.id;
         let target_app = target.map(|target| target.process_name);
-        // Who the words go to (0 is Raphael), so the dictation history can say so.
         let transcript = self
             .core
             .call_within(
@@ -2262,7 +1801,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             .unwrap_or("")
             .trim();
         if question.is_empty() {
-            // Nothing was said. Like a dictation, say so if the microphone gave no sound.
             let silent = transcript
                 .get("silent")
                 .and_then(Value::as_bool)
@@ -2286,8 +1824,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             return;
         }
         let transcript_ms = released.elapsed().as_secs_f64() * 1000.0;
-        // What the composer held goes with the words said, as a typed send carries it. Taken only
-        // now that the stage is past hearing: a late hand-over finds no recording to join.
         let VoiceExtra {
             text: typed,
             attachments,
@@ -2297,10 +1833,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             ("", spoken) => spoken.to_owned(),
             (typed, spoken) => format!("{typed} {spoken}"),
         };
-        // The words are in, so the answer is worked on by a turn of its own, as a typed one's is:
-        // the microphone and the dictation key are free again meanwhile. Said into a conversation,
-        // the answer belongs there; said to the overlay (Alt+Space), it is shown on the overlay
-        // when that is free, and held while a recording has it (`speak`).
         let turn = self.hand_over(&id);
         turn.as_ref()
             .unwrap_or(self)
@@ -2323,13 +1855,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             .await;
     }
 
-    /// A typed question to Raphael with no files ([`Self::ask_typed_with`] with none): the tests' way in.
     #[cfg(test)]
     pub fn ask_typed(&self, text: &str) -> Result<JoinHandle<()>, Busy> {
         self.ask_typed_with(text, Vec::new(), 0)
     }
 
-    /// A typed question with attachments and no conversation context: a test helper.
     #[cfg(test)]
     pub fn ask_typed_with(
         &self,
@@ -2362,23 +1892,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         })
     }
 
-    /// A question typed in the main window's composer: an agent session without a recording, which
-    /// goes to `agent.ask` at once with the source [`TYPED_SOURCE`] and on from there as a spoken
-    /// question does ([`Self::converse`]). The overlay shows its answer and any YES/NO question
-    /// only when the 拉斐爾 page is no longer in front ([`AppFront`]), and never Raphael's reports
-    /// while it thinks: the window shows its own. Voice has overlay and Esc priority; a pending
-    /// typed confirmation waits for that overlay while remaining answerable from its window card.
-    ///
-    /// The images and PDFs the composer attached go to `agent.ask` as its `attachments`
-    /// (`{name, mime, data}`, the bytes in base64), untouched, and only when there are some. The
-    /// core checks them (services/attachments.py); nothing here logs a name or a byte of them.
-    ///
-    /// `member` is the member whose thread on the 拉斐爾 page it was typed in: it goes to
-    /// `agent.ask` as `member_id`, and only when it is not 0 (Raphael, the core's default).
-    ///
-    /// Refused ([`Busy`]) only for a duplicate active request id. Independent of recordings and
-    /// other typed turns, including other conversations of the same member. Never logs the words. Returns the task
-    /// that runs the question, which ends when its turn is over.
     pub fn ask_composed_in(&self, question: TypedQuestion<'_>) -> Result<JoinHandle<()>, Busy> {
         let TypedQuestion {
             intent,
@@ -2420,13 +1933,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }))
     }
 
-    /// Moves the current session out of the voice slot to a turn of its own, which goes on from
-    /// where it is. `None` if the session is no longer the current one.
-    ///
-    /// A question said to the overlay (no conversation: Alt+Space) keeps what the overlay shows of
-    /// it, Raphael thinking, until a recording or another overlay takes it, and its turn is the
-    /// newest quick question from now on: the answer of an older one that waits for the overlay is
-    /// dropped (it stays in Raphael's conversation).
     fn hand_over(&self, id: &str) -> Option<Self> {
         let _transition = lock(&self.transitions);
         let (session, shown) = {
@@ -2475,8 +1981,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         Some(turn)
     }
 
-    /// A turn with a state of its own, thinking: it reuses the reply and confirmation machinery
-    /// without occupying the voice slot.
     fn own_turn(&self, id: &str, member: u64, conversation_id: Option<u64>, quick: bool) -> Self {
         let mut turn = Self::new(
             self.core.clone(),
@@ -2513,14 +2017,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         turn
     }
 
-    /// The `question` of the session `id` with the agent: `agent.ask` (with `source`
-    /// when it is not the voice, the core's default, and the [`QUICK_DESTINATION`] for a quick
-    /// question), the reply shown, and for a YES/NO question
-    /// its answer sent with `agent.confirm` and that reply shown, which may be another question
-    /// (a run on the desktop asks about the app, then about each step that sends), up to
-    /// [`MAX_QUESTIONS_IN_A_TURN`]. The `attachments` of a typed question go with the first call
-    /// only when there are some, and a member's `member_id` only when it is not 0. Never logs the
-    /// words, nor anything of the attachments.
     async fn converse(&self, id: &str, question: AgentQuestion<'_>) {
         let AgentQuestion {
             intent,
@@ -2571,8 +2067,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let mut reply = self.core.call("agent.ask", params).await;
         let mut asked = 0;
         loop {
-            // A question asked from the overlay, dictation or the desktop is answered where it was asked; only an
-            // app-typed one follows the member's notify switch. Set on every turn so one typed turn never mutes the next.
             let typed = source == Some(TYPED_SOURCE);
             let notify = if typed {
                 self.member_notifies(member).await
@@ -2587,7 +2081,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 return;
             };
             asked += 1;
-            // A question is on screen. Only YES goes through; everything else is a NO.
             let Some(answer) = self
                 .await_answer(id, &prompt, answer, typed.then_some(member))
                 .await
@@ -2612,10 +2105,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// Shows what the agent replied (to the question, or, with `may_ask` false, to its answer):
-    /// the answer, a failure, or a YES/NO question, which is returned together with the receiver
-    /// of its answer. `None` once there is nothing more for the turn to do: it was shown, it
-    /// failed, or the session ended meanwhile.
     fn show_reply(
         &self,
         id: &str,
@@ -2624,12 +2113,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         member: u64,
         conversation_id: Option<u64>,
     ) -> Option<(AskPrompt, oneshot::Receiver<Answer>)> {
-        // All of it, the check that the session still exists included, is one transition: Esc
-        // and the core's restarts cannot come in between.
         let _transition = lock(&self.transitions);
         if !self.is_current(id) {
             log::info!("dropping the reply to a question that was cancelled");
-            // A question nobody will ever see is denied, not left open until it expires.
             if let Ok(value) = &reply
                 && let Some(confirm) = value
                     .get("confirm")
@@ -2643,17 +2129,13 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let reply = match reply {
             Ok(reply) => reply,
             Err(err) => {
-                // Only the code: the core's message may quote what was asked.
                 log::warn!("the agent failed (code {})", err.code);
                 if err.code == TIMEOUT {
-                    // The agent may still be at it, and may yet ask a question nobody will see.
                     self.cancel_in_background(id.to_owned());
                 }
                 if self.end_session(id) {
                     self.tell(DictationPhase::Failed, true);
                 }
-                // A core that is gone says so, once; every other failure is the agent being
-                // unable to answer, and its details are not for the person to read.
                 let gone = (err.code == CORE_EXITED)
                     .then(|| self.failure_notice(&err))
                     .flatten();
@@ -2663,15 +2145,10 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 return None;
             }
         };
-        // Words added to work already running are in the thread, with nothing to say for them.
         let added = agent::parse_reply(&reply) == Ok(Reply::Accepted);
-        // A member's answer is in its thread on the 拉斐爾 page, and it has no prefix: the overlay is
-        // Raphael's alone. The turn is over, as when an answer has been on screen long enough.
         if added || (member != 0 && reply.get("status").and_then(Value::as_str) == Some("done")) {
             let shown = lock(&self.state).on_overlay;
             self.end_session(id);
-            // A member's recording may have shown the shared listening overlay. Its answer
-            // stays in the thread, so no answer overlay will replace that listening state.
             if shown || (!added && self.voice.is_none() && lock(&self.state).notify_overlay) {
                 self.overlay.hide();
             }
@@ -2690,13 +2167,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             Ok(Reply::Say { prefix, text }) => {
                 let shown = self.speak(id, &prefix, &text);
                 if shown && agent::remembered(&reply) {
-                    // The answer said something else: 《了。已記下。》 follows it, where it was said.
                     self.show(notices::REMEMBERED);
                 }
                 None
             }
             Ok(Reply::Ask(mut prompt)) => {
-                // Typed Raphael turns must name member 0 too: another composer may now be active.
                 prompt.member_id = (self.voice.is_some() || member != 0).then_some(member);
                 prompt.conversation_id = reply
                     .get("conversation_id")
@@ -2712,8 +2187,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                         answer,
                     });
                 }
-                // The main window hears of it (`open_ask`) and shows it on its card; the overlay
-                // too, unless the 拉斐爾 page is in front. `await_answer` keeps following the window.
                 if prompt.timeout_ms != 0 {
                     self.question_on_overlay(|overlay| overlay.ask(&prompt));
                 }
@@ -2735,16 +2208,10 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// Waits for the answer to the question on screen: a button of the overlay or of the main
-    /// window's card ([`Self::on_answer`]), Esc, or the time the question was given. Meanwhile the
-    /// overlay follows the main window ([`Self::follow_front`]). Returns the answer, or `None` if
-    /// the session ended meanwhile.
-    /// Whether the member's 「完成或需要回覆時通知我」 is on, as the core says now (off when it does not say in time).
     async fn member_notifies(&self, member: u64) -> bool {
         self.notify_switch(member).await.unwrap_or(false)
     }
 
-    /// The member's notify switch as the core says it, or `None` when it does not say in time.
     async fn notify_switch(&self, member: u64) -> Option<bool> {
         tokio::time::timeout(
             Duration::from_millis(500),
@@ -2757,10 +2224,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         .and_then(|result| result.get("notify").and_then(Value::as_bool))
     }
 
-    /// `notify_member` is the member of an app-typed turn: while its question waits, its notify switch is read again
-    /// every second, so a switch turned off after the card came keeps the card off the overlay when the person leaves.
-    /// The read runs beside the wait, so a slow core never holds up an answer, the time or the overlay following the
-    /// window; a read that does not come in time keeps the switch as it was.
     async fn await_answer(
         &self,
         id: &str,
@@ -2768,12 +2231,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         mut wait: oneshot::Receiver<Answer>,
         notify_member: Option<u64>,
     ) -> Option<Answer> {
-        // A click must not take the focus from the app the person is typing into. The overlay
-        // cannot be activated, in theory; if it was in practice, the log says so.
         let before = self.paster.foreground();
         let deadline = tokio::time::sleep(Duration::from_millis(prompt.timeout_ms));
         tokio::pin!(deadline);
-        // Only a controller that can tell whether the 拉斐爾 page is in front follows it.
         let mut front = (self.front.is_some() || self.voice.is_some()).then(|| {
             let mut ticks = tokio::time::interval(FRONT_POLL);
             ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -2808,8 +2268,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 }
             }
         };
-        // An answer from the main window was given in it: the window has the focus because the
-        // person went there, and it stays theirs.
         if !answer.in_app
             && stole_focus(
                 before.as_ref(),
@@ -2817,7 +2275,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 std::process::id(),
             )
         {
-            // The click must leave the person where they were: the focus goes back.
             let refocused = before
                 .as_ref()
                 .is_some_and(|target| self.paster.refocus(target));
@@ -2826,9 +2283,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                  (the overlay may have been activated); given back: {refocused}"
             );
         }
-        // The answer is in. A session that ended meanwhile has no more to do: its cancel took
-        // care of the overlay. Otherwise the question stays on the screen, and the window keeps
-        // the mouse, until the reply (or whatever else comes) replaces it.
         let _transition = lock(&self.transitions);
         let mut state = lock(&self.state);
         if state
@@ -2843,9 +2297,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         Some(answer)
     }
 
-    /// While an in-app YES/NO question waits, the overlay shows its remaining time when the
-    /// conversation leaves the foreground and hides it when the conversation comes back. A desktop
-    /// quick question keeps the overlay. Either page, Esc or the clock can answer the question.
     fn follow_front(&self, id: &str) {
         let _transition = lock(&self.transitions);
         if !self.overlay_available() {
@@ -2893,25 +2344,16 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The overlay's answer to the question on screen: its button was clicked (`overlay_confirm`).
-    /// An answer to anything but the question that is open now (a second click, a late one, one for
-    /// a question that is gone) is dropped. (The app answers through [`Self::on_answer`].)
     #[cfg(test)]
     pub fn on_confirm(&self, id: &str, approved: bool) {
         self.on_answer(id, approved, false, false);
     }
 
-    /// The main window's answer to the question on screen: a button of the card that mirrors the
-    /// overlay's question was clicked (`agent_question_answer`). Taken as the overlay's would be,
-    /// the long press of a `T3` YES included; the focus the window has is left with it.
     #[cfg(test)]
     pub fn on_confirm_in_app(&self, id: &str, approved: bool) {
         self.on_answer(id, approved, false, true);
     }
 
-    /// An answer of either page, the third answer of a question that has one (`always`)
-    /// included: a YES that is kept for next time. An `always` for a question without that
-    /// answer is a plain YES.
     #[cfg(test)]
     pub fn on_answer(&self, id: &str, approved: bool, always: bool, in_app: bool) {
         self.on_answer_with_drafts(Confirmation {
@@ -2952,9 +2394,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 log::debug!("agent: an answer for no open question is dropped");
                 return;
             };
-            // Both pages arm the YES to a question that cannot be undone with a long press. A YES
-            // that comes sooner is not from a person holding the button: the question stays
-            // open for the real one.
             let armed = ask.shown.elapsed() >= Duration::from_millis(agent::T3_ARMS_AFTER_MS);
             if approved && ask.prompt.tier == Tier::T3 && !armed {
                 drop(state);
@@ -2979,8 +2418,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// The YES/NO question that waits for its answer now, if one does, with the time it has left
-    /// as its `timeout_ms`.
     pub fn open_question(&self) -> Option<AskPrompt> {
         let own = lock(&self.state).ask.as_ref().map(PendingAsk::remaining);
         own.or_else(|| {
@@ -2995,15 +2432,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         })
     }
 
-    /// Shows Raphael's answer for its ordinary reading time. Esc dismisses it, and the keys that
-    /// begin something new replace it. The answer goes to the overlay unless the 拉斐爾 page is in
-    /// front, which has it in its conversation; returns whether the overlay got it. Called with the
-    /// transitions held.
-    ///
-    /// The answer of a question said to the overlay (Alt+Space) is never lost to a recording:
-    /// while the voice slot has the overlay, it is held and shown when the overlay is free
-    /// ([`Self::wait_for_overlay`]); and an answer of an older question is not shown once a newer
-    /// one was asked. Either way it is in Raphael's conversation.
     fn speak(&self, id: &str, prefix: &str, text: &str) -> bool {
         let (order, round) = {
             let mut state = lock(&self.state);
@@ -3026,7 +2454,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
         let shown = self.question_on_overlay(|overlay| overlay.say(prefix, text));
         if !shown && order.is_some() {
-            // Something else has the overlay (a recording, mostly): the answer waits for it.
             self.wait_for_overlay(id, round);
             return false;
         }
@@ -3034,7 +2461,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         shown
     }
 
-    /// The answer of the speech `round` ends its session once it has been on screen for its time.
     fn finish_after_reading(&self, id: &str, text: &str, round: u64) {
         let hold = Duration::from_millis(agent::say_hold_ms(text));
         let (this, id) = (self.clone(), id.to_owned());
@@ -3044,8 +2470,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         });
     }
 
-    /// The answer has been on screen long enough: the session is over, and Esc is Esc again. Not if
-    /// the answer was put up again meanwhile (a held one is shown anew, for its whole time).
     fn finish_speaking(&self, id: &str, round: u64) {
         let _transition = lock(&self.transitions);
         {
@@ -3065,10 +2489,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         self.forget_typed();
     }
 
-    /// Says a report of the background worker, if nothing is going on: no recording, no question
-    /// and no answer on screen (the session of an answer ends when it has been on screen long
-    /// enough). Returns how long it stays, or None when it cannot be said now. It takes no part
-    /// in a session: whatever begins next, a recording or a question, replaces it.
     fn say_in_background(&self, prefix: &str, text: &str) -> Option<Duration> {
         let _transition = lock(&self.transitions);
         if lock(&self.state).phase != Phase::Idle || !lock(&self.typed).is_empty() {
@@ -3078,8 +2498,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         Some(Duration::from_millis(agent::say_hold_ms(text)))
     }
 
-    /// An answer that is only being shown ends when something new begins. No overlay call: what
-    /// begins next takes the stage.
     fn end_speaking(&self) {
         let mut state = lock(&self.state);
         if state.agent == Some(AgentStage::Speaking) {
@@ -3088,7 +2506,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    /// Moves the question on to `stage`, unless the session ended. False if it did.
     fn set_stage(&self, id: &str, stage: AgentStage) -> bool {
         let _transition = lock(&self.transitions);
         let mut state = lock(&self.state);
@@ -3103,7 +2520,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         true
     }
 
-    /// The confirmation `confirm` will never be seen, so it is denied now instead of expiring.
     fn deny_in_background(&self, confirm: String) {
         let core = self.core.clone();
         tokio::spawn(async move {
@@ -3114,19 +2530,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         });
     }
 
-    /// The agent is told that nobody waits for the answer to the question of `session` any more.
     fn cancel_in_background(&self, session: String) {
         let core = self.core.clone();
         tokio::spawn(async move { agent_cancel(core.as_ref(), &session).await });
     }
 
-    /// The end of a session that ran its course: ends it, then shows what became of it with
-    /// `show` (overlay calls). If the session was cancelled meanwhile, whoever cancelled it has
-    /// taken care of the overlay, and `show` is not called.
-    ///
-    /// A new recording must not publish its show between ending this session and publishing its
-    /// hide or notice. Serialize that whole transition with the hotkeys, while keeping window
-    /// calls outside the state lock, so that the tasks that look at the state are not held up.
     fn finish(&self, session: &str, show: impl FnOnce(&Self)) {
         let _transition = lock(&self.transitions);
         if !self.end_session(session) {
@@ -3143,8 +2551,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> ReportStage
         self.say_in_background(prefix, text)
     }
 
-    /// The notice of a question of the background goes to the overlay only when the 拉斐爾 page
-    /// is not in front ([`AppFront`]): the page shows the question's card itself.
     fn try_notice(&self, prefix: &str, text: &str) -> Option<Duration> {
         if self.app_shows_question() {
             return Some(Duration::ZERO);
@@ -3250,17 +2656,12 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> Desk
     }
 }
 
-/// How long the `dictation.stop` of the recording in `state`, ended at `now_ms`, may take: longer
-/// the longer it lasted ([`dictation_stop_timeout`]).
 fn stop_timeout(state: &State, now_ms: u64) -> Duration {
     dictation_stop_timeout(Duration::from_millis(
         now_ms.saturating_sub(state.started_ms),
     ))
 }
 
-/// The session id and what to show, from a `dictation.progress` notification's params
-/// (`{session_id, stage, done, total, audio_seconds}`, stage "transcribing" or "cleaning"). Counts
-/// past `u32::MAX` are clamped; a missing or unusable `audio_seconds` is 0.
 fn parse_progress(params: &Value) -> Option<(&str, Progress)> {
     let session = params.get("session_id")?.as_str()?;
     let stage = match params.get("stage")?.as_str()? {
@@ -3291,8 +2692,6 @@ fn parse_progress(params: &Value) -> Option<(&str, Progress)> {
     ))
 }
 
-/// Sends `dictation.cancel` for `session` once the core has answered its `dictation.start`. If
-/// the start failed there is no session to cancel.
 async fn cancel_after_start<C: CoreApi>(core: &C, session: &Session) {
     if !session.start_succeeded().await {
         log::info!("dictation.start failed; no dictation.cancel to send");
@@ -3301,16 +2700,11 @@ async fn cancel_after_start<C: CoreApi>(core: &C, session: &Session) {
     cancel_call(core, &session.id).await;
 }
 
-/// Whether a click on the overlay took the focus: a window of this very process is in front now,
-/// and was not before. (The person may move to Raphael's own window meanwhile, which the log
-/// then reports too; it is a hint for the person who checks that the overlay never activates.)
 fn stole_focus(before: Option<&Target>, after: Option<&Target>, own_pid: u32) -> bool {
     after.is_some_and(|after| after.pid == own_pid)
         && !before.is_some_and(|before| before.pid == own_pid)
 }
 
-/// The next tick of `ticks`, or never when there are none: the controller has no window to follow.
-/// How often a waiting question of an app-typed turn reads its member's notify switch again.
 const NOTIFY_POLL: Duration = Duration::from_secs(1);
 
 async fn next_tick(ticks: &mut Option<tokio::time::Interval>) {
@@ -3322,7 +2716,6 @@ async fn next_tick(ticks: &mut Option<tokio::time::Interval>) {
     }
 }
 
-/// `agent.cancel` for `session`: the agent drops the question and any confirmation it has open.
 async fn agent_cancel<C: CoreApi>(core: &C, session: &str) {
     if let Err(err) = core
         .call("agent.cancel", json!({ "session_id": session }))
@@ -3332,8 +2725,6 @@ async fn agent_cancel<C: CoreApi>(core: &C, session: &str) {
     }
 }
 
-/// `dictation.cancel` with no session id: the core cancels whatever session is active, and does
-/// not fail if there is none.
 async fn recovery_cancel<C: CoreApi>(core: &C) {
     if let Err(err) = core.call("dictation.cancel", json!({})).await {
         log::warn!("the recovery dictation.cancel failed: {err}");
@@ -3379,8 +2770,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     }
 }
 
-// ---------- in the app ----------
-
 #[cfg(any(windows, target_os = "macos"))]
 pub use app::spawn;
 
@@ -3406,7 +2795,6 @@ mod app {
     use crate::paste::SystemPaster;
     use crate::rpc::{Notification, Notifications};
 
-    /// The ordinary overlay may be unavailable. Learned batches have their own window.
     struct MaybeOverlay(Option<Arc<Overlay>>, AppHandle);
 
     impl OverlayApi for MaybeOverlay {
@@ -3498,7 +2886,6 @@ mod app {
         }
     }
 
-    /// The hotkey service, if it started. Without it there are no cancel keys to switch.
     struct MaybeHotkeys(Option<Arc<HotkeyService>>);
 
     impl CancelSwitch for MaybeHotkeys {
@@ -3511,18 +2898,12 @@ mod app {
 
     type Controller = DictationController<CoreProcess, MaybeOverlay, SystemPaster, MaybeHotkeys>;
 
-    /// What the controller's task listens to. A source that is missing or gone is `None`.
     struct Inputs {
         hotkey_events: Option<UnboundedReceiver<HotkeyEvent>>,
         notifications: Option<Notifications>,
-        /// The answers to the overlay's questions (`overlay_confirm`).
         confirmations: Option<UnboundedReceiver<Confirmation>>,
     }
 
-    /// Builds the controller from what is in the app state (`Arc<CoreProcess>`, `Arc<Overlay>`,
-    /// `Arc<HotkeyService>`, each of which may be missing) and runs it in a task that listens to
-    /// the hotkeys, the core's notifications and the overlay's buttons. Without a core, hotkeys
-    /// are logged and ignored.
     pub fn spawn(
         app: &AppHandle,
         hotkey_events: Option<UnboundedReceiver<HotkeyEvent>>,
@@ -3538,16 +2919,11 @@ mod app {
             .try_state::<Arc<HotkeyService>>()
             .map(|hotkeys| hotkeys.inner().clone());
 
-        // The device settings (`commands::start`, which runs after this) put the saved dictation
-        // mode in this cell and change it when the person does, found through the app state.
         app.manage(mode.clone());
-        // The same for the interface language, which Raphael's notices follow.
         let language = LanguageCell::default();
         app.manage(language.clone());
-        // And whether the owner turned on learning from corrections (`learn`).
         let learn_switch = crate::learn::LearnSwitch::default();
         app.manage(learn_switch.clone());
-        // The overlay page answers its questions with `overlay_confirm`, which sends here.
         let (confirmations, confirmation_rx) = tokio::sync::mpsc::unbounded_channel();
         app.manage(ConfirmSender(confirmations));
 
@@ -3558,7 +2934,6 @@ mod app {
         let overlay = Arc::new(MaybeOverlay(overlay, app.clone()));
         let controller = match core {
             Some(core) => {
-                // Learns from the user's corrections after a paste (`learn`).
                 let probe = Arc::new(crate::learn::SystemProbe {});
                 let learner = Learner::new(core.clone(), overlay.clone(), probe)
                     .with_language(language.clone())
@@ -3591,7 +2966,6 @@ mod app {
                 #[cfg(target_os = "macos")]
                 let controller =
                     controller.with_microphone_gate(Arc::new(super::macos_microphone_gate));
-                // A question asked while the 拉斐爾 page is in front is shown by the page alone.
                 Some(match app_front(app) {
                     Some(front) => controller.with_app_front(front),
                     None => controller,
@@ -3602,15 +2976,11 @@ mod app {
                 None
             }
         };
-        // The main window asks typed questions and answers the YES/NO ones through the controller.
         if let Some(controller) = &controller {
             app.manage(DeskHandle(Arc::new(controller.clone())));
         }
-        // The reports of the background worker are said by the controller when it is idle, and the
-        // tray follows whether a task runs.
         if let (Some(controller), Some(notifications)) = (&controller, background_notifications) {
             crate::background::spawn(app, Arc::new(controller.clone()), notifications);
-            // ... and only now that they have a listener, the core says the ones from before.
             if let (Some(core), Some(announce)) = (announce_core, announce_notifications) {
                 crate::background::announce_pending(core, announce);
             }
@@ -3623,10 +2993,6 @@ mod app {
         tauri::async_runtime::spawn(run(controller, overlay, language, inputs));
     }
 
-    /// Whether the main window shows the 拉斐爾 page in front ([`AppFront`]): the page says it is
-    /// on screen (`agent_page_shown`), and the window is the foreground window, visible and not
-    /// minimised. On macOS the window's key status is kept by its focus events
-    /// (`crate::main_window_focused`), which never waits for the main thread either.
     #[cfg(target_os = "macos")]
     fn app_front(app: &AppHandle) -> Option<AppFront> {
         app.get_webview_window(crate::MAIN_WINDOW)?;
@@ -3635,11 +3001,6 @@ mod app {
         }))
     }
 
-    /// Whether the main window shows the 拉斐爾 page in front ([`AppFront`]): the page says it is
-    /// on screen (`agent_page_shown`), and the window is the foreground window, visible and not
-    /// minimised. The handle of the window is taken once, here on the main thread; the closure then
-    /// makes only Win32 calls that never wait for the main thread, as it is called with the
-    /// controller's transitions held. Without a main window every question goes to the overlay.
     #[cfg(windows)]
     fn app_front(app: &AppHandle) -> Option<AppFront> {
         let window = app.get_webview_window(crate::MAIN_WINDOW)?;
@@ -3655,7 +3016,6 @@ mod app {
         }))
     }
 
-    /// Whether the window `hwnd` is the foreground window, visible and not minimised.
     #[cfg(windows)]
     fn main_window_in_front(hwnd: isize) -> bool {
         use windows::Win32::Foundation::HWND;
@@ -3664,8 +3024,6 @@ mod app {
         };
 
         let hwnd = HWND(hwnd as *mut _);
-        // SAFETY: no pointers are passed. A handle that is no longer a window is not the
-        // foreground window, and the other two calls answer false for it.
         unsafe {
             GetForegroundWindow() == hwnd
                 && IsWindowVisible(hwnd).as_bool()
@@ -3686,8 +3044,6 @@ mod app {
         } = inputs;
         let clock = Instant::now();
         let now_ms = || u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX);
-        // Without a core, the dictation key is still swallowed: the first press says why
-        // nothing happens. There is no core to come back, so it is said once.
         let mut told_no_core = false;
 
         loop {
@@ -3713,10 +3069,8 @@ mod app {
                             }
                             continue;
                         }
-                        // The guide hears every key; while it practises, only Esc goes on.
                         let acts = crate::commands::report_hotkey(event);
                         match &controller {
-                            // The task runs by itself; nothing waits for it.
                             Some(controller) if acts => drop(controller.on_hotkey(event, now_ms())),
                             Some(_) => log::debug!("hotkey {event:?} only reported: the guide practises"),
                             None => {
@@ -3742,7 +3096,6 @@ mod app {
                     match notification {
                         Ok(notification) => controller.on_notification(&notification, now_ms()),
                         Err(RecvError::Lagged(missed)) => {
-                            // A core.restarted may have been among them.
                             log::warn!("missed {missed} notifications from the core; resetting the dictation");
                             drop(controller.on_hotkey(HotkeyEvent::Cancel, now_ms()));
                             controller.on_core_restarted();
@@ -3762,7 +3115,6 @@ mod app {
         }
     }
 
-    /// The next message, or never once the channel is gone.
     async fn next<T>(receiver: &mut Option<UnboundedReceiver<T>>) -> Option<T> {
         match receiver {
             Some(receiver) => receiver.recv().await,
@@ -3780,9 +3132,6 @@ mod app {
     }
 }
 
-/// macOS's answer for this app's microphone, read without waiting: allowed, refused (the notice
-/// says where to allow it), or not decided yet. Then macOS's question comes up now and the notice
-/// says to press again once it is allowed: nothing is recorded while the question is up.
 #[cfg(target_os = "macos")]
 fn macos_microphone_gate() -> Option<Notice> {
     use crate::macos::permissions::{self, Microphone};
@@ -3814,22 +3163,14 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use tokio::sync::Notify;
 
-    // ---------- fakes ----------
-
     #[derive(Default)]
     struct FakeCore {
         results: Mutex<HashMap<String, Result<Value, RpcError>>>,
-        /// Replies given one after the other before `results` is asked (`script_each`).
         each: Mutex<HashMap<String, std::collections::VecDeque<Result<Value, RpcError>>>>,
         calls: Mutex<Vec<(String, Value)>>,
-        /// What reached the core and when a gated reply was let go: the method name when a call
-        /// arrives, and `<method>:reply` when its gate opens.
         order: Mutex<Vec<String>>,
-        /// Replies to this method wait until the gate is opened.
         gate: Option<(String, Arc<Notify>)>,
-        /// The calls made with a time of their own (`call_within`), and that time.
         timeouts: Mutex<Vec<(String, Duration)>>,
-        /// While set, a read of a member's notify switch never answers.
         notify_hangs: std::sync::atomic::AtomicBool,
     }
 
@@ -3859,7 +3200,6 @@ mod tests {
                 .insert(method.to_owned(), result);
         }
 
-        /// `method` answers with `replies`, one per call, and then as `script` says.
         fn script_each(&self, method: &str, replies: Vec<Value>) {
             self.each
                 .lock()
@@ -3942,7 +3282,6 @@ mod tests {
     }
 
     impl FakeCore {
-        /// The time the last `method` call was given, if it was given one.
         fn timeout(&self, method: &str) -> Option<Duration> {
             self.timeouts
                 .lock()
@@ -3954,23 +3293,15 @@ mod tests {
         }
     }
 
-    /// Records what the overlay is told. `events` leaves out the progress, which most tests are
-    /// not about; `timeline` has everything, in order.
     #[derive(Default)]
     struct FakeOverlay {
         completions: Mutex<u32>,
-        /// How many times the emblem thought without a progress caption.
         quiet_thoughts: Mutex<u32>,
-        /// The quiet lines it was given each time, oldest first.
         quiet_lines: Mutex<Vec<Vec<String>>>,
-        /// Raphael's greetings, oldest first; `events` has a `greet` for each.
         greetings: Mutex<Vec<String>>,
         events: Mutex<Vec<String>>,
         timeline: Mutex<Vec<String>>,
-        /// Whether the question scene remains drawn, independently of cursor hit regions.
         question_open: Mutex<bool>,
-        /// Whether the real overlay window would take the mouse now: the rule of
-        /// `Overlay::publish`, applied without any reported control rectangles.
         mouse: Mutex<bool>,
         paused_hide: Mutex<
             Option<(
@@ -4001,7 +3332,6 @@ mod tests {
             self.events.lock().unwrap().push(event);
         }
 
-        /// Whether the window would take the mouse now.
         fn mouse(&self) -> bool {
             *self.mouse.lock().unwrap()
         }
@@ -4010,7 +3340,6 @@ mod tests {
             *self.question_open.lock().unwrap()
         }
 
-        /// Track the drawn scene separately from the window's default click-through state.
         fn track(&self, event: OverlayEvent) {
             match &event {
                 OverlayEvent::Ask(_) => *self.question_open.lock().unwrap() = true,
@@ -4062,7 +3391,6 @@ mod tests {
                 quiet: true,
                 lines: lines.iter().map(|&line| line.to_owned()).collect(),
             });
-            // The same stage for the controller's tests; the page tells the two apart.
             *self.quiet_thoughts.lock().unwrap() += 1;
             self.quiet_lines
                 .lock()
@@ -4127,17 +3455,11 @@ mod tests {
         outcome: PasteOutcome,
         delivered: Mutex<Vec<String>>,
         gate: Option<(Arc<Notify>, Mutex<std::sync::mpsc::Receiver<()>>)>,
-        /// While set, the window in front is one of Raphael's own: the overlay took the focus.
         stolen: Mutex<bool>,
-        /// The windows the focus was given back to.
         refocused: Mutex<Vec<Target>>,
-        /// What copying the selection finds.
         selection: Selection,
         next_selection: Option<Selection>,
-        /// How many times the selection was copied.
         copies: Mutex<u32>,
-        /// The user's clipboard. A copy and a paste both put it back, but a text that is only
-        /// copied (the focus moved) stays on it, as with the real paster.
         clipboard: Mutex<String>,
     }
 
@@ -4166,7 +3488,6 @@ mod tests {
             }
         }
 
-        /// Copying the selection finds `selection`.
         fn selecting(self, selection: Selection) -> Self {
             Self { selection, ..self }
         }
@@ -4198,7 +3519,6 @@ mod tests {
         }
     }
 
-    /// What the user had copied before a tidy.
     const USER_CLIPBOARD: &str = "我自己複製的";
 
     impl Paster for FakePaster {
@@ -4209,7 +3529,6 @@ mod tests {
                 "copied in the window that had focus when the key was pressed"
             );
             *self.copies.lock().unwrap() += 1;
-            // The program's copy goes through the clipboard; what was on it comes back.
             if self.copies() > 1
                 && let Some(next) = &self.next_selection
             {
@@ -4261,9 +3580,7 @@ mod tests {
     #[derive(Default)]
     struct FakeCancel {
         last: Mutex<Option<bool>>,
-        /// The controller's state lock, to see whether it is held while the switch is set.
         probe: Mutex<Option<Arc<Mutex<State>>>>,
-        /// Every `set`: the value, and whether the controller's state lock was held.
         sets: Mutex<Vec<(bool, bool)>>,
     }
 
@@ -4301,9 +3618,6 @@ mod tests {
         )
     }
 
-    /// A controller in hold mode: the shortest key sequence for a whole dictation is down, up.
-    /// Most tests are about what happens after the key (the core, the overlay, pasting) and use
-    /// it; the ones about the modes themselves say which mode they use.
     fn controller(core: FakeCore, paster: FakePaster) -> Ctl {
         controller_in(DictationMode::Hold, core, paster)
     }
@@ -4324,7 +3638,6 @@ mod tests {
         format!("notice:{zh}")
     }
 
-    /// Lets every task that can run, run.
     async fn settle() {
         for _ in 0..5 {
             tokio::task::yield_now().await;
@@ -4337,8 +3650,6 @@ mod tests {
             .position(|entry| entry == what)
             .unwrap_or_else(|| panic!("{what} is not in {order:?}"))
     }
-
-    // ---------- tests ----------
 
     #[tokio::test]
     async fn hold_then_release_pastes_cleaned_text() {
@@ -4364,7 +3675,6 @@ mod tests {
             c.core().call_params("dictation.stop")["target_app"],
             "Code.exe"
         );
-        // the stop is for the session that was started
         let session = c.core().call_params("dictation.start")["session_id"].clone();
         assert!(session.as_str().is_some_and(|s| !s.is_empty()));
         assert_eq!(
@@ -4375,8 +3685,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_word_said_again_and_again_never_reaches_the_dictionary() {
-        // Only a correction the user makes after the paste teaches the dictionary a word
-        // (`learn`). The dictation itself, however often a word comes up in it, asks nothing.
         let core = FakeCore::with("dictation.stop", stop_result("用 Tailscale 連回家。", None));
         let c = controller(core, FakePaster::pasting("Code.exe"));
         for round in 0..10 {
@@ -4394,8 +3702,6 @@ mod tests {
             c.core().order()
         );
     }
-
-    // ---------- toggle mode: press to start, press again to stop ----------
 
     fn toggle_controller(core: FakeCore, paster: FakePaster) -> Ctl {
         controller_in(DictationMode::Toggle, core, paster)
@@ -4447,11 +3753,9 @@ mod tests {
             FakePaster::pasting("notepad.exe"),
         );
         run(&c, HotkeyEvent::DictationDown, 0).await;
-        // ten seconds with the key down, then let go: still just a start
         run(&c, HotkeyEvent::DictationUp, 10_000).await;
         assert_eq!(c.phase(), Phase::Recording);
         assert_eq!(c.core().count("dictation.stop"), 0);
-        // a stopping press held long is a stop too, and its release changes nothing
         run(&c, HotkeyEvent::DictationDown, 30_000).await;
         assert_eq!(c.paster().delivered(), vec!["好"]);
         run(&c, HotkeyEvent::DictationUp, 40_000).await;
@@ -4487,7 +3791,6 @@ mod tests {
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
         assert_eq!(c.overlay().events().last().unwrap(), "hide");
-        // the next press starts a new recording; it is not taken for the stop of the old one
         run(&c, HotkeyEvent::DictationDown, 4000).await;
         assert_eq!(c.core().count("dictation.start"), 2);
         assert_eq!(c.phase(), Phase::Recording);
@@ -4541,7 +3844,6 @@ mod tests {
             .expect("the stop runs in a task");
         tokio::task::yield_now().await;
         run(&c, HotkeyEvent::DictationUp, 3100).await;
-        // impatient: two more presses while the core is still working
         run(&c, HotkeyEvent::DictationDown, 3500).await;
         run(&c, HotkeyEvent::DictationUp, 3600).await;
         run(&c, HotkeyEvent::DictationDown, 3800).await;
@@ -4553,7 +3855,6 @@ mod tests {
         stop.await.unwrap();
         assert_eq!(c.paster().delivered(), vec!["好"]);
         assert_eq!(c.phase(), Phase::Idle);
-        // and afterwards the key is a fresh start
         run(&c, HotkeyEvent::DictationDown, 9000).await;
         assert_eq!(c.core().count("dictation.start"), 2);
     }
@@ -4582,7 +3883,6 @@ mod tests {
 
     #[tokio::test]
     async fn toggle_the_stop_is_sent_even_before_the_start_was_answered() {
-        // press, release, press again quickly: the stop waits for the start's reply
         let (c, gate) = with_gated_start_in(
             DictationMode::Toggle,
             FakeCore::with("dictation.stop", stop_result("好", None)),
@@ -4622,11 +3922,8 @@ mod tests {
         assert_eq!(c.core().count("dictation.stop"), 0);
     }
 
-    // ---------- hold mode: hold to talk, release to stop ----------
-
     #[tokio::test]
     async fn hold_a_quick_press_stops_too_however_short() {
-        // The old auto-detection took a press under 350 ms for a tap and left the recording on.
         let c = controller(
             FakeCore::with("dictation.stop", stop_result("好", None)),
             FakePaster::pasting("notepad.exe"),
@@ -4645,7 +3942,7 @@ mod tests {
             FakePaster::pasting("notepad.exe"),
         );
         run(&c, HotkeyEvent::DictationDown, 0).await;
-        run(&c, HotkeyEvent::DictationDown, 500).await; // auto-repeat
+        run(&c, HotkeyEvent::DictationDown, 500).await;
         assert_eq!(c.phase(), Phase::Recording);
         assert_eq!(
             c.core().count("dictation.stop"),
@@ -4679,8 +3976,6 @@ mod tests {
         assert_eq!(c.core().count("dictation.stop"), 1);
     }
 
-    // ---------- the mode can change; it takes effect from the next dictation ----------
-
     #[tokio::test]
     async fn changing_the_mode_during_a_toggle_dictation_takes_effect_from_the_next_one() {
         let c = toggle_controller(
@@ -4689,7 +3984,6 @@ mod tests {
         );
         run(&c, HotkeyEvent::DictationDown, 0).await;
         c.mode().set(DictationMode::Hold);
-        // this dictation is still a toggle one: the release does not stop it
         run(&c, HotkeyEvent::DictationUp, 200).await;
         assert_eq!(c.phase(), Phase::Recording);
         assert_eq!(c.core().count("dictation.stop"), 0);
@@ -4698,7 +3992,6 @@ mod tests {
         run(&c, HotkeyEvent::DictationUp, 3100).await;
         assert_eq!(c.phase(), Phase::Idle);
 
-        // the next one is a hold dictation
         run(&c, HotkeyEvent::DictationDown, 6000).await;
         run(&c, HotkeyEvent::DictationUp, 6100).await;
         assert_eq!(c.core().count("dictation.start"), 2);
@@ -4714,12 +4007,10 @@ mod tests {
         );
         run(&c, HotkeyEvent::DictationDown, 0).await;
         c.mode().set(DictationMode::Toggle);
-        // this dictation is still a hold one: the release stops it
         run(&c, HotkeyEvent::DictationUp, 900).await;
         assert_eq!(c.core().count("dictation.stop"), 1);
         assert_eq!(c.phase(), Phase::Idle);
 
-        // the next one is a toggle dictation
         run(&c, HotkeyEvent::DictationDown, 5000).await;
         run(&c, HotkeyEvent::DictationUp, 5100).await;
         assert_eq!(c.phase(), Phase::Recording);
@@ -4767,8 +4058,6 @@ mod tests {
         assert_eq!(c.overlay().events().last().unwrap(), "hide");
         assert_eq!(c.phase(), Phase::Idle);
     }
-
-    // ---------- a microphone that picked up no sound ----------
 
     fn empty_result(silent: bool) -> Value {
         json!({"id": null, "text": "", "fallback_reason": "empty", "silent": silent})
@@ -4892,7 +4181,6 @@ mod tests {
             .on_hotkey(HotkeyEvent::DictationUp, 900)
             .expect("the stop runs in a task");
         tokio::task::yield_now().await;
-        // Esc, then a new press: the new recording is the current session, the old stop is stale
         run(&c, HotkeyEvent::Cancel, 1000).await;
         run(&c, HotkeyEvent::DictationDown, 1500).await;
         assert_eq!(c.phase(), Phase::Recording);
@@ -4926,8 +4214,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_microphone_macos_has_not_decided_yet_is_asked_and_the_press_shows_no_listening() {
-        // A recording that waited for macOS's question showed 聆聽中 before it could hear, and a key
-        // let go meanwhile stopped it the moment it started: the press is told to come again instead.
         let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
         let sink = seen.clone();
         let c = controller(FakeCore::default(), FakePaster::pasting("notepad.exe"))
@@ -5004,7 +4290,6 @@ mod tests {
         assert_eq!(c.overlay().events().last().unwrap(), &notice(NO_MIC.zh));
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
-        // the release of that press does nothing
         run(&c, HotkeyEvent::DictationUp, 900).await;
         assert_eq!(c.core().count("dictation.stop"), 0);
         assert_eq!(c.overlay().events().last().unwrap(), &notice(NO_MIC.zh));
@@ -5046,10 +4331,8 @@ mod tests {
         run(&c, HotkeyEvent::Cancel, 2000).await;
         assert_eq!(c.core().count("dictation.cancel"), 1);
         assert_eq!(c.phase(), Phase::Idle);
-        // hold mode: the release after Esc does nothing
         run(&c, HotkeyEvent::DictationUp, 2500).await;
         assert_eq!(c.core().count("dictation.stop"), 0);
-        // and the next press starts afresh
         run(&c, HotkeyEvent::DictationDown, 4000).await;
         assert_eq!(c.core().count("dictation.start"), 2);
         assert_eq!(c.phase(), Phase::Recording);
@@ -5073,8 +4356,6 @@ mod tests {
         });
         waiting.recv().unwrap();
 
-        // Start precisely after finish's idle check, before its hide is published. A real
-        // window call may wait here for the UI thread; a new hotkey arrives on another worker.
         let next = c.clone();
         let runtime = tokio::runtime::Handle::current();
         let (attempted, attempt) = std::sync::mpsc::sync_channel(0);
@@ -5087,8 +4368,6 @@ mod tests {
             task
         });
         attempt.recv().unwrap();
-        // The controller queues this start behind the unfinished overlay transition. Completing
-        // it at once instead would expose show -> show -> hide.
         let _ = start_done.recv_timeout(std::time::Duration::from_millis(100));
         resume.send(()).unwrap();
         finish.join().unwrap();
@@ -5177,9 +4456,6 @@ mod tests {
         assert_eq!(c.cancel().last(), Some(false));
     }
 
-    // ---------- failures get a word from Raphael ----------
-
-    /// The overlay's last call is the notice `expected`: no hide came after it to cancel it.
     fn ends_with_notice(c: &Ctl, expected: &str) {
         let events = c.overlay().events();
         assert_eq!(events.last().unwrap(), &notice(expected), "{events:?}");
@@ -5192,7 +4468,6 @@ mod tests {
             ("en", NO_MIC.en),
             ("ja", NO_MIC.ja),
             ("fr", NO_MIC.text("fr")),
-            // An unknown interface locale uses English, never a pair.
             ("ar", NO_MIC.en),
         ] {
             let c = controller(
@@ -5389,18 +4664,15 @@ mod tests {
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
 
-        // the same down-state: no second notice, the emblem just goes away
         run(&c, HotkeyEvent::DictationUp, 300).await;
         run(&c, HotkeyEvent::DictationDown, 5000).await;
         let events = c.overlay().events();
         assert_eq!(&events[2..], ["show:listening", "hide"]);
-        // a core.down while it is down changes nothing
         c.on_core_down();
         run(&c, HotkeyEvent::DictationUp, 5300).await;
         run(&c, HotkeyEvent::DictationDown, 9000).await;
         assert_eq!(c.overlay().events().last().unwrap(), "hide");
 
-        // back up, then down again: a new down-state gets its notice
         c.on_core_restarted();
         run(&c, HotkeyEvent::DictationUp, 9300).await;
         run(&c, HotkeyEvent::DictationDown, 12000).await;
@@ -5432,7 +4704,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_core_down_notification_keeps_the_notice_once() {
-        // core.down comes first; the press after it still gets the notice, once.
         let c = controller(
             FakeCore::failing(
                 "dictation.start",
@@ -5472,7 +4743,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_start_timeout_gets_one_recovery_cancel_without_a_session_id() {
-        // The core may still start the session after the timeout; nobody would ever stop it.
         let c = controller(
             FakeCore::failing("dictation.start", RpcError::new(TIMEOUT, "timed out")),
             FakePaster::pasting("notepad.exe"),
@@ -5523,7 +4793,6 @@ mod tests {
             .filter(|e| **e == notice(OFFLINE.zh))
             .count();
         assert_eq!(offline, 1);
-        // Both deliveries complete; the first then queues the once-per-session notice.
         assert_eq!(
             c.overlay().events(),
             vec![
@@ -5555,7 +4824,6 @@ mod tests {
 
     #[tokio::test]
     async fn paste_last_hotkey_cancels_a_fresh_recording() {
-        // Right Alt+V: the Right Alt went down first (a start in either mode), then V
         for mode in BOTH_MODES {
             let c = controller_in(
                 mode,
@@ -5577,7 +4845,6 @@ mod tests {
                 vec!["show:listening", "hide"],
                 "{mode:?}: dropped quietly"
             );
-            // the release of the Right Alt does nothing
             run(&c, HotkeyEvent::DictationUp, 300).await;
             assert_eq!(c.core().count("dictation.stop"), 0, "{mode:?}");
             assert_eq!(c.phase(), Phase::Idle, "{mode:?}");
@@ -5586,8 +4853,6 @@ mod tests {
 
     #[tokio::test]
     async fn paste_last_leaves_the_next_press_a_start_in_both_modes() {
-        // In toggle mode a detector that still thought it was listening would take the next
-        // press for a stop of the recording that Right Alt+V dropped.
         for mode in BOTH_MODES {
             let c = controller_in(
                 mode,
@@ -5609,8 +4874,6 @@ mod tests {
 
     #[tokio::test]
     async fn paste_last_after_the_dictation_key_was_let_go_in_toggle_mode_still_cancels() {
-        // Toggle mode, a quick tap on Right Alt then a V within the second (the key is up and
-        // the recording runs): the same fresh recording, dropped the same way.
         let c = toggle_controller(
             FakeCore::with(
                 "history.latest",
@@ -5672,13 +4935,10 @@ mod tests {
         }
     }
 
-    // ---------- the tidy key ----------
-
     fn tidied(text: &str) -> Value {
         json!({"text": text, "cleaned": true, "fallback_reason": null})
     }
 
-    /// A tidy key on a window with `selection` selected, answered by the core with `reply`.
     fn tidy_controller(mode: DictationMode, selection: &str, reply: Value) -> Ctl {
         controller_in(
             mode,
@@ -5708,7 +4968,6 @@ mod tests {
                 "{mode:?}"
             );
             assert_eq!(c.paster().clipboard(), USER_CLIPBOARD, "{mode:?}");
-            // the dictation's own working state, then the completion: nothing new on the overlay
             assert_eq!(
                 c.overlay().events(),
                 vec!["show:thinking", "hide"],
@@ -5725,7 +4984,6 @@ mod tests {
             );
             assert_eq!(c.phase(), Phase::Idle, "{mode:?}");
             assert_eq!(c.cancel().last(), Some(false), "{mode:?}");
-            // not a dictation: the core hears of nothing else, and nothing is in the history
             assert_eq!(c.core().count("dictation.start"), 0, "{mode:?}");
             assert_eq!(c.core().count("dictation.cancel"), 0, "{mode:?}");
             assert_eq!(c.core().count("dictation.tidy"), 1, "{mode:?}");
@@ -5757,7 +5015,6 @@ mod tests {
 
     #[tokio::test]
     async fn right_alt_and_t_drop_the_dictation_that_the_right_alt_started() {
-        // Right Alt+T: the Right Alt went down first (a start in either mode), then T
         for mode in BOTH_MODES {
             let c = tidy_controller(mode, "原文", tidied("整理後。"));
             run(&c, HotkeyEvent::DictationDown, 0).await;
@@ -5772,11 +5029,9 @@ mod tests {
                 vec!["show:listening", "show:thinking", "hide"],
                 "{mode:?}: the recording's emblem goes on thinking"
             );
-            // the release of the Right Alt does nothing, and no recording is left behind
             run(&c, HotkeyEvent::DictationUp, 300).await;
             assert_eq!(c.core().count("dictation.stop"), 0, "{mode:?}");
             assert_eq!(c.phase(), Phase::Idle, "{mode:?}");
-            // and the next press is a start, in toggle mode too
             run(&c, HotkeyEvent::DictationDown, 5000).await;
             assert_eq!(c.core().count("dictation.start"), 2, "{mode:?}");
             assert_eq!(c.core().count("dictation.stop"), 0, "{mode:?}");
@@ -5813,7 +5068,6 @@ mod tests {
         );
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
-        // the notice is in the interface language and in that one alone
         let c = controller(
             FakeCore::default(),
             FakePaster::pasting("notepad.exe").selecting(Selection::Nothing),
@@ -5888,8 +5142,6 @@ mod tests {
         }
     }
 
-    /// macOS without Accessibility (a rebuilt app whose old switch still shows on): the text stays on
-    /// the clipboard and the overlay says why and what to press, rather than a paste that never came.
     #[tokio::test]
     async fn a_paste_without_accessibility_says_so_and_leaves_the_text_copied() {
         let c = controller(
@@ -5974,7 +5226,6 @@ mod tests {
             c.overlay().events().last().unwrap(),
             &notice(TIDY_FAILED.zh)
         );
-        // one that is exactly as long as allowed is tidied
         let c = tidy_controller(
             DictationMode::Hold,
             &"字".repeat(TIDY_MAX_CHARS),
@@ -6017,7 +5268,6 @@ mod tests {
             );
             assert_eq!(c.overlay().events(), vec!["show:listening"], "{mode:?}");
         }
-        // a dictation that is being processed keeps the overlay
         let (core, gate) =
             FakeCore::with("dictation.stop", stop_result("好", None)).gated("dictation.stop");
         let c = controller(
@@ -6057,7 +5307,6 @@ mod tests {
         let tidy = c
             .on_hotkey(HotkeyEvent::Tidy, 5000)
             .expect("the tidy runs in a task");
-        // let it copy and reach the core
         while c.core().count("dictation.tidy") == 0 {
             tokio::task::yield_now().await;
         }
@@ -6067,10 +5316,8 @@ mod tests {
             Some(false),
             "Esc stays the app's while it works"
         );
-        // the dictation key is ignored while it works, as while a dictation is processed
         run(&c, HotkeyEvent::DictationDown, 5200).await;
         assert_eq!(c.core().count("dictation.start"), 0);
-        // the window's Stop ends it; the late reply is dropped
         run(&c, HotkeyEvent::Cancel, 5400).await;
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
@@ -6081,7 +5328,6 @@ mod tests {
             "a cancelled tidy pastes nothing"
         );
         assert_eq!(c.overlay().events().last().unwrap(), "hide");
-        // afterwards the dictation key starts a dictation
         run(&c, HotkeyEvent::DictationDown, 9000).await;
         assert_eq!(c.core().count("dictation.start"), 1);
     }
@@ -6161,9 +5407,6 @@ mod tests {
         );
     }
 
-    // ---------- stop and cancel wait for the session's start reply ----------
-
-    /// A controller whose `dictation.start` reply is held back until the returned gate is opened.
     fn with_gated_start(core: FakeCore) -> (Ctl, Arc<Notify>) {
         with_gated_start_in(DictationMode::Hold, core)
     }
@@ -6183,7 +5426,6 @@ mod tests {
             .on_hotkey(HotkeyEvent::DictationDown, 0)
             .expect("the start runs in a task");
         tokio::task::yield_now().await;
-        // released while the core is still starting
         let up = c
             .on_hotkey(HotkeyEvent::DictationUp, 400)
             .expect("the stop runs in a task");
@@ -6222,7 +5464,6 @@ mod tests {
             .on_hotkey(HotkeyEvent::Cancel, 150)
             .expect("the cancel runs in a task");
         settle().await;
-        // the user sees the cancel at once; the core hears of it once it has started
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
         assert_eq!(
@@ -6273,7 +5514,6 @@ mod tests {
         down.await.unwrap();
         up.await.unwrap();
         esc.await.unwrap();
-        // the stop was overtaken by the cancel: it is not sent at all, so nothing is transcribed
         assert_eq!(
             c.core().order(),
             vec![
@@ -6310,7 +5550,6 @@ mod tests {
         assert_eq!(c.core().count("dictation.stop"), 0);
         assert_eq!(c.core().count("dictation.cancel"), 0);
         assert!(c.paster().delivered().is_empty());
-        // the start's own error path took care of the overlay
         assert_eq!(
             c.overlay().events(),
             vec!["show:listening", "mode:thinking", "hide"]
@@ -6337,7 +5576,6 @@ mod tests {
         down.await.unwrap();
         esc.await.unwrap();
         assert_eq!(c.core().count("dictation.cancel"), 0);
-        // Esc already hid the emblem; the late failure must not put a notice over it
         assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
         assert_eq!(c.phase(), Phase::Idle);
     }
@@ -6385,25 +5623,17 @@ mod tests {
         assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
-        // The busy session is somebody else's, so the id we made up means nothing to the core:
-        // the recovery cancel names no session and cancels whatever is active.
         assert_eq!(c.core().count("dictation.cancel"), 1);
         assert_eq!(c.core().call_params("dictation.cancel"), json!({}));
-        // no automatic retry of the start
         assert_eq!(c.core().count("dictation.start"), 1);
-        // the user's next press starts normally
         run(&c, HotkeyEvent::DictationUp, 900).await;
         run(&c, HotkeyEvent::DictationDown, 5000).await;
         assert_eq!(c.core().count("dictation.start"), 2);
-        // (the fake core stays busy, so that press gets its own recovery cancel)
         assert_eq!(c.core().count("dictation.cancel"), 2);
     }
 
     #[tokio::test]
     async fn a_busy_reply_after_escape_sends_no_recovery_cancel() {
-        // Esc has ended the session, and the user may have started the next one already: a
-        // cancel without a session id could kill that one. The stuck session is cleared by the
-        // recovery of the next BUSY instead.
         let (c, gate) = with_gated_start(FakeCore::failing(
             "dictation.start",
             RpcError::new(1003, "busy"),
@@ -6423,8 +5653,6 @@ mod tests {
         assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
         assert_eq!(c.phase(), Phase::Idle);
     }
-
-    // ---------- the end of a session ----------
 
     #[tokio::test]
     async fn global_escape_ends_at_recording_release_for_dictation_and_questions() {
@@ -6467,21 +5695,15 @@ mod tests {
             FakePaster::pasting("notepad.exe"),
         );
         *c.cancel().probe.lock().unwrap() = Some(c.state.clone());
-        // a dictation to the end
         run(&c, HotkeyEvent::DictationDown, 0).await;
         run(&c, HotkeyEvent::DictationUp, 900).await;
-        // Esc
         run(&c, HotkeyEvent::DictationDown, 5000).await;
         run(&c, HotkeyEvent::Cancel, 5100).await;
-        // the core restarting
         run(&c, HotkeyEvent::DictationDown, 9000).await;
         c.on_core_restarted();
-        // Right Alt+V
         run(&c, HotkeyEvent::DictationDown, 12000).await;
         run(&c, HotkeyEvent::PasteLast, 12200).await;
 
-        // A session that starts right after another ended must not have its keys switched off by
-        // the old one: so the switch moves together with the phase, under the lock.
         let sets = c.cancel().sets();
         assert_eq!(
             sets.iter().map(|(on, _)| *on).collect::<Vec<_>>(),
@@ -6495,8 +5717,6 @@ mod tests {
 
     #[test]
     fn escape_while_the_paste_is_queued_stops_the_paste() {
-        // One thread for blocking work, kept busy: the paste has to wait in the queue, which is
-        // where Esc can still catch it.
         let runtime = tokio::runtime::Builder::new_current_thread()
             .max_blocking_threads(1)
             .enable_all()
@@ -6559,17 +5779,13 @@ mod tests {
             vec!["show:listening", "mode:thinking", "hide"]
         );
 
-        // the reply of the old core's session turns up anyway
         gate.notify_one();
         up.await.unwrap();
         assert!(c.paster().delivered().is_empty());
         assert_eq!(c.overlay().events(), events_after_restart);
         assert_eq!(c.phase(), Phase::Idle);
-        // the dead core is not sent a cancel
         assert_eq!(c.core().count("dictation.cancel"), 0);
     }
-
-    // ---------- Right Alt+V: the one-second boundary ----------
 
     #[tokio::test]
     async fn paste_last_just_under_a_second_after_the_start_cancels_the_recording() {
@@ -6608,8 +5824,6 @@ mod tests {
             assert_eq!(c.paster().delivered(), vec!["上一次"], "{mode:?}");
         }
     }
-
-    // ---------- progress after the stop ----------
 
     #[test]
     fn only_confirmed_successful_delivery_reaches_one_hundred_percent() {
@@ -6712,7 +5926,6 @@ mod tests {
         c.on_progress(&progress_params(&id, "transcribing", 0, 1));
         assert!(c.overlay().progress().is_empty());
         run(&c, HotkeyEvent::DictationUp, 900).await;
-        // the dictation is over: a late message for it changes nothing
         c.on_progress(&progress_params(&id, "cleaning", 1, 1));
         assert_eq!(c.overlay().progress(), vec!["progress:done:0/0:0"]);
     }
@@ -6736,7 +5949,6 @@ mod tests {
             c.on_progress(&params);
         }
         assert!(c.overlay().progress().is_empty());
-        // counts past u32 are clamped, a missing or bad audio length is 0
         c.on_progress(&json!({
             "session_id": id, "stage": "transcribing", "done": 1, "total": u64::MAX,
             "audio_seconds": "long",
@@ -6803,9 +6015,6 @@ mod tests {
         assert!(c.overlay().progress().is_empty());
     }
 
-    // ---------- learning from the user's corrections ----------
-
-    /// Records what the controller tells its after-paste hook.
     #[derive(Default)]
     struct FakeHook(Mutex<Vec<String>>);
 
@@ -6891,7 +6100,6 @@ mod tests {
         assert_eq!(c.phase(), Phase::Recording);
         release.send(()).unwrap();
         finishing.await.unwrap();
-        // The already-started OS paste can complete, but its old learning hook cannot restart.
         assert_eq!(c.paster().delivered(), ["old dictation"]);
         assert_eq!(*hook.0.lock().unwrap(), ["started", "started"]);
         assert_eq!(c.phase(), Phase::Recording);
@@ -6958,7 +6166,6 @@ mod tests {
         let second_receipt = second.receipt.as_ref().unwrap();
         let second_stamp = (second_receipt.sequence, second_receipt.started);
         assert!(first_stamp.0 < second_stamp.0);
-        // A delayed first continuation must not consume or impersonate the second receipt.
         c.learn_after_paste("same dictated text", target.as_ref(), Some(second));
         c.learn_after_paste("same dictated text", target.as_ref(), Some(first));
         assert_eq!(*hook.0.lock().unwrap(), [second_stamp, first_stamp]);
@@ -6990,8 +6197,6 @@ mod tests {
         core.script("dictionary.learn", Ok(json!({"learned": ["手提電話"]})));
         let core = Arc::new(core);
         let overlay = Arc::new(FakeOverlay::default());
-        // The field: the pasted text, the user's fix (read twice: it settled), then the box
-        // cleared by sending.
         let fixed = pasted.replacen("首機", "手提電話", 1);
         let probe = Arc::new(FakeProbe::reading(vec![
             text(pasted),
@@ -7043,14 +6248,9 @@ mod tests {
         assert_eq!(probe.asked.lock().unwrap()[0].process_name, "LINE.exe");
     }
 
-    // ====================================================================================
-    // Questions to Raphael: the agent keys
-    // ====================================================================================
-
     use HotkeyEvent::{AgentDown, AgentUp, Cancel, DictationDown, DictationUp};
 
     impl FakeCore {
-        /// The params of every call of `method`, oldest first.
         fn all_params(&self, method: &str) -> Vec<Value> {
             self.calls
                 .lock()
@@ -7062,17 +6262,14 @@ mod tests {
         }
     }
 
-    /// What `dictation.stop` answers for a question: the transcript, nothing else.
     fn transcript(text: &str) -> Value {
         json!({"purpose": "agent", "text": text, "stt": text, "audio_seconds": 2.5})
     }
 
-    /// The agent's answer.
     fn answer(prefix: &str, text: &str) -> Value {
         json!({"status": "done", "turn_id": 1, "prefix": prefix, "text": text})
     }
 
-    /// The agent wants a YES/NO first.
     fn question(id: &str, timeout_ms: u64) -> Value {
         question_of_tier(id, "T2", timeout_ms)
     }
@@ -7088,36 +6285,30 @@ mod tests {
         })
     }
 
-    /// The overlay call that shows [`question`].
     fn asked(id: &str, timeout_ms: u64) -> String {
         format!("ask:{id}|T2|問|要複製到剪貼簿嗎？|是|否|{timeout_ms}")
     }
 
-    /// A core whose speech is "幫我複製這句話" and whose agent replies `reply`.
     fn agent_core(reply: Value) -> FakeCore {
         let core = FakeCore::with("dictation.stop", transcript("幫我複製這句話"));
         core.script("agent.ask", Ok(reply));
         core
     }
 
-    /// A controller in hold mode whose agent replies `reply`.
     fn agent(reply: Value) -> Ctl {
         controller(agent_core(reply), FakePaster::pasting("chrome.exe"))
     }
 
-    /// A whole question in hold mode, up to the answer being shown.
     async fn ask_aloud(c: &Ctl) {
         run(c, AgentDown, 0).await;
         run(c, AgentUp, 900).await;
     }
 
-    /// A question in hold mode, with the key released: its turn runs in the task returned.
     async fn start_turn(c: &Ctl) -> JoinHandle<()> {
         run(c, AgentDown, 0).await;
         c.on_hotkey(AgentUp, 900).expect("the turn runs in a task")
     }
 
-    /// Lets the tasks run until the question is in `stage`.
     async fn until_stage(c: &Ctl, stage: AgentStage) {
         for _ in 0..200 {
             if c.agent_stage() == Some(stage) {
@@ -7131,12 +6322,10 @@ mod tests {
         );
     }
 
-    /// What the voice slot is doing for a question, not counting the turns that left it.
     fn voice_stage(c: &Ctl) -> Option<AgentStage> {
         lock(&c.state).agent
     }
 
-    /// The agent asks for confirmation `c-1`, which is on screen; `agent.confirm` answers 了.
     async fn question_on_screen(timeout_ms: u64) -> (Ctl, JoinHandle<()>) {
         let core = agent_core(question("c-1", timeout_ms));
         core.script("agent.confirm", Ok(answer("了", "已複製到剪貼簿。")));
@@ -7146,7 +6335,6 @@ mod tests {
         (c, turn)
     }
 
-    /// Like [`question_on_screen`], but `agent.confirm` waits for the gate that is returned.
     async fn gated_question_on_screen(timeout_ms: u64) -> (Ctl, JoinHandle<()>, Arc<Notify>) {
         let core = agent_core(question("c-1", timeout_ms));
         core.script("agent.confirm", Ok(answer("了", "已複製到剪貼簿。")));
@@ -7157,8 +6345,6 @@ mod tests {
         (c, turn, gate)
     }
 
-    // ---------- the reports of the background worker ----------
-
     #[tokio::test]
     async fn a_report_of_the_background_is_said_when_nothing_is_going_on() {
         let c = controller(FakeCore::default(), FakePaster::pasting("chrome.exe"));
@@ -7168,7 +6354,6 @@ mod tests {
             Some(Duration::from_millis(agent::say_hold_ms("三項待辦。")))
         );
         assert_eq!(c.overlay().events(), vec!["say:告|三項待辦。"]);
-        // It is no session: nothing is left to end, and Esc is not taken for it.
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.agent_stage(), None);
         assert_eq!(c.cancel().last(), None);
@@ -7238,8 +6423,6 @@ mod tests {
             "the recording replaced the report"
         );
     }
-
-    // ---------- the whole way ----------
 
     #[tokio::test(start_paused = true)]
     async fn esc_hides_an_answer_on_screen() {
@@ -7323,12 +6506,9 @@ mod tests {
             c.overlay().events(),
             vec!["greet", "mode:thinking", "say:答|台北現在二十四度。"]
         );
-        // It is nobody's to paste, and the history is not asked either.
         assert!(c.paster().delivered().is_empty());
         assert_eq!(c.core().count("history.latest"), 0);
 
-        // The answer stays readable; only an explicit UI Stop may dismiss it in the background.
-        // The voice slot is free meanwhile: the answer is a turn of its own.
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.agent_stage(), Some(AgentStage::Speaking));
         assert_eq!(c.cancel().last(), Some(false));
@@ -7393,10 +6573,8 @@ mod tests {
         let c = agent(answer("答", "好"));
         run(&c, AgentDown, 0).await;
         c.mode().set(DictationMode::Toggle);
-        // still a hold question: the release stops it
         run(&c, AgentUp, 900).await;
         assert_eq!(c.core().count("dictation.stop"), 1);
-        // the next one is a toggle question
         run(&c, AgentDown, 9000).await;
         run(&c, AgentUp, 9100).await;
         assert_eq!(c.core().count("dictation.start"), 2);
@@ -7433,7 +6611,6 @@ mod tests {
             );
         }
 
-        // a language the app does not have is the default one, like the greeting
         let c = agent(answer("答", "好"));
         c.language().set("fr");
         ask_aloud(&c).await;
@@ -7492,7 +6669,6 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_click_that_took_the_focus_gives_it_back_to_the_app_in_front() {
         let (c, turn) = question_on_screen(30_000).await;
-        // the overlay was activated by the click on its button
         *c.paster().stolen.lock().unwrap() = true;
         c.on_confirm("c-1", true);
         turn.await.unwrap();
@@ -7510,10 +6686,6 @@ mod tests {
         assert!(c.paster().refocused.lock().unwrap().is_empty());
     }
 
-    // ---------- the main window: typed questions and the card of the YES/NO question ----------
-
-    /// A controller whose agent replies `reply` (and 了 to a confirmation), and the questions the
-    /// main window heard of.
     fn questioning(reply: Value) -> (Ctl, Arc<Mutex<Vec<QuestionNews>>>) {
         let core = agent_core(reply);
         core.script("agent.confirm", Ok(answer("了", "已複製到剪貼簿。")));
@@ -7524,7 +6696,6 @@ mod tests {
         (c, heard)
     }
 
-    /// The prompt of [`question`].
     fn prompt(id: &str, timeout_ms: u64) -> AskPrompt {
         AskPrompt {
             member_id: None,
@@ -7559,7 +6730,6 @@ mod tests {
                 .as_str()
                 .is_some_and(|id| !id.is_empty())
         );
-        // The overlay says the answer, without Raphael's reports of the wait: the window has its own.
         assert_eq!(c.overlay().events(), vec!["say:答|會，下午七成。"]);
         assert_eq!(c.agent_stage(), Some(AgentStage::Speaking));
     }
@@ -7762,7 +6932,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_members_answer_stays_in_its_thread_and_is_never_a_failure_on_the_overlay() {
-        // A member speaks plainly, with no prefix: its answer is not Raphael's to say.
         let c = agent(answer("", "おはようございます。"));
         c.ask_typed_with("早安", Vec::new(), 1)
             .unwrap()
@@ -7864,7 +7033,6 @@ mod tests {
         }
     }
 
-    /// With a picture attached, the composer's voice button once sent the voice turn without it.
     #[tokio::test]
     async fn a_composers_voice_message_carries_its_words_files_and_quote_to_the_agent() {
         for (member, conversation, quick) in [(3, 42, false), (0, 4, true)] {
@@ -7944,7 +7112,6 @@ mod tests {
         assert_eq!(params["text"], "幫我複製這句話");
         assert_eq!(params.get("attachments"), None);
         assert_eq!(params.get("quote"), None);
-        // The question is with the agent: a late hand-over finds no recording, and the next question starts clean.
         assert!(!c.voice_composed(3, 42, composed("late")));
         run(&c, AgentDown, 2000).await;
         run(&c, AgentUp, 2900).await;
@@ -8030,7 +7197,6 @@ mod tests {
                 .iter()
                 .all(|event| !event.starts_with("notice"))
         );
-        // The next global hotkey has no member target left over from the composer.
         run(&c, AgentDown, 2000).await;
         run(&c, AgentUp, 2900).await;
         assert_eq!(c.core().call_params("agent.ask").get("member_id"), None);
@@ -8040,7 +7206,6 @@ mod tests {
         );
     }
 
-    /// The owner's report, twice: after the composer's microphone, the dictation key did nothing until the answer came.
     #[tokio::test]
     async fn dictation_works_while_a_question_said_in_a_conversation_is_answered() {
         for member in [0, 3] {
@@ -8105,10 +7270,6 @@ mod tests {
         }
     }
 
-    // ---------- a question said to the overlay, and the dictation key ----------
-
-    /// A question said to the overlay (Alt+Space) and let go, up to its turn having left the voice
-    /// slot; the turn is returned.
     async fn quick_question(c: &Ctl, mode: DictationMode, at: u64) -> JoinHandle<()> {
         run(c, AgentDown, at).await;
         let turn = end_question(c, mode, at + 900).expect("the turn runs in a task");
@@ -8121,7 +7282,6 @@ mod tests {
         panic!("the question never left the voice slot");
     }
 
-    /// The end of a dictation, with the paste done: the paused clock must not move meanwhile.
     async fn finish_dictation(c: &Ctl, mode: DictationMode, at: u64) {
         if let Some(stop) = end_dictation(c, mode, at) {
             while !stop.is_finished() {
@@ -8131,7 +7291,6 @@ mod tests {
         }
     }
 
-    /// Every answer the overlay was told to say, oldest first.
     fn says(c: &Ctl) -> Vec<String> {
         c.overlay()
             .events()
@@ -8140,7 +7299,6 @@ mod tests {
             .collect()
     }
 
-    /// A controller whose quick questions wait for the gate and whose dictations are "Dictated text".
     fn quick_controller(mode: DictationMode, reply: Value) -> (Ctl, Arc<Notify>) {
         let (core, gate) = agent_core(reply).gated("agent.ask");
         core.script("dictation.stop", Ok(stop_result("Dictated text", None)));
@@ -8150,8 +7308,6 @@ mod tests {
         )
     }
 
-    /// The dictation key once did nothing while a question said to
-    /// the overlay was answered.
     #[tokio::test(start_paused = true)]
     async fn dictation_works_while_a_question_said_to_the_overlay_is_answered() {
         for mode in BOTH_MODES {
@@ -8176,7 +7332,6 @@ mod tests {
             );
             gate.notify_one();
             turn.await.unwrap();
-            // The dictation is over, so the answer is shown as it always was.
             assert_eq!(says(&c), ["say:Answer|Done"], "{mode:?}");
         }
     }
@@ -8189,7 +7344,6 @@ mod tests {
         assert_eq!(c.phase(), Phase::Idle);
         run(&c, DictationDown, 2000).await;
         assert_eq!(c.phase(), Phase::Recording);
-        // The recording has the overlay; the card of the window still has the question.
         assert_eq!(c.overlay().events().last().unwrap(), "show:listening");
         assert!(c.open_question().is_some());
         finish_dictation(&c, DictationMode::Hold, 3200).await;
@@ -8216,7 +7370,6 @@ mod tests {
             run(&c, DictationDown, 2000).await;
             gate.notify_one();
             turn.await.unwrap();
-            // The overlay shows the dictation alone, however long it lasts.
             assert!(says(&c).is_empty(), "{mode:?}");
             assert_eq!(c.agent_stage(), Some(AgentStage::Speaking), "{mode:?}");
             tokio::time::advance(Duration::from_secs(60)).await;
@@ -8234,7 +7387,6 @@ mod tests {
             settle().await;
             assert_eq!(says(&c), ["say:Answer|Done"], "{mode:?}");
             assert_eq!(c.overlay().events().last().unwrap(), "say:Answer|Done");
-            // ... for its ordinary time.
             let hold = Duration::from_millis(agent::say_hold_ms("Done"));
             tokio::time::advance(hold - Duration::from_millis(1)).await;
             settle().await;
@@ -8261,7 +7413,6 @@ mod tests {
                 ["show:listening"],
                 "{mode:?}: the dictation's emblem replaces the answer, nothing is hidden between"
             );
-            // The clock of the answer that was on screen does not end it.
             tokio::time::advance(Duration::from_secs(120)).await;
             settle().await;
             assert_eq!(lock(&c.typed).len(), 1, "{mode:?}");
@@ -8294,7 +7445,6 @@ mod tests {
         first.await.unwrap();
         finish_dictation(&c, DictationMode::Hold, 3200).await;
         assert!(says(&c).is_empty(), "the first answer still waits");
-        // A newer question is asked before the held answer was shown.
         run(&c, AgentDown, 4000).await;
         let second = c.on_hotkey(AgentUp, 4900).unwrap();
         for _ in 0..200 {
@@ -8320,7 +7470,6 @@ mod tests {
             vec![answer("One", "first"), answer("Two", "second")],
         );
         let first = quick_question(&c, DictationMode::Hold, 0).await;
-        // The second question is asked while the first is still worked on.
         run(&c, AgentDown, 4000).await;
         let second = c.on_hotkey(AgentUp, 4900).unwrap();
         for _ in 0..200 {
@@ -8366,10 +7515,8 @@ mod tests {
         run(&c, DictationDown, 2000).await;
         gate.notify_one();
         turn.await.unwrap();
-        // The first Esc ends the recording; the held answer is still there.
         run(&c, Cancel, 2500).await;
         assert_eq!(lock(&c.typed).len(), 1);
-        // Esc with nothing else going on stops the answer too.
         run(&c, Cancel, 3000).await;
         assert!(lock(&c.typed).is_empty());
         tokio::time::advance(FRONT_POLL * 4).await;
@@ -8416,7 +7563,6 @@ mod tests {
             gate.notify_one();
             turn.await.unwrap();
             assert_eq!(c.agent_stage(), Some(AgentStage::Speaking));
-            // Nothing but the controller's own tasks keep the held answer.
             assert!(Arc::strong_count(&overlay) > 2);
         });
         drop(runtime);
@@ -8609,7 +7755,6 @@ mod tests {
         );
         tokio::time::advance(Duration::from_secs(2)).await;
         let stop = c.on_hotkey(DictationUp, 2000).unwrap();
-        // Keep the paused clock still while the blocking paste thread finishes.
         while !stop.is_finished() {
             tokio::task::yield_now().await;
         }
@@ -8786,8 +7931,6 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_chord_does_nothing_while_a_typed_question_waits() {
-        // Right Alt+T and Right Alt+V report the dictation key first; a typed YES/NO question that
-        // waits still holds them back (R-TIDY-01).
         for chord in [HotkeyEvent::Tidy, HotkeyEvent::PasteLast] {
             let (c, _) = questioning(question("waiting", 30_000));
             let typed = c.ask_typed("Confirm").unwrap();
@@ -9012,7 +8155,6 @@ mod tests {
             c.core().call_params("agent.confirm"),
             json!({"id": "c-1", "approved": true})
         );
-        // The overlay's question is answered too: the reply takes its place.
         assert_eq!(
             c.overlay().events().last().unwrap(),
             "say:了|已複製到剪貼簿。"
@@ -9043,7 +8185,6 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn an_answer_from_the_main_window_leaves_the_focus_with_it() {
         let (c, turn) = question_on_screen(30_000).await;
-        // The person went to Raphael's window to answer: it is in front now.
         *c.paster().stolen.lock().unwrap() = true;
         c.on_confirm_in_app("c-1", true);
         turn.await.unwrap();
@@ -9094,7 +8235,6 @@ mod tests {
             *heard.lock().unwrap(),
             [
                 QuestionNews::Open(Box::new(AskPrompt {
-                    // a turn of its own names whose it is
                     member_id: Some(0),
                     ..prompt("c-2", 30_000)
                 })),
@@ -9109,11 +8249,11 @@ mod tests {
         let sink = heard.clone();
         let c = agent(answer("答", "好"))
             .with_voice_level(Arc::new(move |level| sink.lock().unwrap().push(level)));
-        c.on_level(0.5); // nothing is recorded
+        c.on_level(0.5);
         run(&c, AgentDown, 0).await;
         c.on_level(0.25);
         run(&c, AgentUp, 900).await;
-        c.on_level(0.75); // the recording is over
+        c.on_level(0.75);
         assert_eq!(*heard.lock().unwrap(), [0.25]);
 
         let heard = Arc::new(Mutex::new(Vec::new()));
@@ -9191,7 +8331,6 @@ mod tests {
             events[events.len() - 2..],
             ["say:答|那就從高雄出發。", "notice:《了。已記下。》"]
         );
-        // Without the notice, the answer is all.
         let c = agent(answer("了", "已記下。"));
         ask_aloud(&c).await;
         assert_eq!(c.overlay().events().last().unwrap(), "say:了|已記下。");
@@ -9203,8 +8342,6 @@ mod tests {
         );
     }
 
-    // ---------- Right Alt+Space ----------
-
     #[tokio::test]
     async fn right_alt_and_space_asks_and_does_not_dictate_in_both_modes() {
         for mode in BOTH_MODES {
@@ -9213,7 +8350,6 @@ mod tests {
                 agent_core(answer("答", "好")),
                 FakePaster::pasting("chrome.exe"),
             );
-            // Only hold mode forwards the modifier press before the chord arrives.
             if mode == DictationMode::Hold {
                 run(&c, DictationDown, 0).await;
                 assert_eq!(c.agent_stage(), None, "{mode:?}");
@@ -9226,7 +8362,6 @@ mod tests {
             if mode == DictationMode::Hold {
                 assert_eq!(starts.len(), 2);
                 assert!(starts[0].get("purpose").is_none());
-                // Transfer the held recording without flickering or overlapping core sessions.
                 assert_eq!(
                     c.core().order(),
                     vec!["dictation.start", "dictation.cancel", "dictation.start"]
@@ -9262,7 +8397,6 @@ mod tests {
                 run(&c, AgentUp, 900).await;
                 run(&c, DictationUp, 950).await;
             } else {
-                // The release leaves the question listening. The next chord stops it.
                 run(&c, AgentUp, 200).await;
                 assert_eq!(c.phase(), Phase::Recording, "{mode:?}");
                 run(&c, AgentDown, 3000).await;
@@ -9293,7 +8427,6 @@ mod tests {
         run(&c, AgentDown, 150).await;
         run(&c, AgentUp, 200).await;
         assert_eq!(c.agent_stage(), Some(AgentStage::Listening));
-        // The worker delivers both logical edges when the standalone modifier is released.
         run(&c, DictationDown, 3000).await;
         run(&c, DictationUp, 3000).await;
         assert_eq!(c.core().count("dictation.stop"), 1);
@@ -9307,7 +8440,6 @@ mod tests {
 
     #[tokio::test]
     async fn right_alt_leaves_a_question_alone_while_its_own_key_decides() {
-        // toggle: the press that started the question is still down
         let c = controller_in(
             DictationMode::Toggle,
             agent_core(answer("答", "好")),
@@ -9326,7 +8458,6 @@ mod tests {
             "now it ends the question"
         );
 
-        // hold: the release of the agent key ends the question, not Right Alt
         let c = agent(answer("答", "好"));
         run(&c, AgentDown, 0).await;
         run(&c, DictationDown, 100).await;
@@ -9338,7 +8469,6 @@ mod tests {
         assert_eq!(c.core().count("dictation.start"), 1, "no dictation either");
     }
 
-    /// A core that hears nothing: a question is over as soon as it is stopped.
     fn silent_core() -> FakeCore {
         FakeCore::with(
             "dictation.stop",
@@ -9449,7 +8579,6 @@ mod tests {
                 run(&c, AgentUp, 900).await;
                 run(&c, DictationUp, 950).await;
             }
-            // the answer is on screen; Right Alt alone dictates
             run(&c, DictationDown, 6000).await;
             assert_eq!(c.phase(), Phase::Recording, "{mode:?}");
             assert_eq!(voice_stage(&c), None, "{mode:?}");
@@ -9532,7 +8661,6 @@ mod tests {
         gate.notify_one();
         stop.await.unwrap();
         assert_eq!(c.paster().delivered(), vec!["好"]);
-        // and the key is a fresh start afterwards
         run(&c, AgentDown, 5000).await;
         assert_eq!(c.agent_stage(), Some(AgentStage::Listening));
     }
@@ -9555,7 +8683,6 @@ mod tests {
             0,
             "the core must not see the cancel before the start's reply"
         );
-        // the dictation is started, then cancelled, and only then the question is started
         gate.notify_one();
         first.await.unwrap();
         settle().await;
@@ -9571,7 +8698,6 @@ mod tests {
         gate.notify_one();
         second.await.unwrap();
         assert_eq!(c.overlay().events(), vec!["show:listening", "greet"]);
-        // released before the core answered the question's start: the stop waits for it too
         run(&c, AgentUp, 400).await;
         assert_eq!(c.core().count("dictation.stop"), 1);
         assert_eq!(c.overlay().events().last().unwrap(), "say:答|好");
@@ -9579,8 +8705,6 @@ mod tests {
 
     #[tokio::test]
     async fn the_failure_of_the_dictation_that_the_chord_dropped_is_not_told() {
-        // The core refuses to start (no microphone). The dictation that Right Alt started is
-        // dropped by then, so its failure is nobody's; the question's own is told, once.
         let (core, gate) =
             FakeCore::failing("dictation.start", RpcError::new(1004, "no microphone"))
                 .gated("dictation.start");
@@ -9651,7 +8775,6 @@ mod tests {
                 "{mode:?}: escape cancels the question"
             );
             assert_eq!(c.overlay().events(), expected_overlay, "{mode:?}");
-            // the keys let go afterwards do nothing, and the next press starts afresh
             run(&c, AgentUp, 700).await;
             if mode == DictationMode::Hold {
                 run(&c, DictationUp, 710).await;
@@ -9676,8 +8799,6 @@ mod tests {
         assert_eq!(c.core().count("dictation.cancel"), 0);
         assert_eq!(c.paster().delivered(), vec!["上一次"]);
     }
-
-    // ---------- nothing to ask, and things that go wrong ----------
 
     #[tokio::test]
     async fn a_question_nobody_spoke_is_hidden_and_the_agent_is_not_asked() {
@@ -9727,7 +8848,6 @@ mod tests {
         assert_eq!(c.core().call_params("dictation.start")["purpose"], "agent");
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
-        // released before the failure was known: there is nothing to stop
         run(&c, AgentUp, 100).await;
         assert_eq!(c.core().count("dictation.stop"), 0);
     }
@@ -9806,7 +8926,6 @@ mod tests {
             );
             let c = controller(core, FakePaster::pasting("chrome.exe"));
             if second {
-                // the down-state was reported already
                 lock(&c.state).down_noticed = true;
             }
             ask_aloud(&c).await;
@@ -9845,8 +8964,6 @@ mod tests {
         );
     }
 
-    /// The text of the log call that starts at `rest` (just after `log::`), up to its closing
-    /// parenthesis.
     fn log_call(rest: &str) -> &str {
         let (mut depth, mut in_string, mut escaped) = (0i32, false, false);
         for (at, c) in rest.char_indices() {
@@ -9876,8 +8993,6 @@ mod tests {
 
     #[test]
     fn the_log_never_gets_the_words_of_a_question_or_an_answer() {
-        // The log is global, so the source is read: no log call of the controller carries one of
-        // the variables that hold the words.
         let source = include_str!("dictation.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let mut calls = 0;
@@ -9902,8 +9017,6 @@ mod tests {
         }
         assert!(calls > 20, "the scan found only {calls} log calls");
     }
-
-    // ---------- YES or NO ----------
 
     #[tokio::test]
     async fn the_question_is_on_screen_and_a_click_on_yes_confirms() {
@@ -9931,7 +9044,6 @@ mod tests {
             c.core().call_params("agent.confirm"),
             json!({"id": "c-1", "approved": true})
         );
-        // the question stays until the reply replaces it
         assert_eq!(c.overlay().events()[3..], ["say:了|已複製到剪貼簿。"]);
         assert_eq!(c.agent_stage(), Some(AgentStage::Speaking));
         assert!(c.paster().delivered().is_empty());
@@ -10018,7 +9130,6 @@ mod tests {
             json!({"id": "c-1", "approved": false})
         );
         assert_eq!(c.overlay().events()[3..], ["say:了|已複製到剪貼簿。"]);
-        // a click that comes after the time is up is too late
         c.on_confirm("c-1", true);
         settle().await;
         assert_eq!(c.core().count("agent.confirm"), 1);
@@ -10098,7 +9209,6 @@ mod tests {
         let c = controller(core, FakePaster::pasting("chrome.exe"));
         let turn = start_turn(&c).await;
         until_stage(&c, AgentStage::Asking).await;
-        // (The dictation key does start: `dictation_works_while_a_question_said_to_the_overlay_waits_for_a_yes_or_no`.)
         run(&c, AgentDown, 6000).await;
         run(&c, AgentUp, 6100).await;
         run(&c, HotkeyEvent::PasteLast, 6400).await;
@@ -10113,7 +9223,6 @@ mod tests {
 
     #[tokio::test]
     async fn an_answer_that_is_a_new_question_is_asked_in_turn() {
-        // A run on the desktop asks about the app, then about a step that sends.
         let core = agent_core(question("c-1", 30_000));
         core.script_each(
             "agent.confirm",
@@ -10172,8 +9281,6 @@ mod tests {
         assert_eq!(c.overlay().events().last().unwrap(), "hide");
     }
 
-    // ---------- Esc ----------
-
     #[tokio::test]
     async fn escape_while_a_question_is_listening_cancels_it_in_the_core() {
         for mode in BOTH_MODES {
@@ -10192,7 +9299,6 @@ mod tests {
             assert_eq!(c.overlay().events(), vec!["greet", "hide"], "{mode:?}");
             assert_eq!(c.phase(), Phase::Idle, "{mode:?}");
             assert_eq!(c.cancel().last(), Some(false), "{mode:?}");
-            // the release after Esc does nothing and the next press starts afresh
             run(&c, AgentUp, 600).await;
             assert_eq!(c.core().count("dictation.stop"), 0, "{mode:?}");
             run(&c, AgentDown, 4000).await;
@@ -10268,7 +9374,6 @@ mod tests {
         assert!(!c.overlay().events().contains(&asked("c-1", 30_000)));
     }
 
-    /// A run on the desktop's question about an app: three answers.
     fn app_question(id: &str) -> Value {
         json!({
             "status": "confirm",
@@ -10293,7 +9398,6 @@ mod tests {
         let shown = c.open_question().expect("the question is open");
         assert_eq!(shown.always.as_deref(), Some("一律允許"));
         c.on_answer("c-1", true, true, false);
-        // the next question of the same turn
         for _ in 0..200 {
             if c.open_question().is_some_and(|q| q.id == "c-2") {
                 break;
@@ -10301,7 +9405,6 @@ mod tests {
             tokio::task::yield_now().await;
         }
         assert_eq!(c.open_question().map(|q| q.id), Some("c-2".to_owned()));
-        // 「一律允許」 is no answer to a question that does not have it: a plain yes
         c.on_answer("c-2", true, true, false);
         turn.await.unwrap();
         assert_eq!(
@@ -10355,7 +9458,6 @@ mod tests {
             c.on_confirm(&id, true);
         }
         turn.await.unwrap();
-        // the question beyond the last one that may be asked is denied, never shown
         let last = format!("q-{MAX_QUESTIONS_IN_A_TURN}");
         assert!(
             c.core()
@@ -10378,7 +9480,6 @@ mod tests {
         run(&c, Cancel, 6000).await;
         assert_eq!(c.overlay().events().last().unwrap(), "hide");
         assert_eq!(c.phase(), Phase::Idle);
-        // The agent may go on after the yes (a run on the desktop): it hears that it is to stop.
         assert_eq!(c.core().count("agent.cancel"), 1);
         assert_eq!(c.core().count("dictation.cancel"), 0);
         let after_cancel = c.overlay().events();
@@ -10402,7 +9503,6 @@ mod tests {
             "nothing is left to cancel"
         );
         assert_eq!(c.core().count("dictation.cancel"), 0);
-        // the clock of the answer that is gone does nothing later
         let events = c.overlay().events();
         tokio::time::advance(Duration::from_secs(30)).await;
         settle().await;
@@ -10418,8 +9518,6 @@ mod tests {
         assert_eq!(c.core().count("agent.cancel"), 0);
     }
 
-    // ---------- something new replaces an answer ----------
-
     #[tokio::test(start_paused = true)]
     async fn a_new_question_replaces_an_answer_that_is_on_screen() {
         let c = agent(answer("答", "好"));
@@ -10434,7 +9532,6 @@ mod tests {
             ["greet"],
             "the new emblem replaces the answer; nothing is hidden in between"
         );
-        // the clock of the old answer does not end the new question
         tokio::time::advance(Duration::from_secs(30)).await;
         settle().await;
         assert_eq!(c.phase(), Phase::Recording);
@@ -10454,11 +9551,9 @@ mod tests {
             starts[1].get("purpose").is_none(),
             "a dictation, not a question"
         );
-        // the clock of the old answer does not end the dictation
         tokio::time::advance(Duration::from_secs(30)).await;
         settle().await;
         assert_eq!(c.phase(), Phase::Recording);
-        // and the dictation is pasted as always
         run(&c, DictationUp, 5_050).await;
         assert_eq!(c.paster().delivered(), vec!["幫我複製這句話"]);
     }
@@ -10477,8 +9572,6 @@ mod tests {
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
     }
-
-    // ---------- what else must hold ----------
 
     #[tokio::test]
     async fn the_progress_of_a_dictation_is_not_shown_for_a_question() {
@@ -10518,20 +9611,15 @@ mod tests {
         until_stage(&c, AgentStage::Asking).await;
         c.on_confirm("c-1", true);
         turn.await.unwrap();
-        // an answer that is dismissed, a dictation, a question that takes over from Right Alt,
-        // and Esc once more
         run(&c, Cancel, 5000).await;
         run(&c, DictationDown, 9000).await;
         run(&c, AgentDown, 9100).await;
         run(&c, Cancel, 9500).await;
         let sets = c.cancel().sets();
-        // start, the key released, the hand-over to a turn, the answer dismissed, ...
         assert_eq!(
             sets.iter().map(|(on, _)| *on).collect::<Vec<_>>(),
             vec![true, false, false, false, true, true, false]
         );
-        // (value, voice slot's lock held) per call; the fourth is the turn's own Esc, made under
-        // the turn's lock.
         assert_eq!(
             sets.iter().map(|(_, held)| *held).collect::<Vec<_>>(),
             vec![true, true, true, false, true, true, true],
@@ -10541,7 +9629,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_question_with_a_confirmation_makes_these_overlay_calls_in_order() {
-        // Every overlay call of a whole question with a confirmation, in order.
         let (c, turn) = question_on_screen(30_000).await;
         c.on_confirm("c-1", true);
         turn.await.unwrap();
@@ -10555,8 +9642,6 @@ mod tests {
             ]
         );
     }
-
-    // ---------- a question stays drawn until its reply without taking the whole window's mouse ----------
 
     #[tokio::test]
     async fn a_click_leaves_the_question_open_until_the_reply_is_shown() {
@@ -10632,7 +9717,6 @@ mod tests {
 
     #[tokio::test]
     async fn whatever_ends_a_question_closes_it_without_taking_the_mouse() {
-        // Esc once more while the answer is awaited: the session is over and the overlay hidden.
         let (c, turn, gate) = gated_question_on_screen(30_000).await;
         assert!(c.overlay().question_open());
         assert!(!c.overlay().mouse());
@@ -10655,7 +9739,6 @@ mod tests {
         assert!(!c.overlay().question_open());
         assert!(!c.overlay().mouse());
 
-        // the core restarting
         let (c, turn) = question_on_screen(30_000).await;
         assert!(c.overlay().question_open());
         assert!(!c.overlay().mouse());
@@ -10665,7 +9748,6 @@ mod tests {
         assert!(!c.overlay().question_open());
         assert!(!c.overlay().mouse());
 
-        // a reply that cannot be shown is told as a notice, which is a scene of its own
         let core = agent_core(question("c-1", 30_000));
         core.script(
             "agent.confirm",
@@ -10685,7 +9767,6 @@ mod tests {
 
     #[tokio::test]
     async fn paste_last_does_nothing_while_a_question_is_asked() {
-        // A paste that was only copied would show a notice, which ends the question's scene.
         let core = agent_core(question("c-1", 30_000));
         core.script("agent.confirm", Ok(answer("了", "已複製到剪貼簿。")));
         core.script(
@@ -10726,8 +9807,6 @@ mod tests {
         assert!(!c.overlay().mouse());
     }
 
-    // ---------- a YES to a question that cannot be undone has to be armed ----------
-
     #[tokio::test(start_paused = true)]
     async fn a_yes_to_a_t3_question_waits_for_the_long_press() {
         let core = agent_core(question_of_tier("c-1", "T3", 30_000));
@@ -10735,7 +9814,6 @@ mod tests {
         let c = controller(core, FakePaster::pasting("chrome.exe"));
         let turn = start_turn(&c).await;
         until_stage(&c, AgentStage::Asking).await;
-        // a YES at once is not a person holding the button: dropped, the question stays open
         c.on_confirm("c-1", true);
         settle().await;
         assert_eq!(c.agent_stage(), Some(AgentStage::Asking));
@@ -10745,7 +9823,6 @@ mod tests {
         settle().await;
         assert_eq!(c.agent_stage(), Some(AgentStage::Asking));
         assert_eq!(c.core().count("agent.confirm"), 0);
-        // armed
         tokio::time::advance(Duration::from_millis(1)).await;
         c.on_confirm("c-1", true);
         turn.await.unwrap();
@@ -10757,7 +9834,6 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_no_is_never_held_back_and_neither_is_a_yes_to_a_t2_question() {
-        // a NO to a T3 question, at once
         let core = agent_core(question_of_tier("c-1", "T3", 30_000));
         core.script("agent.confirm", Ok(answer("了", "好")));
         let c = controller(core, FakePaster::pasting("chrome.exe"));
@@ -10769,7 +9845,6 @@ mod tests {
             c.core().call_params("agent.confirm"),
             json!({"id": "c-1", "approved": false})
         );
-        // a YES to a T2 question, at once
         let (c, turn) = question_on_screen(30_000).await;
         c.on_confirm("c-1", true);
         turn.await.unwrap();
@@ -10801,8 +9876,6 @@ mod tests {
         }
     }
 
-    // ---------- the overlay is nobody's while only an answer is on screen ----------
-
     #[tokio::test]
     async fn a_paste_last_during_an_answer_on_screen_is_watched_for_corrections() {
         let hook = Arc::new(FakeHook::default());
@@ -10817,8 +9890,6 @@ mod tests {
         );
     }
 
-    // ---------- a question that was cancelled before it started ----------
-
     #[tokio::test]
     async fn escape_before_the_question_was_started_opens_no_microphone_for_it() {
         let (core, gate) = FakeCore::default().gated("dictation.start");
@@ -10831,7 +9902,6 @@ mod tests {
             .on_hotkey(AgentDown, 100)
             .expect("the question starts in a task");
         settle().await;
-        // Esc while the core has not even answered the dictation's start
         let esc = c.on_hotkey(Cancel, 200).expect("the cancel runs in a task");
         gate.notify_one();
         first.await.unwrap();
@@ -10855,10 +9925,6 @@ mod tests {
         assert_eq!(c.cancel().last(), Some(false));
     }
 
-    // ---------- the media that plays ----------
-
-    /// Records when the media is paused and resumed. (Where it really goes, and what it makes of
-    /// it, is the business of `media`.)
     #[derive(Default)]
     struct FakeMedia(Mutex<Vec<&'static str>>);
 
@@ -10877,16 +9943,12 @@ mod tests {
         }
     }
 
-    /// `c`, pausing a fake media while it records.
     fn pausing(c: Ctl) -> (Ctl, Arc<FakeMedia>) {
         let media = Arc::new(FakeMedia::default());
         let c = c.with_media(media.clone());
         (c, media)
     }
 
-    /// The key press that ends a dictation that is recording: in toggle mode the dictation key
-    /// pressed again (after the release of the first press, which does nothing), in hold mode
-    /// its release.
     fn end_dictation(c: &Ctl, mode: DictationMode, at: u64) -> Option<JoinHandle<()>> {
         if mode == DictationMode::Hold {
             return c.on_hotkey(DictationUp, at);
@@ -10895,7 +9957,6 @@ mod tests {
         c.on_hotkey(DictationDown, at)
     }
 
-    /// The same for a question to Raphael.
     fn end_question(c: &Ctl, mode: DictationMode, at: u64) -> Option<JoinHandle<()>> {
         if mode == DictationMode::Hold {
             return c.on_hotkey(AgentUp, at);
@@ -10919,7 +9980,6 @@ mod tests {
             assert_eq!(media.seen(), ["pause"], "{mode:?}");
             let stop = end_dictation(&c, mode, 900).expect("the stop runs in a task");
             settle().await;
-            // The recording is over, the text is not: the media plays again without waiting.
             assert_eq!(c.phase(), Phase::Processing, "{mode:?}");
             assert_eq!(media.seen(), ["pause", "resume"], "{mode:?}");
             gate.notify_one();
@@ -10982,7 +10042,6 @@ mod tests {
                 run(&c, Cancel, 500).await;
                 assert_eq!(c.phase(), Phase::Idle, "{mode:?} {ask}");
                 assert_eq!(media.seen(), ["pause", "resume"], "{mode:?} {ask}");
-                // the keys let go afterwards change nothing
                 run(&c, if ask { AgentUp } else { DictationUp }, 600).await;
                 assert_eq!(media.seen(), ["pause", "resume"], "{mode:?} {ask}");
             }
@@ -11086,7 +10145,6 @@ mod tests {
 
     #[tokio::test]
     async fn paste_last_pressed_as_a_chord_resumes_the_media_the_dictation_paused() {
-        // Right Alt+V: the Right Alt started a dictation, which the V drops.
         for mode in BOTH_MODES {
             let (c, media) = pausing(controller_in(
                 mode,
@@ -11100,7 +10158,6 @@ mod tests {
             run(&c, HotkeyEvent::PasteLast, 120).await;
             assert_eq!(c.phase(), Phase::Idle, "{mode:?}");
             assert_eq!(media.seen(), ["pause", "resume"], "{mode:?}");
-            // a dictation that has been going on for a while is not dropped, and keeps the media
             run(&c, DictationDown, 5000).await;
             run(&c, HotkeyEvent::PasteLast, 6500).await;
             assert_eq!(c.phase(), Phase::Recording, "{mode:?}");
@@ -11117,7 +10174,6 @@ mod tests {
         run(&c, DictationDown, 0).await;
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(media.seen(), ["pause", "resume"]);
-        // the next press starts afresh, and pauses again
         run(&c, DictationDown, 5000).await;
         assert_eq!(media.seen(), ["pause", "resume", "pause", "resume"]);
     }
@@ -11161,8 +10217,6 @@ mod tests {
             .on_hotkey(DictationDown, 0)
             .expect("the start runs in a task");
         settle().await;
-        // The core has not answered the start, and the microphone is not open yet; the media is
-        // paused all the same.
         assert_eq!(c.core().count("dictation.start"), 1);
         assert_eq!(media.seen(), ["pause"]);
         let stop = c
@@ -11209,7 +10263,6 @@ mod tests {
         let stop = c.on_hotkey(DictationUp, 900).unwrap();
         settle().await;
         assert_eq!(media.seen(), ["pause", "resume"]);
-        // Still processing the last one: neither key starts anything.
         assert!(c.on_hotkey(DictationDown, 1000).is_none());
         assert!(c.on_hotkey(AgentDown, 1010).is_none());
         assert!(c.on_hotkey(DictationUp, 1020).is_none());
@@ -11217,7 +10270,6 @@ mod tests {
         gate.notify_one();
         stop.await.unwrap();
         assert_eq!(media.seen(), ["pause", "resume"]);
-        // Keys that stop nothing: there is no recording to end.
         assert!(c.on_hotkey(DictationUp, 2000).is_none());
         assert!(c.on_hotkey(AgentUp, 2010).is_none());
         assert_eq!(media.seen(), ["pause", "resume"]);
@@ -11231,7 +10283,6 @@ mod tests {
         ));
         run(&c, DictationDown, 0).await;
         run(&c, DictationUp, 900).await;
-        // A question, started while the answer to the last one is still on screen.
         run(&c, AgentDown, 5000).await;
         run(&c, AgentUp, 5900).await;
         run(&c, DictationDown, 6000).await;
@@ -11241,8 +10292,6 @@ mod tests {
             ["pause", "resume", "pause", "resume", "pause", "resume"]
         );
     }
-
-    // ---------- the log tells when a click took the focus ----------
 
     #[test]
     fn a_click_took_the_focus_when_a_window_of_ours_is_in_front_and_was_not() {
@@ -11264,13 +10313,10 @@ mod tests {
         assert!(!stole_focus(None, None, 99));
     }
 
-    // ---------- the first-run guide hears where a session is ----------
-
     use crate::commands::DictationPhase as Phased;
 
     type Seen = Arc<Mutex<Vec<(Phased, bool)>>>;
 
-    /// A controller that writes every phase it reaches into the list returned with it.
     fn reporting(core: FakeCore, paster: FakePaster) -> (Ctl, Seen) {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
@@ -11382,8 +10428,6 @@ mod tests {
         assert_eq!(seen.lock().unwrap().last(), Some(&(Phased::Failed, false)));
     }
 
-    // ---------- a microphone that gives no sound is said while the recording goes on (dictation.sound) ----------
-
     #[tokio::test]
     async fn a_microphone_that_gives_no_sound_is_said_at_once_and_the_line_goes_when_sound_arrives()
     {
@@ -11436,9 +10480,6 @@ mod tests {
         assert_eq!(c.overlay().events(), vec!["show:listening"]);
     }
 
-    // ---------- the core says a recording can hear nothing more (dictation.silence) ----------
-
-    /// The id of the session the core was last asked to start.
     fn started_id(c: &Ctl) -> String {
         c.core().call_params("dictation.start")["session_id"]
             .as_str()
@@ -11446,7 +10487,6 @@ mod tests {
             .to_owned()
     }
 
-    /// The core's `dictation.silence` (can hear nothing more) for `session`, at `now_ms`; the stop's task is awaited.
     async fn silence(c: &Ctl, session: &str, now_ms: u64) -> bool {
         match c.on_silence(&json!({ "session_id": session }), now_ms) {
             Some(task) => {
@@ -11489,8 +10529,6 @@ mod tests {
 
     #[tokio::test]
     async fn after_the_core_stops_a_recording_the_keys_start_afresh() {
-        // Hold mode: the key is still down when the core's notice ends the recording. Its release
-        // is nobody's, and the next press starts a new dictation.
         let c = controller_in(
             DictationMode::Hold,
             FakeCore::with("dictation.stop", stop_result("好", None)),
@@ -11508,7 +10546,6 @@ mod tests {
         assert_eq!(c.phase(), Phase::Recording);
         assert_eq!(c.core().count("dictation.start"), 2);
 
-        // Toggle mode: the next press is a start, not a stop.
         let c = controller_in(
             DictationMode::Toggle,
             FakeCore::with("dictation.stop", stop_result("好", None)),
@@ -11542,7 +10579,6 @@ mod tests {
         assert_eq!(c.overlay().events().last().unwrap(), "hide");
         assert_eq!(c.phase(), Phase::Idle);
 
-        // And a microphone that gave no sound at all says so, as after the key.
         let c = controller(
             FakeCore::with("dictation.stop", empty_result(true)),
             FakePaster::pasting("notepad.exe"),
@@ -11559,21 +10595,16 @@ mod tests {
             FakeCore::with("dictation.stop", stop_result("好", None)),
             FakePaster::pasting("notepad.exe"),
         );
-        // Nothing is recording.
         assert!(!silence(&c, "old", 1_000).await);
         run(&c, DictationDown, 2_000).await;
-        // Not the session that is recording: one that was cancelled, or from before a restart.
         assert!(!silence(&c, "old", 12_000).await);
-        // Nor a notification without a session.
         assert!(c.on_silence(&json!({}), 12_000).is_none());
         assert!(c.on_silence(&json!({ "session_id": 7 }), 12_000).is_none());
         assert_eq!(c.phase(), Phase::Recording);
         assert_eq!(c.core().count("dictation.stop"), 0);
-        // The key still stops it.
         let id = started_id(&c);
         run(&c, DictationUp, 13_000).await;
         assert_eq!(c.core().count("dictation.stop"), 1);
-        // A notice that comes after the stop is the stopped session's: nothing to do.
         assert!(!silence(&c, &id, 13_100).await);
         assert_eq!(c.core().count("dictation.stop"), 1);
         assert_eq!(c.paster().delivered(), vec!["好"]);
@@ -11639,7 +10670,6 @@ mod tests {
                 c.paster().delivered().is_empty(),
                 "a question pastes nothing"
             );
-            // The agent key's release, or its next press, starts nothing it should not.
             match mode {
                 DictationMode::Hold => run(&c, AgentUp, 11_000).await,
                 DictationMode::Toggle => {}
@@ -11660,7 +10690,6 @@ mod tests {
             c.core().timeout("dictation.stop"),
             Some(dictation_stop_timeout(Duration::from_secs(1)))
         );
-        // An hour of dictation, stopped when the core says it can hear nothing more.
         run(&c, DictationDown, 10_000).await;
         assert!(silence(&c, &started_id(&c), 10_000 + 3_600_000).await);
         assert_eq!(
@@ -11671,7 +10700,6 @@ mod tests {
             c.core().timeout("dictation.stop").unwrap() > Duration::from_secs(10 + 3600 / 3),
             "room for the cleanup of an hour of speech"
         );
-        // A question is given the same.
         let c = agent(answer("答", "好。"));
         run(&c, AgentDown, 0).await;
         run(&c, AgentUp, 600_000).await;
@@ -11681,9 +10709,6 @@ mod tests {
         );
     }
 
-    // ---------- the 拉斐爾 page in front: the window shows the question, the overlay nothing ----------
-
-    /// `c`, asking a switch whether the 拉斐爾 page is in front, which starts at `on`.
     fn with_front(c: Ctl, on: bool) -> (Ctl, Arc<std::sync::atomic::AtomicBool>) {
         let front = Arc::new(std::sync::atomic::AtomicBool::new(on));
         let seen = front.clone();
@@ -11697,8 +10722,6 @@ mod tests {
         front.store(on, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// The YES/NO question `c-1` asked by a typed question while the page is in front, with the
-    /// switch, the questions the main window heard of and the turn.
     async fn question_in_front(
         timeout_ms: u64,
     ) -> (
@@ -11736,7 +10759,6 @@ mod tests {
         let (c, front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
         let task = c.ask_typed("please ask").unwrap();
         until_stage(&c, AgentStage::Asking).await;
-        // From now on the core does not say in time: the switch stays on, as it was read when the turn began.
         c.core()
             .notify_hangs
             .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -11770,7 +10792,6 @@ mod tests {
         c.ask_typed("明天會下雨嗎？").unwrap().await.unwrap();
         assert_eq!(c.core().count("agent.ask"), 1);
         assert_eq!(c.overlay().events(), Vec::<String>::new());
-        // The session lasts as long as ever: Esc dismisses it, a key replaces it.
         assert_eq!(c.agent_stage(), Some(AgentStage::Speaking));
     }
 
@@ -11829,7 +10850,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_failure_is_still_told_on_the_overlay_with_the_page_in_front() {
-        // The page has no place for it: without the notice the question would just end.
         let core = FakeCore::failing("agent.ask", RpcError::new(-32603, "boom"));
         let (c, _front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
         c.ask_typed("明天會下雨嗎？").unwrap().await.unwrap();
@@ -11921,7 +10941,6 @@ mod tests {
         );
         assert!(!c.overlay().mouse());
 
-        // The person leaves the window: the overlay asks, with the time that is left.
         set_front(&front, false);
         tokio::time::advance(FRONT_POLL * 2).await;
         settle().await;
@@ -11942,7 +10961,6 @@ mod tests {
             "opening a question alone must not take the mouse"
         );
 
-        // Back in the window: its card has the question, and the overlay closes its scene.
         set_front(&front, true);
         tokio::time::advance(FRONT_POLL * 2).await;
         settle().await;
@@ -11951,7 +10969,6 @@ mod tests {
         assert!(!c.overlay().question_open());
         assert!(!c.overlay().mouse());
 
-        // Away again, and answered on the overlay; the reply is said there too.
         set_front(&front, false);
         tokio::time::advance(FRONT_POLL * 2).await;
         settle().await;

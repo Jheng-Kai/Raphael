@@ -1,14 +1,3 @@
-//! Settings that belong to this computer: the hotkeys (dictation, pasting the last dictation and
-//! asking Raphael) and how the dictation key works (press to start and again to stop, or hold
-//! while talking), the microphone, how the emblem looks, the theme, interface language,
-//! autostart, whether the first-run guide has been done, and the apps Raphael may always operate
-//! (`computer_apps`, the 「一律允許」 of the question about an app).
-//!
-//! They live in `device.json` in Raphael's data folder (`%APPDATA%\Raphael`, or the folder named
-//! by `RAPHAEL_DATA_DIR`, like the core's database). The settings of the brain (monthly limit,
-//! model, dictation language, history retention) are not here: they live in the core's database
-//! and the main window reads and writes them through `settings.get` and `settings.set`.
-
 use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
@@ -21,25 +10,18 @@ use serde_json::Value;
 
 use crate::hotkey::{Bindings, parse_binding};
 
-/// The file in the data folder.
 pub const FILE_NAME: &str = "device.json";
 
-/// The emblem's diameters in logical pixels: small, medium (the default) and as large as in the
-/// anime.
 pub const EMBLEM_SIZES: [u32; 3] = [120, 150, 194];
 
-/// The interface languages offered by the main window.
 const UI_LANGUAGES: [&str; 15] = [
     "zh-TW", "en", "ja", "zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id",
     "tr",
 ];
 
-/// Whether the overlay shows Raphael's words as subtitles, in the interface language.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Subtitles {
-    /// Older files chose which of two lines to show with `"both"`, `"zh"` or `"ja"`. There is one
-    /// line now, in the interface language, so those values are read as `"on"`.
     #[default]
     #[serde(alias = "both", alias = "zh", alias = "ja")]
     On,
@@ -47,7 +29,6 @@ pub enum Subtitles {
 }
 
 impl Subtitles {
-    /// The spelling the overlay page takes (`"on"`, `"off"`).
     pub fn as_str(self) -> &'static str {
         match self {
             Subtitles::On => "on",
@@ -56,7 +37,6 @@ impl Subtitles {
     }
 }
 
-/// The theme of the main window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Appearance {
@@ -66,21 +46,15 @@ pub enum Appearance {
     Dark,
 }
 
-/// How the dictation key works. The person chooses; the app does not guess from how long the key
-/// is held.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DictationMode {
-    /// Press once to start listening, press again to stop and transcribe. Holding the key longer
-    /// changes nothing.
     #[default]
     Toggle,
-    /// Hold the key while talking, release it to stop and transcribe.
     Hold,
 }
 
 impl DictationMode {
-    /// The spelling in `device.json` and on the settings page (`"toggle"`, `"hold"`).
     pub fn as_str(self) -> &'static str {
         match self {
             DictationMode::Toggle => "toggle",
@@ -89,12 +63,8 @@ impl DictationMode {
     }
 }
 
-/// The most apps the always-allowed list keeps.
 pub const COMPUTER_APPS_MAX: usize = 200;
 
-/// An app Raphael may always operate, without asking first: its executable, as a file name in
-/// lower case (`excel.exe`), which is what is checked, and the name it goes by (`Microsoft
-/// Excel`), which the settings page shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComputerApp {
     pub exe: String,
@@ -102,7 +72,6 @@ pub struct ComputerApp {
 }
 
 impl ComputerApp {
-    /// Keep a single executable filename and a one-line display name.
     pub fn is_valid(&self) -> bool {
         let exe = &self.exe;
         let exe_ok = exe
@@ -117,44 +86,25 @@ impl ComputerApp {
     }
 }
 
-/// The settings in `device.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeviceSettings {
-    /// Key combinations that dictate, in the spelling of `hotkey::parse_binding`.
     pub dictation_keys: Vec<String>,
-    /// What the dictation key does: press to start and press again to stop, or hold while talking.
     pub dictation_mode: DictationMode,
-    /// Key combinations that paste the latest dictation again.
     pub paste_last_keys: Vec<String>,
-    /// Key combinations that ask Raphael something. They follow `dictation_mode` like the
-    /// dictation keys and never share a combination with them or with `paste_last_keys`.
     pub agent_keys: Vec<String>,
-    /// Key combinations that tidy the text selected in the focused window. May be empty: then
-    /// there is no such key. They never share a combination with the three actions above.
     pub tidy_keys: Vec<String>,
-    /// The name of the microphone; `None` is the system's default one.
     pub microphone: Option<String>,
-    /// The emblem's diameter, one of [`EMBLEM_SIZES`].
     pub emblem_size: u32,
     pub subtitles: Subtitles,
     pub appearance: Appearance,
-    /// The main window's interface language, independent of the dictation language.
     pub ui_language: String,
-    /// Start with Windows.
     pub autostart: bool,
-    /// Check for signed updates and download them in the background.
     pub auto_update: bool,
-    /// Learn the words the owner corrects in pasted dictations (`learn`): the cleanup model judges
-    /// each edit, which costs a little, so it is off until the owner turns it on.
     pub auto_learn: bool,
-    /// Internal receipt consumed once by the first main page after the installed version starts.
     pub update_receipt: String,
-    /// The first-run guide has been done.
     pub onboarded: bool,
-    /// Raphael has offered the guided tour of the main window once (it never offers it again on its own).
     pub tour_offered: bool,
-    /// The apps Raphael may operate without asking first, each once.
     pub computer_apps: Vec<ComputerApp>,
 }
 
@@ -173,7 +123,6 @@ impl Default for DeviceSettings {
             appearance: Appearance::default(),
             ui_language: "zh-TW".to_owned(),
             autostart: true,
-            // On by default: a new version is checked for hourly and installed while idle.
             auto_update: true,
             auto_learn: false,
             update_receipt: String::new(),
@@ -185,12 +134,6 @@ impl Default for DeviceSettings {
 }
 
 impl DeviceSettings {
-    /// Reads `path`. A missing file gives the defaults. A file that is not a JSON object is
-    /// renamed to `device.json.bad` (so that it is not lost) and the defaults are used. A file
-    /// that is one but holds a value that could not be set (one that another version of the app
-    /// wrote, a value of the wrong type, an emblem size that does not exist, a key combination
-    /// that is no good, an interface language that is not offered) gets the default for that one
-    /// value.
     pub fn load(path: &Path) -> DeviceSettings {
         let text = match fs::read_to_string(path) {
             Ok(text) => text,
@@ -201,7 +144,6 @@ impl DeviceSettings {
                 return Self::default();
             }
             Err(err) => {
-                // Not the file's fault, perhaps: leave it where it is.
                 log::error!("could not read {}: {err}", path.display());
                 return Self::default();
             }
@@ -219,10 +161,6 @@ impl DeviceSettings {
         }
     }
 
-    /// Changes the settings named in `patch`, an object with some of the fields above. All or
-    /// nothing: if anything in it is wrong (a field that does not exist, a value of the wrong
-    /// type, an emblem size that is not in [`EMBLEM_SIZES`], a key combination that should not
-    /// be offered) nothing changes and the error says what.
     pub fn apply_patch(&mut self, patch: &Value) -> Result<(), String> {
         let Some(fields) = patch.as_object() else {
             return Err("the settings to change must be a JSON object".to_owned());
@@ -254,7 +192,6 @@ impl DeviceSettings {
         Ok(())
     }
 
-    /// Writes the settings to `path`: to a temporary file first, which then replaces the file.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
@@ -270,7 +207,6 @@ impl DeviceSettings {
             file.write_all(text.as_bytes())?;
             file.sync_all()?;
             drop(file);
-            // On Windows this replaces a file that is already there.
             fs::rename(&temporary, path)
         })();
         if written.is_err() {
@@ -279,7 +215,6 @@ impl DeviceSettings {
         written
     }
 
-    /// Whether the settings are ones the app can run with.
     fn validate(&self) -> Result<(), String> {
         if !UI_LANGUAGES.contains(&self.ui_language.as_str()) {
             return Err(format!(
@@ -314,7 +249,6 @@ impl DeviceSettings {
         )
     }
 
-    /// Replaces each value that [`validate`](Self::validate) would refuse with its default.
     fn repair(&mut self) {
         let default = Self::default();
         if !UI_LANGUAGES.contains(&self.ui_language.as_str()) {
@@ -359,8 +293,6 @@ impl DeviceSettings {
             log::warn!("device settings: {err}");
             self.agent_keys = default.agent_keys.clone();
         }
-        // The defaults never share a combination, so putting all three back always ends it. (A
-        // file from before the agent keys that bound Right Alt+Space to dictation ends up here.)
         if let Err(err) = check_keys_apart(
             &self.dictation_keys,
             &self.paste_last_keys,
@@ -375,8 +307,6 @@ impl DeviceSettings {
             log::warn!("device settings: {err}");
             self.tidy_keys = default.tidy_keys;
         }
-        // A combination that an older file gave to another action (Right Alt+T was free before
-        // the tidy key) keeps that action; the tidy key is what gives way, and is simply off.
         if let Err(err) = check_tidy_apart(
             &self.tidy_keys,
             &self.dictation_keys,
@@ -389,19 +319,10 @@ impl DeviceSettings {
     }
 }
 
-/// The settings in `text`. Every build on the computer (an older release, a newer one, a
-/// development build) reads and writes the same file, so a field may hold a value this build
-/// does not know: a subtitle mode, theme or dictation mode added or removed by another version,
-/// or a value of the wrong type. Such a field is left out, so that it gets its default and the
-/// rest of the file is kept; fields this build does not know at all are ignored. Values of the
-/// right type that are not offered (an interface language, an emblem size, a key combination)
-/// are handled by `repair`. Only text that is not a JSON object fails.
 fn parse_settings(text: &str) -> Result<DeviceSettings, serde_json::Error> {
     let mut value: Value = serde_json::from_str(text)?;
     if let Some(fields) = value.as_object_mut() {
         fields.retain(|name, field| {
-            // The field on its own, with the defaults for the rest: whether this build can read
-            // it does not depend on any other field.
             let alone = Value::Object(serde_json::Map::from_iter([(name.clone(), field.clone())]));
             let fits = serde_json::from_value::<DeviceSettings>(alone).is_ok();
             if !fits {
@@ -415,12 +336,10 @@ fn parse_settings(text: &str) -> Result<DeviceSettings, serde_json::Error> {
     serde_json::from_value(value)
 }
 
-/// One field of a patch as the type it is stored as.
 fn parse_value<T: DeserializeOwned>(name: &str, value: &Value) -> Result<T, String> {
     serde_json::from_value(value.clone()).map_err(|err| format!("bad value for \"{name}\": {err}"))
 }
 
-/// Whether `apps` can be the always-allowed list: each entry valid, none twice, not too many.
 fn check_computer_apps(apps: &[ComputerApp]) -> Result<(), String> {
     if apps.len() > COMPUTER_APPS_MAX {
         return Err(format!(
@@ -438,7 +357,6 @@ fn check_computer_apps(apps: &[ComputerApp]) -> Result<(), String> {
     Ok(())
 }
 
-/// Renames the file that could not be understood, so that it is not overwritten and lost.
 fn set_aside(path: &Path) {
     let mut bad = path.as_os_str().to_owned();
     bad.push(".bad");
@@ -447,8 +365,6 @@ fn set_aside(path: &Path) {
     }
 }
 
-/// Whether `keys` can be the key combinations of one action: at least one, each fit to be a
-/// hotkey, none twice.
 fn check_keys(what: &str, keys: &[String]) -> Result<(), String> {
     if keys.is_empty() {
         return Err(format!("{what}：至少要有一組按鍵"));
@@ -465,7 +381,6 @@ fn check_keys(what: &str, keys: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Like [`check_keys`], but no key at all is fine: the action is then simply without a key.
 fn check_optional_keys(what: &str, keys: &[String]) -> Result<(), String> {
     if keys.is_empty() {
         Ok(())
@@ -474,8 +389,6 @@ fn check_optional_keys(what: &str, keys: &[String]) -> Result<(), String> {
     }
 }
 
-/// Whether no key combination is used for two actions. (`AltRight+V` and `AltRight+KeyV` are the
-/// same one.)
 fn check_keys_apart(
     dictation: &[String],
     paste_last: &[String],
@@ -506,7 +419,6 @@ fn check_keys_apart(
     Ok(())
 }
 
-/// Whether no tidy key is also a key of another action. An empty `tidy` shares nothing.
 fn check_tidy_apart(
     tidy: &[String],
     dictation: &[String],
@@ -530,7 +442,6 @@ fn check_tidy_apart(
     Ok(())
 }
 
-/// Whether `key` is one of F1 to F24.
 fn is_function_key(key: Key) -> bool {
     matches!(
         key,
@@ -561,23 +472,12 @@ fn is_function_key(key: Key) -> bool {
     )
 }
 
-/// Whether `text` may be offered as a hotkey: `Ok`, or what is wrong with it (in Chinese, for
-/// the settings page).
-///
-/// Besides being a key combination `hotkey::parse_binding` understands, it must not get in the
-/// way of typing. Without a modifier a key is a hotkey only if it is a function key; Shift
-/// does not count as a modifier here, because Shift+V is a capital V; a modifier on its own
-/// must be Right Alt, never Left Alt, Shift, Ctrl or Win alone; and Esc, which cancels a
-/// dictation, is never part of a hotkey.
-/// What [`validate_binding`] says of a lone modifier: the keys as the keyboard names them (Alt, Ctrl
-/// and Win on Windows; Option, Control and Command on a Mac, the same as keys.ts on each).
 const LONE_MODIFIER: &str = if cfg!(target_os = "macos") {
     "只有右 Option 可以單獨當快捷鍵；左 Option、Control、Shift、Command 要搭配其他按鍵"
 } else {
     "只有右 Alt 可以單獨當快捷鍵；左 Alt、Ctrl、Shift、Win 要搭配其他按鍵"
 };
 
-/// What [`validate_binding`] says of a bare letter, digit or symbol.
 const BARE_KEY: &str = if cfg!(target_os = "macos") {
     "單獨的字母、數字或符號鍵會干擾平常打字，請搭配 Option、Control 或 Command，或使用功能鍵（F1 到 F24）"
 } else {
@@ -608,8 +508,6 @@ pub fn validate_binding(text: &str) -> Result<(), String> {
     }
 }
 
-/// Raphael's data folder: `override_dir` (the value of `RAPHAEL_DATA_DIR`) if it is set and not
-/// empty, else `Raphael` in `appdata` (the roaming folder of `identity::user_folders`).
 fn data_dir_in(
     override_dir: Option<OsString>,
     appdata: Option<OsString>,
@@ -623,7 +521,6 @@ fn data_dir_in(
     }
 }
 
-/// Raphael's data folder, the same one the core uses.
 pub fn data_dir() -> Result<PathBuf, String> {
     data_dir_in(
         std::env::var_os("RAPHAEL_DATA_DIR"),
@@ -631,12 +528,10 @@ pub fn data_dir() -> Result<PathBuf, String> {
     )
 }
 
-/// Where `device.json` is.
 pub fn settings_path() -> Result<PathBuf, String> {
     data_dir().map(|dir| dir.join(FILE_NAME))
 }
 
-/// The settings as they are now, and where they are saved. Kept in the app state.
 pub struct DeviceStore {
     path: PathBuf,
     current: tokio::sync::Mutex<DeviceSettings>,
@@ -654,12 +549,10 @@ impl DeviceStore {
         &self.path
     }
 
-    /// The settings now.
     pub async fn get(&self) -> DeviceSettings {
         self.current.lock().await.clone()
     }
 
-    /// The settings now, without waiting: `None` while a change holds them.
     pub fn try_get(&self) -> Option<DeviceSettings> {
         self.current
             .try_lock()
@@ -667,7 +560,6 @@ impl DeviceStore {
             .map(|settings| settings.clone())
     }
 
-    /// Locks the settings for a change: nobody else changes them until the guard is dropped.
     pub async fn lock(&self) -> tokio::sync::MutexGuard<'_, DeviceSettings> {
         self.current.lock().await
     }
@@ -680,7 +572,6 @@ mod tests {
 
     #[test]
     fn the_store_reads_now_without_waiting_and_says_none_while_a_change_holds_it() {
-        // `commands::start` puts in force what the window may already have changed.
         let store = DeviceStore::new(PathBuf::from("device.json"), DeviceSettings::default());
         let mut held = store.current.try_lock().unwrap();
         held.emblem_size = 120;
@@ -788,7 +679,6 @@ mod tests {
                 "{bad}"
             );
         }
-        // Nothing changed by a patch that failed.
         assert_eq!(s.computer_apps.len(), 1);
         s.apply_patch(&json!({"computer_apps": [{"exe": "révision+.exe", "name": "Review"}]}))
             .unwrap();
@@ -814,7 +704,6 @@ mod tests {
                 name: "Calculator".into()
             }]
         );
-        // a file from before the list has none
         std::fs::write(&path, r#"{"onboarded": true}"#).unwrap();
         assert!(DeviceSettings::load(&path).computer_apps.is_empty());
     }
@@ -884,7 +773,6 @@ mod tests {
             assert_eq!(loaded.subtitles, Subtitles::On, "{legacy}");
             assert_eq!(loaded.emblem_size, 120, "{legacy}: the rest is kept");
             assert!(path.exists(), "{legacy}: the file is not set aside");
-            // the main window is given the spelling of today
             assert_eq!(serde_json::to_value(&loaded).unwrap()["subtitles"], "on");
         }
         let mut s = DeviceSettings::default();
@@ -897,7 +785,6 @@ mod tests {
 
     #[test]
     fn a_file_that_still_has_pause_media_is_read_and_saved_without_it() {
-        // The media is always paused now, so what an older file chose is of no use.
         for chosen in [true, false] {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join(FILE_NAME);
@@ -920,7 +807,6 @@ mod tests {
             assert!(path.exists(), "{chosen}: the file is not set aside");
             assert!(!dir.path().join("device.json.bad").exists(), "{chosen}");
 
-            // the main window is not given it, and the next save does not write it back
             let shown = serde_json::to_value(&loaded).unwrap();
             assert!(shown.get("pause_media").is_none(), "{chosen}");
             loaded.save(&path).unwrap();
@@ -938,7 +824,6 @@ mod tests {
         for patch in [
             json!({"pause_media": true}),
             json!({"pause_media": false}),
-            // all or nothing: the good field next to it is not applied either
             json!({"pause_media": false, "autostart": false}),
         ] {
             assert_eq!(
@@ -1088,7 +973,6 @@ mod tests {
             json!({"dictation_mode": 1}),
             json!({"dictation_mode": true}),
             json!({"dictation_mode": null}),
-            // all or nothing: the good field next to it is not applied either
             json!({"dictation_mode": "tap", "autostart": false}),
         ] {
             assert!(s.apply_patch(&bad).is_err(), "{bad}");
@@ -1198,8 +1082,6 @@ mod tests {
 
     #[test]
     fn a_value_another_version_wrote_defaults_only_that_field() {
-        // Every build on a computer reads the same file, and one may have written a value that
-        // another does not know (an older build reads "on" for the subtitles of a newer one).
         for (field, unknown) in [
             ("subtitles", json!("loud")),
             ("subtitles", json!(1)),
@@ -1263,7 +1145,7 @@ mod tests {
     #[test]
     fn saving_and_loading_round_trip() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Raphael").join(FILE_NAME); // the folder does not exist yet
+        let path = dir.path().join("Raphael").join(FILE_NAME);
         let mut s = DeviceSettings::default();
         s.apply_patch(&json!({
             "dictation_keys": ["F9"],
@@ -1278,7 +1160,6 @@ mod tests {
         .unwrap();
         s.save(&path).unwrap();
         assert_eq!(DeviceSettings::load(&path), s);
-        // a second save replaces the file, and no temporary file is left behind
         s.apply_patch(&json!({"onboarded": false})).unwrap();
         s.save(&path).unwrap();
         assert_eq!(DeviceSettings::load(&path), s);
@@ -1343,20 +1224,16 @@ mod tests {
         let mut s = DeviceSettings::default();
         s.apply_patch(&json!({"dictation_keys": ["F9"]})).unwrap();
         assert_eq!(s.dictation_keys, ["F9"]);
-        // a lone Left Alt: only Right Alt may be alone
         assert!(
             s.apply_patch(&json!({"dictation_keys": ["AltLeft"]}))
                 .is_err()
         );
-        // none at all would leave no way to dictate
         assert!(s.apply_patch(&json!({"dictation_keys": []})).is_err());
-        // a bare typing key, a lone Shift
         assert!(s.apply_patch(&json!({"dictation_keys": ["KeyV"]})).is_err());
         assert!(
             s.apply_patch(&json!({"dictation_keys": ["ShiftLeft"]}))
                 .is_err()
         );
-        // the same combination twice, or for both actions
         assert!(
             s.apply_patch(&json!({"dictation_keys": ["F9", "F9"]}))
                 .is_err()
@@ -1375,7 +1252,6 @@ mod tests {
         s.apply_patch(&json!({"agent_keys": ["F8", "ControlRight+Space"]}))
             .unwrap();
         assert_eq!(s.agent_keys, ["F8", "ControlRight+Space"]);
-        // the same combination in the spelling of the other keys, twice, or none at all
         for bad in [
             json!({"agent_keys": []}),
             json!({"agent_keys": ["F8", "F8"]}),
@@ -1398,7 +1274,6 @@ mod tests {
     #[test]
     fn the_agent_keys_never_share_a_combination_with_the_other_actions() {
         let mut s = DeviceSettings::default();
-        // Right Alt+Space is the agent's; dictation and paste-last cannot take it
         let refused = s
             .apply_patch(&json!({"dictation_keys": ["AltRight+Space"]}))
             .unwrap_err();
@@ -1407,13 +1282,11 @@ mod tests {
             .apply_patch(&json!({"paste_last_keys": ["altright+space"]}))
             .unwrap_err();
         assert!(refused.contains("問拉斐爾"), "{refused}");
-        // nor can the agent take theirs, in any spelling
         assert!(s.apply_patch(&json!({"agent_keys": ["AltRight"]})).is_err());
         assert!(
             s.apply_patch(&json!({"agent_keys": ["AltRight+KeyV"]}))
                 .is_err()
         );
-        // giving the combination up in the same patch is fine
         s.apply_patch(&json!({
             "dictation_keys": ["AltRight+Space"],
             "agent_keys": ["F8"],
@@ -1458,7 +1331,6 @@ mod tests {
 
     #[test]
     fn a_file_that_shares_a_combination_gets_every_key_back_to_its_default() {
-        // Right Alt+Space was a fine dictation key before it became the agent's.
         for stored in [
             r#"{"dictation_keys": ["AltRight+Space"]}"#,
             r#"{"paste_last_keys": ["AltRight+Space"]}"#,
@@ -1481,12 +1353,10 @@ mod tests {
     fn the_tidy_keys_are_off_when_empty_and_never_share_a_combination() {
         let mut s = DeviceSettings::default();
         assert_eq!(s.tidy_keys, ["AltRight+T"]);
-        // no key is a valid setting
         s.apply_patch(&json!({"tidy_keys": []})).unwrap();
         assert!(s.tidy_keys.is_empty());
         s.apply_patch(&json!({"tidy_keys": ["F8"]})).unwrap();
         assert_eq!(s.tidy_keys, ["F8"]);
-        // another action's combination, in any spelling, and keys that cannot be offered
         for (field, value) in [
             ("dictation_keys", json!(["F8"])),
             ("paste_last_keys", json!(["f8"])),
@@ -1506,7 +1376,6 @@ mod tests {
         );
         assert!(s.apply_patch(&json!({"tidy_keys": "F8"})).is_err());
         assert_eq!(s.tidy_keys, ["F8"], "nothing changed");
-        // giving a combination up in the same patch is fine
         s.apply_patch(&json!({"tidy_keys": ["F9"], "dictation_keys": ["F8"]}))
             .unwrap();
         assert_eq!(
@@ -1517,13 +1386,11 @@ mod tests {
 
     #[test]
     fn the_paste_last_keys_are_changed_like_the_others_and_never_share_a_combination() {
-        // The shortcuts dialog changes them as it changes the rest, in the same patch.
         let mut s = DeviceSettings::default();
         assert_eq!(s.paste_last_keys, ["AltRight+V"]);
         s.apply_patch(&json!({"paste_last_keys": ["ControlRight+F8"]}))
             .unwrap();
         assert_eq!(s.paste_last_keys, ["ControlRight+F8"]);
-        // another action's combination, in any spelling, no key at all and keys that cannot be offered
         for (value, says) in [
             (json!(["AltRight"]), "聽寫"),
             (json!(["altright+space"]), "問拉斐爾"),
@@ -1538,7 +1405,6 @@ mod tests {
             assert!(refused.contains(says), "{value}: {refused}");
         }
         assert_eq!(s.paste_last_keys, ["ControlRight+F8"], "nothing changed");
-        // two shortcuts trading their keys in one patch is fine
         s.apply_patch(
             &json!({"paste_last_keys": ["AltRight"], "dictation_keys": ["ControlRight+F8"]}),
         )
@@ -1575,7 +1441,6 @@ mod tests {
 
     #[test]
     fn a_stored_tidy_key_that_clashes_is_dropped_and_the_other_keys_stay() {
-        // Right Alt+T was free before the tidy key: a file that gave it to dictation keeps it there.
         for (stored, kept) in [
             (r#"{"dictation_keys": ["AltRight+T"]}"#, "dictation_keys"),
             (
@@ -1597,7 +1462,6 @@ mod tests {
             };
             assert_ne!(mine, theirs, "{stored}: the owner's choice stays");
         }
-        // an empty list is the owner's choice of no key and stays; one that cannot be used is the default
         for (stored, want) in [
             (r#"{"tidy_keys": []}"#, Vec::<String>::new()),
             (r#"{"tidy_keys": ["V"]}"#, vec!["AltRight+T".to_owned()]),
@@ -1661,7 +1525,6 @@ mod tests {
 
     #[test]
     fn only_right_alt_may_be_alone() {
-        // keys.ts gives the same words
         for text in ["AltLeft", "Alt", "ShiftRight", "ControlLeft", "MetaRight"] {
             assert_eq!(
                 validate_binding(text),
@@ -1679,7 +1542,6 @@ mod tests {
             data_dir_in(None, appdata.clone()).unwrap(),
             Path::new(r"C:\Users\someone\AppData\Roaming").join("Raphael")
         );
-        // the override wins, an empty one does not count
         assert_eq!(
             data_dir_in(Some(OsString::from(r"D:\data")), appdata.clone()).unwrap(),
             PathBuf::from(r"D:\data")

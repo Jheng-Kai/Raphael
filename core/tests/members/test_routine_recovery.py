@@ -1,5 +1,3 @@
-"""Reopen the scheduler's database at the boundaries of a scheduled run."""
-
 import asyncio
 import sqlite3
 from contextlib import asynccontextmanager, closing
@@ -90,7 +88,6 @@ async def test_a_crash_during_a_precheck_recovers_the_same_slot(tmp_path, monkey
         assert rig.service.tick() == [routine["id"]]
         await asyncio.wait_for(waiting.wait(), timeout=1)
         assert not rig.background.submitted
-        # The provider reply cannot reach the old process.
         for task in rig.service._prechecks:
             task.cancel()
         await asyncio.gather(*rig.service._prechecks, return_exceptions=True)

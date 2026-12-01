@@ -96,7 +96,6 @@ def test_optional_forecast_parts_may_be_partial():
 
 
 def _changed(path, value):
-    """FULL_FORECAST with the value at `path` (keys and list indexes joined by "/") replaced, or removed for None."""
     form = json.loads(json.dumps(FULL_FORECAST))
     *parents, last = path.split("/")
     target = form

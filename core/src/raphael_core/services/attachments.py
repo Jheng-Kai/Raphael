@@ -1,11 +1,3 @@
-"""Files supplied with a request, as bounded bytes rather than caller-supplied paths.
-
-Every MIME type is accepted. Known vision/PDF types still require their magic bytes;
-all files share the per-file and total limits. Readers treat contents as untrusted data.
-Stored IDs are assigned only by the local attachment store, never taken from the wire.
-No file names, contents or bytes are logged.
-"""
-
 import base64
 import binascii
 import mimetypes
@@ -26,12 +18,10 @@ MAX_TOTAL_BYTES = MAX_ATTACHMENTS * MAX_VIDEO_BYTES
 
 def file_limit(mime: str) -> int:
     return MAX_VIDEO_BYTES if mime.startswith("video/") else MAX_FILE_BYTES
-# Legacy avatar and messaging download budgets stay independent of composer uploads.
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_NAME_CHARS = 120
 
-# The first bytes of each type. WebP is "RIFF", four bytes of length, then "WEBP".
 _MAGIC = {
     "image/png": (b"\x89PNG\r\n\x1a\n",),
     "image/jpeg": (b"\xff\xd8\xff",),
@@ -41,9 +31,6 @@ _MAGIC = {
 
 
 class AttachmentError(ValueError):
-    """A list of attachments that cannot be taken. `kind` says why, in one word: "count", "type",
-    "size", "data" or "name"; never what the file held."""
-
     def __init__(self, kind: str) -> None:
         super().__init__(kind)
         self.kind = kind
@@ -51,8 +38,6 @@ class AttachmentError(ValueError):
 
 @dataclass(frozen=True)
 class Attachment:
-    """One file handed with a request: its name as the owner saw it, its type, and its bytes."""
-
     name: str
     mime: str
     data: bytes
@@ -74,19 +59,16 @@ class Attachment:
         return self.mime == PDF_TYPE
 
     def data_url(self) -> str:
-        """The file as a `data:` URL, the way a model is shown an image or a PDF."""
         return f"data:{self.mime};base64,{base64.b64encode(self.data).decode('ascii')}"
 
 
 def sniff_ok(mime: str, data: bytes) -> bool:
-    """Whether `data` starts the way a file of type `mime` does."""
     if mime == "image/webp":
         return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
     return any(data.startswith(magic) for magic in _MAGIC.get(mime, ()))
 
 
 def checked(name: str, mime: str, data: bytes, *, max_bytes: int = MAX_FILE_BYTES) -> Attachment:
-    """An `Attachment` of these parts, or AttachmentError when one of them is not acceptable."""
     mime = mime.strip().lower()
     if mime == "image/jpg":
         mime = "image/jpeg"
@@ -105,8 +87,6 @@ def checked(name: str, mime: str, data: bytes, *, max_bytes: int = MAX_FILE_BYTE
 
 
 def from_wire(items: Any, resolve=None) -> list[Attachment]:
-    """The attachments of a request as `agent.ask` received them (None or a list of `{name, mime,
-    data}`, data in base64), or AttachmentError for the first thing wrong with them."""
     if items is None:
         return []
     if not isinstance(items, Sequence) or isinstance(items, (str, bytes)):
@@ -127,9 +107,6 @@ def from_wire(items: Any, resolve=None) -> list[Attachment]:
         name, mime, data = item.get("name"), item.get("mime"), item.get("data")
         if not isinstance(name, str) or not isinstance(mime, str) or not isinstance(data, str):
             raise AttachmentError("data")
-        # base64 of the largest file a request may carry, plus a little: anything longer is refused
-        # before it is decoded.
-        # Legacy inline inputs stay bounded; larger files must use the chunked store.
         if len(data) > (50 * 1024 * 1024 * 4) // 3 + 8:
             raise AttachmentError("size")
         try:

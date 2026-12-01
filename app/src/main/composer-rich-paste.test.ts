@@ -10,7 +10,6 @@ beforeEach(() => {
   input.focus();
 });
 
-/** A paste the way the browser makes one: the clipboard holds a kind of each. */
 function paste(parts: { html?: string; text?: string; types?: string[]; files?: File[] }): Event {
   const event = new Event("paste", { bubbles: true, cancelable: true });
   const kinds = new Map([["text/html", parts.html ?? ""], ["text/plain", parts.text ?? ""]]);
@@ -89,7 +88,6 @@ describe("a copy of plain words", () => {
   test("words with a stray star or a price stay as they were typed", () => {
     paste({ text: "if (a*b < c*d) pay $5 and $10\nsnake_case_here" });
     expect(host.querySelector("em, strong")).toBeNull();
-    // Only the two stars that would have made words italic are escaped; the price and the underscores are plain.
     expect(input.value).toBe("if (a\\*b < c\\*d) pay $5 and $10\nsnake_case_here");
     expect(host.textContent).toContain("if (a*b < c*d) pay $5 and $10");
   });

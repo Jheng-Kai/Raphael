@@ -28,9 +28,6 @@ test("caption buttons and dragging bypass outside dismissal on their first activ
   dispose();
 });
 
-// ---------- R-UI-121: a press outside closes what is open and goes on to what it pressed ----------
-
-/** A press the way the browser makes it: down, up, then the click on what both ends share. */
 function press(start: Element, end: Element = start, o: { button?: number; x?: number; y?: number } = {}): { down: PointerEvent; up: PointerEvent; click: MouseEvent } {
   const init = { bubbles: true, cancelable: true, button: o.button ?? 0, pointerId: 1, isPrimary: true, clientX: o.x ?? 5, clientY: o.y ?? 5 };
   const down = new PointerEvent("pointerdown", init), up = new PointerEvent("pointerup", init);
@@ -40,7 +37,6 @@ function press(start: Element, end: Element = start, o: { button?: number; x?: n
   (start === end ? end : document.body).dispatchEvent(click);
   return { down, up, click };
 }
-/** Whatever is under the pointer once the scrim stops catching it; `seen` records how the scrim was set for the look. */
 function pointerOver(target: Element | null, scrim: HTMLElement): { seen: string[] } {
   const seen: string[] = [];
   (document as { elementFromPoint?: unknown }).elementFromPoint = () => { seen.push(scrim.style.pointerEvents); return target; };
@@ -64,12 +60,10 @@ test("a press on a control outside an open popover closes it and the control's h
   const { down, up, click } = press(other);
   expect(document.getElementById("app-popover")).toBeNull();
   expect(act).toHaveBeenCalledTimes(1);
-  // Nothing is stopped: the page sees the whole press, and the focus is the pressed control's, not the opener's.
   expect(down.defaultPrevented || up.defaultPrevented || click.defaultPrevented).toBe(false);
   expect(document.activeElement).toBe(other);
 });
 
-// A dialog's scrim closes it and the press is spent.
 test("a press on a scrim over a control closes the dialog and presses nothing behind it", () => {
   const button = document.createElement("button"), act = vi.fn(), close = vi.fn();
   document.body.append(button); button.addEventListener("click", act);
@@ -78,7 +72,6 @@ test("a press on a scrim over a control closes the dialog and presses nothing be
   const { down, up } = press(scrim, scrim, { x: 30, y: 40 });
   expect(close).toHaveBeenCalledTimes(1);
   expect(act).not.toHaveBeenCalled();
-  // Nothing behind was looked for, focused or clicked, and the press is spent (no selection starts, nothing hears its release).
   expect(over.seen).toEqual([]);
   expect(document.activeElement).not.toBe(button);
   expect(down.defaultPrevented).toBe(true);
@@ -101,7 +94,6 @@ test("a press on bare scrim only closes: nothing is pressed under it", () => {
   pointerOver(document.body, scrim);
   press(scrim);
   expect(close).toHaveBeenCalledTimes(1);
-  // Only the press's own click reached the body, and it was swallowed on the way.
   expect(act).not.toHaveBeenCalled();
   document.body.removeEventListener("click", act);
 });
@@ -126,7 +118,6 @@ test("a drag from the scrim to a control beyond it closes the dialog, and the br
   pointerOver(button, scrim);
   press(scrim, button);
   expect(act).toHaveBeenCalledTimes(0);
-  // The browser's click for it lands on the shared ancestor, which is not a control: nothing to double.
   expect(scrim.isConnected).toBe(false);
 });
 
@@ -136,7 +127,6 @@ test("a press on the top one of two stacked dialogs closes only that one and pre
   lower.panel.querySelector("#in")!.addEventListener("click", action);
   pointerOver(lower.panel.querySelector("#in"), upper.scrim);
   press(upper.scrim);
-  // The lower dialog's scrim is still over the page, so the press is spent on the top one.
   expect(first).toHaveBeenCalledTimes(1);
   expect(second).not.toHaveBeenCalled();
   expect(action).not.toHaveBeenCalled();
@@ -234,9 +224,6 @@ test("a dialog's scrim does not hand the press to a control beside it: the sideb
   expect(document.activeElement).not.toBe(member);
 });
 
-// ---------- R-UI-124: the control that opened a panel is its toggle ----------
-
-/** A control that opens a scrim dialog when pressed; `opened` counts the times it did. */
 function dialogOpener(): { button: HTMLButtonElement; opened: ReturnType<typeof vi.fn>; closed: ReturnType<typeof vi.fn>; scrim(): HTMLElement } {
   const button = document.createElement("button"), opened = vi.fn(), closed = vi.fn();
   button.id = "opener"; document.body.append(button);
@@ -244,7 +231,6 @@ function dialogOpener(): { button: HTMLButtonElement; opened: ReturnType<typeof 
   button.addEventListener("click", () => { opened(); scrim = scrimWith(closed).scrim; });
   return { button, opened, closed, scrim: () => scrim! };
 }
-/** The key's own events, in the order a browser sends them: Enter acts at once, Space when it is let go. */
 function keyPress(target: Element, key: "Enter" | " "): { click: MouseEvent } {
   target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key }));
   if (key === "Enter") {
@@ -267,10 +253,8 @@ test("a press on the scrim over the control that opened a dialog closes it and d
   press(scrim());
   expect(closed).toHaveBeenCalledTimes(1);
   expect(scrim().isConnected).toBe(false);
-  // Nothing behind the scrim is looked for, so the opener is not pressed: it is the dialog's toggle.
   expect(over.seen).toEqual([]);
   expect(opened).toHaveBeenCalledTimes(1);
-  // With nothing open any more it opens again, as a control does.
   press(button);
   expect(opened).toHaveBeenCalledTimes(2);
 });
@@ -294,7 +278,6 @@ test("an opener that the page drew again is still the opener: its twin is not pr
   const opened = vi.fn(), closed = vi.fn(), made: { scrim?: HTMLElement } = {};
   list.addEventListener("click", event => { if ((event.target as Element).closest("[data-k]")) { opened(); made.scrim = scrimWith(closed).scrim; } });
   press(list.querySelector("button")!);
-  // The list is drawn anew while the dialog is open.
   list.innerHTML = '<button type="button" data-k="more:2" aria-label="More">...</button><button type="button" data-k="more:3" aria-label="More">...</button>';
   const scrim = made.scrim!;
   const over = pointerOver(list.querySelector('[data-k="more:2"]'), scrim);
@@ -302,7 +285,6 @@ test("an opener that the page drew again is still the opener: its twin is not pr
   expect(closed).toHaveBeenCalledTimes(1);
   expect(opened).toHaveBeenCalledTimes(1);
   expect(over.seen).toEqual([]);
-  // The row beside it is not pressed either: a scrim hands nothing down.
   const second = scrimWith(vi.fn());
   pointerOver(list.querySelector('[data-k="more:3"]'), second.scrim);
   press(second.scrim);
@@ -344,7 +326,6 @@ test("a control beside a popover that opened it, and is not its anchor, toggles 
   press(plus);
   expect(document.getElementById("app-popover")).toBeNull();
   expect(opened).toHaveBeenCalledTimes(1);
-  // Any other control is pressed through as before.
   press(plus);
   press(other);
   expect(document.getElementById("app-popover")).toBeNull();
@@ -352,7 +333,6 @@ test("a control beside a popover that opened it, and is not its anchor, toggles 
 });
 
 test("a press on the control that opened a submenu closes the submenu alone, and a press outside closes both", () => {
-  // The written forms of a language open beside the picker from a chip in it: pressing the chip again only folds them away.
   const anchor = document.createElement("button"), outside = document.createElement("button");
   document.body.append(anchor, outside);
   const outsidePressed = vi.fn();
@@ -367,7 +347,6 @@ test("a press on the control that opened a submenu closes the submenu alone, and
   expect(document.getElementById("app-submenu")).toBeNull();
   expect(document.getElementById("app-popover")).toBe(panel);
   expect(chip.getAttribute("aria-expanded")).toBe("false");
-  // Open again, then a press outside closes the submenu and the menu under it, and reaches what it pressed.
   press(chip);
   expect(document.getElementById("app-submenu")).not.toBeNull();
   press(outside);
@@ -397,7 +376,6 @@ test("Enter and Space on the focused opener close its menu and leave it closed",
     expect(second.click.defaultPrevented).toBe(true);
   }
   expect(opened).toHaveBeenCalledTimes(2);
-  // Escape is unchanged: it closes and gives the focus back.
   anchor.focus(); keyPress(anchor, "Enter");
   anchor.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Escape" }));
   expect(document.getElementById("app-popover")).toBeNull();
@@ -444,7 +422,6 @@ test("a left press on the row whose right click opened a menu closes it and pres
   expect(document.getElementById("app-popover")).not.toBeNull();
   press(body);
   expect(document.getElementById("app-popover")).toBeNull();
-  // The row is what the press was for: it is not the control that opened the menu.
   expect(act).toHaveBeenCalledTimes(1);
 });
 
@@ -476,9 +453,6 @@ test("closeAndPress closes a drawer's scrim and presses what was under it, but a
   expect(act).toHaveBeenCalledTimes(1);
 });
 
-// ---------- A frame is another document: the app sees no pointer event of a press inside it, only the focus going there ----------
-
-/** What the browser does when a frame is pressed: the frame takes the focus, the pointer is over it, and the window blurs. */
 async function pressFrame(frame: HTMLIFrameElement, pointerOverIt = true): Promise<void> {
   const matches = frame.matches.bind(frame);
   (frame as { matches(selector: string): boolean }).matches = selector => selector === ":hover" ? pointerOverIt : matches(selector);
@@ -500,7 +474,6 @@ test("a press inside a frame closes every panel the frame is outside of, and the
   await pressFrame(frame);
   expect(closeSub).toHaveBeenCalledOnce();
   expect(closeCard).toHaveBeenCalledOnce();
-  // Nothing is handed back to the control that opened the card: the page has the press.
   expect(focus).not.toHaveBeenCalled();
 });
 
@@ -508,17 +481,13 @@ test("a frame that takes the focus with no pointer over it, or that stands insid
   document.body.innerHTML = '<section id="card"><iframe id="inner"></iframe></section><iframe id="page"></iframe>';
   const close = vi.fn(), refuse = vi.fn();
   disposers.push(registerDismissal(document.querySelector<HTMLElement>("#card")!, close));
-  // The focus went into the frame by itself (a page that focuses a field, the Tab key): nobody pressed it.
   await pressFrame(document.querySelector<HTMLIFrameElement>("#page")!, false);
   expect(close).not.toHaveBeenCalled();
-  // A frame that is part of what is open is inside it.
   await pressFrame(document.querySelector<HTMLIFrameElement>("#inner")!);
   expect(close).not.toHaveBeenCalled();
-  // The window losing the focus to another program is no press either.
   window.dispatchEvent(new Event("blur"));
   await new Promise(resolve => setTimeout(resolve, 5));
   expect(close).not.toHaveBeenCalled();
-  // A panel that may not close now stays, as for any outside press.
   disposers.push(registerDismissal(document.createElement("section"), refuse, () => false));
   await pressFrame(document.querySelector<HTMLIFrameElement>("#page")!);
   expect(refuse).not.toHaveBeenCalled();

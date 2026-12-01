@@ -1,4 +1,3 @@
-"""Synthetic CLI failures preserve diagnostic evidence without publishing it as a notice."""
 import asyncio
 import sys
 
@@ -33,7 +32,6 @@ def test_required_mcp_failure_names_server_and_retains_original_error():
     driver = Driver("codex", ["fake"])
     event = driver._event("error", "required MCP servers failed to initialize: computer")
     failure = classify(event.data)
-    # A server that cannot start does not start on a second try: no retries, the owner is told which.
     assert failure.kind == "tool_broken" and not failure.transient
     assert "computer" in failure.sentence("Codex CLI", "en")
     assert "required MCP servers failed to initialize: computer" in event.data["detail"]

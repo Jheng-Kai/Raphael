@@ -1,4 +1,3 @@
-"""Validate the existing raphael-member v1 wire format before catalogue review/signing."""
 import hashlib
 import json
 from pathlib import Path, PurePosixPath

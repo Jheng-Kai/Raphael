@@ -1,5 +1,3 @@
-"""Product screen capture uses the acceptance protocol peer, without real sockets."""
-
 import struct
 import zlib
 
@@ -88,8 +86,6 @@ def test_capture_has_an_overall_deadline_and_rejects_screen_zero(monkeypatch):
 
 
 class RawStream:
-    """A server that has already upgraded and authenticated: only the RFB bytes after ServerInit."""
-
     def __init__(self, data):
         self.data, self.sent = bytearray(data), []
 
@@ -107,7 +103,6 @@ def test_the_whole_frame_path_makes_the_same_picture_as_the_per_pixel_path():
         return struct.pack(">BxH", 0, len(rectangles)) + b"".join(
             struct.pack(">HHHHi", x, y, width, height, 0) + data for x, y, width, height, data in rectangles)
     small = bytes((index * 7 + 3) % 256 for index in range(7 * 3 * 4))
-    # Half a screen, a bell, a clipboard, then the other half and a rectangle that overwrites part of both.
     served = (update((0, 0, 640, 900, b"\x10\x20\x30\xff" * (640 * 900))) + b"\x02"
               + b"\x03\0\0\0" + struct.pack(">I", 4) + b"clip"
               + update((640, 0, 640, 900, b"\x01\x02\x03\x00" * (640 * 900)), (637, 50, 7, 3, small)))
@@ -133,8 +128,6 @@ def test_a_frame_that_never_arrives_whole_is_refused():
 
 
 def test_one_rectangle_is_held_at_a_time_and_a_picture_is_whole_only_at_an_updates_end():
-    # Review D-05: an update may name 4096 rectangles of a whole screen each; holding them all until the update
-    # ended let a view's server make the core hold 18 GB.
     def rectangle(x, y, width, height):
         return struct.pack(">HHHHi", x, y, width, height, 0) + bytes(width * height * 4)
     served = struct.pack(">BxH", 0, 3) + rectangle(0, 0, 4, 2) + rectangle(1, 1, 2, 1) + rectangle(5, 5, 1, 1)
@@ -143,7 +136,6 @@ def test_one_rectangle_is_held_at_a_time_and_a_picture_is_whole_only_at_an_updat
     assert next(reading)[:4] == (0, 0, 4, 2) and len(stream.data) == len(served) - 4 - 12 - 32
     assert next(reading)[:4] == (1, 1, 2, 1) and next(reading)[:4] == (5, 5, 1, 1)
     assert next(reading) is None and not stream.data
-    # A screen that is whole before its update ends is still refused when a later rectangle of that update is bad.
     whole = struct.pack(">HHHHi", 0, 0, 1280, 900, 0) + bytes(1280 * 900 * 4)
     bad = struct.pack(">HHHHi", 1279, 0, 2, 1, 0)
     with pytest.raises(AssertionError, match="bounded raw rectangle"):
@@ -170,8 +162,6 @@ SHIFT = 0xffe1
 
 @pytest.mark.parametrize("character", list('~!@#$%^&*()_+{}|:"<>?') + list("ABZ"))
 def test_a_character_that_needs_shift_is_sent_with_shift_held_as_a_person_types_it(character):
-    # Measured on a real six-screen computer: a seat's view server dropped `!@#$%^&*_+{}|:>?~` sent as bare
-    # keysyms, and delivered every one with Shift_L held around it. A person's browser holds Shift; a script now does too.
     key = ord(character)
     assert events(character) == [(SHIFT, 1), (key, 1), (key, 0), (SHIFT, 0)]
 

@@ -1,4 +1,3 @@
-/** One owner identity for account settings, the sidebar and outgoing messages. */
 import { t } from "./i18n";
 import type { BrainSettings } from "./types";
 import { esc, ico } from "./ui";

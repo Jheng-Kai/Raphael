@@ -13,9 +13,7 @@ export interface HomeItem {
   conversation_id: number | null;
   routine_id: number | null;
   all_day?: boolean;
-  /** When it is over, for an entry that has a length: an own event, a connected one. */
   end_ms?: number;
-  /** An own event's id in the store, its notes and the member who added it (null: the owner). */
   event_id?: number;
   notes?: string;
   added_by?: number | null;
@@ -23,10 +21,7 @@ export interface HomeItem {
   rhythm_schedule?: RoutineSchedule;
   run_status?: string;
 }
-/** What the calendar can say of Google: not connected and could-not-read are never taken for an empty calendar. */
 export type GoogleCalendarState = "connected" | "not_connected" | "unreadable";
-/** What the core's `home.overview` gives: the calendar's projection (own events, routine runs, the connected Google calendar), which
- * is all the window reads from it since Home was removed. */
 export interface HomeOverview {
   generated_at_ms: number;
   today: HomeItem[];

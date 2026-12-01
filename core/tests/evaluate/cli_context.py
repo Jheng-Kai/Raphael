@@ -1,5 +1,3 @@
-"""Native fake history, scoped by session and fed only by submitted CLI prompts."""
-
 import json
 import re
 
@@ -16,7 +14,6 @@ class NativeContext:
         if snapshots:
             state["roster"] = json.loads(snapshots[-1])
         if "Team changed (" in user:
-            # Public inventories are single-line JSON; line replacements carry the new inventory.
             edits = user.split("Team changed (", 1)[1].split("\n\nMemory", 1)[0]
             for line in edits.splitlines():
                 if line.startswith("{"):
@@ -26,7 +23,6 @@ class NativeContext:
         assert state["roster"] is not None, "The native session was never given a roster"
         self.calls.append({"session": session, "native": native, "system": system, "user": user,
                            "roster": state["roster"]})
-        # Fixture brains read their effective history through their existing system argument.
         effective = system + "\n" + "\n".join(state["history"])
         effective += "\n<team_roster>\n" + json.dumps(state["roster"], ensure_ascii=False) + "\n</team_roster>"
         state["history"].append(user)

@@ -1,5 +1,3 @@
-"""One historical rhythm keeps its runs and receipts on one routine."""
-
 import json
 import sqlite3
 from datetime import datetime

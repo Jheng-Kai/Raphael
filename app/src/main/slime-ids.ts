@@ -1,12 +1,3 @@
-/**
- * Slime faces that were renamed. A face is `slime:<id>`; twenty-four of them were renamed to say what they look like,
- * and a face stored or sent under an old id (a member's stored face, a catalogue entry, a draft that names one) must
- * still be drawn. The old ids are kept only as SHA-256 digests, so nothing in the repository spells them: the id is
- * hashed and looked up. The core keeps the same table (`core/src/raphael_core/slime_ids.py`, the only place that
- * rewrites what is stored); slime-ids.test.ts holds the two equal.
- */
-
-/** sha256(retired id) -> the id the face has now. */
 export const RETIRED_SLIME_IDS: Readonly<Record<string, string>> = {
   "ef8e0d4de84e5a576c88f69049af41c93c27a59455089b2b69e9c4c3767ec00a": "blue-plain",
   "dd2d8c67929c0f9ff86e7cdd37a65efe4cf07bbf94f2b2703efb47340dc00cd8": "horn-lavender",
@@ -34,17 +25,14 @@ export const RETIRED_SLIME_IDS: Readonly<Record<string, string>> = {
   "bc7f3b64af0ed4bbea4497ae5823c2216a973e46f5b43d5fc68b85c3bdf793a6": "wings-yellow",
 };
 
-/** Costumes of the first builds that later became characters. */
 export const LEGACY_SLIME_IDS: ReadonlyMap<string, string> = new Map([["oni", "horn-lavender"], ["demon", "streaks-charcoal"]]);
 
-// The constants of the hash are the fractional parts of the roots of the first primes.
 const PRIMES: number[] = [];
 for (let n = 2; PRIMES.length < 64; n++) if (PRIMES.every(prime => n % prime)) PRIMES.push(n);
 const K = PRIMES.map(prime => Math.floor((Math.cbrt(prime) % 1) * 4294967296) | 0);
 const H0 = PRIMES.slice(0, 8).map(prime => Math.floor((Math.sqrt(prime) % 1) * 4294967296) | 0);
 const ror = (value: number, bits: number): number => (value >>> bits) | (value << (32 - bits));
 
-/** SHA-256 of the UTF-8 text, as 64 hex digits: a face is looked up while a picture is drawn, so it cannot wait for `crypto.subtle`. */
 export function sha256Hex(text: string): string {
   const bytes = new TextEncoder().encode(text);
   const padded = new Uint8Array(((bytes.length + 9 + 63) >> 6) << 6);
@@ -73,7 +61,6 @@ export function sha256Hex(text: string): string {
 
 const looked = new Map<string, string>();
 
-/** The id a face has now: a retired id (or an old costume name) is renamed, any other comes back as it was. */
 export function currentSlimeId(id: string): string {
   const legacy = LEGACY_SLIME_IDS.get(id);
   if (legacy !== undefined) return legacy;

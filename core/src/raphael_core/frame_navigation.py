@@ -1,8 +1,3 @@
-"""Host navigation heard inside the page and computer frames, whose input cannot bubble to the app.
-
-An enlarged computer forwards Escape and navigation shortcuts to the host even
-while the owner holds its input, so the host can fold the view and hand it back."""
-
 FRAME_NAVIGATION = """(() => {
   const mac = /Mac/i.test(navigator.platform);
   const expanded = () => window.raphaelFoldsInput?.() === true;

@@ -1,5 +1,3 @@
-"""Schema 101: what the owner made of member 0 becomes a slime, Raphael starts again, quick questions stay with Raphael."""
-
 import json
 from unittest.mock import patch
 
@@ -43,7 +41,6 @@ def task(conn, member, turn_id):
 
 
 def customize(conn):
-    """A member 0 as an owner's install has it: named, given a job, a model, a tool list, a pin, a routine, a bot."""
     setting(conn, "first_bot_profile", {"name": "Hikari", "role": "Chief of staff", "personality": "Warm",
                                          "instructions": "Plan my week", "avatar": "slime:red-plain"})
     setting(conn, "raphael_tools", ["gmail"])
@@ -58,7 +55,6 @@ def customize(conn):
 
 
 def seed(conn):
-    """Both kinds of conversation of member 0, with turns, tasks, a skill, a room, memory and spend."""
     customize(conn)
     main = Conversations(conn).main(0)
     quick = quick_conversation(conn)
@@ -87,13 +83,11 @@ def seed(conn):
 
 
 def quick_conversation(conn):
-    """The quick conversation an install of schema 100 had (nothing writes one any more)."""
     conn.execute("INSERT OR IGNORE INTO conversations(member_id,title,created_at_ms,updated_at_ms,is_default,kind) VALUES (0,'',1,1,0,'quick')")
     return conn.execute("SELECT id FROM conversations WHERE kind = 'quick'").fetchone()[0]
 
 
 def migrate(conn):
-    """Step 101 alone (schema 102 folds the quick conversation, which has its own tests)."""
     conn.execute("PRAGMA user_version = 100")
     with patch.object(db, "LATEST_VERSION", 101):
         db.migrate(conn)
@@ -112,7 +106,7 @@ def test_a_customized_member_0_becomes_a_slime_with_everything_it_had(old):
     assert (slime["role"], slime["personality"], slime["instructions"], slime["avatar"]) == ("Chief of staff", "Warm", "Plan my week", "slime:red-plain")
     assert json.loads(slime["tools"]) == ["gmail"] and slime["model"] == "openai/gpt-x"
     assert (slime["notify"], slime["draft_first"], slime["pinned"], slime["computer_mode"]) == (1, 0, 1, "docker")
-    assert slime["primary_contact"] == 1  # Bob was not the chief either, so the slime that was Raphael is
+    assert slime["primary_contact"] == 1
     assert old.execute("SELECT COUNT(*) FROM members").fetchone()[0] == 2
 
 
@@ -127,7 +121,6 @@ def test_the_slime_gets_the_normal_conversations_and_raphael_keeps_the_quick_one
     assert old.execute("SELECT member_id FROM worker_tasks WHERE id=?", (ids["task_main"],)).fetchone()[0] == slime
     assert old.execute("SELECT member_id FROM worker_tasks WHERE id=?", (ids["task_quick"],)).fetchone()[0] == 0
     assert sorted(tuple(row) for row in old.execute("SELECT member_id,conversation_id FROM member_unread")) == sorted([(slime, ids["main"]), (0, ids["quick"])])
-    # Raphael opens its own empty conversation next to the quick one
     fresh = Conversations(old).main(0)
     assert fresh != ids["main"]
     assert sorted(row["kind"] for row in Conversations(old).list(0)) == ["quick", "standard"]
@@ -196,7 +189,7 @@ def test_raphael_returns_to_its_factory_settings(old):
     assert value_of(old, "raphael_tools") is None
     assert (value_of(old, "raphael_notify"), value_of(old, "raphael_draft_first"), value_of(old, "chief_pinned")) == (False, True, None)
     assert value_of(old, "raphael_computer_mode") == "host"
-    assert value_of(old, "agent_model") == "openai/gpt-x"  # the answer model is the app's, Raphael answers on it
+    assert value_of(old, "agent_model") == "openai/gpt-x"
     assert value_of(old, "raphael_split") == {"slime": slime_of(old)["id"]}
 
 

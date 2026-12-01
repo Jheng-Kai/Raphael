@@ -1,4 +1,3 @@
-"""Offline contracts for complete localized fixed copy and owner-directed authored speech."""
 import pytest
 import ast
 from pathlib import Path
@@ -34,7 +33,6 @@ def test_locale_aliases(value, expected):
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_locale_has_fixed_copy_and_the_shared_prompts_are_locale_independent(language):
-    # Shared prompts stay stable. The concrete fallback is supplied only where it is needed.
     member = dict(name="Test assistant", role="Assistant", instructions="Answer in the owner's language.")
     prompts = [
         persona.system_prompt("answer"),

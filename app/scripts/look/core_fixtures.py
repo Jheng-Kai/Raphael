@@ -1,8 +1,3 @@
-"""What the core itself sends for the member Library, for the look run (runner.mjs `coreFixtures`).
-
-The core's own Library reads a synthetic database, so a scene shows the list the core would hand the app, never a copy of the
-rule (R-PANEL-10). Invented neutral data only. Prints one JSON object.
-"""
 import json
 import sys
 
@@ -26,7 +21,6 @@ def library(now_ms):
     def media(history, identifier, name, key, mime):
         history.add_message(identifier, "media", json.dumps({"attachment": {"id": key, "name": name, "mime": mime, "size": 4096}}))
 
-    # The member's own background work names the member itself as `peer_id`; its video and its page are the owner's.
     history, work = turn(now_ms - 20 * minute, source="worker", peer_id=MEMBER)
     media(history, work, "宣傳影片.mp4", "d" * 32 + ".mp4", "video/mp4")
     conversation = conn.execute("SELECT conversation_id FROM agent_turns WHERE id=?", (work,)).fetchone()[0]
@@ -34,7 +28,6 @@ def library(now_ms):
                                                               title="分鏡表", html="<p>分鏡</p>")
     history, asked = turn(now_ms - 40 * minute, source="app", route="answer")
     history.add_message(asked, "reply", "腳本在這裡：[腳本.pdf](attachment:" + "e" * 32 + ".pdf)")
-    # A colleague's hand-off names another member: what it hands over is that colleague's, not the owner's.
     history, handed = turn(now_ms - 30 * minute, source="worker", peer_id=MEMBER + 1)
     media(history, handed, "給同事的版本.mp4", "f" * 32 + ".mp4", "video/mp4")
     return snapshot(conn, MEMBER, [], 100)

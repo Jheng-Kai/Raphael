@@ -1,5 +1,3 @@
-"""Activity follows real worker RPC callbacks, including a reused worker peer."""
-
 from raphael_core.agent.owner_questions import OWNER
 from .conftest import call, report, turn, until, use
 

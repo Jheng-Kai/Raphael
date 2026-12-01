@@ -1,4 +1,3 @@
-/** One dictation destination, preserving the existing history and dictionary pages. */
 import { onLocaleChange, t } from "../i18n";
 import { createProblemNotice } from "../problem-notice";
 import type { AppContext, DictationTab, Page } from "../types";
@@ -6,9 +5,6 @@ import { esc, tabs } from "../ui";
 import "../dictation-page.css";
 
 const TAB_IDS: DictationTab[] = ["overview", "history", "dictionary"];
-/**
- * 聽寫 opens on 總覽 every time it is opened again. Going back through the navigation history still lands on the tab that place was.
- */
 export function createDictation(app: AppContext, pages: Record<DictationTab, Page>, chooseTab?: (tab: DictationTab) => void) {
   const el = document.createElement("div"); el.className = "page page-dictation"; el.dataset.page = "dictation"; el.hidden = true;
   const head = document.createElement("div"); head.className = "dictation-navigation";
@@ -18,7 +14,6 @@ export function createDictation(app: AppContext, pages: Record<DictationTab, Pag
   let selected: DictationTab = "overview", visible = false;
   function paint(): void {
     const restoreFocus = head.contains(document.activeElement);
-    // The app's one tab component (ui.ts tabs()), as the panel's and 用量's.
     head.innerHTML = `<div class="page-head"><h1>${esc(t("nav.dictation"))}</h1></div>` +
       `<div class="dictation-nav">${tabs(TAB_IDS.map(id => ({
         id, label: t(id === "overview" ? "dictation.overview" : id === "history" ? "main.002" : "main.003"),
@@ -56,7 +51,6 @@ export function createDictation(app: AppContext, pages: Record<DictationTab, Pag
   return {
     id: "dictation" as const, el, tab: () => selected, setTab,
     show() { visible = true; paint(); notice.show(); void pages[selected].show(); },
-    // Left, the page forgets its tab: the next visit starts on 總覽 unless the navigation history names another.
     hide() { visible = false; pages[selected].hide(); notice.hide(); selected = "overview"; },
   };
 }

@@ -1,5 +1,3 @@
-"""Owner chat transports share management while nested and shared scopes stay closed."""
-
 from dataclasses import replace
 
 import pytest

@@ -1,5 +1,3 @@
-"""A bounded TLS WebSocket for Discord's JSON gateway; no optional runtime dependency."""
-
 import asyncio
 import base64
 import hashlib

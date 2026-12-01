@@ -1,7 +1,3 @@
-"""The 手動 mode (`action_mode = "ask"`) with a member on a CLI brain: a tool of a connection is called through
-Raphael's MCP server, the owner answers the card through the production `agent.confirm`, and the call is
-made. A fake Claude Code process stands in for the CLI; the plugins are real ones over in-memory servers."""
-
 import asyncio
 
 import pytest
@@ -31,7 +27,6 @@ async def test_cli_member_in_ask_mode_makes_a_t1_call_after_a_yes(setup, plugins
     teacher = member(team, model="cli:claude:opus?effort=high")
     await plugins.connect(look="T1", note="T1")
     rig.settings.set("action_mode", "ask")
-    # A connection's tool is found, not listed (decision 2): the CLI calls it through use_tool.
     fake_mcp(rig, tmp_path, [("use_tool", {"name": name, "arguments": arguments})])
     pending = await asyncio.wait_for(typed(rig, "Use the tool", teacher.id, language="en"), 30)
     assert pending["status"] == "confirm", pending

@@ -1,5 +1,3 @@
-"""Read-only product knowledge and bounded runtime checks shared by all brains."""
-
 import json
 import os
 import re
@@ -109,7 +107,6 @@ page they would have to find. Check setup again afterwards and continue the orig
   local server.
 """
 
-# Executable reference links: tests reject renamed product entry points and panes.
 REFERENCES = {
     "connectors/cards.py": ("connect_app", "integrations.card_connect", "claim_resume"),
     "agent/harness_tools.py": ("request_secret",),
@@ -129,7 +126,6 @@ SAFE_SETTINGS = ("agent_model", "quick_model", "action_mode", "monthly_limit_usd
 
 
 def requested(text):
-    """Recognize a narrow troubleshooting request, not general owner-PC questions."""
     text = text.strip()
     if re.search(r"CPU|memory usage|disk usage|\u96fb\u8166|\u7535\u8111|\u30d1\u30bd\u30b3\u30f3", text, re.I):
         return False
@@ -141,7 +137,6 @@ def requested(text):
 
 
 def log_diagnostics(service):
-    """Read only the bounded tail of the path supplied by this native app."""
     store = getattr(service, "_attachment_store", None)
     configured = os.environ.get("RAPHAEL_LOG_PATH")
     path = Path(configured) if configured else store.root.parent / "logs" / "raphael.log" if store is not None else None
@@ -179,12 +174,9 @@ def _seconds(ms):
 
 
 def quota_facts(service, *, now_ms=None, window_ms=7 * 24 * 3600 * 1000):
-    """Per provider whether a usage window is used up and until when, and why each member's latest failed turn failed.
-    Read from what was recorded (the windows the subscriptions reported, the turns of the last week): no provider is
-    asked. A reading that a later successful turn on the same provider contradicts is not used up."""
     from .failure import provider_of
     now = service.quotas.now_ms() if now_ms is None else now_ms
-    seen: dict[str, dict] = {}   # provider -> its latest successful turn (ms) and its latest failed one
+    seen: dict[str, dict] = {}
     failures = []
     for row in service._conn.execute(
             "SELECT member_id, created_at_ms, status, failure, model FROM agent_turns WHERE status IN ('done','error') "
@@ -251,8 +243,6 @@ OWN_CONNECTIONS_RULE = ("The owner chose which connected apps this member may us
 
 
 def own_connections(speaker, connections):
-    """Which connected apps the asking member may use (R-PERSIST-07: a member limited to one app long ago
-    did not know why the others were missing). Built-in tools and its own computer are never limited."""
     if speaker is None or speaker.tools is None:
         return {"limited": False}
     from .policy import PLUGIN_PREFIX
@@ -264,7 +254,6 @@ def own_connections(speaker, connections):
 
 
 def snapshot(service, ask):
-    """No provider/CLI processes; only existing settings, vault presence and stored state."""
     connections, keys = [], {"OpenRouter": _presence(service._keys.filled)}
     hub = getattr(service._secret_cards, "_integrations", None) or service._plugins
     if hub is not None and hasattr(hub, "connections"):
@@ -300,7 +289,6 @@ def snapshot(service, ask):
                        "disconnected": service._cli_brains.disconnected(name),
                        "windows": service.quotas.allowances(name), "credits": service.quotas.credits.get(name),
                        "blocked": blocked.get(name)})
-    # Private cards belong only to this member and conversation, never another member's chat.
     cards = []
     private = getattr(ask, "scope", "private") == "private" and not getattr(ask, "nested", False)
     for table in (("connect_cards", "secret_cards") if private else ()):

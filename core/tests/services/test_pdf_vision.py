@@ -1,6 +1,3 @@
-"""The model that sees, and the reading of a PDF: the parts a call is made of, its spend, a model
-that reads no images, a scan read from its images, and a PDF read whole through OpenRouter."""
-
 import pytest
 
 from raphael_core.agent.ledger import Ledger
@@ -78,7 +75,6 @@ async def test_images_go_to_the_model_together_with_the_question_and_are_paid_fo
 
 
 async def test_an_image_read_has_the_time_its_attachment_read_has(ledger):
-    # read_attachment timed out at exactly 40 s twice while its own limit was 70 s: this call's limit ended it first.
     from raphael_core.agent.tools import ATTACHMENT_TIMEOUT_S
     client = Client("seen")
     vision = Vision(client, lambda: ("vision/model", True))
@@ -107,9 +103,6 @@ async def test_a_failed_call_is_a_failure_of_a_kind(ledger):
     with pytest.raises(ServiceError) as caught:
         await vision.look([checked("a.png", "image/png", PNG)], "?", ledger)
     assert caught.value.kind == "credits"
-
-
-# --- PDFs ---------------------------------------------------------------------------------------
 
 
 async def test_the_builtin_reader_takes_the_text_of_each_page_at_no_cost(conn, ledger):
@@ -170,5 +163,5 @@ async def test_through_openrouter_the_whole_file_goes_to_the_model_with_the_file
     file_part = call["user"][1]
     assert file_part["type"] == "file"
     assert file_part["file"]["file_data"] == document.data_url()
-    assert "report.pdf" not in str(call)  # the owner's name for the file stays here
+    assert "report.pdf" not in str(call)
     assert spent(conn) == [("agent", "vision/model", 0.002)]

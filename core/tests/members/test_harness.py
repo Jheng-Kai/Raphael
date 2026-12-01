@@ -1,5 +1,3 @@
-"""Every speaker uses the same guarded tools, with routines scoped to its thread."""
-
 import json
 from dataclasses import fields
 
@@ -74,12 +72,10 @@ async def test_a_member_with_an_old_empty_tool_list_can_search_and_create_a_rout
     assert receipt["text"] == "已建立例行任務 · 每天 08:00 日文練習"
     assert receipt["type"] == "routine" and receipt["id"] == routine.id and receipt["name"] == routine.title
     offered = {t["function"]["name"] for t in client.chat_calls[0]["tools"]}
-    # The same tools as Raphael's, but nothing of the owner's screen (R-PC-01): no `open`, no desktop.
     assert {"web_search", "routine_create", "find_tools", "use_tool"} <= offered and not offered & {"open", "computer"}
 
 
 async def test_a_member_cannot_open_an_app_on_the_owners_pc_from_any_conversation(setup, client):
-    # R-PC-01: `open` is a quick question's alone, typed in the app or sent from a phone.
     rig, team = setup
     teacher = member(team, tools=[])
     for source in ("app", "telegram"):
@@ -145,7 +141,6 @@ async def test_api_model_receives_the_free_group_discussion_contract(setup, clie
     assert "Everyone reads every message" in meeting["description"]
     assert "no fixed rounds" in meeting["description"]
     assert "include Raphael (0)" not in meeting["description"]
-    # The team and what its primary contact does come with the message (tests/agent/test_cache_sessions.py).
     assert "no automatic conclusion" in request["messages"][1]["content"]
     assert "no automatic conclusion" not in request["messages"][0]["content"]
 
@@ -178,7 +173,7 @@ async def test_a_routine_write_obeys_the_same_safety_rule_as_other_writes(setup,
         return Screening(verdict=verdict, rule="Check routine changes")
 
     monkeypatch.setattr(rig.service._gate, "screen", screen)
-    client.chats = [chat("安排練習時間。", ("routine_create", {"title": "Lesson", "prompt": "Teach", "schedule": {"kind": "daily", "time": "08:00"}})), live_said("已安排。"), live_said("已安排。")]  # a held change: the turn ends, the card is asked, and the turn goes on after the yes
+    client.chats = [chat("安排練習時間。", ("routine_create", {"title": "Lesson", "prompt": "Teach", "schedule": {"kind": "daily", "time": "08:00"}})), live_said("已安排。"), live_said("已安排。")]
     result = await typed(rig, "Schedule my lesson", teacher.id)
     assert screened == ["routine_create"]
     if verdict == "ask":

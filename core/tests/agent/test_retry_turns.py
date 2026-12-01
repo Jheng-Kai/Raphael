@@ -1,7 +1,3 @@
-"""What a turn does when a model call fails: it asks again as long as the provider's answer is a wait, the wait is the one
-the provider asked for, the owner hears of it once and is told when a limit resets, and a failure that waiting cannot
-mend ends the turn at once."""
-
 import asyncio
 import json
 import sys
@@ -26,7 +22,6 @@ WAITERS = ("raphael_core.agent.narration", "raphael_core.background.run", "rapha
 
 @pytest.fixture
 def sleeps(monkeypatch):
-    """The waits before a failed call is made again, noted and not waited; any other sleep is a real one."""
     waited = []
     real = asyncio.sleep
 
@@ -80,8 +75,8 @@ async def test_after_work_the_waits_are_the_patient_ones_and_longer_than_the_pro
     client.chats = [chat("I will check the time.", ("local_time", {})),
                     *[asking("server", 503, 2.0) for _ in range(3)], chat(FINAL)]
     await typed(rig)
-    assert sleeps[0] == pytest.approx(2.0, abs=0.5)  # the provider asked for more than the first step of the schedule
-    assert 30 <= sleeps[1] <= 36 and 60 <= sleeps[2] <= 72  # and for less than the patient ones, which are kept
+    assert sleeps[0] == pytest.approx(2.0, abs=0.5)
+    assert 30 <= sleeps[1] <= 36 and 60 <= sleeps[2] <= 72
 
 
 @pytest.mark.parametrize("language", ["en", "zh-TW", "ja"])
@@ -114,9 +109,6 @@ async def test_a_conversation_that_does_not_fit_is_not_asked_again_and_is_not_ca
     result = await typed(rig)
     assert len(client.chat_calls) == 1 and sleeps == []
     assert "new conversation" in result["text"] and "declined" not in result["text"]
-
-
-# --- a CLI brain ---------------------------------------------------------------------------------------------------
 
 
 def cli_loop(monkeypatch, tmp_path, runs, **options):
@@ -154,7 +146,6 @@ async def test_a_cli_turn_waits_as_long_as_the_provider_said_and_says_so_once(mo
 
 
 async def test_a_colleagues_question_is_answered_while_the_member_is_at_work(monkeypatch, tmp_path, sleeps):
-    # Live: a member asked Raphael where a file was, while Raphael worked, and the owner's chat said a turn was under way.
     answered = [Event("final", "It is in the team folder.")]
     loop, _ = cli_loop(monkeypatch, tmp_path, [answered, answered], resume_session=False)
     async with loop.sessions.locks.setdefault((5, 7), asyncio.Lock()):

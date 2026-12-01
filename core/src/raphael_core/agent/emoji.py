@@ -1,10 +1,5 @@
-"""Bounded single-emoji graphemes, with no runtime Unicode package dependency."""
 import re
 
-# Unicode 17.0 Emoji and Emoji_Modifier_Base properties. Node's Unicode 16.0
-# property escapes supply the baseline; the seven 17.0 additions are from:
-# https://www.unicode.org/Public/17.0.0/ucd/emoji/emoji-data.txt
-# Keep assigned ranges exact rather than admitting whole blocks.
 _EMOJI = (
     (0x23, 0x23), (0x2A, 0x2A), (0x30, 0x39), (0xA9, 0xA9),
     (0xAE, 0xAE), (0x203C, 0x203C), (0x2049, 0x2049), (0x2122, 0x2122),
@@ -66,7 +61,6 @@ def _within(code, ranges):
 def single_emoji(value):
     if not isinstance(value, str) or not 1 <= len(value) <= 16:
         return False
-    # Legacy reactions remain removable.
     if value in ('✓', '?'):
         return True
     if re.fullmatch(r'[#*0-9]\ufe0f?\u20e3', value):
@@ -74,7 +68,6 @@ def single_emoji(value):
     codes = list(map(ord, value))
     if len(codes) == 2 and all(0x1F1E6 <= code <= 0x1F1FF for code in codes):
         return True
-    # Subdivision flags use a black flag, tag characters and a cancel tag.
     if codes[0] == 0x1F3F4 and len(codes) >= 3 and codes[-1] == 0xE007F:
         return all(0xE0020 <= code <= 0xE007E for code in codes[1:-1])
     for component in value.split('\u200d'):

@@ -1,5 +1,3 @@
-"""First words use the member's own interactive brain without storing an owner request. The card that comes with them
-and the steps after it are in test_setup_chain.py."""
 import asyncio
 import json
 
@@ -210,7 +208,6 @@ async def test_failed_greeting_is_replaced_on_retry_and_owner_input_closes_retry
     with pytest.raises(RpcError) as caught:
         await rig.call('members.greet', {'id': new['id']})
     assert caught.value.code == INVALID_PARAMS
-    # Raphael is greeted like any member whose conversation holds no owner message (its tour), and refused once it does
     await rig.call('agent.ask', {'session_id': 'raphael-said', 'text': 'hello', 'ui_language': 'en', 'source': 'app', 'member_id': 0})
     with pytest.raises(RpcError) as caught:
         await rig.call('members.greet', {'id': 0})
@@ -290,8 +287,6 @@ async def test_stop_before_the_greeting_task_starts_settles_its_running_turn(set
 
 
 async def test_a_new_members_first_options_are_read_from_its_own_name_before_the_connected_apps(setup, client):
-    """Issue 240: 語音小助手 offered Gmail, the calendar, Asana and Notion, the owner's apps, and nothing a voice assistant is
-    for. Its own name, role and instructions come first; the apps only shape options where they fit."""
     rig, team = setup
     team.members._connections = lambda: [{'name': 'Gmail', 'enabled': True, 'state': 'ready'},
                                          {'name': 'Notion', 'enabled': True, 'state': 'ready'}]

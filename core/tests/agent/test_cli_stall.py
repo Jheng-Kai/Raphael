@@ -1,7 +1,3 @@
-"""A private CLI turn has a watchdog: a CLI that says nothing, with no call out, for the stall window is hung. It is asked again
-once while nothing outside was done in the turn; after an outside action it is never run again, and the owner is told what
-was done and that it stopped. A call in flight, and a wait for the owner's yes, are no silence."""
-
 import asyncio
 import sys
 
@@ -19,7 +15,6 @@ STALL = 0.05
 
 
 def silent():
-    """What a hung CLI does: nothing, for longer than any test waits."""
     return asyncio.sleep(30)
 
 
@@ -30,7 +25,6 @@ async def finished(rig):
 def test_the_windows_are_the_models_silence_and_a_longer_one_for_a_call_out():
     assert cli.CLI_SILENCE_S == MODEL_SILENCE_S
     assert cli.CLI_TOOL_S > cli.CLI_SILENCE_S
-    # A read of the child never waits for ever, and gives a call in flight all of its window first.
     assert cli.CLI_TOOL_S < drivers.READ_LIMIT_S < float("inf")
 
 
@@ -68,10 +62,9 @@ async def test_after_an_outside_action_a_silent_cli_is_never_run_again(monkeypat
     rig = recovery_rig(monkeypatch, tmp_path, play, stall_s=STALL, tool_s=1.0)
     result = await finished(rig)
     assert len(rig.calls) == 1 and len(rig.effects) == 1 and rig.loop.acted
-    # The owner is told that it stopped, and what the receipts say was done and what was not.
     assert "took too long" in result.final and "1 completed or answered, 0 failed, 0 unconfirmed" in result.final
     assert "Check whether failed or unconfirmed actions took effect before repeating them" in result.final
-    assert not rig.lines  # nothing was waited for
+    assert not rig.lines
 
 
 async def test_after_reads_alone_a_silent_cli_has_done_nothing_and_is_asked_again(monkeypatch, tmp_path):
@@ -84,7 +77,6 @@ async def test_after_reads_alone_a_silent_cli_has_done_nothing_and_is_asked_agai
     rig = recovery_rig(monkeypatch, tmp_path, play, stall_s=STALL, tool_s=1.0)
     result = await finished(rig)
     assert result.final == "Tea, then." and len(rig.calls) == 2 and not rig.loop.acted
-    # What it read goes with the second asking.
     assert "notes_look" in rig.calls[1]["user"]
 
 
@@ -119,7 +111,7 @@ async def test_a_call_in_flight_is_no_stall_for_as_long_as_its_own_window(monkey
     rig = recovery_rig(monkeypatch, tmp_path, play, stall_s=STALL, tool_s=2.0)
 
     async def slow(identifier, name, arguments):
-        await asyncio.sleep(10 * STALL)  # ten stall windows out, inside its own
+        await asyncio.sleep(10 * STALL)
         return ToolOutcome(True, content="Saved.")
 
     rig.loop.execute = slow
@@ -139,14 +131,13 @@ async def test_a_call_that_outlasts_its_window_ends_the_turn_and_is_never_run_ag
 
     rig.loop.execute = hangs
     result = await finished(rig)
-    # It may have been made: the call is among the unconfirmed, and the CLI is not run again.
     assert len(rig.calls) == 1 and "took too long" in result.final and "1 unconfirmed" in result.final
 
 
 async def test_what_the_cli_says_starts_the_window_again(monkeypatch, tmp_path):
     async def play(loop, attempt):
         for _ in range(8):
-            await asyncio.sleep(0.1)  # eight gaps, none of them a window, together more than two
+            await asyncio.sleep(0.1)
             yield Event("text_delta", "Working. ")
         yield Event("final", "Done.")
 
@@ -167,7 +158,7 @@ async def test_a_wait_for_the_owners_yes_is_no_silence(monkeypatch, tmp_path):
 
     rig.loop.execute = ask
     assert (await asyncio.wait_for(rig.loop.run(), 10)).kind == WAITING
-    await asyncio.sleep(0.8)  # the owner takes their time: eight windows
+    await asyncio.sleep(0.8)
     rig.loop.continue_with(ToolOutcome(True, content="Use the team folder"))
     assert (await finished(rig)).final == "Saved in the team folder." and len(rig.calls) == 1
 
@@ -212,9 +203,6 @@ async def test_a_child_that_goes_silent_ends_the_run_as_a_timeout(monkeypatch, t
 
 
 async def test_a_second_cancel_does_not_cut_short_what_the_read_does_as_it_stops(monkeypatch, tmp_path):
-    """The read of the child runs as a task of its own (`CliLoop._events`). Stopping a turn cancels it and waits; a shutdown that
-    cancels the turn again meanwhile must not reach the read, whose stopping (the child killed, its pipes closed) is what the
-    wait is for. `gather` passed the second cancel on to the read; the wait does not."""
     rig = recovery_rig(monkeypatch, tmp_path, None, stall_s=30, tool_s=30)
     stopping, stopped = asyncio.Event(), []
 
@@ -224,7 +212,7 @@ async def test_a_second_cancel_does_not_cut_short_what_the_read_does_as_it_stops
             yield Event("final", "Never.")
         finally:
             stopping.set()
-            await asyncio.sleep(0.05)  # killing the child and closing its pipes takes turns of the event loop
+            await asyncio.sleep(0.05)
             stopped.append(True)
 
     async def consume():
@@ -235,6 +223,6 @@ async def test_a_second_cancel_does_not_cut_short_what_the_read_does_as_it_stops
     await asyncio.sleep(0.02)
     turn.cancel()
     await asyncio.wait_for(stopping.wait(), 5)
-    turn.cancel()  # the second, while the read is still stopping
+    turn.cancel()
     await asyncio.gather(turn, return_exceptions=True)
     assert turn.cancelled() and stopped == [True]

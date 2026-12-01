@@ -1,6 +1,3 @@
-"""What kind of failure a model call was: a context that does not fit is never a refusal, a spent quota is never a
-throttle, and a throttle says how long to wait. The error words are the ones providers send."""
-
 import re
 import time
 
@@ -69,7 +66,6 @@ async def test_a_prompt_the_provider_will_not_serve_is_a_content_policy_failure_
     error = await failing(400, {"error": {"message": "Your request was flagged by our content filter."}})
     assert error.kind == "content_policy" and classify(error).kind == "content_policy"
     assert classify({"error": {"code": "content_policy_violation", "message": "x"}}).kind == "content_policy"
-    # What the owner said no to stays a refusal.
     assert classify(OpenRouterError(0, "refused", "the owner said no to this")).kind == "refused"
     assert classify(OpenRouterError(400, "bad_request", "unknown field")).kind == "refused"
 
@@ -127,7 +123,6 @@ def test_a_limit_that_resets_hours_from_now_names_the_time_of_day(language, need
     failure = Failure("usage_limit", "limit", now + 5 * 3600)
     clock = time.strftime("%H:%M", time.localtime(now + 5 * 3600))
     assert needle.format(clock=clock) in failure.sentence("Raphael", language, now=now)
-    # A limit with no time given says what it always did.
     assert Failure("usage_limit", "limit").sentence("Raphael", language) == _OWNER_MESSAGES[language]["usage_limit"].format(name="Raphael")
 
 
@@ -182,7 +177,6 @@ async def test_a_per_minute_429_that_names_its_wait_is_a_throttle_to_wait_out_on
     failure = classify(error)
     assert error.kind == failure.kind == "rate_limit" and failure.transient
     assert 11 <= failure.retry_after <= 12.5
-    # A quota that lasts hours is still spent, and so is one that names no wait at all.
     assert classify(await through_a_compatible_provider(429, GOOGLE_PER_DAY)).kind == "usage_limit"
     spent = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "You exceeded your current quota, please check your plan."}}
     assert classify(await through_a_compatible_provider(429, spent)).kind == "credits"

@@ -1,19 +1,9 @@
-"""The language a conversation is written in, read from its own words, never from the interface.
-
-Localized conversation context (Raphael's name in the roster, the name of a place in a weather result,
-or the mark the memory host writes beside an entry) follows the conversation's words. With `detect_language`, kana is Japanese, Hangul Korean, Han Chinese (Traditional or
-Simplified by its characters), Thai and Cyrillic their own; Latin text is the language its common words and letters
-point to, else English. It is small and deterministic, and None when the text has no letters to read.
-"""
-
 import re
 from collections import Counter
 
 from .ui_languages import LANGUAGES
 
-# What says nothing about the language a person writes in: links, addresses, code, @names.
 _NOISE = re.compile(r"```.*?```|`[^`]*`|https?://\S+|www\.\S+|\S+@\S+\.\S+|@\S+", re.S)
-# What a person quotes is the matter, not the language they ask in (「翻譯 'good morning'」 is a Chinese request).
 _QUOTED = re.compile(r"「[^」]*」|『[^』]*』|“[^”]*”|\"[^\"\n]*\"|«[^»]*»|(?<!\w)'[^'\n]+'(?!\w)")
 
 _HIRAGANA = re.compile(r"[぀-ゟ]")
@@ -25,11 +15,8 @@ _CYRILLIC = re.compile(r"[Ѐ-ӿ]")
 _LATIN = re.compile(r"[A-Za-zÀ-ɏḀ-ỿ]")
 _WORD = re.compile(r"[A-Za-zÀ-ɏḀ-ỿ]+")
 
-# One CJK character carries about as much of a sentence as a Latin word of three letters: a Chinese request that
-# quotes an English phrase is still Chinese, and an English one that names 你好 is still English.
 _CJK_WEIGHT = 3
 
-# Common characters whose Simplified and Traditional forms differ, as pairs.
 _HAN_PAIRS = (
     "这這们們来來说說时時会會个個为為对對么麼过過还還没沒发發后後问問里裡现現经經动動开開关關长長东東车車书書"
     "学學见見觉覺让讓话話请請谢謝认認识識试試语語读讀写寫听聽买買卖賣钱錢号號门門间間题題页頁头頭电電脑腦网網"
@@ -40,7 +27,6 @@ _HAN_PAIRS = (
 _SIMPLIFIED = frozenset(_HAN_PAIRS[0::2])
 _TRADITIONAL = frozenset(_HAN_PAIRS[1::2])
 
-# The common words of the Latin-script languages Raphael's interface has, and the letters only some of them use.
 _LATIN_WORDS = {
     "en": "the and is are you to of what please can this that with for my it how do your have will".split(),
     "es": "el los las que es por para una con qué cómo está hola gracias puedes mi del pero muy también".split(),
@@ -78,11 +64,6 @@ def _latin(text: str, *, firm=False) -> str | None:
 
 
 def detect_language(text: object, *, firm=False) -> str | None:
-    """The language `text` is written in, as an interface language code (`ui_languages.LANGUAGES`), or None when it
-    has no letters to read (an emoji, a number, a bare link). The same text always gives the same answer.
-
-    `firm` asks for evidence: Latin letters that point to no language ("continue", "ok", a file name) are None, not
-    English, so a caller can look at the owner's earlier words instead of taking one English word for the owner's language."""
     if not isinstance(text, str):
         return None
     text = _NOISE.sub(" ", text)
@@ -90,11 +71,7 @@ def detect_language(text: object, *, firm=False) -> str | None:
     return _language(unquoted, firm) or _language(text, firm)
 
 
-# The script family a language is written in. Latin-script languages tell each other apart by common words, which is too
-# little to hide a line from someone for, so they are one family.
 _FAMILY = {"zh-TW": "han", "zh-CN": "han", "ja": "han", "ko": "ko", "th": "th", "ru": "ru"}
-# A Chinese line names a file or a command, and an English one quotes a word of the owner's: only a line that is mostly
-# another script is not in the language.
 _NAMES_PER_CHARACTER = 10
 
 
@@ -106,9 +83,6 @@ def _script_counts(text: str) -> dict[str, int]:
 
 
 def in_language(text: object, language: object) -> bool:
-    """Whether `text` may be shown to someone who writes `language` (a code of `ui_languages.LANGUAGES`): it carries no
-    letters (a path, a number), or it is mostly in the script of that language. A language this does not know, or
-    none, passes everything."""
     if not isinstance(text, str) or not isinstance(language, str) or language not in LANGUAGES:
         return True
     counts = _script_counts(text)
@@ -133,8 +107,6 @@ def _language(text: str, firm=False) -> str | None:
     if amount == 0:
         return None
     if script == "cjk":
-        # Japanese grammar always brings hiragana (a tenth of its CJK characters or more); katakana alone, with no Han,
-        # is Japanese too. A katakana name inside a Chinese sentence is not.
         japanese = hiragana > 0 and hiragana * 10 >= hiragana + katakana + han or katakana > 0 and han == 0
         return "ja" if japanese else _chinese(text)
     if script == "latin":
@@ -143,8 +115,6 @@ def _language(text: str, firm=False) -> str | None:
 
 
 def chat_language(*texts: object, default: str = "en") -> str:
-    """The language of the first of `texts` that has one (the owner's latest words, then what stands for them), else
-    `default`. Never the interface language: a caller passes the conversation's own words."""
     for text in texts:
         if (language := detect_language(text)) is not None:
             return language

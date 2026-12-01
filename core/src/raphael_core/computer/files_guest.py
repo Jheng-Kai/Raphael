@@ -1,12 +1,3 @@
-"""Guest-only reads and writes for a member's file tools (read_file, edit_file, write_file).
-
-Runs in the member's computer with the image's Python and the standard library only, as checkpoints.py does. One JSON
-request on stdin, one JSON answer on stdout: a file's bytes travel in base64 both ways and never on a command line, so a
-whole file is not bound by the 32,767 characters a Windows command line holds for `docker exec`. A path inside a bind
-mount (the workspace, the team folder) is opened one component at a time without following a link, so a link made on the
-Windows side of the mount cannot lead outside it; elsewhere in the computer a path resolves as it does for `vm_exec`.
-"""
-
 import base64
 import difflib
 import errno
@@ -18,19 +9,14 @@ import stat
 import sys
 
 CHUNK = 1 << 20
-# A guest kernel opens without following a link, relative to a folder it holds open; a test on a host without those
-# calls (Windows) walks by path with a look at each component instead.
 SAFE = hasattr(os, "O_NOFOLLOW") and os.open in os.supports_dir_fd
 
 
 def linked(path):
-    """Whether `path` is a link, or a junction (which `islink` does not say on Windows, and which a walk by path follows)."""
     return os.path.islink(path) or getattr(os.path, "isjunction", lambda _: False)(path)
 
 
 class Folder:
-    """The folder a file is in: a descriptor held open (in the guest), or its path (a host without descriptor calls)."""
-
     def __init__(self, path, parts, *, nofollow, create=False):
         self.nofollow = nofollow
         if not SAFE:
@@ -54,7 +40,6 @@ class Folder:
                 os.mkdir(part, 0o755, dir_fd=self.ref)
                 child = os.open(part, flags, dir_fd=self.ref)
             except NotADirectoryError:
-                # Linux says ELOOP for a link opened without following it; macOS says ENOTDIR, as the link is no folder.
                 if nofollow and stat.S_ISLNK(os.lstat(part, dir_fd=self.ref).st_mode):
                     self.close()
                     raise OSError(errno.ELOOP, "link") from None
@@ -103,7 +88,6 @@ class Folder:
 
 
 def locate(path, roots, *, create=False):
-    """The folder of `path` and its last name. Under one of `roots` (the bind mounts) no link is followed."""
     for root in roots:
         if path == root or path.startswith(root.rstrip("/") + "/"):
             parts = [part for part in path[len(root):].split("/") if part]
@@ -123,7 +107,6 @@ def kind_of(mode):
 
 
 def digest_of(folder, name, limit):
-    """The whole file's sha256 and its first `limit` bytes, in one pass over it."""
     fd = folder.open(name, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
     digest, head = hashlib.sha256(), bytearray()
     with os.fdopen(fd, "rb") as stream:
@@ -135,9 +118,6 @@ def digest_of(folder, name, limit):
 
 
 def scan(folder, name, limit, line):
-    """One pass over a file: its sha256 and how many lines it has, and up to `limit` of its bytes from the start of line
-    `line` on (`cut` when there were more). A file in UTF-16 is given from its start, its lines uncounted: a line end is
-    two bytes there."""
     fd = folder.open(name, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
     digest, head, newlines, last, seen, cut, wide = hashlib.sha256(), bytearray(), 0, b"", 1, False, None
     with os.fdopen(fd, "rb") as stream:
@@ -167,8 +147,6 @@ def scan(folder, name, limit, line):
 
 
 def read(request):
-    """What is at a path: a missing file says which names near it exist; a file gives its size, its sha256, its number
-    of lines and up to `limit` of its bytes from line `line` on; a folder its first names."""
     try:
         folder, name = locate(request["path"], request["roots"])
     except FileNotFoundError:
@@ -180,7 +158,7 @@ def read(request):
             try:
                 near = difflib.get_close_matches(name, folder.names(), n=5, cutoff=0.5)
             except FileNotFoundError:
-                near = []  # Its folder is missing too.
+                near = []
             return {"exists": False, "near": sorted(near)}
         kind = kind_of(info.st_mode)
         answer = {"exists": True, "kind": kind, "size": info.st_size, "mtime": info.st_mtime}
@@ -199,18 +177,12 @@ def under(path, root):
 
 
 def refusing(request):
-    """Whether a write lands in one of the `refused` folders (the owner's projects that are not the member's, where the computer
-    sees them), as its path is written or where its links lead: refused whatever the owner said, but never a place inside the
-    member's own work folder (`inside`), which wins where a refused folder holds it."""
     path = request["path"]
     return any(under(where, folder) and not any(under(where, work) for work in request.get("inside") or ())
                for where in (os.path.normpath(path), os.path.realpath(path)) for folder in request.get("refused") or ())
 
 
 def confined(request):
-    """False when a write lands in one of the bind mounts (`roots`) outside the folders it may write in (`allowed`, named
-    by a request that was not asked about): judged by the path as it is written and by where its links lead, so a link made
-    inside the computer to a mount is no way round. A request without `allowed` is confined to nothing."""
     allowed = request.get("allowed")
     if allowed is None:
         return True
@@ -222,9 +194,6 @@ def confined(request):
 
 
 def write(request):
-    """Write a whole file in place of what is there, only if what is there is what the caller last saw (`expected`:
-    its sha256, or "absent" for a new file); parent folders are made. The completed temporary file is linked into a
-    free name or renamed over the old file, keeping its mode, so a reader never sees half a file."""
     data = base64.b64decode(request["data"], validate=True)
     if refusing(request):
         return {"error": "unchosen"}
@@ -272,7 +241,6 @@ def write(request):
 
 
 ACTIONS = {"read": read, "write": write}
-# By the number this system gives each (a Windows test host numbers ELOOP otherwise than Linux does).
 ERRORS = {getattr(errno, name): name for name in ("EACCES", "EPERM", "ELOOP", "ENOTDIR", "EISDIR", "ENOSPC", "EROFS",
                                                   "EINVAL", "ENOENT", "EEXIST", "ENAMETOOLONG") if hasattr(errno, name)}
 

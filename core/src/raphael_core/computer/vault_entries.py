@@ -1,5 +1,3 @@
-"""Owner-managed metadata and transient import previews; private values stay in the OS vault."""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 import csv
@@ -19,26 +17,18 @@ FIELDS = {"login": ("username", "password"), "contact": ("name", "address", "pho
           "card": ("name", "number", "expiry", "cvc")}
 logger = logging.getLogger(__name__)
 
-# A key the owner pasted on a card for a program in a member's computer: the entry's label is the environment
-# variable's name, its hint what the key is for, and the value is its one private field. It is made only by
-# `put_key` (the card), never by the generic `put`, and is read only by `key_values` (a command's environment).
 KEY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
-# Names a command's program or the shell itself reads for something else; a key is never given under one of them.
 KEY_REFUSED = frozenset(("PATH", "HOME", "USER", "LOGNAME", "SHELL", "SH", "PWD", "OLDPWD", "TZ", "LANG", "TERM", "IFS", "ENV",
                          "PS1", "PS4", "DISPLAY", "XAUTHORITY", "TMPDIR"))
 KEY_REFUSED_PREFIXES = ("LD_", "DYLD_", "BASH", "VNC_", "RAPHAEL_", "CUA_")
-# A key the owner marked as no secret (#281), kept in the entry's origin column, which a key leaves empty otherwise.
 PLAIN = "plain"
 
 
-# The last word of a variable that names no secret: a user name, an e-mail, a site. A member asks the owner for such a
-# value in the conversation and passes it to its program itself; the vault and its cards are for secrets only (#281).
 NOT_SECRET_WORDS = frozenset(("USER", "USERNAME", "LOGIN", "EMAIL", "MAIL", "ACCOUNT", "ORG", "ORGANIZATION",
                               "WORKSPACE", "TENANT", "REGION", "PROJECT", "SITE", "DOMAIN"))
 
 
 def no_secret_name(name):
-    """Whether `name` is a variable for a value that is no secret (JIRA_USERNAME, SMTP_USER, JIRA_EMAIL, ATLASSIAN_SITE)."""
     return isinstance(name, str) and name.upper().rsplit("_", 1)[-1] in NOT_SECRET_WORDS
 
 
@@ -77,14 +67,12 @@ class VaultEntries(LoginVault):
         return rows
 
     def _keys(self, name=None):
-        # Key saves append rows. The id is random, so insertion order is the order of rotation.
         query = "SELECT * FROM vault_entries WHERE kind='key'"
         if name is None:
             return self.conn.execute(query + " ORDER BY rowid DESC").fetchall()
         return self.conn.execute(query + " AND label=? ORDER BY rowid DESC", (name,)).fetchall()
 
     def key_entry(self, member, name):
-        """The newest saved key of this name the member is allowed to use."""
         return next((row for row in self._keys(name) if (scope := _scope(row)) == "all" or member in scope), None)
 
     def has_key(self, member, name):
@@ -103,7 +91,6 @@ class VaultEntries(LoginVault):
                 self.remove(row["id"])
                 removed += 1
             except Exception:
-                # Keep the metadata so the next startup can retry deleting the credential.
                 failed += 1
         if removed or failed:
             logger.info("Duplicate vault keys removed: %d; pending retry: %d", removed, failed)
@@ -115,21 +102,15 @@ class VaultEntries(LoginVault):
         return current if current is not None and _scope(current) == {member} else None
 
     def remove_member_key(self, member, name, *, expected):
-        """Delete the approved private key and older copies of its scope."""
         current = self.private_key_entry(member, name)
         if current is None or current["id"] != expected:
             return False
-        # Keep the newest until last so an interrupted deletion cannot expose an older copy.
         for row in reversed(self._keys(name)):
             if _scope(row) == {member}:
                 self.remove(row["id"])
         return True
 
     def put_key(self, member, name, purpose, value, *, secret=True):
-        """Keep the key `name` of this member (a new value replaces the old one) in the OS vault; `purpose` is the
-        short line the owner reads beside it. The value is available to programs even when it is too short to scrub.
-        Secret values of four characters or more are registered for scrubbing immediately. Values the owner marked
-        as no secret (`secret=False`) are kept and passed to programs without registering them for scrubbing (#281)."""
         if not key_name_ok(name) or not isinstance(purpose, str) or len(purpose) > 240 or "\n" in purpose or "\r" in purpose:
             raise ValueError("invalid_key")
         if not isinstance(value, str) or not value or value != value.strip() or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
@@ -152,7 +133,6 @@ class VaultEntries(LoginVault):
         except Exception:
             self.vault.delete(credential)
             raise
-        # Register the value for every member already reading from a shared computer.
         if secret and redactable_program_key(value):
             for holder in {member, *self.values}:
                 self.remember(holder, values)
@@ -161,8 +141,6 @@ class VaultEntries(LoginVault):
         return identifier
 
     def key_values(self, member, names):
-        """(the values of the saved keys `names`, the names that are not saved or cannot be read). Nothing of a value is
-        said but to the caller, which hands it to one process's environment."""
         found, missing = {}, []
         for name in dict.fromkeys(names):
             row = self.key_entry(member, name) if key_name_ok(name) else None
@@ -198,7 +176,6 @@ class VaultEntries(LoginVault):
         site = origin(params.get("origin")) if kind == "login" else ""
         identifier = uuid.uuid4().hex
         credential = "computer-entry:" + identifier
-        # Bound the encoded blob before any write to Windows Credential Manager.
         encoded = json.dumps(values, ensure_ascii=False)
         if len(encoded.encode("utf-16-le")) > 2000:
             raise ValueError("entry_too_large")
@@ -210,7 +187,6 @@ class VaultEntries(LoginVault):
         except Exception:
             self.vault.delete(credential)
             raise
-        # Existing readers may already have seen this computer; protect all later reads immediately.
         for member in list(self.values):
             self.remember(member, values)
         return identifier
@@ -219,11 +195,6 @@ class VaultEntries(LoginVault):
         self.values.setdefault(member, set()).update(v for v in values.values() if v)
 
     def plan_values(self, identifier, values, *, exact=False):
-        """Check a change of the private values of one entry and return what `apply_values` writes, or None when the change
-        names no new value. A field given as a non-empty string replaces that field; an empty string or a field left out
-        keeps the current value. With `exact`, `values` is the entry's complete new set: every field of the kind is
-        given, an empty string clears that field, and the result is checked as a new entry is. Nothing is written
-        here, and no error carries a value."""
         row = self.conn.execute("SELECT kind,origin,credential FROM vault_entries WHERE id=?", (identifier,)).fetchone()
         if row is None:
             raise ValueError("entry_missing")
@@ -254,13 +225,10 @@ class VaultEntries(LoginVault):
         encoded = json.dumps(merged, ensure_ascii=False)
         if len(encoded.encode("utf-16-le")) > 2000:
             raise SecretTooLong("The value is longer than the Credential Manager can hold")
-        # A key marked as no secret is never registered for scrubbing; a short secret key is kept but never scrubbed.
         scrub = row["origin"] != PLAIN and (kind != "key" or redactable_program_key(merged["value"]))
         return {"credential": row["credential"], "previous": raw, "encoded": encoded, "values": merged, "scrub": scrub}
 
     def reveal(self, identifier):
-        """The entry's current private values, for the owner's Settings to show behind an eye (R-VAULT-07). Only the
-        owner's RPC calls this: nothing reaches a model, no reader is told to scrub them, and no error carries a value."""
         row = self.conn.execute("SELECT kind,credential FROM vault_entries WHERE id=?", (identifier,)).fetchone()
         if row is None:
             raise ValueError("entry_missing")
@@ -275,7 +243,6 @@ class VaultEntries(LoginVault):
         return {field: values[field] for field in fields}
 
     def apply_values(self, plan):
-        """Write a checked change under the entry's own credential name."""
         self.vault.set(plan["credential"], plan["encoded"])
 
     def revert_values(self, plan):
@@ -285,8 +252,6 @@ class VaultEntries(LoginVault):
             logger.warning("A vault value could not be restored after a failed update")
 
     def scrub_values(self, plan):
-        """Existing readers may already have seen this computer; protect all later reads immediately. Values that were
-        registered before stay registered, which only hides more."""
         if plan["scrub"]:
             for holder in list(self.values):
                 self.remember(holder, plan["values"])
@@ -306,7 +271,6 @@ class VaultEntries(LoginVault):
         return row, values
 
     def preload(self, member):
-        # Shared desktop output can show any saved entry, including another member's data.
         for row in self.conn.execute("SELECT kind,credential FROM vault_entries WHERE origin IS NOT ?", (PLAIN,)):
             try:
                 raw = self.vault.get(row["credential"])
@@ -365,7 +329,6 @@ class VaultEntries(LoginVault):
             except (ValueError, TypeError):
                 rejected += 1
         token = uuid.uuid4().hex
-        # A single owner preview replaces the previous one; no source bytes or filename are stored.
         self.previews = {token: (time.monotonic() + 600, candidates)}
         if self.preview_timer:
             self.preview_timer.cancel()
@@ -393,11 +356,9 @@ class VaultEntries(LoginVault):
         async def update(p):
             row = next((r for r in self.entries() if r["id"] == p.get("id")), None)
             label, hint, members = p.get("label"), p.get("hint", ""), p.get("members")
-            # `values` (owner only: this RPC is never a model tool) changes private values; it may come alone or with the metadata.
             plan, metadata = None, True
             if p.get("values") is not None:
                 try:
-                    # `exact`: `values` is the entry's complete new set, so an emptied field is cleared; otherwise a subset is merged.
                     if not isinstance(p.get("exact", False), bool):
                         raise ValueError("invalid_values")
                     plan = self.plan_values(p.get("id"), p["values"], exact=p.get("exact", False))
@@ -412,7 +373,6 @@ class VaultEntries(LoginVault):
                         or not (members == "all" or isinstance(members, list) and members
                                 and all(type(m) is int and m >= 0 and (m == 0 or self.conn.execute("SELECT 1 FROM members WHERE id=?", (m,)).fetchone()) for m in members))):
                     raise invalid_params("vault_metadata")
-            # Everything is checked before the first write; a failed write of the values changes nothing.
             if plan:
                 try:
                     self.apply_values(plan)
@@ -449,7 +409,6 @@ class VaultEntries(LoginVault):
             if not preview or preview[0] <= time.monotonic() or not isinstance(selected, list) or not all(type(i) is int and 0 <= i < len(preview[1]) for i in selected):
                 raise invalid_params("vault_preview")
             saved = 0
-            # Partial OS failures report counts only, never echoing CSV values or exception text.
             for index in dict.fromkeys(selected):
                 try:
                     self.put(preview[1][index] | {"members": p.get("members", "all")})

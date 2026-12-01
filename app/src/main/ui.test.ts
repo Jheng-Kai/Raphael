@@ -35,13 +35,10 @@ describe("popover placement", () => {
   });
 
   test("a menu on the right of its anchor (the rail's face) ends where the anchor ends and keeps inside the window", () => {
-    // The face at the foot of the 88 px rail: 8 px to the right of it, its bottom edge on the face's bottom.
     expect(menuPlacement({ left: 26, right: 62, top: 424, bottom: 460 }, { width: 220, height: 160 }, viewport, "right"))
       .toEqual({ left: 70, top: 300, maxHeight: 432 });
-    // Too tall for the room under the header: it takes all of it, from the top.
     expect(menuPlacement({ left: 26, right: 62, top: 424, bottom: 460 }, { width: 220, height: 600 }, viewport, "right"))
       .toEqual({ left: 70, top: 40, maxHeight: 432 });
-    // Too near the window's right edge: it stays inside.
     expect(menuPlacement({ left: 600, right: 700, top: 424, bottom: 460 }, { width: 220, height: 160 }, viewport, "right").left).toBe(492);
   });
 
@@ -73,7 +70,6 @@ describe("popover placement", () => {
     const anchor = { top: 40, bottom: 70, left: 10, right: 40 };
     expect(menuPlacement(anchor, { width: 560, height: 400 }, { width: 1120, height: 800, headerBottom: 32 }, "middle"))
       .toEqual({ left: 280, top: 200, maxHeight: 752 });
-    // The 720 px window of a short height: the card is as tall as the room under the window controls and keeps its 8 px margins.
     expect(menuPlacement(anchor, { width: 560, height: 480 }, { width: 720, height: 480, headerBottom: 32 }, "middle"))
       .toEqual({ left: 80, top: 40, maxHeight: 432 });
     expect(menuPlacement(anchor, { width: 700, height: 100 }, { width: 400, height: 480, headerBottom: 32 }, "middle").left).toBe(8);
@@ -124,7 +120,6 @@ describe("dropdowns", () => {
 });
 
 describe("the microphone meter", () => {
-  /** Bars that keep which classes they have, as the meter's `<i>` would. */
   const bars = (n: number) =>
     Array.from({ length: n }, () => {
       const on = new Set<string>();
@@ -161,19 +156,14 @@ describe("the main window's actions", () => {
 
   test("are buttons with a shape: no quiet buttons that read as text, and no links that act", () => {
     for (const file of sources) {
-      // The card exit is a real button.
       const text = read(file).replace(/\bcard-quiet\b/g, "card-exit");
       expect(text, file).not.toMatch(/["'`][^"'`\n]*\bquiet\b[^"'`\n]*["'`]/);
-      // `class=\"link\"` in the catalogs, `class="link"` in the pages, `.link` in the styles
-      // (`.link` itself, not a class that only begins with it, such as a link chip's `.link-chip`)
       expect(text, file).not.toMatch(/\.btn\.quiet|class=\\?"link\\?"|\.link(?![\w-])/);
     }
   });
 
   test("monospace text has one font stack, with Windows' and macOS's own faces before the browser's default", () => {
-    // Bare `monospace` resolves to MingLiU on Traditional Chinese Windows, whose Latin letters are ugly.
     const css = read(path.join(root, "styles.css"));
-    // `ui-monospace` is WebKit's name for the Mac's own SF Mono, which no family name reaches there.
     expect(css).toMatch(/--mono: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", monospace;/);
     expect(css).toMatch(/\bcode, pre, samp \{ font-family: var\(--mono\); \}/);
     for (const file of sources.filter((f) => f.endsWith(".css")))
@@ -184,7 +174,6 @@ describe("the main window's actions", () => {
     expect(btn("變更", "sm")).toBe('<button type="button" class="btn sm">變更</button>');
     const css = read(path.join(root, "styles.css"));
     expect(css).toMatch(/\.btn \{[^}]*border: 1px solid var\(--btn-edge\)/);
-    // A floating surface (menu, dialog, popover) sets `--btn-hover` and `--btn-pressed` to its own fills; everywhere else they are `--hover` and `--pressed`.
     expect(css).toMatch(/\.btn:hover:not\(:disabled\) \{[^}]*background: var\(--btn-hover, var\(--hover\)\)/);
     expect(css).toMatch(/\.btn:active:not\(:disabled\) \{[^}]*background: var\(--btn-pressed, var\(--pressed\)\)/);
   });

@@ -1,5 +1,3 @@
-"""Event routines use fake connected tools and the scheduler's fake wall clock."""
-
 import asyncio
 import hashlib
 import json

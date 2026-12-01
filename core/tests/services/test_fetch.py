@@ -1,7 +1,3 @@
-"""The built-in page reader's fetch: only public addresses, every redirect checked, a time and a
-size it may not pass, no cookies, and only pages, plain text and PDFs. No test reaches the network:
-the transport is httpx's MockTransport and the resolver a dictionary."""
-
 import asyncio
 
 import httpx
@@ -49,8 +45,6 @@ def resolver_of(table):
 
 
 class Site:
-    """A web of fake pages, by the address the request is sent to (the pinned IP) and its path."""
-
     def __init__(self, pages):
         self.pages = pages
         self.requests: list[httpx.Request] = []
@@ -85,7 +79,7 @@ async def test_a_page_is_fetched_from_the_address_that_was_checked_with_the_host
     found = await fetcher(site).fetch("https://example.com/a")
     assert found.content_type == "text/html" and decoded(found) == "<p>hi</p>"
     (request,) = site.requests
-    assert request.url.host == PUBLIC  # pinned: no second resolution can change where it goes
+    assert request.url.host == PUBLIC
     assert request.headers["host"] == "example.com"
     assert request.extensions["sni_hostname"] == "example.com"
     assert "cookie" not in request.headers and "authorization" not in request.headers
@@ -210,9 +204,6 @@ def test_the_charset_a_page_names_is_used_when_the_server_names_none():
 
     html = '<meta charset="big5"><p>中文</p>'.encode("big5")
     assert "中文" in decoded(Fetched("https://x/", "text/html", None, html))
-
-
-# --- the page as text ---------------------------------------------------------------------------
 
 
 def test_a_page_becomes_its_title_headings_paragraphs_and_items_without_its_frame():

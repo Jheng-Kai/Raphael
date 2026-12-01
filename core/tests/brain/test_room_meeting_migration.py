@@ -1,4 +1,3 @@
-"""Upgrading meetings retains legacy messages, intents and active-turn state."""
 import sqlite3
 
 import pytest

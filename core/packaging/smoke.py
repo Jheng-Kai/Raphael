@@ -33,8 +33,6 @@ WINDOWS = sys.platform == "win32"
 
 
 def isolated_environment(root: Path, home: Path) -> dict[str, str]:
-    """An environment with nothing of the caller's: only the system's own folders, and the temporary
-    and home folders in `root` and `home`. No credentials, Python paths, proxies or Raphael overrides."""
     if WINDOWS:
         environment = {name: value for name, value in os.environ.items()
                        if name.upper() in {"SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT"}}
@@ -49,7 +47,6 @@ class RpcProcess:
     def __init__(
         self, executable: Path, root: Path, extra_environment: dict[str, str] | None = None
     ) -> None:
-        # Deliberately omit inherited credentials, Python paths, proxies and Raphael overrides.
         environment = isolated_environment(root, root / "home")
         environment.update({
             "APPDATA": str(root / "appdata"),
@@ -122,7 +119,6 @@ class RpcProcess:
             return reply["result"]
 
     def wait_for_notification(self, method: str, timeout: float = 60.0) -> dict:
-        """The params of the first notification of `method` (one that came earlier counts)."""
         deadline = time.monotonic() + timeout
         while True:
             for notification in self.notifications:
@@ -152,10 +148,7 @@ class RpcProcess:
                 reader.join(timeout=2)
 
 
-# A Simplified Chinese dictation, with a word the dictionary replaces.
 SPOKEN = "\u8f6f\u4ef6 smoke token"
-# What the second pass dictates for each Chinese variant: (languages, speech, the cleaned text).
-# Each uses another OpenCC configuration: s2twp for Taiwan, s2hk for Hong Kong, t2s for Mainland.
 CLEANED_VARIANTS = (
     (["zh-TW", "en-US"], SPOKEN, "\u8edf\u9ad4 Raphael Smoke"),
     (["zh-HK", "en-US"], SPOKEN, "\u8edf\u4ef6 Raphael Smoke"),
@@ -169,9 +162,7 @@ def require(condition: bool, message: str) -> None:
 
 
 def shut_down(rpc: RpcProcess, root: Path) -> int:
-    """Ask the core to stop while stdin stays open, and check how it went and what it left behind."""
     rpc.call("core.shutdown")
-    # Keep stdin open: shutdown must stop the core without depending on pipe EOF.
     returncode = rpc.process.wait(timeout=15)
     for reader in rpc.readers:
         reader.join(timeout=2)
@@ -191,10 +182,9 @@ def shut_down(rpc: RpcProcess, root: Path) -> int:
 
 
 def smoke_without_a_key(executable: Path) -> dict:
-    """The first pass: a core that cannot read a credential, so cleanup stops before the model."""
     began = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="raphael-frozen-smoke-") as temporary:
-        root = Path(temporary).resolve()  # macOS: /var is a link to /private/var
+        root = Path(temporary).resolve()
         rpc = RpcProcess(executable, root)
         try:
             hello = rpc.call("core.hello")
@@ -224,9 +214,6 @@ def smoke_without_a_key(executable: Path) -> dict:
             require(rpc.call("history.latest")["item"] is None, "History delete did not persist")
             require(rpc.call("dictionary.delete", {"id": entry["id"]})["deleted"], "Dictionary delete failed")
             require(rpc.call("dictionary.list")["entries"] == [], "Dictionary delete did not persist")
-            # The voice assistant is part of the bundle. With no key it answers a refusal that says
-            # why; nothing is asked of a model and nothing is done to this computer (a request that
-            # is a command would be: so this one is not).
             refused = rpc.call("agent.ask", {"session_id": "smoke", "text": "What is the weather?",
                                              "ui_language": "en", "target_app": None, "destination": "quick"})
             require(refused["status"] == "done" and refused["prefix"] == "Negative",
@@ -235,9 +222,6 @@ def smoke_without_a_key(executable: Path) -> dict:
             turns = rpc.call("agent.history.list", {"conversation_id": quick})["turns"]
             require(len(turns) == 1 and turns[0]["status"] == "error", "The assistant's turn was not recorded")
             require(rpc.call("agent.history.clear") == {"deleted": 1}, "The assistant's history was not cleared")
-            # The plugins are part of the bundle too, with the MCP SDK and what it imports. A server
-            # whose program does not exist makes the SDK load and fail the one way that proves it:
-            # "not_found". A bundle that left a module of the SDK out fails another way ("error").
             require(rpc.call("toolsets.list") == {"groups": []}, "The plugins did not start empty")
             added = rpc.call("integrations.add", {"name": "Smoke", "transport": "stdio",
                                                   "command": "raphael-smoke-no-such-program"})["server"]
@@ -260,16 +244,9 @@ def smoke_without_a_key(executable: Path) -> dict:
 
 
 def smoke_with_the_fake_llm(executable: Path) -> dict:
-    """The second pass: a core with the fake LLM, so that a dictation goes through cleanup.
-
-    The text is cleaned only if the cleanup prompt (a data file of the bundle) loads, the reply
-    passes the content check, which converts both texts with OpenCC (t2s and tw2sp), and the final
-    text is made with the OpenCC configuration of the chosen Chinese (s2twp, s2hk or t2s). If any of
-    it is missing from the bundle the dictation falls back to its raw text and `cleaned` is false.
-    """
     began = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="raphael-frozen-smoke-llm-") as temporary:
-        root = Path(temporary).resolve()  # macOS: /var is a link to /private/var
+        root = Path(temporary).resolve()
         rpc = RpcProcess(executable, root, {"RAPHAEL_FAKE_LLM": "1"})
         try:
             require(rpc.call("core.hello").get("protocol") == 1, "Incompatible JSON-RPC protocol")
@@ -291,7 +268,6 @@ def smoke_with_the_fake_llm(executable: Path) -> dict:
                 require(latest["id"] == finalized["id"] and latest["cleaned"] is True
                         and latest["model"] == "fake/echo" and latest["cost_usd"] == 0,
                         f"{languages[0]}: the cleaned dictation was not saved as cleaned at no cost")
-            # The voice assistant answers small talk with the fake LLM, in the language asked for.
             spoken = rpc.call("agent.ask", {"session_id": "smoke", "text": "hello",
                                             "ui_language": "en", "target_app": None, "destination": "quick"})
             require(spoken == {"status": "done", "turn_id": 1, "prefix": "Answer", "text": "hello"},
@@ -299,9 +275,6 @@ def smoke_with_the_fake_llm(executable: Path) -> dict:
             quick = rpc.call("conversations.list")["conversations"][0]["id"]
             require([turn["question"] for turn in rpc.call("agent.history.list", {"conversation_id": quick})["turns"]] == ["hello"],
                     "The assistant's turn was not recorded")
-            # A task for the background worker: the core starts its worker (this executable again,
-            # with --worker), which carries out the fake model's script and reports. If the bundle
-            # could not start itself that way the task would end interrupted or failed.
             handed = rpc.call("agent.ask", {"session_id": "smoke", "text": "[delegate] what time is it",
                                             "ui_language": "en", "target_app": None, "destination": "quick"})
             require(handed["status"] == "done" and handed["text"] == "Handed to the background.",
@@ -322,17 +295,13 @@ def smoke_with_the_fake_llm(executable: Path) -> dict:
             rpc.close()
 
 
-# What the worker process must not have loaded: the core's libraries and everything secret. The worker
-# says so itself when asked to (worker.hello), but the smoke test cannot look inside a frozen process,
-# so it checks what it can see: how fast it starts and that it says nothing on stderr but its log.
 WORKER_START_SECONDS = 20.0
 
 
 def smoke_the_worker(executable: Path, extra_environment: dict[str, str] | None = None) -> dict:
-    """The third pass: `raphael-core.exe --worker` on its own, as the core starts it."""
     began = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="raphael-frozen-smoke-worker-") as temporary:
-        root = Path(temporary).resolve()  # macOS: /var is a link to /private/var
+        root = Path(temporary).resolve()
         environment = isolated_environment(root, root)
         environment.update({
             "APPDATA": str(root), "LOCALAPPDATA": str(root),
@@ -348,7 +317,7 @@ def smoke_the_worker(executable: Path, extra_environment: dict[str, str] | None 
             hello = {"jsonrpc": "2.0", "id": 1, "method": "worker.hello", "params": {}}
             process.stdin.write(json.dumps(hello) + "\n")
             process.stdin.flush()
-            line = process.stdout.readline()  # the worker answers in a fraction of a second
+            line = process.stdout.readline()
             started = round(time.monotonic() - began, 2)
             require(bool(line), f"The worker said nothing; it exited with {process.poll()}")
             reply = json.loads(line)
@@ -356,7 +325,7 @@ def smoke_the_worker(executable: Path, extra_environment: dict[str, str] | None 
                     "The worker did not answer hello in the protocol the core speaks")
             require(isinstance(reply["result"].get("pid"), int), "The worker did not say its process id")
             require(started < WORKER_START_SECONDS, f"The worker took {started} s to start")
-            process.stdin.close()  # its core is gone: it ends by itself
+            process.stdin.close()
             returncode = process.wait(timeout=15)
             rest, log = process.stdout.read(), process.stderr.read()
         finally:
@@ -375,8 +344,6 @@ def smoke_the_worker(executable: Path, extra_environment: dict[str, str] | None 
 
 
 def smoke_the_voice_decoder(executable: Path) -> dict:
-    """The fourth pass: `raphael-core.exe --check-voice-decoder` decodes a small Opus clip that is
-    built into the core, which it can do only if the bundle carries libsndfile with its codecs."""
     began = time.monotonic()
     result = subprocess.run(
         [str(executable), "--check-voice-decoder"], cwd=executable.parent, capture_output=True,
@@ -389,8 +356,6 @@ def smoke_the_voice_decoder(executable: Path) -> dict:
 
 
 def smoke(executable: Path) -> dict:
-    """The four passes. The report is the first pass's, with the second under `cleanup_pass`, the
-    third under `worker_pass` and the fourth under `voice_pass`."""
     began = time.monotonic()
     report = smoke_without_a_key(executable)
     cleanup = smoke_with_the_fake_llm(executable)

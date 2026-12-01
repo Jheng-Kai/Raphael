@@ -1,9 +1,3 @@
-"""A member's file tools on its own computer, as Claude Code's Edit and Write (R-FILE-02, R-FILE-03).
-
-The fake docker `Runtime` answers the guest's file helper by running that same helper (`files_guest.handle`) on a
-folder of this test standing for the computer's workspace and team folder: no Docker, network or model.
-"""
-
 import json
 import os
 
@@ -25,8 +19,6 @@ CHECKPOINT = '"""Guest-only file checkpoints'
 
 
 class GuestRuntime(Runtime):
-    """The fake docker, with a computer whose workspace and team folder are folders of the test."""
-
     def __init__(self, root):
         super().__init__()
         self.folders = {GUEST: root / "workspace", SHARED: root / "team"}
@@ -46,7 +38,7 @@ class GuestRuntime(Runtime):
             self.calls.append((args, kwargs))
             request = json.loads(kwargs["input"])
             if request["action"] == "write" and request["path"].startswith("/home/cua/projects/"):
-                return Result(0, json.dumps({"error": "EROFS"}))  # a project is mounted read-only (R-COMP-PROJECT-01)
+                return Result(0, json.dumps({"error": "EROFS"}))
             request.update(path=self.host(request["path"]), roots=[str(self.folders[root]) for root in request["roots"]])
             if "allowed" in request:
                 request["allowed"] = [self.host(folder) for folder in request["allowed"]]
@@ -91,12 +83,9 @@ def checkpoints(runtime):
     return [args for args, _ in runtime.calls if any(str(arg).startswith(CHECKPOINT) for arg in args)]
 
 
-# --- write_file -----------------------------------------------------------------------------------------------------
-
-
 async def test_write_file_makes_the_file_and_its_folders_and_sends_the_text_over_stdin(computer):
     hub, runtime = computer
-    text = "".join(f"line {number}: {'x' * 60}\n" for number in range(700))  # 46,000 characters, past a command's 16,000
+    text = "".join(f"line {number}: {'x' * 60}\n" for number in range(700))
     result = await use(hub, "write_file", path="notes/plan.md", content=text)
     assert result.ok, result.text
     assert result.text == f"File created successfully at: {GUEST}/notes/plan.md (700 lines, {len(text):,} bytes)"
@@ -130,7 +119,7 @@ async def test_a_file_this_run_wrote_can_be_written_again_but_not_by_another_run
 async def test_a_file_changed_since_this_run_saw_it_is_never_written_over(computer):
     hub, runtime = computer
     assert (await use(hub, "write_file", path="shared.md", content="mine\n")).ok
-    workspace(runtime, "shared.md").write_text("a colleague's edit\n", encoding="utf-8")  # a shared computer
+    workspace(runtime, "shared.md").write_text("a colleague's edit\n", encoding="utf-8")
     for name, arguments in (("write_file", {"content": "mine again\n"}),
                             ("edit_file", {"old_string": "mine", "new_string": "ours"})):
         result = await use(hub, name, path="shared.md", **arguments)
@@ -155,9 +144,6 @@ async def test_a_folder_or_a_link_is_not_written_as_a_file(computer, tmp_path):
     assert outside.read_text(encoding="utf-8") == "the owner's file on the host"
 
 
-# --- edit_file ------------------------------------------------------------------------------------------------------
-
-
 async def written(hub, runtime, name, text):
     assert (await use(hub, "write_file", path=name, content=text)).ok
     return workspace(runtime, name)
@@ -175,7 +161,6 @@ async def test_edit_replaces_the_one_exact_string_and_shows_the_numbered_lines_a
         (6, "value_6 = 6"), (7, "value_7 = 7"), (8, "value_8 = 8"), (9, "value_9 = 9"), (10, "value_10 = 'ten'"),
         (11, "value_10b = 10"), (12, "value_11 = 11"), (13, "value_12 = 12"), (14, "value_13 = 13"), (15, "value_14 = 14"),
         (16, "value_15 = 15")]]
-    # The edit is this run's own: the next edit needs no read again.
     assert (await use(hub, "edit_file", path="app.py", old_string="value_20 = 20", new_string="value_20 = 0")).ok
 
 
@@ -228,7 +213,6 @@ async def test_a_file_that_is_not_text_or_is_too_large_is_left_to_vm_exec(comput
     hub, runtime = computer
     await written(hub, runtime, "data.bin", "seed")
     workspace(runtime, "data.bin").write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe\x00")
-    # What the run last saw is the file as it is now (as a read would record it): only its kind refuses it.
     import hashlib
     run = next(iter(hub.file_reads.runs))
     hub.file_reads.saw(run, f"{GUEST}/data.bin", hashlib.sha256(workspace(runtime, "data.bin").read_bytes()).hexdigest())
@@ -245,7 +229,6 @@ async def test_each_change_takes_the_runs_checkpoint_before_it_writes(computer):
     order = [("checkpoint" if any(str(arg).startswith(CHECKPOINT) for arg in args) else json.loads(kwargs["input"])["action"])
              for args, kwargs in runtime.calls
              if any(str(arg).startswith((CHECKPOINT, HELPER)) for arg in args)]
-    # One checkpoint for the run, before its first write (the card of changed files and its undo read it).
     assert order == ["read", "checkpoint", "write", "read", "write"]
 
 
@@ -348,9 +331,6 @@ async def test_file_history_refuses_while_the_owner_holds_control(computer):
     hub.vm.held.add(target.key)
     result = await use(hub, "file_history", action="list")
     assert result.ok and result.kind == "waiting_for_owner"
-
-
-# --- a whole file is not cut at a command's length ------------------------------------------------------------------
 
 
 def test_the_loop_takes_a_whole_file_for_write_file_but_not_a_long_command():

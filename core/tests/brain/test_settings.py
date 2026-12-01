@@ -18,11 +18,9 @@ def test_defaults_and_set(conn):
 
 def test_the_monthly_limit_is_none_until_set_and_none_again_for_no_limit(conn):
     s = SettingsStore(conn)
-    # No hidden cap for a new install: no limit until the owner sets one.
     assert s.get("monthly_limit_usd") is None and not s.chosen("monthly_limit_usd")
     s.set("monthly_limit_usd", 30)
     assert s.get("monthly_limit_usd") == 30.0
-    # 不設上限 (Settings › 用量) is stored as null, and reads as no limit.
     s.set("monthly_limit_usd", None)
     assert s.get("monthly_limit_usd") is None and s.all()["monthly_limit_usd"] is None
     assert conn.execute("SELECT value FROM settings WHERE key = 'monthly_limit_usd'").fetchone()[0] == "null"
@@ -225,9 +223,6 @@ def test_non_finite_numbers_are_rejected_and_not_saved(conn):
     assert s.get("monthly_limit_usd") is None
 
 
-# --- speech-to-text ----------------------------------------------------------------------------
-
-
 def test_speech_to_text_starts_without_a_cloud_model(conn):
     s = SettingsStore(conn)
     assert s.get("stt_engine") == "cloud"
@@ -237,12 +232,10 @@ def test_speech_to_text_starts_without_a_cloud_model(conn):
 
 def test_a_speech_model_is_documented_or_one_its_provider_may_list(conn):
     s = SettingsStore(conn)
-    # OpenAI, ElevenLabs and Gemini list their own models for a key: any well-formed id may be one of them.
     s.set("speech_openai_model", "gpt-9-mini-tts")
     s.set("speech_gemini_model", "gemini-9-flash-tts")
     with pytest.raises(ValueError, match="Unknown speech model"):
         s.set("speech_elevenlabs_model", "eleven v3")
-    # Fish Audio lists none, so only its documented models; a request without one would be billed as a paid model.
     s.set("speech_fish_audio_model", "s2-pro")
     with pytest.raises(ValueError, match="Unknown speech model"):
         s.set("speech_fish_audio_model", "s1")
@@ -272,15 +265,12 @@ def test_the_engine_can_be_local_or_cloud_and_nothing_else(conn):
     ],
 )
 def test_any_cloud_model_id_can_be_saved(conn, model):
-    # The store keeps no list of models: whatever OpenRouter lists can be chosen.
     s = SettingsStore(conn)
     s.set("stt_cloud_model", model)
     assert s.get("stt_cloud_model") == model
 
 
 def test_the_store_takes_any_cloud_model_id_and_leaves_the_list_to_the_brain(conn):
-    # Which models OpenRouter lists for speech-to-text is the brain's to check (brain/catalog.py):
-    # the store only keeps an id, without the spaces around it.
     s = SettingsStore(conn)
     s.set("stt_cloud_model", " deepgram/nova-3 ")
     assert s.get("stt_cloud_model") == "deepgram/nova-3"
@@ -288,9 +278,6 @@ def test_the_store_takes_any_cloud_model_id_and_leaves_the_list_to_the_brain(con
         with pytest.raises(ValueError, match="stt_cloud_model"):
             s.set("stt_cloud_model", model)
     assert s.get("stt_cloud_model") == "deepgram/nova-3"
-
-
-# --- languages ---------------------------------------------------------------------------------
 
 
 def test_languages_are_taiwan_chinese_by_default(conn):
@@ -324,8 +311,6 @@ def test_languages_that_are_not_a_list_of_strings_are_a_type_error(conn, value):
 
 
 def test_the_single_language_of_before_the_first_release_is_no_longer_a_setting(conn):
-    # A database from a build older than the first release may hold it: it is neither read nor
-    # offered, and it cannot be set again.
     conn.execute("INSERT INTO settings (key, value) VALUES ('language', '\"ja\"')")
     s = SettingsStore(conn)
     assert s.get("languages") == ["zh-TW"] and "language" not in s.all()
@@ -342,8 +327,6 @@ def test_a_saved_selection_that_is_no_longer_valid_reads_as_the_default(conn):
 
 
 def test_learning_corrections_is_no_longer_a_setting_and_a_saved_off_is_ignored(conn):
-    # The switch is the app's device setting now (`auto_learn`). A database from a version with
-    # the core's old switch may hold it off: it is neither read nor offered, and cannot be set.
     conn.execute("INSERT INTO settings (key, value) VALUES ('learn_corrections', 'false')")
     s = SettingsStore(conn)
     assert "learn_corrections" not in s.all()
@@ -353,19 +336,13 @@ def test_learning_corrections_is_no_longer_a_setting_and_a_saved_off_is_ignored(
         s.set("learn_corrections", True)
 
 
-# --- the voice assistant -----------------------------------------------------------------------
-
-
 def test_the_assistant_has_no_answer_model_or_city_by_default(conn):
-    # Nobody's city is a default (R-DEFAULT-01): the weather asks, and a city said is looked up.
     s = SettingsStore(conn)
     assert s.get("agent_model") == ""
     assert s.get("agent_city") == ""
 
 
 def test_the_router_is_no_longer_a_setting_and_a_saved_choice_is_ignored(conn):
-    # Jev always routes. A database from a version with the choice may still hold one: it is
-    # neither read nor offered, and it cannot be set again.
     conn.execute("INSERT INTO settings (key, value) VALUES ('agent_router', '\"luna\"')")
     s = SettingsStore(conn)
     assert "agent_router" not in s.all()
@@ -390,7 +367,7 @@ def test_the_answer_model_and_the_city_are_saved_without_the_spaces_around_them(
     ("key", "value"),
     [
         ("agent_model", "   "),
-        ("agent_model", "openai/gpt 6"),  # a model id has no spaces
+        ("agent_model", "openai/gpt 6"),
         ("agent_model", "m" * 101),
         ("cleanup_model", " "),
         ("cleanup_model", "openai/gpt 6"),
@@ -412,8 +389,6 @@ def test_a_model_or_city_that_is_not_text_is_a_type_error(conn, key):
     with pytest.raises(TypeError):
         SettingsStore(conn).set(key, None)
 
-
-# --- favourite models ---------------------------------------------------------------------------
 
 _NO_FAVOURITES = {"cleanup": [], "answer": [], "stt": []}
 
@@ -451,9 +426,9 @@ def test_changing_what_get_returns_does_not_change_the_default(conn):
 @pytest.mark.parametrize(
     "value",
     [
-        {"voice": ["a/b"]},  # not a role
-        {"cleanup": [f"m/{i}" for i in range(51)]},  # too many
-        {"cleanup": ["a b"]},  # a model id has no spaces
+        {"voice": ["a/b"]},
+        {"cleanup": [f"m/{i}" for i in range(51)]},
+        {"cleanup": ["a b"]},
         {"cleanup": [""]},
         {"cleanup": ["x" * 101]},
     ],
@@ -485,9 +460,6 @@ def test_a_saved_value_that_is_damaged_reads_as_the_default(conn):
     s = SettingsStore(conn)
     assert s.get("model_favorites") == _NO_FAVOURITES
     assert s.all()["model_favorites"] == _NO_FAVOURITES
-
-
-# --- the local speech model --------------------------------------------------------------------
 
 
 def test_the_local_engine_is_qwen3_asr_until_another_is_chosen(conn):

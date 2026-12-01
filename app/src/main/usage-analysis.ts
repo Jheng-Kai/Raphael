@@ -1,13 +1,3 @@
-// Settings › 用量 › 分析: what a period of 7 or 30 days cost and was used for, from the core's `usage.analytics`
-// (core brain/usage.py; costs from the spend ledger only). Four sections, each a heading, a line of what it counts and
-// one card: 花費紀錄 (the period's total, a stacked bar a day, a legend with each line's share, by purpose, model or
-// provider), 誰花最多 (everyone's replies, cost and most used model, five rows then 顯示更多, which folds back with 顯示較少),
-// 工具使用 and 訊息 (a line a day per tool or per model / source, with their counts). Every chart answers the pointer: a day
-// under it says its date and each line's value there in a small tip of the app's own, its bar lit or a guide on the lines,
-// and the arrow keys read the days of a focused chart (`bindUsageReadings`). A section with nothing in the period says so
-// in one quiet line: no empty chart, and never a raw key (`__other__` reads 其他, a model reads as the app names models
-// elsewhere). What is drawn here is pure: settings.ts keeps the state through `createUsageAnalysis` and draws the tab.
-
 import "./usage-analysis.css";
 import { formatUsd } from "./format";
 import { getLocale, t } from "./i18n";
@@ -20,22 +10,17 @@ import { raphaelName } from "./raphael";
 
 export type CostGroup = "purpose" | "model" | "provider";
 export type MessageGroup = "model" | "source";
-/** A member's face as the list draws it, by id. */
 export type Face = { id: number; name: string; avatar?: string | null; avatar_url?: string | null };
 
 export interface UsageAnalysisView {
   range: UsageRange;
   group: CostGroup;
   messages: MessageGroup;
-  /** 顯示更多 was pressed (and not 顯示較少 after it): every row of 誰花最多, not the first five. */
   allPeople: boolean;
-  /** The period's reading: null while the first one is out, "failed" when none could be had. */
   data: UsageAnalytics | null | "failed";
-  /** The members' faces and names, by id, as the list gives them (empty while it is not read). */
   people: ReadonlyMap<number, Face>;
 }
 
-/** How a model id reads in words (model-picker.ts `modelDisplayName`, with the catalogue Settings holds). */
 export interface UsageAnalysisNames { model(id: string): string }
 
 const tr = t as unknown as (key: MessageKey) => string;
@@ -51,24 +36,20 @@ const SOURCES: Record<string, MessageKey> = {
   app: "usage.typed", voice: "usage.voice", overlay: "usage.overlay", connector: "usage.connector", greeting: "usage.greeting",
   reaction: "usage.reaction", member: "usage.between", room: "usage.group", routine: "usage.routines", worker: "usage.background",
 };
-/** Messaging apps keep their own names in every language. */
 const BRANDS: Record<string, string> = { telegram: "Telegram", slack: "Slack", discord: "Discord" };
 const MOST_PEOPLE = 5;
 
-/** The words of one line of a breakdown, in the window's language. */
 export function seriesLabel(kind: CostGroup | MessageGroup | "tool", series: Pick<UsageSeries, "key" | "label">, names: UsageAnalysisNames): string {
   const { key } = series;
   if (key === "__other__") return t("usage.other");
   if (key === "unknown" || !key) return t("usage.unknown");
   if (kind === "purpose") return PURPOSES[key] ? tr(PURPOSES[key]) : t("usage.other");
   if (kind === "model") return names.model(key) || t("usage.unknown");
-  // The core names each provider (a deleted one keeps its id: it reads as the id it had).
   if (kind === "provider") return series.label || key;
   if (kind === "tool") return key.startsWith("connection:") ? series.label || key.slice("connection:".length) : TOOLS[key] ? tr(TOOLS[key]) : t("usage.other");
   return BRANDS[key] ?? (SOURCES[key] ? tr(SOURCES[key]) : t("usage.other"));
 }
 
-/** A local calendar day `YYYY-MM-DD` as a short date: 11/15. */
 export function shortDay(day: string): string {
   const [year, month, date] = day.split("-").map(Number);
   return new Intl.DateTimeFormat(getLocale(), { month: "numeric", day: "numeric" }).format(new Date(year, month - 1, date));
@@ -76,7 +57,6 @@ export function shortDay(day: string): string {
 
 const count = (n: number): string => new Intl.NumberFormat(getLocale()).format(n);
 
-/** The top of a scale at or above `max`: 1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 of its power of ten. */
 export function scaleTop(max: number): number {
   if (!(max > 0)) return 1;
   const power = 10 ** Math.floor(Math.log10(max));
@@ -84,24 +64,19 @@ export function scaleTop(max: number): number {
   return step * power;
 }
 
-/** Which days have their date under the chart: the first, the middle and the last of a week; every seventh of a month and the last. */
 const labelled = (n: number, i: number): boolean => i === n - 1 || (n <= 7 ? i === 0 || i === Math.floor((n - 1) / 2) : i % 7 === 0 && n - 1 - i >= 3);
 
-/** The colour slot of a line: the chart colours in order (styles.css --chart-1…), 其他 in a quiet grey. */
 const slot = (series: UsageSeries, i: number): string => (series.key === "__other__" ? "other" : String(i + 1));
 
 const heading = (title: string, controls = ""): string =>
   `<h2>${esc(title)}</h2>` + (controls ? `<div class="ua-controls">${controls}</div>` : "");
 const emptyLine = (text: string): string => `<p class="ua-line">${esc(text)}</p>`;
 
-/** A day's values, one a line, in words, for the reading of the day under the pointer (`readingAt`). */
 const json = (values: string[]): string => esc(JSON.stringify(values));
 
-/** The legend under a chart: each line's colour, its name and what it adds up to. */
 const legendHTML = (series: UsageSeries[], label: (s: UsageSeries) => string, value: (s: UsageSeries) => string): string =>
   `<ul class="ua-legend">${series.map((s, i) => `<li data-s="${slot(s, i)}"><i aria-hidden="true"></i><span class="ua-lname">${esc(label(s))}</span><strong class="num">${esc(value(s))}</strong></li>`).join("")}</ul>`;
 
-/** 花費紀錄: the period's total, a stacked bar a day on a scale with two lines, and each line's share. */
 function costHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalysisNames): string {
   const breakdown: UsageBreakdown = data.cost_by[v.group];
   const days = data.days;
@@ -111,7 +86,6 @@ function costHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalys
   const bars = days.map((day, i) => {
     const height = totals[i] > 0 ? Math.max(1, (totals[i] / top) * 100) : 0;
     const parts = totals[i] > 0 ? breakdown.series.map((s, k) => (s.values[i] ?? 0) > 0 ? `<i data-s="${slot(s, k)}" style="height:${((s.values[i] / totals[i]) * 100).toFixed(2)}%"></i>` : "").join("") : "";
-    // What the day says under the pointer: its date, its total and what each line of the legend cost that day.
     return `<span class="ua-day" style="height:${height.toFixed(2)}%" data-day="${esc(shortDay(day))}" data-total="${esc(formatUsd(totals[i]))}"` +
       ` data-v="${json(breakdown.series.map((s) => formatUsd(s.values[i] ?? 0)))}">${parts}</span>`;
   }).join("");
@@ -125,7 +99,6 @@ function costHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalys
     legendHTML(breakdown.series, label, (s) => `${Math.round(s.share * 100)}%`) + `</div>`;
 }
 
-/** 誰花最多: everyone who replied in the period, the one who cost most first. */
 function peopleHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalysisNames): string {
   const people = [...data.members].sort((a, b) => b.cost_usd - a.cost_usd || b.turns - a.turns || a.id - b.id);
   if (!people.length) return emptyLine(t("usage.noReplies"));
@@ -138,7 +111,6 @@ function peopleHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnal
       `<td class="num">${esc(count(person.turns))}</td><td class="num">${esc(formatUsd(person.cost_usd))}</td>` +
       `<td class="ua-model">${model ? esc(seriesLabel("model", { key: model, label: model }, names)) : ""}</td></tr>`;
   }).join("");
-  // One toggle: 顯示更多 shows everyone, then the same button says 顯示較少 and folds the table to five again.
   const toggle = people.length > MOST_PEOPLE
     ? btn(esc(t(v.allPeople ? "usage.less" : "usage.more")), "sm ua-more", ` data-ua-more data-k="ua-more" aria-expanded="${v.allPeople}" aria-controls="ua-people"`) : "";
   return `<div class="ua-card ua-table-card"><table class="ua-table" id="ua-people"><thead><tr>` +
@@ -147,8 +119,6 @@ function peopleHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnal
     `</tr></thead><tbody>${rows}</tbody></table></div>` + toggle;
 }
 
-/** A line a day for each line of a breakdown, on one scale, with the first and last day under it. `value` says a day's
- *  count of a line in words, for the reading of the day under the pointer. */
 function linesHTML(breakdown: UsageBreakdown, days: string[], label: string, key: string, value: (n: number) => string): string {
   const top = scaleTop(Math.max(...breakdown.series.flatMap((s) => s.values)));
   const x = (i: number): string => (days.length > 1 ? (i / (days.length - 1)) * 600 : 300).toFixed(1);
@@ -161,7 +131,6 @@ function linesHTML(breakdown: UsageBreakdown, days: string[], label: string, key
     `<div class="ua-ends" aria-hidden="true"><span>${esc(shortDay(days[0]))}</span><span>${esc(shortDay(days[days.length - 1]))}</span></div>`;
 }
 
-/** 工具使用: every tool call of the period, a line a day per kind of tool. */
 function toolsHTML(data: UsageAnalytics, names: UsageAnalysisNames): string {
   if (!data.tools.total) return emptyLine(t("usage.noTools"));
   const calls = (n: number): string => t("usage.calls", { p0: count(n) });
@@ -170,7 +139,6 @@ function toolsHTML(data: UsageAnalytics, names: UsageAnalysisNames): string {
     legendHTML(data.tools.series, (s) => seriesLabel("tool", s, names), (s) => calls(s.total)) + `</div>`;
 }
 
-/** 訊息: the replies of the period, a line a day per model or per where the message came from. */
 function messagesHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalysisNames): string {
   const breakdown = data.messages_by[v.messages];
   if (!breakdown.total) return emptyLine(t("usage.noMessages"));
@@ -180,14 +148,12 @@ function messagesHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAn
     legendHTML(breakdown.series, (s) => seriesLabel(v.messages, s, names), (s) => messages(s.total)) + `</div>`;
 }
 
-/** The choices of 花費紀錄's 分類 dropdown. No per-member series is kept a day, so there is no 依成員. */
 export const COST_GROUPS = (): Choice[] => [
   { value: "purpose", label: t("usage.byPurpose") },
   { value: "model", label: t("usage.byModel") },
   { value: "provider", label: t("usage.byProvider") },
 ];
 
-/** The whole 分析 tab. The period's control leads it: it chooses the period of every section. */
 export function usageAnalysisHTML(v: UsageAnalysisView, names: UsageAnalysisNames): string {
   const data = typeof v.data === "object" ? v.data : null;
   const range = tabs([
@@ -212,21 +178,16 @@ export function usageAnalysisHTML(v: UsageAnalysisView, names: UsageAnalysisName
 
 export interface UsageAnalysisApi {
   usageAnalytics(range: UsageRange): Promise<UsageAnalytics>;
-  /** The members' faces and names; without it a face is the id's own colour and Raphael is named in the window's language. */
   membersList?(): Promise<MembersList>;
 }
 
 export interface UsageAnalysis {
   view(): UsageAnalysisView;
-  /** Reads the period that is chosen; what was last known for it stays on the page until the answer comes. */
   load(): Promise<void>;
-  /** A press on the tab: a period, 訊息's grouping or 顯示更多 / 顯示較少. True when it was one of them. */
   click(target: Element): boolean;
-  /** The menu of 花費紀錄's 分類 dropdown (`data-k="ua-group"`). */
   menuFor(k: string): { choices: Choice[]; current: string; pick(value: string): void } | null;
 }
 
-/** The state of the tab: the period, the groupings, the readings of each period and the faces. */
 export function createUsageAnalysis(o: { api: UsageAnalysisApi; redraw(): void }): UsageAnalysis {
   let range: UsageRange = "7d", group: CostGroup = "purpose", messages: MessageGroup = "model", allPeople = false;
   const readings = new Map<UsageRange, UsageAnalytics | "failed">();
@@ -234,12 +195,10 @@ export function createUsageAnalysis(o: { api: UsageAnalysisApi; redraw(): void }
   let asked = 0;
   async function load(): Promise<void> {
     const mine = ++asked, period = range;
-    // A call that throws at once (a core too old to know it) is a failed reading like any other.
     const [reading, team] = await Promise.allSettled([Promise.resolve().then(() => o.api.usageAnalytics(period)),
       Promise.resolve().then(() => o.api.membersList ? o.api.membersList() : Promise.reject(new Error("no list")))]);
     const before = JSON.stringify([readings.get(period) ?? null, [...people.entries()]]);
     if (team.status === "fulfilled") people = new Map(team.value.members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, avatar_url: m.avatar_url }]));
-    // A reading that fails keeps what was last known for the period, and says so only when nothing was.
     if (reading.status === "fulfilled") readings.set(period, reading.value);
     else if (!readings.has(period)) readings.set(period, "failed");
     if (mine === asked && JSON.stringify([readings.get(period) ?? null, [...people.entries()]]) !== before) o.redraw();
@@ -258,7 +217,6 @@ export function createUsageAnalysis(o: { api: UsageAnalysisApi; redraw(): void }
         if (by !== messages) { messages = by; o.redraw(); }
         return true;
       }
-      // 顯示更多 and 顯示較少 are one button; the page gives the focus back to it by its `data-k` once it is drawn again.
       if (target.closest("[data-ua-more]")) { allPeople = !allPeople; o.redraw(); return true; }
       return false;
     },
@@ -271,17 +229,12 @@ export function createUsageAnalysis(o: { api: UsageAnalysisApi; redraw(): void }
   };
 }
 
-// ---------- the reading of the day under the pointer ----------
-
-/** What a chart says of one day: its date, its total (花費紀錄's), and each line of its legend with its value that day. */
 export interface DayReading { day: string; total: string; rows: { slot: string; name: string; value: string }[] }
 
 const parsed = (text: string | null | undefined): string[] => { try { return JSON.parse(text ?? "[]") as string[]; } catch { return []; } };
-/** How many days a chart (`[data-ua-read]`) draws. */
 const daysOf = (chart: HTMLElement): number =>
   chart.dataset.uaRead === "cost" ? chart.querySelectorAll(".ua-day").length : parsed(chart.dataset.days).length;
 
-/** What the chart `chart` (`[data-ua-read]`) says of its day `i`, from what it drew: null for a day it does not have. */
 export function readingAt(chart: HTMLElement, i: number): DayReading | null {
   const legend = [...(chart.closest(".ua-card")?.querySelectorAll<HTMLElement>(".ua-legend > li") ?? [])]
     .map((item) => ({ slot: item.dataset.s ?? "", name: item.querySelector(".ua-lname")?.textContent ?? "" }));
@@ -297,24 +250,16 @@ export function readingAt(chart: HTMLElement, i: number): DayReading | null {
   return { day, total: "", rows: legend.map((line, k) => ({ ...line, value: parsed(lines[k]?.getAttribute("data-v"))[i] ?? "" })) };
 }
 
-/** The day under the pointer at `x` across a chart `width` wide from `left`: a bar's column, or the nearest point of a line. */
 export function dayAt(kind: "cost" | "lines", x: number, left: number, width: number, days: number): number {
   if (days <= 1 || width <= 0) return 0;
   const at = kind === "cost" ? Math.floor(((x - left) / width) * days) : Math.round(((x - left) / width) * (days - 1));
   return Math.max(0, Math.min(days - 1, at));
 }
 
-/** The tip's words: the date and the day's total, then each line's colour, name and value that day. */
 export const readingHTML = (r: DayReading): string =>
   `<div class="ua-tip-day"><span>${esc(r.day)}</span>${r.total ? `<strong class="num">${esc(r.total)}</strong>` : ""}</div>` +
   `<ul>${r.rows.map((row) => `<li data-s="${esc(row.slot)}"><i aria-hidden="true"></i><span>${esc(row.name)}</span><strong class="num">${esc(row.value)}</strong></li>`).join("")}</ul>`;
 
-/**
- * Every chart of 分析 answers the pointer (inside `root`, the settings dialog, which the tab is drawn into again and again):
- * the day under it says its date and each line's value there in a small tip of the app's own beside it, its bar lit (the
- * others dimmed) or, on the lines, a guide and a dot on each line. A chart reached with Tab reads its last day, and the
- * arrow keys, Home and End move the day. Nothing moves but the tip; leaving the chart, or the page scrolling, puts it away.
- */
 export function bindUsageReadings(root: HTMLElement): void {
   const tip = document.createElement("div");
   tip.className = "message-tooltip ua-tip";
@@ -337,7 +282,6 @@ export function bindUsageReadings(root: HTMLElement): void {
     at = -1;
     tip.hidden = true;
   }
-  /** Lights the day `i`: its bar, or a guide across the lines with a dot on each. */
   function mark(target: HTMLElement, i: number): void {
     target.classList.add("is-reading");
     if (target.dataset.uaRead === "cost") { target.querySelectorAll(".ua-day")[i]?.classList.add("is-on"); return; }
@@ -358,7 +302,6 @@ export function bindUsageReadings(root: HTMLElement): void {
       target.append(dot);
     }
   }
-  /** Beside the day, at the top of the plot: to the right of its bar (or of the guide), or to its left where the window ends. */
   function place(target: HTMLElement, i: number): void {
     const cost = target.dataset.uaRead === "cost";
     const area = (cost ? target.querySelector<HTMLElement>(".ua-bars") ?? target : target).getBoundingClientRect();
@@ -380,7 +323,6 @@ export function bindUsageReadings(root: HTMLElement): void {
     at = i;
     mark(target, i);
     tip.innerHTML = readingHTML(reading);
-    // Said aloud when the keys move the day, not at every move of the pointer.
     tip.setAttribute("aria-live", keys ? "polite" : "off");
     target.setAttribute("aria-describedby", tip.id);
     tip.hidden = false;
@@ -396,7 +338,6 @@ export function bindUsageReadings(root: HTMLElement): void {
   });
   root.addEventListener("pointerout", (event) => {
     if (!chart || chart.contains(event.relatedTarget as Node | null)) return;
-    // A chart that has the keyboard's focus keeps its reading.
     if (document.activeElement === chart && chart.matches(":focus-visible")) return;
     hide();
   });
@@ -415,6 +356,5 @@ export function bindUsageReadings(root: HTMLElement): void {
     show(target, Math.max(0, Math.min(days - 1, next)), true);
   });
   root.addEventListener("scroll", hide, true);
-  // The tab drawn again leaves the chart that was read: its tip goes with it.
   new MutationObserver(() => { if (chart && !chart.isConnected) hide(); }).observe(root, { childList: true, subtree: true });
 }

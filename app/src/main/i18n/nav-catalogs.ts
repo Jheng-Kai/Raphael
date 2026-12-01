@@ -1,4 +1,3 @@
-/** Navigation, owner settings, MCP management and run analytics. */
 export const navZh = {
   "runs.allowancePercentUnknown": "未提供剩餘百分比",
   "runs.allowanceUpdated": "更新於 {time}",

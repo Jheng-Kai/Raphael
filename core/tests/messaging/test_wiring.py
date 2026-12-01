@@ -1,6 +1,3 @@
-"""The messaging service inside the whole core: a message goes through the same entry as a spoken
-question, and a report of the background worker reaches the chat that handed the task over."""
-
 import asyncio
 from types import SimpleNamespace
 
@@ -35,7 +32,6 @@ async def test_quiet_member_background_completion_returns_full_result_to_platfor
     full = "\n\n".join(paragraphs)
     store.finish(identifier, "done", prefix="", text=full, detail="Work receipts only", reason=None)
     assert store.get(identifier).quiet
-    # Simulate restart: the in-memory forwarding cache is empty.
     app._worker_notice("worker.changed", {"task_id": identifier, "state": "done"})
     await asyncio.sleep(0)
     assert sent == [(session, full)]
@@ -141,7 +137,7 @@ async def test_the_files_of_a_message_go_to_the_assistant_as_the_app_sends_them(
     photo = checked("photo.jpg", "image/jpeg", b"\xff\xd8\xff\xe0" + b"\x00" * 16)
     pdf = checked("a.pdf", "application/pdf", b"%PDF-1.7\n")
     text = await app._ask_from_messaging("telegram:42", "", "en", "telegram", attachments=[photo, pdf])
-    assert text == "a cat"  # the app strips the 《答。…》 frame, so the chat gets the words only
+    assert text == "a cat"
     [(method, params)] = sent
     assert method == "agent.ask"
     assert params["text"] == "" and params["source"] == "telegram"
@@ -172,12 +168,10 @@ async def test_the_report_of_a_task_from_telegram_is_sent_to_that_chat(app, monk
     store.finish(task_id, "done", prefix="《告》", text="finished", detail="more", reason=None)
     app._worker_notice("worker.report", {"task_id": task_id})
     await asyncio.sleep(0)
-    # With no reply written by this process, the stored detail (the whole report) is sent, unframed.
     assert sent == [("telegram:42", "finished")]
 
 
 async def test_a_background_report_reaches_telegram_whole(app, monkeypatch):
-    """The conclusion of a long report is not lost to the one-line `report_text`."""
     sent = []
 
     async def report(session, text, **kw):
@@ -233,7 +227,6 @@ def test_the_frame_is_stripped_like_the_app_does():
     assert plain_replies(["《答。First", "Second", "Last》"]) == ["First", "Second", "Last"]
     assert plain_replies(["《Answer. Done》"]) == ["Done"]
     assert plain_replies(["《告。a", "b》", "《答。c》"]) == ["a", "b", "c"]
-    # A book title is no frame.
     assert plain_replies(["Read《三體》", "《三體》 is good"]) == ["Read《三體》", "《三體》 is good"]
 
 

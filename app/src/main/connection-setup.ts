@@ -1,11 +1,3 @@
-// The small window that asks for what an app of the store needs before it can be added: the owner's own API
-// key, or the id and secret of a developer app of their own (`connectors.toolkit` says which, field by field,
-// and where the owner finds it). Store setup uses a window; conversation setup stays in its originating card.
-//
-// What is typed goes to the core in one call (`hooks.connect`) and to nothing else: the secret fields are
-// emptied the moment they are read, a value is never kept in a variable of this file past that call, and the
-// window says in a plain line that Composio keeps it. Every word of what is needed comes from the core.
-
 import "./connection-setup.css";
 import { cardDisclosureHTML, cardFailure } from "./card";
 import * as api from "./api";
@@ -16,20 +8,16 @@ import type { AppNeeds } from "./types";
 import { btn, copyButton, copyLabel, esc, ico, st, toaster } from "./ui";
 
 export interface SetupTarget {
-  /** The Composio toolkit's slug. */
   slug: string;
   name: string;
   needs: Exclude<AppNeeds, "sign_in">;
 }
 
 export interface SetupHooks {
-  /** Hands the form's values to the core; resolves with how it went (`error` is the core's word for what failed). */
   connect(fields: Record<string, string>): Promise<{ connected: boolean; error?: string }>;
-  /** The Composio key is missing or was refused: opens the place to add it. */
   composioKey?(): void;
 }
 
-/** Move an already loaded inline form before its old reply is removed. Its secrets stay in its own fields. */
 export function carryInlineSetup(before: Element, after: Element): () => void {
   const pairs = [...before.querySelectorAll<HTMLElement>("[data-inline-setup]")].flatMap(old => {
     const fresh = [...after.querySelectorAll<HTMLElement>("[data-inline-setup]")].find(slot => slot.dataset.inlineSetup === old.dataset.inlineSetup &&
@@ -44,7 +32,6 @@ export function carryInlineSetup(before: Element, after: Element): () => void {
   } };
 }
 
-/** Conversation credentials use the catalog's existing fields inside their originating card. */
 export function mountInlineConnectionSetup(thread: HTMLElement,
   connect: (id: string, fields: Record<string, string>) => Promise<{ connected: boolean; error?: string }>): { disconnect(): void } {
   const loaded = new WeakSet<Element>();
@@ -53,10 +40,6 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
   const act = (slot: HTMLElement, action: () => Promise<unknown>): void => {
     void Promise.resolve(action()).catch(() => cardFailure(slot.closest(".conversation-card"), () => act(slot, action)));
   };
-  /**
-   * A server of the owner's own (n8n) and the owner's own Google bring their fields in their card: there is no catalog, guide or
-   * redirect to read. The Google card draws its own form (`google-card.ts`); the slot only needs the plan to send the fields by.
-   */
   const serverPlan = (slot: HTMLElement): ToolkitPlan | null => {
     if (slot.dataset.needs !== "own_server" && slot.dataset.needs !== "own_google") return null;
     let fields: ToolkitPlan["fields"] = [];
@@ -64,7 +47,7 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
       const given = JSON.parse(slot.dataset.serverFields ?? "[]") as Partial<ToolkitPlan["fields"][number]>[];
       fields = given.filter(field => typeof field.name === "string" && typeof field.label === "string")
         .map(field => ({ name: field.name!, label: field.label!, description: field.description ?? "", required: field.required !== false, secret: !!field.secret, default: null }));
-    } catch { /* A card without readable fields offers nothing to type; its member explains in the conversation. */ }
+    } catch { }
     return { slug: slot.dataset.toolkit ?? "", name: slot.dataset.name ?? "", needs: "key", scheme: "own_server", fields, redirect_url: null, guide_url: null, app_url: null };
   };
   const load = async (slot: HTMLElement): Promise<void> => {
@@ -83,7 +66,6 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
         if (old) old.hidden = true;
         return;
       }
-      // The form arrives after the card: a reader at the latest line stays there, so the card's foot never hides under the composer.
       const scroller = slot.closest<HTMLElement>(".ra-scroll");
       const pinned = !!scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 80;
       slot.classList.add("inline-connection-setup");
@@ -110,7 +92,7 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
         slot.innerHTML = btn(`${ico("external")}${esc(t("setup.guideOpen", { p0: plan?.name ?? name }))}`, "sm", " data-secret-guide-open");
         slot.querySelector("button")!.addEventListener("click", () => act(slot, () => api.openExternalUrl(url)));
       }
-    } catch { /* Some private connections have no catalog entry; their declared field remains visible. */ }
+    } catch { }
   };
   const scan = (): void => {
     for (const slot of thread.querySelectorAll<HTMLElement>("[data-inline-setup]")) void load(slot);
@@ -124,7 +106,6 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
     if (!button.hasAttribute("data-inline-submit")) {
       const url = button.dataset.dlg === "guide" ? plan.guide_url : button.dataset.dlg === "home" ? plan.app_url : null;
       if (url && /^https:\/\//.test(url)) act(slot, () => api.openExternalUrl(url));
-      // A text the card gives to copy (the Google card's scopes and return address), else the developer app's redirect URL.
       const text = button.dataset.dlg === "copy" ? button.dataset.copy ?? plan.redirect_url : null;
       if (text) act(slot, () => copyButton(button, text));
       return;
@@ -147,7 +128,6 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
   return { disconnect() { active = false; observer.disconnect(); thread.removeEventListener("click", clicked); } };
 }
 
-/** The words of the one plain line under a form that failed, by what the core called the failure. */
 function failureText(name: string, kind: string): string {
   switch (kind) {
     case "needs_key":
@@ -165,7 +145,6 @@ function failureText(name: string, kind: string): string {
 const linkRow = (label: string, act: string): string =>
   `<p class="cn-link">${btn(`${ico("external")}${esc(label)}`, "sm", ` data-dlg="${act}"`)}</p>`;
 
-/** Where the owner gets what is asked: the guide the catalog gives, else the service's own page, else a plain "look it up". */
 function whereHTML(plan: ToolkitPlan, inline = false): string {
   const name = plan.name;
   const body = plan.guide_url ? linkRow(t("setup.guideOpen", { p0: name }), "guide")
@@ -184,13 +163,10 @@ function stepsHTML(plan: ToolkitPlan, inline = false): string {
 
 const redirectHTML = (plan: ToolkitPlan): string => plan.needs === "own_app" && plan.redirect_url
   ? `<div class="cn-redirect"><span class="cn-label">${esc(t("setup.redirect"))}</span>` +
-    // A read-only field: the address is selected whole with one click and copied with the button beside it.
     `<div class="cn-redirect-row"><input class="field code" readonly spellcheck="false" aria-label="${esc(t("setup.redirect"))}" value="${esc(plan.redirect_url)}" data-setup-redirect>` +
     btn(copyLabel(t("setup.copy"), true), "sm", ' data-dlg="copy"') + `</div></div>` : "";
 
 function fieldsHTML(plan: ToolkitPlan): string {
-  // A field's description is the provider's own English: it shows in an English window only (one language, R-UI-14);
-  // elsewhere the steps above and the guide say where the value is.
   const hints = getLocale().startsWith("en");
   return `<div class="cn-fields">${plan.fields.map((field, index) =>
     `<label class="cn-field"><span class="cn-label">${esc(field.label)}${field.required ? "" : ` <i>(${esc(t("setup.optional"))})</i>`}</span>` +
@@ -209,10 +185,6 @@ function formHTML(plan: ToolkitPlan): string {
     `<div data-setup-status aria-live="polite"></div></div>`;
 }
 
-/**
- * Opens the window for an app that needs the owner's own key or developer app. Resolves true once `hooks.connect`
- * says it connected (or, for a chat's card, started); false when the owner left without adding it.
- */
 export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Promise<boolean> {
   return new Promise((resolve) => {
     let plan: ToolkitPlan | null = null;
@@ -255,7 +227,6 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
         inputs.find(input => input.dataset.setupField === empty.name)?.focus();
         return;
       }
-      // The secrets leave the page the moment they are read; only what is not secret stays for a second try.
       for (const input of inputs) {
         if (input.type === "password") input.value = "";
         input.disabled = true;
@@ -309,7 +280,6 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
       },
       onClose: () => resolve(done),
     });
-    // The window opens at once and fills in when the core has said what the app needs.
     void load(dialog);
   });
 }

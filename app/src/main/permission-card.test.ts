@@ -30,7 +30,6 @@ test("shows a changed connector tool and its new description before approval in 
 test("payment approval shows merchant, amount and card label without expanding details", () => {
   const summary = "Company travel · https://shop.example · NT$ 1,280 · You complete payment.";
   const html = permissionCardHTML(card({ tool: "fill_card", service: "Computer", summary, always: false }));
-  // The merchant's address is a link like any other in words read whole (R-LINK-01).
   expect(html).toContain(`<p class="card-body cc-state">${linkedText(summary)}</p>`);
   expect(linkedText(summary)).toContain('data-url="https://shop.example/" rel="noreferrer noopener">https://shop.example</a>');
   expect(actions(html)).toEqual(["perm-deny", "perm-once"]);
@@ -110,12 +109,10 @@ test("a local command that waits shows the command itself and its directory, wit
   const html = permissionCardHTML(card({ kind: "local_command", service: "Alex", summary: "Get-Process", reason: "D:\\Project", always: false }));
   expect(html).toContain('<b class="card-title cc-name">Alex 想要執行指令</b>');
   expect(html).toContain('<p class="card-body cc-state">在你的電腦執行這個指令前，需要你確認。</p>');
-  // The owner allows what they can read.
   expect(html).toContain('<pre class="local-command">Get-Process</pre>');
   expect(html).not.toContain("data-card-disclosure");
   expect(html).toContain("D:\\Project");
   expect(html).not.toContain('data-act="local-settings"');
-  // Once answered the command folds into the details with the rest.
   expect(permissionCardHTML(card({ kind: "local_command", service: "Alex", summary: "Get-Process", state: "allowed", always: false }))).toContain("data-card-disclosure");
 });
 
@@ -154,9 +151,7 @@ const turn = (over: Partial<AgentTurn> = {}): AgentTurn => ({
 });
 
 const LOOK: TurnLook = { face: () => "<i></i>" };
-// The words as read: a tag is a space, except between the clauses of a line, which a comma joins.
 const visible = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/(?<=[，、]) /g, "").trim();
-// The card's answers are its buttons; a link in its words opens an address, not an answer.
 const actions = (html: string): string[] => [...html.matchAll(/<button[^>]*?data-act="([^"]+)"/g)].map((match) => match[1]);
 
 describe("a permission card", () => {
@@ -164,7 +159,6 @@ describe("a permission card", () => {
     const html = permissionCardHTML(card());
     expect(visible(html)).toBe("拉斐爾想要使用 Gmail 需要你允許 顯示內容 Gmail 是否讓「Gmail」執行「send_email」（to: a@example.com）？ 允許一次 一律允許");
     expect(actions(html)).toEqual(["perm-deny", "perm-once", "perm-always"]);
-    // Real framed buttons, the primary first, each naming its card and who answers it; declining is the × at the top right.
     const head = html.slice(0, html.indexOf("</header>"));
     expect(head).toContain('class="btn icon close-button card-close" aria-label="拒絕" title="拒絕" data-act="perm-deny" data-card="q1" data-source="ask"');
     expect(html).toContain('class="btn sm pri" data-act="perm-once" data-card="q1" data-source="ask"');
@@ -183,7 +177,6 @@ describe("a permission card", () => {
   test("its buttons cannot be pressed while the window holds no question to answer it with", () => {
     const html = permissionCardHTML(card(), false);
     expect([...html.matchAll(/<button[^>]*data-act="perm-[^>]*>/g)].every((match) => match[0].includes(" disabled"))).toBe(true);
-    // A card of a task that went on has its own door, so the window need not hold a question for it.
     const run = permissionCardsHTML(turn({ permissions: [card({ source: "run" })] }), () => false);
     expect(run).not.toContain(" disabled");
     expect(run).toContain('data-source="run"');

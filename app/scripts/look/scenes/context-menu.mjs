@@ -1,7 +1,5 @@
 import { scene, click, wait, waitGone, check, member, rightClick, settings } from "./steps.mjs";
 
-// R-UI-44: a right click anywhere on a row opens the menu of its ⋯, at the pointer. Each scene presses the real right button,
-// checks that the menu is the one a click on the ⋯ opens (it closes on the way), and presses again so that the picture shows it.
 const column = { action: "member-column", collapsed: false };
 const rightClicked = (target, steps = []) => [...steps, rightClick(target), wait("#app-popover"), check("context-menu"), rightClick(target), wait("#app-popover")];
 const details = [member(1), { action: "open-details" }];

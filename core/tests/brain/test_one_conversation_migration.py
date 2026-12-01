@@ -1,5 +1,3 @@
-"""Fold historical standard conversations without losing delivered records."""
-
 import sqlite3
 from unittest.mock import patch
 
@@ -11,7 +9,6 @@ from raphael_core.brain import db
 
 
 def migrate(conn):
-    """Up to schema 101: the folding of Raphael's quick conversation (102) has its own tests."""
     with patch.object(db, "LATEST_VERSION", 101):
         db.migrate(conn)
 
@@ -36,7 +33,6 @@ def conversation(conn, member, updated, default=False, kind="standard"):
 
 
 def turn(conn, member, cid, request, state=None):
-    # Seed the historical schema without using the current turn writer.
     with conn:
         identifier = conn.execute(
             "INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,member_id,conversation_id)"
@@ -56,7 +52,6 @@ def turn(conn, member, cid, request, state=None):
 
 def test_v68_moves_every_conversation_record_and_keeps_quick_and_target_context(legacy):
     conn = legacy
-    # Members need not have a default yet; an updated-at tie is resolved by ID.
     target = conversation(conn, 1, 10, True)
     extra = [conversation(conn, 1, 30), conversation(conn, 1, 20)]
     chief = Conversations(conn).main()
@@ -136,7 +131,6 @@ def test_v68_inbox_collisions_keep_target_then_earliest_folded_work(legacy, targ
     target = conversation(conn, 1, 10, True)
     first = conversation(conn, 1, 20)
     second = conversation(conn, 1, 30)
-    # The target's request wins even if the folded one was admitted first.
     duplicate = turn(conn, 1, first, "duplicate", "queued")
     kept = turn(conn, 1, target, "duplicate", "queued")
     started = turn(conn, 1, first, "started-one", "queued")

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The bar over a selection: what it shows, where the focus stays, how it closes, the link editor and the keyboard (R-COMPOSER-RICH-08).
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { mountRichField, richFieldOf } from "./composer-rich-field";
 import { linkAddress } from "./composer-rich-toolbar";
@@ -10,7 +9,6 @@ let host: HTMLElement, input: HTMLTextAreaElement;
 const bar = (): HTMLElement | null => document.querySelector<HTMLElement>(".cmp-fmt");
 const shown = (): boolean => !!bar() && !bar()!.hidden;
 const editor = () => richFieldOf(host)!.editor;
-/** The bar follows the selection a frame or two later (a menu closing and the focus coming back each ask for one). */
 const settle = async (): Promise<void> => { for (let frame = 0; frame < 2; frame++) await new Promise<void>(done => requestAnimationFrame(() => done())); await Promise.resolve(); };
 const select = async (of: string): Promise<void> => { const at = input.value.indexOf(of); input.setSelectionRange(at, at + of.length); await settle(); };
 const control = (id: string): HTMLButtonElement => bar()!.querySelector<HTMLButtonElement>(`[data-bar="${id}"]`)!;
@@ -148,7 +146,6 @@ describe("how the bar closes", () => {
     press("Escape");
     expect(seen).toHaveBeenCalledTimes(1);
     document.removeEventListener("keydown", seen);
-    // A new selection brings it back.
     await select("b");
     expect(shown()).toBe(true);
   });

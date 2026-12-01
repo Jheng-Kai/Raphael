@@ -1,9 +1,3 @@
-"""A CLI turn's spend counts every call once, cached input included.
-
-Claude Code's `modelUsage` adds up every run of a resumed session, and a Codex thread's token total adds up every
-turn it ever had; before this the ledger wrote only the last run's uncached input (3,706 tokens for 519 calls).
-"""
-
 import sys
 from types import SimpleNamespace
 
@@ -51,7 +45,6 @@ async def test_a_resumed_claude_session_counts_each_models_growth_and_the_main_m
     assert counted == [(f"cli:claude:{HAIKU}", Usage(input=3, output=1)),
                        (f"cli:claude:{OPUS}", Usage(input=10, cache_read=100, cache_write=50, output=5)),
                        (f"cli:claude:{OPUS}", Usage(input=2, cache_read=150, cache_write=10, output=4))]
-    # The history names the model that answered, not a helper the CLI used on the side.
     assert recorder.model == f"cli:claude:{OPUS}"
 
 
@@ -80,7 +73,6 @@ for line in sys.stdin:
     events = [event async for event in Driver("codex", [sys.executable, str(script)]).run(
         user="Count", system="Fake", endpoint="http://127.0.0.1:1/mcp", token="fake", permission=None)]
     meters = [Usage.from_dict(event.data["meter"]) for event in events if event.kind == "usage"]
-    # Both calls of this turn, and nothing of the turn before it.
     assert meters[-1] == Usage(input=2500, cache_read=27000, output=1000, reasoning=300)
 
 
@@ -110,6 +102,5 @@ def test_the_spend_keeps_each_calls_cache_reasoning_job_billing_and_member(tmp_p
     assert [tuple(row) for row in rows] == [
         ("cli:claude:claude-opus-5-5", 9520, 50, "room", "subscription", 9000, 100, 400, 10, 0.12, 7),
         ("anthropic/claude-sonnet-5.5", 500, 30, "memory", "api", 0, 0, 0, 0, None, 7)]
-    # The history's calls count every input token too.
     assert [call["tokens"] for call in ledger.calls] == [9570, 530]
     conn.close()

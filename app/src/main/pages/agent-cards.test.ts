@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The permission card and the email card in the 拉斐爾 page (happy-dom), with the app and the core faked: the question is
-// answered once, by the card and not also by the gold card; an edit is saved as a version on the digest the card holds, and
-// 傳送 sends the digest of the version that results, never an older one.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MailDraftCard, MainEvent, PermissionCard } from "../types";
 
@@ -102,7 +99,6 @@ test("approval titles name the known action and localized speaker, with an expla
   setLocale("zh-TW");
 });
 
-// Several consecutive cards show as one card that answers all of them with one press.
 describe("the card of changes that cannot be undone", () => {
   const LINES = ["永久刪除成員及其所有資料：「工程師」", "永久刪除成員及其所有資料：「架構師」", "刪除群聊及全部訊息：「Raphael macOS 版規劃」"];
   const many = { ...asked, id: "many", tier: "T3" as const, yes: "是", no: "否", always: undefined,
@@ -131,7 +127,6 @@ describe("the card of changes that cannot be undone", () => {
     send(many);
     await flush();
     const yes = document.querySelector<HTMLButtonElement>(".ask-card .ask-yes")!;
-    // No hold: nothing fills under the word and no timer waits for the pointer to stay down.
     expect(yes.dataset.hold).toBeUndefined();
     expect(yes.querySelector(".ask-fill")).toBeNull();
     yes.click();
@@ -190,7 +185,6 @@ describe("the permission card in the page", () => {
     document.querySelector<HTMLButtonElement>('[data-act="perm-deny"]')!.click();
     await flush();
     expect(api.agentQuestionAnswer).toHaveBeenLastCalledWith("q1", false);
-    // The first answer is on its way: no second answer goes while it is.
     document.querySelector<HTMLButtonElement>('[data-act="perm-once"]')?.click();
     await flush();
     expect(api.agentQuestionAnswer).toHaveBeenCalledTimes(1);
@@ -227,7 +221,7 @@ describe("the permission card in the page", () => {
     mount();
     await flush();
     const once = document.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!;
-    expect(once.disabled).toBe(false); // no question is held for it
+    expect(once.disabled).toBe(false);
     once.click();
     await flush();
     expect(api.permissionAnswer).toHaveBeenCalledExactlyOnceWith("allow", "r1", "d".repeat(64));
@@ -288,7 +282,7 @@ describe("the email card in the page", () => {
     api.mailSend.mockResolvedValue({ draft: mail({ state: "sent" }), sent: true });
     mount();
     await flush();
-    field("subject").value = "週四會議（改）"; // typed, not yet left: no change event has come
+    field("subject").value = "週四會議（改）";
     document.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.click();
     await flush();
     expect(api.mailSave).toHaveBeenCalledExactlyOnceWith("dr1", "a".repeat(64), expect.objectContaining({ subject: "週四會議（改）" }));
@@ -318,7 +312,6 @@ describe("the email card in the page", () => {
 
   test("a draft that moved on under the card is not sent: the owner looks it over first", async () => {
     api.agentHistoryList.mockResolvedValue({ turns: [drafted()] });
-    // The member revised it meanwhile: the core refuses the edit on the old digest and answers with the current draft.
     api.mailSave.mockResolvedValue({ draft: mail({ version: 2, digest: "e".repeat(64), subject: "新的主旨" }), saved: false });
     mount();
     await flush();
@@ -365,7 +358,6 @@ describe("the email card in the page", () => {
     mount();
     await flush();
     field("body").value = "還沒存的內文";
-    // Another turn arrives: the list is loaded again with a changed card (a colleague's offer came in).
     api.agentHistoryList.mockResolvedValue({ turns: [drafted({ offer: { member_id: 2, name: "焦媽媽" } })] });
     send({ type: "AgentTurn", turn_id: 1, member_id: 0 });
     await new Promise((resolve) => setTimeout(resolve, 250));

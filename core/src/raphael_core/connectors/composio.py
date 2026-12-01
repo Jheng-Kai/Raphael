@@ -1,5 +1,3 @@
-"""Platform v3.1 only; injectable HTTP, pagination and version negotiation seams."""
-
 import asyncio
 import time
 import re
@@ -36,10 +34,8 @@ class ComposioClient:
         self._key = key
         self.http = PrivateHttp(transport=transport)
         self.now = now
-        # Retained as a constructor compatibility seam; v3.1 rejects this request field.
         self.expected_version = expected_version
         self._cache: dict[tuple, tuple[float, dict]] = {}
-        # Whether the key was read in this run: on a Mac a read asks the owner once, so a read nobody asked for waits for this.
         self.key_read = False
 
     async def request(self, method: str, path: str, **kwargs) -> dict:
@@ -81,6 +77,4 @@ class ComposioClient:
         raise ConnectorFailure("pagination")
 
     async def patch(self, session_id: str, config: dict, version: int | None) -> dict:
-        # config_version is response metadata, not a supported PATCH input. The
-        # service serializes mutations and still fails closed on provider conflict.
         return await self.request("PATCH", f"/tool_router/session/{segment(session_id)}", json=dict(config))

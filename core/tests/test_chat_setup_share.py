@@ -1,5 +1,3 @@
-"""Conversation setup and sharing through the real harness with synthetic channels and brains."""
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -120,8 +118,6 @@ async def test_the_hand_off_of_material_to_raphael_carries_the_source_and_the_st
     prompt = call["messages"][-1]["content"]
     assert f"<question>\n{words}\n</question>" in prompt
     step = prompt.split("<panel_intent_step>")[1].split("</panel_intent_step>")[0]
-    # What Raphael does, in the order it does it: look, say what it found, ask with a card, write the files, import with the
-    # owner's approval, say where the skill is.
     for part in ("ask_owner", "write_file", "member_library_import", "read_file", "read_attachment", "web_read", "Team skills"):
         assert part in step, part
     assert step.index("ask_owner") < step.index("write_file") < step.index("member_library_import")
@@ -321,7 +317,6 @@ async def test_template_card_is_snapshot_with_review_export_publish_and_descript
     assert len(rig.brain.json_calls) == 1
     saved = await rig.agent.call("members.template_card_export", {"id": view["id"]})
     assert json.loads(saved["text"]) == review["template"] and "\n  " in saved["text"]
-    # Asking for the text saves nothing: a dialog the owner cancels must leave the card as it was.
     assert rig.team.members.template_cards.views([result["turn_id"]])[result["turn_id"]][0]["state"] == "draft"
     assert await rig.agent.call("members.template_card_export", {"id": view["id"], "saved": True}) == {"saved": True}
     assert rig.team.members.template_cards.views([result["turn_id"]])[result["turn_id"]][0]["state"] == "saved"
@@ -330,7 +325,6 @@ async def test_template_card_is_snapshot_with_review_export_publish_and_descript
     assert json.loads((Path(published["folder"]) / "member.raphael-member").read_text(encoding="utf-8")) == review["template"]
     latest = rig.team.members.template_cards.views([result["turn_id"]])[result["turn_id"]][0]
     assert latest["state"] == "published" and latest["url"] == published["url"]
-    # The prepared folder is part of what the card shows after a restart, as the publish said it.
     assert latest["folder"] == published["folder"] and latest["folder_id"] == published["folder_id"]
     await rig.agent.call("members.template_card_export", {"id": view["id"], "saved": True})
     assert rig.team.members.template_cards.views([result["turn_id"]])[result["turn_id"]][0]["state"] == "saved"
@@ -545,7 +539,6 @@ SHARE = "https://share.example"
 
 
 def share_service(answers):
-    """A share service that answers each request with the next of `answers` and records what it was sent."""
     import httpx
     seen = []
     def handle(request):
@@ -585,7 +578,6 @@ async def test_a_shared_card_keeps_one_link_until_the_owner_takes_it_down(rig, m
     assert await rig.agent.call("members.template_card_share", {"id": view["id"]}) == {"share_url": f"{SHARE}/s/Ab3dE5gH9k"}
     assert seen[0].method == "POST" and str(seen[0].url) == f"{SHARE}/v1/slimes"
     assert json.loads(seen[0].content) == {"template": review["template"]}
-    # The same card answers with the same link and sends nothing more; the key to take it down never reaches the page.
     assert await rig.agent.call("members.template_card_share", {"id": view["id"]}) == {"share_url": f"{SHARE}/s/Ab3dE5gH9k"}
     assert len(seen) == 1
     latest = rig.team.members.template_cards.views([turn])[turn][0]

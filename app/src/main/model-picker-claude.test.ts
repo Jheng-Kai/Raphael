@@ -4,8 +4,6 @@ import { mountModelPicker, modelPickerHTML, pickerModelsFor, refsOf, type ModelP
 import type { CliBrain, CliModel } from "./types";
 import { t } from "./i18n";
 
-// The shape of Claude Code's list as the core sends it (agent/cli/models.py): the exact models, each with its version,
-// the alias the CLI also takes for the newest of a family, and the older models its own program still runs.
 const depths = ["low", "medium", "high", "xhigh", "max"];
 const claudeModels: CliModel[] = [
   { id: "cli:claude:claude-opus-5-5", name: "Claude Opus 5.5", aliases: ["opus"], is_default: true, reasoning_efforts: depths, default_effort: "high", description: "Best for everyday, complex tasks" },
@@ -43,7 +41,6 @@ test("a member saved with the alias is on the model the alias is, shown and chec
   const { choose } = mount("cli:claude:haiku");
   expect(document.querySelector('.mc-row[aria-checked="true"]')?.getAttribute("data-model")).toBe("cli:claude:claude-haiku-5-5");
   expect(document.querySelector(".mc-selection")?.textContent).toContain("Claude Haiku 5.5");
-  // Pressing 使用 on the model it already is changes nothing: the member is not moved to another id.
   click('[data-dlg="use"]');
   expect(choose).not.toHaveBeenCalled();
 });

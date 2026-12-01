@@ -1,12 +1,3 @@
-"""What a member says while it works is in the owner's language (R-LANG-05).
-
-A CLI brain writes notes of its own between its tool calls, and a member on one (brain
-cli:claude) posted them in English ("The popover helper already supports submenus...") to an owner who writes Chinese: a
-message here, a progress line there. The owner's language is read from their own words, never from the interface, and a
-CLI is told that every text it writes is in it; a note that still comes out in another language is not shown (the step it
-came with keeps its label).
-"""
-
 from types import SimpleNamespace
 
 import pytest
@@ -26,11 +17,8 @@ CHINESE_OPENING = "我先把筆記讀過一遍"
 CHINESE = "選單的做法已經有了，我接著改關閉的部分"
 
 
-# --- reading the language -------------------------------------------------------------------------------------------
-
-
 def test_one_english_word_says_nothing_about_the_owners_language_but_a_chinese_message_does():
-    assert detect_language("continue") == "en"  # the guess, for callers that must pick one
+    assert detect_language("continue") == "en"
     assert detect_language("continue", firm=True) is None
     assert detect_language("ok", firm=True) is None and detect_language("src/ui.ts", firm=True) is None
     assert detect_language("繼續做，測試完告訴我", firm=True) == "zh-TW"
@@ -41,8 +29,8 @@ def test_one_english_word_says_nothing_about_the_owners_language_but_a_chinese_m
     ("zh-TW", ENGLISH, False),
     ("zh-TW", ENGLISH_OPENING, False),
     ("zh-TW", CHINESE, True),
-    ("zh-TW", "改好 languages.ts 了，接著跑測試", True),  # a Chinese line that names a file
-    ("zh-TW", "`ui.ts`", True),  # no letters of any language to be wrong
+    ("zh-TW", "改好 languages.ts 了，接著跑測試", True),
+    ("zh-TW", "`ui.ts`", True),
     ("zh-TW", "12 / 18", True),
     ("zh-CN", ENGLISH, False),
     ("ja", ENGLISH, False),
@@ -51,9 +39,9 @@ def test_one_english_word_says_nothing_about_the_owners_language_but_a_chinese_m
     ("ko", "테스트를 실행합니다", True),
     ("en", ENGLISH, True),
     ("en", CHINESE, False),
-    ("en", "I will read the notes first, 小晴.", True),  # an English line that names the owner's word
-    ("fr", ENGLISH, True),  # the Latin-script languages are one family: their words say too little to hide a line for
-    (None, ENGLISH, True),  # no language known, nothing held back
+    ("en", "I will read the notes first, 小晴.", True),
+    ("fr", ENGLISH, True),
+    (None, ENGLISH, True),
     ("xx", ENGLISH, True),
 ])
 def test_a_line_is_in_the_owners_language_when_it_is_mostly_in_its_script(language, text, fits):
@@ -72,8 +60,6 @@ def test_a_cli_is_told_plainly_that_every_text_it_writes_is_in_the_owners_langua
 
 
 def test_a_cli_hands_work_to_a_colleague_only_with_raphaels_handoff():
-    # Codex 0.167 has sub-agent tools of its own whatever its feature flags say; asked to hand work on, a member called
-    # followup_task with the colleague's name, Codex refused it, and nothing was handed on (live S03, 0 of 6 before this line).
     loop = cli.CliLoop(brains=SimpleNamespace(environ={}, home=None), sessions=None, member_id=5, model="cli:codex:fake",
                        ledger=None, language="en", plain=True, system="", user="x", tools=[], progress=print,
                        thinking=lambda text: None, event=lambda text: None, execute=None)
@@ -82,7 +68,6 @@ def test_a_cli_hands_work_to_a_colleague_only_with_raphaels_handoff():
 
 @pytest.mark.parametrize("model", ["cli:claude:fake", "cli:codex:fake", "cli:antigravity:fake"])
 def test_every_cli_brain_is_told_the_same_way_to_hand_work_on(model):
-    """Whatever the program, a colleague gets work only through `handoff` (a turn with a reply schema has no tools at all)."""
     loop = cli.CliLoop(brains=SimpleNamespace(environ={}, home=None), sessions=None, member_id=5, model=model,
                        ledger=None, language="en", plain=True, system="", user="x", tools=[], progress=print,
                        thinking=lambda text: None, event=lambda text: None, execute=None)
@@ -90,11 +75,7 @@ def test_every_cli_brain_is_told_the_same_way_to_hand_work_on(model):
             "or another sub-agent tool.") in loop.system
 
 
-# --- the loop --------------------------------------------------------------------------------------------------------
-
-
 def run_loop(monkeypatch, tmp_path, speeches, *, owner_language, final="整理好了", opening=None, clock=None):
-    """A CLI turn that says `speeches` before its steps (one step after each) and then its answer; the loop's output."""
     seen = SimpleNamespace(progress=[], said=[], thinking=[])
 
     async def execute(identifier, name, arguments):
@@ -140,8 +121,8 @@ async def test_a_note_between_tool_calls_in_another_language_is_not_shown_to_a_c
                           opening=ENGLISH_OPENING)
     outcome = await loop.run()
     assert outcome.status == "done"
-    assert seen.progress == [CHINESE]  # the English notes show nothing: the steps keep their own labels
-    assert seen.said == ["整理好了"]  # not even the English opening is shown as the message of the turn
+    assert seen.progress == [CHINESE]
+    assert seen.said == ["整理好了"]
 
 
 async def test_the_opening_in_the_owners_language_still_stands_as_the_message_and_its_notes_as_progress(monkeypatch, tmp_path):
@@ -178,9 +159,6 @@ async def test_an_english_owner_sees_english_notes(monkeypatch, tmp_path):
     assert seen.said == ["The notes are done."]
 
 
-# --- a conversation turn, through the service ------------------------------------------------------------------------
-
-
 def stored(rig, kind):
     return [row[0] for row in rig.conn.execute("SELECT text FROM agent_messages WHERE kind=? ORDER BY turn_id,seq", (kind,))]
 
@@ -214,13 +192,10 @@ async def test_the_owners_words_decide_the_language_a_member_works_in_and_a_one_
     monkeypatch.setattr(cli.Driver, "run", run)
     await ask(rig, "幫我看一下現在幾點，順便確認日期", "chinese", ui_language)
     await ask(rig, "continue", "one-word", ui_language)
-    assert [language for language, _ in systems] == ["zh-TW", "zh-TW"]  # `continue` is no word of the owner's language
+    assert [language for language, _ in systems] == ["zh-TW", "zh-TW"]
     assert all(cli.language_rule("zh-TW") in system for _, system in systems)
     assert all("popover" not in line for line in plain_replies(stored(rig, "reply")) + stored(rig, "progress"))
     assert any(CHINESE in line for line in stored(rig, "progress"))
-
-
-# --- an API model's notes between its tool calls are held to the same language -----------------------------------------
 
 
 def said_before_a_tool(progress, thinking, messages=()):
@@ -247,7 +222,7 @@ async def test_an_api_models_notes_in_another_language_are_not_shown_to_a_chines
     assert not any(in_language(line, "zh-TW") is False and line != "Here is the time." for line in shown), shown
     assert any("我再確認一下日期" in line for line in stored(rig, "progress"))
     assert any(CHINESE in line for line in stored(rig, "reply"))
-    assert any("Here is the time." in line for line in stored(rig, "reply"))  # the answer is never held back
+    assert any("Here is the time." in line for line in stored(rig, "reply"))
 
 
 async def test_an_english_owner_sees_an_api_models_english_notes(make_rig, client):

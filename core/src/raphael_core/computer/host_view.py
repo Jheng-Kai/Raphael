@@ -1,5 +1,3 @@
-"""Tab-scoped screencast and input for a DesktopViewer lease."""
-
 import asyncio
 import json
 import math
@@ -32,8 +30,6 @@ class Screencast:
             self.offer(queue, image)
 
     async def first_picture(self):
-        # Starting a screencast on an already composed page can leave it quiet
-        # indefinitely. A single screenshot primes it without periodic encoding.
         with suppress(ValueError, OSError, TimeoutError):
             async with asyncio.timeout(0.75):
                 shot = await self.browser.command(self.tab, "Page.captureScreenshot",
@@ -59,7 +55,6 @@ class Screencast:
         return queue
 
     async def restart(self):
-        """The tab is bound to another Chrome: a picture asked for is streamed from the page it shows there."""
         async with self.lock:
             self.latest = None
             if self.watchers:

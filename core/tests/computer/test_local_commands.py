@@ -1,5 +1,3 @@
-"""Bounded local commands, explicit consent and scoped process ownership."""
-
 import asyncio
 import math
 import sys
@@ -26,17 +24,15 @@ def local(conn):
     host = AsyncMock()
     host.execute.return_value = {"exit_code": 7, "stdout": "head and tail", "stderr": "", "truncated": False}
     hub = LocalTools(EmptyHub(), conn, host=host)
-    token = _CONTEXT.set(CHAT)  # an ordinary private conversation: hidden commands with the card (R-PC-02)
+    token = _CONTEXT.set(CHAT)
     yield hub, host, ToolGate(hub, conn=conn)
     _CONTEXT.reset(token)
 
 
-# The contexts a command is asked from (`local_tools.ask_context`, `run_context`): who runs it, outside content read, a card
-# can be shown, the session, and the owner's screen in reach.
 CHAT = (("chat", 1, 10), False, True, "local-session", False, 1)
 TASK = (("task", 7), False, True, "", False, 1)
-PHONE = (("chat", 1, 11), True, False, "phone", False, 1)  # a phone, Telegram or an exchange between members: no card
-QUICK = (("chat", 1, 12), False, False, "quick", True, 1)  # a quick question: the owner's screen, no card
+PHONE = (("chat", 1, 11), True, False, "phone", False, 1)
+QUICK = (("chat", 1, 12), False, False, "quick", True, 1)
 MODES = ["ask", "always", "never", "bypass"]
 
 
@@ -70,7 +66,6 @@ async def test_secret_stores_are_refused_even_after_explicit_approval(local, com
 
 @pytest.mark.parametrize("context", [CHAT, TASK], ids=["conversation", "task"])
 async def test_an_ordinary_conversation_and_a_task_run_a_hidden_command_after_the_owners_yes(conn, context):
-    # R-PC-02: commands on the owner's PC are every turn's and task's again, hidden, through the card they always had.
     host = AsyncMock()
     host.execute.return_value = {"exit_code": 0, "stdout": "cpu", "stderr": "", "truncated": False}
     hub = LocalTools(EmptyHub(), conn, host=host)
@@ -84,19 +79,17 @@ async def test_an_ordinary_conversation_and_a_task_run_a_hidden_command_after_th
 
 @pytest.mark.parametrize("mode,runs", [("ask", False), ("always", False), ("never", False), ("bypass", True)])
 async def test_where_no_card_can_be_shown_a_command_runs_only_when_nothing_waits_for_a_yes(conn, mode, runs):
-    # A phone, Telegram or an exchange cannot show the card: 全部允許 runs it without one, every other mode runs nothing.
     host = AsyncMock()
     host.execute.return_value = {"exit_code": 0, "stdout": "cpu", "stderr": "", "truncated": False}
     hub = LocalTools(EmptyHub(), conn, host=host)
     with_mode(hub, mode)
     tier, result = await called(hub, PHONE, "Get-Process")
-    assert tier == Tier.T0  # nothing can ask there
+    assert tier == Tier.T0
     assert result.ok is runs and host.execute.await_count == (1 if runs else 0)
     if not runs:
         assert result.kind == "presence_required" and "private conversation in the app" in result.text
 
 
-# R-PC-06: what shows something on the owner's screen, in PowerShell and cmd, typed as a model would.
 ON_SCREEN = [
     "Start-Process x.mp4", r'& "C:\Tools\app.exe"', r'Get-Date; & "C:\Tools\app.exe"',
     "$shell = New-Object -ComObject 'Shell.Application'",
@@ -109,7 +102,6 @@ ON_SCREEN = [
     '[System.Diagnostics.Process]::Start("https://www.youtube.com")', "notepad.exe C:\\notes.txt",
     "Get-ChildItem *.pdf | ForEach-Object { Invoke-Item $_ }", "ms-settings:display", ".\\report.pdf",
 ]
-# What shows nothing and must still run: reads, programs run directly, and a URL that is only downloaded.
 SHOWS_NOTHING = [
     '"free: {0:N2} GB" -f $x', '"/home/u/x.mp4"', r'$f="$d\SKILL.md"', r'$f=C:\work\x.mp4',
     '"https://example.com"', r'"C:\Tools\app.exe"', '"ShellExecute"', '$f = "Shell.Application"',
@@ -147,7 +139,6 @@ def test_on_a_mac_open_and_an_app_brought_to_the_front_show_something(command, s
     assert launches_on_screen(command, "darwin") is shows
 
 
-# R-PC-06, issue #326: the words of a program fed to an interpreter are its code, not commands to this PC's shell.
 READ_FILE_SCRIPT = ("python3 - <<'EOF'\nimport json\ntry:\n    json.load(open(p))\nexcept Exception as e:\n"
                     "    print(type(e).__name__)\nEOF")
 CODE_IS_NOT_A_COMMAND = [
@@ -157,30 +148,24 @@ CODE_IS_NOT_A_COMMAND = [
     "uv run python - <<'EOF'\nopen(p)\nEOF", "node - <<'EOF'\nopen(p)\nEOF", "cat > read.py <<'EOF'\nopen(p)\nEOF",
     "cat <<'EOF' > read.py\nopen(p)\nEOF\npython3 read.py", "python3 - <<'A' <<'B'\nopen(p)\nA\nopen(q)\nB",
 ]
-# What still opens something, whatever program text stands beside it.
 CODE_BESIDE_A_COMMAND = [
     "bash <<'EOF'\nopen -a Calculator\nEOF", "sh -s <<EOF\nopen https://example.com\nEOF", "zsh <<'EOF'\nopen -a Safari\nEOF",
     "cat <<'EOF' | sh\nopen -a Calculator\nEOF", "cat <<'EOF' | bash -s\nopen -a Calculator\nEOF",
     "python3 - <<'EOF'\nopen(p)\nEOF\nopen -a Calculator", "python3 - <<'EOF'\nopen(p)\nEOF\ncd x && open -a App",
-    "python3 - <<'EOF'\nprint(1)\nopen -a Calculator",  # never closed: a shell would not take it for data either
+    "python3 - <<'EOF'\nprint(1)\nopen -a Calculator",
     "python3 -c \"print(1 << 2)\"\nopen -a Calculator", "python3 -c 'x = 1 <<EOF'\nopen -a Calculator\nEOF",
     "cd x && open -a App", "open -a Calculator", "python3 - <<'EOF' | sh\nopen -a Calculator\nEOF",
     "python3 - <<'EOF'\nopen(p)\nEOF\nxdg-open https://example.com",
-    # An unquoted delimiter: the shell runs the substitutions in the body before the program gets it.
     "python3 - <<EOF\nprint(1)\n$(open -a Calculator)\nEOF", "python3 - <<EOF\nprint(1)\n`open -a Calculator`\nEOF",
     "cat > x.py <<-EOF\n\tprint($(open https://example.com))\n\tEOF", "python3 - <<EOF\nx = $(echo $(open -a Calculator))\nEOF",
-    # Several heredocs on a line: each has its own receiver.
     "python3 - <<A; bash <<B\nopen(p)\nA\nopen -a Calculator\nB", "python3 - <<'A'; sh <<'B'\nprint(1)\nA\nopen -a Calculator\nB",
     "cat <<'A' > x.py; zsh <<'B'\nopen(p)\nA\nopen -a Calculator\nB",
-    # A shell's own argument is read like the same command typed on its own.
-    # A pipeline continued over a backslash and a newline is one line: the shell on the next physical line reads the body.
     "cat <<'EOF' \\\n| bash\nopen -a Calculator\nEOF", "cat <<'EOF' \\\n  | sh -s\nopen https://example.com\nEOF",
     "python3 - <<'EOF' \\\r\n| bash\r\nopen -a Calculator\r\nEOF\r\n", "cat <<'EOF' \\\n\\\n| bash\nopen -a Calculator\nEOF",
     "dash -c 'open -a Calculator'", "ksh -c 'open https://example.com'", "dash <<'EOF'\nopen -a Calculator\nEOF",
     "cat <<'A' | python3 - <<'B' | sh\nx\nA\nopen(p)\nB\nopen -a Calculator",
     "zsh -c 'bash <<EOF\nopen -a Calculator\nEOF'", "bash -c 'python3 - <<EOF\n$(open -a Calculator)\nEOF'",
 ]
-# Program text beside a shell's heredoc or an unquoted delimiter without substitutions is still program text.
 MORE_CODE_IS_NOT_A_COMMAND = [
     "python3 - <<'EOF' \\\n  --flag\nopen(p)\nEOF", "cat <<'EOF' \\\n  > read.py\nopen(p)\nEOF",
     "python3 - <<'EOF' \\\r\n  > out.txt\r\nopen(p)\r\nEOF\r\n", "python3 - <<'EOF' \\\\\nopen(p)\nEOF",
@@ -227,7 +212,6 @@ def test_the_fragment_that_opens_something_is_named_on_one_short_line(command, f
 
 
 async def test_a_refusal_names_the_fragment_and_a_script_that_reads_a_file_runs(conn):
-    # The member in issue #326 ran the file-reading script above and was refused with no word of what was wrong.
     host = AsyncMock()
     host.execute.return_value = {"exit_code": 0, "stdout": "", "stderr": "", "truncated": False}
     hub = LocalTools(EmptyHub(), conn, host=host)
@@ -244,7 +228,6 @@ async def test_a_refusal_names_the_fragment_and_a_script_that_reads_a_file_runs(
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("context", [CHAT, TASK, PHONE], ids=["conversation", "task", "phone"])
 async def test_a_command_that_shows_something_on_the_owners_screen_is_refused_outside_a_quick_question(conn, mode, context):
-    # R-PC-06: whatever the mode, 全部允許 included; nothing asks for it, and the member is told to use its own computer.
     host = AsyncMock()
     hub = LocalTools(EmptyHub(), conn, host=host)
     with_mode(hub, mode)
@@ -254,12 +237,11 @@ async def test_a_command_that_shows_something_on_the_owners_screen_is_refused_ou
         assert "your own computer" in result.text
     host.execute.assert_not_awaited()
     from raphael_core.agent.steps import reason_of
-    assert reason_of("error", "shows_on_screen") == "blocked"  # the step says a rule held it, never the code
+    assert reason_of("error", "shows_on_screen") == "blocked"
 
 
 @pytest.mark.parametrize("mode,runs", [("ask", False), ("always", False), ("never", False), ("bypass", True)])
 async def test_a_quick_question_still_opens_things_on_the_owners_screen(conn, mode, runs):
-    # The owner's PC is a quick question's default for what is seen too: only its own rule applies (no card there).
     host = AsyncMock()
     host.execute.return_value = {"exit_code": 0, "stdout": "", "stderr": "", "truncated": False}
     hub = LocalTools(EmptyHub(), conn, host=host)
@@ -298,7 +280,6 @@ async def test_always_still_asks_for_dangerous_and_subscription_commands(local, 
     hub, host, gate = local
     hub.settings.set("local_commands_mode", "always")
     args = {"command": command}
-    # A deletion that names a place outside the work folder is T3 and firm (R-FILE-06), still asked about.
     assert gate.tier_now("mcp:local/local_exec", args) >= Tier.T2 and gate.needs_confirmation("mcp:local/local_exec", args)
     assert not (await gate.call_plugin("mcp:local/local_exec", args)).ok
     host.execute.assert_not_awaited()
@@ -376,8 +357,6 @@ def test_output_retains_head_and_tail_with_bounded_memory():
     assert len(EXEC_DESCRIPTION) <= 400
 
 
-# A hang guard for a real PowerShell, not a latency budget: a busy GitHub Windows runner took more than 30 s just to start
-# one (both real-shell tests at once), while a healthy start takes about a second.
 REAL_SHELL_GUARD = 120
 
 
@@ -414,11 +393,9 @@ if sys.argv[1] == "sleep":
 """, encoding="utf-8")
 
     def command(mode):
-        # CI installs the test virtualenv under core, a protected root. The fixture only needs the standard library.
         python = sys._base_executable
         if sys.platform == "win32":
             python = python.replace("'", "''")
-            # A parameter block uses the runner path without PowerShell's per-statement output pipeline.
             return f"param(); & '{python}' -I tree.py {mode}; exit $LASTEXITCODE"
         return f"{shlex.quote(python)} -I tree.py {mode}"
 
@@ -435,8 +412,6 @@ if sys.argv[1] == "sleep":
 
 
 async def warm_up(hub, folder):
-    """A fresh machine's first PowerShell and Python can take seconds to start (a CI runner's first one, the first test
-    of its share, took over ten): one of each runs before a command whose timing is the point."""
     python = sys._base_executable
     command = (f"param(); & '{python.replace(chr(39), chr(39) * 2)}' -I -c pass; exit $LASTEXITCODE" if sys.platform == "win32"
                else f"{shlex.quote(python)} -I -c pass")
@@ -578,7 +553,6 @@ async def test_adapter_filters_environment_and_kills_on_timeout_and_cancel(monke
     if platform == 'win32':
         assert '-NoProfile' in made[-1].command and '-NonInteractive' in made[-1].command
     else:
-        # zsh without the person's start-up files, reading the command from the environment it then empties.
         assert made[-1].command == ['/bin/zsh', '-f', '-c', local_host.ZSH_RUNNER]
         assert made[-1].environ['RAPHAEL_LOCAL_COMMAND'] == 'Get-Process'
         assert made[-1].environ['LANG'] == 'en_US.UTF-8'
@@ -612,7 +586,6 @@ async def test_the_session_is_raphaels_and_never_the_models(desktop, tmp_path):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell")
 async def test_statements_of_different_shapes_each_print_whole():
-    # Live: a load figure and then a process list in one command, and the list printed as blank lines.
     from raphael_core.computer.local_host import LocalHost
     result = await LocalHost().execute("[pscustomobject]@{Load=5}; [pscustomobject]@{Name='proc-測試'; Id=9}; $kept = 7; $kept", timeout_seconds=30)
     assert result["exit_code"] == 0, result

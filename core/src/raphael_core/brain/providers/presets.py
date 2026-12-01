@@ -1,15 +1,5 @@
-"""Provider presets, kept as data for the settings UI and compatible client.
-
-Confidence describes the remembered documented endpoint, not live availability or account
-entitlement. The kinds in VERIFIED had their default root checked against the provider's own
-current documentation; the others are still to be checked.
-"""
-
 import importlib.util
 
-# What a kind can do in Raphael besides text. The speech path (clients.is_transcription) and the drawing and video
-# choices (registry.media_choices) read these same sets, and the window shows only the kinds that can do the feature
-# a choice is for when the owner connects another source from it.
 SPEECH_KINDS = frozenset({"openrouter", "openai", "groq"})
 IMAGE_KINDS = frozenset({"openai", "xai", "openrouter", "google"})
 VIDEO_KINDS = frozenset({"openai", "xai"})
@@ -36,7 +26,6 @@ KINDS = [
     preset("bifrost", "Bifrost", "gateway", "", "https://docs.getbifrost.ai/", fields=("base_url", "key"), confidence="owner endpoint required"),
 ]
 
-# kind, display name, compatible API root, documentation, endpoint confidence
 HOSTED = [
     ("portkey", "Portkey", "https://api.portkey.ai/v1", "https://portkey.ai/docs/", "high"),
     ("vercel", "Vercel AI Gateway", "https://ai-gateway.vercel.sh/v1", "https://vercel.com/docs/ai-gateway", "high"),
@@ -70,7 +59,6 @@ HOSTED = [
     ("opencode_zen", "OpenCode Zen", "https://opencode.ai/zen/v1", "https://opencode.ai/docs/zen/", "high"),
     ("kilocode", "Kilo Code", "https://api.kilo.ai/api/gateway", "https://kilo.ai/docs/", "medium"),
     ("chutes", "Chutes", "https://llm.chutes.ai/v1", "https://chutes.ai/docs", "high"),
-    # Two platforms with their own keys: siliconflow.com (global) and siliconflow.cn (China).
     ("siliconflow", "SiliconFlow", "https://api.siliconflow.com/v1", "https://docs.siliconflow.com/", "high"),
     ("siliconflow_cn", "SiliconFlow (China)", "https://api.siliconflow.cn/v1", "https://docs.siliconflow.cn/", "high"),
     ("baidu_qianfan", "Baidu Qianfan", "https://qianfan.baidubce.com/v2", "https://cloud.baidu.com/doc/qianfan/", "high"),
@@ -100,7 +88,6 @@ LOCAL = [
 ]
 KINDS.extend(preset(kind, name, "local", url, docs, fields=("base_url", "key"), auth="optional-bearer")
              for kind, name, url, docs in LOCAL)
-# Checked against the provider's own documentation.
 VERIFIED = {"arcee", "lambda", "nebius", "novita", "ollama_cloud", "opencode_zen", "siliconflow", "siliconflow_cn"}
 for item in KINDS:
     item["verified"] = item["kind"] in VERIFIED

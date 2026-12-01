@@ -1,7 +1,6 @@
 import { perform } from "../driver.mjs";
 import { checkRendered } from "../checks.mjs";
 
-// Inspect the actual private timeline, including empty chrome without a turn id.
 export function privateTimeline() {
   const thread = document.querySelector(".page-agent .ra-stage > .ra-scroll .thread");
   if (!thread) throw new Error("Private timeline is missing");
@@ -84,8 +83,6 @@ export async function deletionAudit(context, helpers) {
 
   const inspect = async (member, conversation, stage) => {
     await select(member); await details(page);
-    // A member with one conversation opens it when it is chosen, and its panel lists no conversations to press.
-    // Let the real history IPC and its paint finish; never inject a timeline or model response.
     await pause(800);
     const query = await threadQuery(member, conversation);
     const api = await rpc("agent.history.list", { member_id: member, conversation_id: conversation, limit: 200 });
@@ -93,8 +90,6 @@ export async function deletionAudit(context, helpers) {
     const dbIds = query.rows.map(row => row.id).sort((a, b) => a - b);
     const apiIds = api.turns.map(row => row.id).sort((a, b) => a - b);
     if (JSON.stringify(dbIds) !== JSON.stringify(apiIds)) throw new Error("Read-only SQL did not match the actual history IPC result");
-    // A member has one conversation, which is never deleted: after the source member goes, what it said to this member
-    // (its exchange rows and their "與 NativeSource" lines) must be gone, and the member's own talk with the owner stays.
     const fromSource = row => row.peer_id === source;
     const checkpoint = { stage, member, conversation, query, api, dom, staleQueryIds: query.rows.filter(fromSource).map(row => row.id), staleApiIds: api.turns.filter(fromSource).map(row => row.id) };
     audit.checkpoints.push(checkpoint);

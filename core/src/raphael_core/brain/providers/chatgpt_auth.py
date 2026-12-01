@@ -1,5 +1,3 @@
-"""Independent Sign in with ChatGPT registrations and vault-only rotating credentials."""
-
 import asyncio
 import base64
 import hashlib
@@ -32,20 +30,15 @@ SCOPE = "openid profile email offline_access resource.invoke " + PLAN_SCOPE
 SETTINGS_KEY = "chatgpt.registrations.v1"
 TERMINAL_REFRESH = frozenset(("invalid_grant", "invalid_refresh_token", "token_expired",
     "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused"))
-# The identity server's clock and this computer's differ (3 s on the owner's PC, seen live), so a token
-# can look issued in the future. The signature, the audience and the nonce prove it; its times need only be sane.
 CLOCK_LEEWAY_S = 300
-# How long the browser's page waits for the outcome of the exchange it started.
 OUTCOME_WAIT_S = 30
 logger = logging.getLogger(__name__)
 
 
 def failure(status, body, request_id=None, retry_after=None):
-    """Allowlist error codes, never carry remote messages or credentials into diagnostics. `retry_after` is the wait the
-    response asked for; a plan's own `resets_in_seconds` is a number, so it may be kept too."""
     error = body.get("error", {}) if isinstance(body, dict) else {}
     code = error.get("code") if isinstance(error, dict) else error
-    if code is None and isinstance(body, dict):  # a stream's `error` event has it at the top
+    if code is None and isinstance(body, dict):
         code = body.get("code")
     kinds = {
         "subscription_sharing_usage_limit_exceeded": "usage_limit",
@@ -61,24 +54,18 @@ def failure(status, body, request_id=None, retry_after=None):
         "context_length_exceeded": "context_overflow",
         "insufficient_quota": "credits",
         "content_policy_violation": "content_policy",
-        # The codes a stream's own error event carries (OpenAI's list): what happened to a request that was accepted.
         "server_error": "server",
         "service_unavailable": "server",
         "rate_limit_exceeded": "rate_limit",
         "invalid_prompt": "content_policy",
         "invalid_request_error": "invalid_request",
     }
-    # The plan endpoint names its usage limit as the error's type.
     named = next((word for word in (code, error.get("type") if isinstance(error, dict) else None)
                   if isinstance(word, str) and word in kinds), None)
     kind = kinds.get(named)
-    # A response that stopped for its content filter says so in its incomplete details, not as an error.
     details = body.get("incomplete_details") if isinstance(body, dict) else None
     if kind is None and isinstance(details, dict) and details.get("reason") == "content_filter":
         kind = "content_policy"
-    # A plain 503 is a busy service: asked again like any other. Only the plan's own codes above say the plan is the
-    # problem. An error in a stream (status 200: the request was taken) the code does not name is the service failing,
-    # unless it says the request was invalid, which only a 4xx or an `invalid_` code says.
     kind = kind or ("auth_expired" if (isinstance(code, str) and code in TERMINAL_REFRESH) or status == 401 else
         "permission_denied" if status == 403 else "payload_too_large" if status == 413 else
         "rate_limit" if status == 429 else "server" if status >= 500 else
@@ -87,7 +74,6 @@ def failure(status, body, request_id=None, retry_after=None):
     result = OpenRouterError(status, kind, "ChatGPT request failed: " + kind)
     resets = error.get("resets_in_seconds") if isinstance(error, dict) else None
     result.retry_after = next((float(wait) for wait in (retry_after, resets) if type(wait) in (int, float) and wait > 0), None)
-    # Preserve useful protocol metadata without carrying arbitrary remote text.
     result.details = {"kind": kind, "http_status": status,
         "code": code if isinstance(code, str) and code in (*kinds, *TERMINAL_REFRESH, "invalid_client", "context_length_exceeded") else None,
         "body_shape": "error_object" if isinstance(error, dict) and error else
@@ -119,8 +105,6 @@ class ChatGPTAuth:
 
     @asynccontextmanager
     async def session_lock(self):
-        """Serialize rotation across tasks and sidecars on the same host (a named mutex on Windows,
-        a file lock elsewhere)."""
         async with self._lock:
             handle = None
             acquired = False
@@ -140,8 +124,6 @@ class ChatGPTAuth:
                 if not handle:
                     raise OpenRouterError(0, "tool_broken", "ChatGPT session lock could not be opened")
             else:
-                # The same lock off Windows: an advisory lock on a file in this user's temporary
-                # folder, which every sidecar of this host names alike and which ends with its process.
                 import fcntl
                 import tempfile
 
@@ -378,13 +360,11 @@ class ChatGPTAuth:
                 language = language_of(params.get("language") or headers.get("accept-language", ""))
                 url = urlsplit(target)
                 pairs = parse_qs(url.query, keep_blank_values=True)
-                # A page on the web cannot reach this listener through a name it controls, nor guess the state.
                 valid = (method == "GET" and url.path == "/auth/callback" and headers.get("host") == f"127.0.0.1:{port}" and
                     all(len(values) == 1 for values in pairs.values()) and
                     secrets.compare_digest(pairs.get("state", [""])[0].encode(), expected_state.encode()))
                 if valid and not future.done():
                     future.set_result({key: values[0] for key, values in pairs.items()})
-                    # The page says what really became of the sign-in, so it waits for the exchange.
                     try:
                         kind, who = await asyncio.wait_for(asyncio.shield(outcome), OUTCOME_WAIT_S)
                     except TimeoutError:
@@ -402,8 +382,6 @@ class ChatGPTAuth:
                 handlers.discard(task)
 
         try:
-            # The first registration uses the documented port, unless something on this computer holds it
-            # (another app signing in). Only the port may differ, and reauthorization varies it anyway.
             try:
                 server = await asyncio.start_server(callback, "127.0.0.1", 0 if registration else 1455, limit=16384)
             except OSError:
@@ -419,7 +397,6 @@ class ChatGPTAuth:
             if not registration:
                 query["agent_name_hint"] = "Raphael"
             elif account:
-                # Unreadable credentials are what signing in again is for: they never stand in its way.
                 try:
                     tokens = self._tokens(selected)
                 except OpenRouterError:
@@ -428,7 +405,6 @@ class ChatGPTAuth:
                     query["id_token_hint"] = tokens["id_token"]
                 if account.get("email"):
                     query["login_hint"] = account["email"]
-                # Only an account that did not allow the plan is asked again; a first registration always sees OpenAI's page.
                 if tokens.get("refresh_token") and PLAN_SCOPE not in tokens.get("scope", "").split():
                     query["prompt"] = "consent"
             step = "browser"
@@ -472,7 +448,6 @@ class ChatGPTAuth:
             outcome.set_result(("timeout", ""))
             raise OpenRouterError(0, "timeout", "ChatGPT sign-in timed out; try signing in again") from None
         except OpenRouterError as error:
-            # The step and the kind, which is all anyone needs to find it: nothing the server or the owner sent.
             logger.warning("ChatGPT sign-in stopped at %s: %s", step, error.kind)
             outcome.set_result((error.kind, ""))
             raise
@@ -487,7 +462,6 @@ class ChatGPTAuth:
                 outcome.set_result(("failed", ""))
             if server is not None:
                 server.close()
-            # A page that waits for the outcome gets it; a socket the browser only opened in advance does not hold anything up.
             if handlers:
                 await asyncio.wait(handlers, timeout=2)
             for task in list(handlers):
@@ -503,7 +477,6 @@ class ChatGPTAuth:
         return {"cancelled": True}
 
     async def access_token(self):
-        # One sidecar owns this vault session; serialize all refresh/sign-out/replacement writes.
         async with self.session_lock():
             state = self._state()
             account_id = state.get("active", "")
@@ -514,8 +487,6 @@ class ChatGPTAuth:
             if PLAN_SCOPE not in tokens.get("scope", "").split():
                 raise OpenRouterError(0, "chatgpt_scope", "Enable ChatGPT plan usage by signing in again")
             if tokens.get("expires_at", 0) <= time.time() + 60:
-                # A refresh token is spent the moment OpenAI answers: its successor is saved even when
-                # whoever asked has stopped waiting, or the next request finds the account signed out.
                 renewal = asyncio.ensure_future(self._renew(account_id, account, tokens))
                 try:
                     tokens = await asyncio.shield(renewal)
@@ -523,7 +494,6 @@ class ChatGPTAuth:
                     await asyncio.wait({renewal}, timeout=125)
                     raise
             if tokens.get("identity_pending"):
-                # A check that fails is not a revocation: the tokens stay, unused, and the next request checks again.
                 identity = await self._identity(tokens["id_token"], account["client_id"])
                 if (identity["subject"], identity["issuer"]) != (account["subject"], account["issuer"]):
                     self._vault(account_id).clear()
@@ -539,7 +509,6 @@ class ChatGPTAuth:
             body = await self.request("POST", TOKEN, data={"grant_type": "refresh_token",
                 "client_id": account["client_id"], "refresh_token": tokens["refresh_token"], "resource": RESOURCE})
         except OpenRouterError as error:
-            # Only a token OpenAI says is spent is forgotten; a bad moment leaves the account signed in.
             if getattr(error, "details", {}).get("code") in TERMINAL_REFRESH:
                 self._vault(account_id).clear()
                 self.clear_models()
@@ -547,7 +516,6 @@ class ChatGPTAuth:
         renewed = self._token_set(body, tokens)
         if body.get("id_token"):
             renewed["identity_pending"] = True
-        # Save the rotated token before validating optional identity or using new access.
         self._store(account_id, renewed)
         state = self._state()
         account = state["accounts"][account_id]

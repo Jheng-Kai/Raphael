@@ -95,7 +95,6 @@ test("a switch whose answer failed shows the branch Git really left the folder o
   settings.member_work_folder = { "3": repo };
   await mount();
   await openBranch();
-  // Git switched, then the answer timed out.
   gitBranch = "draft";
   api.switchBranch.mockRejectedValueOnce(new Error("[-32603] Git did not finish switching branches in time"));
   await choose(0, "#app-submenu");

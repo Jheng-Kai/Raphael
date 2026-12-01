@@ -1,4 +1,3 @@
-// Which apps a member may use (member-tools.ts): the one rule behind the settings' 工具 switches and the composer's + menu.
 import { expect, test } from "vitest";
 import { connectedApps, toolOn, toolsAfterToggle } from "./member-tools";
 
@@ -23,7 +22,6 @@ test("switching an app off from the default writes the list without it, and swit
 });
 
 test("an app that is off in the settings is not part of what every app means", () => {
-  // Slack is off for everyone: the member's list with Notion and GitHub is already every app that is on.
   expect(toolsAfterToggle(["files", "github"], choices, "notion")).toBeNull();
   expect(toolsAfterToggle(["files"], choices, "github")).toEqual(["files", "github"]);
 });

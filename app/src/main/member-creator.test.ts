@@ -25,7 +25,6 @@ test("it is one small dialog: the head, the slime, the name, the shared picker, 
   expect($(".mb-dlg-head h2").textContent).toBe(t("members.newMember"));
   expect($(".mb-dlg-head").querySelector('[data-dlg="close"]')).not.toBeNull();
   expect($(".cr-face svg.slime")).not.toBeNull();
-  // The picker is the popover's own component: the slimes, then its swatches in its order, eleven colours.
   expect([...dialog.el.querySelectorAll<HTMLElement>('.cr-picker [role="tab"]')].map(tab => tab.dataset.slimeTab)).toEqual([...SLIME_GROUPS]);
   expect($(".cr-name")).toBe($("#mb-new-name"));
   expect([...dialog.el.querySelectorAll(".mb-dlg-act .btn")].map(button => button.textContent)).toEqual([t("common.cancel"), t("members.create")]);
@@ -38,7 +37,6 @@ test("it is one small dialog: the head, the slime, the name, the shared picker, 
 test("it opens on the colour of the slime that is chosen, with that one marked", () => {
   const { $ } = open();
   const chosen = $<HTMLElement>('.cr-picker [role="tab"][aria-selected="true"]');
-  // Two members are there, so the third colour's first slime: one colour further on for each.
   expect(chosen.dataset.slimeTab).toBe(slimeGroupOf(newMemberSlime(2)));
   expect($(`.cr-picker [data-slime-group="${chosen.dataset.slimeTab}"]`).hasAttribute("data-active")).toBe(true);
   const marked = [...document.querySelectorAll<HTMLElement>('.cr-picker [aria-pressed="true"]')];

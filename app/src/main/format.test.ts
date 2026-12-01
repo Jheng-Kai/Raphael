@@ -43,7 +43,6 @@ test("formatUsd shows small amounts to a hundredth of a cent", () => {
 test("formatClock is the local time of day", () => {
   expect(formatClock(Date.parse("2026-10-17T21:42:00+08:00"))).toBe("21:42");
   expect(formatClock(Date.parse("2026-10-17T00:05:00+08:00"))).toBe("00:05");
-  // the tests run in Taipei (vitest.config.ts)
   expect(formatClock(Date.parse("2026-10-17T13:42:00Z"))).toBe("21:42");
 });
 
@@ -124,7 +123,6 @@ describe("describeError says what went wrong in words the page can show", () => 
   });
 
   test("a rejection that JSON cannot write still has words, and never throws", () => {
-    // It runs in catch blocks and while a page draws its error: throwing there would lose the message.
     const loop: Record<string, unknown> = {};
     loop.self = loop;
     for (const error of [undefined, Symbol("gone"), 10n, loop]) expect(describeError(error)).toBe(t("missing.unknown"));

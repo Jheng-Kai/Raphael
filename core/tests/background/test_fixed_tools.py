@@ -1,9 +1,3 @@
-"""A task's tools are one fixed list, sorted by name, whatever the task says.
-
-Any other tool of the task is found with find_tools, which returns its name, description and input
-schema, and called with use_tool, through the same gate as a direct call. Neither changes the list:
-the worker, the CLI's MCP server and the provider see the same tools from the first call to the last."""
-
 import json
 from types import SimpleNamespace
 
@@ -26,7 +20,6 @@ async def test_two_tasks_that_ask_different_things_send_the_same_sorted_tools(ma
     rig = make_rig()
     await plugins.connect(look="T0", note="T0")
     rig.client.replies = [report("Done."), report("Done.")]
-    # Words that once chose tools: a Slack draft, the notes of a connection.
     rig.submit("Draft a Slack reply to the team about the launch")
     await rig.wait_for_reports(1)
     rig.submit("Look up my notes about the launch", session="s2")
@@ -60,7 +53,7 @@ async def test_a_plugin_tool_is_found_and_called_while_the_list_stays(conn, plug
 
 async def test_use_tool_reaches_only_the_tools_of_the_task(conn, plugins):
     rig = Rig(conn, plugins, snapshot=take_snapshot(plugins.hub))
-    for arguments in ({"name": "group_delete", "arguments": {"id": 1}},  # owner-private management
+    for arguments in ({"name": "group_delete", "arguments": {"id": 1}},
                       {"name": "use_tool", "arguments": {}},
                       {"name": "find_tools", "arguments": {"query": "x"}},
                       {"name": 5, "arguments": {}},

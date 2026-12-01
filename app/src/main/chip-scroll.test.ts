@@ -11,7 +11,6 @@ class FakeResize {
   disconnect(): void {}
 }
 
-/** A row 300 wide holding chips 900 wide, scrolled to `left`. */
 function row(left = 0): { row: HTMLElement; scroller: HTMLElement } {
   document.body.innerHTML = `<div data-chip-row><div data-chip-scroll><button>All</button><button>Other</button></div>${chipSteps()}</div>`;
   const scroller = document.querySelector<HTMLElement>("[data-chip-scroll]")!;
@@ -22,7 +21,6 @@ function row(left = 0): { row: HTMLElement; scroller: HTMLElement } {
 }
 const wheel = (target: Element, init: WheelEventInit): WheelEvent => {
   const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
-  // happy-dom leaves the modifier keys of a wheel event unset.
   if (init.ctrlKey) Object.defineProperty(event, "ctrlKey", { value: true });
   target.dispatchEvent(event);
   return event;
@@ -49,7 +47,6 @@ test("the mouse wheel moves a row of chips sideways, and hands the page back at 
   expect(wheel(scroller, { deltaY: 100 }).defaultPrevented).toBe(false);
   scroller.scrollLeft = 0;
   expect(wheel(scroller, { deltaY: -100 }).defaultPrevented).toBe(false);
-  // A sideways swipe scrolls the row by itself, and a pinch zooms.
   expect(wheel(scroller, { deltaX: 80, deltaY: 10 }).defaultPrevented).toBe(false);
   expect(wheel(scroller, { deltaY: 100, ctrlKey: true }).defaultPrevented).toBe(false);
   expect(scroller.scrollLeft).toBe(0);

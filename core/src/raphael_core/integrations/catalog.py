@@ -1,17 +1,3 @@
-"""The store: the services the user can add with one login, and nothing else.
-
-The catalog is code in the repository, versioned with the app. Nothing is fetched at run time, so
-there is no remote path by which a service could be added, and the store works offline. Each entry
-is a service whose official MCP server lets a client sign a user in with no app registered
-beforehand (the server accepts dynamic client registration, RFC 7591, with PKCE and a public
-client), or one that can be signed in to with the device flow (RFC 8628) and a public client id that
-is built in: the user types a short code once at the service's own page, and no secret exists
-anywhere (GitHub). Anything else that needs a client id or a secret from the user (Slack, Figma,
-Google) is not here. An entry whose client id is not filled in yet is left out of the store.
-
-The words are kept in the languages of the window (`zh-TW`, `en`, `ja`), and the window picks.
-"""
-
 from dataclasses import dataclass
 
 from .config import checked_url
@@ -20,17 +6,12 @@ from ..ui_words import with_ui_words
 
 SOURCE_LANGUAGES = ("zh-TW", "en", "ja")
 CATEGORIES = ("docs", "projects", "developer", "payments", "automation", "design", "crm", "analytics")
-# The marks the window has (`service-icons.ts`, `service-logos/`): every entry shows its brand's own.
 ICONS = ("notion", "linear", "atlassian", "cloudflare", "todoist", "sentry", "stripe", "zapier", "paypal", "monday", "webflow", "wix", "netlify", "neon", "prisma", "airtable", "jam", "fireflies", "close", "calendly", "attio", "granola", "posthog", "postman", "klaviyo", "sanity", "apify", "jotform", "bitly", "context7", "deepwiki", "mslearn", "aws", "huggingface", "exa", "github")
-# Entries the store shows first, in this order.
 POPULAR = ("notion", "linear", "atlassian", "todoist", "stripe")
 
 
 @dataclass(frozen=True)
 class DeviceLogin:
-    """How a service is signed in to with the device flow: the public client id of Raphael's app
-    there (no secret exists), what is asked for, and the two endpoints."""
-
     client_id: str
     scopes: tuple[str, ...]
     device_endpoint: str
@@ -42,14 +23,14 @@ class Service:
     id: str
     name: str
     publisher: str
-    url: str  # the MCP server, Streamable HTTP
+    url: str
     category: str
     icon: str | None
     summary: dict[str, str]
     about: dict[str, str]
     examples: dict[str, tuple[str, ...]]
-    auth: str = "oauth"  # "none": a public server, added with no login; "device": the device flow
-    device: DeviceLogin | None = None  # with auth "device"
+    auth: str = "oauth"
+    device: DeviceLogin | None = None
 
 
 def _service(
@@ -207,11 +188,8 @@ SERVICES: tuple[Service, ...] = (
             ("Zapier でこれを自分にメールして", "スプレッドシートに行を追加して", "使える Zapier のアクションを一覧にして"),
         ),
     ),
-    # --- more services. Each address is the one the vendor's own documentation gives; its sign-in was
-    # checked from the server's public metadata only (OAuth discovery, dynamic client registration for
-    # public clients, S256 PKCE). The ones with auth="none" answer with no login at all.
     _service(
-        "monday", "monday.com", "monday.com", "https://mcp.monday.com/mcp", "projects", "monday",  # developer.monday.com/api-reference/docs/integrate-with-monday-mcp
+        "monday", "monday.com", "monday.com", "https://mcp.monday.com/mcp", "projects", "monday",
         ("查看和更新 monday.com 的看板與項目", "Read and update your monday.com boards and items", "monday.com のボードとアイテムを確認・更新"),
         (
             "讓拉斐爾查詢 monday.com 看板上的項目，也能新增項目、更新狀態和留言。",
@@ -225,7 +203,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "webflow", "Webflow", "Webflow", "https://mcp.webflow.com/mcp", "design", "webflow",  # developers.webflow.com/mcp/installing/claude-desktop
+        "webflow", "Webflow", "Webflow", "https://mcp.webflow.com/mcp", "design", "webflow",
         ("管理 Webflow 網站與內容", "Manage your Webflow sites and content", "Webflow のサイトとコンテンツを管理"),
         (
             "讓拉斐爾查看你的 Webflow 網站，讀取和編輯 CMS 內容、頁面與 SEO 設定。",
@@ -239,7 +217,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "wix", "Wix", "Wix", "https://mcp.wix.com/mcp", "design", "wix",  # dev.wix.com/docs/sdk/articles/use-the-wix-mcp/about-the-wix-mcp
+        "wix", "Wix", "Wix", "https://mcp.wix.com/mcp", "design", "wix",
         ("管理 Wix 網站、商店與預約", "Manage your Wix sites, stores and bookings", "Wix のサイト・ストア・予約を管理"),
         (
             "讓拉斐爾查看你的 Wix 網站，查詢訂單、預約和商品，也能搜尋 Wix 的說明文件。",
@@ -253,7 +231,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "netlify", "Netlify", "Netlify", "https://netlify-mcp.netlify.app/mcp", "developer", "netlify",  # docs.netlify.com/build/build-with-ai/netlify-mcp-server/
+        "netlify", "Netlify", "Netlify", "https://netlify-mcp.netlify.app/mcp", "developer", "netlify",
         ("管理 Netlify 的網站與部署", "Manage your Netlify sites and deploys", "Netlify のサイトとデプロイを管理"),
         (
             "讓拉斐爾查看 Netlify 上的網站和部署狀態，也能建立專案與部署。",
@@ -267,7 +245,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "neon", "Neon", "Neon", "https://mcp.neon.tech/mcp", "developer", "neon",  # neon.com/docs/ai/neon-mcp-server
+        "neon", "Neon", "Neon", "https://mcp.neon.tech/mcp", "developer", "neon",
         ("管理 Neon 的 Postgres 資料庫", "Manage your Neon Postgres databases", "Neon の Postgres データベースを管理"),
         (
             "讓拉斐爾查看 Neon 的專案與分支，執行 SQL 查詢，也能查詢資料表結構。",
@@ -281,7 +259,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "prisma", "Prisma", "Prisma", "https://mcp.prisma.io/mcp", "developer", "prisma",  # prisma.io/docs/postgres/integrations/mcp-server
+        "prisma", "Prisma", "Prisma", "https://mcp.prisma.io/mcp", "developer", "prisma",
         ("管理 Prisma Postgres 資料庫", "Manage your Prisma Postgres databases", "Prisma Postgres を管理"),
         (
             "讓拉斐爾建立和管理 Prisma Postgres 資料庫，也能搜尋 Prisma 的說明文件。",
@@ -295,7 +273,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "airtable", "Airtable", "Airtable", "https://mcp.airtable.com/mcp", "docs", "airtable",  # airtable.com/developers/agents/mcp/getting-started
+        "airtable", "Airtable", "Airtable", "https://mcp.airtable.com/mcp", "docs", "airtable",
         ("搜尋和編輯 Airtable 的資料表", "Search and edit your Airtable bases", "Airtable のベースを検索・編集"),
         (
             "讓拉斐爾查詢 Airtable 資料表裡的記錄，也能新增和更新記錄。",
@@ -309,7 +287,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "jam", "Jam", "Jam", "https://mcp.jam.dev/mcp", "developer", "jam",  # jam.dev/docs/debug-a-jam/mcp
+        "jam", "Jam", "Jam", "https://mcp.jam.dev/mcp", "developer", "jam",
         ("讀取 Jam 的錯誤回報與錄影", "Read Jam bug reports and recordings", "Jam のバグ報告と録画を確認"),
         (
             "讓拉斐爾讀取 Jam 回報裡的主控台記錄、網路請求和留言，協助找出問題。",
@@ -323,7 +301,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "fireflies", "Fireflies", "Fireflies.ai", "https://api.fireflies.ai/mcp", "docs", "fireflies",  # docs.fireflies.ai/getting-started/mcp-configuration
+        "fireflies", "Fireflies", "Fireflies.ai", "https://api.fireflies.ai/mcp", "docs", "fireflies",
         ("搜尋 Fireflies 的會議逐字稿", "Search your Fireflies meeting transcripts", "Fireflies の会議の文字起こしを検索"),
         (
             "讓拉斐爾搜尋 Fireflies 錄下的會議，閱讀逐字稿、摘要和待辦事項。",
@@ -337,7 +315,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "close", "Close", "Close", "https://mcp.close.com/mcp", "crm", "close",  # developer.close.com/mcp.md
+        "close", "Close", "Close", "https://mcp.close.com/mcp", "crm", "close",
         ("查詢和更新 Close 的客戶資料", "Look up and update your Close CRM", "Close の顧客データを確認・更新"),
         (
             "讓拉斐爾查詢 Close 裡的潛在客戶、聯絡人和商機，也能記錄活動與更新資料。",
@@ -351,7 +329,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "calendly", "Calendly", "Calendly", "https://mcp.calendly.com", "projects", "calendly",  # developer.calendly.com/calendly-mcp-server
+        "calendly", "Calendly", "Calendly", "https://mcp.calendly.com", "projects", "calendly",
         ("查看 Calendly 的行程與可預約時間", "Check your Calendly events and availability", "Calendly の予定と空き時間を確認"),
         (
             "讓拉斐爾查詢 Calendly 的活動類型、已預約的行程和可預約的時段。",
@@ -365,7 +343,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "attio", "Attio", "Attio", "https://mcp.attio.com/mcp", "crm", "attio",  # attio.com/apps/mcp
+        "attio", "Attio", "Attio", "https://mcp.attio.com/mcp", "crm", "attio",
         ("查詢和更新 Attio 的客戶關係", "Look up and update your Attio CRM", "Attio の顧客情報を確認・更新"),
         (
             "讓拉斐爾搜尋 Attio 的公司與聯絡人，閱讀筆記，也能新增記錄、筆記和任務。",
@@ -379,7 +357,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "granola", "Granola", "Granola", "https://mcp.granola.ai/mcp", "docs", "granola",  # docs.granola.ai/help-center/sharing/integrations/mcp
+        "granola", "Granola", "Granola", "https://mcp.granola.ai/mcp", "docs", "granola",
         ("搜尋 Granola 的會議筆記", "Search your Granola meeting notes", "Granola の会議ノートを検索"),
         (
             "讓拉斐爾搜尋和閱讀 Granola 的會議筆記與逐字稿。",
@@ -393,7 +371,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "posthog", "PostHog", "PostHog", "https://mcp.posthog.com/mcp", "analytics", "posthog",  # posthog.com/docs/mcp
+        "posthog", "PostHog", "PostHog", "https://mcp.posthog.com/mcp", "analytics", "posthog",
         ("查看 PostHog 的數據與功能開關", "Look into PostHog analytics and feature flags", "PostHog の分析とフィーチャーフラグを確認"),
         (
             "讓拉斐爾查詢 PostHog 的產品數據、實驗與錯誤追蹤，也能管理功能開關。",
@@ -407,7 +385,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "postman", "Postman", "Postman", "https://mcp.postman.com/mcp", "developer", "postman",  # learning.postman.com/docs/reference/postman-api/postman-mcp-server/postman-mcp-remote-server
+        "postman", "Postman", "Postman", "https://mcp.postman.com/mcp", "developer", "postman",
         ("管理 Postman 的 API 與集合", "Manage your Postman APIs and collections", "Postman の API とコレクションを管理"),
         (
             "讓拉斐爾查看 Postman 工作區裡的集合與 API，也能建立和更新它們。",
@@ -421,7 +399,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "klaviyo", "Klaviyo", "Klaviyo", "https://mcp.klaviyo.com/mcp", "crm", "klaviyo",  # developers.klaviyo.com/en/docs/connect_to_the_klaviyo_mcp_server
+        "klaviyo", "Klaviyo", "Klaviyo", "https://mcp.klaviyo.com/mcp", "crm", "klaviyo",
         ("查看 Klaviyo 的行銷活動與客戶", "Look into Klaviyo campaigns and profiles", "Klaviyo のキャンペーンと顧客を確認"),
         (
             "讓拉斐爾查詢 Klaviyo 的行銷活動、自動化流程、客戶資料與成效數據。",
@@ -435,7 +413,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "sanity", "Sanity", "Sanity", "https://mcp.sanity.io", "docs", "sanity",  # sanity.io/docs/ai/mcp-server
+        "sanity", "Sanity", "Sanity", "https://mcp.sanity.io", "docs", "sanity",
         ("查詢和編輯 Sanity 的內容", "Query and edit your Sanity content", "Sanity のコンテンツを検索・編集"),
         (
             "讓拉斐爾用 GROQ 查詢 Sanity 的文件，也能建立和修改內容。",
@@ -449,7 +427,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "apify", "Apify", "Apify", "https://mcp.apify.com", "automation", "apify",  # docs.apify.com/mcp
+        "apify", "Apify", "Apify", "https://mcp.apify.com", "automation", "apify",
         ("執行 Apify 的爬蟲與自動化工具", "Run Apify scrapers and automation Actors", "Apify のスクレイパーと自動化ツールを実行"),
         (
             "讓拉斐爾搜尋 Apify 商店裡的工具（Actor），執行它們並讀取結果。",
@@ -463,7 +441,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "jotform", "Jotform", "Jotform", "https://mcp.jotform.com", "docs", "jotform",  # jotform.com/developers/mcp
+        "jotform", "Jotform", "Jotform", "https://mcp.jotform.com", "docs", "jotform",
         ("查看 Jotform 的表單與回覆", "Look into your Jotform forms and responses", "Jotform のフォームと回答を確認"),
         (
             "讓拉斐爾查看 Jotform 的表單與收到的回覆，也能建立新表單。",
@@ -477,7 +455,7 @@ SERVICES: tuple[Service, ...] = (
         ),
     ),
     _service(
-        "bitly", "Bitly", "Bitly", "https://api-ssl.bitly.com/v4/mcp", "analytics", "bitly",  # dev.bitly.com/bitly-mcp/using-the-bitly-mcp-server/configuration-details/
+        "bitly", "Bitly", "Bitly", "https://api-ssl.bitly.com/v4/mcp", "analytics", "bitly",
         ("建立 Bitly 短網址並查看點擊", "Create Bitly links and check their clicks", "Bitly の短縮リンクを作成しクリックを確認"),
         (
             "讓拉斐爾建立短網址和 QR 碼，也能查詢連結的點擊數據。",
@@ -490,9 +468,8 @@ SERVICES: tuple[Service, ...] = (
             ("このリンクを短縮して", "この短縮リンクは何回クリックされた？", "このリンクの QR コードを作って"),
         ),
     ),
-    # --- public servers: no login, no account
     _service(
-        "context7", "Context7", "Upstash", "https://mcp.context7.com/mcp", "docs", "context7",  # context7.com/docs/resources/all-clients
+        "context7", "Context7", "Upstash", "https://mcp.context7.com/mcp", "docs", "context7",
         ("查詢程式庫與框架的最新文件", "Look up current docs for libraries and frameworks", "ライブラリとフレームワークの最新ドキュメントを検索"),
         (
             "讓拉斐爾查詢各種程式庫最新版本的說明文件和程式碼範例。不需要登入。",
@@ -507,7 +484,7 @@ SERVICES: tuple[Service, ...] = (
         auth="none",
     ),
     _service(
-        "deepwiki", "DeepWiki", "Cognition", "https://mcp.deepwiki.com/mcp", "docs", "deepwiki",  # docs.devin.ai/work-with-devin/deepwiki-mcp
+        "deepwiki", "DeepWiki", "Cognition", "https://mcp.deepwiki.com/mcp", "docs", "deepwiki",
         ("讀懂 GitHub 公開專案的結構", "Understand public GitHub repositories", "GitHub の公開リポジトリを理解"),
         (
             "讓拉斐爾閱讀 GitHub 公開專案的說明頁，並回答關於程式碼的問題。不需要登入。",
@@ -522,7 +499,7 @@ SERVICES: tuple[Service, ...] = (
         auth="none",
     ),
     _service(
-        "mslearn", "Microsoft Learn", "Microsoft", "https://learn.microsoft.com/api/mcp", "docs", "mslearn",  # learn.microsoft.com/en-us/training/support/mcp
+        "mslearn", "Microsoft Learn", "Microsoft", "https://learn.microsoft.com/api/mcp", "docs", "mslearn",
         ("搜尋 Microsoft 官方技術文件", "Search the official Microsoft docs", "Microsoft の公式ドキュメントを検索"),
         (
             "讓拉斐爾搜尋 Microsoft Learn 的技術文件，讀取文章並找出程式碼範例。不需要登入。",
@@ -537,7 +514,7 @@ SERVICES: tuple[Service, ...] = (
         auth="none",
     ),
     _service(
-        "awsknowledge", "AWS Knowledge", "Amazon Web Services", "https://knowledge-mcp.global.api.aws", "docs", "aws",  # aws.amazon.com/about-aws/whats-new/2025/10/aws-knowledge-mcp-server-generally-available/
+        "awsknowledge", "AWS Knowledge", "Amazon Web Services", "https://knowledge-mcp.global.api.aws", "docs", "aws",
         ("搜尋 AWS 官方文件與建議", "Search the official AWS docs and guidance", "AWS の公式ドキュメントとガイドを検索"),
         (
             "讓拉斐爾搜尋和閱讀 AWS 的官方文件、部落格與建議做法。不需要登入。",
@@ -552,7 +529,7 @@ SERVICES: tuple[Service, ...] = (
         auth="none",
     ),
     _service(
-        "cloudflaredocs", "Cloudflare Docs", "Cloudflare", "https://docs.mcp.cloudflare.com/mcp", "docs", "cloudflare",  # developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/
+        "cloudflaredocs", "Cloudflare Docs", "Cloudflare", "https://docs.mcp.cloudflare.com/mcp", "docs", "cloudflare",
         ("搜尋 Cloudflare 的官方文件", "Search the official Cloudflare docs", "Cloudflare の公式ドキュメントを検索"),
         (
             "讓拉斐爾搜尋 Cloudflare 開發者文件，回答 Workers、DNS 等服務的用法。不需要登入。",
@@ -567,7 +544,7 @@ SERVICES: tuple[Service, ...] = (
         auth="none",
     ),
     _service(
-        "huggingface", "Hugging Face", "Hugging Face", "https://huggingface.co/mcp", "developer", "huggingface",  # huggingface.co/docs/hub/agents-mcp
+        "huggingface", "Hugging Face", "Hugging Face", "https://huggingface.co/mcp", "developer", "huggingface",
         ("搜尋 Hugging Face 的模型、資料集與論文", "Search Hugging Face models, datasets and papers", "Hugging Face のモデル・データセット・論文を検索"),
         (
             "讓拉斐爾搜尋 Hugging Face Hub 上的模型、資料集、論文和說明文件。不需要登入。",
@@ -582,7 +559,7 @@ SERVICES: tuple[Service, ...] = (
         auth="none",
     ),
     _service(
-        "exa", "Exa", "Exa", "https://mcp.exa.ai/mcp", "docs", "exa",  # exa.ai/docs/reference/exa-mcp
+        "exa", "Exa", "Exa", "https://mcp.exa.ai/mcp", "docs", "exa",
         ("用 Exa 搜尋網路並讀取網頁", "Search the web and read pages with Exa", "Exa でウェブを検索しページを読む"),
         (
             "讓拉斐爾用 Exa 搜尋網路、擷取網頁內容。不需要登入，用量大時可能會被限速。",
@@ -598,8 +575,6 @@ SERVICES: tuple[Service, ...] = (
     ),
 )
 
-# The client id of Raphael's OAuth App on GitHub (public; the device flow has no secret). Were it
-# empty, GitHub would be left out of the store.
 GITHUB_CLIENT_ID = "Ov23liGLo9BDamTP6cM9"
 
 
@@ -638,7 +613,6 @@ def find(ident: str) -> Service | None:
 
 
 def view(service: Service) -> dict:
-    """An entry as the window gets it: every language, for the window to pick from."""
     return {
         "id": service.id,
         "name": service.name,

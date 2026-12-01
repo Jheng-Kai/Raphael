@@ -1,34 +1,3 @@
-"""A pool of MCP connections: the calls of one job go through one connection each server, opened
-at the first call and closed when the job is over.
-
-- **The owner is stopped through an anyio cancel scope, never with `Task.cancel()`.** The SDK stops
-  a stdio server (closes its stdin, waits for it, kills it, closes its output) in a scope shielded
-  from anyio's cancellation, and drains the server's output in another until that output is
-  closed. A plain `Task.cancel()` is not held off by those shields: one that lands while the SDK
-  is stopping the server breaks the stop off before the server's stdin is closed, the server
-  stays, and the drain, the owner and everyone who waits for it (`aclose`, the background tasks
-  queued behind) wait for ever. A connection is closed twice in the ordinary course of things (a
-  cancelled call closes it, and the pool is closed right after), so the second close would come
-  while the first one's stop is under way. The scope's cancel waits for the shield, and asking
-  for it again is harmless.
-- **Calls are made at the same time.** MCP takes several requests over one session, so each call
-  is a task of its own inside the owner's scope and a slow call does not make the ones after it
-  wait (the time-out of a call is its own).
-- **A call that is cancelled or times out closes the whole connection.** Nobody can say what state a
-  server is in after a call was given up on, and a tool may still be running in it. The next call
-  opens another connection, and the other calls under way on this one fail with `gone`. (The server
-  is not told to cancel the call: closing it is the cancel.)
-- **A connection is closed when the secrets it was made with change** (`evict`, which the
-  connector calls on a login again or a removal).
-- **A connection is closed** when its pool is (`aclose`: the task is over, cancelled, timed out or
-  the core is closing), when it has been idle for `idle_s` (the pool of the fast tier keeps one
-  for two minutes, so that a second question about the same service is quick), and when a call on
-  it failed in a way that may have broken it. Closing the pool waits for the servers to be stopped,
-  for up to `STOP_WAIT_S`, even when the close itself is cancelled.
-A failure is a `McpFailure` or what the SDK raised, to be turned into a kind by the connector
-(`client._failure`). Nothing here logs a command, an address, an argument or a result.
-"""
-
 import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable
@@ -36,17 +5,13 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Any
 
-import anyio  # the SDK's own (`mcp` depends on it): its cancel scopes are what its shields hold off
+import anyio
 
 from .client import McpFailure
 
-# What the owner of a connection is told in its inbox besides a call.
 _IDLE = object()
 _STOP = object()
 
-# How long closing a pool waits for its servers to be stopped. The SDK bounds every step of a stdio
-# server's stop (a few seconds in all, a kill included); a stop that takes longer than this is left
-# behind, so that a server that never lets go cannot hold the core's exit.
 STOP_WAIT_S = 10.0
 
 OpenClient = Callable[[], AbstractAsyncContextManager[Any]]
@@ -60,8 +25,6 @@ class _Call:
 
 
 class _Connection:
-    """One open client of one server, and the task that owns it."""
-
     def __init__(
         self,
         open_client: OpenClient,
@@ -74,29 +37,23 @@ class _Connection:
         self._on_end = on_end
         self.inbox: asyncio.Queue[Any] = asyncio.Queue()
         self.ready: asyncio.Future[None] = loop.create_future()
-        # The failure to open is given to whoever waits for the connection; nobody may be left.
         self.ready.add_done_callback(lambda f: f.cancelled() or f.exception())
         self.closed = False
-        self._calls: set[_Call] = set()  # the calls being made
-        # How `close` stops the owner (see the module): the owner's cancel scope, once it runs, and
-        # whether it was asked to stop before it did.
+        self._calls: set[_Call] = set()
         self._scope: anyio.CancelScope | None = None
         self._stop_asked = False
         self.task = asyncio.ensure_future(self._own())
-        # A task cancelled before it first ran (the core closing) never reaches its `finally`.
         self.task.add_done_callback(lambda _task: self._settle())
 
     async def _own(self) -> None:
         try:
-            # A cancel of this scope (`close`) ends the owner wherever it is, except inside the
-            # SDK's shielded stop of the server, which it lets finish; the scope swallows it.
             with anyio.CancelScope() as self._scope:
                 if self._stop_asked:
-                    return  # closed before it began: no server is started
+                    return
                 await self._serve()
         except asyncio.CancelledError:
             raise
-        except BaseException as error:  # the SDK's task groups wrap what went wrong
+        except BaseException as error:
             if not self.ready.done():
                 self.ready.set_exception(error)
         finally:
@@ -121,19 +78,16 @@ class _Connection:
                         break
                     if item is _IDLE:
                         if making or not self.inbox.empty():
-                            continue  # a call is under way or came just now: not idle
-                        self.closed = True  # from here on a call opens another connection
+                            continue
+                        self.closed = True
                         break
                     if item.future.done():
-                        continue  # the caller gave up before it was its turn
+                        continue
                     self._calls.add(item)
                     made = asyncio.ensure_future(self._make(client, item))
                     making.add(made)
                     made.add_done_callback(making.discard)
             finally:
-                # The calls under way end before the client does, in the task that owns it. (A
-                # cancelled scope cancels every wait in it again and again: this one is shielded,
-                # and the calls, cancelled once, end at once.)
                 for made in list(making):
                     made.cancel()
                 if making:
@@ -141,7 +95,6 @@ class _Connection:
                         await asyncio.wait(making)
 
     async def _make(self, client: Any, item: _Call) -> None:
-        """One call, in a task of its own."""
         try:
             if item.future.done():
                 return
@@ -151,7 +104,6 @@ class _Connection:
                 item.future.set_exception(McpFailure("cancelled"))
             raise
         except Exception as error:
-            # It may have broken the connection: it is closed after this.
             self.closed = True
             if not item.future.done():
                 item.future.set_exception(error)
@@ -163,13 +115,10 @@ class _Connection:
             self._calls.discard(item)
 
     def _settle(self) -> None:
-        """The connection is over: whoever waits for it, or for a call on it, is told. Safe to
-        run more than once."""
         self.closed = True
         self._on_end(self)
         if not self.ready.done():
             self.ready.set_exception(McpFailure("gone"))
-        # A call that was being made may have been made; one that was waiting was not sent.
         for item in list(self._calls):
             if not item.future.done():
                 item.future.set_exception(McpFailure("cancelled"))
@@ -179,8 +128,6 @@ class _Connection:
                 item.future.set_exception(McpFailure("gone"))
 
     def close(self) -> None:
-        """Ask the owner to end; it closes the client in its own task. Safe to call again while
-        it does (see the module: never `Task.cancel()`)."""
         self.closed = True
         self._stop_asked = True
         if self._scope is not None:
@@ -188,9 +135,6 @@ class _Connection:
 
 
 class McpPool:
-    """The connections of one job (or of the fast tier). Use it on the event loop. `idle_s` is how
-    long a connection with nothing to do is kept (None: until the pool is closed)."""
-
     def __init__(self, *, idle_s: float | None = None) -> None:
         self._idle_s = idle_s
         self._connections: dict[str, _Connection] = {}
@@ -199,12 +143,9 @@ class McpPool:
 
     @property
     def open_count(self) -> int:
-        """How many connections are open or being opened."""
         return sum(1 for c in self._connections.values() if not c.closed)
 
     def evict(self, key: str) -> None:
-        """Close the connection kept for the server `key`, if there is one (its calls under way
-        fail). The next call opens another."""
         connection = self._connections.get(key)
         if connection is not None:
             connection.close()
@@ -243,14 +184,6 @@ class McpPool:
             raise
 
     async def aclose(self) -> None:
-        """Close every connection and wait until their servers are stopped, for up to
-        `STOP_WAIT_S`. Safe twice.
-
-        A cancel while it waits does not cut the wait short; it is raised once the wait is over.
-        The core's exit cancels the background task that is closing its pool, and an owner left
-        alone then is cancelled by the loop's last sweep with a plain `Task.cancel()`, which breaks
-        the SDK's stop off (see the module) before it closes the server's transport: an unclosed
-        transport is a traceback on the core's way out."""
         self._closed = True
         for connection in list(self._connections.values()):
             connection.close()

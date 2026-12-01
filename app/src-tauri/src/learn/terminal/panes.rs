@@ -1,9 +1,5 @@
-//! Split a rendered terminal by persistent vertical borders before removing its TUI frame.
-
 use std::collections::BTreeMap;
 
-/// Terminal cells, not Unicode scalar offsets. Ambiguous-width box drawing stays one cell.
-/// Wide CJK/fullwidth/emoji ranges occupy two; common combining marks occupy none.
 fn cells(c: char) -> usize {
     match c {
         '\u{0300}'..='\u{036f}'
@@ -37,13 +33,10 @@ pub(super) fn width(rows: &[String]) -> usize {
 }
 
 fn vertical(c: char) -> bool {
-    // Vertical strokes, corners and junctions; never a purely horizontal frame rule.
     matches!(c, '│' | '┃' | '┆' | '┇' | '┊' | '┋' | '╎' | '╏' | '║'
         | '┌'..='╋' | '╒'..='╬' | '╭'..='╰')
 }
 
-/// Each result is a column screen with the original row indexes, including blank rows. Borders
-/// must be present on most nonempty rows, so isolated input frames do not partition scrollback.
 pub(super) fn columns(text: &str) -> Vec<Vec<String>> {
     let lines: Vec<&str> = text.split('\n').collect();
     let occupied = lines.iter().filter(|line| !line.trim().is_empty()).count();
@@ -65,7 +58,6 @@ pub(super) fn columns(text: &str) -> Vec<Vec<String>> {
     if borders.is_empty() {
         return vec![lines.iter().map(|line| (*line).to_owned()).collect()];
     }
-    // Adjacent borders (herdr's ││) are a single boundary, not an empty pane.
     let mut cuts: Vec<std::ops::Range<usize>> = Vec::new();
     for column in borders {
         if let Some(last) = cuts.last_mut()
@@ -76,8 +68,6 @@ pub(super) fn columns(text: &str) -> Vec<Vec<String>> {
             cuts.push(column..column + 1);
         }
     }
-    // Bound the row/column matrix even when an unusual screen has thousands of blank rows
-    // below many tiny framed cells. Ambiguous extreme layouts are not safe learning sources.
     if cuts.len() >= 32 {
         return Vec::new();
     }
@@ -95,8 +85,6 @@ pub(super) fn columns(text: &str) -> Vec<Vec<String>> {
             column += width;
         }
     }
-    // Only zero-width exterior strips are frame edges. An empty real pane still has width and
-    // must keep its index when a neighboring CLI clears its output.
     let screen_width = lines
         .iter()
         .map(|line| {
@@ -112,7 +100,6 @@ pub(super) fn columns(text: &str) -> Vec<Vec<String>> {
                 .all(|c| c.is_whitespace() || matches!(c, '\u{2500}'..='\u{259f}'))
         })
     };
-    // Some UIA rows end one cell past the common border (or pad a header beyond it).
     if cuts.last().is_some_and(|cut| cut.end >= screen_width)
         || panes.last().is_some_and(frame_only)
             && cuts

@@ -1,5 +1,3 @@
-"""Extended provider contracts exercised through the registry and HTTP boundary."""
-
 import httpx
 import pytest
 
@@ -386,7 +384,7 @@ async def test_each_purpose_uses_only_its_ordered_chain(purpose):
         if purpose in ("agent", "router", "cleanup"):
             with pytest.raises(OpenRouterError):
                 await client.chat_text(model=f"@{pid}:primary", system="s", user="u", timeout_s=1, max_tokens=10)
-            assert seen == [first]  # Hidden legacy chains do not authorize conversation fallback.
+            assert seen == [first]
         else:
             await client.chat_text(model=f"@{pid}:primary", system="s", user="u", timeout_s=1, max_tokens=10)
             assert seen == [first, "backup"]

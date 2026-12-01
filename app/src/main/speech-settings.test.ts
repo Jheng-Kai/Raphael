@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Speech output in Settings › tools: the provider pages inside the tab, the key that tests itself on save, the model
-// menu (a provider's own list or the documented models) and the voice. The core is faked.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { servicesSetKey, servicesStatus, speechModels, speechTest, speechVoices } from "./api";
 import { setLocale } from "./i18n";
@@ -32,7 +30,6 @@ const option = (over: Partial<SpeechOption> & Pick<SpeechOption, "id">): SpeechO
   voices: [], default_voice: "", models: [], ...over,
 });
 
-/** The Tools tab's speech page, drawn from a fake core; `options` are what the core lists. */
 function setup(options: SpeechOption[], saved: Partial<BrainSettings> = {}) {
   let brain = { speech_provider: "edge", ...saved } as BrainSettings;
   const changeSetting = vi.fn(async (key: keyof BrainSettings, value: string | boolean) => {
@@ -54,7 +51,6 @@ function setup(options: SpeechOption[], saved: Partial<BrainSettings> = {}) {
     expect(target, selector).not.toBeNull();
     services.click(target!);
   };
-  /** Opens the page of `provider` and waits for what the page reads when it opens. */
   async function openPage(provider: string): Promise<void> {
     await services.load();
     click('[data-k="svc-open:speech"]');
@@ -88,7 +84,6 @@ test("Tools saves the speech provider and a separate voice for each provider", a
     click('[data-k="svc-open:speech"]');
     click('[data-k="svc-svc:openai"]');
     expect(document.querySelector<HTMLButtonElement>('[data-k="svc-use"]')?.disabled).toBe(true);
-    // there is no button to test: saving the key is the test
     expect(document.querySelector('[data-svc="speech-test"]')).toBeNull();
     document.querySelector<HTMLInputElement>("#svc-key-openai")!.value = " synthetic-key ";
     click('[data-svc="save"]');
@@ -193,7 +188,6 @@ test("a provider that lists its own models offers that list, and keeps a saved m
   await openPage("gemini");
   expect(speechModels).toHaveBeenCalledExactlyOnceWith("gemini");
   await vi.waitFor(() => expect(document.querySelector('[data-svc="speech-model"]')).not.toBeNull());
-  // the saved model is still the one in use, though the account's list does not name it
   expect(document.querySelector('[data-svc="speech-model"]')?.textContent).toContain("saved-elsewhere");
   click('[data-svc="speech-model"]');
   expect(menuValues()).toEqual(["saved-elsewhere", "listed-a", "listed-b"]);
@@ -264,7 +258,6 @@ test("a provider with one model shows no model menu, and a provider without a ke
   services.reset();
 });
 
-/** Each card of the provider's page as the rows it holds: a row by its label, a line under a row by its class. */
 const cardRows = (): string[][] => [...document.querySelectorAll("#svc-dialog .svc-card")].map(card =>
   [...card.children].map(child => child.matches(".row") ? child.querySelector(":scope > .lbl")!.textContent ?? "" : child.className));
 
@@ -280,11 +273,9 @@ test("a keyed provider's page is two cards: the key row with its test result und
   document.querySelector<HTMLInputElement>("#svc-key-openai")!.value = "synthetic-key";
   click('[data-svc="save"]');
   await vi.waitFor(() => expect(document.querySelector("#svc-dialog .svc-tested.ok")).not.toBeNull());
-  // the result is a line under the key's row in its card, never a block of its own
   expect(cardRows()).toEqual([["API key", "svc-tested ok"], ["Model", "Voice"]]);
   const key = document.querySelector('.svc-card > .row[data-svc-line="openai"] > .ctl')!;
   expect([...key.children].map(child => child.className)).toEqual(["val", "btn icon row", "btn icon danger row svc-remove"]);
-  // the foot holds the one primary action, and the page holds no other
   expect(document.querySelectorAll("#svc-dialog .btn.pri")).toHaveLength(1);
   expect(document.querySelector("#svc-dialog .svc-acts > .btn.pri")?.textContent).toBe("Use OpenAI");
   services.reset();

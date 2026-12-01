@@ -1,7 +1,3 @@
-"""Voice messages: decoding Ogg/Opus in memory a block at a time, the size limit, and the way a
-transcript is answered. The Bot API is the fake of test_telegram; the speech engine and the voice
-detector are fakes."""
-
 import io
 
 import httpx
@@ -17,7 +13,6 @@ from .test_telegram import OWNER, FakeTelegram, make_gateway, run_until
 
 
 def opus(seconds=1.0, *, rate=48000, channels=1, frequency=300.0) -> bytes:
-    """An Ogg/Opus clip of a tone, made in memory."""
     t = np.arange(int(seconds * rate)) / rate
     tone = (0.3 * np.sin(2 * np.pi * frequency * t)).astype("float32")
     audio = np.stack([tone] * channels, axis=1) if channels > 1 else tone
@@ -26,14 +21,11 @@ def opus(seconds=1.0, *, rate=48000, channels=1, frequency=300.0) -> bytes:
     return buffer.getvalue()
 
 
-# --- decoding ---
-
-
 def test_opus_decodes_in_memory_to_mono_16_khz():
     samples = voice.decode(opus(1.0))
     assert samples.dtype == np.float32 and samples.ndim == 1
     assert abs(samples.size - 16000) <= 400
-    assert 0.1 < float(np.abs(samples).max()) < 0.6  # the tone came through
+    assert 0.1 < float(np.abs(samples).max()) < 0.6
 
 
 def test_stereo_is_averaged_to_mono():
@@ -42,8 +34,6 @@ def test_stereo_is_averaged_to_mono():
 
 
 def test_a_long_message_is_decoded_a_block_at_a_time_and_whole():
-    # Five minutes, far more than the two minutes that used to be the limit: every block is a few
-    # seconds of 16 kHz mono, and together they are the whole message.
     blocks = list(voice.decoded_blocks(opus(300.0, rate=8000)))
     assert len(blocks) > 1
     assert max(block.size for block in blocks) <= (voice.BLOCK_SECONDS + 1) * voice.SAMPLE_RATE
@@ -57,8 +47,6 @@ def test_bytes_that_are_no_audio_raise():
 
 
 class Segmenter:
-    """Finds the stretches it is given once, in the first block it is fed."""
-
     def __init__(self, found):
         self.found, self.heard = found, []
 
@@ -98,12 +86,7 @@ def test_no_speech_is_no_text():
     assert voice.transcribe_voice(opus(0.2), Engine(), Segmenter([]), []) == ""
 
 
-# --- answering a voice message ---
-
-
 class FileTelegram(FakeTelegram):
-    """The fake Bot API that also serves files: `getFile` and the download address."""
-
     def __init__(self):
         super().__init__()
         self.files: dict[str, bytes] = {}
@@ -171,8 +154,6 @@ async def test_a_voice_message_that_is_too_large_is_never_downloaded(files, file
 
 
 async def test_a_long_voice_message_is_heard_whole(files, files_http):
-    # Telegram says how long it is; however long, it is downloaded and heard, and all of what was
-    # heard is asked.
     files.files["v1"] = b"ogg bytes"
     files.message(OWNER, None, voice={"file_id": "v1", "duration": 3 * 3600, "file_size": 9})
     said = "word " * 2000

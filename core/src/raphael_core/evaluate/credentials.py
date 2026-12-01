@@ -1,5 +1,3 @@
-"""Use the OS vault locally and an ephemeral Actions secret on hosted CI only."""
-
 import os
 
 from ..brain.secrets import CredentialKeyStore

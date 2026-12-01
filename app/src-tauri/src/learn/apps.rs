@@ -1,5 +1,3 @@
-//! App families used only by correction learning.
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppKind {
     Terminal,
@@ -8,9 +6,6 @@ pub enum AppKind {
     Other,
 }
 
-/// The Electron editors built on VS Code, by executable basename (Windows) or lowercased bundle
-/// identifier (macOS) and by the name the main window knows them by. All have the
-/// `editor.accessibilitySupport` setting.
 const EDITORS: [(&str, &str); 14] = [
     ("code.exe", "vscode"),
     ("code - insiders.exe", "vscode"),
@@ -36,7 +31,6 @@ fn basename(process_name: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// Which editor the executable is, as the main window names it, if it is a code editor.
 pub fn editor_id(process_name: &str) -> Option<&'static str> {
     let basename = basename(process_name);
     EDITORS
@@ -45,7 +39,6 @@ pub fn editor_id(process_name: &str) -> Option<&'static str> {
         .map(|(_, id)| *id)
 }
 
-/// Classifies the executable basename, without changing paste-shortcut policy.
 pub fn classify(process_name: &str) -> AppKind {
     if editor_id(process_name).is_some() {
         return AppKind::CodeEditor;
@@ -61,7 +54,6 @@ pub fn classify(process_name: &str) -> AppKind {
         | "wezterm-gui.exe"
         | "alacritty.exe"
         | "mintty.exe" => AppKind::Terminal,
-        // macOS terminals, by bundle identifier.
         "com.apple.terminal"
         | "com.googlecode.iterm2"
         | "com.github.wez.wezterm"
@@ -71,7 +63,6 @@ pub fn classify(process_name: &str) -> AppKind {
         | "com.mitchellh.ghostty" => AppKind::Terminal,
         "chrome.exe" | "msedge.exe" | "line.exe" | "discord.exe" | "slack.exe" | "chatgpt.exe"
         | "notion.exe" => AppKind::Chromium,
-        // macOS Chromium browsers and Electron apps, by bundle identifier.
         "com.google.chrome"
         | "com.microsoft.edgemac"
         | "com.brave.browser"
@@ -83,7 +74,6 @@ pub fn classify(process_name: &str) -> AppKind {
     }
 }
 
-/// Only code editors have the editor.accessibilitySupport setting named by the hint.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn needs_accessibility_hint(kind: AppKind) -> bool {
     kind == AppKind::CodeEditor
@@ -161,8 +151,6 @@ mod tests {
         assert_eq!(editor_id("notcode.exe"), None);
         assert_eq!(editor_id("Code.exe.bak"), None);
         assert_eq!(editor_id(""), None);
-        // Every editor the learner treats as one has a name for the main window, and the other
-        // way round.
         for (exe, id) in EDITORS {
             assert_eq!(classify(exe), AppKind::CodeEditor, "{exe}");
             assert_eq!(editor_id(exe), Some(id), "{exe}");

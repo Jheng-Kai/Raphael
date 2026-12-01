@@ -1,9 +1,3 @@
-"""Tests for what the voice assistant asks of the OpenRouter client: a decision from Jev, a reply
-from a model that thinks a little, and text from a model that has searched the web.
-
-Every request goes to an httpx.MockTransport, so no test touches the network.
-"""
-
 import json
 import logging
 
@@ -52,7 +46,6 @@ ANSWERS = {
 
 @pytest.fixture
 async def client_with():
-    """`client_with(handler, key=KEY)` is a client whose HTTP goes to `handler`."""
     opened: list[httpx.AsyncClient] = []
 
     def make(handler, key=KEY):
@@ -127,9 +120,6 @@ async def chat(client, **overrides):
     return await client.chat_text(**{**args, **overrides})
 
 
-# --- a decision from Jev -------------------------------------------------------------------------
-
-
 async def test_a_decision_is_posted_to_the_alpha_decisions_endpoint_as_documented(client_with):
     seen = []
     await decide(client_with(answering(decision_reply, seen)))
@@ -140,7 +130,6 @@ async def test_a_decision_is_posted_to_the_alpha_decisions_endpoint_as_documente
         "model": "typesafe/jev-1.14",
         "state": {"utterance": "打開 YouTube"},
         "questions": QUESTIONS,
-        # What the user said goes to no provider that keeps or trains on it, as in every call.
         "provider": {"data_collection": "deny"},
     }
     assert request.headers["authorization"] == "Bearer sk-or-v1-test"
@@ -222,9 +211,6 @@ async def test_a_failed_decision_logs_its_kind_and_not_the_utterance_or_the_key(
     assert "秘密的話" not in logged and KEY not in logged
 
 
-# --- a reply from a model that thinks --------------------------------------------------------------
-
-
 async def test_json_is_asked_without_reasoning_unless_the_caller_wants_some(client_with):
     seen = []
     client = client_with(answering(lambda: json_reply({"text": "x"}), seen))
@@ -244,9 +230,6 @@ async def test_json_is_asked_without_reasoning_unless_the_caller_wants_some(clie
         {"effort": "none"},
         {"effort": "low"},
     ]
-
-
-# --- text from a model that has searched the web -----------------------------------------------------
 
 
 async def test_a_chat_is_posted_with_the_plugins_and_no_response_format(client_with):
@@ -289,10 +272,10 @@ async def test_a_chat_returns_the_text_the_cost_and_the_sources(client_with):
                 "end_index": 5,
             },
         },
-        {"type": "file", "file": {}},  # not a source
+        {"type": "file", "file": {}},
         {"type": "url_citation", "url_citation": {"url": "https://example.org/rain"}},
-        {"type": "url_citation", "url_citation": {"title": "no url"}},  # unusable
-        {"type": "url_citation", "url_citation": {"url": "https://example.com/weather"}},  # again
+        {"type": "url_citation", "url_citation": {"title": "no url"}},
+        {"type": "url_citation", "url_citation": {"url": "https://example.com/weather"}},
     ]
     result = await chat(client_with(lambda request: text_reply(annotations=annotations)))
     assert isinstance(result, TextCompletion)

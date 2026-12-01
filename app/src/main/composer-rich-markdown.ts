@@ -1,15 +1,7 @@
-// Markdown in and out of the composer's document, in the dialect the message renderer draws (message-content.ts): a line is a
-// paragraph, a blank line is an empty paragraph, and a blank line beside a block (a heading, a list, a quote...) is only the gap
-// that sets it apart. So every plain word the owner types comes back exactly as typed, and what is sent is ordinary Markdown.
-//
-// Writing also keeps a map of where each ProseMirror position stands in the text (`OffsetMap`): the composer's helpers (the @ and
-// / menus, the history walk, dictation) speak in offsets of the text, as they did for a plain field.
 import { Fragment, type Mark, type Node as PMNode, type Schema, Slice as PMSlice, type Slice } from "prosemirror-model";
 import { isBlankLine, standaloneSchema } from "./composer-rich-extensions";
 import { bareUrl, linkDestination, messageUrl, tableCells } from "./markdown-text";
 
-// The schema the words are read into or written from: the field's own (its editor makes one of its own), or a standalone one. The entry
-// points set it for the length of their call, so every helper below makes its nodes and marks of the same schema.
 let schema: Schema = standaloneSchema();
 const nodeType = (name: string) => schema.nodes[name]!;
 const markType = (name: string) => schema.marks[name]!;
@@ -23,11 +15,8 @@ const PUNCTUATION = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}]/u;
 const SPACE = /\s/;
 
-// ---------------------------------------------------------------------------------------------------------------- reading
-
 const withMark = (marks: readonly Mark[], mark: Mark): readonly Mark[] => mark.addToSet(marks as Mark[]);
 
-/** Where the closing `ch` run of exactly `size` characters that ends an emphasis opened before `from` stands, or -1. */
 function closerOf(text: string, from: number, ch: string, size: number): number {
   for (let at = from; at < text.length; at++) {
     const c = text[at]!;
@@ -46,7 +35,6 @@ function closerOf(text: string, from: number, ch: string, size: number): number 
   return -1;
 }
 
-/** Where the `</u>` that closes an underline opened before `from` stands, or -1: code and escapes are skipped as they are for emphasis. */
 function underlineCloser(text: string, from: number): number {
   for (let at = from; at < text.length; at++) {
     const c = text[at]!;
@@ -61,7 +49,6 @@ function underlineCloser(text: string, from: number): number {
   return -1;
 }
 
-/** Where the bracket opened at `open` closes, or -1; escapes and nested brackets are skipped. */
 function closingBracket(text: string, open: number): number {
   let level = 1;
   for (let at = open + 1; at < text.length; at++) {
@@ -72,7 +59,6 @@ function closingBracket(text: string, open: number): number {
   return -1;
 }
 
-/** An inline equation `$…$` starting at `at` (Pandoc's rule: no space inside its edges, no digit straight after it), or its end. */
 function mathEnd(text: string, at: number): number {
   const next = text[at + 1];
   if (!next || SPACE.test(next) || next === "$") return -1;
@@ -84,13 +70,11 @@ function mathEnd(text: string, at: number): number {
   return -1;
 }
 
-/** The address that starts at `at`: it ends at a backslash, which is an escape's and never an address's. */
 function addressAt(text: string, at: number): string {
   const raw = bareUrl(text.slice(at)), cut = raw.indexOf("\\");
   return cut > 0 ? raw.slice(0, cut) : cut === 0 ? "" : raw;
 }
 
-/** One line of words as inline nodes: emphasis, underline, strike, highlight, code, links, equations; an address stays the words it is. */
 export function parseInline(text: string, marks: readonly Mark[] = [], depth = 0): PMNode[] {
   const out: PMNode[] = [];
   let plain = "", at = 0;
@@ -110,7 +94,6 @@ export function parseInline(text: string, marks: readonly Mark[] = [], depth = 0
       plain += run; at += run.length; continue;
     }
     if (ch === "!" && text[at + 1] === "[") {
-      // A picture's words stay as written: attachments are the paperclip's, not Markdown's.
       const middle = closingBracket(text, at + 1);
       if (middle > 0 && text[middle + 1] === "(") {
         let end = middle + 2, level = 1;
@@ -196,7 +179,6 @@ const DETAILS = /^ *<details(?:\s[^>]*)?>/i;
 
 function listNode(item: ListItem): ListNode { return { ordered: item.ordered, order: item.order, indent: item.indent, items: [item] }; }
 
-/** The lines of one list, nested by their indent as the renderer nests them, as nodes. */
 function listBlocks(lines: string[]): PMNode[] {
   const roots: ListNode[] = [], stack: ListNode[] = [];
   let last: ListItem | undefined;
@@ -225,7 +207,6 @@ function listBlocks(lines: string[]): PMNode[] {
   return roots.map(build);
 }
 
-/** Everything between `<details>` and its closing tag, from line `from`: its end and the node. */
 function detailsAt(lines: string[], from: number): { end: number; node: PMNode } {
   let level = 0, end = from;
   const region: string[] = [];
@@ -248,7 +229,6 @@ function detailsAt(lines: string[], from: number): { end: number; node: PMNode }
   };
 }
 
-/** The lines as blocks. A blank line is an empty paragraph, except the one beside a block, which only sets it apart. */
 function parseBlocks(lines: string[]): PMNode[] {
   const out: PMNode[] = [];
   for (let i = 0; i < lines.length;) {
@@ -307,7 +287,6 @@ function parseBlocks(lines: string[]): PMNode[] {
   return dropGaps(out);
 }
 
-/** The blank line beside a block (before it, after it) sets it apart and is not a line of its own; the writer puts it back. */
 function dropGaps(blocks: PMNode[]): PMNode[] {
   const gap = new Set<number>();
   blocks.forEach((block, index) => {
@@ -327,7 +306,6 @@ const trimBlanks = (blocks: PMNode[]): PMNode[] => {
 
 const isParagraphNode = (block: PMNode): boolean => block.type.name === "paragraph";
 
-/** The document a Markdown text is, of the editor's schema (a standalone one when none is given). */
 export function parseMarkdown(text: string, target?: Schema): PMNode {
   return inSchema(target, () => {
     const lines = text.replace(/\r\n?/g, "\n").split("\n");
@@ -336,19 +314,14 @@ export function parseMarkdown(text: string, target?: Schema): PMNode {
   });
 }
 
-// ---------------------------------------------------------------------------------------------------------------- writing
-
-/** A piece of a line: `run` and `atom` stand for ProseMirror positions, `struct` is syntax with none. */
 type Chunk = { kind: "struct"; t: string } | { kind: "run"; t: string; pm: number } | { kind: "atom"; t: string; pm: number } | { kind: "atom0"; t: string; pm: number };
 type Line = Chunk[];
 
-/** The text, and where each of its stretches stands in the document: pairs of (document position, offset, length). */
 export interface OffsetMap { segs: readonly { pm: number; md: number; len: number }[]; size: number }
 export interface Written { text: string; map: OffsetMap }
 
 interface Tok { kind: "text" | "atom" | "break"; text: string; marks: readonly Mark[]; pm: number; raw?: boolean }
 type Kind = "paragraph" | "inline";
-/** `level` is how much is escaped: 0 only what must be, 1 the signs of emphasis and code, 2 every sign of Markdown. */
 interface Context { level: 0 | 1 | 2; kind: Kind; cell: boolean }
 
 const SPREAD = new Set(["bold", "italic", "strike", "underline", "highlight"]);
@@ -361,7 +334,6 @@ function tokensOf(parent: PMNode, start: number, flat: boolean): Tok[] {
     if (child.isText) {
       const text = child.text!, marks = child.marks;
       if (!spreads(marks)) { list.push({ kind: "text", text, marks, pm }); return; }
-      // Emphasis hugs its words: the spaces at its edges stay outside it.
       const lead = /^\s*/.exec(text)![0].length, trail = text.trim() ? /\s*$/.exec(text)![0].length : 0;
       const plain = marks.filter(mark => !SPREAD.has(mark.type.name));
       if (!text.trim()) { list.push({ kind: "text", text, marks: plain, pm }); return; }
@@ -371,7 +343,6 @@ function tokensOf(parent: PMNode, start: number, flat: boolean): Tok[] {
     } else if (child.type.name === "hardBreak") list.push(flat ? { kind: "text", text: " ", marks: [], pm } : { kind: "break", text: "", marks: [], pm });
     else if (child.type.name === "mathInline") list.push({ kind: "atom", text: `$${child.attrs.latex}$`, marks: child.marks, pm });
   });
-  // A link whose words are its own address is written as the bare address.
   for (let i = 0; i < list.length; i++) {
     const link = list[i]!.marks.find(mark => mark.type.name === "link");
     if (!link || list[i]!.kind !== "text") continue;
@@ -387,7 +358,6 @@ function tokensOf(parent: PMNode, start: number, flat: boolean): Tok[] {
 const ESCAPABLE: readonly RegExp[] = [/(?!)/, /[*_~`=]/, /[*_~`=$[\]<]/];
 type Hazards = "paragraph" | "item" | "none";
 
-/** Where, in the first words of a line, the one character that would make it something else stands (a heading, an item...), or -1. */
 function lineStartHazard(text: string, hazards: Hazards): number {
   if (hazards === "none") return -1;
   const lead = / */.exec(text)![0].length, rest = text.slice(lead);
@@ -410,7 +380,6 @@ function textChunks(tok: Tok, context: Context, hazard: number, final: boolean):
   const { text } = tok;
   let from = 0;
   const flush = (to: number): void => { if (to > from) chunks.push({ kind: "run", t: text.slice(from, to), pm: tok.pm + from }); };
-  // An address is read as it stands, so nothing inside it is escaped.
   const addresses: [number, number][] = [];
   if (/https?:\/\//i.test(text)) for (const found of text.matchAll(/https?:\/\//gi)) {
     if (addresses.length && found.index! < addresses[addresses.length - 1]![1]) continue;
@@ -421,7 +390,6 @@ function textChunks(tok: Tok, context: Context, hazard: number, final: boolean):
     const ch = text[i]!;
     if (context.level === 0 && addresses.some(([start, end]) => i >= start && i < end)) continue;
     const escape = i === hazard || (ch === "<" && /^<\/?(details|summary)\b/i.test(text.slice(i, i + 10)))
-      // An underline's tag is words until it reads as one (a closing tag after it): the first written form that does not read back as the words escapes it.
       || (ch === "<" && context.level > 0 && /^<\/?u\b/i.test(text.slice(i, i + 4)))
       || (ch === "\\" && (i === text.length - 1 ? !final : PUNCTUATION.test(text[i + 1]!)))
       || (context.level > 0 && ESCAPABLE[context.level]!.test(ch))
@@ -437,7 +405,6 @@ function textChunks(tok: Tok, context: Context, hazard: number, final: boolean):
 
 const tickRun = (text: string): number => Math.max(0, ...(text.match(/`+/g) ?? []).map(run => run.length));
 
-/** The tokens of one line as chunks, with each mark's delimiters around the words it holds. */
 function lineChunks(toks: Tok[], context: Context, hazards: Hazards): Line {
   const line: Line = [];
   const struct = (t: string): void => { line.push({ kind: "struct", t }); };
@@ -492,7 +459,6 @@ function lineChunks(toks: Tok[], context: Context, hazards: Hazards): Line {
 
 const textOf = (line: Line): string => line.map(chunk => chunk.t).join("");
 
-/** The words of one text block as lines (a hard break starts the next), written so that reading them back gives the same words. */
 function textblockLines(node: PMNode, start: number, kind: Kind, hazards: Hazards = "none", cell = false): Line[] {
   const toks = tokensOf(node, start, kind === "inline");
   const lines: Tok[][] = [[]], breaks: number[] = [];
@@ -501,12 +467,10 @@ function textblockLines(node: PMNode, start: number, kind: Kind, hazards: Hazard
     { kind: "run" as const, t: "", pm: index === 0 ? start : breaks[index - 1]! + 1 }, ...lineChunks(line, { level, kind, cell }, hazards)]);
   let written = build(0);
   const risky = toks.some(tok => tok.kind === "atom" || (!tok.raw && (/[\\*_~`=$[<!|]/.test(tok.text) || tok.marks.length)));
-  // Each step escapes more, and the first that reads back as the same words is the one written.
   for (const level of [1, 2] as const) if (risky && !readsBack(written, lines, kind)) written = build(level);
   return written;
 }
 
-/** Whether the written lines read back as the words they were written from. */
 function readsBack(written: Line[], lines: Tok[][], kind: Kind): boolean {
   return written.every((line, index) => {
     const text = textOf(line), original = Fragment.fromArray(tokensToNodes(lines[index]!));
@@ -596,13 +560,11 @@ function itemLines(item: PMNode, pos: number, marker: string): Line[] {
   return lines;
 }
 
-/** The blocks of `parent` from its child `from` to `to`, a blank line between those that are not both paragraphs; `start` is where its content begins. */
 function blocksLines(parent: PMNode, start: number, from = 0, to = parent.childCount): Line[] {
   const lines: Line[] = [];
   let previous: PMNode | null = null;
   parent.forEach((child, offset, index) => {
     if (index < from || index >= to) return;
-    // The empty paragraph that ends the document after a block is the gap the editor keeps open below it.
     if (index === parent.childCount - 1 && previous && isBlankLine(child) && !isParagraphNode(previous)) return;
     if (previous && (!isParagraphNode(previous) || !isParagraphNode(child))) lines.push([]);
     lines.push(...blockLines(child, start + offset));
@@ -626,15 +588,12 @@ function flatten(lines: Line[]): Written {
   return { text, map: { segs, size: text.length } };
 }
 
-/** The document as Markdown, with the map between its positions and the text's offsets. */
 export function serializeMarkdown(doc: PMNode): Written {
   const first = doc.firstChild;
-  // An empty heading with only the editor's trailing paragraph has no draft words.
   if (first?.type.name === "heading" && !first.content.size && (doc.childCount === 1 || (doc.childCount === 2 && isBlankLine(doc.lastChild!)))) return flatten([]);
   return inSchema(doc.type.schema, () => flatten(blocksLines(doc, 0)));
 }
 
-/** The words of any stretch of a document (a copied selection) as Markdown. */
 export function fragmentToMarkdown(content: Fragment): string {
   const own = content.firstChild?.type.schema;
   if (!own) return "";
@@ -651,9 +610,6 @@ function fragmentWords(content: Fragment): string {
   return serializeMarkdown(nodeType("doc").create(null, wrapped)).text;
 }
 
-// ---------------------------------------------------------------------------------------------------------------- offsets
-
-/** The text offset of a document position. Where a stretch ends and the next begins (a mark's delimiter between), the first. */
 export function offsetOf(map: OffsetMap, pos: number): number {
   const { segs } = map;
   if (!segs.length) return 0;
@@ -668,7 +624,6 @@ export function offsetOf(map: OffsetMap, pos: number): number {
   return !before || seg.pm - pos <= pos - (before.pm + before.len) ? seg.md : before.md + before.len;
 }
 
-/** The document position of a text offset. */
 export function positionOf(map: OffsetMap, offset: number): number {
   const { segs } = map;
   if (!segs.length) return 0;
@@ -678,16 +633,12 @@ export function positionOf(map: OffsetMap, offset: number): number {
     if (segs[mid]!.md <= offset) { found = mid; low = mid + 1; } else high = mid - 1;
   }
   if (found < 0) return segs[0]!.pm;
-  // Among stretches that start at the same offset the last is the one the offset enters.
   const seg = segs[found]!;
   if (offset <= seg.md + seg.len) return seg.pm + (offset - seg.md);
   const next = segs[found + 1];
   return !next || offset - (seg.md + seg.len) < next.md - offset ? seg.pm + seg.len : next.pm;
 }
 
-// ---------------------------------------------------------------------------------------------------------------- pasting
-
-/** Whether pasted words are Markdown the owner meant: a block (heading, list, quote, code, table...) or a marked pair of words. */
 export function looksLikeMarkdown(text: string): boolean {
   if (/^ {0,3}(#{1,6} |[-+*] |\d{1,9}[.)] |>|```|~~~|\$\$ *$|<details)/m.test(text)) return true;
   if (/^ {0,3}([-*_])( *\1){2,} *$/m.test(text)) return true;
@@ -695,7 +646,6 @@ export function looksLikeMarkdown(text: string): boolean {
   return /(\*\*|__)(?=\S)[\s\S]*?\S\1|(?<![\w*])\*(?=\S)[^*\n]+\S\*(?![\w*])|`[^`\n]+`|~~(?=\S)[\s\S]*?\S~~|==(?=\S)[^=\n]*\S==|<u>[^<\n]+<\/u>|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|(?<![\w$])\$(?=[^\s$])[^$\n]*[^\s$]\$(?!\d)/.test(text);
 }
 
-/** The words, one line of plain text with no Markdown marks, for a place that only previews them (the sidebar's draft line). */
 export function plainWords(markdown: string): string {
   const doc = parseMarkdown(markdown), parts: string[] = [];
   doc.descendants(node => {
@@ -705,7 +655,6 @@ export function plainWords(markdown: string): string {
   return parts.join(" ");
 }
 
-/** A slice of pasted Markdown, its first and last paragraphs open so that they join the words around the caret. */
 export function markdownSlice(text: string, target?: Schema): Slice {
   const content = parseMarkdown(text.replace(/^[ 	]+$/gm, ""), target).content;
   return new PMSlice(content, isParagraphNode(content.firstChild!) && content.firstChild!.childCount ? 1 : 0, isParagraphNode(content.lastChild!) && content.lastChild!.childCount ? 1 : 0);

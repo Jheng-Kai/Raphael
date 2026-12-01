@@ -39,8 +39,6 @@ def test_computer_signin_fixture_is_private_to_each_journey_member(tmp_path, mon
     monkeypatch.setenv("RAPHAEL_TEST_NATIVE", "1")
     from raphael_core.brain.db import connect
     from raphael_core.brain.settings import SettingsStore
-    # The page goes where this data folder's computers keep a member's files. A folder that asks for a computer per
-    # member (the member-computer journey's) gives each member its own.
     conn = connect(tmp_path / "raphael.db")
     SettingsStore(conn).set("computer_vm_mode", "per-bot")
     conn.close()
@@ -54,8 +52,6 @@ def test_computer_signin_fixture_is_private_to_each_journey_member(tmp_path, mon
 
 
 def test_computer_signin_fixture_goes_to_the_workspace_every_member_shares(tmp_path, monkeypatch):
-    # A new data folder's computer is the one every member shares (the shared-computer journey's): the member that
-    # asks its owner to sign in at its seat starts the page from that one workspace.
     from raphael_core.brain.db import connect
     from raphael_core.brain.settings import SettingsStore
     from raphael_core.computer.vm import LocalVm

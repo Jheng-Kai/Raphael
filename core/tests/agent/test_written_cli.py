@@ -1,5 +1,3 @@
-"""Reading a JSON example does not change the strict written CLI reply boundary."""
-
 from pathlib import Path
 
 import pytest

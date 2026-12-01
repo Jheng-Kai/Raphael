@@ -1,4 +1,3 @@
-"""Room CLI turns use the same background task, tool gate and approval lifecycle."""
 import asyncio
 import json
 import os
@@ -183,7 +182,6 @@ async def test_room_usage_limit_commits_safe_failure_and_emits_it(meeting, monke
     assert "PRIVATE" not in json.dumps(failure)
     terminal = [data for method, data in rig.notifications if method == "agent.turn" and data.get("failure")]
     assert terminal[-1]["failure"] == failure
-    # The room shows it as Alice's status line, never as words in its name, and nothing private.
     result = await rooms._messages({"room_id": room["id"]})
     assert not [message for message in result["messages"] if message["turn_id"] == turn_id]
     [intent] = [item for item in result["exchange"]["reply_intents"] if item["recipient_id"] == alice.id]
@@ -196,7 +194,6 @@ async def test_room_usage_limit_commits_safe_failure_and_emits_it(meeting, monke
     ("signed_out", "cli_login", "Claude Code is not signed in.", "CLI sign-in needed"),
 ])
 async def test_a_room_member_whose_cli_cannot_sign_in_reports_that_cause(meeting, monkeypatch, tmp_path, cause, reason, sentence, status):
-    """The same specific cause in a room, in the room's own words, with no new button there."""
     rig, members, rooms, room, alice = meeting
     members.store.update_member(alice.id, model="cli:claude")
     rig.service.use_cli(Brains(tmp_path))
@@ -256,7 +253,6 @@ async def test_private_member_task_uses_its_cli_brain_without_api_fallback(make_
 
 
 def scripted_cli(monkeypatch, *runs, waits=(0.0, 0.0)):
-    """Each CLI run plays the next list of events (the last one repeats); returns the runs made."""
     played = []
     class Driver:
         def __init__(self, *args, **kwargs):
@@ -289,7 +285,6 @@ async def test_cli_room_turn_waits_out_one_rate_limit_and_answers(make_rig, monk
 
 
 async def test_cli_room_turn_rides_out_a_longer_throttle_than_a_private_turn(make_rig, monkeypatch, tmp_path):
-    # Live, Codex 429s lasted minutes: a room turn, which no one sits waiting on, keeps trying for longer.
     rig = make_rig()
     played = scripted_cli(monkeypatch, [Event("error", "rate_limited")])
     monkeypatch.setattr("raphael_core.agent.cli.loop.RATE_LIMIT_WAITS_S", (0.0,))
@@ -435,7 +430,6 @@ async def test_background_claude_mcp_permission_still_uses_the_tool_owner_card(m
                     response = await http.post(endpoint, json={'jsonrpc': '2.0', 'id': name,
                         'method': 'tools/call', 'params': {'name': name, 'arguments': arguments}})
                     return response.json()['result']
-                # A connection's tool is found, not listed (decision 2): Claude asks for and calls use_tool.
                 found = {'name': 'Notes__look', 'arguments': {'topic': 'draft'}}
                 result = await call('approve', {'tool_name': 'mcp__raphael__use_tool', 'input': found})
                 assert not result['isError'] and json.loads(result['content'][0]['text'])['behavior'] == 'allow'
@@ -502,7 +496,6 @@ print(json.dumps({'type':'result', 'subtype':'success', 'session_id':'synthetic-
     class FakeBrains(Brains):
         def __init__(self, home):
             super().__init__(home)
-            # Windows socket/SSL providers need SystemRoot even in a credential-free child environment.
             self.environ = {'SystemRoot': os.environ.get('SystemRoot', 'C:\\Windows'), 'PYTHONIOENCODING': 'utf-8'}
 
         def command(self, name):
@@ -536,7 +529,6 @@ async def test_long_cli_room_keeps_answering_with_whole_recent_messages(meeting,
     prompts = []
     async def run(driver, **kwargs):
         prompts.append(kwargs["user"])
-        # A renewed session is given the newest whole messages that fit the model's window (R-CLI-10), not a cut transcript.
         fresh = kwargs["fresh_context"]()
         assert len(fresh.encode("utf-8")) <= fresh_budget(window_of("cli:" + brain), len(kwargs["system"].encode("utf-8")))[1]
         for index, text in enumerate(old):
@@ -564,15 +556,12 @@ async def test_one_oversized_room_message_is_left_out_and_the_reply_still_goes_o
     members.store.update_member(alice.id, model="cli:claude")
     rig.service.use_cli(Brains(tmp_path))
     played = scripted_cli(monkeypatch, [Event("final", "The smaller request works.")])
-    # More than Claude Code's whole budget (its known window, counted as bytes): the owner's words are never cut to fit.
     oversized = "oversized " * (int(KNOWN_CONTEXT_TOKENS["claude"] * CONTEXT_HEADROOM) // len("oversized ") + 1)
     with rig.conn:
         source = rig.conn.execute("INSERT INTO room_messages(room_id,member_id,text,created) VALUES (?,NULL,?,1)",
                                   (room["id"], "@Alice " + oversized)).lastrowid
     await rooms._exchanges.start(room, source, "en", ())
     await until(lambda: rooms._exchanges.latest(room["id"])["state"] in ("done", "stopped"))
-    # Length is never an error: a message that alone is more than the window is left out and says so in
-    # its place, with its length; the reply is asked all the same and nothing fails.
     [first] = played
     assert "left out because it does not fit here" in first["user"] and "oversized oversized" not in first["user"]
     assert rooms._unfinished(source, "en") == []

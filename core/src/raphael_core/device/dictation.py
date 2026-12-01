@@ -1,53 +1,3 @@
-"""The dictation service: the microphone and the speech-to-text engine behind three RPC methods.
-
-`dictation.start` opens the microphone, `dictation.stop` turns what was said into text and has the
-brain clean it, `dictation.cancel` throws everything away. While the recording lasts the audio is
-cut into stretches of speech as it comes in, and each stretch is transcribed at once, so a long
-dictation is mostly done by the time it is stopped and only the last stretch is left to wait for.
-The audio of a stretch is let go once it has been transcribed, so an hour of dictation holds no
-more of it than a minute does.
-
-There is no limit on how long a recording may last or how much may be said in it, and silence
-never ends one: only the key (`dictation.stop`) or Esc (`dictation.cancel`) does. The one exception is a session that can hear nothing more (below).
-
-A session has a purpose, given to `dictation.start`: "dictation" (the default) or "agent", the voice
-assistant's question. It records and transcribes in the same way, but what its stop returns is not
-text to paste: `{"purpose": "agent", "text", "stt", "audio_seconds", "silent"}`, the transcript with
-dictionary replacements, Chinese script selection and the same cleanup as dictation. Cleanup
-uses the same model, prompt, safeguards and short-sentence shortcut, and records its cost. The
-agent result has no paste; the brain keeps it as ask history, and progress includes cleanup.
-
-A cancel that comes while the brain is cleaning the text (the service is idle by then, and the
-cancel names the session) reaches the brain too, with `brain.cancel_dictation`. The brain finishes
-the request, which is paid for, but does not keep the text, and the stop is answered NOT_FOUND, as
-for any cancelled session.
-
-Threads. The recorder calls `_on_frames` on the audio thread (and once more, from the thread that
-calls `stop()`, with the last few milliseconds): it only counts the frames, puts them on a
-`queue.SimpleQueue` and, now and then, reports the level. Two threads per session do the rest. The
-listener takes the frames off that queue as they come, feeds the segmenter and looks at how long it
-has heard no speech; each stretch that ends goes on a second queue, in order, to the transcriber,
-which gets the engine (it may still be loading) and transcribes the stretches one after another.
-So the silence is heard however long the engine takes over a stretch, and the audio waits only as
-stretches of speech that are still to be transcribed, never as frames. Everything else runs on the
-event loop: the calls to the brain (the stores are used on the loop thread only), the state of the
-session, the microphone watchdog. Whatever can block for long (opening the microphone, building a
-segmenter, getting the engine) runs on a thread of its own, never on the loop. Thread to loop goes
-through `loop.call_soon_threadsafe`.
-
-A session whose listening or transcribing has broken down for good (the voice activity detector
-failed, or there is no engine) cannot hear anything more, so it does not wait for the key: the app
-is sent `dictation.silence` at once, stops the session as the key would, and its stop answers with
-the error, as it would have when the user stopped it.
-
-The service is handed what it uses and builds none of it, so the app can load the engine and the
-voice activity model once, at start-up, which takes tens of seconds (ONNX Runtime). The segmenter
-factory is called once per dictation, off the loop. It should return a segmenter that is ready
-(one built at start-up can be used again: `flush()` leaves it fresh), or make one cheaply.
-
-Importing this module loads neither sherpa-onnx nor PortAudio; making a service does.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -80,60 +30,28 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# The format of the frames a recorder delivers (audio.SAMPLE_RATE).
 SAMPLE_RATE = 16_000
-# Less speech than this is a cough or a tap, not a dictation.
 MIN_SPEECH_SECONDS = 0.3
-# A recording whose loudest block (root-mean-square amplitude, 1.0 being full scale) stayed below
-# this, about -50 dBFS, has picked up no sound: the microphone is muted or asleep (a wireless
-# headset's delivered about 1.5e-5), and speech is far above it. If nothing came of the recording
-# either, the result of `dictation.stop` says `silent`, so the app can tell the user to check the
-# microphone instead of leaving them to wonder why nothing was pasted.
 SILENT_PEAK = 0.003
-# A muted microphone (a headset's mute switch) delivers digital silence, far below any real microphone's noise floor
-# (audio._SILENT_RMS). A recording whose first MUTED_SECONDS stayed below MUTED_PEAK is said at once
-# (`dictation.sound`, `heard` false), while it goes on, instead of only when the key is released; the first block
-# above it says `heard` true. A microphone that gates its own noise to zero is heard again the moment someone speaks.
 MUTED_PEAK = 2e-4
 MUTED_SECONDS = 1.0
-# Windows MME may never tell us that a microphone was unplugged: the frames just stop. A recording
-# that gets no frames for this long is treated like one whose recorder reported an error.
 MIC_STALL_SECONDS = 2.0
-# A session still recording this long after the app was told to stop it (`dictation.silence`,
-# because it can hear nothing more) has been forgotten: the controller stops such a session at once,
-# and would have done so long since. It is cancelled and the microphone closed, so the service does
-# not stay busy, and the microphone open, for good. Counted from that notice, never from the start: a
-# recording in which the user goes on speaking is never lost, however long it lasts.
 LOST_SESSION_SECONDS = 60.0
 
-# What a session can be for (the `purpose` of `dictation.start`).
 PURPOSE_DICTATION, PURPOSE_AGENT = "dictation", "agent"
 _PURPOSES = (PURPOSE_DICTATION, PURPOSE_AGENT, "voice_chat")
 
 _LEVEL_METHOD = "audio.level"
-# After the stop: how far the transcription of what is left has come, then that the brain is
-# cleaning the text. The app draws it on the emblem. The stop's reply is the end of it.
 _PROGRESS_METHOD = "dictation.progress"
-# The recording can hear nothing more because what listens or transcribes has failed: the app stops
-# it. (The name is from when silence ended a recording too.)
 _SILENCE_METHOD = "dictation.silence"
 _SOUND_METHOD = "dictation.sound"
 
-# What goes on a session's queues besides frames and stretches of speech: the last item of each.
-_FLUSH = object()  # the recording is over: finish and transcribe what is left
-_CANCEL = object()  # throw it all away
-# The threads of a session: the listener and the transcriber.
+_FLUSH = object()
+_CANCEL = object()
 _THREADS = 2
 
 
 class SegmenterLike(Protocol):
-    """What the service needs of `vad.Segmenter`.
-
-    `speech_seconds` is the length of the speech found in the current dictation, and
-    `silence_seconds` how long the current dictation has gone without speech (from its start, or
-    from the last speech heard): both start again at the first `accept` after a `flush`.
-    """
-
     speech_seconds: float
     silence_seconds: float
 
@@ -143,8 +61,6 @@ class SegmenterLike(Protocol):
 
 
 async def dictionary_hints(call: Callable[[str, dict], Any]) -> list[str]:
-    """The user's dictionary words as hints for an engine (see `DictationService._hints`); `call`
-    is how the brain is reached, `router.call`. Empty when the dictionary cannot be read."""
     try:
         result = await call("dictionary.list", {})
         chosen: list[str] = []
@@ -160,8 +76,6 @@ async def dictionary_hints(call: Callable[[str, dict], Any]) -> list[str]:
 
 
 class _Session:
-    """One dictation, from `dictation.start` to the end of `dictation.stop` or `.cancel`."""
-
     def __init__(
         self,
         session_id: str,
@@ -178,12 +92,10 @@ class _Session:
         self.voice_paused = False
         self.ui_language = ui_language
         self.loop = loop
-        # "starting" (being set up), "recording", "stopping" (the last words are transcribed), or
-        # "ended". Only the loop reads and writes it.
         self.state = "starting"
         self.cancelled = False
-        self.ready = asyncio.Event()  # set when the start has finished, well or not
-        self.done: asyncio.Future[None] = loop.create_future()  # set when both threads have exited
+        self.ready = asyncio.Event()
+        self.done: asyncio.Future[None] = loop.create_future()
 
         self.recorder: Recorder | None = None
         self.recorder_open = False
@@ -192,52 +104,38 @@ class _Session:
         self.transcriber: threading.Thread | None = None
         self.listener_told = False
         self.watch: asyncio.Task[None] | None = None
-        self.watch_busy = False  # the watchdog is closing the recorder or cancelling the session
-        self.started_at = now  # when the recording began, on the service's clock
+        self.watch_busy = False
+        self.started_at = now
         self.stalled = False
-        # When the app was told to stop the recording (`dictation.silence`, because it cannot hear
-        # any more), on the service's clock; None until then. The loop's.
         self.silence_told_at: float | None = None
-        # Whether the app was told the microphone gives no sound (`dictation.sound`): None until the first second
-        # is in, then True (told, nothing heard yet) or False. The audio thread's, under `lock`.
         self.told_muted: bool | None = None
         self.close_lock = asyncio.Lock()
         self.hints: list[str] = []
 
-        # The audio thread's, under `lock`. The queues are thread-safe by themselves: `queue` takes
-        # the frames to the listener, `segments` the stretches of speech to the transcriber.
         self.queue: queue.SimpleQueue[Any] = queue.SimpleQueue()
         self.segments: queue.SimpleQueue[Any] = queue.SimpleQueue()
         self.lock = threading.Lock()
-        self.closed = False  # the recorder is closed: late frames are dropped
+        self.closed = False
         self.levels_on = True
         self.received = 0
-        self.peak = 0.0  # the loudest block so far, as an RMS amplitude (audio.rms)
+        self.peak = 0.0
         self.last_frame_at = now
         self.last_level_at = -float("inf")
-        # The segments the segmenter has cut (the listener's count) and how many of them have been
-        # transcribed or given up on (the transcriber's), and whether the last stretch has been cut
-        # (the segmenter was flushed). Under `lock`; read by the loop for `dictation.progress`,
-        # which goes out once the stop has asked for it (`reporting`).
         self.found = 0
         self.finished = 0
         self.flushed = False
         self.reporting = False
-        self.last_progress: tuple[str, int, int] | None = None  # the loop's
+        self.last_progress: tuple[str, int, int] | None = None
 
-        # The threads that have not exited yet, under `lock`: the last one sets `done`.
         self.threads_left = _THREADS
 
-        # The loop reads these once `done` is set. The transcriber's:
         self.engine: SttEngine | None = None
         self.texts: list[str] = []
         self.missing = 0
-        self.stt_used: list[str] = []  # the model that heard each segment, in order
-        # The listener's:
+        self.stt_used: list[str] = []
         self.fed_any = False
-        # Either thread's, under `lock`:
-        self.failure: Exception | None = None  # the first thing that went wrong
-        self.fatal = False  # ... and it was one that ends the session's work
+        self.failure: Exception | None = None
+        self.fatal = False
 
     def fail(self, error: Exception, *, fatal: bool) -> None:
         with self.lock:
@@ -258,7 +156,6 @@ def _session_id(params: dict) -> str:
 
 
 def _purpose(params: dict) -> str:
-    """What the session is for: "dictation" when the param is left out or null."""
     value = params.get("purpose")
     if value is None:
         return PURPOSE_DICTATION
@@ -275,7 +172,6 @@ def _target_app(params: dict) -> str | None:
 
 
 def _recipient(params: dict) -> dict[str, Any]:
-    """Optional assistant destination, kept apart from the foreground paste application's name."""
     result = {}
     member = params.get("member_id")
     if member is not None:
@@ -300,29 +196,6 @@ def _failure_as_error(error: Exception) -> RpcError:
 
 
 class DictationService:
-    """Dictation behind `dictation.start`, `dictation.stop` and `dictation.cancel`.
-
-    `router` is how the service reaches the brain (`dictionary.list`, `brain.finalize_dictation`
-    for polished dictation and voice questions, and `brain.cancel_dictation` for a
-    cancel that comes while the text is being cleaned) and where it sends its notifications:
-    `audio.level` while recording, `dictation.silence` (`{session_id}`, once a session) when the
-    recording can hear nothing more, `dictation.progress` after the stop
-    (`stage` "transcribing" with the segments `done` of `total`, then "cleaning" right before the
-    brain is asked; the reply means done).
-    `recorder_factory` makes a recorder that delivers its frames to the function it is given.
-    `segmenter_factory` and `engine_provider` are called off the loop; `engine_provider` may block
-    until the engine has loaded, and is first called when the first stretch of speech has been
-    heard, so a recording does not wait for it. `level_hz` is the most `audio.level` notifications
-    a second.
-
-    `stall_seconds` and `clock` (the time, in seconds) belong to the microphone watchdog and the
-    level throttle; tests set them.
-
-    `on_idle`, if given, is called on the loop each time a session ends, whichever way it ends (a
-    stop, a cancel, a start that failed, a request that was itself cancelled, the watchdog), right
-    after the service has become idle. It must not block; what it raises is logged.
-    """
-
     def __init__(
         self,
         router: Router,
@@ -340,7 +213,6 @@ class DictationService:
             raise ValueError(f"level_hz must be more than 0, not {level_hz}")
         if not stall_seconds > 0:
             raise ValueError(f"stall_seconds must be more than 0, not {stall_seconds}")
-        # Only here, not at import: audio.py brings in sherpa-onnx and PortAudio.
         from raphael_core.device import audio
 
         self._rms = audio.rms
@@ -357,16 +229,11 @@ class DictationService:
         self._on_idle = on_idle
         self._on_voice_activity = on_voice_activity
         self._session: _Session | None = None
-        # Cancelled sessions whose threads have not exited yet (the transcriber may be inside the
-        # engine).
         self._retiring: list[_Session] = []
-        # Sessions that were stopped and whose text the brain is cleaning, by id. The service is
-        # idle by then, but a cancel for one of them still has something to cancel.
         self._cleaning: dict[str, _Session] = {}
 
     @property
     def active(self) -> bool:
-        """True from the start of `dictation.start` until the speech is transcribed or cancelled."""
         return self._session is not None
 
     @property
@@ -379,12 +246,9 @@ class DictationService:
         router.register("dictation.cancel", self._cancel)
 
     async def aclose(self) -> None:
-        """Cancel the dictation in progress, if any, and close the microphone."""
         session = self._session
         if session is not None:
             await self._cancel_session(session)
-
-    # --- dictation.start ------------------------------------------------------------------------
 
     async def _start(self, params: dict) -> dict:
         session_id = _session_id(params)
@@ -432,8 +296,6 @@ class DictationService:
         except self._no_microphone as exc:
             raise RpcError(NO_MICROPHONE, str(exc) or "There is no microphone") from exc
         except asyncio.CancelledError:
-            # The request was cancelled while the microphone was opening. The thread goes on, so
-            # the microphone is closed again as soon as it is open.
             opening.add_done_callback(lambda done: self._close_late(recorder, done))
             raise
         session.recorder_open = True
@@ -458,7 +320,7 @@ class DictationService:
 
     def _close_late(self, recorder: Recorder, opening: asyncio.Future[None]) -> None:
         if opening.cancelled() or opening.exception() is not None:
-            return  # it did not open (and the exception is now looked at)
+            return
         asyncio.get_running_loop().run_in_executor(None, self._stop_recorder, recorder)
 
     @staticmethod
@@ -467,35 +329,19 @@ class DictationService:
             raise RpcError(NOT_FOUND, "The dictation was cancelled before it started")
 
     async def _hints(self) -> list[str]:
-        """The user's dictionary words, in order of priority, because an engine takes the first of
-        them only (20 locally, 50 in the cloud): the ones the user chose come first and the ones
-        learned from corrections after, each newest first as the brain lists them. The learned
-        ones, up to three a dictation, would otherwise push the user's own names out.
-
-        No language goes with them: speech-to-text always detects the spoken languages, and the
-        `languages` setting only chooses how the text is written (raphael_core.languages), which
-        is the brain's work.
-        """
         return await dictionary_hints(self._router.call)
 
     async def _wait_for_retired(self, segmenter: SegmenterLike) -> None:
-        """A segmenter is used by one thread at a time: wait for a cancelled session that still has
-        this one (a cancel does not wait for the engine to finish what it is decoding)."""
         self._retiring = [s for s in self._retiring if not s.done.done()]
         waiting = [s.done for s in self._retiring if s.segmenter is segmenter]
         if waiting:
             await asyncio.wait(waiting)
 
-    # --- the audio thread -----------------------------------------------------------------------
-
     def _on_frames(self, session: _Session, frames: np.ndarray) -> None:
-        """The recorder's callback. Runs on the audio thread, and once on the thread that calls
-        `stop()`; so it keeps its state under a lock and does no more than it must."""
         frames = np.asarray(frames, dtype=np.float32)
         now = self._clock()
         with session.lock:
             session.last_frame_at = now
-            # A session that can hear no more keeps nothing: it is about to be stopped.
             if session.closed or session.fatal or frames.size == 0:
                 return
             session.received += frames.size
@@ -511,13 +357,10 @@ class DictationService:
             send_level = session.levels_on and now - session.last_level_at >= self._level_interval
             if send_level:
                 session.last_level_at = now
-        # The listener takes them off as they come, and lets them go once the segmenter has them.
         session.queue.put(frames)
         if heard is not None:
             self._call_on_loop(session, self._tell_sound, session, heard)
         if send_level:
-            # Here and not on a session's thread: the listener may be waiting for the detector to
-            # load, and the ring that shows the level should keep moving while the user talks.
             self._call_on_loop(
                 session,
                 self._router.notify,
@@ -529,10 +372,8 @@ class DictationService:
     def _call_on_loop(session: _Session, fn: Callable[..., Any], *args: Any) -> None:
         try:
             session.loop.call_soon_threadsafe(fn, *args)
-        except RuntimeError:  # the loop is closed: the process is going down
+        except RuntimeError:
             pass
-
-    # --- the listener and the transcriber -------------------------------------------------------
 
     def _run(self, session: _Session, work: Callable[[_Session], None]) -> None:
         try:
@@ -554,13 +395,10 @@ class DictationService:
             session.done.set_result(None)
 
     def _fail_for_good(self, session: _Session, error: Exception) -> None:
-        """A failure that ends the session's work: what it hears from now on is thrown away, and
-        the app is asked to stop it (`_tell_silence`), so that its stop says what went wrong."""
         session.fail(error, fatal=True)
         self._call_on_loop(session, self._tell_silence, session)
 
     def _listen(self, session: _Session) -> None:
-        """The listener: frames into the segmenter, as they come, until the recording is over."""
         end: object = _CANCEL
         try:
             while True:
@@ -569,11 +407,10 @@ class DictationService:
                     end = item
                     break
                 if session.cancelled or session.fatal:
-                    continue  # drained, so the queue does not grow
+                    continue
                 self._feed(session, item)
             self._finish(session, transcribe=end is _FLUSH)
         finally:
-            # Whatever happened, the transcriber is told that nothing more is coming.
             session.segments.put(end)
 
     def _feed(self, session: _Session, frames: np.ndarray) -> None:
@@ -601,9 +438,6 @@ class DictationService:
             session.segments.put(segment)
 
     def _tell_silence(self, session: _Session) -> None:
-        """On the loop: `dictation.silence`, so the app stops the session as the key would, because
-        it can hear nothing more. Once a session, and only while it is still the one recording: one
-        that is being stopped or was cancelled meanwhile has nothing to stop."""
         if (
             session.silence_told_at is not None
             or session.state != "recording"
@@ -619,9 +453,6 @@ class DictationService:
             self._router.notify(_SILENCE_METHOD, {"session_id": session.id})
 
     def _tell_sound(self, session: _Session, heard: bool) -> None:
-        """On the loop: `dictation.sound`, whether the microphone of the recording gives any sound, while the
-        recording goes on. Only while the session is still the one recording (frames can come before its start has
-        finished), and never for a voice chat, whose own page shows the level."""
         if (session.state not in ("starting", "recording") or session.cancelled or self._session is not session
                 or session.purpose == "voice_chat"):
             return
@@ -630,8 +461,6 @@ class DictationService:
         self._router.notify(_SOUND_METHOD, {"session_id": session.id, "heard": heard})
 
     def _finish(self, session: _Session, *, transcribe: bool) -> None:
-        """The end of the recording: the speech that was still going on, and a segmenter that is
-        fresh for the next dictation either way."""
         assert session.segmenter is not None
         try:
             rest = session.segmenter.flush()
@@ -648,11 +477,6 @@ class DictationService:
                 session.segments.put((segment, True))
 
     def _transcribe_all(self, session: _Session) -> None:
-        """The transcriber: each stretch of speech in the order it was cut, until the listener says
-        there is no more. A stretch is let go once it has been transcribed."""
-        # Failed audio stays here until a retry succeeds or stop makes the final attempt.
-        # Successful segments release their audio immediately. Keep slots so retries cannot
-        # move an earlier sentence after the words that followed it.
         pending: dict[int, tuple[np.ndarray, float, int]] = {}
         while not session.cancelled:
             deadline = min((due for _, due, _ in pending.values()), default=None)
@@ -693,9 +517,6 @@ class DictationService:
         self._report_progress(session)
 
     def _report_progress(self, session: _Session) -> None:
-        """Send the transcription's progress, if the stop has asked for it. The counts are taken
-        and handed to the loop under the lock, so that the messages of the two threads go out in
-        the order the work was done."""
         with session.lock:
             if not session.reporting:
                 return
@@ -704,16 +525,12 @@ class DictationService:
 
     @staticmethod
     def _counts(session: _Session) -> tuple[int, int, float]:
-        """(done, total, seconds recorded), under the session's lock. Until the segmenter has been
-        flushed, one more segment is counted for the stretch it may still hold."""
         total = session.found + (0 if session.flushed else 1)
         return session.finished, total, session.received / SAMPLE_RATE
 
     def _send_progress(
         self, session: _Session, stage: str, done: int, total: int, audio_seconds: float
     ) -> None:
-        """On the loop: one `dictation.progress`, unless the session was cancelled or the same
-        thing was said last."""
         if session.cancelled or session.last_progress == (stage, done, total):
             return
         session.last_progress = (stage, done, total)
@@ -749,7 +566,6 @@ class DictationService:
                 options["language"] = session.language
             text = (transcribe or session.engine.transcribe)(segment, **options)
         except Exception as exc:
-            # Exception messages and tracebacks can contain provider text or credentials.
             logger.warning("Dictation segment failed; %s (%s)",
                            "final attempt" if final else "audio retained for retry", type(exc).__name__)
             if final:
@@ -760,25 +576,12 @@ class DictationService:
         text = str(text).strip()
         if text and not session.cancelled:
             session.texts[index] = text
-            # A cloud engine says which model heard the segment (it may have fallen back).
             used = getattr(session.engine, "last_used", None) or getattr(session.engine, "name", "")
             if used and used not in session.stt_used:
                 session.stt_used.append(used)
         return True
 
-    # --- the microphone watchdog ----------------------------------------------------------------
-
     async def _watchdog(self, session: _Session) -> None:
-        """Two things to look out for while a session is recording.
-
-        A recorder that has gone quiet is closed. The session goes on, as for a recorder error, until
-        the key stops it: the stop uses the speech that was captured, or says there is no microphone.
-
-        A session the app was told to stop (`dictation.silence`, because it can hear nothing more)
-        and that nobody has stopped or cancelled for LOST_SESSION_SECONDS since
-        is cancelled, the way `dictation.cancel` would, and the
-        microphone closed.
-        """
         while session.state == "recording" and not session.cancelled:
             await asyncio.sleep(self._watch_interval)
             if session.state != "recording" or session.cancelled:
@@ -813,17 +616,12 @@ class DictationService:
                     session.watch_busy = False
 
     async def _stop_watchdog(self, session: _Session) -> None:
-        """Make the watchdog end: wake it if it is asleep, wait for it if it is busy closing the
-        recorder or cancelling. Called from the watchdog itself (through its cancel): nothing to do.
-        """
         watch = session.watch
         if watch is None or watch.done() or watch is asyncio.current_task():
             return
         if not session.watch_busy:
             watch.cancel()
         await asyncio.wait([watch])
-
-    # --- dictation.stop -------------------------------------------------------------------------
 
     async def _stop(self, params: dict) -> dict:
         session_id = _session_id(params)
@@ -845,7 +643,7 @@ class DictationService:
                 session.reporting = True
                 counts = self._counts(session)
             self._send_progress(session, "transcribing", *counts)
-            await self._close_recorder(session)  # the last frames arrive before it returns
+            await self._close_recorder(session)
             with session.lock:
                 session.closed = True
             self._tell_listener(session, _FLUSH)
@@ -854,32 +652,24 @@ class DictationService:
             self._abandon(session)
             raise
         stt_ms = round((time.perf_counter() - requested) * 1000)
-        self._end(session)  # idle again before the brain is asked: a new dictation may start
+        self._end(session)
         if session.cancelled:
             raise RpcError(NOT_FOUND, f"The dictation session {session_id!r} was cancelled")
 
         assert session.recorder is not None and session.segmenter is not None
         mic_failed = session.recorder.error is not None or session.stalled
         text = join_segments(session.texts)
-        # With no text at all the failure is the answer. A dictation whose later stretches the
-        # cloud could not hear, with no local model behind it, still delivers the first part and
-        # says `incomplete`; an agent's transcript is not delivered in pieces.
         cut_short = session.failure is not None
         if session.failure is not None and (
             not text or session.missing == session.found
             or (cut_short and session.purpose in (PURPOSE_AGENT, "voice_chat"))
         ):
             raise _failure_as_error(session.failure)
-        # The segmenter's own count, but not if it never heard this recording: a segmenter that is
-        # used again still reports the last dictation until its first frames come.
         speech = float(session.segmenter.speech_seconds) if session.fed_any else 0.0
         if speech < MIN_SPEECH_SECONDS or not text:
             if mic_failed:
                 reason = session.recorder.error or "no sound for %g s" % self._stall_seconds
                 raise RpcError(NO_MICROPHONE, f"The microphone stopped working: {reason}")
-            # Nothing to paste. If the microphone also delivered no sound at all, the app says so.
-            # A recording with no blocks at all (stopped before the first one came) has no sound
-            # to judge, and is not blamed on the microphone.
             with session.lock:
                 received, peak = session.received, session.peak
             silent = received > 0 and peak < SILENT_PEAK
@@ -930,17 +720,14 @@ class DictationService:
         except Exception:
             if session.purpose != PURPOSE_AGENT:
                 raise
-            # Keep understood speech if the brain cannot finalize; never log its contents.
             result = await self._agent_transcript(session, text, speech)
         finally:
             self._cleaning.pop(session.id, None)
-        if session.cancelled:  # while the brain cleaned the text: it has not kept it
+        if session.cancelled:
             raise RpcError(NOT_FOUND, f"The dictation session {session_id!r} was cancelled")
         if session.purpose == PURPOSE_AGENT:
             return self._agent_result(result["text"], session, speech, silent=False)
         if "cleanup_failure" in result:
-            # The window receives models.missing. Keep the typed failure for callers and avoid
-            # asking the paste handler to show a second, provider-specific fallback notice.
             result.pop("fallback_reason", None)
         return {
             **result,
@@ -952,20 +739,18 @@ class DictationService:
         }
 
     async def _agent_transcript(self, session: _Session, text: str, speech: float) -> dict:
-        """Recovery when agent cleanup cannot be reached: preserve dictionary/script normalization."""
         try:
             result = await self._router.call("brain.normalize_transcript", {"raw_text": text})
             normalized = result["text"]
             if not isinstance(normalized, str):
                 raise TypeError("the normalized transcript is not text")
         except Exception as exc:
-            # Speech that was understood is better asked as it was heard than lost.
             logger.warning(
                 "Could not normalize the assistant's transcript; using it as heard: %s",
                 type(exc).__name__,
             )
             normalized = text
-        if session.cancelled:  # while the brain worked
+        if session.cancelled:
             raise RpcError(NOT_FOUND, f"The dictation session {session.id!r} was cancelled")
         return self._agent_result(normalized, session, speech, silent=False)
 
@@ -979,10 +764,7 @@ class DictationService:
             "silent": silent,
         }
 
-    # --- dictation.cancel -----------------------------------------------------------------------
-
     async def _cancel(self, params: dict) -> dict:
-        """Cancel the named session, or whichever is active when no id is given for recovery."""
         session_id = None if params.get("session_id") is None else _session_id(params)
         session = self._session
         if session is not None and (session_id is None or session.id == session_id):
@@ -992,8 +774,6 @@ class DictationService:
         return {}
 
     async def _cancel_cleaning(self, session: _Session) -> None:
-        """Cancel a session that was stopped and whose text the brain is cleaning: the brain is told
-        not to keep the text. If it cannot be told, the result is dropped here all the same."""
         session.cancelled = True
         try:
             await self._router.call("brain.cancel_dictation", {"session_id": session.id})
@@ -1003,12 +783,9 @@ class DictationService:
     async def _cancel_session(self, session: _Session) -> None:
         session.cancelled = True
         if session.state == "starting":
-            # The start sees the flag at its next step, closes what it opened and ends the session.
             await session.ready.wait()
             return
         if session.state == "recording":
-            # Not "recording" any more, as in `_stop`: a watchdog that is busy closing the recorder
-            # then ends when it is done, instead of going on looking and keeping this call waiting.
             session.state = "stopping"
         try:
             await self._stop_watchdog(session)
@@ -1016,8 +793,6 @@ class DictationService:
                 session.levels_on = False
             await self._close_recorder(session)
         except BaseException:
-            # The cancel was itself cancelled (or failed) on the way: end the session anyway,
-            # without waiting, as `_stop` does, so the service is not left busy for good.
             self._abandon(session)
             raise
         with session.lock:
@@ -1027,10 +802,7 @@ class DictationService:
             self._retiring.append(session)
         self._end(session)
 
-    # --- shared parts ---------------------------------------------------------------------------
-
     async def _close_recorder(self, session: _Session) -> None:
-        """Stop the recorder once, off the loop. Whoever comes second waits for the first."""
         async with session.close_lock:
             if session.recorder is None or not session.recorder_open:
                 return
@@ -1045,8 +817,6 @@ class DictationService:
             logger.exception("The microphone did not stop cleanly")
 
     def _tell_listener(self, session: _Session, signal: object) -> None:
-        """Send the listener its last item, which it hands on to the transcriber. Only the first
-        counts."""
         if session.listener is not None and not session.listener_told:
             session.listener_told = True
             session.queue.put(signal)
@@ -1054,7 +824,7 @@ class DictationService:
     def _end(self, session: _Session) -> None:
         session.state = "ended"
         if self._session is not session:
-            return  # ended already, or never the active one
+            return
         self._session = None
         if self._on_idle is not None:
             try:
@@ -1063,7 +833,6 @@ class DictationService:
                 logger.exception("on_idle failed")
 
     async def _tear_down(self, session: _Session) -> None:
-        """A start that did not succeed: nothing stays open and the service is idle."""
         session.cancelled = True
         await self._close_recorder(session)
         with session.lock:
@@ -1072,8 +841,6 @@ class DictationService:
         self._end(session)
 
     def _abandon(self, session: _Session) -> None:
-        """Like cancelling, but without waiting for anything: for a request that was itself
-        cancelled, which may not await."""
         session.cancelled = True
         with session.lock:
             session.closed = True
@@ -1082,8 +849,6 @@ class DictationService:
             session.watch.cancel()
         if session.recorder is not None and session.recorder_open:
             session.recorder_open = False
-            # Fire and forget, like `_close_late`: the request that is being abandoned must not
-            # hold up the loop for as long as the microphone takes to close.
             session.loop.run_in_executor(None, self._stop_recorder, session.recorder)
         self._tell_listener(session, _CANCEL)
         if session.listener is not None and session not in self._retiring:

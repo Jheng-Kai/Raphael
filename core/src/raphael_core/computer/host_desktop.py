@@ -1,5 +1,3 @@
-"""Place a headed Chrome on a Windows desktop that the owner never switches to."""
-
 import asyncio
 import ctypes as c
 import secrets
@@ -27,10 +25,6 @@ class ProcessInformation(c.Structure):
 
 class DesktopChrome:
     def __init__(self, argv, visible=False):
-        """`visible`: Chrome starts on the owner's own desktop instead, for the one step where they choose a certificate. That
-        Chrome is meant to outlive the app (the certificate lives in its memory), so it also breaks away from the app's job,
-        which would otherwise end it with the app (the job allows breakaway, `core_process.rs`); where the job does not
-        allow it, Chrome starts in the job as any other and ends with the app."""
         import _winapi as win
 
         self.win = win
@@ -46,18 +40,14 @@ class DesktopChrome:
         self.kernel.ResumeThread.argtypes = [w.HANDLE]
         self.kernel.ResumeThread.restype = w.DWORD
         name = f"RaphaelChrome-{secrets.token_hex(8)}"
-        # There is no Explorer shell on this desktop to show a taskbar button.
-        # Keep the window visible to its compositor without touching the input desktop.
-        self.desktop = None if visible else self.user.CreateDesktopW(name, None, None, 0, 0x10000000, None)  # GENERIC_ALL
+        self.desktop = None if visible else self.user.CreateDesktopW(name, None, None, 0, 0x10000000, None)
         if not visible and not self.desktop:
             raise c.WinError(c.get_last_error())
         self.info = ProcessInformation()
         startup = StartupInfo(cb=c.sizeof(StartupInfo), desktop=None if visible else name)
         command = c.create_unicode_buffer(subprocess.list2cmdline(argv))
-        # Join the job before Chrome can spawn any children.
-        flags = 0x00000004 | subprocess.CREATE_NO_WINDOW  # CREATE_SUSPENDED
+        flags = 0x00000004 | subprocess.CREATE_NO_WINDOW
         created = self._create(argv[0], command, flags | CREATE_BREAKAWAY_FROM_JOB if visible else flags, startup)
-        # A job that does not allow breakaway refuses the flag with "access denied": start without it.
         if not created and visible and c.get_last_error() == ERROR_ACCESS_DENIED:
             created = self._create(argv[0], command, flags, startup)
         if not created:

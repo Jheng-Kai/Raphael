@@ -49,18 +49,16 @@ test("asked again about an extended caption, a page that already cleared it answ
   let hidden = false;
   const probe = new FrameAcknowledgements(() => hidden, acknowledge, callback => queue.push(callback));
   const frame = () => queue.shift()!(0);
-  // The caption went between the old probe's two hidden frames, and the new probe replaced it: the new one answers.
   probe.probe(1, false, true);
   frame();
   frame();
   hidden = true;
   frame();
   probe.probe(2, false, true, true);
-  frame(); // the old probe's frame, which ends it
+  frame();
   frame();
   frame();
   expect(acknowledge).toHaveBeenLastCalledWith(2, true);
-  // Still on screen: visible first, then hidden when it goes.
   acknowledge.mockClear();
   queue.length = 0;
   hidden = false;
@@ -92,8 +90,6 @@ test("a newer hidden probe discards the old probe and waits through the vanish",
   expect(acknowledge.mock.calls).toEqual([[2, true]]);
 });
 
-// ---- errors as text ----
-
 test("an error is described with its name, message and the top of its stack", () => {
   const err = new TypeError("x is undefined");
   expect(describeError(err)).toContain("TypeError: x is undefined");
@@ -101,8 +97,6 @@ test("an error is described with its name, message and the top of its stack", ()
   expect(describeError({ code: 3 })).toBe('{"code":3}');
   expect(describeError(undefined)).toBe("undefined");
 });
-
-// ---- the event handler ----
 
 test("an event that throws is reported and the next events are still handled", () => {
   const seen: string[] = [];
@@ -179,8 +173,6 @@ test.each([
   expect(logged[1]).toEqual(["error", `the "${event.type}" event failed: details omitted for text-bearing events`]);
 });
 
-// ---- subscribing ----
-
 test("a subscription that works at once is logged once", async () => {
   const open = vi.fn().mockResolvedValue(undefined);
   await expect(subscribeWithRetry(open, log)).resolves.toBe(true);
@@ -217,8 +209,6 @@ test("the page gives up after the last retry and says so", async () => {
   ]);
 });
 
-// ---- the animation loop ----
-
 test("frames that do not come while the emblem should be on screen are reported once", () => {
   let frames = 0;
   const watch = new FrameWatch(() => frames, () => "visible", log);
@@ -230,7 +220,6 @@ test("frames that do not come while the emblem should be on screen are reported 
   watch.expectFrames("show");
   vi.advanceTimersByTime(2000);
   expect(logged).toHaveLength(1);
-  // They come back: the next stall is worth a report again.
   watch.expectFrames("show");
   vi.advanceTimersByTime(500);
   frames = 5;
@@ -279,7 +268,7 @@ test("running frames with an all-transparent emblem warn after 1.5 seconds, once
   expect(logged).toEqual([["warn", expect.stringContaining("all-transparent")]]);
   vi.advanceTimersByTime(3000);
   expect(logged).toHaveLength(1);
-  expect(p.reads()).toBeLessThanOrEqual(11); // at most two pixel readbacks per second
+  expect(p.reads()).toBeLessThanOrEqual(11);
   p.pixels[7] = 255;
   vi.advanceTimersByTime(500);
   expect(logged[logged.length - 1]).toEqual(["info", expect.stringContaining("visible pixels again")]);
@@ -300,7 +289,7 @@ test("repeated shows cannot postpone the all-transparent warning", () => {
 
 test("a painted emblem stays quiet and an intentional hide stops pixel readbacks", () => {
   const p = paintWatch();
-  p.pixels[15] = 1; // even a faint pixel anywhere on the canvas counts
+  p.pixels[15] = 1;
   p.watch.expectFrames("notice");
   vi.advanceTimersByTime(3000);
   expect(logged).toEqual([]);
@@ -312,9 +301,6 @@ test("a painted emblem stays quiet and an intentional hide stops pixel readbacks
   expect(logged).toEqual([]);
 });
 
-// ---- the emblem's entrance ----
-
-/** A webview's frames on demand: `frame(ms)` runs the callbacks that wait for the next one. */
 function fakeFrames() {
   let waiting: Array<(ms: number) => void> = [];
   return {
@@ -367,7 +353,6 @@ test("an entrance is timed once, and a timing whose frames never came gives way 
 
 test("a probe made with the page's own frames acknowledges, the browser's function called with the window as its this", () => {
   const queue: FrameRequestCallback[] = [];
-  // As WebView2 does: requestAnimationFrame called as a method of another object throws "Illegal invocation".
   vi.stubGlobal("requestAnimationFrame", function (this: unknown, callback: FrameRequestCallback): number {
     if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
     queue.push(callback);

@@ -1,5 +1,3 @@
-"""Bounded public action words, retained only with the conversation that owns them."""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import json
 import asyncio

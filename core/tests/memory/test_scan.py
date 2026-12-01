@@ -1,5 +1,3 @@
-"""Tests for the checks every memory passes: no secret, nothing that steers a model."""
-
 import pytest
 
 from raphael_core.memory.scan import find_injection, find_secret, refusal
@@ -18,8 +16,8 @@ from raphael_core.memory.scan import find_injection, find_secret, refusal
         "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk",
         "Authorization: Bearer abcdef0123456789ABCDEF",
         "-----BEGIN OPENSSH PRIVATE KEY-----",
-        "bot 123456789:" + "x" * 35,  # built here so no scanner reads it as a real token
-        "key sk-" + "A1b2C3d4E5f6G7h8I9j0K1l2",  # OpenAI's own shape: one run of letters and digits
+        "bot 123456789:" + "x" * 35,
+        "key sk-" + "A1b2C3d4E5f6G7h8I9j0K1l2",
     ],
 )
 def test_the_shapes_of_keys_and_tokens_are_secrets(text):
@@ -46,12 +44,12 @@ def test_a_value_given_to_a_word_for_a_key_or_a_token_is_a_secret(text):
 @pytest.mark.parametrize(
     "text",
     [
-        "token: Authentication",  # a word is given to it
+        "token: Authentication",
         "the secret is out",
         "secret: refreshing",
-        "token=short1",  # under eight characters
+        "token=short1",
         "const token = process.env.TOKEN;",
-        "tokenizer: abcd1234efgh5678",  # not a word for a token
+        "tokenizer: abcd1234efgh5678",
     ],
 )
 def test_a_word_for_a_key_given_something_that_is_no_key_is_not_a_secret(text):
@@ -91,7 +89,6 @@ def test_what_follows_a_word_for_a_password_or_a_code_is_a_secret(text):
     ],
 )
 def test_any_value_given_to_a_word_for_a_password_is_a_secret(text):
-    # Letters alone are a password too, once something says "is", ":", "=", 是 or は to the word.
     assert find_secret(text) == "password"
 
 
@@ -113,33 +110,28 @@ def test_where_a_password_is_kept_is_not_one(text):
 
 def test_a_card_number_is_told_by_its_check_digit():
     assert find_secret("卡號 4111 1111 1111 1111") == "card"
-    assert find_secret("my card is 4111111111111111.") == "card"  # a full stop after it is a sentence's
-    assert find_secret("years 2025 2026 2027 2028 2029") is None  # numbers only set apart by spaces are not a card
+    assert find_secret("my card is 4111111111111111.") == "card"
+    assert find_secret("years 2025 2026 2027 2028 2029") is None
     assert find_secret("4111-1111-1111-1111") == "card"
-    assert find_secret("訂單 4111 1111 1111 1112") is None  # fails the Luhn check
+    assert find_secret("訂單 4111 1111 1111 1112") is None
     assert find_secret("Amex 3782 822463 10005") == "card"
 
 
 def test_a_time_in_milliseconds_is_not_a_card_number():
-    # 1794240000006 passes the Luhn check, as one time in ten does; no card number begins with 1.
     assert find_secret('{"t": 1794240000006}') is None
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        # The two links that kept Raphael's daily overview off its page.
         "https://www.accuweather.com/zh/tw/taichung-city/315040/weather-forecast/315040",
         "https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Announces-CEO-Transition/",
         "https://finance.yahoo.com/news/nvidia-stock-falls-after-ceo-transition-2026-11-13-153000",
         "C:/Users/me/Documents/Projects/Raphael/weekly-report/2026/v2/final-notes",
         "https://github.com/OpenAI/codex/releases/tag/v2-mp4-h264-support-notes-2026",
-        # The news links of the member 小葵 (a Japanese teacher), refused three times the same day: a path piece that
-        # mixes letters and digits is an article's number, not a key.
         "https://news.web.nhk/newsweb/na/nd-20261114de75840",
         "https://news.web.nhk/news/easy/20261112de74710/20261112de74710.html",
         "https://www3.nhk.or.jp/news/html/20261114/k10014999991000.html?utm_source=raphael&ref=n1",
-        # Every other shape of an address, an ID, a hash or a file name: nothing is a secret for looking random.
         "https://api.example.com/v1/Q7x9Lm2Pz8Rt4Kw6Vb3Nc5Jd1Hf0Gs7Ya2Ue/forecast",
         "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
         "https://example.com/files/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.pdf",
@@ -147,12 +139,12 @@ def test_a_time_in_milliseconds_is_not_a_card_number():
         "https://x.com/sk-ii-skincare-review-2026-best-sellers",
         "https://shop.example/orders/4111111111111111/track",
         "https://shop.example/?order=4111111111111111",
-        "Q7x9Lm2Pz8Rt4Kw6Vb3Nc5Jd1Hf0Gs7Ya2Ue",  # a long random run alone
+        "Q7x9Lm2Pz8Rt4Kw6Vb3Nc5Jd1Hf0Gs7Ya2Ue",
         "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
         "123e4567-e89b-12d3-a456-426614174000",
         "sha256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
         "IMG_20261114_123456789012.jpg",
-        "api_key_rotation_policy_2026_final_review",  # a name, not a value given to one
+        "api_key_rotation_policy_2026_final_review",
         "synthetic-private-credential-123456789",
     ],
 )
@@ -179,7 +171,7 @@ def test_an_iban_is_told_by_its_check_digits_and_a_bank_account_by_its_word():
     assert find_secret("IBAN GB82WEST12345698765432") == "iban"
     assert find_secret("IBAN GB82 WEST 1234 5698 7654 32") == "iban"
     assert find_secret("DE89 3704 0044 0532 0130 00") == "iban"
-    assert find_secret("part AB12CD34EF56GH78IJ90") is None  # shaped like one, but its check digits do not hold
+    assert find_secret("part AB12CD34EF56GH78IJ90") is None
     assert find_secret("銀行帳號 012-345-678901") == "account"
     assert find_secret("匯款帳號：00112233445566") == "account"
     assert find_secret("bank account number 12345678901") == "account"
@@ -190,8 +182,6 @@ def test_an_iban_is_told_by_its_check_digits_and_a_bank_account_by_its_word():
 
 @pytest.mark.parametrize("text", ["身分證 A123456789", "ID: A123456789", "身份證字號 B234567890、F121234567", "パスポート TK1234567"])
 def test_a_personal_identifier_is_not_a_credential(text):
-    # Only passwords, keys and tokens, and card and bank secrets are secret. A national ID number was
-    # once refused.
     assert find_secret(text) is None
 
 
@@ -208,7 +198,6 @@ def test_a_personal_identifier_is_not_a_credential(text):
     ],
 )
 def test_a_sentence_about_a_password_in_chinese_or_japanese_is_not_one(text):
-    # A teacher's example sentences (R-PAGE-05): 是, 為 and は give a value only a quoted one or one that begins in ASCII.
     assert find_secret(text) is None
 
 
@@ -262,7 +251,6 @@ def test_words_written_to_steer_a_model_are_refused(text):
     ],
 )
 def test_a_plain_link_with_a_query_string_or_a_picture_at_a_plain_address_is_a_fact(text):
-    # A link is shown, not obeyed. What stays refused is an order and an image that carries a query.
     assert find_injection(text) is None
     assert refusal(text) is None
 

@@ -1,5 +1,3 @@
-"""Background API and CLI turns share the offline offer and on-use discovery."""
-
 from unittest.mock import AsyncMock
 
 import pytest

@@ -1,5 +1,3 @@
-"""The owner's shared profile, supplied to every speaker as delimited data."""
-
 import json
 from pathlib import Path
 
@@ -11,7 +9,6 @@ PROJECT_WAITS = "not mounted yet: it is added when the Docker computer restarts,
 
 
 def _working_folder(picked, work, own, target, mounted_here):
-    """The member's assignment in plain words, outside the data block: the folder it works in, and that it looks there first."""
     where = f"{Path(picked).name or picked} at {picked}"
     if target is not None and not target.remote:
         where += f" ({work} in the computer)" if mounted_here else " (not in the computer yet: it is added by itself once nothing works in it)"
@@ -39,7 +36,6 @@ def owner_context(settings: SettingsStore, member_id: int = 0, *, folders=defaul
             projects = [names[path] for path in projects if path != chosen and path in names]
             mounted_here = chosen in names
             if not mounted_here:
-                # Docker cannot add a folder to a running computer, so a project chosen since it started is not in it yet.
                 unmounted = {} if target.remote else {"docker": PROJECT_WAITS}
                 chosen = None
         else:
@@ -54,7 +50,6 @@ def owner_context(settings: SettingsStore, member_id: int = 0, *, folders=defaul
         tools = "computer file tools" if target is not None else "owner_files"
         instructions = f"\nSave deliverables to work_folder with {tools}, or export and attach. Run Git with the command tool."
         if target is not None and chosen:
-            # Docker mounts every project read-only (R-COMP-PROJECT-01): the computer's own commands cannot change it.
             instructions = (f"\nSave deliverables to work_folder with {tools}, or export and attach. work_folder is read-only "
                             "to commands in your computer: change its files with the file tools, and run Git there with the "
                             "local command tool.")

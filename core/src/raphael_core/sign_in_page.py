@@ -1,9 +1,3 @@
-"""The page a browser lands on at the end of a sign-in: this computer answering, on 127.0.0.1.
-
-It loads nothing and asks nothing, and it never repeats what the address carried. Its address loses
-the one-time code as soon as it is read, so that the browser's history does not keep it.
-"""
-
 from raphael_core.system_words import MAC
 from raphael_core.ui_words import ui_word, with_ui_words
 import html
@@ -91,8 +85,6 @@ _CHATGPT = with_ui_words({
 })
 USAGE_URL = "https://chatgpt.com/settings/usage"
 
-# On a Mac the sign-in is kept in the Keychain. Each language's words for "in Windows Credential Manager", as the
-# sentences above say them, and the Keychain's in their place (the name macOS gives it in that language).
 _KEYCHAIN = {
     "zh": ("Windows 認證管理員", "macOS 鑰匙圈"),
     "en": ("in Windows Credential Manager", "in the macOS Keychain"),
@@ -113,7 +105,6 @@ _KEYCHAIN = {
 
 
 def _on_mac(value, language: str):
-    """`value` (the words of one language) with the Keychain in place of Windows Credential Manager."""
     if isinstance(value, str):
         windows, mac = _KEYCHAIN[language]
         return value.replace(windows, mac)
@@ -135,7 +126,6 @@ class SignInPage:
 
 
 def language_of(value: str) -> str:
-    """Resolve the first requested UI locale, retaining the original Traditional Chinese key."""
     from .ui_languages import normalize_language
     language = normalize_language((value or "").split(",")[0].split(";")[0])
     return "zh" if language == "zh-TW" else language
@@ -147,7 +137,6 @@ def _icon(paths: str) -> str:
 
 def sign_in_page(language: str, *, ok: bool, title: str, text: str, who: str = "",
                  facts: tuple[tuple[str, str], ...] = (), link: tuple[str, str] | None = None) -> SignInPage:
-    """The page, in `language` (see `language_of`); every word and address is escaped here."""
     nonce = secrets.token_urlsafe(16)
     lang = "zh-Hant" if language == "zh" else language_of(language)
     rows = "".join(f"<li>{_icon(paths)}<span>{html.escape(words)}</span></li>" for paths, words in facts)
@@ -166,7 +155,6 @@ def sign_in_page(language: str, *, ok: bool, title: str, text: str, who: str = "
 
 
 def chatgpt_page(language: str, outcome: str, who: str = "") -> SignInPage:
-    """What became of a sign-in with ChatGPT. An outcome this page has no words for is a failed check."""
     language = language_of(language)
     words = _CHATGPT[language]
     if outcome == "ok":
@@ -179,7 +167,6 @@ def chatgpt_page(language: str, outcome: str, who: str = "") -> SignInPage:
 
 
 def http_response(status: str, page: SignInPage | None) -> bytes:
-    """The whole answer, headers included: a page that frames, caches and refers to nothing."""
     body = page.body if page else b""
     policy = (f"default-src 'none'; style-src 'nonce-{page.nonce}'; script-src 'nonce-{page.nonce}'; img-src data:; "
               "base-uri 'none'; form-action 'none'; frame-ancestors 'none'") if page else "default-src 'none'"

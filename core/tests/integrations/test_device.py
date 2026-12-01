@@ -1,6 +1,3 @@
-"""Tests for the device login (GitHub): the code is asked for, the token endpoint is polled, and
-every way it can end. GitHub is a fake behind httpx2's MockTransport; nothing leaves the test."""
-
 import asyncio
 from urllib.parse import parse_qs
 
@@ -24,9 +21,6 @@ TOKEN = "gho_" + "x" * 36
 
 
 class FakeGitHub:
-    """A device flow endpoint: `answers` are what the token endpoint says, one for each poll (the
-    last one again once they are used up)."""
-
     def __init__(self, answers, *, interval=5, expires_in=900):
         self.answers = list(answers)
         self.interval = interval
@@ -190,9 +184,6 @@ async def test_a_login_can_be_cancelled_while_it_waits():
         await task
 
 
-# --- the connector: token in the vault, bearer on the wire ----------------------------------------
-
-
 def github_server():
     return ServerConfig(
         id="g1", name="GitHub", transport="http", url="https://api.githubcopilot.com/mcp/", auth="device", catalog_id="github"
@@ -290,9 +281,6 @@ async def test_a_job_picks_the_bearer_for_a_device_server(monkeypatch):
     assert isinstance(captured["auth"], BearerAuth)
 
 
-# --- the RPC methods ------------------------------------------------------------------------------
-
-
 @pytest.fixture
 def github(conn, tmp_path, servers, github_in_store):
     from raphael_core.integrations.service import IntegrationsService
@@ -374,4 +362,4 @@ async def test_disconnecting_clears_the_vault_and_asks_nobody(github):
     gone = await github.router.call("integrations.disconnect", {"id": done["server"]["id"]})
     assert gone == {"removed": True, "revoked": False}
     assert github.vault.names() == []
-    assert len(github.fake.requests) == 3  # the code and two polls; nothing to revoke with
+    assert len(github.fake.requests) == 3

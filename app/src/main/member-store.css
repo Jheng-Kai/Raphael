@@ -1,5 +1,3 @@
-/* The store stands where the conversation stands: the sidebar stays beside it and the window controls above it. */
-/* It reaches the window's top and starts its content under the buttons: the conversation's header, which is the window's top row, would show above it otherwise. */
 .mb-scrim.store-scrim { inset: 0 0 0 var(--side-live, var(--sidebar-width)); padding: var(--window-controls-height) 0 0; background: var(--content); animation: none; }
 .mb-dialog.store-dialog { width: 100%; height: 100%; max-height: 100%; gap: 0; padding: 0; border-radius: 0; background: transparent; box-shadow: none; animation: none; }
 .store-dialog .mb-dlg-head { padding: 0 var(--sp-4) var(--sp-1); }
@@ -19,7 +17,6 @@
 .store-entry .store-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .store-entry > button { align-self: center; }
 .template-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }
-/* A narrow template review dialog. */
 .template-preview { width: min(calc(480px + 2 * var(--pa-dlg-pad)), calc(100vw - 32px)); }
 .template-preview .mb-dlg-body { align-content: start; }
 .template-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
@@ -32,7 +29,6 @@
 .template-warnings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .template-warnings p { margin: 0; }
 @media (max-width: 760px) { .store-grid, .store-featured { grid-template-columns: minmax(0, 1fr); } }
-/* A member template review shows who it is, then short cards of rows. */
 .tpl-hero { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; text-align: center; }
 .tpl-face { display: flex; justify-content: center; margin-bottom: var(--sp-2); }
 .tpl-hero b { font: 500 var(--fs-md)/1.35 var(--display); color: var(--text); }
@@ -62,11 +58,7 @@
 .tpl-apps { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .tpl-app { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--r-pill); background: var(--surface-2); font-size: var(--fs-sm); color: var(--text); }
 .tpl-import { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pa-dlg-gap, var(--sp-4)); }
-/* The row's own mark already says it repeats; the schedule line keeps only its words. */
 .tpl-row-t > span .i { display: none; }
-/* A template reviewed as separate pages (template-review.ts): the first page is the face, the
-   name, when it was last updated and what it is for, then one tinted card of rows that open pages; a page has a back
-   arrow and its title in the head, and its parts are labelled tinted boxes. Nothing scrolls inside but the dialog body. */
 .mb-dialog.tpr[data-page="main"] .mb-dlg-head h2 { visibility: hidden; }
 .mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
 .mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head h2 { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

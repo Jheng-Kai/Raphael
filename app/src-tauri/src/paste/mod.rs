@@ -1,16 +1,3 @@
-//! Pasting dictated text into the window that had focus when the dictation key was released.
-//!
-//! The controller asks [`Paster::foreground`] for the [`Target`] when the key is released, and
-//! later hands the finished text to [`Paster::deliver`] together with that target. [`decide`]
-//! then compares it with the window that has focus at that moment: the same window gets the
-//! text pasted with the key chord it understands ([`shortcut_for`]); anything else (no target,
-//! focus moved on, an elevated window we cannot type into) gets the text left on the clipboard
-//! instead, so the user can paste it by hand after Raphael's notice.
-//!
-//! The same window can be asked for the text that is selected in it ([`Paster::copy_selection`]):
-//! the program's own copy chord ([`copy_shortcut_for`]) is sent, the new clipboard text is read
-//! and the user's clipboard is put back, before anything is done with the text.
-
 #[cfg(windows)]
 mod clipboard;
 #[cfg(target_os = "macos")]
@@ -34,31 +21,22 @@ pub use self::windows::WindowsPaster;
 #[cfg(windows)]
 pub(crate) use self::windows::describe_process;
 
-/// The [`Paster`] of the system the app runs on.
 #[cfg(windows)]
 pub type SystemPaster = WindowsPaster;
-/// The [`Paster`] of the system the app runs on.
 #[cfg(target_os = "macos")]
 pub type SystemPaster = MacPaster;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-/// A window that can receive the dictated text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
-    /// The window handle (`HWND`) as a number.
     pub hwnd: isize,
-    /// The id of the process that owns the window.
     pub pid: u32,
-    /// The file name of that process's executable, such as `notepad.exe` (empty if unknown).
     pub process_name: String,
-    /// Whether that process runs elevated ("as administrator"). Windows does not let a
-    /// non-elevated program send keys to it.
     pub is_elevated: bool,
 }
 
-/// The key chord that makes a program paste.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shortcut {
     CtrlV,
@@ -66,10 +44,7 @@ pub enum Shortcut {
     ShiftInsert,
 }
 
-/// The key chord that makes a program copy, the partner of [`Shortcut`]. A terminal copies with
-/// Ctrl+Shift+C: its Ctrl+C is an interrupt, and must never be sent to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-// Windows' copy chords: macOS copies with ⌘C everywhere (paste/macos.rs).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub enum CopyShortcut {
     CtrlC,
@@ -77,7 +52,6 @@ pub enum CopyShortcut {
     CtrlInsert,
 }
 
-/// The copy chord of the program that pastes with `paste` (see [`shortcut_for`]).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn copy_shortcut_for(paste: Shortcut) -> CopyShortcut {
     match paste {
@@ -87,16 +61,9 @@ pub fn copy_shortcut_for(paste: Shortcut) -> CopyShortcut {
     }
 }
 
-/// How long [`Paster::copy_selection`] waits for the program to put its copy on the clipboard
-/// before it decides that nothing was selected.
 pub const COPY_WAIT: std::time::Duration = std::time::Duration::from_millis(400);
-/// How often the clipboard's sequence number is looked at while waiting.
 pub const COPY_POLL: std::time::Duration = std::time::Duration::from_millis(10);
 
-/// Whether `sequence()` differs from `before` within `wait`, looked at every `poll` (`pause` waits
-/// that long). The clipboard's sequence number goes up with every change of its contents, even
-/// when the program copies what was on it already, so a number that stays is a copy that brought
-/// nothing.
 pub fn changed_within(
     before: u32,
     wait: std::time::Duration,
@@ -114,41 +81,29 @@ pub fn changed_within(
     sequence() != before
 }
 
-/// Why the text was left on the clipboard instead of being pasted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopyReason {
-    /// The target runs elevated and this app does not.
     Elevated,
-    /// A different window (or none) has focus now than when the key was released.
     FocusChanged,
-    /// No window had focus when the key was released.
     NoTarget,
-    /// macOS has not given the app Accessibility, so a posted key would be dropped unseen: the
-    /// chord is not sent (paste/macos.rs).
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     NoPermission,
 }
 
-/// What [`decide`] says to do with the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
     Paste(Shortcut),
     CopyOnly(CopyReason),
 }
 
-/// What [`Paster::deliver`] did with the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasteOutcome {
-    /// The paste chord went to the target, and the user's clipboard was put back (unless the
-    /// user copied something new meanwhile, which then stays).
     Pasted,
-    /// The text is on the clipboard for the user to paste by hand.
     CopiedOnly(CopyReason),
 }
 
 static DELIVERY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-/// Metadata owned by one delivery, passed directly to its after-paste continuation.
 pub struct PasteReceipt {
     pub(crate) sequence: u64,
     pub(crate) started: Instant,
@@ -167,31 +122,19 @@ impl PasteReceipt {
     }
 }
 
-/// What [`Paster::copy_selection`] found in the focused window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Selection {
-    /// The text that was selected, with its line breaks as LF. The user's clipboard is back as
-    /// it was.
     Text(String),
-    /// The copy brought nothing new, or nothing that is text: nothing was selected. The clipboard
-    /// holds what it held.
     Nothing,
-    /// Raphael may not send keys to that window ([`decide`] said so): another window has focus
-    /// than when the key was pressed, or it runs elevated. Nothing was sent.
     Refused(CopyReason),
-    /// The keys or the clipboard could not be used. The clipboard was put back if it was touched.
     Failed,
 }
 
-/// A paste outcome and its own input evidence; copy-only and failed sends carry no receipt.
 pub struct PasteDelivery {
     pub outcome: PasteOutcome,
     pub receipt: Option<PasteReceipt>,
 }
 
-/// Pastes into `at_stop` (the window that had focus when the key was released) only if `now`
-/// (the window that has focus at paste time) is still that window, and only if Windows lets us
-/// send it keys: an elevated window accepts keys only from an elevated program.
 pub fn decide(at_stop: Option<&Target>, now: Option<&Target>, self_elevated: bool) -> Decision {
     let Some(target) = at_stop else {
         return Decision::CopyOnly(CopyReason::NoTarget);
@@ -205,8 +148,6 @@ pub fn decide(at_stop: Option<&Target>, now: Option<&Target>, self_elevated: boo
     Decision::Paste(shortcut_for(&target.process_name))
 }
 
-/// Terminals. Ctrl+Shift+V is their paste chord; Ctrl+V can reach the program running inside
-/// them as a control character.
 const CTRL_SHIFT_V_PROGRAMS: [&str; 9] = [
     "windowsterminal.exe",
     "wt.exe",
@@ -219,7 +160,6 @@ const CTRL_SHIFT_V_PROGRAMS: [&str; 9] = [
     "alacritty.exe",
 ];
 
-/// The paste chord for a program, by the file name of its executable (case-insensitive).
 pub fn shortcut_for(process_name: &str) -> Shortcut {
     if process_name.eq_ignore_ascii_case("mintty.exe") {
         Shortcut::ShiftInsert
@@ -233,20 +173,11 @@ pub fn shortcut_for(process_name: &str) -> Shortcut {
     }
 }
 
-/// Puts dictated text into the focused window. [`SystemPaster`] is the real one; the
-/// controller's tests use a fake.
 pub trait Paster: Send + Sync + 'static {
-    /// The window that has focus now, if any.
     fn foreground(&self) -> Option<Target>;
 
-    /// Pastes `text` into `at_stop` if [`decide`] allows it, or leaves it on the clipboard.
-    /// Blocks until the paste is finished and the user's clipboard is restored, which can take
-    /// up to about 8 seconds if the target never reads the clipboard. If the clipboard cannot
-    /// be used at all (another program keeps it open), nothing is pasted or copied: that is
-    /// logged, and the outcome is still the one [`decide`] chose.
     fn deliver(&self, text: &str, at_stop: Option<&Target>) -> PasteOutcome;
 
-    /// Keeps per-delivery metadata attached while its async continuation waits to resume.
     fn deliver_with_receipt(&self, text: &str, at_stop: Option<&Target>) -> PasteDelivery {
         let receipt = PasteReceipt::new();
         let outcome = self.deliver(text, at_stop);
@@ -256,16 +187,8 @@ pub trait Paster: Send + Sync + 'static {
         }
     }
 
-    /// Copies what is selected in `at_key` (the window that had focus when the key was pressed),
-    /// if it still has focus and Raphael may send it keys: the program's copy chord is sent, the
-    /// text that appears on the clipboard is read, and the user's clipboard is put back (every
-    /// format of it), whatever the outcome. Blocks until then, about half a second at most when
-    /// nothing was selected. The held modifier keys are let go first, so that the program
-    /// never sees Ctrl+Alt+C.
     fn copy_selection(&self, at_key: Option<&Target>) -> Selection;
 
-    /// Gives the focus back to `target`, the window that had it before one of Raphael's own
-    /// took it. Whether Windows let it.
     fn refocus(&self, target: &Target) -> bool {
         let _ = target;
         false
@@ -299,7 +222,6 @@ mod tests {
 
     #[test]
     fn a_program_copies_with_the_partner_of_its_paste_chord() {
-        // A terminal's Ctrl+C is an interrupt: it is never what is sent to one.
         for (name, copy) in [
             ("notepad.exe", CopyShortcut::CtrlC),
             ("Code.exe", CopyShortcut::CtrlC),

@@ -1,5 +1,3 @@
-"""Claude Code's records of the members' runs, swept in temporary folders: never the records of whoever runs the tests."""
-
 import os
 import sqlite3
 from contextlib import closing
@@ -13,7 +11,6 @@ from raphael_core.agent.cli.records import CliRecords, app_folders, other_databa
 DAY = 86_400
 NOW = 1_800_000_000
 OLD, FRESH = NOW - 8 * DAY, NOW - DAY
-# The shapes of a Windows profile, only as names: nothing here is ever looked up on disk.
 HOME = PureWindowsPath(r"C:\Users\owner")
 ROOT = HOME / ".raphael" / "cli-workspaces"
 TEMP = HOME / "AppData" / "Local" / "Temp"
@@ -29,8 +26,6 @@ def touch(path, when, text=""):
 
 
 def folder(projects, working, *, sessions=(), memory=None, when=OLD):
-    """A records folder for the working folder `working`: its sessions as (id, when), and its memory folder (None for
-    an empty one, text for one with a note in it)."""
     where = projects / project_name(working)
     for session, changed in sessions:
         touch(where / f"{session}.jsonl", changed, "{}\n")
@@ -42,13 +37,9 @@ def folder(projects, working, *, sessions=(), memory=None, when=OLD):
     return where
 
 
-# Raphael's own runs, as the code names their working folders: a member's workspace (agent.cli.loop), with the
-# conversation part every caller gives (a conversation's number, a room thread, a task, a memory pass) and the one an
-# earlier layout left, and a run's private folder (agent.cli.process.PrivateFiles).
 OWN = [(ROOT / "3" / "claude", 3), (ROOT / "12" / "7" / "claude", 12), (ROOT / "4" / "room-task-295" / "claude", 4),
        (ROOT / "1" / "room-1-2" / "claude", 1), (ROOT / "4" / "memory-4" / "claude", 4),
        (ROOT / "8" / "room-listen-8" / "claude", 8), (TEMP / "raphael-cli-ab_cd1e2", None), (TEMP / "raphael-cli-_x7k2pq9", None)]
-# The owner's own projects, and the folders that only look alike.
 NOT_OURS = [PureWindowsPath(r"D:\Documentation\github_repos\Raphael"), PureWindowsPath(r"D:\Documentation\github_repos\Raphael\.worktrees\y-image-workflow"),
             HOME, HOME / ".raphael", ROOT, ROOT / "models", ROOT / "claude", ROOT / "3" / "codex",
             TEMP / "claude" / "a80e" / "scratchpad" / "run" / ".raphael" / "cli-workspaces" / "3" / "claude",
@@ -92,7 +83,7 @@ def test_a_folder_left_with_an_empty_memory_goes_but_never_during_a_run_of_that_
     assert sweep(projects, ROOT, tmp_path / "Temp", set(), now=NOW, busy=lambda member: member == 6) == (2, 1)
 
     assert not idle.exists()
-    assert (working / f"{SESSION}.jsonl").exists()  # its run goes on: nothing of it is touched
+    assert (working / f"{SESSION}.jsonl").exists()
     assert noted.exists() and (noted / "memory" / "MEMORY.md").exists() and not (noted / f"{SESSION}.jsonl").exists()
     assert recent.exists()
 
@@ -101,7 +92,7 @@ def test_a_private_run_folder_goes_unless_its_run_is_under_way(tmp_path):
     projects, temp = tmp_path / "projects", tmp_path / "Temp"
     gone = folder(projects, temp / "raphael-cli-ab_cd1e2")
     running = folder(projects, temp / "raphael-cli-_x7k2pq9")
-    (temp / "raphael-cli-_x7k2pq9").mkdir(parents=True)  # the run's own folder is still there
+    (temp / "raphael-cli-_x7k2pq9").mkdir(parents=True)
 
     assert sweep(projects, ROOT, temp, set(), now=NOW) == (0, 1)
 
@@ -143,7 +134,7 @@ def test_a_session_the_other_build_records_is_kept_and_an_unreadable_database_ke
     database(roaming / "Raphael" / "raphael.db", [RECORDED], table="room_cli_sessions")
     (roaming / "Raphael Dev").mkdir()
     assert other_databases(roaming / "Raphael Dev") == [roaming / "Raphael" / "raphael.db"]
-    assert other_databases(tmp_path / "run") == []  # a run kept apart has no other build
+    assert other_databases(tmp_path / "run") == []
     assert recorded_elsewhere(other_databases(roaming / "Raphael Dev")) == {RECORDED}
     (roaming / "Raphael" / "raphael.db").write_bytes(b"not a database" * 100)
     assert recorded_elsewhere(other_databases(roaming / "Raphael Dev")) is None
@@ -159,13 +150,12 @@ async def test_the_sweep_runs_at_most_once_a_day_and_reads_what_the_database_res
     conn.execute("CREATE TABLE agent_conversation_cli_sessions (conversation_id INTEGER, brain TEXT, session_id TEXT)")
     conn.execute("INSERT INTO agent_conversation_cli_sessions VALUES (1, 'cli:claude:opus', ?)", (RECORDED,))
     clock = [NOW]
-    # The owner's home only names the workspaces; the records are read from the test's own folder.
     sweeper = CliRecords(conn, HOME, data, clock=lambda: clock[0], temp=tmp_path / "Temp", claude_folder=tmp_path / "claude")
 
     assert await sweeper.sweep_once() == (1, 0)
     assert not (where / f"{SESSION}.jsonl").exists() and (where / f"{RECORDED}.jsonl").exists()
     os.utime(sweeper.stamp, (NOW, NOW))
-    assert await sweeper.sweep_once() is None  # not again the same day
+    assert await sweeper.sweep_once() is None
     clock[0] = NOW + DAY
     assert await sweeper.sweep_once() == (0, 0)
 

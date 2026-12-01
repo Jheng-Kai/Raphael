@@ -1,5 +1,3 @@
-"""The calendar's projection of existing services: own events, routine runs and the connected Google calendar."""
-
 import asyncio
 import logging
 from collections import OrderedDict
@@ -24,7 +22,6 @@ CALENDAR_LIMIT = 24
 CALENDAR_EVENT_LIMIT = 2500
 CALENDAR_READ_TIMEOUT = 12
 CALENDAR_RANGE_LIMIT = 24
-# What the calendar can say of Google, so that "not connected" and "could not read it" are never taken for "no events".
 GOOGLE_CONNECTED = "connected"
 GOOGLE_NOT_CONNECTED = "not_connected"
 GOOGLE_UNREADABLE = "unreadable"
@@ -45,9 +42,7 @@ class HomeItem(TypedDict):
     conversation_id: int | None
     routine_id: int | None
     all_day: bool
-    # When it is over, for an entry that has a length (an own event, a connected one).
     end_ms: NotRequired[int]
-    # An own event's: its id in the store, its notes and the member who added it (None: the owner).
     event_id: NotRequired[int]
     notes: NotRequired[str]
     added_by: NotRequired[int | None]
@@ -71,12 +66,10 @@ class Overview(TypedDict):
 
 
 async def no_calendar_events(start_ms: int, end_ms: int) -> list[HomeItem]:
-    """Keep the projection usable without a calendar service."""
     return []
 
 
 def _event_end(event: dict, at: int, zone: tzinfo) -> int:
-    """When a connected event is over; a day's length when it does not say (its last date is exclusive, as ours ends are)."""
     try:
         end = event["end"]
         when = datetime.fromisoformat(end.get("dateTime") or end["date"])
@@ -91,11 +84,9 @@ def _overlaps(item, start, end):
 
 
 class ConnectedCalendar:
-    """Read the private Google calendar through its existing connector policy."""
-
     def __init__(self, connectors, *, now_ms=wall_clock_ms, notify=None):
         self.connectors = connectors
-        self.failed = False  # the last read of a connected calendar did not come back
+        self.failed = False
         self.held = False
         self.now_ms, self.notify = now_ms, notify
         self._cache = OrderedDict()
@@ -127,7 +118,6 @@ class ConnectedCalendar:
         return held_words(language, CALENDAR_HELD[0], CALENDAR_HELD[1]) if self.failed and self.held else ""
 
     async def state(self) -> str:
-        """What the owner is told of Google beside the calendar. Reads no provider."""
         connectors = self._connectors()
         toolkit = connectors.get("composio:googlecalendar")
         if self._readable(connectors) or self._composio_readable(connectors):
@@ -162,7 +152,6 @@ class ConnectedCalendar:
         if key in self._cache:
             self._cache.move_to_end(key)
             return self._cache[key]
-        # A member's narrower list can reuse the same reading that the month's window drew.
         for (first, last), items in reversed(self._cache.items()):
             if first <= start_ms and last >= end_ms:
                 self._cache.move_to_end((first, last))
@@ -170,7 +159,6 @@ class ConnectedCalendar:
         return None
 
     async def read(self, start_ms: int, end_ms: int) -> list[HomeItem]:
-        """A member waits for its first reading; the window always returns immediately."""
         await self(start_ms, end_ms)
         kept = self._kept(start_ms, end_ms)
         if kept is not None:
@@ -207,7 +195,6 @@ class ConnectedCalendar:
                 self.failed = self.held = False
                 return items
         except Exception as exc:
-            # Provider failures must not hide pending work or expose private diagnostics; the window says it could not read.
             logger.warning("Google Calendar could not be read: %s", type(exc).__name__)
             self.failed = True
             self.held = isinstance(exc, ConnectorFailure) and exc.kind == "descriptor_changed"
@@ -260,12 +247,9 @@ class HomeOverview:
         self.router.register("home.overview", self.read)
 
     def zone(self) -> tzinfo | None:
-        """The owner's time zone as the window last said it, which is what a member's words about today mean too."""
         return ZoneInfo(self.timezone_name) if self.timezone_name else self.tz
 
     def note_timezone(self, name: str) -> None:
-        """The owner's time zone as the window says it, from any call that carries `tz`: what a member's words about today mean,
-        and the computers' clock. Home was the page that said it at every start; the open conversation says it now (`members.viewing`)."""
         try:
             zone = ZoneInfo(name)
         except (ValueError, ZoneInfoNotFoundError):
@@ -273,7 +257,6 @@ class HomeOverview:
         changed = self.timezone_name != zone.key
         self.timezone_name = zone.key
         if changed and self.timezone_changed:
-            # Reconciling desktops can recreate a container; the answer must not wait for it.
             self._timezone_task = asyncio.create_task(self._sync_timezone())
 
     async def _sync_timezone(self):
@@ -305,7 +288,6 @@ class HomeOverview:
             return []
 
     async def google_state(self) -> str:
-        """What the calendar says of Google. A member's list and the window read the same words."""
         if self._calendar_failed:
             return GOOGLE_UNREADABLE
         state = getattr(self.calendar_events, "state", None)
@@ -317,21 +299,17 @@ class HomeOverview:
             return GOOGLE_UNREADABLE
 
     def _own_items(self, start: int, end: int, zone: tzinfo | None, people: dict[int, dict]) -> list[HomeItem]:
-        """The own events that touch the period, named by who added them when a member did and is still here."""
         def of(event):
             member = people.get(event.added_by, {})
             return own_item(event, zone, member.get("name", ""), member.get("avatar", ""))
         return [of(event) for event in self.own.between(start, end, zone)]
 
     def _due(self, routine, start: int, end: int, zone: tzinfo | None, now: int) -> list[int]:
-        """When a routine runs or has run in a period: what its schedule says from then on, and its past runs."""
         at = []
         due = routine.next_run_ms if routine.enabled and routine.schedule else None
         cutoff = max(start, now)
         if due is not None and cutoff < end:
             maximum = routine.schedule.max_runs
-            # Only future slots spend the remaining allowance. For an unlimited routine we
-            # can jump directly to the requested range without losing its original phase.
             due = first_eligible_slot(routine.schedule, due, cutoff if maximum is None else now, tz=zone)
             if maximum is not None:
                 completed = self.conn.execute("SELECT COUNT(*) FROM routine_runs WHERE routine_id=?", (routine.id,)).fetchone()[0]
@@ -348,7 +326,6 @@ class HomeOverview:
         return sorted(set(at))
 
     async def _people(self, params):
-        """Only the identity and unread fields Home consumes, without private profiles or activity."""
         language = self.members._ui_language(params)
         unread = self.members.store.unread_from()
         people = {0: {"id": 0, "name": RAPHAEL_NAMES[language], "avatar": "", "unread": 0 in unread}}
@@ -357,8 +334,6 @@ class HomeOverview:
         return people
 
     async def between(self, start: int, end: int, zone: tzinfo | None) -> list[HomeItem]:
-        """Everything the calendar shows in a period, for a member who reads it (`calendar_list`): own events,
-        routine occurrences and, when connected, Google events read now. An unavailable connection adds none."""
         people = await self._people({})
         now = self.now_ms()
         items = self._own_items(start, end, zone, people)
@@ -416,7 +391,6 @@ class HomeOverview:
                     "turn_id": turn, "conversation_id": conversation, "routine_id": routine, "all_day": False}
 
         reports = []
-        # Rank completed reports, rather than the latest turn, which can still be a question.
         rows = self.conn.execute(
             "SELECT t.id,t.member_id,t.question,t.text,t.detail,t.created_at_ms,t.conversation_id FROM agent_turns t JOIN"
             " (SELECT id,ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY created_at_ms DESC,id DESC) AS rank"
@@ -466,7 +440,6 @@ class HomeOverview:
             calendar_days.add(key)
 
         def month_item(value):
-            # An entry that goes on past midnight is there on each of its days, from its midnight and with no time of its own.
             first = datetime.fromtimestamp(value["at_ms"] / 1000, zone)
             last = datetime.fromtimestamp((max(value.get("end_ms", 0), value["at_ms"] + 1) - 1) / 1000, zone).date()
             if month_start <= value["at_ms"] < month_end:
@@ -484,7 +457,6 @@ class HomeOverview:
             today.extend(occurrence(at) for at in self._due(routine, start, tomorrow, zone, now))
             if routine.enabled and routine.next_run_ms is not None:
                 calendar.extend(occurrence(at) for at in self._due(routine, max(start, now), end, zone, now)[:CALENDAR_LIMIT])
-            # The month marks every scheduled day, independently of the bounded seven-day preview.
             schedule = routine.schedule
             minute = lambda time: int(time[:2]) * 60 + int(time[3:])
             rhythm = schedule is not None and schedule.kind == "every" and schedule.interval_minutes < 1440 and (
@@ -515,7 +487,6 @@ class HomeOverview:
         events = [*self._own_items(month_start, month_end, zone, people), *events]
         for event in events:
             month_item(event)
-        # A selected month may be elsewhere; today's agenda still belongs to today.
         today_events = events if month_start <= start and tomorrow <= month_end else [
             *self._own_items(start, tomorrow, zone, people), *await self._events(start, tomorrow, refresh)]
         today.extend(event for event in today_events if event["at_ms"] < tomorrow and event.get("end_ms", event["at_ms"] + 1) > start)

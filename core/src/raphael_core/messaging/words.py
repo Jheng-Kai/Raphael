@@ -1,10 +1,7 @@
-"""What Raphael says in a messaging app, in the three languages of the app."""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import re
 from collections.abc import Sequence
 
-# The longest stretch of a transcript that is echoed back to show what was heard.
 HEARD_CHARS = 80
 
 _WORDS: dict[str, dict[str, str]] = with_ui_words({
@@ -23,7 +20,6 @@ _WORDS: dict[str, dict[str, str]] = with_ui_words({
         "heard": "聽到：「{text}」",
         "voice_empty": "沒有聽到內容。",
         "voice_large": "這則語音太大了（上限 {mb} MB）。",
-        # What stands in place of a link a phone cannot open (messaging/links.py, R-MSG-LINK-03).
         "link_file": "{name}（無法傳到這裡，請在電腦上開啟）",
         "link_local": "（這個連結只能在電腦上開啟）",
     },
@@ -71,7 +67,6 @@ def words(language: str, key: str, **values: str) -> str:
     return table[key].format(**values)
 
 
-# The lines a question card is written with where it cannot be drawn (a chat), in every interface language.
 _QUESTION_WORDS: dict[str, dict[str, str]] = with_ui_words({
     "zh-TW": {"one": "回覆選項字母（例如 A）。", "many": "可複選。回覆選項字母（例如 A、C）。", "skip": "回覆「略過」可以略過。", "own": "也可以直接寫下你的答案。"},
     "en": {"one": "Reply with a letter, for example A.", "many": "Choose all that apply: reply with letters, for example A, C.",
@@ -82,8 +77,6 @@ _QUESTION_WORDS: dict[str, dict[str, str]] = with_ui_words({
 
 
 def question_text(language: str, payload: dict) -> str:
-    """A question card written as plain lines for a chat: the question, its grey line, the lettered choices with their
-    descriptions, and how to answer. `payload` is the card as the core stores it (`question_input`)."""
     table = _QUESTION_WORDS.get(language, _QUESTION_WORDS["en"])
     options, notes = payload.get("options", []), payload.get("descriptions", [])
     lines = [payload["question"]]
@@ -105,7 +98,6 @@ def question_text(language: str, payload: dict) -> str:
 
 
 def heard(language: str, transcript: str) -> str:
-    """The line that says what was understood from a voice message."""
     text = " ".join(transcript.split())
     if len(text) > HEARD_CHARS:
         head = text[:HEARD_CHARS].rstrip()
@@ -114,11 +106,6 @@ def heard(language: str, transcript: str) -> str:
 
 
 def plain_replies(texts: Sequence[str]) -> list[str]:
-    """The stored messages of one reply without the 《prefix。…》 frame the app strips (the same
-    rule as `plainReplies` in app/src/shared/anime.ts): the first message of a line opens with
-    《prefix。 and the last one before the next opening ends with 》. Anything else, a 》 that closes
-    a book's title included, stays. A 《prefix。 that starts a piece while the line is still open (the piece before it does
-    not end with 》) is the words of that line, a quoted example, and the outermost line wins (R-TEXT-06)."""
     from ..agent.persona import PREFIXES
 
     names = "|".join(re.escape(p) for prefixes in PREFIXES.values() for p in prefixes)
@@ -144,10 +131,6 @@ def plain_replies(texts: Sequence[str]) -> list[str]:
 
 
 def compose(prefix: str, text: str, detail: str | None) -> str:
-    """The answer as one message: the line as the overlay and the app show it, 《prefix。text》, and,
-    when there is more, the longer text. CJK lead characters use their script's stop; other
-    localized lead words use a period and a space. With no prefix (a
-    member, who speaks plainly) the text goes as it is."""
     mark = prefix.strip().strip("《》").rstrip("。.").strip()
     body = text.strip()
     if mark:

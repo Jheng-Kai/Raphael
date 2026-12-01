@@ -1,5 +1,3 @@
-"""API and authenticated CLI MCP manage connections through the same production services."""
-
 import pytest
 
 from raphael_core.agent.owner_questions import OWNER
@@ -80,8 +78,6 @@ async def test_cli_lists_and_calls_use_current_grants(wired_connections, plugins
             def use(name, arguments):
                 return rpc("tools/call", name="use_tool", arguments={"name": name, "arguments": arguments})
             names = lambda response: {item["name"] for item in response["result"]["tools"]}
-            # The list is fixed (decision 2): the connection's tool and the management are found and called
-            # through use_tool, and the list the CLI read when it started stays right, whatever the grants do.
             listed = names(await rpc("tools/list"))
             assert "Notes__look" not in listed and {"find_tools", "use_tool"} <= listed
             assert not (await use("manage_connection", {"connection": server, "operation": "disable"}))["result"]["isError"]
@@ -110,7 +106,6 @@ async def test_background_cli_observes_owner_connection_changes_without_manageme
         assert "Notes__look" not in before and "use_tool" in before
         assert not {"manage_connection", "add_mcp_server"} & before
         assert (await loop._tool("found", "use_tool", {"name": "Notes__look", "arguments": {"topic": "sample"}})).ok
-        # The owner changes the service externally while this worker is running.
         await plugins.hub._set_enabled({"id": server, "enabled": False})
         stale = await loop._tool("stale", "use_tool", {"name": "Notes__look", "arguments": {"topic": "sample"}})
         assert not stale.ok and names() == before
@@ -124,7 +119,6 @@ async def test_background_cli_observes_owner_connection_changes_without_manageme
 
 
 async def routine_delete_task(agent, background, mode):
-    """A background task of the first Bot asked to delete its own routine, in the permission `mode`."""
     agent.settings.set("action_mode", mode)
     routine = (await agent.call("routines.create", {"member_id": 0, "title": "Morning report", "prompt": "Read the report",
                                                   "schedule": {"kind": "daily", "time": "09:00"}}))["routine"]
@@ -179,7 +173,6 @@ async def test_managed_app_changes_use_the_existing_connector_policy(make_rig, c
     rig.settings.set("action_mode", mode)
     client.chats = [chat("Change.", use("manage_connection", {"connection": entry.id, "operation": operation, "tool": "GMAIL_FETCH_EMAILS"})), chat("Changed.")]
     if operation == "disconnect" and mode != "bypass":
-        # R-AG-MGMT-02: the change is held until the turn is in and asked on one card; the yes then goes on with a model call of its own.
         client.chats.insert(1, chat("Asked."))
     asked = await typed(rig, "Change sample app access")
     if operation == "disconnect" and mode != "bypass":

@@ -1,11 +1,3 @@
-"""Loopback desktop viewer for Docker screens and host Chrome tabs.
-
-The container supplies noVNC's RFB library. Its UI-free library embedding uses
-Raphael's existing conversation controls instead of the standalone vnc.html UI.
-Host tabs use the same session and lease through a canvas page fed by CDP.
-Docker viewer passwords live only in core and RFB memory.
-"""
-
 import asyncio
 import base64
 import json
@@ -36,15 +28,9 @@ from .viewer_input import FRAME_PRESENTATION
 from ..paths import local_storage_root
 
 LEASE_SECONDS = 15
-# One call of the computer's driver for the owner's paste or copy: the page sends the paste's keys after at most PASTE_WAIT_MS.
 DRIVER_CALL_S = 3
-# The owner's press on Take control gives an action a member already has under way this long to end (the member's
-# next action is refused from the moment the press lands): a press that fell between two of a working member's
-# actions used to be answered "desktop busy" and leave them with no way to try again.
 TAKE_WAIT_S = 10
-# An open page polls every two seconds and each answer starts several Docker processes.
 UNWATCHED_STATUS_S = 10
-# What the owner's press may open; anything else, such as a program a member wrote, is only shown in its folder.
 NEW_TAB_URL = "https://www.google.com/"
 READABLE = frozenset(".html .htm .pdf .png .jpg .jpeg .gif .webp .svg .txt .md .csv .json .mp3 .wav .m4a .mp4 .webm .docx .xlsx .pptx".split())
 HOST_PAGE = b"""<!doctype html><meta charset="utf-8">
@@ -216,12 +202,8 @@ HOST_SCRIPT = FRAME_NAVIGATION.encode() + FRAME_PRESENTATION + HOST_VIEW
 
 
 def embedded_page(content):
-    # Fail closed if a different image stops providing the expected noVNC entry.
     if 'id="noVNC_container"' not in content or "app/ui.js" not in content:
         raise VmError("viewer_incompatible")
-    # noVNC's documented library embedding omits its standalone UI altogether.
-    # Keep the upstream license comments, but never load the standalone CSS: it
-    # clips #noVNC_container to an 800x600 curved corner until UI.js connects.
     notices = "\n".join(re.findall(r"<!--.*?-->", content, flags=re.S))
     return (f'<!doctype html><html><head><meta charset="utf-8">{notices}'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -246,11 +228,8 @@ class Session:
     connection_changes: int = -1
     connection_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     error: str | None = None
-    # The last time their input reached the screen while this view held it, read from the relay's count of forwarded input.
     input_at: float = 0.0
     seen_input: int = 0
-    # What the computer's clipboard was last known to hold through this view (the owner's paste or copy), never logged: a
-    # copy that leaves it as it was (Ctrl+C in a terminal) does not replace what the owner has on their PC.
     clipboard: str | None = field(default=None, repr=False)
     host_tab: object = field(default=None, repr=False)
     host_watched_tab: object = field(default=None, repr=False)
@@ -267,7 +246,6 @@ class Session:
 class DesktopViewer:
     def __init__(self, vm, *, member_exists=lambda member: True, copy_to_owner=None, stored_path=None):
         self.vm, self.member_exists = vm, member_exists
-        # The owner's PC clipboard (device actions), and where the store keeps an upload by its stored id.
         self.copy_to_owner, self.stored_path = copy_to_owner, stored_path
         self.sessions, self.owners = {}, {}
         self.remembered = {}
@@ -324,14 +302,12 @@ class DesktopViewer:
 
     @staticmethod
     def resolve_message_path(path, roots):
-        """Resolve an authored path inside one of the owner's existing roots."""
         if type(path) is not str or not 1 <= len(path) <= 4096 or any(ord(char) < 32 for char in path):
             return None
         guest = PurePosixPath(path) if path.startswith("/") and "\\" not in path else None
         if os.name == "nt":
             if re.match(r"^/[A-Za-z]:[\\/]", path):
                 path = path[1:]
-            # A local drive path has one colon. Exclude alternate streams and native device namespaces.
             native = Path(path) if re.match(r"^[A-Za-z]:[\\/][^:\"<>|?*]*$", path) else None
             if native is not None and native.is_reserved():
                 return None
@@ -343,7 +319,6 @@ class DesktopViewer:
                 continue
             if guest is not None and alias is not None and guest.is_relative_to(alias):
                 relative = guest.relative_to(alias)
-                # A Windows drive or alternate stream must never be appended as a guest filename.
                 if os.name == "nt" and re.search(r'[:\"<>|?*]', str(relative)):
                     return None
                 source = folder / relative
@@ -361,7 +336,6 @@ class DesktopViewer:
         return None
 
     async def message_paths(self, params):
-        """The main window gets only the authored paths it may make interactive."""
         paths = params.get("paths")
         if not isinstance(paths, list) or len(paths) > 64:
             raise invalid_params("paths must be a list of up to 64 entries")
@@ -391,7 +365,6 @@ class DesktopViewer:
             raise invalid_params("file unavailable") from None
 
     async def team_file(self, params):
-        """Where a file of the team folder is on this PC, for the owner's own press. A folder on another computer has no such place."""
         path = params.get("path")
         own = re.fullmatch(r"member-folder:(0|[1-9][0-9]*)", path) if isinstance(path, str) else None
         if own:
@@ -442,7 +415,6 @@ class DesktopViewer:
             raise invalid_params("no such member file") from None
 
     async def held_session(self, params):
-        """The view that holds its computer's screen now: the owner's own paste and copy need their hands on it."""
         token, session = self.session(params)
         await self.check_session_target(token, session)
         if session.preview or self.owners.get(session.target.key) != token:
@@ -450,7 +422,6 @@ class DesktopViewer:
         return session
 
     async def driver_call(self, target, name, arguments):
-        """One call of the computer's driver for the owner's own paste or copy; None when it fails or says it failed."""
         from .vm_bridge import CuaBridge
         try:
             async with asyncio.timeout(DRIVER_CALL_S), CuaBridge(self.vm, target) as bridge:
@@ -460,9 +431,6 @@ class DesktopViewer:
         return result if isinstance(result, dict) and not result.get("isError") else None
 
     async def clipboard(self, params):
-        """The owner's paste into the computer and copy out of it, while they hold its screen (R-PASTE-01, R-PASTE-02). `put`
-        hands the text of their paste to the computer's clipboard; `take`, after their own copy key in the screen, brings
-        what the computer copied to their PC's clipboard, unless the computer's clipboard is what it was. Nothing is logged."""
         session = await self.held_session(params)
         action = params.get("action")
         if action == "put":
@@ -486,9 +454,6 @@ class DesktopViewer:
         return {"copied": True}
 
     async def put_file(self, params):
-        """A file the owner dropped on the computer's screen or chose for it, already in the upload store: a copy goes into
-        the computer's team folder under its own name, a number added when that name is taken, and the name it got comes
-        back (R-COMP-FILE-01). Watching is enough: a file goes into a folder, not under anyone's hands."""
         token, session = self.session(params)
         await self.check_session_target(token, session)
         if session.preview:
@@ -535,7 +500,7 @@ class DesktopViewer:
         member = params.get("member_id", 0)
         transport = self.transport(params)
         if params.get("transport") == "docker":
-            transport = "docker"  # An explicit status probe for the setup control.
+            transport = "docker"
         if transport == "host":
             state = self.host_state(member, params.get("conversation_id"))
             await self.report_problem(params, state)
@@ -543,7 +508,6 @@ class DesktopViewer:
         if transport is None:
             return {"transport": "idle", "state": "absent", "control": "member", "ready": False}
         if params.get("start_docker") is True:
-            # Only an explicit owner-window press may start this PC's engine.
             if target.remote or params.get("host") != target.remote:
                 raise invalid_params("Docker Desktop can only be started on this PC")
             try:
@@ -592,7 +556,6 @@ class DesktopViewer:
             logging.getLogger(__name__).warning("Could not pass a viewer problem to the member (%s)", type(error).__name__)
 
     def woken(self, target, state):
-        """Who woke the running computer and why, when a member's own tool did it (R-COMP-WAKE-01): the row of its panel says so."""
         woken = self.vm.woken.get(target.state_key)
         return {"woken": dict(woken)} if woken and state == "running" else {}
 
@@ -634,8 +597,6 @@ class DesktopViewer:
                 "control": "owner" if owner and (owner is session or session is None and owner.conversation_id == conversation) else "member",
                 "preview_allowed": owner is None and card is None,
                 **({"target": target} if running else {}),
-                # Chrome is choosing the client certificate by itself (R-COMP-CERT-02): the view says so, and for the first
-                # time on a Mac what the keychain may ask.
                 **({"signing_in": self.host_browser.signing_in[member]} if member in self.host_browser.signing_in else {}),
                 **({"works": [{"id": tab.id, "turn_id": tab.turn_id, "transport": "host",
                                                 "state": "done" if tab.finished else "running", "tool": "browser_open",
@@ -660,7 +621,6 @@ class DesktopViewer:
         else:
             current = self.target_current(session.target, session.member_id)
         if not current:
-            # Revoke relay policy before any asynchronous cleanup. _control already holds control_lock.
             if self.relay:
                 self.relay.publish(token, None)
             if session.host_tab is None:
@@ -723,7 +683,6 @@ class DesktopViewer:
             try:
                 await self.connection_for(session)
             except VmError:
-                # Keep the session so renew can explain an unreachable live screen.
                 pass
             self.check_open_target(target, params)
         self.check_open_target(target, params)
@@ -740,7 +699,6 @@ class DesktopViewer:
         session.connection_changes = self.vm.changes
 
     async def connection_for(self, session):
-        # Parallel module requests share one resolution. Lifecycle changes invalidate it.
         async with session.connection_lock:
             if session.connection_changes == self.vm.changes:
                 if session.error:
@@ -788,8 +746,6 @@ class DesktopViewer:
         return state
 
     async def session_state(self, session, *, read=True):
-        # An authenticated live socket already proves the guest is running. Ownership,
-        # work and teaching below remain fresh without another Docker status read.
         state = await self.status_for(session.target) if read else {"state": "running", "ready": True}
         works = self.vm.work.views(session.member_id, session.conversation_id)
         token = self.owners.get(session.target.key)
@@ -806,7 +762,6 @@ class DesktopViewer:
                 **({"error": session.error, "ready": False} if session.error else {})}
 
     async def unwatched_status(self, target):
-        """Unwatched computers keep the longer cache; active viewers share the short cache."""
         key = (target.remote, target.key)
         if (target.state_key in self.vm.preparation or target.key in self.vm.held
                 or any(session.target.key == target.key for session in self.sessions.values())):
@@ -837,7 +792,6 @@ class DesktopViewer:
         return {**state, "control": "owner" if target.key in self.vm.held else "member"}
 
     async def read_status(self, target):
-        # Use the exact target captured at open, even if the mode changes meanwhile.
         try:
             state = self.vm.preparation.get(target.state_key) or await self.vm.status(target, probe=False)
         except (VmError, OSError, TimeoutError):
@@ -845,7 +799,6 @@ class DesktopViewer:
         return {"state": state["state"], "ready": state["state"] == "running",
                 **({"image": state["image"]} if "image" in state else {}),
                 **({"progress": state["progress"]} if state.get("progress") else {}),
-                # The computer is being made again on a newer image: the panel says so in one line (R-COMP-UPDATE-01).
                 **({"update": True} if state.get("update") is True else {}),
                 **({"error": state["error"]} if state.get("error") else {})}
 
@@ -883,9 +836,6 @@ class DesktopViewer:
         if pending and (pending.member_id != session.member_id or pending.conversation_id != session.conversation_id):
             raise invalid_params("private conversation required")
         if held:
-            # The owner can take over whenever they ask: another view of their own that still holds the
-            # computer, or a hold nobody keeps and nobody waits on, is theirs to take. Only a recording in the old
-            # holder's view, which a take-over would cut, refuses.
             if owner not in (None, token) and self.teaching and self.teaching.active(owner):
                 raise invalid_params("desktop already held")
             if not session.sockets:
@@ -897,7 +847,6 @@ class DesktopViewer:
                 raise invalid_params("desktop busy")
             self.session(params)
             replaced, was_held = self.owners.get(target.key), target.key in self.vm.held
-            # Phase A: the hold comes first, so that no tool starts from now on; what already runs gets a bounded time.
             self.owners[target.key] = token
             self.vm.hold(target, True)
             try:
@@ -931,7 +880,6 @@ class DesktopViewer:
                 if owner not in (None, token):
                     raise invalid_params("desktop control required")
             if owner == token:
-                # The socket's RFB gate rejects input as soon as ownership is removed.
                 self.owners.pop(target.key, None)
                 self.publish_session(token)
                 try:
@@ -941,7 +889,6 @@ class DesktopViewer:
                     await self.disconnect_target(target, keep=session)
                     await self.check_session_target(token, session)
                 finally:
-                    # A pending private step keeps its own hold on member tools until Done.
                     if not self.vm.work.pending(target):
                         self.vm.hold(target, False)
             if pending and request is not None:
@@ -967,7 +914,6 @@ class DesktopViewer:
         tab, card = self.host_selection(session.member_id, session.conversation_id)
         watched = session.host_watched_tab
         base = watched if card is None and watched is not None and self.host_browser.live(watched) else tab
-        # A window the shown page opens (a sign-in, a verification) is followed at once, also during a takeover.
         follow = self.host_browser.selected(session.member_id)
         if (base is not None and follow is not None and follow is not base and self.host_browser.live(follow)
                 and any(item is base for item in self.host_browser.lineage(follow.opener))):
@@ -999,7 +945,6 @@ class DesktopViewer:
         if held:
             if not session.sockets:
                 raise invalid_params("desktop unavailable")
-            # Block new member commands before waiting for the current browser call.
             browser = self.host_browser
             tab = self.host_selected(session)
             if tab is None:
@@ -1033,7 +978,6 @@ class DesktopViewer:
                 await self.release_host(token, session)
             elif request is not None and owner is not None:
                 raise invalid_params("desktop control required")
-            # The tab and request still match after a watch socket reload or disconnect.
             if request is not None:
                 self.handbacks.finish(card)
         session.expires = self.vm.clock() + LEASE_SECONDS
@@ -1050,7 +994,6 @@ class DesktopViewer:
             return self.handbacks.stop(card) if stop else self.handbacks.finish(card)
 
     async def disconnect_target(self, target, *, keep=None):
-        # Invalidate handshakes that fetched their connection before this switch.
         tokens = []
         for token, session in self.sessions.items():
             if session.host_tab is not None or session.target != target:
@@ -1093,8 +1036,6 @@ class DesktopViewer:
                 if owned:
                     await self.disconnect_target(session.target)
             finally:
-                # Whatever failed above, a hold whose holder is gone is nobody's: it would turn every member away and
-                # every later Take control down until the core restarted.
                 if owned and not self.vm.work.pending(session.target):
                     self.vm.hold(session.target, False)
             if not any((other.target.remote, other.target.name) == (session.target.remote, session.target.name) for other in self.sessions.values()):
@@ -1110,8 +1051,6 @@ class DesktopViewer:
         while True:
             await asyncio.sleep(1)
             for token, session in list(self.sessions.items()):
-                # One view that cannot be closed or ticked must not end the watch over every other: the monitor is
-                # the only thing that ends an expired view and its hold.
                 try:
                     if session.host_tab is not None:
                         if session.expires <= self.vm.clock() or not self.host_current(session):
@@ -1125,7 +1064,6 @@ class DesktopViewer:
                         await self.close({"session": token})
                     else:
                         if session.sockets:
-                            # The owner is looking at the screen: a computer they watch is not idle, however quiet its members are.
                             self.vm.last_activity[session.target.state_key] = self.vm.clock()
                         if self.teaching:
                             await self.teaching.tick(token)
@@ -1141,8 +1079,6 @@ class DesktopViewer:
             await self.note_problem(session.member_id, session.conversation_id, "host", "show the screen")
 
     async def release_if_idle(self, token, session):
-        """The owner's hold ends by itself after OWNER_IDLE_S without their input; a sign-in request waiting for them and a
-        recording are theirs until they say so."""
         target = session.target
         if session.preview or self.owners.get(target.key) != token:
             return
@@ -1265,8 +1201,6 @@ class DesktopViewer:
             try:
                 await self.teaching.input(token, message)
             except Exception as error:
-                # The relay awaits this before it forwards the press: a recorder that fails must not end the
-                # owner's control of the seat. (A recording that cannot be written ends itself as full.)
                 logging.getLogger(__name__).warning("Seat teaching input was not recorded (%s)", type(error).__name__)
 
     async def flush_teaching(self, token):
@@ -1274,7 +1208,6 @@ class DesktopViewer:
             await self.relay.call(self.relay.flush_teaching(token))
 
     async def _prepare_request(self, method, path, headers, body=None):
-        # Validation and VM resolution belong to the core loop; no writers cross it.
         parts = path.split("/", 2)
         token, asset = parts[1:] if len(parts) == 3 else ("", "")
         session = self.sessions.get(token)
@@ -1373,7 +1306,6 @@ class DesktopViewer:
         if tab is None:
             return None
         history = {}
-        # A JavaScript dialog holds the page, which then answers nothing; the view shows the dialog instead (#336).
         if tab.dialog is None:
             try:
                 async with asyncio.timeout(1):
@@ -1387,7 +1319,6 @@ class DesktopViewer:
                 "tabs": [{"id": other.id, "title": other.title, "url": other.url, "favicon": other.favicon}
                          for other in browser.member_tabs(tab.member)],
                 **({"dialog": tab.dialog} if tab.dialog is not None else {}),
-                # The site's sign-in prompt and the page's file chooser, which Chrome hands over instead of drawing.
                 **({"auth": tab.auth} if tab.auth is not None else {}),
                 **({"chooser": tab.chooser} if tab.chooser is not None else {})}
 
@@ -1434,14 +1365,12 @@ class DesktopViewer:
                             browser.held[tab.member] = new_tab
                         session.host_watched_tab = new_tab
                         browser.notify_view()
-                    # The owner's own new tab opens on a search page, as a browser's start page would.
                     with suppress(BrowserError, OSError, TimeoutError):
                         async with asyncio.timeout(10):
                             await navigate_host_page(browser, new_tab, NEW_TAB_URL)
                 elif action == "navigate" and isinstance(event.get("url"), str) and len(event["url"]) <= 8192:
                     await navigate_host_page(browser, tab, event["url"].strip())
                 elif action == "dialog":
-                    # The owner answers the dialog a headless Chrome never draws, under the lease as any page input (#336).
                     dialog, text = tab.dialog, event.get("text")
                     if (not owned or dialog is None or event.get("dialog") != dialog["dialog_id"]
                             or text is not None and (not isinstance(text, str) or len(text) > 2000
@@ -1449,8 +1378,6 @@ class DesktopViewer:
                         return False
                     await browser.answer_dialog(tab, dialog, event.get("accept") is True, text)
                 elif action == "auth":
-                    # The owner answers the site's sign-in prompt, which Chrome never draws here, under the lease. The
-                    # user name and password go to Chrome alone: nothing keeps or shows them.
                     auth, user, password = tab.auth, event.get("username"), event.get("password")
                     accept = event.get("accept") is True
                     if (not owned or auth is None or event.get("auth") != auth["auth_id"]
@@ -1459,7 +1386,6 @@ class DesktopViewer:
                         return False
                     await browser.answer_auth(tab, auth, (user, password) if accept else None)
                 elif action == "upload":
-                    # Files the owner chose for the page's file chooser, from the upload store under their own names.
                     chooser, files = tab.chooser, event.get("files")
                     if (not owned or chooser is None or event.get("chooser") != chooser["chooser_id"]
                             or not isinstance(files, list) or self.stored_path is None
@@ -1474,8 +1400,6 @@ class DesktopViewer:
                         if source is None:
                             return False
                         sources.append((source, name))
-                    # Copies made for a chooser that is gone by the time they are ready go again; once Chrome is given
-                    # them, they stay for the page to send.
                     paths = []
                     try:
                         for source, name in sources:
@@ -1488,7 +1412,6 @@ class DesktopViewer:
                         raise
                     await browser.choose_files(tab, chooser, paths)
                 elif action == "chooser":
-                    # The owner closes the chooser without files: the page gets none, as from a cancelled dialog.
                     if not owned or tab.chooser is None or event.get("chooser") != tab.chooser["chooser_id"]:
                         return False
                     tab.chooser = tab.chooser_node = None
@@ -1519,8 +1442,6 @@ class DesktopViewer:
             await self.close({"session": token})
         if self.relay:
             await self.relay.aclose()
-        # A vanished Chrome may never answer stopScreencast. Give cleanup a
-        # short grace period without tying relay lifetime to that CDP reply.
         if self.host_cleanup:
             _, unfinished = await asyncio.wait(self.host_cleanup, timeout=0.35)
             for task in unfinished:

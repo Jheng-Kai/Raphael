@@ -1,6 +1,3 @@
-"""Tests for opening anything: which addresses may be opened, the spoken domain, and the Windows
-settings pages. Nothing here opens anything."""
-
 import pytest
 
 from raphael_core.agent.opening import (
@@ -11,8 +8,6 @@ from raphael_core.agent.opening import (
     parse_domain,
     validate_url,
 )
-
-# --- the addresses that may be opened --------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -32,7 +27,7 @@ def test_a_public_https_page_may_be_opened(url):
 @pytest.mark.parametrize(
     "url",
     [
-        "http://example.com/",  # not said outright
+        "http://example.com/",
         "ftp://example.com/",
         "file:///C:/Windows/System32/cmd.exe",
         "javascript:alert(1)",
@@ -47,12 +42,12 @@ def test_a_public_https_page_may_be_opened(url):
         "https://192.168.0.1/admin",
         "https://10.0.0.5/",
         "https://169.254.169.254/latest/meta-data",
-        "https://8.8.8.8/",  # no address literals at all
+        "https://8.8.8.8/",
         "https://2130706433/",
         "https://router.local/",
         "https://printer.lan/",
         "https://nas.home.arpa/",
-        "https://intranet/",  # no dot: a name of the local network
+        "https://intranet/",
         "https://user:pw@example.com/",
         "https://example.com:8443/",
         "https:///nohost",
@@ -78,9 +73,6 @@ def test_the_surrounding_white_space_is_ignored_but_the_inside_is_not():
     assert validate_url("  https://example.com/  ") == "https://example.com/"
     assert validate_url("https://example.com/a b") is None
     assert validate_url("https://example.com/\x00") is None
-
-
-# --- a domain said outright ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -129,9 +121,6 @@ def test_what_is_no_public_domain_is_not_one(spoken):
     assert parse_domain(spoken) is None
 
 
-# --- the target as it is kept ----------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("raw", "clean"),
     [
@@ -146,9 +135,6 @@ def test_what_is_no_public_domain_is_not_one(spoken):
 )
 def test_the_polite_words_around_a_target_are_taken_off(raw, clean):
     assert clean_target(raw) == clean
-
-
-# --- the Windows settings pages --------------------------------------------------------------------
 
 
 def test_every_settings_page_is_a_plain_ms_settings_uri_and_none_is_listed_twice():
@@ -238,7 +224,5 @@ def test_the_word_for_settings_alone_is_no_page_but_the_settings_app():
 
 
 def test_a_name_without_the_word_for_settings_waits_for_the_last_stage():
-    # The page named alone is the last stage, after the apps: a name that is also an app (the
-    # camera) is the app unless "settings" was said.
     assert match_settings("bluetooth", bare=False) is None
-    assert match_settings("camera settings", bare=False) is None  # there is no camera page
+    assert match_settings("camera settings", bare=False) is None

@@ -1,5 +1,3 @@
-"""Bounded standard-library WebSocket/RFB views of one computer screen."""
-
 import base64
 import hashlib
 import secrets
@@ -14,7 +12,6 @@ def require(condition, detail):
         raise AssertionError(detail)
 
 
-# DES permutations and S-boxes (FIPS PUB 46-3). Bit positions are one-based, MSB first.
 IP = (
     58,50,42,34,26,18,10,2,60,52,44,36,28,20,12,4,
     62,54,46,38,30,22,14,6,64,56,48,40,32,24,16,8,
@@ -70,7 +67,6 @@ def permute(value, table, bits):
 
 
 def des_encrypt(key, block):
-    """Encrypt one 8-byte block with single DES; used only for VNC authentication."""
     if len(key) != 8 or len(block) != 8:
         raise ValueError('DES needs an 8-byte key and block')
     key = permute(int.from_bytes(key, 'big'), PC1, 64)
@@ -110,8 +106,6 @@ class UpgradeRefused(AssertionError):
 
 
 class WebSocket:
-    """A bounded binary WebSocket stream, including fragmented messages and ping."""
-
     def __init__(self, sock, host, path, *, origin=None):
         self.sock, self.pending = sock, bytearray()
         self.fragment = False
@@ -182,7 +176,6 @@ SHIFTED = frozenset('~!@#$%^&*()_+{}|:"<>?')
 
 
 def keystrokes(character):
-    """The (keysym, down) events of one character on a US keyboard: Shift_L around the ones that need it."""
     require(len(character) == 1 and (character in FUNCTION_KEYS or " " <= character <= "~"),
             f"Expected one printable ASCII character or a newline or tab, observed {character!r}")
     key = FUNCTION_KEYS.get(character, ord(character))
@@ -230,22 +223,15 @@ class Rfb:
             self.stream.sendall(struct.pack(">BBxxI", 4, 0, key))
 
     def type_text(self, text):
-        """Type `text` at a screen the way a person at a keyboard does: a character that is Shift's on a US keyboard is
-        sent with Shift held, as a browser's page holds it. A view server types only the key it is sent: measured on a
-        real computer, `!@#$%^&*_+{}|:>?~` sent as bare keysyms never arrived, and `()<` and capitals only
-        by luck of the layout; with Shift_L held around each, all of them did. Only this keyboard is meant: a character
-        of another layout is not sent."""
         for character in text:
             for key, down in keystrokes(character):
                 self.stream.sendall(struct.pack(">BBxxI", 4, down, key))
 
     def close_window(self):
         for key, down in ((0xffe9, 1), (0xffc1, 1), (0xffc1, 0), (0xffe9, 0)):
-            self.stream.sendall(struct.pack(">BBxxI", 4, down, key))  # Alt+F4
+            self.stream.sendall(struct.pack(">BBxxI", 4, down, key))
 
     def updates(self, rectangle):
-        """Ask for raw pixels and yield each rectangle as (x, y, width, height, BGRX bytes), then None when its
-        framebuffer update ends. One rectangle is held at a time: an update may name 4096 of a screen each."""
         x, y, width, height = rectangle
         require(0 <= x < x + width <= 1280 and 0 <= y < y + height <= 900,
                 f"Expected pixel request inside one screen, observed {rectangle}")
@@ -277,7 +263,6 @@ class Rfb:
         pixels, covered = [None] * (width * height), 0
         for update in self.updates(rectangle):
             if update is None:
-                # Whole only at an update's end: a bad rectangle later in the same update still refuses the picture.
                 if covered == width * height:
                     return pixels
                 continue
@@ -292,8 +277,6 @@ class Rfb:
         raise AssertionError(f"Expected {width * height} raw pixels, observed {covered}")
 
     def frame(self):
-        """One whole screen as raw BGRX bytes. Rows are placed whole: pixels() spends a second on a screen, one
-        Python step per pixel, and an owner's press waits for this picture while a seat is being taught."""
         width, height = 1280, 900
         frame, seen = bytearray(width * height * 4), bytearray(width * height)
         for update in self.updates((0, 0, width, height)):
@@ -317,7 +300,6 @@ def png_stream(rows, width, height):
 
 
 def png(pixels, width=1280, height=900):
-    """Encode raw BGR pixels as an 8-bit RGB PNG with filter-zero rows."""
     require(len(pixels) == width * height, "Expected a full screen of pixels")
     rows = b"".join(b"\0" + b"".join(pixel[::-1] for pixel in pixels[y * width:(y + 1) * width])
                     for y in range(height))
@@ -325,7 +307,6 @@ def png(pixels, width=1280, height=900):
 
 
 def png_frame(frame, width=1280, height=900):
-    """The PNG png() makes, from Rfb.frame()'s BGRX bytes, without a Python step per pixel."""
     require(len(frame) == width * height * 4, "Expected a full screen of pixels")
     colours = bytearray(width * height * 3)
     colours[0::3], colours[1::3], colours[2::3] = frame[2::4], frame[1::4], frame[0::4]
@@ -334,7 +315,6 @@ def png_frame(frame, width=1280, height=900):
 
 
 def capture(port, password, screen, *, timeout=10):
-    """Blocking capture from the screen's authenticated clipped view; call in a thread."""
     if type(screen) is not int or not 1 <= screen <= 6:
         raise ValueError("Expected screen 1 through 6")
     deadline = time.monotonic() + timeout

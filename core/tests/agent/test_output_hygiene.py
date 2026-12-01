@@ -1,9 +1,3 @@
-"""Text the system keeps for itself never reaches the owner as a member's words (R-TEXT-05 to R-TEXT-08).
-
-Replies that were a planning note the model wrote to itself, a quoted example standing in for the answer,
-「見 detail」 pointing at a field the conversation folds away, and the line that a member woke the computer, written as the
-member's reply. The fixtures here are written for the shapes, not copied from real conversations.
-"""
 import json
 from unittest.mock import AsyncMock
 
@@ -24,8 +18,6 @@ from .test_owner_questions import wired  # noqa: F401
 from .test_service import make_rig  # noqa: F401
 from background.conftest import plugins  # noqa: F401
 
-# --- R-TEXT-05: a planning note is not a reply -----------------------------------------------------------------------------
-
 NOTE = ("The owner answered both questions. Q1 is right. For Q2 I should explain that the window has passed, and I should "
         "ask about the tax form last.")
 
@@ -34,20 +26,18 @@ def test_a_note_to_itself_before_the_answer_is_taken_out_of_the_reply():
     said = "好，第一題答對了。\n\n第二題的期限已經過了，所以不能再領。"
     reply, note = split_notes(NOTE + "\n\n" + said, "zh-TW")
     assert reply == said and note == NOTE
-    # The note may run straight into the answer on the same line, and a frame stays around what is left.
     reply, note = split_notes("《答。" + NOTE + " " + said + "》", "zh-TW")
     assert reply == "《答。" + said + "》" and note == NOTE
-    # A title of the owner's language in the note does not hide it.
     assert split_notes("先生 (Alex) answered both questions, and I should explain the window.\n\n好的。我來說明。", "zh-TW")[1]
 
 
 @pytest.mark.parametrize("text", [
-    "好，我來看一下。",                                                               # nothing English
-    "OK. 好的，已經處理了。",                                                         # too short to be a note
-    "Dear Anna, I should like to thank you for the lovely gift you sent us last week.\n\n這是你要的英文信。",  # a draft the owner asked for
-    "The update goes out on Friday and the notes are on the release page for anyone who needs them.\n\n詳情在發布頁。",  # no planning
-    "```\nI should respond to the user with the plan and then ask about the form\n```\n\n這是範例。",  # code
-    "- I should respond to the user, explain the plan and ask about the form\n\n這是範例。",         # a list item
+    "好，我來看一下。",
+    "OK. 好的，已經處理了。",
+    "Dear Anna, I should like to thank you for the lovely gift you sent us last week.\n\n這是你要的英文信。",
+    "The update goes out on Friday and the notes are on the release page for anyone who needs them.\n\n詳情在發布頁。",
+    "```\nI should respond to the user with the plan and then ask about the form\n```\n\n這是範例。",
+    "- I should respond to the user, explain the plan and ask about the form\n\n這是範例。",
 ])
 def test_an_english_beginning_that_is_the_reply_stays(text):
     assert split_notes(text, "zh-TW") == (text, "")
@@ -80,8 +70,6 @@ async def test_a_note_in_a_cli_answer_is_not_stored_as_a_reply(make_rig, monkeyp
     assert replies and all("The owner answered" not in text and "I should" not in text for text in replies)
 
 
-# --- R-TEXT-06: the outermost frame wins -------------------------------------------------------------------------------------
-
 def test_a_frame_quoted_inside_a_long_reply_is_words_and_the_outer_frame_is_the_one_taken_off():
     pad = "字" * (MEMBER_TEXT_MAX - 100)
     quoted = "《答。請問這個介面支援串流嗎？》"
@@ -90,8 +78,7 @@ def test_a_frame_quoted_inside_a_long_reply_is_words_and_the_outer_frame_is_the_
         reply = parse_reply(text, "zh-TW", long=True, literal=literal)
         assert reply.prefix == "答" and len(reply.messages) == 2
         assert reply.text.startswith("提示詞如下：") and reply.text.endswith("以上")
-        assert quoted in reply.text and reply.text.count("《") == 1  # the example is whole, the outer mark is off
-    # The same reply handed over as one authored message, and as messages of its own: no piece loses a mark that is words.
+        assert quoted in reply.text and reply.text.count("《") == 1
     assert parse_reply({"messages": [text]}, "zh-TW", long=True).text == reply.text
 
 
@@ -110,20 +97,17 @@ def test_a_book_title_that_ends_a_piece_does_not_close_the_reply_early():
 
 
 def test_the_displayed_line_of_a_reply_opens_only_where_no_line_is_open():
-    # A quoted frame at the start of a piece of one reply is the reply's words; two replies in a row are two lines.
     assert plain_replies(["《答。前言", "《答。範例》", "結尾》"]) == ["前言", "《答。範例》", "結尾"]
     assert plain_replies(["《了。已建立。》", "《答。好的》"]) == ["已建立。", "好的"]
     assert plain_replies(["《答。第一段", "第二段", "第三段》"]) == ["第一段", "第二段", "第三段"]
     assert plain_replies(["推薦你看《三體》", "《三體》是一部小說。"]) == ["推薦你看《三體》", "《三體》是一部小說。"]
 
 
-# --- R-TEXT-07: no pointer to a field the conversation folds away ------------------------------------------------------------
-
 def test_a_reply_that_sends_the_owner_to_detail_says_what_it_pointed_at():
     reply = parse_reply({"text": "已更新例行工作。完整新提示詞見 detail。下次執行是明天。", "detail": "新提示詞全文：每天整理市場。"}, "zh-TW")
     assert "detail" not in reply.text and "見" not in reply.text
     assert reply.text == "已更新例行工作。下次執行是明天。\n\n新提示詞全文：每天整理市場。"
-    assert reply.detail is None  # it is said where they read, not kept in the field
+    assert reply.detail is None
 
 
 def test_a_pointer_in_the_words_of_a_member_goes_too_and_its_messages_carry_what_it_pointed_at():
@@ -135,7 +119,6 @@ def test_a_pointer_in_the_words_of_a_member_goes_too_and_its_messages_carry_what
 
 def test_a_pointer_with_no_detail_behind_it_is_taken_out_and_the_word_in_prose_stays():
     assert parse_reply({"text": "做好了。見 detail。", "detail": ""}, "zh-TW").text == "做好了。"
-    # The word as a word, and a pointer inside a quoted block of code, are the words of the reply.
     kept = "Explain it in detail, then show the `detail` key of the JSON.\n\n```\nsee `detail` field\n```"
     assert parse_reply({"text": kept, "detail": ""}, "en", plain=True).text == kept
     assert parse_reply({"text": "每個細節都在這裡。", "detail": "收據"}, "zh-TW").detail == "收據"
@@ -146,8 +129,6 @@ def test_a_detail_that_is_only_receipts_stays_a_receipt():
     assert reply.text == "已完成，結果如上。" and reply.detail == "查了三個來源"
 
 
-# --- R-TEXT-08: the wake line is no reply ------------------------------------------------------------------------------------
-
 @pytest.fixture
 async def waking_owner(tmp_path, conn, make_rig, client):
     runtime = Runtime()
@@ -155,7 +136,7 @@ async def waking_owner(tmp_path, conn, make_rig, client):
 
     async def start(target):
         runtime.raw = container(vm, target, runtime)
-        vm.wake_notice(target)  # LocalVm._start says so once, when a computer that was asleep has been started
+        vm.wake_notice(target)
         return {"ready": True}
     vm.start = AsyncMock(side_effect=start)
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)

@@ -63,7 +63,6 @@ describe("rendered look checks", () => {
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
   it("rejects words, a face or a recovery button drawn over an absent computer's wallpaper", () => {
-    // An offline computer shows its wallpaper alone and the whole screen is the one press that starts it.
     const browser = new Window();
     const markup = extra => `<section class="desktop-panel"><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge"><span class="desktop-open-pill">Open</span></button></div></section>`;
     browser.__look = { calls: [] };
@@ -103,7 +102,6 @@ describe("rendered look checks", () => {
       finally { window.happyDOM.abort(); }
     };
     expect(run("")).toHaveLength(1);
-    // The row lit as one, the switch on its fill: what Connect Apps and the member settings page do.
     expect(run(".row:hover { background: #ededed; } .row > .btn.open:hover { background: transparent; }")).toHaveLength(0);
   });
   it("rejects a visible control to the right of a switch", () => {
@@ -298,11 +296,9 @@ describe("rendered look checks", () => {
     const board = browser.document.querySelector(".look-slime-board");
     try {
       expect(checkRendered("slime-crown")).toEqual({ check: "slime-crown", surfaces: 50 });
-      // a face outside the window is clipped by the board and is not in the screenshot
       const container = browser.document.querySelector(".mb-av-slime"), first = container.querySelector(".slime-surface");
       place(container, { left: 10, top: 950, right: 50, bottom: 990, width: 40, height: 40 });
       expect(() => checkRendered("slime-crown")).toThrow("1 of 50 slimes lie outside the 720x900 window");
-      // a container shrunk to nothing is not in it either, wherever it is
       place(container, { left: 10, top: 950, right: 10, bottom: 950, width: 0, height: 0 });
       expect(() => checkRendered("slime-crown")).toThrow("1 of 50 slimes have no size");
       place(container, inside);
@@ -310,19 +306,16 @@ describe("rendered look checks", () => {
       expect(() => checkRendered("slime-crown")).toThrow("1 of 50 slimes have no size");
       place(first, inside);
       expect(checkRendered("slime-crown")).toEqual({ check: "slime-crown", surfaces: 50 });
-      // a board that lost one of the samples it was asked for, and one that does not say how many it was asked for
       container.remove();
       expect(() => checkRendered("slime-crown")).toThrow("the board draws 49 slimes of the 50 it was asked for");
       board.prepend(container);
       delete board.dataset.samples;
       expect(() => checkRendered("slime-crown")).toThrow("of the NaN it was asked for");
       board.dataset.samples = "50";
-      // a second copy in the rim behind the first
       const rim = browser.document.querySelector(".slime-rim");
       rim.innerHTML = '<g class="slime-crown"></g>';
       expect(() => checkRendered("slime-crown")).toThrow("2 crowns are in the drawing");
       rim.innerHTML = "";
-      // a transform of its own, read about another origin by an engine, sets the crown down elsewhere
       const crown = browser.document.querySelector(".slime-crown");
       crown.setAttribute("transform", "translate(71.6 33.7) rotate(30)");
       expect(() => checkRendered("slime-crown")).toThrow("transform of its own");
@@ -495,11 +488,8 @@ describe("rendered look checks", () => {
       win.document.elementFromPoint = () => win.document.getElementById(cover);
       return auditDocument(win.document, { width: 1120, height: 900 }, [], []).productRules.filter(item => item.rule === 'R-UI-145').map(item => item.text);
     };
-    // The thread's file card has scrolled under the row: the row, or its pill, stands there on purpose.
     expect(found('row')).toEqual([]);
-    // A part of the row over the thread's file card is the row doing its work; over the row's own button it is a finding.
     expect(found('pill')).toEqual(['Share']);
-    // Anything else over the row's own button, or over the thread's, is still a finding.
     expect(found('panel')).toEqual(['Share', 'Open file']);
     win.happyDOM.abort();
   });
@@ -513,10 +503,7 @@ describe("rendered look checks", () => {
       win.document.elementFromPoint = () => win.document.getElementById(cover);
       return auditDocument(win.document, { width: 1120, height: 900 }, [], []).productRules.filter(item => item.rule === 'R-UI-145').map(item => item.text);
     };
-    // A report's tab has scrolled under the floating composer: it stands there on purpose, and the page scrolls it clear.
     expect(found('composer')).toEqual([]);
-    // Over the composer's own button anything else is still a finding, even what stands in the same row; so is anything else over the
-    // page, and a composer over a thread, which never runs under it.
     expect(found('notice')).toEqual(['送出']);
     expect(found('panel')).toEqual(['全部', '送出', 'Open file']);
     expect(found('thread-composer')).toEqual(['全部', '送出', 'Open file']);
@@ -814,7 +801,6 @@ describe("rendered look checks", () => {
   it("rejects known English interface labels while preserving user content and brands", () => {
     const window = new Window();
     window.document.body.innerHTML = '<button>Save</button><button>Raphael</button><p class="message-text">Save</p><button hidden>Cancel</button>';
-    // A browser gives a hidden button no box; the DOM double does not, so say it (R-UI-140 asks for the box).
     for (const element of window.document.querySelectorAll('*')) { element.getBoundingClientRect = () => ({ left: 10, top: 10, right: 110, bottom: 40, width: 100, height: 30 }); if (element.hidden) element.getClientRects = () => []; }
     const result = auditDocument(window.document, { width: 1120, height: 900 }, [], null, ['Save', 'Cancel', 'Raphael']);
     expect(result.productRules.map(item => item.rule)).toEqual(['R-UI-14']);
@@ -824,7 +810,6 @@ describe("rendered look checks", () => {
     window.document.body.innerHTML = '<button><span class="mt" lang="en">English</span></button><button><span lang="zh-TW">English</span></button><button>English</button>';
     for (const element of window.document.querySelectorAll('*')) element.getBoundingClientRect = () => ({ left: 10, top: 10, right: 110, bottom: 40, width: 100, height: 30 });
     const result = auditDocument(window.document, { width: 1120, height: 900 }, [], null, ['English']);
-    // Only the unmarked label and the one marked as the window's own language are interface copy.
     expect(result.productRules.map(item => item.rule)).toEqual(['R-UI-14', 'R-UI-14']);
     expect(result.productRules.map(item => item.tag)).toEqual(['span', 'button']);
   });
@@ -860,22 +845,18 @@ describe("rendered look checks", () => {
   });
   it.each(["light", "dark"])("keeps the computer takeover preview icon readable on hover for every member colour in %s (R-UI-52)", theme => {
     const window = new Window();
-    // happy-dom leaves colours and background-image: initial authored; the browser resolves RGB and none.
     const resolvedRGB = css => css.replace(/#[0-9a-f]{6}\b/gi, hex => `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(",")})`).replace(/\btransparent\b/g, "rgba(0,0,0,0)");
     const css = ["styles", "agent", "card", "desktop-viewer"].map(name => readFileSync(new URL(`../../src/main/${name}.css`, import.meta.url), "utf8").replace(/^@import .+$/gm, "")).join("\n");
     window.document.documentElement.dataset.theme = theme;
     window.document.head.innerHTML = `<style>${resolvedRGB(css)}</style>`;
     const picker = window.document.createElement("div");
     picker.innerHTML = slimeCharactersHTML(null, value => value);
-    // Every slime the picker offers, and the plain colours a member without a face of its own wears.
     const colours = [...[...picker.querySelectorAll("button")].map(button => slimeColorOf({ id: 1, avatar: `slime:${button.dataset.slimeCharacter}` })),
       ...new Set(Array.from({ length: 40 }, (_, id) => slimeColorOf({ id })))];
     expect(colours.length).toBeGreaterThan(20);
     vi.stubGlobal("document", window.document);
     vi.stubGlobal("Element", window.Element);
     try {
-      // Reuse one real preview: accumulating every colour in the document makes
-      // each style invalidation and hover-selector audit revisit all earlier previews.
       const chat = window.document.createElement("div");
       chat.className = "page-agent mb-chat";
       chat.dataset.memberBubble = theme;
@@ -895,7 +876,6 @@ describe("rendered look checks", () => {
         expect(failures, colour).toEqual([]);
       }
     } finally { vi.unstubAllGlobals(); window.happyDOM.abort(); }
-  // It audits every member colour in four stylesheets: about 3 s alone, past the 5 s default when the whole suite runs.
   }, 30000);
   it("rejects a disabled control whose reason exists only in a title (R-UI-69)", () => {
     const { window, audit } = productAudit('<div><button disabled title="Needs an API key">Add</button></div>');
@@ -1087,14 +1067,10 @@ describe("rendered look checks", () => {
     foot.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 84, width: 1000, height: 84 });
     back.getBoundingClientRect = () => ({ left: 452, top: 18, right: 488, bottom: 54, width: 36, height: 36 });
     primary.getBoundingClientRect = () => ({ left: 500, top: 12, right: 548, bottom: 60, width: 48, height: 48 });
-    // Two circles side by side in the middle: a primary as wide as its drawing is right here, since only the
-    // welcome's pill fills its row.
     expect(audit().productRules).toEqual([]);
-    // One at each end of the row is the foot layout the rule rejects.
     back.getBoundingClientRect = () => ({ left: 50, top: 12, right: 98, bottom: 60, width: 48, height: 48 });
     primary.getBoundingClientRect = () => ({ left: 902, top: 12, right: 950, bottom: 60, width: 48, height: 48 });
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-37']);
-    // A wide pill beside a small circle is the foot of that morning.
     back.getBoundingClientRect = () => ({ left: 320, top: 12, right: 364, bottom: 56, width: 44, height: 44 });
     primary.getBoundingClientRect = () => ({ left: 372, top: 12, right: 680, bottom: 56, width: 308, height: 44 });
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-37']);
@@ -1132,17 +1108,13 @@ describe("rendered look checks", () => {
   });
   it("rejects a button that destroys standing open on a page (R-UI-56)", () => {
     const rule = html => productAudit(html).audit().productRules.filter(item => item.rule === 'R-UI-56').map(item => item.text || item.tag);
-    // In the open: the words a clear, a delete or a removal goes by, on a word button or an icon's label, in each language.
     expect(rule('<section class="mem"><div class="action-row"><button class="btn danger">全部清除</button></div></section>')).toEqual(['全部清除']);
     expect(rule('<div class="row"><button class="btn danger">確定清除？</button></div>')).toEqual(['確定清除？']);
     expect(rule('<div class="row"><button class="btn icon" aria-label="移除 小晴"></button></div><div class="row"><button class="btn icon" aria-label="Delete Paraformer"></button></div>')).toHaveLength(2);
     expect(rule('<div class="row"><button class="btn">Clear all</button></div><div class="row"><button class="btn">すべて消去</button></div><div class="row"><button class="btn">音声入力の履歴を削除</button></div>')).toHaveLength(3);
-    // The ⋯ and the menu it opens are where they belong, and the Settings window is still a page.
     expect(rule('<div class="row"><button class="btn icon" data-overflow aria-label="「共同記憶」的選項"></button></div><div class="menu" role="menu"><button role="menuitem" class="danger">全部清除</button></div>')).toEqual([]);
     expect(rule('<div class="modal" role="dialog"><div class="row"><button class="btn danger">清除</button></div></div>')).toEqual(['清除']);
-    // A question that replaces a row in its own place is no dialog: the red confirmation dialog asks instead.
     expect(rule('<div class="lm-row"><div class="lm-confirm"><button class="btn danger">刪除</button></div></div>')).toEqual(['刪除']);
-    // A dialog about one thing, what is being composed, and words that destroy nothing.
     for (const allowed of [
       '<div class="mb-dialog" role="dialog"><button class="btn danger">刪除例行任務</button></div>',
       '<div class="cs-dialog" role="dialog"><button class="btn danger">移除</button></div>',
@@ -1160,7 +1132,6 @@ describe("rendered look checks", () => {
     const page = control => `<section class="svc-page"><div class="svc-card"><div class="row"><div class="lbl">Key</div><div class="ctl">${control}</div></div></div></section>`;
     const remove = '<button class="btn icon danger row svc-remove" aria-label="Remove Brave"></button>';
     expect(rules(page(remove))).toEqual([]);
-    // the same icon off a service's page, or another removal on it, is still refused
     expect(rules(`<div class="row"><div class="ctl">${remove}</div></div>`)).toEqual(['R-UI-11', 'R-UI-56']);
     expect(rules(page('<button class="btn icon danger row" aria-label="Remove Brave"></button>'))).toEqual(['R-UI-11', 'R-UI-56']);
   });
@@ -1334,7 +1305,6 @@ describe("rendered look checks", () => {
     window.document.body.innerHTML = '<div id="tab" hidden style="display:flex"><span>Slimes</span></div><div id="closed" hidden><p id="inner" hidden style="display:block">Inner</p></div><div id="held" hidden style="display:flex"></div>';
     const box = { left: 10, top: 10, right: 100, bottom: 40, width: 90, height: 30 };
     for (const element of window.document.querySelectorAll("*")) { element.getBoundingClientRect = () => box; element.getClientRects = () => []; }
-    // Only the drawn one has a box: `inner` sits in a hidden parent and `held` is hidden yet its own rule is overridden with no box in the tree.
     window.document.getElementById("tab").getClientRects = () => [box];
     const drawn = auditDocument(window.document, { width: 1120, height: 900 }, []).productRules.filter(item => item.rule === "R-UI-140");
     expect(drawn.map(item => item.id)).toEqual(["tab"]);
@@ -1394,17 +1364,13 @@ describe("rendered look checks", () => {
     window.document.querySelector("#panel").style.backgroundColor = "rgb(0, 0, 0)";
     const strip = () => auditDocument(window.document, { width: 1920, height: 1080 }, []).productRules.filter(item => item.rule === "R-UI-141");
     const stack = { under: ["#page"], over: ["#panel", "#page"] };
-    // The panel shows at the strip's right end while the page lies below the strip: a black block over a page of another colour.
     window.document.elementsFromPoint = (x, y) => (y < 32 && x >= 1460 ? stack.over : stack.under).map(selector => window.document.querySelector(selector));
     expect(strip().map(item => item.rule)).toEqual(["R-UI-141"]);
-    // Where the strip is the page's own surface (the fix), nothing stands apart.
     window.document.elementsFromPoint = () => [window.document.querySelector("#page")];
     expect(strip()).toEqual([]);
-    // Under a dialog's dim the strip has no surface of its own: a bright one over the dim is a broken layer.
     window.document.body.insertAdjacentHTML("beforeend", '<div class="mb-scrim"></div>');
     const scrim = window.document.querySelector(".mb-scrim");
     window.document.querySelector(".window-chrome").style.backgroundColor = "rgb(255, 255, 255)";
-    // A scrim that is kept closed dims nothing, so the strip's own surface is no fault.
     scrim.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
     expect(strip()).toEqual([]);
     scrim.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1920, bottom: 1080, width: 1920, height: 1080 });
@@ -1422,10 +1388,8 @@ describe("rendered look checks", () => {
     window.document.querySelector("#bubble").style.backgroundColor = "rgb(247, 247, 247)";
     const strip = () => auditDocument(window.document, { width: 1120, height: 900 }, []).productRules.filter(item => item.rule === "R-UI-141");
     const at = selectors => selectors.map(selector => window.document.querySelector(selector));
-    // The bubble's top edge (y = 9) lies between the two samples, in the scroller that reaches under the strip.
     window.document.elementsFromPoint = (x, y) => at(y < 9 ? ["#scroll", "#page"] : ["#bubble", "#scroll", "#page"]);
     expect(strip()).toEqual([]);
-    // The same colours with no scroller around the bubble are a block of another colour under the strip.
     window.document.querySelector("#scroll").style.overflowY = "visible";
     expect(strip().map(item => item.rule)).toEqual(["R-UI-141"]);
   });
@@ -1438,10 +1402,8 @@ describe("rendered look checks", () => {
     window.document.querySelector("#page").style.backgroundColor = "rgb(10, 10, 10)";
     const strip = () => auditDocument(window.document, { width: 1120, height: 900 }, []).productRules.filter(item => item.rule === "R-UI-141");
     const at = selectors => selectors.map(selector => window.document.querySelector(selector));
-    // The flat controls overlap the cover at the right end of the strip.
     window.document.elementsFromPoint = (x, y) => at(y < 32 && x >= 982 ? [".window-controls", "#cover", "#page"] : ["#cover", "#page"]);
     expect(strip()).toEqual([]);
-    // A backing over a plain surface is a block of its own colour.
     window.document.querySelector(".window-controls").style.backgroundColor = "rgba(200, 200, 200, 0.72)";
     window.document.elementsFromPoint = (x, y) => at(y < 32 && x >= 982 ? [".window-controls", "#page"] : ["#page"]);
     expect(strip().map(item => item.rule)).toEqual(["R-UI-141"]);
@@ -1498,7 +1460,6 @@ describe("rendered look checks", () => {
 
 it("rejects divergent store add classes, row markup and card styling", () => {
   const browser = new Window();
-  // The apps of the one view: a row is the mark on its tile and the name, and at the right 連結 (or its state); nothing it would have to explain.
   const row = `<div class="cs-card" style="display:flex"><button class="btn cs-main" data-conn="open-store"><span class="cs-tile"></span><span class="tx"><span class="nm">App</span></span></button><button class="btn cs-connect" data-conn="join">連結</button></div>`;
   browser.document.body.innerHTML = row + row;
   const previous = { document: globalThis.document, window: globalThis.window };
@@ -1556,13 +1517,11 @@ it("rejects a Composio row that the dialog's edge cuts, or that sinks under its 
   vi.stubGlobal('document', doc); vi.stubGlobal('window', browser); vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
   try {
     expect(checkRendered("composio-foot").lines).toBe(1);
-    // The dialog's edge cuts through the second line of the sentence.
     lineBox = box(480, 504);
     expect(() => checkRendered("composio-foot")).toThrow("no line of the sentence is cut");
     lineBox = box(440, 456); rowBox = box(430, 540);
     expect(() => checkRendered("composio-foot")).toThrow("the whole row is inside the dialog's visible part");
     rowBox = box(430, 480);
-    // The list's last row is under the row at the end of the list.
     cardBox = box(440, 500);
     expect(() => checkRendered("composio-foot")).toThrow("last row is above the Composio row");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
@@ -1577,17 +1536,14 @@ it("rejects a price broken inside a part that a line of its row could hold, and 
   price.checkVisibility = () => true; price.getBoundingClientRect = () => ({ width: 200, height: 40 });
   Object.defineProperty(row, 'clientWidth', { value: 500 });
   let lines = 1, natural = 200, nameFits = true;
-  // A range reports as many lines as the test says, and its width when nowrap is the part's own.
   doc.createRange = () => ({ setStart() {}, setEnd() {}, getClientRects: () => Array.from({ length: lines }, (_, line) => ({ top: line * 16, bottom: line * 16 + 14, width: 80, height: 14 })), getBoundingClientRect: () => ({ width: natural }) });
   Object.defineProperty(strong, 'clientWidth', { get: () => 50 }); Object.defineProperty(strong, 'scrollWidth', { get: () => nameFits ? 50 : 90 });
   strong.checkVisibility = () => true; strong.getBoundingClientRect = () => ({ width: 50, height: 16 });
   vi.stubGlobal('document', doc); vi.stubGlobal('window', browser); vi.stubGlobal('NodeFilter', browser.NodeFilter); vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
   try {
     expect(checkRendered("price-parts")).toMatchObject({ prices: 1, parts: 2, wrapped: 0 });
-    // Every part on two lines while one line of the row is wide enough for it.
     lines = 2;
     expect(() => checkRendered("price-parts")).toThrow("is broken across lines though a line of its row holds");
-    // A part longer than the whole line may wrap.
     natural = 900;
     expect(checkRendered("price-parts").wrapped).toBe(2);
     lines = 1; natural = 200; nameFits = false;

@@ -1,6 +1,3 @@
-"""S16 through production RPC, loops and authenticated MCP, with honest fake brains on both sides: each says only
-the codes it can see, so a quick question that lands elsewhere, cannot read Raphael's one conversation or is answered
-by the wrong model shows in what it says."""
 import re
 from dataclasses import replace
 
@@ -28,7 +25,6 @@ API, CLI = "fake/quick-model", "cli:codex:owner-model?effort=high"
 
 
 def honest(system, user):
-    """Repeat a code it is told; asked for one, name only those its own context shows."""
     question = user.split("<question>", 1)[1].split("</question>", 1)[0] if "<question>" in user else user
     if told := CODE.search(question):
         return f"收到，本次代號是 {told.group()}。"
@@ -75,7 +71,6 @@ def honest_cli(monkeypatch, sessions=None):
 
 
 def brains_for(brain):
-    """The run's own model asks the quick questions; the other brain's answers the formal chat."""
     return (API, CLI) if brain == "A" else (CLI, API)
 
 
@@ -92,13 +87,10 @@ async def test_s16_passes_on_both_brains_through_the_suite(tmp_path, monkeypatch
     assert result["actual_model"] == (model if brain == "A" else "owner-model")
     assert result["settings"] == {"quick_model": model.partition("?effort=")[0],
                                   "quick_effort": "high" if brain == "C" else "low", "agent_model": contrast}
-    # Each brain resumes only its own native session of the one conversation.
     assert sessions[0] is None and sessions[-1] is not None
 
 
 async def test_s16_passes_on_the_codex_brain_alone_with_a_second_codex_model(tmp_path, monkeypatch):
-    # The owner keeps conversation tests on the Codex quota: live, a second Codex model on the formal side failed
-    # as a changed model because the suite expected the run's own model in every CLI turn.
     honest_cli(monkeypatch)
     formal = "cli:codex:formal-model?effort=low"
     result = await run_cell(S16, "C", CLI, tmp_path, client=HonestBrain(), brains=FakeBrains(tmp_path),
@@ -158,7 +150,7 @@ async def test_a_quick_question_that_cannot_read_what_was_typed_fails(tmp_path, 
         context = context_of(self, speaker, conversation_id, quick=quick, omit_cards=omit_cards)
         return replace(context, summary="", turns=[]) if quick else context
     monkeypatch.setattr(AgentService, "_memory_context", blind)
-    monkeypatch.setattr(AgentService, "_recall", lambda self, ask, context: "")  # nor does the index lend it the typed turn
+    monkeypatch.setattr(AgentService, "_recall", lambda self, ask, context: "")
     assert "one_conversation" in await run_s16(tmp_path, brain)
 
 

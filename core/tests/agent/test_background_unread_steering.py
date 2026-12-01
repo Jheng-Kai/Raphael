@@ -1,8 +1,3 @@
-"""Words the owner sent while a member's background task worked are settled the moment the task's model reads them, and come
-back to their conversation as a turn of their own when the task stops running without reading them, however it stops
-(R-QUEUE-11). The task runs in a real worker joined to the host by two queues (background/conftest.py), or as a Claude Code
-turn whose driver is a fake; the conversation is the real agent service's, with its real inbox."""
-
 import asyncio
 from types import SimpleNamespace
 
@@ -21,7 +16,6 @@ from background.conftest import call, plugins, report, turn, until, use  # noqa:
 
 
 def start_task(agent, background, model="fake/model"):
-    """A task of Raphael's under way in the owner's conversation with him, as a hand-over starts one."""
     origin = agent.history.add(session_id="work", question="Plan the visit", route="delegate", prefix="", text="",
                                status="running", source="app", conversation_id=agent.service.conversations.main())
     task_id = background.service.submit(session_id="work", text="Plan the visit", language="en", model=model)
@@ -30,8 +24,6 @@ def start_task(agent, background, model="fake/model"):
 
 
 def api_task(background, way):
-    """The task's model is thinking (`started`) until `release`; then the task ends `way`, its model never given what the
-    owner wrote meanwhile."""
     state = SimpleNamespace(started=asyncio.Event(), release=asyncio.Event())
 
     async def thinking(**kwargs):
@@ -46,9 +38,6 @@ def api_task(background, way):
 
 
 def cli_task(agent, background, monkeypatch, tmp_path, *, reads=False, way="answered"):
-    """A Claude Code task at work (`started`) until `release`. One that `reads` then calls a tool of Raphael's, whose result
-    carries what the owner wrote meanwhile (`results`), and works on until `finish`; any other ends with its answer and no
-    further call, so that its model never reads those words (one "handed off" handed work to a colleague first)."""
     state = SimpleNamespace(started=asyncio.Event(), release=asyncio.Event(), finish=asyncio.Event(), results=[])
 
     class Driver:
@@ -77,7 +66,6 @@ def cli_task(agent, background, monkeypatch, tmp_path, *, reads=False, way="answ
             yield Event("final", "The visit is planned.")
 
     monkeypatch.setattr(cli, "Driver", Driver)
-    # The task's own model is the CLI; the conversation keeps its API model, which answers what the task gives back.
     brains = agent.service._cli_brains
     brains.home = tmp_path
     monkeypatch.setattr(brains, "command", lambda name: ["fake"])
@@ -97,7 +85,6 @@ async def test_words_a_background_task_never_read_become_their_own_turn(wired, c
     client.chats = [answer("Answer to B")]
     said = await asyncio.wait_for(typed(agent, "Request B"), 2)
     assert said["steered"] is True
-    # Handed to the task, not read yet: held for it, and not settled.
     assert agent.service._inbox.get(said["turn_id"])["state"] == "steering"
     if way == "stopped":
         await background.rpc.call("worker.cancel", {"task_id": task_id})
@@ -105,9 +92,8 @@ async def test_words_a_background_task_never_read_become_their_own_turn(wired, c
         background.links.last.kill()
     state.release.set()
     await until(lambda: settled(agent, said["turn_id"]) and not agent.service._drains)
-    if way != "handed off":  # a task that handed work off goes on once its colleague's answer is in
+    if way != "handed off":
         assert background.task(task_id).state != "running"
-    # Answered once, as a turn of its own; the task's model never had it.
     assert agent.service._inbox.get(said["turn_id"])["outcome"] == "completed"
     reply = agent.service.turn(said["turn_id"])
     assert (reply.status, reply.route, reply.text) == ("done", "answer", "Answer to B")
@@ -115,7 +101,6 @@ async def test_words_a_background_task_never_read_become_their_own_turn(wired, c
     assert "Request B" not in str(background.client.chat_calls)
     assert not background.service.words_held()
     if way == "asked the owner":
-        # The task waits for its answer, and its card still does.
         assert [question["state"] for question in background.service.owner_questions.for_turn(origin)] == ["asked"]
 
 
@@ -250,7 +235,6 @@ async def test_words_a_background_task_reads_are_settled_once_and_a_restart_neve
         state.finish.set()
     await until(lambda: background.task(task_id).state == "done")
     await until(lambda: not agent.service._drains)
-    # The task's end gives nothing back: the words were read, once, and never became a turn of their own.
     assert agent.service._inbox.get(said["turn_id"])["outcome"] == "steered"
     assert agent.service.turn(said["turn_id"]).route == "owner_input"
     assert client.chat_calls == []
@@ -386,8 +370,6 @@ async def test_a_task_waiting_for_a_yes_keeps_the_words_and_reads_them_when_it_g
     assert said["steered"] is True
     release.set()
     await until(lambda: background.task(task_id).state == "waiting")
-    # The task waits for the owner's yes and holds the words for when it goes on: they are not run, and they keep nothing
-    # else of the conversation waiting.
     assert agent.service._inbox.get(said["turn_id"])["state"] == "steering"
     assert background.service.words_held() == {said["turn_id"]}
     client.chats = [answer("Answer to the other question")]
@@ -396,7 +378,6 @@ async def test_a_task_waiting_for_a_yes_keeps_the_words_and_reads_them_when_it_g
     [question] = [params for method, params in background.notifications if method == "background.question"]
     await background.rpc.call("background.answer", {"task_id": task_id, "question_id": question["question_id"], "approved": True})
     await until(lambda: background.task(task_id).state == "done")
-    # It went on with the words given to its model, which settled them then, once.
     assert "Make it Monday" in str(background.client.chat_calls[1]["messages"])
     assert agent.service._inbox.get(said["turn_id"])["outcome"] == "steered"
     assert agent.service.turn(said["turn_id"]).route == "owner_input"
@@ -423,7 +404,6 @@ async def test_send_now_takes_words_back_from_the_background_task_that_holds_the
     await until(lambda: settled(agent, said["turn_id"]) and not agent.service._drains)
     release.set()
     await until(lambda: background.task(task_id).state == "done")
-    # Answered now as a turn of its own, and never by the task, which went on without it.
     assert agent.service._inbox.get(said["turn_id"])["outcome"] == "completed"
     assert agent.service.turn(said["turn_id"]).text == "Answer to B"
     assert "Request B" not in str(background.client.chat_calls)

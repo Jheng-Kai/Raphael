@@ -1,5 +1,3 @@
-//! WebView key events and the Win32 system menu have separate default handlers.
-
 use std::sync::{Arc, RwLock};
 
 use handy_keys::{Hotkey, Key, Modifiers};
@@ -17,7 +15,6 @@ use windows::Win32::{
 
 const SUBCLASS_ID: usize = 0x5241_4B4D;
 
-/// A snapshot of the worker's accepted agent bindings for the UI thread.
 pub(super) struct Guard(RwLock<Vec<Hotkey>>);
 
 impl Guard {
@@ -32,13 +29,11 @@ impl Guard {
         }
     }
 
-    /// Called once on the thread that created the window, during app setup.
     pub(super) fn install(self: &Arc<Self>, window: &tauri::WebviewWindow) {
         let Ok(hwnd) = window.hwnd() else {
             log::warn!("could not get the window handle for the quick-ask system menu guard");
             return;
         };
-        // SAFETY: setup runs on the thread that owns the live window.
         if !unsafe { self.attach(hwnd) } {
             log::warn!(
                 "could not guard the system menu for window {}",
@@ -47,11 +42,8 @@ impl Guard {
         }
     }
 
-    /// The caller owns the live window and installs this subclass once.
     unsafe fn attach(self: &Arc<Self>, hwnd: HWND) -> bool {
         let data = Arc::into_raw(Arc::clone(self));
-        // SAFETY: the raw Arc is owned by this subclass until WM_NCDESTROY, or taken back here
-        // if the install fails.
         unsafe {
             if SetWindowSubclass(hwnd, Some(window_proc), SUBCLASS_ID, data as usize).as_bool() {
                 return true;
@@ -93,8 +85,6 @@ fn held_modifiers() -> Modifiers {
     ]
     .into_iter()
     .filter_map(|(key, modifier)| {
-        // SAFETY: each value is a Win32 virtual-key code. GetKeyState reads the UI thread's
-        // keyboard queue at this message, so key releases still in the queue do not change it.
         (unsafe { GetKeyState(i32::from(key.0)) } < 0).then_some(modifier)
     })
     .fold(Modifiers::empty(), |held, modifier| held | modifier)
@@ -110,7 +100,6 @@ unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     let guard = data as *const Guard;
     if message == WM_NCDESTROY {
-        // SAFETY: this is the last message on the owning thread. Release the install's Arc.
         unsafe {
             let _ = RemoveWindowSubclass(hwnd, Some(window_proc), id);
             drop(Arc::from_raw(guard));
@@ -121,7 +110,6 @@ unsafe extern "system" fn window_proc(
         log::debug!("quick ask: suppressed the Alt+Space system menu");
         return LRESULT(0);
     }
-    // SAFETY: these arguments came from Windows for this subclass call.
     unsafe { DefSubclassProc(hwnd, message, command, key) }
 }
 
@@ -183,19 +171,15 @@ mod tests {
             count: usize,
         ) -> LRESULT {
             if message == WM_SYSCOMMAND && command.0 == SC_KEYMENU as usize && key.0 == 0x20 {
-                // SAFETY: the Cell outlives the test window and is only used on this thread.
                 let count = unsafe { &*(count as *const Cell<u32>) };
                 count.set(count.get() + 1);
-                return LRESULT(0); // No menu is opened on the test desktop.
+                return LRESULT(0);
             }
-            // SAFETY: pass the original message to the rest of the subclass chain.
             unsafe { DefSubclassProc(hwnd, message, command, key) }
         }
 
         let count = Cell::new(0_u32);
         let guard = Arc::new(Guard::new(&[parse_binding("AltRight+Space").unwrap()]));
-        // SAFETY: the test owns this hidden window and its keyboard queue. The observer's
-        // reference stays valid through DestroyWindow.
         let observed = unsafe {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
@@ -223,7 +207,6 @@ mod tests {
             SetKeyboardState(&right_alt).unwrap();
 
             let open_space_menu = || {
-                // One press, Space scan code, and Alt context. Win32 sends SC_KEYMENU itself.
                 DefWindowProcW(hwnd, WM_SYSCHAR, WPARAM(0x20), LPARAM(0x2039_0001));
                 count.get()
             };

@@ -1,5 +1,3 @@
-"""Owner message retraction and replacement through the conversation RPC boundary."""
-
 import asyncio
 
 import pytest
@@ -83,11 +81,8 @@ async def test_retraction_detaches_old_worker_history_before_an_id_is_reused(rig
     assert tasks.for_turns([new]) == {}
 
 
-# --- an edited message stands where it stood ----------------------------------------------------------
-
 @pytest.fixture
 async def team_rig(make_rig, conn, tmp_path):
-    """A member's own conversation, as the app opens it, with the notifications the app hears."""
     from types import SimpleNamespace
     from raphael_core.members.service import MembersService
 
@@ -128,13 +123,11 @@ async def test_an_edited_message_stands_where_it_stood_among_the_routine_turns_t
     stood = rig.history.get(second["turn_id"]).created_at_ms
     rig.wall.now += 60_000
     edited = await say(rig, client, "two-edited", "second, said better", "B2", replace_turn_id=second["turn_id"])
-    # The same message with new words: its own id and time, between what was before and after it.
     assert edited["turn_id"] == second["turn_id"] and edited["text"] == "B2"
     assert await thread(rig) == [(eight, "r8", "eight o'clock"), (seven, "r7", "seven o'clock"),
                                  (second["turn_id"], "second, said better", "B2"), (first["turn_id"], "first", "A1")]
     turn = rig.history.get(second["turn_id"])
     assert (turn.created_at_ms, turn.session_id, turn.status) == (stood, "two-edited", "done")
-    # Nothing of the old words or the old reply is left in the search.
     assert [found["question"] for found in (await rig.call("agent.history.search", {"query": "second", "member_id": rig.member}))["turns"]] == ["second, said better"]
     assert (await rig.call("agent.history.search", {"query": "B1", "member_id": rig.member}))["turns"] == []
 
@@ -157,7 +150,6 @@ async def test_an_edit_of_the_newest_message_is_told_as_finished_again(team_rig,
     assert [key for key in rig.members._delivered if key[0] == last["turn_id"]]
     edited = await say(rig, client, "two-edited", "second, said better", "B2", replace_turn_id=last["turn_id"])
     assert edited["turn_id"] == last["turn_id"]
-    # The turn that was removed is forgotten, so its replacement, with the same id and time, is not taken for it.
     assert not [key for key in rig.members._delivered if key[0] == last["turn_id"]]
     rig.members._deliver_turn(rig.history.get(edited["turn_id"]))
     assert [key for key in rig.members._delivered if key[0] == last["turn_id"]]
@@ -191,7 +183,6 @@ async def test_a_message_still_waiting_to_be_answered_is_withdrawn_and_its_repla
     queued = rig.service._inbox.admit(waiting, dict(text="waiting", language="en", source="app", attachments=[]))[0]["turn_id"]
     routine(rig, "r7", "seven o'clock")
     edited = await say(rig, client, "waiting-edited", "waiting, said better", "B2", replace_turn_id=queued)
-    # Its row stays (withdrawn), so nothing can take its id: the replacement is an ordinary new turn.
     assert edited["turn_id"] != queued and rig.history.get(queued).status == "withdrawn"
 
 
@@ -222,7 +213,6 @@ async def test_global_clear_stops_a_direct_voice_writer(rig):
         release.set()
         await request
     assert stopped.is_set()
-    # A delayed completion from this generation also loses the right to write after the clear.
     rig.service._finish(captured[0], "answer", "understood", "Delayed", Ledger(rig.service._spend))
     assert (await rig.call("agent.history.list", {}))["turns"] == []
 

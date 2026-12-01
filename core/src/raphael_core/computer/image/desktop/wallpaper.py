@@ -1,4 +1,3 @@
-"""Original slime town through five periods, shared by the guest and conversation panel."""
 import argparse
 import math
 from datetime import datetime
@@ -22,8 +21,6 @@ def wallpaper_for_hour(hour):
 
 
 class Scatter:
-    """A fixed 32-bit LCG keeps the shipped scatter independent of Python's random API."""
-
     def __init__(self, seed):
         self.state = seed & 0xFFFFFFFF
 
@@ -65,7 +62,6 @@ def mix(hex_a, hex_b, amount):
 
 
 def slime(x, y, size, color, marks="", asleep=False, crown=False, dim=0.0, shadow="#000000"):
-    """A slime sitting on the ground at (x, y), `size` wide. Flat fill, two white eyes, as everywhere in the app."""
     scale = size / 84
     tint = mix(color, "#0A1030", dim)
     eyes = SHUT_EYES if asleep else OPEN_EYES
@@ -90,7 +86,6 @@ def cloud(x, y, scale, color, alpha):
 
 
 def town(base, color, lights):
-    """The little town: rounded houses far off, with windows that light up as it gets dark."""
     rng = Scatter(7)
     out = []
     x = 110
@@ -179,12 +174,11 @@ def main():
         return
     applied = {}
     while True:
-        # vm.refresh_timezone supplies TZ when creating/reconciling the guest.
         selected = args.image or Path(__file__).parent / "wallpapers" / wallpaper_for_hour(datetime.now().hour)
         try:
             applied = apply_wallpaper(selected, applied)
         except subprocess.SubprocessError:
-            pass  # XFCE can still be starting; the next tick retries.
+            pass
         if not args.watch:
             return
         time.sleep(30)

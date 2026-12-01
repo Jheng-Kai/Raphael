@@ -1,4 +1,3 @@
-"""Explicit slash skills reach the first model request, without a model choosing skill_read."""
 import pytest
 
 from p15a_brains import Stage
@@ -24,7 +23,7 @@ async def test_explicit_skill_reaches_first_api_cli_and_background_prompt(tmp_pa
         result = await owner.driver.ask("/field-notes:review quarter two", member=member, session="slash")
         assert result["status"] == "done"
         assert "FIELD-6732" in owner.prompts[-1] and "quarter two" in owner.prompts[-1]
-        assert "references/check.md" in owner.prompts[-1] and "REFERENCE-7821" not in owner.prompts[-1]  # named, read when needed (R-SKILL-31)
+        assert "references/check.md" in owner.prompts[-1] and "REFERENCE-7821" not in owner.prompts[-1]
         assert "TEMPLATE" not in owner.prompts[-1]
         imported = app.members.capabilities
         imported.keep_skill(member, "https://github.com/example/notes/blob/main/SKILL.md",
@@ -116,7 +115,6 @@ async def test_a_skill_called_after_other_words_loads_with_the_rest_as_the_reque
         cap.save_command(0, None, "weekly", "Weekly template", "WEEKLY: {input}")
         start, skill_loaded = cap.resolve_slash(0, "/outline the quarterly report")
         assert skill_loaded and start.startswith("the quarterly report\n\n") and "SKILL-BODY-5518" in start
-        # Mid-text: the words before and after, the token taken out, are the request as at the start.
         mid, skill_loaded = cap.resolve_slash(0, "please /outline the quarterly report")
         assert skill_loaded and mid.startswith("please the quarterly report\n\n") and "SKILL-BODY-5518" in mid
         assert "/outline" not in mid.split("\n\n", 1)[0]
@@ -125,11 +123,9 @@ async def test_a_skill_called_after_other_words_loads_with_the_rest_as_the_reque
         line, skill_loaded = cap.resolve_slash(0, "first line\n/OUTLINE\nsecond line")
         assert skill_loaded and line.startswith("first line\nsecond line\n\n")
         assert cap.resolve_slash(0, "請幫我整理 /outline 這份報告")[0].startswith("請幫我整理 這份報告\n\n")
-        # A custom command is expanded the same way, and wins over a skill of its name.
         assert cap.resolve_slash(0, "so /weekly the news and more") == ("WEEKLY: so the news and more", False)
         cap.save_command(0, None, "outline", "Outline template", "TEMPLATE-ONLY {input}")
         assert cap.resolve_slash(0, "now /outline notes") == ("TEMPLATE-ONLY now notes", False)
-        # The loaded text reaches the model as the first request, the original stays the message.
         await owner.driver.ask("please /weekly the news", session="mid-text")
         assert "WEEKLY: please the news" in owner.prompts[-1]
     finally:
@@ -146,10 +142,8 @@ async def test_a_slash_word_that_is_no_known_call_stays_words(tmp_path, monkeypa
         for text in ["see /unknown words", "open /usr/bin/outline now", "a/outline b", "go to https://example.com/outline today",
                      "C:/outline/notes", "and/or /outlines", "an /outline. sentence", "use /sleeper here", "/unknown /nothing", "no slash at all"]:
             assert cap.resolve_slash(0, text) == (text, False), text
-        # Another member has no such skill.
         other = (await owner.app.call("members.create", {"name": "Other Reader"}))["member"]["id"]
         assert cap.resolve_slash(other, "please /outline notes") == ("please /outline notes", False)
-        # Start of the message: unchanged, and an unknown name there does not stop a known one later.
         assert cap.resolve_slash(0, "/unknown /outline notes")[1] is True
     finally:
         await owner.aclose()

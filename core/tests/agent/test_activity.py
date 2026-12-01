@@ -1,5 +1,3 @@
-"""Member activity through real turns with fake models and tools only."""
-
 import asyncio
 
 import pytest

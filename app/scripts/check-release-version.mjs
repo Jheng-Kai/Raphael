@@ -1,6 +1,3 @@
-// A release has one version. It is written in five files, and the installer, the executable and the
-// Python core would each report a different one if they drifted apart (the core tells the app its
-// `__version__` when they meet).
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +5,6 @@ import { fileURLToPath } from "node:url";
 const script = fileURLToPath(import.meta.url);
 const defaultRepository = resolve(dirname(script), "..", "..");
 
-/** The `version = "x"` key of one TOML table. Dependency tables and inline tables are other tables. */
 function tableVersion(text, table) {
   let inTable = false;
   for (const line of text.replace(/^﻿/, "").split(/\r?\n/)) {
@@ -31,12 +27,10 @@ const versionFiles = [
   ["core/src/raphael_core/__init__.py", (text) => /^__version__\s*=\s*["']([^"']*)["']/m.exec(text)?.[1]],
 ];
 
-/** The version of each file that carries one, by repository-relative path. */
 export function readVersions(repository = defaultRepository) {
   return Object.fromEntries(versionFiles.map(([path, read]) => [path, read(readFileSync(join(repository, path), "utf8"))]));
 }
 
-/** The one version all files agree on, which must be a numeric major.minor.patch. */
 export function releaseVersion(repository = defaultRepository) {
   const versions = readVersions(repository);
   const [version, ...others] = new Set(Object.values(versions));

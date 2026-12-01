@@ -1,6 +1,3 @@
-"""A refused read_attachment in a conversation tells the model which case it is (no files, a number out of range,
-a window that is not valid), never a bare "bad_arguments"."""
-
 import base64
 
 from .test_earlier_files import ask
@@ -9,7 +6,6 @@ from .test_service import make_rig  # noqa: F401
 
 
 def refusal(client, call_index=1):
-    """What the model was shown after its read_attachment call."""
     return str(client.chat_calls[call_index]["messages"])
 
 

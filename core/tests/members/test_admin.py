@@ -1,5 +1,3 @@
-"""Team administration through real turns, the shared gate and member service."""
-
 import json
 
 import httpx
@@ -52,7 +50,7 @@ async def test_two_created_members_greet_only_after_commit_and_all_notifications
         assert [person.name for person in team.members.store.members()] == ['First', 'Second']
         assert notes[:2] == [('members.changed', {}), ('members.changed', {})]
         if not greetings:
-            assert len(notes) == 2  # Later greeting turns may announce their own unread state.
+            assert len(notes) == 2
         assert team.members.greeting is start and team.members._notify is notify
         greetings.append((identifier, language))
         return greeting(identifier, language)
@@ -118,12 +116,11 @@ async def test_cli_turn_applies_or_denies_the_whole_batch_through_http_mcp(setup
             yield Event("final", "Hello, I am ready to help.")
             return
         runs.append(kwargs["user"])
-        if len(runs) > 1:  # the turn goes on after the owner's yes, told what exists now
+        if len(runs) > 1:
             assert approved and "team_changes" in kwargs["user"]
             yield Event("final", "Created COO, PM and RD.")
             return
         assert "COO, PM, RD" in kwargs["user"]
-        # The guidance this request needs rides with its turn; the system prompt stays the same every turn.
         assert "Every member has the same management tools" in kwargs["user"]
         assert "Every member has the same owner-private management tools" in kwargs["system"]
         async with httpx.AsyncClient(headers={"Authorization": "Bearer " + kwargs["token"]}, trust_env=False) as http:
@@ -133,7 +130,6 @@ async def test_cli_turn_applies_or_denies_the_whole_batch_through_http_mcp(setup
 
             tools = (await rpc("tools/list", {}))["tools"]
             offered = {tool["name"]: tool for tool in tools}
-            # Management is found, not listed (decision 2): find_tools returns each schema, use_tool calls it.
             assert "member_create" not in offered and {"find_tools", "use_tool"} <= offered.keys()
             found = (await rpc("tools/call", {"name": "find_tools", "arguments": {"query": "member_manage"}}))["content"][0]["text"]
             manage = next(json.loads(line) for line in found.splitlines() if line.startswith('{"name": "member_manage"'))
@@ -227,7 +223,7 @@ async def test_nonprimary_keeps_work_tools_and_can_manage_in_the_owner_chat(setu
     client.chats = [chat("", use("member_create", {"name": "Added", "role": "COO"})), live_said("Created Added.")]
     result = await typed(rig, "Create an assistant called Added", one.id, language="en")
     offered = {item["function"]["name"] for item in client.chat_calls[0]["tools"]}
-    assert "member_create" not in offered and "use_tool" in offered  # found, not listed (decision 2)
+    assert "member_create" not in offered and "use_tool" in offered
     assert {"routine_create", "memory_update", "connect_app", "request_secret", "ask_member", "handoff", "room_post"} <= offered
     assert result["status"] == "done" and len(team.members.store.members()) == 3
     assert team.members.find("Added").role == "COO"
@@ -275,7 +271,6 @@ async def test_in_automatic_mode_an_invalid_create_is_told_to_the_model_which_go
     rig, team = setup
     member(team, name="COO")
     rig.settings.set("action_mode", "direct")
-    # The last tool failed, so the loop asks the model once more before it accepts the reply.
     client.chats = [chat("Creating COO.", use("member_create", {"name": "COO", "role": "Operations"})),
                     live_said("COO already exists."), live_said("COO already exists.")]
     result = await typed(rig, "Create company members COO", 0, language="en")
@@ -307,7 +302,7 @@ async def test_admin_turn_updates_groups_profiles_routines_and_commands_and_emit
         chat("Scheduling the report.", use(*publish("member_routine_create", {"member_id": one.id, "title": "Report", "prompt": "Prepare report", "schedule": {"kind": "daily", "time": "09:00"}}))),
         chat("Reading the team.", ("team_overview", {})), live_said("Updated COO."),
     ]
-    done = await typed(rig, "Set up COO reports", 0, language="en")  # 自動: made as the model asks, no card
+    done = await typed(rig, "Set up COO reports", 0, language="en")
     assert done["status"] == "done" and done["text"] == "Updated COO."
     roster = await team.members.admin_tool(0, "team_overview", {'member_id':one.id})
     coo = next(item for item in roster["members"] if item["id"] == one.id)
@@ -451,7 +446,6 @@ def test_every_approval_label_including_target_id_and_schedule_uses_local_punctu
                                   "avatar_preset": "alpha", "source": "repository", "description": "Daily",
                                   "template": "Report {input}", "title": "Report", "prompt": "Review",
                                   "schedule": {"kind": "daily", "time": "09:00"}, "enabled": True}, language, "COO")
-        # The card names its target and shows no ID (it is kept simple).
         assert "ID" not in text
         assert ("time: 09:00" if language == "en" else "time\uff1a09:00") in text
         if language != "en":
@@ -545,7 +539,7 @@ async def test_owner_edits_and_removals_in_drafts_apply_to_created_and_updated_m
     ]
     done = await rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "drafts": edited})
     assert done["status"] == "done"
-    assert done["text"] == "完成。"  # the turn went on after the yes and the model had the last word
+    assert done["text"] == "完成。"
     roster = await rig.call("members.list", {})
     created = roster["members"][1:]
     assert [(m["name"], m["role"], m["blurb"], m["personality"], m["instructions"], m["avatar"]) for m in created] == [

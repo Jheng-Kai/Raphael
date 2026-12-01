@@ -1,9 +1,3 @@
-"""Running background work keeps its tool list while grants change, and every call is checked again.
-
-The list is fixed: a connection's tools are found and called through
-use_tool. A grant that is taken away refuses the call and leaves the search; one that comes back is
-found again, and a revoked alias is never given to another connection."""
-
 import pytest
 
 from .test_run import rig  # noqa: F401

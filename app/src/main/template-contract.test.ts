@@ -1,10 +1,6 @@
 // @vitest-environment happy-dom
-// The front end and the core must agree on what a shared member holds. core/tests/fixtures/member-template/full.raphael-member
-// is one recipe with every field raphael-member v1 has; core/tests/members/test_templates.py proves the core accepts it whole and
-// refuses any other field, and this file proves the TypeScript type names exactly those fields and the review shows all of them.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-// TypeScript 7 (the build) ships no compiler API; parsing uses the 6.x compatibility package it recommends for tools.
 import ts from "typescript-6";
 import { describe, expect, test } from "vitest";
 import { connectionName, type MemberTemplate } from "./member-templates";
@@ -31,7 +27,6 @@ import { zhTW } from "./i18n/zh-TW";
 const root = resolve(__dirname, "../../..");
 const fixture = JSON.parse(readFileSync(resolve(root, "core/tests/fixtures/member-template/full.raphael-member"), "utf8")) as MemberTemplate;
 
-/** The property names of an interface in the source, and which of them may be left out. */
 function fields(name: string): { all: string[]; optional: string[] } {
   const path = resolve(__dirname, "member-templates.ts");
   const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);

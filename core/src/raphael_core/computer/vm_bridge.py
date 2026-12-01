@@ -1,10 +1,4 @@
-"""Cua stdio MCP client with bounded ping, schema and control handling.
-
-The trusted caller supplies the approval gate. No standalone unauthenticated proxy
-or model loop is created here. Writes are serialized and calls refused during a hold.
-
-Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
-"""
+# Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
 
 import asyncio
 import json
@@ -14,8 +8,6 @@ from .vm import DRIVER, SOCKET, VmError, exec_args
 from .desktop_host import NO_WINDOW
 from .vm_catalog import SCREEN_READS
 
-# The owner's own paste into a computer and copy out of it while they hold its screen (R-PASTE-01, R-PASTE-02): their hands,
-# not a member's, so a held computer still takes these two from the screen's viewer. No member call ever passes `owner_hands`.
 OWNER_HANDS = frozenset({"clipboard_write", "clipboard_read"})
 
 
@@ -110,9 +102,6 @@ class CuaBridge:
             self.process = None
 
     async def _write(self, packet):
-        # One connection serves several calls. A call that ran out of time closes it for all of them, and one that was
-        # between two requests then meets no process at all: that is a closed connection (which is repaired and
-        # told as such), not an AttributeError that reached the member as a failure of unknown cause.
         if self.process is None or self.process.stdin is None or self.process.returncode is not None:
             raise ConnectionError("Driver closed")
         self.process.stdin.write(json.dumps(packet).encode() + b"\n")
@@ -141,7 +130,6 @@ class CuaBridge:
         identifier = self.sequence
         future = asyncio.get_running_loop().create_future()
         self.pending[identifier] = future
-        # browser_prepare starts the browser (and waits for its debugging port): under load that is a read's wait, not an action's.
         reading = method == "tools/call" and (params or {}).get("name") in SCREEN_READS | {"browser_prepare"}
         timeout = self.read_timeout_s if reading else self.action_timeout_s
         try:
@@ -163,7 +151,6 @@ class CuaBridge:
         except (TimeoutError, asyncio.CancelledError):
             if self.vm is not None:
                 self.vm.invalidate(self.target)
-            # Closing this owned connection abandons uncertain input; it must never be replayed.
             await self.__aexit__(None, None, None)
             raise
         except (VmError, ConnectionError):

@@ -1,5 +1,3 @@
-"""Shared abilities and the explicit exceptions for speaker-specific tools."""
-
 SHARED_CAPABILITIES = """\
 Shared speaker capabilities
 Every speaker has the same work tools under its own selected model, grants and owner approvals.
@@ -17,9 +15,6 @@ for the system: never say one to the owner, name work by its title. End the fore
 the receipt. In a worker, do the work there rather than handing the same work to yourself again.
 """
 
-# Portable member recipes are identity-specific; other differences are coordination duties.
-# Onboarding and permission/model differences
-# depend on current state, never identity; parity tests compare identical grants and setup state.
 PARITY_EXCEPTIONS = {
     "member_recipe": "Only members have portable recipes to share; Raphael is the built-in assistant.",
     "first_contact": "The current primary contact receives and coordinates incoming work.",

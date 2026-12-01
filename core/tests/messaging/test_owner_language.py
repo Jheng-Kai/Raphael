@@ -1,5 +1,3 @@
-"""Unattended consumers read the persisted device language rather than the last turn."""
-
 import json
 
 import pytest

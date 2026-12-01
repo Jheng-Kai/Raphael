@@ -8,7 +8,6 @@ export function zonedParts(at: number, zone?: string): { date: string; time: str
   const part = (key: string): string => parts.find(item => item.type === key)!.value;
   return { date: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` };
 }
-/** Resolve a wall time, choosing the earlier fold and skipping nonexistent DST times. */
 export function zonedTime(date: string, time: string, zone?: string): number {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN;
   if (!zone) return new Date(`${date}T${time}`).getTime();

@@ -1,12 +1,3 @@
-"""Tests for the cleanup of a long dictation in pieces: where it is cut, how the pieces are cleaned
-side by side and put back in order, and refusing partial success when any piece fails.
-
-As in test_cleanup.py, the OpenRouter client is a fake and the stores are real ones on an
-in-memory database. The fake "cleans" a piece by writing it in capitals, which the hallucination
-guard takes for a cleanup (it compares letters in lower case), so a cleaned piece is easy to tell
-from one that kept its raw text.
-"""
-
 import asyncio
 import json
 from dataclasses import replace
@@ -36,16 +27,11 @@ NOW_MS = int(datetime(2026, 10, 22, 12, tzinfo=UTC).timestamp() * 1000)
 
 
 def transcript_of(user: str) -> str:
-    """The dictated text of a cleanup call's user message (cleanup.build_user_message)."""
     assert user.startswith("<transcript>\n") and user.endswith("\n</transcript>")
     return user[len("<transcript>\n") : -len("\n</transcript>")]
 
 
 class PieceClient:
-    """Cleans each piece by writing it in capitals. A piece that holds a word of `fail` fails with
-    that error; one that holds a word of `answer` gets a reply that is no cleanup of it. `delay`
-    gives the seconds a piece takes, by its first word."""
-
     def __init__(self):
         self.fail: dict[str, Exception] = {}
         self.answer: set[str] = set()
@@ -102,25 +88,18 @@ def svc(conn, client):
 
 
 def sentences(count: int, words: int = 30) -> list[str]:
-    """`count` English sentences, each with its number as its first word."""
     return [f"s{n} " + " ".join(f"word{n}x{w}" for w in range(words)) + "." for n in range(count)]
 
 
 def with_spaces(pieces: list[str]) -> list[str]:
-    """`pieces` as `split_for_cleanup` gives them when they were sentences with a space between
-    them: each but the last keeps the space that followed it."""
     return [piece + " " for piece in pieces[:-1]] + pieces[-1:]
 
 
 def as_chunks(pieces: list[str]) -> list[tuple[str, str]]:
-    """The (raw, heard) of each piece of `pieces`, sentences with a space between them, as the
-    brain gives them (see `with_spaces`); raw and heard alike: these tests have no OpenCC to tell
-    them apart."""
     return [(piece, piece) for piece in with_spaces(pieces)]
 
 
 def spaced_parts(texts: list[str], cleaned: list[bool]) -> tuple[CleanedPart, ...]:
-    """The parts of a dictation of sentences with a space between them."""
     afters = [" "] * (len(texts) - 1) + [""]
     return tuple(CleanedPart(t, c, a) for t, c, a in zip(texts, cleaned, afters, strict=True))
 
@@ -129,12 +108,8 @@ def spend_rows(conn):
     return [tuple(r) for r in conn.execute("SELECT purpose, model, cost_usd FROM spend")]
 
 
-# --- where a dictation is cut --------------------------------------------------------------------
-
-
 def test_the_size_of_a_piece():
     assert CLEANUP_CHUNK_CHARS == 1500 and CLEANUP_CONCURRENCY == 4
-    # One piece takes at most twice its characters in tokens: far within a reply of 4096.
     assert cleanup.max_tokens_for("字" * CLEANUP_CHUNK_CHARS) == 3064
 
 
@@ -148,9 +123,9 @@ def test_a_long_english_text_is_cut_after_sentences():
     pieces = split_for_cleanup(text)
     assert len(pieces) > 1
     assert all(len(piece) <= CLEANUP_CHUNK_CHARS for piece in pieces)
-    assert all(piece.endswith(". ") for piece in pieces[:-1])  # never inside a sentence
+    assert all(piece.endswith(". ") for piece in pieces[:-1])
     assert pieces[-1].endswith(".")
-    assert all(piece.split()[0].startswith("s") for piece in pieces)  # each starts one
+    assert all(piece.split()[0].startswith("s") for piece in pieces)
     assert "".join(pieces) == text
 
 
@@ -189,7 +164,6 @@ def test_a_decimal_point_is_no_end_of_sentence():
 
 
 def paragraphs(first_chars: int) -> tuple[str, str]:
-    """Two English paragraphs, the first of about `first_chars` characters, each of sentences."""
     first = " ".join(sentences(first_chars // 250 + 1, words=30))[:first_chars].rstrip() + "."
     second = "p2 " + " ".join(f"next{w}" for w in range(40)) + "."
     return first, second
@@ -206,24 +180,20 @@ def test_whatever_a_piece_was_cut_at_stays_with_it():
     text = "\n".join(lines[:20]) + "\n\n\n" + "  ".join(lines[20:])
     pieces = split_for_cleanup(text)
     assert len(pieces) > 1 and "".join(pieces) == text
-    assert all(not piece[0].isspace() for piece in pieces)  # a piece starts with its words
+    assert all(not piece[0].isspace() for piece in pieces)
 
 
 def test_a_text_that_is_all_breaks_after_the_limit_loses_none_of_them():
     text = "字" * CLEANUP_CHUNK_CHARS + "\n" * (CLEANUP_CHUNK_CHARS + 3) + "完。"
     pieces = split_for_cleanup(text)
     assert "".join(pieces) == text
-    assert all(piece.strip() for piece in pieces)  # no piece is only breaks
-
-
-# --- one piece: as it always was -----------------------------------------------------------------
+    assert all(piece.strip() for piece in pieces)
 
 
 async def test_a_dictation_of_one_piece_is_one_call_whether_or_not_chunks_are_given(svc, client):
     text = "hello there."
     plain = await svc.clean(text, audio_seconds=2.0)
     one = await svc.clean(text, audio_seconds=2.0, chunks=as_chunks([text]))
-    # Independent calls may take different time while the full verification matrix runs.
     assert plain.llm_ms >= 0 and one.llm_ms >= 0
     assert replace(plain, llm_ms=0) == replace(one, llm_ms=0)
     assert plain.text == "HELLO THERE." and plain.cleaned and plain.parts == ()
@@ -232,28 +202,21 @@ async def test_a_dictation_of_one_piece_is_one_call_whether_or_not_chunks_are_gi
 
 
 async def test_with_one_piece_the_whole_text_is_given_not_the_piece(svc, client):
-    # One piece is the text itself: what the model reads is `heard`, as it always was.
     await svc.clean("raw words.", heard="heard words.", audio_seconds=1.0, chunks=None)
     assert transcript_of(client.calls[0]["user"]) == "heard words."
 
 
-# --- many pieces ---------------------------------------------------------------------------------
-
-
 async def test_the_pieces_are_cleaned_side_by_side_and_joined_in_order(svc, client, conn):
     pieces = sentences(8)
-    # The first pieces take the longest, so they finish last.
     client.delay = {f"s{n}": 0.08 - 0.01 * n for n in range(8)}
     raw = join_segments(pieces)
     result = await svc.clean(raw, audio_seconds=80.0, chunks=as_chunks(pieces))
     assert result.cleaned and result.fallback_reason is None
     assert result.text == join_segments([piece.upper() for piece in pieces])
     assert result.parts == spaced_parts([piece.upper() for piece in pieces], [True] * 8)
-    # The model is given each piece without the space that followed it.
     assert sorted(transcript_of(call["user"]) for call in client.calls) == sorted(pieces)
     assert len(client.calls) == 8
-    assert client.most_running == CLEANUP_CONCURRENCY  # bounded, and more than one at a time
-    # Every call is paid for, and the result's cost is the sum.
+    assert client.most_running == CLEANUP_CONCURRENCY
     assert spend_rows(conn) == [("cleanup", "openai/gpt-6-luna", 0.001)] * 8
     assert result.cost_usd == pytest.approx(0.008)
     assert result.model == "openai/gpt-6-luna"
@@ -278,7 +241,7 @@ async def test_a_failed_piece_makes_the_whole_dictation_unsuccessful(
     client.fail = {"s2": OpenRouterError(503, "server", "upstream down")}
     result = await svc.clean(join_segments(pieces), audio_seconds=50.0, chunks=as_chunks(pieces))
     assert result.cleaned is False
-    assert result.fallback_reason == "error:server"  # said the way a single call says it
+    assert result.fallback_reason == "error:server"
     assert result.text == join_segments(pieces) and result.parts == ()
     assert len(spend_rows(conn)) == 4 and result.cost_usd == pytest.approx(0.004)
 
@@ -289,7 +252,7 @@ async def test_a_suspicious_piece_refuses_partial_success(svc, client):
     result = await svc.clean(join_segments(pieces), audio_seconds=40.0, chunks=as_chunks(pieces))
     assert not result.cleaned and result.fallback_reason == "suspicious"
     assert result.text == join_segments(pieces) and result.parts == ()
-    assert result.cost_usd == pytest.approx(0.004)  # the answer was paid for too
+    assert result.cost_usd == pytest.approx(0.004)
 
 
 async def test_the_reason_is_that_of_the_first_piece_that_fell_back(svc, client):
@@ -357,9 +320,6 @@ async def test_a_cancelled_cleanup_cancels_its_pieces(svc, client):
     assert client.running == 0
 
 
-# --- through the brain ---------------------------------------------------------------------------
-
-
 async def test_long_heard_regions_keep_chunking_and_never_share_context_across_missing_speech(conn, client):
     keys = MemoryKeyStore()
     keys.set("synthetic-key")
@@ -395,8 +355,8 @@ async def test_a_long_dictation_through_the_brain_is_cleaned_in_pieces_and_saved
     brain = Brain(conn, client, keys, now_ms=lambda: NOW_MS)
     router = Router()
     brain.register(router)
-    pieces = sentences(5, words=100)  # about 1000 characters each: one piece each
-    pieces[3] = "s3 the, the " + pieces[3][3:]  # a stutter, in the piece whose cleanup fails
+    pieces = sentences(5, words=100)
+    pieces[3] = "s3 the, the " + pieces[3][3:]
     client.fail = {"s3 ": OpenRouterError(503, "server", "upstream down")}
     raw = join_segments(pieces)
     assert split_for_cleanup(raw) == with_spaces(pieces)
@@ -410,7 +370,6 @@ async def test_a_long_dictation_through_the_brain_is_cleaned_in_pieces_and_saved
         await brain.aclose()
     assert len(client.calls) == 5
     assert result["cleaned"] is False and result["fallback_reason"] == "error:server"
-    # Keep the normalized recovery text in history, explicitly marked unsuccessful.
     assert result["text"] == remove_stutters(raw)
     assert result["raw_text"] == raw
     assert len(items) == 1 and items[0]["text"] == result["text"]
@@ -418,7 +377,6 @@ async def test_a_long_dictation_through_the_brain_is_cleaned_in_pieces_and_saved
 
 
 async def test_paragraphs_cut_apart_are_joined_with_their_break(conn, client):
-    # Both successful text and failed recovery text retain the paragraph boundary.
     keys = MemoryKeyStore()
     keys.set("sk-or-v1-test")
     brain = Brain(conn, client, keys, now_ms=lambda: NOW_MS)
@@ -448,11 +406,11 @@ async def test_paragraphs_cut_apart_are_joined_with_their_break(conn, client):
 
 async def test_chinese_paragraphs_cut_apart_keep_their_break(svc, client):
     sentence = "今天下午我們要討論新產品的上市計畫以及預算的分配問題。"
-    text = sentence * 55 + "\n" + sentence * 50  # the first paragraph fills a piece
+    text = sentence * 55 + "\n" + sentence * 50
     pieces = split_for_cleanup(text)
     assert len(pieces) == 2 and pieces[0].endswith("。\n")
     result = await svc.clean(text, audio_seconds=120.0, chunks=[(p, p) for p in pieces])
-    assert result.text == text  # capitals change no Chinese: the text comes back as it was
+    assert result.text == text
 
 
 async def test_a_piece_cut_inside_a_word_is_joined_with_nothing(svc, client):

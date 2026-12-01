@@ -1,5 +1,3 @@
-"""Every new service is visible without credentials and uses only its own route."""
-
 import asyncio
 import base64
 import io

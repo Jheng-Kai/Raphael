@@ -1,5 +1,3 @@
-"""Preserve existing choices and fill vacant feature settings on connection."""
-
 import json
 
 SETTINGS = {"answer": "agent_model", "quick": "quick_model", "cleanup": "cleanup_model", "stt": "stt_cloud_model"}

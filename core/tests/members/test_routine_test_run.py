@@ -1,4 +1,3 @@
-"""Manual tests share production admission, worker delivery and accounting, with fakes only."""
 from datetime import datetime, timezone
 
 import pytest
@@ -111,7 +110,6 @@ def test_dst_gap_skips_the_whole_occurrence_for_sparse_schedules(fields, before,
 
 @pytest.mark.parametrize("value", ["Mars/Olympus", "../UTC", 123])
 def test_settings_and_schedule_refuse_invalid_zones(value):
-    # Parameter validation is the same at storage and schedule boundaries.
     with pytest.raises(ValueError, match="IANA"):
         parse_schedule({"kind": "daily", "time": "08:00", "timezone": value})
 

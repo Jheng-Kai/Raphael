@@ -1,11 +1,3 @@
-"""What the messaging connections remember on this computer: `messaging.json`.
-
-For each messaging app it holds whether the connection is on, which bot or workspace it is (its id
-and name, public facts) and who may talk to Raphael through it (the user and chat ids of the app,
-as strings, and the name each showed when it asked to pair, so the owner can tell them apart). It
-never holds a secret: those are in the vault. Nothing here logs a name or an id.
-"""
-
 import contextlib
 import json
 import logging
@@ -26,7 +18,7 @@ MAX_NAME_CHARS = 60
 class AllowedUser:
     user_id: str
     name: str
-    chat_id: str = ""  # where a message to this user goes; the user id itself when it is empty
+    chat_id: str = ""
 
     position: str = ""
     history_before: str = ""
@@ -64,7 +56,6 @@ class MessagingConfig:
 
 
 def _id(value: object) -> str | None:
-    """An id, which is always kept as a string (one may not fit in a JavaScript number)."""
     return value if isinstance(value, str) and value else None
 
 
@@ -108,8 +99,6 @@ def _parse(raw: object) -> MessagingConfig:
 
 
 class MessagingStore:
-    """The file in the data folder; a missing or damaged one reads as nothing connected."""
-
     def __init__(self, data_dir: Path) -> None:
         self._path = data_dir / FILE_NAME
 
@@ -123,7 +112,6 @@ class MessagingStore:
             return MessagingConfig()
 
     def save(self, config: MessagingConfig) -> None:
-        """Write the file whole or not at all (a crash must not leave half of an allowlist)."""
         document = {
             "version": VERSION,
             "channels": {

@@ -1,5 +1,3 @@
-"""Docker desktop contracts without a daemon, network, desktop or model."""
-
 import asyncio
 import base64
 import csv
@@ -31,7 +29,6 @@ class Runtime:
         self.calls, self.raw, self.image_id = [], None, "sha256:test-image"
         self.up, self.built = True, True
         self.screens_ready = True
-        # What `docker info` says the engine has: a machine whose rule gives the shared computer 6 GiB and 4 CPUs.
         self.engine = (int(7.5 * 1024**3), 8)
 
     async def __call__(self, args, **kwargs):
@@ -100,7 +97,6 @@ def container(vm, target, runtime):
 
 @pytest.fixture
 async def desktop(tmp_path, conn, monkeypatch):
-    # Shared desktop pictures now come from the clipped view, not the driver fake.
     monkeypatch.setattr("raphael_core.computer.rfb_view.capture", lambda *args, **kwargs: b"\x89PNG\r\n\x1a\nimage")
     settings = SettingsStore(conn)
     settings.set("computer_vm_mode", "shared")
@@ -108,7 +104,7 @@ async def desktop(tmp_path, conn, monkeypatch):
     vm = LocalVm(tmp_path, settings=settings, runner=runtime, clock=lambda: 0)
     target = await vm.seat()
     runtime.raw = container(vm, target, runtime)
-    runtime.calls.clear()  # Seat allocation has its own empty-screen check; consumers start after setup.
+    runtime.calls.clear()
     return vm, target, runtime
 
 
@@ -180,7 +176,6 @@ async def test_start_installs_the_decorative_wallpaper_once_per_start_and_target
     assert len(copies) == 2
     assert any(Path(args[1]).name == 'wallpaper.py' and args[-1] == target.name + ':/opt/raphael-desktop/wallpaper.py' for args in copies)
     assert any(Path(args[1]).name == 'wallpapers' and args[-1] == target.name + ':/opt/raphael-desktop/' for args in copies)
-    # The copy carries the shipped watcher and both default pictures: a new picture needs no new image.
     folder = next(Path(args[1]) for args in copies if Path(args[1]).name == 'wallpapers')
     assert sorted(path.name for path in folder.iterdir()) == ['day.jpg', 'night.jpg']
     assert next(Path(args[1]) for args in copies if Path(args[1]).name == 'wallpaper.py').read_text(encoding='utf-8').count('"day.jpg", "night.jpg"') == 1
@@ -189,7 +184,6 @@ async def test_start_installs_the_decorative_wallpaper_once_per_start_and_target
     script = watcher[0][0][-1]
     assert 'pgrep' in script and 'xfce4-session' in script and '/proc/' in script and 'DBUS_SESSION_BUS_ADDRESS' in script
     assert '--watch' in script and '60' in script
-    # A watcher that is already running is ended, never a reason to leave: it holds the picture it was started with.
     lines = script.splitlines()
     assert lines.index('pkill -f "$watcher" >/dev/null 2>&1') < next(i for i, line in enumerate(lines) if line.startswith('exec '))
     assert 'pgrep -f "$watcher"' not in script and script.count('exit 0') == 3
@@ -243,7 +237,7 @@ async def test_a_changed_or_removed_picture_is_put_up_at_the_next_start_of_a_run
         return [args[-1] for args, _ in runtime.calls if args[0] == 'exec' and '-d' in args and 'sh' in args]
 
     async def start_again():
-        vm.invalidate(target)  # a start confirmed moments ago is answered from memory
+        vm.invalidate(target)
         assert (await vm.start(target))['ready']
 
     picture.write_bytes(b'\xff\xd8\xff first')
@@ -299,7 +293,7 @@ def test_the_owner_picture_is_taken_only_when_it_is_a_readable_jpeg_within_the_l
 
 async def test_a_picture_that_vanishes_while_the_start_looks_at_it_leaves_the_default(desktop, tmp_path, monkeypatch):
     vm, target, runtime = desktop
-    monkeypatch.setattr(vm, 'own_wallpaper', lambda: tmp_path / 'computer-wallpaper.jpg')  # chosen, then gone before it is read
+    monkeypatch.setattr(vm, 'own_wallpaper', lambda: tmp_path / 'computer-wallpaper.jpg')
     assert (await vm.start(target))['ready']
     assert not [args for args, _ in runtime.calls if args[0] == 'cp' and args[-1].endswith('own.jpg')]
     assert '--image' not in _watcher_script(runtime)
@@ -327,7 +321,7 @@ async def test_a_computer_that_woke_or_was_made_again_puts_the_picture_up_again(
         return [args[-1] for args, _ in runtime.calls if args[0] == 'exec' and '-d' in args and 'sh' in args]
 
     assert (await vm.start(target))['ready'] and len(scripts()) == 1
-    runtime.raw['State']['Running'] = False  # asleep: the watcher went with the computer's processes
+    runtime.raw['State']['Running'] = False
     vm.invalidate(target)
     assert (await vm.start(target))['ready'] and len(scripts()) == 2 and '--image' in scripts()[1]
     original = vm.run
@@ -335,11 +329,11 @@ async def test_a_computer_that_woke_or_was_made_again_puts_the_picture_up_again(
     async def run(args, **kwargs):
         result = await original(args, **kwargs)
         if args[0] == 'run':
-            runtime.raw = container(vm, target, runtime)  # made again, as the engine would
+            runtime.raw = container(vm, target, runtime)
         return result
 
     vm.run = run
-    runtime.raw = None  # removed: a rebuilt computer starts with the default until it is told
+    runtime.raw = None
     vm.invalidate(target)
     assert (await vm.start(target))['ready'] and len(scripts()) == 3 and '--image' in scripts()[2]
 
@@ -511,7 +505,7 @@ async def test_home_timezone_refresh_recovers_old_vm_and_defers_busy_desktops(de
         return await original(args, **kwargs)
 
     vm.run, vm.timezone = run, lambda: "Asia/Taipei"
-    vm.targets.clear()  # A fresh app instance must discover the pre-launch VM.
+    vm.targets.clear()
     if blocked == "active": vm.active[target.key] = 1
     if blocked == "held": vm.held.add(target.key)
     if blocked == "busy": vm.busy = lambda key: True
@@ -699,9 +693,6 @@ async def test_projects_mount_read_only_and_rebuild_only_at_idle_start(conn, tmp
 
 
 async def test_a_busy_computer_says_the_chosen_project_is_not_mounted_and_is_made_again_when_idle(conn, tmp_path, monkeypatch):
-    # Docker cannot add a folder to a running container. A call that finds the computer in use keeps its mounts and says, in
-    # the result the member reads, that the project is not there yet and what brings it; the first idle call makes the
-    # computer again by itself and says nothing more.
     settings = SettingsStore(conn)
     settings.set("computer_vm_mode", "per-bot")
     runtime = Runtime()
@@ -733,14 +724,11 @@ async def test_a_busy_computer_says_the_chosen_project_is_not_mounted_and_is_mad
     idle = await hub.call(command.key, {"command": "pwd"}, approver="auto")
     assert idle.ok and "note" not in json.loads(idle.text)
     assert [args[0] for args, _ in runtime.calls if args[0] in ("stop", "rm")] == ["stop", "rm"]
-    # A member with no project chosen is told nothing of the folder.
     settings.set("member_work_folder", {})
     assert "note" not in json.loads((await hub.call(command.key, {"command": "pwd"}, approver="auto")).text)
 
 
 async def test_a_container_that_still_mounts_a_project_writable_is_made_again_only_when_idle(conn, tmp_path, monkeypatch):
-    # An earlier release bound every project read-write (issues 312 and 315). It is no incompatible computer, and it is not
-    # made again under a member's running command: it keeps working until the next idle start, which makes it read-only.
     settings = SettingsStore(conn)
     settings.set("computer_vm_mode", "per-bot")
     runtime = Runtime()
@@ -984,7 +972,6 @@ class EmptyHub:
     def offered(self): return []
     def tier_of(self, key): return None
     def kind_of(self, server, name): return None
-    # Like the real hub: it cannot answer for tools it does not know.
     def tier_for_call(self, key, arguments): return None
     def kind_for_call(self, server, name, arguments): return None
     def record_unrun(self, *args, **kwargs): pass
@@ -1032,7 +1019,6 @@ CURATED = set("""get_guide get_desktop_state get_window_state get_cursor_positio
 class CatalogBridge(Bridge):
     async def request(self, method, params=None):
         if method == "tools/list":
-            # The owner recorded names only. These schemas exercise discovery, not Linux arguments.
             names = [name for name in DRIVER_CATALOG["names"] if name not in DRIVER_CATALOG["raphael_tools"]]
             return {"tools": [{"name": name, "description": name, "inputSchema": {"type": "object"}}
                               for name in [*names, "future_driver_admin_tool"]]}
@@ -1040,7 +1026,6 @@ class CatalogBridge(Bridge):
 
 
 async def test_first_screen_starts_docker_for_the_member_then_reuses_catalog(desktop, tmp_path):
-    # supersedes the owner-press-only start.
     from unittest.mock import AsyncMock
     vm, target, runtime = desktop
     runtime.up = False
@@ -1068,7 +1053,6 @@ async def test_first_screen_starts_docker_for_the_member_then_reuses_catalog(des
 
 
 async def _stopped_engine(desktop, tmp_path, *, starts=True):
-    """A stopped engine whose Docker Desktop launcher is a fake; `starts` says whether the engine then comes up."""
     from unittest.mock import AsyncMock
     vm, target, runtime = desktop
     runtime.up = False
@@ -1087,7 +1071,6 @@ async def test_member_call_says_it_is_starting_docker_while_it_waits(desktop, tm
     said = []
     with vm_scope(("turn", 0, 7), turn_id=7, progress=said.append, language="zh-TW"):
         assert (await hub.call(shot.key, {}, approver="auto")).ok
-    # The restart of the stopped container may add its own repair line after it.
     assert said[0] == "正在啟動 Docker Desktop 來準備電腦，大約需要一分鐘" and said.count(said[0]) == 1
 
 
@@ -1162,7 +1145,6 @@ async def test_start_failure_is_reported_on_use_and_releases_action_lock(desktop
 
 
 def test_the_image_carries_the_labels_the_core_checks():
-    # Live, a new image with an old label left every computer refused as incompatible.
     import raphael_core.computer.vm as vm_module
     dockerfile = (Path(vm_module.__file__).parent / "image/Dockerfile").read_text(encoding="utf-8")
     for key, value in IMAGE_LABELS.items():
@@ -1170,8 +1152,6 @@ def test_the_image_carries_the_labels_the_core_checks():
 
 
 async def test_a_computer_keeps_one_driver_connection_and_session_until_it_breaks(per_bot_desktop, tmp_path):
-    # The driver ends a session with the connection that used it: live, the browser browser_prepare opened was gone by the
-    # next call, every later call was refused as "session has ended", and a drag never found the screenshot read before it.
     vm, target, runtime = per_bot_desktop
     class Recording(CatalogBridge):
         calls, opened, closed = [], [], []
@@ -1201,18 +1181,14 @@ async def test_a_computer_keeps_one_driver_connection_and_session_until_it_break
     assert (await hub.call(tool("click").key, {"x": 1, "y": 2}, approver="auto")).ok
     sent = {params["name"]: params["arguments"] for method, params in Recording.calls if method == "tools/call"}
     assert len({arguments["session"] for arguments in sent.values()}) == 1 and len(Recording.opened) == used
-    # On a screen that is the member's own, input need not stay in the background: Chromium refuses it.
     assert sent["browser_pointer"]["delivery_mode"] == sent["click"]["delivery_mode"] == "foreground"
-    assert sent["browser_click"]["delivery_mode"] == "background"  # what the model chose stays
+    assert sent["browser_click"]["delivery_mode"] == "background"
     assert "delivery_mode" not in sent["get_desktop_state"]
-    # The page tools say what a model needs only in their structured result; their text is a one-line summary.
     state = await hub.call(tool("get_browser_state").key, {}, approver="auto")
     assert "tab-1" in state.text and "bt-1" in state.text and "bound target" in state.text
     desktop_shot = await hub.call(tool("get_desktop_state").key, {}, approver="auto")
     assert "structuredContent" not in (desktop_shot.text or "")
-    # The label is Raphael's: the model cannot choose one.
     assert not (await hub.call(tool("click").key, {"session": "other"}, approver="auto")).ok
-    # A connection that broke (the computer stopped) is replaced, and the driver refuses an ended label.
     first = sent["click"]["session"]
     hub.connections[target.key][0].alive = False
     assert (await hub.call(tool("click").key, {"x": 3, "y": 4}, approver="auto")).ok
@@ -1256,14 +1232,14 @@ async def test_vault_discovery_survives_refresh_but_not_a_disabled_computer(desk
         assert not deferred & snapshot.refs.keys()
         for name in sorted(deferred):
             assert name in {item["function"]["name"] for item in snapshot.find(name)[0]}
-            assert snapshot.reveal(name) is not None  # what use_tool does with a found name
+            assert snapshot.reveal(name) is not None
         assert snapshot.refs["computer__fill_card"].tier == Tier.T3
         listed = [item["function"]["name"] for item in snapshot.definitions]
         snapshot.refresh_plugins(hub, 0)
         snapshot.refresh_computer(hub, 0)
         assert deferred <= snapshot.refs.keys(), "a found tool stays callable after a refresh"
         assert [item["function"]["name"] for item in snapshot.definitions] == listed, "and is never listed"
-        vm.enabled = False  # computer tools turned off: nothing of the computer stays on offer
+        vm.enabled = False
         snapshot.refresh_plugins(hub, 0)
         snapshot.refresh_computer(hub, 0)
         assert not deferred & snapshot.refs.keys()
@@ -1293,7 +1269,6 @@ async def test_the_computer_set_stays_listed_whatever_the_plugins_hold(desktop, 
     snapshot = take_snapshot(hub, memory=True, team=SKILL_TOOLS, interactive=interactive)
     expected = {"computer__" + name for name in CURATED} | set(MEMORY_TOOLS) | set(SKILL_TOOLS)
     listed = {d["function"]["name"] for d in snapshot.definitions}
-    # The member's computer is the core's own and listed; a connection's tools are found (decision 2).
     assert expected <= listed and expected.isdisjoint(snapshot.hidden())
     assert not [name for name in listed if name.startswith("Other__")]
     assert len([alias for alias in snapshot.hidden() if alias.startswith("Other__")]) == count
@@ -1375,7 +1350,7 @@ async def test_sandbox_steps_do_not_reenter_per_action_safety_screening(desktop,
         call = SimpleNamespace(tool=tool, arguments={})
         expected = Screening(DENY) if tool.name in private_fills else PASS
         assert await AgentService._screen_call(caller, SimpleNamespace(language="en", page_call=None), call, None) == expected
-        ref = snapshot.ref("computer__" + tool.name)  # listed, or found and called through use_tool
+        ref = snapshot.ref("computer__" + tool.name)
         assert await TaskRun._screen(caller, ref, {}) == expected
     assert screened == [f"computer / {tool.name}" for tool in hub.offered() if tool.name in private_fills for _ in range(2)]
     assert not gate.is_vm_tool("mcp:unrelated/click")
@@ -1389,7 +1364,6 @@ async def test_vm_tool_descriptions_require_owner_yes_before_outward_actions(des
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
     await hub.prepare()
     snapshot = take_snapshot(hub)
-    # Listed, or (the vault's) found with find_tools: the description a model reads either way.
     definitions = {name: item["function"] for name, item in snapshot.catalog().items()}
     for tool in hub.offered():
         assert tool.tier == (Tier.T3 if tool.name == "fill_card" else Tier.T0)
@@ -1411,18 +1385,14 @@ async def test_vm_tool_descriptions_require_owner_yes_before_outward_actions(des
             assert tool.description == ATTACH["description"]
             continue
         if tool.name == "copy_from_owner":
-            # Into the member's own computer, as the owner's drop: no outward act, and no rule after what it does.
             assert tool.description == COPY_FROM_OWNER["description"]
             continue
         if tool.name in FILE_TOOLS:
-            # A file in the member's own computer is no outward act: these say what they do, and no rule after it.
             assert tool.description == FILE_DEFINITIONS[tool.name]["description"]
             continue
         if tool.name == "request_takeover":
             assert "Never request secrets in chat" in definitions["computer__request_takeover"]["description"]
             continue
-        # One sentence on each tool; the whole rule is in the shared contract once
-        # (agent/test_persona.py::test_all_system_contracts_require_owner_approval_for_outward_vm_actions).
         for clause in ("Outward acts", "send a message", "post", "outside the workspace", "pay",
                        "owner's yes for the exact act first", "approve on CLI", "sandbox success is not approval"):
             assert clause in description
@@ -1460,7 +1430,7 @@ async def test_native_vm_journey_checks_no_approval_and_owner_control(per_bot_de
     monkeypatch.setattr(vm, "execute", execute)
     monkeypatch.setattr(vm, "read_file", read_file)
     monkeypatch.setattr(vm_tools, "VmTools", lambda *args, **kwargs: VmTools(*args, bridge=SmokeBridge, **kwargs))
-    import raphael_core.native_journeys as journeys  # the page's own tools need a real computer: the native journey runs them
+    import raphael_core.native_journeys as journeys
     async def no_page(*args):
         return {}
     monkeypatch.setattr(journeys, "_page_tools", no_page)
@@ -1545,7 +1515,7 @@ async def test_a_seats_lease_refuses_another_active_turn_of_the_same_member(desk
     vm, target, runtime = desktop
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
     await hub.prepare()
-    hub.busy_wait_s = 0  # the wait is tested in test_shared_desktop
+    hub.busy_wait_s = 0
     hub.scope_busy = lambda owner: owner == ("turn", 0, 1)
     shot = next(tool for tool in hub.offered() if tool.name == "get_desktop_state")
     with vm_scope(("turn", 0, 1)):

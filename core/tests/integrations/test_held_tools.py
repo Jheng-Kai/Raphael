@@ -1,11 +1,3 @@
-"""A connected tool whose service will answer the same way for a while is not called again until then.
-
-A morning routine's member called a connected app's tool that the owner's plan does not include, every morning (the
-service's error: `code: entitlement_required`, `retryability: never`), and its own twenty to thirty queries then used up
-the service's hourly allowance for the query tool that works (`code: usage_limit_reached`, `retryability: later`, with
-when to try again). Both answers came from the service; nothing on our side remembered them. Nothing here names a
-service: the words are the ones plan-gated and rate-limited services use."""
-
 import json
 
 from raphael_core.agent.plugins import tool_key

@@ -1,5 +1,3 @@
-"""Backend bounds, cancellation and integration gaps are observable offline."""
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -166,7 +164,6 @@ async def test_hub_reads_the_explicit_choice_each_call_without_a_second_store(co
         seen.append(req)
         return httpx.Response(200, json={"results": []})
     hub = ServiceHub(conn, object(), memory_keys(), transport=httpx.MockTransport(respond))
-    # Emulate the settings owner's enum extension at the public SettingsStore seam.
     selected = {"web_search_service": "keenable-free"}
     original_get = hub._settings.get
     hub._settings.get = lambda key: selected[key] if key in selected else original_get(key)

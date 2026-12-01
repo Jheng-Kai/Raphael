@@ -1,8 +1,3 @@
-"""Tests for the OpenRouter client's transcription call (cloud speech-to-text).
-
-Every request goes to an httpx.MockTransport, so no test touches the network.
-"""
-
 import base64
 import json
 import logging
@@ -22,8 +17,6 @@ from raphael_core.brain.openrouter import (
 from .test_catalog import RECORDED
 
 KEY = "sk-or-v1-test"
-# Every transcription model of the recorded list of OpenRouter's models, as the catalog reads it:
-# the models the settings page offers for speech-to-text.
 LISTED_STT_MODELS = [entry.id for entry in parse_catalog(RECORDED) if entry.kind == STT]
 AUDIO = base64.b64encode(b"RIFF....WAVEfmt fake").decode("ascii")
 
@@ -70,9 +63,6 @@ async def transcribe(client, **overrides):
     return await client.transcribe(**{**args, **overrides})
 
 
-# --- the request ------------------------------------------------------------------------------
-
-
 async def test_a_transcription_is_posted_as_json_with_the_audio_in_base64(client_with):
     seen = []
 
@@ -100,7 +90,6 @@ def test_gpt_transcribe_gets_the_hints_as_keywords_and_the_language_as_languages
     assert options["keywords"] == ["拉斐爾", "OpenRouter"]
     assert options["languages"] == ["zh"]
     assert isinstance(options["prompt"], str) and options["prompt"]
-    # gpt-transcribe takes `languages` in place of `language`; the two are not to be sent together.
     assert "language" not in body
 
 
@@ -117,7 +106,6 @@ def test_gpt_transcribe_gets_the_languages_to_detect_among():
     )
     assert body["provider"]["options"]["openai"]["languages"] == ["zh", "en"]
     assert "language" not in body
-    # One chosen language wins over the list.
     one = transcription_body(
         "openai/gpt-transcribe", AUDIO, "wav", language="ja", languages=["zh", "en"], hints=[]
     )
@@ -157,16 +145,12 @@ def test_the_models_given_the_dictionary_are_among_the_ones_the_list_offers():
 
 @pytest.mark.parametrize("model", [*LISTED_STT_MODELS, "openai/whisper-1"])
 def test_the_models_said_to_get_the_dictionary_are_the_ones_that_get_it(model):
-    # The settings page tells the models with the dictionary from the others by this list.
     body = transcription_body(model, AUDIO, "wav", language=None, hints=["拉斐爾"])
     hinted = "拉斐爾" in json.dumps(body, ensure_ascii=False)
     assert hinted == (model in openrouter.STT_MODELS_WITH_HINTS)
 
 
 def test_mai_transcribe_2_gets_the_dictionary_as_an_azure_phrase_list():
-    # Without the list this model wrote "Kelver" for 「kelvr」 and "Pinebot" for 「pinebot」; with it,
-    # the dictionary's spelling. OpenRouter
-    # refuses its top-level `keyterms` with a 400.
     body = transcription_body(
         "microsoft/mai-transcribe-2", AUDIO, "wav", language="zh", hints=["pinebot", "kelvr"]
     )
@@ -197,9 +181,6 @@ def test_other_models_get_the_language_at_the_top_level_and_no_options(model):
     assert body["provider"] == {"data_collection": "deny"}
     auto = transcription_body(model, AUDIO, "wav", language=None, hints=[])
     assert "language" not in auto
-
-
-# --- the reply --------------------------------------------------------------------------------
 
 
 async def test_the_reply_gives_the_text_the_cost_and_the_seconds(client_with):

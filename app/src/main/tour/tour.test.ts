@@ -68,7 +68,6 @@ function harness(patch: Partial<DeviceSettings> = {}) {
   const setDevice = vi.fn(async (change: Partial<DeviceSettings>) => Object.assign(device, change));
   const closeSettings = vi.fn(() => find(".modal-scrim")?.remove());
   let conversation = true;
-  // Going back to the conversation takes the other pages away, as the app's own `go("agent")` hides them.
   const go = vi.fn(() => { find("#main").querySelectorAll(".page-dictation, .au-page, .ms-pane").forEach(page => page.remove()); conversation = true; });
   const listeners = new Set<(event: MainEvent) => void>();
   const emit = (event: MainEvent) => listeners.forEach(listener => listener(event));
@@ -272,7 +271,6 @@ test("the offer gives up quietly when the account button never appears", async (
 
 const stepId = () => find(".tour")?.dataset.step;
 const state = () => find(".tour")?.dataset.state;
-/** Without the sidebar's plus, the slime's title (so none of its panel's steps) and Connect apps, the walk starts at the model chip. */
 const fromModel = () => { for (const selector of ['[data-col="add"]', ".conversation-trigger", ".sidebar-apps"]) find(selector).remove(); };
 const line = (key: TourStep["text"]) => t(key, { name: t("agent.title") });
 
@@ -294,7 +292,6 @@ function wireSteps(showConversation: (shown: boolean) => void) {
     place(menu, 420, 560, 320, 200);
   });
   find(".mp-trigger").addEventListener("click", () => {
-    // The shared close path owns the popover, just as it does in the app.
     const paint = model();
     const menu = openPopover(find(".mp-trigger"), paint.innerHTML, { className: "menu cb-menu", role: "dialog" });
     paint.remove();
@@ -325,7 +322,6 @@ function wireSteps(showConversation: (shown: boolean) => void) {
     });
     maker.el.querySelector('[data-dlg="cancel"]')!.addEventListener("click", cancel);
   });
-  // The slime's title opens its panel, with its tabs and the gear that opens its settings in the page.
   find(".conversation-trigger").addEventListener("click", () => {
     const shown = find(".mb-det");
     if (shown) { shown.hidden = !shown.hidden; return; }
@@ -349,7 +345,6 @@ function wireSteps(showConversation: (shown: boolean) => void) {
       });
     }
   });
-  // The account menu's rows go to pages, as the app's do: dictation and the calendar take the conversation's place, Raphael's opens in it.
   const rows = ["dictation", "calendar", "raphael", "settings"];
   find(".sidebar-account").addEventListener("click", () => {
     if (find(".account-menu")) { closeMenu(); return; }
@@ -387,14 +382,12 @@ test("every step is one action, and what it opens is lit and explained until 好
   ];
 
   await begin(tour);
-  // What sets the app apart first: a slime's own panel, computer and settings, and the apps it works in; then the model, the avatar's tools and Raphael.
   expect(STEPS.map(step => step.id)).toEqual(["team", "member", "computer", "member-settings", "apps", "model", "model-list", "account", "dictation", "calendar", "raphael", "keys"]);
   for (const [index, step] of STEPS.entries()) {
     expect(stepId()).toBe(step.id);
     expect(state()).toBe("do");
     expect(count()).toBe(`${index + 1}/12`);
     expect(words()).toBe(line(step.text));
-    // A row of the account menu is framed inside the menu, which the tour opened again after the last page was looked at.
     if (step.layer === "account") expect(find(".account-menu")).not.toBeNull();
     expect([...bubble().querySelectorAll("button")].map(el => el.dataset.tour)).toEqual(["close"]);
     emit({ type: "Dictation", phase: "processing", agent: true });
@@ -408,21 +401,17 @@ test("every step is one action, and what it opens is lit and explained until 好
     expect(stepId()).toBe(step.id);
     await settle(60);
     if (!step.seen) continue;
-    // The person reads at their own pace: nothing moves on until 好的.
     expect(stepId()).toBe(step.id);
     expect(state(), step.id).toBe("see");
     expect(words()).toBe(t(step.seen));
     expect(button("gotIt").textContent).toBe("好的");
     expect([...bubble().querySelectorAll("button")].map(el => el.dataset.tour)).toEqual(["close", "gotIt"]);
     expect(spot().hidden).toBe(false);
-    // A page is lit whole beside the dimmed sidebar, its frame just inside its edges so the whole ring shows.
     if (step.page) expect([spot().style.left, spot().style.width]).toEqual(["354px", "760px"]);
     await settle(30000);
     expect(stepId()).toBe(step.id);
     await press("gotIt");
   }
-  // The slime's settings and then its panel were closed for Connect apps; dictation and the calendar each gave the conversation back
-  // for the next row; Raphael's own conversation stays open.
   expect(go.mock.calls).toEqual([["agent"], ["agent"], ["agent"]]);
   expect(find(".ms-pane")).toBeNull();
   expect(find(".mb-det")?.hidden).toBe(true);
@@ -500,7 +489,6 @@ test("the shortcut's keys are large caps that light while held, and all of them 
   expect(button("done")).toBeNull();
   keyAt("keydown", "AltRight", "Alt");
   expect(caps().map(cap => cap.hasAttribute("data-down"))).toEqual([true, true]);
-  // The real quick ask's corner says Raphael's own introduction as a notice and goes by itself, listening to nothing; Finish shows.
   expect(rehearse).toHaveBeenCalledExactlyOnceWith("告", "我是拉斐爾，有什麼問題請儘管吩咐");
   expect(find(".tour-summon")).toBeNull();
   expect(button("done")?.classList.contains("pri")).toBe(true);
@@ -516,12 +504,10 @@ test("between a press and what it opens, Raphael stays where it is instead of ho
   await settle();
   expect(stepId()).toBe("dictation");
   const before = find(".tour-ground").style.left;
-  // The row is gone with its menu and the page took the conversation's place; until the page is explained, nothing moves.
   find('.account-menu [data-account="dictation"]').click();
   await settle(300);
   expect(state()).toBe("do");
   expect(find(".tour-ground").style.left).toBe(before);
-  // The frame went with the words at once; the next one comes with the next words, so no frame lingers on the pressed row.
   expect(spot().hidden).toBe(true);
   await settle(300);
   expect(state()).toBe("see");

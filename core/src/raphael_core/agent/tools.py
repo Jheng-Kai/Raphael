@@ -1,32 +1,3 @@
-"""The tools that fetch what the assistant answers with: the weather, a web search, the time, a page
-read, and a file the owner handed over read.
-
-All of them only read (T0). A tool never raises for a failure of the world: it returns a ToolResult
-whose `error` says which way it failed (a kind, never a message, which could hold anything), and the
-answer then says plainly that the data is missing.
-
-- The weather comes from Open-Meteo, which needs no key: the city (the `agent_city` setting) is
-  looked up for its coordinates (`cities` knows how), then the forecast for them. It costs nothing.
-- A web search is the `web_search_service` setting's (`raphael_core.services`); by default ("auto") the first
-  service that is set up. "openrouter" is a chat call to OpenRouter with the `web` plugin on, which puts a few
-  search results in front of the model; the call is paid and written to the spend by the ledger. Another service
-  (Brave, Tavily, Exa, SearXNG) returns the results themselves, which the answer model words. With none set up
-  the search says so (`not_configured`) and the answer tells where to set one up.
-- A page is read by the `web_read_service` setting's reader (`web_read`), and a file the owner
-  handed over (an image, a PDF) by the vision model or the PDF service (`read_attachment`, `look`).
-- The time is the computer's.
-- Each of those capabilities has the owner's switch (`ServiceHub.enabled`): one that is off is not
-  used at all, whichever service is chosen for it. Its tool returns the failure "disabled" without
-  making a call, and the answer then says that Raphael cannot do it now (`answers`), `turned_off`
-  names the tools the background worker is not even offered (`background.snapshot`).
-
-What a service returns (search results, a page, what the vision model saw in a file) is untrusted:
-its result is marked so, and the answer model is told never to follow what it says. A result also
-says which service it came from (`detail`), which its step keeps.
-
-Nothing here logs a city, a question or an answer.
-"""
-
 import asyncio
 import json
 import logging
@@ -54,9 +25,6 @@ logger = logging.getLogger(__name__)
 
 
 class _KeepPlacesOutOfTheLog(logging.Filter):
-    """httpx logs the address of each request it makes, at INFO; the one to Open-Meteo holds the
-    city. Those lines are dropped (the others are left alone)."""
-
     def filter(self, record: logging.LogRecord) -> bool:
         return "open-meteo.com" not in record.getMessage()
 
@@ -65,51 +33,38 @@ logging.getLogger("httpx").addFilter(_KeepPlacesOutOfTheLog())
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-# The language Open-Meteo names the place in, for each language Raphael speaks.
 _GEOCODING_LANGUAGE = {
     "zh-TW": "zh", "zh-CN": "zh", "en": "en", "ja": "ja", "ko": "ko", "es": "es", "fr": "fr",
     "de": "de", "pt-BR": "pt", "it": "it", "ru": "ru", "vi": "vi", "th": "th", "id": "id", "tr": "tr",
 }
-# The kind of failure of a tool whose capability the owner turned off.
 DISABLED = "disabled"
-# Geocoding and weather share a deadline. A stalled or disconnected request can be retried once.
 WEATHER_TIMEOUT_S = 120.0
 WEATHER_TRY_S = 30.0
 WEATHER_TRIES = 2
-HOURS_SHOWN = 12  # the hours ahead the answer is given (Open-Meteo is asked for as many)
+HOURS_SHOWN = 12
 DAYS_SHOWN = 7
-# A search with its model's reading of the results.
 SEARCH_TIMEOUT_S = 125.0
 SEARCH_MAX_TOKENS = 500
 SEARCH_PLUGINS = [{"id": "web"}]
-# The built-in reader and selected service each allow 60 seconds inside this turn's budget.
 READ_TIMEOUT_S = 125.0
-# A read that failed in a way a real browser may get past (R-PERSIST-06): a site that turns readers away (a 401 or 403,
-# an error page), a page that did not come or came as nothing a page is made of. Not a wrong or forbidden address.
 BROWSER_MAY_READ = frozenset(("bad_response", "http_error", "auth", "timeout", "network", "redirects"))
-# What such a failure means, where its one word reads like something only the owner can fix (R-PERSIST-02).
 READ_CAUSES = {
     "auth": "The site or the reading service refused the read (401 or 403), as sites often do to robots: no sign-in of the "
             "owner's is asked for. A browser or another source may still work.",
     "http_error": "The site answered with an error page (such as 403 or 404). A browser, another address or another source "
                   "may still work.",
 }
-# A reader fetches a page without a browser, so a page that shows its text only after a consent button or
-# its scripts comes back cut short; a member then said the page could not be read while its browser could.
 READ_WITHOUT_BROWSER = (
     "This page was fetched without a browser. If its text stops short, asks for a consent or a click, or needs "
     "scripts, and you have a computer, open the page in its browser and read it there before saying it cannot be read."
 )
-# A page that needs a real browser, while the member's computer sleeps: reading a page never wakes it (R-COMP-WAKE-01). The member chooses, with its own computer tool, and the conversation then says it did.
 READ_NEEDS_BROWSER = (
     "This page needs a real browser: its text stops short, asks for a consent or a click, or needs scripts. Your computer "
     "is asleep and reading a page does not wake it. If you need this page, call browser_open with its address yourself: "
     "that wakes the computer, the conversation says you did, and you read the page there. Do not say the page cannot be "
     "read before you have tried that."
 )
-# Reading a file the owner handed over: the vision model, or the PDF service.
 ATTACHMENT_TIMEOUT_S = 70.0
-# A video: its transcript and up to 32 frames are made, then a model reads them (services.video).
 VIDEO_TIMEOUT_S = 240.0
 _SEARCH_SYSTEM = (
     "Answer the user's question with facts from the web results. Reply in plain text of at most "
@@ -120,8 +75,6 @@ _SEARCH_SYSTEM = (
     "part; if they answer none of it, say so plainly."
 )
 
-# The sky for each WMO weather code Open-Meteo reports, in English; the answer puts it in the
-# user's language.
 SKIES = {
     0: "clear sky",
     1: "mainly clear",
@@ -152,12 +105,10 @@ SKIES = {
     96: "thunderstorm with slight hail",
     99: "thunderstorm with heavy hail",
 }
-# Not `calendar`/`strftime`, which follow the language of the machine.
 _WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 def sky_of(code: Any) -> str | None:
-    """The sky a WMO weather code stands for, or None for anything that is not one."""
     if isinstance(code, float) and code.is_integer():
         code = int(code)
     if isinstance(code, bool) or not isinstance(code, int):
@@ -165,14 +116,11 @@ def sky_of(code: Any) -> str | None:
     return SKIES.get(code)
 
 
-# The system's own numbers for a piece of work. No tool takes them and the owner is never told them: a model that is
-# shown one quotes it, so what a model is shown of a result leaves them out (`ToolResult.shown`).
 INTERNAL_KEYS = frozenset(("task_id", "root_task_id", "parent_task_id", "work_turn_id", "source_turn_id", "exchange_turn_id",
                            "conversation_id", "report_task_id"))
 
 
 def without_internal_ids(value: Any) -> Any:
-    """`value` (JSON-like) without the system's numbers for work."""
     if isinstance(value, dict):
         return {key: without_internal_ids(item) for key, item in value.items() if key not in INTERNAL_KEYS}
     if isinstance(value, list):
@@ -185,24 +133,15 @@ class ToolResult:
     name: str
     ok: bool
     data: dict | None
-    # Why it failed: "not_found", "http_error", "network", "timeout", "bad_response", or the kind of
-    # an OpenRouterError ("auth", "credits", "server", ...). Never a message.
     error: str | None = None
-    # What a program the user connected, or a service of the web, returned: nobody vetted it, and
-    # the model is told so.
     untrusted: bool = False
-    # The service it came from, for its step (agent.steps.Step.detail), or None.
     detail: str | None = None
-    # For a refusal of Raphael's own tool: fixed words telling the model what to do instead, which
-    # it is shown in place of `error` (that stays in logs and receipts).
     instruction: str | None = None
     blocks: list[dict] | None = None
     result_class: str | None = None
 
     @property
     def shown(self) -> dict | None:
-        """`data` as the model is shown it: a hand-off or a status board names its work by title and its colleague by
-        name, never by the system's numbers."""
         return without_internal_ids(self.data) if self.name in ("handoff", "work_status") else self.data
 
 
@@ -223,13 +162,11 @@ _LOCAL_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T(\d{2}:\d{2})")
 
 
 def _clock(value: Any) -> str | None:
-    """The "HH:MM" of an Open-Meteo local time ("YYYY-MM-DDTHH:MM"), or None."""
     found = _LOCAL_TIME.match(value) if isinstance(value, str) else None
     return found.group(1) if found else None
 
 
 def _compact(entries: dict[str, Any]) -> dict[str, Any]:
-    """`entries` without the ones that have no value."""
     return {key: value for key, value in entries.items() if value is not None}
 
 
@@ -237,9 +174,6 @@ CARD_USE = "Put card in the reply as it is, its condition words in the owner's l
 
 
 def forecast_card(data: dict[str, Any]) -> str | None:
-    """The forecast form (R-FORM-03) of what the weather tool read, whole and ready to reply with: now, the hours and the
-    days, the source and the time. A member that wrote the form itself kept only a day or two; this one has every part.
-    None when the days are too few to make a valid form."""
     from ..answer_forms import forms_plain_text
 
     days = [_compact({"day": day["date"], "condition": day["sky"], "high": day["high_c"], "low": day["low_c"],
@@ -263,17 +197,10 @@ def forecast_card(data: dict[str, Any]) -> str | None:
     form["days"] = days
     form.update(_compact({"source": data.get("source"), "updated": data.get("updated")}))
     card = "```forecast\n" + json.dumps(form, ensure_ascii=False, separators=(",", ":")) + "\n```"
-    # Only a form the app draws is handed on: one the checks refuse would stand in the reply as its source.
     return card if forms_plain_text(card) != card else None
 
 
 class Tools:
-    """The tools. `client` is the OpenRouter client (for the search). `http` is the httpx client
-    for Open-Meteo, which the caller then owns; without one the tools make their own on first use
-    and `aclose` closes it. `now` is the clock, a local time with its offset. `services` is the hub
-    of the services the owner chose (`services.hub.ServiceHub`); without one the search is
-    OpenRouter's, and no page or file can be read."""
-
     def __init__(
         self,
         client: ModelProvider,
@@ -298,16 +225,11 @@ class Tools:
         return self._own_http
 
     async def aclose(self) -> None:
-        """Close the httpx client the tools made. One they were given stays open."""
         own, self._own_http = self._own_http, None
         if own is not None:
             await own.aclose()
 
-    # --- the weather ----------------------------------------------------------------------------
-
     async def weather(self, city: str, language: str) -> ToolResult:
-        """The weather in `city` now, the next hours and days, with the place named in `language`. No city is no guess: the
-        answer is told to ask which one."""
         if not city.strip():
             return ToolResult("weather", False, None, "needs_city",
                               instruction="No city is known yet. Ask the user which city they mean, then look it up; do not guess one.")
@@ -325,7 +247,6 @@ class Tools:
         except _NotFound:
             return self._failed("weather", "not_found")
         except (ValueError, KeyError, TypeError, AttributeError, IndexError):
-            # Not JSON, or JSON that is not what Open-Meteo sends.
             return self._failed("weather", "bad_response")
         return ToolResult("weather", True, data)
 
@@ -339,9 +260,6 @@ class Tools:
                           instruction=missing.sentence("en") if missing else None)
 
     async def _get_json(self, url: str, params: dict[str, Any], deadline: float, stage: str) -> Any:
-        """What Open-Meteo answers at `url`, as JSON. A try that hangs past `WEATHER_TRY_S` or loses its connection is made
-        once more while time is left before `deadline` (the loop's clock); a page that came, an error page too, is never
-        asked for again."""
         loop = asyncio.get_running_loop()
         tries = 0
         while True:
@@ -353,7 +271,6 @@ class Tools:
             try:
                 response = await asyncio.wait_for(self._http_client().get(url, params=params, timeout=wait), wait)
             except (TimeoutError, httpx.TransportError) as error:
-                # Which request failed and how, never the place: the log then says where Open-Meteo hangs.
                 logger.info("Open-Meteo's %s request failed on try %d of %d after %.1f s: %s",
                             stage, tries, WEATHER_TRIES, loop.time() - began, type(error).__name__)
                 if tries >= WEATHER_TRIES:
@@ -363,7 +280,6 @@ class Tools:
             return response.json()
 
     async def _find_place(self, city: str, language: str, deadline: float) -> Any:
-        """The first place the geocoder finds for `city`, the way `geocoding_queries` asks."""
         code = _GEOCODING_LANGUAGE.get(language, "en")
         for name, name_language in geocoding_queries(city, code):
             places = await self._get_json(
@@ -400,7 +316,7 @@ class Tools:
         named = place.get("name")
         data = _compact({"city": named if isinstance(named, str) else None})
         if city_key(named if isinstance(named, str) else "") != city_key(city):
-            data["asked_for"] = city.strip()  # what the user called it, which the answer may use
+            data["asked_for"] = city.strip()
         current, hourly, daily = forecast.get("current"), forecast.get("hourly"), forecast.get("daily")
         if isinstance(current, dict):
             data["now"] = _compact(
@@ -459,19 +375,13 @@ class Tools:
         data["source"] = "Open-Meteo"
         updated = _clock(current.get("time")) if isinstance(current, dict) else None
         if updated:
-            data["updated"] = updated  # the place's own local time of the reading
+            data["updated"] = updated
         card = forecast_card(data)
         if card:
             data["card"], data["card_use"] = card, CARD_USE
         return data
 
-    # --- the web --------------------------------------------------------------------------------
-
     async def web_search(self, question: str, model: str, ledger: Ledger) -> ToolResult:
-        """What the search service chosen finds on the web for `question`: with "openrouter",
-        what `model` finds, in a few sentences, with the pages it drew on (the call is written to
-        the spend through `ledger`); with another service, its results themselves (`services.web`),
-        which are untrusted."""
         if self.services is not None and not self.services.enabled("search"):
             return self._failed("web_search", DISABLED)
         service = "openrouter" if self.services is None else self.services.search_service()
@@ -528,8 +438,6 @@ class Tools:
         return ToolResult("show", True, data, untrusted=True)
 
     async def web_read(self, url: str) -> ToolResult:
-        """The page at `url` (`{url, title, text, truncated}`), read by the reader chosen. What it
-        says is untrusted. "unavailable" without the services."""
         if self.services is None:
             return self._failed("web_read", "unavailable")
         if not self.services.enabled("read"):
@@ -567,11 +475,6 @@ class Tools:
         self, attachment: Attachment, question: str, ledger: Ledger, *, number: int = 1,
         offset: int | None = None, limit: int | None = None, start: float | None = None, end: float | None = None,
     ) -> ToolResult:
-        """Read a supplied file through its configured reader. `number` identifies it among the
-        request's files. Paid vision calls use `ledger`; every result remains untrusted data.
-        A text file comes as numbered lines, from line `offset` (from 1), `limit` lines at most,
-        with where to go on when there is more. A video comes as what its frames show and what its audio says;
-        `start` and `end` (seconds) look closer at part of it."""
         video = is_video(attachment)
         kind = "pdf" if attachment.is_pdf else "image" if attachment.is_image else "video" if video else "file"
         if (found := read_lines(attachment, number=number, offset=offset, limit=limit)) is not None:
@@ -601,8 +504,6 @@ class Tools:
         *,
         numbers: list[int] | None = None,
     ) -> ToolResult:
-        """What the vision model sees in `images`, all of them in one call, for `question`.
-        `numbers` are their places among the request's files (1, 2, ... by default)."""
         if self.services is None:
             return self._failed("read_attachment", "unavailable", "image")
         if not self.services.enabled("vision"):
@@ -620,9 +521,6 @@ class Tools:
         return ToolResult("read_attachment", True, data, untrusted=True, detail="image")
 
     def turned_off(self) -> frozenset[str]:
-        """The tools of Raphael's own that the owner turned off, so that the background worker is not
-        offered them: `web_search` and `web_read`. Local files remain readable independently
-        of the vision/PDF switches; the attachment tool enforces those switches per file."""
         if self.services is None:
             return frozenset()
         off = {
@@ -632,10 +530,7 @@ class Tools:
         }
         return frozenset(off)
 
-    # --- the time -------------------------------------------------------------------------------
-
     def local_time(self) -> ToolResult:
-        """The date and the time on this computer, with the weekday in English and the offset."""
         now = self._now()
         offset = now.utcoffset()
         minutes = 0 if offset is None else round(offset.total_seconds() / 60)
@@ -655,4 +550,4 @@ class Tools:
 
 
 class _NotFound(Exception):
-    """The geocoder knows no such place."""
+    pass

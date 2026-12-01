@@ -1,6 +1,3 @@
-"""Tests for what a background task may do with a member's memory: search the past turns, through the
-gate; edit the files, marked once it has read outside content; and the files it is shown."""
-
 import json
 
 import pytest

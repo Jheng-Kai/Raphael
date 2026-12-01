@@ -1,12 +1,3 @@
-"""Bounded bot homes. Only this allowlist is writable through bot document tools.
-
-A home holds what a member is and has learned, as plain files: SOUL.md, written by the core alone from
-the member's details, MEMORY.md, its skills and its daily logs. The owner's profile is one file for
-every member, `shared/USER.md`. Skill metadata and the revision journal live outside the writable tree.
-Migration is resumable: copy every file before removing any verified source file.
-
-"""
-
 import hashlib
 import json
 import os
@@ -32,31 +23,20 @@ _LOCK = threading.RLock()
 _PART = r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}"
 _PATH = re.compile(rf"MEMORY\.md|memory/log/\d{{4}}-\d{{2}}-\d{{2}}\.md|skills/{_PART}/(?:SKILL\.md|references/(?:{_PART}/)*{_PART}\.(?:md|txt|json))")
 MAX_BYTES = 128 * 1024
-# How long a writer waits for another process to finish with a memory file.
 _LOCK_WAIT_S = 30.0
-# How long a revision in a journal is kept. Nothing a member uses reads one back: no member sees its journal and no
-# feature undoes from it. The newest revision of each skill says when that skill last changed (members.skills), so it
-# stays whatever its age.
 JOURNAL_KEEP_S = 30 * 86_400
-# A revision's file name starts with the moment it was written (`_change`), so names sort by time.
 _STAMP = "%Y%m%dT%H%M%S%f"
 
 
 def redact_secrets(text: str) -> str:
-    """Preserve Markdown and ordinary facts, masking only credential-shaped content."""
     return scan.redact(text)
 
 
 class HomeError(ValueError):
-    """A path, revision or bounded document was refused, without its contents."""
+    pass
 
 
 def _unprefixed(path: Path) -> Path:
-    """Compare Windows handle paths and ordinary paths in the same namespace.
-
-    realpath may keep the extended prefix when a concurrent reader/rename denies
-    its second handle probe. This changes spelling, not the resolved destination.
-    """
     text = str(path)
     if os.name == "nt" and text.startswith("\\\\?\\"):
         return Path("\\\\" + text[8:] if text.startswith("\\\\?\\UNC\\") else text[4:])
@@ -68,8 +48,7 @@ def digest(data: bytes | None) -> str | None:
 
 
 class Executable(bytes):
-    """The bytes of a file an archive marked executable: `atomic` writes it with the executable bit, so a script runs on a host
-    whose Docker mount keeps POSIX modes. Windows has no such bit and ignores it."""
+    pass
 
 
 def atomic(path: Path, data: bytes) -> None:
@@ -86,7 +65,7 @@ def atomic(path: Path, data: bytes) -> None:
             try:
                 os.replace(temporary, path)
                 break
-            except PermissionError:  # Windows: someone is reading the file this very moment
+            except PermissionError:
                 if attempt == 39:
                     raise
                 time.sleep(0.025)
@@ -96,7 +75,6 @@ def atomic(path: Path, data: bytes) -> None:
 
 @contextmanager
 def _file_lock(path: Path) -> Iterator[None]:
-    """An exclusive lock on a file of its own, so that the document itself can be replaced atomically."""
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -144,8 +122,6 @@ class BotHomes:
         parts = normalized.relative_to(self.root).parts
         if ".." in parts or (os.name == "nt" and any(part.endswith((".", " ")) or ":" in part for part in parts)):
             raise HomeError("invalid data directory path")
-        # Walk from the trusted root without following links, including Windows junctions.
-        # A previously checked directory can be replaced, so never cache this authorization.
         parent = Path(path.anchor)
         for part in path.parts[1:]:
             parent /= part
@@ -170,8 +146,6 @@ class BotHomes:
 
     @contextmanager
     def locked(self, member_id: int | None) -> Iterator[None]:
-        """One writer at a time for a member's MEMORY.md, or with no member the shared USER.md, across
-        threads and processes. The lock file stays outside the home."""
         name = "shared/USER.md.lock" if member_id is None else f"{self.home(member_id).name}/MEMORY.md.lock"
         with _LOCK, _file_lock(self.safe(self.root / "bot-state" / name)):
             yield
@@ -204,7 +178,6 @@ class BotHomes:
             return self._change(member_id, relative, data, expected_hash)
 
     def keep(self, member_id: int, relative: str, text: str) -> str:
-        """Core store adapter: callers already validated the memory document."""
         with _LOCK:
             path = self.path(member_id, relative)
             old = path.read_bytes() if path.exists() else None
@@ -215,9 +188,6 @@ class BotHomes:
             self._change(member_id, relative, None, expected_hash)
 
     def prune_journals(self, now: float, keep_s: float = JOURNAL_KEEP_S) -> int:
-        """Remove the revisions older than `keep_s` from every journal (each member's and the shared one), all but the
-        newest applied revision of each skill. Every revision journals a document's whole earlier text, a day's log
-        each time it grows, so a journal nothing trims grows for as long as the member works. Returns how many went."""
         cutoff = datetime.fromtimestamp(now - keep_s).strftime(_STAMP)
         removed = 0
         with _LOCK:
@@ -233,7 +203,7 @@ class BotHomes:
                     try:
                         entry = json.loads(self.safe(path).read_text(encoding="utf-8"))
                     except (OSError, ValueError):
-                        continue  # left as it is
+                        continue
                     document = entry.get("path") if isinstance(entry, dict) and entry.get("applied") else None
                     if isinstance(document, str) and document.startswith("skills/") and document.endswith("/SKILL.md"):
                         path, newest[document] = newest.get(document), path
@@ -260,8 +230,6 @@ class BotHomes:
             return self._change(member_id, entry["path"], None if before is None else before.encode("utf-8"), expected_hash)
 
     def soul(self, member_id: int, text: str) -> None:
-        """Who the member is, as a plain file in its home. Core only: never a bot document operation,
-        since no member may rewrite who it is."""
         with _LOCK:
             path = self.safe(self.home(member_id) / "SOUL.md")
             data = text.encode("utf-8")
@@ -269,7 +237,6 @@ class BotHomes:
                 atomic(path, data)
 
     def mirror(self, member_id: int, name: str, text: str) -> None:
-        """Core-only mirrors. Never exposed as a bot document operation."""
         if name != "skills.json":
             raise HomeError("invalid state mirror")
         with _LOCK:
@@ -287,7 +254,6 @@ class BotHomes:
                 atomic(journal, json.dumps(entry, ensure_ascii=False).encode("utf-8"))
 
     def shared_keep(self, relative: str, text: str | None) -> None:
-        """Owner/shared-room store boundary, never an arbitrary bot-home path."""
         if relative != "USER.md":
             raise HomeError("shared path is not allowed")
         with _LOCK:
@@ -310,7 +276,6 @@ class BotHomes:
             atomic(journal, json.dumps(entry, ensure_ascii=False).encode("utf-8"))
 
     def shared_revert(self, revision: str, *, expected_hash: str | None) -> None:
-        """Core-only shared undo with the same optimistic guard as private documents."""
         with _LOCK:
             folder = self.safe(self.root / "bot-state/shared/journal")
             entries = [json.loads(self.safe(path).read_text(encoding="utf-8")) for path in folder.glob("*.json")]

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// 聽寫's own page (pages/dictation.ts): its three tabs are the app's shared tab pills, and it opens on 總覽 every time.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { AppContext, DictationTab, Page } from "../types";
 
@@ -47,7 +46,6 @@ describe("the dictation page", () => {
     const dictation = createDictation({} as AppContext, pages);
     dictation.show();
     dictation.hide();
-    // main.ts sets the remembered tab before it shows the page again.
     dictation.setTab("dictionary", false);
     dictation.show();
     expect(dictation.tab()).toBe("dictionary");

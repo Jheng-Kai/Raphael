@@ -1,48 +1,3 @@
-"""The memory of Raphael and of the members of the owner's team as one service: the living files
-(`store`), each conversation's summary (`conversation`), the reflection pass and the consolidation
-(`reflection`), the tools the assistants reach them by, and the RPC methods of the settings page and
-of a member's 記憶 tab.
-
-Every assistant, Raphael (0) too, has its own `bots/<id>/MEMORY.md` and `bots/<id>/SOUL.md`; the owner's
-profile is one file every assistant reads and writes, `shared/USER.md`. In the pane they are 「<name> 的記憶」
-and 「共同記憶」. A turn reads both at its start in a form that does not change while it runs
-(`snapshot`); the tools read and write the live file. A member never reads another's MEMORY.md; `ask_member`
-returns what the asked member chooses to answer. A room's turn, and work a colleague handed over, read
-USER.md alone.
-
-A model chooses the file (`target`), and the host checks that choice for USER.md. An entry goes there from a
-private turn only when it is about who the owner is, not about a conversation, a plan or a task
-(`reflection.about_the_owner`), and the owner did not ask to keep it from the others (`keeps_private`); any
-other goes to the member's own file, and the model is told so. An owner's request to tell everyone
-(`explicitly_shared`) and a room's turn write there whatever it is about. Every entry that reaches USER.md
-through a member ends with whom the owner told it to and when, stamped here.
-
-The RPC methods (the main window only; the shell checks their params before they come here). Each takes
-`space` ("own", the default, or "shared") and `member_id` (whose own: 0, Raphael, by default):
-
-- `memory.get {space?, member_id?}` -> the document: `{text, revision, chars, entries, limit, summary:
-  {text, updated_at_ms} | null}` (the summary is the member's conversation's; none for the shared space)
-- `memory.update {text, revision, space?, member_id?}` -> the document as it is now. The owner's edit of the
-  whole file: `revision` is the copy it was made from, and an edit from an old copy is refused ("changed"),
-  since a member may have written meanwhile. What the edit adds passes the scan.
-- `memory.clear {space?, member_id?}` -> `{cleared}`: the file is emptied (its journal keeps what it held)
-- `memory.summary_clear {member_id?}` -> `{cleared}`: the conversation's summary is forgotten
-
-The tools of the assistant are in `growth`; `history_search` only reads (T0). Outside claims go in
-marked (`store.UNCONFIRMED`), while verified restatements of the current owner's request stay trusted.
-
-The reflection pass runs in the background on each member's selected brain (including CLI), for each
-assistant over its own turns (a watermark each): after REFLECT_AFTER_TURNS answered turns it has not
-read, or once the conversation has been quiet for QUIET_S with any such turn, and once soon after
-the app starts when one is waiting. The consolidation runs with it for a file past `reflection.FULL_FROM` of
-its limit, once a day. A timer that finds nothing due yet, and every pass when it ends, arms the timer
-again for the next time something will be (the quiet time, an increasing pause after a failure, the
-day), so nothing waits for the owner's next turn. Both need the key and room under the month's limit,
-and both are written to the spend with the purpose "memory".
-
-Nothing here logs a memory, a question or an answer.
-"""
-
 import asyncio
 import logging
 import re
@@ -76,34 +31,28 @@ from .growth import Growth
 
 logger = logging.getLogger(__name__)
 
-PURPOSE = SUMMARY_PURPOSE  # "memory", in the spend
+PURPOSE = SUMMARY_PURPOSE
 QUIET_S = 25 * 60.0
 REFLECT_AFTER_TURNS = 6
 CONSOLIDATE_EVERY_MS = 86_400_000
 PRUNE_JOURNALS_EVERY_MS = 86_400_000
-# How long after the app starts the memory looks for turns it has not read.
 START_DELAY_S = 60.0
-# A pass that failed is not tried again for this long.
 RETRY_S = 15 * 60.0
 _REFLECTED = "reflected_through"
 _CONSOLIDATED = "consolidated_at_ms"
 _JOURNALS_PRUNED = "journals_pruned_at_ms"
-# What a search gives of a turn, in characters, at most.
 SNIPPET_CHARS = 150
 SPACES = ("shared", "own")
-# The longest document the owner's edit may be (the shell's limit too).
 MAX_DOCUMENT_CHARS = 64_000
 
 
 def explicitly_shared(text: str) -> bool:
-    """Sharing is an owner's explicit instruction, never a model-selected space."""
     if re.search(r"不要|別|不能|不准|不可以|禁止|\b(?:don't|do not|never)\b|共有しない|伝えない", text, re.I):
         return False
     return bool(re.search(r"告訴大家|告诉大家|分享給(?:大家|所有)|分享给(?:大家|所有)|全團隊都要知道|全团队都要知道|共同記憶|共同记忆|\b(?:tell|share (?:this |it )?with) (?:everyone|all members|the team)\b|全員に(?:共有|伝え)", text, re.I))
 
 
 def keeps_private(text: str) -> bool:
-    """Whether the owner's words ask to keep something from the others."""
     return bool(re.search(
         r"(?:不要|別|不能|不准|不可以|禁止|先不要)[^。！？\n]{0,10}(?:告訴|跟|讓|分享|說給|傳給|透露)[^。！？\n]{0,10}(?:其他|大家|別人|他們|所有人|全部)|"
         r"(?:只|僅)(?:跟|告訴|讓)你|私下|保密|"
@@ -112,7 +61,6 @@ def keeps_private(text: str) -> bool:
 
 
 def _snippet(text: str, words: Sequence[str], *, preserve_label: bool = False) -> str:
-    """`text` cut to SNIPPET_CHARS around the first of `words` it holds."""
     text = "\n".join(" ".join(line.split()) for line in (text or "").splitlines())
     if len(text) <= SNIPPET_CHARS:
         return text
@@ -126,8 +74,6 @@ def _snippet(text: str, words: Sequence[str], *, preserve_label: bool = False) -
         if line_end < 0:
             line_end = len(text)
         colon = text.find(": ", line_start)
-        # Exchanges already carry explicit line labels. Keep the label of the first
-        # excerpted line even when the matching words are deep inside its content.
         if line_start <= colon < min(line_start + 80, line_end):
             if start <= colon + 2:
                 start = line_start
@@ -138,21 +84,14 @@ def _snippet(text: str, words: Sequence[str], *, preserve_label: bool = False) -
 
 
 def _speaker_snippet(speaker: str, text: str, words: Sequence[str], *, exchange: bool = False) -> str:
-    """Truncate content before adding labels so the snippet cannot cut its speaker away."""
     return labelled_lines(speaker, _snippet(text, words, preserve_label=exchange))
 
 
 def _watermark(member_id: int) -> str:
-    """The name of the state that says up to which turn the reflection pass of `member_id` read."""
     return _REFLECTED if member_id == 0 else f"{_REFLECTED}:{int(member_id)}"
 
 
 class MemoryService(Growth):
-    """The memory. `conn` is the open database (used on the event loop only), `root` the memory
-    folder, `client` the OpenRouter client, `keys` where the key lives. `now_ms` is the wall clock,
-    `tz` the time zone of the spend's months, `clock` a monotonic clock in seconds and `now` the
-    local time. `quiet_s` and `start_delay_s` are for the tests."""
-
     def __init__(
         self,
         conn: sqlite3.Connection,
@@ -196,10 +135,7 @@ class MemoryService(Growth):
             conn, client, now_ms=now_ms, clock=clock, reflected_through=self.reflected_through,
             on_change=lambda: self._changed(0),
         )
-        # The members' conversations, made when first needed.
         self._conversations: dict[int, Conversation] = {}
-        # Whether a member is there: the app sets it to the members' own answer, so that the RPC
-        # methods make no folder for an id that is nobody's. Until then any id goes.
         self.member_exists: Callable[[int], bool] = lambda member_id: True
         self._timer: asyncio.TimerHandle | None = None
         self._journal_task: asyncio.Task[None] | None = None
@@ -208,11 +144,9 @@ class MemoryService(Growth):
         self._failure_count = self._state("background_failures")
         self._other_failures_at: dict[int | None, float] = {}
         self._sync_log_index()
-        # How many times the conversation was cleared: a pass that began at another count is stale.
         self._turn_clears = 0
 
     def _changed(self, member_id: int, space: str = "own") -> None:
-        """Only the affected space and owner leave the core, never a note's contents."""
         if self._notify is not None:
             self._notify("memory.changed", {"member_id": member_id, "space": space})
 
@@ -226,10 +160,7 @@ class MemoryService(Growth):
         for method, handler in methods.items():
             router.register(method, handler)
 
-    # --- the state ---------------------------------------------------------------------------------
-
     def _sync_log_index(self):
-        """Backfill existing logs once at startup; normal appends update the same index directly."""
         from .recall_index import write_document
         for folder in self.homes.safe(self.homes.root / 'bots').glob('*'):
             if not folder.name.isascii() or not folder.name.isdigit():
@@ -266,13 +197,9 @@ class MemoryService(Growth):
             )
 
     def reflected_through(self, member_id: int = 0) -> int:
-        """The last turn of the thread of `member_id` its reflection pass has read (0: none)."""
         return self._state(_watermark(member_id))
 
-    # --- the spaces --------------------------------------------------------------------------------
-
     def own(self, member_id: int) -> MemoryFile:
-        """The MEMORY.md of `member_id`."""
         memory = self._files.get(member_id)
         if memory is None:
             memory = MemoryFile(self.homes, member_id, on_change=lambda: self._changed(member_id), conn=self._conn, now_ms=self._now_ms, owner_thread=self._owner_thread)
@@ -280,11 +207,9 @@ class MemoryService(Growth):
         return memory
 
     def space(self, space: str, member_id: int = 0) -> MemoryFile:
-        """The file `space` names: the shared one, or the own of `member_id`."""
         return self.shared if space == "shared" else self.own(member_id)
 
     def conversation_for(self, member_id: int) -> Conversation:
-        """The conversation of `member_id`: Raphael's for 0."""
         if member_id == 0:
             return self.conversation
         conversation = self._conversations.get(member_id)
@@ -302,15 +227,12 @@ class MemoryService(Growth):
         return conversation
 
     def member_conversations(self) -> list[int]:
-        """The members whose conversation has been read since the core started."""
         return list(self._conversations)
 
     def reader_for(self, member_id: int) -> "MemberMemory":
-        """What a background task of `member_id` may do with the memory: read and search."""
         return MemberMemory(self, member_id)
 
     def _members(self) -> list[int]:
-        """The ids of the members of the team (Raphael not among them)."""
         try:
             return [int(row[0]) for row in self._conn.execute("SELECT id FROM members ORDER BY id")]
         except sqlite3.Error:
@@ -320,7 +242,6 @@ class MemoryService(Growth):
         return [0, *self._members()]
 
     def _name_of(self, member_id: int) -> str:
-        """What the reflection pass calls the assistant: Raphael, or the member by its name."""
         if member_id == 0:
             return "Raphael"
         try:
@@ -330,26 +251,19 @@ class MemoryService(Growth):
         return "the assistant" if row is None else str(row[0])
 
     def _told_name(self, member_id: int, language: str = "zh-TW") -> str:
-        """Whom a shared entry was told to, as the owner knows them: Raphael by its name in `language`, the language
-        of the conversation the entry came from (`_written_in`). The files are what every model reads, so the interface
-        language never picks it."""
         return RAPHAEL_NAMES.get(language, RAPHAEL_NAMES["zh-TW"]) if member_id == 0 else self._name_of(member_id)
 
     def _today(self) -> date:
         return (self._now() if self._now is not None else datetime.now().astimezone()).date()
 
     def _mark(self, language: str = "zh-TW") -> str:
-        """The mark of an entry nobody confirmed, in `language` (`_written_in`), never the interface's."""
         return UNCONFIRMED.get(language, UNCONFIRMED["en"])
 
     @staticmethod
     def _written_in(*texts: str) -> str:
-        """The language of what the host writes beside an entry: the owner's words, else the entry's own."""
         return chat_language(*texts, default="zh-TW")
 
     async def forget_member(self, member_id: int) -> None:
-        """A member was deleted: its own memory folder goes, with its conversation's summary and
-        its reflection's watermark. What it wrote to the shared memory stays: it is the owner's."""
         if member_id == 0:
             return
         conversation = self._conversations.pop(member_id, None)
@@ -379,16 +293,10 @@ class MemoryService(Growth):
                 logger.warning("Could not delete a member's memory: %s", type(exc).__name__)
         self._changed(member_id)
 
-    # --- for the assistant -------------------------------------------------------------------------
-
     def snapshot(self, member_id: int | None = 0) -> MemorySnapshot:
-        """The memory as a turn of `member_id` reads it, at the turn's start: USER.md and its own file;
-        USER.md alone without a member (`SharedMemory`). It is text, so nothing the turn writes changes it,
-        and the next turn reads what the files say then. A new turn may try a failed edit again."""
         return self._snapshot_text(*self._snapshot_inputs(member_id))
 
     async def snapshot_async(self, member_id: int | None = 0) -> MemorySnapshot:
-        # Capture entries and recall metadata on their SQLite connection's thread.
         return await asyncio.to_thread(self._snapshot_text, *self._snapshot_inputs(member_id))
 
     def _snapshot_inputs(self, member_id):
@@ -412,25 +320,19 @@ class MemoryService(Growth):
                               own_usage=usage(own, own_entries) if own is not None else "")
 
     def shared_reader(self) -> "SharedMemory":
-        """What a room's turn or work a colleague handed over may do with the memory."""
         return SharedMemory(self)
 
     def edit_memory(self, member_id: int, target: str, operations: Sequence, *, untrusted: bool = False, share: bool = False,
                     private_request: bool = False, unattended: bool = False, owner_text: str = "") -> dict:
-        """Apply a model's edits to the file `target` names, with the checks of the module for USER.md.
-        The result is what the model is told."""
         own = self.own(member_id)
         added = lambda op: isinstance(op, dict) and op.get("action") == "add"  # noqa: E731
         content = lambda op: str(op.get("content") or "")  # noqa: E731
-        # What the host writes beside an entry is in the language of the owner's words, else of the entries.
         written_in = self._written_in(owner_text, " ".join(content(op) for op in operations if isinstance(op, dict)))
         mark = self._mark(written_in) if untrusted else ""
         if private_request or keeps_private(owner_text):
             return own.apply(operations, mark=mark, unattended=unattended, owner_text=owner_text,
                              shared_sources=self.shared.entries())
-        # What came from outside stays with the member that read it, unless the owner asked to tell everyone.
         if target != "user" or (untrusted and not share):
-            # One fact keeps one line across the two files too.
             said = self.shared.entries()
             fresh = [op for op in operations if not (added(op) and any(relation(content(op), entry) in ("same", "inside") for entry in said))]
             if operations and not fresh:
@@ -459,7 +361,6 @@ class MemoryService(Growth):
 
     def apply_edits(self, edits: Sequence[Edit], member_id: int = 0, *, untrusted: bool = False, share: bool = False,
                     private_request: bool = False, unattended: bool = False, owner_text: str = "") -> Applied:
-        """What came of the edits of a reply or a pass, each file by itself."""
         applied = Applied()
         private_request = private_request or keeps_private(owner_text)
         for target in (("memory",) if private_request else ("memory", "user")):
@@ -472,15 +373,11 @@ class MemoryService(Growth):
         return applied
 
     def forget_member_turns(self, member_id: int) -> None:
-        """Invalidate in-flight reflection while preserving every member's notes."""
         self._turn_clears += 1
         with self._conn:
             self._conn.execute("DELETE FROM memory_state WHERE key = ?", (_watermark(member_id),))
 
     def forget_turns(self) -> None:
-        """The conversations were cleared: every reflection pass starts again from the first turn
-        (the ids of the turns start again too). A pass that waits for the model meanwhile read
-        turns that are gone: it applies nothing and leaves the watermark at 0."""
         self._turn_clears += 1
         with self._conn:
             self._conn.execute(
@@ -505,13 +402,6 @@ class MemoryService(Growth):
         member_id: int = 0,
         conversation_id: int | None = None,
     ) -> ToolResult:
-        """`history_search`: the past turns of the thread of `member_id` (and of no other) that
-        hold the words of `query`, best first, each as its date, the question and the answer, cut
-        short. No model call. The turns of `exclude` (the ones in the context already) are left out
-        by the search itself, before its limit. A result that holds a run on the owner's desktop
-        (`operate`), an exchange with another member or a routine's run is untrusted: the answer
-        there tells what the screen showed, or what a member or a service said, so the reply that
-        reads it writes no note."""
         try:
             turns = self._history.search(query, limit=limit, exclude=exclude, member_id=member_id, conversation_id=conversation_id)
         except sqlite3.Error as exc:
@@ -540,8 +430,6 @@ class MemoryService(Growth):
                 break
         return ToolResult("history_search", True, {"turns": found}, untrusted=screen)
 
-    # --- the background ----------------------------------------------------------------------------
-
     def _model(self, member_id: int = 0) -> str:
         row = self._conn.execute("SELECT model FROM members WHERE id=?", (member_id,)).fetchone() if member_id else None
         return (row[0] if row and row[0] else self._settings.get("agent_model"))
@@ -551,7 +439,6 @@ class MemoryService(Growth):
         return MemoryBrain(self, member_id)
 
     def summary_model(self, member_model):
-        """Use the owner's auxiliary choice, or explicitly retain the member's own brain."""
         quick = self._settings.get("quick_model")
         reason = "not_configured"
         if quick:
@@ -575,7 +462,6 @@ class MemoryService(Growth):
         conversation.summary_window = window_of
 
     def may_spend(self, member_id: int = 0) -> bool:
-        """Whether a call of the memory's own may be made: there is a key."""
         try:
             from ..agent.cli.discovery import brain_ref
             reference = brain_ref(self._model(member_id))
@@ -584,7 +470,7 @@ class MemoryService(Growth):
             if isinstance(self._client, ProviderRouter):
                 return self._client.available(self._model(member_id))
             return self._keys.filled()
-        except Exception as exc:  # the key store's message could hold the key
+        except Exception as exc:
             logger.warning("The memory could not check the key or the limit: %s", type(exc).__name__)
             return False
 
@@ -592,9 +478,6 @@ class MemoryService(Growth):
         return Ledger(self._spend, PURPOSE)
 
     def after_turn(self, member_id: int = 0) -> None:
-        """A turn was written in the thread of `member_id`: fold its conversation if it is time,
-        and run the reflection pass now if enough turns wait for one, or once the conversation has
-        been quiet for a while."""
         if self.may_spend(member_id) or self.summary_model(self._model(member_id)) != self._model(member_id):
             conversation = self.conversation_for(member_id)
             self.configure_conversation(conversation)
@@ -607,7 +490,6 @@ class MemoryService(Growth):
             self._arm(self._quiet_s, keep_earlier=True)
 
     def start(self) -> None:
-        """The app is up: check unread turns and old journal revisions after the startup delay."""
         self._arm(self._start_delay_s)
         if self._journal_task is None:
             self._journal_task = asyncio.create_task(self._prune_journals_daily())
@@ -643,20 +525,15 @@ class MemoryService(Growth):
         self._timer = loop.call_later(delay_s + 1.0, self._tick)
 
     def _tick(self) -> None:
-        """The timer fired: run what is due, or arm the timer for when something will be. Without
-        the second, a turn that waits at startup but is not quiet yet, or a pass that failed, would
-        wait for the owner's next turn, however long that is."""
         self._timer = None
         self._spawn()
 
     def _arm_next(self) -> None:
-        """Arm the timer for the next time something is due (`_next_due_s`), if anything ever is."""
         delay = self._next_due_s()
         if delay is not None:
             self._arm(delay)
 
     def _next_due_s(self) -> float | None:
-        """The earliest reflection, skill review or consolidation that can run."""
         delays = [delay for member_id in self._agents() if (delay := self._reflection_delay_s(member_id)) is not None]
         if self.skill_review is not None:
             if self.skill_review.due():
@@ -669,7 +546,6 @@ class MemoryService(Growth):
         return min(delays) if delays else None
 
     def _last_turn_ms(self, unread: Sequence[Turn], member_id: int = 0) -> int:
-        """When the latest turn of the thread was made, whatever its status (its last sound)."""
         latest = self._history.after(0, limit=1, member_id=member_id)
         return latest[-1].created_at_ms if latest else unread[-1].created_at_ms
 
@@ -680,9 +556,6 @@ class MemoryService(Growth):
             return 0
 
     def _unread(self, limit: int = MAX_TURNS, member_id: int = 0) -> list[Turn]:
-        """The answered turns of the thread of `member_id` its reflection pass has not read, the
-        earliest `limit` of them, so a backlog never skips old facts. An exchange with another member and a routine's run are not the
-        owner's own words: the pass never reads them."""
         turns = self._history.after(self.reflected_through(member_id), member_id=member_id)
         own = [t for t in turns if t.status == "done" and t.route not in ("exchange", "routine")]
         return own[:limit]
@@ -703,12 +576,9 @@ class MemoryService(Growth):
         return self._reflection_delay_s(member_id) == 0.0
 
     def reflection_due(self) -> bool:
-        """Whether a reflection pass should run now: for an assistant, REFLECT_AFTER_TURNS turns
-        wait, or one does and its last turn is QUIET_S old."""
         return any(self._due(member_id) for member_id in self._agents())
 
     def _spaces(self) -> list[tuple[MemoryFile, int]]:
-        """Every file there is to consolidate, with the assistant whose brain does it."""
         return [(self.shared, 0), *((self.own(member_id), member_id) for member_id in self._agents())]
 
     def _filling(self) -> list[tuple[MemoryFile, int]]:
@@ -728,7 +598,6 @@ class MemoryService(Growth):
         return max(daily_ms / 1000, self._retry_left(None), min(self._retry_left(member_id) for _, member_id in filling))
 
     def _spawn(self) -> None:
-        """Start a pass when any work is due, or keep the earliest timer."""
         if self._running is not None and not self._running.done():
             return
         delay = self._next_due_s()
@@ -743,10 +612,6 @@ class MemoryService(Growth):
         self._running = loop.create_task(self.run_due())
 
     async def run_due(self) -> None:
-        """The reflection passes and the consolidation, whichever are due, one after the other;
-        then the timer is armed for whatever is due next (the rest of a long backlog, the pause
-        after a failure, the next quiet time or day). Without a key or room under the limit
-        nothing runs, and the timer looks again no sooner than RETRY_S."""
         agents = self._agents()
         if not any(self.may_spend(member_id) for member_id in agents) and self._consolidation_delay_s() != 0.0:
             delay = self._next_due_s()
@@ -759,7 +624,7 @@ class MemoryService(Growth):
                 try:
                     applied = await self.reflect(member_id)
                     failed |= applied.failed
-                except Exception as exc:  # continue with the other members
+                except Exception as exc:
                     self._record_failure(member_id)
                     failed = True
                     logger.warning("The memory's background pass failed: kind=internal reason=Unexpected %s", type(exc).__name__)
@@ -803,7 +668,6 @@ class MemoryService(Growth):
         logger.info("Memory retry deferred: failures=%d delay_s=%d", failures, self._retry_s(failures))
 
     def health(self):
-        """Content-free, persisted failure counts for the existing self-check tool."""
         failures = self._conn.execute(
             "SELECT COALESCE(MAX(value),0) FROM memory_state WHERE key='background_failures' OR key GLOB 'background_failures:*'"
         ).fetchone()[0]
@@ -824,10 +688,6 @@ class MemoryService(Growth):
             self._other_failures_at.pop(member_id, None)
 
     async def reflect(self, member_id: int = 0) -> Applied:
-        """One reflection pass over the turns of `member_id` it has not read. The watermark moves past
-        them when the model answered, whatever it made of them; a model that failed leaves them for the
-        next pass, which waits RETRY_S. When the conversation or the files were cleared while the model
-        thought, nothing is applied and the watermark stays where the clear put it."""
         turns = self._unread(member_id=member_id)
         if not turns:
             return Applied()
@@ -839,7 +699,6 @@ class MemoryService(Growth):
         from .reflection import readable_turns
         steps = self._history.steps([turn.id for turn in turns if turn.id is not None])
         outside = {turn.id for turn in turns if tainted_turn(turn, steps.get(turn.id, ()))}
-        # Only what fits one pass: the newest turns; the watermark moves past the rest (memory/reflection.py).
         from ..brain.windows import window_of
         from .reflection import reflection_limit
         turns = readable_turns(self._today(), own, self.shared, turns, outside, self._name_of(member_id),
@@ -877,8 +736,6 @@ class MemoryService(Growth):
         return applied
 
     async def summarize_room(self, system: str, user: str, schema: dict) -> dict:
-        """The call that writes the summary of a room thread (members/room_summary.py): the owner's auxiliary model, else the
-        chief's own, as the conversation's fold chooses (`summary_model`). Nothing is asked without a model to ask."""
         if not self.may_spend(0):
             raise LookupError("no model to write the summary")
         model = self.summary_model(self._model(0))
@@ -890,8 +747,6 @@ class MemoryService(Growth):
         return completion.data
 
     async def consolidate(self) -> Applied:
-        """The tidy of every file near or past its limit, each by itself; the next one is a day away
-        once the model has answered for each."""
         total = Applied()
         for memory, member_id in self._filling():
             if self._retry_left(member_id) > 0:
@@ -905,7 +760,6 @@ class MemoryService(Growth):
                 continue
 
             def apply(edits, memory=memory):
-                # Who was told an entry stays as it was: a tidy is nobody's telling.
                 applied = Applied()
                 applied.record(memory.apply([asdict(edit) for edit in edits], unattended=True), edits, memory.target)
                 return applied
@@ -922,7 +776,6 @@ class MemoryService(Growth):
         return total
 
     async def wait_idle(self) -> None:
-        """Wait for the background pass and the folds that run, if any (the tests)."""
         if self._running is not None:
             await asyncio.gather(self._running, return_exceptions=True)
         await self.conversation.wait_for_fold()
@@ -944,11 +797,7 @@ class MemoryService(Growth):
         for conversation in list(self._conversations.values()):
             await conversation.aclose()
 
-    # --- the RPC methods ---------------------------------------------------------------------------
-
     def _member(self, params: dict) -> int:
-        """The assistant whose own memory a method is about: `member_id`, 0 (Raphael) by default.
-        One that is not there is refused."""
         member_id = params.get("member_id", 0)
         if member_id is None:
             return 0
@@ -971,7 +820,6 @@ class MemoryService(Growth):
         return self.space(self._space_of(params), self._member(params))
 
     def _view(self, params: dict) -> dict:
-        """The document as the owner reads it."""
         memory = self._file(params)
         summary = None
         if self._space_of(params) == "own":
@@ -1004,9 +852,6 @@ class MemoryService(Growth):
 
 @dataclass(frozen=True)
 class MemberMemory:
-    """The memory as a background task of one assistant sees it (`background.run.MemoryReader`): USER.md
-    and its own file, its own thread searched, and the growth tools on its own home."""
-
     memory: MemoryService
     member_id: int
 
@@ -1028,11 +873,6 @@ class MemberMemory:
 
 @dataclass(frozen=True)
 class SharedMemory:
-    """The memory as a room's turn or work a colleague handed over sees it
-    (`background.run.MemoryReader`): USER.md alone. What the owner told one assistant stays out of a
-    group and out of a colleague's work, so no own file is read and no conversation searched; never a
-    write."""
-
     memory: MemoryService
 
     def snapshot(self) -> MemorySnapshot:

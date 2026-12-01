@@ -1,5 +1,3 @@
-"""Tests for the reasons a step keeps: one word out of a fixed few, never a message."""
-
 import pytest
 
 from raphael_core.agent.steps import REASONS, WORK_CHARS, Step, reason_of, work_summary
@@ -12,26 +10,23 @@ def test_a_step_that_went_well_has_no_reason():
 @pytest.mark.parametrize(
     ("outcome", "kind", "reason"),
     [
-        ("error", "auth", "auth"),  # a plugin that wants a new sign-in
+        ("error", "auth", "auth"),
         ("error", "bad_arguments", "bad_arguments"),
         ("error", "tool_error", "tool_error"),
-        ("error", "not_found", "not_found"),  # the weather of a city nobody knows
-        ("error", "offline", "network"),  # the model's word for it
-        ("error", "http_error", "network"),  # the lookups'
+        ("error", "not_found", "not_found"),
+        ("error", "offline", "network"),
+        ("error", "http_error", "network"),
         ("error", "bad_response", "protocol"),
         ("blocked", "changed", "blocked"),
         ("timeout", None, "timeout"),
         ("blocked", None, "blocked"),
         ("error", None, "error"),
-        ("error", "Calendar 'Dinner with Mia' was not found", "error"),  # a message is no kind
+        ("error", "Calendar 'Dinner with Mia' was not found", "error"),
     ],
 )
 def test_the_kind_of_a_failure_becomes_one_of_the_reasons(outcome, kind, reason):
     assert reason_of(outcome, kind) == reason
     assert reason in REASONS
-
-
-# --- what a turn that did not finish already did ---------------------------------------------------
 
 
 def step(tool, outcome="ok", server="Notes", kind="tool", reason=None):
@@ -55,8 +50,8 @@ def test_a_turn_that_only_looked_changed_nothing():
 
 def test_a_call_that_ended_badly_may_have_taken_effect_unless_it_was_refused_first():
     steps = [
-        step("send", "timeout"), step("send", "error", reason="network"),  # may have been made
-        step("send", "error", reason="auth"), step("send", "blocked", reason="blocked"),  # refused first
+        step("send", "timeout"), step("send", "error", reason="network"),
+        step("send", "error", reason="auth"), step("send", "blocked", reason="blocked"),
     ]
     text = work_summary(steps, lambda s: True)
     assert text.startswith(

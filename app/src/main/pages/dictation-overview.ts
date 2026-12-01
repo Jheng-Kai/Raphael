@@ -1,5 +1,4 @@
 import { visibilityGate } from "../window-visibility";
-// Dictation overview: four usage numbers, activity grid and shortcuts.
 
 import { onLocaleChange, t } from "../i18n";
 
@@ -16,9 +15,7 @@ import { openShortcutEditor } from "../shortcut-editor";
 import { btn, esc, iconBtn, keys } from "../ui";
 import "../dictation-overview.css";
 
-/** How often the page is read again while it is on screen. */
 const REFRESH_MS = 30_000;
-/** The days the activity grid asks for first (26 weeks), and when paging back (the most there is). */
 const DAYS_FIRST = 182;
 const DAYS_ALL = 371;
 const unit = (n: string, u: string): string => `${esc(n)}<small>${esc(u)}</small>`;
@@ -27,11 +24,9 @@ const duration = (seconds: number): string =>
     .map(([n, u]) => unit(n, u))
     .join("");
 
-/** One of the four numbers: the value (HTML, with its units set smaller) and what it is. */
 const card = (value: string, label: string, none = false): string =>
   `<div class="icard"><div class="v${none ? " none" : ""}">${value}</div><div class="k">${esc(label)}</div></div>`;
 
-/** The four numbers. */
 function statsHTML(s: StatsSummary): string {
   const all = s.all;
   const speed = s.speed_wpm ?? periodSpeed(all);
@@ -48,7 +43,6 @@ function statsHTML(s: StatsSummary): string {
   );
 }
 
-/** The days, the streak and the longest streak, in a line. */
 function activitySummary(s: StatsSummary): string {
   const part = (text: string): string => `<span class="num">${esc(text)}</span>`;
   return part(t("home.activeDays", { p0: formatCount(s.active_days) })) + part(t("home.streak", { p0: formatCount(s.streak_days) })) + part(t("home.longest", { p0: formatCount(s.longest_streak_days) }));
@@ -70,14 +64,8 @@ function activityHTML(s: StatsSummary): string {
   );
 }
 
-/** The lasting usage cards: the four numbers, then the activity. */
 export const usageHTML = (s: StatsSummary): string => statsHTML(s) + activityHTML(s);
 
-/**
- * The shortcuts, read-only: what each does and its keys, in the order of use, then Esc. A key that is not set is not listed
- * (an app from before the question key has no `agent_keys` yet, nor one from before the tidy key `tidy_keys`). The card's
- * 編輯 opens the dialog where they are changed (shortcut-editor.ts).
- */
 export function keysCardHTML(d: DeviceSettings): string {
   const shortcut = (name: string, bindings: readonly string[]): string =>
     `<div class="kc-row"><div class="kc-name">${esc(name)}</div>` +
@@ -89,7 +77,6 @@ export function keysCardHTML(d: DeviceSettings): string {
   );
 }
 
-/** Usage beside the shortcuts; the conversation lives on its own page. */
 export const overviewHTML = (): string =>
   `<div class="home">` +
   `<div class="home-main"><div class="usage"></div></div>` +
@@ -111,11 +98,9 @@ export function createDictationOverview(app: AppContext): Page {
   let visible = false;
   const poll = visibilityGate(() => void load(), () => visible);
   let timer: ReturnType<typeof setInterval> | undefined;
-  /** Counts the loads, so that an answer that comes after a newer load started is dropped. */
   let loads = 0;
   let stats: StatsSummary | null = null;
   let version = "";
-  /** How many days the grid asks for, and how many weeks back from this one it shows. */
   let daysWanted = DAYS_FIRST;
   let back = 0;
 
@@ -124,7 +109,6 @@ export function createDictationOverview(app: AppContext): Page {
     return `${parts.join(t("home.017"))}<span>${esc(homeHint(app.device().dictation_mode))}</span>`;
   }
 
-  /** The activity grid alone, drawn again when the page changes width or pages back. */
   function paintGrid(): void {
     const box = el.querySelector<HTMLElement>(".heat-box");
     if (!box || !stats) return;
@@ -144,7 +128,6 @@ export function createDictationOverview(app: AppContext): Page {
     } else if (s) {
       usage.innerHTML = t("home.025") + t("home.026") + `<p class="hint">${hintHTML()}</p></section>`;
     } else {
-      // no numbers from the core (it is down, or older than this page)
       usage.innerHTML = `<p class="hint">${hintHTML()}</p>`;
     }
   }
@@ -161,7 +144,6 @@ export function createDictationOverview(app: AppContext): Page {
   }
   app.cleared.on("dictation", () => { if (visible) void load(); });
 
-  /** Pages the grid a screenful of weeks back or forward; reads the whole year the first time back. */
   async function turn(older: boolean): Promise<void> {
     const box = el.querySelector<HTMLElement>(".heat-box");
     if (!box || !stats) return;
@@ -183,8 +165,6 @@ export function createDictationOverview(app: AppContext): Page {
     paintGrid();
   }
 
-  // A day's words under the pointer: the day is outlined and its words stand above it (below it near the window's top),
-  // inside the window. The pointer leaving the day, a key or a scroll puts them away; a press adds nothing (no history opens).
   const dayTip = document.createElement("div");
   dayTip.className = "message-tooltip heat-tip";
   dayTip.setAttribute("role", "tooltip");
@@ -220,15 +200,12 @@ export function createDictationOverview(app: AppContext): Page {
     const act = target.closest<HTMLElement>("[data-act]")?.dataset.act;
     if (act === "older" || act === "newer") void turn(act === "older");
     else if (act === "keys-edit") openShortcutEditor(app, () => {
-      // The dialog gave the focus back to 編輯, which is drawn anew with the new keys.
       const focused = keysCard.contains(document.activeElement);
       keysCard.innerHTML = keysCardHTML(app.device());
       if (focused) keysCard.querySelector<HTMLElement>('[data-act="keys-edit"]')?.focus({ preventScroll: true });
     });
   });
 
-  // The grid shows as many weeks as fit. The page is watched, not `.usage`: that has no box of its own (display: contents),
-  // so a watch on it never saw the window change width and the grid kept the weeks of its first width.
   let lastWidth = 0;
   new ResizeObserver(() => {
     const width = el.querySelector<HTMLElement>(".heat-box")?.clientWidth ?? 0;
