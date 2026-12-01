@@ -70,7 +70,8 @@ rule tests, the core test folders of the changed core packages, and contrast or 
 CSS or Rust changed. It prints the changed files and each check's targets first; copy them into the pull
 request. Add `--contract`, `--rust`, judge, `--live` or `--computer` only when AGENTS.md's table asks for
 them. Do not run the whole `npm run verify`, `--core` or `look -- --all` for a local change: CI runs the
-whole suites on every pull request.
+suites of the layers a pull request reaches (the frontend suite and the rule tests always, the core suite and
+the Rust jobs when the change can affect them).
 
 Use the selected feature matrix for a local UI handoff. Reserve the full matrix for
 integration/release acceptance, CI, explicit requests or genuinely app-wide changes
@@ -195,21 +196,29 @@ panel or a remote SSH host.
 
 Read [RULES.md](../../product/RULES.md) (the index: the rules are in the area files of `rules/` beside it) and
 [ARCHITECTURE.md](../../product/ARCHITECTURE.md). A new rule goes at the top of its area's file.
-Their named tests run in the ordinary Vitest/pytest suites on every PR, not local hooks.
+Their named tests run in the ordinary Vitest/pytest suites of CI, not local hooks: the Vitest rule tests on every
+PR, the pytest tests when the change reaches the core.
 From app/, the complete integration offline check is `npm run verify -- --contract --rust` together with CI's result
-on the exact commit: CI runs the whole core suite on every push (about a quarter of an hour over eight machines),
-so `--core`, the same suite on a developer's machine, is for when CI cannot be used. A core change runs the test
+on the exact commit: CI runs the whole core suite over twelve machines (about a quarter of an hour) when the change
+touches `core/` or a file a core test reads, so `--core`, the same suite on a developer's machine, is for when CI
+cannot be used. A core change runs the test
 folders it touched (`--changed` names them). A change to the core loop, a prompt, the tool list or
 `core/tests/evaluate` also runs `--contract` (the scenario drivers and the default prompt's size budget)
 before it is handed back: those are the two places where units that each passed alone broke together.
 Local changes use the affected frontend/core/Rust boundaries described above.
 
-CI deals the Python test files among eight machines by the seconds recorded in
+CI deals the Python test files among twelve machines by the seconds recorded in
 `core/tests/shard-durations.json`. When one share runs much longer than the others,
 refresh the record as the header of `core/tests/shard_durations.py` describes: merge the
 `python-durations-*` artifacts of one green CI run. A pull request that touches `core/packaging`,
 `core/pyproject.toml` or `core/uv.lock` also runs the frozen-core smoke test (not a required gate).
-A release workflow run asks for a green CI run on its commit instead of repeating the suites.
+`app/scripts/ci-layers.mjs` chooses the layers of a pull request from its files: a file a core test reads is
+listed in `READ_BY_CORE_TESTS` (`verify-checks.mjs`), a file the Rust tests or the Tauri build read in
+`READ_BY_RUST_TESTS` (`ci-layers.mjs`), and `ci-layers.test.mjs` fails when a test reads a file that neither
+lists. Add a new read to the list in the same change. A path that belongs to no layer and is no document runs
+every layer. A manual run (Actions > CI > Run workflow, or `gh workflow run ci.yml --ref <branch>`) runs all of
+them, and nothing starts on a schedule. A release workflow run asks for a CI run on its commit in which every
+layer succeeded (a skipped layer does not count) instead of repeating the suites.
 
 For local UI hand-off, capture the selected affected scenes at both themes and all
 three sizes. The whole matrix (`npm run look -- --all --theme both --width 1120,720,1920x1080`)
@@ -250,7 +259,7 @@ request still uses network/subscription/API budget. Missing login/key is SKIP;
 a failed scenario exits 1 and an entirely skipped/capped matrix exits 2. Reports
 live in core/.live/run-*/report.json. Native CLI-internal model round trips are not
 observable; the hard run cap counts API calls and submitted CLI turns, plus per-cell
-timeouts. The nightly API-only workflow needs no CLI login and is explicitly opt-in.
+timeouts. The API-only workflow needs no CLI login and runs only when started by hand.
 The scenario contracts S01–S22, the tool-coverage manifest and the exit codes are in
 [scenarios.md](scenarios.md); an unbuilt contract reports FAIL "not implemented".
 
