@@ -4,6 +4,8 @@ the connector's query allowance was spent, with no card changed). That tool's ow
 run over the kept length and it was offered as "an object", so the model guessed. Nothing here reaches a real connector."""
 import json
 
+import pytest
+
 from raphael_core.agent.plugins import PluginTool, argument_shape, inner_shape, make_offer, shape_advice, shape_problem
 from raphael_core.agent.policy import Tier
 from raphael_core.integrations import config
@@ -92,6 +94,19 @@ def test_a_value_of_the_wrong_type_or_outside_its_choices_is_named_at_any_depth_
     # An optional value left empty is dropped before the call, as it is sent; a union is left to the server.
     assert shape_problem("look", nested, {"data_source_id": "x", "page_size": None, "format": ""}) is None
     assert shape_problem("query-data-sources", UNION, {"data": {"mode": "sql"}}) is None
+
+
+@pytest.mark.parametrize("inner, value", [
+    ({"type": "strng"}, 1),
+    ({"type": 5}, 1),
+    ({"$ref": "https://example.com/shape.json"}, 1),
+    ({"$ref": "#/$defs/missing"}, 1),
+    ({"type": "string", "pattern": "(?<x"}, "q"),
+    ({"type": "array", "items": [{"type": "string"}]}, [1]),
+])
+def test_a_schema_the_check_cannot_read_leaves_the_call_to_the_server(inner, value):
+    schema = {"type": "object", "properties": {"a": inner, "b": {"type": "integer"}}}
+    assert shape_problem("look", schema, {"a": value, "b": "3"}) is None
 
 
 def test_only_an_argument_the_server_names_and_that_holds_more_than_a_value_is_opened():

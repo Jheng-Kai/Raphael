@@ -350,8 +350,11 @@ def shape_problem(tool: str, schema: Mapping[str, Any], arguments: Mapping[str, 
     required = schema.get("required")
     missing = [name for name in required if isinstance(name, str) and name not in arguments] if isinstance(required, list) else []
     if not missing:
-        errors = [error for error in Draft202012Validator(schema).iter_errors(clean_arguments(schema, arguments))
-                  if error.validator in ("type", "enum", "required") and error.absolute_path]
+        try:
+            errors = [error for error in Draft202012Validator(schema).iter_errors(clean_arguments(schema, arguments))
+                      if error.validator in ("type", "enum", "required") and error.absolute_path]
+        except Exception:
+            return None
         if not errors:
             return None
         said = f"{tool} was not called: {'; '.join(_misfit(error) for error in errors)}."
