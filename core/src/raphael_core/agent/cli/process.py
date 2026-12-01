@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from ...storage import owner_only_directory
+
 logger = logging.getLogger(__name__)
 
 API_KEYS = frozenset({"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"})
@@ -51,52 +53,7 @@ class PrivateFiles:
 
 
 async def secure_directory(path):
-    path.chmod(0o700)
-    if os.name == "nt":
-        # Remove inherited grants before writing prompts or bearer credentials.
-        import ctypes
-        import ctypes.wintypes
-        from ctypes import wintypes
-        token = wintypes.HANDLE()
-        advapi = ctypes.WinDLL("advapi32", use_last_error=True)
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.GetCurrentProcess.restype = wintypes.HANDLE
-        advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-        advapi.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
-        advapi.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
-        kernel.LocalFree.argtypes = [ctypes.c_void_p]
-        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-        if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 8, ctypes.byref(token)):
-            raise OSError("private_directory")
-        try:
-            size = wintypes.DWORD()
-            advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))
-            buffer = ctypes.create_string_buffer(size.value)
-            if not advapi.GetTokenInformation(token, 1, buffer, size, ctypes.byref(size)):
-                raise OSError("private_directory")
-            sid = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p))[0]
-            value = wintypes.LPWSTR()
-            if not advapi.ConvertSidToStringSidW(ctypes.c_void_p(sid), ctypes.byref(value)):
-                raise OSError("private_directory")
-            try:
-                identity = value.value
-            finally:
-                kernel.LocalFree(value)
-        finally:
-            kernel.CloseHandle(token)
-        proc = await asyncio.create_subprocess_exec(
-            "icacls.exe", str(path), "/inheritance:r", "/grant:r", f"*{identity}:(OI)(CI)F",
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        try:
-            result = await asyncio.wait_for(proc.wait(), 5)
-        except BaseException:
-            proc.kill()
-            await proc.wait()
-            raise
-        if result != 0:
-            raise OSError("private_directory")
+    owner_only_directory(path)
 
 
 class _WindowsJob:
