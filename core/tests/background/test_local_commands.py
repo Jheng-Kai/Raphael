@@ -11,6 +11,8 @@ from raphael_core.protocol import RpcError
 from .conftest import call, turn, report, until
 from .test_run import rig  # noqa: F401
 
+CLI_START_S = 30.0
+
 
 def with_local_tools(plugins, conn, **result):
     host = AsyncMock()
@@ -65,7 +67,7 @@ async def test_routine_command_waits_thirty_minutes_and_resumes_only_from_app(ma
         from members.test_cli_brains import fake_mcp
         fake_mcp(rig, tmp_path, [("local__local_exec", {"command": "Get-Process"})], allowed=choice != "never")
     task_id = rig.submit("幫我看一下為甚麼我電腦 CPU 使用率這麼高", model="cli:claude" if brain == "cli" else "fake/model")
-    await until(lambda: rig.task(task_id).state == "waiting")
+    await until(lambda: rig.task(task_id).state == "waiting", timeout=CLI_START_S)
     [question] = rig.service.waiting_questions()
     assert question["expires_at_ms"] - question["created_at_ms"] == 30 * 60 * 1000
     assert question["permission"]["kind"] == "local_access"
