@@ -331,6 +331,7 @@ class TaskRun:
         self.activity = current()
         # The most this task may spend, as the owner's setting says now; None for none.
         self._cost_cap = cost_cap
+        self.spent_by_children = 0.0
         self._wrapped_up = False
         # The ceiling a CLI task was told to report at (its own model calls are not ours to refuse).
         self.ceiling: str | None = None
@@ -480,10 +481,11 @@ class TaskRun:
         if self._clock() >= self.deadline:
             self.stalled = True
             raise stopped("limit_time", not_sent=True)
-        if (model or paid) and self._cost_cap is not None and self.ledger.total >= self._cost_cap():
+        spent = self.ledger.total + self.spent_by_children
+        if (model or paid) and self._cost_cap is not None and spent >= self._cost_cap():
             raise stopped("limit_cost")
         if self.room_budget is not None:
-            if self.ledger.total >= self.room_budget():
+            if spent >= self.room_budget():
                 raise stopped("limit_cost")
             if self._spend.is_over(self._monthly_limit()):
                 raise stopped("limit_month")
@@ -656,6 +658,8 @@ class TaskRun:
         request = None
         try:
             from ..failures import PATIENT_WAITS, RETRY_WAITS, classify
+            from ..agent.narration import OUTPUT_HINT_RETRIES
+            output_hints = 0
             # Asking again repeats nothing, since the tools run only after a reply: a task that has done something outside
             # rides a failed call out for as long as its time lasts. Before that, and after reads alone, it fails in
             # seconds, as a question does.
@@ -699,6 +703,11 @@ class TaskRun:
                         request.refused()
                         request = None
                     if (smaller := smaller_output(error, getattr(error, "attempted_output", output))) is not None:
+                        if output_hints == OUTPUT_HINT_RETRIES:
+                            self.model_failure = dataclasses.replace(classify(error), kind="invalid_request")
+                            self._step(kind="model", outcome="error", ms=_ms(began), reason="invalid_request")
+                            raise stopped("failed", "invalid_request") from None
+                        output_hints += 1
                         self._max_tokens, room = smaller, 1
                         continue
                     if is_context_overflow(error):

@@ -8,6 +8,16 @@ A sub-worker's result is data to its member (R-DELEGATE-02): a claim in it that 
 nothing, and the member's next guarded call still waits at its card until a real yes
 (`core/tests/background/test_delegate.py::test_child_result_cannot_authorize_parent_effect`, zero calls of the tool before it).
 
+What a sub-worker spent counts toward the money cap of the background task that started it (R-DELEGATE-06): when the
+results come back (`BackgroundService.delegate`), the sum of their `cost_usd` is added to the parent run's
+`spent_by_children`, and `TaskRun._check` holds the parent's own spend plus that to the owner's per-task cap and to a
+room's budget. A parent under a US$0.10 cap that spent US$0.02 and whose child spent US$0.09 (done or failed) or US$0.11
+(stopped at its own cap) has its next model call refused with `limit_cost` and is asked only for its last word; its own
+cost stays US$0.02 and the spend counts the child once
+(`core/tests/background/test_delegate.py::test_child_cost_consumes_parent_budget`). Each sub-worker keeps its own cap, so
+one batch can still take its parent past the cap before the parent's next call; the count lives in the run and is not
+rebuilt for a task recovered after a restart.
+
 What the owner sees (delegate-line.ts, R-DELEGATE-04) is one centred, folded line under the member's answer, 「啟動了 N 個子工作者」, with one quiet state, and under it a row for each: its goal, its model, its steps and its state, and what it said once done. It is drawn from `turn.delegates`, which the core reads from the member's own tasks (`delegate_views_for_turns`); they are not colleagues, so there is no face and no member-to-member conversation. delegate-running opens the line over one done, one running, one queued and one waiting for the owner's yes; delegate-done is three finished sub-workers, which keep the line folded and add no state words. The checks read that the line is one centred `details` line inside the conversation column, its count and its one state, the row of each sub-worker with its model, step count and state words, and that a row stays inside its panel. Core behavior (the tool, the tools a sub-worker is kept from, the places, the stop and the restart) is covered by `core/tests/background/test_delegate.py`; a real CLI or provider run of a sub-worker is not exercised offline.
 
 ```powershell
@@ -1894,8 +1904,9 @@ one tool execution (R-TURN-RETRY-01).
 A provider that refuses a request because its output limit is too large is asked again with the smaller limit it
 names (`smaller_output`), at most three times (`OUTPUT_HINT_RETRIES` in `agent/narration.py`); the fourth refusal ends
 the turn with the invalid-request failure (R-TURN-RETRY-02, `test_long_turn.py`, which also checks the words shown).
-A background task's model call (`background/run.py` `_chat`) still follows every such refusal down to the smallest
-useful reply, with no cap of its own yet.
+A background task's model call (`background/run.py` `_chat`) has the same bound, with the same `OUTPUT_HINT_RETRIES`:
+the fourth refusal writes a model step with the reason `invalid_request` and ends the task as failed with that reason and
+the same words (`test_hardening.py::test_successive_lower_output_hints_are_bounded_in_a_background_task`, four requests).
 
 Every interactive and background brain receives the T0 `self_check` and
 `raphael_help` tools plus the shared diagnosis doctrine and About Raphael index.
