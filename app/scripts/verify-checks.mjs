@@ -31,7 +31,6 @@ export const READ_BY_CORE_TESTS = {
   "core/src/raphael_core/management.py": ["tests/architecture/test_management_coverage.py"],
 };
 
-/** The core tests that read `file` as text; a key ending in a slash stands for every file under that folder. */
 export const readersOf = file => Object.entries(READ_BY_CORE_TESTS).filter(([key]) => key.endsWith("/") ? file.startsWith(key) : key === file).flatMap(([, tests]) => tests);
 
 /** The core tests --changed runs for the files a change touched, from the core folder: the test folder of each core
