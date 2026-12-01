@@ -70,9 +70,11 @@ own documents on removing sensitive data, edit history and push protection.
    `gh pr create --base main --title "<the commit subject format>" --body-file <file>`. Check the stored title with
    `gh pr view <number> --json title --jq .title`: inside double quotes a shell drops `$name`, backticks and `"`.
 8. **CI.** Record the head: `gh pr view <number> --json headRefOid --jq .headRefOid`. A pull request starts CI and the
-   Publishing workflow; when no run has registered after a minute, start them by hand:
-   `gh workflow run ci.yml --ref <branch>` and `gh workflow run publish.yml --ref <branch>`. Watch with
-   `gh run watch <run id>`. Every check must be `completed` and `success` on the recorded head; a red one is read with
+   Publishing workflow; CI runs the layers the pull request's files reach (`app/scripts/ci-layers.mjs`), so a layer
+   it does not reach shows as skipped. When no run has registered after a minute, start them by hand:
+   `gh workflow run ci.yml --ref <branch>` (every layer) and `gh workflow run publish.yml --ref <branch>`. Watch with
+   `gh run watch <run id>`. Every check must be `completed` and `success` on the recorded head (or `skipped` for a
+   layer the pull request does not reach); a red one is read with
    `gh run view <run id> --log-failed`, fixed on the branch, pushed, and watched again.
 9. **Merge** only when every check is green on the recorded head:
    `gh pr merge <number> --merge --match-head-commit <head>`.
