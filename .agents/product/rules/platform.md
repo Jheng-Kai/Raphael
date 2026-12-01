@@ -2,6 +2,12 @@
 
 Speed, start-up, the network and how the repository is worked. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Core responsiveness while checking protected paths
+
+| ID | Date | Rule | Check | Level | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-PERF-30 | 2026-12-01 | A data-floor access check resolves each protected root string at most once, including application-data parents and database sidecars. Candidate paths are resolved fresh. The next check resolves its own roots, so a redirected root is protected at its current location. | pytest | hard | core/tests/agent/test_data_floor.py::test_access_resolves_each_root_once_per_check_and_resolves_paths_fresh; core/tests/agent/test_data_floor.py::test_access_refreshes_a_redirected_protected_root_between_checks |
+
 ## Pane drags
 
 | ID | Date | Rule | Check | Severity | Evidence |

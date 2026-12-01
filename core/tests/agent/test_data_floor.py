@@ -1,6 +1,8 @@
 """Protected app data cannot be changed through an untrusted command or file tool."""
 
+import subprocess
 import sys
+from collections import Counter
 
 import pytest
 
@@ -34,6 +36,63 @@ def test_unrelated_work_and_management_arguments_are_not_file_operations(floor):
     assert floor.access("write_file", {"path": r"D:\Reports\result.md", "content": "raphael.db"}) is None
     assert floor.access("member_update", {"instructions": "Read raphael.db"}) is None
     assert floor.access("read_file", {"path": r"D:\Raphael\core-other\notes.txt"}) is None
+
+
+def test_access_resolves_each_root_once_per_check_and_resolves_paths_fresh(conn, tmp_path, monkeypatch):
+    database = str(tmp_path / "state.sqlite")
+    conn.execute("ATTACH DATABASE ? AS extra", (database,))
+    env = {"USERPROFILE": str(tmp_path / "home"), "APPDATA": str(tmp_path / "roaming"),
+           "LOCALAPPDATA": str(tmp_path / "local"), "RAPHAEL_DATA_DIR": str(tmp_path / "data"),
+           "RAPHAEL_HOME": str(tmp_path / "alternate")}
+    floor = DataFloor(conn, environ=env, core_root=str(tmp_path / "core"))
+    roots = [*floor._roots(), env["APPDATA"], env["LOCALAPPDATA"], database, database + "-wal", database + "-shm"]
+    command = "Get-Content " + ", ".join(f'"{tmp_path / f"report-{n}.txt"}"' for n in range(3))
+    candidates = list(floor._paths(command))
+    expected = Counter([*roots, *candidates])
+    calls = Counter()
+    resolved = floor.resolved
+
+    def count(value, cwd=None):
+        calls[value] += 1
+        return resolved(value, cwd)
+
+    monkeypatch.setattr(floor, "resolved", count)
+    counts = []
+    for _ in range(2):
+        calls.clear()
+        assert floor.access("local_exec", {"command": command}) is None
+        counts.append(calls.copy())
+    assert [sum(count.values()) for count in counts] == [sum(expected.values())] * 2
+    assert counts == [expected, expected]
+
+
+def test_access_refreshes_a_redirected_protected_root_between_checks(tmp_path):
+    root = tmp_path / "configured"
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+
+    def link(target):
+        if sys.platform == "win32":
+            subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(root), str(target)],
+                           check=True, capture_output=True)
+        else:
+            root.symlink_to(target, target_is_directory=True)
+
+    link(first)
+    floor = DataFloor(environ={"RAPHAEL_DATA_DIR": str(root), "HOME": str(tmp_path)}, core_root=tmp_path / "core")
+    assert floor.protected(first / "settings.json")
+    assert floor.access("write_file", {"path": str(first / "settings.json")}) == "write"
+    assert floor.access("write_file", {"path": str(second / "settings.json")}) is None
+    if sys.platform == "win32":
+        root.rmdir()
+    else:
+        root.unlink()
+    link(second)
+    assert floor.protected(second / "settings.json")
+    assert floor.access("write_file", {"path": str(second / "settings.json")}) == "write"
+    assert floor.access("write_file", {"path": str(first / "settings.json")}) is None
 
 
 @pytest.mark.parametrize('directory', ['Raphael', 'Raphael Dev'])

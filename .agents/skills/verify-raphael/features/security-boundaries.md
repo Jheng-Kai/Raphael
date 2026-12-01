@@ -34,4 +34,6 @@ within those grants remains an accepted risk, described plainly in the report.
 The data floor stays closed to credentials and loosens for what the owner gave a member (R-FLOOR-03). A member's command or file tool may read the files the owner attached in a
 conversation (the app's `attachments` folder, by their opaque ids) with no refusal, including an
 `if (Test-Path ...) { Get-Content ... }` command; writing one, its sidecar, the database, the vault, keys, settings, `.env` and
-the folder itself are refused as before. Core only: `core/tests/agent/test_data_floor.py`.
+the folder itself are refused as before. The roots are resolved once per access check, and each candidate path is
+resolved fresh. The next check picks up any changes to junctions or links (R-PERF-30).
+Core only: `core/tests/agent/test_data_floor.py`.
