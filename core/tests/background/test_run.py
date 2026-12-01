@@ -176,6 +176,17 @@ async def test_a_reply_cut_off_by_the_output_limit_is_reported_and_more_room_is_
     assert base == 8192 and more == 2 * base
 
 
+@pytest.mark.parametrize("reason", ["pause", "context_overflow"])
+async def test_a_paused_reply_or_one_that_filled_the_window_is_reported_as_such(rig, reason):
+    stopped = turn("Searching.")
+    stopped.finish_reason = reason
+    whole = turn("Done.")
+    whole.finish_reason = "stop"
+    rig.client.replies = [stopped, whole]
+    first, second = await rig.chat(), await rig.chat()
+    assert first["finish_reason"] == reason and "finish_reason" not in second
+
+
 @pytest.mark.parametrize("room", [0, 1.5, "2", True, 9])
 async def test_room_for_a_reply_is_a_small_whole_number(rig, room):
     with pytest.raises(RpcError) as error:

@@ -212,6 +212,26 @@ async def test_a_cli_brain_that_repeats_a_call_is_noted_after_the_result_and_nev
     assert ["harness_note" in outcome.content for outcome in shown] == [False, False, True]
 
 
+async def test_a_paused_reply_is_continued_and_the_owner_gets_the_continued_answer(make_rig, client):
+    rig = make_rig()
+    client.decisions.append(decision("answer"))
+    blocks = [{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "time"}}]
+    paused = ChatTurn(FINAL[:20], [], "fake/model", 0.3, 10, 10, 1, finish_reason="pause", anthropic_output=blocks)
+    client.chats = [paused, chat(FINAL[20:])]
+    result = await typed(rig)
+    assert result["text"] == "Done."
+    assert client.chat_calls[1]["messages"][-1] == {"role": "assistant", "content": FINAL[:20], "anthropic_output": blocks}
+
+
+async def test_a_turn_whose_provider_pauses_for_ever_fails_and_shows_no_half_answer(make_rig, client):
+    rig = make_rig()
+    client.decisions.append(decision("answer"))
+    client.chats = [ChatTurn(f"Half {n}.", [], "fake/model", 0.3, 10, 10, 1, finish_reason="pause") for n in range(10)]
+    result = await typed(rig)
+    assert (await rig.turns())[0]["status"] == "error" and "gave no answer" in result["text"]
+    assert len(client.chat_calls) == 5 and "Half" not in json.dumps(result)
+
+
 async def test_successive_lower_output_hints_are_bounded(make_rig, client):
     def less(**kwargs):
         asked = kwargs["max_tokens"]

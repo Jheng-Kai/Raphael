@@ -10,7 +10,7 @@ import httpx
 
 from .. import meter
 from ..openrouter import OpenRouterError, _Reply, request_timeout
-from .clients import CompatibleProvider, model_info
+from .clients import STOP_REASONS, CompatibleProvider, model_info
 
 
 def sign_v4(method, url, payload, key_id, secret, region, *, service="bedrock", now=None, headers=None):
@@ -150,7 +150,7 @@ class BedrockProvider(CompatibleProvider):
         metered = meter.anthropic({"input_tokens": usage.get("inputTokens"), "output_tokens": usage.get("outputTokens"),
                                    "cache_read_input_tokens": usage.get("cacheReadInputTokens"),
                                    "cache_creation_input_tokens": usage.get("cacheWriteInputTokens")})
-        normalized = {"model": body["model"], "choices": [{"finish_reason": "length" if data.get("stopReason") == "max_tokens" else "stop",
+        normalized = {"model": body["model"], "choices": [{"finish_reason": STOP_REASONS.get(data.get("stopReason"), data.get("stopReason")),
             "message": {"content": json_content if json_content is not None else "".join(text), "tool_calls": calls}}],
             "usage": {"prompt_tokens": metered.prompt, "completion_tokens": metered.output,
                       "prompt_tokens_details": {"cached_tokens": metered.cache_read, "cache_write_tokens": metered.cache_write}}}

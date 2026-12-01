@@ -421,6 +421,10 @@ def _anthropic_content(content):
     return blocks
 
 
+STOP_REASONS = {"end_turn": "stop", "tool_use": "stop", "stop_sequence": "stop", "max_tokens": "length",
+                "pause_turn": "pause", "model_context_window_exceeded": "context_overflow"}
+
+
 class AnthropicProvider(CompatibleProvider):
     async def chat_tools(self, *, messages, tools, cache_ttl=None, **kwargs):
         if cache_ttl:
@@ -522,7 +526,7 @@ class AnthropicProvider(CompatibleProvider):
         usage = data.get("usage") or {}
         metered = meter.anthropic(usage)
         normalized = {"model": data.get("model", body["model"]), "choices": [{
-            "finish_reason": "length" if data.get("stop_reason") == "max_tokens" else "stop",
+            "finish_reason": STOP_REASONS.get(data.get("stop_reason"), data.get("stop_reason")),
             "message": {"content": json_content if json_content is not None else "".join(content), "tool_calls": calls}}],
             "usage": {"prompt_tokens": metered.prompt,
                       "completion_tokens": metered.output, "cost": metered.reported_cost,
@@ -532,7 +536,9 @@ class AnthropicProvider(CompatibleProvider):
         self._usage(normalized, body["model"])
         blocks = data["content"]
         preserved = []
-        if calls and any(block.get("type") in ("thinking", "redacted_thinking") for block in blocks):
+        if data.get("stop_reason") == "pause_turn":
+            preserved = blocks
+        elif calls and any(block.get("type") in ("thinking", "redacted_thinking") for block in blocks):
             preserved = [block for block in blocks if block.get("type") in ("thinking", "redacted_thinking", "text", "tool_use")]
         return _Reply(reply.status, normalized, reply.latency_ms, anthropic_output=preserved)
 
