@@ -118,7 +118,7 @@ _ROWS = {
         "Repeti o mesmo passo ({step}) com o mesmo resultado, então parei sem uma resposta. Pergunte de novo com outro pedido ou tente outro caminho.",
         "Ho ripetuto lo stesso passaggio ({step}) con lo stesso risultato e l'esecuzione si è fermata senza una risposta. Riformula la richiesta o prova un'altra strada.",
         "Один и тот же шаг ({step}) повторялся с тем же результатом, поэтому работа остановлена без ответа. Задайте вопрос иначе или попробуйте другой путь.",
-        "Bước giống nhau ({step}) lặp lại với cùng một kết quả nên tôi đã dừng mà không có câu trả lời. Hãy hỏi lại bằng yêu cầu khác hoặc thử cách khác.",
+        "Tôi đã lặp lại cùng một bước ({step}) với cùng một kết quả nên đã dừng mà không có câu trả lời. Hãy hỏi lại bằng yêu cầu khác hoặc thử cách khác.",
         "ขั้นตอนเดิม ({step}) ซ้ำและได้ผลลัพธ์เดิม จึงหยุดโดยไม่มีคำตอบ โปรดถามใหม่ด้วยคำขออื่นหรือลองวิธีอื่น",
         "Langkah yang sama ({step}) terulang dengan hasil yang sama, sehingga saya berhenti tanpa jawaban. Ajukan lagi dengan permintaan lain atau coba cara lain.",
         "Aynı adım ({step}) aynı sonuçla tekrarlandı, bu yüzden yanıt vermeden durdum. İsteği değiştirerek yeniden sorun ya da başka bir yol deneyin."),
