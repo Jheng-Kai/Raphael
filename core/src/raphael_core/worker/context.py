@@ -203,7 +203,8 @@ _OUTPUT_CAP_SIGNS = ("should be", "less than or equal", "must be", "too large", 
 _INPUT_SIGNS = ("prompt is too long", "prompt too long", "input is too long", "input token", "prompt length", "prompt contains", "reduce the length")
 # A reply shorter than this is no use: the prompt is what has to give.
 MIN_OUTPUT = 256
-OUTPUT_MARGIN = 64
+PROVIDER_OUTPUT_MARGIN = 64
+WINDOW_MARGIN_SHARE = 0.02
 
 
 def is_context_overflow(error: object) -> bool:
@@ -271,7 +272,7 @@ def smaller_output(error: object, current: int) -> int | None:
     text = str(error).lower()
     available = _available_output(text)
     if available is not None:
-        smaller = available - OUTPUT_MARGIN
+        smaller = available - PROVIDER_OUTPUT_MARGIN
     elif _is_output_cap(text):
         smaller = current // 2
     else:
@@ -287,6 +288,13 @@ def _tokens(text: str) -> int:
     return len(text) - plain + math.ceil(plain / 4)
 
 
+def _content_tokens(text: str) -> int:
+    ordinary = _tokens(text)
+    if text.lstrip().startswith(("{", "[")) and text.count(",") + text.count(":") >= len(text) * 0.15:
+        return max(ordinary, math.ceil(len(text) / 2.5))
+    return ordinary
+
+
 def estimate(message: dict[str, Any]) -> int:
     """About how many tokens `message` is to a provider."""
     total = 4
@@ -295,14 +303,19 @@ def estimate(message: dict[str, Any]) -> int:
         return total + _tokens(json.dumps(native, ensure_ascii=False, default=str))
     content = message.get("content")
     if isinstance(content, str):
-        total += _tokens(content)
+        total += _content_tokens(content)
+        if message.get("role") == "tool" and content.startswith("<tool_result "):
+            body = content.partition("\n")[2]
+            if body.startswith(("{", "[")):
+                body = body.rpartition("\n</tool_result>")[0]
+                total += _content_tokens(body) - _tokens(body)
     elif isinstance(content, list):
         for part in content:
             is_text = isinstance(part, dict) and part.get("type") == "text"
-            total += _tokens(str(part.get("text", ""))) if is_text else IMAGE_TOKENS
+            total += _content_tokens(str(part.get("text", ""))) if is_text else IMAGE_TOKENS
     for call in message.get("tool_calls") or []:
         function = call.get("function") or {}
-        total += 8 + _tokens(str(function.get("name", ""))) + _tokens(str(function.get("arguments", "")))
+        total += 8 + _tokens(str(function.get("name", ""))) + _content_tokens(str(function.get("arguments", "")))
     return total
 
 
@@ -314,16 +327,20 @@ def reply_reserve(window: int) -> int:
     return max(MIN_OUTPUT, min(REPLY_TOKENS, window // 4))
 
 
+def window_margin(window: int) -> int:
+    return math.ceil(window * WINDOW_MARGIN_SHARE)
+
+
 def request_output_limit(
     window: int | None, requested: int, messages: Sequence[dict], tools: Sequence[dict],
 ) -> int:
     if not window:
         return requested
-    return min(requested, window - total_tokens(messages) - tool_tokens(tools) - OUTPUT_MARGIN)
+    return min(requested, window - total_tokens(messages) - tool_tokens(tools) - window_margin(window))
 
 
 def tool_tokens(tools: Sequence[dict]) -> int:
-    return _tokens(json.dumps(list(tools), ensure_ascii=False, separators=(",", ":"), default=str)) if tools else 0
+    return _content_tokens(json.dumps(list(tools), ensure_ascii=False, separators=(",", ":"), default=str)) if tools else 0
 
 
 def _asks_for_calls(message: dict[str, Any]) -> bool:
@@ -742,7 +759,7 @@ class ContextKeeper:
     def trigger(self) -> int:
         room = self.window - min(OUTPUT_RESERVE, self.window // 8)
         share = SHARE_OF_LARGE_WINDOW if self.window >= LARGE_WINDOW else SHARE_OF_WINDOW
-        next_result = OUTPUT_MARGIN + math.ceil(self.result_limit("") / 4)
+        next_result = window_margin(self.window) + math.ceil(self.result_limit("") / 4)
         return max(1, min(int(room * share), self.input_limit - next_result))
 
     @property
@@ -778,7 +795,7 @@ class ContextKeeper:
     def output_room(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict] = ()) -> int | None:
         if self.known_window is None:
             return None
-        return self.known_window - self.used(messages, tools) - OUTPUT_MARGIN
+        return self.known_window - self.used(messages, tools) - window_margin(self.known_window)
 
     def _room(self, budget: float) -> int:
         """`budget` less what the prompt holds besides the messages (the tools, and whatever else the

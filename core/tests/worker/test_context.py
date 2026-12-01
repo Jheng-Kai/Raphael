@@ -824,6 +824,36 @@ async def test_unknown_window_sends_a_large_first_message_with_the_full_reply_bu
     assert outcome.status == "done"
 
 
+@pytest.mark.parametrize("dense", [False, True])
+async def test_window_headroom_absorbs_input_estimate_error(dense):
+    window = 32_000 if dense else 8_000
+    loop, _ = narrated([], context_window=window)
+    loop.system = "S"
+    loop.tools = []
+    if dense:
+        values = list(range(11_800))
+        loop.user = json.dumps({"rows": values}, separators=(",", ":"))
+        prompt_tokens = 2 * len(values) + 500
+    else:
+        loop.user = "text" * 5_900
+        prompt_tokens = 5_900 + 150
+
+    budgets = []
+
+    async def chat_tools(*, max_tokens, **request):
+        budgets.append(max_tokens)
+        if prompt_tokens + max_tokens > window:
+            raise OpenRouterError(400, "bad_request", "prompt is too long")
+        return said('{"text":"done"}', prompt_tokens=prompt_tokens)
+
+    loop.client.chat_tools = chat_tools
+    outcome = await loop.run()
+
+    assert outcome.status == "done", (outcome.detail, budgets)
+    assert len(budgets) == 1
+    assert prompt_tokens + budgets[0] <= window
+
+
 async def test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping():
     async def execute(*_):
         return ToolOutcome(True, content="A short receipt.")
