@@ -61,6 +61,7 @@ TAIL_SHARE, TAIL_MIN, TAIL_MAX = 0.10, 8_000, 40_000
 # A result this short is no longer than the line that would replace it.
 SHORT_CHARS = 200
 SHORTENED = "(shortened) "
+RETAINED_RESULT_FIELDS = "Retained task fields: "
 DUPLICATE = "(shortened) same output as a later call of this tool"
 REASON_CHARS = 240
 ARGUMENT_CHARS = 80
@@ -496,7 +497,10 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     ok, body, _ = _unwrapped(content)
     name, args = called(name, _json_dict(raw_arguments))
     args = args if isinstance(args, dict) else {}
-    values = _json_dict(body.partition("\n")[2] if body.startswith(SHORTENED) else body)
+    if body.startswith(RETAINED_RESULT_FIELDS):
+        values = _json_dict(body.partition("\n")[0].removeprefix(RETAINED_RESULT_FIELDS))
+    else:
+        values = _json_dict(body.partition("\n")[2] if body.startswith(SHORTENED) else body)
     details = _detail_fields(values, _TASK_FIELDS)
     if name == "ask_owner" and values.get("state") == "answered":
         if (answer := _owner_answer(values.get("answer"))) is not None:
@@ -926,11 +930,12 @@ class ContextKeeper:
                     fields = _tool_details(name, arguments, message["content"])
                     if _effect_check(footer) or (fields and not _is_read_only(name, arguments)):
                         continue
-                    if fields:
-                        text = SHORTENED + scrub(one_line(name, arguments, message["content"]))
-                        message["content"] = _short_result(name, text, fields, ok, footer)
-                    else:
-                        message["content"] = wrap_untrusted(name, body, ok=ok, limit=limit) + footer
+                    if body.startswith(RETAINED_RESULT_FIELDS):
+                        body = body.partition("\n")[2]
+                    field_line = RETAINED_RESULT_FIELDS + neutralize(scrub(json.dumps(fields, ensure_ascii=False))) + "\n" if fields else ""
+                    shown = wrap_untrusted(name, body, ok=ok, limit=max(limit - len(field_line), 0))
+                    header, _, excerpt = shown.partition("\n")
+                    message["content"] = header + "\n" + field_line + excerpt + footer
             if total_tokens(messages) < before:
                 return True
         return False

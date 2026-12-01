@@ -320,6 +320,28 @@ def opened(*more):
     return [{"role": "system", "content": "S"}, {"role": "user", "content": "THE REQUEST"}, *more]
 
 
+async def test_overflow_keeps_both_ends_and_task_fields_of_the_unread_result():
+    call, result = rounds(1)
+    body = json.dumps({
+        "content": "READ_HEAD " + "a" * 140_000,
+        "path": "reports/unread-ledger.md",
+        "status": "ready",
+        "trailer": "b" * 140_000 + " READ_TAIL",
+    })
+    result["content"] = wrap_untrusted("read_file", body, ok=True, limit=len(body))
+    messages = opened(call, result)
+    keeper = ContextKeeper(None, window=32_000)
+
+    assert await keeper.overflowed(messages)
+
+    shown = messages[-1]["content"]
+    assert "READ_HEAD" in shown and "READ_TAIL" in shown, shown
+    assert "cut_short=true" in shown
+    assert context_module._tool_details("read_file", "{}", shown) == {
+        "path": "reports/unread-ledger.md", "status": "ready",
+    }
+
+
 async def test_results_stay_while_they_fit_whatever_the_number_of_rounds():
     messages = opened(*rounds(30, body="r" * 100))
     before = copy.deepcopy(messages)

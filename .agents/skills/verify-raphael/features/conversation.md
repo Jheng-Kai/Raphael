@@ -1961,7 +1961,8 @@ With an unknown window, 32K guides compaction and the provider gets the usual
 reply budget (R-CONTEXT-01).
 Old read-only results can be shortened or deduplicated even when they contain
 structured task fields. The shortened result retains those fields and still
-marks failed and refused calls. A checkpoint can replace older rounds inside the
+marks failed and refused calls. On overflow, an unread read-only result keeps
+its head, tail and structured task fields. A checkpoint can replace older rounds inside the
 task's first user message. The checkpoint retains recent owner corrections and
 structured task fields for questions, cards, plan items, receipts, paths and
 short errors. An answered owner question keeps up to 240 characters across its
