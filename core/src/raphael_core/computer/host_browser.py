@@ -776,6 +776,7 @@ class Tab:
     chooser_node: int | None = field(default=None, repr=False)
     # The HTML5 drag Chrome reports while a member's drag intercepts them: what the page put in the drag, to drop it with.
     drag: dict | None = field(default=None, repr=False)
+    close_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     @property
     def view(self):
@@ -1948,21 +1949,22 @@ class HostBrowser:
 
     async def close_tab(self, tab, *, by_owner=False):
         was_current = self.selected(tab.member) is tab
-        if by_owner:
-            self.owner_closed[tab.id] = tab.member
-            if len(self.owner_closed) > 512:
-                self.owner_closed.pop(next(iter(self.owner_closed)))
-        try:
-            await self._close_targets({tab.target})
-        finally:
-            if by_owner and tab.target in self.owned_targets:
-                self.owner_closed.pop(tab.id, None)
-        if tab.target in self.owned_targets:
-            raise BrowserError("chrome_command_failed")
-        if self.tabs.get(tab.id) is tab:
-            self._forget_tab(tab)
-        if by_owner and was_current:
-            self.owner_closed_current[tab.member] = tab.id
+        async with tab.close_lock:
+            if by_owner:
+                self.owner_closed[tab.id] = tab.member
+                if len(self.owner_closed) > 512:
+                    self.owner_closed.pop(next(iter(self.owner_closed)))
+            try:
+                await self._close_targets({tab.target})
+            finally:
+                if by_owner and tab.target in self.owned_targets:
+                    self.owner_closed.pop(tab.id, None)
+            if tab.target in self.owned_targets:
+                raise BrowserError("chrome_command_failed")
+            if self.tabs.get(tab.id) is tab:
+                self._forget_tab(tab)
+            if by_owner and was_current:
+                self.owner_closed_current[tab.member] = tab.id
 
     async def _close_targets(self, targets):
         cdp = self.cdp
@@ -1973,6 +1975,7 @@ class HostBrowser:
         remaining = set(targets)
         sessions = {tab.target: tab.session for tab in self.tabs.values()} if self.cdp is cdp else {}
         temporary = {}
+        forced = set()
 
         def pending():
             if tracked:
@@ -1993,11 +1996,20 @@ class HostBrowser:
                 if pending():
                     await asyncio.sleep(0.05)
 
-        if not pending():
-            return
-        requests = asyncio.gather(*(self._request_page_close(cdp, target, sessions.get(target), temporary)
-                                    for target in remaining))
+        async def request_close(target):
+            try:
+                await self._request_page_close(cdp, target, sessions.get(target), temporary)
+            except (BrowserError, OSError, TimeoutError):
+                if pending() and target in remaining:
+                    with suppress(BrowserError, OSError, TimeoutError):
+                        result = await cdp.call("Target.closeTarget", {"targetId": target})
+                        if result.get("success"):
+                            forced.add(target)
+
         try:
+            if not pending():
+                return
+            requests = asyncio.gather(*(request_close(target) for target in remaining))
             try:
                 with suppress(TimeoutError):
                     async with asyncio.timeout(PAGE_CLOSE_GRACE):
@@ -2009,8 +2021,8 @@ class HostBrowser:
                     await requests
             if pending():
                 async with asyncio.timeout(2.4):
-                    await asyncio.gather(*(cdp.call("Target.closeTarget", {"targetId": target}) for target in remaining),
-                                         return_exceptions=True)
+                    await asyncio.gather(*(cdp.call("Target.closeTarget", {"targetId": target})
+                                           for target in remaining - forced), return_exceptions=True)
                     await wait_for_pages()
         except TimeoutError:
             pass
@@ -2024,26 +2036,24 @@ class HostBrowser:
                                                for target in remaining & temporary.keys()), return_exceptions=True)
 
     async def _request_page_close(self, cdp, target, session, temporary):
-        with suppress(BrowserError, OSError, TimeoutError):
-            if session is None:
-                session = (await cdp.call("Target.attachToTarget", {"targetId": target, "flatten": True}))["sessionId"]
-                temporary[target] = session
-                await cdp.call("Page.enable", session=session)
-            beforeunload = self.closing_sessions[session] = asyncio.Event()
+        if session is None:
+            session = (await cdp.call("Target.attachToTarget", {"targetId": target, "flatten": True}))["sessionId"]
+            temporary[target] = session
+            await cdp.call("Page.enable", session=session)
+        beforeunload = self.closing_sessions[session] = asyncio.Event()
 
-            async def accept():
-                await beforeunload.wait()
-                await cdp.call("Page.handleJavaScriptDialog", {"accept": True}, session=session)
+        async def accept():
+            await beforeunload.wait()
+            await cdp.call("Page.handleJavaScriptDialog", {"accept": True}, session=session)
 
-            answer = asyncio.create_task(accept())
-            try:
-                with suppress(BrowserError, OSError, TimeoutError):
-                    await cdp.call("Page.close", session=session)
-                await answer
-            finally:
-                self.closing_sessions.pop(session, None)
-                answer.cancel()
-                await asyncio.gather(answer, return_exceptions=True)
+        answer = asyncio.create_task(accept())
+        try:
+            await cdp.call("Page.close", session=session)
+            await answer
+        finally:
+            self.closing_sessions.pop(session, None)
+            answer.cancel()
+            await asyncio.gather(answer, return_exceptions=True)
 
     async def _drop_state(self, *, keep_tabs):
         """What this run keeps of the Chrome it lets go of: its background work, and its tabs unless they are to be bound to the

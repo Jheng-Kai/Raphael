@@ -170,9 +170,12 @@ editable address field and the same tab, close, new, back, forward and reload
 controls. They act on the member's Chrome while watching and during takeover.
 The member's `browser_tabs` close, the toolbar's close and cleanup of old pages
 use `Page.close` so a page can release its own resources in `beforeunload`. An
-explicit close accepts its `beforeunload` confirmation. If the page stays open
-after 600 ms, Chrome receives `Target.closeTarget`. The CDP tests cover a tab
-that closes, one that stays, a confirmation and an ordinary JavaScript alert.
+explicit close accepts its `beforeunload` confirmation. Chrome receives
+`Target.closeTarget` immediately if `Page.close` fails, or after 600 ms if the
+page stays open. Concurrent closes of the same tab share the close sequence.
+An ended connection clears the owned targets. A `beforeunload` confirmation
+outside an explicit close stays visible in the usual dialog.
+Offline CDP coverage is in `core/tests/computer/test_host_computer.py`.
 The member recovers to a current tab or opens a new one and reads it before
 retrying an action aimed at a closed tab. The member's Chrome viewport stays
 at 1280×900 during watch, takeover and handback. The page
