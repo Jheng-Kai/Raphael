@@ -64,6 +64,16 @@ kept copy meanwhile. R-PERF-33: pictures come from `picture-store.ts` (IndexedDB
 one entry per slot with its revision) before the core is asked, so neither the
 kept roster nor a fresh one waits for a picture already seen.
 
+The reads the first window makes once the core answers no longer hold its loop with
+file, PortAudio or credential-store calls. R-PERF-34: overlapping `members.skills.list`
+calls for one member and skill revision share one scan (`_skill_detail_reads` in
+`capabilities.py`); the next call reads the files again. R-PERF-35: `audio.devices`
+resolves the automatic microphone on a thread. R-PERF-36: `brains.cli` and
+`usage.allowances` look for the CLI programs, sign-ins and model files on threads
+(`discovery.py`, `allowances.py`). R-PERF-37: `connectors.status` reads the vault on a
+thread, and the calendar overview reads `connectors.views()` instead of calling the
+router.
+
 R-START-13: the core's stderr is UTF-8 whatever the system code page, so a
 localized error reads in the shell's log.
 

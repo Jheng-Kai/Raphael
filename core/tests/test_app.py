@@ -1509,6 +1509,23 @@ async def test_audio_devices_lists_the_microphones_and_the_selected_one(make_app
     assert (await app.call("audio.devices"))["selected"] == "Array"
 
 
+@pytest.mark.parametrize("refresh", [False, True])
+async def test_audio_devices_reads_the_automatic_microphone_off_the_loop(make_app, refresh):
+    kit = make_kit()
+    loop_thread = threading.get_ident()
+    reads = []
+
+    def automatic_device_name():
+        reads.append(threading.get_ident())
+        return "Array Mic"
+
+    kit.automatic_device_name = automatic_device_name
+    app = make_app(kit)
+    listing = await app.call("audio.devices", {"refresh": refresh})
+    assert listing["automatic_device"] == "Array Mic"
+    assert len(reads) == 1 and reads[0] != loop_thread
+
+
 async def test_audio_devices_can_read_automatic_resolution_without_restarting_meter(make_app):
     kit = make_kit()
     kit.automatic_device = "Array Mic"

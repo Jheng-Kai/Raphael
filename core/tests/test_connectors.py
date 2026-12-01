@@ -6,6 +6,7 @@ import contextlib
 import base64
 import hashlib
 import logging
+from threading import get_ident
 from urllib.parse import parse_qs
 
 import httpx
@@ -213,7 +214,7 @@ async def test_home_calendar_uses_only_enabled_private_google_tool(tmp_path, con
         service.google._access, service.google._expires = "access-private", float("inf")
         await service.sync_google()
     stamp = lambda value: int(datetime.fromisoformat(value).timestamp() * 1000)
-    calendar = ConnectedCalendar(router, service)
+    calendar = ConnectedCalendar(service)
     events = await calendar(stamp("2026-10-24T00:00:00+00:00"), stamp("2026-10-31T00:00:00+00:00"))
     await asyncio.gather(*calendar._tasks.values())
     events = await calendar(stamp("2026-10-24T00:00:00+00:00"), stamp("2026-10-31T00:00:00+00:00"))
@@ -239,6 +240,32 @@ def setup_service(tmp_path, conn, responder, **options):
     service = ConnectorsService(tmp_path, vault, hub, transport=httpx.MockTransport(responder), **options)
     service.register(router)
     return router, service, hub, vault
+
+
+async def test_connector_status_reads_the_vault_off_the_loop(tmp_path, conn, monkeypatch):
+    platform = Platform()
+    router, service, hub, vault = setup_service(tmp_path, conn, platform)
+    vault.set("connectors:composio:key", "key")
+    service.store.connectors["composio:gmail"] = Connector("composio:gmail", "composio", status="ACTIVE",
+                                                          accounts=[{"id": "ca_1", "status": "ACTIVE"}])
+    loop_thread = get_ident()
+    reads = []
+    filled, get = vault.filled, vault.get
+
+    def check(name):
+        reads.append(("filled", get_ident()))
+        return filled(name)
+
+    def read(name):
+        reads.append(("get", get_ident()))
+        return get(name)
+
+    monkeypatch.setattr(vault, "filled", check)
+    monkeypatch.setattr(vault, "get", read)
+    result = await router.call("connectors.status", {"refresh": False, "accounts": True})
+    assert result["composio_configured"] and not result["google_configured"]
+    assert {kind for kind, _ in reads} == {"filled", "get"}
+    assert all(thread != loop_thread for _, thread in reads)
 
 
 async def test_calendar_core_read_works_with_empty_catalog_without_widening_the_model_gate(tmp_path, conn):

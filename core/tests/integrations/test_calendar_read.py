@@ -31,10 +31,9 @@ class Provider:
         self.release = asyncio.Event()
         self.fail = False
 
-    async def call(self, method, params):
-        assert method == "connectors.status" and params == {"refresh": False}
-        return {"connectors": [{"id": "composio:googlecalendar", "status": "ACTIVE",
-                                "enabled_tools": ["GOOGLECALENDAR_EVENTS_LIST"]}]}
+    def views(self):
+        return [{"id": "composio:googlecalendar", "status": "ACTIVE",
+                 "enabled_tools": ["GOOGLECALENDAR_EVENTS_LIST"]}]
 
     async def call_calendar(self, args):
         self.calls.append(args)
@@ -49,7 +48,7 @@ async def test_composio_calendar_returns_cached_items_immediately_and_notifies_o
     provider = Provider()
     now = [0]
     notices = []
-    calendar = ConnectedCalendar(provider, provider, now_ms=lambda: now[0], notify=lambda *a: notices.append(a))
+    calendar = ConnectedCalendar(provider, now_ms=lambda: now[0], notify=lambda *a: notices.append(a))
     start, end = 1792800000000, 1793404800000
     assert await calendar.state() == "connected"
     assert await asyncio.wait_for(calendar(start, end), .1) == []
@@ -75,7 +74,7 @@ async def test_composio_calendar_returns_cached_items_immediately_and_notifies_o
 async def test_member_waits_for_first_read_while_window_returns_immediately(conn, fail):
     provider = Provider()
     provider.fail = fail
-    calendar = ConnectedCalendar(provider, provider)
+    calendar = ConnectedCalendar(provider)
     home = HomeOverview(conn, provider, members(), calendar_events=calendar)
     start, end = 1792800000000, 1793404800000
     assert await asyncio.wait_for(calendar(start, end), .1) == []
@@ -92,7 +91,7 @@ async def test_member_waits_for_first_read_while_window_returns_immediately(conn
 async def test_calendar_keeps_only_the_24_most_recent_ranges():
     provider = Provider()
     provider.release.set()
-    calendar = ConnectedCalendar(provider, provider, now_ms=lambda: 0)
+    calendar = ConnectedCalendar(provider, now_ms=lambda: 0)
     for i in range(24):
         await calendar(i, i+1)
         await asyncio.gather(*calendar._tasks.values())
@@ -108,7 +107,7 @@ async def test_calendar_keeps_only_the_24_most_recent_ranges():
 async def test_member_first_read_timeout_reports_unreadable_without_holding_the_window(conn, monkeypatch):
     monkeypatch.setattr("raphael_core.home.CALENDAR_READ_TIMEOUT", .03)
     provider = Provider()
-    calendar = ConnectedCalendar(provider, provider)
+    calendar = ConnectedCalendar(provider)
     home = HomeOverview(conn, provider, members(), calendar_events=calendar)
     assert await asyncio.wait_for(calendar(0, 1), .01) == []
     assert await asyncio.wait_for(home.between(0, 1, None), .2) == []
@@ -119,7 +118,7 @@ async def test_member_first_read_timeout_reports_unreadable_without_holding_the_
 async def test_member_reuses_a_covering_empty_read_without_waiting_for_a_new_one():
     provider = Provider()
     provider.release.set()
-    calendar = ConnectedCalendar(provider, provider)
+    calendar = ConnectedCalendar(provider)
     assert await calendar.read(0, 10) == []
     provider.release.clear()
     assert await asyncio.wait_for(calendar.read(1, 2), .01) == []
@@ -129,7 +128,7 @@ async def test_member_reuses_a_covering_empty_read_without_waiting_for_a_new_one
 
 async def test_eviction_during_a_member_read_still_returns_the_actual_reading():
     provider = Provider()
-    calendar = ConnectedCalendar(provider, provider)
+    calendar = ConnectedCalendar(provider)
     start, end = 1792800000000, 1793404800000
     reading = asyncio.create_task(calendar.read(start, end))
     await asyncio.sleep(0)
@@ -145,15 +144,15 @@ async def test_eviction_during_a_member_read_still_returns_the_actual_reading():
 
 async def test_direct_signin_wins_and_both_providers_share_event_parsing():
     provider = Provider()
-    async def status(method, params):
-        return {"connectors": [{"id":"google","status":"ACTIVE","enabled_tools":["calendar_list_events"]},
-                                {"id":"composio:googlecalendar","status":"ACTIVE","enabled_tools":["GOOGLECALENDAR_EVENTS_LIST"]}]}
-    provider.call = status
+    def views():
+        return [{"id":"google","status":"ACTIVE","enabled_tools":["calendar_list_events"]},
+                {"id":"composio:googlecalendar","status":"ACTIVE","enabled_tools":["GOOGLECALENDAR_EVENTS_LIST"]}]
+    provider.views = views
     async def direct(name, args):
         assert name == "calendar_list_events"
         return {"timeZone":"Asia/Taipei","items":[{"id":"sample","summary":"Sample review","start":{"date":"2026-10-24"}}]}
     provider.call_google = direct
-    calendar=ConnectedCalendar(provider,provider)
+    calendar=ConnectedCalendar(provider)
     assert await calendar(1792713600000,1793404800000) == []
     await asyncio.gather(*calendar._tasks.values())
     items=await calendar(1792713600000,1793404800000)

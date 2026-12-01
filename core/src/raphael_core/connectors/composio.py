@@ -1,5 +1,6 @@
 """Platform v3.1 only; injectable HTTP, pagination and version negotiation seams."""
 
+import asyncio
 import time
 import re
 from collections.abc import Callable
@@ -42,7 +43,7 @@ class ComposioClient:
         self.key_read = False
 
     async def request(self, method: str, path: str, **kwargs) -> dict:
-        key = self._key()
+        key = await asyncio.to_thread(self._key)
         if not key:
             raise ConnectorFailure("missing_key")
         self.key_read = True
