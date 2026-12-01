@@ -19,9 +19,8 @@ unavailable notice. A refusal to open a newer database still reaches the startup
 update screen (R-START-08). Optional core maintenance remains deferred. Buffered
 replies and notifications from a replaced core are discarded.
 
-R-START-10: the core runs SQLite quick check during startup and writes a recovery
-point next to the database with the SQLite backup API before applying pending
-migrations. The core clears unfinished recovery drafts at startup and, while database work
+R-START-10: before applying pending migrations, the core runs SQLite quick check
+and writes a recovery point next to the database with the SQLite backup API. The core clears unfinished recovery drafts at startup and, while database work
 runs, repeats its database notice every few seconds only while the work moves (a
 statement running, a batch of backup pages copied, a migration step finished); the shell
 restarts its handshake deadline on each one and on the notice that the work ended, so a core that is alive but stuck, or
@@ -39,7 +38,18 @@ migration, use the restart budget: the core exits and the shell restarts it. Dur
 database's own folder or a disk condition does; any other file error of the migration's own code shows the recovery screen. The core, handshake and window
 tests cover this path through a failed migration and a corrupt database.
 
-R-START-12: the start-up check of a database with a write-ahead log reads a private
+R-START-14: opening a database at the current schema reads no whole file. Quick
+check runs only before a migration or after a doubt, and a write-ahead log is read
+in place: the core takes the committed schema from the file header and the page-one
+images that the log's current generation committed (`_wal_versions`). On a 294 MB
+database with a 47 MB log this took 43 ms, where copying both took 357 ms and quick
+check 821 ms, more with a large search index. The whole file is checked about eight
+seconds after start-up on a thread of its own (`check_integrity_later`), and the
+check stops when the core closes. A failed check logs an error and leaves
+`<database>.integrity-doubted`; the next start checks before opening and shows the
+recovery screen if it fails again, and a passing check removes the marker.
+
+R-START-12: when the log names a newer schema, the start-up check reads a private
 copy in the system's temporary folder (`raphael-schema-*`). Its removal is tried
 again for about 1.5 s, because Windows keeps a deleted file in its folder while
 security software or the indexer holds it (`WinError 145`, the folder is not empty);

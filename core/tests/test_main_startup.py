@@ -174,7 +174,7 @@ def test_database_startup_reports_integrity_work_before_hello(monkeypatch, tmp_p
         conn.execute("PRAGMA ignore_check_constraints=ON")
         with conn:
             conn.execute("INSERT INTO sample VALUES (-1)")
-        conn.execute(f"PRAGMA user_version={db.LATEST_VERSION}")
+        conn.execute(f"PRAGMA user_version={db.LATEST_VERSION - 1}")
 
     protocol = io.BytesIO()
     start_messages = []

@@ -374,23 +374,140 @@ def test_os_open_error_remains_retryable(tmp_path, monkeypatch):
         assert reopened.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
 
 
-def test_startup_checks_integrity_of_a_readable_database(tmp_path):
-    path = tmp_path / "memory.db"
+def _violating_database(path, version):
     with closing(sqlite3.connect(path)) as conn:
         conn.execute("CREATE TABLE sample(value INTEGER CHECK(value > 0))")
         conn.execute("PRAGMA ignore_check_constraints=ON")
         with conn:
             conn.execute("INSERT INTO sample VALUES (-1)")
-        conn.execute(f"PRAGMA user_version={db.LATEST_VERSION}")
+        conn.execute(f"PRAGMA user_version={version}")
         assert conn.execute("SELECT value FROM sample").fetchone()[0] == -1
         conn.execute("PRAGMA ignore_check_constraints=OFF")
         assert conn.execute("PRAGMA quick_check").fetchone()[0] != "ok"
+
+
+def _statements(monkeypatch):
+    seen, original = [], sqlite3.connect
+
+    def traced(source, *args, **kwargs):
+        conn = original(source, *args, **kwargs)
+        conn.set_trace_callback(seen.append)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", traced)
+    return seen
+
+
+def test_a_pending_migration_checks_integrity_first(tmp_path):
+    path = tmp_path / "memory.db"
+    _violating_database(path, db.LATEST_VERSION - 1)
     original = path.read_bytes()
 
     with pytest.raises(RuntimeError, match="Database startup failed") as failure:
         db.connect(path).close()
     assert type(failure.value).__name__ == "DatabaseRecoveryError"
     assert {file.name: file.read_bytes() for file in tmp_path.iterdir()} == {path.name: original}
+
+
+def test_a_current_database_opens_without_reading_the_whole_file(tmp_path, monkeypatch):
+    path = tmp_path / "current.db"
+    with closing(db.connect(path)):
+        pass
+    seen = _statements(monkeypatch)
+    with closing(db.connect(path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
+    assert "PRAGMA quick_check" not in seen
+
+
+def test_a_write_ahead_log_is_read_in_place_without_copying_the_database(tmp_path, monkeypatch):
+    path = tmp_path / "busy.db"
+    with closing(db.connect(path)):
+        pass
+    copies = []
+    monkeypatch.setattr(db, "_copy_noting_progress", lambda source, target: copies.append(source.name))
+    with closing(sqlite3.connect(path)) as writer:
+        with writer:
+            writer.execute("CREATE TABLE kept(value)")
+            writer.execute("INSERT INTO kept VALUES (1)")
+        assert (tmp_path / "busy.db-wal").stat().st_size > 0
+        with closing(db.connect(path)) as conn:
+            assert [tuple(row) for row in conn.execute("SELECT value FROM kept")] == [(1,)]
+    assert copies == []
+
+
+def test_the_write_ahead_log_names_only_the_schemas_its_current_generation_committed(tmp_path):
+    path = tmp_path / "log.db"
+    with closing(sqlite3.connect(path)) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        with writer:
+            writer.execute("CREATE TABLE filler(value)")
+            writer.executemany("INSERT INTO filler VALUES (?)", [(b"x" * 2000,) for _ in range(20)])
+        writer.execute("PRAGMA user_version = 99")
+        writer.execute("PRAGMA wal_checkpoint(RESTART)")
+        writer.execute("PRAGMA user_version = 3")
+        writer.execute("PRAGMA user_version = 4")
+        assert db._wal_versions(path.with_name(path.name + "-wal")) == [3, 4]
+
+
+def _append_torn_commit(wal, version):
+    header = wal.read_bytes()[:32]
+    page = bytearray(int.from_bytes(header[8:12], "big"))
+    page[60:64] = version.to_bytes(4, "big")
+    with wal.open("ab") as log:
+        log.write((1).to_bytes(4, "big") + (1).to_bytes(4, "big") + header[16:24] + bytes(8) + page)
+
+
+def test_a_torn_newer_schema_at_the_end_of_the_log_is_settled_in_a_private_copy(tmp_path, monkeypatch):
+    path = tmp_path / "torn.db"
+    with closing(db.connect(path)):
+        pass
+    copies, copy = [], db._copy_noting_progress
+
+    def noted(source, target):
+        copies.append(source.name)
+        copy(source, target)
+
+    monkeypatch.setattr(db, "_copy_noting_progress", noted)
+    with closing(sqlite3.connect(path)) as writer:
+        with writer:
+            writer.execute("CREATE TABLE kept(value)")
+        _append_torn_commit(tmp_path / "torn.db-wal", db.LATEST_VERSION + 1)
+        with closing(db.connect(path)) as conn:
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
+    assert copies == ["torn.db", "torn.db-wal"]
+
+
+def test_a_doubt_found_after_startup_is_confirmed_before_the_next_open(tmp_path):
+    path = tmp_path / "doubted.db"
+    _violating_database(path, db.LATEST_VERSION)
+    with closing(db.connect(path)):
+        assert db.check_integrity_later(path, lambda: False) is False
+    assert (tmp_path / "doubted.db.integrity-doubted").exists()
+    with pytest.raises(db.DatabaseRecoveryError):
+        db.connect(path)
+
+
+def test_a_check_that_passes_clears_an_earlier_doubt(tmp_path, monkeypatch):
+    path = tmp_path / "healthy.db"
+    marker = tmp_path / "healthy.db.integrity-doubted"
+    with closing(db.connect(path)):
+        marker.touch()
+        assert db.check_integrity_later(path, lambda: False) is True
+    assert not marker.exists()
+    marker.touch()
+    seen = _statements(monkeypatch)
+    with closing(db.connect(path)):
+        pass
+    assert "PRAGMA quick_check" in seen
+    assert not marker.exists()
+
+
+def test_a_check_after_startup_that_is_stopped_leaves_no_doubt(tmp_path):
+    path = tmp_path / "stopped.db"
+    _violating_database(path, db.LATEST_VERSION)
+    assert db.check_integrity_later(path, lambda: True) is None
+    assert not (tmp_path / "stopped.db.integrity-doubted").exists()
 
 
 @pytest.mark.parametrize("extended_path", [False, pytest.param(True, marks=pytest.mark.skipif(
@@ -442,7 +559,7 @@ def test_a_private_copy_held_open_for_a_moment_neither_stops_startup_nor_stays_b
         with writer:
             writer.execute("CREATE TABLE kept(value)")
             writer.execute("INSERT INTO kept VALUES (1)")
-        assert (tmp_path / "held.db-wal").exists()
+        _append_torn_commit(tmp_path / "held.db-wal", db.LATEST_VERSION + 1)
         monkeypatch.setattr(shutil, "rmtree", held)
         with closing(db.connect(path)) as conn:
             assert [tuple(row) for row in conn.execute("SELECT value FROM kept")] == [(1,)]
@@ -464,6 +581,7 @@ def test_a_private_copy_that_cannot_be_removed_is_left_with_a_warning(tmp_path, 
     with closing(sqlite3.connect(path)) as writer:
         with writer:
             writer.execute("CREATE TABLE kept(value)")
+        _append_torn_commit(tmp_path / "stuck.db-wal", db.LATEST_VERSION + 1)
         monkeypatch.setattr(shutil, "rmtree", stuck)
         with caplog.at_level(logging.WARNING, logger=db.__name__), closing(db.connect(path)) as conn:
             assert conn.execute("SELECT count(*) FROM kept").fetchone()[0] == 0
