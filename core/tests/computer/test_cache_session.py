@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import replace
 
 import httpx
 
@@ -82,6 +83,26 @@ async def test_a_spoken_quick_request_names_the_quick_conversation(operating, cl
     assert done["status"] == "done"
     quick = operating.service.conversations.main(0)
     assert cached(client.chat_calls) == [(f"raphael-computer-0-{quick}", "1h")] * len(PRESS_SEVEN)
+
+
+async def test_desktop_tool_continuation_carries_both_native_outputs(make_run, shell):
+    answering(shell)
+    step, *rest = LOOK_AND_PRESS_SEVEN
+    tool = step.calls[0]
+    thinking = [{"type": "thinking", "thinking": "Check the display.", "signature": "fixture-signature"},
+                {"type": "tool_use", "id": tool.id, "name": tool.name, "input": tool.arguments}]
+    responses = [
+        {"type": "reasoning", "id": "rs_fixture", "encrypted_content": "fixture-reasoning"},
+        {"type": "function_call", "id": "fc_fixture", "call_id": tool.id, "name": tool.name,
+         "arguments": tool.raw_arguments},
+    ]
+    model = FakeModel(replace(step, anthropic_output=thinking, responses_output=responses), *rest)
+    _, final = await drive(make_run(model), [(True, False)])
+
+    assert final.status == "done"
+    sent = next(message for message in model.calls[1]["messages"] if message.get("tool_calls"))
+    assert sent["responses_output"] == responses
+    assert sent.get("anthropic_output") == thinking
 
 
 async def test_each_request_of_a_run_begins_with_the_prefix_the_one_before_it_cached(make_run, shell):

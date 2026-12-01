@@ -372,8 +372,10 @@ async def _run_task(
             raise Stop("failed", CONTEXT_OVERFLOW)
         options = {"room": room} if room > 1 else {}
         requested = REPLY_TOKENS * room
-        if max_tokens is not None and min(max_tokens, request_output_limit(keeper.known_window, requested, messages, tools)) < requested:
-            options["max_tokens"] = max_tokens
+        if max_tokens is not None:
+            limited = min(max_tokens, request_output_limit(keeper.known_window, requested, messages, tools)) < requested
+            if limited or getattr(host, "reasoning_effort", "none") != "none":
+                options["max_tokens"] = max_tokens
         chat = host.chat(messages, tools, **options)
         turn = await _until(chat, cancelled, stall(), clock)
         if turn.tools is not None:

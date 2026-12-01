@@ -566,16 +566,24 @@ def shorten_results(messages: Sequence[dict[str, Any]], kept_from: int) -> None:
             if _effect_check(footer) or _tool_details(name, raw_arguments, message.get("content")):
                 continue
             message["content"] = wrap_untrusted(name, SHORTENED + scrub(one_line(name, raw_arguments, message.get("content"))), ok=ok) + footer
-    stubbed = {message.get("tool_call_id") for message in older if message.get("role") == "tool"
-               and _unwrapped(message.get("content"))[1].startswith(SHORTENED)}
-    for message in older:
-        if message.get("role") == "assistant" and all(call.get("id") in stubbed for call in message.get("tool_calls", ())):
+
+
+
+def _drop_older_native_output(messages: Sequence[dict[str, Any]]) -> None:
+    newest = True
+    for message in reversed(messages):
+        if message.get("role") != "assistant":
+            continue
+        if not newest:
             message.pop("responses_output", None)
+            message.pop("anthropic_output", None)
+        newest = False
 
 
 def shorten_old_rounds(messages: Sequence[dict[str, Any]], keep: int) -> None:
     """`shorten_results` for all but the newest `keep` rounds: for a run whose older results are stale
     however much room there is (an old look at a desktop names ids that are gone)."""
+    _drop_older_native_output(messages)
     rounds = [index for index, message in enumerate(messages) if _asks_for_calls(message)]
     if len(rounds) > keep:
         shorten_results(messages, rounds[-keep])
@@ -806,6 +814,7 @@ class ContextKeeper:
         return max(int(budget) - max(tokens - then, 0), 0)
 
     async def fit(self, messages: MutableSequence[dict[str, Any]], tools: Sequence[dict] = ()) -> bool:
+        _drop_older_native_output(messages)
         before = self.used(messages, tools)
         if before < self.trigger:
             return True

@@ -957,6 +957,7 @@ class OpenRouterClient:
         session: str | None = None,
         cache_ttl: str | None = None,
         _native_anthropic: bool = False,
+        output_room: int | None = None,
     ) -> ChatTurn:
         """One turn of a conversation in which `model` may call `tools` (the chat format, as for
         plan_tools).
@@ -989,8 +990,8 @@ class OpenRouterClient:
             "reasoning": {"effort": reasoning_effort},
             "max_tokens": max_tokens,
         }
-        if _native_anthropic:
-            body["_total_output_budget"] = True
+        if _native_anthropic and output_room is not None:
+            body["_output_room"] = output_room
         if tools:
             body["tools"] = list(tools)
             body["tool_choice"] = "auto"

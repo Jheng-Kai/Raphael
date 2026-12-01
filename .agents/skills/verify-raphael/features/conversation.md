@@ -1955,9 +1955,8 @@ provider's real usage stays under the trigger (at most 75% of the window, 50% fr
 With a known window, the worker checks each request, caps its reply to the space
 left, and reports the context limit when the input cannot fit. Dense JSON uses
 2.5 characters per token and 2% of the window covers remaining estimate error.
-With an unknown
-window, 32K guides compaction and the provider gets the usual reply budget
-(R-CONTEXT-01).
+With an unknown window, 32K guides compaction and the provider gets the usual
+reply budget (R-CONTEXT-01).
 Then old results become one-liners that mark failed and refused
 calls, and if that is not enough a checkpoint replaces the older rounds, inside the
 task's first user message. The checkpoint retains recent owner corrections and
@@ -1971,9 +1970,11 @@ it fits, including during the summarizer's pause. Above the input limit, a tool
 continuation can use a shorter reply if there is room (R-CONTEXT-03).
 A provider's "too long" shrinks and sends again, at most three times. Contracts:
 `core/tests/worker/test_context.py` and `core/tests/background/test_long_job.py`.
-The captured requests also check Anthropic signed and redacted thinking and
-Responses reasoning and tool pairs after compaction (R-CONTEXT-04). The ChatGPT
-plan's stream contracts are in `core/tests/brain/test_chatgpt.py`. Provider
+The assistant round being continued replays Anthropic signed and redacted
+thinking or Responses reasoning and native call items verbatim. Older rounds
+keep ordinary calls and results. Desktop runs carry both forms of native
+output. Anthropic budgets thinking in addition to its reply within the available
+window (R-CONTEXT-04). The ChatGPT plan's stream contracts are in `core/tests/brain/test_chatgpt.py`. Provider
 acceptance requires a real long round.
 
 ## The one conversation and scroll fade

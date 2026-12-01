@@ -147,7 +147,7 @@ class NarratedLoop:
         self.owner_language = owner_language
         # When the owner was last shown a message of this turn (agent/progress_updates.py); None owes no word.
         self.updates = updates
-        self.reasoning_effort = reasoning_effort
+        self.reasoning_effort = self.model.partition("?effort=")[2] or reasoning_effort
         self.context_window = context_window
         self.max_tokens = REPLY_TOKENS
         self.language, self.plain = language, plain
@@ -191,6 +191,7 @@ class NarratedLoop:
             # this loop does too is open.
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.used_tools)
             previous_tools = tool_tokens(tools) if max_tokens is not None else 0
+            retry_cap = None
             while True:
                 cap = reply_reserve(self.context_window) if self.context_window else self.max_tokens
                 output = min(self.max_tokens, cap) * room
@@ -198,16 +199,23 @@ class NarratedLoop:
                     refresh = getattr(self, "refresh_tools", None)
                     if refresh is not None and tools:
                         tools = refresh()
-                    if max_tokens is None:
-                        output = request_output_limit(self.context_window, output, messages, tools)
+                    if max_tokens is not None:
+                        output_room = max_tokens + previous_tools - tool_tokens(tools)
+                    elif self.context_window:
+                        output_room = request_output_limit(self.context_window, self.context_window, messages, tools)
                     else:
-                        output = min(output, max_tokens + previous_tools - tool_tokens(tools))
+                        output_room = None
+                    if retry_cap is not None:
+                        output_room = retry_cap if output_room is None else min(output_room, retry_cap)
+                    if output_room is not None:
+                        output = min(output, output_room)
                     if output <= 0:
                         raise Stop("failed", CONTEXT_OVERFLOW)
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
                         messages=provider_messages(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
                         max_tokens=output, reasoning_effort=self.reasoning_effort,
+                        **({"output_room": output_room} if output_room is not None and self.reasoning_effort != "none" else {}),
                         **cache_options(self.cache_session, self.cache_ttl),
                     )
                     self.last_failure = None
@@ -217,8 +225,10 @@ class NarratedLoop:
                     raise
                 except Exception as error:
                     self.cut = getattr(error, "partial", "") or self.cut
-                    if (smaller := smaller_output(error, output)) is not None:
-                        self.max_tokens, room = smaller, 1
+                    attempted_output = getattr(error, "attempted_output", output)
+                    if (smaller := smaller_output(error, attempted_output)) is not None:
+                        self.max_tokens, room = min(self.max_tokens, smaller), 1
+                        retry_cap = smaller
                         continue
                     if is_context_overflow(error):  # the loop shrinks the conversation and sends it again
                         window = provider_window(error)

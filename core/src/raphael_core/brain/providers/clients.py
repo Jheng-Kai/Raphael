@@ -499,23 +499,21 @@ class AnthropicProvider(CompatibleProvider):
                 messages.append({"role": role, "content": content})
         native = {"model": body["model"], "messages": messages, "max_tokens": body["max_tokens"]}
         effort = body.get("reasoning", {}).get("effort", "none")
-        total_budget = body.get("_total_output_budget", False)
+        output_room = body.get("_output_room")
         if effort != "none":
             if re.match(r"claude-[a-z]+-(?:4[.-][6-9]|[5-9](?:[.-]|$))", body["model"]):
                 native["thinking"] = {"type": "adaptive"}
                 native["output_config"] = {"effort": effort if effort in ("low", "medium", "high") else
                                           "low" if effort == "minimal" else "high"}
-                if not total_budget:
-                    native["max_tokens"] += 2048
-            else:
+                native["max_tokens"] += 2048
+            elif output_room is None or output_room > 1024:
                 budget = {"minimal": 1024, "low": 1024, "medium": 2048, "high": 4096}.get(effort, 4096)
-                if total_budget:
-                    budget = min(budget, native["max_tokens"] - 1)
-                    if budget < 1024:
-                        raise OpenRouterError(400, "context_overflow", "Insufficient context for the configured thinking budget")
-                else:
-                    native["max_tokens"] += budget
+                if output_room is not None:
+                    budget = min(budget, max(1024, output_room - native["max_tokens"]))
+                native["max_tokens"] += budget
                 native["thinking"] = {"type": "enabled", "budget_tokens": budget}
+        if output_room is not None:
+            native["max_tokens"] = min(native["max_tokens"], output_room)
         if system:
             native["system"] = system[0]["text"] if len(system) == 1 and "cache_control" not in system[0] else system
         tools = [{"name": t["function"]["name"], "description": t["function"].get("description", ""),
@@ -528,7 +526,11 @@ class AnthropicProvider(CompatibleProvider):
                                      {"type": "tool", "name": structured["name"]})
         if tools:
             native["tools"] = tools
-        reply = await self._send("POST", "/v1/messages", timeout_s, body=native)
+        try:
+            reply = await self._send("POST", "/v1/messages", timeout_s, body=native)
+        except OpenRouterError as error:
+            error.attempted_output = native["max_tokens"]
+            raise
         data = reply.body
         if data.get("stop_reason") == "refusal":
             raise OpenRouterError(reply.status, "refusal", "Provider declined the request")

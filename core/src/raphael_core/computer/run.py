@@ -353,6 +353,8 @@ def _assistant_message(turn: ChatTurn) -> dict[str, Any]:
     message: dict[str, Any] = {"role": "assistant", "content": turn.content or None}
     if getattr(turn, "responses_output", None):
         message["responses_output"] = turn.responses_output
+    if getattr(turn, "anthropic_output", None):
+        message["anthropic_output"] = turn.anthropic_output
     if turn.calls:
         message["tool_calls"] = [
             {

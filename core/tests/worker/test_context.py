@@ -970,6 +970,73 @@ def responses_round(n, size=3000):
     ]
 
 
+@pytest.mark.parametrize("provider_key", ["responses_output", "anthropic_output"])
+async def test_only_the_continued_tool_round_keeps_native_reasoning(provider_key):
+    messages = opened()
+    expected = []
+    for index in range(2):
+        assistant, result = responses_round(index)
+        if provider_key == "anthropic_output":
+            assistant.pop("responses_output")
+            assistant[provider_key] = [
+                {"type": "thinking", "signature": f"signature-{index}", "thinking": "Think"},
+                {"type": "redacted_thinking", "data": f"redacted-{index}"},
+                {"type": "tool_use", "id": f"c{index}", "name": "write_file", "input": {}},
+            ]
+        else:
+            assistant[provider_key][1]["name"] = "write_file"
+        expected.append(copy.deepcopy(assistant[provider_key]))
+        assistant["tool_calls"][0]["function"]["name"] = "write_file"
+        result["content"] = wrap_untrusted("write_file", json.dumps({
+            "receipt_id": f"receipt-{index}", "path": f"report-{index}",
+            "detail": "receipt data " * 200,
+        }), ok=True)
+        messages.extend((assistant, result))
+
+    provider = Provider(lambda *_: Turn('{"text":"done"}'))
+    outcome = await run_task(provider, system="", user="", tools=TOOLS, limits=LONG,
+                             messages=messages, context_window=128_000)
+
+    assert outcome.status == "done"
+    sent = provider.conversations[0]
+    assert sent[3] == messages[3]
+    assert provider_key not in sent[2]
+    assert sent[4][provider_key] == expected[-1]
+    pairs_are_intact(sent)
+
+
+@pytest.mark.parametrize(("model", "window", "max_tokens", "thinking"), [
+    ("claude-sonnet-4-5", 200_000, 12_288, 4_096),
+    ("claude-sonnet-4-6", 200_000, 10_240, None),
+    ("claude-sonnet-4-5", 32_000, 10_351, 2_351),
+    ("claude-sonnet-4-6", 32_000, 10_048, None),
+])
+async def test_anthropic_thinking_gets_a_budget_above_the_reply(model, window, max_tokens, thinking):
+    requests = []
+
+    def respond(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"content": [{"type": "text", "text": '{"text":"Done."}'}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        client = AnthropicProvider("anthropic", "https://example.com", lambda: "fixture", http=http)
+        loop = NarratedLoop(client=client, model=model, ledger=SimpleNamespace(add=lambda **_: None),
+                            language="en", plain=True, system="S", user="U", tools=[],
+                            progress=lambda _: None, execute=None, context_window=window, reasoning_effort="high")
+        loop.messages = opened()
+        if window == 32_000:
+            loop.messages[1]["content"] = "text" * 21_000
+        outcome = await loop.run()
+
+    assert outcome.status == "done"
+    (request,) = requests
+    assert request["max_tokens"] == max_tokens
+    if thinking is None:
+        assert request["thinking"] == {"type": "adaptive"}
+    else:
+        assert request["thinking"] == {"type": "enabled", "budget_tokens": thinking}
+
+
 async def test_compacted_anthropic_thinking_tool_round_is_still_accepted():
     signed = {"type": "thinking", "thinking": "Consider the latest receipt.", "signature": "fixture-signature"}
     redacted = {"type": "redacted_thinking", "data": "fixture-redacted"}
@@ -1007,7 +1074,7 @@ async def test_compacted_anthropic_thinking_tool_round_is_still_accepted():
     assert sent[index]["content"] == [signed, redacted, call]
     assert sent[index + 1]["content"][0]["tool_use_id"] == call["id"]
     for request in (requests[0], requests[-1]):
-        assert request["thinking"]["budget_tokens"] < request["max_tokens"] <= 2_000
+        assert request["thinking"]["budget_tokens"] < request["max_tokens"] <= 3_024
 
 
 async def test_compacted_responses_round_keeps_reasoning_for_the_surviving_result():
@@ -1017,7 +1084,7 @@ async def test_compacted_responses_round_keeps_reasoning_for_the_surviving_resul
     assistant["tool_calls"].append({
         "id": "c_missing", "type": "function", "function": {"name": "read_file", "arguments": "{}"},
     })
-    messages = opened(*rounds(34), assistant, result, *responses_round(101, size=200))
+    messages = opened(*rounds(34), *responses_round(101, size=200), assistant, result)
     requests = []
 
     def respond(request):
@@ -1064,7 +1131,7 @@ async def test_old_rounds_lose_their_reasoning_and_item_ids_and_what_is_sent_is_
     pairs_are_intact(messages)
     items, _ = _input(messages)
     reasoning = [item for item in items if item.get("type") == "reasoning"]
-    assert 0 < len(reasoning) < 30
+    assert len(reasoning) == 1
     assert reasoning[-1]["id"] == "rs_29"
     # A call or a message whose reasoning is gone may not name its old id: the API asks for the item it was bound to.
     kept_ids = {item["id"][3:] for item in reasoning}
