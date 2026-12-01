@@ -12,7 +12,7 @@ from raphael_core.agent import ledger as ledger_module
 from raphael_core.agent.ledger import PURPOSE, Ledger
 from raphael_core.agent.narration import NarratedLoop
 from raphael_core.brain.db import connect
-from raphael_core.brain.openrouter import OpenRouterError
+from raphael_core.brain.openrouter import ChatTurn, OpenRouterError
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.worker.loop import Stop
 
@@ -186,7 +186,7 @@ def test_a_request_sent_and_never_answered_is_one_marked_estimate_at_the_next_st
     for _ in range(2):
         with closing(connect(database, reconcile_spend=True)) as reopened:
             assert rows(reopened) == [("agent", "fake/model", 0.02, 0, 0)]
-            assert reopened.execute("SELECT estimated FROM spend").fetchone()[0] == 1
+            assert tuple(reopened.execute("SELECT estimated, stop_reason, duration_ms FROM spend").fetchone()) == (1, "cut", None)
             assert pending(reopened) == 0
 
 
@@ -263,6 +263,53 @@ async def test_a_cut_stream_is_charged_once_per_request_only_when_words_arrived(
     assert len(attempts) > 1 and pending(conn) == 0
     expected = [(1,)] * len(attempts) if charged else []
     assert [tuple(row) for row in conn.execute("SELECT estimated FROM spend WHERE request_id IS NOT NULL")] == expected
+
+
+class Retried:
+    def __init__(self, *answers, delay=0.0):
+        self.answers, self.delay = list(answers), delay
+
+    async def chat_tools(self, **kwargs):
+        await asyncio.sleep(self.delay)
+        answer = self.answers.pop(0)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+
+def cut_after(words):
+    error = OpenRouterError(0, "network", "The connection broke")
+    error.partial = words
+    return error
+
+
+def answered(finish_reason="stop"):
+    return ChatTurn("Paid answer.", [], "fake/model", 0.25, 12, 4, 1, finish_reason=finish_reason)
+
+
+async def test_a_cut_attempt_and_its_successful_retry_are_charged_once_each(conn, spend, monkeypatch):
+    monkeypatch.setattr("raphael_core.agent.narration.RETRY_WAITS", (0.0,))
+    await narrated(Retried(cut_after("Some words"), answered()), spend).chat([{"role": "user", "content": "A short request."}], [])
+    first, second = conn.execute("SELECT request_id, estimated, cost_usd FROM spend ORDER BY id").fetchall()
+    assert first["estimated"] == 1 and first["cost_usd"] > 0
+    assert (second["estimated"], second["cost_usd"]) == (0, 0.25)
+    assert first["request_id"] != second["request_id"] and pending(conn) == 0
+
+
+async def test_the_ledger_links_a_retry_to_its_cut_attempt_and_says_why_and_how_long_each_ran(conn, spend, monkeypatch):
+    monkeypatch.setattr("raphael_core.agent.narration.RETRY_WAITS", (0.0,))
+    provider = Retried(cut_after("Some words"), answered("length"), delay=0.1)
+    await narrated(provider, spend).chat([{"role": "user", "content": "A short request."}], [])
+    first, second = conn.execute("SELECT request_id, stop_reason, duration_ms, retry_of FROM spend ORDER BY id").fetchall()
+    assert (first["stop_reason"], first["retry_of"]) == ("cut", None)
+    assert (second["stop_reason"], second["retry_of"]) == ("length", first["request_id"])
+    assert first["duration_ms"] >= 50 and second["duration_ms"] >= 50
+
+
+async def test_a_call_that_fails_for_good_leaves_a_row_that_names_the_failure(conn, spend):
+    with pytest.raises(Stop):
+        await narrated(Retried(OpenRouterError(401, "auth", "bad key")), spend).chat([{"role": "user", "content": "A short request."}], [])
+    assert [tuple(row) for row in conn.execute("SELECT cost_usd, stop_reason FROM spend")] == [(0.0, "auth_expired")]
 
 
 async def test_a_turn_cancelled_while_it_waits_to_try_again_is_not_charged_for_the_failed_request(conn, spend, monkeypatch):

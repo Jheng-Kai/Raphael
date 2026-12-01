@@ -33,6 +33,7 @@ from ..failures import PATIENT_WAITS, RETRY_WAITS, classify, tool_failure
 from ..retry_utils import MODEL_SILENCE_S, Outage
 
 CUT_MARK = "…"
+OUTPUT_HINT_RETRIES = 3
 
 LANGUAGE_RULES = """Use the same reply-language rule for public thinking and progress as for replies.
 """
@@ -196,7 +197,8 @@ class NarratedLoop:
             # this loop does too is open.
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.used_tools)
             previous_tools = tool_tokens(tools) if max_tokens is not None else 0
-            retry_cap = None
+            retry_cap = retry_of = None
+            output_hints = 0
             while True:
                 cap = reply_reserve(self.context_window) if self.context_window else self.max_tokens
                 output = min(self.max_tokens, cap) * room
@@ -216,7 +218,7 @@ class NarratedLoop:
                         output = min(output, output_room)
                     if output <= 0:
                         raise Stop("failed", CONTEXT_OVERFLOW)
-                    request = self.ledger.request(self.model, estimate)
+                    request = self.ledger.request(self.model, estimate, retry_of=retry_of)
                     request.sent()
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
@@ -236,12 +238,17 @@ class NarratedLoop:
                     partial = getattr(error, "partial", "")
                     if request is not None and partial:
                         request.cut()
+                        retry_of = request.request_id
                     elif request is not None:
                         request.refused()
                     request = None
                     self.cut = partial or self.cut
                     attempted_output = getattr(error, "attempted_output", output)
                     if (smaller := smaller_output(error, attempted_output)) is not None:
+                        if output_hints == OUTPUT_HINT_RETRIES:
+                            self.last_failure = dataclasses.replace(classify(error), kind="invalid_request")
+                            raise Stop("failed", "invalid_request") from None
+                        output_hints += 1
                         self.max_tokens, room = min(self.max_tokens, smaller), 1
                         retry_cap = smaller
                         continue
@@ -261,11 +268,13 @@ class NarratedLoop:
         except Stop:
             raise
         except OpenRouterError as error:
-            self.ledger.add(model=self.model, cost_usd=0, ms=int((time.perf_counter()-began)*1000), outcome="error")
+            ms = int((time.perf_counter()-began)*1000)
+            self.ledger.add(model=self.model, cost_usd=0, ms=ms, outcome="error",
+                            stop_reason=self.last_failure.kind, duration_ms=ms)
             raise Stop("failed", failure_kind(error)) from None
         except asyncio.CancelledError:
             if request is not None:
-                request.cut(ms=int((time.perf_counter()-began)*1000), outcome="cancelled")
+                request.cut(ms=int((time.perf_counter()-began)*1000), outcome="cancelled", stop_reason="cancelled")
             raise
         except Exception as error:
             self.last_failure = classify(error)
@@ -276,7 +285,7 @@ class NarratedLoop:
             ),
             usage=getattr(answer, "usage", None), prompt_tokens=answer.prompt_tokens, completion_tokens=answer.completion_tokens,
             ms=int((time.perf_counter() - began) * 1000),
-            estimated=not answer.usage_known,
+            estimated=not answer.usage_known, stop_reason=getattr(answer, "finish_reason", "") or "stop",
         )
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
             # What the model wrote into the channel of its answer is its thinking, never its reply (brain/reasoning.py).
