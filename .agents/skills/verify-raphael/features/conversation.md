@@ -1988,7 +1988,8 @@ thinking or Responses reasoning and native call items verbatim. Ordinary API
 continuations preserve the preceding prompt bytes through the last tool result
 (R-CACHE-03). When a checkpoint rewrites the history, older surviving rounds
 keep ordinary calls and results without native reasoning. Desktop runs carry
-both forms of native output. Anthropic budgets thinking in addition to its reply
+both forms of native output and shorten earlier rounds only under context
+pressure. Anthropic budgets thinking in addition to its reply
 within the available window (R-CONTEXT-04). The ChatGPT plan's stream contracts
 are in `core/tests/brain/test_chatgpt.py`. Provider acceptance requires a real
 long round.

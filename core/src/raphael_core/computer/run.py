@@ -93,7 +93,7 @@ from ..brain.prompt_cache import ONE_HOUR, cache_options
 from ..brain.providers.base import ModelProvider
 from ..clock import wall_clock_ms
 from ..memory.conversation import turn_text
-from ..worker.context import shorten_old_rounds
+from ..worker.context import ContextKeeper, shorten_old_rounds
 from ..worker.guards import MAX_ARGUMENT_CHARS, canonical, neutralize, wrap_untrusted
 from ..system_words import for_this_system
 from . import safety, tools, words
@@ -595,8 +595,10 @@ class ComputerRun:
         if self.background:
             messages[1]["content"] = f"{self.background}\n\n{messages[1]['content']}"
         definitions = tools.definitions()
+        keeper = ContextKeeper()
         while True:
             turn = await self._chat(messages, definitions)
+            keeper.saw(turn.prompt_tokens, messages, definitions)
             messages.append(_assistant_message(turn))
             if not turn.calls:
                 return self._report(turn.content)
@@ -614,7 +616,8 @@ class ComputerRun:
                         content, made_a_step, handed_back = await self._hand_back(pause), False, True
                 acted = acted or made_a_step
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
-            shorten_old_rounds(messages, KEEP_ROUNDS)
+            if keeper.used(messages, definitions) >= keeper.trigger:
+                shorten_old_rounds(messages, KEEP_ROUNDS)
 
     def _report(self, content: str) -> Final:
         line, rest = fit_text(content or "", self.language)

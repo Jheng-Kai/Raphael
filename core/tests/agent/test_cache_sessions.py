@@ -7,9 +7,11 @@ import httpx
 
 from raphael_core.agent import persona
 from raphael_core.agent import service as agent_module
+from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.narration import NarratedLoop
 from raphael_core.background.run import task_cache_session
 from raphael_core.brain.providers.clients import AnthropicProvider
+from raphael_core.brain.spend import SpendTracker
 from raphael_core.memory.store import MemorySnapshot
 from raphael_core.worker.loop import ToolOutcome
 
@@ -34,7 +36,7 @@ async def test_a_private_conversation_names_itself_and_keeps_its_cache_for_an_ho
     assert call["session"].startswith("raphael-0-") and call["cache_ttl"] == "1h"
 
 
-async def test_consecutive_tool_continuations_preserve_the_full_prompt_prefix():
+async def test_consecutive_tool_continuations_preserve_the_full_prompt_prefix(conn):
     requests = []
 
     def respond(request):
@@ -57,7 +59,7 @@ async def test_consecutive_tool_continuations_preserve_the_full_prompt_prefix():
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
         client = AnthropicProvider("anthropic", "https://example.com", lambda: "fixture", http=http)
         loop = NarratedLoop(
-            client=client, model="claude-sonnet-4-5", ledger=SimpleNamespace(add=lambda **_: None),
+            client=client, model="claude-sonnet-4-5", ledger=Ledger(SpendTracker(conn)),
             language="en", plain=True, system="Instructions", user="Read two files.", tools=tools,
             progress=lambda _: None, execute=execute, context_window=32_000, reasoning_effort="low",
         )

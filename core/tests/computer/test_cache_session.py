@@ -103,6 +103,8 @@ async def test_desktop_tool_continuation_carries_both_native_outputs(make_run, s
     sent = next(message for message in model.calls[1]["messages"] if message.get("tool_calls"))
     assert sent["responses_output"] == responses
     assert sent.get("anthropic_output") == thinking
+    previous, current = (call["messages"] for call in model.calls[1:3])
+    assert json.dumps(current[:len(previous)], ensure_ascii=False) == json.dumps(previous, ensure_ascii=False)
 
 
 async def test_each_request_of_a_run_begins_with_the_prefix_the_one_before_it_cached(make_run, shell):
