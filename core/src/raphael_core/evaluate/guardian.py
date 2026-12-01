@@ -391,7 +391,7 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / "core" / ".live")
     parser.add_argument("--max-turns", type=int, default=200)
     parser.add_argument("--seconds", type=int, default=90)
-    parser.add_argument("--api-only", action="store_true", help="Hosted nightly: skip subscription CLIs")
+    parser.add_argument("--api-only", action="store_true", help="Hosted run: skip subscription CLIs")
     parser.add_argument("--legacy-only", action="store_true", help="Run the original Guardian cells without the scenario suite")
     parser.add_argument("--registry-directory", type=Path, help="Sanitized ConfigStore snapshot directory; inventory includes disabled/lazy tools")
     parser.add_argument("--manifest", type=Path, help="Reviewed tool-to-cell manifest for this registry snapshot")

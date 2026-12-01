@@ -85,16 +85,16 @@ Run the checks from `app/`:
 
 ```powershell
 npm run verify             # TypeScript, unit tests, contrast, Rust formatting
-npm run verify -- --contract   # plus the core's scenario and prompt-budget tests (CI runs the whole core suite)
+npm run verify -- --contract   # plus the core's scenario and prompt-budget tests (CI runs the whole core suite when a change reaches the core)
 npm run verify -- --rust   # plus the Rust shell
 ```
 
 ### Windows and macOS releases
 
 The manually dispatched release workflow builds and verifies the Windows installer and
-Apple silicon disk image, with dependency notices and checksums. It starts only when the CI
-workflow has passed on the same commit (run CI manually on that commit when no pull
-request did), so the test suites run once, in CI. Publishing requires the explicit
+Apple silicon disk image, with dependency notices and checksums. It starts only when a CI
+run has passed every layer on the same commit (run CI manually on that commit when no pull
+request did, or when its run skipped a layer), so the test suites run once, in CI. Publishing requires the explicit
 `publish` input and a main-branch or tag build.
 
 With both updater keys, the builders sign the Windows installer and Mac `.app.tar.gz`

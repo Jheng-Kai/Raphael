@@ -1,8 +1,6 @@
 name: Guardian live API matrix
 
 on:
-  schedule:
-    - cron: "17 19 * * *"
   workflow_dispatch:
 
 permissions:
@@ -13,8 +11,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Without the key or the opt-in nothing runs, and most nights that is the case. The question is
-  # asked on a small Linux machine so that the Windows machine below is only started for a real run.
+  # The matrix runs only when started by hand and the key is present. The question is asked on a small
+  # Linux machine so that the Windows machine below is only started for a real run.
   gate:
     name: Is the live matrix enabled
     runs-on: ubuntu-24.04
@@ -27,12 +25,11 @@ jobs:
         shell: pwsh
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          NIGHTLY: ${{ vars.GUARDIAN_LIVE_NIGHTLY }}
         run: |
-          if ($env:OPENROUTER_API_KEY -and ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -or $env:NIGHTLY -eq 'true')) { 'run=true' >> $env:GITHUB_OUTPUT }
+          if ($env:OPENROUTER_API_KEY -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { 'run=true' >> $env:GITHUB_OUTPUT }
           else {
             'run=false' >> $env:GITHUB_OUTPUT
-            Write-Output '::notice::Live API matrix SKIP: secret absent or nightly opt-in disabled; no live acceptance claimed.'
+            Write-Output '::notice::Live API matrix SKIP: the secret is absent; no live acceptance claimed.'
             'Live API matrix: SKIP; no live acceptance claimed.' >> $env:GITHUB_STEP_SUMMARY
           }
 

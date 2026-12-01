@@ -492,7 +492,7 @@ not verification proof: a run's report and images are.
 All feature scenes participate in the three-size, two-theme look matrix. Each scene's
 entry above is included with judge rules in the design review prompt. Product and
 architecture rule references run through normal Vitest/pytest. Brain/tool changes
-also need the live matrix; API-only nightly coverage cannot establish CLI
+also need the live matrix; the API-only matrix cannot establish CLI
 subscription acceptance. See the parent skill's Guardian hand-off gates.
 
 The standalone `--harness-live` check runs implemented Guardian RPC scenarios with
