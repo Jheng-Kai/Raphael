@@ -605,6 +605,23 @@ async def test_a_checkpoint_keeps_a_bounded_answer_to_ask_owner(multiple):
     assert answer.strip() not in kept
 
 
+@pytest.mark.parametrize("attribution", [{"answered_by": "colleague"}, {"by_member": 7}])
+async def test_a_checkpoint_attributes_a_colleagues_answer(attribution):
+    call, result = rounds(1, name="ask_owner")
+    result["content"] = wrap_untrusted("ask_owner", json.dumps({
+        "state": "answered", "question_id": "question-2", "answer": "Use the quarterly ledger.", **attribution,
+    }), ok=True)
+    messages = opened(call, result, *rounds(40, start=1))
+    keeper = ContextKeeper(window=32_000)
+
+    assert await keeper._fold(messages, keeper.tail)
+
+    kept = context_module._checkpoint_of(messages[1]).partition(context_module.TASK_DETAILS)[2]
+    question = next(line for line in kept.splitlines() if line.startswith("[ask_owner] "))
+    fields = json.loads(question.removeprefix("[ask_owner] "))
+    assert (fields.get("answered_by"), fields["answer"]) == ("colleague", "Use the quarterly ledger.")
+
+
 @pytest.mark.parametrize("window", [8_000, 32_000])
 def test_a_long_owner_correction_leaves_room_for_older_write_receipts(window):
     messages = rounds(5, body="Saved", name="write_file")

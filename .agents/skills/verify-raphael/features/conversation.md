@@ -1962,11 +1962,12 @@ reply budget (R-CONTEXT-01).
 Old read-only results can be shortened or deduplicated even when they contain
 structured task fields. The shortened result retains those fields and still
 marks failed and refused calls. On overflow, an unread read-only result keeps
-its head, tail and structured task fields. A checkpoint can replace older rounds inside the
-task's first user message. The checkpoint retains recent owner corrections and
-structured task fields for questions, cards, plan items, receipts, paths and
+its head, tail and structured task fields. A checkpoint can replace older
+rounds inside the task's first user message. It retains recent owner corrections
+and structured task fields for questions, cards, plan items, receipts, paths and
 short errors. An answered owner question keeps up to 240 characters across its
-answer choices or its free-text answer.
+answer choices or its free-text answer. A colleague's answer stays attributed
+to the colleague and grants no owner approval.
 It keeps the newest details within 5% of the input limit. An oversized
 entry keeps its start with a cut marker and leaves room for older details. Tool
 fields stay in untrusted-data wrappers that carry the result's status. The

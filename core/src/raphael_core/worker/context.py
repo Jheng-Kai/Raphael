@@ -504,6 +504,8 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     details = _detail_fields(values, _TASK_FIELDS)
     if name == "ask_owner" and values.get("state") == "answered":
         if (answer := _owner_answer(values.get("answer"))) is not None:
+            if values.get("answered_by") == "colleague" or values.get("by_member") is not None:
+                details["answered_by"] = "colleague"
             details["answer"] = answer
     if name.rsplit("__", 1)[-1] not in READ_ONLY:
         details = {**_detail_fields(args, ("path", "file", "filename", "source", "destination")), **details}
