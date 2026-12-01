@@ -14,7 +14,7 @@ export const es = {
   "speech.read": "Leer en voz alta",
   "speech.stop": "Detener lectura",
   "speech.voice": "Voz",
-  "speech.automatic": "Según el idioma de la interfaz",
+  "speech.automatic": "Según el idioma de la respuesta",
   "speech.network": "No se pudo conectar con el servicio de voz.",
   "speech.refused": "El servicio de voz rechazó la solicitud.",
   "speech.failed": "No se pudo reproducir la voz.",

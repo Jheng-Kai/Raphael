@@ -18,7 +18,7 @@ export const ja = {
   "speech.read": "読み上げ",
   "speech.stop": "読み上げを停止",
   "speech.voice": "音声",
-  "speech.automatic": "表示言語に合わせる",
+  "speech.automatic": "返信の言語に合わせる",
   "speech.network": "音声サービスに接続できません。",
   "speech.refused": "音声サービスがリクエストを拒否しました。",
   "speech.failed": "音声を再生できません。",

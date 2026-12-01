@@ -14,7 +14,7 @@ export const it = {
   "speech.read": "Leggi ad alta voce",
   "speech.stop": "Interrompi lettura",
   "speech.voice": "Voce",
-  "speech.automatic": "Segui la lingua dell’interfaccia",
+  "speech.automatic": "Segui la lingua della risposta",
   "speech.network": "Impossibile raggiungere il servizio vocale.",
   "speech.refused": "Il servizio vocale ha rifiutato la richiesta.",
   "speech.failed": "Impossibile riprodurre la voce.",

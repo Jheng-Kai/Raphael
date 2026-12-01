@@ -17,7 +17,7 @@ export const zhTW = {
   "speech.read": "朗讀",
   "speech.stop": "停止朗讀",
   "speech.voice": "聲音",
-  "speech.automatic": "依介面語言",
+  "speech.automatic": "依回覆語言",
   "speech.network": "無法連上語音服務。",
   "speech.refused": "語音服務拒絕了請求。",
   "speech.failed": "無法播放語音。",

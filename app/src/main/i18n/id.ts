@@ -14,7 +14,7 @@ export const id = {
   "speech.read": "Bacakan",
   "speech.stop": "Hentikan bacaan",
   "speech.voice": "Suara",
-  "speech.automatic": "Ikuti bahasa antarmuka",
+  "speech.automatic": "Ikuti bahasa balasan",
   "speech.network": "Tidak dapat terhubung ke layanan suara.",
   "speech.refused": "Layanan suara menolak permintaan.",
   "speech.failed": "Tidak dapat memutar suara.",

@@ -942,7 +942,7 @@ test.each(speechChoices)("Tools opens and saves the $provider speech $field menu
   const control = page.el.querySelector<HTMLButtonElement>(selector);
   expect(control, selector).not.toBeNull();
   expect(control?.disabled).toBe(false);
-  const defaultLabel = provider === "edge" ? "依介面語言" : "預設聲音";
+  const defaultLabel = provider === "edge" ? "依回覆語言" : "預設聲音";
   if (field === "voice") expect(control?.textContent).toBe(defaultLabel);
   control!.click();
   const menu = document.querySelector('#app-popover[role="menu"]');

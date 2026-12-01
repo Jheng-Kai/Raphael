@@ -14,7 +14,7 @@ export const ru = {
   "speech.read": "Читать вслух",
   "speech.stop": "Остановить чтение",
   "speech.voice": "Голос",
-  "speech.automatic": "По языку интерфейса",
+  "speech.automatic": "По языку ответа",
   "speech.network": "Не удалось подключиться к сервису озвучивания.",
   "speech.refused": "Сервис озвучивания отклонил запрос.",
   "speech.failed": "Не удалось воспроизвести речь.",

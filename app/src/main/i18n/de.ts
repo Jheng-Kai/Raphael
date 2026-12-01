@@ -14,7 +14,7 @@ export const de = {
   "speech.read": "Vorlesen",
   "speech.stop": "Vorlesen stoppen",
   "speech.voice": "Stimme",
-  "speech.automatic": "Sprache der Benutzeroberfläche",
+  "speech.automatic": "Sprache der Antwort",
   "speech.network": "Der Sprachdienst ist nicht erreichbar.",
   "speech.refused": "Der Sprachdienst hat die Anfrage abgelehnt.",
   "speech.failed": "Die Sprachausgabe konnte nicht abgespielt werden.",

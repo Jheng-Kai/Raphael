@@ -14,7 +14,7 @@ export const zhCN = {
   "speech.read": "朗读",
   "speech.stop": "停止朗读",
   "speech.voice": "声音",
-  "speech.automatic": "跟随界面语言",
+  "speech.automatic": "跟随回复语言",
   "speech.network": "无法连接语音服务。",
   "speech.refused": "语音服务拒绝了请求。",
   "speech.failed": "无法播放语音。",
