@@ -1968,8 +1968,9 @@ and structured task fields for questions, cards, plan items, receipts, paths and
 short errors. An answered owner question keeps up to 240 characters across its
 answer choices or its free-text answer. A colleague's answer stays attributed
 to the colleague and grants no owner approval.
-It keeps the newest details within 5% of the input limit. An oversized
-entry keeps its start with a cut marker and leaves room for older details. Tool
+Retained details use up to 5% of the input limit. Owner corrections have a
+reserved share, divided among corrections that need to be cut. Other details
+use the remaining space, with newer entries first. Tool
 fields stay in untrusted-data wrappers that carry the result's status. The
 checkpoint marks only the owner's own messages as corrections. Free-form
 failure output stays in its tool result (R-CONTEXT-02).

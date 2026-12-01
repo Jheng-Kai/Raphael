@@ -622,6 +622,36 @@ async def test_a_checkpoint_attributes_a_colleagues_answer(attribution):
     assert (fields.get("answered_by"), fields["answer"]) == ("colleague", "Use the quarterly ledger.")
 
 
+async def test_write_receipts_cannot_displace_an_old_owner_correction():
+    correction = {"role": "user", "content": "Use the quarterly ledger for every deposit."}
+    writes = rounds(120, name="write_file")
+    for index, result in enumerate(writes[1::2]):
+        result["content"] = wrap_untrusted("write_file", json.dumps({"receipt_id": f"stored-{index}"}), ok=True)
+    messages = opened(correction, *writes, *rounds(40, start=120))
+    keeper = ContextKeeper(window=32_000)
+
+    assert await keeper._fold(messages, keeper.tail)
+
+    kept = context_module._checkpoint_of(messages[1]).partition(context_module.TASK_DETAILS)[2]
+    assert correction["content"] in kept
+    assert "stored-119" in kept
+    assert total_tokens([{"content": kept}]) - 4 <= keeper.input_limit // 20
+
+
+async def test_a_checkpoint_keeps_part_of_each_large_owner_correction():
+    openings = ["Use the quarterly ledger.", "Exclude the deposits.", "Sort by settlement date."]
+    corrections = [{"role": "user", "content": text + " " + "x" * (5999 - len(text))} for text in openings]
+    messages = opened(*corrections, *rounds(40))
+    keeper = ContextKeeper(window=32_000)
+
+    assert await keeper._fold(messages, keeper.tail)
+
+    kept = context_module._checkpoint_of(messages[1]).partition(context_module.TASK_DETAILS)[2]
+    assert all(f'user: "{text}' in kept for text in openings), kept
+    assert kept.count("[cut]") == len(openings)
+    assert total_tokens([{"content": kept}]) - 4 <= keeper.input_limit // 20
+
+
 @pytest.mark.parametrize("window", [8_000, 32_000])
 def test_a_long_owner_correction_leaves_room_for_older_write_receipts(window):
     messages = rounds(5, body="Saved", name="write_file")

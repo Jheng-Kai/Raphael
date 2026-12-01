@@ -456,6 +456,7 @@ def _calls_by_id(messages: Sequence[dict[str, Any]]) -> dict[str, tuple[str, str
 _TASK_FIELDS = ("id", "task_id", "receipt", "receipt_id", "question_id", "card_id", "status", "paused",
                 "path", "paths", "file", "files", "files_changed", "filename", "source", "destination")
 TASK_DETAIL_SHARE = 0.05
+OWNER_DETAIL_SHARE = 0.5
 OWNER_ANSWER_CHARS = 240
 
 
@@ -533,6 +534,15 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     return details
 
 
+def _cut_task_detail(entry: str, budget: int) -> str:
+    marker = " [cut]"
+    end = bisect_right(
+        range(1, len(entry)), budget,
+        key=lambda size: _tokens(entry[:size] + marker + "\n"),
+    )
+    return entry[:end] + marker if end >= min(16, len(entry)) else ""
+
+
 def _retain_task_details(
     previous: str, middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]], budget: int,
 ) -> list[tuple[bool, str]]:
@@ -562,26 +572,38 @@ def _retain_task_details(
             entry = (ok, neutralize(scrub(entry)))
             details.pop(entry, None)
             details[entry] = None
+    wrapper_cost = {ok: _tokens(wrap_untrusted("checkpoint_details", "", ok=ok) + "\n") for ok in (True, False)}
+    owner_entries = [entry for entry in details if entry[1].startswith("user: ")]
+    owners = {}
+    if owner_entries:
+        owner_budget = int(budget * OWNER_DETAIL_SHARE) if len(owner_entries) < len(details) else budget
+        minimum = wrapper_cost[True] + _tokens('user: "excerpt... [cut]\n')
+        owner_count = min(len(owner_entries), owner_budget // minimum)
+        if owner_count:
+            per_owner = owner_budget // owner_count - wrapper_cost[True]
+            for key in owner_entries[-owner_count:]:
+                ok, entry = key
+                if _tokens(entry + "\n") > per_owner:
+                    entry = _cut_task_detail(entry, per_owner)
+                owners[key] = entry
+                budget -= _tokens(entry + "\n") + wrapper_cost[ok]
+
     kept = []
     limit = budget
-    wrapper_cost = {ok: _tokens(wrap_untrusted("checkpoint_details", "", ok=ok) + "\n") for ok in (True, False)}
-    for index, (ok, entry) in enumerate(reversed(details), 1):
+    for index, key in enumerate(reversed(details), 1):
+        ok, entry = key
+        if entry.startswith("user: "):
+            if entry := owners.get(key):
+                kept.append((ok, entry))
+            continue
         overhead = wrapper_cost[ok] if not kept or kept[-1][0] != ok else 0
         cost = _tokens(entry + "\n")
         if cost + overhead > budget:
-            if cost + wrapper_cost[ok] <= limit and not entry.startswith("user: "):
+            if cost + wrapper_cost[ok] <= limit:
                 continue
-            available = budget
-            if cost + wrapper_cost[ok] > limit and index < len(details):
-                available = min(available, limit // 2)
-            marker = " [cut]"
-            end = bisect_right(
-                range(1, len(entry)), available - overhead,
-                key=lambda size: _tokens(entry[:size] + marker + "\n"),
-            )
-            if end < min(16, len(entry)):
+            available = min(budget, limit // 2) if index < len(details) else budget
+            if not (entry := _cut_task_detail(entry, available - overhead)):
                 continue
-            entry = entry[:end] + marker
             cost = _tokens(entry + "\n")
         kept.append((ok, entry))
         budget -= cost + overhead
