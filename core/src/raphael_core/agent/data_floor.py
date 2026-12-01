@@ -5,6 +5,7 @@ import os
 import re
 import sys
 from collections.abc import Mapping
+from functools import cache
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -56,8 +57,10 @@ class DataFloor:
         self.conn = conn
         self.environ = os.environ if environ is None else environ
         self.work_file = None
-        package = Path(__file__).resolve().parents[1]
-        self.core_root = core_root or (package.parent.parent if package.parent.name == "src" else package)
+        if not core_root:
+            package = Path(__file__).resolve().parents[1]
+            core_root = package.parent.parent if package.parent.name == "src" else package
+        self.core_root = core_root
 
     def expand(self, value):
         env = {key.casefold(): value for key, value in self.environ.items()}
@@ -110,33 +113,39 @@ class DataFloor:
         """Whether `value` is one of the files the owner attached in a conversation: a stored copy directly in the
         `attachments` folder of Raphael's data folder, named by its opaque id. The sidecar, the other files of the
         folder and the folder itself are not (`services.attachment_store`)."""
+        return self._attachment(value, cwd, self.resolved)
+
+    def _attachment(self, value, cwd, resolve_root):
         path = self.resolved(value, cwd)
         parent, name = ntpath.split(path)
         if not _ATTACHMENT_ID.fullmatch(name) or ntpath.basename(parent) != "attachments":
             return False
         root = ntpath.dirname(parent)
-        return any(root == self.resolved(candidate) for candidate in self._roots())
+        return any(root == resolve_root(str(candidate)) for candidate in self._roots())
 
     def protected(self, value, cwd=None):
+        return self._protected(value, cwd, cache(self.resolved))
+
+    def _protected(self, value, cwd, resolve_root):
         path = self.resolved(value, cwd)
         env = {key.casefold(): value for key, value in self.environ.items()}
         roots = self._roots()
         for root in roots:
-            normalized = self.resolved(root)
+            normalized = resolve_root(str(root))
             if path == normalized or path.startswith(normalized + "\\"):
                 return True
         for key in ("appdata", "localappdata"):
             if not env.get(key):
                 continue
-            parent = self.resolved(env[key]) + "\\"
+            parent = resolve_root(env[key]) + "\\"
             if path.startswith(parent) and path[len(parent):].split("\\", 1)[0].startswith("raphael"):
                 return True
         if self.conn is not None:
             for row in self.conn.execute("PRAGMA database_list"):
                 if row[2]:
-                    database = self.resolved(row[2])
+                    database = resolve_root(row[2])
                     parent = ntpath.dirname(database)
-                    if (path in {self.resolved(row[2] + suffix) for suffix in ("", "-wal", "-shm")}
+                    if (path in {database, resolve_root(row[2] + "-wal"), resolve_root(row[2] + "-shm")}
                             or ntpath.basename(database) == 'raphael.db' and (path == parent or path.startswith(parent + '\\'))):
                         return True
         return bool(_DATABASE.search(path))
@@ -215,15 +224,18 @@ class DataFloor:
                 for item in value:
                     yield from strings(item)
         values = list(strings(scanned))
-        hits = [candidate for value in values for candidate in self._paths(value) if self.protected(candidate, cwd)]
+        resolve_root = cache(self.resolved)
+        hits = [candidate for value in values for candidate in self._paths(value)
+                if self._protected(candidate, cwd, resolve_root)]
         if not hits:
             return None
         # The files the owner attached in a conversation are the owner's own, read by the member the owner gave them to
         #; credentials and every other file of Raphael's folders stay closed.
         # (An unquoted match stops at the space of a folder name such as "Raphael Dev": it is that path's own front.)
-        named = [self.expand(candidate) for candidate in hits if self.attachment(candidate, cwd)]
-        attached = all(self.attachment(candidate, cwd) or any(path.startswith(self.expand(candidate) + " ") for path in named)
-                       for candidate in hits)
+        attachments = [self._attachment(candidate, cwd, resolve_root) for candidate in hits]
+        named = [self.expand(candidate) for candidate, attachment in zip(hits, attachments) if attachment]
+        attached = all(attachment or any(path.startswith(self.expand(candidate) + " ") for path in named)
+                       for candidate, attachment in zip(hits, attachments))
         if command is not None:
             if self._read_command(self.expand(command)):
                 return None if attached else "read"

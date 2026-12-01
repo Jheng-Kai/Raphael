@@ -11,6 +11,7 @@ from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.owner_questions import OwnerQuestions
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.team_admin import CONFIRM_TOOLS, DEFINITIONS, TEAM_READS, TIERS
+from raphael_core.members import team_work
 from raphael_core.members.team_work import read
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 
@@ -252,9 +253,70 @@ async def test_outputs_use_member_deliveries_verified_artifacts_and_pages_never_
                      "Linked file": "attachment", "Legacy file": "attachment"}
 
 
-async def test_secrets_are_scanned_before_truncation_in_every_text_source(rig):
+def test_report_scans_only_the_visible_prefix_and_secret_margin(monkeypatch):
+    scanned = []
+    find_secret = team_work.find_secret
+
+    def record(value):
+        scanned.append(len(value))
+        return find_secret(value)
+
+    monkeypatch.setattr(team_work, "find_secret", record)
+    title = ("Public\t\n  words " * 10_000).rstrip()
+    assert team_work._text(title) == " ".join(title.split())[:120]
+    assert scanned == [248]
+
+
+def test_report_redacts_a_secret_starting_at_the_visible_edge():
+    lead = "Public words " * 9 + "X "
+    iban = "GB82 WEST 1234 5698 7654 32"
+    assert len(lead) == 119
+    assert team_work._text(lead + "\n" * 300 + iban) == "(redacted)"
+
+
+@pytest.mark.parametrize("secret", [
+    "eyJ" + "a" * 400 + ".eyJ" + "b" * 400 + "." + "c" * 20,
+    "token=" + "a" * 400 + "1",
+    "password " + "a" * 400 + "1",
+    "-----BEGIN " + "A " * 400 + "PRIVATE KEY-----",
+    "1" * 400 + ":" + "a" * 30,
+], ids=["jwt", "assigned-token", "password", "pem", "telegram"])
+def test_report_finishes_an_unbounded_secret_shape_starting_in_the_preview(secret, monkeypatch):
+    scanned = []
+    find_secret = team_work.find_secret
+
+    def record(value):
+        scanned.append(len(value))
+        return find_secret(value)
+
+    monkeypatch.setattr(team_work, "find_secret", record)
+    lead = "Public words " * 9 + "X "
+    assert team_work._text(lead + secret + " public " * 10_000) == "(redacted)"
+    assert scanned == [248]
+
+
+def test_report_checks_each_visible_start_of_an_unbounded_secret():
+    lead = "Public words " * 8 + "eyJa."
+    jwt = "eyJ" + "a" * 400 + ".eyJ" + "b" * 400 + "." + "c" * 20
+    assert team_work._text(lead + jwt) == "(redacted)"
+
+
+def test_report_preserves_unfinished_token_shape_without_a_secret():
+    lead = "Public words " * 9 + "X "
+    title = lead + "token=" + "a" * 400
+    assert team_work._text(title) == title[:120]
+
+
+@pytest.mark.parametrize("padding", [0, 10_000])
+def test_report_shows_the_prefix_when_a_secret_starts_after_it(padding):
+    lead = "Public words " * 9 + "OK "
+    assert len(lead) == 120
+    assert team_work._text(lead + "notes " * padding + "password=super-secret-password") == lead
+
+
+async def test_visible_secrets_are_redacted_in_every_text_source(rig):
     secret = "password=super-secret-password"
-    title = "Public words " * 15 + secret
+    title = "Public words " * 9 + secret
     task(rig.conn, title=title, state="failed", reason=secret)
     turn(rig.conn, title=title)
     turn(rig.conn, status="confirm", text=title)

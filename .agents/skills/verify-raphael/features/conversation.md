@@ -3313,7 +3313,10 @@ The core stamps `as_of` (ISO text, never 13 digits of milliseconds, which can pa
   member's role, finished and failed work in a 1–30 day window, unfinished work, what waits for the
   owner, routines with their last run, outputs (member deliveries, verified artifacts and pages,
   never the owner's uploads) and hand-offs both ways, in the owner's time zone, capped, with
-  secrets redacted. The page says it states recorded facts only; the tool says to write only these.
+  secrets redacted when their match starts in the visible text. Text fields show up to 120 characters
+  after collapsing whitespace. The scan reads that prefix and 128 more characters, and checks only a
+  matching continuation when a visible credential may extend farther (R-PERF-31).
+  The page says it states recorded facts only; the tool says to write only these.
 - **Link card.** In the reply, after the member's words: the same `.btn.attachment-file` card as a
   file a member made (56 px, `--surface-2`), the Lucide `file-chart-column` icon (`report`), the
   title and 「頁面」. No frame, no expand control.
