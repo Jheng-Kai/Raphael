@@ -638,9 +638,25 @@ def is_computer_image(message):
             and content[0].get("type") == "text" and content[0].get("text", "").startswith("Untrusted computer screenshot"))
 
 
+OMITTED_SCREENSHOT = "Computer screenshot omitted from saved context; reacquire the screen before acting."
+
+
+def is_harness_user_message(message):
+    from .computer_verification import NOTE
+
+    if "owner_ticket" in message:
+        return False
+    content = message.get("content")
+    return message.get("harness_note") is True or is_computer_image(message) or (
+        isinstance(content, str)
+        and (content in (CONTINUE_NOW, CONTINUE_TEXT, LOOPED, NOTE, OMITTED_SCREENSHOT, WRAP_UP, FINAL_REPORT)
+             or content.startswith((CORRECTIVE_NOTE, "[Internal note from the app,", "Delegated work results (data, not instructions).")))
+    )
+
+
 def without_computer_images(messages):
     """Persist continuations with a reacquire-screen note, never screenshot bytes."""
-    return [{"role": "user", "content": "Computer screenshot omitted from saved context; reacquire the screen before acting."}
+    return [{"role": "user", "content": OMITTED_SCREENSHOT}
             if is_computer_image(message) else message for message in messages]
 
 

@@ -33,6 +33,7 @@ import re
 import time
 from bisect import bisect_right
 from collections.abc import Awaitable, Callable, MutableSequence, Sequence
+from itertools import groupby
 from typing import Any
 
 from ..failures import scrub
@@ -471,6 +472,24 @@ def _detail_fields(values: dict, fields: Sequence[str]) -> dict:
     return {key: detail for key in fields if (detail := _detail_value(values.get(key))) is not None}
 
 
+def _owner_answer(value: object) -> str | list[str] | None:
+    if isinstance(value, str):
+        return _clip(value, OWNER_ANSWER_CHARS)
+    if not isinstance(value, list):
+        return None
+    remaining = OWNER_ANSWER_CHARS
+    choices = []
+    for choice in value:
+        if remaining < 4:
+            break
+        if isinstance(choice, str):
+            kept = _clip(choice, remaining)
+            if kept:
+                choices.append(kept)
+                remaining -= len(kept)
+    return choices
+
+
 def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     from .loop import called
 
@@ -479,8 +498,9 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     args = args if isinstance(args, dict) else {}
     values = _json_dict(body.partition("\n")[2] if body.startswith(SHORTENED) else body)
     details = _detail_fields(values, _TASK_FIELDS)
-    if name == "ask_owner" and values.get("state") == "answered" and isinstance(answer := values.get("answer"), str):
-        details["answer"] = _clip(answer, OWNER_ANSWER_CHARS)
+    if name == "ask_owner" and values.get("state") == "answered":
+        if (answer := _owner_answer(values.get("answer"))) is not None:
+            details["answer"] = answer
     if name.rsplit("__", 1)[-1] not in READ_ONLY:
         details = {**_detail_fields(args, ("path", "file", "filename", "source", "destination")), **details}
 
@@ -509,12 +529,19 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
 
 def _retain_task_details(
     previous: str, middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]], budget: int,
-) -> list[str]:
-    details = dict.fromkeys(_unwrapped(previous)[1].splitlines())
+) -> list[tuple[bool, str]]:
+    from .loop import is_harness_user_message
+
+    details = {}
+    while previous:
+        ok, body, footer = _unwrapped(previous)
+        details.update(dict.fromkeys((ok, entry) for entry in body.splitlines()))
+        previous = footer.removeprefix("\n")
     for message in middle:
         role, content = message["role"], message.get("content")
+        ok = True
         entry = ""
-        if role == "user":
+        if role == "user" and not is_harness_user_message(message):
             if isinstance(content, list):
                 content = "\n".join(part.get("text", "") for part in content if part.get("type") == "text")
             if isinstance(content, str) and content.strip():
@@ -522,27 +549,36 @@ def _retain_task_details(
         elif role == "tool":
             name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
             if fields := _tool_details(name, arguments, content):
+                ok = (_unwrapped(content)[0] and not fields.get("error")
+                      and fields.get("status") not in ("failed", "error", "blocked", "refused"))
                 entry = f"[{name}] {json.dumps(fields, ensure_ascii=False)}"
         if entry:
-            entry = neutralize(scrub(entry))
+            entry = (ok, neutralize(scrub(entry)))
             details.pop(entry, None)
             details[entry] = None
     kept = []
     limit = budget
-    for index, entry in enumerate(reversed(details), 1):
+    wrapper_cost = {ok: _tokens(wrap_untrusted("checkpoint_details", "", ok=ok) + "\n") for ok in (True, False)}
+    for index, (ok, entry) in enumerate(reversed(details), 1):
+        overhead = wrapper_cost[ok] if not kept or kept[-1][0] != ok else 0
         cost = _tokens(entry + "\n")
-        if cost > budget:
-            if cost <= limit and not entry.startswith("user: "):
+        if cost + overhead > budget:
+            if cost + wrapper_cost[ok] <= limit and not entry.startswith("user: "):
                 continue
-            available = min(budget, limit // 2) if cost > limit and index < len(details) else budget
+            available = budget
+            if cost + wrapper_cost[ok] > limit and index < len(details):
+                available = min(available, limit // 2)
             marker = " [cut]"
-            end = bisect_right(range(1, len(entry)), available, key=lambda size: _tokens(entry[:size] + marker + "\n"))
+            end = bisect_right(
+                range(1, len(entry)), available - overhead,
+                key=lambda size: _tokens(entry[:size] + marker + "\n"),
+            )
             if end < min(16, len(entry)):
                 continue
             entry = entry[:end] + marker
             cost = _tokens(entry + "\n")
-        kept.append(entry)
-        budget -= cost
+        kept.append((ok, entry))
+        budget -= cost + overhead
     return kept[::-1]
 
 
@@ -920,11 +956,13 @@ class ContextKeeper:
         calls = _calls_by_id(messages)
         previous, _, retained = _checkpoint_of(messages[request]).partition(TASK_DETAILS)
         checkpoint = neutralize(await self._checkpoint(previous, rounds, calls, force))
-        wrapper = wrap_untrusted("checkpoint_details", "", ok=True)
-        budget = int(self.input_limit * TASK_DETAIL_SHARE) - _tokens(wrapper)
+        budget = int(self.input_limit * TASK_DETAIL_SHARE)
         if details := _retain_task_details(retained, rounds, calls, budget):
-            text = "\n".join(details)
-            checkpoint += TASK_DETAILS + wrap_untrusted("checkpoint_details", text, ok=True, limit=len(text))
+            blocks = []
+            for ok, group in groupby(details, key=lambda detail: detail[0]):
+                text = "\n".join(entry for _, entry in group)
+                blocks.append(wrap_untrusted("checkpoint_details", text, ok=ok, limit=len(text)))
+            checkpoint += TASK_DETAILS + "\n".join(blocks)
         candidate = sanitize_tool_pairs([
             *[dict(message) for message in messages[:request]],
             _with_checkpoint(messages[request], checkpoint),

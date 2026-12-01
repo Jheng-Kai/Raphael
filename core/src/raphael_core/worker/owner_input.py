@@ -72,5 +72,6 @@ class OwnerInput:
 
 
 def provider_messages(messages):
-    return [{key: value for key, value in message.items() if key != "owner_ticket"}
-            if "owner_ticket" in message else message for message in messages]
+    internal = ("owner_ticket", "harness_note")
+    return [{key: value for key, value in message.items() if key not in internal}
+            if any(key in message for key in internal) else message for message in messages]

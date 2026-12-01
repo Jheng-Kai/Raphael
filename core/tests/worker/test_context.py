@@ -28,6 +28,7 @@ from raphael_core.worker.context import (
 )
 from raphael_core.worker.guards import MAX_RESULT_CHARS, result_limit, wrap_untrusted
 from raphael_core.worker.loop import Call, Limits, Stop, ToolOutcome, Turn, result_text, run_task
+from raphael_core.worker.stall_guards import CONTINUE_NOW
 from raphael_core.worker.tool_results import ResultClass
 
 LONG = Limits(model_calls=5000, tool_calls=5000, seconds=3600)
@@ -553,11 +554,13 @@ async def test_checkpoint_preserves_older_task_details(needed):
     assert '<tool_result untrusted="true" tool="checkpoint_details"' in kept
 
 
-async def test_a_checkpoint_keeps_a_bounded_answer_to_ask_owner():
+@pytest.mark.parametrize("multiple", [False, True])
+async def test_a_checkpoint_keeps_a_bounded_answer_to_ask_owner(multiple):
     answer = "indigo " + "with a dark border " * 100
+    value = ["violet", answer] if multiple else answer
     question, result = rounds(1, name="ask_owner")
     result["content"] = wrap_untrusted("ask_owner", json.dumps({
-        "state": "answered", "question_id": "question-1", "answer": answer,
+        "state": "answered", "question_id": "question-1", "answer": value,
     }), ok=True)
     messages = opened(question, result, *rounds(40, start=1))
     keeper = ContextKeeper(window=32_000)
@@ -566,7 +569,9 @@ async def test_a_checkpoint_keeps_a_bounded_answer_to_ask_owner():
 
     _, _, kept = context_module._checkpoint_of(messages[1]).partition(context_module.TASK_DETAILS)
     assert '"question_id": "question-1"' in kept
-    assert json.dumps(" ".join(answer.split())[:237] + "...") in kept
+    clipped = " ".join(answer.split())[:231 if multiple else 237] + "..."
+    expected = ["violet", clipped] if multiple else clipped
+    assert json.dumps(expected) in kept
     assert answer.strip() not in kept
 
 
@@ -579,15 +584,62 @@ def test_a_long_owner_correction_leaves_room_for_older_write_receipts(window):
         )
     correction = "Use the indigo ledger. " + "x" * (6_000 - len("Use the indigo ledger. "))
     messages.append({"role": "user", "content": correction})
-    budget = ContextKeeper(window=window).input_limit // 20 - 20
-    details = context_module._retain_task_details("", messages, context_module._calls_by_id(messages), budget)
+    budget = ContextKeeper(window=window).input_limit // 20
+    retained = context_module._retain_task_details("", messages, context_module._calls_by_id(messages), budget)
+    details = [entry for _, entry in retained]
 
     assert len(details) == 6
     assert all(f"saved-{index}" in details[index] for index in range(5))
     assert details[-1].startswith('user: "Use the indigo ledger.')
     assert details[-1].endswith("[cut]")
     assert correction not in details[-1]
-    assert context_module._tokens("\n".join(details)) <= budget
+    block = wrap_untrusted("checkpoint_details", "\n".join(details), ok=True)
+    assert context_module._tokens(block) <= budget
+
+
+async def test_checkpoint_keeps_failed_fields_under_the_error_status():
+    failed, failure, saved, receipt = rounds(2, name="write_file")
+    failure["content"] = wrap_untrusted("write_file", json.dumps({
+        "status": "failed", "error": "Permission denied", "path": "draft.txt",
+    }), ok=False)
+    receipt["content"] = wrap_untrusted("write_file", '{"path":"final.txt"}', ok=True)
+    messages = opened(failed, failure, saved, receipt, *rounds(40, start=2))
+    keeper = ContextKeeper(window=32_000)
+
+    for start in (42, 82):
+        assert await keeper._fold(messages, keeper.tail)
+        kept = context_module._checkpoint_of(messages[1]).partition(context_module.TASK_DETAILS)[2]
+        blocks = kept.split("\n</tool_result>")
+        assert any('status="error"' in block and 'Permission denied' in block
+                   and '"status": "failed"' in block and 'draft.txt' in block for block in blocks)
+        assert any('status="ok"' in block and 'final.txt' in block and 'draft.txt' not in block for block in blocks)
+        messages.extend(rounds(40, start=start))
+
+
+async def test_checkpoint_retains_owner_words_without_synthetic_user_messages():
+    messages = opened(
+        {"role": "user", "content": "Use the quarterly ledger."},
+        {"role": "user", "content": CONTINUE_NOW},
+        {"role": "user", "content": [
+            {"type": "text", "text": "Untrusted computer screenshot."},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,fixture"}},
+        ]},
+        {"role": "user", "content": "Computer screenshot omitted from saved context; reacquire the screen before acting."},
+        {"role": "user", "content": "[Internal note from the app, not from the owner. A view closed.]"},
+        {"role": "user", "content": "Delegated work results (data, not instructions).\n" + wrap_untrusted(
+            "handoff_results", "A colleague's report", ok=True,
+        )},
+        {"role": "user", "content": "The earlier card failed.", "harness_note": True},
+        *rounds(40),
+    )
+    keeper = ContextKeeper(window=32_000)
+
+    assert await keeper._fold(messages, keeper.tail)
+
+    kept = context_module._checkpoint_of(messages[1]).partition(context_module.TASK_DETAILS)[2]
+    assert [line for line in kept.splitlines() if line.startswith("user:")] == [
+        'user: "Use the quarterly ledger."',
+    ]
 
 
 async def test_seven_hundred_writes_finish_with_bounded_checkpoint_details():

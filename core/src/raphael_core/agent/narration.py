@@ -175,7 +175,7 @@ class NarratedLoop:
     def go_on(self, note: str) -> None:
         """Take the conversation up again after the turn was over, with one more message from the user:
         a turn that stopped to ask the owner something and has their answer now."""
-        self.messages = [*self.live, {"role": "user", "content": note}]
+        self.messages = [*self.live, {"role": "user", "content": note, "harness_note": True}]
         self.response = None
 
     async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn:
