@@ -9,6 +9,7 @@ from raphael_core.worker.guards import (
     neutralize,
     wrap_untrusted,
 )
+from raphael_core.worker.loop import ToolOutcome, result_text
 
 
 def test_the_worker_and_the_core_refuse_arguments_of_the_same_size():
@@ -34,6 +35,19 @@ def test_a_long_text_keeps_its_head_and_its_tail_and_says_what_was_left_out():
     assert len(shown) <= 1000
     assert shown.startswith("HEAD") and shown.endswith("TAIL")
     assert "characters left out" in shown
+
+
+def test_a_cut_result_says_how_much_was_left_out_and_how_to_ask_for_the_rest():
+    text = "HEAD" + "".join(f"{n:06d}" for n in range(5000)) + "TAIL"
+    read = result_text("fs__read_file", ToolOutcome(True, content=text), window=1000)
+    opening, shown = read.removesuffix("\n</tool_result>").split("\n", 1)
+    assert opening == '<tool_result untrusted="true" tool="fs__read_file" status="ok" cut_short=true>'
+    assert len(shown) <= guards.MIN_RESULT_CHARS
+    head, _, rest = shown.partition("\n[... ")
+    hint, _, tail = rest.partition(" ...]\n")
+    assert head.startswith("HEAD") and text.startswith(head) and tail.endswith("TAIL") and text.endswith(tail)
+    assert hint == (f"{len(text) - len(head) - len(tail)} characters left out of the middle. To read them, call the tool "
+                    "again for that part: an offset or a page if it takes one, or a line range or a search in a shell")
 
 
 def test_a_limit_too_small_for_the_mark_still_gives_a_text_within_it():
