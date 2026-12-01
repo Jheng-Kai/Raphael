@@ -68,7 +68,7 @@ async def test_speech_defaults_language_and_cache(output):
     assert len(calls) == 2
 
 
-async def test_speech_provider_availability_and_named_failures(output):
+async def test_speech_provider_availability_and_named_failures(output, caplog):
     service, settings, calls, keys = output
     assert all(not option["has_key"] for option in service.status()["options"])
     settings["speech_provider"] = "openai"
@@ -84,7 +84,9 @@ async def test_speech_provider_availability_and_named_failures(output):
         raise RuntimeError(keys["value"])
 
     service.backends["openai"] = fail
-    assert await service.say({"text": "Try again"}) == {"error": "provider_refused"}
+    with caplog.at_level("WARNING", logger="raphael_core.services.speech_output"):
+        assert await service.say({"text": "Try again"}) == {"error": "provider_refused"}
+    assert "RuntimeError" in caplog.text and keys["value"] not in caplog.text
 
     async def offline(*args):
         raise TimeoutError

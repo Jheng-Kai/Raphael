@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import io
 import json
+import logging
 import time
 import wave
 
@@ -19,6 +20,7 @@ from .common import ServiceError
 from .tts_providers import EDGE_VOICES, MP3, PROVIDERS, WAV, valid_model, valid_voice
 
 VOICE_CACHE_SECONDS = 300
+log = logging.getLogger(__name__)
 
 
 def speech_chunks(text, limit=2000):
@@ -67,6 +69,7 @@ def failure(error):
     if isinstance(error, (httpx.TransportError, TimeoutError)):
         return {"error": "network"}
     # Provider exception strings can contain request content or credentials.
+    log.warning("Speech output failed: %s", type(error).__name__)
     return {"error": "provider_refused"}
 
 
@@ -106,6 +109,8 @@ class SpeechOutput:
 
     def model(self, provider):
         option = PROVIDERS[provider]
+        if len(option.models) == 1 and option.list_models is None:
+            return option.models[0]
         saved = self.settings.get(f"speech_{provider}_model")
         return saved if saved and valid_model(option, saved) else option.models[0]
 
