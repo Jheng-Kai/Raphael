@@ -1,3 +1,4 @@
+import base64
 import json
 import sys
 
@@ -265,6 +266,63 @@ async def told(conn, monkeypatch, tmp_path, kind):
     if kind in CLI:
         return await told_by_cli(monkeypatch, tmp_path, kind)
     return await told_by_api(conn, kind)
+
+
+SCREEN = base64.b64encode(b"\x89PNG\r\n\x1a\nsynthetic screen").decode()
+RESPONSES_ITEM_KEYS = {"message": {"role", "content"}, "function_call": {"type", "call_id", "name", "namespace", "arguments"},
+                       "function_call_output": {"type", "call_id", "output"}}
+
+
+async def test_anthropic_to_responses_normalizes_retained_items(conn):
+    anthropic, responses = [], []
+
+    def answer(request):
+        if request.url.host == "api.anthropic.com":
+            anthropic.append(json.loads(request.content))
+            if len(anthropic) == 1:
+                return httpx.Response(200, json={"stop_reason": "tool_use", "content": [
+                    {"type": "thinking", "thinking": "Read the calendar first.", "signature": "sig-1"},
+                    {"type": "text", "text": SAID},
+                    {"type": "tool_use", "id": "call_1", "name": "calendar_read", "input": ARGUMENTS}],
+                    "usage": {"input_tokens": 100, "output_tokens": 20}})
+            return httpx.Response(200, json={"stop_reason": "end_turn", "content": [{"type": "text", "text": FINAL}],
+                                             "usage": {"input_tokens": 10, "output_tokens": 8}})
+        responses.append(json.loads(request.content))
+        return plan_round(2)
+
+    async def execute(call_id, name, arguments):
+        return ToolOutcome(True, content=RESULT, blocks=[{"type": "image", "mimeType": "image/png", "data": SCREEN}])
+
+    def loop(provider, model):
+        return NarratedLoop(client=provider, model=model, ledger=Ledger(SpendTracker(conn)), language="en", plain=True,
+                            system="Answer safely.", user="Check my calendar.", tools=TOOLS, progress=lambda text: None,
+                            execute=execute, reply=lambda reply: None)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+        first = loop(AnthropicProvider("anthropic", "https://api.anthropic.com", lambda: "secret", http=http), "claude-test")
+        assert (await first.run()).final == FINAL
+        resent = [part for message in anthropic[1]["messages"] for part in message["content"]]
+        assert {"type": "thinking", "thinking": "Read the calendar first.", "signature": "sig-1"} in resent
+        assert {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": SCREEN}} in resent
+        second = loop(plan_provider(http), "plan-model")
+        second.messages = [*first.live, {"role": "user", "content": "And tomorrow?"}]
+        assert (await second.run()).final == FINAL
+    items = responses[0]["input"]
+    for item in items:
+        kind = item.get("type", "message")
+        assert kind in RESPONSES_ITEM_KEYS and set(item) <= RESPONSES_ITEM_KEYS[kind] | ({"type"} if "type" in item else set()), item
+        if isinstance(item.get("content"), list):
+            assert all(part["type"] in ("input_text", "input_image") and set(part) <= {"type", "text", "image_url"}
+                       for part in item["content"]), item
+    wire = json.dumps(items)
+    assert "sig-1" not in wire and "Read the calendar first." not in wire and "anthropic_output" not in wire
+    calls = [index for index, item in enumerate(items) if item.get("type") == "function_call"]
+    results = [index for index, item in enumerate(items) if item.get("type") == "function_call_output"]
+    assert [items[index]["call_id"] for index in calls] == [items[index]["call_id"] for index in results] == ["call_1"]
+    assert calls[0] < results[0] and RESULT in items[results[0]]["output"]
+    assert {"type": "input_image", "image_url": f"data:image/png;base64,{SCREEN}"} in [
+        part for item in items if isinstance(item.get("content"), list) for part in item["content"]]
+    assert items[-1] == {"role": "user", "content": "And tomorrow?"}
 
 
 @pytest.mark.parametrize("kind", [*API, *CLI])

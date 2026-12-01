@@ -178,6 +178,28 @@ def test_small_files_do_not_reduce_a_normal_articles_budget():
     assert "cut_short=true" not in prompt
 
 
+async def test_attachment_cannot_consume_history_budget(setup, client):
+    rig, team = setup
+    reader = member(team, name="Reader")
+    earlier = [f"EARLIER_{n} " + f"word{n} " * 1500 + f"END_{n}" for n in range(3)]
+    client.chats = [live_said(f"Answer {n} keeps every word.") for n in range(3)] + [live_said("Reading the log.")]
+    for n, question in enumerate(earlier):
+        await rig.call("agent.ask", {"session_id": f"history-{n}", "member_id": reader.id, "source": "app",
+                                     "ui_language": "en", "text": question})
+    huge = "".join(f"log line {n:07d}\n" for n in range(200_000))
+    result = await rig.call("agent.ask", {"session_id": "huge", "member_id": reader.id, "source": "app", "ui_language": "en",
+                                          "text": "Read the attached log.", "attachments": [{"name": "huge.log", "mime": "text/plain",
+                                          "data": base64.b64encode(huge.encode()).decode()}]})
+    assert result["text"] == "Reading the log."
+    prompt = client.chat_calls[-1]["messages"][1]["content"]
+    history = prompt[:prompt.index("Current date and time:")]
+    for n, question in enumerate(earlier):
+        assert question in history and f"Answer {n} keeps every word." in history
+    attached = prompt[prompt.index("huge.log"):]
+    assert "Not pasted" in attached and "log line 0000000" not in prompt and "log line 0199999" not in prompt
+    assert len(prompt) - len(history) <= 40000
+
+
 async def test_inline_budget_does_not_enlarge_tool_result_or_reader_budgets():
     from raphael_core.worker.guards import MAX_RESULT_CHARS, wrap_untrusted
 

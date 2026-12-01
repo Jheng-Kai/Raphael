@@ -19,6 +19,8 @@ from raphael_core.evaluate.guardian_driver import RpcDriver
 ANTHROPIC = "anthropic/claude-test"
 DIRECT = "claude-test"
 CHATGPT = "@chatgpt:plan-test"
+COMPATIBLE = "gpt-test"
+ADDED = {DIRECT: ("anthropic", "Claude Test"), COMPATIBLE: ("openai", "GPT Test")}
 ANSWER = '{"prefix":"Answer","text":"Completed.","detail":""}'
 
 
@@ -56,12 +58,12 @@ def tool_response(model):
 
 @asynccontextmanager
 async def recorded_conversation(directory, model, clock, *replies):
-    if model == DIRECT:
-        replies = (httpx.Response(200, json={"data": [{"id": DIRECT, "display_name": "Claude Test"}]}), *replies)
+    if model in ADDED:
+        replies = (httpx.Response(200, json={"data": [{"id": model, "display_name": ADDED[model][1]}]}), *replies)
     recorder = HttpRecorder(*replies)
     async with httpx.AsyncClient(transport=recorder.transport) as http:
         legacy = OpenRouterClient(lambda: "test", http=http) if model == ANTHROPIC else ScriptedModel()
-        driver = RpcDriver(directory, model if model != DIRECT else ANTHROPIC, legacy, Budget(12))
+        driver = RpcDriver(directory, model if model not in ADDED else ANTHROPIC, legacy, Budget(12))
         try:
             driver.app.agent._tools._now = lambda: datetime.fromtimestamp(clock(), timezone.utc)
             if model == CHATGPT:
@@ -71,10 +73,10 @@ async def recorded_conversation(directory, model, clock, *replies):
                             "host_id": "harness-cache-test"})
                 auth._store("test", {"access_token": "test", "refresh_token": "test",
                                      "scope": PLAN_SCOPE, "expires_at": time.time() + 600})
-            elif model == DIRECT:
+            elif model in ADDED:
                 driver.app.providers._http = http
-                result = await driver.app.call("providers.add", {"kind": "anthropic", "key": "test"})
-                driver.model = f"@{result['provider']['id']}:{DIRECT}"
+                result = await driver.app.call("providers.add", {"kind": ADDED[model][0], "key": "test"})
+                driver.model = f"@{result['provider']['id']}:{model}"
                 SettingsStore(driver.app._conn).set("agent_model", driver.model)
                 assert [request.url.path for request in recorder.requests] == ["/v1/models"]
                 recorder.requests.clear()
@@ -165,6 +167,20 @@ async def test_direct_anthropic_preserves_prefix_through_previous_cache_marker(t
     assert all(request.url.path == "/v1/messages" for request in (first, second, third))
 
 
+async def test_compatible_provider_preserves_prefix_through_previous_history(tmp_path):
+    requests = await owner_requests(tmp_path, COMPATIBLE)
+    assert [request.url.path for request in requests] == ["/v1/chat/completions"] * 3
+    bodies = [json.loads(request.content) for request in requests]
+    assert not any(markers(body) for body in bodies)
+    users = [body["messages"][1]["content"] for body in bodies]
+    histories = [user[:user.index("\n\nCurrent date and time:")] if "\n\nCurrent date and time:" in user else "" for user in users]
+    assert histories[0] == "" and "Check item 0." in histories[1] and "Check item 1." in histories[2]
+    for previous, current, history, user in zip(bodies, bodies[1:], histories, users[1:]):
+        assert wire(previous["tools"]) == wire(current["tools"])
+        assert wire(previous["messages"][0]) == wire(current["messages"][0])
+        assert user.encode().startswith(history.encode())
+
+
 def assert_plan_prefix(previous, current):
     old, new = json.loads(previous.content), json.loads(current.content)
     assert wire(old["instructions"]) == wire(new["instructions"])
@@ -243,6 +259,12 @@ async def test_restart_rebuilds_the_same_request(tmp_path):
     first, before, after = await repeat_turn(tmp_path, CHATGPT, Clock(1_800_000_000), restart=True)
     assert before.content == after.content
     assert_plan_prefix(first, after)
+
+
+async def test_restart_rebuilds_the_same_request_for_anthropic(tmp_path):
+    first, before, after = await repeat_turn(tmp_path, ANTHROPIC, Clock(1_800_000_000), restart=True)
+    assert before.content == after.content
+    assert_marked_prefix(first, after)
 
 
 async def test_deleting_a_turn_drops_later_plan_inputs_that_reference_it(tmp_path):
