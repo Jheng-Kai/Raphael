@@ -77,7 +77,7 @@ from .agent.permissions import PermissionCards
 from .computer.handback import HandbackCards
 from .computer.run import ComputerRuns
 from .brain import textnorm
-from .brain.db import check_integrity_later, connect
+from .brain.db import connect
 from .memory.service import MemoryService
 from .brain.openrouter import (
     ChatToolCall,
@@ -837,7 +837,6 @@ class App(Router):
         model_client: Any | None = None,
         agent_tool_observer: Callable[..., None] | None = None,
         agent_model_observer: Callable[..., None] | None = None,
-        database_startup: Callable[[bool], None] | None = None,
     ) -> None:
         super().__init__()
         self._fake_audio = fake_audio
@@ -854,14 +853,7 @@ class App(Router):
         began = time.perf_counter()
         from .agent.history_index import EventIndexRepair
         database = paths.db_path(data_dir)
-        if database_startup is not None:
-            database_startup(True)
-        try:
-            self._conn = connect(database, reconcile_spend=True)
-        finally:
-            if database_startup is not None:
-                database_startup(False)
-        self._database = database
+        self._conn = connect(database, reconcile_spend=True)
         self._event_index = EventIndexRepair(database)
         logger.info("Startup phase=database elapsed_ms=%.1f", (time.perf_counter() - began) * 1000)
         began = time.perf_counter()
@@ -1773,7 +1765,7 @@ class App(Router):
             return
         self._deferred_started = True
         starts = [self.vm.start_monitor, self.agent.prewarm, self.memory.start, self.members.start, self.rooms.start,
-                  self.connectors.start_watch, self._check_database]
+                  self.connectors.start_watch]
         if self.cli_records is not None:
             starts.append(self.cli_records.start)
         for start in starts:
@@ -1781,12 +1773,6 @@ class App(Router):
                 start()
             except Exception:
                 logger.exception("Could not start deferred service %s", start.__qualname__)
-
-    def _check_database(self) -> None:
-        thread = threading.Thread(target=check_integrity_later, args=(self._database, self._closing.is_set),
-                                  name="raphael-database-check", daemon=True)
-        self._threads.append(thread)
-        thread.start()
 
     async def _shutdown(self, params: dict) -> dict:
         """Close what the app opened, then end the process: the server stops once this is
@@ -2137,7 +2123,6 @@ class App(Router):
 
 def build_app(
     *, data_dir: Path | None = None, fake_audio: Path | None = None, fake_llm: bool = False,
-    database_startup: Callable[[bool], None] | None = None,
 ) -> App:
     """The core's App (its Router), with the speech side already loading.
 
@@ -2153,7 +2138,6 @@ def build_app(
         models_dir=paths.models_dir() if data_dir is None else None,
         fake_audio=None if fake_audio is None else Path(fake_audio),
         fake_llm=fake_llm,
-        database_startup=database_startup,
     )
     app.start()
     return app

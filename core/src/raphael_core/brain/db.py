@@ -10,13 +10,11 @@ import sqlite3
 import logging
 import os
 import re
-import shutil
 import tempfile
 import time
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
-from urllib.parse import quote
 
 from ..slime_ids import current_avatar
 from .mishearing import may_become_rule
@@ -2679,42 +2677,6 @@ _MIGRATIONS[113] = migrate_summary_progress
 
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
-PROGRESS_VM_STEPS = 1000
-BACKUP_PAGES_PER_STEP = 256
-COPY_CHUNK_BYTES = 1 << 20
-WAL_MAGIC = frozenset({0x377F0682, 0x377F0683})
-WAL_HEADER_BYTES = 32
-WAL_FRAME_HEADER_BYTES = 24
-INTEGRITY_DOUBT_SUFFIX = ".integrity-doubted"
-PRIVATE_COPY_WAITS_S = (.05, .1, .2, .4, .8)
-_startup_progress = 0
-
-
-def _note_progress(*_status: object) -> int:
-    global _startup_progress
-    _startup_progress += 1
-    return 0
-
-
-def startup_progress() -> int:
-    return _startup_progress
-
-
-def _backup_progress(status: int, remaining: int, total: int) -> None:
-    if status in (sqlite3.SQLITE_OK, sqlite3.SQLITE_DONE):
-        _note_progress()
-
-
-def _watch(conn: sqlite3.Connection) -> sqlite3.Connection:
-    conn.set_progress_handler(_note_progress, PROGRESS_VM_STEPS)
-    return conn
-
-
-def _copy_noting_progress(source: Path, target: Path) -> None:
-    with source.open("rb") as reader, target.open("wb") as writer:
-        while chunk := reader.read(COPY_CHUNK_BYTES):
-            writer.write(chunk)
-            _note_progress()
 
 
 class NewerDatabaseError(RuntimeError):
@@ -2730,10 +2692,6 @@ class DatabaseRecoveryError(RuntimeError):
 class DatabaseBackupError(DatabaseRecoveryError):
     def __init__(self, path: Path):
         super().__init__(path, None, "backup")
-
-
-class _IntegrityCheckError(sqlite3.DatabaseError):
-    pass
 
 
 def _sqlite_code(error: BaseException) -> int:
@@ -2799,17 +2757,8 @@ def _clean_recovery_drafts(path: Path) -> None:
             logger.warning("Could not remove an unfinished database recovery point")
 
 
-def _backup_version(path: Path) -> int | None:
-    try:
-        with closing(sqlite3.connect("file:" + quote(str(path), safe="") + "?mode=ro&immutable=1", uri=True)) as reader:
-            return reader.execute("PRAGMA user_version").fetchone()[0]
-    except sqlite3.Error:
-        return None
-
-
 def _backup_database(conn: sqlite3.Connection, path: Path) -> Path | None:
-    version = _supported_version(conn)
-    if version == 0 and conn.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone() is None:
+    if _supported_version(conn) == 0 and conn.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone() is None:
         return None
     previous = _recovery_points(path)
     newest = int(previous[0].name[len(path.name) + len(".recovery-"):-len(".sqlite3")]) if previous else 0
@@ -2819,13 +2768,12 @@ def _backup_database(conn: sqlite3.Connection, path: Path) -> Path | None:
     draft = Path(temporary)
     try:
         with closing(sqlite3.connect(draft)) as target:
-            conn.backup(target, pages=BACKUP_PAGES_PER_STEP, progress=_backup_progress)
+            conn.backup(target)
             target.execute("PRAGMA journal_mode=DELETE")
         draft.replace(backup)
     finally:
         draft.unlink(missing_ok=True)
-    same_version = [older for older in previous if _backup_version(older) == version]
-    for older in same_version[RECOVERY_POINTS_KEPT - 1:]:
+    for older in previous[RECOVERY_POINTS_KEPT - 1:]:
         try:
             older.unlink(missing_ok=True)
         except OSError:
@@ -2833,117 +2781,11 @@ def _backup_database(conn: sqlite3.Connection, path: Path) -> Path | None:
     return backup
 
 
-def _check_integrity(conn: sqlite3.Connection) -> None:
-    if conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-        raise _IntegrityCheckError("Database integrity check failed")
-
-
 def _supported_version(conn: sqlite3.Connection) -> int:
     (version,) = conn.execute("PRAGMA user_version").fetchone()
     if version > LATEST_VERSION:
         raise NewerDatabaseError(f"Database schema {version} exceeds supported schema {LATEST_VERSION}")
     return version
-
-
-def _wal_versions(wal: Path) -> list[int]:
-    try:
-        reader = wal.open("rb")
-    except FileNotFoundError:
-        return []
-    with reader:
-        header = reader.read(WAL_HEADER_BYTES)
-        if len(header) < WAL_HEADER_BYTES or int.from_bytes(header[:4], "big") not in WAL_MAGIC:
-            return []
-        page_size, salts = int.from_bytes(header[8:12], "big"), header[16:24]
-        if not 512 <= page_size <= 65536 or page_size & (page_size - 1):
-            return []
-        committed: list[int] = []
-        pending: list[int] = []
-        while len(frame := reader.read(WAL_FRAME_HEADER_BYTES)) == WAL_FRAME_HEADER_BYTES and frame[8:16] == salts:
-            if int.from_bytes(frame[:4], "big") == 1:
-                page = reader.read(64)
-                pending.append(int.from_bytes(page[60:64], "big"))
-                reader.seek(page_size - len(page), os.SEEK_CUR)
-            else:
-                reader.seek(page_size, os.SEEK_CUR)
-            if int.from_bytes(frame[4:8], "big"):
-                committed += pending
-                pending = []
-            _note_progress()
-        return committed
-
-
-def _check_existing_database(path: Path) -> None:
-    try:
-        path.stat()
-    except FileNotFoundError:
-        return
-    sidecars = [p for suffix in ("-wal", "-journal") if (p := path.with_name(path.name + suffix)).exists()]
-    if not any(sidecar.name.endswith("-journal") for sidecar in sidecars):
-        # Keep UNC and extended Windows paths in the URI's path, where SQLite can open them.
-        uri = "file:" + quote(str(path), safe="") + "?immutable=1"
-        with closing(_watch(sqlite3.connect(uri, uri=True))) as reader:
-            _supported_version(reader)
-        if all(version <= LATEST_VERSION for sidecar in sidecars for version in _wal_versions(sidecar)):
-            return
-    # SQLite ignores a WAL in immutable mode. Let it read the committed version and recover
-    # if needed in a private snapshot. The desktop takes its single-instance lock before startup.
-    folder = Path(tempfile.mkdtemp(prefix="raphael-schema-"))
-    try:
-        snapshot = folder / path.name
-        _copy_noting_progress(path, snapshot)
-        for sidecar in sidecars:
-            _copy_noting_progress(sidecar, snapshot.with_name(sidecar.name))
-        with closing(_watch(sqlite3.connect(snapshot))) as reader:
-            _supported_version(reader)
-    finally:
-        _remove_private_copy(folder)
-
-
-def _doubt(path: Path) -> Path:
-    return path.with_name(path.name + INTEGRITY_DOUBT_SUFFIX)
-
-
-def _note_integrity(path: Path, healthy: bool) -> None:
-    try:
-        if healthy:
-            _doubt(path).unlink(missing_ok=True)
-        else:
-            _doubt(path).touch()
-    except OSError:
-        logger.warning("Could not note the result of the database integrity check")
-
-
-def check_integrity_later(path: Path, stopping: Callable[[], bool]) -> bool | None:
-    if stopping():
-        return None
-    try:
-        with closing(sqlite3.connect(path)) as reader:
-            reader.set_progress_handler(lambda: int(stopping()), PROGRESS_VM_STEPS)
-            healthy = reader.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-    except sqlite3.Error as error:
-        if stopping() or _sqlite_code(error) not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
-            logger.warning("Could not check the database integrity after start-up: %s", type(error).__name__)
-            return None
-        healthy = False
-    _note_integrity(path, healthy)
-    if not healthy:
-        logger.error("The database failed its integrity check; it is checked again before it is next opened")
-    return healthy
-
-
-def _remove_private_copy(folder: Path) -> None:
-    for wait in (*PRIVATE_COPY_WAITS_S, None):
-        try:
-            shutil.rmtree(folder)
-            return
-        except FileNotFoundError:
-            return
-        except OSError:
-            if wait is None:
-                logger.warning("Could not remove the private copy of the database check")
-                return
-            time.sleep(wait)
 
 
 def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Connection:
@@ -2956,17 +2798,11 @@ def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Conne
     try:
         if file is not None:
             _clean_recovery_drafts(file)
-            _check_existing_database(file)
-        conn = _watch(sqlite3.connect(path))
+        conn = sqlite3.connect(path)
         conn.row_factory = sqlite3.Row
-        doubted = file is not None and _doubt(file).exists()
-        if _supported_version(conn) < LATEST_VERSION or doubted:
-            _check_integrity(conn)
-        if doubted:
-            _note_integrity(file, True)
+        _supported_version(conn)
         conn.execute("PRAGMA journal_mode=WAL")
         migrate(conn)
-        conn.set_progress_handler(None, 0)
         if reconcile_spend:
             from .spend import SpendTracker
 
@@ -2974,8 +2810,7 @@ def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Conne
     except BaseException as error:
         if conn is not None:
             conn.close()
-        if file is not None and (isinstance(error, _IntegrityCheckError)
-                                 or _sqlite_code(error) in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)):
+        if file is not None and _sqlite_code(error) in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
             raise _recovery_error(file, "integrity") from error
         raise
     return conn
@@ -3006,13 +2841,11 @@ def migrate(conn: sqlite3.Connection) -> None:
     for target in sorted(target for target in _MIGRATIONS if version < target <= LATEST_VERSION):
         step = _MIGRATIONS[target]
         began = time.perf_counter()
-        _note_progress()
         try:
             if callable(step):
                 step(conn)
             else:
                 conn.executescript(step)
-            _note_progress()
         except Exception as error:
             conn.rollback()
             if filename and not _retryable_failure(error, file):
