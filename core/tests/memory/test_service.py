@@ -153,6 +153,14 @@ def test_a_search_that_finds_a_run_on_the_desktop_is_untrusted(memory, history):
     assert found.ok and len(found.data["turns"]) == 2 and found.untrusted
 
 
+def test_search_finds_an_owners_request_that_did_not_finish_and_says_so(memory, history):
+    lost = history.add(session_id="s", question="Open https://example.com/reel/abc", route="answer", prefix="", text="", status="error")
+    history.add(session_id="r", question="reel routine", route="routine", prefix="", text="", status="error", source="routine")
+    [found] = memory.search("reel").data["turns"]
+    assert found["turn"] == lost
+    assert found["answer"].startswith("Raphael: [This request did not finish")
+
+
 def test_search_finds_an_older_turn_behind_the_recent_ones_it_leaves_out(memory, history):
     # The turns already in the context are left out; twelve of them match best (the newest come
     # first), more than the most a search gives, and the older match must still be found.
@@ -516,6 +524,25 @@ async def test_the_memory_logs_no_memory_and_no_turn(memory, history, model, cap
         memory.search("秘密")
     assert SECRET_WORDS in memory.own(0).read()
     assert "秘密" not in caplog.text and SECRET_WORDS not in caplog.text and "烏龍" not in caplog.text
+
+
+async def test_reflection_crash_before_watermark_is_safe_to_repeat(memory, history, model, monkeypatch):
+    for n in range(REFLECT_AFTER_TURNS):
+        add_turn(history, f"q{n}")
+    set_state = memory._set_state
+
+    def stopped(key, value):
+        raise RuntimeError("core stopped")
+
+    monkeypatch.setattr(memory, "_set_state", stopped)
+    model.replies.append(PLAN)
+    with pytest.raises(RuntimeError):
+        await memory.reflect()
+    assert SECRET_WORDS in memory.own(0).read() and memory.reflected_through() == 0
+    monkeypatch.setattr(memory, "_set_state", set_state)
+    model.replies.append(PLAN)
+    await memory.reflect()
+    assert memory.own(0).read().count(SECRET_WORDS) == 1 and memory.reflected_through() > 0
 
 
 @pytest.mark.parametrize("reuse_id", [False, True])

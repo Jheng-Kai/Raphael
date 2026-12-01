@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from harness_kit import CrashPoint, InjectedCrash, ScriptedModel, Wait, provider_error, reply
+from raphael_core.agent.persona import PREFIXES, phrase
 from raphael_core.agent.service import _Ask
 from raphael_core.brain.db import connect
 from raphael_core.members.store import MemberStore
@@ -293,6 +294,19 @@ async def test_lost_request_can_be_sent_again_after_restart(make_rig, client):
     assert reply['turn_id'] != lost['turn_id']
     assert len(client.chat_calls) == 1
     assert restarted.service._inbox.get(lost['turn_id'])['outcome'] == 'lost'
+
+
+async def test_a_request_lost_to_a_restart_says_in_its_language_that_it_was_interrupted(make_rig, client):
+    rig = make_rig()
+    conversation = rig.service.conversations.main(0)
+    ask = _Ask(session_id='lost-words', text='這個', language='zh-TW', source='app', conversation_id=conversation)
+    lost, _ = rig.service._inbox.admit(ask, dict(text=ask.text, language='zh-TW', source='app', attachments=[]))
+    rig.service._inbox.claim((0, conversation))
+    await rig.service.aclose()
+    restarted = make_rig()
+    turn = restarted.history.get(lost['turn_id'])
+    assert (turn.status, turn.prefix, turn.text) == (
+        'expired', PREFIXES['zh-TW'].notice, phrase('zh-TW', 'worker_interrupted', steps='0'))
 
 
 async def test_failed_request_can_be_sent_again(make_rig, client):

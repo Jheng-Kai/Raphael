@@ -143,6 +143,16 @@ Calls not under this rule yet are listed in the rule: the safety check, the tool
 search, the memory fold and reflection, image reading, skill review, computer teaching, dictation cleanup, cloud
 speech-to-text and the learning review. Their rows are written after the call and are not reconciled after a stop.
 
+R-SPEND-02: each spend row of a member turn says why its attempt ended (`stop_reason`) and how long it ran from the
+sent mark (`duration_ms`), and a request made again after a cut attempt names that attempt (`retry_of`).
+`ledger.Request` measures the time; `agent/narration.py` passes the reason and the link. Schema 114 adds the three
+columns and pads each request left pending by the previous schema with three empty fields: a pending row keeps its
+charge as a JSON list in column order, so without the padding it would no longer post at the next start. The usage
+page reads none of the three. Task, computer-run and checkpoint rows get the time and `cut`, but no reason for an
+answer and no link, since their callers do not pass them yet. Partial usage before a cut and the time to the first
+token are not stored: an OpenAI-protocol stream reports usage only with its end, and no adapter hands the first
+token's time to its caller. The tests are in core/tests/agent/test_ledger.py and core/tests/brain/test_db.py.
+
 CLI allowances, spend rows and the analytics are synthetic. A real `usage.analytics` reading is core/tests/brain/test_usage.py;
 the monthly limit's null in the core (settings, `SpendTracker.is_over`, every caller) is pytest (R-USE-02). Look cannot prove provider billing or quota
 refresh; a real subscription reading is native acceptance if that path changes. The reading at

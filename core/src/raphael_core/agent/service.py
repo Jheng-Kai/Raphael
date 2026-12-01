@@ -204,7 +204,7 @@ from .history import VOICE, AgentHistory, Turn
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
 from .quota import Quotas
-from .quotes import quote_from_wire
+from .quotes import quote_context, quote_from_wire
 from .ledger import Ledger
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
@@ -414,6 +414,10 @@ def _sent_file(text: str) -> str:
 
 def _ms_since(began: float) -> int:
     return round((time.perf_counter() - began) * 1000)
+
+
+def _steered_words(ask) -> str:
+    return f"{quote_context(ask.quote)}\n{ask.text}" if ask.quote else ask.text
 
 
 def _plugin_outcome(result: PluginResult) -> str:
@@ -1583,7 +1587,7 @@ class AgentService:
 
     async def _join_running_work(self, ask):
         """A quick question or a messaging app's message said while its conversation works goes to that work."""
-        return await self._steer_scope((ask.speaker.id, ask.conversation_id), ask.text)
+        return await self._steer_scope((ask.speaker.id, ask.conversation_id), _steered_words(ask))
 
     async def _computer_choice(self, params):
         member = params.get("member_id")
@@ -1717,7 +1721,8 @@ class AgentService:
             self._inbox.transfer(ask.turn_id)
             self._handing.add(ask.turn_id)
             try:
-                accepted = await active.steer(ask.text, ticket=ask.turn_id) if isinstance(active, CliLoop) else active.owner_input.add(ask.text, ticket=ask.turn_id)
+                words = _steered_words(ask)
+                accepted = await active.steer(words, ticket=ask.turn_id) if isinstance(active, CliLoop) else active.owner_input.add(words, ticket=ask.turn_id)
             finally:
                 self._handing.discard(ask.turn_id)
             if accepted:
@@ -1732,7 +1737,7 @@ class AgentService:
             try:
                 # The ticket goes with the words: the message is settled when the task's model reads them (`_steered`), and
                 # comes back here as a turn of its own when the task stops running first (`_given_back`).
-                steered = await steer(ask.speaker.id, ask.conversation_id, ask.text, ticket=ask.turn_id)
+                steered = await steer(ask.speaker.id, ask.conversation_id, _steered_words(ask), ticket=ask.turn_id)
             finally:
                 self._handing.discard(ask.turn_id)
             if not steered:

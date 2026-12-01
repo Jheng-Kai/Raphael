@@ -90,6 +90,21 @@ async def test_a_message_said_mid_turn_reaches_the_model_with_its_next_tool_resu
     assert (turn.status, turn.route) == ("done", "owner_input")
 
 
+async def test_a_message_said_mid_turn_reaches_the_model_with_the_passage_it_quotes(make_rig, monkeypatch, tmp_path):
+    rig, state = cli_rig(make_rig, monkeypatch, tmp_path, "gemini", reads=True)
+    first = asyncio.create_task(typed(rig, "Request A"))
+    await asyncio.wait_for(state.started.wait(), 2)
+    quote = {"text": "https://example.com/reel/abc", "author": "you"}
+    said = await asyncio.wait_for(rig.call("agent.ask", {"session_id": "quoted", "source": "app", "text": "This one",
+                                                          "ui_language": "en", "quote": quote}), .5)
+    assert said["steered"] is True
+    state.release.set()
+    await first
+    await until(lambda: not rig.service._drains)
+    [result] = state.results
+    assert "This one" in result.content and "https://example.com/reel/abc" in result.content
+
+
 async def test_a_message_the_turn_never_read_starts_the_next_turn_once(make_rig, monkeypatch, tmp_path):
     rig, state = cli_rig(make_rig, monkeypatch, tmp_path, "claude")
     first = asyncio.create_task(typed(rig, "Request A"))

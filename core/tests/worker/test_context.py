@@ -919,6 +919,27 @@ async def test_an_overflow_is_shrunk_and_sent_again_and_the_job_goes_on():
     assert all(size_of(sent) <= 9_000 for sent in provider.conversations)
 
 
+async def test_a_reply_that_filled_the_window_is_shrunk_for_and_asked_again_like_a_refused_prompt():
+    class Filled(Provider):
+        async def chat(self, messages, tools, *, max_tokens=None):
+            if size_of(list(messages)) > self.limit:
+                self.refusals += 1
+                return Turn("Half an answ", finish_reason=CONTEXT_OVERFLOW)
+            return await super().chat(messages, tools, max_tokens=max_tokens)
+
+    def script(round, messages):
+        if round < 3:
+            return Turn("", [ask("read_file", {"path": f"f{round}"}, f"c{round}")])
+        return Turn(json.dumps({"text": "done"}))
+
+    provider = Filled(script, limit=9_000, summarize=lambda user, n: actions_of(user),
+                      answer=lambda name, arguments: ToolOutcome(True, None, "o" * 14_000))
+    outcome = await run_task(provider, system="S", user="U", tools=TOOLS, limits=LONG, context_window=500_000)
+    assert outcome.status == "done" and json.loads(outcome.final) == {"text": "done"}
+    assert provider.refusals >= 1
+    assert "Half an answ" not in json.dumps(provider.conversations)
+
+
 async def test_an_overflow_that_will_not_go_away_ends_as_an_overflow_not_a_refusal():
     attempts = []
 

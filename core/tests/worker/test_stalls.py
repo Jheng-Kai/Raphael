@@ -98,6 +98,23 @@ async def test_a_text_that_is_cut_off_every_time_is_not_asked_for_for_ever():
     assert outcome.final == "part 0 part 1 part 2 part 3 part 4 "
 
 
+async def test_a_paused_reply_is_sent_again_as_it_stands_and_the_answer_is_the_continued_one():
+    blocks = [{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "tea"}}]
+    paused = Turn('{"prefix": "告", "text": "Green', finish_reason="pause", anthropic_output=blocks)
+    host = FakeHost([paused, Turn(' tea.", "detail": ""}')])
+    outcome = await run(host)
+    assert outcome.status == "done" and json.loads(outcome.final)["text"] == "Green tea."
+    second = host.conversations[1]
+    assert second[-1] == {"role": "assistant", "content": paused.content, "anthropic_output": blocks}
+
+
+async def test_a_provider_that_pauses_for_ever_ends_the_turn_with_a_failure():
+    host = FakeHost([Turn(f"part {n} ", finish_reason="pause") for n in range(10)])
+    outcome = await run(host)
+    assert (outcome.status, outcome.kind, outcome.detail) == ("stopped", "failed", "no_answer")
+    assert outcome.model_calls == 5 and outcome.final == ""
+
+
 @pytest.mark.parametrize("arguments", [None, {}])
 async def test_a_call_cut_off_in_its_arguments_is_asked_again_with_more_room_and_never_reported_as_bad(arguments):
     cut = Turn("", [Call("c1", "Notes__look", arguments, '{"topic": "te')], finish_reason="length")
@@ -112,6 +129,16 @@ async def test_a_call_cut_off_in_its_arguments_is_asked_again_with_more_room_and
 async def test_a_call_still_cut_off_after_more_room_is_told_it_was_cut_and_what_to_do():
     cut = lambda n: Turn("", [Call(f"c{n}", "Notes__look", None, '{"topic": "te')], finish_reason="length")  # noqa: E731
     host = FakeHost([cut(1), cut(2), report()])
+    outcome = await run(host)
+    assert outcome.status == "done" and host.tool_calls == []
+    told = host.conversations[2][-1]["content"]
+    assert CUT_OFF in told and BAD_ARGUMENTS not in told
+
+
+@pytest.mark.parametrize("again", ["cut", "refused"])
+async def test_length_stop_cannot_execute_parseable_draft(again):
+    cut = lambda n: Turn("", [Call(f"c{n}", "Notes__look", {"topic": "te"}, '{"topic": "te"}')], finish_reason="length")  # noqa: E731
+    host = FakeHost([cut(1), cut(2) if again == "cut" else Stop("failed", "invalid_request"), report()])
     outcome = await run(host)
     assert outcome.status == "done" and host.tool_calls == []
     told = host.conversations[2][-1]["content"]

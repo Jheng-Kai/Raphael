@@ -221,10 +221,14 @@ _EXCHANGES = "scope = 'exchange' AND peer_id IS NOT NULL"
 # Each side keeps its own copy: `member_id` scopes these exchanges to the member whose thread is read.
 _OWN_EXCHANGES = _EXCHANGES
 # The turns the model reads as the conversation (`is_readable`), as SQL.
-_READABLE = (
-    f"(status = 'done' OR (status IN ({', '.join(repr(status) for status in _CONTEXT_UNFINISHED)})"
-    " AND source NOT IN ('routine', 'member') AND route NOT IN ('routine', 'exchange')))"
-)
+def readable_sql(table: str = "") -> str:
+    return (
+        f"({table}status = 'done' OR ({table}status IN ({', '.join(repr(status) for status in _CONTEXT_UNFINISHED)})"
+        f" AND {table}source NOT IN ('routine', 'member') AND {table}route NOT IN ('routine', 'exchange')))"
+    )
+
+
+_READABLE = readable_sql()
 
 
 def _anything(step: Step) -> bool:
@@ -743,7 +747,7 @@ class AgentHistory:
         member_id: int | None = 0,
         conversation_id: int | None = None,
     ) -> list[Turn]:
-        """The answered turns that hold the words of `query`, best first (BM25, then the newest),
+        """The turns the model reads (`readable_sql`) that hold the words of `query`, best first (BM25, then the newest),
         at most `limit` and `most` (SEARCH_MAX for the model, more for the conversation page). Each
         word is looked for as it is written, a word of two Chinese characters too (`memory.terms`),
         and a turn that holds any of them is found. A word that is a long run of Chinese and is not
@@ -782,7 +786,7 @@ class AgentHistory:
         rows = self._conn.execute(
             f"SELECT {_TURN_COLUMNS} FROM agent_turns_fts JOIN agent_turns t"
             " ON t.id = agent_turns_fts.rowid"
-            f" WHERE agent_turns_fts MATCH ? AND t.status = 'done'{where}"
+            f" WHERE agent_turns_fts MATCH ? AND {readable_sql('t.')}{where}"
             " ORDER BY bm25(agent_turns_fts), t.id DESC LIMIT ?",
             [match, *params, limit],
         ).fetchall()
@@ -813,7 +817,7 @@ class AgentHistory:
                 terms.append(f"% {' '.join(word.pairs)} %")
         rows = self._conn.execute(
             f"SELECT {_TURN_COLUMNS} FROM agent_turns_fts f JOIN agent_turns t ON t.id = f.rowid"
-            f" WHERE ({' OR '.join(conditions)}) AND t.status = 'done'{where}"
+            f" WHERE ({' OR '.join(conditions)}) AND {readable_sql('t.')}{where}"
             " ORDER BY t.id DESC LIMIT ?",
             [*terms, *params, limit],
         ).fetchall()

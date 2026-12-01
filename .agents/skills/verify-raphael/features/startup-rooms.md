@@ -19,35 +19,25 @@ unavailable notice. A refusal to open a newer database still reaches the startup
 update screen (R-START-08). Optional core maintenance remains deferred. Buffered
 replies and notifications from a replaced core are discarded.
 
-R-START-10: before applying pending migrations, the core runs SQLite quick check
-and writes a recovery point next to the database with the SQLite backup API. The core clears unfinished recovery drafts at startup and, while database work
-runs, repeats its database notice every few seconds only while the work moves (a
-statement running, a batch of backup pages copied, a migration step finished); the shell
-restarts its handshake deadline on each one and on the notice that the work ended, so a core that is alive but stuck, or
-stops reporting, is timed out. A failed backup
-prevents migration. While it is written, a database lock, an I/O error, an interrupted
-copy or a low-memory error is retried through the restart budget; a full disk, a
-read-only or unopenable backup location, or any file error of the backup shows the
-startup screen saying that no recovery copy could be saved.
-Raphael keeps the three latest recovery points per schema version. A fresh empty
-database needs no backup. If integrity or migration
-fails, the startup notice shows the database path and localized recovery steps,
-including the latest backup path when available. The same screen offers the signed
-update action. File access errors, I/O and disk errors, and database locks, also during a
-migration, use the restart budget: the core exits and the shell restarts it. During a migration only a file error of the
-database's own folder or a disk condition does; any other file error of the migration's own code shows the recovery screen. The core, handshake and window
-tests cover this path through a failed migration and a corrupt database.
-
-R-START-14: opening a database at the current schema reads no whole file. Quick
-check runs only before a migration or after a doubt, and a write-ahead log is read
-in place: the core takes the committed schema from the file header and the page-one
-images that the log's current generation committed (`_wal_versions`). On a 294 MB
-database with a 47 MB log this took 43 ms, where copying both took 357 ms and quick
-check 821 ms, more with a large search index. The whole file is checked about eight
-seconds after start-up on a thread of its own (`check_integrity_later`), and the
-check stops when the core closes. A failed check logs an error and leaves
-`<database>.integrity-doubted`; the next start checks before opening and shows the
-recovery screen if it fails again, and a passing check removes the marker.
+R-START-10: the core opens the database as SQLite opens it, refuses a newer schema
+(R-START-08), and before applying pending migrations writes a recovery point next
+to the database with the SQLite backup API. Unfinished recovery drafts are cleared
+at startup. A failed backup prevents migration. While it is written, a database
+lock, an I/O error, an interrupted copy or a low-memory error is retried through the
+restart budget; a full disk, a read-only or unopenable backup location, or any file
+error of the backup shows the startup screen saying that no recovery copy could be
+saved. Raphael keeps the three newest recovery points. A fresh empty database needs
+no backup. If the file is not a database or a migration fails, the startup notice
+shows the database path and localized recovery steps, including the latest backup
+path when available. The same screen offers the signed update action. File access
+errors, I/O and disk errors, and database locks, also during a migration, use the
+restart budget: the core exits and the shell restarts it. During a migration only a
+file error of the database's own folder or a disk condition does; any other file
+error of the migration's own code shows the recovery screen. There is no integrity
+check, no copy of the database and no progress report: the shell waits up to five
+minutes (`HELLO_TIMEOUT`) for the core's handshake, which covers the backup and
+migrations of a large database. The core, handshake and window tests cover this
+path through a failed migration and a corrupt database.
 
 R-START-15: start-up makes only the member homes that have no `SOUL.md` yet
 (`sync_homes(existing_later=True)`). The others wait for `members.start` after the
@@ -84,14 +74,8 @@ resolves the automatic microphone on a thread. R-PERF-36: `brains.cli` and
 thread, and the calendar overview reads `connectors.views()` instead of calling the
 router.
 
-R-START-12: when the log names a newer schema, the start-up check reads a private
-copy in the system's temporary folder (`raphael-schema-*`). Its removal is tried
-again for about 1.5 s, because Windows keeps a deleted file in its folder while
-security software or the indexer holds it (`WinError 145`, the folder is not empty);
-a copy that still cannot be removed is left with a warning and the core starts.
-Before, that error ended the core and the shell restarted it, so calls made in that
-second failed with "the core is not running". R-START-13: the core's stderr is
-UTF-8 whatever the system code page, so a localized error reads in the shell's log.
+R-START-13: the core's stderr is UTF-8 whatever the system code page, so a
+localized error reads in the shell's log.
 
 R-PERF-28: the composer's folder button (and the + menu's add-folder row, which
 asks it) shows once settings are read. A failed first read is retried with the
