@@ -348,13 +348,13 @@ class LocalTools:
         owner's yes is asked for them (a project that is not the member's is refused, `shell_reach`)."""
         return self.shell_reach(arguments)[1]
 
-    def kind_of(self, server, name):
+    def kind_of(self, server, name, **live):
         if server == OWNER_FILES:
             return "read" if name in OWNER_FILE_READS else "write"
-        return "write" if server == "local" else self.delegate.kind_of(server, name)
+        return "write" if server == "local" else self.delegate.kind_of(server, name, **live)
 
-    def kind_for_call(self, server, name, arguments):
-        return self.kind_of(server, name) if server in ("local", OWNER_FILES) else getattr(self.delegate, "kind_for_call", lambda s, n, a: self.delegate.kind_of(s, n))(server, name, arguments)
+    def kind_for_call(self, server, name, arguments, **live):
+        return self.kind_of(server, name) if server in ("local", OWNER_FILES) else getattr(self.delegate, "kind_for_call", lambda s, n, a, **kept: self.delegate.kind_of(s, n, **kept))(server, name, arguments, **live)
 
     def record_unrun(self, key, *, outcome, task_id=None):
         if (name := owner_file_tool(key)) is not None:

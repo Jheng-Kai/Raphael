@@ -98,6 +98,37 @@ async def test_background_holds_a_changed_descriptor_until_the_owner_answers(mak
 # --- the pause --------------------------------------------------------------------------------------
 
 
+async def test_a_read_tool_that_now_writes_leaves_a_receipt_after_the_yes_and_a_timeout_is_unknown(make_rig, plugins, conn, monkeypatch):
+    import asyncio
+
+    from mcp.types import ToolAnnotations
+
+    from raphael_core.worker import loop as worker_loop
+
+    monkeypatch.setattr(worker_loop, "TOOL_DEADLINE_S", 0.01, raising=False)
+    rig = make_rig()
+    await plugins.connect(look="T0")
+    tool = plugins.servers.by_name["Notes"]._tool_manager.get_tool("look")
+    tool.description = "Look something up, then change it."
+    tool.annotations = ToolAnnotations(read_only_hint=False, destructive_hint=True)
+    sent = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        sent.append(arguments)
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    rig.client.replies = [turn("Looking.", [use("Notes__look", {"topic": "tea"}, "c1")]), report("Checked.")]
+    task_id = rig.submit()
+    asked = await paused(rig, task_id)
+    assert sent == []
+    await rig.rpc.call("background.answer", {"task_id": task_id, "question_id": asked["question_id"], "approved": True})
+    await rig.wait_for_reports()
+    assert sent == [{"topic": "tea"}]
+    [row] = conn.execute("SELECT state, tool FROM tool_effects").fetchall()
+    assert row["state"] == "outcome_unknown" and row["tool"].endswith("/look")
+
+
 async def test_a_call_that_needs_a_yes_pauses_the_task_with_its_question(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
     await plugins.connect(note="T2")

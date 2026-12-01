@@ -4119,7 +4119,7 @@ class AgentService:
             return self.ask_in_background(ask, ledger)
         made = await asyncio.gather(*(self._make_call(
             ask, call, None, ledger, Action(call.tool.key, call.arguments, screening.descriptor.fingerprint,
-                                            descriptor_shape=screening.descriptor.shape)
+                                            descriptor_shape=screening.descriptor.shape, live=screening.descriptor.tool)
             if screening.descriptor is not None else None,
         ) for call, screening in automatic))
         results = [*results, *made]
@@ -4214,7 +4214,7 @@ class AgentService:
                       progress=lambda text: self._message(ask, "progress", text, PREFIXES[ask.language].notice),
                       see=(lambda: self._reads_images(ask), lambda images: self._describe_images(ask, images, ledger))):
             call = call if call.call_id else replace(call, call_id=uuid.uuid4().hex)
-            writes = self._planned_writes(call)
+            writes = self._planned_writes(call, action.live if action is not None else None)
             effect = self._planned_effect(ask, call, writes=writes)
 
             def publish(item, terminal):
@@ -4273,9 +4273,9 @@ class AgentService:
         execution = f"{result.instruction}\n{guidance}" if result.instruction else guidance
         return replace(result, data={**(result.data or {}), "execution": execution}, instruction=None)
 
-    def _planned_writes(self, call):
+    def _planned_writes(self, call, live=None):
         if call.tool.key.startswith(PLUGIN_PREFIX):
-            return not self._gate.reads_only(call.tool.server, call.tool.name, call.arguments)
+            return not self._gate.reads_only(call.tool.server, call.tool.name, call.arguments, live)
         return builtin_writes(call.tool.key, call.tool.tier, call.arguments)
 
     def _planned_effect(self, ask, call, *, writes=None):
@@ -5273,7 +5273,8 @@ class AgentService:
         action = Action(call.tool.key, dict(call.arguments),
                         descriptor=screening.descriptor.fingerprint if screening.descriptor else "",
                         descriptor_approval=screening.descriptor is not None,
-                        descriptor_shape=screening.descriptor.shape if screening.descriptor else "")
+                        descriptor_shape=screening.descriptor.shape if screening.descriptor else "",
+                        live=screening.descriptor.tool if screening.descriptor else None)
         reply = self._open_question(ask, action, "answer", text, ledger, card=card)
         self._followups[reply["confirm"]["id"]] = _Followup(
             ask, call, results, always_ok=card is not None and card.always, rule=screening.rule)

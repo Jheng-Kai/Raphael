@@ -1008,13 +1008,13 @@ class VmTools:
         folder and is no other project of the owner's (which is refused, not asked about)."""
         return self.guest_reach(name, arguments, member, target) == "outside"
 
-    def kind_of(self, server, name):
+    def kind_of(self, server, name, **live):
         if server == "computer":
             return "read" if name in READS or name in FILE_READS or name in ("attach_file", "vault_entries", "computer_status", "suggest_computer") else "write"
-        return self.delegate.kind_of(server, name)
+        return self.delegate.kind_of(server, name, **live)
 
-    def kind_for_call(self, server, name, arguments):
-        return self.kind_of(server, name) if server == "computer" else self.delegate.kind_for_call(server, name, arguments)
+    def kind_for_call(self, server, name, arguments, **live):
+        return self.kind_of(server, name) if server == "computer" else self.delegate.kind_for_call(server, name, arguments, **live)
 
     def _audit(self, key, outcome, approver, task_id):
         if self.audit:

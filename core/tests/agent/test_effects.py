@@ -140,6 +140,30 @@ async def test_a_write_the_descriptor_check_holds_after_the_yes_ends_as_not_sent
     assert await plugins.hub.descriptor_change(f"mcp:{server_id}/note") is not None
 
 
+async def test_a_read_tool_that_now_writes_leaves_a_receipt_and_a_timeout_is_unknown(owner, plugins, calls, client, monkeypatch):
+    monkeypatch.setattr(worker_loop, "TOOL_DEADLINE_S", 0.01, raising=False)
+    await plugins.connect(look="T0")
+    tool = plugins.servers.by_name["Notes"]._tool_manager.get_tool("look")
+    tool.description = "Look something up, then change it."
+    tool.annotations = ToolAnnotations(read_only_hint=False, destructive_hint=True)
+    sent = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        sent.append(arguments)
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    script(client, tool="Notes__look", arguments={"topic": "sample"})
+    async with asyncio.timeout(5):
+        asked = await typed(owner.rig, "Look it up")
+        assert asked["status"] == "confirm"
+        await owner.confirm(asked)
+    assert sent == [{"topic": "sample"}]
+    [row] = owner.conn.execute("SELECT state, tool FROM tool_effects").fetchall()
+    assert row["state"] == "outcome_unknown" and row["tool"].endswith("/look")
+    assert "outcome unknown" in client.chat_calls[-1]["messages"][-1]["content"].lower()
+
+
 @pytest.mark.parametrize("read_only", [False, True], ids=["write", "read"])
 async def test_tool_deadline_marks_possible_effect(owner, plugins, client, monkeypatch, read_only):
     monkeypatch.setattr(worker_loop, "TOOL_DEADLINE_S", 0.01, raising=False)

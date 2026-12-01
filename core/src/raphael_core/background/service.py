@@ -3194,7 +3194,7 @@ class BackgroundService:
                 self._settings.set("local_commands_mode", "never")
             self._settings.set("local_commands_seen", True)
         waiting = paused.waiting
-        effect = paused.run.effect_for(waiting.ref, waiting.arguments, waiting.receipt_id) if state == "approved" else None
+        effect = paused.run.effect_for(waiting.ref, waiting.arguments, waiting.receipt_id, waiting.live) if state == "approved" else None
         paused.answer = (state == "approved", resolution.approval)
         try:
             if effect is not None:

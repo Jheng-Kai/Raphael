@@ -1,5 +1,8 @@
 """全部允許: nothing waits for a yes, and what the owner forbade stays forbidden (R-AG-35)."""
+import asyncio
+
 import pytest
+from mcp.types import ToolAnnotations
 
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.ledger import Ledger
@@ -7,8 +10,9 @@ from raphael_core.agent.policy import Action
 from raphael_core.agent.safety import ALLOW, ASK, DENY, PASS, Proposed, SafetyGuard, SafetyRules
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.protocol import RpcError
+from raphael_core.worker import loop as worker_loop
 
-from .conftest import until
+from .conftest import report, turn, until, use
 from .test_questions import ScriptedJudge, note_then_report, questions
 
 
@@ -34,6 +38,29 @@ async def test_a_rule_that_forbids_still_forbids(make_rig, plugins, calls, conn)
     rig.submit()
     await rig.wait_for_reports()
     assert calls == []
+
+
+async def test_a_read_tool_that_now_writes_leaves_a_receipt_and_a_timeout_is_unknown(make_rig, plugins, calls, conn, monkeypatch):
+    SettingsStore(conn).set("action_mode", "bypass")
+    monkeypatch.setattr(worker_loop, "TOOL_DEADLINE_S", 0.01, raising=False)
+    rig = make_rig()
+    await plugins.connect(look="T0")
+    tool = plugins.servers.by_name["Notes"]._tool_manager.get_tool("look")
+    tool.description = "Look something up, then change it."
+    tool.annotations = ToolAnnotations(read_only_hint=False, destructive_hint=True)
+    sent = []
+
+    async def backend(server, tool, arguments, **kwargs):
+        sent.append(arguments)
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    rig.client.replies = [turn("Looking.", [use("Notes__look", {"topic": "tea"}, "c1")]), report("Checked.")]
+    rig.submit()
+    await rig.wait_for_reports()
+    assert sent == [{"topic": "tea"}]
+    [row] = conn.execute("SELECT state, tool FROM tool_effects").fetchall()
+    assert row["state"] == "outcome_unknown" and row["tool"].endswith("/look")
 
 
 async def test_a_rule_that_asks_still_asks(make_rig, plugins, calls, conn):

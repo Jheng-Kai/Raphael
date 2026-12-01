@@ -364,17 +364,19 @@ class ToolGate:
             return None
         return await inspect(key, pool=pool, page=page, **({"keep": True} if keep else {}))
 
-    def reads_only(self, server: str, tool: str, arguments: Mapping[str, Any] | None = None) -> bool:
+    def reads_only(self, server: str, tool: str, arguments: Mapping[str, Any] | None = None, live: Any = None) -> bool:
         """Whether the server of a plugin's tool says that the tool only reads (`readOnlyHint` and
         not destructive). Such a tool is never judged by the rules. A hub that cannot say, or a
-        tool it does not know, changes things."""
+        tool it does not know, changes things. `live` is the tool as the server lists it now, for a
+        call made after a change of the tool was accepted: its hints are the ones that count."""
         kind_of = getattr(self._plugins, "kind_of", None)
         if kind_of is None:
             return False
+        extra = {} if live is None else {"live": live}
         try:
             kind_for_call = getattr(self._plugins, "kind_for_call", None)
-            return (kind_for_call(server, tool, arguments) if arguments is not None and kind_for_call is not None
-                    else kind_of(server, tool)) == "read"
+            return (kind_for_call(server, tool, arguments, **extra) if arguments is not None and kind_for_call is not None
+                    else kind_of(server, tool, **extra)) == "read"
         except Exception:
             return False
 

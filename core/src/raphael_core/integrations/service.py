@@ -709,27 +709,30 @@ class IntegrationsService:
                     self._connector.invalidate(server.id)
         return {"server": self._view(server), "tools": self._tool_views(server)}
 
-    def kind_of(self, server_name: str, tool_name: str) -> str:
+    def kind_of(self, server_name: str, tool_name: str, live: ToolRecord | None = None) -> str:
         """`"read"` for a tool its server says only reads (`readOnlyHint` true and not destructive),
         `"write"` for any other, one not known too. The screen groups by a guess from the name as
         well (`toolsets.tool_kind`); here a guess would let a task repeat a call that changed
-        something, so only the server's own word counts."""
+        something, so only the server's own word counts. A call made after a change was accepted
+        runs the live tool (`live`), so its hints are the ones that count."""
         for server in self._config.servers():
             if server.name == server_name:
                 if server.managed_by and self.managed is not None:
                     return "read" if self.managed.tier(server.id, tool_name) < Tier.T2 else "write"
                 for tool in server.tools:
                     if tool.name == tool_name:
-                        said = tool.read_only_hint is True and tool.destructive_hint is not True
+                        said_by = live if live is not None else tool
+                        said = said_by.read_only_hint is True and said_by.destructive_hint is not True
                         return "read" if said else "write"
         return "write"
 
-    def kind_for_call(self, server_name: str, tool_name: str, arguments: Mapping[str, Any]) -> str:
+    def kind_for_call(self, server_name: str, tool_name: str, arguments: Mapping[str, Any],
+                      live: ToolRecord | None = None) -> str:
         for server in self._config.servers():
             if server.name == server_name and server.managed_by and self.managed is not None:
                 tier = self.managed.tier(server.id, tool_name, arguments)
                 return "read" if tier is not None and tier < Tier.T2 else "write"
-        return self.kind_of(server_name, tool_name)
+        return self.kind_of(server_name, tool_name, live)
 
     def _tool_views(self, server: ServerConfig) -> list[dict[str, Any]]:
         return [self._tool_view(server, tool) for tool in server.tools]

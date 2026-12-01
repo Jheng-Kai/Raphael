@@ -278,6 +278,10 @@ class Waiting:
     def receipt_id(self):
         return self.effect_id or self.call_id
 
+    @property
+    def live(self):
+        return None if self.screening.descriptor is None else self.screening.descriptor.tool
+
 
 class TaskRun:
     """A task that is running. Everything here runs on the event loop.
@@ -832,7 +836,7 @@ class TaskRun:
                     receipt_id = self._effects.new_call_id(task.turn_id if task else None, call_id, task_id=self.task_id)
                     effect = self.effect_for(ref, arguments, receipt_id) if ref is not None else None
                     with background_management(task.member_id if task else 0):
-                        reply = await self._tool(name, arguments, call_id, effect=effect)
+                        reply = await self._tool(name, arguments, call_id, effect=effect, receipt_id=receipt_id)
                     if task and task.turn_id and (effect is None or self._effects.result(effect) is None):
                         from ..memory.tool_events import record_async as record_tool_event
                         shown = reply.get("content", "")
@@ -862,7 +866,7 @@ class TaskRun:
             self.ceiling = stop
         return self.ceiling
 
-    async def _tool(self, name: str, arguments: dict, call_id: str, *, effect=None) -> dict:
+    async def _tool(self, name: str, arguments: dict, call_id: str, *, effect=None, receipt_id=None) -> dict:
         ref = self.snapshot.ref(name)
         paying = ref is not None and (ref.kind == BUILTIN and ref.name in _PAID_TOOLS or ref.server == "media")
         self._check(tool=True, paid=paying)
@@ -885,7 +889,7 @@ class TaskRun:
         if ref.kind == MCP and (said := self._repeat_refusal(ref, arguments, name)) is not None:
             reply, outcome, tier = {"ok": False, "kind": "repeat_failed", "content": "", "instruction": said, "truncated": False}, "blocked", None
         elif ref.kind == MCP:
-            reply, outcome, tier, sent = await self._plugin(ref, arguments, name, call_id, effect=effect)
+            reply, outcome, tier, sent = await self._plugin(ref, arguments, name, call_id, effect=effect, receipt_id=receipt_id)
             self._note_failure(ref, arguments, reply)
             if reply.get("billing"):
                 detail = json.dumps(reply["billing"])
@@ -953,21 +957,21 @@ class TaskRun:
         ref = self.snapshot.ref(name)
         return ref is not None and self._writes(ref, arguments)
 
-    def _writes(self, ref, arguments):
+    def _writes(self, ref, arguments, live=None):
         if ref.kind == MCP:
-            return not self._gate.reads_only(ref.server, ref.name, arguments)
+            return not self._gate.reads_only(ref.server, ref.name, arguments, live)
         return ref.kind == BUILTIN and builtin_writes(ref.key, ref.tier, arguments)
 
-    def effect_for(self, ref, arguments, call_id):
-        if call_id and self._writes(ref, arguments):
+    def effect_for(self, ref, arguments, call_id, live=None):
+        if call_id and self._writes(ref, arguments, live):
             task = self._store.get(self.task_id)
             if task is not None:
                 effect = Effect.of(task.turn_id, call_id, ref.key, arguments, task_id=task.id)
                 return replace(effect, tool=f"{ref.server}/{ref.name}")
         return None
 
-    async def _dispatch_tool(self, ref, arguments, work, *, effect=None, plugin=False, alias=None):
-        writes = self._writes(ref, arguments)
+    async def _dispatch_tool(self, ref, arguments, work, *, effect=None, plugin=False, alias=None, live=None):
+        writes = self._writes(ref, arguments, live)
         deadline = tool_deadline(ref.name)
 
         def publish(item, terminal):
@@ -1132,7 +1136,7 @@ class TaskRun:
         )
 
     async def _plugin(
-        self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None
+        self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None, receipt_id=None
     ) -> tuple[dict, str, str | None, int | None]:
         from ..agent.data_floor import WRITE_REFUSAL
         if not self.tool_allowed(ref.key, arguments):
@@ -1158,6 +1162,8 @@ class TaskRun:
         if now is not None:
             screening = await self._screen(ref, arguments)
             descriptor = screening.descriptor
+            if descriptor is not None and effect is None:
+                effect = self.effect_for(ref, arguments, receipt_id or call_id, descriptor.tool)
             if screening.verdict == DENY:
                 reply = {
                     "ok": False,
@@ -1200,7 +1206,7 @@ class TaskRun:
                           if descriptor is not None else None)
                 result, terminal = await self._dispatch_tool(ref, arguments, lambda: self._guarded(
                     self._gate.call_plugin(ref.key, arguments, action=action, task_id=self.task_id, pool=self.pool)
-                ), effect=effect, plugin=True, alias=alias)
+                ), effect=effect, plugin=True, alias=alias, live=None if descriptor is None else descriptor.tool)
         except (RpcError, asyncio.CancelledError):
             # The call did not come back: it may or may not have been made. A later attempt is
             # told so.
@@ -1272,7 +1278,8 @@ class TaskRun:
             if waiting.screening.descriptor is not None:
                 return ToolOutcome(False, "descriptor_changed", HELD_DESCRIPTOR)
             return ToolOutcome(False, why, NO_ANSWER if expired else OWNER_SAID_NO)
-        effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id)
+        live = waiting.live
+        effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id, live)
         if ref.kind == BUILTIN:
             # Adding a member that a rule asked about (T1: the owner's yes is all it waited for).
             began = time.perf_counter()
@@ -1319,7 +1326,7 @@ class TaskRun:
                         ref.key, waiting.arguments, approval=approval, action=action,
                         task_id=self.task_id, pool=self.pool,
                     )
-                ), effect=effect, plugin=True, alias=waiting.alias)
+                ), effect=effect, plugin=True, alias=waiting.alias, live=live)
         except (RpcError, asyncio.CancelledError):
             self._end_step(
                 sent, tool=ref.name, server=ref.server, tier=None if now is None else now.name,
