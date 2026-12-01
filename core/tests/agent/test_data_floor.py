@@ -3,6 +3,7 @@
 import subprocess
 import sys
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -36,6 +37,15 @@ def test_unrelated_work_and_management_arguments_are_not_file_operations(floor):
     assert floor.access("write_file", {"path": r"D:\Reports\result.md", "content": "raphael.db"}) is None
     assert floor.access("member_update", {"instructions": "Read raphael.db"}) is None
     assert floor.access("read_file", {"path": r"D:\Raphael\core-other\notes.txt"}) is None
+
+
+def test_a_supplied_core_root_needs_no_package_path_resolution(tmp_path, monkeypatch):
+    def unexpected(path):
+        pytest.fail(f"Unexpected package path resolution: {path}")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "resolve", unexpected)
+        assert DataFloor(core_root=tmp_path).core_root == tmp_path
 
 
 def test_access_resolves_each_root_once_per_check_and_resolves_paths_fresh(conn, tmp_path, monkeypatch):

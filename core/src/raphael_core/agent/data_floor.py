@@ -57,8 +57,10 @@ class DataFloor:
         self.conn = conn
         self.environ = os.environ if environ is None else environ
         self.work_file = None
-        package = Path(__file__).resolve().parents[1]
-        self.core_root = core_root or (package.parent.parent if package.parent.name == "src" else package)
+        if not core_root:
+            package = Path(__file__).resolve().parents[1]
+            core_root = package.parent.parent if package.parent.name == "src" else package
+        self.core_root = core_root
 
     def expand(self, value):
         env = {key.casefold(): value for key, value in self.environ.items()}
