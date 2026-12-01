@@ -1,7 +1,7 @@
 //! Signed desktop updates. The background task checks and downloads; only an owner request
 //! can install. If members are busy, the in-memory request waits and can be cancelled.
 use crate::{
-    core_process::{CoreApi, CoreProcess},
+    core_process::{CoreApi, CoreProcess, startup_database_refusal},
     device_settings::DeviceStore,
 };
 use semver::Version;
@@ -191,18 +191,13 @@ fn members_idle(value: &Value) -> bool {
         })
 }
 
-async fn safe_to_install(app: &AppHandle) -> bool {
-    let Some(core) = app.try_state::<Arc<CoreProcess>>() else {
-        return false;
-    };
-    // A core that rejected newer data has no running members. Other RPC failures do
-    // not establish safety. The roster includes Raphael, queued work and waiting cards.
+pub(crate) async fn safe_to_install(core: &CoreProcess) -> bool {
     match core
         .call_within("members.list", json!({}), Duration::from_secs(2))
         .await
     {
         Ok(value) => members_idle(&value),
-        Err(error) => error.code == 1007 && error.message == "newer_database",
+        Err(error) => startup_database_refusal(&error),
     }
 }
 
@@ -260,7 +255,14 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         }
         (pending.view.state == "waiting", pending.bytes.is_some())
     };
-    let idle = (waiting || pressed) && ready && safe_to_install(app).await;
+    let idle = if (waiting || pressed) && ready {
+        match app.try_state::<Arc<CoreProcess>>() {
+            Some(core) => safe_to_install(&core).await,
+            None => false,
+        }
+    } else {
+        false
+    };
     let mut pending = state.pending.lock().await;
     // Cancel can arrive while the roster is being read. It wins until installation starts.
     let waiting = pending.view.state == "waiting";

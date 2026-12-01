@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl, quote, urlsplit
 
 import httpx
 
+from .. import meter
 from ..openrouter import OpenRouterError, _Reply, request_timeout
 from .clients import CompatibleProvider, model_info
 
@@ -150,9 +151,13 @@ class BedrockProvider(CompatibleProvider):
                     calls.append({"id": call["toolUseId"], "type": "function", "function": {
                         "name": call["name"], "arguments": json.dumps(call["input"])}})
         usage = data.get("usage") or {}
+        metered = meter.anthropic({"input_tokens": usage.get("inputTokens"), "output_tokens": usage.get("outputTokens"),
+                                   "cache_read_input_tokens": usage.get("cacheReadInputTokens"),
+                                   "cache_creation_input_tokens": usage.get("cacheWriteInputTokens")})
         normalized = {"model": body["model"], "choices": [{"finish_reason": "length" if data.get("stopReason") == "max_tokens" else "stop",
             "message": {"content": json_content if json_content is not None else "".join(text), "tool_calls": calls}}],
-            "usage": {"prompt_tokens": usage.get("inputTokens"), "completion_tokens": usage.get("outputTokens")}}
+            "usage": {"prompt_tokens": metered.prompt, "completion_tokens": metered.output,
+                      "prompt_tokens_details": {"cached_tokens": metered.cache_read, "cache_write_tokens": metered.cache_write}}}
         self._usage(normalized, body["model"])
         return _Reply(reply.status, normalized, reply.latency_ms)
 

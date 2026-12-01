@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from ..failures import TRANSIENT
 from .guards import canonical
+from .tool_results import CHECK_EXISTING_EFFECT
 
 # Tools whose failure is normal work: a red test run, a page that does not load. A run of different ones is
 # diagnosis, not a loop.
@@ -140,7 +141,7 @@ class ToolGuardrails:
 
     def after_call(self, name: str, arguments, outcome) -> Verdict:
         """The note to put after the result of a call that was made, and whether the task must end."""
-        if outcome.kind in NOT_MADE:
+        if outcome.kind in NOT_MADE or outcome.result_class in CHECK_EXISTING_EFFECT:
             return Verdict()
         call = (name, _digest(canonical(arguments)))
         notes: list[str] = []

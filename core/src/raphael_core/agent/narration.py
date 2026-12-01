@@ -31,6 +31,8 @@ from .tools import ToolResult
 from ..failures import PATIENT_WAITS, RETRY_WAITS, classify, tool_failure
 from ..retry_utils import MODEL_SILENCE_S, Outage
 
+CUT_MARK = "…"
+
 LANGUAGE_RULES = """Use the same reply-language rule for public thinking and progress as for replies.
 """
 
@@ -163,13 +165,14 @@ class NarratedLoop:
         self.guardrails = ToolGuardrails(escalates=True)
         self._escalation: Outcome | None = None
         self.last_failure = None
+        self.cut = ""
         # Why the turn does not count although it answered (UNCHECKED), as a CLI loop's `failure` says it; else None.
         self.failure = None
         self.used_tools = False
         # The conversation as the model last saw it (the loop's own list, which it goes on adding to).
         self.live: list[dict] = []
         from ..worker.owner_input import OwnerInput
-        self.owner_input = OwnerInput()
+        self.owner_input = OwnerInput(record_tickets=True)
 
     def go_on(self, note: str) -> None:
         """Take the conversation up again after the turn was over, with one more message from the user:
@@ -178,6 +181,8 @@ class NarratedLoop:
         self.response = None
 
     async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn:
+        from ..worker.owner_input import provider_messages
+
         self.live = messages  # type: ignore[assignment]
         began = time.perf_counter()
         estimate = estimate_cost(self.model, len(str(messages)))
@@ -198,20 +203,25 @@ class NarratedLoop:
                     request.sent()
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
-                        messages=list(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
+                        messages=provider_messages(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
                         max_tokens=self.max_tokens * room, reasoning_effort=self.reasoning_effort,
                         **cache_options(self.cache_session, self.cache_ttl),
                     )
                     self.last_failure = None
+                    self.cut = ""
                     break
                 except Stop:
                     if request is not None:
                         request.refused()
                     raise
                 except Exception as error:
-                    if request is not None:
+                    partial = getattr(error, "partial", "")
+                    if request is not None and partial:
+                        request.cut()
+                    elif request is not None:
                         request.refused()
                     request = None
+                    self.cut = partial or self.cut
                     if (smaller := smaller_output(error, self.max_tokens * room)) is not None:
                         self.max_tokens, room = smaller, 1
                         continue
@@ -275,6 +285,19 @@ class NarratedLoop:
             Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls
         ], responses_output=getattr(answer, "responses_output", []), finish_reason=getattr(answer, "finish_reason", ""),
             prompt_tokens=answer.prompt_tokens, tools=list(tools))
+
+    def _keep_cut(self) -> None:
+        prose = _content(self.cut)[1] if self.cut else ""
+        self.cut = ""
+        if not prose or self.publish_reply is None or not self._fits(prose):
+            return
+        try:
+            kept = parse_reply(prose + CUT_MARK, self.language, plain=self.plain, long=True)
+        except AgentFailure:
+            return
+        self.publish_reply(kept)
+        if self.updates is not None:
+            self.updates.shown()
 
     def _fits(self, text: str) -> bool:
         """Whether `text`, said between steps, is in the owner's language."""
@@ -364,6 +387,7 @@ class NarratedLoop:
             self.failure = UNCHECKED
             return parse_reply(phrase(self.language, UNCHECKED), self.language, plain=True, long=True)
         if outcome.status != "done":
+            self._keep_cut()
             if self.last_failure is not None and outcome.kind == "failed":
                 raise AgentFailure(self.last_failure.kind, diagnostic=self.last_failure, model=self.model)
             raise AgentFailure(outcome.detail or "error")

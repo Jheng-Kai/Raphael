@@ -67,7 +67,7 @@ class CoreHost:
             if error.code == WORKER_STOPPED and isinstance(data.get("stop"), str):
                 detail, window = data.get("detail"), data.get("window")
                 raise Stop(data["stop"], detail if isinstance(detail, str) else None,
-                           window=window if type(window) is int else None) from None
+                           window=window if type(window) is int else None, not_sent=data.get("not_sent") is True) from None
             raise
 
     async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn:
@@ -80,6 +80,7 @@ class CoreHost:
                 name=str(call.get("name", "")),
                 arguments=call.get("arguments"),
                 raw=str(call.get("raw", "")),
+                writes=call.get("writes"),
             )
             for call in reply.get("calls", [])
             if isinstance(call, dict)
@@ -113,6 +114,9 @@ class CoreHost:
             blocks=reply.get("blocks") or [],
             replace_tools=reply.get("replace_tools") is True,
             note=note if isinstance(note, str) else "",
+            result_class=reply.get("result_class"),
+            effect_tool=reply.get("effect_tool", ""),
+            stop_after=reply.get("stop_after"),
         )
 
 
@@ -190,9 +194,7 @@ class Worker:
             raise RpcError(BUSY, "That task is running")
         cancelled = self._cancelled[task_id] = asyncio.Event()
         from .owner_input import OwnerInput
-        inbox = self._owner_inputs[task_id] = OwnerInput()
-        # The core settles a message the moment its words reach the model: told before the request that gives them.
-        inbox.on_read = lambda ticket: self._peer.notify("host.read", {"task_id": task_id, "ticket": ticket})
+        inbox = self._owner_inputs[task_id] = OwnerInput(record_tickets=True)
         for item in unread:
             inbox.add(item["text"], ticket=item["ticket"])
         window = params.get("context_window")

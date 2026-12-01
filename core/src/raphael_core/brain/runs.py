@@ -86,6 +86,7 @@ class RunAnalytics:
                 # A routine's report is also copied into its member's conversation. The task is
                 # the measured run; its copied report is not another run that spent the same cost.
                 if kind == "turn" and (item["route"] == "routine" or self.conn.execute("SELECT 1 FROM routine_runs WHERE turn_id=? LIMIT 1", (item["id"],)).fetchone() or self.conn.execute("SELECT 1 FROM worker_tasks WHERE turn_id=? LIMIT 1", (item["id"],)).fetchone()): continue
+                if kind == "task" and (item["state"], item["reason"]) == ("cancelled", "outside_window"): continue
                 if kind == "task" and not only and self.conn.execute("SELECT 1 FROM routine_runs WHERE turn_id=?", (item["turn_id"],)).fetchone():
                     continue
                 mid = item["member_id"]

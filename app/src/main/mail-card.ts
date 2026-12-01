@@ -87,17 +87,19 @@ function senderRow(draft: MailDraftCard, editable: boolean): string {
 /** The editable card, or while it is sent, the same card with its fields still and a ring. */
 function editableHTML(draft: MailDraftCard): string {
   const editable = mailEditable(draft), sending = draft.state === "sending", failed = draft.state === "failed";
+  const uncertain = failed && draft.error === "outcome_unknown";
   const canSend = editable && draft.senders.some(sender => sender.key === draft.from.key);
   const slack = draft.kind === "slack";
   const well = `<div class="card-well"><div class="mail-rows">${senderRow(draft, editable)}${fieldRow(draft, "to", slack ? t("slack.to") : plain("mail.to"), editable)}` +
     (draft.cc ? fieldRow(draft, "cc", plain("mail.cc"), editable) : "") + (slack ? "" : fieldRow(draft, "subject", plain("mail.subject"), editable)) + `</div>` +
     `<textarea class="mb-fin mb-ta mail-body" data-mail-field="body" aria-label="${esc(plain("mail.body"))}" rows="5" maxlength="50000" spellcheck="false"${editable ? "" : " disabled"}>${esc(draft.body)}</textarea></div>`;
   return cardHTML({ title: slack ? t("slack.title") : plain("mail.title"), mark: senderMarkHTML(draft.from.name), status: failed ? "failed" : sending ? "waiting" : "ready",
+    hideStatus: uncertain,
     statusText: failed ? t("cards.sendFailed") : sending ? t("mail.sending") : slack ? t("slack.confirm") : cardPromptText("draft"),
-    body: failed ? t("cards.retained") : draft.author_name ? t("mail.handedBy", { p0: draft.author_name }) : undefined,
+    body: failed && !uncertain ? t("cards.retained") : draft.author_name ? t("mail.handedBy", { p0: draft.author_name }) : undefined,
     content: well + (!draft.senders.some(sender => sender.key === draft.from.key) ? noticeHTML(slack ? "slack" : "mail", "store") : "") +
       (mailErrorText(draft) ? `<div class="mail-note" role="status" data-mail-error="${esc(draft.error ?? draft.state)}">${esc(mailErrorText(draft))}</div>` : ""),
-    actions: sending ? "" : btn(esc(failed ? t("cards.retry") : plain("mail.send")), "sm pri", ` data-act="mail-send" data-mail="${esc(draft.id)}"${canSend ? "" : " disabled"}`) +
+    actions: sending ? "" : (uncertain ? "" : btn(esc(failed ? t("cards.retry") : plain("mail.send")), "sm pri", ` data-act="mail-send" data-mail="${esc(draft.id)}"${canSend ? "" : " disabled"}`)) +
       btn(esc(plain("mail.discard")), "sm", ` data-act="mail-discard" data-mail="${esc(draft.id)}"`),
     cls: "mail-card", attrs: ` data-draft-kind="${draft.kind ?? "email"}" data-mail-card="${esc(draft.id)}" data-mail-state="${esc(draft.state)}" data-digest="${esc(draft.digest)}" data-version="${draft.version}" data-from="${esc(draft.from.key)}" data-senders="${esc(JSON.stringify(draft.senders))}"`,
   });

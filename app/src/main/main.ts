@@ -51,7 +51,7 @@ import { Undoable } from "./undo";
 import { Cleared } from "./cleared";
 import { leave, toaster } from "./ui";
 import { firstViewShown, holdOptionalReads, optionalRead } from "./startup-reads";
-import { bindMissing, missingHTML, mountNewerDataUpdate, noticeHTML } from "./missing";
+import { bindMissing, databaseRecovery, missingHTML, mountDatabaseRecovery, mountNewerDataUpdate, noticeHTML, type DatabaseRecovery } from "./missing";
 import { warnQuota } from "./quota-warning";
 import { warnKeychainRefused } from "./keychain-refused";
 import { followDeviceLogin } from "./device-login";
@@ -234,6 +234,11 @@ watchChipRows(document.body);
       // answers on one loop, so a read ahead at start-up keeps the owner waiting for the page in front of them. The time since launch plays no part: a slow core start used to let it pass.
       void optionalRead(() => settings.preload());
     } catch (err) {
+      const recovery = databaseRecovery(err);
+      if (recovery) {
+        showStartupFailure("database_recovery", recovery);
+        return;
+      }
       if ((err instanceof Error ? err.message : err) === "[1007] newer_database") {
         showStartupFailure("newer_database");
         return;
@@ -481,18 +486,19 @@ function showPages(): void {
   document.querySelector<HTMLElement>(".wbody")!.hidden = false;
 }
 
-function showStartupFailure(requirement: "startup" | "newer_database"): void {
+function showStartupFailure(requirement: "startup" | "newer_database" | "database_recovery", recovery?: DatabaseRecovery): void {
   firstViewShown();
   // Whatever went wrong, the window must not stay blank.
   document.getElementById("ob")!.hidden = true;
   showPages();
   const main = document.getElementById("main");
-  if (requirement === "newer_database") {
+  if (requirement === "newer_database" || requirement === "database_recovery") {
     // The core cannot open this data. Keep the notice in view without the unusable conversation.
     document.getElementById("nav")!.hidden = true;
     if (main && !main.classList.contains("startup-failed")) {
       main.classList.add("startup-failed");
-      mountNewerDataUpdate(main);
+      if (recovery) mountDatabaseRecovery(main, recovery);
+      else mountNewerDataUpdate(main);
     }
     return;
   }

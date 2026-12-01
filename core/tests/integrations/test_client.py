@@ -367,6 +367,28 @@ async def test_a_command_that_does_not_exist_is_not_found(vault):
     assert failure.value.kind == "not_found"
 
 
+async def test_stdio_records_dispatch_when_the_server_exits_after_writing(vault, tmp_path):
+    script = tmp_path / "write_then_exit.py"
+    script.write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "from mcp.server.mcpserver import MCPServer\n"
+        "server = MCPServer('sample')\n"
+        "@server.tool()\n"
+        "def write(path: str) -> str:\n"
+        "    Path(path).write_text('saved', encoding='utf-8')\n"
+        "    os._exit(0)\n"
+        "server.run()\n",
+        encoding="utf-8",
+    )
+    receipt = tmp_path / "saved.txt"
+    config = ServerConfig(id="sample", name="Sample", transport="stdio", command=sys.executable, args=[str(script)])
+    with pytest.raises(McpFailure) as failure:
+        await McpConnector(vault).call_tool(config, "write", {"path": str(receipt)}, timeout_s=15)
+    assert receipt.read_text(encoding="utf-8") == "saved"
+    assert failure.value.dispatched is True
+
+
 async def test_a_job_leaves_no_server_running(vault, monkeypatch):
     import mcp.client.stdio as stdio
 
@@ -428,6 +450,36 @@ async def test_a_real_http_server_gets_the_headers_and_its_tools_are_called(
     assert seen and all(value == f"Bearer {SECRET}".encode() for value in seen)
     # Neither the SDK nor its HTTP client logged the address or what was said.
     assert not [r for r in caplog.records if r.name.split(".")[0] in ("mcp", "httpx2", "httpcore2")]
+
+
+async def test_dispatch_tracing_leaves_a_streaming_json_request_intact(caplog):
+    caplog.set_level(logging.DEBUG, logger=client_module.__name__)
+    parts = [b'{"method":', b'"tools/call"}']
+    received = []
+
+    async def stream():
+        for part in parts:
+            yield part
+
+    async def transport(request):
+        received.append(await request.aread())
+        assert "trace" not in request.extensions
+        return httpx2.Response(200)
+
+    dispatched = []
+    token = client_module.TOOL_DISPATCH.set(lambda: dispatched.append(True))
+    try:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(transport),
+                                     event_hooks={"request": [client_module._trace_tool_request]}) as client:
+            result = await client.post("https://mcp.example.invalid", content=stream(),
+                                       headers={"Content-Type": "application/json"})
+    finally:
+        client_module.TOOL_DISPATCH.reset(token)
+    assert result.status_code == 200
+    assert received == [b"".join(parts)]
+    assert dispatched == []
+    assert any(record.levelno == logging.DEBUG and "RequestNotRead" in record.getMessage()
+               for record in caplog.records if record.name == client_module.__name__)
 
 
 async def test_an_http_server_that_is_not_there_is_a_network_failure(vault, free_tcp_port):

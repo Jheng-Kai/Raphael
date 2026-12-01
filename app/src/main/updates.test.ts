@@ -3,9 +3,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as api from "./api";
 import { updateHTML } from "./updates";
 import { mountUpdateNotice } from "./update-notice";
-import { mountNewerDataUpdate } from "./missing";
+import { databaseRecovery, mountDatabaseRecovery, mountNewerDataUpdate } from "./missing";
 import { toaster } from "./ui";
-import { setLocale, t } from "./i18n";
+import { LOCALES, setLocale, t } from "./i18n";
 
 vi.mock("./api", () => ({ updateControl: vi.fn() }));
 vi.mock("./ui", async original => ({ ...await original<typeof import("./ui")>(), toaster: { info: vi.fn() } }));
@@ -104,4 +104,67 @@ it.each(["idle", "error"] as const)("checks and downloads on the startup screen 
   else expect(button()?.disabled).toBe(false);
   expect(vi.mocked(api.updateControl).mock.calls).toEqual([["install"], ["status"]]);
   expect(toaster.info).not.toHaveBeenCalled();
+});
+
+it("shows localized database recovery instructions and escapes both paths", () => {
+  const panel = document.createElement("main");
+  const database = "example.sqlite3";
+  const backup = "<img src=x>.sqlite3";
+  const data = { database, backup };
+  setLocale("en");
+  const stop = mountDatabaseRecovery(panel, data);
+  try {
+    expect(panel.querySelector("img")).toBeNull();
+    expect(panel.textContent).toContain("Close Raphael");
+    for (const { id } of LOCALES) {
+      setLocale(id);
+      expect(panel.textContent).toContain(t("missing.databaseRecovery"));
+      expect(panel.querySelector("[data-startup-update]")?.textContent).toBe(t("update.now"));
+      expect(panel.textContent).toContain(database);
+      expect(panel.textContent).toContain(backup);
+    }
+    setLocale("ja");
+    expect(panel.textContent).toContain("Raphael を終了");
+  } finally { stop(); }
+  const stopWithoutBackup = mountDatabaseRecovery(panel, { database, backup: null });
+  try {
+    expect(panel.textContent).toContain(database);
+    expect(panel.textContent).not.toContain(backup);
+    expect(panel.textContent).toContain(t("missing.databaseRecoveryNoBackup"));
+  } finally { stopWithoutBackup(); }
+  expect(databaseRecovery(new Error(`[1008] database_recovery ${JSON.stringify(data)}`))).toEqual(data);
+  expect(databaseRecovery("[1007] newer_database")).toBeNull();
+});
+
+it("says the recovery copy could not be written when a backup fails", () => {
+  const panel = document.createElement("main");
+  const data = { database: "example.sqlite3", backup: null, reason: "backup" };
+  expect(databaseRecovery(new Error(`[1008] database_recovery ${JSON.stringify(data)}`))).toEqual(data);
+  const stop = mountDatabaseRecovery(panel, { database: data.database, backup: null, reason: "backup" });
+  try {
+    for (const { id } of LOCALES) {
+      setLocale(id);
+      expect(panel.textContent).toContain(t("missing.databaseBackupFailed"));
+      expect(panel.textContent).not.toContain(t("missing.databaseRecovery"));
+      expect(panel.textContent).not.toContain(t("missing.databaseRecoveryNoBackup"));
+      expect(panel.textContent).toContain(data.database);
+      expect(panel.querySelector("[data-startup-update]")?.textContent).toBe(t("update.now"));
+    }
+  } finally { stop(); }
+});
+
+it("lets the owner install an update while recovery instructions remain visible", async () => {
+  const panel = document.createElement("main");
+  setLocale("en");
+  const stop = mountDatabaseRecovery(panel, { database: "example.sqlite3", backup: null });
+  vi.mocked(api.updateControl).mockResolvedValueOnce(state("installing", "1.2.0"));
+  try {
+    const button = panel.querySelector<HTMLButtonElement>("[data-startup-update]");
+    expect(button?.textContent).toBe(t("update.now"));
+    button!.click();
+    await Promise.resolve();
+    expect(vi.mocked(api.updateControl)).toHaveBeenCalledWith("install");
+    expect(panel.textContent).toContain(t("missing.databaseRecovery"));
+    expect(panel.textContent).toContain(t("update.restart"));
+  } finally { stop(); }
 });

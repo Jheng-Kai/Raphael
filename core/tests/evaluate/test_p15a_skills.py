@@ -35,6 +35,8 @@ async def test_both_brains_create_list_and_reuse_the_same_home_skill(tmp_path, m
         second = await owner.driver.ask("reuse-procedure", member=member, session="reuse")
         assert "SK-4417" in second["text"]
         assert owner.app.members.capabilities.skills(0) == []
+        [effect] = owner.app._conn.execute("SELECT turn_id, tool FROM tool_effects").fetchall()
+        assert tuple(effect) == (first["turn_id"], "Raphael/skill_manage")
     finally:
         await owner.aclose()
 

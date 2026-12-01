@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -2494,7 +2495,7 @@ def entry_point(monkeypatch, tmp_path):
         seen.ran = (app, on_close)
         seen.output, seen.stop = output, stop
 
-    protocol = object()
+    protocol = BytesIO()
 
     def claim():  # the real one would take pytest's own stdout
         seen.steps.append("claim_stdout")
@@ -2516,11 +2517,19 @@ def test_main_builds_the_app_from_the_environment_and_serves_it(entry_point, mon
     monkeypatch.setenv("RAPHAEL_FAKE_AUDIO", str(tmp_path / "speech.wav"))
     monkeypatch.setenv("RAPHAEL_FAKE_LLM", "1")
     entry.main()
+    database_startup = entry_point.built["database_startup"]
     assert entry_point.built == {
         "data_dir": tmp_path / "data",
         "fake_audio": tmp_path / "speech.wav",
         "fake_llm": True,
+        "database_startup": database_startup,
     }
+    database_startup(True)
+    database_startup(False)
+    assert [json.loads(line) for line in entry_point.protocol.getvalue().splitlines()] == [
+        {"jsonrpc": "2.0", "method": "core.startup.database", "params": {"active": True}},
+        {"jsonrpc": "2.0", "method": "core.startup.database", "params": {"active": False}},
+    ]
     app, on_close = entry_point.ran
     assert app is entry_point.app and on_close == app.aclose
     assert entry_point.exits == []
@@ -2564,7 +2573,14 @@ def test_main_claims_stdout_before_any_native_library_is_imported():
 
 def test_main_without_a_setting_uses_the_real_things(entry_point):
     entry.main()
-    assert entry_point.built == {"data_dir": None, "fake_audio": None, "fake_llm": False}
+    database_startup = entry_point.built["database_startup"]
+    assert entry_point.built == {
+        "data_dir": None,
+        "fake_audio": None,
+        "fake_llm": False,
+        "database_startup": database_startup,
+    }
+    assert callable(database_startup)
 
 
 @pytest.mark.parametrize("value", ["0", "", "true", "yes"])

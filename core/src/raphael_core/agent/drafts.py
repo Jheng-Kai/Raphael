@@ -32,6 +32,7 @@ like the rest of the conversation, and never logged.
 """
 
 from raphael_core.ui_words import ui_word, with_ui_words
+import asyncio
 import hashlib
 import json
 import logging
@@ -44,9 +45,12 @@ from typing import TYPE_CHECKING, Any
 
 from ..clock import wall_clock_ms
 from ..protocol import invalid_params
+from ..worker import loop as worker_loop
+from .effects import CURRENT_EFFECT_KEY, result_class
+from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from .gate import ToolGate
 from .history import AgentHistory
-from .plugins import PluginHub, PluginTool
+from .plugins import PluginHub, PluginResult, PluginTool
 from .policy import Action, Approval
 from .safety import DENY, Proposed, narrow_scope, summarize
 
@@ -524,7 +528,8 @@ class EmailDrafts:
             raise invalid_params("digest must be text")
         retry_version = params.get("retry_version")
         if retry_version is not None:
-            if type(retry_version) is not int or retry_version != draft.version or draft.state != "failed" or digest != draft.digest:
+            if (type(retry_version) is not int or retry_version != draft.version or draft.state != "failed"
+                    or digest != draft.digest or draft.error == ResultClass.OUTCOME_UNKNOWN):
                 return {"draft": self._view(draft.id), "sent": False}
             # Only the owner's explicit retry creates a new attempt. Replayed clicks keep their old version.
             draft = self.store.revise(draft, send_via=draft.send_via, to=draft.to, cc=draft.cc,
@@ -558,8 +563,28 @@ class EmailDrafts:
         action = Action(tool.key, arguments)
         assert self.approve is not None, "the agent gives the drafts the door of the gate"
         approval = self.approve(action, draft.turn_id, language)
-        result = await self._gate.call_plugin(tool.key, arguments, approval=approval, action=action)
-        self.store.finish(draft.id, digest, ok=result.ok, error="" if result.ok else (result.kind or "error"))
+        from ..integrations.client import MCP_DISPATCH_STATE, McpDispatchState
+
+        token = CURRENT_EFFECT_KEY.set(f"draft:{draft.id}:{draft.version}")
+        dispatch = McpDispatchState()
+        dispatch_token = MCP_DISPATCH_STATE.set(dispatch)
+        try:
+            async with asyncio.timeout(worker_loop.TOOL_DEADLINE_S):
+                result = await self._gate.call_plugin(tool.key, arguments, approval=approval, action=action)
+        except TimeoutError:
+            terminal = result_class(False, "timeout", writes=dispatch.sent is not False)
+            result = PluginResult(False, "timeout", result_class=terminal)
+        except asyncio.CancelledError:
+            error = "cancelled" if dispatch.sent is False else ResultClass.OUTCOME_UNKNOWN
+            self.store.finish(draft.id, digest, ok=False, error=error)
+            self._changed(self.store.get(draft.id) or draft)
+            raise
+        finally:
+            MCP_DISPATCH_STATE.reset(dispatch_token)
+            CURRENT_EFFECT_KEY.reset(token)
+        terminal = result_class(result.ok, result.kind, writes=True, explicit=result.result_class)
+        error = ResultClass.OUTCOME_UNKNOWN if terminal in CHECK_EXISTING_EFFECT else result.kind or "error"
+        self.store.finish(draft.id, digest, ok=result.ok, error="" if result.ok else error)
         after = self.store.get(draft.id) or draft
         self._changed(after)
         return {"draft": self._view(draft.id), "sent": result.ok}

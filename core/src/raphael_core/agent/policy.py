@@ -296,6 +296,12 @@ class Confirmations:
         # door refuses the action if what it is given has changed since.
         return Resolution(Outcome.APPROVED, pending, Approval(_MINT, pending.id, pending.action, pending.digest))
 
+    @staticmethod
+    def restore_approval(identifier: str, action: Action, digest: str) -> Approval:
+        if action.digest != digest:
+            raise NotApproved(action.tool)
+        return Approval(_MINT, identifier, action, digest)
+
     def sweep(self) -> list[Pending]:
         """Take out the questions that have run out, and return them: the oldest first."""
         now = self._clock()

@@ -10,9 +10,11 @@ from datetime import timezone
 import pytest
 
 from raphael_core.agent.gate import ToolGate
+from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.ledger import Ledger
+from raphael_core.agent.owner_questions import SYSTEM
 from raphael_core.agent.policy import Tier
-from raphael_core.agent.tools import Tools
+from raphael_core.agent.tools import ToolResult, Tools
 from raphael_core.background.run import RunLimits, TaskRun
 from raphael_core.background.snapshot import take_snapshot
 from raphael_core.background.tasks import TaskStore
@@ -21,9 +23,43 @@ from raphael_core.brain.settings import SettingsStore
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.protocol import INVALID_PARAMS, WORKER_STOPPED, RpcError
 
-from .conftest import ARGUMENT, LOCAL_NOW, NOW_MS, RESULT, Clock, FakeModel, Meteo, call, turn
+from .conftest import ARGUMENT, LOCAL_NOW, NOW_MS, RESULT, Clock, FakeModel, Meteo, call, report, turn, until
 
 MESSAGES = [{"role": "system", "content": "S"}, {"role": "user", "content": "PRIVATE-PROMPT"}]
+
+
+@pytest.mark.parametrize("restart", [False, True], ids=["same_process", "restart"])
+async def test_background_owner_wait_keeps_one_step(make_rig, restart):
+    name = "connect_app"
+    rig = make_rig()
+    origin = AgentHistory(rig.conn, rig.wall).add(session_id="sample", question="Connect the app.",
+                                                  route="delegate", prefix="", text="", status="running")
+    shown = []
+
+    async def owner_tool(task, tool, args, **kwargs):
+        shown.append(tool)
+        return ToolResult(tool, True, {"owner_card": {"kind": tool, "id": "connection-card"}})
+
+    rig.service.use_owner_tools(owner_tool)
+    rig.client.replies = [turn("", [call(name, {"name": "Notes"}, "connect")])]
+    task_id = rig.submit()
+    rig.service.attach_turn(task_id, origin)
+    await until(lambda: rig.task(task_id).state == "waiting")
+    [pending] = [step for step in rig.steps(task_id) if step.kind == "tool"]
+    assert pending.outcome == "in_progress"
+    if restart:
+        await rig.service.aclose()
+        rig = make_rig()
+    [question] = rig.service.owner_questions.for_turn(origin)
+    rig.client.replies = [report("Connected.")]
+    rig.service.owner_questions.settle(question["id"], {"state": "completed"}, answerer=SYSTEM)
+    await rig.wait_for_reports()
+
+    assert shown == [name]
+    [completed] = [step for step in rig.steps(task_id) if step.kind == "tool"]
+    assert (completed.n, completed.tool, completed.outcome) == (pending.n, name, "ok")
+    [answer] = [message for message in rig.client.chat_calls[-1]["messages"] if message.get("tool_call_id") == "connect"]
+    assert "completed" in answer["content"]
 
 
 class Rig:
@@ -67,7 +103,7 @@ class Rig:
     async def chat(self, messages=MESSAGES, **extra):
         return await self.run.chat({"task_id": self.task_id, "messages": messages, **extra})
 
-    async def tool(self, name, arguments=None, call_id="c1"):
+    async def tool(self, name, arguments=None, call_id=None):
         return await self.run.tool(
             {"task_id": self.task_id, "name": name, "arguments": arguments or {}, "call_id": call_id}
         )
@@ -111,7 +147,7 @@ async def test_a_model_call_is_made_with_the_tools_of_the_snapshot_and_paid_into
     assert reply == {
         "content": "Looking.",
         "prompt_tokens": 100,
-        "calls": [{"id": "c1", "name": "weather", "arguments": {"city": "Taipei"}, "raw": '{"city": "Taipei"}'}],
+        "calls": [{"id": "c1", "name": "weather", "arguments": {"city": "Taipei"}, "raw": '{"city": "Taipei"}', "writes": False}],
     }
     sent = rig.client.chat_calls[0]
     # The tools the worker names are not the tools the model is offered: the snapshot's are.
