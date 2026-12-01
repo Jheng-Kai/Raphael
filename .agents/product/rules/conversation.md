@@ -1,5 +1,13 @@
 # Raphael product rules: conversation and members
 
+## A yes covers one call, and a refused call is not asked about again
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-TOOL-12 | 2026-12-02 | An owner's yes lets one call run once: the call its card or question was asked about. Another call of the same tool with the same arguments under another call id opens its own card or question, and the first one answered again, with or without the new one's digest, makes nothing. This holds in a conversation turn and in a background task. | pytest | hard | core/tests/agent/test_permission_cards.py::test_changed_call_identity_requires_new_approval; core/tests/background/test_questions.py::test_changed_call_identity_requires_new_approval; features/work-truth.md |
+| R-TOOL-13 | 2026-12-02 | After the owner says no to a call, the same call (the same tool with the same arguments) made again in that turn or that background task is answered at once with the no, and no new card or question opens. In a background task one of Raphael's own tools called with other arguments asks as usual. A connected tool the owner refused, and any other connected tool that changes something, stays declined for the rest of the task, and a conversation turn ends at the no or declines every later call that needs a yes, so a synonym is no way round a no. The no is kept in memory for that turn or task only. | pytest | hard | core/tests/agent/test_permission_cards.py::test_unchanged_denial_cannot_reopen_prompt; core/tests/background/test_questions.py::test_unchanged_denial_cannot_reopen_prompt; features/work-truth.md |
+| R-AG-37 | 2026-12-02 | A guarded call in a background task ends in exactly one way, set by the permission mode, the tool's tier and whether the task can wait for the owner: made, paused with a question, or refused before it is sent. It is never sent while it is also asked about. With no safety rule that asks or forbids, in 自動 a T1 call is made and a T2 call pauses; in 手動 and 計畫 T1 and T2 calls pause; a task that cannot wait refuses every call that would pause. T3 tools are not offered to a background task outside 全部允許, so a T3 call is refused there, and in 全部允許 every tier is made. | pytest | hard | core/tests/background/test_unattended_matrix.py::test_unattended_scope_policy_has_one_outcome; features/work-truth.md |
+
 ## The worker loop ends each call and each turn with one terminal result
 
 | ID | Date | Rule | Check | Force | Evidence |
