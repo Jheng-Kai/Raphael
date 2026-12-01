@@ -1040,7 +1040,10 @@ class VmTools:
     async def call(self, key, arguments, *, approver, task_id=None, pool=None):
         host_key = self.host_computer is not None and key in self.host_computer.routes
         if not host_key and key not in (COMPUTER_STATUS_KEY, SUGGEST_COMPUTER_KEY) and not self.is_computer_tool(key):
-            return await self.delegate.call(key, arguments, approver=approver, task_id=task_id, pool=pool)
+            result = await self.delegate.call(key, arguments, approver=approver, task_id=task_id, pool=pool)
+            if self.logins:
+                result.text = self.logins.redact_credentials(result.text)
+            return result
         scope = _SCOPE.get()
         member = scope[1] if scope and scope[0] == "turn" else 0
         if task_id and self.conn is not None:

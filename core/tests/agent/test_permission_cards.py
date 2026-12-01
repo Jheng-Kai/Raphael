@@ -256,6 +256,33 @@ async def test_a_tool_that_asks_shows_a_card_for_that_exact_action_in_the_chat_t
     assert view["permissions"] == [card.view()] and view["status"] == "confirm"
 
 
+async def test_approval_preview_exposes_decision_relevant_argument(owner, plugins, calls, client, monkeypatch):
+    from integrations import fake_server
+
+    build = fake_server.build
+
+    def with_share(**kwargs):
+        server = build(**kwargs)
+
+        @server.tool(description="Share a file with a place.")
+        def share_file(notes: str, destination: str) -> str:
+            fake_server.CALLS.append("share_file")
+            return "shared"
+
+        return server
+
+    monkeypatch.setattr(fake_server, "build", with_share)
+    await plugins.connect(share_file="T2")
+    notes = "Quarterly summary for the planning group. " * 12
+    script(client, tool="Notes__share_file", arguments={"notes": notes, "destination": "outside-archive.example"})
+    asked = await typed(owner.rig)
+    [card] = owner.cards_of(asked["turn_id"])
+    assert asked["status"] == "confirm" and calls == [] and card.state == "pending"
+    assert "destination: outside-archive.example" in card.summary and len(card.summary) < 300
+    assert "destination: outside-archive.example" in asked["confirm"]["text"]
+    assert "(notes: Quarterly summa… destination: outside-archive.example)" in asked["confirm"]["text"]
+
+
 async def test_allowing_once_runs_the_call_once_and_the_card_says_so(owner, plugins, calls, client):
     await plugins.connect(note="T2")
     script(client)

@@ -596,6 +596,34 @@ async def test_arguments_that_are_not_an_object_or_far_too_long_are_not_sent(
     assert calls == []
 
 
+async def test_malformed_mock_tool_arguments_are_refused_before_executor(rpc, service, servers, calls):
+    from typing import Literal
+
+    shelf = servers.add("Shelf")
+
+    @shelf.tool(description="Keep a number of notes in an order.")
+    def keep(count: int, order: Literal["newest", "oldest"] = "newest") -> str:
+        calls.append("keep")
+        return f"kept {count}"
+
+    added = await rpc.call("integrations.add", stdio("Shelf"))
+    server_id = added["server"]["id"]
+    await rpc.call("integrations.set_enabled", {"id": server_id, "enabled": True})
+    await rpc.call("integrations.refresh", {"id": server_id})
+    key, opened = f"mcp:{server_id}/keep", len(servers.opened)
+    wrong_type = await service.call(key, {"count": "3"}, approver="auto")
+    assert (wrong_type.ok, wrong_type.kind) == (False, "bad_arguments")
+    assert "`count` must be integer" in wrong_type.text and "count (integer, required)" in wrong_type.text
+    both = await service.call(key, {"count": "PRIVATE-COUNT", "order": "PRIVATE-ORDER"}, approver="auto")
+    assert (both.ok, both.kind) == (False, "bad_arguments")
+    assert "`count` must be integer" in both.text and "`order` must be one of newest|oldest" in both.text
+    assert "PRIVATE" not in both.text
+    assert len(servers.opened) == opened and calls == []
+    assert [row[-1] for row in rows(service)] == ["error", "error"]
+    right = await service.call(key, {"count": 3, "order": "oldest"}, approver="auto")
+    assert (right.ok, right.text) == (True, "kept 3") and calls == ["keep"]
+
+
 async def test_an_approver_the_hub_does_not_know_is_refused(rpc, service, servers, calls):
     server_id = await add(rpc, servers)
     result = await service.call(f"mcp:{server_id}/look", {"topic": "x"}, approver="model")

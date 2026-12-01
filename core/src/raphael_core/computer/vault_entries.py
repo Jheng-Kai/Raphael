@@ -217,6 +217,7 @@ class VaultEntries(LoginVault):
 
     def remember(self, member, values):
         self.values.setdefault(member, set()).update(v for v in values.values() if v)
+        self.remember_credentials(values)
 
     def plan_values(self, identifier, values, *, exact=False):
         """Check a change of the private values of one entry and return what `apply_values` writes, or None when the change

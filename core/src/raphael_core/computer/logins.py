@@ -12,6 +12,7 @@ PLACEHOLDER = "[private]"
 EDGE_VALUE, EDGE_PART = 12, 6
 PROGRAM_KEY_REDACT_MIN = 4
 ANYWHERE_MIN = 6
+CREDENTIAL_FIELDS = frozenset({"password", "value", "number", "cvc"})
 
 
 def redactable_program_key(value):
@@ -58,6 +59,7 @@ class LoginVault:
     def __init__(self, vault, *, conn=None):
         self.vault, self.conn = vault, conn
         self.values = {}
+        self.credential_values = set()
 
     def reference(self, member, site):
         identifier = hashlib.sha256(f"{member}:{origin(site)}".encode()).hexdigest()
@@ -99,7 +101,15 @@ class LoginVault:
         except (TypeError, ValueError):
             raise ValueError("invalid_login") from None
         self.values.setdefault(member, set()).update(data.values())
+        self.remember_credentials(data)
         return data
+
+    def remember_credentials(self, values):
+        self.credential_values.update(value for field, value in values.items()
+                                      if field in CREDENTIAL_FIELDS and redactable_program_key(value))
 
     def redact(self, member, text):
         return redact_values(self.values.get(member, ()), text)
+
+    def redact_credentials(self, text):
+        return redact_values(self.credential_values, text)

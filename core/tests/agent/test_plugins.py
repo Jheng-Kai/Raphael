@@ -766,3 +766,6 @@ def test_the_preview_of_arguments_is_one_short_line():
     long = preview({"text": "x" * 500})
     assert len(long) == 60 and long.endswith("…")
     assert preview({"text": "a\nb\tc\x00d"}) == "text: a b cd"
+    shared = preview({"body": "x" * 500, "to": "reader@example.org", "cc": "editor@example.org"})
+    assert shared.endswith(" to: reader@example.org cc: editor@example.org") and len(shared) == 60
+    assert len(preview({f"field{n}": "y" * 30 for n in range(9)})) == 60

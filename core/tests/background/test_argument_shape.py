@@ -78,6 +78,22 @@ def test_a_tool_whose_own_argument_is_data_is_never_told_to_unwrap_it_and_is_tol
     assert '`data` takes one of these shapes: {mode ("sql", required)' in missing
 
 
+def test_a_value_of_the_wrong_type_or_outside_its_choices_is_named_at_any_depth_and_never_repeated():
+    nested = {"type": "object", "required": ["data_source_id"], "properties": {
+        **QUERY["properties"], "filter": {"type": "object", "required": ["property"], "properties": {
+            "property": {"type": "string"}, "limit": {"type": "integer"}}}}}
+    said = shape_problem("look", nested, {"data_source_id": "x", "page_size": "PRIVATE-10", "format": "PRIVATE-csv",
+                                          "filter": {"limit": "PRIVATE-5"}})
+    assert said.startswith("look was not called: ")
+    assert "`page_size` must be integer" in said and "`format` must be one of json|markdown" in said
+    assert "`filter` needs property" in said and "`filter.limit` must be integer" in said
+    assert "`filter` takes this shape: {property (string, required); limit (integer)}." in said
+    assert "PRIVATE" not in said and "never inside another object" not in said
+    # An optional value left empty is dropped before the call, as it is sent; a union is left to the server.
+    assert shape_problem("look", nested, {"data_source_id": "x", "page_size": None, "format": ""}) is None
+    assert shape_problem("query-data-sources", UNION, {"data": {"mode": "sql"}}) is None
+
+
 def test_only_an_argument_the_server_names_and_that_holds_more_than_a_value_is_opened():
     assert inner_shape(UNION, "data").count(" | ") == 2
     assert inner_shape(QUERY, "data_source_id") == "" and inner_shape(QUERY, "nothing") == ""
@@ -115,10 +131,20 @@ async def test_a_wrapped_call_is_not_sent_and_the_model_is_told_the_shape_whole(
     assert good["ok"] and fake_server.CALLS == ["look"]
 
 
-async def test_a_server_that_refuses_the_arguments_is_told_to_the_model_with_the_shape_and_other_failures_keep_their_kind(rig):  # noqa: F811
+async def test_a_server_that_refuses_the_arguments_is_told_to_the_model_with_the_shape_and_other_failures_keep_their_kind(rig, monkeypatch):  # noqa: F811
+    from raphael_core.integrations.client import CallOutcome
+
     await rig.plugins.connect(look="T0", broken="T0")
     rig.resnap()
-    refused = await rig.tool("Notes__look", {"topic": 5})  # the right name, a number for text: the server's own validation
+    connector, call_tool = rig.plugins.hub._connector, rig.plugins.hub._connector.call_tool
+
+    async def stricter(server, tool, arguments, **kwargs):
+        if tool == "look":
+            return CallOutcome("1 validation error for lookArguments topic String should have at most 40 characters", True)
+        return await call_tool(server, tool, arguments, **kwargs)
+
+    monkeypatch.setattr(connector, "call_tool", stricter)
+    refused = await rig.tool("Notes__look", {"topic": "x" * 80})
     assert (refused["ok"], refused["kind"]) == (False, "bad_arguments")
     assert "The top-level arguments of look are: topic (string, required)" in refused["instruction"]
     assert "validation error" in refused["instruction"]
