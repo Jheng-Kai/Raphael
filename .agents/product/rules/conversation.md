@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## Every way a tool runs passes a declared control
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-TOOL-09 | 2026-12-02 | Every way the core runs a tool or an action passes a declared control before the tool runs. The API tool path, background tasks, commands for this computer, steps on the owner's desktop, drafts, connected-app event reads and the native journeys pass the one gate: its check, its call through to a connected tool, or one of its batch checks. Where the gate cannot stand, the control is named: a CLI brain's own actions go through `cli_permission`; an MCP app page calls a tool only from the owner's page and through the same dispatch; the CLI's tool server answers only its own token; the calendar read the core makes by itself passes the connector's read-only guard. A connected, computer, local, file or media tool runs only with the approver the gate decided and refuses a call the gate refused, and no other place names an approver. Every tool a model is offered, Raphael's own included, has a declared tier, and a tool with none is unknown and never runs. The inventory finds these surfaces in the code, so a new surface fails until its control is declared and a new tool fails until its tier is. | pytest | hard | core/tests/architecture/test_dispatch_inventory.py::test_execution_surface_requires_declared_gate_or_control; core/tests/architecture/test_dispatch_inventory.py::test_every_dispatch_kind_has_enforced_control; core/tests/architecture/test_dispatch_inventory.py::test_every_production_tool_has_explicit_risk_class; features/work-truth.md |
+
 ## Context compaction
 
 | ID | Date | Rule | Check | Force | Evidence |
