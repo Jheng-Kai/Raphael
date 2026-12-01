@@ -93,6 +93,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         self.guest_library = None
         self._skill_cache = {}
         self._skill_cache_revision = None
+        self._skill_detail_reads = {}
         # Triggers cover management, migrations' cascades and direct SQL writes alike.
         conn.execute("CREATE TEMP TABLE IF NOT EXISTS skill_cache_revision AS SELECT 0 AS revision")
         for table in ("member_skills", "skill_packages", "skill_sets", "member_commands"):
@@ -174,11 +175,21 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
     async def detailed_skills(self, member_id):
         while True:
             revision = self.skill_revision()
-            skills = await asyncio.to_thread(self._detailed_skills,
-                                             self._skill_detail_inputs(self._visible_skill_rows(member_id), member_id),
-                                             self.commands(member_id))
+            key = (member_id, revision)
+            read = self._skill_detail_reads.get(key)
+            if read is None:
+                inputs = self._skill_detail_inputs(self._visible_skill_rows(member_id), member_id)
+                read = asyncio.create_task(asyncio.to_thread(self._detailed_skills, inputs, self.commands(member_id)))
+                self._skill_detail_reads[key] = read
+                read.add_done_callback(lambda done, key=key: self._skill_detail_read_done(key, done))
+            skills = await asyncio.shield(read)
             if revision == self.skill_revision():
                 return skills
+
+    def _skill_detail_read_done(self, key, read):
+        self._skill_detail_reads.pop(key)
+        if not read.cancelled():
+            read.exception()
 
     def skills(self, member_id: int, *, details=True) -> list[dict]:
         if details:

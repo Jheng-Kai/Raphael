@@ -1147,7 +1147,7 @@ class AgentService:
         if type(params.get("refresh", True)) is not bool:
             raise invalid_params("refresh must be a boolean")
         if not params.get("refresh", True):
-            return cached_allowances(self._cli_brains, self.quotas)
+            return await cached_allowances(self._cli_brains, self.quotas)
         # Several askers at once (Settings opened twice, Settings and another reader) share one read and one CLI process.
         task = self._allowance_read
         if task is None or task.done():
@@ -1163,7 +1163,7 @@ class AgentService:
             result = await read_allowances(self._cli_brains)
         except Exception:
             logger.warning("Allowance read failed; keeping the last known windows")
-            return cached_allowances(self._cli_brains, self.quotas)
+            return await cached_allowances(self._cli_brains, self.quotas)
         for brain in result["brains"]:
             if brain["windows"]:
                 brain["source"] = "live"

@@ -279,9 +279,8 @@ class Connected:
     def __init__(self, connectors, fails=False):
         self.connectors, self.fails = connectors, fails
 
-    async def call(self, method, params):
-        assert method == "connectors.status" and params == {"refresh": False}
-        return {"connectors": self.connectors}
+    def views(self):
+        return self.connectors
 
     async def call_calendar(self, args):
         return await self.call_google("calendar_list_events", args)
@@ -307,7 +306,7 @@ async def test_a_model_calendar_list_waits_for_its_first_slow_read(setup, client
             await release.wait()
             return await super().call_calendar(args)
     link = Slow([{"id":"composio:googlecalendar","status":"ACTIVE","enabled_tools":["GOOGLECALENDAR_EVENTS_LIST"]}], fails)
-    home.calendar_events = ConnectedCalendar(link, link)
+    home.calendar_events = ConnectedCalendar(link)
     secretary = member(team)
     client.chats = [chat("", ("calendar_list", {})), live_said("Sample calendar checked")]
     reading = asyncio.create_task(typed(rig, "List my calendar", secretary.id))
@@ -335,7 +334,7 @@ async def test_the_calendar_tells_not_connected_and_unreadable_from_nothing_and_
     from raphael_core.home import ConnectedCalendar
     rig, team = setup
     link = Connected(connectors, fails)
-    home.calendar_events = ConnectedCalendar(link, link)
+    home.calendar_events = ConnectedCalendar(link)
     await rig.call("calendar.add", {"title": "牙醫", "start": f"{TODAY}T15:00"})
     await rig.call("home.overview", {"refresh": True})
     import asyncio
@@ -357,7 +356,7 @@ async def test_a_google_event_has_its_length_and_a_read_that_works_again_clears_
     rig, team = setup
     link = Connected([READABLE], True)
     clock = [0]
-    home.calendar_events = ConnectedCalendar(link, link, now_ms=lambda: clock[0])
+    home.calendar_events = ConnectedCalendar(link, now_ms=lambda: clock[0])
     await rig.call("home.overview", {"refresh": True})
     import asyncio
     await asyncio.gather(*home.calendar_events._tasks.values())
@@ -380,7 +379,7 @@ async def test_a_calendar_read_held_for_a_changed_tool_says_why_and_a_failed_one
     composio = {"id": "composio:googlecalendar", "status": "ACTIVE", "enabled_tools": ["GOOGLECALENDAR_EVENTS_LIST"]}
     link = Connected([composio], "descriptor_changed")
     clock = [0]
-    home.calendar_events = ConnectedCalendar(link, link, now_ms=lambda: clock[0])
+    home.calendar_events = ConnectedCalendar(link, now_ms=lambda: clock[0])
     await rig.call("home.overview", {"refresh": True})
     await asyncio.gather(*home.calendar_events._tasks.values())
     value = await rig.call("home.overview", {"ui_language": "en"})

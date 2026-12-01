@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 import asyncio
+from threading import get_ident
 
 from raphael_core.agent.cli.models import claude_cli_models, claude_models, claude_rows, agy_models, codex_models
 from raphael_core.agent.cli.discovery import brain_ref, brain_effort
@@ -96,6 +97,45 @@ print(json.dumps({"type": "control_response", "response": {"subtype": "success",
     for _ in range(2):
         await claude_cli_models(command, {**__import__("os").environ}, tmp_path, cwd=stable)
     assert seen.read_text(encoding="utf-8").splitlines() == [str(stable)] * 2
+
+
+async def test_cli_list_and_its_model_refresh_read_local_metadata_off_the_loop(tmp_path, conn, monkeypatch):
+    from raphael_core.agent.cli.discovery import CliBrains
+    from raphael_core.brain.settings import SettingsStore
+
+    brains = CliBrains(home=tmp_path, environ={}, commands={"claude": ["claude"]}, settings=SettingsStore(conn))
+    loop_thread = get_ident()
+    reads = []
+    known_models = brains._known_models
+
+    def models(name):
+        reads.append(("models", get_ident()))
+        return known_models(name)
+
+    def logged_in(name):
+        reads.append(("login", get_ident()))
+        return True
+
+    async def version(name, command):
+        return {"version": "2.1.316"}
+
+    async def list_models(*args, **kwargs):
+        return [{"id": "cli:claude:sonnet", "name": "Claude Sonnet", "is_default": True}]
+
+    monkeypatch.setattr(brains, "_known_models", models)
+    monkeypatch.setattr(brains, "logged_in", logged_in)
+    monkeypatch.setattr(brains, "_read_version", version)
+    monkeypatch.setattr("raphael_core.agent.cli.discovery.claude_cli_models", list_models)
+    try:
+        result = await brains.list()
+        await brains._model_refresh
+        claude = next(item for item in result["clis"] if item["id"] == "claude")
+        assert claude["available"] and claude["models"] and claude["version"] == "2.1.316"
+        assert brains.settings.get("agent_model").startswith("cli:claude:")
+        assert {kind for kind, _ in reads} == {"models", "login"}
+        assert all(thread != loop_thread for _, thread in reads)
+    finally:
+        await brains.aclose()
 
 
 async def test_the_claude_models_arrive_in_the_list_and_a_silent_cli_leaves_the_known_ones(tmp_path):

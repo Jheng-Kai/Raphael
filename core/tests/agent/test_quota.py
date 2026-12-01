@@ -1,6 +1,7 @@
 """Provider diagnostics become bounded quota metadata, never public diagnostic text."""
 
 from datetime import datetime, timezone
+from threading import get_ident
 import pytest
 from .test_service import make_rig  # noqa: F401
 
@@ -275,6 +276,41 @@ async def test_usage_allowances_include_persisted_exhaustion_without_provider_pr
     result = await rig.call("usage.allowances", {})
     assert result["quotas"] == [{"provider":"claude", "reset_at_ms":None}]
     assert result["brains"][0]["id"] == "codex"
+
+
+@pytest.mark.parametrize("refresh", [False, True])
+async def test_usage_allowances_probes_local_clis_off_the_loop_on_every_read(make_rig, monkeypatch, refresh):
+    from raphael_core.agent.cli import allowances
+
+    rig = make_rig()
+    brains = rig.service._cli_brains
+    loop_thread = get_ident()
+    reads = []
+    live = []
+
+    def command(name):
+        reads.append(("command", name, get_ident()))
+        return ["codex"] if name == "codex" else None
+
+    def logged_in(name):
+        reads.append(("login", name, get_ident()))
+        return True
+
+    async def windows(_brains):
+        live.append(70 + len(live))
+        return {"windows": [{"period": "fiveHour", "remaining_percent": live[-1], "resets_at": None}]}
+
+    monkeypatch.setattr(brains, "command", command)
+    monkeypatch.setattr(brains, "logged_in", logged_in)
+    monkeypatch.setattr(allowances, "_codex_windows", windows)
+    results = [await rig.call("usage.allowances", {"refresh": refresh}) for _ in range(2)]
+    if refresh:
+        assert [result["brains"][0]["windows"][0]["remaining_percent"] for result in results] == [70, 71]
+    else:
+        assert all(result["brains"][0]["source"] == "unavailable" for result in results)
+        assert live == []
+    assert [(kind, name) for kind, name, _ in reads].count(("login", "codex")) == 2
+    assert all(thread != loop_thread for _, _, thread in reads)
 
 
 async def test_usage_allowances_prefers_live_then_timestamped_reports(make_rig, monkeypatch):

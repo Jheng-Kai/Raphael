@@ -1154,7 +1154,7 @@ class App(Router):
         self.vm_tools.scope_busy = computer_scope_busy
         self.vm_tools.suggestions.notify = self.notify
         self.vm_tools.suggestions.resume = self.agent.resume_on_computer
-        self.home = HomeOverview(self._conn, self, self.members, calendar_events=ConnectedCalendar(self, self.connectors, notify=self.notify))
+        self.home = HomeOverview(self._conn, self, self.members, calendar_events=ConnectedCalendar(self.connectors, notify=self.notify))
         self.home.register()
         self.calendar.shown, self.calendar.zone, self.calendar.google_state = self.home.between, self.home.zone, self.home.google_state
         self.vm.timezone = lambda: self.home.timezone_name
@@ -2024,12 +2024,13 @@ class App(Router):
                 await self._give_meter_back()
         else:
             devices = await asyncio.to_thread(kit.current_input_devices)
+        automatic_device = await asyncio.to_thread(kit.automatic_device_name)
         return {
             "devices": [
                 {"index": d.index, "name": d.name, "is_default": d.is_default} for d in devices
             ],
             "selected": self._device_name,
-            "automatic_device": kit.automatic_device_name(),
+            "automatic_device": automatic_device,
         }
 
     async def _audio_set_device(self, params: dict) -> dict:

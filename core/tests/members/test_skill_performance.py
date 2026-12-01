@@ -3,7 +3,7 @@
 import asyncio
 from pathlib import Path
 from statistics import median
-from threading import Event
+from threading import Event, get_ident
 from time import perf_counter
 
 import pytest
@@ -87,6 +87,37 @@ async def test_member_viewing_and_unread_changes_do_not_open_skill_paths(rig, mo
     await rig.call("members.unread", {"id": member})
     await rig.call("members.read", {"id": member})
     assert member not in rig.service.store.unread_from()
+
+
+async def test_overlapping_skill_lists_share_one_off_loop_read_and_a_later_list_reads_fresh(rig, monkeypatch):
+    service = rig.service
+    cap = service.capabilities
+    member = service.store.create_member(name="Reader", role="Research").id
+    document = "---\nname: notes\ndescription: Review notes\n---\nSteps"
+    own = cap.keep_skill(member, "owner", document)
+    await rig.call("skills.library.import", {"text": document.replace("notes", "drafts"), "access": [member]})
+    params = {"member_id": member}
+    expected = {"skills": cap.skills(member), "sets": [], "library": service.packages.for_member(member)}
+    read_bytes = Path.read_bytes
+    loop_thread = get_ident()
+    reads = []
+
+    def read(path):
+        if path.name == "SKILL.md":
+            reads.append((path, get_ident()))
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read)
+    answers = await asyncio.gather(*(rig.call("members.skills.list", params) for _ in range(2)))
+    assert answers == [expected, expected]
+    assert len(reads) == len({path for path, _ in reads}) == 2
+    assert all(thread != loop_thread for _, thread in reads)
+
+    path = cap.homes.home(member) / "skills" / str(own["id"]) / "SKILL.md"
+    path.write_text(document + "\nNew steps", encoding="utf-8")
+    current = await rig.call("members.skills.list", params)
+    previous = next(skill["revision"] for skill in expected["skills"] if skill["name"] == "notes")
+    assert next(skill["revision"] for skill in current["skills"] if skill["name"] == "notes") != previous
 
 
 async def test_cached_skill_names_follow_all_skill_and_package_writes(rig, tmp_path):

@@ -316,7 +316,7 @@ async def test_audited_google_overlap_at_all_three_range_filters(home):
     from raphael_core.home import ConnectedCalendar
     day = lambda n: int(datetime(2026, 11, n, tzinfo=UTC).timestamp() * 1000)
     trip = {"id": "trip", "start": {"date": "2026-11-19"}, "end": {"date": "2026-11-22"}}
-    calendar = ConnectedCalendar(None, None)
+    calendar = ConnectedCalendar(None)
     response = {"items": [trip]}
     events = calendar._parse(response, day(20), day(21))
     assert len(events) == 1 and events[0]["end_ms"] == day(22)

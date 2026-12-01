@@ -122,6 +122,7 @@ class ConnectorsService:
         # Counts the keys saved: a list fetched with an earlier key is never kept once another key took its place (#320).
         self._key_generation = 0
         self._catalog_renewal: asyncio.Task | None = None
+        self._catalog_lock = asyncio.Lock()
         self.vault = vault
         self.hub = integrations
         self.composio = ComposioClient(lambda: vault.get(KEY), transport=transport, now=now)
@@ -420,6 +421,10 @@ class ConnectorsService:
         # Publish only a complete snapshot; a failed refresh must not replace the last good list.
         if not self.vault.filled(KEY):
             raise ConnectorFailure("missing_key")
+        async with self._catalog_lock:
+            return await self._catalog()
+
+    async def _catalog(self):
         before = self._store_catalog
         if before is None and not self._catalog_read:
             # A new run starts from the last good list on disk, which answers at once; an old one is renewed after.
@@ -989,6 +994,9 @@ class ConnectorsService:
         self._save()
         return {"connector": self._view(entry)}
 
+    def views(self) -> list[dict]:
+        return [self._view(c) for c in self.store.connectors.values()]
+
     async def status(self, params):
         refresh = params.get("refresh", True)
         if type(refresh) is not bool:
@@ -1003,7 +1011,8 @@ class ConnectorsService:
                 await self.watch_once(fresh_for=ACCOUNTS_FRESH_S)
             except KeyringError:
                 pass
-        if refresh and self.vault.filled(KEY) and not self._lock.locked() and not self.login_pending:
+        configured = await asyncio.to_thread(self.vault.filled, KEY)
+        if refresh and configured and not self._lock.locked() and not self.login_pending:
             async with self._lock:
                 await self._read_accounts()
                 await self._session()
@@ -1011,7 +1020,7 @@ class ConnectorsService:
                                           {"is_connected": "true", "limit": 50})
                 await self._patch()
                 self._save()
-        elif self.vault.filled(KEY) and not self._lock.locked() and any(
+        elif configured and not self._lock.locked() and any(
                 self._stale(a) for c in self.store.connectors.values() if c.kind == "composio" for a in c.accounts):
             async with self._lock:
                 await self._sweep()
@@ -1021,9 +1030,11 @@ class ConnectorsService:
             async with self._lock:
                 await self.sync_google()
                 self._save()
-        return {"connectors": [self._view(c) for c in self.store.connectors.values()],
-                "composio_configured": self.vault.filled(KEY),
-                "google_configured": self.vault.filled(PREFIX + "client_id"),
+        composio_configured, google_configured = await asyncio.gather(
+            asyncio.to_thread(self.vault.filled, KEY), asyncio.to_thread(self.vault.filled, PREFIX + "client_id"))
+        return {"connectors": self.views(),
+                "composio_configured": composio_configured,
+                "google_configured": google_configured,
                 "duplicate_google_paths": "google" in self.store.connectors and any(
                     c.id in ("composio:gmail", "composio:googlecalendar") and c.status == "ACTIVE"
                     for c in self.store.connectors.values())}
@@ -1083,14 +1094,17 @@ class ConnectorsService:
         await self._read_accounts()
         self._save()
 
+    def _account_watch_vault_ready(self):
+        return self.vault.filled(KEY) and (not keychain.asks() or self.composio.key_read or self.vault.read_in_run(KEY))
+
     async def watch_once(self, *, fresh_for: float = 0) -> str:
         """One read for the watch: only while some app is connected, the key is there, nothing holds the lock or waits for a
         sign-in, and (on a Mac, where reading the key asks the owner) the key was already read in this run. A read made
         less than `fresh_for` seconds ago stands."""
         connected = any(a["status"] == "ACTIVE" for c in self.store.connectors.values() if c.kind == "composio" for a in c.accounts)
         # On a Mac the key counts as read once any part of this run read it: Composio's own calls, or the members' tools.
-        if (not connected or not self.vault.filled(KEY) or self._lock.locked() or self.login_pending
-                or (keychain.asks() and not (self.composio.key_read or self.vault.read_in_run(KEY)))):
+        if (not connected or not await asyncio.to_thread(self._account_watch_vault_ready)
+                or self._lock.locked() or self.login_pending):
             return "skipped"
         if fresh_for and self._read_at is not None and self.now() - self._read_at < fresh_for:
             return "skipped"

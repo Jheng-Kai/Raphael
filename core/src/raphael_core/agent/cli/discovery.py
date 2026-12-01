@@ -554,10 +554,11 @@ class CliBrains:
         chosen = effort if effort in levels else next((e for e in ("low", "medium", "none", "minimal") if e in levels), levels[0])
         return entry.get("effort_models", {}).get(chosen) or f"{base}?effort={chosen}"
 
-    def _recommended_models(self, name):
+    def _recommended_models(self, name, models=None):
         from ...brain.first_models import recommendations
 
-        rows = self._known_models(name) or [{"id": f"cli:{name}"}]
+        rows = self._known_models(name) if models is None else models
+        rows = rows or [{"id": f"cli:{name}"}]
         return recommendations([{**row, "id": runnable_model(row)} for row in rows])
 
     def starting_answer_model(self) -> str:
@@ -566,12 +567,12 @@ class CliBrains:
                 return answer
         return ""
 
-    def _fill_models(self, name):
+    def _fill_models(self, name, models=None):
         from ...brain.settings import SettingsStore
         if isinstance(self.settings, SettingsStore):
             # A subscription program answers and takes quick questions; dictation's tidying stays fast, so it is never filled
             # with a program started for every phrase, and the program hears nothing (R-DEFAULT-05).
-            choices = {role: model for role, model in self._recommended_models(name).items() if role in ("answer", "quick")}
+            choices = {role: model for role, model in self._recommended_models(name, models).items() if role in ("answer", "quick")}
             self.settings.fill_models(NAMES[name], choices, self.notify)
 
     async def _one(self, name):
@@ -623,7 +624,7 @@ class CliBrains:
             for item in value["clis"]:
                 if item["available"] and item["id"] not in before:
                     if item["models"] or not self._needs_models(item["id"]):
-                        self._fill_models(item["id"])
+                        self._fill_models(item["id"], item["models"])
                     else:
                         self._fill_after_refresh.add(item["id"])
             if self._previous is not None and self._previous != value and self.notify:
@@ -650,12 +651,16 @@ class CliBrains:
             lifetime = 60
         return name not in self._models_at or self._last_used - self._models_at[name] > lifetime
 
-    def _may_list(self, name, command):
+    async def _may_list(self, name, command):
         """Whether this CLI's models are asked for now: an available CLI's; and Antigravity's whenever it is installed and
         connected, since its list is also what it says of its own sign-in (R-CLI-SIGNIN-07)."""
         if name == "gemini":
             return bool(command) and not self.disconnected(name)
-        return self.available(name, command=command)
+        return await self._available_for_command(name, command)
+
+    async def _available_for_command(self, name, command):
+        logged_in = await asyncio.to_thread(self.logged_in, name) if command else False
+        return cli_available(command, logged_in, self.disconnected(name))
 
     def _antigravity_folder(self):
         """The private Gemini folder Antigravity is asked in, as a member's run is (drivers.py `antigravity_home`): none of the
@@ -677,17 +682,17 @@ class CliBrains:
                 if str(error) != "signed_out":
                     raise
                 models = None
-            was = self.logged_in("gemini")
+            was = await asyncio.to_thread(self.logged_in, "gemini")
             self._verdict["gemini"] = (models is not None, stamp)
             if models is None:
                 self._models.pop("gemini", None)
-            if self.logged_in("gemini") != was:
+            if await asyncio.to_thread(self.logged_in, "gemini") != was:
                 self._changed()
             return models
 
     async def _refresh_one(self, name):
         command = await asyncio.to_thread(self.command, name)
-        if not self._needs_models(name) or not self._may_list(name, command):
+        if not self._needs_models(name) or not await self._may_list(name, command):
             return
         try:
             if name == "claude":
@@ -713,8 +718,8 @@ class CliBrains:
         finally:
             if name in self._fill_after_refresh:
                 self._fill_after_refresh.discard(name)
-                if self.available(name, command=command):
-                    self._fill_models(name)
+                if await self._available_for_command(name, command):
+                    self._fill_models(name, await asyncio.to_thread(self._known_models, name))
         self._models_at[name] = asyncio.get_running_loop().time()
 
     async def _refresh_models(self):
