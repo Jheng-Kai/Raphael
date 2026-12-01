@@ -191,10 +191,17 @@ with coordinate click, double-click and scroll, and type or press keys in the
 focused control. `get_browser_state` includes nodes and marked text from reachable
 iframes, including frames with their own attached CDP sessions. Each frame has
 its own ID in the refs. All frames share the 200-ref and 12,000-character limits,
-and the query matches across frames. An unreadable frame gets one line with its
-origin. Ref actions resolve in the frame that owns the node, and a drag uses its
-position in the top-level viewport. A stale click ref is retried once when there
-is a unique role and name across frames and the match is in the original frame.
+and the query matches across frames. A read inspects at most 20 child frames
+within one two-second budget, including discovery and privacy checks, and stops
+when refs fill. Unreadable-frame notes share 2,000 characters so the main text
+stays visible. Each note shows a validated HTTP or HTTPS scheme, host and port
+within 268 characters, or says another site. The main document's navigation
+invalidates a read in progress. Child frame changes leave the main page readable.
+A requested screenshot is withheld if the frame scan or its privacy recheck
+cannot finish within the frame budget. Ref actions resolve in the frame that
+owns the node. A drag uses the top-level viewport and checks each frame ref for
+private forms. A stale click ref is retried once when the scan covered the
+candidate frames and found a unique role and name in the original frame.
 Sign-in, verification and payment still use the owner's takeover. Offline
 coverage is in `core/tests/computer/test_host_page_frames.py`.
 A page's JavaScript dialog, which a headless Chrome never draws, shows over the page in

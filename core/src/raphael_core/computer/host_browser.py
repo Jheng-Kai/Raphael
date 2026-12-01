@@ -1220,7 +1220,6 @@ class HostBrowser:
         if tab.dialog_session in sessions:
             tab.dialog = tab.dialog_session = None
             tab.dialog_opened.clear()
-        tab.document += 1
         tab.refs.clear()
 
     def _event(self, method, params, session):
@@ -1266,7 +1265,6 @@ class HostBrowser:
                     self._detach_frames(tab, previous.session)
                 tab.frame_sessions[frame_id] = FrameSession(child_session, session, info.get("url", ""))
                 tab.frames.add(frame_id)
-                tab.document += 1
                 tab.refs.clear()
                 self._send(child_session, "Page.enable", {})
                 self._send(child_session, "Target.setAutoAttach", ATTACH_IFRAMES)
@@ -1285,9 +1283,9 @@ class HostBrowser:
             for tab in self.tabs.values():
                 if tab.session == session:
                     tab.refs.clear()
-                    tab.document += 1
                     tab.frames.add(params["frame"]["id"])
                     if "parentId" not in params["frame"]:
+                        tab.document += 1
                         tab.main_frame = params["frame"]["id"]
                         # A new document: the old one's file input is gone, and a sign-in prompt still open belonged
                         # to a navigation Chrome left for this one.
@@ -1298,7 +1296,6 @@ class HostBrowser:
                         self._update_page(tab, url=params["frame"]["url"])
                 elif any(frame.session == session for frame in tab.frame_sessions.values()):
                     tab.refs.clear()
-                    tab.document += 1
                     tab.frames.add(params["frame"]["id"])
         elif method in ("Page.loadEventFired", "Page.navigatedWithinDocument"):
             for tab in self.tabs.values():
@@ -1311,7 +1308,6 @@ class HostBrowser:
         elif method == "Page.frameDetached":
             if (tab := self._tab_for_session(session)) is not None:
                 tab.refs.clear()
-                tab.document += 1
                 tab.frames.discard(params["frameId"])
         elif method == "Page.javascriptDialogOpening":
             if params.get("type") == "beforeunload" and session in self.closing_sessions:

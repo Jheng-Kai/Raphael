@@ -2,11 +2,13 @@
 
 import asyncio
 import json
+import re
 import secrets
 import unicodedata
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
+from itertools import count, islice
 from types import SimpleNamespace
 from urllib.parse import urljoin, urlsplit
 
@@ -147,6 +149,14 @@ FRAME_POINT = r"""function(point) {
 }"""
 
 TEXT_LIMIT = 12000
+REF_LIMIT = 200
+FRAME_LIMIT = 20
+FRAME_READ_TIMEOUT = 2.0
+FRAME_NOTE_LIMIT = 2000
+FRAME_HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+FRAME_AUTHORITY = re.compile(rf"(?:\[[0-9a-f:.]+\]|{FRAME_HOST_LABEL}(?:\.{FRAME_HOST_LABEL})*\.?)(?::[0-9]{{1,5}})?",
+                             re.ASCII | re.IGNORECASE)
+URL_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 PAGE_TEXT = ("({url: location.href, title: document.title.slice(0, 300), "
              f"text: (document.body?.innerText || '').slice(0, {TEXT_LIMIT})}})")
 
@@ -268,42 +278,28 @@ def ax_value(node, key):
     return node.get(key, {}).get("value", "")
 
 
-async def page_frames(browser, tab):
-    tree = (await browser.command(tab, "Page.getFrameTree"))["frameTree"]
-    root = tree["frame"]["id"]
-    records = {}
-
-    def record_branch(branch, session, parent=None):
-        info = branch["frame"]
-        records[info["id"]] = (info.get("url", ""), session, info.get("parentId", parent))
-        for child in branch.get("childFrames", []):
-            record_branch(child, session, info["id"])
-
-    record_branch(tree, None)
-    attachments = dict(tab.frame_sessions)
-    session_roots = {tab.session: root, **{frame.session: frame_id for frame_id, frame in attachments.items()}}
-    for frame_id, attached in attachments.items():
-        url, _, parent = records.get(frame_id, (attached.url, None, session_roots.get(attached.parent, root)))
-        records[frame_id] = url, attached.session, parent
-        with suppress(BrowserError, OSError, TimeoutError):
-            branch = (await browser.frame_command(tab, attached.session, "Page.getFrameTree"))["frameTree"]
-            record_branch(branch, attached.session, parent)
-
-    frames = {}
-
-    def frame_for(frame_id):
-        if frame_id not in frames:
-            url, session, parent = records[frame_id]
-            frames[frame_id] = PageFrame(frame_id, url, session, frame_for(parent) if parent in records else None)
-        return frames[frame_id]
-
-    return [frame_for(frame_id) for frame_id in records]
+def tree_frames(tree, parent, attachments, known):
+    for child in tree.get("childFrames", ()):
+        info = child["frame"]
+        frame_id = info["id"]
+        if (frame := known.get(frame_id)) is None:
+            attached = attachments.get(frame_id)
+            frame = known[frame_id] = PageFrame(frame_id, info.get("url", ""),
+                                                attached.session if attached else parent.session, parent)
+            yield frame
+        yield from tree_frames(child, frame, attachments, known)
 
 
-async def unlisted_frames(browser, tab, frame, nodes, known):
+def iframe_backends(nodes):
     for node in nodes:
-        if ax_value(node, "role") not in ("Iframe", "IframePresentational") or not (backend := node.get("backendDOMNodeId")):
-            continue
+        if ax_value(node, "role") in ("Iframe", "IframePresentational") and (backend := node.get("backendDOMNodeId")):
+            yield backend
+
+
+async def unlisted_frames(browser, tab, frame, nodes, known, probes):
+    for backend in iframe_backends(nodes):
+        if next(probes) >= FRAME_LIMIT:
+            break
         with suppress(BrowserError, OSError, TimeoutError, ValueError):
             result = await browser.frame_command(tab, frame.session, "DOM.describeNode", {"backendNodeId": backend, "depth": 0})
             element = result.get("node", {})
@@ -311,20 +307,37 @@ async def unlisted_frames(browser, tab, frame, nodes, known):
             source = dict(zip(attrs[::2], attrs[1::2])).get("src", "")
             frame_id = element.get("frameId") or (f"iframe-{backend}" if source else None)
             if frame_id and frame_id not in known:
-                known.add(frame_id)
-                yield PageFrame(frame_id, urljoin(frame.url, source) if source else "about:blank", frame.session, frame)
+                url = ""
+                if not URL_CONTROL.search(source) and not source.startswith(" "):
+                    with suppress(ValueError):
+                        if source.startswith("//"):
+                            url = f"{urlsplit(frame.url).scheme}:{source}"
+                        elif urlsplit(source).scheme:
+                            url = source
+                        else:
+                            url = urljoin(frame.url, source or "about:blank")
+                child = known[frame_id] = PageFrame(frame_id, url, frame.session, frame)
+                yield child
 
 
 def frame_origin(url):
-    with suppress(ValueError):
+    if URL_CONTROL.search(url) or url.startswith(" "):
+        return "another site"
+    try:
         parts = urlsplit(url)
-        if parts.scheme in ("http", "https") and parts.hostname:
-            host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
-            port = parts.port
-            if port is not None and port != (443 if parts.scheme == "https" else 80):
-                host += f":{port}"
-            return f"{parts.scheme}://{host}"
-    return "an unknown origin"
+        if (parts.scheme not in ("http", "https") or len(parts.netloc) > 260
+                or not FRAME_AUTHORITY.fullmatch(parts.netloc)):
+            return "another site"
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return "another site"
+    if len(host.rstrip(".")) > 253:
+        return "another site"
+    if ":" in host:
+        host = f"[{host}]"
+    if port is not None and port != (443 if parts.scheme == "https" else 80):
+        host += f":{port}"
+    return f"{parts.scheme}://{host}"
 
 
 def bounded_text(sections):
@@ -345,37 +358,22 @@ async def snapshot(browser, tab, arguments, *, retry=None):
     if reason := await private_form(browser, tab):
         return {**tab_ids(tab), "owner_needed": reason}, []
     revision = tab.document
-    frames = await page_frames(browser, tab)
-    main = frames[0]
+    tree = (await browser.command(tab, "Page.getFrameTree"))["frameTree"]
+    root = tree["frame"]
+    main = PageFrame(root["id"], root.get("url", ""), None)
     page, _ = await evaluate_frame(browser, tab, main, PAGE_TEXT)
+    main_nodes = (await browser.command(tab, "Accessibility.getFullAXTree", {"depth": 16}))["nodes"]
     sections = [("", page["text"])]
-    known = {frame.id for frame in frames}
     readable_frames = []
     prefix = secrets.token_hex(4)
     refs = []
     actions = {}
     query = arguments.get("query", "").casefold()
     matches = {}
-    for frame in frames:
+
+    def add_refs(frame, nodes):
         is_main = frame is main
         frame_name = "main" if is_main else frame.id
-        try:
-            if not is_main:
-                if reason := await frame_private_form(browser, tab, frame):
-                    return {**tab_ids(tab), "owner_needed": reason}, []
-                text, _ = await evaluate_frame(browser, tab, frame, PAGE_TEXT)
-            params = {"depth": 16, **({"frameId": frame.id} if not is_main else {})}
-            nodes = (await browser.frame_command(tab, frame.session, "Accessibility.getFullAXTree", params))["nodes"]
-        except (BrowserError, OSError, TimeoutError):
-            if is_main:
-                raise
-            sections.append((f"[Frame {frame_name}] Cannot read content from {frame_origin(frame.url)}.", ""))
-            continue
-        if not is_main:
-            readable_frames.append(frame)
-            if text["text"]:
-                sections.append((f"[Frame {frame_name}]\n", text["text"]))
-        frames.extend([child async for child in unlisted_frames(browser, tab, frame, nodes, known)])
         for node in nodes:
             role, label = ax_value(node, "role"), ax_value(node, "name")
             if node["ignored"] or role in ("none", "generic", "InlineTextBox"):
@@ -384,7 +382,7 @@ async def snapshot(browser, tab, arguments, *, retry=None):
             target = backend if is_main or not backend else FrameNode(backend, frame)
             if retry == (role, label) and backend:
                 matches[frame_name, backend] = target
-            if len(refs) >= 200 or query and query not in f"{role} {label}".casefold():
+            if len(refs) >= REF_LIMIT or query and query not in f"{role} {label}".casefold():
                 continue
             row = {"role": role, "name": str(label)[:400], "frame": frame_name, "actions": []}
             if backend:
@@ -398,14 +396,89 @@ async def snapshot(browser, tab, arguments, *, retry=None):
                 if row["actions"]:
                     actions[ref] = (target, row)
             refs.append(row)
+
+    add_refs(main, main_nodes)
+    attachments = dict(tab.frame_sessions)
+    has_frames = tree.get("childFrames") or attachments or any(iframe_backends(main_nodes))
+    expanded = not has_frames
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + FRAME_READ_TIMEOUT
+    if has_frames and len(refs) < REF_LIMIT:
+        known = {main.id: main}
+        frames = list(islice(tree_frames(tree, main, attachments, known), FRAME_LIMIT + 1))
+        session_roots = {tab.session: main}
+        for frame_id, attached in attachments.items():
+            if len(frames) > FRAME_LIMIT:
+                break
+            if (frame := known.get(frame_id)) is None:
+                parent = session_roots.get(attached.parent, main)
+                frame = known[frame_id] = PageFrame(frame_id, attached.url, attached.session, parent)
+                frames.append(frame)
+            session_roots[attached.session] = frame
+
+        probes = count()
+        note_room = FRAME_NOTE_LIMIT
+
+        async def discover(frame, nodes):
+            if len(frames) < FRAME_LIMIT:
+                async for child in unlisted_frames(browser, tab, frame, nodes, known, probes):
+                    frames.append(child)
+                    if len(frames) >= FRAME_LIMIT:
+                        break
+
+        with suppress(TimeoutError):
+            async with asyncio.timeout_at(deadline):
+                await discover(main, main_nodes)
+                for index, frame in enumerate(frames):
+                    if index >= FRAME_LIMIT or len(refs) >= REF_LIMIT or loop.time() >= deadline:
+                        break
+                    heading = f"[Frame {frame.id[:80]}]"
+                    try:
+                        if frame.id in attachments:
+                            with suppress(BrowserError, OSError, TimeoutError):
+                                branch = (await browser.frame_command(tab, frame.session, "Page.getFrameTree"))["frameTree"]
+                                frame = replace(frame, url=branch["frame"].get("url", frame.url))
+                                frames.extend(islice(tree_frames(branch, frame, attachments, known),
+                                                     max(0, FRAME_LIMIT + 1 - len(frames))))
+                        if reason := await frame_private_form(browser, tab, frame):
+                            return {**tab_ids(tab), "owner_needed": reason}, []
+                        text, _ = await evaluate_frame(browser, tab, frame, PAGE_TEXT)
+                        params = {"depth": 16, "frameId": frame.id}
+                        nodes = (await browser.frame_command(tab, frame.session, "Accessibility.getFullAXTree", params))["nodes"]
+                        if reason := await frame_private_form(browser, tab, frame):
+                            return {**tab_ids(tab), "owner_needed": reason}, []
+                    except (BrowserError, OSError, TimeoutError):
+                        note = f"{heading} Cannot read content from {frame_origin(frame.url)}."
+                        if (cost := len(note) + 1) <= note_room:
+                            sections.append((note, ""))
+                            note_room -= cost
+                        continue
+                    readable_frames.append(frame)
+                    if text["text"]:
+                        sections.append((heading + "\n", text["text"]))
+                    add_refs(frame, nodes)
+                    if len(refs) >= REF_LIMIT and any(iframe_backends(nodes)):
+                        break
+                    if len(refs) < REF_LIMIT:
+                        await discover(frame, nodes)
+                else:
+                    expanded = len(frames) < FRAME_LIMIT and next(probes) <= FRAME_LIMIT
+
     blocks = []
-    if arguments.get("include_screenshot"):
+    if arguments.get("include_screenshot") and expanded:
         blocks.append(await screenshot_image(browser, tab))
     if reason := await private_form(browser, tab):
         return {**tab_ids(tab), "owner_needed": reason}, []
-    for frame in readable_frames:
-        if reason := await frame_private_form(browser, tab, frame):
-            return {**tab_ids(tab), "owner_needed": reason}, []
+    if blocks and readable_frames:
+        try:
+            async with asyncio.timeout_at(deadline):
+                for frame in readable_frames:
+                    if loop.time() >= deadline:
+                        raise TimeoutError
+                    if reason := await frame_private_form(browser, tab, frame):
+                        return {**tab_ids(tab), "owner_needed": reason}, []
+        except (BrowserError, OSError, TimeoutError):
+            blocks.clear()
     if tab.document != revision:
         raise BrowserError("browser_page_changed")
     tab.refs.update(actions)
@@ -413,7 +486,7 @@ async def snapshot(browser, tab, arguments, *, retry=None):
         browser._update_page(tab, title=page["title"])
     data = {**tab_ids(tab), "page": {**page, "text": bounded_text(sections)}, "refs": refs,
             "snapshot": {"complete": False, "continuation": None}}
-    if len(matches) == 1:
+    if expanded and len(matches) == 1:
         ((frame, _), target), = matches.items()
         data["retry_backend"] = (frame, target)
     return data, blocks
@@ -676,6 +749,8 @@ async def drag_end(browser, tab, arguments, ref, x, y):
         if entry is None or "drag" not in entry[1]["actions"]:
             raise BrowserError("browser_current_ref_required")
         backend = entry[0]
+        if isinstance(backend, FrameNode) and (reason := await frame_private_form(browser, tab, backend.frame)):
+            return None, {"reason": reason}
         point = await on_ref(browser, tab, backend, DRAG_POINT)
         if isinstance(point, str):
             raise BrowserError(point)

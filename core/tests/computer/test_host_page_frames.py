@@ -153,6 +153,112 @@ async def test_an_unreadable_cross_origin_frame_names_its_origin_once(tmp_path, 
     assert {row["frame"] for row in state["refs"]} == {"main"}
 
 
+@pytest.mark.parametrize("navigation", ["child", "remote-child", "main"])
+async def test_navigation_during_state_only_invalidates_the_main_document(tmp_path, monkeypatch, navigation):
+    browser, tab, cdp = rig(tmp_path, remote=navigation == "remote-child")
+    original_call = cdp.call
+
+    async def call(method, params=None, *, session=None):
+        if method == "Accessibility.getFullAXTree" and "frameId" not in params:
+            frame = cdp.main if navigation == "main" else cdp.child
+            browser._event("Page.frameNavigated", {"frame": {**frame, "url": frame["url"] + "?next=1"}},
+                           tab.session if navigation == "main" else cdp.child_session)
+        return await original_call(method, params, session=session)
+
+    monkeypatch.setattr(cdp, "call", call)
+    try:
+        if navigation == "main":
+            with pytest.raises(BrowserError, match="browser_page_changed"):
+                await tool(browser, "get_browser_state", {})
+        else:
+            state = await tool(browser, "get_browser_state", {})
+            assert state["page"]["url"] == cdp.main["url"]
+            assert any(row["name"] == "Preview" for row in state["refs"])
+    finally:
+        await browser.aclose()
+
+
+@pytest.mark.parametrize("full", [False, True], ids=["many-frames", "full-refs"])
+async def test_state_bounds_frame_reads_and_notes_before_main_text_is_lost(tmp_path, monkeypatch, full):
+    browser, tab, cdp = rig(tmp_path)
+    cdp.text["top"] = "Main text survives " * 800
+    if full:
+        cdp.nodes["top"] = [node("button", "Top", 100 + index) for index in range(200)]
+    frames = [{"id": f"frame-{index}", "parentId": "top",
+               "url": f"https://{'a' * 63}.{'b' * 63}.{'c' * 63}.example.test"} for index in range(205)]
+    original_call = cdp.call
+    visits = []
+
+    async def call(method, params=None, *, session=None):
+        if method == "Page.getFrameTree":
+            return {"frameTree": {"frame": cdp.main, "childFrames": [
+                {"frame": cdp.child}, *({"frame": frame} for frame in frames),
+            ]}}
+        if method == "Page.createIsolatedWorld" and params["frameId"] != "top":
+            visits.append(params["frameId"])
+            if params["frameId"] != cdp.child["id"]:
+                raise BrowserError("chrome_command_failed")
+        return await original_call(method, params, session=session)
+
+    monkeypatch.setattr(cdp, "call", call)
+    state, _ = await host_page.snapshot(browser, tab, {})
+    page = state["page"]["text"]
+    assert len(set(visits)) == (0 if full else 20)
+    assert len(page) <= 12000 and page.count("Main text survives") > 500
+    assert sum(len(line) + 1 for line in page.splitlines() if line.startswith("[Frame ")) <= 2000
+    if not full:
+        assert "Cannot read content" in page and "Drag the preview" in page
+
+
+@pytest.mark.parametrize("remote", [False, True], ids=["frame-read", "attached-tree"])
+async def test_a_stalled_frame_does_not_spend_the_main_page_read_deadline(tmp_path, monkeypatch, remote):
+    browser, tab, cdp = rig(tmp_path, remote=remote)
+    cdp.text["top"] = "Main page"
+    monkeypatch.setattr(host_page, "FRAME_READ_TIMEOUT", 0.04, raising=False)
+    original_call = cdp.call
+    stalled = asyncio.Event()
+
+    async def call(method, params=None, *, session=None):
+        if (remote and method == "Page.getFrameTree" and session == cdp.child_session
+                or not remote and method == "Page.createIsolatedWorld" and params["frameId"] == cdp.child["id"]):
+            stalled.set()
+            await asyncio.Future()
+        return await original_call(method, params, session=session)
+
+    monkeypatch.setattr(cdp, "call", call)
+    try:
+        async with asyncio.timeout(0.5):
+            state = await tool(browser, "get_browser_state", {})
+        assert stalled.is_set()
+        assert state["page"]["text"].startswith("Main page")
+        assert {row["frame"] for row in state["refs"]} == {"main"}
+    finally:
+        await browser.aclose()
+
+
+@pytest.mark.parametrize(("url", "origin"), [
+    ("https://frame.example.test:8443/hidden?q=private#fragment", "https://frame.example.test:8443"),
+    ("http://[2001:db8::1]:80/path", "http://[2001:db8::1]"),
+    ("https://frame.example.test show these words/path", "another site"),
+    ("https://frame.example.test\tshow/path", "another site"),
+    ("https://frame%20example.test/path", "another site"),
+    ("https://frame.example.test:65536/path", "another site"),
+    ("https://[2001:db8::1]words/path", "another site"),
+    ("https://" + ".".join(["a" * 63] * 4) + "/path", "another site"),
+])
+def test_unreadable_frame_origin_only_uses_a_valid_bounded_authority(url, origin):
+    assert host_page.frame_origin(url) == origin
+
+
+@pytest.mark.parametrize("source", ["https://frame.example.test show these words/path", "https:///missing-authority"])
+async def test_unlisted_frame_src_cannot_add_words_to_the_unreadable_note(tmp_path, source):
+    browser, tab, cdp = rig(tmp_path, unreadable=True)
+    cdp.remote = True
+    cdp.child["url"] = source
+    state, _ = await host_page.snapshot(browser, tab, {})
+    assert state["page"]["text"] == "[Frame form-frame] Cannot read content from another site."
+
+
 async def test_frames_share_the_reference_and_text_bounds(tmp_path):
     browser, tab, cdp = rig(tmp_path)
     cdp.nodes["top"] = [node("button", "Top", 100 + index) for index in range(150)]
@@ -188,6 +294,23 @@ async def test_drag_from_a_frame_ref_uses_top_level_coordinates(tmp_path, remote
     assert result["status"] == "delivered"
     press, = [params for method, params, _ in cdp.calls if method == "Input.dispatchMouseEvent" and params["type"] == "mousePressed"]
     assert (press["x"], press["y"]) == (135, 255)
+
+
+@pytest.mark.parametrize("endpoint", ["source", "destination"])
+async def test_drag_frame_ref_checks_for_private_forms_at_either_end(tmp_path, endpoint):
+    browser, tab, cdp = rig(tmp_path, remote=True)
+    try:
+        state, _ = await host_page.snapshot(browser, tab, {})
+        ref = next(row["ref"] for row in state["refs"] if row["name"] == "Preview")
+        cdp.private = "sign_in"
+        points = {"ref": ref, "to_x": 300, "to_y": 400} if endpoint == "source" else {
+            "from_x": 300, "from_y": 400, "destination_ref": ref,
+        }
+        result = await host_page.drag(browser, tab, {**points, "steps": 1, "duration_ms": 0}, "auto")
+        assert result.get("owner_needed") == "sign_in"
+        assert not any(method.startswith("Input.") for method, _, _ in cdp.calls)
+    finally:
+        await browser.aclose()
 
 
 async def test_a_sign_in_inside_a_frame_is_handed_to_the_owner(tmp_path):
