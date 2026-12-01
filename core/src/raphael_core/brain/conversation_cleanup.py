@@ -67,6 +67,6 @@ CREATE TRIGGER clear_conversation_summary_progress AFTER DELETE ON conversations
     'summary_fragment:' || OLD.member_id || ':' || OLD.id || ':from:' || OLD.id
   );
 END;
-PRAGMA user_version=111;
+PRAGMA user_version = 111;
 COMMIT;
 """)
