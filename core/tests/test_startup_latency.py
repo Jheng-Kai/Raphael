@@ -2,14 +2,11 @@
 
 import asyncio
 import logging
-import threading
-import time
 
 import pytest
 
 from raphael_core import app as app_module
 from raphael_core.app import App
-from raphael_core.paths import db_path
 
 
 @pytest.mark.parametrize('close_first', [False, True])
@@ -22,7 +19,6 @@ async def test_hello_keeps_ingress_immediate_and_defers_maintenance(tmp_path, mo
         (app.messaging, 'start', 'messaging'), (app.agent, 'start', 'agent'), (app.members, 'start_ingress', 'webhooks'),
         (app.vm, 'start_monitor', 'vm'), (app.agent, 'prewarm', 'prewarm'),
         (app.memory, 'start', 'memory'), (app.members, 'start', 'members'), (app.rooms, 'start', 'rooms'),
-        (app, '_check_database', 'database'),
     ):
         def start(label=label):
             started.append(label)
@@ -46,35 +42,12 @@ async def test_hello_keeps_ingress_immediate_and_defers_maintenance(tmp_path, mo
             assert started == ['messaging', 'agent', 'webhooks'] * 2
         else:
             await asyncio.wait_for(ready.wait(), 2)
-            assert started == ['messaging', 'agent', 'webhooks'] * 2 + ['vm', 'prewarm', 'memory', 'members', 'rooms',
-                                                                        'database']
+            assert started == ['messaging', 'agent', 'webhooks'] * 2 + ['vm', 'prewarm', 'memory', 'members', 'rooms']
             await app.call('core.hello')
             assert app._startup_handle is None
             assert started.count('rooms') == 1
     finally:
         await app.aclose()
-
-
-async def test_the_whole_database_is_checked_off_the_loop_and_stops_with_the_core(tmp_path, monkeypatch):
-    app = App(data_dir=tmp_path, fake_llm=True)
-    checked, began = [], threading.Event()
-
-    def check(path, stopping):
-        checked.append((path, threading.current_thread() is threading.main_thread(), stopping()))
-        began.set()
-        while not stopping():
-            time.sleep(0.01)
-        checked.append(stopping())
-
-    monkeypatch.setattr(app_module, 'check_integrity_later', check)
-    try:
-        app._check_database()
-        assert await asyncio.to_thread(began.wait, 2)
-        assert checked == [(db_path(tmp_path), False, False)]
-    finally:
-        await app.aclose()
-    assert checked[-1] is True
-    assert not app.startup_running
 
 
 async def test_existing_member_homes_are_brought_up_to_date_after_the_startup_grace(tmp_path):
