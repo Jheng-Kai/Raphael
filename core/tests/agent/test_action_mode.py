@@ -1,5 +1,3 @@
-"""The global quick switch adds confirmation for mutations without weakening any rules."""
-
 import json
 
 import pytest

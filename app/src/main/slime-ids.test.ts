@@ -9,7 +9,6 @@ import { parseSlime, slimeCharactersHTML } from "./slime";
 const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
 const same = (text: string): string => text;
 
-// A made-up id stands in for the retired ones: the repository never spells them, so a test adds the digest of its own.
 const OLD = "face-from-before", NEW = "horns-red";
 const table = RETIRED_SLIME_IDS as Record<string, string>;
 const withOld = (run: () => void): void => {
@@ -25,7 +24,6 @@ test("the hash agrees with the platform's for texts of every length around a blo
 
 test("there is one entry for each retired face, and every value is a face the picker has", () => {
   expect(Object.keys(RETIRED_SLIME_IDS)).toHaveLength(24);
-  // The keys as a whole: dropping, adding or changing one changes this.
   expect(sha(Object.keys(RETIRED_SLIME_IDS).sort().join("\n"))).toBe("fa8fcb14cc33e624ebc35502f0c206407ba471d2f26a8b8d320cb03cdf7a86a7");
   const picker = document.createElement("div");
   picker.innerHTML = slimeCharactersHTML(null, same);

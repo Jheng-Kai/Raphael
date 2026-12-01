@@ -1,9 +1,3 @@
-"""A small MCP server for the tests: in-process through the SDK's in-memory transport, or as a real
-stdio server (`python fake_server.py`) for the tests that start a subprocess.
-
-Its tools note every call they get in `CALLS` (tool name only) so that a test can see what ran.
-"""
-
 import asyncio
 import os
 
@@ -16,7 +10,7 @@ CALLS: list[str] = []
 def build(*, describe: str = "Look something up.", renamed: bool = False) -> MCPServer:
     server = MCPServer("fake")
 
-    if renamed:  # the same tool with its parameter called something else
+    if renamed:
 
         @server.tool(annotations=ToolAnnotations(read_only_hint=True), description=describe, title="Look it up")
         def look(query: str) -> str:

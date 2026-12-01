@@ -1,5 +1,3 @@
-// signer generate has no password environment option. Use the same CLI entry as
-// npx tauri signer generate, so the password is an in-process argument only.
 const { readFileSync } = require("node:fs");
 const cli = require("@tauri-apps/cli/main");
 

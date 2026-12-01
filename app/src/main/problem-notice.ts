@@ -1,5 +1,4 @@
 import { visibilityGate, windowVisible } from "./window-visibility";
-/** Actionable dictation status, on the dictation page only: the conversation shows nothing about dictation on its own. */
 import * as api from "./api";
 import { onLocaleChange } from "./i18n";
 import { buildReport, coreDownReport, type Report } from "./report";

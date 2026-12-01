@@ -15,7 +15,6 @@ test("a card that only knows an app's name draws the picture the lists draw, fro
   expect(box.querySelector<HTMLImageElement>(".mono.logo-art img.logo")!.getAttribute("src")).toBe(logo);
   box.innerHTML = senderMarkHTML("Outlook");
   expect(box.querySelector<HTMLImageElement>("img.logo")!.getAttribute("src")).toBe(logo);
-  // A listing without a picture keeps the one the app had; a picture that is not the catalogue's is never drawn.
   rememberAppLogos([{ name: "Outlook" }]);
   expect(appLogo("Outlook")).toBe(logo);
   rememberAppLogos([{ name: "Elsewhere", logo: "https://example.com/mark.png" }]);

@@ -5,13 +5,11 @@ import { answerFormText, type AnswerForm } from "../shared/answer-forms";
 
 type Forecast = Extract<AnswerForm, { kind: "forecast" }>;
 
-/** A day by its weekday (週六), or as written when it is not an ISO date. */
 function forecastDay(day: string): string {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T12:00:00`) : null;
   return date && Number.isFinite(date.getTime()) ? date.toLocaleDateString(getLocale(), { weekday: "short" }) : day;
 }
 
-/** The sky a condition names, in any language the model writes it in: the weather glyph drawn for it. */
 export type Sky = "clear" | "night" | "partly" | "cloud" | "rain" | "storm" | "snow" | "fog";
 export function skyOf(condition: string, hour?: number): Sky {
   const c = condition.toLowerCase();
@@ -25,7 +23,6 @@ export function skyOf(condition: string, hour?: number): Sky {
   return "partly";
 }
 
-/** A cloud as wide as the glyph: a flat foot, a small bump at the left, the large one, and a bump at the right. */
 const CLOUD = '<path class="wx-cloud" d="M6.4 20.2h11.4a4.7 4.7 0 0 0 .62-9.36A6.3 6.3 0 0 0 6.4 12.4a3.9 3.9 0 0 0 0 7.8z"/>';
 const SMALL_CLOUD = `<g transform="translate(4.4 3.9) scale(.8)">${CLOUD}</g>`;
 const RAYS = [0, 45, 90, 135, 180, 225, 270, 315].map(a => `<line class="wx-ray" x1="12" y1="2.6" x2="12" y2="4.6" transform="rotate(${a} 12 12)"/>`).join("");
@@ -42,18 +39,14 @@ const GLYPHS: Record<Sky, string> = {
 const glyph = (sky: Sky, size: "sm" | "lg" = "sm"): string =>
   `<svg class="wx-glyph wx-${size}" viewBox="0 0 24 24" aria-hidden="true" data-sky="${sky}">${GLYPHS[sky]}</svg>`;
 
-/** A temperature as the card shows it: a whole number and a degree sign; the unit is said once, at the foot. */
 const degrees = (value: number): string => `${Math.round(value)}°`;
-/** A rain chance worth showing beside a glyph (Apple Weather shows it from 10%). */
 const rainChance = (rain?: number): string => rain !== undefined && rain >= 10 ? `<small class="wx-rain">${Math.round(rain)}%</small>` : "";
-/** The hour a time names, for the night glyph: 21:00, 9 PM, 晚上9點. */
 function hourOf(time: string): number | undefined {
   const match = /(\d{1,2})(?::\d{2})?\s*(am|pm|AM|PM)?/.exec(time);
   if (!match) return undefined;
   const hour = Number(match[1]) % 12 + (/pm/i.test(match[2] ?? "") ? 12 : 0);
   return match[2] ? hour : Number(match[1]) % 24;
 }
-/** A temperature's colour on the range bar, from cold blue through green and amber to hot red, whatever the unit. */
 function heat(value: number, units: string): string {
   const celsius = /f/i.test(units) && !/c/i.test(units) ? (value - 32) * 5 / 9 : value;
   const stops: [number, number][] = [[-5, 215], [5, 192], [12, 162], [18, 96], [24, 46], [30, 24], [36, 4]];
@@ -62,12 +55,6 @@ function heat(value: number, units: string): string {
   return `hsl(${Math.round(h0 + (h1 - h0) * ((at - t0) / (t1 - t0 || 1)))} 78% 55%)`;
 }
 
-/**
- * The weather, as a weather app draws it: now (the glyph, the temperature large, the sky, feels like, high and low, wind
- * and humidity), the hours ahead in one row that scrolls, then one row a day with its rain chance and its low and high on
- * a bar of the week's range, and at the foot the unit, the source and when it was read. Every part but the days is
- * optional, so a form of days alone is the daily rows.
- */
 function forecastHTML(form: Forecast): string {
   const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const first = form.days[0]!, current = form.now;
@@ -96,7 +83,6 @@ function forecastHTML(form: Forecast): string {
       `<span class="wx-low">${esc(degrees(d.low))}</span>${bar}<span class="wx-high">${esc(degrees(d.high))}</span></div>`;
   }).join("");
   parts.push(`<section class="wx-part"><h4>${esc(t("forms.daily"))}</h4><div class="wx-days">${days}</div></section>`);
-  // A unit written as a letter (the weather tool's `C`) is named as a degree at the foot, as a weather app says it.
   const unit = /^[cf]$/i.test(form.units.trim()) ? `°${form.units.trim().toUpperCase()}` : form.units;
   const foot = [unit, form.source].filter(Boolean).join(" · ");
   parts.push(`<footer class="wx-foot"><span>${esc(foot)}</span>${form.updated ? `<span>${esc(t("forms.updated", { p0: form.updated }))}</span>` : ""}</footer>`);

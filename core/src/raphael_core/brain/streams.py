@@ -1,12 +1,3 @@
-"""Replies that arrive as server-sent events, read for as long as they keep arriving.
-
-A model that thinks says nothing for minutes, and a connection that died says nothing either. They are told apart by
-what came before: while the answer has not begun, the connection may stay quiet for as long as it is given; once the
-answer flows, a gap of `STREAM_STALL_S` is a connection that is gone. A stream that goes quiet raises
-`httpx.ReadTimeout`, one that ends before its answer was complete `httpx.RemoteProtocolError`: the errors the callers
-already turn into a timeout and a network failure.
-"""
-
 import asyncio
 import json
 import re
@@ -45,7 +36,7 @@ def _list(value: object) -> list:
 
 
 class MalformedStream(ValueError):
-    """A packet of the stream is not a JSON object."""
+    pass
 
 
 def _packet(payload: str) -> dict:
@@ -59,11 +50,6 @@ def _packet(payload: str) -> dict:
 
 
 class Packets:
-    """The `data:` packets of a stream as dicts, until `[DONE]` or the end; `finished` says the server sent `[DONE]`.
-
-    `quiet_s` is how long the stream may say nothing before the answer begins, and `answering(packet)` says when it
-    has. A packet that is not a JSON object raises MalformedStream."""
-
     def __init__(self, response: httpx.Response, quiet_s: float, answering: Callable[[dict], bool],
                  carries: Callable[[dict], bool]) -> None:
         self._response, self._quiet_s, self._answering, self._carries = response, quiet_s, answering, carries
@@ -84,7 +70,7 @@ class Packets:
                 raise httpx.ReadTimeout("The stream went quiet") from None
             if line.startswith("data:"):
                 data.append(line[5:].lstrip())
-            if line or not data:  # a comment, a field we do not use, or a blank line between events
+            if line or not data:
                 continue
             payload, data = "\n".join(data), []
             if payload == "[DONE]":
@@ -98,14 +84,13 @@ class Packets:
                 last = monotonic()
             if limit == self._quiet_s and self._answering(packet):
                 limit = min(self._quiet_s, retry_utils.STREAM_STALL_S)
-        if (payload := "\n".join(data)) == "[DONE]":  # the last event had no blank line after it
+        if (payload := "\n".join(data)) == "[DONE]":
             self.finished = True
         elif payload:
             yield _packet(payload)
 
 
 def _answering(packet: dict) -> bool:
-    """Words or a call have begun to arrive. The first, empty chunk and the model's reasoning are not the answer."""
     for choice in _list(packet.get("choices")):
         delta = choice.get("delta") if isinstance(choice, dict) else None
         if isinstance(delta, dict) and (delta.get("content") or delta.get("tool_calls")):
@@ -132,7 +117,6 @@ def _carries(packet: dict) -> bool:
 
 
 async def chat_completion(response: httpx.Response, quiet_s: float) -> dict:
-    """The chunks of a chat completion stream, as the body the same completion would have had if it had not streamed."""
     text: list[str] = []
     try:
         return await _chat_completion(response, quiet_s, text)

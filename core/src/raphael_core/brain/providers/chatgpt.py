@@ -1,5 +1,3 @@
-"""ChatGPT plan inference through public Responses, in Raphael's own guarded tool loop."""
-
 import asyncio
 import json
 import logging
@@ -20,7 +18,6 @@ logger = logging.getLogger(__name__)
 
 
 def _answering(packet):
-    """The answer has begun: words or a call are arriving. The model's reasoning and the bookkeeping events are not."""
     kind = packet.get("type")
     return isinstance(kind, str) and kind.endswith(".delta") and "reasoning" not in kind
 
@@ -121,9 +118,6 @@ class ChatGPTProvider:
 
     async def chat_tools(self, *, model, messages, tools, timeout_s, max_tokens, fallbacks=(), reasoning_effort="none",
                          _retain_reasoning=True, _cache_key=None, session=None, cache_ttl=None, output_room=None):
-        """One turn of a conversation. `session` names the conversation: it is the prompt cache key and the `session-id` header, from which ChatGPT
-        derives cache affinity, so every turn of it lands where its prefix is cached. The cache's lifetime
-        is the service's own (`cache_ttl` is for Anthropic prompts)."""
         token = await self.auth.access_token()
         login = self.auth.session()
         items, instructions = _input(messages)
@@ -160,7 +154,7 @@ class ChatGPTProvider:
                 async for packet in Packets(response, timeout_s, _answering, _carries):
                     kind = packet.get("type")
                     if kind == "response.incomplete" and _cut_by_output_limit(packet.get("response")):
-                        completed, cut = packet["response"], True  # what it wrote is still a reply, cut short
+                        completed, cut = packet["response"], True
                     elif kind in ("response.failed", "response.incomplete", "error"):
                         raise _saying(failure(200, packet.get("response", packet), response.headers.get("x-request-id")), said)
                     if kind == "response.output_text.delta" and isinstance(packet.get("delta"), str):
@@ -178,12 +172,10 @@ class ChatGPTProvider:
         except (ValueError, TypeError, KeyError):
             raise OpenRouterError(200, "invalid_request", "Invalid ChatGPT response stream") from None
         if completed is None:
-            # The connection closed before the reply was whole, with no error: a cut connection, asked again like one.
             raise _saying(OpenRouterError(0, "network", "ChatGPT response ended early"), said)
         if completed.get("status") != ("incomplete" if cut else "completed") or not isinstance(completed.get("output"), list):
             raise OpenRouterError(200, "tool_broken", "ChatGPT stream ended without completed inference")
         self.auth.check_session(login)
-        # The plan endpoint streams its items and closes with an empty `output`.
         output, text, calls = completed["output"] or streamed, [], []
         for item in output:
             if not isinstance(item, dict):
@@ -216,7 +208,6 @@ class ChatGPTProvider:
         if not isinstance(usage, dict) or any(type(usage.get(key, 0)) is not int or usage.get(key, 0) < 0
                 for key in ("input_tokens", "output_tokens")):
             raise OpenRouterError(200, "invalid_request", "Invalid ChatGPT usage")
-        # Subscription usage is not a dollar price or an invented remaining-quota meter.
         answer, reasoning = split_reasoning("".join(text))
         return ChatTurn(answer, calls, completed.get("model", model), 0.0,
             int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)),

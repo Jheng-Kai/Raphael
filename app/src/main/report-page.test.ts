@@ -27,7 +27,6 @@ const report: Report = {
     { kind: "text", text: "沒有其他紀錄。" },
   ],
 };
-// A daily overview: tiles, then every kind of chart, none of them given a span.
 const dashboard: Report = {
   as_of: "2026-11-14T00:00:00Z",
   sections: [
@@ -42,8 +41,6 @@ const dashboard: Report = {
     { kind: "chart", title: "比例", type: "pie", labels: ["是", "否"], series: [{ values: [1, 3] }] },
   ],
 };
-// A document-style report: a summary line, a note, a table with a dropdown, a column of
-// figures and a column of links.
 const document_: Report = {
   as_of: "2026-11-14T00:00:00Z",
   summary: "46 個景點 <b>、39 間餐廳，用篩選慢慢挑。",
@@ -81,7 +78,6 @@ test("the member's summary replaces the date and the promise of recorded facts, 
   expect(sub.textContent).toBe("46 個景點 <b>、39 間餐廳，用篩選慢慢挑。");
   expect(sub.classList.contains("is-summary") && sub.querySelector("b") === null).toBe(true);
   expect(doc.textContent).not.toContain("只寫有紀錄的事實");
-  // Without one, the page says what it always did.
   doc.innerHTML = reportHTML("東京", { ...document_, summary: undefined }, people);
   expect(doc.querySelector(".rp-sub")!.textContent).toMatch(/^資料截至 .* · 只寫有紀錄的事實$/);
   expect(doc.querySelector(".rp-sub")!.classList.contains("is-summary")).toBe(false);
@@ -111,7 +107,6 @@ test("a note is its tone's own icon, an optional heading and its words, escaped"
 test("a column of figures is set at the right, and the names, a dash and words keep their side", () => {
   const doc = document.createElement("div");
   doc.innerHTML = reportHTML("東京", document_, people);
-  // 價格 holds 「免費」, so it is not a column of figures.
   expect([...doc.querySelectorAll(".rp-table th")].map(th => th.hasAttribute("data-num"))).toEqual([false, false, false, false]);
   const table = document_.sections[1]!;
   if (table.kind !== "table") throw new Error("a table");
@@ -138,7 +133,6 @@ test("a link cell is a link to its https address, escaped, and it opens in the o
   links[1]!.dispatchEvent(press);
   expect(press.defaultPrevented).toBe(true);
   expect(opened).toHaveBeenCalledExactlyOnceWith("https://www.tokyo-skytree.jp/cn_t/");
-  // A link that cannot be opened says so.
   opened.mockRejectedValueOnce(new Error("no"));
   links[0]!.click();
   await flush();
@@ -162,7 +156,6 @@ test("a dropdown over a column shows only the rows of the value chosen, with the
   choices[3]!.click();
   expect(rows()).toEqual([true, true, false, false]);
   expect(button.textContent).toBe("原宿");
-  // With a tab as well: 經典名勝 and 原宿 leave one row; 展望台 and 原宿 leave none, and the table says so.
   view.querySelector<HTMLButtonElement>('[data-report-tab="g0"]')!.click();
   expect(rows()).toEqual([true, true, false, true]);
   view.querySelector<HTMLButtonElement>('[data-report-tab="g1"]')!.click();
@@ -172,7 +165,6 @@ test("a dropdown over a column shows only the rows of the value chosen, with the
   view.querySelector<HTMLButtonElement>('[data-report-tab="all"]')!.click();
   expect(rows()).toEqual([true, true, false, false]);
   expect(view.querySelector(".rp-none")).toBeNull();
-  // 全部 brings every row back.
   button.click();
   document.querySelectorAll<HTMLButtonElement>(".menu .menu-choice")[0]!.click();
   expect(rows()).toEqual([false, false, false, false]);
@@ -187,7 +179,6 @@ test("a filter needs two values to be a choice, and a file, which runs nothing, 
   expect(doc.querySelector("[data-report-filter], .rp-filter")).toBeNull();
   doc.innerHTML = reportHTML("東京", document_, people, { font: "12px sans-serif" });
   expect(doc.querySelector("[data-report-filter], .rp-filter, button")).toBeNull();
-  // Its links still go away to their https address.
   expect([...doc.querySelectorAll("td a")].map(link => link.getAttribute("href")!.startsWith("https://"))).toEqual([true, true, true, true]);
 });
 
@@ -221,8 +212,6 @@ test("a table gets tabs for its groups and a status column, and a member's row s
   expect(doc.querySelector(".tabs")).toBeNull();
 });
 
-// ---------- the team diagram ----------
-
 const measure = (text: string): number => [...text].length * 12;
 const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -242,7 +231,6 @@ function checkLayout(layout: TeamLayout, nodes: readonly ReportNode[], edges: re
     expect(line.from).toBe(edges[index]!.from);
     expect(onEdge(byId.get(line.from)!, line.points[0]!), `${line.from} start`).toBe(true);
     expect(onEdge(byId.get(line.to)!, line.points[line.points.length - 1]!), `${line.to} end`).toBe(true);
-    // Right angles only: each stretch is level or upright.
     line.points.slice(1).forEach((point, step) => expect(point[0] === line.points[step]![0] || point[1] === line.points[step]![1]).toBe(true));
   });
   const labels = layout.lines.flatMap(line => (line.label ? [{ x: line.label.x - line.label.w / 2, y: line.label.y - 10, w: line.label.w, h: 20 }] : []));
@@ -264,12 +252,10 @@ test("the team is laid out in rows from who asks to who does, with no box or lab
   checkLayout(layout, team, flows);
   const row = (id: string): number => layout.nodes.find(node => node.box.id === id)!.row;
   expect([row("o"), row("r"), row("z"), row("q"), row("s")]).toEqual([0, 1, 1, 2, 3]);
-  // The arrow that closes the circle goes up, out of the top of its box into the bottom of the owner's.
   const back = layout.lines[5]!;
   expect(back.points[0]![1]).toBe(layout.nodes.find(node => node.box.id === "s")!.box.y);
 });
 
-/** Where one arrow's level stretch runs through another's upright, away from both their ends. */
 function crossings(layout: TeamLayout): string[] {
   const stretches = layout.lines.flatMap((line, index) => line.points.slice(1).map((q, step) => ({ index, p: line.points[step]!, q })));
   const found: string[] = [];
@@ -289,7 +275,6 @@ test("each box stands under those it works with, and the arrows of a small team 
     const layout = layoutTeam(team, flows, width, measure);
     expect(crossings(layout), `${width}`).toEqual([]);
     const at = (id: string) => layout.nodes.find(node => node.box.id === id)!.box;
-    // 小晴 has one colleague above it, 拉斐爾: it stands right under that colleague.
     expect(at("q").x).toBe(at("r").x);
   }
 });
@@ -312,9 +297,6 @@ test("boxes nobody is joined to wait on the last row, and a team with no arrows 
   expect(alone.lines).toEqual([]);
 });
 
-// ---------- the page in the conversation's place ----------
-
-/** A conversation pane as the app draws it: its header with the search at the top left and the member's share at the top right, and its stage. */
 function conversation() {
   const pane = document.createElement("section");
   pane.className = "mb-chat";
@@ -350,7 +332,6 @@ test("the link opens the report in the thread's place with the composer below, a
   expect(stage.classList.contains("is-page") && stage.dataset.pageKind === "report" && !view.hidden).toBe(true);
   expect(view.nextElementSibling!.classList.contains("ra-dock")).toBe(true);
   expect(view.querySelector("h1")!.textContent).toBe("團隊總覽報告");
-  // The way back is the conversation header's, at its top left: no × over the page.
   const back = document.querySelector<HTMLButtonElement>(".mb-head-l > [data-page-back]")!;
   expect(back.hidden).toBe(false);
   expect(view.querySelector("[data-report-act=close], .rp-close")).toBeNull();
@@ -403,8 +384,6 @@ test("a report that cannot open says so and leaves the thread where it is", asyn
   expect(document.querySelector(".toast")?.textContent ?? "").toContain("這個頁面打不開。");
 });
 
-// ---------- shared as a file ----------
-
 const look = { style: "body{margin:0}", font: "12px sans-serif" };
 const lastToast = (): string => [...document.querySelectorAll(".toast")].pop()?.textContent ?? "";
 
@@ -416,10 +395,8 @@ test("shared, a report is one file of the same drawing: its policy first, every 
   const doc = new DOMParser().parseFromString(file, "text/html");
   expect(doc.querySelector("article.rp-doc h1")!.textContent).toBe("報告 <img src=x>");
   expect(doc.querySelectorAll("script, img, i, iframe, button, [data-report-tab]")).toHaveLength(0);
-  // Every row, as 「全部」 shows them, and the contents as links within the page.
   expect(doc.querySelectorAll(".rp-table tbody tr")).toHaveLength(3);
   expect([...doc.querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual(["#rp-s0", "#rp-s1", "#rp-s2"]);
-  // The team drawn three times, widest first, each no wider than the column that shows it.
   const drawings = [...doc.querySelectorAll<HTMLElement>(".rp-team > .rp-team-at")];
   expect(drawings.map(drawing => drawing.dataset.at)).toEqual(["0", "1", "2"]);
   const widths = drawings.map(drawing => Number.parseFloat(drawing.querySelector<HTMLElement>(".rp-team-draw")!.style.width));
@@ -430,15 +407,12 @@ test("shared, a report is one file of the same drawing: its policy first, every 
 });
 
 test("every element and attribute of a file is one the core takes, under the same policy", () => {
-  // The core writes a file only of this drawing (agent/report_page.py `checked_file`): a tag it does not know would
-  // fail every share, so its lists are read here from its source.
   const core = readFileSync(resolve(import.meta.dirname, "../../../core/src/raphael_core/agent/report_page.py"), "utf8");
   const listed = (name: string): Set<string> => new Set(core.match(new RegExp(`${name} = frozenset\\(([\\s\\S]*?)\\.split\\(\\)\\)`))![1]!
     .match(/"[^"]*"/g)!.flatMap(part => part.slice(1, -1).split(/\s+/).filter(Boolean)));
   const tags = listed("_FILE_TAGS"), attributes = listed("_FILE_ATTRIBUTES");
   expect(tags.has("svg") && attributes.has("viewbox")).toBe(true);
   expect(core).toContain(`FILE_POLICY = "${FILE_POLICY}"`);
-  // The team report and a daily overview with tiles and every kind of chart (R-PAGE-04).
   for (const shown of [report, dashboard, document_]) {
     const file = reportFile("報告", shown, people, look);
     expect(core).toContain(file.match(/<meta name="viewport"[^>]*>/)![0]);
@@ -446,7 +420,6 @@ test("every element and attribute of a file is one the core takes, under the sam
     expect(drawn.map(element => element.tagName.toLowerCase()).filter(tag => !tags.has(tag))).toEqual([]);
     expect(drawn.flatMap(element => [...element.attributes].map(attribute => attribute.name.toLowerCase()))
       .filter(name => !attributes.has(name) && !/^data-[a-z0-9-]+$/.test(name))).toEqual([]);
-    // A link goes within the page, or away to an https address a table's link cell names (R-PAGE-06).
     expect(drawn.flatMap(element => (element.hasAttribute("href") ? [element.getAttribute("href")!] : [])).every(href => href.startsWith("#") || href.startsWith("https://"))).toBe(true);
   }
   expect(reportFile("報告", dashboard, people, look)).toContain('class="rc-part"');
@@ -457,13 +430,11 @@ test("two half sections in a row stand side by side, and with no span anywhere t
   const text: ReportSection = { kind: "text", text: "x" };
   expect([...halves([chart(5), chart(5), text, chart(5)])]).toEqual([0, 1]);
   expect([...halves([chart(5), chart(13), chart(5), chart(5)])]).toEqual([2, 3]);
-  // A span given anywhere is the member's layout: only what it marks is paired, and a half alone takes the width.
   expect([...halves([chart(5), chart(5), { ...text, span: "half" }, chart(5, "half")])]).toEqual([2, 3]);
   expect([...halves([chart(5, "half"), text, chart(5, "half")])]).toEqual([]);
   const doc = document.createElement("div");
   doc.innerHTML = reportHTML("總覽", dashboard, people);
   expect([...doc.querySelectorAll<HTMLElement>('.rp-sec[data-span="half"]')].map(section => section.id)).toEqual(["rp-s1", "rp-s2", "rp-s5", "rp-s6", "rp-s7", "rp-s8"]);
-  // Nine titles: the contents stand only beside the page, never above it.
   expect(doc.querySelector(".rp-toc")!.hasAttribute("data-many")).toBe(true);
   const short = document.createElement("div");
   short.innerHTML = reportHTML("報告", report, people);
@@ -478,10 +449,8 @@ test("a file's style holds the theme's words its rules use, the dark ones on a d
   expect(style.startsWith(":root{--content:#ffffff;--green:#15703f;--ok:var(--green);color-scheme:light}")).toBe(true);
   expect(style).toContain("@media screen and (prefers-color-scheme: dark){:root{--content:#0a0a0a;--green:#9fd7b5;color-scheme:dark}}");
   expect(style).not.toContain("--never-used");
-  // The page's own rules come along, with one drawing of the team for each width, and the core refuses `<` in a style.
   expect(style).toContain('.rp-st[data-tone="ok"]');
   expect(style).toContain('@container (max-width: 703.98px){.rp-team-at[data-at="0"]{display:none}.rp-team-at[data-at="1"]{display:block}}');
-  // A file has no conversation around it: its page takes a conversation's column itself.
   expect(style).toContain("--pa-colw:var(--layout-thread-max)");
   expect(style).not.toMatch(/[<]|\/\*/);
 });
@@ -507,14 +476,11 @@ test("share saves the report on screen as a file, once a press, shows no toast, 
   thread.querySelector<HTMLButtonElement>("button.pg-link")!.click();
   await flush();
   const view = stage.querySelector<HTMLElement>(".rp-view")!;
-  // Nothing floats over the report: its one button stands first in the header's
-  // tools at the top right, where the thread's share stands; its name is its only word, so its tooltip repeats nothing on screen.
   expect(view.querySelector("button.btn.icon, .rp-top, [data-report-act]")).toBeNull();
   const tools = document.querySelector<HTMLElement>(".mb-head > .ra-tools")!;
   const buttons = [...tools.querySelectorAll<HTMLButtonElement>(":scope > button.btn.icon[data-page-act]")];
   expect(buttons.map(button => [button.getAttribute("aria-label"), button.textContent])).toEqual([["存成檔案", ""]]);
   expect(tools.firstElementChild).toBe(buttons[0]);
-  // It saves a file, so it is drawn as one with an arrow into it, never as the arrow out of a box that shares a member.
   const drawn = (html: string): string[] => [...html.matchAll(/ d="([^"]+)"/g)].map(found => found[1]!);
   expect(drawn(buttons[0]!.innerHTML)).toEqual(drawn(ico("fileDown")));
   expect(drawn(ico("fileDown"))).not.toEqual(drawn(ico("share")));
@@ -526,7 +492,6 @@ test("share saves the report on screen as a file, once a press, shows no toast, 
   expect(id).toBe("r1");
   expect(file).toContain("<title>團隊總覽報告</title>");
   expect(file).toContain('class="rp-team-at"');
-  // The file is shown selected in its folder: no toast says where it went (R-TOAST-01).
   expect(document.querySelector(".toast")).toBeNull();
   expect(stage.classList.contains("is-page") && view.isConnected && !stage.querySelector<HTMLElement>(".pgv")!.hidden).toBe(true);
 
@@ -539,7 +504,6 @@ test("share saves the report on screen as a file, once a press, shows no toast, 
   await flush();
   expect(lastToast()).toBe("檔案沒有存成，請再試一次。");
   expect(save).toHaveBeenCalledTimes(3);
-  // Back on the thread the place is the thread's again: the report's button is gone, not hidden.
   document.querySelector<HTMLButtonElement>(".mb-head-l > [data-page-back]")!.click();
   expect(tools.querySelector("[data-page-act]")).toBeNull();
   expect([...tools.children].map(tool => (tool as HTMLElement).dataset.act)).toEqual(["share-member"]);

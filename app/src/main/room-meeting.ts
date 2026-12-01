@@ -8,7 +8,6 @@ const stateLabel = (task: HandoffView): string => task.waiting_owner ? t("handof
   t(task.state === "done" ? "handoff.done" : task.state === "queued" ? "handoff.queued" :
     task.state === "running" ? "handoff.running" : task.state === "waiting" ? "handoff.waiting" : "handoff.failed");
 
-/** Only public task projections enter the meeting. Cards and private steps stay in their conversation. */
 export function roomBoardHTML(tasks: readonly HandoffView[], decisions: readonly RoomDecision[], face: (id: number, name: string) => string = () => ""): string {
   const latest = new Map<number, HandoffView>();
   const priority = (state: string): number => state === "running" || state === "waiting" ? 2 : state === "queued" ? 1 : 0;

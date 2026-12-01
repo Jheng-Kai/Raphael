@@ -1,7 +1,3 @@
-// The page's controller with the real emblem and a simulated browser (animation frames and
-// timers on one fake clock): the event sequences that overlay.rs sends during dictations and
-// notices must always end with the emblem drawn while it should be on screen.
-
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { OverlayEvent, OverlayView } from "./overlay";
 
@@ -15,19 +11,13 @@ class NullView implements OverlayView {
     this.caption = percent === null ? null : String(percent);
     this.checkOnePlace();
   }
-  /** The caption beside the emblem, which the percentage and the waiting line share. */
   caption: string | null = null;
   showWaiting(text: string | null): void {
     this.caption = text;
     this.checkOnePlace();
   }
   lines: string | null = null;
-  /** The buttons of a question that is on screen: "yes|no", or null. */
   buttons: string | null = null;
-  /**
-   * The caption and the subtitle line stand in one place (overlay.css), so they must never be on
-   * screen together: each time they were, what was on screen.
-   */
   readonly overlaps: string[] = [];
   private checkOnePlace(): void {
     if (this.caption !== null && this.lines !== null) this.overlaps.push(`${this.caption} / ${this.lines}`);
@@ -50,7 +40,6 @@ class NullView implements OverlayView {
   }
 }
 
-/** Counts the canvas draws that put something on it (anything besides clearing it). */
 function countingCanvas() {
   const stats = { drawn: 0, ink: false, reads: 0 };
   let marked = false;
@@ -65,8 +54,6 @@ function countingCanvas() {
         return { data: new Uint8ClampedArray([0, 0, 0, stats.ink ? 255 : 0]) };
       };
       return (...args: unknown[]) => {
-        // Checked by hand, and asserted only when a number is bad: an `expect` for every number of
-        // every call at 60 frames a second makes this file several times slower.
         for (const arg of args) {
           if (typeof arg === "number" && !Number.isFinite(arg)) expect(arg, prop).toBe("a finite number");
         }
@@ -100,7 +87,6 @@ function countingCanvas() {
 }
 
 let frames: FrameRequestCallback[];
-/** The views of the pages of a test. */
 const views: NullView[] = [];
 let now: number;
 let emblemModule: EmblemModule;
@@ -118,11 +104,9 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  // Whatever the sequence, the caption and a line never stood in their one place together.
   for (const view of views.splice(0)) expect(view.overlaps).toEqual([]);
 });
 
-/** Lets `ms` milliseconds go by at 60 frames a second, timers included. */
 function run(ms: number): void {
   const step = 1000 / 60;
   for (let t = 0; t < ms; t += step) {
@@ -142,7 +126,6 @@ function page() {
   const send = (...events: OverlayEvent[]) => {
     for (const event of events) controller.handle(event);
   };
-  /** True when the emblem is drawn over the next 100 ms. */
   const drawsNow = (): boolean => {
     const before = stats.drawn;
     run(100);
@@ -266,21 +249,21 @@ test("show during a notice, show during the vanish, hide during the appear", () 
   const p = page();
   p.send(NO_SOUND);
   run(300);
-  p.send({ type: "show", mode: "listening" }); // dictation wins over the notice
+  p.send({ type: "show", mode: "listening" });
   run(1000);
   expect(p.emblem.phase).toBe("listening");
   p.send({ type: "hide" });
   run(200);
-  p.send({ type: "show", mode: "listening" }); // during the vanish
+  p.send({ type: "show", mode: "listening" });
   run(1000);
   expect(p.emblem.phase).toBe("listening");
   p.send({ type: "hide" });
   run(1000);
   p.send({ type: "show", mode: "listening" });
   run(300);
-  p.send({ type: "hide" }); // during the appear
+  p.send({ type: "hide" });
   run(100);
-  p.send({ type: "hide" }); // and again while vanishing
+  p.send({ type: "hide" });
   run(1000);
   expect(p.emblem.phase).toBe("hidden");
   p.send({ type: "show", mode: "listening" });
@@ -327,10 +310,10 @@ test("a dictation with progress: the whole ring all the way through, the percent
     p.send({ type: "level", value: 0.6 });
     run(100);
     expect(p.emblem.boost).toBeGreaterThan(0);
-    p.send({ type: "level", value: 0 }); // the speech ends
+    p.send({ type: "level", value: 0 });
     p.send({ type: "mode", mode: "thinking" }, progress("transcribing", 1, 3));
     expect(p.emblem.boost).toBe(0);
-    expect(p.drawsNow()).toBe(true); // 100 ms: the ring is still there
+    expect(p.drawsNow()).toBe(true);
     run(1500);
     expect(p.view.percent).toBe(20);
     p.send(progress("transcribing", 3, 3), progress("cleaning", 3, 3));
@@ -345,7 +328,7 @@ test("a dictation with progress: the whole ring all the way through, the percent
     expect(p.view.percent).toBeNull();
     expect(p.emblem.phase).toBe("hidden");
     expect(p.drawsNow()).toBe(false);
-    expect(p.view.lines).toBeNull(); // no words at any point
+    expect(p.view.lines).toBeNull();
   }
 });
 
@@ -412,7 +395,7 @@ test("two shows without a hide start over and keep the real emblem drawing", () 
 test("a notice timer cannot hide the next recording after show takes over", () => {
   const p = page();
   p.send(NO_SOUND);
-  run(1200); // The notice's final hide is still pending.
+  run(1200);
   p.send({ type: "show", mode: "listening" });
   run(10_000);
   expect(p.emblem.phase).toBe("listening");
@@ -425,7 +408,7 @@ test("the log's recording, Cancel, recording sequence shows again after an idle 
   const p = page();
   p.send({ type: "show", mode: "listening" });
   run(2000);
-  p.send({ type: "hide" }); // 15:47:36 Cancel, not a stop or a second start bug.
+  p.send({ type: "hide" });
   run(1000);
   expect(p.stats.ink).toBe(false);
   now += 60_000;
@@ -440,8 +423,6 @@ test("an old hide delivered after a new show clears the real emblem despite cont
   const p = page();
   p.send({ type: "show", mode: "listening" });
   run(1200);
-  // The failing Rust interleaving: finish ended the first session, then a hotkey started the
-  // next one before finish could publish its hide. The renderer correctly obeys that late hide.
   p.send({ type: "show", mode: "listening" }, { type: "hide" });
   for (let i = 0; i < 40; i++) {
     p.send({ type: "level", value: 0.7 });
@@ -463,8 +444,6 @@ test("an unexpectedly hidden real emblem still warns while the controller expect
   watch.expectFrames("show");
   run(2000);
   expect(logged).toEqual([]);
-  // Simulate a renderer state regression without a Rust hide: visibility intent must not be
-  // inferred from the broken renderer's phase, or this blank would silently disable the watch.
   p.emblem.vanish();
   run(3000);
   expect(p.emblem.phase).toBe("hidden");
@@ -488,8 +467,6 @@ test("an expired notice stops paint monitoring without an all-transparent warnin
   expect(p.stats.reads).toBe(reads);
   expect(logged).toEqual([]);
 });
-
-// ---- Raphael answers and asks ----
 
 const ANSWER: OverlayEvent = { type: "say", prefix: "答", text: "台北現在 24 度，多雲。" };
 const QUESTION: OverlayEvent = {

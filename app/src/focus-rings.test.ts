@@ -1,8 +1,4 @@
 /// <reference types="node" />
-// No coloured frame shows where the pointer clicked or where the person types: a click shows where
-// it went, and the caret shows where typing goes. A focus ring is drawn only while Tab moves the
-// focus, when focus-keys.ts has set data-keys on <html>. There is no browser here, so these tests
-// read every stylesheet under src and check its rules.
 
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
@@ -24,7 +20,6 @@ const rel = (file: string): string => relative(SRC, file).split("\\").join("/");
 
 interface Rule { file: string; selectors: string[]; body: string }
 
-/** Every rule of every stylesheet, the ones inside @media included; @-rule preludes are skipped. */
 const rules: Rule[] = cssFiles(SRC).flatMap((file) =>
   [...read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
     file: rel(file),
@@ -33,7 +28,6 @@ const rules: Rule[] = cssFiles(SRC).flatMap((file) =>
   })),
 );
 
-/** The declarations of a rule body that draw a frame: an outline, a ring of shadow, an edge, a stroke. */
 function rings(body: string): string[] {
   const found: string[] = [];
   for (const [, property, value] of body.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) {
@@ -49,9 +43,7 @@ function rings(body: string): string[] {
 const FOCUS = /:focus(-visible|-within)?\b/;
 const GATE = /^(:where\(:root\[data-keys\]\)|:root\[data-keys\])\s/;
 
-/** Focus styles that are not a frame and so stay under the pointer too. */
 const SOFT = new Map([
-  // Inline mail editing reveals its existing hairline on focus; keyboard outlines remain gated.
   [".conversation-card .mail-in.mb-fin:focus", /^border-color: var\(--edge\)$/],
   [".conversation-card .mail-body.mb-fin:focus", /^border-color: var\(--edge\)$/],
 ]);
@@ -84,7 +76,6 @@ describe("focus rings follow the keyboard only", () => {
     expect(base?.body).toMatch(/outline:\s*none/);
     const keyed = styles.find((rule) => rule.selectors.includes(":where(:root[data-keys]) :focus-visible"));
     expect(keyed?.body).toMatch(/outline:\s*2px solid var\(--focus\)/);
-    // The overlay never takes the keyboard's focus, so it has no ring at all.
     const overlay = rules.filter((rule) => rule.file === "overlay/overlay.css");
     expect(overlay.find((rule) => rule.selectors.includes(":focus-visible"))?.body).toMatch(/outline:\s*none/);
   });
@@ -104,12 +95,9 @@ describe("focus rings follow the keyboard only", () => {
     expect(bad).toEqual([]);
   });
 
-  // Opening a conversation focuses its
-  // composer and a search opens a turn; neither may light anything up.
   test("a jump lights nothing: the composer looks the same focused, and the opened turn has no tint", () => {
     const composerFocus = rules.filter((rule) => rule.selectors.some((one) => /\.composer:focus(-within|-visible)?\b/.test(one)));
     expect(composerFocus.map((rule) => `${rule.file}: ${rule.selectors.join(", ")}`)).toEqual([]);
-    // A shadow in the text colour is a light halo in the dark theme.
     const composer = rules.filter((rule) => rule.selectors.includes(".composer") && /box-shadow/.test(rule.body));
     expect(composer.length).toBeGreaterThan(0);
     for (const rule of composer) expect(rule.body).not.toMatch(/box-shadow:[^;]*var\(--text\)/);

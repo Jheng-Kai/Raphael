@@ -1,32 +1,5 @@
 // Adapted from Handy (MIT); see app/scripts/release-licenses.
 
-//! The clipboard half of pasting.
-//!
-//! [`ClipboardSession::begin`] snapshots every format on the clipboard.
-//! [`ClipboardSession::publish_text`] then empties it and offers the dictated text as a promise
-//! (delayed rendering: `SetClipboardData` without data), next to markers that keep it out of
-//! clipboard history, the cloud clipboard and clipboard managers. When a program reads the
-//! clipboard, Windows asks the session's hidden window for the text (`WM_RENDERFORMAT`); that
-//! request is the read receipt. [`ClipboardSession::wait_and_restore`] puts the snapshot back
-//! once the reads have stopped, unless the user copied something new meanwhile;
-//! [`ClipboardSession::keep`] leaves the text on the clipboard instead.
-//!
-//! The same session also serves the other direction, copying what is selected in a program:
-//! [`sequence_number`] is read after `begin`, the program is sent its copy chord,
-//! [`ClipboardSession::read_text`] reads what it put on the clipboard once the number has moved,
-//! and [`ClipboardSession::restore`] puts the snapshot back.
-//!
-//! A session belongs to the thread that began it (it is not `Send`): Windows' requests to its
-//! window are answered only while that thread is inside a session method that waits. After
-//! `publish_text` the first such wait is the paste chord's hold, so every read the session sees
-//! comes after the chord.
-//!
-//! The session uses `windows` 0.62 and runs on the calling thread;
-//! opening the clipboard is retried while another program has it open; the sequence number is
-//! read again after each render; `CF_ENHMETAFILE` is kept (as a copy), while `CF_METAFILEPICT`
-//! (its handle dies with the original) and the private and GDI-object format ranges are skipped;
-//! the restored copy carries the markers too, so it does not enter clipboard history again.
-
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::sync::Once;
@@ -58,20 +31,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Free, Owned, PCWSTR, w};
 
-/// How long after the last read of the text the user's clipboard goes back. Some programs read
-/// the clipboard more than once per paste.
 const QUIET_PERIOD: Duration = Duration::from_millis(200);
-/// How long to wait for the target to read the text before restoring anyway.
 const READ_TIMEOUT: Duration = Duration::from_secs(8);
-/// The same when the paste chord could not be sent.
 const NO_CHORD_TIMEOUT: Duration = Duration::from_millis(500);
-/// How often a waiting session looks at the time (with a `WM_TIMER`).
 const TICK_MS: u32 = 25;
 const TIMER_ID: usize = 1;
-/// A clipboard format bigger than this is not kept.
 const MAX_FORMAT_BYTES: usize = 64 * 1024 * 1024;
-/// How many times, and how far apart, to try opening the clipboard while another program has it
-/// open.
 const OPEN_ATTEMPTS: u32 = 20;
 const OPEN_RETRY: Duration = Duration::from_millis(25);
 const CLASS_NAME: PCWSTR = w!("RaphaelClipboardSession");
@@ -81,65 +46,42 @@ const BITMAP: u32 = CF_BITMAP.0 as u32;
 const ENHMETAFILE: u32 = CF_ENHMETAFILE.0 as u32;
 const HDROP: u32 = CF_HDROP.0 as u32;
 
-/// Registered formats, each holding a `u32`, that keep the clipboard's content out of clipboard
-/// history (Win+V), the cloud clipboard and clipboard managers.
 const MARKERS: [(PCWSTR, u32); 3] = [
     (w!("ExcludeClipboardContentFromMonitorProcessing"), 1),
     (w!("CanIncludeInClipboardHistory"), 0),
     (w!("CanUploadToCloudClipboard"), 0),
 ];
 
-/// The clipboard's sequence number now: it goes up with every change of the contents.
 pub fn sequence_number() -> u32 {
-    // SAFETY: a plain query.
     unsafe { GetClipboardSequenceNumber() }
 }
 
-/// One paste on the clipboard: snapshot the user's clipboard, offer the text, then restore the
-/// snapshot or keep the text.
 pub struct ClipboardSession {
-    /// The session's hidden message-only window. It owns the clipboard while the text is there.
     hwnd: HWND,
-    /// What the window procedure shares with the session. Boxed so that its address stays put:
-    /// the window's `GWLP_USERDATA` points to it.
     shared: Box<Shared>,
-    /// The user's clipboard, in the order Windows listed its formats.
     snapshot: Vec<Saved>,
 }
 
 #[derive(Default)]
 struct Shared {
-    /// The text, as UTF-16 with a terminating NUL.
     text: RefCell<Vec<u16>>,
-    /// When the text went on the clipboard (`None` before that).
     published_at: Cell<Option<Instant>>,
-    /// The clipboard's sequence number while it still holds our text.
     sequence: Cell<u32>,
-    /// When a program last asked for the text.
     last_read: Cell<Option<Instant>>,
-    /// The clipboard holds our promise of the text, not rendered yet.
     pending: Cell<bool>,
-    /// Someone else emptied the clipboard (`WM_DESTROYCLIPBOARD`): the user copied something new.
     lost: Cell<bool>,
 }
 
-/// One format of the user's clipboard.
 enum Saved {
-    /// Global memory, kept as a copy of its bytes.
     Bytes { format: u32, data: Vec<u8> },
-    /// `CF_BITMAP`, a GDI bitmap, kept as a copy.
     Bitmap(Owned<HBITMAP>),
-    /// `CF_ENHMETAFILE`, a GDI metafile, kept as a copy.
     EnhMetafile(Owned<HENHMETAFILE>),
 }
 
 impl ClipboardSession {
-    /// Creates the session's window and snapshots every format on the clipboard.
     pub fn begin() -> Result<Self, String> {
         let hwnd = create_window()?;
         let shared = Box::<Shared>::default();
-        // SAFETY: `shared` belongs to the session, whose `Drop` destroys the window before
-        // `shared` is freed.
         unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, &raw const *shared as isize) };
         let mut session = Self {
             hwnd,
@@ -147,29 +89,22 @@ impl ClipboardSession {
             snapshot: Vec::new(),
         };
         let _opened = session.open()?;
-        // SAFETY: the clipboard is open.
         session.snapshot = unsafe { snapshot() };
         Ok(session)
     }
 
-    /// Empties the clipboard and offers `text` on it, marked to stay out of clipboard history,
-    /// the cloud clipboard and clipboard managers. The window hands the text over when a
-    /// program reads it.
     pub fn publish_text(&mut self, text: &str) -> Result<(), String> {
         *self.shared.text.borrow_mut() = with_crlf(text).encode_utf16().chain([0]).collect();
         let offered = {
             let _opened = self.open()?;
-            // SAFETY: the clipboard is open, by our window.
             unsafe { offer_text() }
         };
         if let Err(e) = offered {
-            // The clipboard may be empty by now: give the user's things back.
             if let Err(restore) = self.put_back(false) {
                 log::warn!("paste: could not put the clipboard back: {restore}");
             }
             return Err(e);
         }
-        // Read after closing the clipboard.
         self.shared
             .sequence
             .set(unsafe { GetClipboardSequenceNumber() });
@@ -180,12 +115,8 @@ impl ClipboardSession {
         Ok(())
     }
 
-    /// The Unicode text on the clipboard now, with its line breaks as `\n`; `None` when the
-    /// clipboard holds no text (an image, say, or nothing). Asking makes a program that only
-    /// promised the text render it.
     pub fn read_text(&self) -> Result<Option<String>, String> {
         let _opened = self.open()?;
-        // SAFETY: the clipboard is open, by our window.
         if unsafe { IsClipboardFormatAvailable(UNICODETEXT) }.is_err() {
             return Ok(None);
         }
@@ -204,15 +135,10 @@ impl ClipboardSession {
         Ok(Some(String::from_utf16_lossy(&units).replace("\r\n", "\n")))
     }
 
-    /// Puts the clipboard back as it was when the session began, whatever is on it now.
     pub fn restore(mut self) -> Result<(), String> {
         self.put_back(false).map(|_| ())
     }
 
-    /// Waits until the reads of the text have stopped for [`QUIET_PERIOD`] (or until
-    /// [`READ_TIMEOUT`], [`NO_CHORD_TIMEOUT`] if `chord_sent` is false, passes without one), then
-    /// puts the user's clipboard back, unless the clipboard has changed since: then the user
-    /// copied something new, and that stays.
     pub fn wait_and_restore(mut self, chord_sent: bool) {
         let Some(published_at) = self.shared.published_at.get() else {
             return;
@@ -246,45 +172,33 @@ impl ClipboardSession {
         }
     }
 
-    /// Leaves the text on the clipboard (still kept out of clipboard history) and drops the
-    /// snapshot.
     pub fn keep(self) {
         if self.shared.published_at.get().is_none() {
             return;
         }
         match self.open() {
-            // SAFETY: the clipboard is open, by our window.
             Ok(_opened) => unsafe { render_pending(self.hwnd, &self.shared) },
-            // Destroying the window still renders the text (WM_RENDERALLFORMATS).
             Err(e) => log::warn!("paste: {e}; the text stays as a promise until the window goes"),
         }
     }
 
-    /// Answers the messages for this thread's windows during `duration`.
     pub(super) fn pump_for(&self, duration: Duration) {
         let until = Instant::now() + duration;
         self.pump_until(|| Instant::now() >= until);
     }
 
-    /// Answers the messages for this thread's windows until `done()`, which is checked after
-    /// each message and at least every [`TICK_MS`].
     fn pump_until(&self, mut done: impl FnMut() -> bool) {
-        // SAFETY: calls on our own window, from the thread that created it.
         unsafe {
             let timer = SetTimer(Some(self.hwnd), TIMER_ID, TICK_MS, None);
             let mut msg = MSG::default();
             while !done() {
                 if timer == 0 {
-                    // No timer (out of resources): poll, rather than wait for a message that
-                    // may never come.
                     while PeekMessageW(&mut msg, Some(self.hwnd), 0, 0, PM_REMOVE).as_bool() {
                         DispatchMessageW(&msg);
                     }
                     std::thread::sleep(Duration::from_millis(TICK_MS.into()));
                     continue;
                 }
-                // Requests for the text are sent messages: GetMessageW passes them to the window
-                // procedure while it waits, and returns for the next WM_TIMER.
                 if GetMessageW(&mut msg, Some(self.hwnd), 0, 0).0 <= 0 {
                     break;
                 }
@@ -296,8 +210,6 @@ impl ClipboardSession {
         }
     }
 
-    /// Opens the clipboard for our window, retrying while another program has it open. Between
-    /// tries it answers our window's messages: that program may be waiting for our text.
     fn open(&self) -> Result<Opened, String> {
         let mut error = String::new();
         for attempt in 0..OPEN_ATTEMPTS {
@@ -312,25 +224,18 @@ impl ClipboardSession {
         Err(format!("could not open the clipboard: {error}"))
     }
 
-    /// Puts the snapshot back on the clipboard. With `only_if_ours`, leaves the clipboard alone
-    /// (and returns `false`) if it no longer holds our text; that is checked with the clipboard
-    /// open, so nobody can copy something between the check and the restore.
     fn put_back(&mut self, only_if_ours: bool) -> Result<bool, String> {
         let _opened = self.open()?;
         if only_if_ours && !self.still_ours() {
             return Ok(false);
         }
-        // SAFETY: the clipboard is open, by our window.
         unsafe {
             EmptyClipboard().map_err(|e| format!("could not empty the clipboard: {e}"))?;
-            // Our promise, if still open, went with the old contents.
             self.shared.pending.set(false);
             let formats: Vec<u32> = self.snapshot.iter().map(Saved::format).collect();
             for saved in self.snapshot.drain(..) {
                 saved.put();
             }
-            // The user's own copy is in clipboard history already, if it may be there at all;
-            // marked, the restored copy is not added again after every dictation.
             if !formats.is_empty()
                 && let Err(e) = put_markers(|format| formats.contains(&format))
             {
@@ -340,9 +245,7 @@ impl ClipboardSession {
         Ok(true)
     }
 
-    /// Whether the clipboard, which must be open, still holds the text we published.
     fn still_ours(&self) -> bool {
-        // SAFETY: plain queries.
         unsafe {
             !self.shared.lost.get()
                 && GetClipboardSequenceNumber() == self.shared.sequence.get()
@@ -353,10 +256,6 @@ impl ClipboardSession {
 
 impl Drop for ClipboardSession {
     fn drop(&mut self) {
-        // If the text is still only promised, Windows now has the window render it
-        // (WM_RENDERALLFORMATS), so it stays on the clipboard once the window is gone.
-        // SAFETY: our own window, destroyed by the thread that created it. `shared` is freed
-        // only after this; should the window outlive it, it no longer points there.
         unsafe {
             if DestroyWindow(self.hwnd).is_err() {
                 SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
@@ -365,8 +264,6 @@ impl Drop for ClipboardSession {
     }
 }
 
-/// Whether to put the user's clipboard back now: [`QUIET_PERIOD`] after the last read of the
-/// text, or once waiting for a read has taken too long.
 fn restore_due(
     now: Instant,
     published_at: Instant,
@@ -382,16 +279,12 @@ fn restore_due(
     quiet || now.saturating_duration_since(published_at) >= limit
 }
 
-/// The text on the owner's clipboard (`CF_UNICODETEXT`), read once and kept nowhere (the desktop viewer's paste into a
-/// member's computer, while the owner holds its control). `None` when the clipboard holds no text, or more than
-/// `max_chars` characters: a cut-off key pasted into a program is worse than none.
 pub fn read_text(max_chars: usize) -> Result<Option<String>, String> {
     let mut error = String::new();
     for attempt in 0..OPEN_ATTEMPTS {
         if attempt > 0 {
             std::thread::sleep(OPEN_RETRY);
         }
-        // SAFETY: the clipboard is closed again when `_opened` ends, on this thread.
         match unsafe { OpenClipboard(None) } {
             Ok(()) => {
                 let _opened = Opened(PhantomData);
@@ -403,9 +296,6 @@ pub fn read_text(max_chars: usize) -> Result<Option<String>, String> {
     Err(format!("could not open the clipboard: {error}"))
 }
 
-/// Puts `files` on the clipboard as files (`CF_HDROP`), as Explorer's copy does: a paste in Explorer, a chat or any
-/// program that takes files gets the files themselves. The owner's own copy, so nothing keeps it out of the history.
-/// `owner` is the main window: a clipboard emptied without one refuses the data that follows.
 pub fn copy_files(owner: isize, files: &[&str]) -> Result<(), String> {
     if files.is_empty() {
         return Err("no file to copy".to_owned());
@@ -416,7 +306,6 @@ pub fn copy_files(owner: isize, files: &[&str]) -> Result<(), String> {
         if attempt > 0 {
             std::thread::sleep(OPEN_RETRY);
         }
-        // SAFETY: the clipboard is closed again when `_opened` ends, on this thread.
         match unsafe { OpenClipboard(Some(HWND(owner as *mut core::ffi::c_void))) } {
             Ok(()) => {
                 let _opened = Opened(PhantomData);
@@ -435,12 +324,10 @@ pub fn copy_files(owner: isize, files: &[&str]) -> Result<(), String> {
     Err(format!("could not open the clipboard: {error}"))
 }
 
-/// A `CF_HDROP` block: a DROPFILES header (the list right after it, wide characters) and a double-NUL-terminated
-/// UTF-16 list of `files`.
 fn hdrop_block(files: &[&str]) -> Vec<u8> {
     let mut data = Vec::new();
     for field in [20u32, 0, 0, 0, 1] {
-        data.extend(field.to_le_bytes()); // pFiles, pt.x, pt.y, fNC, fWide
+        data.extend(field.to_le_bytes());
     }
     for file in files {
         data.extend(file.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
@@ -449,19 +336,15 @@ fn hdrop_block(files: &[&str]) -> Vec<u8> {
     data
 }
 
-/// The clipboard's `CF_UNICODETEXT`, which must be open: nothing when absent, or bigger than `max_chars` could be.
 unsafe fn unicode_text(max_chars: usize) -> Option<String> {
     let handle = unsafe { GetClipboardData(UNICODETEXT) }.ok()?;
     let block = HGLOBAL(handle.0);
-    // UTF-16 takes at most two units for one character: a block past that is too big before any byte of it is copied.
     if unsafe { GlobalSize(block) } > max_chars.saturating_mul(4).saturating_add(2) {
         return None;
     }
     text_from_utf16(&unsafe { copy_global(block) }?, max_chars)
 }
 
-/// The text of a `CF_UNICODETEXT` block: its UTF-16 up to the first NUL, or `None` when it is empty, not valid, or longer
-/// than `max_chars` characters.
 fn text_from_utf16(bytes: &[u8], max_chars: usize) -> Option<String> {
     let units: Vec<u16> = bytes
         .as_chunks::<2>()
@@ -474,22 +357,18 @@ fn text_from_utf16(bytes: &[u8], max_chars: usize) -> Option<String> {
     (!text.is_empty() && text.chars().count() <= max_chars).then_some(text)
 }
 
-/// The clipboard is open, by this thread, while this lives.
 struct Opened(PhantomData<*const ()>);
 
 impl Drop for Opened {
     fn drop(&mut self) {
-        // SAFETY: opened by this thread (`Opened` is not `Send`).
         unsafe {
             let _ = CloseClipboard();
         }
     }
 }
 
-/// Creates a hidden message-only (`HWND_MESSAGE`) window for a session.
 fn create_window() -> Result<HWND, String> {
     static REGISTER: Once = Once::new();
-    // SAFETY: plain calls; the window class lives as long as the process.
     unsafe {
         let instance: HINSTANCE = GetModuleHandleW(PCWSTR::null())
             .map_err(|e| format!("could not get the module handle: {e}"))?
@@ -501,7 +380,6 @@ fn create_window() -> Result<HWND, String> {
                 lpszClassName: CLASS_NAME,
                 ..Default::default()
             };
-            // If this fails, CreateWindowExW below fails and says why.
             RegisterClassW(&class);
         });
         CreateWindowExW(
@@ -528,31 +406,20 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    // SAFETY: `begin` points GWLP_USERDATA at the session's `Shared`, which outlives the window
-    // (until then it is null). Only shared references are made to it, and its fields are cells.
     let shared = unsafe { (GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Shared).as_ref() };
     match (msg, shared) {
         (WM_RENDERFORMAT, Some(shared)) => {
-            // A program reads the clipboard: Windows has opened it for that program and asks us
-            // for the text we promised. This is the read receipt.
             shared.last_read.set(Some(Instant::now()));
             if wparam.0 == UNICODETEXT as usize {
-                // SAFETY: the clipboard is open (for the reader), as WM_RENDERFORMAT requires.
                 unsafe { render(shared) };
                 shared.pending.set(false);
-                // Rendering leaves the sequence number as it is (seen on Windows 11), but should
-                // that ever change: the reader holds the clipboard open, so this is still ours.
                 shared.sequence.set(unsafe { GetClipboardSequenceNumber() });
             }
             LRESULT(0)
         }
         (WM_RENDERALLFORMATS, Some(shared)) => {
-            // Sent when the window is destroyed while it owns the clipboard, also after a restore
-            // made it the owner of the user's things: render only a promise that is still open.
-            // Unlike for WM_RENDERFORMAT, Windows does not open the clipboard for us here.
             if shared.pending.get() && unsafe { OpenClipboard(Some(hwnd)) }.is_ok() {
                 let _opened = Opened(PhantomData);
-                // SAFETY: the clipboard is open, by our window.
                 unsafe { render_pending(hwnd, shared) };
             }
             LRESULT(0)
@@ -566,9 +433,7 @@ unsafe extern "system" fn window_proc(
     }
 }
 
-/// Puts the text on the clipboard, which must be open, for real.
 unsafe fn render(shared: &Shared) {
-    // Never borrowed mutably while Windows can call the window procedure.
     let Ok(text) = shared.text.try_borrow() else {
         return;
     };
@@ -579,7 +444,6 @@ unsafe fn render(shared: &Shared) {
     }
 }
 
-/// Renders the text if it is still only promised on the clipboard, which must be open.
 unsafe fn render_pending(hwnd: HWND, shared: &Shared) {
     if shared.pending.get() && unsafe { GetClipboardOwner() }.is_ok_and(|owner| owner == hwnd) {
         unsafe { render(shared) };
@@ -587,14 +451,9 @@ unsafe fn render_pending(hwnd: HWND, shared: &Shared) {
     shared.pending.set(false);
 }
 
-/// Empties the clipboard, which must be open by our window (that makes the window its owner),
-/// and offers the text with the markers.
 unsafe fn offer_text() -> Result<(), String> {
     unsafe { EmptyClipboard() }.map_err(|e| format!("could not empty the clipboard: {e}"))?;
     unsafe { put_markers(|_| false) }?;
-    // No data means delayed rendering. SetClipboardData returns the handle it was given, here
-    // null, which the windows crate reports as an error carrying GetLastError(): only a nonzero
-    // error is a failure, so the thread's last error is cleared first.
     unsafe { SetLastError(ERROR_SUCCESS) };
     match unsafe { SetClipboardData(UNICODETEXT, None) } {
         Err(e) if e.code().is_err() => Err(format!("could not offer the text: {e}")),
@@ -602,8 +461,6 @@ unsafe fn offer_text() -> Result<(), String> {
     }
 }
 
-/// Adds the [`MARKERS`] to the clipboard, which must be open, except those for which
-/// `present(format)` says the clipboard has them already.
 unsafe fn put_markers(present: impl Fn(u32) -> bool) -> Result<(), String> {
     for (name, value) in MARKERS {
         let format = unsafe { RegisterClipboardFormatW(name) };
@@ -621,7 +478,6 @@ unsafe fn put_markers(present: impl Fn(u32) -> bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Copies every format on the clipboard, which must be open, that can be copied.
 unsafe fn snapshot() -> Vec<Saved> {
     let mut saved = Vec::new();
     let mut format = 0;
@@ -634,7 +490,6 @@ unsafe fn snapshot() -> Vec<Saved> {
         if kind == Kind::Skip {
             continue;
         }
-        // Asking for a format makes its owner render it, if it was only promised.
         let Ok(handle) = (unsafe { GetClipboardData(format) }) else {
             continue;
         };
@@ -648,7 +503,6 @@ unsafe fn snapshot() -> Vec<Saved> {
                 }
             }
             Kind::Bitmap => {
-                // A GDI object, not memory: keep a copy of the bitmap.
                 if let Ok(copy) =
                     unsafe { CopyImage(handle, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION) }
                 {
@@ -675,7 +529,6 @@ enum Kind {
     Skip,
 }
 
-/// How a clipboard format can be kept.
 fn kind(format: u32) -> Kind {
     const METAFILEPICT: u32 = CF_METAFILEPICT.0 as u32;
     const PALETTE: u32 = CF_PALETTE.0 as u32;
@@ -689,12 +542,8 @@ fn kind(format: u32) -> Kind {
     match format {
         BITMAP => Kind::Bitmap,
         ENHMETAFILE => Kind::EnhMetafile,
-        // Handles that are not plain memory, and CF_METAFILEPICT, whose memory holds a metafile
-        // handle that dies with the original (Windows makes CF_METAFILEPICT from
-        // CF_ENHMETAFILE again when a program asks for it).
         METAFILEPICT | PALETTE | OWNERDISPLAY | DSPTEXT | DSPBITMAP | DSPMETAFILEPICT
         | DSPENHMETAFILE => Kind::Skip,
-        // Private formats, whose data Windows does not manage, and GDI objects.
         PRIVATEFIRST..=GDIOBJLAST => Kind::Skip,
         _ => Kind::Bytes,
     }
@@ -709,7 +558,6 @@ impl Saved {
         }
     }
 
-    /// Puts this format back on the clipboard, which must be open.
     unsafe fn put(self) {
         let format = self.format();
         let given = match self {
@@ -724,7 +572,6 @@ impl Saved {
     }
 }
 
-/// Handle types the clipboard can take over.
 trait ClipboardData: Free + Copy {
     fn handle(self) -> HANDLE;
 }
@@ -747,8 +594,6 @@ impl ClipboardData for HENHMETAFILE {
     }
 }
 
-/// Puts `data` on the clipboard, which must be open, as `format`. From then on the clipboard
-/// owns it; if Windows refuses it, it is freed as it drops.
 unsafe fn give<T: ClipboardData>(format: u32, data: Owned<T>) -> bool {
     if unsafe { SetClipboardData(format, Some((*data).handle())) }.is_err() {
         return false;
@@ -757,23 +602,18 @@ unsafe fn give<T: ClipboardData>(format: u32, data: Owned<T>) -> bool {
     true
 }
 
-/// A new movable global memory block (the kind the clipboard takes) holding a copy of `items`.
 unsafe fn global_from<T: Copy>(items: &[T]) -> Option<Owned<HGLOBAL>> {
     let size = size_of_val(items);
-    // SAFETY: the block is ours until `give` hands it over; `Owned` frees it otherwise.
     let block = unsafe { Owned::new(GlobalAlloc(GMEM_MOVEABLE, size).ok()?) };
     let ptr = unsafe { GlobalLock(*block) }.cast::<u8>();
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: the locked block has at least `size` bytes and is not `items`.
     unsafe { std::ptr::copy_nonoverlapping(items.as_ptr().cast::<u8>(), ptr, size) };
-    // GlobalUnlock reports an error (NO_ERROR) once the lock count is back to zero.
     let _ = unsafe { GlobalUnlock(*block) };
     Some(block)
 }
 
-/// A copy of the bytes in a global memory block (`None` if it is empty or cannot be locked).
 unsafe fn copy_global(block: HGLOBAL) -> Option<Vec<u8>> {
     let size = unsafe { GlobalSize(block) };
     if size == 0 {
@@ -783,14 +623,11 @@ unsafe fn copy_global(block: HGLOBAL) -> Option<Vec<u8>> {
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: the block is locked and has `size` bytes.
     let data = unsafe { std::slice::from_raw_parts(ptr, size) }.to_vec();
     let _ = unsafe { GlobalUnlock(block) };
     Some(data)
 }
 
-/// Line breaks as Windows text uses them (`\r\n`): CF_UNICODETEXT with bare `\n` shows a list as
-/// one run of text in older edit controls. Breaks that already are `\r\n` stay as they are.
 fn with_crlf(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + text.matches('\n').count());
     let mut previous = '\0';
@@ -872,10 +709,6 @@ mod tests {
         assert!(restore_due(t0 + ms(500), t0, None, false));
     }
 
-    // The real clipboard from here on.
-
-    /// Puts back the clipboard it snapshotted when dropped, so the test leaves the user's
-    /// clipboard as it found it even when an assertion fails.
     struct PutBack(ClipboardSession);
 
     impl Drop for PutBack {
@@ -886,26 +719,24 @@ mod tests {
         }
     }
 
-    /// A 2x2 32-bit `CF_DIB`: a BITMAPINFOHEADER and four BGRA pixels.
     fn dib_2x2() -> Vec<u8> {
         let mut dib = Vec::new();
         for field in [40u32, 2, 2] {
-            dib.extend(field.to_le_bytes()); // biSize, biWidth, biHeight
+            dib.extend(field.to_le_bytes());
         }
-        dib.extend(1u16.to_le_bytes()); // biPlanes
-        dib.extend(32u16.to_le_bytes()); // biBitCount
+        dib.extend(1u16.to_le_bytes());
+        dib.extend(32u16.to_le_bytes());
         for field in [0u32, 16, 0, 0, 0, 0] {
-            dib.extend(field.to_le_bytes()); // biCompression = BI_RGB, biSizeImage, the rest 0
+            dib.extend(field.to_le_bytes());
         }
         dib.extend([0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]);
         dib
     }
 
-    /// A `CF_HDROP` (a DROPFILES header and a double-NUL-terminated UTF-16 list) of `files`.
     fn hdrop(files: &[&str]) -> Vec<u8> {
         let mut data = Vec::new();
         for field in [20u32, 0, 0, 0, 1] {
-            data.extend(field.to_le_bytes()); // pFiles, pt.x, pt.y, fNC, fWide
+            data.extend(field.to_le_bytes());
         }
         for file in files {
             data.extend(file.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
@@ -914,7 +745,6 @@ mod tests {
         data
     }
 
-    /// The file list in a `CF_HDROP`.
     fn files_in(hdrop: &[u8]) -> Vec<String> {
         let start = u32::from_le_bytes(hdrop[0..4].try_into().unwrap()) as usize;
         let units: Vec<u16> = hdrop[start..]
@@ -930,7 +760,6 @@ mod tests {
             .collect()
     }
 
-    /// The bytes of one clipboard format, opening the clipboard through `opener`.
     fn read(opener: &ClipboardSession, format: u32) -> Option<Vec<u8>> {
         let _opened = opener.open().expect("open the clipboard");
         let handle = unsafe { GetClipboardData(format) }.ok()?;
@@ -969,7 +798,6 @@ mod tests {
         let users = PutBack(ClipboardSession::begin().expect("snapshot the clipboard"));
         let opener = &users.0;
 
-        // Put a 2x2 CF_DIB image and a CF_HDROP file list on the clipboard.
         let dib = dib_2x2();
         let files = ["C:\\Raphael\\notes.txt", "C:\\Raphael\\測試.txt"];
         let file_list = hdrop(&files);
@@ -988,7 +816,6 @@ mod tests {
 
         let mut session = ClipboardSession::begin().expect("begin");
         session.publish_text("測試").expect("publish the text");
-        // Reading it is what the target does after the chord: Windows asks the session for it.
         assert_eq!(read_text(opener).as_deref(), Some("測試"));
         for (name, value) in MARKERS {
             assert_eq!(
@@ -1009,7 +836,6 @@ mod tests {
         let hdrop_after = read(opener, CF_HDROP.0.into()).expect("CF_HDROP is back");
         assert_eq!(files_in(&hdrop_after), files);
         assert!(!available(UNICODETEXT), "the dictated text is gone");
-        // The restored copy is marked too, so it does not enter clipboard history a second time.
         let history = registered(w!("CanIncludeInClipboardHistory"));
         assert_eq!(read_u32(opener, history), Some(0));
     }
@@ -1024,7 +850,6 @@ mod tests {
         session.publish_text("測試").expect("publish the text");
         session.keep();
 
-        // The session and its window are gone; the text stays, and stays out of history.
         assert_eq!(read_text(opener).as_deref(), Some("測試"));
         for (name, value) in MARKERS {
             assert_eq!(

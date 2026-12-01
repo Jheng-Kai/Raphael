@@ -1,5 +1,3 @@
-"""Permission-filtered recall over the existing persistent turn FTS index."""
-
 import json
 
 from ..agent.history import readable_sql
@@ -61,7 +59,6 @@ def search(conn, member_id, query, limit, kind=None, *, private=True, conversati
     def find(joiner, selected):
         if 'fts5' in table.lower():
             match = joiner.join(column + ' : ' + fts_quote(term) for column, term in selected)
-            # The age term is bounded; equally relevant recent rows win without erasing relevance.
             return conn.execute("SELECT f.rowid FROM agent_turns_fts f LEFT JOIN agent_turns t ON t.id=f.rowid "
                                 "LEFT JOIN memory_search_documents d ON d.id=-f.rowid WHERE agent_turns_fts MATCH ? AND " + scope +
                                 " ORDER BY bm25(agent_turns_fts)*(1.0+0.15/(1.0+max(0,(SELECT max(created_at_ms) FROM agent_turns)-"

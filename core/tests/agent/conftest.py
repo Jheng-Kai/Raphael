@@ -1,6 +1,3 @@
-"""Fixtures and helpers shared by the voice assistant's tests (the database fixture `conn` is the
-whole suite's)."""
-
 import asyncio
 import inspect
 import threading
@@ -14,17 +11,12 @@ from raphael_core.brain.openrouter import Completion, Decision, ToolCall, ToolPl
 
 @pytest.fixture(autouse=True)
 def private_codex_environment(tmp_path, monkeypatch):
-    """Driver tests must never borrow the machine owner's real CLI credentials."""
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / ".codex"))
 
 
 class FakeBackground:
-    """A background worker that notes how it is called and carries nothing out. Every assistant has
-    a worker (the app always gives it one); this is the tests'. `refuse` makes `submit` refuse with
-    that phrase's kind, `fail` makes it raise, and `briefs` is what it tells the assistant."""
-
     def handoff_views(self, **scope):
         return []
 
@@ -38,9 +30,9 @@ class FakeBackground:
         self.refuse = None
         self.fail = None
         self.briefs = []
-        self.files = []  # the attachments of each task submitted
-        self.members = []  # whose task each one submitted was (0: Raphael's)
-        self.asked_by = []  # the speaker as another asked it, for a request from an exchange
+        self.files = []
+        self.members = []
+        self.asked_by = []
 
     def submit(self, *, session_id, text, language, model, attachments=(), member_id=0, asked_by=None):
         self.members.append(member_id)
@@ -66,7 +58,6 @@ class FakeBackground:
         return any(request[0] == session_id for request in self.submitted)
 
     def tasks_for_turns(self, turn_ids):
-        # Each task as the history shows it with the turn that handed it over.
         brief = {"id": 0, "state": "running", "started_at_ms": 5}
         step = {"kind": "tool", "tool": "look", "server": "Notes", "outcome": "ok", "ms": 12,
                 "reason": None, "at_ms": 6}  # fmt: skip
@@ -78,13 +69,6 @@ class FakeBackground:
 
 
 class FakeActions:
-    """A device that records what it was asked, and on which thread.
-
-    `calls` holds (name, *arguments); `threads` the thread each call ran on. `apps` is what the
-    Start menu lists (`list_start_apps` counts its calls in `listed`). A name in `fail` makes that
-    action raise the error it maps to.
-    """
-
     def __init__(self, apps=()):
         self.apps = list(apps)
         self.calls = []
@@ -128,18 +112,6 @@ def actions():
 
 
 class FakeOpenRouter:
-    """Stands in for the OpenRouter client, which the assistant uses four ways.
-
-    The answers are queued by kind (`decisions`, `replies` for complete_json, `texts` for
-    chat_text, `plans` for plan_tools, `chats` for chat_tools, which a run on the desktop uses);
-    each call takes the first of its queue. An answer that is
-    an exception is raised, and one that is a function is called with the keyword arguments of the
-    call (and awaited, if it is a coroutine function: a call that hangs is one that sleeps). A call
-    with nothing queued fails the test. `delay` is how long each call takes, in seconds, and the
-    arguments of every call are kept in `decide_calls`, `json_calls`, `text_calls` and
-    `plan_calls`.
-    """
-
     def __init__(self):
         self.decisions = []
         self.replies = []
@@ -197,9 +169,6 @@ def client():
     return FakeOpenRouter()
 
 
-# --- what Jev and the language model answer ------------------------------------------------------
-
-
 def choice(name, confidence=0.93):
     return {
         "type": "choice",
@@ -250,7 +219,6 @@ def classification(**overrides):
 
 
 def tool_plan(*calls, cost=0.0004):
-    """What the model picks when it is offered the plugins' tools: `calls` are `(alias, arguments)`."""
     return ToolPlan(
         calls=[ToolCall(name, arguments) for name, arguments in calls],
         model="openai/gpt-6-luna",

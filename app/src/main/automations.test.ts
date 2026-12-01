@@ -143,7 +143,6 @@ test("the keep-awake line is in every interface language and says more than the 
     expect(name,`${locale} auto.awake`).toBeTruthy();
     expect(line,`${locale} auto.keepAwake`).toBeTruthy();
     expect(line,`${locale} the line repeats the switch's name`).not.toBe(name);
-    // It sits in a column of 248px at 11px: one sentence that wraps in a few lines, never a paragraph.
     expect(line.length,`${locale} auto.keepAwake is one short line`).toBeLessThanOrEqual(80);
     expect(line,`${locale} auto.keepAwake has no placeholder`).not.toMatch(/\{p\d\}/);
   }
@@ -159,7 +158,6 @@ test("the keep-awake switch shows what the system holds, and a request the syste
   expect(api.keepAwakeSet).toHaveBeenCalledWith(false);
   expect(toggle().getAttribute("aria-checked")).toBe("true");
   expect(toggle().disabled).toBe(false);
-  // the system answers the next request with the state it holds, and that is what the switch shows
   api.keepAwakeSet.mockResolvedValueOnce(false);
   toggle().click();await flush();
   expect(toggle().getAttribute("aria-checked")).toBe("false");
@@ -251,7 +249,6 @@ test("calendar chips keep complete compact times and full task details when edit
   expect(chip.querySelector('time')?.textContent).toBe("09:00");
   expect(chip.title).toContain("Review");expect(chip.title).toContain("09:00");
   expect(chip.getAttribute("aria-label")).toContain("Alice");
-  // A routine opens to read: its member changes it in the conversation.
   chip.click();click('[data-pop="open-routine"]');
   const view=document.querySelector<HTMLElement>(".mb-dialog.rv-dialog")!;
   expect(view.querySelector("h2")!.textContent).toBe("Review");expect(view.querySelector(".rv-prompt")!.textContent).toBe("Check progress");
@@ -355,7 +352,6 @@ test("a draft or a dragged chip says its whole time range where there is room fo
  const wide=fittedRange(start,end,()=>true);
  expect(wide).toMatchObject({text:wide.range,short:false});
  expect(wide.range).toContain(" – ");
- // A week's column of 52px holds "13:30" and not the range: the chip is asked, not the window.
  const narrow=fittedRange(start,end,words=>words.length<=5);
  expect(narrow).toEqual({text:wide.range.split(" – ")[0],range:wide.range,short:true});
  const asked:string[]=[];
@@ -378,7 +374,6 @@ test("allDayBars keeps three rows when folded and draws every item when opened",
 describe("allDayBars draws chosen days open and cuts a bar where a folded day hides it",()=>{
  const days=[localDay("2026-10-24"),localDay("2026-10-25"),localDay("2026-10-26")];
  const allDay=(id:string,from:number,to:number)=>entry(id,at(0,0,from),at(0,0,to+1),{allDay:true});
- // Day one holds seven all-day items and day three five; three whole-range bars fill the first rows, so "late" (days one and two) sits in row 3.
  const items=[...["w0","w1","w2"].map(id=>allDay(id,24,26)),allDay("late",24,25),...Array.from({length:3},(_,n)=>allDay(`one${n}`,24,24)),...Array.from({length:2},(_,n)=>allDay(`three${n}`,26,26))];
  const ids=(bars:{entry:CalendarEntry}[])=>bars.map(bar=>bar.entry.id).sort();
  const bar=(bars:ReturnType<typeof allDayBars>["bars"],id:string)=>bars.filter(piece=>piece.entry.id===id).map(({column,span,row,startsBefore,endsAfter})=>({column,span,row,startsBefore,endsAfter}));
@@ -407,7 +402,6 @@ describe("allDayBars draws chosen days open and cuts a bar where a folded day hi
   expect(bar(allDayBars(items,days,3,new Set(["2026-10-24"])).bars,"late")).toEqual([{column:0,span:1,row:3,startsBefore:false,endsAfter:true}]);
   expect(bar(allDayBars(items,days,3,new Set(["2026-10-25"])).bars,"late")).toEqual([{column:1,span:1,row:3,startsBefore:true,endsAfter:false}]);
   expect(bar(allDayBars(items,days,3,new Set(["2026-10-24","2026-10-25"])).bars,"late")).toEqual([{column:0,span:2,row:3,startsBefore:false,endsAfter:false}]);
-  // The three whole-range bars are in rows 0-2, visible in every day, so they stay whole.
   expect(bar(allDayBars(items,days,3,new Set(["2026-10-24"])).bars,"w0")).toEqual([{column:0,span:3,row:0,startsBefore:false,endsAfter:false}]);
  });
  test("no two pieces of the band share a cell, whichever days are open",()=>{
@@ -437,7 +431,6 @@ test("a panel stands beside what it is about and inside the window",()=>{
  expect(besidePlacement({left:800,right:900,top:200},{width:344,height:300},viewport)).toEqual({left:448,top:200});
  expect(besidePlacement({left:300,right:380,top:700},{width:344,height:300},viewport).top).toBe(492);
  expect(besidePlacement({left:10,right:700,top:5},{width:344,height:300},{...viewport,width:720})).toEqual({left:183,top:40});
- // A wide event of the day view: neither side fits on the calendar, so the panel stands centred over it, never over the rail.
  expect(besidePlacement({left:567,right:1890,top:300},{width:344,height:300},{...viewport,width:1920},{left:513})).toEqual({left:1056.5,top:300});
  expect(besidePlacement({left:600,right:700,top:300},{width:344,height:300},{...viewport,width:900},{left:513}).left).toBe(521);
 });
@@ -694,7 +687,6 @@ describe("what the calendar says of Google",()=>{
   expect(page.el.querySelector('.cal-notice')!.textContent).toContain("can't be read");
   expect(page.el.querySelector('[data-calendar-dismiss]')).toBeNull();
   expect(page.el.querySelector('[data-entry="own:4"]')).not.toBeNull();
-  // The button names the sidebar's own entry (Connect apps), never a Settings path that no longer exists.
   expect(page.el.querySelector('[data-calendar-go]')!.textContent).toContain("Connect apps");
   click('[data-calendar-go]');expect(go).toHaveBeenCalledWith("settings","connections");
   page.hide();

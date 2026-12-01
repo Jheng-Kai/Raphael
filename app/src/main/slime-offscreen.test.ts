@@ -43,7 +43,6 @@ test("a newly drawn slime keeps moving until it is placed, and one moved by a re
   const fresh = surface();
   document.body.append(fresh);
   await flush();
-  // Held still first, a slime in view would start from its rest pose and jump into its loop.
   expect(fresh.hasAttribute("data-offscreen")).toBe(false);
   const [io] = observers;
   io!.report([{ target: fresh, isIntersecting: false }]);

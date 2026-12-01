@@ -1,11 +1,9 @@
-"""The files of the member 0 that became a slime follow it, once; Raphael starts again beside them."""
-
 import json
 from types import SimpleNamespace
 
 import pytest
 
-from raphael_core.brain.secrets import MemoryKeyStore  # noqa: F401 - the suite's keyring guard is in conftest
+from raphael_core.brain.secrets import MemoryKeyStore  # noqa: F401
 from raphael_core.integrations.vault import MemoryVault
 from raphael_core.members import raphael_files
 from raphael_core.members.covers import Covers
@@ -82,7 +80,7 @@ def test_a_picture_that_is_already_under_the_slimes_id_is_left_alone(split):
 
 def test_a_cover_whose_image_was_renamed_before_the_process_stopped_still_resolves(split):
     covers = split.root / "avatars" / "covers"
-    (covers / "0-0123456789ab.png").rename(covers / "7-0123456789ab.png")  # stopped here: the old JSON still names `0-…`
+    (covers / "0-0123456789ab.png").rename(covers / "7-0123456789ab.png")
     run(split)
     assert json.loads((covers / "7.json").read_text(encoding="utf-8")) == {"kind": "image", "file": "7-0123456789ab.png"}
     assert (covers / "7-0123456789ab.png").is_file() and not (covers / "0.json").exists()

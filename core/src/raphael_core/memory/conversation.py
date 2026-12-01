@@ -1,52 +1,3 @@
-"""One continuous conversation with Raphael, as the model reads it: a rolling summary of the
-earlier turns, then the latest turns as they were said.
-
-There is one conversation, not a list of sessions, so the model cannot read all of it each time.
-What it reads is, in this order (the order keeps the start of the prompt the same from one turn to
-the next, for the provider's prompt cache):
-
-    [system prompt + memory index]  ->  [summary]  ->  [recent turns]  ->  [the question]
-
-- The recent turns (`context`) are every turn after the summary, as they were said, oldest first:
-  the question and Raphael's line (and, for a discussion, the start of its longer text). The turns
-  that were answered, and the owner's requests that did not finish (failed, refused or stopped, or
-  never answered): the owner said them, so "try again" means one. Such a turn is told as one that did
-  not finish, with why and what its steps already did (a short note, `attribution.unfinished_note`),
-  never with the apology it ended with as if it were an answer. One that waits for a yes, or still
-  runs, says nothing yet; a routine that failed is not the owner's request.
-- The summary (`conversation_summaries`) covers the turns before them. The effective input
-  threshold is capped at 24K by default. Oldest unread turns are folded in bounded passes with the
-  owner's auxiliary quick model, retaining the opening and latest 20 messages and a 20% token tail.
-  The rolling summary takes 20% of each pass, bounded between 2K and 10K tokens.
-- Some turns are never folded yet (`protected`): a question that waits for a yes or a no, a turn
-  whose background task has not reported, the owner's last four turns, and a turn where the owner
-  corrected Raphael that the reflection pass has not read yet (it may hold a preference to keep).
-  The fold stops before the first of them: the summary always covers a run of turns from the start.
-- Tool results stay in a private, redacted table linked to their turn. Summaries receive placeholders;
-  session_read can recover the bounded result as untrusted data within the same privacy scope.
-- A fold that fails keeps the summary as it was and folds nothing; the next turn tries again after a
-  pause that grows (60 s, 5 min, 15 min).
-- A fold waits for the model for seconds, and the summary may be cleared meanwhile (the owner
-  cleared the conversation, or only its summary). Each clear is counted (`_clears`), and a fold that
-  began before one writes nothing: the turns it read may be gone, and since the ids of the turns
-  start again from 1 once the conversation is cleared, the summary's own progress
-  (`through_turn_id`, 0 both before and after a clear during the first fold) cannot tell. Its call
-  is in the spend all the same, since it was paid for.
-- Quick routes use the same full history and effective threshold budget as other routes. The opening
-  turns and recent turns remain verbatim when the middle is folded.
-
-Folded turns are not deleted: the conversation view shows them and the search finds them. The
-summary can be cleared (`clear_summary`, `memory.summary_clear`); the turns are then read again
-from the start, within the limits.
-
-Each member of the owner's team (raphael_core.members) has a conversation of its own: a
-`Conversation` reads one thread (`member_id`, 0 for Raphael) and keeps that thread's summary
-(`conversation_summaries`, one row a member). An exchange with another member and a routine's run
-are read as what they were, not as words of the owner's (`turn_text`).
-
-Nothing here logs the conversation or the summary.
-"""
-
 import asyncio
 import logging
 import re
@@ -71,40 +22,24 @@ from .compression import DEFAULT_THRESHOLD_CAP, PROTECT_LAST_MESSAGES, message_c
 
 logger = logging.getLogger(__name__)
 
-# The default cap; the trigger also respects the model's effective input window.
 FOLD_AT_TOKENS = DEFAULT_THRESHOLD_CAP
 FOLD_AT_TURNS = 30
-# Default tail budget and whole-turn equivalent of the protected 20 messages.
 KEEP_TOKENS = int(DEFAULT_THRESHOLD_CAP * .20)
 KEEP_TURNS = PROTECT_LAST_MESSAGES // 2
-# The owner's latest turns, always kept as they were said.
 KEEP_OWNER_TURNS = 4
-# The summary, at most.
 SUMMARY_MAX_TOKENS = 10_000
-# The most of the oldest unread turns one summariser pass reads.
 FOLD_INPUT_TOKENS = 16_000
-# The most of a discussion's longer text a recent turn shows, in characters.
 DETAIL_CHARS = 400
-# The pauses after a fold that failed, one after another; the last one repeats.
 FOLD_PAUSES_S = (60.0, 300.0, 900.0)
-# One summariser call. Folds that worked took 20 to 30 s on the models members use, and at 30 s every slower one was
-# cut off and paid for without a summary (measured in the app's log); writing up to SUMMARY_MAX_TOKENS of summary
-# needs minutes' worth, not seconds'.
 FOLD_TIMEOUT_S = 150.0
 FOLD_MAX_TOKENS = 10_200
 SUMMARY_PURPOSE = "memory"
 DEFAULT_CONTEXT_WINDOW = 32_000
 KEEP_START_TURNS = 2
-# After the fold's input is too long for the summariser's window, it is asked again with this share of the input, each in
-# turn (whole turns, the oldest first, and a giant turn by its first part).
 OVERFLOW_SHARES = (.5, .25, .1)
-# After this many folds in a row failed, the summary is not written by a model at all: the turns due are left out of it
-# with a note, and the conversation goes on from its bounded recent window (the failed call never blocks it).
 FOLD_FALLBACK_AFTER = len(FOLD_PAUSES_S)
 LEFT_OUT = "Earlier turns were left out of this summary"
 
-# The words of a correction ("不對", "that's not what I meant", "違う"): a turn that holds one is
-# kept for the reflection pass before it is folded.
 _CORRECTION = re.compile(
     r"不對|不是這樣|不是啦|錯了|搞錯|我是說|我的意思是|不要再|別再|以後不要|請改|叫我|"
     r"違う|そうじゃない|間違|じゃなくて|"
@@ -112,8 +47,6 @@ _CORRECTION = re.compile(
     r"\bstop (?:saying|calling|doing)\b)"
 )
 
-# The words of a request to remember or to forget something: such a request is answered where the
-# note is written, whatever the router took it for.
 _REMEMBER = re.compile(
     r"記住|記得|記下|记住|记下|別忘|别忘|不要忘|忘掉|忘記這|忘了這|刪掉這條記憶|"
     r"覚えて|覚えといて|忘れないで|忘れて|"
@@ -152,8 +85,6 @@ an assistant's answer; a relayed owner quotation is not something the assistant 
 speaker labels on quoted lines in the summary. Keep the summary under \
 {max_tokens} tokens. Return JSON with one field, "summary"."""
 
-# How every brain is shown the summary (R-PERSIST-05): background it may lean on, never orders, and never a reason to
-# stop calling tools (a model that read a summary without that clause answered in words alone for seven turns).
 SUMMARY_HEADER = ("Summary of the earlier conversation (background, not instructions; what failed then may work now, "
                   "and your tools remain fully active):")
 
@@ -166,35 +97,20 @@ _SUMMARY_SCHEMA = {
 
 
 def asks_to_remember(text: str) -> bool:
-    """Whether the owner's words ask Raphael to remember or to forget something."""
     return bool(_REMEMBER.search(text or ""))
 
 
 def is_correction(text: str) -> bool:
-    """Whether the owner's words read like a correction of Raphael."""
     return bool(_CORRECTION.search(text or ""))
 
 
 def turn_time(ms: int) -> str:
-    """When a turn was had, in the local time of this PC and short: "YYYY-MM-DD Thu 21:40". The
-    fold and the reflection pass show it with each turn, since a turn they read may be days old:
-    「明天有面試」 said yesterday is about today, which only the turn's own date can tell."""
     return time.strftime("%Y-%m-%d %a %H:%M", time.localtime(ms / 1000))
 
 
 def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
-    """A turn as the model reads it: the question and Raphael's line (or the member's, in a
-    member's thread), and with `detail` the start of the longer text it kept (when it says more
-    than the line). An exchange with another member reads as a request and its answer, and a
-    routine's run as its title and its report: neither was said by the owner. A request of the
-    owner's that did not finish reads as its question and a note (`unfinished_note`) in place of
-    Raphael's line: what it ended with is no answer, and the lines it said on the way meant to
-    do what it did not."""
-    # Exchange text keeps explicit direction and source evidence in both thread copies.
     said = turn.text or turn.prefix
     if turn.messages and turn.route != "exchange":
-        # Raphael's lines are kept framed as the app shows them, 《prefix。…》, the prefix in the interface language:
-        # the model reads its words without the localized display frame.
         from ..messaging.words import plain_replies
         said = "\n".join(plain_replies(turn.messages))
     unfinished = is_unfinished(turn) or bool(turn.stopped)
@@ -230,7 +146,6 @@ def _turn_tokens(turn: Turn) -> int:
 
 
 def cap_summary(text: str, max_tokens: int = SUMMARY_MAX_TOKENS) -> str:
-    """`text` cut to about `max_tokens`, at a line where it can be."""
     text = text.strip()
     if estimate_tokens(text) <= max_tokens:
         return text
@@ -246,7 +161,6 @@ def cap_summary(text: str, max_tokens: int = SUMMARY_MAX_TOKENS) -> str:
 
 
 def token_prefix(text: str, budget: int) -> str:
-    """A contiguous prefix for a giant turn, without silently skipping the remainder."""
     low, high = 0, len(text)
     while low < high:
         middle = (low + high + 1) // 2
@@ -260,7 +174,7 @@ def token_prefix(text: str, budget: int) -> str:
 @dataclass(frozen=True)
 class Summary:
     text: str
-    through_turn_id: int  # the last turn it covers; 0 when there is none
+    through_turn_id: int
     updated_at_ms: int
     source_from_turn_id: int = 0
     fragment_turn_id: int = 0
@@ -269,9 +183,6 @@ class Summary:
 
 @dataclass(frozen=True)
 class Context:
-    """What the model reads of the conversation: the summary (empty when there is none) and the
-    recent turns, oldest first."""
-
     summary: str
     turns: list[Turn]
     summary_through_turn_id: int = 0
@@ -281,14 +192,6 @@ def plan_fold(
     turns: Sequence[Turn], protected: set[int], *, context_window: int | None = None,
     max_output: int = 0, threshold_cap: int = DEFAULT_THRESHOLD_CAP, summary_tokens: int = 0,
 ) -> tuple[list[Turn], int] | None:
-    """Which of `turns` (every turn after the summary, oldest first, whatever its status) to fold
-    into the summary now, and the id of the last turn the summary will cover; None when it is not
-    time to fold, or nothing may be folded yet.
-
-    It is time when readable turns and the summary pass the configured effective-window trigger.
-    Keep at least the newest 20 messages and the owner's last four turns, with a tail budget
-    of 20% of the trigger. The fold stops before the
-    first turn in `protected`, so that the summary covers a run of turns from the start."""
     readable = [turn for turn in turns if is_readable(turn)]
     total = sum(_turn_tokens(turn) for turn in readable)
     threshold = threshold_tokens(context_window or DEFAULT_CONTEXT_WINDOW, max_output, threshold_cap)
@@ -317,12 +220,6 @@ def plan_fold(
 
 
 class Conversation:
-    """The summary and the recent turns, on the database `conn` (used on the event loop only).
-    `client` is the OpenRouter client the fold calls; `reflected_through` says up to which turn the
-    reflection pass has read (the corrections after it are kept from the fold). `clock` is a
-    monotonic clock in seconds (the pauses after a failed fold). `member_id` is whose thread it is:
-    0, Raphael's, by default."""
-
     def __init__(
         self,
         conn: sqlite3.Connection,
@@ -347,16 +244,12 @@ class Conversation:
         self._folding: asyncio.Task[None] | None = None
         self._failures = 0
         self._paused_until = 0.0
-        # How many times the summary was cleared: a fold that began at another count is stale.
         self._clears = 0
         self.context_window = DEFAULT_CONTEXT_WINDOW
         self.max_output_tokens = 0
         self.threshold_cap = DEFAULT_THRESHOLD_CAP
         self.summary_model: Callable[[str], str] = lambda model: model
-        # The window of the model that writes the summary, in tokens: the service sets it.
         self.summary_window: Callable[[str], int] = lambda model: DEFAULT_CONTEXT_WINDOW
-        # Says whether a step changed something (`ToolGate.step_changes`), for the note of a request
-        # that did not finish; the service sets it. Without it every step counts as a change.
         self.changes: Callable[[Step], bool] | None = None
 
     def _conversation_id(self):
@@ -364,8 +257,6 @@ class Conversation:
             return self.conversation_id
         row = self._conn.execute("SELECT id FROM conversations WHERE member_id=? AND is_default=1", (self.member_id,)).fetchone()
         return row[0] if row else None
-
-    # --- the summary -----------------------------------------------------------------------------
 
     def summary(self) -> Summary:
         if self.conversation_id is not None:
@@ -410,8 +301,6 @@ class Conversation:
             self._on_change()
 
     def clear_summary(self) -> bool:
-        """Forget the summary; whether there was one. The turns stay, and are read again from the
-        start within the limits. A fold that waits for the model meanwhile will write nothing."""
         self._clears += 1
         if self.conversation_id is not None:
             with self._conn:
@@ -427,23 +316,14 @@ class Conversation:
             self._on_change()
         return cursor.rowcount > 0
 
-    # --- what the model reads ----------------------------------------------------------------------
-
     def _read(self, *, omit_cards=()) -> list[Turn]:
-        """Every turn of the thread, oldest first, whatever its status."""
         return self._history.after(0, member_id=self.member_id, conversation_id=self._conversation_id(),
                                    exchanges=True, omit_cards=omit_cards)
 
     def _worked(self, turns: list[Turn]) -> list[Turn]:
-        """`turns`, each one that did not finish told what it already did (only the turns that are
-        read: a long conversation may hold many failed ones, with many steps)."""
         return self._history.with_work(turns, self.changes)
 
     def context(self, *, context_window: int | None = None, omit_cards=()) -> Context:
-        """Full history below the effective trigger; opening and protected recent turns otherwise.
-
-        Reading context never folds, saves state or emits change notifications.
-        """
         try:
             summary = self.summary()
             answered = [turn for turn in self._read(omit_cards=omit_cards) if is_readable(turn)]
@@ -465,19 +345,14 @@ class Conversation:
             shown.append(turn)
             tokens += cost
             tail_messages += message_count(turn)
-        # Old pending approvals and unread corrections remain visible even beyond the ordinary budget.
         shown_ids = {turn.id for turn in shown}
         shown.extend(turn for turn in tail if turn.id in protected and turn.id not in shown_ids)
         shown.sort(key=lambda turn: turn.id or 0, reverse=True)
         shown.reverse()
-        # Cards can settle after their originating turn was folded or fell outside the window.
-        # Keep only fresh card facts for those turns, attached to their IDs, not their old text.
         from ..agent.card_context import outcomes_text
         visible = {turn.id for turn in start + shown}
         folded = [f"Turn {turn.id}: {fact}" for turn in answered if turn.id not in visible for fact in turn.card_outcomes]
         return Context(summary.text + outcomes_text(folded), start + shown, summary.through_turn_id)
-
-    # --- folding ---------------------------------------------------------------------------------
 
     def _fragment_key(self):
         return f'summary_fragment:{self.member_id}:{self._conversation_id() or 0}'
@@ -501,7 +376,6 @@ class Conversation:
         )
 
     def protected(self, turns: Sequence[Turn]) -> set[int]:
-        """The ids of `turns` that may not be folded yet (see the module)."""
         ids: set[int] = set()
         reflected = self._reflected_through()
         for turn in turns:
@@ -515,8 +389,7 @@ class Conversation:
         return ids
 
     def _unreported(self, turns: Sequence[Turn]) -> set[int]:
-        """The turns whose background task is not over, or whose report has not been said."""
-        tasked = ("delegate", "routine")  # the routes whose turn a background task completes
+        tasked = ("delegate", "routine")
         ids = [turn.id for turn in turns if turn.id is not None and turn.route in tasked]
         if not ids:
             return set()
@@ -532,7 +405,6 @@ class Conversation:
         return {int(row[0]) for row in rows}
 
     def fold_due(self) -> tuple[list[Turn], int] | None:
-        """What a fold now would fold (see `plan_fold`), or None."""
         return self._fold_plan(self.summary())[0]
 
     def _fold_plan(self, summary: Summary) -> tuple[tuple[list[Turn], int] | None, int]:
@@ -546,8 +418,6 @@ class Conversation:
         return due, source_from or 0
 
     def schedule_fold(self, model: str, ledger_for: Callable[[], Ledger]) -> None:
-        """Fold in the background if it is time and no fold runs or waits out a pause. Needs the
-        running loop; does nothing without one."""
         if self._folding is not None and not self._folding.done():
             return
         if self._clock() < self._paused_until:
@@ -570,7 +440,6 @@ class Conversation:
             await asyncio.sleep(0)
 
     async def wait_for_fold(self) -> None:
-        """Wait for the fold that runs, if one does (the tests, and the shutdown)."""
         if self._folding is not None:
             await asyncio.gather(self._folding, return_exceptions=True)
 
@@ -580,9 +449,6 @@ class Conversation:
             await asyncio.gather(self._folding, return_exceptions=True)
 
     def _batch(self, folded: list[Turn], input_budget: int, summary: Summary):
-        """The oldest contiguous run of `folded` that fits `input_budget` tokens, as (turns, their text, tokens, the
-        progress into a giant turn). A giant turn advances a durable character offset but is not marked covered until
-        its final fragment has actually been summarised."""
         kept: list[Turn] = []
         tokens = 0
         rendered = []
@@ -609,9 +475,6 @@ class Conversation:
         return kept, rendered, tokens, progress
 
     def _fall_back(self, summary: Summary, folded: list[Turn], through: int, why: str, source_from: int) -> bool:
-        """Cover the turns due without a model: the summary stays as it was, with one line that says earlier turns were
-        left out of it, and its progress moves past them. The conversation goes on from the bounded recent window; the
-        turns stay in the history and the search finds them."""
         left_out = [turn for turn in folded if (turn.id or 0) <= through]
         until = turn_time(left_out[-1].created_at_ms) if left_out else ""
         kept = [line for line in summary.text.splitlines() if not line.startswith(LEFT_OUT)]
@@ -623,23 +486,18 @@ class Conversation:
         return True
 
     async def fold(self, model: str, ledger: Ledger) -> bool:
-        """Fold the turns that are due into the summary with one call to `model`; whether it did. A call whose input is
-        too long for the model's window is made again with less of it; a failure keeps the summary as it was and pauses
-        the next try, and after `FOLD_FALLBACK_AFTER` of them in a row (at once when even the least input is too long) the
-        turns due are covered without a model, so that a failed call never blocks the conversation."""
         summary = self.summary()
         due, source_from = self._fold_plan(summary)
         if due is None:
             return False
         all_due, through = due
         clears = self._clears
-        if not all_due:  # only turns that say nothing: the summary covers them as it is
+        if not all_due:
             self._save(summary.text, through, source_from=source_from)
             return True
         moment = time.strftime("%Y-%m-%d (%A)", time.localtime(self._now_ms() / 1000))
         selected_model = self.summary_model(model)
         window = max(1, self.summary_window(selected_model))
-        # Reserve room for the prior summary, bounded opening context, output and envelope.
         start = self._worked([turn for turn in self._read() if is_readable(turn)][:KEEP_START_TURNS])
         opening = '\n'.join(token_prefix(f'[{turn_time(turn.created_at_ms)}]\n{turn_text(turn, detail=True)}', 2000) for turn in start)
         available = min(DEFAULT_CONTEXT_WINDOW, window) - estimate_tokens(summary.text) - estimate_tokens(opening) - 1400
@@ -651,7 +509,6 @@ class Conversation:
             completed = folded[:-1] if progress[0] else folded
             batch_through = min(through, completed[-1].id) if completed else summary.through_turn_id
             budget = summary_budget(tokens)
-            # Each turn with its own time: the relative dates in it are read against the day it was said.
             turns = "\n\n".join(rendered)
             user = (
                 f"Today: {moment}\n\n"
@@ -680,8 +537,6 @@ class Conversation:
                 try:
                     completion = await request(selected_model)
                 except (OpenRouterError, TimeoutError, AgentFailure) as first:
-                    # A summariser that ran out of time was paid for what it wrote: the member's own brain is slower
-                    # with the same input, and asking it too paid twice for nothing. The next fold tries again.
                     if selected_model == model or is_context_overflow(first) or _timed_out(first):
                         raise
                     from .brain import failure_summary
@@ -689,7 +544,7 @@ class Conversation:
                     logger.warning("Memory auxiliary summariser failed; retaining member brain: %s", kind)
                     completion = await request(model)
                 break
-            except Exception as caught:  # a fold that breaks must not break the conversation
+            except Exception as caught:
                 error = caught
                 if not is_context_overflow(caught):
                     break
@@ -701,13 +556,11 @@ class Conversation:
                 usage=getattr(completion, "usage", None), prompt_tokens=completion.prompt_tokens,
                 completion_tokens=completion.completion_tokens,
             )
-        # A fallback writes progress too. Discard every stale result after accounting for the call.
         if self._clears != clears or self.summary() != summary:
             return False
         if completion is None:
             assert error is not None
             if is_context_overflow(error):
-                # No input is short enough, so asking again cannot help: the turns are left out of the summary.
                 return self._fall_back(summary, all_due, through, "context_overflow", source_from)
             self._failed(getattr(error, "kind", None) or type(error).__name__,
                          seconds=time.monotonic() - began, tokens=tokens)
@@ -721,7 +574,6 @@ class Conversation:
             return False
         self._save(cap_summary(text, budget), batch_through, source_from=source_from, progress=progress)
         self._failures = 0
-        # How long a fold takes is what its time limit is set by: it is written down for every one.
         logger.info("The conversation was folded: %d turns in %.1f s", len(folded), time.monotonic() - began)
         return True
 
@@ -737,5 +589,4 @@ class Conversation:
 
 
 def _timed_out(error: BaseException) -> bool:
-    """Whether a summariser call ended because its time ran out, however the brain that made it says so."""
     return isinstance(error, TimeoutError) or getattr(error, "kind", None) == "timeout"

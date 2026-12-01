@@ -1,10 +1,3 @@
-"""Transcription adapters with no implicit downloads.
-
-The optional local engine is imported only when selected. Its model must already
-exist locally; a missing package or model is a configuration error, never a cloud
-fallback. Audio is bounded before it is sent or decoded.
-"""
-
 import asyncio
 import io
 import re

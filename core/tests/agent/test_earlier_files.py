@@ -1,6 +1,3 @@
-"""A file the owner handed over stays reachable in the turns after: named again with its stored path,
-and read again by its index."""
-
 import base64
 import json
 from pathlib import Path
@@ -35,7 +32,6 @@ async def test_a_later_turn_names_the_earlier_file_and_reads_it_again(make_rig, 
     prompt = client.chat_calls[1]["messages"][1]["content"]
     [page] = listed(prompt)
     assert page["index"] == 1 and page["name"] == "page.html" and page["mime"] == "text/html"
-    # The path is the whole stored copy, past what an excerpt of the page holds.
     assert b"LATE_PART_OF_THE_PAGE" in Path(page["path"]).read_bytes()
     assert "your own file tools" in prompt
     assert "FIRST_PART" in str(client.chat_calls[2]["messages"])

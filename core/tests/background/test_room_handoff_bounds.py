@@ -1,5 +1,3 @@
-"""Work handed off from a room is bounded, and a refused hand-off is not mended by a new code (in a
-meeting one member once ran about 87 background tasks, and eight refused hand-offs were sent again under new stage codes)."""
 import pytest
 
 from raphael_core.agent.history import AgentHistory
@@ -10,7 +8,6 @@ from .test_handoff import args, setup
 
 
 def speech(rig, source, name):
-    """Another reply of the same room thread: its own snapshot, so its own bound."""
     return AgentHistory(rig.conn).add(session_id=name, question='Reply', route='room', source='room', prefix='', text='',
         status='running', member_id=source.member_id, scope='room', room_id=source.room_id, thread_id=source.thread_id)
 
@@ -36,7 +33,6 @@ async def test_the_same_work_for_the_same_colleague_under_a_new_code_is_refused(
     assert not again.ok and again.error == 'stage_conflict'
     assert 'Do not send it again' in again.instruction
     assert rig.conn.execute("SELECT COUNT(*) FROM worker_tasks WHERE mode='work'").fetchone()[0] == 1
-    # Other work for the same colleague is not the same work.
     other = rig.service.handoff(RAPHAEL, args(target, stage_id='three', request='Write the summary.'), source_turn_id=source.id, language='en')
     assert other.ok
 
@@ -56,11 +52,9 @@ async def test_a_room_thread_starts_at_most_twenty_four_until_the_owner_writes_a
     monkeypatch.setattr(rig.service, '_ensure_pump', lambda: None)
     accepted = 0
     for number in range(MAX_THREAD_HANDOFFS + 3):
-        # One reply never reaches its own bound here; the room's does.
         result = handoff(rig, target, _reply(rig, source, number), number)
         accepted += result.ok
     assert accepted == MAX_THREAD_HANDOFFS and result.error == 'handoff_limit'
-    # The owner writes in the thread: the count starts again.
     with rig.conn:
         rig.conn.execute("INSERT INTO room_messages(room_id,thread_id,text,created,request_id) VALUES (?,?,?,?,?)",
                          (source.room_id, source.thread_id, 'Carry on', rig.wall() + 10, 'owner-again'))

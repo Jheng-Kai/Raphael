@@ -1,5 +1,3 @@
-"""A connected tool's long answer made to fit what a model reads (R-TOOL-06)."""
-
 import base64
 import json
 
@@ -18,7 +16,6 @@ def message(n):
 
 
 def mail_answer(count=100):
-    # The connector's multi-tool answer carries the tool's own answer as JSON inside a string, as seen in the run.
     inner = json.dumps({"successful": True, "data": {"messages": [message(n) for n in range(count)], "nextPageToken": "page-2"}})
     return json.dumps({"data": {"results": [{"tool_slug": "GMAIL_FETCH_EMAILS", "response": inner}]}, "successful": True})
 
@@ -29,7 +26,6 @@ def test_an_answer_within_its_limit_is_never_touched():
 
 
 def test_a_hundred_mails_of_html_fit_whole_once_read_as_text():
-    # The run's answer: 100 messages whose HTML filled the limit with the first one's style sheet.
     raw = mail_answer()
     assert len(raw) > 20 * MAX_RESULT_CHARS
     text, cut = fit(raw, MAX_RESULT_CHARS)
@@ -71,7 +67,6 @@ def test_a_list_of_many_thousand_items_is_shortened_quickly_and_noted_as_its_las
 
 
 def test_the_model_reads_whole_messages_after_the_harness_wraps_the_connected_tools_answer():
-    # What a member read: the connected tool's answer inside the harness's own JSON, with the source's note after it.
     from raphael_core.worker.loop import SOURCE_CUT, ToolOutcome, result_text
     long = json.loads(mail_answer())
     inner = json.loads(long["data"]["results"][0]["response"])

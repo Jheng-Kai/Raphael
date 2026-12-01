@@ -1,13 +1,3 @@
-//! JSON-RPC 2.0 over the core's stdio: one JSON object per line.
-//!
-//! [`RpcClient`] owns no process and no thread. Whoever runs the core gives it the pipe to write
-//! requests to ([`RpcClient::set_writer`]) and hands it every line the core prints
-//! ([`RpcClient::handle_line`]). That keeps it testable without a process, and lets the process
-//! manager swap the pipe when the core restarts.
-//!
-//! Never log a request line or its params: `secrets.set_openrouter_key` carries the OpenRouter key.
-//! Nor a line the core printed: its replies carry what was dictated and what Raphael answered.
-
 use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
@@ -20,18 +10,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, oneshot};
 
-/// The core exited, or is not running, so a call could not be sent or will never be answered.
 pub const CORE_EXITED: i64 = -32000;
-/// The core did not answer in time.
 pub const TIMEOUT: i64 = -32001;
 
-/// How many notifications a subscriber may fall behind before it starts to lose the oldest ones.
-/// The core sends `audio.level` 30 to 60 times a second, so this is a few seconds of backlog.
 pub(crate) const NOTIFICATION_BACKLOG: usize = 1024;
 
-/// An error that crosses the boundary: the `error` of a response, or one made up here for a call
-/// that could not be completed ([`CORE_EXITED`], [`TIMEOUT`]). The core's own codes are 1001 and
-/// up (`protocol.py`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RpcError {
     pub code: i64,
@@ -52,15 +35,12 @@ impl RpcError {
 
 impl fmt::Display for RpcError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // `data` is left out: it can hold anything the core's handler put there.
         write!(f, "[{}] {}", self.code, self.message)
     }
 }
 
 impl std::error::Error for RpcError {}
 
-/// A message the core sends by itself (`audio.level`), or one this app makes up about the core
-/// (`core.restarted`, see [`RpcClient::notify_local`]).
 #[derive(Debug, Clone)]
 pub struct Notification {
     pub method: String,
@@ -73,7 +53,6 @@ struct QueuedNotification {
     notification: Notification,
 }
 
-/// Drops buffered events from a core whose pipe has since been retired.
 pub struct Notifications {
     generation: Arc<AtomicU64>,
     queue: broadcast::Receiver<QueuedNotification>,
@@ -120,7 +99,6 @@ impl Notifications {
     }
 }
 
-/// One line from the core, understood.
 #[derive(Debug, Clone)]
 pub enum Incoming {
     Response {
@@ -130,10 +108,6 @@ pub enum Incoming {
     Notification(Notification),
 }
 
-/// Reads one line the core printed. A line that is not a reply to one of our calls or a
-/// notification gives `None`: not JSON, not JSON-RPC 2.0, an id that is not a number we could have
-/// sent (the core answers a line it cannot parse with `"id": null`), a malformed `error`, or a
-/// request from the core (it makes none, and we could not answer it).
 pub fn parse_line(line: &str) -> Option<Incoming> {
     let Value::Object(mut message) = serde_json::from_str::<Value>(line).ok()? else {
         return None;
@@ -161,7 +135,6 @@ pub fn parse_line(line: &str) -> Option<Incoming> {
             result: Err(error),
         });
     }
-    // `"result": null` is a result (a method that returns nothing), so only a missing key fails.
     let result = message.remove("result")?;
     Some(Incoming::Response {
         id,
@@ -169,8 +142,6 @@ pub fn parse_line(line: &str) -> Option<Incoming> {
     })
 }
 
-/// What the rest of the app needs from the core: send a request, wait for its answer. It is a
-/// trait so the dictation controller can be tested against a fake core.
 pub trait CoreApi: Send + Sync + 'static {
     fn call(
         &self,
@@ -178,9 +149,6 @@ pub trait CoreApi: Send + Sync + 'static {
         params: Value,
     ) -> impl Future<Output = Result<Value, RpcError>> + Send;
 
-    /// Like [`Self::call`], but waiting for the answer for `timeout` rather than for as long as
-    /// the method is usually given: for a call whose work grows with what it is about (the stop
-    /// of a long dictation). A core that sets no time of its own, like a test's, ignores it.
     fn call_within(
         &self,
         method: &str,
@@ -194,12 +162,9 @@ pub trait CoreApi: Send + Sync + 'static {
 
 type Reply = Result<Value, RpcError>;
 
-/// The app's side of the conversation with the core.
 pub struct RpcClient {
     next_id: AtomicU64,
-    /// Calls waiting for their answer, by request id.
     pending: Mutex<HashMap<u64, oneshot::Sender<Reply>>>,
-    /// Where requests go: the core's stdin. `None` while there is no core to talk to.
     writer: Mutex<Option<Box<dyn Write + Send>>>,
     generation: Arc<AtomicU64>,
     notifications: broadcast::Sender<QueuedNotification>,
@@ -222,9 +187,6 @@ impl RpcClient {
         }
     }
 
-    /// Sets where requests are written, or `None` when there is no core: calls then fail at once
-    /// with [`CORE_EXITED`] instead of waiting for a timeout. The old writer is dropped, which
-    /// closes the pipe if it was one.
     pub fn set_writer(&self, writer: Option<Box<dyn Write + Send>>) {
         let old = std::mem::replace(&mut *lock(&self.writer), writer);
         drop(old);
@@ -238,10 +200,6 @@ impl RpcClient {
         self.generation.fetch_add(1, Ordering::AcqRel) + 1
     }
 
-    /// Sends a request and waits for its answer, for at most `timeout`. Fails with [`CORE_EXITED`]
-    /// if there is no core, if it cannot be written to, or if it exits first ([`Self::fail_all`]),
-    /// and with [`TIMEOUT`] if no answer comes in time. However the call ends, even by being
-    /// dropped, its entry in the pending map is gone.
     #[cfg(test)]
     pub async fn call(
         &self,
@@ -262,7 +220,6 @@ impl RpcClient {
     ) -> Result<Value, RpcError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (reply_tx, reply_rx) = oneshot::channel();
-        // Registered before the request is written, so the answer cannot arrive first.
         lock(&self.pending).insert(id, reply_tx);
         let _registration = Registration { client: self, id };
 
@@ -270,8 +227,6 @@ impl RpcClient {
 
         match tokio::time::timeout(timeout, reply_rx).await {
             Ok(Ok(reply)) => reply,
-            // The sender was dropped without a reply. `fail_all` always sends one, so this is
-            // only the client itself going away.
             Ok(Err(_)) => Err(RpcError::new(
                 CORE_EXITED,
                 format!("the core never answered {method}"),
@@ -291,9 +246,6 @@ impl RpcClient {
         let mut line = request.to_string();
         line.push('\n');
 
-        // Nothing here logs the line or the params: they may carry the OpenRouter key.
-        // Requests are small, and the core reads its stdin on a thread of its own, so this write
-        // does not wait for the core to be busy with something else.
         let mut writer = lock(&self.writer);
         if generation != self.generation() {
             return Err(RpcError::new(CORE_EXITED, "the core was replaced"));
@@ -312,8 +264,6 @@ impl RpcClient {
             })
     }
 
-    /// Takes one line the core printed: completes the call it answers, or passes the notification
-    /// on to the subscribers. Anything else is logged and dropped.
     #[cfg(test)]
     pub fn handle_line(&self, line: &str) {
         let generation = self.generation();
@@ -322,7 +272,6 @@ impl RpcClient {
         }
     }
 
-    /// Resolves replies and returns notifications for the process supervisor to route.
     pub fn handle_line_for(&self, generation: u64, line: &str) -> Option<Notification> {
         let line = line.trim();
         if line.is_empty() || generation != self.generation() {
@@ -332,7 +281,6 @@ impl RpcClient {
             Some(Incoming::Response { id, result }) => {
                 let waiting = lock(&self.pending).remove(&id);
                 match waiting {
-                    // Err: the caller stopped waiting between the lookup and now.
                     Some(reply) => drop(reply.send(result)),
                     None => log::debug!("ignoring the reply to call {id}: nobody is waiting"),
                 }
@@ -346,7 +294,6 @@ impl RpcClient {
         None
     }
 
-    /// Ends every waiting call with `err`. The process manager calls it when the core exits.
     pub fn fail_all(&self, err: RpcError) {
         let waiting: Vec<_> = lock(&self.pending).drain().collect();
         for (_, reply) in waiting {
@@ -354,8 +301,6 @@ impl RpcClient {
         }
     }
 
-    /// A receiver for the core's notifications and for [`Self::notify_local`]. One that falls more
-    /// than [`NOTIFICATION_BACKLOG`] messages behind loses the oldest (`RecvError::Lagged`).
     pub fn subscribe(&self) -> Notifications {
         Notifications {
             generation: self.generation.clone(),
@@ -364,9 +309,7 @@ impl RpcClient {
         }
     }
 
-    /// Tells the subscribers something the core could not say itself (`core.restarted`).
     pub fn notify_local(&self, notification: Notification) {
-        // Err: nobody is subscribed.
         drop(self.notifications.send(QueuedNotification {
             generation: None,
             notification,
@@ -381,8 +324,6 @@ impl RpcClient {
     }
 }
 
-/// Removes a call's entry from the pending map when the call ends, however it ends: a reply
-/// (already removed by then), a timeout, or the caller dropping the future.
 struct Registration<'a> {
     client: &'a RpcClient,
     id: u64,
@@ -395,15 +336,9 @@ impl Drop for Registration<'_> {
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    // A thread that panicked while holding the lock must not take every later call down with it:
-    // what these locks guard (a map of waiting calls, a pipe) is still consistent.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What the log says about a line from the core that is not a reply or a notification: how long
-/// it is, never what it says. The core keeps its stdout for the protocol alone (`claim_stdout`),
-/// so such a line is a reply cut short or gone wrong, and a reply can quote a dictation or an
-/// answer.
 fn unreadable(line: &str) -> String {
     format!("{} characters", line.chars().count())
 }
@@ -418,7 +353,6 @@ mod tests {
 
     type Lines = Arc<Mutex<Vec<String>>>;
 
-    /// A `Write` that keeps every complete line written to it, the way the core's stdin sees them.
     struct CaptureWriter {
         partial: Vec<u8>,
         lines: Lines,
@@ -449,7 +383,6 @@ mod tests {
         (writer, lines)
     }
 
-    /// A pipe whose other end is gone.
     struct BrokenWriter;
 
     impl io::Write for BrokenWriter {
@@ -465,7 +398,6 @@ mod tests {
         }
     }
 
-    /// Waits until the client has written `count` request lines, and returns them parsed.
     async fn wait_for_requests(lines: &Lines, count: usize) -> Vec<Value> {
         for _ in 0..400 {
             {
@@ -482,7 +414,6 @@ mod tests {
         panic!("the client wrote fewer than {count} request lines");
     }
 
-    /// The id of the first request the client wrote.
     async fn wait_for_request_id(lines: &Lines) -> u64 {
         wait_for_requests(lines, 1).await[0]["id"]
             .as_u64()
@@ -525,7 +456,6 @@ mod tests {
 
     #[test]
     fn a_null_result_is_still_a_result() {
-        // A method that returns nothing is answered with "result": null.
         let parsed = parse_line(r#"{"jsonrpc":"2.0","id":5,"result":null}"#);
         assert!(matches!(
             parsed,
@@ -560,7 +490,6 @@ mod tests {
             json!({"name": "qwen3-asr", "done": 1, "total": 4})
         );
 
-        // params may be left out
         let Some(Incoming::Notification(n)) =
             parse_line(r#"{"jsonrpc":"2.0","method":"core.ready"}"#)
         else {
@@ -577,19 +506,14 @@ mod tests {
             "[1,2,3]",
             "42",
             r#"{"hello":"world"}"#,
-            // not JSON-RPC 2.0
             r#"{"id":1,"result":{}}"#,
             r#"{"jsonrpc":"1.0","id":1,"result":{}}"#,
-            // neither a result nor an error
             r#"{"jsonrpc":"2.0","id":1}"#,
-            // ids we never send: the core answers a line it cannot parse with "id": null
             r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}"#,
             r#"{"jsonrpc":"2.0","id":"abc","result":{}}"#,
             r#"{"jsonrpc":"2.0","id":-1,"result":{}}"#,
             r#"{"jsonrpc":"2.0","id":1.5,"result":{}}"#,
-            // an error object without a code
             r#"{"jsonrpc":"2.0","id":1,"error":{"message":"oops"}}"#,
-            // a request from the core: the core makes none, and we could not answer it
             r#"{"jsonrpc":"2.0","id":7,"method":"audio.level","params":{}}"#,
             r#"{"jsonrpc":"2.0","method":42}"#,
         ] {
@@ -602,7 +526,6 @@ mod tests {
         let err = RpcError::new(1004, "no mic");
         assert_eq!(err.to_string(), "[1004] no mic");
         let _: &dyn std::error::Error = &err;
-        // `data` is optional on the wire
         let parsed: RpcError = serde_json::from_str(r#"{"code":1,"message":"x"}"#).unwrap();
         assert_eq!(parsed, RpcError::new(1, "x"));
     }
@@ -610,14 +533,14 @@ mod tests {
     #[tokio::test]
     async fn call_resolves_with_matching_response() {
         let rpc = Arc::new(RpcClient::new());
-        let (writer, lines) = capture_writer(); // test helper: Write impl that stores lines
+        let (writer, lines) = capture_writer();
         rpc.set_writer(Some(Box::new(writer)));
         let r2 = rpc.clone();
         let call = tokio::spawn(async move {
             r2.call("core.hello", json!({}), Duration::from_secs(1))
                 .await
         });
-        let id = wait_for_request_id(&lines).await; // reads the id from the written request line
+        let id = wait_for_request_id(&lines).await;
         rpc.handle_line(&format!(
             r#"{{"jsonrpc":"2.0","id":{id},"result":{{"protocol":1}}}}"#
         ));
@@ -645,7 +568,6 @@ mod tests {
         rpc.handle_line(&format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{{}}}}"#));
         call.await.unwrap().unwrap();
 
-        // `null` params are left out, which the core reads as {}
         let r2 = rpc.clone();
         let call = tokio::spawn(async move {
             r2.call("core.hello", Value::Null, Duration::from_secs(1))
@@ -703,7 +625,6 @@ mod tests {
                 .and_then(|request| request["id"].as_u64())
                 .expect("the request was written")
         };
-        // answer the second request first
         rpc.handle_line(&format!(
             r#"{{"jsonrpc":"2.0","id":{},"result":"latest"}}"#,
             id_of("history.latest")
@@ -720,7 +641,6 @@ mod tests {
     async fn fail_all_and_timeout() {
         let (rpc, lines) = client_with_capture();
 
-        // a pending call ends with CORE_EXITED after fail_all, and so do all the others
         let (r1, r2) = (rpc.clone(), rpc.clone());
         let stop = tokio::spawn(async move {
             r1.call("dictation.stop", json!({}), Duration::from_secs(5))
@@ -740,7 +660,6 @@ mod tests {
         }
         assert_eq!(pending(&rpc), 0);
 
-        // a call with a 50 ms timeout and no reply ends with TIMEOUT, and its entry is gone
         let started = std::time::Instant::now();
         let err = rpc
             .call(
@@ -765,13 +684,11 @@ mod tests {
         assert_eq!(err.code, TIMEOUT);
         let late_id = wait_for_request_id(&lines).await;
 
-        // the answer comes after the caller gave up: nothing happens
         rpc.handle_line(&format!(
             r#"{{"jsonrpc":"2.0","id":{late_id},"result":{{"protocol":1}}}}"#
         ));
         assert_eq!(pending(&rpc), 0);
 
-        // and the next call is not confused by it
         let r2 = rpc.clone();
         let next = tokio::spawn(async move {
             r2.call("core.hello", json!({}), Duration::from_secs(1))
@@ -796,7 +713,7 @@ mod tests {
         });
         wait_for_requests(&lines, 1).await;
         assert_eq!(pending(&rpc), 1);
-        call.abort(); // the caller stops waiting (a select! branch lost, a task cancelled)
+        call.abort();
         assert!(call.await.unwrap_err().is_cancelled());
         assert_eq!(pending(&rpc), 0);
     }
@@ -804,7 +721,6 @@ mod tests {
     #[tokio::test]
     async fn without_a_writer_a_call_fails_at_once() {
         let rpc = RpcClient::new();
-        // A 30 s timeout: if the call waited for it, the 1 s bound below would trip.
         let outcome = tokio::time::timeout(
             Duration::from_secs(1),
             rpc.call("core.hello", json!({}), Duration::from_secs(30)),
@@ -886,9 +802,7 @@ mod tests {
             "not json",
             "[1,2]",
             r#"{"hello":"world"}"#,
-            // a reply nobody waits for
             r#"{"jsonrpc":"2.0","id":99,"result":1}"#,
-            // a Windows line ending left on the line
             "\r",
         ] {
             rpc.handle_line(line);
@@ -901,7 +815,6 @@ mod tests {
 
     #[test]
     fn a_line_that_cannot_be_read_is_logged_by_its_length_alone() {
-        // A reply cut short when the core died, in the middle of the text of a dictation.
         let cut = r#"{"jsonrpc":"2.0","id":12,"result":{"items":[{"id":3,"text":"明天下午三點開會"#;
         assert!(parse_line(cut).is_none());
         let logged = unreadable(cut);

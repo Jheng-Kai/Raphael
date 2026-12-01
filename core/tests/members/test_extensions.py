@@ -1,5 +1,3 @@
-"""Member profile preferences, local commands and imported instruction documents."""
-
 import pytest
 
 from raphael_core.members.store import MemberError, MemberStore

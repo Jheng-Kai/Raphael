@@ -1,5 +1,3 @@
-"""Background and routine replies use the existing live turn/message notifications."""
-
 import json
 
 import pytest

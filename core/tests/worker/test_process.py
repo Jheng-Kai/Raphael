@@ -1,5 +1,3 @@
-"""The worker as a real process: `python -m raphael_core --worker`, spoken to on its stdin and stdout."""
-
 import json
 import subprocess
 import sys
@@ -25,7 +23,6 @@ def hello(request_id=1):
 
 
 def finish(process, timeout=10):
-    """Close stdin, wait for the exit, and give back (exit code, what was left of stdout, stderr)."""
     process.stdin.close()
     code = process.wait(timeout=timeout)
     out, err = process.stdout.read(), process.stderr.read()
@@ -40,10 +37,10 @@ def test_the_worker_answers_hello_and_ends_by_itself_when_its_stdin_closes():
     send(process, hello())
     reply = json.loads(process.stdout.readline())
     assert reply["id"] == 1 and reply["result"]["protocol"] == 1
-    assert isinstance(reply["result"]["pid"], int)  # (a venv's python.exe is a stub: not Popen's pid)
+    assert isinstance(reply["result"]["pid"], int)
     code, rest, err = finish(process)
     assert code == 0
-    assert rest == b""  # stdout carries the protocol and nothing else
+    assert rest == b""
     assert "Traceback" not in err
     assert time.monotonic() - began < 30
 
@@ -64,9 +61,9 @@ def test_a_worker_whose_core_is_gone_in_the_middle_of_a_task_ends_too():
         },
     }
     send(process, task)
-    request = json.loads(process.stdout.readline())  # it asks the core for a model reply...
+    request = json.loads(process.stdout.readline())
     assert request["method"] == "host.chat" and request["params"]["task_id"] == 1
-    code, _, err = finish(process)  # ...and the core goes away without answering
+    code, _, err = finish(process)
     assert code == 0 and "Traceback" not in err
 
 
@@ -95,5 +92,5 @@ def test_the_logs_of_the_worker_hold_nothing_of_the_task():
     result = json.loads(process.stdout.readline())
     assert "PRIVATE-REPORT" in result["result"]["final"]
     code, _, err = finish(process)
-    assert code == 0 and err.strip()  # it does log...
-    assert "PRIVATE" not in err  # ...but not what it was given or said
+    assert code == 0 and err.strip()
+    assert "PRIVATE" not in err

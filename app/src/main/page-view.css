@@ -1,44 +1,17 @@
-/* A page in the conversation's place (page-view.ts). The thread stays laid out under it, hidden, so its place and its scroll are as they
-   were when the owner goes back; the composer stays below, so a change can be asked for where the page is read. There is no
-   scrim and no ?: the way back is the round arrow in the conversation header (members.css, styles.css `.pgv-back`).
-   The page (R-PAGE-08) is the whole area right of the sidebar:
-   the details panel is folded while it stands, the header's centre is the page's own pill and Share is at the right. A report
-   scrolls as one in that area; an HTML page does not: its frame is the page's own window (R-PAGE-10) and the page scrolls in it.
-   The area (R-PAGE-11) runs to the window's foot, behind the composer, and shows no band, row or fade across it: the page's own content is what
-   shows around the composer, which floats over it as a small pill (R-PAGE-15, R-PAGE-18). What floats there (page-view.ts measures it:
-   `--pgv-dock`, the composer's dock, and `--pgv-say`, the answer line over it) is `--pgv-under`: a report scrolls its last line clear above it,
-   and an HTML page is told it (page-card.ts `.pgv-foot`) and scrolls its own last line clear above it, its frame itself running to the foot. */
 .ra-stage.is-page { --pgv-under: calc(var(--pgv-dock, 0px) + var(--sp-1) + var(--pgv-say, 0px) + var(--sp-2)); display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
-/* The voice flyer is the one thing that stays beside them: the thread's own "hearing" line is hidden with the thread, so it is the
-   only sign left that the owner is heard (voice-mode.ts). It stands over the page, takes no pointer there (the
-   page scrolls and its buttons work under it; the composer's button and Escape end the recording) and is gone when it ends. */
 .ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock, .ra-flyer) { display: none; }
 .ra-stage.is-page > .ra-flyer { pointer-events: none; cursor: default; }
 .ra-stage.is-page > .ra-scroll { grid-area: 1 / 1; visibility: hidden; }
-/* The member's face while it works is drawn apart from its line (as slimes are), so it would show through the hidden thread: its line is
-   the one under the page. */
 .ra-stage.is-page > .ra-scroll .live-presence { display: none; }
-/* The thread hidden under the page keeps the size it has beside the composer (its place is kept as it was); the page takes both rows,
-   down to the window's foot, and the composer's row stands over it. */
 .ra-stage.is-page > .pgv { grid-area: 1 / 1 / 3 / 2; }
-/* The page is the whole area right of the sidebar to the window's edge: while it stands, the stage takes back the pane's own side
-   padding (a conversation's, as the thread has it; R-PAGE-10), so nothing runs past its box. A room's pane has none: its thread and
-   composer are inset by the room's own padding instead. The composer, the thread hidden under the page (its lines wrap as they did), the answer line over the composer and a report keep the thread's own sides. */
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page { margin-inline: calc(-1 * var(--row-edge)); }
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page > :is(.ra-dock, .ra-scroll) { padding-inline: calc(var(--row-edge) + var(--pa-dock-x)); }
 .mb-chat:not(.au-room-pane) > .ra-stage.is-page > .pgv :is(.pgv-status, .rp-scroll) { padding-inline: calc(var(--row-edge) + var(--pa-dock-x)); }
-/* The dock is no band: only what stands in it (the composer, a card in its place, a notice) takes the pointer, and everything around
-   them is the page's, which scrolls and works under it. It stands `--pgv-pill-gap` above the window's foot, with no space above it. */
 .ra-stage.is-page > .ra-dock { grid-area: 2 / 1; position: relative; z-index: 2; background: none; pointer-events: none; padding-top: 0; padding-bottom: var(--pgv-pill-gap); }
 .ra-stage.is-page > .ra-dock > * { pointer-events: auto; }
-/* While a page stands the composer is a small floating pill (R-PAGE-15, R-PAGE-18), the same for every page of every kind and every member: centred
-   over the page, `--pgv-pill-h` tall, as wide as `--pgv-pill-max` and no wider, fully rounded, on its own surface with its hairline. One row: the +, the
-   words and the one button that sends or speaks them, round and 32 px, with none of what sets the next message up (the permission, the folder and
-   the branch, the model). They are back as soon as the page is put away. */
 .ra-stage.is-page > .ra-dock > :is(.composer, .ask-card, .draft-panel) { width: 100%; max-width: var(--pgv-pill-max); margin-inline: auto; }
 .ra-stage.is-page > .ra-dock > .composer { padding: 0; border-width: 0; background: none; box-shadow: none; pointer-events: none; }
 .ra-stage.is-page > .ra-dock > .composer > * { pointer-events: auto; }
-/* Draft attachments, quotes and the page's draft notice stay accessible above the input row. */
 .ra-stage.is-page > .ra-dock .composer > :is(.cmp-files, .cmp-quote, .cmp-page-note) { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--panel); }
 .ra-stage.is-page > .ra-dock .composer > .cmp-page-note { order: -1; }
 .ra-stage.is-page > .ra-dock .composer .cmp-attach, .ra-stage.is-page > .ra-dock .composer .cmp-pair .btn { box-sizing: border-box; width: 32px; height: 32px; min-height: 32px; border-radius: var(--r-pill); }
@@ -53,32 +26,15 @@
 .pgv-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .pgv-body > .pgv-page { height: 100%; }
 
-/* While a page stands there the thread's own tools wait: the arrow stands where the status light did, and the search bar
-   the thread would have under the header is put away. */
 .mb-chat[data-conversation-page] > .ra-find { display: none; }
 .mb-chat[data-conversation-page] .mb-head [data-act="status"] { display: none; }
 .mb-head [data-page-back][hidden] { display: none; }
-/* The header's top right is one place for what is on screen: the member's share on its thread, and on
-   an open page that page's own button (a report's 存成檔案) or nothing. The member's share waits until the thread is back. */
 .mb-chat[data-conversation-page] .mb-head [data-act="share-member"] { display: none; }
 
-/* An HTML page: the whole area, edge to edge (R-PAGE-10): the page is as wide as the area, with no side margin, frame, corner or edge, so its own
-   background reaches the sidebar and the window's right edge. The frame is the page's own window, as a browser gives one: it fills the area from
-   the window's top edge to its foot (R-PAGE-11, R-PAGE-16), and the page scrolls in it, so `100vh`, sticky and fixed parts and columns that
-   scroll apart work as in a browser. The header (the arrow, the page's pill, Share) is transparent and floats over its head, each button on a
-   surface of its own, and the composer floats over its foot: the page is told how much of each (`.pgv-head` and `.pgv-foot`, below) and keeps
-   its first and last lines clear of them. The area itself does not scroll. The window paints nothing behind the page (its frame is
-   transparent): a page's own background is the only one, so no band of any other colour stands above, below or beside it. */
 .pgv-page { position: relative; box-sizing: border-box; min-height: 0; overflow: hidden; padding: 0; background: var(--content); }
-/* The rooms the header's buttons take at the head, and the composer and the answer line over it at the foot: measures only (page-card.ts reads
-   their heights and tells the page). */
 .pgv-head, .pgv-foot { position: absolute; left: 0; right: 0; visibility: hidden; pointer-events: none; }
 .pgv-head { top: 0; height: var(--row-lead); }
 .pgv-foot { bottom: 0; height: var(--pgv-under, 0px); }
-/* The window's own buttons stand over the page's head too, with no plate: they melt into the page and are drawn in the ink its own ground asks for
-   (the helper says the page's tone, page-card.ts sets it on the root while a page stands, R-PAGE-17): dark ink on a light page, light ink on a dark
-   one, whatever the app's theme is; a soft fill of the ink's own colour only under the pointer. A page whose ground is a gradient or a picture
-   (tone mixed) is no one tone, so there the buttons keep a surface of their own (the pill's), which reads on any of them. */
 :root[data-page-tone="light"] .window-chrome .window-button { color: var(--caption-ink-on-light); }
 :root[data-page-tone="dark"] .window-chrome .window-button { color: var(--caption-ink-on-dark); }
 :root[data-page-tone="light"] .window-chrome .window-button:not(.window-close):hover, :root[data-page-tone="dark"] .window-chrome .window-button:not(.window-close):hover { background: color-mix(in srgb, currentColor 14%, transparent); }
@@ -89,29 +45,17 @@
 .pgv-frame-box { position: relative; width: 100%; height: 100%; }
 .pgv-frame-box > .pg-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-/* The header's centre, while a page stands: its mark and its title as one soft pill (the member's pill is put away
-   and comes back with the thread). It is no control: the page's way out is the arrow. */
 .pgv-pill { display: none; align-items: center; justify-content: center; gap: var(--sp-2); width: fit-content; max-width: min(360px, 100%); height: 40px; margin: 6px auto 0; padding: 0 var(--sp-4); border-radius: var(--r-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--edge-rim); font-size: var(--pa-pill-fs); font-weight: var(--weight-semibold); line-height: 1.5; }
 .pgv-pill > .i { flex: none; width: 18px; height: 18px; color: var(--text-2); }
 .pgv-pill-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mb-chat[data-conversation-page] .pgv-pill:not([hidden]) { display: flex; }
 .mb-chat[data-conversation-page] .mb-head-c > .conversation-head { display: none; }
-/* A long title is cut by the pill, never into the arrow or Share: both sides of the row keep what they hold (the right one also what
-   the window's buttons reserve), the pill gets the rest and stays in the middle (at 720 the pill and Share had 5 px between them). */
 .page-agent .mb-chat[data-conversation-page] > .mb-head:has(> .mb-head-c) { grid-template-columns: minmax(auto, 1fr) minmax(0, auto) minmax(auto, 1fr); }
 
-/* A report runs under the composer to the window's foot too (R-PAGE-11), its background the view's: it scrolls its last line clear
-   above the composer and the answer line over it. */
 .ra-stage.is-page .rp-scroll { padding-bottom: var(--pgv-under); scroll-padding-bottom: var(--pgv-under); }
 
-/* A room's thread and composer are inset by the room's own padding too (automations.css), so its report and the line under them
-   are: they start and end where the room's composer does. An HTML page is edge to edge in a room as well. */
 .au-room-pane :is(.pgv-status, .rp-scroll) { padding-inline: calc(var(--room-pad) + var(--pa-dock-x)); }
 
-/* What the member does with a message written under the page: the same line as in the thread while it works, then the first
-   words of its reply (the arrow brings it in full). The page runs under the composer (R-PAGE-11), so the line floats with it: just
-   over the pill, in its column, on the pill's own surface, so it never reads as the page's last line and reads over a light
-   page and a dark one alike. It takes no pointer: the page under it scrolls and works. */
 .pgv-status { position: absolute; inset-inline: 0; bottom: calc(var(--pgv-dock, 0px) + var(--sp-1)); z-index: 1; padding: 0 var(--pa-dock-x); pointer-events: none; }
 .pgv-status > :is(.live-presence, .pgv-reply) { box-sizing: border-box; max-width: var(--pgv-pill-max); height: 36px; margin: 0 auto; padding: 0 var(--sp-4); border: 1px solid var(--edge); border-radius: var(--pa-cmp-r); background: var(--panel); box-shadow: var(--composer-shadow); }
 .pgv-reply { overflow: hidden; color: var(--text-3); font-size: var(--fs-sm); line-height: 34px; text-overflow: ellipsis; white-space: nowrap; }

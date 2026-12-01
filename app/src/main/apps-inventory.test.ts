@@ -16,8 +16,8 @@ describe("the owner's count of connected apps", () => {
     expect(countText(whole)).toBe("3");
     expect(connectedCount("loading")).toBeNull();
     expect(countText("loading")).toBe("");
-    expect(countUnknown("loading")).toBe(false); // not yet is not never
-    expect(countText({ ...whole, count: 0, apps: [] })).toBe("0"); // none connected is a number
+    expect(countUnknown("loading")).toBe(false);
+    expect(countText({ ...whole, count: 0, apps: [] })).toBe("0");
   });
 
   test("is never a number over an inventory that is not whole: it cannot be read, it was read in part, or the core did not answer", () => {
@@ -26,7 +26,6 @@ describe("the owner's count of connected apps", () => {
       expect(countUnknown(inventory)).toBe(true);
       expect(countText(inventory)).toBe("—");
     }
-    // a count the core gave with a state that is not complete is not believed
     expect(connectedCount({ state: "partial", count: 2, apps: [] })).toBeNull();
   });
 

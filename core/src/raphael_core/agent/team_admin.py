@@ -1,10 +1,3 @@
-"""Owner-private administration contracts, generated from the owner UI registry.
-
-Member data: name, role, blurb, personality, instructions, group name, avatar preset.
-Targets use member IDs; groups use IDs for rename and names for member placement.
-The member service owns validation, persistence, defaults and live notifications.
-"""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 from dataclasses import dataclass
 import re
@@ -60,7 +53,6 @@ def definition(description, properties=None, required=()):
             "required": list(required), "additionalProperties": False}}
 
 
-# Team reads do not grant management authority.
 TEAM_READS = frozenset({"team_overview", "team_work"})
 DEFINITIONS = {
     "team_overview": definition("Read a compact complete roster: IDs, names, roles, models and counts. Supply member_id for that member's full brain, grants, tools, skills, commands and routines. Rooms are limited to the caller's own membership.",
@@ -74,11 +66,8 @@ DEFINITIONS = {
 TIERS = {"team_overview": Tier.T0, "team_work": Tier.T0, **MANAGEMENT_TIERS}
 BATCH_TOOLS = {"member_create", "create_member", "member_update", "group_create", "group_rename"}
 CONFIRM_TOOLS = (set(DEFINITIONS) - TEAM_READS) | {"create_member", "routine_create", "routine_update", "routine_delete"}
-# The speaker's own routine writes are administrative changes like the registry's; they are asked and held with them.
 ROUTINE_WRITES = frozenset({"routine_create", "routine_update", "routine_delete"})
-# What a member's turn in the owner's private chat holds back and asks once, on one card, at its end (`management_batch`).
 STAGED_TOOLS = MANAGEMENT_TOOLS | ROUTINE_WRITES | {"remove_key"}
-# Every call that is an administrative card: none of them has a timer when the owner answers it in a conversation.
 ADMIN_CARD_TOOLS = frozenset(CONFIRM_TOOLS | STAGED_TOOLS | {"team_admin_batch", "management_batch"})
 
 DELEGATED_MANAGEMENT_GUIDANCE = (
@@ -89,23 +78,17 @@ DELEGATED_MANAGEMENT_GUIDANCE = (
 
 
 def delegated_management(request):
-    """Recognize an operational member-management request before creating another member's task."""
     if not isinstance(request, str):
         return False
     operation = r'(?:\b(?:create|add|update|edit|change|rename|remove|delete|set|assign|move|enable|disable)\b|新增|建立|修改|更改|更新|刪除|删除|設定|设置|改名|調整|调整|移動|移动|追加|変更|削除)'
     subject = r'(?:members?\b|teammates?\b|bots?\b|groups?\b|成員|成员|群組|群组|メンバー|グループ)'
     from ..management import ACTIONS
     tools = '|'.join(re.escape(item.name) for item in ACTIONS if item.name.startswith(('member_', 'group_')))
-    # Source-code work and questions about a tool are not app-state management.
     if re.search(r'\b(?:implementation|code|tests?|regression|documentation)\b|程式碼|實作|測試|測试|ソースコード', request, re.I):
         return False
     request = re.sub(r"(?:do not|don't|never|不要|不得|勿)[^.;。\n]*", '', request, flags=re.I)
     if re.search(r'\b(?:call|use|invoke|run|execute)\b.{0,40}\b(?:' + tools + r'|create_member)\b', request, re.I):
         return True
-    # A clause is judged alone: asking someone to verify or report on a feature is not asking to change a member.
-    # A clause that verifies (驗收, verify, QA) changes nothing. One that asks whether a member tool has an option
-    # (成員工具是否有設定…) only names the operation inside the question; a command that acts on a member
-    # ("report, then rename member 3") still counts.
     checks = r'驗收|验收|驗證|验证|\bverif(?:y|ies|ication)\b|\bQA\b|\bacceptance\b'
     asking = r'是否|有沒有|有没有|\b(?:whether|if|has|have)\b'
     for clause in re.split(r'[。；;\n]|\.\s', request):
@@ -137,7 +120,6 @@ LEADERSHIP = (
 
 
 def proposal_operations(calls: list[dict]) -> list[dict]:
-    """Combine sequential edits to one target without losing fields from earlier rounds."""
     operations: list[dict] = []
     targets: dict[tuple[str, int], dict] = {}
     for call in calls:
@@ -162,7 +144,6 @@ _ACTION_TITLES = {
 
 
 def title_of(name: str, language: str) -> str:
-    """What a change of the first group of tools does, in the owner's language; the tool's name when none says."""
     from ..ui_languages import fixed_language
     language = fixed_language(language)
     name = "member_create" if name == "create_member" else name
@@ -170,8 +151,6 @@ def title_of(name: str, language: str) -> str:
 
 
 def confirmation(name: str, arguments: dict, language: str, target: str = "", *, question: bool = True) -> str:
-    """Complete owner-facing details; never truncate fields that the owner is approving. No ID line: the card names
-    its target."""
     from ..ui_languages import fixed_language
     language = fixed_language(language)
     fields = ("name", "role", "blurb", "personality", "instructions", "group", "avatar_preset", "source", "description", "template", "title", "prompt", "schedule", "enabled")
@@ -187,7 +166,6 @@ def confirmation(name: str, arguments: dict, language: str, target: str = "", *,
         if field in arguments:
             value = arguments[field]
             if field == "schedule" and isinstance(value, dict):
-                # Every schedule value is visible, including advanced fields from existing RPCs.
                 value = "; ".join(f"{key}{separator}{item}" for key, item in value.items())
             lines.append(f"{label}{separator}{value}")
     return "\n".join(lines) + (with_ui_words({"en": "\nAllow this change?", "zh-TW": "\n允許這項變更嗎？", "ja": "\nこの変更を許可しますか？"})[language] if question else "")

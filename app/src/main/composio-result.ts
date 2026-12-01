@@ -89,7 +89,6 @@ function fragments(text: string, action: string | undefined, trusted: boolean): 
   return out + text.slice(copied);
 }
 
-/** Only the display projection changes; stored results and model tool messages retain their data. */
 const projections = new Map<string, string>();
 export function composioText(text: string, action?: string, mode: "member" | "tool" = "member"): string {
   if (!/[{\[]/.test(text)) return text;

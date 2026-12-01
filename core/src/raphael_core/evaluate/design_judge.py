@@ -15,23 +15,19 @@ from pathlib import Path
 from . import use_utf8_output
 
 ROOT = Path(__file__).resolve().parents[4]
-# Live, sonnet-4.6 listed rules an image followed and things it does not show (a "tile" behind a bare mark).
 DEFAULT_MODEL = "anthropic/claude-sonnet-5.5"
 VERSION = 1
-# Bound submitted CLI batches; the explicit API provider also enforces dollar admission.
 DEFAULT_MAX_REQUESTS = 1200
 MAX_REQUESTS = 2000
 _FENCE = re.compile(r"```(?:json)?\s*\n(.*?)\n\s*```", re.S)
 
 
 def _staged(root):
-    """RAPHAEL_STAGED_DOCS names a folder that mirrors the tree with edited documents not applied yet."""
     value = os.environ.get("RAPHAEL_STAGED_DOCS")
     return root / value if value else None
 
 
 def rules_text(root):
-    """The product rules: RULES.md and the area files beside it in rules/, each staged copy first."""
     staged = _staged(root)
 
     def pick(relative):
@@ -45,8 +41,6 @@ def rules_text(root):
 
 
 def judge_rules(text):
-    """The rule rows a judge checks: every row, a multi-part ID (R-COMP-HOST-08) included, whose Check column names judge.
-    Rows are split on line feeds alone: str.splitlines also breaks a row at a form feed or a line separator inside it."""
     rows = (line for line in text.split("\n") if re.match(r"\| R-[A-Z]+(?:-[A-Z]+)*-\d+ \|", line))
     return "\n".join(line for line in rows if len(line.split("|")) > 4 and "judge" in line.split("|")[4])
 
@@ -80,7 +74,6 @@ def build_prompt(rules, feature, scene):
 
 
 def parse_review(text, rules):
-    # Live, the reviewer wrapped every review in a ```json fence despite "Return ONLY JSON".
     fenced = _FENCE.fullmatch(text.strip())
     value = json.loads(fenced[1] if fenced else text)
     if not isinstance(value, dict) or set(value) != {"score", "findings"}:
@@ -93,7 +86,6 @@ def parse_review(text, rules):
             raise ValueError("invalid_finding")
         if item["rule_id"] not in rows or type(item["hard"]) is not bool or not isinstance(item["detail"], str) or not 0 < len(item["detail"].strip()) <= 2000:
             raise ValueError("invalid_finding")
-        # The model cannot downgrade a product rule that the checked spec calls hard.
         item["hard"] = item["hard"] or "| hard |" in rows[item["rule_id"]]
     value["failed"] = value["score"] < 4 or any(item["hard"] for item in value["findings"])
     return value
@@ -122,7 +114,6 @@ async def judge_image(image, *, model, prompt, references, rules, cache, client,
     for data in [image, *references]:
         mime = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
         content.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64," + base64.b64encode(data).decode()}})
-    # Sonnet 5.5 refuses requests with reasoning off; low reasoning still fits the per-request ceiling.
     async with asyncio.timeout(150):
         response = await client.chat_tools(model=model, fallbacks=[], messages=[{"role": "user", "content": content}], tools=[], max_tokens=8000, timeout_s=120, reasoning_effort="low")
     if response.calls or response.model != model:
@@ -132,7 +123,6 @@ async def judge_image(image, *, model, prompt, references, rules, cache, client,
     if cost is None:
         raise ValueError("judge_cost_unverifiable")
     cache.mkdir(parents=True, exist_ok=True)
-    # Only valid reviews enter the cache. Failed requests remain retryable.
     path.write_text(json.dumps({"review": {k: result[k] for k in ("score", "findings")}}, ensure_ascii=False), encoding="utf-8")
     return {**result, "cached": False, "cost_usd": cost, "hash": key}
 
@@ -169,7 +159,6 @@ def candidates(run):
 
 
 async def run_api_judge(run, *, root=ROOT, model=DEFAULT_MODEL, references=(), client=None, max_cost_usd=5.0, request_ceiling=0.10, max_requests=DEFAULT_MAX_REQUESTS):
-    # This provider is available only through an explicit --brain openrouter request.
     from ..brain.openrouter import OpenRouterClient
     from .credentials import key_provider
     output = root / "app/.look"
@@ -202,7 +191,6 @@ async def run_api_judge(run, *, root=ROOT, model=DEFAULT_MODEL, references=(), c
                 prompt = build_prompt(rules, feature, f"{row['scene']} {row['theme']} {row['width']}")
                 result.update(await judge_image((run / row["image"]).read_bytes(), model=model, prompt=prompt, references=refs, rules=rules, cache=output / "judge-cache", client=client, admit=admit))
                 if not result["cached"]:
-                    # Unknown/over-ceiling charges stop this run; no further paid requests.
                     cost = result["cost_usd"]
                     spent += cost - request_ceiling if cost is not None else 0
                     if cost is None or cost > request_ceiling:
@@ -318,7 +306,6 @@ async def run_judge(run, *, brain="claude", model=None, root=ROOT, references=()
                 safe = {"invalid_review", "invalid_finding", "judge_cli_failed", "judge_cli_output_limit", "judge_images_not_read"}
                 for _, _, result, _ in batch:
                     result.update(failed=True, error=str(error) if type(error) is ValueError and str(error) in safe else type(error).__name__)
-                # A login/transport/schema failure must not submit the rest of a large matrix.
                 for _, _, result, _ in pending[offset + batch_size:]:
                     result.update(failed=True, error="judge_cli_stopped")
                 break

@@ -1,8 +1,3 @@
-"""Words the owner sent while a member worked, that the member's model never read, are never left behind (R-QUEUE-10).
-However that work ends they come back as a turn of their own, ahead of what was queued after them; what a model read is
-settled the moment it reads it, so a core that died runs only the unread words again, once; and 「立即送出」 on any waiting
-message ends in that message being read."""
-
 import asyncio
 import json
 import re
@@ -28,12 +23,10 @@ def answer(text):
 
 
 def settled(rig, turn_id):
-    """Whether a message is done with. A steered message's turn reads as done too, so the inbox says."""
     return rig.service._inbox.get(turn_id)["state"] == "terminal"
 
 
 def question(call):
-    """The request a CLI turn was started for: the last question of its prompt (the earlier ones are its context)."""
     return re.findall(r"<question>\n(.*?)\n</question>", call["user"], re.S)[-1]
 
 
@@ -45,8 +38,6 @@ def use_fake_cli(rig, monkeypatch, tmp_path):
 
 
 def working_cli(make_rig, monkeypatch, tmp_path, way="answered", rig=None):
-    """A fake Claude Code whose first turn is at work (`started`) until `release`, then ends `way` without calling another
-    tool of Raphael's: what the owner says meanwhile stays unread. Every later turn answers at once."""
     rig = rig or make_rig()
     state = SimpleNamespace(calls=[], started=asyncio.Event(), release=asyncio.Event())
 
@@ -91,7 +82,7 @@ async def test_unread_words_become_their_own_turn_however_the_work_ends(make_rig
     said = await asyncio.wait_for(typed(rig, "Request B"), .5)
     assert said["steered"] is True
     queued = await ask_with_file(rig, "with-file", "Request C")
-    assert queued["status"] == "queued"  # a file never steers: it waits behind what was said before it
+    assert queued["status"] == "queued"
     if way == "cancelled":
         await rig.call("agent.cancel", {"session_id": "live"})
     else:
@@ -123,7 +114,6 @@ async def test_unread_words_become_their_own_turn_when_the_owner_says_no_to_the_
     release.set()
     asked = await first
     assert asked["status"] == "confirm"
-    # While the card waits the words stay with the work: a yes would go on with them.
     assert rig.service._inbox.get(said["turn_id"])["state"] == "steering"
     await rig.confirm(asked["confirm"]["id"], approved=False)
     await until(lambda: settled(rig, said["turn_id"]) and not rig.service._drains)
@@ -199,7 +189,6 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
 
 
 def left_steering(rig, session, text):
-    """A message handed to work that has ended without reading it or giving it back: the row the inbox kept for it."""
     conversation = rig.service.conversations.main(0)
     ask = _Ask(session_id=session, text=text, language="en", source="app", conversation_id=conversation)
     row, _ = rig.service._inbox.admit(ask, dict(text=text, language="en", source="app", attachments=[]))

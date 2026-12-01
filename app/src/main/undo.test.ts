@@ -64,7 +64,7 @@ describe("Undoable", () => {
     const restore = vi.fn();
     u.begin({ message: "x", commit: vi.fn(), restore });
     vi.advanceTimersByTime(UNDO_MS);
-    u.undo(); // too late
+    u.undo();
     expect(restore).not.toHaveBeenCalled();
   });
 
@@ -78,7 +78,6 @@ describe("Undoable", () => {
     u.begin({ message: "b", commit: second, restore: vi.fn() });
     expect(first).toHaveBeenCalledTimes(1);
     expect(second).not.toHaveBeenCalled();
-    // the second has its own 10 seconds
     vi.advanceTimersByTime(UNDO_MS - 1);
     expect(second).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
@@ -143,13 +142,12 @@ describe("Deletions", () => {
 
   test("a list that was read before the delete reached the core does not bring the item back", () => {
     const d = new Deletions();
-    const read = d.startRead(); // the list is asked for ...
-    d.confirm(2); // ... the delete is done ...
-    expect(ids(d.filter(read, [item(3), item(2), item(1)]))).toEqual([3, 1]); // ... the list answers
+    const read = d.startRead();
+    d.confirm(2);
+    expect(ids(d.filter(read, [item(3), item(2), item(1)]))).toEqual([3, 1]);
   });
 
   test("a list that was read after the delete shows what the core says", () => {
-    // SQLite gives the id of a deleted last row to the next row, so a new item can have it.
     const d = new Deletions();
     d.confirm(2);
     const read = d.startRead();

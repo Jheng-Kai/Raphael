@@ -1,7 +1,3 @@
-// The local tab of the speech-to-text picker without its page: what each model of the catalogue
-// shows (name, languages, size, a line on what it is for and its state), the confirmations before a
-// download or a deletion (the red dialog's words), and the progress of a download. The popover around it is tried in the app.
-
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import {
@@ -26,7 +22,6 @@ const MODELS = [qwen, sense, breeze, paraformer];
 
 const view = (over: Partial<LocalView> = {}): LocalView => ({ models: MODELS, active: "qwen3-asr", download: null, ...over });
 
-/** The row of one model: from its opening tag to the next row. */
 const rowOf = (html: string, name: string): string => {
   const start = html.indexOf(`data-name="${name}"`);
   const from = html.lastIndexOf("<div", start);

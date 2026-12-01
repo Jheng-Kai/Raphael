@@ -1,7 +1,3 @@
-// What members said to each other: the centred line 「與 X 的 2 則訊息」 opens
-// the real conversation in place of the thread, with a pill 「A ⇄ X」 on top, each message under its speaker's face and
-// coloured name, day dividers, and 「關閉對話」 where the composer was. A hand-off is two messages: what one member sent
-// (`request`) and what the other answered (`result`, with its files); an unfinished one ends on the other's state.
 import { bindNavLayer } from "./nav-layers";
 import { threadOrder } from "./conversation";
 import { dayLabel } from "./format";
@@ -12,7 +8,6 @@ import type { HandoffView } from "./types";
 import { esc, ico, iconButton } from "./ui";
 
 export interface PeerPerson { name: string; face: string; accent: string }
-/** Member `id`'s name, 28 px face and name colour; `fallback` is the name the record carries. */
 export type PeerPeople = (id: number, fallback: string) => PeerPerson;
 
 export interface PeerLine { key: string; from: number; at: number; text: string; files: string[]; state?: string }
@@ -26,19 +21,13 @@ export const peerKey = (task: HandoffView): string => String(task.task_id ?? `x$
 const peerOrder = (tasks: readonly HandoffView[]): HandoffView[] =>
   threadOrder(tasks.map(task => ({ id: task.work_turn_id, task }))).map(({ task }) => task);
 
-/**
- * Work a member handed to itself (the core's `own_work`), as a speaker in a group chat starts tool work: there is no
- * colleague on the other side, so it is never a conversation between two members.
- */
 export const ownWork = (task: HandoffView): boolean => (task as HandoffView & { own_work?: boolean }).own_work === true;
 
-/** The quiet words that stand for the other side's answer while there is none. */
 export function peerStateWords(task: HandoffView): string {
   if (task.waiting_owner) return t("ownerQuestion.waiting", { p0: task.waiting_owner });
   return t(STATES[task.state as keyof typeof STATES] ?? "handoff.failed");
 }
 
-/** Both sides of `tasks`, oldest first: each request from its sender, then the answer or the state it stands at. */
 export function peerLines(tasks: readonly HandoffView[]): PeerLine[] {
   const lines: PeerLine[] = [];
   const ordered = peerOrder([...new Map(tasks.filter(task => !ownWork(task)).map(task => [peerKey(task), task])).values()]);
@@ -58,12 +47,10 @@ export function peerLines(tasks: readonly HandoffView[]): PeerLine[] {
   return lines;
 }
 
-/** How many messages the line counts: what was said, not the states standing in for an answer. */
 export const peerCount = (tasks: readonly HandoffView[]): number => Math.max(1, peerLines(tasks).filter(line => !line.state).length);
 
 const personHTML = (person: PeerPerson): string => `<span class="peer-person">${person.face}<b>${esc(person.name)}</b></span>`;
 
-/** The view of `tasks` seen from `host`, the member whose conversation it opens in. */
 export function peerChatHTML(host: number, tasks: readonly HandoffView[], people: PeerPeople, now = Date.now()): string {
   const named = new Map<number, string>();
   for (const task of tasks) { named.set(task.from_member_id, named.get(task.from_member_id) ?? ""); named.set(task.member_id, task.member_name); }
@@ -87,26 +74,15 @@ export function peerChatHTML(host: number, tasks: readonly HandoffView[], people
   return `<div class="peer-head" data-window-drag><span class="peer-pill" role="heading" aria-level="2" aria-label="${esc(title)}">${personHTML(who(host))}` +
     `<span class="peer-swap">${ico("swap")}</span>${others.map(id => personHTML(who(id))).join("")}</span></div>` +
     `<div class="peer-scroll"><ol class="thread peer-thread">${rows}</ol></div>` +
-    // The same 「跳至最新訊息」 button the conversations have; shown once the view is scrolled up.
     iconButton("arrowDown", t("chat.latest"), ' data-peer="latest" hidden', "conversation-latest peer-latest") +
     `<div class="peer-foot"><button type="button" class="btn peer-close" data-peer="close">${esc(t("peer.close"))}</button></div>`;
 }
 
-/**
- * How long the two members may be quiet before their next exchange is another conversation (otherwise every
- * exchange stuck together hides what each one was about; a daily routine's exchange is that day's alone).
- */
 export const PEER_SESSION_GAP_MS = 30 * 60_000;
 
-/** When an exchange last moved: an unfinished one is still going on. */
 const lastMoved = (task: HandoffView): number =>
   task.finished_at_ms ?? (["queued", "running", "waiting"].includes(task.state) ? Number.POSITIVE_INFINITY : task.started_at_ms ?? task.created_at_ms);
 
-/**
- * The exchanges a line counts (`keys`, its `data-peer-keys`) with the others between the same members at the same time in
- * `all` (none more than `PEER_SESSION_GAP_MS` after the one before), and who sent the first: the member whose side the
- * view takes. Null once `all` no longer has them.
- */
 export function peerTasks(keys: string, all: readonly HandoffView[]): { tasks: HandoffView[]; host: number } | null {
   const wanted = new Set(keys.split(" ").filter(Boolean));
   const exchanges = all.filter(task => !ownWork(task));
@@ -127,11 +103,6 @@ export function peerTasks(keys: string, all: readonly HandoffView[]): { tasks: H
 
 export interface PeerChatView { readonly el: HTMLElement; update(): void; close(): void }
 
-/**
- * Opens the conversation a line counts over `container` (the conversation column), scrolled to that exchange, and keeps it
- * current from `all` on `update`. It closes on its button or Esc, or when `all` no longer has the exchange (the owner
- * left the conversation), and gives the focus back to `trigger`.
- */
 export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: () => readonly HandoffView[], people: PeerPeople, closed: () => void = () => {}): PeerChatView | null {
   const keys = trigger.dataset.peerKeys ?? "";
   const focus = keys.split(" ")[0] ?? "";
@@ -170,7 +141,6 @@ export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: 
     document.removeEventListener("keydown", key, true);
     el.remove();
     container.removeAttribute("data-peer-open");
-    // A redraw of the thread may have put a new line in the trigger's place.
     const back = trigger.isConnected ? trigger : container.querySelector<HTMLElement>(`[data-peer-keys="${CSS.escape(keys)}"]`);
     back?.focus({ preventScroll: true });
     closed();

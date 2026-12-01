@@ -9,8 +9,6 @@ const turn = (member_id, extra = {}) => ({ id: 801 + member_id, member_id, conve
   session_id: "look-batch", created_at_ms: 1792807154000, question: "請整理這份資料。", route: "answer", source: "app",
   prefix: "", text: "好的。", status: "done", cost_usd: 0, steps: [], attachments: [],
   messages: [{seq: 1, kind: "reply", text: "好的。", at_ms: 1792807160000}], ...extra });
-// A picture asked for, a message sent while the member worked on it (the core's owner_input row), and the work going on
-// after it: the picture it made and the reply that answers that message.
 const drawn = { id: `${"c".repeat(32)}.png`, name: "chart.png", mime: "image/png", size: 1727 };
 const steered = [
   turn(1, { question: "請把開放日的公告做成一張海報。", text: "海報做好了，照你說的改用生成圖片。", messages: [
@@ -19,8 +17,6 @@ const steered = [
     {seq: 3, kind: "reply", text: "海報做好了，照你說的改用生成圖片。", at_ms: 1792807172000, after_turn_id: 810}] }),
   turn(1, { id: 810, session_id: "look-steer", route: "owner_input", question: "生成一張圖片就好，不用自己排。", text: "", messages: [], created_at_ms: 1792807160000 }),
 ];
-// Work still going in the background, the owner's next request answered meanwhile, then a message the core handed to that
-// older work (issue 231): its answer comes after the message, so it stands under the message, below the turn in between.
 const olderWork = [
   turn(1, { question: "把桌面上 4 號和 5 號的筆記連截圖一起放進 Notion。", text: "", status: "running", messages: [
     {seq: 1, kind: "reply", text: "好，我先把截圖一張張上傳。", at_ms: 1792807156000},
@@ -29,8 +25,6 @@ const olderWork = [
     text: "每天 18:00 的詢問設好了。", messages: [{seq: 1, kind: "reply", text: "每天 18:00 的詢問設好了。", at_ms: 1792807180000}] }),
   turn(1, { id: 811, session_id: "look-older-steer", route: "owner_input", question: "等一下，你重複了，11 號也可以放進去。", text: "", messages: [], created_at_ms: 1792807190000 }),
 ];
-// A colleague's question that came while the member worked on the computer: the work's start above the exchange line, the
-// work going on under it (its live line while it runs, its answer once it is over).
 const asked = { id: 812, session_id: "look-mid-exchange", member_id: 1, peer_id: 2, conversation_id: 11, scope: "exchange",
   created_at_ms: 1792807170000, question: "網站測試有什麼發現了嗎？", route: "exchange", source: "member", prefix: "",
   text: "首頁可以打開，其他頁面還在檢查。", detail: null, status: "done", cost_usd: 0, messages: [], steps: [], attachments: [] };

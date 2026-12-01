@@ -3,8 +3,6 @@ ONE_HOUR = "1h"
 
 
 def cache_options(session: str | None, ttl: str | None) -> dict:
-    """The `chat_tools` arguments that keep a conversation's prefix cached: only those set, so a client that
-    knows nothing of caching is called as before."""
     return {**({"session": session} if session else {}), **({"cache_ttl": ttl} if ttl else {})}
 
 
@@ -13,7 +11,6 @@ def marker(ttl: str | None) -> dict:
 
 
 def one_shot(messages, tools) -> bool:
-    """A request no later call reads back: no tools, no earlier answer, at most one user turn."""
     if tools:
         return False
     roles = [message.get("role") for message in messages if isinstance(message, dict)]
@@ -21,7 +18,6 @@ def one_shot(messages, tools) -> bool:
 
 
 def _carries(message: dict) -> bool:
-    """Whether a marker on `message` is honored: only inside a content part, so empty content cannot carry one."""
     content = message.get("content")
     if isinstance(content, str):
         return bool(content)

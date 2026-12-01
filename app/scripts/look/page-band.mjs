@@ -1,61 +1,34 @@
-// R-PAGE-10, R-PAGE-11: a page's own background is the only one. Nothing of the window's own colour may stand above, below or beside a page's
-// content, and the page runs from the window's top edge to its foot with the header's buttons and the composer's small pill floating over it
-// (no band, row or fade across its foot: the page's own content shows around the pill). The page is
-// another origin, so what the screen shows of it can only be read from the screen: this reads the pixels of a real capture at the places a band
-// once stood (the header's row between its buttons, the room above a page's first line, the room under its last, and the window's foot beside the
-// composer) and compares them with the colour the page paints itself.
-// The measure of the page (where its body and content stand, how far it is read, what it paints) is read inside its frame (checks.mjs
-// `checkFrame("page-band-measure")`); the places and the verdict are plain functions, tested in page-band.test.mjs.
-
 const TOLERANCE = 3;
 
-/** The relative luminance of an [r, g, b] colour (WCAG), and the contrast ratio of two. */
 export const luminance = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 const lin = value => { const unit = value / 255; return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4; };
 export const contrast = (a, b) => { const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y); return (high + 0.05) / (low + 0.05); };
-/** The tone the helper says a ground is (core agent/pages.py `shade`): light above a luminance of 0.179, where dark ink and light ink read the same. */
 export const toneOf = colour => (luminance(colour) > 0.179 ? "light" : "dark");
 
-/** The three numbers of an `rgb()` or `rgba()` colour, or null. */
 export function rgb(text) {
   const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(String(text));
   return match ? match.slice(1, 4).map(Number) : null;
 }
 
-/**
- * Where to look, in window pixels. `frame` is the page's frame in the window, `measure` what the page says of itself (frame coordinates), `composerTop`
- * the top of what floats over the page's foot, `headGap` the x of a place in the header's row between its buttons (none when there is no room),
- * `caption` a place in a corner of the window's first button's cell, away from its glyph. `where` is "top" (the page read from its top) or "end"
- * (read to its end).
- */
 export function bandPlan({ where, frame, measure, composerTop, windowHeight, headGap, caption, side }) {
   const problems = [], points = [];
   if (Math.abs(frame.bottom - windowHeight) > 1) problems.push(`the page's frame ends at ${Math.round(frame.bottom)}, the window ends at ${windowHeight}`);
-  // At the body's left edge, or (`side` "right") at the window's right, for a page whose left is a column of its own colour (a rail).
   const x = side === "right" ? frame.right - 24 : Math.min(frame.right - 24, Math.max(frame.left + 2, frame.left + measure.bodyLeft + 8));
   if (where === "top") {
     if (measure.scrollY !== 0) problems.push(`the page is read from its top, not ${measure.scrollY} px down`);
-    // The room between the header's buttons and the page's first line is the page's own (its body's padding below the head room it was told).
     else if (measure.firstTop - measure.head >= 8) points.push({ name: "above the content", x, y: frame.top + measure.head + (measure.firstTop - measure.head) / 2 });
   } else {
     if (measure.scrollY < measure.scrollMax - 1) problems.push(`the page is read to its end, not ${measure.scrollY} of ${measure.scrollMax} px`);
     const last = frame.top + measure.lastBottom, room = composerTop - last;
-    // The page's own last line stands clear above what floats over its foot: the room the window tells it (R-PAGE-11) is under it.
     if (room < 4) problems.push(`the page's last line stands under the composer: it ends at ${Math.round(last)}, the composer begins at ${Math.round(composerTop)}`);
     else points.push({ name: "below the content", x, y: last + Math.min(room - 2, 24) / 2 + 1 });
   }
-  // The header's row between its buttons: the frame starts at the window's top edge, so the page's colour is there, never the app's own. Read to
-  // its end the page's content has scrolled under the header, which is transparent, and fades out under it in the page's own colour (R-PAGE-17):
-  // what shows between the buttons is the page's colour still, never its words.
   if (Number.isFinite(headGap)) points.push({ name: "the header's row", x: headGap, y: frame.top + 6 });
-  // The window's own buttons stand on the page with no plate, in ink that reads on it: its pixel is read for the contrast of the ink (not compared with the ground).
   if (caption) points.push({ name: "the window's buttons", x: caption.x, y: caption.y, caption: true });
-  // The window's foot, beside the composer and under the page: the page's colour runs down to the window's last pixel.
   points.push({ name: "the window's foot", x: frame.left + 4, y: windowHeight - 4 });
   return { points, problems };
 }
 
-/** What is wrong with the pixels read at the plan's places, against the colour the page paints (its own, or, with none, the area's own behind it: `ground`). */
 export function bandProblems(plan, measure, pixels, ground, window = {}) {
   const expected = rgb(measure.canvas) ?? ground;
   const problems = [...plan.problems];
@@ -63,7 +36,6 @@ export function bandProblems(plan, measure, pixels, ground, window = {}) {
     const seen = pixels[index];
     if (!expected || !seen) { problems.push(`${point.name}: nothing was read`); continue; }
     if (point.caption) {
-      // The window's buttons: drawn in the ink that reads on what stands behind them (3 to 1, as an icon asks), whatever the app's theme is.
       const ratio = window.ink ? contrast(window.ink, seen) : 0;
       if (!window.ink || ratio < 3) problems.push(`${point.name}: ink rgb(${(window.ink ?? []).join(", ")}) on rgb(${seen.join(", ")}) reads ${Math.round(ratio * 10) / 10} to 1, under 3`);
       continue;
@@ -72,8 +44,6 @@ export function bandProblems(plan, measure, pixels, ground, window = {}) {
       problems.push(`${point.name} shows rgb(${seen.join(", ")}) where the page paints rgb(${expected.join(", ")}): a band of the window's own colour`);
     }
   }
-  // R-PAGE-17: what scrolls under the header's buttons fades out in the page's own colour, and the window's buttons take the tone of its ground.
-  // R-PAGE-11: nothing fades at the page's foot, where the composer is a small pill over the page's own content.
   const fades = (measure.fades ?? []).filter(fade => fade.visible);
   if (fades.some(fade => fade.at !== "top")) problems.push(`nothing fades across the page's foot: a ${fades.find(fade => fade.at !== "top").at} fade is drawn`);
   if (measure.image) {
@@ -91,13 +61,6 @@ export function bandProblems(plan, measure, pixels, ground, window = {}) {
   return problems;
 }
 
-/**
- * Nothing a person can press may stand under what floats over the page (R-PAGE-16): the composer and the answer line over its foot, the
- * header's buttons and the window's own over its head. The zones are measured in the app, in the frame's own coordinates, and the page itself is
- * asked what it has under them (checks.mjs `checkFrame("page-covered")`). `where` is "top" or "end" (what the page's normal flow has there: at its
- * top nothing may stand under the header's buttons, at its end nothing under the composer) or "stuck" (only what is fixed or sticky, which never
- * scrolls clear: a rail one window tall with its buttons at its foot, a bar at an edge).
- */
 export async function pageCovered(page, frame, where, checkFrame) {
   const zones = await page.evaluate(() => {
     const box = document.querySelector(".pgv-frame-box iframe")?.getBoundingClientRect();
@@ -111,7 +74,6 @@ export async function pageCovered(page, frame, where, checkFrame) {
   return frame.evaluate(checkFrame, "page-covered", { zones, where });
 }
 
-/** Reads a real capture of the window at the plan's places. `page` is the app's page, `frame` the page's own frame. */
 export async function pageBand(page, frame, where, checkFrame, side) {
   const measure = await frame.evaluate(checkFrame, "page-band-measure");
   const place = await page.evaluate(() => {

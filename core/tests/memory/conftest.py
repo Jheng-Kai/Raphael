@@ -1,6 +1,3 @@
-"""Fixtures for the tests of Raphael's memory: a memory folder in the test's own temporary folder,
-a local clock that the test moves, and a model that answers from a queue."""
-
 import inspect
 from datetime import datetime, timedelta, timezone
 
@@ -15,9 +12,6 @@ START_MS = int(START.timestamp() * 1000)
 
 
 class Clock:
-    """The local time (`now()`), the wall clock in milliseconds (`ms()`) and a monotonic clock in
-    seconds (`mono()`), all moved together by `advance`."""
-
     def __init__(self, at=START):
         self.at = at
         self.seconds = 1000.0
@@ -55,10 +49,6 @@ def completion(data, cost=0.0004, model="openai/gpt-6-luna"):
 
 
 class FakeModel:
-    """complete_json answers from `replies`, first first: an exception is raised, a function is
-    called with the call's arguments. Every call is kept in `calls`. A call with nothing queued
-    fails the test."""
-
     def __init__(self, *replies):
         self.replies = list(replies)
         self.calls = []
@@ -73,7 +63,6 @@ class FakeModel:
                 answer = await answer
         if isinstance(answer, BaseException):
             raise answer
-        # Match the structured response schema required from production brains.
         return answer if isinstance(answer, Completion) else completion(answer)
 
 

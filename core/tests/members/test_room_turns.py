@@ -1,7 +1,3 @@
-"""A group has no separate listener: an address is answered, a message that
-names no one goes to the room's default responder first, and everyone else reads that answer in a turn of their own and
-speaks or passes. A member the owner addresses may not pass. A reply that fails is a status line in the room, never words
-in a member's or the chief's mouth."""
 import json
 import logging
 
@@ -17,7 +13,6 @@ def speakers(rig):
 
 
 def words(row):
-    """What a speech turn is told, before the room's data."""
     return row["text"].split("TeamContextSnapshot")[0]
 
 
@@ -26,7 +21,6 @@ def spoken(result):
 
 
 async def end(rig, exchange, state, reason, text="The reply did not finish.", detail=None):
-    """The running speech turn that started first ends as `state` for `reason`, as the background ends one."""
     task_id, turn = next((task, turn) for task, turn in rig.background.attached if AgentHistory(rig.conn).get(turn).status == "running")
     AgentHistory(rig.conn).resolve(turn, prefix="", text=text, detail=detail, status="error")
     rig.background.store.finish(task_id, state, prefix="", text=text, detail=detail, reason=reason)
@@ -39,10 +33,8 @@ async def test_a_message_that_names_no_one_starts_one_turn_per_member_and_asks_n
     asked = Decision("Alice", "Bob")
     exchange._exchanges.decision = asked
     await send(rig, room, "What should we do about the launch?")
-    # The room's default responder, the chief here, answers first, and no one was asked anything before.
     assert not asked.calls and speakers(rig) == [rig.lead]
     await finish(rig, exchange, "Test it with ten customers first.")
-    # Then each colleague reads that answer in a turn of its own.
     assert speakers(rig) == [rig.lead, *ids]
     assert all("Test it with ten customers first." in row["text"] for row in rig.background.submitted[1:])
     await finish(rig, exchange, "(pass)")
@@ -50,7 +42,6 @@ async def test_a_message_that_names_no_one_starts_one_turn_per_member_and_asks_n
     result = await history(rig, room)
     assert result["exchange"]["state"] == "done"
     assert spoken(result) == [(rig.lead, "Test it with ten customers first."), (ids[1], "I can run the customer calls.")]
-    # One model call for each member for the whole message, where the listener first asked every member.
     assert len(rig.background.submitted) + len(asked.calls) == 3
 
 
@@ -104,7 +95,6 @@ async def test_a_colleague_who_passes_leaves_nothing_in_the_group(rig, exchange,
     assert spoken(result) == [(rig.lead, "Yes, if QA signs off.")]
     [view] = (await rig.call("rooms.list", {}))["rooms"]
     assert view["preview"] == "Yes, if QA signs off."
-    # What a colleague reads next has no pass in it either.
     await send(rig, room, "@Alice and the date?", "two")
     assert "pass" not in json.dumps(rig.background.submitted[-1]["text"].split("New room messages")[-1]).lower()
 
@@ -190,10 +180,8 @@ async def test_a_reply_that_fails_is_a_status_line_and_no_one_speaks_for_it(rig,
     result = await history(rig, room)
     assert [(i["recipient_id"], i["state"], i["reason"]) for i in result["exchange"]["reply_intents"]] == [
         (ids[0], "blocked", "cli_rate_limited"), (ids[1], "done", "")]
-    # No bubble in Alice's name, and no wrap-up in the chief's.
     assert spoken(result) == [(ids[1], "Ready")]
     assert "PRIVATE_STDERR" not in json.dumps(result) and "rate-limited right now" not in json.dumps(result)
-    # Why it failed goes to the log, by its kind.
     assert any("cli_rate_limited" in record.getMessage() for record in caplog.records)
 
 
@@ -234,7 +222,6 @@ async def test_speech_a_restart_cut_off_is_a_status_line_and_is_not_run_again(ri
 
 
 async def test_no_monthly_limit_never_stops_a_group_for_cost(rig, exchange):
-    # 不設上限 (null, a new install's default): however much the month cost, the room's default responder is asked.
     room, ids = await team(rig)
     exchange._exchanges.spend.record(purpose="agent", model="m", cost_usd=1000.0, prompt_tokens=1, completion_tokens=1)
     assert exchange._settings.get("monthly_limit_usd") is None

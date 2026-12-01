@@ -1,5 +1,3 @@
-"""Tests for text made into search terms (pairs of CJK characters, words) and into tokens."""
-
 from raphael_core.memory.terms import (
     estimate_tokens,
     fts_quote,
@@ -11,7 +9,7 @@ from raphael_core.memory.terms import (
 
 def test_a_run_of_chinese_becomes_its_overlapping_pairs():
     assert tokens("今天天氣很好") == ["今天", "天天", "天氣", "氣很", "很好"]
-    assert tokens("貓") == ["貓"]  # a run of one character is that character
+    assert tokens("貓") == ["貓"]
 
 
 def test_other_text_becomes_its_words_in_lower_case_and_full_width_is_ascii():

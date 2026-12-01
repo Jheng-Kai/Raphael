@@ -1,9 +1,3 @@
-"""Tests for the voice assistant as a whole: the five RPC methods, from a spoken request to the
-answer that is shown, with fakes for OpenRouter, the device, Open-Meteo and the clock.
-
-No test spends money, presses a key, opens a page or touches the network.
-"""
-
 import asyncio
 import dataclasses
 import inspect
@@ -82,7 +76,6 @@ FORECAST = {
 
 
 async def until(predicate, timeout=5.0):
-    """Wait until `predicate()` is true; a test that waits for ever is a failed test."""
     deadline = asyncio.get_running_loop().time() + timeout
     while not predicate():
         assert asyncio.get_running_loop().time() < deadline, "timed out waiting for a condition"
@@ -109,11 +102,9 @@ def found(text="明天台北有雨。", cost=0.012, sources=()):
 
 
 class Meteo:
-    """Open-Meteo, as an httpx client."""
-
     def __init__(self):
         self.requests: list[httpx.Request] = []
-        self.on_request = None  # an async function a request waits for before it is answered
+        self.on_request = None
         self.down = False
         self.http = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
 
@@ -162,7 +153,6 @@ class Rig:
         return await self.rpc.call(method, params)
 
     async def ask(self, text, *, session="s1", language="zh-TW", target_app=None):
-        # As the Alt+Space hotkey asks: spoken, answered the quick way, into Raphael's one conversation.
         return await self.call(
             "agent.ask",
             {"session_id": session, "text": text, "ui_language": language, "target_app": target_app,
@@ -173,7 +163,6 @@ class Rig:
         return await self.call("agent.confirm", {"id": confirm_id, "approved": approved})
 
     async def turns(self, **params):
-        # The member's one conversation (Raphael's by default), unless the test names another.
         return (await self.call("agent.history.list", params))["turns"]
 
     def spent(self):
@@ -210,9 +199,6 @@ def rig(make_rig):
     return make_rig()
 
 
-# --- the contract ----------------------------------------------------------------------------------
-
-
 def test_the_assistant_and_cli_brain_methods_are_registered(rig):
     assert rig.rpc.methods() == METHODS
 
@@ -221,7 +207,7 @@ def test_the_assistant_and_cli_brain_methods_are_registered(rig):
     "params",
     [
         {},
-        {"session_id": "s", "text": "x"},  # no ui_language
+        {"session_id": "s", "text": "x"},
         {"session_id": "", "text": "x", "ui_language": "en"},
         {"session_id": 5, "text": "x", "ui_language": "en"},
         {"session_id": "s", "text": 5, "ui_language": "en"},
@@ -271,15 +257,12 @@ async def test_the_ui_language_selects_its_translated_words(rig, client, given, 
     assert (await rig.ask("mute", language=given))["prefix"] == prefix
 
 
-# --- fixed commands --------------------------------------------------------------------------------
-
-
 async def test_a_command_is_done_at_once_and_answered_with_the_fixed_reply(rig, client, actions):
     client.decisions.append(decision("command", "open", cost=0.00004))
     result = await rig.ask("打開 youtube.com")
     assert result == {"status": "done", "turn_id": 1, "prefix": "了", "text": "已在你的電腦打開「youtube.com」。"}
     assert did(actions) == [("open_url", "https://youtube.com/")]
-    assert client.json_calls == [] and client.text_calls == []  # no language model
+    assert client.json_calls == [] and client.text_calls == []
     assert rig.spent() == [("agent", "typesafe/jev-1.14", 0.00004)]
     (turn,) = await rig.turns()
     assert turn == {
@@ -371,11 +354,7 @@ async def test_a_command_never_asks_for_a_confirmation_at_t1(rig, client, action
     assert rig.service._confirmations.waiting == 0
 
 
-# --- opening anything ------------------------------------------------------------------------------
-
-
 def did(actions):
-    """What the device was asked to do, leaving out the reading of the Start menu."""
     return [call for call in actions.calls if call[0] != "list_start_apps"]
 
 
@@ -418,7 +397,7 @@ async def test_a_name_that_opened_once_opens_the_next_time_with_no_model(rig, cl
     result = await rig.ask("Please open Reddit", language="en")
     assert result["prefix"] == "Understood"
     assert did(actions) == [("open_url", "https://www.reddit.com/")]
-    assert len(client.json_calls) == 1  # the model was asked once, the first time
+    assert len(client.json_calls) == 1
     assert learned(rig) == [("reddit", "https://www.reddit.com/", 2)]
 
 
@@ -474,7 +453,7 @@ async def test_http_is_opened_only_when_the_speaker_said_it(rig, client, actions
     assert did(actions) == [("open_url", "http://example.com/")]
     actions.calls.clear()
     client.decisions.append(decision("command", "open"))
-    client.replies.append(site("http://www.example.org/", "Example"))  # the model's, upgraded
+    client.replies.append(site("http://www.example.org/", "Example"))
     await rig.ask("open example", language="en")
     assert did(actions) == [("open_url", "https://www.example.org/")]
 
@@ -485,7 +464,7 @@ async def test_an_app_that_is_installed_is_opened_before_any_site(rig, client, a
     result = await rig.ask("open spotify", language="en")
     assert result == {"status": "done", "turn_id": 1, "prefix": "Understood", "text": "Opened Spotify on your computer."}
     assert did(actions) == [("launch_app", "spotify!App")]
-    assert client.json_calls == [] and learned(rig) == []  # the name was obvious: no model
+    assert client.json_calls == [] and learned(rig) == []
 
 
 async def test_an_app_is_opened_by_its_chinese_name(rig, client, actions):
@@ -515,7 +494,7 @@ async def test_an_app_that_is_not_obvious_is_chosen_by_the_model_from_the_list(
     assert did(actions) == [("launch_app", "calc!App")]
     prompt = client.json_calls[0]["user"]
     assert "open the calculator" in prompt and "計算機\nNotepad" in prompt
-    assert learned(rig) == []  # an app is found in the list again, not learned
+    assert learned(rig) == []
     assert [row[1] for row in rig.spent()] == ["typesafe/jev-1.14", "openai/gpt-6-luna"]
 
 
@@ -532,7 +511,7 @@ async def test_what_the_language_model_heard_while_routing_is_not_asked_for_agai
     rig, client, actions
 ):
     actions.apps = [StartApp("計算機", "calc!App")]
-    client.decisions.append(decision("command", "open", route_confidence=0.2))  # unsure
+    client.decisions.append(decision("command", "open", route_confidence=0.2))
     client.replies.append(
         completion(classification(route="command", command="open", target="計算機"))
     )
@@ -644,7 +623,7 @@ async def test_nothing_that_is_said_or_found_is_logged(rig, client, actions, cap
         await rig.ask("open secret.example.org/private")
     for word in ("秘密", "secret", "example.com", "example.org", "private"):
         assert word not in caplog.text.lower(), word
-    assert "step=" in caplog.text  # the step taken is
+    assert "step=" in caplog.text
 
 
 async def test_a_web_result_cannot_open_anything(rig, client, actions):
@@ -684,11 +663,8 @@ async def test_the_apps_are_read_when_the_core_says_hello_not_when_one_is_asked_
     await until(lambda: actions.listed == 1)
     client.decisions.append(decision("command", "open"))
     await rig.ask("open spotify", language="en")
-    assert actions.listed == 1  # the question found them read already
+    assert actions.listed == 1
     assert did(actions) == [("launch_app", "spotify!App")]
-
-
-# --- answers ---------------------------------------------------------------------------------------
 
 
 async def test_an_answer_with_the_weather_looks_it_up_for_the_city_and_asks_the_model_once(
@@ -699,7 +675,7 @@ async def test_an_answer_with_the_weather_looks_it_up_for_the_city_and_asks_the_
     result = await rig.ask("台北天氣如何")
     assert result == {"status": "done", "turn_id": 1, "prefix": "答", "text": "台北現在 24 度，多雲。"}
     geocoding, forecast = rig.meteo.requests
-    assert geocoding.url.params["name"] == "Taipei"  # the default city 台北, which Open-Meteo lacks
+    assert geocoding.url.params["name"] == "Taipei"
     assert forecast.url.host == "api.open-meteo.com"
     assert len(client.json_calls) == 1
     call = client.json_calls[0]
@@ -738,7 +714,7 @@ async def test_an_answer_with_a_search_pays_for_the_search_and_gives_the_model_i
     assert 'web_search: {"answer": "明天台北有雨。"' in client.json_calls[0]["user"]
     assert [row[2] for row in rig.spent()] == [0.00004, 0.012, 0.0009]
     (turn,) = await rig.turns()
-    assert turn["detail"] == "來源:\n- CWA u"  # the pages are kept in the history
+    assert turn["detail"] == "來源:\n- CWA u"
 
 
 async def test_an_answer_with_the_time_asks_the_computer(rig, client):
@@ -803,8 +779,6 @@ async def test_a_question_that_names_no_city_gets_the_weather_of_the_settings(ri
 
 
 async def test_the_tools_an_answer_needs_run_together_not_one_after_another(rig, client):
-    # Each waits for the other to have started: run one after the other, the first would wait
-    # for ever (and give up after two seconds, with its data missing).
     weather_started, search_started = asyncio.Event(), asyncio.Event()
 
     async def weather_waits_for_the_search(request):
@@ -875,9 +849,6 @@ async def test_an_answer_keeps_complete_history_below_half_window(rig, client):
     assert all(f"question {n}" in user for n in range(8))
 
 
-# --- discussion and small talk -----------------------------------------------------------------------
-
-
 async def test_a_quick_discussion_keeps_complete_history_below_half_window(rig, client):
     for n in range(32):
         rig.seed(f"question {n}", f"answer {n}")
@@ -912,14 +883,10 @@ async def test_the_context_holds_what_was_answered_and_what_did_not_finish(rig, 
     await rig.ask("continue")
     user = client.json_calls[0]["user"]
     assert "kept answer" in user
-    # A request that did not finish is part of the conversation, told as one that did not.
     assert "owner: refused\n" in user and "owner: failed\n" in user
     assert user.count("did not finish") == 2
     assert "Raphael: the stored no" not in user and "Raphael: the stored apology" not in user
     assert "waiting" not in user
-
-
-# --- fixed refusals --------------------------------------------------------------------------------
 
 
 async def test_an_unclear_request_is_answered_by_the_harness(rig, client):
@@ -939,18 +906,13 @@ async def test_an_empty_request_is_not_understood_and_costs_nothing(rig, client,
     assert client.calls == 0
 
 
-# --- the router's settings and fallbacks -----------------------------------------------------------
-
-
 async def test_a_router_choice_an_older_version_saved_is_ignored_and_jev_routes(rig, client):
-    # The setting `agent_router` is gone: Jev always routes. A saved "luna" must neither break the
-    # start nor skip Jev.
     rig.conn.execute("INSERT INTO settings (key, value) VALUES ('agent_router', '\"luna\"')")
     client.decisions.append(decision("chat"))
     client.replies.append(spoken("答", "你好。"))
     result = await rig.ask("你好")
     assert result["text"] == "你好。"
-    assert len(client.decide_calls) == 1 and len(client.json_calls) == 1  # the answer only
+    assert len(client.decide_calls) == 1 and len(client.json_calls) == 1
 
 
 async def test_when_jev_fails_the_language_model_routes(rig, client):
@@ -981,13 +943,9 @@ async def test_a_saved_setting_that_is_not_valid_reads_as_its_default(rig, clien
     client.replies.append(spoken())
     await rig.ask("天氣")
     assert client.json_calls[0]["model"] == "openai/gpt-6-luna"
-    # R-DEFAULT-01: with no city saved the weather is not looked up for a guess; the answer is told to ask which city.
     assert rig.meteo.requests == []
     assert "Ask the user which city" in client.json_calls[0]["user"]
-    assert len(client.decide_calls) == 1  # jev
-
-
-# --- no key, no budget, no network -------------------------------------------------------------------
+    assert len(client.decide_calls) == 1
 
 
 async def test_without_a_key_the_commands_still_work_and_the_rest_is_refused_with_the_reason(
@@ -1025,7 +983,7 @@ async def test_offline_the_commands_still_work_and_the_rest_is_refused_with_the_
     client.decisions.extend([network, network])
     client.replies.extend([network, network])
     client.chats.extend([network] * 4)
-    assert (await rig.ask("打開 youtube.com"))["prefix"] == "了"  # by the list of words
+    assert (await rig.ask("打開 youtube.com"))["prefix"] == "了"
     assert did(actions) == [("open_url", "https://youtube.com/")]
     result = await rig.ask("台北天氣如何")
     assert (result["prefix"], result["text"]) == ("否", Failure("network", "").sentence("openai/gpt-6-luna", "zh-TW"))
@@ -1053,7 +1011,6 @@ async def test_a_key_openrouter_refuses_is_still_auth_after_the_harness_attempt(
     client.decisions.append(OpenRouterError(401, "auth", "bad key"))
     client.chats.append(OpenRouterError(401, "auth", "bad key"))
     result = await rig.ask("你好")
-    # An API model's refused key is the provider's card to put right (開啟設定), never a sign-in to do.
     assert result["text"] == "回答用的模型目前連不上，換一個模型就好。" and client.json_calls == []
     (turn,) = await rig.turns()
     assert turn["steps"][-1]["missing"] == Missing("openrouter", "provider", "broken", "models").wire()
@@ -1077,9 +1034,6 @@ async def test_every_failure_is_an_answer_never_an_rpc_error(rig, client):
     client.replies.append(RuntimeError("nor this"))
     result = await rig.ask("你好")
     assert result["status"] == "done" and result["prefix"] == "否"
-
-
-# --- copying runs at once --------------------------------------------------------------------------
 
 
 async def test_copying_runs_at_once_with_no_question(rig, client, actions):
@@ -1107,11 +1061,6 @@ async def test_a_copy_that_fails_is_said_to_have_failed(rig, client, actions):
     result = await rig.ask("copy")
     assert (result["prefix"], result["text"]) == ("否", '這次工作缺少可確認的結果，請確認原操作是否已完成，並提供正確目標後再試。')
     assert (await rig.turns())[0]["status"] == "error"
-
-
-# --- confirmations -----------------------------------------------------------------------------------
-# The question for a yes or a no is still there for a command at T2 or T3 (none is registered now:
-# copying was the one). These tests make copying one, to test the question.
 
 
 @pytest.fixture(autouse=True)
@@ -1178,7 +1127,6 @@ async def test_a_yes_copies_the_last_answer_once(rig, client, actions):
     assert actions.calls == [("copy_to_clipboard", "台北現在 24 度。")]
     turn = (await rig.turns())[0]
     assert (turn["prefix"], turn["text"], turn["status"]) == ("了", "已複製到剪貼簿。", "done")
-    # the same id again: nothing more happens
     again = await rig.confirm(asked["confirm"]["id"], True)
     assert again["prefix"] == "否" and len(actions.calls) == 1
 
@@ -1224,7 +1172,7 @@ async def test_a_text_the_speaker_quotes_is_what_is_copied(rig, client, actions)
         ('copy "see you at three"', "see you at three"),
         ("copy “see you at three”", "see you at three"),
         ("コピーして『三時に会いましょう』", "三時に会いましょう"),
-        ("copy 'it''s fine'", None),  # not a quotation: the last answer is copied
+        ("copy 'it''s fine'", None),
     ],
 )
 async def test_the_ways_a_text_is_quoted(rig, client, actions, said, copied):
@@ -1372,7 +1320,6 @@ async def test_an_irreversible_command_is_asked_as_t3(make_rig, client, actions,
     )
     rig = make_rig()
     rig.seed("q", "a")
-    # Jev does not know the new command: the language model routes, with the command list of now.
     client.decisions.append(decision("command", route_confidence=0.2))
     client.replies.append(completion(classification(route="command", command="burn")))
     result = await rig.ask("burn it")
@@ -1389,9 +1336,6 @@ async def test_nothing_at_t2_or_above_runs_on_the_strength_of_a_spoken_request(
     for _ in range(3):
         await ask_to_copy(rig, client)
     assert actions.calls == []
-
-
-# --- cancelling a request that is still being thought about ------------------------------------------
 
 
 async def test_cancelling_a_request_that_is_still_thinking_ends_it_and_nothing_is_done(
@@ -1420,7 +1364,6 @@ async def test_cancelling_a_request_that_is_still_thinking_ends_it_and_nothing_i
 async def test_a_request_that_arrives_after_its_cancel_is_cancelled_and_runs_nothing(
     rig, client, actions
 ):
-    # Esc and the request crossed on the pipe: the cancel came first.
     assert await rig.call("agent.cancel", {"session_id": "s1"}) == {}
     result = await rig.ask("打開 YouTube")
     assert result == {"status": "done", "turn_id": 0, "prefix": "了", "text": "已取消。"}
@@ -1496,15 +1439,11 @@ async def test_a_request_before_the_loop_exists_waits_without_cancelling_the_fir
 
 
 async def test_a_long_question_is_taken_whole(rig, client):
-    # However long the user spoke: nothing of what was asked is cut off.
     question = "請把聲音關掉，" + "因為我正在開一個很長的會議，" * 200
     assert len(question) > 2000
     client.decisions.append(decision("command", "volume_mute"))
     await rig.ask(question)
     assert [t["question"] for t in await rig.turns()] == [question]
-
-
-# --- the history -------------------------------------------------------------------------------------
 
 
 async def test_the_history_lists_the_newest_turn_first_with_the_fields_the_app_reads(rig, client):
@@ -1598,12 +1537,11 @@ async def test_the_history_gives_fifty_turns_by_default_and_at_most_two_hundred(
         rig.seed(f"q{n}", "a")
     assert len(await rig.turns()) == 50
     assert len(await rig.turns(limit=1000)) == 200
-    assert len(await rig.turns(limit=0)) == 1  # at least one: a limit of 0 or less is not "all"
+    assert len(await rig.turns(limit=0)) == 1
     assert len(await rig.turns(limit=-5)) == 1
 
 
 async def test_the_history_search_finds_turns_of_the_whole_history_in_the_shape_of_the_list(rig):
-    # The 拉斐爾 page shows only the newest fifty turns; the search must reach behind them.
     old = rig.seed("下週的出差行程", "排好了。")
     for n in range(80):
         rig.seed(f"q{n}", "a")
@@ -1613,8 +1551,7 @@ async def test_the_history_search_finds_turns_of_the_whole_history_in_the_shape_
     assert {t["question"] for t in found} == {"下週的出差行程", "出差要帶什麼"}
     assert old in {t["id"] for t in found}
     listed = (await rig.turns(limit=1))[0]
-    assert set(found[0]) == set(listed)  # the page draws and opens them like any turn
-    # A long run of Chinese that is not found as it is written is looked for by its pairs.
+    assert set(found[0]) == set(listed)
     assert [t["id"] for t in (await rig.call("agent.history.search", {"query": "上次說的出差行程", "conversation_id": conversation}))["turns"]][:1] == [old]
     assert (await rig.call("agent.history.search", {"query": "找不到的字串", "conversation_id": conversation}))["turns"] == []
 
@@ -1657,7 +1594,6 @@ async def test_a_cleared_history_is_no_context(rig, client):
 
 
 async def test_the_turns_are_kept_past_the_retention_of_the_dictations(rig, client):
-    # One continuous conversation: the retention setting is the dictations' alone.
     rig.settings.set("history_retention_days", 7)
     old = rig.seed("old", "a")
     rig.wall.now += 400 * 86_400_000
@@ -1689,9 +1625,6 @@ async def test_a_history_that_cannot_be_written_does_not_lose_the_answer(rig, cl
     assert "OperationalError" in caplog.text
 
 
-# --- costs -------------------------------------------------------------------------------------------
-
-
 async def test_the_cost_of_a_turn_is_everything_it_spent(rig, client):
     client.decisions.append(decision("answer", search=0.9, cost=0.00004))
     client.texts.append(found(cost=0.012))
@@ -1712,9 +1645,6 @@ async def test_a_confirmed_turn_adds_what_the_confirmation_cost(rig, client):
     )
 
 
-# --- what is kept out of the log ---------------------------------------------------------------------
-
-
 async def test_no_question_or_answer_or_city_is_logged(rig, client, caplog):
     rig.settings.set("agent_city", "我家那條秘密巷子")
     rig.meteo.down = True
@@ -1724,9 +1654,6 @@ async def test_no_question_or_answer_or_city_is_logged(rig, client, caplog):
     with caplog.at_level(logging.DEBUG):
         await rig.ask("我的秘密問題")
     assert "秘密" not in caplog.text and KEY not in caplog.text
-
-
-# --- what nobody planned for -------------------------------------------------------------------------
 
 
 async def test_a_bug_in_a_route_is_a_refusal_the_shell_can_show_not_an_rpc_error(
@@ -1790,7 +1717,6 @@ async def test_a_message_from_a_messaging_app_ends_its_own_chats_waiting_questio
 async def test_a_question_typed_in_the_conversation_replaces_the_one_a_quick_ask_left_waiting(
     rig, client, actions
 ):
-    # Raphael has one conversation: what is typed there next replaces the question that waits in it, as in any conversation.
     rig.seed("q", "a")
     asked = await ask_to_copy(rig, client)
     from .test_narration import chat
@@ -1813,7 +1739,6 @@ async def test_stopping_a_session_ends_its_request_and_denies_its_question_only(
     assert rig.service.stop_session("s1") is True
     assert (await rig.turns())[0]["status"] == "cancelled"
     assert (await rig.confirm(asked["confirm"]["id"], True))["prefix"] == "否"
-    # unlike Esc, it leaves no memory that would cancel the session's next request
     client.decisions.append(decision("chat"))
     client.replies.append(spoken("答", "好。"))
     assert (await rig.ask("你好"))["text"] == "好。"
@@ -1854,8 +1779,6 @@ async def test_send_now_closes_a_waiting_confirmation_without_a_cancellation_rep
 
 
 async def test_stop_of_work_that_asked_a_colleague_is_not_refused_by_the_exchange_it_wrote(rig):
-    # Seen on a real computer: a member's work asked Raphael (ask_member), the exchange was written under the work's session in
-    # Raphael's thread, and every Stop of that work was refused as "not this private conversation", so nothing stopped.
     stopped=[]
     async def cancel_session(session):
         stopped.append(session)
@@ -1865,7 +1788,6 @@ async def test_stop_of_work_that_asked_a_colleague_is_not_refused_by_the_exchang
                     scope='exchange',member_id=7)
     assert (await rig.call('agent.history.stop',{'session_id':'asked','member_id':0}))['stopped']
     assert stopped==['asked'] and rig.service._was_cancelled('asked')
-    # Another member's private conversation is still refused.
     rig.history.add(session_id='theirs',question='Private',route='answer',prefix='',text='',status='running',source='app',member_id=7)
     with pytest.raises(RpcError):
         await rig.call('agent.history.stop',{'session_id':'theirs','member_id':0})

@@ -1,5 +1,3 @@
-"""An unanswered card declines one call while the same CLI keeps working."""
-
 import asyncio
 import json
 from unittest.mock import Mock
@@ -40,7 +38,6 @@ async def test_an_expired_confirmation_declines_only_its_call(monkeypatch, swept
         result = await asyncio.wait_for(loop.run(), 2)
         assert result.final == "Finished the rest."
         assert not replies[0].ok and replies[0].kind == "expired"
-        # The model's approval result is the same in every interface locale.
         assert replies[0].content == EXPIRED_NOTE
         assert replies[1].ok and calls == ["routine_create", "local_time"]
         assert not loop.task.cancelled()
@@ -59,5 +56,4 @@ async def test_an_expired_claude_permission_names_the_unanswered_action(language
         language=language, plain=True, system="", user="", tools=[], progress=lambda _: None,
         thinking=lambda _: None, event=lambda _: None, execute=execute, wait_timeout_s=0)
     result = await loop._tool("one", "approve", {"tool_name": "Write", "input": {"path": "lesson.txt"}})
-    # The CLI model's approval result is the same in every interface locale.
     assert json.loads(result.content) == {"behavior": "deny", "message": EXPIRED_NOTE}

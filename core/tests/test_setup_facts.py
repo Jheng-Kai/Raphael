@@ -1,5 +1,3 @@
-"""R-SETUP-01: a member reads what this computer lacks for a feature, and how to help the owner set it up."""
-
 import pytest
 
 from raphael_core import setup_facts
@@ -7,8 +5,6 @@ from raphael_core.computer.vm_tools import ENGINE_FAILURES
 
 
 class Engine:
-    """The member computers' engine as setup_facts asks it: installed, answering, remote, enabled."""
-
     def __init__(self, *, enabled=True, remote="", installed=True, answers=True):
         self.enabled, self.remote, self._installed, self._answers = enabled, remote, installed, answers
         self.asked = []
@@ -36,7 +32,7 @@ async def test_the_computer_says_what_its_engine_lacks_without_starting_it(engin
     assert facts["state"] == expected
     if expected == "docker_missing":
         assert facts["download"] == setup_facts.DOCKER_DOWNLOAD and facts["system"]
-        assert engine.asked == ["installed"]  # nothing is asked of an engine that is not there
+        assert engine.asked == ["installed"]
 
 
 def test_dictation_names_the_model_it_lacks():

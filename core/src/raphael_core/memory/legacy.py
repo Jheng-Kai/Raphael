@@ -1,26 +1,3 @@
-"""The move from one file a note to one living file a member, at the first start after it.
-
-It looks for what the old store left, every start: the note files of `bots/<id>/memory/` and
-`shared/memory/`, the documents made from them (`MEMORY.md`, `archive.md`, `shared/USER.md`,
-`shared/team.md`) and the proposals of the review queue (`bot-state/<id>/pending/`). So there is no
-marker to get wrong: once a folder holds none of these it is done, and a start that stopped half way
-finishes the next time.
-
-Nothing is lost. Everything is first copied, as it is, to `bot-state/<id>/notes-backup/`, outside the
-homes. Then each note becomes one entry of its space's file, merged with what the file holds: the same
-words, or words the file already says, are one entry; of two wordings the longer stays. A fact in the
-shared file is not repeated in a member's own. A note past its date keeps its date in its words, since
-it is the model's to remove and the store's old daily deletion is gone. A file over its limit stays
-over it, every word, and the model is asked to consolidate it. A file that cannot be read stays where
-it is, for the owner, with its copy in the backup.
-
-What waited in the review queue was never approved, so it enters visibly: with the mark an entry from
-outside carries (`store.UNCONFIRMED`), in the document the owner reads. A proposal that fails the scan
-stays in the backup alone, and a proposal to delete a note deletes nothing.
-
-Nothing here logs a note.
-"""
-
 import json
 import hashlib
 import logging
@@ -40,13 +17,9 @@ logger = logging.getLogger(__name__)
 
 _TYPES = ("user", "preference", "person", "ongoing", "reference")
 _ORDER = {kind: number for number, kind in enumerate(_TYPES)}
-# How alike two old notes must be to be taken for one without a model to ask: a word changed in a long
-# sentence may be another fact, so this is stricter than what a write is refused for.
 _MERGE_NEAR = 0.95
-# A title whose words are this much in its note's text says nothing the text does not.
 _TITLE_SAID = 0.7
 _DERIVED = ("MEMORY.md", "archive.md")
-# A heading the old store gave a note in the documents it made from them.
 _NOTE_HEADING = re.compile(rf"^## ((?:{'|'.join(_TYPES)})-[a-z0-9-]+)$", re.M)
 
 
@@ -74,8 +47,6 @@ def _field(fields: dict[str, str], key: str) -> str:
 
 
 def _parse(text: str, name: str) -> _Note:
-    """The note in the text of a file. A file with no frontmatter is all body: it may be a topic someone
-    wrote by hand, and a word of it is not to be lost."""
     lines = text.replace("\r\n", "\n").split("\n")
     end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None) if lines[0].strip() == "---" else None
     if end is None:
@@ -93,8 +64,6 @@ def _parse(text: str, name: str) -> _Note:
 
 
 def _entry_of(note: _Note) -> str:
-    """A note as one entry: its text, with its title when the text does not say what the title says, and
-    its date when it has one."""
     body = clean_entry(note.body)
     text = body or note.description
     title = marks(note.description)
@@ -104,7 +73,6 @@ def _entry_of(note: _Note) -> str:
 
 
 def _merged(entries: list[str], new: list[str]) -> list[str]:
-    """`entries` with `new` added, one entry a fact."""
     kept = list(entries)
     for entry in new:
         for index, old in enumerate(kept):
@@ -122,7 +90,6 @@ def _merged(entries: list[str], new: list[str]) -> list[str]:
 
 
 def _backup(path: Path, folder: Path) -> None:
-    """A copy of `path` in `folder`, never over a different one."""
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / path.name
     data = path.read_bytes()
@@ -136,7 +103,6 @@ def _backup(path: Path, folder: Path) -> None:
 
 
 def _retain_backups(folder, source, target, data):
-    """Keep five versions per source; untracked, replaced and owner-edited files are never removed."""
     ledger = folder / ".raphael-backups.json"
     if ledger.is_symlink() or ledger.is_junction():
         raise OSError("backup_manifest")
@@ -167,7 +133,6 @@ def _unlink(path: Path) -> None:
 
 
 def _rescued(text: str, names: set[str]) -> list[str]:
-    """What a document the old store made holds of a note whose file is gone."""
     parts = _NOTE_HEADING.split(text)
     entries = []
     for name, section in zip(parts[1::2], parts[2::2]):
@@ -180,8 +145,6 @@ def _rescued(text: str, names: set[str]) -> list[str]:
 
 
 class _Space:
-    """What the old store left of one space: `documents` are the files it made from the notes."""
-
     def __init__(self, homes, member_id: int | None) -> None:
         self.homes, self.member_id = homes, member_id
         self.shared = member_id is None
@@ -208,7 +171,6 @@ class _Space:
                     or (self.team is not None and self.team.exists()))
 
     def document_entries(self, note_names: set[str], backup: Callable[[Path], None]) -> list[str]:
-        """What the file of this space already holds, without what the old store made it from."""
         entries: list[str] = []
         for path in (self.document, self.team):
             if path is None or not path.exists():
@@ -230,7 +192,7 @@ def _migrate_space(space: _Space, *, shared_entries: list[str], told: Callable[[
         try:
             notes.append(_parse(path.read_text(encoding="utf-8-sig"), path.stem))
             readable.append(path)
-        except (OSError, UnicodeError):  # for the owner: it stays where it is, and in the backup
+        except (OSError, UnicodeError):
             logger.warning("A memory file could not be read and stays where it is")
     derived = space.derived_files()
     derived_names: set[str] = {note.name for note in notes}
@@ -273,8 +235,6 @@ def _migrate_space(space: _Space, *, shared_entries: list[str], told: Callable[[
         elif not any(relation(body, entry, _MERGE_NEAR) in ("same", "inside") for entry in [*entries, *shared_entries]):
             entries.append(mark + without_mark(body))
     text = render_entries(list(dict.fromkeys(entries)))
-    # Not through the bounded write: a word of an old store too big for it is still not to be lost, and the
-    # backup above is its journal. The model is asked to consolidate a file over its limit.
     data = redact_secrets(text).encode("utf-8")
     if not space.document.exists() or space.document.read_bytes() != data:
         atomic(homes.safe(space.document), data)
@@ -285,13 +245,12 @@ def _migrate_space(space: _Space, *, shared_entries: list[str], told: Callable[[
     for folder in (space.notes_dir, space.pending_dir):
         try:
             folder.rmdir()
-        except OSError:  # it holds logs, or a file for the owner, or is not there
+        except OSError:
             pass
     return parse_entries(text)
 
 
 def _safely(work: Callable[[], list[str]]) -> list[str] | None:
-    """A space that cannot be moved now stays as it is, for the next start: the app starts anyway."""
     try:
         return work()
     except (OSError, ValueError) as exc:
@@ -300,7 +259,6 @@ def _safely(work: Callable[[], list[str]]) -> list[str] | None:
 
 
 def _log(homes, member_id: int, created, line: str) -> None:
-    """A proposal for the daily log enters the log it was for, marked."""
     day = datetime.fromtimestamp(created / 1000).date().isoformat() if isinstance(created, int) and created > 86_400_000 else datetime.now().date().isoformat()
     relative = f"memory/log/{day}.md"
     path = homes.path(member_id, relative)
@@ -310,8 +268,6 @@ def _log(homes, member_id: int, created, line: str) -> None:
 
 
 def migrate(homes, *, told_name: Callable[[int], str], language: str = "zh-TW") -> None:
-    """Move whatever the old store left into the living files. Nothing to do costs a look at a few
-    folders. The shared space goes first, so that a member's own does not repeat it."""
     mark = UNCONFIRMED.get(language, UNCONFIRMED["en"])
 
     def told(member: int | None, day: str) -> str:

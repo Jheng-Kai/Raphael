@@ -1,33 +1,14 @@
-"""The fixed commands, found with no model.
-
-With no OpenRouter key, with the monthly limit reached, or with no network, the router cannot
-run, but the commands need none: "mute", "鎖定螢幕", "open YouTube" can still be done. So the words
-of the plain ones are listed here, in Traditional Chinese, English and Japanese, and a request that
-is nothing but one of them (with the polite words around it taken off) is that command.
-
-It must miss rather than guess. A command is found only when the whole request is one: a volume
-or media or lock phrase on its own, or an open verb and then what to open (any short name: no site
-is listed here, the apps, the learned names, the domains and the settings pages find it or do not).
-"I want to open a bakery", "play me something by Radiohead" and "open YouTube and search for cats"
-are left to the models, and fail with the reason they could not run. Copying is never found here:
-it changes state and asks first.
-"""
-
 import re
 import unicodedata
 
 from .opening import FILLERS, PREFIXES, SUFFIXES, clean_target
 from .routing import RouteDecision
 
-# Longer than this is not a bare command.
 _MAX_CHARS = 60
-# What is to be opened is named in at most this many words (English) or characters.
 _MAX_TARGET_WORDS = 3
 _MAX_TARGET_CHARS = 30
 _MAX_FORMS = 400
 
-# The polite words (`opening.FILLERS`, `PREFIXES`, `SUFFIXES`) are shared with the finding of the
-# target.
 _FILLERS = FILLERS
 _PREFIXES = PREFIXES
 _SUFFIXES = SUFFIXES
@@ -36,25 +17,17 @@ _OPEN_ZH = (
     "打開一下", "開啟一下", "開一下", "打開", "打开", "開啟", "开启", "啟動", "启动",
 )  # fmt: skip
 _OPEN_JA = ("開いて", "開く", "開け", "起動して", "起動", "立ち上げて", "ひらいて")
-# What follows the verb in Japanese ("開いてください"), apart from the verb itself.
 _JA_POLITE_ENDINGS = ("ください", "下さい", "お願いします", "お願い")
-# Words that join a second request to the first: more than a name to open.
 _CONNECTORS = ("然後", "然后", "並且", "并且", "接著", "接着", "之後", "之后", "再", "そして", "それから")
-# Words that ask for a search: "open YouTube and search for cats" is for the models.
 _SEARCH_ZH = ("搜尋", "搜索", "搜寻", "検索")
 _SEARCH_EN = ("search", "find", "look")
-# A "開" that opens something: followed by the name of an app or a site in Latin letters.
 _OPEN_ZH_SHORT = re.compile(r"開\s*(?=[a-z0-9])")
-# Punctuation that is part of a name when it has letters on both sides: "reddit.com",
-# "github.com/notifications", "wi-fi", "https://example.org".
 _INNER = {".": "\ue000", ":": "\ue001", "/": "\ue002", "-": "\ue003"}
 _INNER_PUNCTUATION = re.compile(r"(?<=\w)[.:/-](?=\w)")
 _NOT_WORD = re.compile(r"[^\w\s\ue000-\ue004]|_")
 
 
 def _normalize(text: str) -> str:
-    """`text` in lower case with full-width letters made plain, punctuation taken out (but not
-    the dots, slashes and hyphens inside a name) and the words one space apart."""
     folded = unicodedata.normalize("NFKC", text).casefold().replace("://", "\ue004")
     folded = _INNER_PUNCTUATION.sub(lambda found: _INNER[found.group()], folded)
     kept = " ".join(_NOT_WORD.sub(" ", folded).split())
@@ -64,14 +37,10 @@ def _normalize(text: str) -> str:
 
 
 def _compact(text: str) -> str:
-    """`text` without the English polite words and without spaces."""
     return "".join(word for word in text.split() if word not in _FILLERS)
 
 
 def _forms(text: str) -> set[str]:
-    """Every way `text` reads once its polite words are taken off: itself (compact) and what is
-    left when any of the Chinese prefixes and Chinese or Japanese suffixes at its ends are taken off,
-    one after another. A form is never empty."""
     first = _compact(text)
     forms, pending = {first}, [first]
     while pending and len(forms) < _MAX_FORMS:
@@ -95,7 +64,6 @@ def _table(phrases_of: dict[str, tuple[str, ...]]) -> dict[str, str]:
     return table
 
 
-# A request that is one of these, whole, is the command.
 _STANDALONE = _table(
     {
         "volume_up": (
@@ -152,10 +120,8 @@ def _strip_prefixes(text: str) -> str:
 
 
 def _open_target(spoken: str) -> str | None:
-    """What `spoken` (normalized) asks to open, if it starts with an open verb (English, Chinese)
-    or ends with one (Japanese); None if it does not."""
     words = spoken.split()
-    while words and words[0] in _FILLERS:  # "could you open ..."
+    while words and words[0] in _FILLERS:
         words = words[1:]
     if words and words[0] in _OPEN_EN:
         return " ".join(words[1:])
@@ -176,8 +142,6 @@ def _open_target(spoken: str) -> str | None:
 
 
 def _is_a_name(target: str) -> bool:
-    """Whether `target` can be the name of something to open: short, and not two requests in one
-    (a second thing to do, or a search)."""
     words = target.split()
     if not 0 < len(words) <= _MAX_TARGET_WORDS or "and" in words:
         return False
@@ -189,16 +153,11 @@ def _is_a_name(target: str) -> bool:
 
 
 def extract_target(text: str) -> str | None:
-    """What `text` asks to open, as `opening.clean_target` leaves it, when it starts with an open
-    verb (English, Chinese) or ends with one (Japanese): "open Reddit" gives "reddit". None when
-    it asks to open nothing."""
     target = _open_target(_normalize(text))
     return clean_target(target) or None if target else None
 
 
 def match_command(text: str) -> RouteDecision | None:
-    """The fixed command that `text` is, as a decision, or None when it is not one (or when
-    anything else is asked besides)."""
     spoken = _normalize(text)
     if not spoken or len(spoken) > _MAX_CHARS:
         return None

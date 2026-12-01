@@ -1,5 +1,3 @@
-"""Conversation ownership for delivered exchanges and removal of ambiguous legacy rows."""
-
 import sqlite3
 
 

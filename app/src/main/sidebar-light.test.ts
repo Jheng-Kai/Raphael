@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The one light of a sidebar row (sidebar-light.ts): which dot a member, a group chat or a pinned face wears, and nothing
-// for a member that is only thinking.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { type Light, type LightSource, LIGHTS, lightClass, lightHTML, lightName, lightOf, strongest } from "./sidebar-light";
 import { columnHTML } from "./member-column";
@@ -22,7 +20,6 @@ describe("which light a row wears", () => {
   test("a message that has come is white, and it stays white while the member thinks again", () => {
     expect(lightOf({ unread: true, unread_kind: "message", activity: "idle" })).toBe("message");
     expect(lightOf({ unread: true, unread_kind: "message", activity: "thinking" })).toBe("message");
-    // A core that does not say what the news is (an older one) still says there is some.
     expect(lightOf({ unread: true })).toBe("message");
   });
 
@@ -132,7 +129,6 @@ describe("the dot, drawn", () => {
   test("the row of the open conversation keeps only a waiting question's dot", () => {
     for (const id of [2, 3, 4]) expect(dot(column(id), id), String(id)).toBeNull();
     expect(dot(column(5), 5)).toBe("waiting");
-    // A page that is not the conversation reads nothing.
     const el = document.createElement("div");
     el.innerHTML = columnHTML({ list: LIST, current: 2, active: false, previews: new Map(), folded: new Set(), fresh: new Set() });
     expect(dot(el, 2)).toBe("message");

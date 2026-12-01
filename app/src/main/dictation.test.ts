@@ -35,10 +35,6 @@ describe("the choices", () => {
   });
 });
 
-/**
- * Each text explains the mode it is for, not the other one. `ends` is false for a text that only
- * says how to start (the empty history), which has nothing about letting go.
- */
 function explainsOnlyItsMode(mode: DictationMode, text: string, ends = true): void {
   expect(text).not.toContain("輕按");
   if (mode === "toggle") {
@@ -77,7 +73,6 @@ describe("the copy that explains the key", () => {
   test("the texts are plain: a page escapes them where it puts them in HTML", () => {
     const tricky = '<b>"&</b>';
     expect(esc(historyEmptyHint("hold", tricky))).toContain("&lt;b&gt;");
-    // and the texts themselves have nothing in them that HTML would need escaped
     for (const mode of MODES) {
       for (const text of [modeDescription(mode), homeHint(mode)]) {
         expect(esc(text)).toBe(text);

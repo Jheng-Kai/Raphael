@@ -1,5 +1,3 @@
-"""Tests for the loop a background task runs in, against a host that plays the core."""
-
 import asyncio
 import copy
 import json
@@ -43,9 +41,6 @@ def report(text="Done."):
 
 
 class FakeHost:
-    """Plays the core: the replies of the model are queued; a tool answers with `answer(name,
-    arguments)`. An item that is an exception is raised."""
-
     def __init__(self, turns, answer=None):
         self.turns = list(turns)
         self.answer = answer or (lambda name, arguments: ToolOutcome(True, None, f"result of {name}"))
@@ -148,7 +143,7 @@ async def test_arguments_that_are_not_an_object_are_not_called_and_not_sent_back
     await run(host)
     assert host.tool_calls == []
     echoed = host.conversations[1][2]["tool_calls"]
-    assert echoed[0]["function"]["arguments"] == "{}"  # a provider may refuse what is not JSON
+    assert echoed[0]["function"]["arguments"] == "{}"
     results = [m["content"] for m in host.conversations[1][3:]]
     assert all(BAD_ARGUMENTS in text for text in results)
 
@@ -200,7 +195,7 @@ async def test_the_model_call_limit_stops_the_task_without_another_call():
     outcome = await run(host, limits=Limits(model_calls=3, tool_calls=25, seconds=60))
     assert (outcome.status, outcome.kind) == ("stopped", "limit_model")
     assert (outcome.model_calls, outcome.tool_calls) == (3, 3)
-    assert len(host.conversations) == 4  # three steps, then the one call that asks where the task stands
+    assert len(host.conversations) == 4
 
 
 async def test_the_tool_call_limit_stops_the_task_before_the_call_is_made():
@@ -363,9 +358,6 @@ async def test_the_loop_does_not_catch_a_bug_of_the_host():
         await run(host)
 
 
-# --- a pause for the owner's yes -------------------------------------------------------------------
-
-
 async def test_a_call_that_waits_for_the_owner_stops_the_loop_with_the_conversation():
     def answer(name, arguments):
         return Stop("waiting") if arguments == {"topic": "b"} else ToolOutcome(True, None, "A")
@@ -393,9 +385,6 @@ async def test_a_task_goes_on_from_the_conversation_it_is_given():
     assert outcome.messages is None
 
 
-# --- repeats and failures: a note to the model, never a refusal ---------------------------------------
-
-
 def command(text, id=None):
     return ask("vm_exec", {"command": text}, id or f"c-{text}")
 
@@ -411,7 +400,7 @@ async def test_the_same_read_with_the_same_result_three_times_gets_a_note_and_is
     assert outcome.status == "done" and outcome.tool_calls == 3 == len(host.tool_calls)
     assert notes_of(host.conversations[2]) == []
     [note] = notes_of(host.conversations[3])
-    assert "result of Notes__look" in note  # the result is still there, with the note after it
+    assert "result of Notes__look" in note
     assert "3 identical calls in a row" in note and note.endswith("</harness_note>")
 
 
@@ -460,7 +449,7 @@ async def test_a_tool_that_keeps_failing_is_told_to_diagnose_and_is_still_called
     assert notes_of(host.conversations[2]) == []
     [note] = notes_of(host.conversations[3])
     assert "diagnose" in note
-    assert len(notes_of(host.conversations[4])) == 2  # and again after the fourth
+    assert len(notes_of(host.conversations[4])) == 2
 
 
 async def test_a_turn_with_the_owner_in_it_is_never_stopped_by_failures_however_many():
@@ -488,7 +477,6 @@ async def test_a_task_nobody_is_in_stops_when_one_tool_fails_again_and_again_but
     outcome = await run(FakeHost(turns, answer=failing), guardrails=ToolGuardrails(hard_stop=True))
     assert (outcome.status, outcome.kind, outcome.detail) == ("stopped", "failed", "tool_loop")
     assert outcome.tool_calls == 8
-    # Different commands that fail are diagnosis, not a loop; only the same command, unchanged, is.
     turns = [Turn("", [command(f"make step{n}", f"c{n}")]) for n in range(12)]
     host = FakeHost([*turns, report()], answer=lambda name, arguments: ran(2, "error"))
     outcome = await run(host, guardrails=ToolGuardrails(hard_stop=True))

@@ -1,5 +1,3 @@
-"""Synthetic dictations only; no subscription, private corpus or provider access."""
-
 import copy
 import json
 import re
@@ -41,7 +39,7 @@ def test_shipped_candidate_uses_the_real_renderer_and_matches_production():
     original = build_system_prompt([], [])
     template = (PROMPTS / "cleanup_candidate.md").read_text(encoding="utf-8")
     assert template == (PROMPTS / "cleanup_system.md").read_text(encoding="utf-8")
-    assert len(template) < 5600  # the same bound as the shipped prompt (tests/brain/test_cleanup.py)
+    assert len(template) < 5600
     synthetic = case("嗯請找 Zinnia")
     synthetic = replace(synthetic, dictionary=["Zinnia", "{target_app}"])
     rendered = compare.render(template, synthetic)
@@ -142,7 +140,6 @@ def test_long_three_topic_message_keeps_separate_paragraphs_and_qualifications()
     ]), cleaned)
     assert scores["checks_failed"] == []
     assert scores["paragraphs"] == 4
-    # Literal diagnostics deliberately flag superseded numbers; semantic judging resolves them.
     assert scores["numbers_missing_literal"] == ["30"]
 
 
@@ -858,7 +855,7 @@ async def test_noise_threshold_is_strict_and_perfect_language_ties_are_not_exemp
     cases = calibrated_cases()
     noise = await fake_noise(tmp_path, cases)
     noise["rows"][0]["scores"]["old"]["wrong_additions"] = ["Control-only action."]
-    noise["summary"]["old"]["wrong_additions"] = 999  # Must recompute from rows.
+    noise["summary"]["old"]["wrong_additions"] = 999
     report = await compare.compare(cases, {"old": "old", "new": "new"},
                                    CalibratedCleaner(), CalibratedJudge(), tmp_path / "run", noise=noise)
     gate = report["summary"]["switch_gate"]
@@ -881,7 +878,7 @@ async def test_noise_allows_case_regressions_only_up_to_control_count(tmp_path):
     rows = copy.deepcopy(report["rows"])
     rows[0]["scores"]["new"].update(kept=["f2"], missing=["f1"], wrong_additions=["An unsupported action."])
     failed = compare.summarize(rows, 3, noise=report["noise_calibration"])
-    assert compare.factual_regressions(failed) == 1  # Both reasons on one case count once.
+    assert compare.factual_regressions(failed) == 1
     assert all(metric["passed"] for metric in failed["switch_gate"]["metrics"].values())
     assert failed["switch_gate"]["reasons"] == ["factual_regressions_above_noise"]
     noise["rows"][0]["scores"]["new"]["wrong_additions"] = ["Control-only action."]

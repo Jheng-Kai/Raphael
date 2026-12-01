@@ -1,8 +1,3 @@
-"""Guest-only file checkpoints, with hash-guarded restore preserving later edits.
-
-No guest dependencies are required.
-"""
-
 import difflib
 import hashlib
 import json
@@ -15,40 +10,26 @@ import sys
 import time
 
 EXCLUDED = {".raphael-checkpoints", ".browser-profiles", ".raphael-jobs", ".git", "node_modules", ".venv", "__pycache__", ".cache"}
-# What programs write by themselves are never the member's work, whatever the folder is called or where it lies: a browser's
-# user-data directory (its component updater, on-device models, extension manifests and caches), an app's own state and
-# cache folders, and lock files. They are not tracked, not counted on the work card and never undone.
 PROGRAM_FOLDERS = {".config", ".local", ".mozilla", ".pki", ".npm", ".tmp", ".thumbnails", ".dbus",
                    "OptGuideOnDeviceModel", "optimization_guide_model_store", "component_crx_cache", "extensions_crx_cache",
                    "WidevineCdm", "ZxcvbnData", "Safe Browsing", "GrShaderCache", "ShaderCache", "GraphiteDawnCache",
                    "Crashpad", "BrowserMetrics"}
 UNTRACKED = EXCLUDED | PROGRAM_FOLDERS
 LOCK_FILES = {"SingletonLock", "SingletonSocket", "SingletonCookie", ".parentlock"}
-# Nor is what a tool leaves behind while the member works (a card of 30 added files, all bare hashes, the content store
-# `npm i --cache /home/cua/workspace/.npm-cache` writes): a hidden folder (a tool's own store: .git, .npm-cache, .next, .claude), a package
-# or build store, a cache or temporary folder, lock files, temporary and partial downloads, and a file named by a bare hash. The card lists
-# only what the owner would recognise as the work's result: documents, code, data, pictures, video, audio and pages.
 STORE_FOLDERS = {"node_modules", "__pycache__", "bower_components", "jspm_packages", "site-packages", "venv", "_cacache"}
 SCRATCH_FOLDERS = {"cache", "caches", "tmp", "temp"}
 SCRATCH_FILES = {"package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "bun.lockb", ".DS_Store", "Thumbs.db", "desktop.ini"}
 SCRATCH_SUFFIXES = (".tmp", ".temp", ".part", ".partial", ".crdownload", ".swp", ".swo", ".pyc", ".pyo", ".lock", ".pid", "~")
 BARE_HASH = re.compile(r"[0-9a-fA-F]{32,}(?:\.[A-Za-z0-9]{1,10})*")
-# A folder the carry-over published whole (computer/carry.py): the files of an older computer's home, put there by the core.
 CARRIED = ".raphael-carried-member"
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 500 * 1024 * 1024
 MAX_CHECKPOINTS = 20
 MAX_FILES = 10000
 WALK_SECONDS = 8.0
-# The whole run of this script is ended by the guest's `timeout` after GUEST_SECONDS (computer/vm.py runs it so). Reading
-# the records already took most of the ten seconds it had (listing them took 8.6 to 12.1 s, measured), so a begin whose
-# walk then ran its eight seconds was killed before it wrote anything and the run had no checkpoint at all. A begin stops
-# walking WRITE_SECONDS before the end, counted from the start of the script, and writes what it found as partial.
 GUEST_SECONDS = 25.0
 WRITE_SECONDS = 6.0
-# Only the script the guest runs has that end; a store used in place (the core's tests) has the walk's own limit alone.
 STARTED = time.monotonic() if __name__ == "__main__" else None
-# The change view reads text only: a file over this size or with a NUL byte in its first bytes is not compared.
 TEXT_DIFF_BYTES = 1024 * 1024
 SNIFF_BYTES = 8192
 DIFF_FILES = 20
@@ -56,7 +37,6 @@ DIFF_SECONDS = 3.0
 
 
 def text_content(content):
-    """Decode the UTF-8 and BOM-marked UTF-16 text the computer's read_file accepts."""
     for bom, encoding in ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
         if content.startswith(bom):
             try:
@@ -72,24 +52,20 @@ def text_content(content):
 
 
 def noise_folder(name):
-    """A folder no file under which is the member's work, wherever it lies: hidden, a program's own, a package store, a cache."""
     return (name.startswith(".") or name in UNTRACKED or name in STORE_FOLDERS or name.lower() in SCRATCH_FOLDERS
             or name.endswith(".egg-info"))
 
 
 def noise_file(name):
-    """A file that is no work's result by its name alone: a lock, a temporary or partial file, a bare hash with or without an extension."""
     return (name in LOCK_FILES or name in UNTRACKED or name in SCRATCH_FILES or name.startswith((".~lock.", "~$"))
             or name.lower().endswith(SCRATCH_SUFFIXES) or BARE_HASH.fullmatch(name) is not None)
 
 
 def noise_parts(parts):
-    """The same test for a path as parts below its root: a noisy folder anywhere above it, or a noisy name."""
     return bool(parts) and (any(noise_folder(part) for part in parts[:-1]) or noise_file(parts[-1]))
 
 
 def browser_profile(names, dirs):
-    """True for the folder a Chrome-family or Firefox browser keeps its profile in, which any name and place can hold."""
     if "Local State" in names and ("Default" in dirs or "First Run" in names or "Last Version" in names
                                    or any(name.startswith("Profile ") for name in dirs)):
         return True
@@ -97,7 +73,6 @@ def browser_profile(names, dirs):
 
 
 def profile_roots(paths):
-    """The browser profiles a list of file paths shows (the same test as `browser_profile`, for a manifest or a review)."""
     parts = [Path(path).parts for path in paths]
     roots = set()
     for candidate in {part[:-1] for part in parts if part[-1] == "Local State"}:
@@ -192,7 +167,6 @@ class CheckpointStore:
                 if browser_profile(names, dirs):
                     dirs[:] = []
                     continue
-                # A hidden folder, a package store or a cache is not walked: what a tool keeps there cannot fill the walk or the archive.
                 dirs[:] = sorted(name for name in dirs if not noise_folder(name) and not (Path(directory) / name).is_symlink())
                 for name in sorted(names):
                     if time.monotonic() >= deadline or len(files) >= MAX_FILES:
@@ -284,7 +258,6 @@ class CheckpointStore:
         if STARTED is not None:
             deadline = min(deadline, STARTED + GUEST_SECONDS - WRITE_SECONDS)
         if deadline <= time.monotonic():
-            # Nothing walked would be a checkpoint of no files, and every file would then read as added by this run.
             raise TimeoutError("no time left to walk the workspace")
         manifest, uncovered, partial = self._capture(previous, deadline, store=True)
         if records and self._same(manifest, previous) and uncovered == records[-1].get("uncovered", []) and partial == records[-1].get("partial", False):
@@ -333,14 +306,9 @@ class CheckpointStore:
     def _relative(self, path):
         path = Path(path)
         root = next((root for root in self.roots if path.is_relative_to(root)), None)
-        # A path outside every root is no one's noise by the names above it (a temporary folder may hold the roots themselves): it is
-        # refused where it is used, and reported as not restored.
         return path.relative_to(root).parts if root else ()
 
     def _noise(self, paths):
-        """Which of these paths are no work's result (a browser's profile, an app's state and caches, a tool's hidden store, a
-        package store, lock, temporary and bare-hash files), by folder and file names and by the browser profiles the list itself
-        shows. A checkpoint kept before the core left them out is read the same way, so nothing it holds of them is shown or undone."""
         paths = list(paths)
         roots = profile_roots(paths)
         output = set()
@@ -351,7 +319,6 @@ class CheckpointStore:
         return output
 
     def _peek(self, value, path, deadline):
-        """The first bytes of one side of a change, from the archive or, for a file that is only on the disk, from the disk."""
         if not value:
             return b""
         stored = self._object(value["digest"])
@@ -363,13 +330,10 @@ class CheckpointStore:
             return stream.read(SNIFF_BYTES)
 
     def _changes(self, before, after, deadline):
-        # The folder a carry-over published whole in this window is the core's doing, not the member's work: its files are not listed.
         carried = {Path(path).parts[:-1] for path, value in after.items()
                    if Path(path).name == CARRIED and value.get("size") == 16 and path not in before}
         noise = self._noise(before.keys() | after.keys())
         files, diffed = [], 0
-        # The text of a change is read only for the first files, within a few seconds, and never for a picture, a model or any file
-        # past a megabyte: the list of changes must open at once, and a binary file is only named.
         diff_deadline = min(deadline, time.monotonic() + DIFF_SECONDS)
         for path in sorted(before.keys() | after.keys()):
             old, new = before.get(path), after.get(path)
@@ -392,20 +356,16 @@ class CheckpointStore:
                         raise UnicodeError()
                     diffed += 1
                     lines = list(difflib.unified_diff(left_text.splitlines(), right_text.splitlines(), fromfile="before", tofile="after", lineterm=""))
-                    # The two header lines are not content. The counts come from the whole diff, not from the shortened text kept below.
                     body = [line for line in lines[2:] if not line.startswith("@@")]
                     added, removed = sum(line.startswith("+") for line in body), sum(line.startswith("-") for line in body)
                     diff = "\n".join(lines)[:12000]
                 except (UnicodeError, OSError, ValueError, TimeoutError):
                     pass
-            # `added` and `removed` stay None where no text could be compared (a picture, a large file, past the twentieth text file): the owner is
-            # told such a file is new, gone or changed, never "+0 -0".
             files.append({"path": path, "before": old, "after": new, "diff": diff, "added": added, "removed": removed})
         return files
 
     @staticmethod
     def _view(file):
-        """What the owner is shown of one changed file. A file kept before `added` and `removed` existed has no counts."""
         change = "added" if not file.get("before") else "removed" if not file.get("after") else "changed"
         return {"path": file["path"], "diff": file["diff"], "change": change, "added": file.get("added"), "removed": file.get("removed")}
 
@@ -423,11 +383,8 @@ class CheckpointStore:
             incomplete = data["partial"] or (following["partial"] if following else partial)
             omitted = sorted(set(data["uncovered"] + (following["uncovered"] if following else uncovered)))
             after = following["manifest"] if following else live
-            # An incomplete walk cannot prove that an absent file was deleted.
             if incomplete:
                 after = {**{path: value for path, value in data["manifest"].items() if path not in after}, **after}
-            # What lies between two checkpoints never changes, so it is read once: only the window after the newest checkpoint is
-            # read again. A checkpoint kept before the core left program files out has no `review_after` and is read anew.
             window = following["id"] if following else None
             if data["state"] == "restored":
                 files = data.get("review", [])
@@ -435,7 +392,6 @@ class CheckpointStore:
                 files = data["review"]
             else:
                 files = self._changes(data["manifest"], after, deadline)
-            # A review kept before a kind of noise was known still lists it: it is left out as a new review would leave it.
             noise = self._noise(file["path"] for file in files)
             if noise:
                 files = [file for file in files if file["path"] not in noise]
@@ -503,8 +459,6 @@ class CheckpointStore:
         files = data.get("reviews", {}).get(review_token, data.get("review", []))
         data.setdefault("history", files)
         data["restore_remaining"] = True
-        # A review kept before the core left a kind of noise out may still hold some: a tool's cache, store or temporary file the
-        # owner was never shown is never put back or deleted.
         noise = self._noise(file["path"] for file in files)
         if paths is not None:
             if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):

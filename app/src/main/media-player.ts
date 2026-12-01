@@ -1,22 +1,13 @@
-// Our own players for a stored video or sound. The browser draws no control of its own: no
-// download, picture-in-picture, casting or native menu; saving a file stays where the app offers it. A video plays and pauses
-// on its picture, on Space and on its button; it has a scrubber with what is loaded and what was played, its time, sound,
-// speed and the app's own full screen (the lightbox). A sound has the same controls in one compact row.
 import { t } from "./i18n";
 import { openLightbox } from "./media-lightbox";
 import { esc, ico, iconButton, openMenu, toaster } from "./ui";
 
 export const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
-/** Seconds an arrow key moves a player. */
 const STEP = 5;
-/** How long the controls of a playing video stay after the pointer last moved over it. */
 const QUIET_MS = 2500;
-/** No native controls, download, full screen, casting or picture-in-picture on the element itself; its metadata (length, first
- *  frame) loads unless the caller says otherwise. */
 const QUIET = ` playsinline disablepictureinpicture disableremoteplayback controlslist="nodownload nofullscreen noremoteplayback noplaybackrate"`;
 const elementAttributes = (media: string): string => `${/\spreload=/.test(media) ? "" : ' preload="metadata"'}${QUIET}`;
 
-/** `m:ss`, or `h:mm:ss` from an hour. */
 export function clock(seconds: number): string {
   const value = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   const hours = Math.floor(value / 3600), minutes = Math.floor((value % 3600) / 60), rest = String(value % 60).padStart(2, "0");
@@ -24,9 +15,7 @@ export function clock(seconds: number): string {
 }
 const rateLabel = (rate: number): string => `${rate}×`;
 
-/** The sound the owner last chose, for every player of this session. */
 const sound = { volume: 1, muted: false };
-/** The one player that plays: another that starts pauses it. */
 let playing: HTMLMediaElement | null = null;
 
 const seekHTML = (): string =>
@@ -37,10 +26,6 @@ const volumeHTML = (): string =>
 const rateHTML = (): string =>
   `<button type="button" class="btn mp-rate num" data-mp-act="rate" aria-haspopup="menu" aria-label="${esc(t("player.speed", { p0: rateLabel(1) }))}">${rateLabel(1)}</button>`;
 
-/**
- * A video with our controls. `media` holds the element's own attributes (`src`, `data-attachment`), `extra` what stands on
- * it besides (the open button of an owner's file). `full` is the player of the full screen itself: its button leaves it.
- */
 export function videoPlayerHTML(media: string, name: string, extra = "", full = false): string {
   return `<div class="me-file attachment-video mp" data-mp="video">` +
     `<video${media}${elementAttributes(media)} tabindex="-1" aria-label="${esc(name)}"></video>` +
@@ -53,7 +38,6 @@ export function videoPlayerHTML(media: string, name: string, extra = "", full = 
     `</div>${extra}</div>`;
 }
 
-/** A sound with the same controls in one compact row: play, its name over the scrubber and time, sound and speed. */
 export function audioPlayerHTML(media: string, name: string, extra = ""): string {
   return `<div class="me-file attachment-audio mp" data-mp="audio"><audio${media}${elementAttributes(media)}></audio>` +
     iconButton("play", t("player.play"), ' data-mp-act="toggle"', "mp-btn mp-play attachment-play") +
@@ -64,7 +48,6 @@ export function audioPlayerHTML(media: string, name: string, extra = ""): string
 const bound = new WeakSet<HTMLElement>();
 const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
-/** Binds every player under `root` that is not bound yet; a player is bound once, however often its thread draws. */
 export function bindPlayers(root: ParentNode): void {
   for (const player of root.querySelectorAll<HTMLElement>(".mp")) bindPlayer(player);
 }
@@ -82,7 +65,6 @@ export function bindPlayer(player: HTMLElement): void {
   let scrubbing = false;
   media.volume = sound.volume;
   media.muted = sound.muted;
-  // The session's sound is set in whichever player was used last (the full screen, another clip): a player plays at it.
   media.addEventListener("play", () => { media.volume = sound.volume; media.muted = sound.muted; });
 
   const duration =(): number => (Number.isFinite(media.duration) ? media.duration : 0);
@@ -143,7 +125,6 @@ export function bindPlayer(player: HTMLElement): void {
     player.removeAttribute("data-bar-hidden");
     if (!video || media.paused) return;
     timers.set(player, setTimeout(() => {
-      // Not while the pointer's choice is open (the speed menu) or the keyboard is in the controls.
       if (!media.paused && !player.matches(":focus-within") && !player.querySelector('[aria-expanded="true"]')) player.setAttribute("data-bar-hidden", "");
     }, QUIET_MS));
   };
@@ -156,7 +137,6 @@ export function bindPlayer(player: HTMLElement): void {
     wake();
   });
   media.addEventListener("pause", () => { if (playing === media) playing = null; wake(); });
-  // A video at rest shows its first frame, not an empty box: the browser decodes a frame once it is asked for one.
   if (video) video.addEventListener("loadedmetadata", () => { if (video.paused && video.currentTime === 0 && !player.hasAttribute("data-started")) video.currentTime = 0.001; });
   seek.addEventListener("pointerdown", () => { scrubbing = true; });
   const release = (): void => { if (scrubbing) { scrubbing = false; update(); } };
@@ -192,9 +172,6 @@ export function bindPlayer(player: HTMLElement): void {
         break;
       }
       case "rate": {
-        // The speeds open below the whole player (above it when there is no room), at the chip's side, so they never lie over
-        // the player's own words: its time, its name. In the app's full screen the player is the window and has no room on
-        // either side, so they open from the controls' bar instead, above its scrubber, or they would fall off the screen.
         const beside = (): DOMRect => {
           const chip = act.getBoundingClientRect();
           const box = (player.closest(".media-lightbox") ? player.querySelector(".mp-bar") ?? player : player).getBoundingClientRect();
@@ -213,7 +190,6 @@ export function bindPlayer(player: HTMLElement): void {
     const onButton = target.closest("button") !== null;
     let handled = true;
     switch (event.key) {
-      // On a button, Space presses that button; anywhere else in the player it plays and pauses.
       case " ": case "k": case "K": if (onButton && event.key === " ") handled = false; else toggle(); break;
       case "ArrowLeft": if (target === volume) handled = false; else jump(-STEP); break;
       case "ArrowRight": if (target === volume) handled = false; else jump(STEP); break;
@@ -226,13 +202,8 @@ export function bindPlayer(player: HTMLElement): void {
   update();
 }
 
-/** Whether `player` is the one in the full screen. */
 const isFull = (player: HTMLElement): boolean => player.closest(".media-lightbox") !== null;
 
-/**
- * The app's own full screen: the lightbox with the same video, where it was, as it was (playing or not, its sound and speed).
- * Leaving it (its button, Escape, a press outside) puts the time back on the player in the thread, which plays on if it did.
- */
 function openFull(player: HTMLElement): void {
   const video = player.querySelector("video");
   if (!video) return;

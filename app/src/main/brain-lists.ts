@@ -1,7 +1,3 @@
-/**
- * The one copy of what the core last said about the brains, for everything that draws a model: the composer and
- * Settings read the same lists, so one can never name a model the other only knows by its id.
- */
 import type { CliBrain, ModelCatalog } from "./types";
 
 let clis: CliBrain[] = [];

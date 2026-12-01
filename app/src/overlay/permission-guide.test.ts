@@ -35,7 +35,6 @@ test.each([
   expect(root.querySelector(".guide-close")!.getAttribute("aria-label")).toBe(close);
   expect(document.documentElement.dataset.theme).toBe("dark");
   await vi.waitFor(() => expect(actions.layout).toHaveBeenCalledOnce());
-  // The window is the card's size, and the native drag starts from the tile's place in it.
   expect(actions.layout).toHaveBeenCalledWith(1, 420, 119, { x: 13, y: 60, width: 394, height: 46 });
 });
 
@@ -68,7 +67,6 @@ test("the × closes the guide shown, once, and can be pressed again if closing f
 });
 
 test("the page never drags the app itself: the tile is not draggable and the page calls only its three commands", () => {
-  // A drag the page started would be WebKit's, which System Settings does not take; AppKit starts it from the tile's place.
   expect(page).toMatch(/<img class="guide-icon"[^>]*draggable="false"/);
   const entry = readFileSync(path.join(import.meta.dirname, "permission-guide-entry.ts"), "utf8");
   expect([...entry.matchAll(/invoke\("([^"]+)"/g)].map(match => match[1]).sort())

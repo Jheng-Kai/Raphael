@@ -14,7 +14,6 @@ def ms(y, m, d, h=12):
 
 
 def add(conn, when_ms, cost, *, purpose="cleanup"):
-    """Record a call that cost `cost` US dollars at the time `when_ms`."""
     SpendTracker(conn, now_ms=lambda: when_ms).record(
         purpose=purpose, model="m", cost_usd=cost, prompt_tokens=1, completion_tokens=1
     )
@@ -22,9 +21,6 @@ def add(conn, when_ms, cost, *, purpose="cleanup"):
 
 def tracker_at(conn, now_ms, tz=TPE):
     return SpendTracker(conn, now_ms=lambda: now_ms, tz=tz)
-
-
-# The month's and the days' totals.
 
 
 def test_month_total_uses_local_calendar_month(conn):
@@ -44,9 +40,6 @@ def test_daily_totals_has_today_last(conn):
     s.record(purpose="cleanup", model="m", cost_usd=0.2, prompt_tokens=1, completion_tokens=1)
     days = s.daily_totals(30)
     assert len(days) == 30 and days[-1] == pytest.approx(0.2) and sum(days[:-1]) == 0
-
-
-# Recording.
 
 
 @pytest.mark.parametrize("period, expected", [
@@ -129,7 +122,6 @@ def test_the_default_clock_is_the_wall_clock_in_milliseconds(conn):
 
 
 def test_a_recorded_call_is_committed_for_other_connections(tmp_path):
-    # A second connection sees only what the first has committed.
     path = tmp_path / "raphael.db"
     writer, reader = db.connect(path), db.connect(path)
     tracker_at(writer, ms(2026, 10, 17)).record(
@@ -155,9 +147,6 @@ def test_a_cost_that_is_negative_or_not_finite_is_refused_and_not_saved(conn, co
     assert conn.execute("SELECT count(*) FROM spend").fetchone()[0] == 0
 
 
-# Totals.
-
-
 def test_nothing_spent_is_zero_dollars_and_a_zero_forecast(conn):
     s = tracker_at(conn, ms(2026, 10, 17))
     for total in (s.month_total(), s.today_total(), s.forecast_month_end()):
@@ -173,11 +162,10 @@ def test_every_purpose_counts_towards_the_month(conn):
 
 
 def test_a_month_runs_from_local_midnight_on_the_first_up_to_the_next_first(conn):
-    add(conn, ms(2026, 10, 1, 0) - 1, 1000.0)  # the last millisecond of September
-    add(conn, ms(2026, 10, 1, 0), 1.0)  # the first millisecond of October
-    add(conn, ms(2026, 11, 1, 0) - 1, 2.0)  # the last millisecond of October
-    add(conn, ms(2026, 11, 1, 0), 400.0)  # the first millisecond of November
-    # The clock moves from one month to the next at the same instant as the rows do.
+    add(conn, ms(2026, 10, 1, 0) - 1, 1000.0)
+    add(conn, ms(2026, 10, 1, 0), 1.0)
+    add(conn, ms(2026, 11, 1, 0) - 1, 2.0)
+    add(conn, ms(2026, 11, 1, 0), 400.0)
     assert tracker_at(conn, ms(2026, 10, 1, 0) - 1).month_total() == pytest.approx(1000.0)
     assert tracker_at(conn, ms(2026, 10, 1, 0)).month_total() == pytest.approx(3.0)
     assert tracker_at(conn, ms(2026, 10, 17)).month_total() == pytest.approx(3.0)
@@ -186,10 +174,10 @@ def test_a_month_runs_from_local_midnight_on_the_first_up_to_the_next_first(conn
 
 
 def test_a_day_runs_from_local_midnight_up_to_the_next_midnight(conn):
-    add(conn, ms(2026, 10, 17, 0) - 1, 0.1)  # the last millisecond of the 16th
-    add(conn, ms(2026, 10, 17, 0), 0.2)  # the first millisecond of the 17th
-    add(conn, ms(2026, 10, 18, 0) - 1, 0.4)  # the last millisecond of the 17th
-    add(conn, ms(2026, 10, 18, 0), 0.8)  # the first millisecond of the 18th
+    add(conn, ms(2026, 10, 17, 0) - 1, 0.1)
+    add(conn, ms(2026, 10, 17, 0), 0.2)
+    add(conn, ms(2026, 10, 18, 0) - 1, 0.4)
+    add(conn, ms(2026, 10, 18, 0), 0.8)
     assert tracker_at(conn, ms(2026, 10, 17, 0) - 1).today_total() == pytest.approx(0.1)
     assert tracker_at(conn, ms(2026, 10, 17, 0)).today_total() == pytest.approx(0.6)
     assert tracker_at(conn, ms(2026, 10, 18, 0) - 1).today_total() == pytest.approx(0.6)
@@ -203,7 +191,7 @@ def test_the_totals_follow_the_clock_while_the_tracker_lives(conn):
     assert s.month_total() == pytest.approx(2.0)
     assert s.today_total() == pytest.approx(2.0)
 
-    now = ms(2026, 11, 1, 0)  # midnight: a new day and a new month
+    now = ms(2026, 11, 1, 0)
     assert s.month_total() == 0.0
     assert s.today_total() == 0.0
     assert not s.is_over(1.0)
@@ -216,7 +204,7 @@ def test_the_month_after_december_is_january_of_the_next_year(conn):
 
     december = tracker_at(conn, ms(2026, 12, 31, 23))
     assert december.month_total() == pytest.approx(3.0)
-    assert december.forecast_month_end() == pytest.approx(3.0)  # 3.0 / 31 * 31
+    assert december.forecast_month_end() == pytest.approx(3.0)
 
     january = tracker_at(conn, ms(2027, 1, 1))
     assert january.month_total() == pytest.approx(5.0)
@@ -230,7 +218,7 @@ def test_the_month_after_december_is_january_of_the_next_year(conn):
         (2026, 10, 17, 31),
         (2026, 4, 30, 30),
         (2026, 2, 14, 28),
-        (2028, 2, 10, 29),  # a leap year
+        (2028, 2, 10, 29),
         (2026, 12, 31, 31),
     ],
 )
@@ -251,26 +239,21 @@ def test_is_over_counts_the_limit_itself(conn):
 
 
 def test_a_limit_of_zero_is_always_reached(conn):
-    # With nothing spent, the month is already "at" a limit of 0: cleanup is switched off.
     assert tracker_at(conn, ms(2026, 10, 17)).is_over(0.0)
 
 
 def test_no_limit_is_never_reached(conn):
-    # None is 不設上限: however much the month has cost, nothing is over.
     s = tracker_at(conn, ms(2026, 10, 17))
     s.record(purpose="agent", model="m", cost_usd=1000.0, prompt_tokens=1, completion_tokens=1)
     assert not s.is_over(None)
 
 
-# Daily totals.
-
-
 def test_daily_totals_adds_up_each_day_oldest_first(conn):
-    add(conn, ms(2026, 10, 14, 23), 9.0)  # before the three days asked for
+    add(conn, ms(2026, 10, 14, 23), 9.0)
     add(conn, ms(2026, 10, 15, 8), 0.1)
     add(conn, ms(2026, 10, 15, 20), 0.2)
     add(conn, ms(2026, 10, 17, 9), 0.4)
-    add(conn, ms(2026, 10, 18, 0), 8.0)  # tomorrow
+    add(conn, ms(2026, 10, 18, 0), 8.0)
     s = tracker_at(conn, ms(2026, 10, 17))
     assert s.daily_totals(3) == pytest.approx([0.3, 0.0, 0.4])
     assert s.daily_totals(1) == pytest.approx([0.4])
@@ -278,7 +261,7 @@ def test_daily_totals_adds_up_each_day_oldest_first(conn):
 
 
 def test_daily_totals_covers_30_days_by_default(conn):
-    add(conn, ms(2026, 9, 17, 23), 9.0)  # the 30th day back is 18 September
+    add(conn, ms(2026, 9, 17, 23), 9.0)
     add(conn, ms(2026, 9, 18, 0), 0.5)
     add(conn, ms(2026, 10, 17, 9), 0.4)
     days = tracker_at(conn, ms(2026, 10, 17)).daily_totals()
@@ -294,28 +277,18 @@ def test_daily_totals_needs_at_least_one_day(conn, days):
         tracker_at(conn, ms(2026, 10, 17)).daily_totals(days)
 
 
-# Time zones.
-
-
 class Berlin2026(tzinfo):
-    """Central European Time with summer time, for 2026 only (it is winter time in other years).
-
-    Winter time is UTC+1. Summer time, UTC+2, starts on 29 March, when the clocks jump from 02:00
-    to 03:00, and ends on 25 October, when they go back from 03:00 to 02:00. The first of those
-    days lasts 23 hours and the second 25.
-    """
-
     _HOUR = timedelta(hours=1)
-    _STARTS = datetime(2026, 3, 29, 2)  # on the wall clock of winter time
-    _ENDS = datetime(2026, 10, 25, 3)  # on the wall clock of summer time
+    _STARTS = datetime(2026, 3, 29, 2)
+    _ENDS = datetime(2026, 10, 25, 3)
 
     def dst(self, dt):
         wall = dt.replace(tzinfo=None)
         if self._STARTS + self._HOUR <= wall < self._ENDS - self._HOUR:
             return self._HOUR
-        if self._ENDS - self._HOUR <= wall < self._ENDS:  # 02:00-03:00 happens twice
+        if self._ENDS - self._HOUR <= wall < self._ENDS:
             return timedelta(0) if dt.fold else self._HOUR
-        if self._STARTS <= wall < self._STARTS + self._HOUR:  # 02:00-03:00 does not happen
+        if self._STARTS <= wall < self._STARTS + self._HOUR:
             return self._HOUR if dt.fold else timedelta(0)
         return timedelta(0)
 
@@ -341,7 +314,7 @@ def test_a_day_is_a_calendar_day_even_when_summer_time_changes_its_length(
         return int(datetime(2026, month, day, hour, minute, tzinfo=BERLIN).timestamp() * 1000)
 
     odd_day, today = first_day + 1, first_day + 2
-    assert at(today, 0) - at(odd_day, 0) == hours * 3_600_000  # the middle day is that long
+    assert at(today, 0) - at(odd_day, 0) == hours * 3_600_000
     add(conn, at(first_day, 23, 30), 0.1)
     add(conn, at(odd_day, 0, 30), 0.2)
     add(conn, at(odd_day, 23, 30), 0.4)
@@ -353,14 +326,14 @@ def test_a_day_is_a_calendar_day_even_when_summer_time_changes_its_length(
 
 
 def test_without_a_tz_the_local_time_zone_is_used(conn):
-    here = timezone(timedelta(seconds=time.localtime().tm_gmtoff))  # this machine's zone
+    here = timezone(timedelta(seconds=time.localtime().tm_gmtoff))
 
     def local_ms(y, m, d, h=0):
         return int(datetime(y, m, d, h, tzinfo=here).timestamp() * 1000)
 
-    add(conn, local_ms(2026, 10, 1) - 1, 5.0)  # the last millisecond of September, locally
+    add(conn, local_ms(2026, 10, 1) - 1, 5.0)
     add(conn, local_ms(2026, 10, 1), 1.0)
-    add(conn, local_ms(2026, 10, 17) - 1, 0.3)  # the last millisecond of the 16th, locally
+    add(conn, local_ms(2026, 10, 17) - 1, 0.3)
     add(conn, local_ms(2026, 10, 17), 0.7)
     s = SpendTracker(conn, now_ms=lambda: local_ms(2026, 10, 17, 12))
     assert s.month_total() == pytest.approx(2.0)
@@ -370,12 +343,10 @@ def test_without_a_tz_the_local_time_zone_is_used(conn):
 
 @pytest.mark.parametrize("now", [0, 1_000, 86_400_000])
 def test_a_clock_at_the_start_of_1970_works_without_a_tz(conn, now):
-    # The platform's local-time functions fail for such instants on Windows (OSError), so the
-    # tracker must not depend on them for the day and month boundaries.
     s = SpendTracker(conn, now_ms=lambda: now)
     s.record(purpose="cleanup", model="m", cost_usd=0.5, prompt_tokens=1, completion_tokens=1)
     assert s.month_total() == pytest.approx(0.5)
     assert s.today_total() == pytest.approx(0.5)
     assert s.daily_totals(2)[-1] == pytest.approx(0.5)
-    assert s.forecast_month_end() >= 0.5 - 1e-9  # at least the month so far, in any zone
+    assert s.forecast_month_end() >= 0.5 - 1e-9
     assert s.is_over(0.5)

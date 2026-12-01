@@ -1,6 +1,3 @@
-//! Explicitly armed, post-paste UIA learning against an isolated real core.
-//! No window, keyboard input, paste delivery, microphone, or paid API is driven here.
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -33,7 +30,6 @@ fn checked_fixture_data_dir(path: &Path) -> Result<PathBuf, &'static str> {
     if marker.trim() != "raphael-native-qa-v1" {
         return Err("fixture_marker_invalid");
     }
-    // A misplaced marker must never authorize the normal user's production database.
     if let Some(appdata) = std::env::var_os("APPDATA")
         && let Ok(production) = PathBuf::from(appdata).join("Raphael").canonicalize()
         && path.starts_with(production)
@@ -236,8 +232,6 @@ async fn foreground_correction_reaches_real_core_and_isolated_dictionary() {
     });
     let overlay = Arc::new(AuditOverlay::default());
     let learner = Learner::new(core.clone(), overlay.clone(), probe);
-    // The fixture supplies an already prepared field; no real paste or hardware hotkey is claimed.
-    // The receipt has no input checkpoint, so only the real UIA field route can pass.
     let mut watch = learner
         .start_with_receipt(PASTED, &target, PasteReceipt::new())
         .expect("native learner roundtrip: reason=watch_not_started");
@@ -257,7 +251,6 @@ async fn foreground_correction_reaches_real_core_and_isolated_dictionary() {
         Ok::<(), &'static str>(())
     }
     .await;
-    // Even on timeout, stop the native field thread and abort the detached continuation.
     learner.dictation_started();
     watch.abort();
     assert!(

@@ -1,6 +1,4 @@
-﻿"""Private login through the real conversation gate, without a browser or provider."""
-
-import json
+﻿import json
 
 import pytest
 

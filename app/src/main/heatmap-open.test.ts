@@ -4,7 +4,6 @@ import { setLocale } from "./i18n";
 
 afterEach(() => setLocale("zh-TW"));
 
-/** `n` days up to Wednesday 14 October, oldest first, with words from `words(k)` for day k from today. */
 function days(n: number, words: (back: number) => number = () => 0) {
   const out = [];
   for (let k = n - 1; k >= 0; k--) {
@@ -15,7 +14,6 @@ function days(n: number, words: (back: number) => number = () => 0) {
   return out;
 }
 
-/** Dictations on the 8th, 10th and 13th of October 2026; none on the other days. */
 const grid = () => buildGrid(days(21, (k) => ({ 1: 40, 4: 120, 6: 15 })[k] ?? 0), 3);
 
 describe("the days of the grid", () => {

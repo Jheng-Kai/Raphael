@@ -1,16 +1,3 @@
-"""Fixtures for the whole test suite.
-
-Every test runs with an in-memory keyring in place of Windows Credential Manager, so no test, in
-any directory, can reach the real vault of whoever runs the suite. The guard fails closed: outside
-a test's own in-memory keyring, any use of the keyring raises.
-
-Tests marked `models` need the speech models downloaded and take a while to load them, so they are
-skipped unless the environment variable RAPHAEL_TEST_MODELS is 1.
-
-`conn` is a database in memory with the brain's schema, for the tests of what keeps its data there:
-the brain, the assistant and the plugins.
-"""
-
 import gc
 import os
 import sqlite3
@@ -28,23 +15,11 @@ from raphael_core.brain import db
 
 
 class MemoryKeyring(keyring.backend.KeyringBackend):
-    """A keyring that keeps its credentials in a dict, shaped like the Windows backend's.
-
-    Windows Credential Manager files a credential under a target name, the service, and keeps the
-    username inside it. Setting a password where a credential exists first re-saves that one under
-    "<username>@<service>" (keyring 25.7.0, keyring/backends/Windows.py), so an overwrite leaves
-    the old value in the vault. This fake does the same, which is what lets a test see whether
-    CredentialKeyStore.set leaves a stale copy behind. Like the real one, it raises
-    PasswordDeleteError when there is nothing to delete.
-    """
-
-    # Zero keeps it out of keyring's own search for a backend: tests install it with set_keyring.
     priority = 0
 
     def __init__(self) -> None:
         super().__init__()
-        self.credentials: dict[str, tuple[str, str]] = {}  # target -> (username, password)
-        # The keyring that comes back when the test is over; set by the fixture below.
+        self.credentials: dict[str, tuple[str, str]] = {}
         self.restored_afterwards: keyring.backend.KeyringBackend | None = None
 
     def get_password(self, service, username):
@@ -71,13 +46,11 @@ class MemoryKeyring(keyring.backend.KeyringBackend):
 
 
 def pytest_configure(config):
-    """Before any test: a keyring that raises on every use, instead of the real vault."""
     keyring.set_keyring(keyring.backends.fail.Keyring())
 
 
 @pytest.fixture(autouse=True)
 def private_default_cli_home(tmp_path, monkeypatch):
-    """Default discovery/imports must never inspect the machine owner's CLI profiles."""
     from raphael_core.agent.cli.discovery import CliBrains
     from raphael_core.integrations.imports import McpImports
 
@@ -99,7 +72,6 @@ def private_default_cli_home(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def memory_keyring():
-    """A new, empty in-memory keyring for each test; the previous backend comes back afterwards."""
     backend = MemoryKeyring()
     backend.restored_afterwards = keyring.get_keyring()
     keyring.set_keyring(backend)
@@ -109,18 +81,12 @@ def memory_keyring():
 
 @pytest.fixture(autouse=True)
 def collect_garbage_after_each_test():
-    """The leak of a socket, a pipe or an event loop is reported by the garbage collector whenever it finds the object,
-    which is the set-up or tear-down of some later test (an error under -W error, far from its cause). Collecting here,
-    after the fixtures of the test have been torn down, puts the warning on the test that left the object behind."""
     yield
     gc.collect()
 
 
 @pytest.fixture
 def lock_file() -> Iterator:
-    """`lock(path)` makes a file that is there and cannot be opened, as one another program holds: on Windows it is held
-    open without sharing, elsewhere its mode is taken away. The test is skipped where this PC still lets it be read (a
-    superuser). Whatever was locked is let go when the test is over."""
     undo = []
 
     def lock(path: Path) -> None:
@@ -131,7 +97,7 @@ def lock_file() -> Iterator:
             kernel.CreateFileW.restype = wintypes.HANDLE
             kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
                                            wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
-            handle = kernel.CreateFileW(str(path), 0x80000000, 0, None, 3, 0x80, None)  # read, shared with none, must exist
+            handle = kernel.CreateFileW(str(path), 0x80000000, 0, None, 3, 0x80, None)
             assert handle not in (None, wintypes.HANDLE(-1).value), ctypes.get_last_error()
             undo.append(lambda: kernel.CloseHandle(handle))
         else:
@@ -157,22 +123,11 @@ def conn() -> Iterator[sqlite3.Connection]:
 
 
 def pytest_collection_modifyitems(config, items):
-    """Keep this machine's share of the suite, then skip what cannot run here: the tests marked
-    `models` unless RAPHAEL_TEST_MODELS=1. A module keeps only the last function of a name, so
-    both must go through this one hook."""
     keep_this_share(config, items)
     skip_model_tests(items)
 
 
 def keep_this_share(config, items) -> None:
-    """CI runs the suite on several machines at once: RAPHAEL_TEST_SHARE=3/8 keeps the third of
-    eight shares. Unset, as on a developer's machine, every test runs.
-
-    Whole files are dealt, the heaviest first, each to the share holding the least so far. A file
-    weighs the seconds recorded for it in shard-durations.json (see shard_durations.py), or its
-    number of tests where nothing is recorded. Every machine collects the same tests and reads the
-    same record, so all of them agree on the deal and each file lands in exactly one share. A file
-    is never split: its fixtures and the order of its tests stay what they are in a single run."""
     wanted = os.environ.get("RAPHAEL_TEST_SHARE")
     if not wanted:
         return
@@ -192,8 +147,6 @@ def keep_this_share(config, items) -> None:
 
 
 def deal_files(files: list[str], shares: int, seconds: dict[str, float] | None = None) -> dict[str, int]:
-    """The share, counted from 1, of each test file; `files` names a file once per test in it.
-    `seconds` are the recorded seconds per file; without them every test weighs the same."""
     tests: dict[str, int] = {}
     for file in files:
         tests[file] = tests.get(file, 0) + 1
@@ -204,8 +157,6 @@ _RECORDED: dict[str, float] = {}
 
 
 def pytest_runtest_logreport(report) -> None:
-    """With RAPHAEL_RECORD_DURATIONS=<path>, add up the seconds each test file takes (set-up, test
-    and tear-down), for shard_durations.py to deal the files by."""
     if os.environ.get("RAPHAEL_RECORD_DURATIONS"):
         file = report.nodeid.split("::", 1)[0]
         _RECORDED[file] = _RECORDED.get(file, 0.0) + report.duration

@@ -1,4 +1,3 @@
-// Raphael's guided tour copy in every window language.
 export const tourZh = {
   "tour.offer": "哈囉！我是拉斐爾，要不要我帶你逛一圈？大概兩分鐘就好",
   "tour.start": "開始",

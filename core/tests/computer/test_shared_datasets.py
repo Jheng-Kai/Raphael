@@ -1,5 +1,3 @@
-"""Member namespaces without a guest, dependency installation or sockets."""
-
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -78,7 +76,6 @@ async def test_shared_tool_adds_stable_key_after_schema_validation(seat_tools, m
 
 
 def test_runtime_queries_lists_locks_and_charts_follow_member_folder_with_injected_database(tmp_path, monkeypatch):
-    """Exercise the runtime paths; SQLite is a transport double, not DuckDB acceptance."""
     import sqlite3
     import sys
     locks = []

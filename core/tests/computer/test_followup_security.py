@@ -1,5 +1,3 @@
-"""The approved transport and private-page hardening, using fake SSH and drivers."""
-
 import asyncio
 
 import pytest
@@ -59,7 +57,6 @@ async def test_private_page_requires_changed_origin_and_absent_fields(desktop, t
                 {"ref": "u", "role": "textbox", "value": "sensitive display value"}, {"ref": "p", "role": "textbox"}]
             if params["name"] == "get_browser_state":
                 snapshot = data['structuredContent']['snapshot']
-                # As the driver says a snapshot is whole (0.37.0, measured): `complete`, and no `continuation`.
                 snapshot.pop('complete', None)
                 if change != 'different-origin-unknown':
                     snapshot['complete'] = change != 'different-origin-incomplete'
@@ -177,7 +174,6 @@ async def test_navigation_after_capture_cannot_release_the_captured_private_pict
             data = await original(self, method, params)
             if method != "tools/list":
                 data["structuredContent"].update(nodes=[], truncated=False)
-                # The returned pixels precede navigation. The subsequent safety probe sees a safe page.
                 Browser.url = "https://other.example/done"
             return data
         monkeypatch.setattr(Browser, "request", navigate_after_capture)

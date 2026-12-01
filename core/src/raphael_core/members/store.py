@@ -1,30 +1,3 @@
-"""The members of the owner's team, their groups and their routines, in the database.
-
-- `member_groups`: a group of the member column, with a name (at most GROUP_NAME_MAX characters), a
-  place (`position`) and the places its members look for progress (`sources`, "看的地方"): a GitHub
-  repository (`owner/repo`) or a Notion page (its id or its address), at most MAX_SOURCES.
-- `members`: a member, with a name (one no other member has and none
-  of Raphael's), a role (ROLE_MAX), its character and speaking style (PERSONALITY_MAX), the owner's
-  instructions for its work, a picture
-  (`avatar`: "", "preset:<file stem>", "file:<stored file name>" or "slime:<mascot>"), a group or none (未分組), a model
-  ("" answers on Raphael's; `members.create` gives each its own), a place, when it was made, and the tools and connections it may use
-  (`tools`: a list of ids, or None for every one that is on).
-- `routines`: what a member does on a schedule (`schedule`, see `schedule.py`), with a title
-  (TITLE_MAX) and the prompt it runs with, whether it is on, and when it last ran and
-  runs next. Raphael has routines too, as member 0.
-- `member_unread`: the threads (Raphael's as 0) with news the owner has not seen.
-
-Raphael itself is not a row: it is member 0 everywhere, the app's guide and keeper and not one of the slimes. It
-cannot be renamed, deleted or made the chief, and has every tool. The primary contact is the member whose
-`primary_contact` is 1 (at most one, by the table's own index): the first member made until the owner chooses
-another, and 0, nobody, while there is no visible member (Raphael is never the chief). It also owns the unique chief
-capability; a member that is hidden or deleted hands that role to the next visible member. A name, a role, a personality,
-an instruction, a title and a prompt are what the owner wrote, so
-nothing here logs one; a refusal says which field was wrong, never what was in it.
-
-Use it on the thread that owns `conn` (the event loop).
-"""
-
 from collections import Counter
 import json
 import re
@@ -41,7 +14,6 @@ from ..clock import wall_clock_ms
 from ..slime_ids import current_avatar
 from .schedule import Schedule, ScheduleError, parse_schedule
 
-# Shared read projection for routine_runs r and its agent_turns t. Waiting for children alone is not an owner question.
 ROUTINE_RUN_STATUS_SQL = """CASE WHEN r.finished IS NOT NULL THEN r.status
     WHEN EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id=r.turn_id
         AND w.state IN ('running','waiting','queued') AND (
@@ -83,30 +55,21 @@ _GITHUB_REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,1
 _GITHUB_URL = re.compile(r"https://(?:www\.)?github\.com/([^/?#]+/[^/?#]+?)(?:\.git)?(?:[/?#].*)?")
 _NOTION_ID = re.compile(r"[0-9a-fA-F]{32}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 _NOTION_URL = re.compile(r"https://(?:www\.)?(?:notion\.so|[a-z0-9-]+\.notion\.site)/\S*")
-# A slime is named as the app names it (slime.ts `CHARACTERS` and `COLORS`): lower-case words joined by hyphens, as
-# "oni-red" and "cat-ears" are. The rule once took letters alone, so every slime with a hyphen in its name
-# was refused when chosen; the app's own test now holds every name it has to this rule.
 _SLIME_NAME = r"[a-z][a-z0-9]{0,31}(?:-[a-z0-9]{1,31}){0,3}"
 _AVATAR = re.compile(rf"(?:preset|file):[A-Za-z0-9._ -]{{1,120}}|slime:{_SLIME_NAME}(?::{_SLIME_NAME})?")
 
 
 class MemberError(ValueError):
-    """A change that cannot be made. `kind` says why in one word ("name", "taken", "role",
-    "instructions", "group", "model", "tools", "avatar", "title", "prompt", "schedule", "sources",
-    "full", "not_found", "raphael", "primary", "hidden"), and `str()` names the field: never what the owner wrote."""
-
     def __init__(self, kind: str, message: str, **detail: object) -> None:
         super().__init__(message)
         self.kind = kind
-        # What the window needs to say the cause in the owner's language (a file, a size, a limit, a line): the library's
-        # refusals carry it (`reason` first), every other refusal has none.
         self.detail = detail
 
 
 @dataclass(frozen=True)
 class Source:
-    kind: str  # "github" or "notion"
-    ref: str  # "owner/repo", or a Notion page's id or address
+    kind: str
+    ref: str
 
     def to_json(self) -> dict[str, str]:
         return {"kind": self.kind, "ref": self.ref}
@@ -137,17 +100,14 @@ class Member:
 
     blurb: str = ""
     reply_style: str = "full"
-    # Legacy preference remains readable, but is neither editable nor used.
     read_aloud: bool = False
     notify: bool = False
     ask_before_members: bool = False
     pinned: bool = False
     hidden: bool = False
-    # Writes mail as a draft for the owner to edit and send, unless they turned it off (`agent.drafts`).
     draft_first: bool = True
 
     def speaker(self) -> Speaker:
-        """The member as the assistant takes it (`agent.speaker.Speaker`)."""
         return Speaker(
             id=self.id,
             name=self.name,
@@ -180,19 +140,12 @@ class Routine:
     poll_initialized: bool = False
     poll_failures: int = 0
     app_name: str = ""
-    # A read tool the scheduler calls before a run, without a model: {"app", "tool", "arguments"}. The run wakes the model only
-    # when what it returns differs from what it returned before (`precheck_hash`); `last_skipped_ms` is the last time it did not.
     precheck: dict | None = None
     precheck_hash: str | None = None
     last_skipped_ms: int | None = None
 
 
-# --- checking what the owner wrote -----------------------------------------------------------------
-
-
 def _text(value: Any, field: str, limit: int | None = None, *, blank: bool = True, one_line: bool = True) -> str:
-    """`value` as text the owner wrote: no control character (but a line break, in a text that may
-    have several lines), the spaces around it gone, at most `limit` characters."""
     if not isinstance(value, str):
         raise MemberError(field, f"{field} must be text")
     if one_line:
@@ -256,8 +209,6 @@ def clean_avatar(value: Any) -> str:
 
 
 def clean_tools(value: Any) -> tuple[str, ...] | None:
-    """The tools a member may use: None for every one that is on, or a list of ids (Raphael's own,
-    by BUILTIN_TOOL_IDS, connections by their ids, and plugin tools by their keys)."""
     if value is None:
         return None
     if not isinstance(value, list) or len(value) > MAX_TOOLS:
@@ -274,8 +225,6 @@ def clean_tools(value: Any) -> tuple[str, ...] | None:
 
 
 def clean_source(value: Any) -> Source:
-    """A place to look for progress: a GitHub repository as `owner/repo` (its address is taken
-    too), or a Notion page by its id or its address."""
     if not isinstance(value, dict) or value.get("kind") not in SOURCE_KINDS:
         raise MemberError("sources", "a source is {kind: github or notion, ref}")
     ref = value.get("ref")
@@ -363,7 +312,6 @@ _ROUTINE_COLUMNS = (
     "id, member_id, title, prompt, schedule, enabled, last_run_ms, next_run_ms, created_at_ms,"
     "when_json,last_checked_ms,last_error,poll_initialized,poll_failures,app_name,precheck_json,precheck_hash,last_skipped_ms"
 )
-# What `update_member` changes, and how each is checked.
 _MEMBER_FIELDS: dict[str, Callable[[Any], Any]] = {
     "role": clean_role,
     "instructions": clean_instructions,
@@ -397,7 +345,6 @@ def _routine(row: sqlite3.Row) -> Routine | None:
 
 
 def notification_enabled(conn: sqlite3.Connection, member_id: int) -> bool:
-    """Whether this identity may surface an owner notification outside its conversation."""
     if member_id == 0:
         return bool(SettingsStore(conn).get("raphael_notify"))
     row = conn.execute("SELECT notify FROM members WHERE id = ?", (member_id,)).fetchone()
@@ -405,8 +352,6 @@ def notification_enabled(conn: sqlite3.Connection, member_id: int) -> bool:
 
 
 class MemberStore:
-    """The tables of the members (see the module). `now_ms` is the wall clock."""
-
     def __init__(self, conn: sqlite3.Connection, now_ms: Callable[[], int] = wall_clock_ms) -> None:
         self._conn = conn
         self._now_ms = now_ms
@@ -414,7 +359,6 @@ class MemberStore:
 
     @contextmanager
     def transaction(self):
-        """Compose existing writes without committing part of an approved batch."""
         outer = self._transaction_depth == 0
         self._transaction_depth += 1
         try:
@@ -424,8 +368,6 @@ class MemberStore:
             self._transaction_depth -= 1
 
     def _move(self, table: str, row_id: int, position: int) -> None:
-        """Put the row `row_id` of `table` (groups or members) at `position` in the order of all of
-        them (the last place, when that is past the end) and number the places again from 0."""
         ids = [
             int(row[0])
             for row in self._conn.execute(f"SELECT id FROM {table} ORDER BY position, id")
@@ -435,8 +377,6 @@ class MemberStore:
         with self.transaction():
             for place, each in enumerate(ids):
                 self._conn.execute(f"UPDATE {table} SET position = ? WHERE id = ?", (place, each))
-
-    # --- groups ------------------------------------------------------------------------------------
 
     def groups(self) -> list[Group]:
         rows = self._conn.execute(
@@ -457,7 +397,6 @@ class MemberStore:
         return next(iter(matches), None)
 
     def _unique_group_name(self, name, group_id=None):
-        # Serialize the check and the following write, including across database connections.
         if not self._conn.in_transaction:
             self._conn.execute("BEGIN IMMEDIATE")
         groups = self.groups()
@@ -519,14 +458,11 @@ class MemberStore:
         return updated
 
     def delete_group(self, group_id: int) -> bool:
-        """Delete a group; its members go to 未分組 (no group). Whether there was one."""
         with self.transaction():
             self._conn.execute("UPDATE members SET group_id = NULL WHERE group_id = ?", (group_id,))
             self._conn.execute("UPDATE rooms SET group_id = NULL WHERE group_id = ?", (group_id,))
             cursor = self._conn.execute("DELETE FROM member_groups WHERE id = ?", (group_id,))
         return cursor.rowcount > 0
-
-    # --- members -----------------------------------------------------------------------------------
 
     def members(self) -> list[Member]:
         rows = self._conn.execute(
@@ -541,7 +477,6 @@ class MemberStore:
         return None if row is None else _member(row)
 
     def by_name(self, name: str) -> Member | None:
-        """The member called `name`, whatever the case and the spaces around it."""
         row = self._conn.execute(
             f"SELECT {_MEMBER_COLUMNS} FROM members WHERE name = ? COLLATE NOCASE",
             (" ".join(name.split()),),
@@ -607,9 +542,6 @@ class MemberStore:
         return member
 
     def update_member(self, member_id: int, **fields: Any) -> Member:
-        """Change the fields given (`name`, `role`, `instructions`, `group_id`, `avatar`, `model`,
-        `tools`, `position`); a field left out stays as it is. `group_id` None is 未分組, and
-        `tools` None every tool that is on."""
         member = self.member(member_id)
         if member is None:
             raise MemberError("not_found", "there is no such member")
@@ -632,7 +564,6 @@ class MemberStore:
             else:
                 raise MemberError(field, f"{field} cannot be changed")
         if changes.get("hidden"):
-            # The owner sees who the primary contact is in the sidebar: a member that leaves it hands the role on.
             changes["primary_contact"] = 0
         if changes:
             assignments = ", ".join(f"{column} = ?" for column in changes)
@@ -649,16 +580,10 @@ class MemberStore:
         return updated
 
     def primary_id(self) -> int:
-        """The member the owner chose as their primary contact, the chief of staff: the first member made until they
-        choose another, and the next visible one once that one is hidden or deleted. 0 is nobody (no visible member
-        yet), never Raphael: the guide is not a slime. The one definition of it, for the roster, the window and
-        every prompt."""
         row = self._conn.execute("SELECT id FROM members WHERE primary_contact = 1").fetchone()
         return 0 if row is None else int(row[0])
 
     def ensure_chief(self) -> None:
-        """Keep the chair filled: with a visible member and nobody flagged, the first one in the sidebar's order is the
-        chief of staff. Part of every write that adds, hides or removes a member, so no reader needs a fallback."""
         if self._conn.execute("SELECT 1 FROM members WHERE primary_contact = 1").fetchone():
             return
         row = self._conn.execute("SELECT id FROM members WHERE hidden = 0 ORDER BY pinned DESC, position, id LIMIT 1").fetchone()
@@ -666,10 +591,6 @@ class MemberStore:
             self._conn.execute("UPDATE members SET primary_contact = 1 WHERE id = ?", (row[0],))
 
     def set_primary(self, member_id: Any) -> bool:
-        """Make `member_id` the primary contact, and nobody else: whether that changed anything. The primary and chief
-        capability move together. The rooms, tasks, exchanges and the conversations are not touched, so nothing under
-        way is run again, handed on or ended. MemberError when it is not a whole number, Raphael (never the chief),
-        nobody, or a member hidden from the sidebar."""
         if type(member_id) is not int or member_id < 0:
             raise MemberError("primary", "primary must be the id of a member")
         if member_id == 0:
@@ -687,8 +608,6 @@ class MemberStore:
         return True
 
     def delete_member(self, member_id: int) -> bool:
-        """Delete a member's row, its routines and its unread mark; whether there was one. Its
-        conversation, memory and picture are the service's to delete."""
         with self.transaction():
             self._conn.execute("UPDATE members SET primary_contact = 0 WHERE id = ?", (member_id,))
             self._conn.execute("DELETE FROM routine_slots WHERE routine_id IN (SELECT id FROM routines WHERE member_id = ?)", (member_id,))
@@ -703,23 +622,17 @@ class MemberStore:
         return cursor.rowcount > 0
 
     def exists(self, member_id: int) -> bool:
-        """Whether `member_id` is someone: Raphael (0) or a member."""
         return member_id == 0 or self.member(member_id) is not None
 
     def speaker(self, member_id: int) -> Speaker | None:
-        """The member `member_id` as the assistant takes it; Raphael for 0; None for nobody."""
         member = self.member(member_id) if member_id else None
         speaker = Speaker() if member_id == 0 else (None if member is None else member.speaker())
         return None if speaker is None else replace(speaker, capabilities=frozenset({"chief"}) if self.is_chief(member_id) else frozenset())
 
     def is_chief(self, member_id: int) -> bool:
-        """Exactly one role holder; the existing unique primary-contact state owns it."""
         return type(member_id) is int and member_id != 0 and self.exists(member_id) and member_id == self.primary_id()
 
-    # --- routines ----------------------------------------------------------------------------------
-
     def routines(self, member_id: int | None = None) -> list[Routine]:
-        """The routines of `member_id`, or of everyone, in the order they were made."""
         if member_id is None:
             rows = self._conn.execute(f"SELECT {_ROUTINE_COLUMNS} FROM routines ORDER BY id")
         else:
@@ -794,8 +707,6 @@ class MemberStore:
         next_run: Callable[[Schedule], int | None],
         precheck: Any = None,
     ) -> Routine:
-        """Change the fields given. A routine whose schedule changed, or that was switched on, is
-        next due when `next_run` says for its schedule as it is now; one switched off is due never."""
         routine = self.routine(routine_id)
         if routine is None:
             raise MemberError("not_found", "there is no such routine")
@@ -808,7 +719,6 @@ class MemberStore:
         if schedule is not None and when is not None:
             raise MemberError("when", "Choose either a schedule or when")
         if precheck is not None:
-            # An empty object takes the precheck away; a new one starts from nothing seen, so its first run is made.
             check = clean_precheck(precheck)
             if check != routine.precheck:
                 changes.update(precheck_json=json.dumps(check) if check else None, precheck_hash=None)
@@ -859,7 +769,6 @@ class MemberStore:
         return cursor.rowcount > 0
 
     def due(self, now_ms: int) -> list[Routine]:
-        """The routines that are on and due at `now_ms` (or were, and have not been dealt with)."""
         rows = self._conn.execute(
             f"SELECT {_ROUTINE_COLUMNS} FROM routines WHERE enabled = 1"
             " AND when_json IS NULL AND next_run_ms IS NOT NULL AND next_run_ms <= ? ORDER BY next_run_ms, id",
@@ -868,7 +777,6 @@ class MemberStore:
         return [routine for routine in map(_routine, rows) if routine is not None]
 
     def advance(self, routine_id: int, *, next_run_ms: int | None, ran_at_ms: int | None) -> bool:
-        """Update when a routine is next due and when it last ran. Return whether it still exists."""
         with self._conn:
             if ran_at_ms is None:
                 cursor = self._conn.execute(
@@ -883,7 +791,6 @@ class MemberStore:
 
     def claim_slot(self, routine: Routine, scheduled: int, following: int | None, *,
                    skipped_at: int | None = None, reason: str | None = None) -> int | None:
-        """Move the cursor and record the slot in one transaction if the cursor still matches."""
         with self._conn:
             moved = self._conn.execute(
                 "UPDATE routines SET next_run_ms=? WHERE id=? AND enabled=1 AND next_run_ms=?",
@@ -920,8 +827,6 @@ class MemberStore:
                                    (at, slot_id))
             return bool(result.rowcount)
 
-    # --- what the owner has not seen ---------------------------------------------------------------
-
     def unread(self) -> set[int]:
         return {int(row[0]) for row in self._conn.execute("SELECT member_id FROM member_unread")}
 
@@ -944,7 +849,6 @@ class MemberStore:
         return cursor.rowcount > 0
 
     def mark_read(self, member_id: int, conversation_id: int | None = None) -> bool:
-        """Whether it had been unread."""
         with self._conn:
             cursor = self._conn.execute(
                 "DELETE FROM member_unread WHERE member_id = ? AND (? IS NULL OR conversation_id = ?"

@@ -17,7 +17,6 @@ const base: DeviceSettings = {
   computer_apps: [],
 };
 
-/** A promise that is settled by hand, so a test decides which call answers first. */
 function later<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason: unknown) => void;
@@ -82,7 +81,7 @@ describe("DeviceState", () => {
     const b = s.refresh();
     second.resolve({ ...base, appearance: "dark" });
     await b;
-    first.resolve({ ...base, appearance: "light" }); // the older read answers last
+    first.resolve({ ...base, appearance: "light" });
     await a;
     expect(s.get().appearance).toBe("dark");
   });
@@ -95,7 +94,7 @@ describe("DeviceState", () => {
     });
     const refreshing = s.refresh();
     await s.set({ appearance: "dark" });
-    read.resolve(base); // read before the write, answered after it
+    read.resolve(base);
     await refreshing;
     expect(s.get().appearance).toBe("dark");
   });
@@ -108,7 +107,7 @@ describe("DeviceState", () => {
     const refreshing = s.refresh();
     write.resolve({ ...base, emblem_size: 120 });
     await writing;
-    read.resolve(base); // may have been read before the write was applied
+    read.resolve(base);
     await refreshing;
     expect(s.get().emblem_size).toBe(120);
   });
@@ -124,7 +123,6 @@ describe("DeviceState", () => {
   });
 
   test("a failed write rejects, and the settings are read again", async () => {
-    // The file may have changed although the call failed (it could not be saved).
     const now = { ...base, emblem_size: 194 as const };
     const { s, changed } = state({
       set: () => Promise.reject(new Error("cannot save")),
@@ -145,7 +143,6 @@ describe("DeviceState", () => {
   });
 
   test("two always-allowed apps removed quickly are both gone: each removal names one app", async () => {
-    // A list computed from the settings the window had would put the first app back.
     const A = { exe: "a.exe", name: "A" };
     const B = { exe: "b.exe", name: "B" };
     const C = { exe: "c.exe", name: "C" };

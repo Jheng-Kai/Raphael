@@ -111,7 +111,6 @@ test("forecast days are named by their weekday, keeping the full date available"
     expect(name).not.toMatch(/^\d{4}-/);
     expect(name).toBe(new Date("2026-11-01T12:00:00").toLocaleDateString(getLocale(), { weekday: "short" }));
     expect(root.querySelector<HTMLElement>('.wx-day')!.title).toContain("2026-11-01");
-    // A form of days alone is the daily rows: no current conditions, no hours.
     expect(root.querySelector(".wx-now, .wx-hours")).toBeNull();
   } finally { vi.useRealTimers(); }
 });
@@ -128,7 +127,6 @@ test("a full forecast draws now, the hours ahead, rain chances, the week's range
     expect(root.querySelector(".wx-now-words")!.textContent).toContain("Cloudy");
     expect(root.querySelectorAll(".wx-hour")).toHaveLength(3);
     expect(root.querySelector('.wx-hours[role="region"]')).not.toBeNull();
-    // A rain chance stands under its glyph from 10%; a dry hour shows none.
     expect([...root.querySelectorAll(".wx-hour")].map(hour => hour.querySelector(".wx-rain")?.textContent ?? "")).toEqual(["", "40%", ""]);
     expect(root.querySelector('.wx-hour:nth-child(3) .wx-glyph')!.getAttribute("data-sky")).toBe("night");
     const [first, second] = [...root.querySelectorAll<HTMLElement>(".wx-range > i")];

@@ -1,10 +1,3 @@
-"""Fixed UI translations of the line a quick request to open something says (agent/whose_computer.py, R-COMP-OWN-01).
-
-Each English source maps to its twelve translations, in the order of `ui_words.NEW_LANGUAGES`; the catalogue test in
-tests/agent/test_ui_languages.py holds them to the same format fields as their source. The app keeps no copy of them:
-the lines are written into the quick conversation by the core alone.
-"""
-
 _ORDER = ("zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {

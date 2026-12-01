@@ -1,9 +1,7 @@
 import { scene, click, type, wait, room, check, key, ime } from "./steps.mjs";
 
-// The fixture's connected apps (Notion among them) sit next to its members: what an @ can address in a private chat.
 const apps = {};
 const field = ".composer .cmp-input";
-// As the owner writes it: an @ opens the menu, and a row completes it with the name and a space.
 const pick = name => [wait("#app-popover[data-team-mentions]"), click(`#app-popover [data-value="${name}"]`)];
 const words = [type(field, "請用 @"), ...pick("Notion"), type(field, "請用 @Notion 整理這份報告，再問 @"), ...pick("小森")];
 const chipped = [type(field, "@"), ...pick("Notion")];
@@ -17,12 +15,10 @@ const discovery = {
   ],
 };
 const before = check("completion-before");
-// Notion's sign-in ran out: the same menu, with the app that needs it.
 const signIn = { mentionSignIn: true };
 const menuOpen = [wait("#app-popover[data-team-mentions]")];
 
 export default [
-  // The @ menu: the other members, then the apps, nothing else.
   scene("mention-menu-open", "An @ lists the other members and the connected apps, each saying at the right what it is; every app wears its own mark at one size, Google its G and Outlook the catalogue's picture", [type(field, "@"), ...menuOpen, check("mention-menu-open"), check("app-marks-mentions")], { appMarks: true }),
   scene("mention-menu-filter", "What follows the @ narrows the rows by the app's one matcher", [type(field, "@no"), ...menuOpen, check("mention-menu-filter")], apps),
   scene("mention-menu-signin", "An app whose sign-in ran out says 需要登入 after its name", [type(field, "@"), ...menuOpen, check("mention-menu-signin")], signIn),
@@ -32,14 +28,12 @@ export default [
   scene("completion-mentions", "Every member and thirty-two services on one list in a fixed-height menu, no show-all row", [before, type(field, "@"), wait("#app-popover"), check("completion-mentions")], discovery),
   scene("completion-filtered", "Alias search ranks services and caps visible results", [before, type(field, "@notes"), wait("#app-popover"), check("completion-filtered")], discovery),
   scene("typo-mention", "A typo or swapped letters after the @ still find the app, first", [type(field, "@notoin"), wait("#app-popover[data-team-mentions]"), check("typo-mention")], apps),
-  // No 「顯示全部」 row: the one list scrolls with the mouse wheel.
   scene("completion-scrolled", "The mouse wheel takes the one list of thirty-two apps to its end, sign-in and key states included", [before, type(field, "@"), wait("#app-popover[data-team-mentions]"), { action: "wheel", selector: "#app-popover", deltaY: 9000 }, check("completion-scrolled")], discovery),
   scene("completion-arrows", "The up arrow from the first row wraps to the last, which scrolls into view", [before, type(field, "@"), wait("#app-popover[data-team-mentions]"), key("ArrowUp"), check("completion-arrows")], discovery),
   scene("completion-group", "Group mentions limit members while retaining connected services", [room(1), before, type("#room-message", "@"), wait("#app-popover"), check("completion-group")], discovery),
   scene("completion-slash", "Member commands and skills use the same grouped menu", [before, type(field, "/"), wait(".slash-menu"), check("completion-slash")], discovery),
   scene("completion-plugin", "Plugin skill keeps its quiet source and description", [before, type(field, "/field"), wait(".slash-menu"), check("completion-plugin")], discovery),
   scene("completion-clash", "Clashing names stay separate through selection", [before, type(field, "/review"), wait(".slash-menu"), check("completion-clash"), key("ArrowDown"), key("Tab"), check("completion-picked")], discovery),
-  // The double @ of a Chinese input method: composing the @ typed it twice (a menu that took the focus ended the composition).
   scene("mention-ime-open", "The mention menu is drawn while the @ is still being composed, and the field keeps the focus",
     [ime(field, [{ compose: "@" }]), wait("#app-popover[data-team-mentions]"), check("mention-ime-open")], apps),
   scene("mention-ime-at", "An input method that composes the @ types it once, and the mention menu opens on the finished text",

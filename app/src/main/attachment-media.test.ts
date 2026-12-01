@@ -7,7 +7,6 @@ import { resetMediaCache } from "./media-cache";
 
 vi.mock("./api", () => ({ attachmentSource: vi.fn(async (id: string) => `http://raphael-media.localhost/${id}`) }));
 
-/** happy-dom decodes nothing: a picture that decodes at once and has a size, as a real one does. */
 class DecodedImage { src = ""; naturalWidth = 4; naturalHeight = 3; decode = async (): Promise<void> => {}; }
 beforeEach(() => { vi.stubGlobal("IntersectionObserver", undefined); vi.stubGlobal("Image", DecodedImage); resetMediaCache(); vi.mocked(attachmentSource).mockClear(); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.innerHTML = ""; });
@@ -23,11 +22,9 @@ test("a stored picture comes by its id from the media protocol, once a session, 
   expect(first.querySelector("img")!.getAttribute("src")).toBe(url);
   expect(media.source(first.querySelector("button")!)).toBe(url);
   media.sync(); await settle();
-  // No base64 crosses IPC, and the shell is asked once.
   expect(read).not.toHaveBeenCalled();
   expect(attachmentSource).toHaveBeenCalledTimes(1);
   media.reset(); first.remove();
-  // Another conversation (or the same one opened again) sets the URL it already has, in the same frame, asking nothing.
   const again = thread(), next = createAttachmentMedia(again, read);
   next.sync();
   expect(again.querySelector("img")!.getAttribute("src")).toBe(url);
@@ -128,7 +125,6 @@ test("lazy loading watches the visible sound row rather than its hidden media el
 });
 
 test("a picture drawn again takes the copy already loaded at once and never stands empty", async () => {
-  // The first picture is shown once it is decoded, never as an empty box between its name and itself (R-FOLLOW-01).
   let decodedNow!: () => void;
   const decode = vi.fn(() => new Promise<void>(resolve => { decodedNow = resolve; }));
   vi.stubGlobal("Image", class extends DecodedImage { decode = decode; });
@@ -149,8 +145,6 @@ test("a picture drawn again takes the copy already loaded at once and never stan
   decodedNow();
   for (let i = 0; i < 10; i++) await Promise.resolve();
   expect(root.querySelector("img")!.getAttribute("src")).toBe(url);
-  // Its line is drawn again (the words beside it changed) before the thread's picture reported its load: the new picture has
-  // its copy in the same task, before any observer.
   root.innerHTML = sentFileHTML({ id, name: "office.png", mime: "image/png" });
   media.sync();
   expect(root.querySelector("img")!.getAttribute("src")).toBe(url);

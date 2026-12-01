@@ -1,5 +1,3 @@
-"""Create real TigerVNC outputs and supervise private, clipped screen views."""
-
 import math
 import os
 from pathlib import Path
@@ -33,7 +31,6 @@ def grid(count, width=1280, height=900):
             (columns * width, rows * height))
 
 
-# DES permutations and S-boxes (FIPS PUB 46-3). Bit positions are one-based, MSB first.
 IP = (
     58,50,42,34,26,18,10,2,60,52,44,36,28,20,12,4,
     62,54,46,38,30,22,14,6,64,56,48,40,32,24,16,8,
@@ -89,7 +86,6 @@ def permute(value, table, bits):
 
 
 def des_encrypt(key, block):
-    """Encrypt one 8-byte block with single DES; used only for VNC authentication."""
     if len(key) != 8 or len(block) != 8:
         raise ValueError('DES needs an 8-byte key and block')
     key = permute(int.from_bytes(key, 'big'), PC1, 64)
@@ -120,18 +116,13 @@ def desktop_size(rectangles, canvas):
 
 
 def extended_desktop_reply(header, payload):
-    """Return status only for this client's request, validating the screen list."""
     reason, status, width, height, encoding = struct.unpack('>HHHHi', header)
     if encoding != -308 or len(payload) < 4 or len(payload) != 4 + payload[0] * 16:
         raise ValueError('Invalid ExtendedDesktopSize reply')
     return status if reason == 1 else None
 
 
-# One deadline covers the whole RFB conversation, so a stalled or trickling server cannot hold the helper.
 LAYOUT_DEADLINE_S = 15
-# What may be skipped while waiting for the layout reply. The helper asks for one pixel, so a raw rectangle is one
-# pixel (4 bytes at 32 bits); a colour map has at most 256 entries of 6 bytes; clipboard text it never asked for
-# is skipped up to 4096 bytes. Anything larger is refused before it is read.
 MAX_RAW_PIXELS, MAX_COLOURS, MAX_CUT_TEXT = 1, 256, 4096
 
 
@@ -211,7 +202,7 @@ def set_layout(rectangles, canvas, password):
         sock.sendall(des_encrypt(key, challenge[:8]) + des_encrypt(key, challenge[8:]))
         if receive(sock, 4, deadline) != b'\0\0\0\0':
             raise ValueError('VNC authentication failed')
-        sock.sendall(b'\x01')  # Shared ClientInit keeps existing viewers connected.
+        sock.sendall(b'\x01')
         initial = receive(sock, 24, deadline)
         bits = initial[4]
         if bits not in (8, 16, 32):
@@ -245,13 +236,9 @@ def monitors_match(text, rectangles):
 PANEL_OPTIONS = (('position', 'string', 'p=10;x=0;y=0'), ('position-locked', 'bool', 'true'), ('size', 'uint', '48'),
                  ('length', 'uint', '1'), ('length-adjust', 'bool', 'true'), ('autohide-behavior', 'uint', '0'))
 LAUNCHERS = ('browser.desktop', 'files.desktop', 'terminal.desktop')
-# Beside the launchers, a button for each window of this screen, icons only as the launchers are: a window that was
-# minimized comes back from it (a minimized browser could not be found again: the
-# panel had no window list). Only this screen's windows, never grouped; a scroll or a middle click does nothing.
 TASKLIST_OPTIONS = (('show-labels', 'bool', 'false'), ('include-all-monitors', 'bool', 'false'),
                     ('include-all-workspaces', 'bool', 'false'), ('grouping', 'bool', 'false'), ('flat-buttons', 'bool', 'true'),
                     ('show-handle', 'bool', 'false'), ('window-scrolling', 'bool', 'false'), ('middle-click', 'uint', '0'))
-# Each panel's launchers are plugins 3p-2 to 3p (the image's launcher folders are numbered so); its window list is 18+p.
 TASKLIST_BASE = 18
 
 
@@ -260,13 +247,6 @@ def panel_plugin_ids(panel):
 
 
 def panel_commands(count):
-    """Return (property, type, values) for xfconf, preserving panel 1's launchers.
-
-    The order is the order of dependence: what a panel will hold is defined before the panel names it, and the list of
-    panels, which is what makes a panel exist, is written last. A panel that is announced first is a panel whose plugins
-    are written one process at a time behind it (measured: a panel is 12 px wide until its launchers are
-    loaded, and a panel that finds a plugin id with no plugin behind it keeps nothing).
-    """
     count = screen_count(count)
     result = []
     for panel in range(1, count + 1):
@@ -328,15 +308,12 @@ def wait_for(args, attempts=45):
     raise TimeoutError(f'{args[0]} did not become ready within {attempts} seconds')
 
 
-# A panel with its three launchers is 146 px wide (measured), more with its windows' buttons; with none loaded it is 12 px,
-# the least a panel is.
 PANEL_WHOLE_PX = 100
 PANEL_LOAD_S = 30
 PANEL_RESTARTS = 3
 
 
 def panel_widths():
-    """The widths of the panel windows (the 10 px helpers are no panel's), or [] when the window manager does not answer."""
     try:
         text = command(['wmctrl', '-lGx'])
     except (subprocess.SubprocessError, OSError):
@@ -346,7 +323,6 @@ def panel_widths():
 
 
 def panels_whole(count):
-    """One panel for every screen, each with its launchers loaded."""
     widths = panel_widths()
     return len(widths) == count and all(width >= PANEL_WHOLE_PX for width in widths)
 
@@ -361,8 +337,6 @@ def wait_for_panels(count, seconds=PANEL_LOAD_S):
 
 
 def restart_panels(count):
-    """Restart the panel until every screen has its own, whole. A computer's panel was seen 12 px wide, holding nothing, for
-    twenty seconds and more on one screen; a restart reads the configuration again."""
     command(['xfce4-panel', '-r'])
     for attempt in range(PANEL_RESTARTS):
         if wait_for_panels(count):
@@ -373,14 +347,12 @@ def restart_panels(count):
 
 
 def write_panels(count):
-    """Write what differs from the panels' configuration; whether anything did."""
     changed = False
     for property, kind, values in panel_commands(count):
         try:
             current = command(['xfconf-query', '-c', 'xfce4-panel', '-p', property]).splitlines()
         except subprocess.CalledProcessError:
             current = []
-        # xfconf prints an array header and blank line before its values.
         current = [line.strip() for line in current if line.strip() and not line.startswith('Value is an array')]
         if current != values:
             command(xfconf_args('xfce4-panel', property, kind, values))
@@ -395,12 +367,6 @@ def configure_panels(count):
 
 
 def configure_compositor():
-    """The window manager draws no compositor's shadows, so the browser draws none of its own either.
-
-    With a compositor the browser gives each window a 16 px shadow (10 above, 32 below) and drops it once maximized, and
-    the window manager sizes a maximized window for the shadow it had when asked: a seat's browser window was maximized
-    to 1312x893, cut on three sides with the panel over its page, in 8 launches of 8 on one screen. Without one, the same maximize gave the screen above the panel exactly, 5 times of 5. It is
-    also less for a computer to draw for screens nobody sees through a compositor."""
     try:
         current = command(['xfconf-query', '-c', 'xfwm4', '-p', '/general/use_compositing']).strip()
     except subprocess.CalledProcessError:
@@ -420,19 +386,14 @@ def configure_dock_shadow(count):
         command(xfconf_args('xfwm4', '/general/show_dock_shadow', 'bool', ['false']))
 
 
-# What the window manager does to the whole desktop at a key: with these bound, ctrl+F2 (and ctrl+F4, an ordinary
-# "close this tab") moved the computer to another workspace and every window was gone from every screen.
 WHOLE_DESKTOP_KEYS = re.compile(
     r'^(workspace_\d+|(left|right|up|down)_workspace|move_window_(left|right|up|down)|move_window_(next|prev)_workspace'
     r'|move_window_workspace_\d+|add_workspace|add_adjacent_workspace|del_workspace|del_active_workspace|show_desktop)_key$')
-# With several screens these walk over every screen's windows, and a program started by a key opens wherever the
-# one pointer happens to be.
 EVERY_SCREEN_KEYS = re.compile(r'^(cycle_windows|cycle_reverse_windows|switch_window|switch_application)_key$')
 WHOLE_DESKTOP_COMMANDS = ('xfce4-session-logout', 'xflock4', 'xkill', 'xfce4-display-settings')
 
 
 def shortcut_removals(listing, count):
-    """The bound keys to take away, from `xfconf-query -c xfce4-keyboard-shortcuts -l -v`."""
     removals = []
     for line in listing.splitlines():
         property, _, value = line.strip().partition(' ')
@@ -449,11 +410,8 @@ def shortcut_removals(listing, count):
 
 
 def configure_shortcuts(count):
-    """One workspace and no whole-desktop keys; shared screens require a verified wall."""
     try:
         command(xfconf_args('xfwm4', '/general/workspace_count', 'int', ['1']))
-        # The session copies its default keys into these two branches when it starts; before that there is
-        # nothing to take away, and what is copied afterwards would all be bound.
         for branch in ('xfwm4', 'commands'):
             wait_for(['xfconf-query', '-c', 'xfce4-keyboard-shortcuts', '-p', f'/{branch}/custom/override'], attempts=20)
         listing = command(['xfconf-query', '-c', 'xfce4-keyboard-shortcuts', '-l', '-v'])
@@ -478,7 +436,6 @@ X_SOCKET = '/tmp/.X11-unix/X1'
 
 
 def x_alive():
-    """Whether the X server still takes a connection: a look that starts no process."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             sock.settimeout(2)
@@ -505,7 +462,7 @@ def cleanup_views():
     try:
         command(['pkill', '-x', 'X0tigervnc'])
     except subprocess.CalledProcessError as error:
-        if error.returncode != 1:  # No matching process is already clean.
+        if error.returncode != 1:
             raise
     for _ in range(50):
         text = Path('/proc/net/tcp').read_text(encoding='ascii')
@@ -519,20 +476,16 @@ def layout_intact(rectangles):
     try:
         return monitors_match(command(['xrandr', '--listmonitors']), rectangles)
     except (subprocess.SubprocessError, OSError):
-        return False  # An X server that does not answer has lost the layout too.
+        return False
 
 
 PANEL_WATCH_TICKS = 20
-# Every second, every window is looked at once: one that leaves its screen above the panel for two looks in a row (not
-# while it is being dragged) is put back.
 WINDOW_WATCH_TICKS = 2
-# Windows of the desktop itself, never a person's: they span or edge the screens by design.
 DESKTOP_CLASSES = ('xfce4-panel', 'xfdesktop')
 BROWSER_CLASSES = ('google-chrome', 'chromium-browser', 'chromium')
 
 
 def work_areas(rectangles, rows):
-    """Each screen above its panel. A screen whose panel is not there yet is its whole rectangle."""
     areas = []
     for x, y, width, height in rectangles:
         bottom = y + height
@@ -545,7 +498,6 @@ def work_areas(rectangles, rows):
 
 
 def window_rows(text):
-    """`wmctrl -lGx`: id, desktop, x, y, width, height, class (a class may hold a space: the browser's names its profile)."""
     rows = []
     for line in text.splitlines():
         parts = line.split()
@@ -573,21 +525,12 @@ def screen_of(row, rectangles):
 
 
 def placement(row, properties, area):
-    """What to do with a window so that what is seen of it stays inside its screen above the panel: None, 'fill' (maximize
-    it again, by the browser itself for a browser) or ('move', x, y).
-
-    What is seen of a window is its frame (the window manager's decoration, _NET_FRAME_EXTENTS: left, right, top, bottom)
-    less the shadow the browser draws round itself (_GTK_FRAME_EXTENTS, the same order). `wmctrl -lG` gives a decorated
-    window's place as its frame's plus twice the decoration (measured: a terminal whose frame is at 0,0 with 5, 5, 29, 5
-    is listed at 10,58), and `wmctrl -e` places the frame: the move is said in that place. A maximized browser window that
-    kept its shadow is 1312x893, 16 px left of and 10 px above its screen (measured); a window dragged half
-    onto another screen shows half on each."""
     if '_NET_WM_STATE_HIDDEN' in properties or '_NET_WM_STATE_FULLSCREEN' in properties:
         return None
     maximized = '_NET_WM_STATE_MAXIMIZED_VERT' in properties and '_NET_WM_STATE_MAXIMIZED_HORZ' in properties
     shadow = extents(properties, '_GTK_FRAME_EXTENTS')
     frame = extents(properties, '_NET_FRAME_EXTENTS')
-    left, top = row['x'] - 2 * frame[0], row['y'] - 2 * frame[2]  # the frame's own corner
+    left, top = row['x'] - 2 * frame[0], row['y'] - 2 * frame[2]
     seen = (left + shadow[0], top + shadow[2], row['width'] + frame[0] + frame[1] - shadow[0] - shadow[1],
             row['height'] + frame[2] + frame[3] - shadow[2] - shadow[3])
     if inside(seen, area):
@@ -600,8 +543,6 @@ def placement(row, properties, area):
 
 
 def keep_windows_inside(rectangles, looks):
-    """Put back every window that has stood outside its screen above the panel for two looks in a row; `looks` keeps where
-    each such window was at the last look."""
     rows = window_rows(command(['wmctrl', '-lGx']))
     areas = work_areas(rectangles, rows)
     outside = {}
@@ -609,13 +550,12 @@ def keep_windows_inside(rectangles, looks):
         if row['class'].startswith(DESKTOP_CLASSES) or row['width'] <= 10 or row['height'] <= 10:
             continue
         screen = screen_of(row, rectangles)
-        # Listed well inside (room left for a decoration the list does not show), a window needs no closer look.
         if screen is None or inside((row['x'] - 12, row['y'] - 64, row['width'] + 24, row['height'] + 64), areas[screen]):
             continue
         place = (row['x'], row['y'], row['width'], row['height'])
         outside[row['id']] = place
         if looks.get(row['id']) != place:
-            continue  # first look at it there: it may still be moving
+            continue
         properties = command(['xprop', '-id', row['id'], '_NET_WM_STATE', '_GTK_FRAME_EXTENTS', '_NET_FRAME_EXTENTS'])
         action = placement(row, properties, areas[screen])
         if action is None:
@@ -648,23 +588,16 @@ def serve(count, rectangles):
         cleanup_views()
         for i, rectangle in enumerate(rectangles if count > 1 else []):
             children[i] = subprocess.Popen(view_command(i, rectangle))
-        # Publish only once every clipped listener has bound its private port.
         for i in children:
             wait_for_port(5911 + i, children[i])
         atomic_write(TOKENS, token_text(count))
-        # The mark says this boot's screens are set up. It stays while a view or this helper restarts: the members'
-        # work needs the screens, not a view, and a viewer reports a refused connection itself.
         atomic_write(READY, str(count) + '\n')
         ticks, broken, restarts, looks, watch_error = 0, None, 0, {}, None
         while not stopping:
             ticks += 1
-            # One screen has no view that dies with its X server, and a computer whose X server was gone kept its
-            # mark and was called ready for good. Look at the server itself, for any number of screens.
             if ticks % 4 == 0 and not x_alive():
                 READY.unlink(missing_ok=True)
                 raise RuntimeError('The X server is gone; setting the screens up again')
-            # A panel that stays 12 px wide with nothing in it is a screen without its launchers for good: look every ten
-            # seconds, and after thirty seconds of it restart the panels (not more than five times).
             if count > 1 and ticks % PANEL_WATCH_TICKS == 0:
                 try:
                     if panels_whole(count):
@@ -675,23 +608,20 @@ def serve(count, rectangles):
                             print('raphael-screens: a screen has no whole panel; restarting the panels', file=sys.stderr)
                             restarts += 1
                             broken = None
-                            # What a panel holds is written again where it is not what it should be, and the panels read it afresh.
                             write_panels(count)
                             command(['xfce4-panel', '-r'])
                 except (subprocess.SubprocessError, OSError):
-                    pass  # A watch that cannot look or restart must not end the screens' views.
-            # A window that leaves its screen shows on the screen beside it and is cut on its own.
+                    pass
             if ticks % WINDOW_WATCH_TICKS == 0:
                 try:
                     keep_windows_inside(rectangles, looks)
                     watch_error = None
-                except Exception as error:  # noqa: BLE001 - whatever stops the watch must not end the screens' views
-                    if str(error) != watch_error:  # said once, not every second
+                except Exception as error:  # noqa: BLE001
+                    if str(error) != watch_error:
                         print(f'raphael-screens: the window watch could not look: {error}', file=sys.stderr)
                     watch_error = str(error)
             for i, child in list(children.items()):
                 if child.poll() is not None:
-                    # A view also dies with its X server. On a lost layout the mark goes and the set-up runs again.
                     if not layout_intact(rectangles):
                         READY.unlink(missing_ok=True)
                         raise RuntimeError('The screen layout was lost; setting the screens up again')
@@ -723,8 +653,6 @@ def wait_for_port(port, child):
 
 
 def main():
-    # The mark lives on a tmpfs that is empty at every boot, so one found here is this boot's: a restarted helper
-    # leaves it, and takes it away only when the layout it stands for is gone.
     TOKENS.unlink(missing_ok=True)
     os.environ['DISPLAY'] = ':1'
     count = screen_count(os.environ.get('RAPHAEL_SCREENS', '1'))
@@ -741,7 +669,6 @@ def main():
             try:
                 configure_compositor()
             except (subprocess.SubprocessError, OSError) as error:
-                # The window watch still puts a browser window that kept its shadow back inside its screen.
                 print(f'raphael-screens: the compositor was left as it was: {error}', file=sys.stderr)
             if count > 1:
                 configure_dock_shadow(count)

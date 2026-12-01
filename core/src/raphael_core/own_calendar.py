@@ -1,14 +1,3 @@
-"""The app's own calendar: one-time events the owner and every member add, change and remove.
-
-It is the one thing in the app that can be changed by hand. Everything else the calendar shows is
-computed and only read here (`home`): a routine's occurrences come from its schedule, a Google event
-from the connection. "Calendar" means this one unless the owner names another (`means_own_calendar`).
-
-A timed event is two instants. An all-day event is two local dates, the last included, so that it
-stays on its date wherever the owner's computer is. Both the window (`calendar.*`) and the tools
-(`calendar_*`) go through one check of what they are given.
-"""
-
 import re
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping
@@ -22,14 +11,12 @@ from .protocol import INVALID_PARAMS, RpcError
 TITLE_MAX = 120
 NOTES_MAX = 2000
 DEFAULT_LENGTH_MS = 3_600_000
-# The most a tool reads at once: enough for a month's grid, never the whole table.
 LIST_MAX_DAYS = 62
 LIST_DEFAULT_DAYS = 7
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _WORDS = re.compile(r"行事曆|行程|日曆|日历|calendar|カレンダー|予定|スケジュール|schedule", re.IGNORECASE)
 _OTHER_CALENDARS = re.compile(r"google|gcal|谷歌|グーグル|outlook|notion|apple|icloud|calendly", re.IGNORECASE)
-# What the model is told of a refusal, by its kind: fixed words, never what it sent.
 _INSTRUCTIONS = {
     "bad_title": "Give the event a short title.",
     "bad_notes": f"Keep notes to at most {NOTES_MAX} characters.",
@@ -41,8 +28,6 @@ _INSTRUCTIONS = {
 
 
 class CalendarError(ValueError):
-    """What is wrong with a call, as a public kind; never holds what the call was given."""
-
     def __init__(self, kind: str) -> None:
         super().__init__(kind)
         self.kind = kind
@@ -50,7 +35,6 @@ class CalendarError(ValueError):
 
 
 def means_own_calendar(text: object) -> bool:
-    """Whether the owner's words are about a calendar and name no other: then it is this one."""
     return isinstance(text, str) and bool(_WORDS.search(text)) and not _OTHER_CALENDARS.search(text)
 
 
@@ -64,10 +48,9 @@ class CalendarEvent:
     start_date: str | None
     end_date: str | None
     notes: str
-    added_by: int | None  # a member's id; None: the owner
+    added_by: int | None
 
     def span_ms(self, zone: tzinfo | None) -> tuple[int, int]:
-        """When it starts and when it is over: for an all-day event, the midnights around its dates here."""
         if not self.all_day:
             return self.start_ms, self.end_ms
         return _midnight(self.start_date, zone), _midnight(self.end_date, zone, 1)
@@ -83,7 +66,6 @@ def _local_date(at_ms: int, zone: tzinfo | None) -> str:
 
 
 def _when(value: object, zone: tzinfo | None) -> int | str:
-    """`value` as the core keeps it: a date stays its text, a time of day becomes an instant."""
     if not isinstance(value, str):
         raise CalendarError("bad_time")
     text = value.strip()
@@ -115,8 +97,6 @@ def _row(row: sqlite3.Row) -> CalendarEvent:
 
 
 class CalendarStore:
-    """The `calendar_events` table. Used on the event loop, which owns `conn`."""
-
     def __init__(self, conn: sqlite3.Connection, *, now_ms: Callable[[], int] = wall_clock_ms) -> None:
         self.conn, self.now_ms = conn, now_ms
 
@@ -125,7 +105,6 @@ class CalendarStore:
         return None if row is None else _row(row)
 
     def between(self, start_ms: int, end_ms: int, zone: tzinfo | None) -> list[CalendarEvent]:
-        """The events that touch the period, the earliest first."""
         rows = self.conn.execute(
             "SELECT * FROM calendar_events WHERE (all_day = 0 AND start_ms < ? AND end_ms > ?)"
             " OR (all_day = 1 AND start_date <= ? AND end_date >= ?) ORDER BY id",
@@ -158,8 +137,6 @@ class CalendarStore:
 
 
 def _event_fields(args: Mapping[str, Any], zone: tzinfo | None, current: CalendarEvent | None = None) -> dict[str, Any]:
-    """The row `args` asks for, on top of `current` for a change: what is left out stays. A moved event
-    keeps how long it lasts, and a date without a time makes it all-day."""
     title = _title(args.get("title")) if "title" in args or current is None else current.title
     notes = _notes(args["notes"]) if args.get("notes") is not None else current.notes if current else ""
     start = _when(args["start"], zone) if args.get("start") is not None else None
@@ -201,7 +178,6 @@ def _iso(at_ms: int, zone: tzinfo | None) -> str:
 def _fields(args: Mapping[str, Any], zone: tzinfo | None, current: CalendarEvent | None = None) -> dict[str, Any]:
     try:
         fields = _event_fields(args, zone, current)
-        # Validate both projection and readback before a write; Windows cannot represent every parsed instant.
         if fields["all_day"]:
             _midnight(fields["start_date"], zone)
             _midnight(fields["end_date"], zone, 1)
@@ -216,9 +192,6 @@ def _fields(args: Mapping[str, Any], zone: tzinfo | None, current: CalendarEvent
 
 
 class OwnCalendar:
-    """The calendar's writes and what a tool reads. `shown` is everything the calendar shows, from Home's
-    projection (`home.HomeOverview.between`); without it, a list holds the own events alone."""
-
     def __init__(self, conn: sqlite3.Connection, *, notify: Callable[[str, dict], None] | None = None,
                  now_ms: Callable[[], int] = wall_clock_ms, tz: tzinfo | None = None) -> None:
         self.store = CalendarStore(conn, now_ms=now_ms)
@@ -276,8 +249,6 @@ class OwnCalendar:
         return {"deleted": True, "event": self.view(event)}
 
     async def tool(self, member_id: int, name: str, args: Mapping[str, Any]) -> dict[str, Any]:
-        """A `calendar_*` tool for a speaker. Every member shares the one calendar, so any of them changes
-        what any other added; a write keeps who added the event. CalendarError for a bad call."""
         if name == "calendar_list":
             return await self.listing(args)
         if name == "calendar_add":
@@ -297,8 +268,6 @@ class OwnCalendar:
             last = last if isinstance(last, str) else _local_date(last, zone)
         if last < first:
             raise CalendarError("bad_range")
-        # A longer period is read for its first LIST_MAX_DAYS days and says so, with what it did not read (R-CAL-09): a call
-        # that only said "bad_range" failed six times in the owner's use and told the model nothing it could mend at once.
         latest = (date.fromisoformat(first) + timedelta(days=LIST_MAX_DAYS - 1)).isoformat()
         asked_end = last
         if last > latest:
@@ -315,7 +284,6 @@ class OwnCalendar:
             listed["cut"] = {"limit_days": LIST_MAX_DAYS, "asked_end": asked_end, "read": f"{first} to {last}",
                              "note": f"The period was longer than {LIST_MAX_DAYS} days: only {first} to {last} is listed. "
                                      f"For the rest ask again from {more}."}
-        # No Google entry means none only when this says connected: a model must not report "nothing" for what it could not read.
         return {**listed, "google": await self.google_state()} if self.google_state else listed
 
     @staticmethod
@@ -338,7 +306,6 @@ class OwnCalendar:
 
 
 def own_item(event: CalendarEvent, zone: tzinfo | None, name: str = "", avatar: str = "") -> dict[str, Any]:
-    """An own event as Home and the Calendar page read it, among what is computed."""
     start_ms, end_ms = event.span_ms(zone)
     return {"id": f"own:{event.id}", "kind": "own", "title": event.title, "summary": "", "at_ms": start_ms, "end_ms": end_ms,
             "member_id": -1 if event.added_by is None else event.added_by, "name": name, "avatar": avatar, "turn_id": None,

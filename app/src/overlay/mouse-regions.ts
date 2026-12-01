@@ -1,7 +1,6 @@
 export interface ControlRect { x: number; y: number; width: number; height: number }
 export interface MouseReport { revision: number; rects: ControlRect[]; held: boolean }
 
-/** Reports CSS hit areas in physical client pixels; the shell supplies the desktop origin. */
 export function reportMouseRegions(root: HTMLElement, send: (report: MouseReport) => Promise<unknown>,
   selector = ".ask-card, .ask-btn, #ask-expand, #overlay-stop") {
   let revision = 0, held: HTMLElement | undefined, pointer: number | undefined, cancelledClick: number | undefined;
@@ -33,7 +32,6 @@ export function reportMouseRegions(root: HTMLElement, send: (report: MouseReport
     const signature = JSON.stringify(report);
     if (signature === previous) return;
     previous = signature;
-    // A slow IPC response cannot let an older press overtake a release or a hide.
     pending = pending.then(() => send(report)).then(() => {}, error => { previous = ""; console.warn("floating controls could not be reported", error); });
   };
   function schedule(): void { if (!disposed && !frame) frame = requestAnimationFrame(measure); }
@@ -43,7 +41,7 @@ export function reportMouseRegions(root: HTMLElement, send: (report: MouseReport
     if (event.button !== 0 || !target || !root.contains(target) || !target.matches(selector) || !visible(target)) return;
     cancelledClick = undefined;
     held = target; pointer = event.pointerId;
-    try { target.setPointerCapture(event.pointerId); } catch { /* The webview may already have cancelled the pointer. */ }
+    try { target.setPointerCapture(event.pointerId); } catch { }
     flush();
   };
   const up = (event: PointerEvent): void => {
@@ -54,7 +52,6 @@ export function reportMouseRegions(root: HTMLElement, send: (report: MouseReport
     }
     release();
   };
-  // Pointer capture must not turn a normal drag-off cancellation into an approval or Stop.
   const click = (event: MouseEvent): void => {
     if (event instanceof PointerEvent && event.pointerId === cancelledClick) {
       cancelledClick = undefined; event.preventDefault(); event.stopImmediatePropagation();

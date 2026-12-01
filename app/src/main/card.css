@@ -20,16 +20,12 @@
 .card-well { min-width: 0; border-radius: var(--r-sm); background: var(--surface-2); overflow: clip; }
 :root[data-theme="dark"] .card-well { background: var(--content); }
 .card-well > :not(:last-child) { border-bottom: 1px solid var(--edge); }
-/* A card's buttons stand at its right, the primary rightmost and the others to its left, as in a dialog. The primary stays first in the markup, so it is still the first one Tab reaches. */
 .conversation-card .card-actions { display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; grid-column: auto; }
 .conversation-card .btn { transform: none; }
 .conversation-card .card-actions .pri, .conversation-card .sc-form .pri, .conversation-card .question-submit .pri { background: var(--card-primary); color: var(--card-primary-ink); border: 1px solid var(--card-primary-edge); }
-/* A primary that cannot be pressed yet (Save before a key is typed) is faded whole: no edge lighter than its fill in dark. */
 .conversation-card :is(.card-actions, .sc-form, .question-submit) .pri:disabled { border-color: transparent; }
-/* A card's text buttons are a little taller than the compact ones, not hugging their words to the limit: the field height. */
 .conversation-card :is(.card-actions, .question-submit) .btn:not(.icon) { min-height: var(--h-field); padding-block: 0; line-height: calc(var(--h-field) - 2px); }
 .computer-suggestion-card .card-actions .computer-suggestion-action { width: 100%; justify-content: space-between; text-align: start; white-space: normal; }
-/* The quiet way out stands left of the others, as Cancel does beside a dialog's action. */
 .conversation-card .card-actions > .card-quiet { background: transparent; border-color: transparent; color: var(--text-2); }
 .card-disclosure-toggle.btn { display: flex; align-items: center; gap: 6px; padding: 1px 8px; margin-inline: -8px; border: 0; background: transparent; color: var(--text-2); font-size: var(--fs-xs); min-height: var(--h-ctl-sm); }
 .card-disclosure-toggle > svg { width: 16px; height: 16px; }
@@ -52,12 +48,8 @@
 .conversation-card .question-choices { display: flex; flex-direction: column; }
 .question-choices .question-choice { display: flex; justify-content: start; align-items: start; gap: 10px; width: 100%; border: 0; border-radius: 0; padding: 10px 12px; text-align: start; white-space: normal; background: transparent; }
 [data-choice-letter] { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 22px; flex: 0 0 20px; border-radius: var(--sp-1); background: var(--hover); color: var(--text-3); }
-/* The answer field and its button stand as one row at the same height (the judge: the 送出回答 button was 22 px beside a 30 px field, R-UI-17). */
 .question-submit { display: flex; align-items: stretch; gap: 8px; }
 .question-submit input { flex: 1; width: 0; }
-/* The question card, a form of choices: rows with hairlines in a well, a square letter badge before the words (a check on a row chosen
-   on a several-choice card), an optional grey line under the words, and the owner's own answer as the last row, a field that grows to three lines with its
-   pill at the right once something is typed. */
 .owner-question .question-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .owner-question .question-note { color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.4; }
 .owner-question [data-choice-letter] > svg { display: none; width: 16px; height: 16px; }
@@ -67,7 +59,6 @@
 .owner-question .question-own { display: flex; align-items: flex-end; gap: 8px; padding: 6px 8px 6px 12px; }
 .owner-question .question-own textarea { flex: 1; width: 0; resize: none; min-height: calc(var(--h-field) - 2px); max-height: calc(3lh + 8px); padding: 4px 0; border-color: transparent; background: transparent; line-height: 1.5; overflow-y: auto; }
 .owner-question .question-own .btn { flex: 0 0 auto; }
-/* An answered card is its title and one row: the words in the quiet colour, a check at the right; the whole words open when they were cut to the line. */
 .owner-question .question-answer-line.btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 0; padding: 10px 12px; border: 0; border-radius: 0; background: transparent; color: var(--text-2); text-align: start; }
 .owner-question .question-answer-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .owner-question .question-answer-line[aria-expanded="true"] .question-answer-text { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
@@ -81,14 +72,11 @@
 .key-card .card-status.is-waiting i { width: 6px; height: 6px; border: 0; background: var(--warn); animation: none; }
 .key-card .sc-form { flex-wrap: nowrap; align-items: flex-start; }
 .key-card .sc-field { min-width: 0; }
-/* The field and its button are one row of one height, at every width. */
 .key-card .sc-form :is(input, .btn) { box-sizing: border-box; height: var(--h-field); min-height: var(--h-field); }
 .key-card .sc-form .btn { flex-shrink: 0; }
-/* A program key that is no secret (#281): one quiet choice under the field, and the least length while a secret one is shorter. */
 .conversation-card .sc-login { flex-direction: column; }
 .card-shield { display: flex; align-items: start; gap: 6px; font-size: var(--fs-2xs); color: var(--text-3); margin: 0; }
 .card-shield svg { width: 16px; height: 16px; flex: 0 0 16px; }
-/* Its line is inside and takes no room, so a seat's 1280:900 picture fills it with no dark sliver (as `.desktop-screen`). */
 .card-computer-screen { width: 100%; aspect-ratio: 16/9; box-shadow: inset 0 0 0 1px var(--edge); border-radius: var(--r-sm); background: var(--content); padding: 0; overflow: clip; }
 .card-computer-screen iframe { width: 100%; height: 100%; border: 0; pointer-events: none; }
 .conversation-card .draft-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -108,21 +96,16 @@
 .conversation-card .inline-connection-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .conversation-card .cn-fields { margin: 0; }
 .inline-connection-setup .cn-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The owner's own Google (google-card.ts): the text to copy into Google Cloud, a read-only field under its name with the copy button at the right. */
 .google-setup .card-detail:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; white-space: normal; }
 .cn-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .cn-copy-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cn-copy .field { width: 100%; min-width: 0; resize: none; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
-/* The scopes are two lines in a field that is as tall as they are: the shared field height is for one line. */
 .cn-copy textarea.field { display: block; height: auto; padding-block: 6px; line-height: 1.5; white-space: pre; }
 .google-setup .cn-steps { margin: 0; }
 .card-computer-screen { position: relative; }
 .card-computer-screen > button { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; z-index: 1; }
-/* The hit target keeps the preview visible; a theme hover fill would wash out its frame-coloured icon. */
 .card-computer-screen > .btn:hover:not(:disabled), .card-computer-screen > .btn:active:not(:disabled) { background: transparent; }
 .card-computer-screen > iframe { height: 100%; }
-/* A message that could not be sent starts where the field it came from starts, a card no wider than any other card
-   (R-UI-45: centred in the composer, it floated between two empty gutters). */
 .composer-failure { margin: 0 0 8px; }
 .conversation-card .mcp-fields { padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .conversation-card .mcp-field { min-width: 0; }
@@ -137,17 +120,12 @@
 .conversation-card .draft-more-toggle { padding: 6px 8px; }
 
 .ra-body > .conversation-card, [data-desktop-slot] > .conversation-card { margin-top: 12px; }
-/* The cards of what the panel sends into the conversation: where a bot is made beside its field,
-   a pairing code, and what a template brings. */
 .card-actions-inline { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .pair-code .code { font-family: var(--mono); font-size: var(--fs-lg); letter-spacing: 0.14em; }
 .template-facts { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); color: var(--text-2); }
-/* The service link wraps inside the template card. */
 .template-where { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); color: var(--text-2); }
 .template-path { overflow-wrap: anywhere; user-select: text; }
 
-/* A waiting card scrolled out of sight (card-float.ts): a pill in its member's colour names it at the top of the conversation.
-   Its press stands the card itself over the thread, and its arrow scrolls back to where the card was born. */
 .card-float { position: absolute; top: calc(var(--pa-top) + var(--sp-2)); left: 50%; z-index: 4; display: flex; align-items: center; gap: 2px; max-width: min(420px, calc(100% - 2 * var(--sp-4))); padding: 4px; border-radius: var(--r-pill); background: var(--card-float-fill); box-shadow: var(--pop); transform: translateX(-50%); }
 .card-float[hidden] { display: none; }
 .card-float .btn { height: var(--h-menu); min-height: var(--h-menu); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--card-float-ink); font-size: var(--fs-sm); }

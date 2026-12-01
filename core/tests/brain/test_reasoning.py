@@ -1,6 +1,3 @@
-"""A model's reasoning never becomes its reply. Every provider path is exercised through httpx.MockTransport, so no test
-touches the network and none leaves a request running."""
-
 import json
 
 import httpx
@@ -29,7 +26,6 @@ THOUGHT = "The user asks about a ticker, so I should check the price first."
     ("<THINK>plan</THINK>Done.", "Done.", "plan"),
     ("<think>it never stopped thinking", "", "it never stopped thinking"),
     ("plan it all</think>The answer.", "The answer.", "plan it all"),
-    # Only what leads the text is reasoning: the model's own mention of the tag is its words.
     ("Wrap it in <think>…</think> tags.", "Wrap it in <think>…</think> tags.", ""),
     ("Use `</think>` to close it.", "Use `</think>` to close it.", ""),
     ("Answer first.\n<think>later</think>", "Answer first.\n<think>later</think>", ""),
@@ -79,9 +75,6 @@ def compatible(http):
     return CompatibleProvider("openai", "https://api.openai.com/v1", lambda: "sk-test", http=http)
 
 
-# --- a reasoning block inside the content, whole or streamed ----------------------------------------------------
-
-
 @pytest.mark.parametrize("make", [None, compatible], ids=["openrouter", "compatible"])
 async def test_a_think_block_in_the_whole_reply_is_thinking_and_not_the_answer(make):
     turn = await ask(lambda request: httpx.Response(200, json=whole(f"<think>{THOUGHT}</think>AAPL is 190.")), make=make)
@@ -128,9 +121,6 @@ async def test_reasoning_beside_the_content_never_reaches_it(field):
     assert streamed.content == "AAPL is 190."
 
 
-# --- the native providers ---------------------------------------------------------------------------------------
-
-
 async def test_anthropic_thinking_blocks_are_not_the_reply():
     body = {"model": "claude-test", "stop_reason": "end_turn", "usage": {"input_tokens": 3, "output_tokens": 3},
             "content": [{"type": "thinking", "thinking": THOUGHT, "signature": "s"}, {"type": "redacted_thinking", "data": "x"},
@@ -148,9 +138,6 @@ async def test_bedrock_reasoning_blocks_are_not_the_reply():
                      make=lambda http: BedrockProvider("bedrock", "https://bedrock-runtime.us-east-1.amazonaws.com", lambda: credentials,
                                                        region="us-east-1", http=http))
     assert turn.content == "AAPL is 190." and turn.reasoning == "again"
-
-
-# --- the turn: the thinking part gets the reasoning, the reply never does -------------------------------------
 
 
 def turn_of(content, reasoning=""):

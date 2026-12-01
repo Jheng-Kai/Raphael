@@ -1,21 +1,14 @@
-"""A member's file search on its own computer, as Claude Code's Glob and Grep, on ripgrep (R-FILE-04, R-FILE-05).
-
-The fake docker answers ripgrep from a script: these tests prove the command line the computer is sent and what is
-made of ripgrep's answer, not ripgrep itself (it is in the computer image, `computer/image/Dockerfile`).
-"""
-
 import pytest
 
 from raphael_core.computer.vm import GUEST, Result
 
 from .test_file_tools import GuestRuntime, computer, use  # noqa: F401
+from .test_vm import CHECKPOINT
 
 SKIPPED = ("!.git", "!.browser-profiles", "!.raphael-checkpoints", "!.raphael-jobs")
 
 
 class Ripgrep:
-    """The answers ripgrep gives, one per call, and the arguments each call was given (what follows the folder)."""
-
     def __init__(self, runtime, *answers):
         self.answers, self.seen = list(answers), []
         original = runtime.__class__.__call__
@@ -46,9 +39,6 @@ async def search(hub, runtime, name, *answers, **arguments):
     return result, rg
 
 
-# --- grep -----------------------------------------------------------------------------------------------------------
-
-
 async def test_grep_lists_the_files_that_match_newest_first_as_claude_codes_default(computer):
     hub, runtime = computer
     result, rg = await search(hub, runtime, "grep", answer("./b.py", "./sub/a.py"), pattern="def main", glob="*.py")
@@ -58,7 +48,6 @@ async def test_grep_lists_the_files_that_match_newest_first_as_claude_codes_defa
     assert {"--files-with-matches", "--sortr=modified", "--hidden", "--null", "--no-messages"} <= set(sent)
     assert sent[-2:] == ["--regexp", "def main"]
     globs = [sent[index + 1] for index, flag in enumerate(sent) if flag == "--glob"]
-    # The member's filter first and the skipped folders last: ripgrep lets the later glob win.
     assert globs == ["*.py", *SKIPPED]
 
 
@@ -127,7 +116,6 @@ async def test_no_match_is_a_result_and_a_bad_pattern_or_path_says_why(computer)
     assert not bad.ok and bad.kind == "search_failed" and "unclosed group" in bad.text
     gone, _ = await search(hub, runtime, "grep", Result(3, "", ""), pattern="x", path="nowhere")
     assert not gone.ok and gone.kind == "path_missing" and gone.text == f"Path does not exist: {GUEST}/nowhere"
-    # Matches found while some files could not be read are still the matches.
     partial, _ = await search(hub, runtime, "grep", answer("./a.txt", code=2), pattern="x")
     assert partial.ok and f"{GUEST}/a.txt" in partial.text
 
@@ -138,9 +126,6 @@ async def test_a_pattern_that_starts_with_a_dash_is_a_pattern_and_a_file_path_is
     assert result.ok and result.text == f"Found 1 file\n{GUEST}/docs/notes.md"
     folder, sent = flags(rg.seen[0])
     assert folder == f"{GUEST}/docs/notes.md" and sent[-2:] == ["--regexp", "-v"]
-
-
-# --- glob -----------------------------------------------------------------------------------------------------------
 
 
 async def test_glob_lists_matching_files_newest_first_and_at_most_a_hundred(computer):
@@ -179,5 +164,5 @@ async def test_a_search_takes_no_checkpoint_and_no_screen(computer, name):
     hub, runtime = computer
     result, _ = await search(hub, runtime, name, answer(code=1), pattern="x")
     assert result.ok
-    assert not any(any(str(arg).startswith('"""Guest-only file checkpoints') for arg in args) for args, _ in runtime.calls)
+    assert not any(CHECKPOINT in args for args, _ in runtime.calls)
     assert not hub.leases

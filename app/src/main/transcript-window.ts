@@ -1,7 +1,5 @@
-/** A turn includes two messages, work and cards, so it needs a smaller cold window than message-only transcripts. */
 export const TRANSCRIPT_WINDOW = { initial: 25, step: 20, maximum: 100, margin: 300 } as const;
 
-/** Stable keys keep a reading window independent of history pages, prepends and new arrivals. */
 export class TranscriptWindow {
   private keys: string[] = [];
   private start?: string;
@@ -18,9 +16,7 @@ export class TranscriptWindow {
   reset(): void { this.keys = []; this.start = this.end = undefined; this.following = true; this.startIndex = this.endIndex = 0; }
   latest(): void { this.start = this.end = undefined; this.following = true; }
 
-  /** The window as it is: put back with `restore`, once the keys it spans are drawn again (a page opened from the Library). */
   snapshot(): { start?: string; end?: string; following: boolean } { return { start: this.start, end: this.end, following: this.following }; }
-  /** Puts a window back; false (nothing changed) when a turn it spans is not among the turns now known. */
   restore(was: { start?: string; end?: string; following: boolean }): boolean {
     if ((was.start !== undefined && !this.keys.includes(was.start)) || (was.end !== undefined && !this.keys.includes(was.end))) return false;
     this.start = was.start; this.end = was.end; this.following = was.following;
@@ -74,7 +70,6 @@ export class TranscriptWindow {
   }
 }
 
-/** The same sentinel and exact anchor preservation for private conversations and rooms. */
 export function mountTranscriptWindow(scroll: HTMLElement, thread: HTMLElement, window: TranscriptWindow, options: {
   draw(): void; older(): Promise<void>; canOlder(): boolean;
 }): { sync(): void; stop(): void } {
@@ -93,14 +88,12 @@ export function mountTranscriptWindow(scroll: HTMLElement, thread: HTMLElement, 
   const extend = async (earlier: boolean): Promise<void> => {
     if (expanding || scroll.closest("[hidden]")) return;
     expanding = true;
-    // Keep one existing turn in place even when the other end of the capped range is removed.
     const viewport = scroll.getBoundingClientRect();
     const nodes = [...thread.children].filter(node => node.classList.contains("tn")) as HTMLElement[];
     let low = 0, high = nodes.length;
     while (low < high) { const middle = (low + high) >> 1; if (nodes[middle]!.getBoundingClientRect().bottom > viewport.top + 2) high = middle; else low = middle + 1; }
     const anchor = nodes[low], before = anchor?.getBoundingClientRect().top;
     try {
-      // A partial page must not turn a 20-turn prepend into a five-turn stop at the page boundary.
       if (earlier && window.before < TRANSCRIPT_WINDOW.step && options.canOlder()) {
         await options.older();
         if (anchor && !anchor.isConnected) return;
@@ -126,8 +119,6 @@ export function mountTranscriptWindow(scroll: HTMLElement, thread: HTMLElement, 
   const onScroll = (): void => {
     if (!observer) { schedule(); return; }
     armed = true;
-    // Intersections already tell us whether paging is possible. Automatic
-    // following far from the older sentinel needs no scroll-position read.
     if (nearTop || (window.after && nearBottom)) schedule();
   };
   const onWheel = (event: WheelEvent): void => { if (event.deltaY < 0) armed = true; schedule(); };

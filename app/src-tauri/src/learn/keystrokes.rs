@@ -1,18 +1,9 @@
-//! A conservative ASCII-edit fallback over known single-line ASCII/BMP CJK pasted text.
-//!
-//! Nothing here may panic on a bad index: the text is the user's, and a panic message would quote
-//! it. Every position is checked against the text before it is used, and anything that does not
-//! add up ends the reconstruction instead.
-
 use std::ops::Range;
 
 use handy_keys::EditEvent;
 
 use super::corrections::{Revision, Tracker};
 
-/// Reconstructs only the pasted region, initially selected nowhere with its caret at the end.
-/// A successful ordinary paste establishes that starting position. A custom editor moving the
-/// caret without exposing UIA text cannot be reconstructed reliably; unsupported input fails closed.
 pub struct Keystrokes {
     state: Option<State>,
     complete: bool,
@@ -26,25 +17,16 @@ struct State {
     tracker: Tracker,
 }
 
-/// What Enter means in the field being followed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnterKey {
-    /// It sends the field: a chat box, a single-line input. What is there is final.
     Submit,
-    /// It may accept a suggestion or add a line, and the keys alone cannot show which (a code
-    /// editor: IntelliSense turns the typed word into another one). Nothing can be learned.
     Invalidate,
 }
 
-/// What one event did to the reconstruction.
 enum Step {
-    /// The text changed and the tracker follows it.
     Edited,
-    /// Only the caret or the selection moved.
     Moved,
-    /// Enter ended the edit: what is there is final.
     Submitted,
-    /// The event cannot be followed; the reconstruction must be dropped.
     Lost,
 }
 
@@ -66,8 +48,6 @@ fn known_character(character: char) -> bool {
     )
 }
 
-/// The start of the character that ends at `at`; `None` at the start of the text, and when `at`
-/// is not a character boundary of it.
 fn previous_boundary(text: &str, at: usize) -> Option<usize> {
     text.get(..at)?
         .char_indices()
@@ -75,8 +55,6 @@ fn previous_boundary(text: &str, at: usize) -> Option<usize> {
         .map(|(offset, _)| offset)
 }
 
-/// The end of the character that starts at `at`; `None` at the end of the text, and when `at` is
-/// not a character boundary of it.
 fn next_boundary(text: &str, at: usize) -> Option<usize> {
     text.get(at..)?
         .chars()
@@ -84,8 +62,6 @@ fn next_boundary(text: &str, at: usize) -> Option<usize> {
         .map(|character| at + character.len_utf8())
 }
 
-/// Replaces `range` of `text` with `with`, or says no (and leaves `text` alone) unless both ends
-/// are character boundaries inside it.
 fn replace(text: &mut String, range: Range<usize>, with: &str) -> bool {
     let fits = range.start <= range.end
         && text.is_char_boundary(range.start)
@@ -184,13 +160,11 @@ impl State {
 }
 
 impl Keystrokes {
-    /// For a field where Enter sends.
     #[cfg(test)]
     pub fn new(pasted: &str) -> Option<Self> {
         Self::with_enter(pasted, EnterKey::Submit)
     }
 
-    /// Like [`Keystrokes::new`], for a field where Enter means `enter`.
     pub fn with_enter(pasted: &str, enter: EnterKey) -> Option<Self> {
         if pasted.is_empty() || pasted.len() > MAX_TEXT || !pasted.chars().all(known_character) {
             return None;
@@ -208,7 +182,6 @@ impl Keystrokes {
     }
 
     pub fn apply(&mut self, event: EditEvent) {
-        // A late safety invalidation must also discard an already submitted draft.
         if event == EditEvent::Invalidated {
             self.state = None;
             return;
@@ -245,7 +218,6 @@ impl Keystrokes {
 mod tests {
     use super::*;
 
-    /// The dictated span changed, from a text holding `misheard` to one holding `word`.
     fn assert_revised(revision: Option<Revision>, misheard: &str, word: &str) {
         let revision = revision.expect("a revision");
         assert!(revision.pasted.contains(misheard), "{revision:?}");
@@ -281,7 +253,6 @@ mod tests {
     #[test]
     fn offsets_that_are_not_character_boundaries_find_no_neighbour() {
         let text = "A\u{4e2d}";
-        // 1 and 4 are the boundaries inside and at the end; 2 and 3 split the 3-byte character.
         assert_eq!(previous_boundary(text, 1), Some(0));
         assert_eq!(previous_boundary(text, 4), Some(1));
         assert_eq!(next_boundary(text, 0), Some(1));
@@ -320,7 +291,6 @@ mod tests {
         ];
         for event in events {
             let mut keys = Keystrokes::new("A\u{4e2d}B").unwrap();
-            // Corrupt the position the way a logic error elsewhere might.
             let state = keys.state.as_mut().unwrap();
             state.caret = 2;
             state.anchor = 2;
@@ -371,7 +341,6 @@ mod tests {
         for _ in 0..6 {
             keys.apply(EditEvent::Left { shift: true });
         }
-        // The user typed "Ali" and IntelliSense completed it on Enter into something else.
         typed(&mut keys, "Ali");
         keys.apply(EditEvent::Enter);
         assert_eq!(keys.text(), None);
@@ -398,7 +367,6 @@ mod tests {
         keys.apply(EditEvent::Enter);
         assert!(keys.is_complete());
         assert_eq!(keys.text(), Some(PASTED));
-        // The default is the same.
         let mut keys = Keystrokes::new(PASTED).unwrap();
         keys.apply(EditEvent::Enter);
         assert!(keys.is_complete());
@@ -535,7 +503,6 @@ mod tests {
 
     #[test]
     fn any_sequence_of_keys_leaves_valid_text_and_never_panics() {
-        // A tiny deterministic generator (xorshift): the point is to meet odd boundaries.
         let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
         let mut next = move || {
             seed ^= seed << 13;
@@ -569,7 +536,6 @@ mod tests {
                         _ => EditEvent::Left { shift: false },
                     };
                     keys.apply(event);
-                    // Whatever was left is still a whole string, and its pairs can be asked for.
                     let _ = keys.text().map(str::len);
                     let _ = keys.revision();
                 }

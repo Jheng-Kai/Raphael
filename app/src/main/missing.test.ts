@@ -106,9 +106,6 @@ test("a dictionary notice that could not be delivered names the dictionary and o
 });
 
 test("the Accessibility note opens its pane with the card that drags the app into its list, says how to add the app there with +, and never clears the app's entry", async () => {
-  // Cleared while macOS's own question was up, the app was missing from the list that question opened, with no switch to
-  // turn on: the note's button opens the pane with the card under it (R-PRIV-AX-02), the pane alone if that fails, and the
-  // note's words say to add the app with + when it is not listed.
   const api = await import("./api");
   expect("repairAccessibility" in api).toBe(false);
   const open = vi.spyOn(api, "openLink").mockResolvedValue(undefined);

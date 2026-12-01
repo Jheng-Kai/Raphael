@@ -1,9 +1,4 @@
-"""Named DuckDB work through vm_exec.
-
-Only the member workspace is used; no host data engine.
-
-Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
-"""
+# Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
 
 import base64
 import inspect
@@ -31,7 +26,6 @@ def command_for(arguments):
     source = base64.b64encode(inspect.getsource(dataset_runtime).encode()).decode()
     data = base64.b64encode(json.dumps(arguments).encode()).decode()
     runner = ("import base64;exec(compile(base64.b64decode(" + repr(source) + "),'<dataset>','exec'))")
-    # The bootstrap itself checks symlink containment before creating its private venv.
     bootstrap = """import fcntl,os,pathlib,subprocess,sys
 root=pathlib.Path('/home/cua/workspace').resolve()
 folder=root/'.raphael-data'
@@ -110,7 +104,6 @@ async def run_dataset(arguments, call, store=None, *, member_key=None):
         process = json.loads(result.text)
         if process.get("exit_code", process.get("code", 0)) != 0:
             return PluginResult(False, "tool_error", "Dataset work failed in the member computer. Check the import, SQL or first-use dependency installation; no host operation was used.")
-        # vm_exec concatenates stdout and stderr; first-use pip diagnostics follow our JSON stdout.
         data = json.loads(process.get("output", process.get("stdout", "{}")).splitlines()[0])
         if data.get("error"):
             return PluginResult(False, "tool_error", json.dumps(data))

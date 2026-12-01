@@ -1,5 +1,3 @@
-"""Connector RPC contract and managed tool policy, independent of the later UI."""
-
 import asyncio
 import json
 import logging
@@ -36,24 +34,17 @@ GOOGLE_SERVER = "connectors_google"
 _CALENDAR_READ = ContextVar("calendar_read", default=None)
 logger = logging.getLogger(__name__)
 RPC_TIMEOUT_S = 120.0
-# How long the app store's list of apps counts as fresh, and the file that keeps the last good one between runs.
 CATALOG_TTL_S = 3600
 CATALOG_FILE = "connectors-catalog.json"
-# A sign-in that was started and not finished is given up after this long (the wait for the browser ends then too),
-# and the account Composio made for it goes with it.
 WAITING = ("INITIALIZING", "INITIATED")
 SIGN_IN_LIMIT_S = 600
-# The accounts are read this long after start and then this often, so that one that stopped is told while the apps are shut.
 WATCH_FIRST_S = 60
 WATCH_EVERY_S = 1200
-# A read of the accounts that the window asks for when it opens an app's page is not repeated within this long.
 ACCOUNTS_FRESH_S = 30
-# What `_signing_in` holds while the built-in Google sign-in waits: the account ids of Composio never look like this.
 GOOGLE_SIGN_IN = "google"
 
 
 def _created_at(value) -> float | None:
-    """When Composio made an account, in seconds since 1970, from its `created_at`; None when it says nothing usable."""
     if not isinstance(value, str):
         return None
     try:
@@ -84,7 +75,6 @@ def _names(value) -> list[str]:
 
 
 def _validate(value, schema: dict) -> bool:
-    """Validate the small private Google surface before creating a request."""
     kind = schema.get("type")
     types = {"string": str, "integer": int, "boolean": bool, "object": dict, "array": list}
     if kind in types and type(value) is not types[kind]:
@@ -116,10 +106,8 @@ class ConnectorsService:
     def __init__(self, directory, vault, integrations, *, transport=None, open_browser=open_in_browser,
                  sleep=asyncio.sleep, now=time.monotonic, poll_timeout=600, google_listener=None, wall=time.time) -> None:
         self.store = ConnectorStore(directory)
-        # The list of apps outlives a run: `now` is monotonic and means nothing next time, so the file holds `wall` time.
         self._catalog_path, self._wall = directory / CATALOG_FILE, wall
-        self._catalog_read = False  # whether the file was looked at since the key last changed
-        # Counts the keys saved: a list fetched with an earlier key is never kept once another key took its place (#320).
+        self._catalog_read = False
         self._key_generation = 0
         self._catalog_renewal: asyncio.Task | None = None
         self._catalog_lock = asyncio.Lock()
@@ -132,10 +120,7 @@ class ConnectorsService:
         self._lock = asyncio.Lock()
         self._multi_account_session = ""
         self._connect_task: asyncio.Task | None = None
-        # Set when the sign-in page of the sign-in under way has been opened for the owner (a card tells a sign-in that is
-        # still being set up from one that waits in the browser).
         self.page_opened = asyncio.Event()
-        # The accounts a sign-in of this run is waiting for: a read of the list never gives these up before the wait ends.
         self._signing_in: set[str] = set()
         self._tool_catalog: dict[str, list[dict]] = {}
         self._tool_load_locks: dict[str, asyncio.Lock] = {}
@@ -143,15 +128,12 @@ class ConnectorsService:
         self._important: dict[str, set[str]] = {}
         self._notify = lambda: None
         self._tell_lost = lambda entry: None
-        # The accounts told as lost in this run: each is told once, and again only after it worked in between.
         self._told_lost: set[str] = set()
         self._watch: asyncio.Task | None = None
-        # When the accounts were last read from Composio (`now`), for a read that must not be repeated at once.
         self._read_at: float | None = None
         self._transport = transport
         integrations.managed = self
         integrations._connector.managed_opener = self.open_managed
-        # Existing cached tool lists must already obey connector policy before any RPC runs.
         for server in integrations._config.servers():
             if server.managed_by and server.id not in (COMPOSIO_SERVER, GOOGLE_SERVER):
                 server.enabled = False
@@ -183,11 +165,8 @@ class ConnectorsService:
 
     def _handler(self, handler, name):
         async def operation(params):
-            # A whole operation has a ceiling, including pagination, lock acquisition and browser launch.
             budget = self.poll_timeout + RPC_TIMEOUT_S if name == "connect" else 120 + RPC_TIMEOUT_S if name == "google.connect" else RPC_TIMEOUT_S
             async with asyncio.timeout(budget):
-                # These take the lock themselves, for the steps that need it and never for a wait: a sign-in waits in the browser
-                # for up to ten minutes, and nothing else the owner presses may queue behind it.
                 if name in {"catalog", "categories", "toolkit", "status", "remove_account", "connect", "disconnect", "reveal_key",
                             "google.configure", "google.connect"}:
                     return await handler(params)
@@ -222,14 +201,10 @@ class ConnectorsService:
             except RpcError:
                 raise
             except Exception:
-                # The router normally logs exception tracebacks; never let secret-bearing
-                # vault, browser, callback or HTTP exception messages reach that path.
                 raise RpcError(INTERNAL_ERROR, "Connector operation failed") from None
         return run
 
     async def _open(self, url: str) -> None:
-        """Open a sign-in page for the owner. A browser that cannot be opened is its own named failure, never an
-        internal error: the exception may carry the link, which is never shown or logged."""
         try:
             await self.open_browser(url)
         except asyncio.CancelledError:
@@ -274,7 +249,6 @@ class ConnectorsService:
     @staticmethod
     def account_view(account, previous=()):
         old = next((a for a in previous if a["id"] == account["id"]), {})
-        # Keep only public address metadata; never copy provider tokens or auth state.
         data = account.get("data") if isinstance(account.get("data"), dict) else {}
         address = account.get("email") or data.get("email") or ""
         label = old.get("label") or (address if isinstance(address, str) and len(address) <= 100 else "")
@@ -289,28 +263,22 @@ class ConnectorsService:
         alias = account.get("alias", old.get("alias"))
         if isinstance(alias, str) and alias.strip():
             view["alias"] = alias[:320]
-        # When Composio made the account: all that tells two accounts without an address or a name apart (a key's account).
         created = _created_at(account.get("created_at")) or old.get("created_at")
         if created:
             view["created_at"] = created
         if account["status"] in WAITING:
-            # When a sign-in began: Composio's own created time, else the time Raphael started it. A sign-in nobody can
-            # date (one an earlier build left behind) has none, and counts as old.
             since = _created_at(account.get("created_at")) or old.get("since")
             if since:
                 view["since"] = since
         return view
 
     def _stale(self, account) -> bool:
-        """Whether a sign-in still waiting has outlived the limit and is not the one being waited for now."""
         if account["status"] not in WAITING or account["id"] in self._signing_in:
             return False
         since = account.get("since")
         return not since or self._wall() - since > SIGN_IN_LIMIT_S
 
     async def _delete_account(self, account, *, revoke=False) -> None:
-        """Give one connected account back to Composio (an ACTIVE one is revoked there too). An account that is already
-        gone counts as given back; any other failure is raised and the account stays."""
         try:
             result = await self.composio.request("DELETE", "/connected_accounts/" + segment(account["id"]),
                                                  **({"params": {"revoke_on_delete": "true"}} if revoke else {}))
@@ -321,8 +289,6 @@ class ConnectorsService:
                 raise
 
     async def _delete_quietly(self, account) -> bool:
-        """The same for an account nobody asked about (a sign-in given up): Composio unreachable, or a key the Keychain
-        would not give (on a Mac), leaves it for the next read, which tries again; the list it was swept for still answers."""
         try:
             await self._delete_account(account)
         except (ConnectorFailure, KeyringError):
@@ -331,20 +297,15 @@ class ConnectorsService:
 
     @staticmethod
     def _settle(entry: Connector) -> None:
-        """The status of an app from its accounts: connected when any is, else the first one's, else not connected."""
         entry.status = "ACTIVE" if any(a["status"] == "ACTIVE" for a in entry.accounts) else (
             entry.accounts[0]["status"] if entry.accounts else "INACTIVE")
 
     async def _give_up(self, entry: Connector, account_id: str) -> None:
-        """A sign-in that ended without success leaves no account: the one it made, if it is still waiting, goes back to
-        Composio and off the list. One that became something else (connected, failed, expired) is not touched."""
         account = next((a for a in entry.accounts if a["id"] == account_id), None)
         if account is not None and account["status"] in WAITING and await self._delete_quietly(account):
             entry.accounts = [a for a in entry.accounts if a["id"] != account_id]
 
     async def _sweep(self) -> None:
-        """Give up every sign-in that waited longer than the limit (the page was closed, or the owner walked away).
-        Run whenever the accounts are read; an ACTIVE account is never touched. Composio unreachable: they stay."""
         for entry in self.store.connectors.values():
             if entry.kind != "composio":
                 continue
@@ -355,9 +316,6 @@ class ConnectorsService:
                 self._save()
 
     async def _end_sign_in(self, account_ids) -> bool:
-        """Whether one of these accounts is the one a sign-in is waiting for: that sign-in is ended first and its call is
-        waited for, so the account it made is given back by the sign-in itself (`_give_up`). Called before the lock is taken:
-        the sign-in needs the lock to finish."""
         task = self._connect_task
         if not self._signing_in.intersection(account_ids) or task is None or task.done():
             return False
@@ -366,10 +324,6 @@ class ConnectorsService:
         return True
 
     async def remove_account(self, params):
-        """Remove one account of an app. One that is waiting, expired, revoked, failed or not active goes at once; an
-        ACTIVE one is revoked at Composio first. The last connected account is the app itself: that is a disconnect.
-        Removing the account a sign-in waits for ends that sign-in first (the removal used to queue behind the sign-in's
-        lock until it timed out, and the account stayed listed)."""
         ended = await self._end_sign_in([params.get("account_id")])
         async with self._lock:
             return await self._remove_account(params, ended)
@@ -380,12 +334,10 @@ class ConnectorsService:
         if entry.kind != "composio":
             raise invalid_params("Only an app of Composio has accounts to remove")
         account = next((a for a in entry.accounts if a["id"] == account_id), None)
-        if account is None and ended:  # the sign-in just ended gave it back: removed, as asked
+        if account is None and ended:
             return {"connector": self._view(entry)}
         if account is None:
             raise invalid_params("No such connected account")
-        # The list is the last read of Composio, not Composio: counting its connected accounts from it could revoke the
-        # only one that works, and an account removed elsewhere is gone as asked.
         listed_active = sum(a["status"] == "ACTIVE" for a in entry.accounts)
         await self._reread()
         account = next((a for a in entry.accounts if a["id"] == account_id), None)
@@ -394,8 +346,6 @@ class ConnectorsService:
         active = account["status"] == "ACTIVE"
         if active and sum(a["status"] == "ACTIVE" for a in entry.accounts) == 1:
             if listed_active > 1:
-                # The owner chose one of several on a list that was out of date, and it is the only one that works: nothing is
-                # revoked on that. The list they see now is Composio's, and the last connected account is the app (a disconnect).
                 return {"connector": self._view(entry)}
             return await self._disconnect(entry)
         await self._delete_account(account, revoke=active)
@@ -407,7 +357,6 @@ class ConnectorsService:
     def _view(self, entry: Connector) -> dict:
         view = asdict(entry)
         view.pop("auth_config_id", None)
-        # With several accounts the newest is said, so that the one a sign-in just made is not guessed.
         dated = [a for a in view["accounts"] if a.get("created_at")]
         if entry.kind == "composio" and len(view["accounts"]) > 1 and dated:
             max(dated, key=lambda a: a["created_at"])["newest"] = True
@@ -418,7 +367,6 @@ class ConnectorsService:
                 "draft_only_enforced_by": "raphael"}
 
     async def catalog(self, params):
-        # Publish only a complete snapshot; a failed refresh must not replace the last good list.
         if not self.vault.filled(KEY):
             raise ConnectorFailure("missing_key")
         async with self._catalog_lock:
@@ -427,10 +375,9 @@ class ConnectorsService:
     async def _catalog(self):
         before = self._store_catalog
         if before is None and not self._catalog_read:
-            # A new run starts from the last good list on disk, which answers at once; an old one is renewed after.
             self._catalog_read = True
             saved = await asyncio.to_thread(self._read_saved_catalog)
-            if saved is not None and self._store_catalog is None:  # a fetch that finished meanwhile is newer
+            if saved is not None and self._store_catalog is None:
                 before = self._store_catalog = saved
                 if self.now() - saved[0] >= CATALOG_TTL_S:
                     self._renew_catalog()
@@ -462,11 +409,9 @@ class ConnectorsService:
                     if (not isinstance(meta, dict) or not isinstance(meta.get("categories", []), list)
                             or not isinstance(item.get("auth_schemes", []), list)):
                         raise ConnectorFailure("protocol")
-                    # Account state and auth configuration never reach the UI.
                     items.append({"slug": item["slug"], "name": item.get("name", item["slug"]),
                         "description": meta.get("description", ""), "logo": meta.get("logo", ""),
                         "categories": meta.get("categories", []), "tools_count": meta.get("tools_count", 0),
-                        # Every app can be added; `needs` says what the owner brings (see `toolkits`).
                         "needs": needs_of_row(item),
                         "no_auth": bool(item.get("no_auth")),
                         "auth_schemes": [str(x).lower() for x in item.get("auth_schemes", [])]})
@@ -485,12 +430,10 @@ class ConnectorsService:
                       "total_items": len(items), "truncated": truncated, "stale": False,
                       "stores_tool_payloads": True, "payload_retention_days": 365}
             if generation != self._key_generation:
-                # Fetched with the key that was replaced meanwhile: given to the one who asked, never kept or saved.
                 return result
             self._store_catalog = (self.now(), result)
             await asyncio.to_thread(self._save_catalog, result)
             if generation != self._key_generation:
-                # The key was replaced while the file was written: the old key's list leaves the disk as it left memory.
                 self._catalog_path.unlink(missing_ok=True)
             return result
         except ConnectorFailure:
@@ -499,7 +442,6 @@ class ConnectorsService:
             raise
 
     def _read_saved_catalog(self):
-        """The last good list from an earlier run as (monotonic time it was fetched, list), or None; the file is a cache."""
         try:
             raw = json.loads(self._catalog_path.read_text(encoding="utf-8"))
             result, fetched = raw["result"], raw["fetched_at"]
@@ -509,7 +451,6 @@ class ConnectorsService:
                 return None
         except (OSError, ValueError, KeyError, TypeError):
             return None
-        # A clock that went back counts the list as old.
         age = self._wall() - fetched
         return self.now() - (age if 0 <= age < CATALOG_TTL_S else CATALOG_TTL_S), {**result, "stale": False}
 
@@ -532,7 +473,6 @@ class ConnectorsService:
             async with asyncio.timeout(120):
                 result = await self._fetch_catalog(before)
         except (ConnectorFailure, TimeoutError, OSError) as exc:
-            # The old list stays, and the next ask tries again and says what went wrong (`stale`).
             logger.info("The list of apps was not renewed: %s", type(exc).__name__)
             return
         if before is None or (result["items"], result["categories"]) != (before[1]["items"], before[1]["categories"]):
@@ -544,15 +484,12 @@ class ConnectorsService:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
         self._catalog_renewal = self._watch = None
-        # A sign-in still waiting in the browser ends here, so that nothing is left half done when the core goes.
         await self._end_sign_in(set(self._signing_in))
 
     async def categories(self, params):
         return await self.composio.page("/toolkits/categories", cache=True)
 
     async def reveal_key(self, params):
-        """The saved Composio key, for the owner's Settings to show behind an eye (R-VAULT-07); empty when none is saved.
-        Only the owner's RPC calls this: no model tool does, and nothing here logs or keeps the key."""
         return {"key": self.vault.get(KEY) or ""}
 
     async def set_key(self, params, *, card_active=None):
@@ -571,7 +508,6 @@ class ConnectorsService:
                     raise ConnectorFailure("auth", error.status) from None
                 raise
         if card_active is not None:
-            # The card can be cancelled while the provider checks the key. It can only fill an empty vault slot.
             if not card_active():
                 raise ConnectorFailure("cancelled")
             if self.vault.filled(KEY):
@@ -603,7 +539,6 @@ class ConnectorsService:
                   "multi_account": MULTI_ACCOUNT,
                   "manage_connections": {"enable": False}, "workbench": {"enable": False},
                   "proxy_execute": {"enable": False}}
-        # An app added with a key, or with a developer app of the owner's own, signs in through its auth config.
         own = {slug: c.auth_config_id for slug, c in active.items() if c.auth_config_id}
         return {**config, "auth_configs": own} if own else config
 
@@ -676,20 +611,16 @@ class ConnectorsService:
         self.hub._changed()
 
     def needs_cached(self, slug: str) -> str | None:
-        """What an app of the catalog needs, from the list the store last read (None: it was never read)."""
         if self._store_catalog is None:
             return None
         return next((item["needs"] for item in self._store_catalog[1]["items"] if item["slug"] == slug), None)
 
     async def toolkit(self, params):
-        """What adding the toolkit asks of the owner and where they find it: the fields, never a value."""
         slug = _slug(params)
         data = await self.composio.request("GET", "/toolkits/" + segment(slug))
         return view_of(slug, str(data.get("name") or slug), plan_of(data))
 
     async def _auth_config(self, slug, name, plan, values) -> str:
-        """The auth config Composio keeps for this app: the owner's key goes to Composio here and nowhere else
-        (the owner's developer app, when it is that). Its id is all that stays."""
         body = {"toolkit": {"slug": slug}, "auth_config": {
             "type": "use_custom_auth", "authScheme": plan["scheme"] or "API_KEY", "name": f"Raphael {name}"[:60],
             "credentials": credentials_of(plan, values, "app")}}
@@ -703,7 +634,6 @@ class ConnectorsService:
         return ident
 
     async def _forget_auth_config(self, ident: str) -> None:
-        """Give an auth config back to Composio (one that was made for an add that did not finish, or whose app is gone)."""
         if ident:
             try:
                 await self.composio.request("DELETE", "/auth_configs/" + segment(ident))
@@ -721,7 +651,6 @@ class ConnectorsService:
         if problem == "bad_fields":
             raise invalid_params("fields must be text for the fields the app asks for")
         if problem and plan["needs"] != SIGN_IN:
-            # Nothing was given (or too little): the window asks for it before it asks to connect.
             raise ConnectorFailure("needs_key" if plan["needs"] == NEEDS_KEY else "needs_own_app")
         before = self.store.connectors.get("composio:" + slug)
         auth_id = await self._auth_config(slug, str(details.get("name") or slug), plan, values or {})
@@ -741,9 +670,6 @@ class ConnectorsService:
                 await self._forget_auth_config(before.auth_config_id)
 
     async def _connect_key(self, slug, details, plan, values, auth_id, replace=(), again=False):
-        """Add an app that signs in with the owner's own key: Composio makes the account from it, here, at once. With
-        `again` (a card or a row that connects the app anew) the account it made takes the place of the app's earlier ones
-        (`_replace`), so that a new key never leaves a second account beside the old one."""
         await self._session()
         state = {"authScheme": plan["scheme"] or "API_KEY", "val": {**credentials_of(plan, values, "account"), "status": "ACTIVE"}}
         try:
@@ -751,7 +677,7 @@ class ConnectorsService:
                 "auth_config": {"id": auth_id}, "connection": {"user_id": self.store.user_id, "state": state}})
         except ConnectorFailure as error:
             raise ConnectorFailure("key_rejected" if error.kind == "invalid_request" else error.kind, error.status) from None
-        state = values = None  # the key leaves this call with the request
+        state = values = None
         account_id = made.get("id")
         if not isinstance(account_id, str) or not account_id:
             raise ConnectorFailure("protocol")
@@ -779,8 +705,6 @@ class ConnectorsService:
         entry.description = (details.get("meta") or {}).get("description", "")
         entry.logo = (details.get("meta") or {}).get("logo", "")
         entry.status, entry.auth_config_id = "ACTIVE", auth_id
-        # The accounts the app had stay on the list (Composio keeps them, and the next read would bring them back) unless
-        # the new one takes their place.
         entry.accounts = [a for a in entry.accounts if a["id"] != account_id] + [self.account_view(account, entry.accounts)]
         await self._replace(entry, account_id, list(replace), again=again)
         self._save()
@@ -790,7 +714,6 @@ class ConnectorsService:
 
     @staticmethod
     def _replacing(params) -> tuple[list[str], bool]:
-        """The accounts a sign-in is for to take the place of (`replace`) and whether it is the app's sign-in `again`."""
         replace = params.get("replace", [])
         if not isinstance(replace, list) or len(replace) > 20 or any(not isinstance(i, str) or not i for i in replace):
             raise invalid_params("replace must be a list of account ids")
@@ -800,23 +723,18 @@ class ConnectorsService:
         return replace, again
 
     async def _connect_link(self, slug, details, params, *, auth_id=""):
-        """Add an app the owner signs in to in the browser: Composio's own login, or the OAuth app of the owner's own
-        (`auth_id`, an auth config Composio keeps with its id and secret)."""
         body = {"toolkit": slug}
         if "alias" in params:
             body["alias"] = _text(params, "alias")
         replace, again = self._replacing(params)
         connected = permitted = False
         try:
-            # The lock is taken to set the sign-in up and to finish it, never for the wait between: the owner goes on working
-            # in the apps while the browser waits, and whatever they do meanwhile is the state the sign-in leaves.
             async with self._lock:
                 await self._session()
                 before = self._config()
                 pending = {**before, "toolkits": {"enable": sorted(set(before["toolkits"]["enable"]) | {slug})}}
                 if auth_id:
                     pending["auth_configs"] = {**before.get("auth_configs", {}), slug: auth_id}
-                # The toolkit must be permitted before the provider can issue a login link.
                 permitted = True
                 await self._patch(pending, refresh=False)
                 link = await self.composio.request("POST", "/tool_router/session/" + segment(self.store.session_id) + "/link", json=body)
@@ -864,14 +782,12 @@ class ConnectorsService:
                         return {"connected": False, "error": status.lower(), "connector": self._view(entry)}
                     await self.sleep(2)
                 entry.status = "ACTIVE" if prior_active else "EXPIRED"
-                # Nobody finished it: the account Composio made for it goes back, so none is left waiting.
                 async with self._lock:
                     await self._give_up(entry, account_id)
                     self._save()
                 return {"connected": False, "error": "timeout", "connector": self._view(entry)}
             except BaseException:
                 entry.status = "ACTIVE" if prior_active else "INACTIVE"
-                # Closed, cancelled or failed on the way: the same.
                 async with self._lock:
                     await self._give_up(entry, account_id)
                     self._save()
@@ -880,21 +796,10 @@ class ConnectorsService:
                 self._signing_in.discard(account_id)
         finally:
             if permitted and not connected:
-                # Take the toolkit's permission back on refusal, timeout or cancellation. What the apps are now says what is
-                # permitted (an app the owner switched off or took away while the sign-in waited stays so), not what they were.
                 async with self._lock:
                     await self._patch(self._config(), refresh=False)
 
     async def _replace(self, entry: Connector, new_id: str, replace: list[str], *, again: bool = False) -> None:
-        """A sign-in again takes the place of the accounts it was for: the new account keeps the name the owner gave the old
-        one, and each old one goes back to Composio and off the list, so that signing in again never leaves a second account
-        beside a dead one. Composio makes a new account for every sign-in, so this is the only way the old one goes.
-
-        `replace` names the accounts (a row's own 重新登入). `again` (重新登入 on the app, a card that reconnects) lets the
-        core choose from what it holds now rather than from a list the window drew earlier, which may be older than the last
-        read: every account that stopped working. A connected account is never taken, except the app's only other one when
-        the sign-in is `again`: signing in again to an app with one login is that login again (its tools may have been
-        refused while Composio still reads it as connected). One Composio cannot take back stays as it was."""
         new = next((a for a in entry.accounts if a["id"] == new_id), None)
         others = [a for a in entry.accounts if a["id"] != new_id and a["status"] not in WAITING]
         only = others[0]["id"] if again and len(others) == 1 else None
@@ -916,7 +821,6 @@ class ConnectorsService:
         self._settle(entry)
 
     async def ensure_tools(self, entry):
-        """Load provider classification hints once per toolkit, including after restart."""
         if entry.kind != "composio" or entry.id in self._tool_catalog:
             return
         async with self._tool_load_locks.setdefault(entry.id, asyncio.Lock()):
@@ -930,7 +834,6 @@ class ConnectorsService:
             self._important[entry.id] = {t["slug"] for t in featured if isinstance(t.get("slug"), str)}
         tools = await self.composio.pages("/tools", {"toolkit_slug": slug, "limit": 1000})
         checked = [t for t in tools if isinstance(t, dict) and isinstance(t.get("slug"), str) and _TOOL.fullmatch(t["slug"])]
-        # New tools are on by default; only the owner's explicit exclusions persist.
         entry.enabled_tools = sorted({t["slug"] for t in checked} - set(entry.disabled_tools))
         self._tool_catalog[entry.id] = checked
         self._save()
@@ -961,7 +864,6 @@ class ConnectorsService:
         if entry.kind == "google":
             known = set(TOOLS)
         elif "disabled_tools" not in params:
-            # A service switch preserves tool decisions and can narrow access offline.
             known = set(entry.enabled_tools) | set(entry.disabled_tools)
         else:
             await self._load_tools(entry)
@@ -972,11 +874,8 @@ class ConnectorsService:
         draft_only = params.get("draft_only", entry.draft_only)
         if type(draft_only) is not bool:
             raise invalid_params("draft_only must be boolean")
-        # This is a local policy and takes effect even if the remote PATCH is unavailable.
         entry.draft_only = draft_only
-        # A failed remote update must never undo a local switch-off.
         entry.enabled = entry.enabled and enabled
-        # Narrow locally before a network call. Broaden only after PATCH succeeds.
         entry.disabled_tools = sorted(before | set(names))
         entry.enabled_tools = sorted(known - set(entry.disabled_tools))
         self._save()
@@ -1005,8 +904,6 @@ class ConnectorsService:
         if type(accounts) is not bool:
             raise invalid_params("accounts must be boolean")
         if accounts and not refresh:
-            # The window drew what is stored; this reads only the accounts, as the watch does and not more than twice a minute,
-            # so that one removed or changed elsewhere is not kept on the page.
             try:
                 await self.watch_once(fresh_for=ACCOUNTS_FRESH_S)
             except KeyringError:
@@ -1040,8 +937,6 @@ class ConnectorsService:
                     for c in self.store.connectors.values())}
 
     async def _read_accounts(self) -> None:
-        """Every app's accounts as Composio has them now (under the lock). A sign-in nobody finished is given back, and an
-        account that was connected and has stopped working (expired, failed, revoked, gone) is told to the window once."""
         before = {c.id: {a["id"]: a["status"] for a in c.accounts} for c in self.store.connectors.values() if c.kind == "composio"}
         accounts = await self.composio.pages("/connected_accounts", {"user_ids": self.store.user_id, "limit": 500})
         self._read_at = self.now()
@@ -1053,7 +948,7 @@ class ConnectorsService:
                 prior = self.store.connectors.get("composio:" + slug)
                 view = self.account_view(account, prior.accounts if prior else [])
                 if self._stale(view) and await self._delete_quietly(view):
-                    continue  # a sign-in nobody finished is given back, not listed
+                    continue
                 by_slug.setdefault(slug, []).append(view)
         for entry in self.store.connectors.values():
             if entry.kind == "composio":
@@ -1062,12 +957,9 @@ class ConnectorsService:
                 self._tell_losses(entry, before.get(entry.id, {}))
 
     def _working(self) -> set[str]:
-        """The Composio apps that work now."""
         return {c.id for c in self.store.connectors.values() if c.kind == "composio" and c.status == "ACTIVE"}
 
     def _tell_losses(self, entry: Connector, before: dict[str, str]) -> None:
-        """Tell the window once that an account of `entry` which was connected has stopped working or is gone. One that
-        works again may be told again later; an app the owner turned off is not told."""
         now = {a["id"]: a["status"] for a in entry.accounts}
         self._told_lost -= {ident for ident, status in now.items() if status == "ACTIVE"}
         lost = [ident for ident, status in before.items()
@@ -1077,8 +969,6 @@ class ConnectorsService:
             self._tell_lost(entry)
 
     def start_watch(self) -> None:
-        """Read the accounts a minute after start and then every twenty minutes, so that one that stopped working is told
-        while the apps are shut (the window reads what is stored, never Composio)."""
         if self._watch is None or self._watch.done():
             self._watch = asyncio.get_running_loop().create_task(self._watch_accounts())
 
@@ -1089,8 +979,6 @@ class ConnectorsService:
             delay = WATCH_EVERY_S * 2 if await self.watch_once() == "rate_limit" else WATCH_EVERY_S
 
     async def _reread(self) -> None:
-        """The accounts as Composio has them now (under the lock), before a change that counts on them. A failure is the
-        caller's: nothing was changed yet."""
         await self._read_accounts()
         self._save()
 
@@ -1098,11 +986,7 @@ class ConnectorsService:
         return self.vault.filled(KEY) and (not keychain.asks() or self.composio.key_read or self.vault.read_in_run(KEY))
 
     async def watch_once(self, *, fresh_for: float = 0) -> str:
-        """One read for the watch: only while some app is connected, the key is there, nothing holds the lock or waits for a
-        sign-in, and (on a Mac, where reading the key asks the owner) the key was already read in this run. A read made
-        less than `fresh_for` seconds ago stands."""
         connected = any(a["status"] == "ACTIVE" for c in self.store.connectors.values() if c.kind == "composio" for a in c.accounts)
-        # On a Mac the key counts as read once any part of this run read it: Composio's own calls, or the members' tools.
         if (not connected or not await asyncio.to_thread(self._account_watch_vault_ready)
                 or self._lock.locked() or self.login_pending):
             return "skipped"
@@ -1114,7 +998,6 @@ class ConnectorsService:
                 await self._read_accounts()
                 self._save()
                 if self._working() != working or self._multi_account_session != self.store.session_id:
-                    # Update the available toolkits and upgrade sessions saved by earlier builds.
                     await self._patch()
         except ConnectorFailure as error:
             logger.info("The accounts were not read: %s", error.kind)
@@ -1127,19 +1010,16 @@ class ConnectorsService:
         self.hub._changed()
 
     async def disconnect(self, params):
-        """Take an app away with all its accounts. A sign-in that waits for one of them ends first: it has nothing left to wait for."""
         entry = self._entry(params)
         await self._end_sign_in([entry.id, *(a["id"] for a in entry.accounts)])
         async with self._lock:
-            entry = self._entry(params)  # read again: a press that waited for the lock may find it gone
+            entry = self._entry(params)
             if entry.kind == "composio":
-                await self._reread()  # every account Composio holds for the app goes back, not only those this list knew
+                await self._reread()
             return await self._disconnect(entry)
 
     async def _disconnect(self, entry):
         if entry.kind == "google":
-            # Disable first even if provider revocation is temporarily unavailable; retain
-            # credentials on failure so the owner can retry revocation rather than lose it.
             entry.status = "REVOKED"
             self._remove_managed(GOOGLE_SERVER)
             self._save()
@@ -1162,20 +1042,16 @@ class ConnectorsService:
                 self._save()
             del self.store.connectors[entry.id]
             if entry.auth_config_id:
-                # A session keeps what it was told of an auth config (an update adds to it, never takes away): it starts again without.
                 self.store.session_id, self.store.config_version = "", None
             try:
                 await self._session()
                 await self._patch()
             finally:
-                # What Composio kept for this app goes back with it, even when the session could not be told yet.
                 await self._forget_auth_config(entry.auth_config_id)
         self._save()
         return {"disconnected": True}
 
     async def google_configure(self, params):
-        """Set the owner's Google client up. A sign-in that waits for the settings it began with has nothing left to wait for:
-        it ends first, and is waited for, because it needs the lock to finish."""
         await self._end_sign_in([GOOGLE_SIGN_IN])
         async with self._lock:
             return await self._google_configure(params)
@@ -1210,8 +1086,6 @@ class ConnectorsService:
                 "testing_refresh_expires_days": 7, "revocation_affects_whole_project": True}
 
     async def google_connect(self, params):
-        # As with an app of Composio: the lock is taken to set the sign-in up and to finish it, never for the wait between
-        # (up to two minutes in the browser), so nothing else the owner presses queues behind it.
         async with self._lock:
             entry = self.store.connectors.get("google")
             if entry is None:
@@ -1231,7 +1105,6 @@ class ConnectorsService:
         except BaseException as error:
             entry.status = "INACTIVE"
             if isinstance(error, asyncio.CancelledError) and self.vault.get(PREFIX + "refresh_token") != kept:
-                # Ended after Google's answer was taken and before the sign-in could finish: the grant it brought is not kept.
                 self.google.forget_access()
                 if kept:
                     self.vault.set(PREFIX + "refresh_token", kept)
@@ -1275,7 +1148,6 @@ class ConnectorsService:
         raise ConnectorFailure("blocked")
 
     async def prepare_composio_call(self) -> None:
-        """Upgrade a saved session before dispatch, even when the owner has not opened Connect apps."""
         if self.store.session_id and self._multi_account_session != self.store.session_id:
             async with self._lock:
                 if self.store.session_id and self._multi_account_session != self.store.session_id:
@@ -1290,7 +1162,6 @@ class ConnectorsService:
         description, schema = offered_words(name, description, schema)
         if name != META_EXECUTE:
             return description, schema
-        # Saved tool lists can predate the session update. Keep the provider schema intact for dispatch.
         properties = schema.get("properties")
         tools = properties.get("tools") if isinstance(properties, dict) else None
         items = tools.get("items") if isinstance(tools, dict) else None
@@ -1338,9 +1209,6 @@ class ConnectorsService:
             self.store.save()
 
     def ready_tools_of(self, entry: Connector) -> list[str]:
-        """The tools of one connector that a call can reach now: those the gate itself lets through
-        (`tool_available`, `allow_call`) when the connector is signed in, on, and its server is on. The count
-        of the owner's apps (`integrations.inventory`) and the cards of a chat both use this."""
         server = self.hub._config.get(GOOGLE_SERVER if entry.kind == "google" else COMPOSIO_SERVER)
         if server is None or not server.enabled:
             return []
@@ -1352,14 +1220,11 @@ class ConnectorsService:
 
     @staticmethod
     def services_of(entry: Connector, ready: list[str]) -> list[str]:
-        """The apps a connector reaches now, by the ids a Composio toolkit and the cards share: a toolkit is
-        its own slug, the owner's Google is each product whose tools can be called."""
         if entry.kind == "google":
             return [app.id for app in APPS.values() if any(name.startswith(app.prefix) for name in ready)]
         return [entry.id.removeprefix("composio:")]
 
     def _execution(self, args):
-        """Validate the documented envelope and the current policy for every contained slug."""
         optional = {"thought": str, "current_step": str, "current_step_metric": str,
                     "session_id": str, "sync_response_to_workbench": bool}
         if (not isinstance(args, dict) or set(args) - {"tools", *optional}
@@ -1390,7 +1255,6 @@ class ConnectorsService:
                 return None
             if any(c.id == "composio:gmail" for c in entries) and call["arguments"].get("user_id", "me") != "me":
                 return None
-            # Use exactly the classifier shown in Connections, including provider hints.
             kinds.append((_CALENDAR_READ.get() is self and tool == "GOOGLECALENDAR_EVENTS_LIST") or all(_kind(next((t for t in self._tool_catalog.get(c.id, []) if t["slug"] == tool),
                                         {"slug": tool}), c.id.split(":", 1)[1]) == "read" for c in entries))
         return kinds
@@ -1400,7 +1264,7 @@ class ConnectorsService:
             if name != META_EXECUTE:
                 return Tier.T1
             if args is None:
-                return Tier.T2  # An offer without an envelope cannot promise read-only execution.
+                return Tier.T2
             kinds = self._execution(args)
             return None if kinds is None else Tier.T1 if all(kinds) else Tier.T2
         return Tier.T1 if name in READ_TOOLS else Tier.T2
@@ -1426,11 +1290,9 @@ class ConnectorsService:
         try:
             await self.status({"refresh": True})
         except Exception:
-            # Status refresh is best effort; tools remain unavailable until reconfirmed.
             pass
 
     async def call_calendar(self, args):
-        """The calendar's sole Composio read; keep its provider envelope and decoding together."""
         from ..agent.plugins import tool_key
 
         entry = self.store.connectors.get("composio:googlecalendar")
@@ -1440,8 +1302,6 @@ class ConnectorsService:
                 or not _validate(args, TOOLS["calendar_list_events"][1])):
             raise ConnectorFailure("blocked")
         envelope = {"tools": [{"tool_slug": "GOOGLECALENDAR_EVENTS_LIST", "arguments": args}]}
-        # The catalog may not be loaded at startup. Only this fixed core read carries the exception,
-        # in this async context; model calls still use the catalog classifier and ordinary gate.
         token = _CALENDAR_READ.set(self)
         try:
             if self._execution(envelope) != [True] or not self.allow_call(COMPOSIO_SERVER, META_EXECUTE, envelope, "auto"):

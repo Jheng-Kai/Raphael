@@ -1,10 +1,3 @@
-"""A second conversation for Raphael, for the tests of what keeps conversations apart.
-
-Raphael has one conversation and no build makes another. The conversation machinery still holds several for a
-member (a named conversation, a thread's rows), so a test of that machinery needs a second one: the only
-second row the schema allows is the legacy 'quick' one, which a database made before schema 102 had.
-"""
-
 import sqlite3
 
 

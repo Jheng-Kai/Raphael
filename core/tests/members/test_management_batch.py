@@ -1,10 +1,3 @@
-"""Several changes that cannot be undone, asked for in one turn, are one card with one yes.
-
-Before, each change was a question of its own and the model could propose the second only once the first was answered,
-so the owner met one card at a time and a card nobody saw ran out. Now they are held until the model's turn is in, shown
-as one list, and one yes is spent on exactly that list.
-"""
-
 import re
 
 import pytest
@@ -17,7 +10,6 @@ from raphael_core.protocol import RpcError
 
 
 def make_room(rig, name):
-    """A group chat as the rooms service keeps it (this rig has no rooms service; its delete is trapped here)."""
     room = rig.conn.execute("INSERT INTO rooms(name, created) VALUES (?, 0)", (name,)).lastrowid
 
     async def delete(params):
@@ -29,7 +21,6 @@ def make_room(rig, name):
 
 
 async def three_changes(rig, team, client, *, language="zh-TW"):
-    """Two members and a group chat for the model to delete in one message; the card it ends the turn on."""
     team.members.register(rig.rpc)
     engineer, architect = member(team, name="工程師"), member(team, name="架構師")
     kept = member(team, name="保留的人")
@@ -47,7 +38,6 @@ async def test_three_changes_are_one_card_with_a_line_each_and_one_yes_carries_o
     rig, team = setup
     asked, engineer, architect, kept, room = await three_changes(rig, team, client)
     assert asked["status"] == "confirm" and asked["confirm"]["tier"] == "T3"
-    # One question waits, not three; nothing is done before the yes.
     assert rig.service._confirmations.waiting == 1
     assert team.members.member_exists(engineer.id) and team.members.member_exists(architect.id)
     lines = asked["confirm"]["text"].split("\n")
@@ -61,7 +51,6 @@ async def test_three_changes_are_one_card_with_a_line_each_and_one_yes_carries_o
     assert not team.members.member_exists(engineer.id) and not team.members.member_exists(architect.id)
     assert team.members.member_exists(kept.id)
     assert rig.conn.execute("SELECT COUNT(*) FROM rooms WHERE id=?", (room["id"],)).fetchone()[0] == 0
-    # The owner reads what came of each, in order.
     said = [message["text"] for message in rig.service._history.messages([asked["turn_id"]])[asked["turn_id"]] if message["kind"] == "event"]
     assert said[-1].split("\n") == ["已完成：永久刪除這個角色和它的所有資料：「工程師」", "已完成：永久刪除這個角色和它的所有資料：「架構師」", "已完成：刪除群聊及全部訊息：「Raphael macOS 版規劃」"]
 
@@ -69,7 +58,6 @@ async def test_three_changes_are_one_card_with_a_line_each_and_one_yes_carries_o
 async def test_one_failing_change_is_said_plainly_and_the_others_still_run(setup, client):
     rig, team = setup
     asked, engineer, architect, kept, room = await three_changes(rig, team, client)
-    # The architect goes before the owner answers: its line cannot be carried out, the others can.
     team.members.store.delete_member(architect.id)
     done = await rig.confirm(asked["confirm"]["id"])
     assert done["status"] == "done"
@@ -78,7 +66,6 @@ async def test_one_failing_change_is_said_plainly_and_the_others_still_run(setup
     said = [message["text"] for message in rig.service._history.messages([asked["turn_id"]])[asked["turn_id"]] if message["kind"] == "event"][-1].split("\n")
     assert said[0].startswith("已完成：") and said[2].startswith("已完成：")
     assert said[1].startswith("未完成：永久刪除這個角色和它的所有資料：「架構師」")
-    # The member is told too: the note it goes on from carries each outcome, the failed one with its reason.
     went_on = repr(client.chat_calls[-1])
     assert "management_changes" in went_on and "not_found" in went_on and "do not try it again" in went_on
     assert went_on.count("'ok': True") + went_on.count('"ok": true') >= 2
@@ -125,7 +112,6 @@ async def test_one_change_keeps_its_own_card_of_one_line(setup, client):
 
 
 def key_vault(rig, team, mode):
-    """A non-primary member with a private program key kept in a vault the service reads, in the permission `mode`."""
     from raphael_core.brain.settings import SettingsStore
     from raphael_core.computer.vault_entries import VaultEntries
     from raphael_core.connectors.secret_cards import SecretCards
@@ -181,14 +167,12 @@ async def test_a_yes_covers_exactly_the_list_that_was_shown(setup):
     action = Action("management_batch", {"operations": operations})
     pending = confirmations.open("s", 1, action, rig.service._gate.tier("management_batch", action.args), "zh-TW")
     approval = confirmations.resolve(pending.id, True, pending.digest).approval
-    # A list with one more change is not the list that was shown.
     longer = Action("management_batch", {"operations": [*operations, {"name": "member_delete", "arguments": {"id": added.id}}]})
     with pytest.raises(NotApproved):
         rig.service._gate.check_management_batch(longer, approval)
     rig.service._gate.check_management_batch(action, approval)
     with pytest.raises(NotApproved):
         approval.covering(2)
-    # Each part opens its own change and nothing else.
     with pytest.raises(RpcError):
         await team.members.admin_tool(0, "member_delete", {"id": added.id}, interactive=True, approval=approval.covering(0))
     assert team.members.member_exists(added.id)
@@ -196,7 +180,6 @@ async def test_a_yes_covers_exactly_the_list_that_was_shown(setup):
     rig.service._gate.check_for(part.action, "member_delete", {"id": second.id}, part)
     await team.members.admin_tool(0, "member_delete", {"id": second.id}, interactive=True, approval=part)
     assert not team.members.member_exists(second.id)
-    # A part is used once.
     with pytest.raises(RpcError):
         await team.members.admin_tool(0, "member_delete", {"id": second.id}, interactive=True, approval=part)
 
@@ -222,7 +205,6 @@ async def test_every_language_words_the_card_without_json_or_ids_or_another_lang
 
 
 def test_every_action_that_can_be_held_has_its_own_words_in_every_language():
-    # A card of fourteen lines must say what each does; "apply this management change" says nothing.
     from raphael_core.management import ACTIONS
     from raphael_core.management_words import GENERIC, effect
     from raphael_core.members.service import MembersService
@@ -230,7 +212,7 @@ def test_every_action_that_can_be_held_has_its_own_words_in_every_language():
 
     for action in ACTIONS:
         if action.name in MembersService.TRADITIONAL or action.destructive:
-            continue  # these have their own titles / effects, tested above
+            continue
         english = effect(action.name, "en")
         assert english != GENERIC[0], action.name
         for language in LANGUAGES:

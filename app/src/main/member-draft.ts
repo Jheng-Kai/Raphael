@@ -1,6 +1,3 @@
-// Inline editable draft panel for `team_admin_batch` confirmations, and the settled one-line
-// summary (`已建立 COO、PM、RD`) once the owner confirms.
-
 import { cardHTML, waitingCloseHTML } from "./card";
 import { hasDetail, highlightHTML } from "./conversation";
 import { t } from "./i18n";

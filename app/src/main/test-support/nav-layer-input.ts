@@ -20,7 +20,6 @@ export function sendNavInput(input: Input, direction: NavStep): void {
   }
 }
 
-/** Drive the installed listeners with the current focus and a real, non-empty page history. */
 export function pressLayer(input: Input, direction: NavStep = "back"): void {
   let handled = false;
   const stop = installNavInput(window, step => { handled = stepOpenLayer(step); }, hasOpenLayer);

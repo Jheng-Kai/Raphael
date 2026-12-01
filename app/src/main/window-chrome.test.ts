@@ -144,13 +144,13 @@ describe("main window chrome", () => {
     await settle();
     const readState = vi.spyOn(app.window, "isMaximized");
     for (let i = 0; i < 30; i++) {
-      app.resize(); // dragging an edge
+      app.resize();
       await vi.advanceTimersByTimeAsync(16);
     }
     expect(readState).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(RESIZE_SETTLE_MS);
     expect(readState).toHaveBeenCalledTimes(1);
-    expect(app.states).toEqual([false]); // the same state: nothing to redraw
+    expect(app.states).toEqual([false]);
     app.setMaximized(true);
     app.resize();
     await vi.advanceTimersByTimeAsync(RESIZE_SETTLE_MS);
@@ -159,7 +159,7 @@ describe("main window chrome", () => {
     app.resize();
     await vi.advanceTimersByTimeAsync(RESIZE_SETTLE_MS);
     expect(readState).toHaveBeenCalledTimes(3);
-    expect(app.states).toEqual([false, true]); // still maximized: not redrawn
+    expect(app.states).toEqual([false, true]);
     expect(app.calls).toEqual([]);
     app.dispose();
   });
@@ -171,7 +171,7 @@ describe("main window chrome", () => {
     app.dispatch("click", "maximize", 0);
     await settle();
     expect(app.states).toEqual([false, true]);
-    app.resize(); // the window's own resize after maximizing
+    app.resize();
     await vi.advanceTimersByTimeAsync(RESIZE_SETTLE_MS);
     expect(app.states).toEqual([false, true]);
     app.dispose();
@@ -210,7 +210,6 @@ describe("main window chrome", () => {
 describe("window control names", () => {
   const labels = { controls: "Window controls", minimize: "Minimize", maximize: "Maximize", close: "Close window" };
 
-  /** A frame with the four elements that get a name, each remembering what it was given. */
   function frame() {
     const make = () => {
       const attributes: Record<string, string> = {};
@@ -244,7 +243,7 @@ describe("window control names", () => {
     for (const maximized of [true, false, true]) {
       showMaximized(chrome, maximized);
       expect(maximize.attributes["aria-pressed"]).toBe(String(maximized));
-      labelWindowControls(chrome, labels); // the language changes, or the window is redrawn
+      labelWindowControls(chrome, labels);
       expect(maximize.attributes["aria-label"]).toBe("Maximize");
       expect(maximize.title).toBe("Maximize");
     }

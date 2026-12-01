@@ -7,7 +7,6 @@ interface Reveal {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-/** Presentation only: full history remains intact while fresh reply bursts are revealed. */
 export class ReplyPacing {
   private readonly reveals = new Map<number, Reveal>();
 

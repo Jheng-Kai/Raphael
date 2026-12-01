@@ -1,8 +1,3 @@
-"""Length is never an error in a memory pass or a fold (17 passes and 5 folds once failed
-for it): a call whose input is more than the model reads is made again with less, whole turns newest first; an item that
-alone is more is skipped and said so; the watermark always moves; and a fold that cannot be written by a model is
-covered without one, so that a failed call never blocks the conversation."""
-
 import logging
 
 import pytest
@@ -32,7 +27,7 @@ def memory(conn, tmp_path, clock):
 @pytest.fixture
 def conversation(conn, clock):
     made = Conversation(conn, FakeModel(), now_ms=clock.ms, clock=clock.mono)
-    made.context_window = 200  # a small window makes a short conversation due for a fold
+    made.context_window = 200
     return made
 
 
@@ -41,7 +36,6 @@ def ledger(conn, clock):
 
 
 def too_long_above(limit):
-    """A model that refuses what is longer than `limit` characters and answers an empty list to the rest."""
     def answer(**kwargs):
         if len(kwargs["user"]) > limit:
             raise TOO_LONG
@@ -64,7 +58,7 @@ async def test_a_pass_given_too_much_is_asked_again_with_the_newest_turns_whole(
     sizes = [len(call["user"]) for call in model.calls]
     assert sizes == sorted(sizes, reverse=True) and sizes[-1] <= 1500 < sizes[0]
     last = model.calls[-1]["user"]
-    assert "第 7 句" in last and "第 0 句" not in last  # the newest, and each of them whole
+    assert "第 7 句" in last and "第 0 句" not in last
 
 
 async def test_a_turn_that_alone_is_more_than_the_model_reads_is_skipped_not_failed(memory, history, conn, clock, caplog):
@@ -108,17 +102,14 @@ def test_what_one_pass_reads_follows_the_models_window():
     small = reflection_limit(8_000)
     assert small < REFLECTION_CHARS
     assert small <= fresh_budget(8_000)[1]
-    assert reflection_limit(None) == REFLECTION_CHARS  # the default window is the usual bound
+    assert reflection_limit(None) == REFLECTION_CHARS
 
 
 def test_a_window_is_the_catalogs_then_the_clis_then_the_default():
     assert window_of("cli:claude:opus") == 200_000
-    assert window_of("cli:codex:gpt-6") == 200_000  # Codex's models start from 200K too (R-SKILL-36)
-    assert window_of("cli:gemini:no-such-model") == 64_000  # a CLI with no known window takes the default
+    assert window_of("cli:codex:gpt-6") == 200_000
+    assert window_of("cli:gemini:no-such-model") == 64_000
     assert window_of("no/such-model-anywhere") == 64_000
-
-
-# --- the fold -----------------------------------------------------------------------------------------
 
 
 def seed(history, count, text="好。"):
@@ -144,7 +135,7 @@ async def test_a_fold_that_is_too_long_for_every_share_is_covered_without_a_mode
     assert summary.through_turn_id > 0 and "舊的摘要" in summary.text
     assert summary.text.splitlines()[0].startswith(LEFT_OUT)
     assert "without a model" in caplog.text
-    assert len(conversation.context().turns) > 0  # the recent turns are still there
+    assert len(conversation.context().turns) > 0
 
 
 async def test_folds_that_fail_again_and_again_are_covered_without_a_model_on_the_last_try(conversation, history, conn, clock):

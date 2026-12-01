@@ -9,7 +9,7 @@ describe("a day of the history", () => {
     const [from, to] = dayBounds("2026-10-14");
     expect(from).toBe(new Date(2026, 9, 14).getTime());
     expect(to).toBe(new Date(2026, 9, 15).getTime());
-    expect(to - from).toBe(86_400_000); // Taipei has no clock changes
+    expect(to - from).toBe(86_400_000);
     expect(new Date(from).getHours()).toBe(0);
   });
 

@@ -1,4 +1,3 @@
-// Only these small grammars are included, in a chunk loaded on the first code block.
 import hljs from "highlight.js/lib/core";
 import bash from "highlight.js/lib/languages/bash";
 import javascript from "highlight.js/lib/languages/javascript";

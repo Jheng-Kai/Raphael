@@ -1,5 +1,3 @@
-"""Explicit media settings, never the conversational brain, authorize the separate API bill."""
-
 import base64
 import json
 from types import SimpleNamespace

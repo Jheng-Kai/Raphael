@@ -1,8 +1,4 @@
 import { visibilityGate, windowVisible } from "../window-visibility";
-// The app's own calendar: the month, what it shows and 建立 in a rail on the left; a day, week
-// or month on the right. Own events are made and changed here by click and drag; routines and Google events are read
-// here and say where they come from. A routine is made or changed by its member in the conversation: a routine opens to read, and 例行任務 at a time puts the
-// owner's words for it in the member's composer.
 import * as api from "../api";
 import { closePanel, openEventDetail, openEventEditor, panelOpen, type EventDraft } from "../calendar-popover";
 import { allDayBars, chipClock, chipColor, chipHTML, dayLayout, dismissOffer, entryOfItem, fittedRange, googleMark, googleNoticeHTML, GOOGLE_SOURCE, isAllDayRow, isRunException, memberSource, monthEntries, OWN_SOURCE, routineEntries, skipReason, type CalendarEntry, type Segment } from "../calendar-view";
@@ -26,7 +22,6 @@ const HIDDEN_KEY = "raphael.calendar.hidden";
 const VIEW_KEY = "raphael.calendar.view";
 const MINUTE = 60_000;
 const SNAP = 15;
-/** Below this page width the rail is a drawer. Week columns use the grid's actual width. */
 const NARROW = 760;
 const MIN_WEEK_WIDTH = 520;
 const DRAG_PX = 4;
@@ -40,7 +35,6 @@ type Drag =
 
 export function createAutomationsPage(app: AppContext): Page {
   const el = document.createElement("section"); el.className = "au-page";
-  /** The slimes a routine can be dragged onto, the chief first; `everyone` also has Raphael, whose routines still show. */
   let members: Member[] = [], everyone: Member[] = [], routines: Routine[] = [];
   let items: HomeItem[] = [];
   let google: GoogleCalendarState | undefined, googleReason = "";
@@ -49,7 +43,6 @@ export function createAutomationsPage(app: AppContext): Page {
   let focusedHomeItem = "", detailOnLoad = false, createOnLoad = false;
   let visible = false, awake = false, loads = 0, pending = true;
   let resetPosition = true;
-  /** The range whose all-day band is open, keyed by view and first day. */
   let band = "";
   let timer: ReturnType<typeof setInterval> | undefined;
   let tools: HTMLElement | null = null;
@@ -57,28 +50,25 @@ export function createAutomationsPage(app: AppContext): Page {
   let drag: Drag | null = null, drawLater = false, swallowClick = false, wasNarrow = false;
   let shown = new Map<string, CalendarEntry>();
   const hidden = new Set<string>();
-  try { for (const key of JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]")) if (typeof key === "string") hidden.add(key); } catch { /* All of it shows when storage is unavailable. */ }
-  try { const saved=localStorage.getItem(VIEW_KEY); if(saved==="day" || saved==="week" || saved==="month") period=saved; } catch { /* The default week remains usable without storage. */ }
+  try { for (const key of JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]")) if (typeof key === "string") hidden.add(key); } catch { }
+  try { const saved=localStorage.getItem(VIEW_KEY); if(saved==="day" || saved==="week" || saved==="month") period=saved; } catch { }
 
   const member = (id: number): Member | undefined => everyone.find(m => m.id === id);
   const narrow = (): boolean => el.clientWidth > 0 && el.clientWidth <= NARROW;
-  // Before the first grid exists, allow for its 216px border-box rail, margins and borders.
   const calendarWidth = (): number => el.querySelector<HTMLElement>('.au-calendar-main')?.clientWidth ||
     Math.max(0, el.clientWidth - (narrow() ? 26 : 234));
   const choosePeriod = (value: Period): void => {
     period=value;
-    try { localStorage.setItem(VIEW_KEY,value); } catch { /* The choice still holds for this window. */ }
+    try { localStorage.setItem(VIEW_KEY,value); } catch { }
   };
   const hourHeight = (): number => parseFloat(el.style.getPropertyValue("--au-hour")) || 48;
   const bandKey = (start: Date): string => `${period}:${dateKey(start)}`;
-  /** The grid's head as it stands when its all-day band is folded: the hours are sized by it, so opening the band moves them and never resizes them. */
   function foldedHeadHeight(head: HTMLElement): number {
     const band = head.querySelector<HTMLElement>(".au-all-day-row"), day = head.querySelector<HTMLElement>(".au-day-head");
     if (!head.classList.contains("is-open") || !band || !day) return head.offsetHeight;
     const style = getComputedStyle(band), pitch = parseFloat(style.gridTemplateRows.split(" ")[0]!) + parseFloat(style.rowGap);
     return day.offsetHeight + band.offsetHeight - (Number(band.dataset.rows) - Number(band.dataset.foldedRows)) * pitch + parseFloat(getComputedStyle(head).borderBottomWidth);
   }
-  /** A routine is read; a new one at a day and time is asked of a member in its conversation, Raphael by default. */
   const edit = (routine?: Routine, memberId?: number, day?: string, time?: string): void => {
     if (routine) { openRoutineView(routine, everyone); return; }
     openMemberThread(app, memberId ?? 0, undefined, t("auto.askRoutine", { p0: day ? formatDate(day) : "", p1: time ?? "" }));
@@ -105,7 +95,6 @@ export function createAutomationsPage(app: AppContext): Page {
         if (detailOnLoad && target && shown.has(target.dataset.calendarItem!)) { detailOnLoad = false; openDetail(target, shown.get(target.dataset.calendarItem!)!); }
       }
       if (createOnLoad) { createOnLoad = false; startCreate(null); }
-      // The core's cached window serves the first paint; a month of its own is read from Google once it is there to read.
       if (home.calendar_google === "connected" || home.calendar_google === "unreadable") void refreshGoogle(mine, month);
     } catch (error) { if (mine === loads && visible) { pending = false; draw(); toaster.info(describeError(error)); } }
   }
@@ -116,7 +105,7 @@ export function createAutomationsPage(app: AppContext): Page {
       const next = (home.calendar_events ?? home.calendar).filter(item => item.kind === "event" || item.kind === "own");
       if (JSON.stringify(next) === JSON.stringify(items) && home.calendar_google === google && (home.calendar_note ?? "") === googleReason) return;
       items = next; google = home.calendar_google; googleReason = home.calendar_note ?? ""; draw();
-    } catch { /* The first paint stays; the next load reads it again. */ }
+    } catch { }
   }
 
   function range(): { start: Date; n: number; end: Date } {
@@ -144,15 +133,12 @@ export function createAutomationsPage(app: AppContext): Page {
     return `${monthLabel(start)} – ${last.getFullYear() === start.getFullYear() ? last.toLocaleDateString(getLocale(), { month: "long" }) : monthLabel(last)}`;
   }
 
-  /** Everything the calendar holds in a period, whatever the rail hides. */
   function entriesIn(start: Date, end: Date): CalendarEntry[] {
     const scheduled = routines.flatMap(r => routineEntries(r, member(r.member_id), start, end, logs.get(r.id) ?? [],
       r.schedule?.max_runs ? Math.max(0, r.schedule.max_runs - (runCounts.get(r.id) ?? 0)) : Infinity));
     const kept = items.map(entryOfItem).filter(entry => entry.start < end.getTime() && Math.max(entry.end, entry.start + 1) > start.getTime());
     return [...kept, ...scheduled];
   }
-
-  // ---------- drawing ----------
 
   function toolbarHTML(start: Date, end: Date): string {
     const views: { value: Period; label: string }[] = [{ value: "day", label: t("auto.day") }, { value: "week", label: t("auto.week") }, { value: "month", label: t("auto.month") }];
@@ -177,7 +163,6 @@ export function createAutomationsPage(app: AppContext): Page {
       members.map(m => sourceRow(memberSource(m.id), m.name, faceHTML(m, 20), `${chipColor(m)} draggable="true" data-drag-member="${m.id}" title="${esc(t("auto.drag"))}"`)).join("") +
       (google === "connected" ? sourceRow(GOOGLE_SOURCE, t("cal.google"), googleMark()) : "") + `</div>` +
       notice +
-      // One line says what 保持喚醒 does, on the page: a switch with only its name leaves a new person guessing (R-COPY-05).
       `<div class="au-awake-box"><label class="au-awake"><span>${esc(t("auto.awake"))}</span>${tg(awake, t("auto.keepAwake"), ' data-au="awake"')}</label>` +
       `<p class="au-awake-note">${esc(t("auto.keepAwake"))}</p></div></aside>`;
   }
@@ -185,7 +170,6 @@ export function createAutomationsPage(app: AppContext): Page {
     ` data-au="entry" data-entry="${esc(entry.id)}" data-calendar-item="${esc(entry.id)}" title="${esc(label)}" aria-label="${esc(label)}"${entry.run ? ` data-status="${entry.run.status}"` : ""}${focusedHomeItem === entry.id ? ' aria-current="true"' : ""}`;
   const labelOf = (entry: CalendarEntry): string =>
     [entry.kind === "routine" ? entry.member?.name : "", entry.title, entry.rhythm ? entry.timing : chipClock(entry), entry.run ? runStatus(entry.run.status) : ""].filter(Boolean).join(" · ");
-  /** The ⋯ a right click on an own event presses (R-UI-44, R-UI-56). It takes no room; the popover has one to see. */
   const moreOf = (entry: CalendarEntry): string =>
     entry.kind === "own" ? iconButton("more", t("members.more", { p0: entry.title }), ` data-au="event-more" data-entry="${esc(entry.id)}" aria-haspopup="menu" aria-expanded="false"`, "au-event-more") : "";
 
@@ -284,7 +268,6 @@ export function createAutomationsPage(app: AppContext): Page {
     if (!pending) resetPosition = false;
     if (reopenTools) openTools();
   }
-  /** As many chips as a month's cell holds; the rest are a count that opens the day. */
   function fitMonth(): void {
     for (const cell of el.querySelectorAll<HTMLElement>(".au-month-chips")) {
       const chips = [...cell.querySelectorAll<HTMLElement>(":scope > .au-event")], more = cell.querySelector<HTMLElement>(":scope > .cal-more")!;
@@ -296,7 +279,6 @@ export function createAutomationsPage(app: AppContext): Page {
     }
   }
   function fitHours(previousHour: number | null = null): void {
-    // Flex gives the title its width first; reveal timing only when none of it is clipped.
     for (const timing of el.querySelectorAll<HTMLElement>('.is-rhythm small')) timing.style.visibility = timing.scrollWidth <= timing.clientWidth ? "visible" : "hidden";
     const grid = el.querySelector<HTMLElement>(".au-calendar-scroll"), head = grid?.querySelector<HTMLElement>(".au-grid-head");
     if (!grid || !head || !grid.clientHeight) return;
@@ -306,7 +288,6 @@ export function createAutomationsPage(app: AppContext): Page {
     const onNow = now >= start && now < end;
     const first = [...shown.values()].filter(entry => !isAllDayRow(entry)).map(entry => new Date(entry.start)).map(at => at.getHours() + at.getMinutes() / 60);
     const focus = onNow ? now.getHours() + now.getMinutes() / 60 : first.length ? Math.min(...first) : 8;
-    // Near now, with what comes next below it, and never past the end of the day.
     const initial = head.classList.contains("is-open") ? 0 : Math.max(0, Math.min(24 - room / height, focus - 2.5));
     grid.scrollTop = (previousHour ?? initial) * height;
   }
@@ -332,8 +313,6 @@ export function createAutomationsPage(app: AppContext): Page {
     tools.addEventListener("click", onClick);
     tools.addEventListener("dragstart", onDragStart);
   }
-
-  // ---------- making and changing ----------
 
   function openDetail(chip: HTMLElement, entry: CalendarEntry): void {
     if (entry.run?.turn_id && entry.member) { openMemberThread(app, entry.member.id, entry.run.turn_id); return; }
@@ -377,7 +356,6 @@ export function createAutomationsPage(app: AppContext): Page {
       onRoutine: value.id ? undefined : next => edit(undefined, undefined, dateKey(new Date(next.start)), formatClock(next.start)),
     });
   }
-  /** The form of a new event, for a slot of the grid or for 建立: the next hour on the day in view. */
   function startCreate(button: HTMLElement | null, value?: EventDraft): void {
     const rect = button?.getBoundingClientRect() ?? null;
     let next = value;
@@ -423,7 +401,6 @@ export function createAutomationsPage(app: AppContext): Page {
     else if (act === "entry") { const entry = shown.get(target.dataset.entry!); if (entry) openDetail(target, entry); }
     else if (act === "event-more") { const entry = shown.get(target.dataset.entry!); if (entry) askToDelete(target, entry); }
     else if (act === "open-day") {
-      // A month's 「還有 N 個」 lands on a day that shows all of it: the band of the day view is already open.
       const day = localDay(target.dataset.date!);
       choosePeriod("day");
       if (target.classList.contains("cal-more")) band = bandKey(day);
@@ -437,7 +414,7 @@ export function createAutomationsPage(app: AppContext): Page {
     else if (act === "source") {
       const key = target.dataset.source!;
       if (hidden.has(key)) hidden.delete(key); else hidden.add(key);
-      try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch { /* The choice holds until the window closes. */ }
+      try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch { }
       draw();
     }
     else if (act === "awake") { e.preventDefault(); (target as HTMLButtonElement).disabled = true; void api.keepAwakeSet(!awake).then(value => { awake = value; draw(); }).catch(error => { (target as HTMLButtonElement).disabled = false; toaster.info(describeError(error)); }); }
@@ -458,8 +435,6 @@ export function createAutomationsPage(app: AppContext): Page {
     const m = (e.target as Element).closest<HTMLElement>("[data-drag-member]");
     if (m) { e.dataTransfer?.setData("application/x-raphael-member", m.dataset.dragMember!); closeTools(); }
   }
-
-  // ---------- the pointer on the grid ----------
 
   const columnAt = (x: number): HTMLElement | null => {
     const columns = [...el.querySelectorAll<HTMLElement>(".au-day-col")];
@@ -482,11 +457,6 @@ export function createAutomationsPage(app: AppContext): Page {
       : { start: new Date(start).toISOString(), end: new Date(end).toISOString() };
     void api.calendarUpdate(entry.eventId!, fields).catch(error => { toaster.info(describeError(error)); void load(); });
   }
-  /**
-   * The time of a new event's draft and of a chip being moved or stretched: from start to end where the chip is wide enough for it,
-   * otherwise its start alone, as every other chip says it (R-UI-142). Asked of the chip as drawn, so it holds for a column of any width;
-   * the whole range then stands in the draft's tooltip.
-   */
   function setRange(time: HTMLElement, start: number, end: number): void {
     time.dataset.from = String(start); time.dataset.to = String(end);
     const chip = time.closest<HTMLElement>(".cal-chip");

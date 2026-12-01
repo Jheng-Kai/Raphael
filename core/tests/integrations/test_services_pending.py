@@ -1,5 +1,3 @@
-"""Guide reads stay available while synthetic sign-ins are pending or abandoned."""
-
 import asyncio
 from contextlib import asynccontextmanager, suppress
 
@@ -48,8 +46,6 @@ async def test_pending_composio_never_blocks_guide_reads_and_second_login_is_bus
     try:
         await asyncio.wait_for(opened.wait(), 5)
         await guide_reads(router)
-        # The bounds are for a call that hangs, not a measure of speed: a refusal comes at once, and 200 ms was within
-        # reach of a slow CI machine.
         busy = await asyncio.wait_for(router.call("connectors.connect", {"toolkit": "gmail"}), 2)
         assert busy["error"] == "busy"
         with pytest.raises(RpcError, match="under way"):
@@ -75,9 +71,6 @@ async def test_builtin_login_never_blocks_parallel_guide_reads_and_releases_its_
     opened, closed = asyncio.Event(), asyncio.Event()
     router, service, hub, vault = setup_service(tmp_path, conn, Platform())
     vault.set("connectors:composio:key", "synthetic-key")
-    # The sign-in must still be under way while the reads and the two refused connects below run. At 80 ms it was over
-    # before them on a slow CI machine, and the refusal no longer said "under way". The run that is
-    # cancelled needs no end of its own. The run that times out gets a second, twelve times what those calls take.
     hub._login_timeout_s = 30 if cancel else 1
     monkeypatch.setattr(builtin_service, "REFRESH_TOTAL_S", 0)
 
@@ -140,10 +133,8 @@ async def test_hung_composio_http_answers_with_timeout(tmp_path, conn, monkeypat
     vault.set("connectors:composio:key", "synthetic-key")
     result = await asyncio.wait_for(router.call("connectors." + method, params), 5)
     if method == "status":
-        # Status publishes the local snapshot when refreshing the provider fails.
         assert isinstance(result, dict)
     else:
-        # A connect that got no answer from the service says so (R-CONNECT-01: stage "request" is the `no_answer` cause).
         assert result == {"ok": False, "error": "timeout", "http_status": None,
                           **({"stage": "request"} if method == "connect" else {})}
 

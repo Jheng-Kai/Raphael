@@ -1,6 +1,3 @@
-"""A CLI brain's reasoning never becomes its reply: written into the answer's channel it is taken out of the answer and
-shown as thinking, and an answer that was only reasoning is no answer. The CLIs are scripted; none runs."""
-
 from raphael_core.agent.cli.drivers import Event
 
 from .test_cli_recovery import recovery_rig
@@ -43,6 +40,6 @@ async def test_an_answer_that_was_only_reasoning_is_not_shown_as_one(monkeypatch
     rig = recovery_rig(monkeypatch, tmp_path, play)
     result = await rig.loop.run()
     assert (result.status, result.kind, result.final) == ("stopped", "missing_terminal", "")
-    assert len(rig.calls) == 2  # it was asked once more for the answer
+    assert len(rig.calls) == 2
     reply = rig.loop.reply(result)
     assert reply.text == "Codex CLI stopped before finishing its answer."

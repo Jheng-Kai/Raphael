@@ -1,22 +1,12 @@
-/* A report page (report-page.ts): a link card in the reply, and the page in the thread's place (page-view.css) with the
-   composer below. */
 .rp-view { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; background: var(--content); }
-/* The page scrolls under the header as the thread does: what scrolls away fades out as it reaches the row, and at rest the title
-   stands clear of the fade (conversations.css). Its sides are the composer's (`.ra-dock`, agent.css), so the report
-   starts and ends where the composer does at every size, as the thread it stands for (R-UI-45). */
 .rp-scroll { position: relative; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; container-type: inline-size; padding: var(--pa-top) var(--pa-dock-x) 0; scroll-padding-top: var(--pa-top); mask-image: linear-gradient(to bottom, transparent calc(var(--pa-top) - 36px), var(--text) var(--pa-top)); }
 .rp-scroll::-webkit-scrollbar { display: none; }
 .rp-scroll:focus { outline: none; }
 
 .rp-doc { max-width: var(--pa-colw); margin: 0 auto; padding: calc(var(--sp-6) + var(--sp-2)) 0 calc(2 * var(--sp-6)); }
-/* A document's title is large (about 32 px: 1.45 times the app's 22 px heading, the type scale
-   having no size of its own for it), then one line of what it holds. */
-/* (`.page h1` of styles.css is as specific as a class and a tag: the title says where it stands.) */
 .rp-head .rp-title { margin: 0; font: var(--weight-medium) calc(var(--fs-h1) * 1.45)/1.25 var(--ui); letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .rp-sub { margin: var(--sp-2) 0 0; color: var(--text-3); font-size: var(--fs-sm); }
-/* The member's own summary is what the page says, not small print. */
 .rp-sub.is-summary { color: var(--text); font-size: var(--fs-md); line-height: 1.6; overflow-wrap: anywhere; }
-/* The contents are a bordered box that lists the sections, 「本頁內容」 over them, between the summary and the first section. */
 .rp-toc { display: block; margin-top: var(--sp-5); margin-bottom: 0; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-sm); }
 .rp-toc-h { display: block; margin-bottom: var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); }
 .rp-toc ul { margin: 0; padding: 0; list-style: none; }
@@ -32,7 +22,6 @@
 .rp-callout { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--panel); }
 .rp-callout > .i { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--text-2); }
 .rp-callout p { margin: 0; font-size: var(--fs-sm); line-height: 1.6; overflow-wrap: anywhere; }
-/* A note section: an icon and a heading in its tone's colour on a tint of it. */
 .rp-note { --tone: var(--link); display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md); background: var(--panel); }
 @supports (background: color-mix(in srgb, red 10%, blue)) {
   .rp-note { background: color-mix(in srgb, var(--tone) 12%, var(--content)); }
@@ -51,7 +40,6 @@
 .rp-item-t { min-width: 0; }
 .rp-item-t b { display: block; font-weight: var(--weight-medium); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
 .rp-item-t span { display: block; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.6; overflow-wrap: anywhere; }
-/* A status is a word in the theme's own colour for it, never a pill. */
 .rp-st { font-size: var(--fs-xs); font-weight: var(--weight-medium); line-height: 1.6; white-space: nowrap; }
 .rp-st[data-tone="ok"] { color: var(--ok); }
 .rp-st[data-tone="warn"] { color: var(--warn); }
@@ -59,7 +47,6 @@
 .rp-st[data-tone="muted"] { color: var(--text-3); }
 
 .rp-table-box > .tabs { margin-bottom: var(--sp-2); }
-/* The dropdown over a table: the column's name small above it. */
 .rp-filter { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin-bottom: var(--sp-3); }
 .rp-filter-l { color: var(--text-3); font-size: var(--fs-xs); }
 .rp-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); line-height: 1.5; }
@@ -68,7 +55,6 @@
 .rp-table td:first-child { color: var(--text); }
 .rp-table tbody tr:last-child td { border-bottom: 0; }
 .rp-table tr[hidden] { display: none; }
-/* A column of figures is set at the right; a link is a link (the theme's blue), and opens in the browser. */
 .rp-table [data-num] { text-align: end; font-variant-numeric: tabular-nums; }
 .rp-table [data-short] { white-space: nowrap; }
 .rp-link { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
@@ -82,7 +68,6 @@
 .rp-lines { position: absolute; inset: 0; overflow: visible; }
 .rp-lines > path { fill: none; stroke: var(--text-3); stroke-width: 1.25; }
 .rp-lines marker path { fill: var(--text-3); stroke: none; }
-/* A member is a box with its colour down its left edge, its name and its part; the owner and anyone else are grey. */
 .rp-node { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 2px; height: 56px; padding: 0 var(--sp-3) 0 calc(var(--sp-4) + 2px); border-radius: var(--r-md); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .rp-node::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--rp-c); }
 .rp-node b { font-weight: var(--weight-medium); font-size: var(--fs-sm); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -93,14 +78,12 @@
 .rp-notes dt { color: var(--text-3); }
 .rp-notes dd { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
 
-/* The title clears share, which stands over its column's top right (in the app: a file has none). */
 .rp-view .rp-head { padding-inline-end: calc(36px + var(--sp-4)); }
 @container (max-width: 640px) {
   .rp-doc { padding-bottom: var(--sp-6); }
   .rp-head .rp-title { font-size: calc(var(--fs-h1) * 1.2); }
   .rp-h2 { font-size: var(--fs-lg); }
 }
-/* A narrow page lists a status over its words, and a table's rows as name and value. */
 @container (max-width: 560px) {
   .rp-items.has-status > li, .rp-notes > div { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
   .rp-table thead { display: none; }
@@ -112,15 +95,11 @@
   .rp-table td[data-num] { text-align: start; }
   .rp-table .rp-none td { display: block; }
 }
-/* The contents stay a bordered box above the sections at every width, as long as the page's column (the same box for a short page and a daily
-   overview): a long list of titles runs in two columns where the column is wide enough. */
 @container (min-width: 640px) {
   .rp-toc[data-many] ul { columns: 2; column-gap: var(--sp-5); }
   .rp-toc[data-many] li { break-inside: avoid; }
 }
 
-/* A pair of half sections stands side by side where the page is wide enough, one above the other where it is not
-   (report-page.ts `halves`). */
 .rp-body { display: grid; grid-template-columns: minmax(0, 1fr); }
 @container (min-width: 640px) {
   .rp-body { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-6); }
@@ -128,7 +107,6 @@
   .rp-body > .rp-sec[data-span="half"] { grid-column: auto; }
 }
 
-/* ---------- figures (report-chart.ts `statsHTML`): flat tiles, as many to a row as fit ---------- */
 .rs-tiles { display: grid; grid-template-columns: repeat(var(--rs-cols, 3), minmax(0, 1fr)); gap: var(--sp-3); }
 @container (max-width: 520px) {
   .rs-tiles:not([data-cols="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -140,22 +118,18 @@
 .rs-value b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); font-size: var(--fs-h1); line-height: 1.3; }
 .rs-value small { flex: none; color: var(--text-2); font-size: var(--fs-sm); }
 .rs-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); line-height: 1.5; }
-/* A change is told by its arrow and its sign, in the text's colour: up is not always good (a price, a temperature). */
 .rs-delta { display: inline-flex; align-items: center; gap: 2px; color: var(--text); font-weight: var(--weight-medium); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rs-delta:not([data-dir="flat"])::before { content: ""; flex: none; border-inline: 4px solid transparent; }
 .rs-delta[data-dir="up"]::before { border-bottom: 5px solid currentColor; }
 .rs-delta[data-dir="down"]::before { border-top: 5px solid currentColor; }
 .rs-note { min-width: 0; color: var(--text-3); overflow-wrap: anywhere; }
-/* The last value's dot stands on the line's end, inside the tile: the line ends half a dot short of the edge. */
 .rs-spark { position: relative; display: block; height: 24px; margin-top: var(--sp-2); padding-inline-end: 3px; }
 .rs-spark > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .rs-spark-l { fill: none; stroke: var(--text-2); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .rs-spark-a { fill: var(--text); opacity: 0.06; stroke: none; }
 .rs-spark-dot { position: absolute; right: 0; width: 6px; height: 6px; margin: -3px 0 0 0; border-radius: var(--r-pill); background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
 
-/* ---------- charts (report-chart.ts `chartHTML`) ---------- */
 .rc { position: relative; min-width: 0; }
-/* A series' colour by its place in the order; a member's own colour, set on the mark, wins. */
 .rc [data-s="1"] { --c: var(--chart-1); }
 .rc [data-s="2"] { --c: var(--chart-2); }
 .rc [data-s="3"] { --c: var(--chart-3); }
@@ -170,7 +144,6 @@
 .rc-key { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--c); }
 .rc-note { margin: var(--sp-2) 0 0; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.5; overflow-wrap: anywhere; }
 
-/* The plot with its value axis at the left and its labels under it; a whole chart is taller than a half one. */
 .rc-frame { --rc-h: 176px; display: grid; font-size: var(--fs-2xs); grid-template-columns: var(--rc-y) minmax(0, 1fr); grid-template-rows: var(--rc-h) auto; column-gap: var(--sp-2); }
 .rp-sec:not([data-span]) .rc-frame { --rc-h: 208px; }
 .rc-frame.is-bare { grid-template-columns: minmax(0, 1fr); }
@@ -187,7 +160,6 @@
 .rc-xl.is-first { transform: none; }
 .rc-xl.is-last { transform: translateX(-100%); }
 
-/* Lines: 2 px whatever the width, an area a light wash of its colour, the last point a dot ringed in the page's colour. */
 .rc-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .rc-line { fill: none; stroke: var(--c); stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .rc-area { fill: var(--c); opacity: 0.14; stroke: none; }
@@ -196,7 +168,6 @@
 .rc-end { position: absolute; transform: translate(calc(-100% - 6px), calc(-100% - 4px)); color: var(--text); font-size: var(--fs-2xs); font-weight: var(--weight-medium); line-height: 1; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .rc-cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--btn-edge); pointer-events: none; }
 
-/* Columns at most 24 px wide, rounded at their end only, parts of a stack kept apart by 2 px of the page; a total on top. */
 .rc-band { position: absolute; top: 0; bottom: 0; }
 .rc-band::before { content: ""; position: absolute; inset: 0 2px; border-radius: var(--r-sm); background: var(--hover); opacity: 0; }
 .rc-band.is-on::before { opacity: 0.7; }
@@ -208,11 +179,8 @@
 .rc-bar + .rc-bar { box-shadow: 0 2px 0 var(--content); }
 .rc-cap { position: absolute; left: 50%; transform: translate(-50%, -4px); color: var(--text-2); font-size: var(--fs-2xs); line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* Bars across: the name, the bar and its total on one row. */
-/* The names take the width of the longest (at most two fifths), the same for every row. */
 .rc-rows { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr) auto; column-gap: var(--sp-3); row-gap: var(--sp-1); }
 .rc-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 3px 0; border-radius: var(--r-sm); font-size: var(--fs-xs); line-height: 1.5; }
-/* The row pointed at: a wash a little wider than the row, drawn outside it so nothing moves. */
 .rc-row.is-on { background: var(--hover); box-shadow: 0 0 0 var(--sp-1) var(--hover); }
 .rc-name { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rc-track { display: flex; min-width: 0; height: 12px; }
@@ -221,7 +189,6 @@
 .rc-hb + .rc-hb { box-shadow: -2px 0 0 var(--content); }
 .rc-val { min-width: 3ch; color: var(--text); text-align: end; font-variant-numeric: tabular-nums; }
 
-/* A pie or a ring, the whole in its middle, and beside it each part's name, value and share. */
 .rc-pie { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-5); }
 .rc-disc { position: relative; flex: none; width: 148px; height: 148px; }
 .rc-disc > svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -237,14 +204,12 @@
 .rc-pv { color: var(--text); font-variant-numeric: tabular-nums; }
 .rc-ps { color: var(--text-3); text-align: end; font-variant-numeric: tabular-nums; }
 
-/* The values under the pointer: what floats in the app (styles.css --float). */
 .rc-tip { position: absolute; z-index: 2; min-width: 148px; max-width: 280px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--float); box-shadow: var(--pop), inset 0 0 0 1px var(--float-edge); font-size: var(--fs-xs); line-height: 1.6; pointer-events: none; }
 .rc-tt { display: block; margin-bottom: 2px; color: var(--text); font-weight: var(--weight-medium); }
 .rc-tr { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); color: var(--text-2); }
 .rc-tr.is-total { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--float-edge); }
 .rc-tv { color: var(--text); text-align: end; font-variant-numeric: tabular-nums; }
 
-/* The link card in the reply: the same card as a file a member made, with the page's icon and the word 頁面. */
 .attachment-file.pg-link { justify-self: start; max-width: 100%; color: var(--text-2); }
 .attachment-file.pg-link > .i { flex: none; width: 20px; height: 20px; }
 .attachment-file.pg-link .me-file-t { color: var(--text); }

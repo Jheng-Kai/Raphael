@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// 「選擇主要聯絡對象」 (primary-picker.ts): real buttons in a radio group, one chosen at a time, the primary action waiting
-// for a choice, the slimes among the choices (never Raphael), and an answer only for a choice that is shown.
 import { afterEach, describe, expect, test } from "vitest";
 import { openPrimaryPicker } from "./primary-picker";
 import type { Member } from "./types";
@@ -31,7 +29,6 @@ describe("the primary contact's window", () => {
     expect(setButton().disabled).toBe(true);
     expect(radios[1].textContent).toContain("小晴");
     expect(radios[1].textContent).toContain("研究");
-    // The chief uses the same localized role as other member surfaces.
     expect(radios[0].textContent).toBe("阿福幕僚長");
     dialog().querySelector<HTMLElement>('[data-dlg="cancel"]')!.click();
     expect(await answer).toBeNull();
@@ -49,7 +46,6 @@ describe("the primary contact's window", () => {
 
   test("choosing another moves the choice, and the answer is the one chosen last", async () => {
     const answer = openPrimaryPicker({ members: MEMBERS, chosen: 2 });
-    // pressed with the keyboard or the pointer, the button has the focus, and the list drawn again hands it back to it
     choice(3).focus();
     choice(3).click();
     expect(checked()).toEqual(["3"]);

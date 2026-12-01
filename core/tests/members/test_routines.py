@@ -1,6 +1,3 @@
-"""Tests for the scheduler of the routines: what runs when, at most once, and what a run leaves in
-its thread."""
-
 import asyncio
 from datetime import datetime, timezone
 
@@ -62,27 +59,24 @@ async def make(rig, member_id=None, schedule=None, **fields):
 async def test_a_due_routine_runs_once_as_a_task_of_its_member_and_is_moved_on_first(rig, conn):
     routine = await make(rig)
     member_id = routine["member_id"]
-    assert rig.service.tick() == []  # 08:59: not yet
+    assert rig.service.tick() == []
     rig.wall.now += 60_000
     assert rig.service.tick() == [routine["id"]]
-    assert rig.service.tick() == []  # already moved to tomorrow: it runs at most once
+    assert rig.service.tick() == []
     (task,) = rig.background.submitted
     assert task == {
         "session_id": f"routine:{routine['id']}", "text": "PRIVATE-PROMPT 看今天的進度",
-        # A routine uses its member's selected brain.
         "language": "zh-TW", "model": "own/model", "member_id": member_id, "routine_id": routine["id"],
     }  # fmt: skip
     moved = rig.service.store.routine(routine["id"])
     assert moved.last_run_ms == rig.wall.now
     assert moved.next_run_ms == rig.wall.now + 24 * HOUR
-    # The run is a turn of the member's thread, with the routine's title, completed by the task.
     (turn,) = AgentHistory(conn).list(member_id=member_id)
     assert (turn.route, turn.source, turn.question, turn.status) == ("routine", "routine", "晨報", "running")
     (attached,) = rig.background.attached
     assert attached[1] == turn.id
     assert ("agent.turn", {"turn_id": turn.id, "member_id": member_id}) in rig.notes
     listed = {m["id"]: m for m in (await rig.call("members.list"))["members"]}
-    # A run that has only begun has said nothing: the thread is not news until the task completes it (R-SIDE-04).
     assert not listed[member_id]["unread"] and listed[member_id]["preview"] == "晨報"
     AgentHistory(conn).resolve(turn.id, prefix="", text="今天的進度", status="done")
     rig.service.turn_arrived(turn.id)
@@ -147,15 +141,15 @@ async def test_routine_waiting_status_comes_from_its_real_background_question_st
 
 async def test_a_routine_missed_while_the_core_was_off_runs_once_within_twelve_hours(rig):
     hourly = await make(rig, schedule={"kind": "every", "hours": 1})
-    rig.wall.now += 5 * HOUR  # missed five times
-    assert rig.service.tick() == [hourly["id"]]  # once, not five times
+    rig.wall.now += 5 * HOUR
+    assert rig.service.tick() == [hourly["id"]]
     assert rig.service.store.routine(hourly["id"]).next_run_ms == rig.wall.now + HOUR
     assert len(rig.background.submitted) == 1
 
 
 async def test_a_routine_missed_longer_ago_is_not_run_only_moved_on(rig):
     daily = await make(rig)
-    rig.wall.now += 60_000 + CATCH_UP_MS + 60_000  # due at nine, now past nine in the evening
+    rig.wall.now += 60_000 + CATCH_UP_MS + 60_000
     assert rig.service.tick() == []
     assert rig.background.submitted == []
     moved = rig.service.store.routine(daily["id"])
@@ -234,7 +228,6 @@ async def test_a_run_the_worker_cannot_take_ends_its_turn_with_the_reason(rig, c
     assert rig.service.tick() == [routine["id"]]
     (turn,) = AgentHistory(conn).list(member_id=routine["member_id"])
     assert (turn.status, turn.text) == ("error", "背景任務已滿。請稍後再試。")
-    # It was moved on all the same: it does not run again until it is due again.
     assert rig.service.tick() == []
 
 
@@ -243,7 +236,7 @@ async def test_the_scheduler_ticks_while_the_core_runs_and_stops_with_it(rig, mo
     rig.wall.now += 60_000
     rig.service._tick_s = 0.01
     rig.service.start()
-    rig.service.start()  # once is enough
+    rig.service.start()
     for _ in range(100):
         if rig.background.submitted:
             break

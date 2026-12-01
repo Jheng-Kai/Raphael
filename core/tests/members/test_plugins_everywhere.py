@@ -1,18 +1,3 @@
-"""Every plugin works for every member on every brain, through the real listing and the real execution.
-
-Live, a member asked to read the owner's mail searched Composio seven times and never executed
-anything: the tool that executes what Composio discovers shares no word with any request, so a list
-narrowed by the request's words never offered it. Composio's router is the core's own (pinned) and
-always listed. Every other tool of a connection is found with find_tools and called with use_tool:
-a subscription CLI reads its tool list once, when it starts, and the
-list never changes, so it calls what it found without starting again.
-
-These tests send a request through the ordinary turn, for Raphael and for a member, to an API model
-(a scripted fake) and to a CLI (a fake process that reads and calls the MCP server like the real
-ones), against a fake Composio router and fake MCP servers. They see what the model was offered and
-what reached the servers.
-"""
-
 import json
 from types import SimpleNamespace
 
@@ -38,13 +23,11 @@ from .test_cli_brains import fake_brain
 
 READ, WRITE, DELETE = "GMAIL_FETCH_EMAILS", "GMAIL_SEND_EMAIL", "GMAIL_DELETE_MESSAGE"
 ENVELOPE = {"tools": [{"tool_slug": READ, "arguments": {}}]}
-MAIL = "read my newest mail"  # shares its words with the filler tools below, and with no router tool
-LOOK = "look something up"  # names the one tool of the Notes server that the filler tools outrank
+MAIL = "read my newest mail"
+LOOK = "look something up"
 
 
 class RouterFake(Platform):
-    """Composio's tool router over a mock transport: its three tools, and what was called on it."""
-
     def __init__(self):
         super().__init__(["ACTIVE"])
         self.called = []
@@ -77,7 +60,6 @@ class RouterFake(Platform):
 
 
 def archive(count):
-    """An ordinary MCP server with `count` read-only tools about mail records: more than a turn is shown."""
     server = MCPServer("archive")
     for number in range(count):
         @server.tool(name=f"mail_record_{number:02d}", annotations=ToolAnnotations(read_only_hint=True),
@@ -104,7 +86,6 @@ def calls():
 
 @pytest.fixture
 async def world(conn, tmp_path, client):  # noqa: F811
-    """An assistant with a team, Gmail through the router, an ordinary server (Notes) and the archive."""
     team = Team(conn, tmp_path / "team")
     plugins = Plugins(conn, tmp_path)
     router = RouterFake()
@@ -128,7 +109,6 @@ async def world(conn, tmp_path, client):  # noqa: F811
 
 
 def who(world, kind):
-    """The member id a request is sent to: Raphael's, or an ordinary member's."""
     return 0 if kind == "raphael" else member(world.team, name="Helper", role="Does what it is asked").id
 
 
@@ -136,12 +116,8 @@ def names_in(tools):
     return [tool["function"]["name"] for tool in tools]
 
 
-# --- what a turn is offered, whoever asks ---------------------------------------------------------------
-
-
 @pytest.mark.parametrize("speaker", [RAPHAEL, Speaker(id=7), Speaker(id=7, depth=1)], ids=["raphael", "member", "asked"])
 async def test_the_router_is_listed_for_everyone_and_a_connections_other_tools_are_found(world, speaker):
-    """The apps connected through Composio are one door of three tools: none is ever left out."""
     assert len(world.hub.offered()) > MAX_OFFERED
     snapshot = take_snapshot(world.hub, speaker=speaker, max_tier=Tier.T3)
     listed = names_in(snapshot.definitions)
@@ -151,19 +127,12 @@ async def test_the_router_is_listed_for_everyone_and_a_connections_other_tools_a
     assert "Notes__look" in names_in(snapshot.find(LOOK)[0])
 
 
-# --- the API path ---------------------------------------------------------------------------------------
-
-
 def found_name(text, suffix):
-    """The name of the tool ending with `suffix` among the definitions find_tools returned."""
     names = [json.loads(line)["name"] for line in text.splitlines() if line.startswith("{")]
     return next((name for name in names if name.endswith(suffix)), None)
 
 
 def calling(suffix, arguments, offered):
-    """A scripted model that calls the tool whose name ends with `suffix`: directly when it is listed, through
-    use_tool when find_tools found it."""
-
     def turn(**kwargs):
         offered.append(names_in(kwargs["tools"]))
         target = next((name for name in names_in(kwargs["tools"]) if name.endswith(suffix)), None)
@@ -202,11 +171,6 @@ async def test_an_api_model_finds_and_calls_an_ordinary_plugin_for_raphael_and_a
     assert len(offered) == 2 and offered[1] == offered[0], "finding and calling a tool never changes the list"
 
 
-# --- the CLI path ---------------------------------------------------------------------------------------
-
-# A fake of Claude Code: it reads the MCP server's tool list once, when it starts (as the real CLIs do), calls
-# the tool it wants (directly when listed, through use_tool when find_tools found it), and ends its turn with what
-# came of it. A CLI that cannot see the tool ends the turn.
 CLI = '''import json, sys, time, urllib.request
 from pathlib import Path
 config = json.loads(Path(sys.argv[sys.argv.index("--mcp-config") + 1]).read_text())["mcpServers"]["raphael"]
@@ -245,8 +209,6 @@ else:
 
 
 def cli(world, tmp_path, target, arguments=None, find=LOOK):
-    """Make every speaker's brain a CLI, a fake that calls the tool whose name ends with `target`.
-    Returns what the tool lists were, one for each time the CLI started."""
     world.rig.settings.set("agent_model", "cli:claude")
     log = tmp_path / "listed.json"
     script = (CLI.replace("LOG", repr(str(log))).replace("TARGET", repr(target))
@@ -268,7 +230,6 @@ async def test_a_cli_brain_executes_a_composio_tool_for_raphael_and_a_member(wor
 
 @pytest.mark.parametrize("kind", ["raphael", "member"])
 async def test_a_cli_brain_calls_a_tool_find_tools_found_without_starting_again(world, tmp_path, kind):
-    """A CLI reads its tools when it starts; it calls what find_tools found through use_tool, in the same run."""
     asked = who(world, kind)
     listed = cli(world, tmp_path, "__look", {"topic": "tea"})
     reply = await typed(world.rig, MAIL, asked, language="en")

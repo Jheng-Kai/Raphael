@@ -2,11 +2,8 @@ import { t, getLocale } from "./i18n";
 import { actionRow, btn, esc, ico, iconButton, patchHTML, type IconName } from "./ui";
 
 interface BrowserTab { id: string; title: string; url: string; favicon: string }
-/** A JavaScript dialog that holds the shown page: a headless Chrome never draws it, so the view does (#336). */
 export interface HostDialog { dialog_id: string; type: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; omitted?: number; default_prompt?: string }
-/** The site's sign-in prompt (HTTP authentication), which Chrome hands over instead of drawing; only the owner answers it. */
 export interface HostAuth { auth_id: string; origin: string; realm: string; scheme: string }
-/** The page's file chooser, which Chrome hands over instead of drawing its dialog. */
 export interface HostChooser { chooser_id: string; mode: "single" | "multiple" }
 export interface HostBrowserModel { tabs: BrowserTab[]; shown: string; back: boolean; forward: boolean; dialog?: HostDialog; auth?: HostAuth; chooser?: HostChooser }
 type Action = "select" | "close" | "new" | "back" | "forward" | "reload" | "navigate" | "dialog" | "auth" | "upload" | "chooser";
@@ -14,7 +11,6 @@ export interface HostBrowserAction {
   action: Action; tab: string; url?: string; dialog?: string; accept?: boolean; text?: string;
   auth?: string; username?: string; password?: string; chooser?: string; files?: { stored_id: string; name: string }[];
 }
-/** What the card shows over the page: a dialog first, which holds the page, then a sign-in prompt, then a file chooser. */
 type Prompt = { kind: "dialog"; id: string; dialog: HostDialog } | { kind: "auth"; id: string; auth: HostAuth } | { kind: "chooser"; id: string; chooser: HostChooser };
 const promptOf = (model: HostBrowserModel | undefined): Prompt | undefined =>
   model?.dialog ? { kind: "dialog", id: model.dialog.dialog_id, dialog: model.dialog }
@@ -24,7 +20,6 @@ const siteOf = (url: string): string => { try { return new URL(url).host || url;
 
 let dialogIds = 0;
 
-/** `store` puts a file the owner chose for a page's file chooser in the core's upload store and gives its stored_id. */
 export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: HostBrowserAction, id: number) => void,
   store?: (file: File) => Promise<string>) {
   const bar = document.createElement("div");
@@ -35,7 +30,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
     '<input class="host-browser-address" type="text" inputmode="url" dir="ltr" autocomplete="off" spellcheck="false" maxlength="8192"></div>' +
     '<p class="host-browser-error" role="status" hidden></p>';
   screen.prepend(bar);
-  // The page's dialog sits over the page, under the toolbar; only the owner holding the tab answers it.
   const card = document.createElement("div");
   card.className = "host-browser-dialog";
   card.setAttribute("role", "alertdialog");
@@ -44,14 +38,12 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   card.setAttribute("aria-labelledby", `${cardId}-from`);
   card.setAttribute("aria-describedby", `${cardId}-message`);
   screen.append(card);
-  // The owner's own files for a page's file chooser, picked as for any web page.
   const picker = document.createElement("input");
   picker.type = "file";
   picker.hidden = true;
   picker.className = "host-browser-picker";
   screen.append(picker);
   let dialogDrawn = "", dialogShown = "", dialogAction: number | undefined, lastHolding = false;
-  // The tab and chooser the owner's file dialog was opened for: files picked there go to that chooser alone.
   let picking: { tab: string; chooser: string } | undefined;
   const strip = bar.querySelector<HTMLElement>(".host-browser-strip")!;
   const add = bar.querySelector<HTMLElement>(".host-browser-add")!;
@@ -71,7 +63,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   };
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(() => {
-      // The larger view budgets for the full toolbar, including a wrapped navigation error.
       screen.closest<HTMLElement>(".desktop-shell")?.style.setProperty("--host-browser-toolbar-height", `${bar.getBoundingClientRect().height}px`);
       measureTitles();
     });
@@ -91,15 +82,12 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   function drawDialog(prompt: Prompt | undefined, url: string, holding: boolean): void {
     screen.toggleAttribute("data-host-dialog", !!prompt);
     card.hidden = !prompt;
-    // Watching, it is only read: a press on it is a press on the page, which opens the larger view to take control.
     card.toggleAttribute("data-readonly", !holding);
-    // A prompt gone takes what was typed into it along: a password never stays in the page.
     if (!prompt) { dialogDrawn = dialogShown = ""; dialogAction = undefined; card.replaceChildren(); return; }
     const signature = JSON.stringify([prompt, url, holding, getLocale()]);
     if (signature === dialogDrawn) return;
     dialogDrawn = signature;
     const key = `${prompt.kind}:${prompt.id}`, fresh = key !== dialogShown;
-    // What the owner typed stays through a redraw of the same prompt; a new prompt starts from its own default.
     const typed = new Map([...card.querySelectorAll<HTMLInputElement>(".host-browser-dialog-answer")].map(input => [input.dataset.field ?? "", input.value]));
     dialogShown = key;
     if (fresh) { dialogAction = undefined; typed.clear(); }
@@ -113,14 +101,12 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
       const dialog = prompt.dialog;
       from = t("browser.dialogFrom", { p0: siteOf(url) });
       body = `<p class="host-browser-dialog-message" id="${cardId}-message">${esc(dialog.message)}</p>` +
-        // A long message keeps both its ends; what is left out between them is said, never silently cut.
         (dialog.omitted ? `<p class="host-browser-dialog-omitted">${esc(t("browser.dialogOmitted", { p0: new Intl.NumberFormat(getLocale()).format(dialog.omitted) }))}</p>` : "") +
         (dialog.type === "prompt" ? field("text", "text", t("browser.dialogAnswer"), 2000) : "");
       if (fresh && dialog.type === "prompt") typed.set("text", dialog.default_prompt ?? "");
       if (dialog.type === "alert") secondary = "";
       takeOver = "browser.dialogTakeOver";
     } else if (prompt.kind === "auth") {
-      // The site names its realm; the user name and password go to Chrome alone, never kept here.
       from = t("browser.authFrom", { p0: siteOf(prompt.auth.origin) });
       body = (prompt.auth.realm ? `<p class="host-browser-dialog-message" id="${cardId}-message">${esc(prompt.auth.realm)}</p>` : "") +
         field("username", "text", t("browser.authUser"), 1000) + field("password", "password", t("browser.authPassword"), 1000);
@@ -148,7 +134,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   function answerDialog(accept: boolean): void {
     const prompt = promptOf(model);
     if (!model || !prompt || dialogAction !== undefined || card.querySelector("[data-dialog-answer]:disabled")) return;
-    // Choosing files opens the owner's own file dialog; they are sent once chosen.
     if (prompt.kind === "chooser" && accept) {
       if (store) { picking = { tab: model.shown, chooser: prompt.id }; picker.click(); }
       return;
@@ -161,7 +146,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
       send({ action: "dialog", tab: model.shown, dialog: prompt.id, accept, ...(accept && text !== undefined ? { text } : {}) }, dialogAction);
     } else if (prompt.kind === "auth") {
       send({ action: "auth", tab: model.shown, auth: prompt.id, accept, ...(accept ? { username: value("username") ?? "", password: value("password") ?? "" } : {}) }, dialogAction);
-      // Sent to Chrome, the password is no longer kept in the card; a refused answer asks for it again.
       for (const input of card.querySelectorAll<HTMLInputElement>('.host-browser-dialog-answer[data-field="password"]')) input.value = "";
     } else {
       send({ action: "chooser", tab: model.shown, chooser: prompt.id }, dialogAction);
@@ -173,7 +157,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
     picker.value = "";
     picking = undefined;
     const prompt = promptOf(model);
-    // Files picked for a chooser the view has since left (another tab, or another chooser) go nowhere.
     if (!files.length || !model || !store || !bound || model.shown !== bound.tab || prompt?.kind !== "chooser"
       || prompt.id !== bound.chooser || dialogAction !== undefined) return;
     const id = dialogAction = ++actionId;
@@ -183,7 +166,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
       .catch(() => { if (dialogAction === id) refused(); });
   });
 
-  /** An answer the core refused (the tab was handed back meanwhile) or files not stored: the prompt can be answered again. */
   function refused(): void {
     dialogAction = undefined;
     dialogDrawn = "";
@@ -196,7 +178,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   });
   card.addEventListener("keydown", event => {
     if (event.isComposing || event.keyCode === 229 || (event.key !== "Enter" && event.key !== "Escape")) return;
-    // The view's own Escape folds it, and its keys reach the page: these two answer the dialog instead.
     event.preventDefault();
     event.stopPropagation();
     if (event.key === "Escape") answerDialog(false);
@@ -256,7 +237,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   });
   const shownUrl = (): string => model?.tabs.find(tab => tab.id === model?.shown)?.url ?? "";
   address.addEventListener("input", () => { editing = true; showError(false); });
-  // As in Chrome: the first press into the field selects the whole address; a press while it has the focus places the caret.
   let selectOnUp = false;
   address.addEventListener("mousedown", () => { selectOnUp = document.activeElement !== address; });
   address.addEventListener("mouseup", event => {
@@ -273,7 +253,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   address.addEventListener("keydown", event => {
     if (!model || event.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape") {
-      // Escape puts the page's own address back, a second one leaves the field.
       event.preventDefault();
       event.stopPropagation();
       if (editing || address.value !== shownUrl()) { editing = false; showError(false); address.value = shownUrl(); address.select(); }
@@ -291,7 +270,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
 
   return {
     draw,
-    /** With the page's dialog to answer, the owner's keys go to it rather than to the page: whether it took them. */
     focusDialog(): boolean {
       if (card.hidden || card.hasAttribute("data-readonly")) return false;
       if (!card.contains(document.activeElement)) {
@@ -302,7 +280,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
     },
     result(id: number, ok: boolean): void {
       if (id === dialogAction) {
-        // Answered, the next read has no dialog; refused (the tab was handed back meanwhile), it can be answered again.
         if (!ok) refused();
         return;
       }
@@ -313,7 +290,6 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   };
 }
 
-/** What the address field goes to, as Chrome's omnibox does: an address as written, a bare host on https, anything else a Google search. */
 export function addressTarget(value: string): string {
   const text = value.trim();
   if (/^(?:[a-z][\w+.-]*:\/\/|about:)/i.test(text)) return text;

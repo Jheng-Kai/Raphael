@@ -1,11 +1,3 @@
-// 連結應用程式, one view: a search over the whole catalog, a row of category chips, then
-// 為你推薦 and a section for each category (or one list for a chosen chip or a search); the connected and the ones to connect stand together,
-// with no tabs and no count of the catalogue. A chip at the top right opens the list of the connected apps (managed toolkits, private Google and
-// custom MCP servers; connectors only, since a member's skills are managed in that member's own panel: the number is the core's, the one the
-// sidebar and every model's roster show). An app's page, connected or not, replaces the view: its tools by write/read with their switches
-// and how many are on, its information, and removal in the overflow menu. Existing custom MCP setup and device reauthentication stay available.
-// Secrets go directly to the core vault and never enter the render snapshot.
-
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer, keepEditedField } from "./nav-layers";
 import { noticeHTML } from "./missing";
@@ -26,10 +18,8 @@ export { entryIcon, iconHTML } from "./service-mark";
 import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
 import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, row, sel, st, tg, toaster } from "./ui";
 
-/** How long the next sign-in waits for the one it cancelled to give its account back before it gives up beginning. */
 const LOGIN_STOP_MS = 600_000;
 
-/** `t` for a key that is chosen at run time (its placeholders, if any, are none). */
 const tr = t as unknown as (key: MessageKey) => string;
 const STORE_GROUP_LABELS: Record<string, MessageKey> = {
   communication: "store.group.communication",
@@ -43,19 +33,12 @@ const STORE_GROUP_LABELS: Record<string, MessageKey> = {
   other: "store.group.other",
 };
 
-/** Where a service that is signed in to with a code keeps the list of the apps it has let in. */
 const GRANTS_URL: Record<string, string> = { github: "https://github.com/settings/applications" };
 
-/** How many of the latest actions the dialog of a service lists. */
 const AUDIT_SHOWN = 5;
-/** How many of the latest actions are read, to find each service's own among them. */
 const AUDIT_READ = 50;
 
-// ---------- what the dialog is drawn from ----------
-
-/** What the dialog shows when no app's page is open: the one view of the apps, or the list of the connected ones. */
 export type Screen = "apps" | "connected";
-/** An app's page: an app of the catalog (by its id) or a connected one (by the id of its connection). */
 export interface OpenApp {
   kind: "app" | "group";
   id: string;
@@ -67,7 +50,6 @@ export interface PairDraft {
   value: string;
 }
 
-/** Split on the first equals sign only: tokens frequently contain padding or other equals signs. */
 export function parseMcpPairs(text: string): PairDraft[] {
   return text.split(/\r?\n/).filter(line => line.trim()).map(line => {
     const at = line.indexOf("=");
@@ -76,7 +58,6 @@ export function parseMcpPairs(text: string): PairDraft[] {
   });
 }
 
-/** The form that connects a server of the user's own. */
 export interface ConnectionForm {
   id?: string;
   pairLines?: string;
@@ -87,13 +68,11 @@ export interface ConnectionForm {
   command: string;
   args: string;
   url: string;
-  /** The example address an app of `PRESET_FORMS` shows in the empty address field. */
   urlHint?: string;
   busy: boolean;
   error: (() => string) | null;
 }
 
-/** The login in the browser that is under way, and what it is for: a store entry's id, or a connected service's. */
 export interface Login {
   target: string;
   name: string;
@@ -107,39 +86,23 @@ export interface ConnectionsView {
   keyOpen: boolean;
   keyBusy: boolean;
   keyError: "" | "openrouter_key" | "consumer_key" | "auth" | "unreachable" | "unknown";
-  /** The connected services: being read, read, or not to be had. */
   groups: ConnectionGroup[] | "loading" | "failed";
-  /** Built-in services, loaded independently from the optional managed catalog. */
   catalog: StoreService[] | "loading" | "failed";
   composioCatalog: StoreService[] | "loading" | "failed";
-  /** Apps are connected through Composio, as the core says even when the list of the connections could not be read. */
   composioApps?: boolean;
-  /** The owner's apps as the core counts them: the number on the chip at the top is its count, the one of the sidebar and the roster. */
   inventory: InventoryView;
-  /** Which section each row took when this visit first read it. */
   placed?: ReadonlyMap<string, boolean | null>;
   audit: AuditEntry[];
-  /** The one view of the apps, or the list of the connected ones (the chip at the top right). */
   screen: Screen;
-  /** What was typed in the search box. */
   search: string;
-  /** How many rows of a long list are drawn; more are drawn as it is scrolled. */
   shown?: number;
-  /** 為你推薦 shows every one of its apps, not the first few. */
   recommendedAll?: boolean;
-  /** What is open: an app's page, in the place of the dialog's view. */
   open: OpenApp | null;
-  /** The dialog's list of tools is unfolded. */
   toolsOpen: boolean;
-  /** The dialog's latest actions are unfolded. */
   auditOpen: boolean;
-  /** The service whose 「中斷連線」 was pressed once. */
-  /** The services a call is under way for. */
   busy: ReadonlySet<string>;
   login: Login | null;
-  /** What went wrong with the latest login, for the app's page. */
   loginError: { target: string; kind: string } | null;
-  /** Feedback stays inside the open dialog, clear of its actions. */
   dialogNotice: { text: string; kind: "ok" | "err" } | null;
   form: ConnectionForm | null;
   now: number;
@@ -176,20 +139,11 @@ const emptyForm = (): ConnectionForm => ({
   error: null,
 });
 
-/**
- * Apps the store offers as the owner's own server, filled in. n8n runs at each owner's own address and has no Composio
- * toolkit, so the built-in catalogue (fixed official addresses only) cannot carry it; its 加入 opens the server form with the type, name and header already there.
- */
 const PRESET_FORMS: Record<string, Pick<ConnectionForm, "type" | "name" | "pairLines" | "urlHint">> = {
   n8n: { type: "http", name: "n8n", pairLines: "Authorization=Bearer ", urlHint: "https://n8n.example.com/mcp-server/http" },
 };
 
-/**
- * The store entries of `PRESET_FORMS`, in the current language; `serverOf` names the connection that already is the app.
- * The guide offers them too, with the address and the key typed in the tile (onboarding/screens.ts).
- */
 export function ownServerApps(serverOf: (icon: string) => string | null = () => null): StoreService[] {
-  // Drawn again for each language: the three required languages carry the current one's words.
   const said = (key: "store.n8nSummary" | "store.n8nAbout"): Words => { const text = t(key); return { "zh-TW": text, en: text, ja: text }; };
   const examples = [t("store.n8nTry")];
   return [{
@@ -199,7 +153,6 @@ export function ownServerApps(serverOf: (icon: string) => string | null = () => 
   }];
 }
 
-/** How an own-server app is reached: the name it is added as, its address's example, and its key's header with what goes before the key. */
 export function ownServerForm(id: string): { name: string; urlHint: string; header: string; prefix: string } | null {
   const preset = PRESET_FORMS[id];
   if (!preset) return null;
@@ -207,11 +160,6 @@ export function ownServerForm(id: string): { name: string; urlHint: string; head
   return { name: preset.name, urlHint: preset.urlHint ?? "", header, prefix };
 }
 
-/**
- * The owner's own Google: the store's row for Gmail and Calendar through a Google Cloud client of their own, no Composio. Like n8n it
- * is set up in the conversation (the member shows the card that walks the steps and takes the Client ID and Client secret), so its
- * 加入 leaves for the composer; it is marked added once that connection exists. It is the store's only, never the guide's.
- */
 export const OWN_GOOGLE = "google";
 export function ownGoogleEntry(googleId: string | null): StoreService {
   const said = (key: "plugins.googleDescription" | "store.googleAbout"): Words => { const text = t(key); return { "zh-TW": text, en: text, ja: text }; };
@@ -223,7 +171,6 @@ export function ownGoogleEntry(googleId: string | null): StoreService {
   };
 }
 
-/** The store entries of `PRESET_FORMS` and the owner's own Google, marked added when a connection already is that app. */
 function presetEntries(v: ConnectionsView): StoreService[] {
   if (!Array.isArray(v.catalog)) return [];
   const groups = Array.isArray(v.groups) ? v.groups : [];
@@ -231,14 +178,11 @@ function presetEntries(v: ConnectionsView): StoreService[] {
     ownGoogleEntry(groups.find((g) => g.source === "google")?.id ?? null)];
 }
 
-// ---------- words ----------
-
 const typeChoices = (): Choice[] => [
   { value: "stdio", label: t("conn.type.stdio") },
   { value: "http", label: t("conn.type.http") },
 ];
 
-/** The words in the language of the window. */
 const words = (w: Words): string => w[getLocale()] ?? w.en;
 
 const FAILURES: Record<string, MessageKey> = {
@@ -258,7 +202,6 @@ const FAILURES: Record<string, MessageKey> = {
 
 const failureText = (kind: string | null): string => tr(FAILURES[kind ?? ""] ?? FAILURES.error);
 
-/** What to tell the user about a login that did not work out, in a line. */
 function loginFailure(kind: string): string {
   if (kind === "toolkit_not_allowed") return failureText(kind);
   if (kind === "denied") return t("conn.loginFail.denied");
@@ -274,22 +217,15 @@ const loginErrorHTML = (v: ConnectionsView, target: string): string =>
 const dialogNoticeHTML = (v: ConnectionsView): string => v.dialogNotice
   ? `<div class="note" role="${v.dialogNotice.kind === "err" ? "alert" : "status"}" data-cs-notice>${st(v.dialogNotice.kind, v.dialogNotice.text)}</div>` : "";
 
-// ---------- what the services are ----------
-
-/** The store's entry a connected service was added from. */
 function entryOf(g: ConnectionGroup, v: ConnectionsView): StoreService | undefined {
   return g.catalog_id && Array.isArray(v.catalog) ? v.catalog.find((s) => s.id === g.catalog_id) : undefined;
 }
 
-/** The login of a service ran out or was never finished: it asks to sign in again. */
 export const needsLogin = (g: ConnectionGroup): boolean => g.auth !== "none" && g.status === "error" && g.error === "auth";
-/** A sign-in still under way at Composio: an account that is neither working nor dead. */
 const WAITING_ACCOUNT: readonly string[] = ["INITIALIZING", "INITIATED"];
-/** The accounts of a Composio app that stopped working (expired, failed, revoked): each row of one offers 重新登入. */
 export const deadAccounts = (g: ConnectionGroup): string[] =>
   g.source === "composio" ? (g.accounts ?? []).filter((a) => a.status !== "ACTIVE" && !WAITING_ACCOUNT.includes(a.status)).flatMap((a) => a.id ? [a.id] : []) : [];
 
-/** The first thing to say to 拉斐爾 with a service of the store, in the language of the window: what 「試試看」 puts in the composer. */
 export function examplePrompt(s: StoreService | undefined): string | null {
   if (!s) return null;
   return (s.examples[getLocale()] ?? s.examples.en ?? [])[0] ?? null;
@@ -297,22 +233,18 @@ export function examplePrompt(s: StoreService | undefined): string | null {
 
 function groupIcon(g: ConnectionGroup, v: ConnectionsView, size: "md" | "xl"): string {
   const entry = entryOf(g, v);
-  // The private Google connection is the owner's Google account: it wears Google's G, as the 工具 tab and the @ menu draw it (R-UI-164).
   const icon = g.source === "google" ? "google" : entry?.icon ?? serviceIconOf({ name: g.name, command: g.command, args: g.args, url: g.url });
   return entryIcon({ name: g.name, logo: g.logo, icon }, size);
 }
 
-/** The command or URL of a custom service; the row ellipsizes it and its title keeps it whole. */
 function where(g: ConnectionGroup): string {
   return g.transport === "http" ? g.url : [g.command, ...g.args].join(" ");
 }
 
-/** The short line under a service's name: what it is for, or what is wrong with it. */
 function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
   if (needsLogin(g)) return st("err", t("conn.status.relogin"));
   if (g.status === "error") return st("err", t("conn.status.error", { p0: failureText(g.error) }));
   if (g.status === "unchecked") return esc(t("conn.status.unchecked"));
-  // On and well, and still not one of the connected apps: a second way to an app that is counted, or every tool off.
   const state = appOf(v.inventory, g.id)?.state;
   const why = state ? whyNot(state) : null;
   if (why) return st(why === "conn.state.unknown" ? "warn" : "idle", tr(why));
@@ -320,27 +252,19 @@ function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
   return esc(g.description || (entry ? words(entry.summary) : where(g)));
 }
 
-// ---------- the dialog's one view ----------
-
-/** The chip at the top right: the marks of up to four connected apps, overlapped, then how many are connected. */
 const HAVE_MARKS = 4;
 
-/** How many apps a section of 全部 shows before 查看全部, and how many rows a list shows before the next ones are drawn as it scrolls. */
 const SECTION_SIZE = 6;
 const LIST_STEP = 24;
-/** The category chips that stand in the row; the rest are in 更多 (a chosen one always stands). */
 const CHIP_CAP = 5;
 
 const groupLabel = (group: string): string => tr(STORE_GROUP_LABELS[group] ?? STORE_GROUP_LABELS.other!);
 const byRank = (a: StoreService, b: StoreService): number => popularRank(a) - popularRank(b) || a.name.localeCompare(b.name);
 
-/** Every app the store offers, connected or not: built in, the owner's own, then Composio's. */
 function everyApp(v: ConnectionsView): StoreService[] {
   return [...(Array.isArray(v.catalog) ? v.catalog : []), ...presetEntries(v), ...uniqueComposio(v)];
 }
 
-/** What a search finds over the whole catalog: as typed first, the app whose name it is before the ones whose names only hold it and
- *  those whose descriptions do (`storeNameRank`), then the apps whose names it only nearly spells, nearest first. */
 function searchApps(apps: StoreService[], query: string): StoreService[] {
   const found = apps.filter((s) => storeMatches(s, query)).sort((a, b) => storeNameRank(a, query) - storeNameRank(b, query) || byRank(a, b));
   const have = new Set(found);
@@ -348,10 +272,8 @@ function searchApps(apps: StoreService[], query: string): StoreService[] {
   return [...found, ...near.sort((a, b) => a[1] - b[1] || a[0].name.localeCompare(b[0].name)).map(([s]) => s)];
 }
 
-/** Well-known apps that are not connected yet, in the order the catalog ranks them; never one that is there already, however it was added. */
 function recommendedApps(v: ConnectionsView, apps: StoreService[]): StoreService[] {
   const groups = Array.isArray(v.groups) ? v.groups : [];
-  // Never an app already there, however it was added (Notion directly, Gmail through the Google connection).
   const fold = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]/g, "");
   const present = groups.map((g) => fold(`${g.id} ${g.name} ${g.description ?? ""} ${entryOf(g, v)?.id ?? ""}`));
   const added = (s: StoreService): boolean => [fold(s.id.replace(/^composio:/i, "")), fold(s.name)].some((key) => key.length > 2 && present.some((text) => text.includes(key)));
@@ -359,7 +281,6 @@ function recommendedApps(v: ConnectionsView, apps: StoreService[]): StoreService
 }
 
 interface AppsLayout {
-  /** What the search or the chosen chip lists; null under 全部 with nothing typed. */
   list: StoreService[] | null;
   recommended: StoreService[];
   recommendedMore: boolean;
@@ -380,31 +301,20 @@ function layoutOf(v: ConnectionsView): AppsLayout {
   return { list: null, recommended, recommendedMore: all.length > recommended.length, sections };
 }
 
-/** The mark of an app on the white tile of its row: bare, in its own colours, whichever theme the dialog is in. */
 const tileHTML = (mark: string, size: "" | "lg" = ""): string => `<span class="cs-tile${size ? ` ${size}` : ""}" aria-hidden="true">${mark}</span>`;
 
-/** The button that connects an app, or what takes its place: the wait for its login, or that it is connected. */
 function joinControl(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
   if (s.server_id) return `<span class="cs-state">${ico("check")}<span>${esc(t("conn.tab.installed"))}</span></span>`;
-  // A sign-in that waits can be cancelled whatever it signs in to, and it holds no other app back: connecting another one cancels it.
   if (here) return btn(esc(t("conn.cancel")), "cs-connect", ' data-conn="cancel-login"');
   return btn(esc(t("conn.connect")), "cs-connect", ` data-conn="join" data-id="${esc(s.id)}" aria-label="${esc(t("conn.connectAria", { p0: s.name }))}"`);
 }
 
-/** An app that is not one click is set up with Raphael in the conversation rather than here: a server of the owner's own,
- *  the private Google setup, a developer app of theirs, or one that asks for a key (R-CONNECT-CHAT-02). A direct sign-in
- *  stays one click on its row. */
 const inChat = (s: StoreService): boolean => !!PRESET_FORMS[s.id] || s.id === OWN_GOOGLE || s.needs === "own_app" || s.needs === "key";
-/** The slug Raphael's `connect_app` knows an app by. */
 const appSlug = (id: string): string => id.replace(/^composio:/, "");
 
 const storeMark = (s: StoreService): string => entryIcon(s, "md").replace(/<img /g, '<img decoding="async" ');
 
-/**
- * A row of the dialog: the mark on its tile and the name open the app's page. A connected app's 「✓ 已連結」 is part of that one button, its
- * fill running under the check (the button and 已連結 are one, not two pieces); 「連結」 is the one control beside it.
- */
 function appRowHTML(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
   const wait = here ? `<span class="sub wait">${esc(t(s.auth === "none" ? "conn.connecting" : "conn.loggingIn"))}</span>` : "";
@@ -438,12 +348,10 @@ function keyErrorMessage(kind: ConnectionsView["keyError"]): string {
   }
 }
 
-/** What a Composio key that was not saved is told as, from the core's word for why (the store and the guide alike). */
 export function composioKeyProblem(kind: string): string {
   return keyErrorMessage(kind === "openrouter_key" || kind === "consumer_key" || kind === "auth" ? kind : kind === "network" || kind === "timeout" ? "unreachable" : "unknown");
 }
 
-/** Built-in apps win over matching managed slugs or names, regardless of the current filter. */
 function uniqueComposio(v: ConnectionsView): StoreService[] {
   if (!v.configured || !Array.isArray(v.composioCatalog)) return [];
   const identity = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -456,11 +364,9 @@ function uniqueComposio(v: ConnectionsView): StoreService[] {
   });
 }
 
-/** Composio's mark, drawn in the text's colour: the store and the guide's services step both show it. */
 export const COMPOSIO_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h6v10H4zM14 7h6v10h-6zM10 10h4m-4 4h4"/></svg>`;
 const composioMark = (): string => `<span class="cs-icon md cs-composio-mark" aria-hidden="true">${COMPOSIO_SVG}</span>`;
 
-/** The dialog's close button, as the key dialog has it. */
 const closeButton = (): string => headerCloseButton(t("common.close"), ' data-conn="close" data-k="cs-close"');
 
 function keyDialogHTML(v: ConnectionsView): string {
@@ -472,7 +378,6 @@ function keyDialogHTML(v: ConnectionsView): string {
     actionRow({ primary: { label: esc(t("plugins.saveKey")), attrs: ` data-conn="save-key"${v.keyBusy ? " disabled" : ""}` } }) + `</div></div></div>`;
 }
 
-/** What is under the chips: the sections of 全部, or one list (a chosen category, or what a search finds). */
 export function bodyHTML(v: ConnectionsView): string {
   const retry = (action: string): string => `<div class="alert core-note" role="alert">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="${action}"`)}</div>`;
   const loading = `<p class="settings-loading" role="status">${esc(t("conn.loading"))}</p>`;
@@ -495,13 +400,11 @@ export function bodyHTML(v: ConnectionsView): string {
   return html;
 }
 
-/** Are there more rows of the list than are drawn? */
 export function moreRows(v: ConnectionsView): boolean {
   const layout = layoutOf(v);
   return !!layout.list && layout.list.length > Math.max(v.shown ?? LIST_STEP, LIST_STEP);
 }
 
-/** The category chips: 全部, the first few categories, then 更多 for the rest. The chips that do not fit are hidden in the dialog (`fitChips`). */
 function chipsHTML(v: ConnectionsView): string {
   const standing = STORE_GROUPS.slice(0, CHIP_CAP);
   if (v.category && !standing.includes(v.category)) standing[CHIP_CAP - 1] = v.category;
@@ -512,10 +415,6 @@ function chipsHTML(v: ConnectionsView): string {
     `<button type="button" class="sel cs-chip cs-more" aria-haspopup="menu" aria-expanded="false" data-k="conn-more"><span>${esc(t("conn.moreCategories"))}</span>${ico("down")}</button></div>`;
 }
 
-/**
- * Hides the chips at the end of the row that do not fit (the row never wraps and never scrolls sideways); they are in 更多. A chosen
- * chip stays, and so does every one that was capped to begin with. 更多 stands only while a chip is hidden.
- */
 export function fitChips(row: HTMLElement): void {
   const chips = [...row.querySelectorAll<HTMLElement>('[data-conn="store-group"]:not([data-capped])')];
   for (const chip of chips) chip.hidden = false;
@@ -535,7 +434,6 @@ export function fitChips(row: HTMLElement): void {
 }
 const watched = new WeakSet<HTMLElement>();
 
-/** The categories that are not in the row of chips, in order: what 更多 offers. */
 function hiddenCategories(root: ParentNode | null, v: ConnectionsView): string[] {
   const chips = root?.querySelector("[data-cs-chips]");
   if (chips) return [...chips.querySelectorAll<HTMLElement>('[data-conn="store-group"][hidden]')].map((chip) => chip.dataset.id ?? "").filter(Boolean);
@@ -544,17 +442,12 @@ function hiddenCategories(root: ParentNode | null, v: ConnectionsView): string[]
   return STORE_GROUPS.filter((group) => !standing.includes(group));
 }
 
-// ---------- the top of the dialog ----------
-
-/** The apps whose tools can be called now: the ones the chip counts and the connected list leads with. */
 function connectedGroups(v: ConnectionsView): ConnectionGroup[] {
   if (!Array.isArray(v.groups)) return [];
   const connected = (g: ConnectionGroup): boolean => (v.placed?.get(g.id) ?? isConnected(v.inventory, g.id)) !== false;
-  // Exactly the apps the chip counts: one that is switched off, waits for a sign-in or failed is not connected, so it has no mark.
   return v.groups.filter(connected);
 }
 
-/** The quiet chip at the top right: up to four marks, overlapped, and how many apps are connected. It opens the list of them. */
 function haveChipHTML(v: ConnectionsView): string {
   if (!Array.isArray(v.groups) || !v.groups.length) return "";
   const count = connectedCount(v.inventory);
@@ -563,28 +456,20 @@ function haveChipHTML(v: ConnectionsView): string {
     `<span class="cs-have-t">${esc(count ? t("conn.have", { p0: count }) : t("conn.haveSome"))}</span>${ico("right")}</button>`;
 }
 
-/** The bar: the search over the whole catalog, and 新增 beside it for a server of the owner's own. */
 function barHTML(v: ConnectionsView): string {
   return `<div class="cs-bar"><div class="cs-find">${fieldHTML(t("conn.searchApps"), v.search, { id: "conn-search", icon: "search", label: t("conn.searchApps") })}</div>${connectionsAddHTML()}</div>`;
 }
 
-/** 「新增 ▾」, the menu that adds a server of the user's own, beside the search. */
 export const connectionsAddHTML = (): string =>
   `<button type="button" class="sel cs-add" aria-haspopup="menu" aria-expanded="false" data-k="conn-add">` +
   `<span>${esc(t("conn.addMenu"))}</span>${ico("down")}</button>`;
 
-/** A round chevron at the top left: back from an app's page. The list of the connected apps goes back by its title instead:
- *  a plain chevron beside 已連結, both pressable (`link`). */
 const backHTML = (link = false): string => backButton(t("conn.back"), ' data-conn="back" data-k="cs-back"', link ? "cs-back back-link" : "cs-back");
-/** The connected list's title is its way back: the chevron and the title are one button. */
-// ---------- the connected apps: one list ----------
 
-/** The app switch reflects only the app's enabled flag; tool exclusions stay independent. */
 function serviceSwitch(g: ConnectionGroup, attrs: string): string {
   return tg(g.enabled, t("conn.switch", { p0: g.name }), attrs);
 }
 
-/** A row of the connected list: the row opens the app's page; its name is a real button for the keyboard; the switch is the whole service's. */
 function itemHTML(g: ConnectionGroup, v: ConnectionsView): string {
   const busy = v.busy.has(g.id) || v.login?.target === g.id;
   const id = esc(g.id);
@@ -604,14 +489,9 @@ function installedHTML(v: ConnectionsView): string {
   if (v.groups === "loading") return `<p class="settings-loading" role="status">${esc(t("conn.loading"))}</p>`;
   if (v.groups === "failed") return `<div class="alert core-note">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>`;
   if (!v.groups.length) return noticeHTML("emptyApps", "store", "apps");
-  // The apps that can be called now first, then the ones that cannot (waiting for a sign-in, failed, off, a second way to an app already
-  // counted): each still has its switch and its page. While the inventory is not read, or cannot be, they are one list as before.
-  // A row keeps its section for the whole visit: flipping its switch must not move it from under the pointer.
   const connected = (g: ConnectionGroup): boolean => (v.placed?.get(g.id) ?? isConnected(v.inventory, g.id)) !== false;
   const counted = v.groups.filter(connected);
   const others = v.groups.filter((g) => !connected(g));
-  // The connected first; then what is on but cannot be called (waiting for a sign-in, failed, a second way to an app already counted); then
-  // what is switched off, under 「已關閉」, each with its switch. A section with nothing in it is not drawn.
   const waiting = others.filter((g) => g.enabled);
   const off = others.filter((g) => !g.enabled);
   const list = (groups: ConnectionGroup[]): string => `<div class="cs-grid">${groups.map((g) => itemHTML(g, v)).join("")}</div>`;
@@ -624,12 +504,6 @@ function installedHTML(v: ConnectionsView): string {
   );
 }
 
-// ---------- an app's page ----------
-
-/**
- * The name of a tool for the screen: the title its server gives it, else its name made readable (the
- * service's own name at the start taken off, the dashes and underscores as spaces, a capital first).
- */
 export function toolLabel(tool: ConnectionTool, service = ""): string {
   const title = tool.title?.trim();
   if (title) return title;
@@ -666,7 +540,6 @@ function toolRow(g: ConnectionGroup, tool: ConnectionTool, busy: boolean): strin
 
 const kindName = (kind: ToolKind): string => t(kind === "write" ? "conn.group.write" : "conn.group.read");
 
-/** The latest actions of one service, folded under a row that says how many there are. */
 function auditHTML(v: ConnectionsView, server: string): string {
   const entries = v.audit.filter((e) => e.server === server).slice(0, AUDIT_SHOWN);
   if (!entries.length) return "";
@@ -696,7 +569,6 @@ function auditHTML(v: ConnectionsView, server: string): string {
   return `<div class="cs-grp cs-audit">${head}<div class="audit">${rows.join("")}<p class="foot">${esc(t("conn.audit.foot"))}</p></div></div>`;
 }
 
-/** What a managed account's status says, in words: Composio's own names for the states of a sign-in. */
 const ACCOUNT_STATUS: Record<string, { kind: "ok" | "warn" | "err" | "idle"; key: MessageKey }> = {
   ACTIVE: { kind: "ok", key: "conn.acct.active" },
   INITIALIZING: { kind: "warn", key: "conn.acct.waiting" },
@@ -715,12 +587,10 @@ function accountName(account: NonNullable<ConnectionGroup["accounts"]>[number], 
   const identity = account.display_name || account.alias;
   if (identity && account.label && account.label !== identity) return `${identity} · ${account.label}`;
   if (identity || account.label) return identity || account.label!;
-  // Accounts with no address and no name (a key's) are told apart by when each was connected, and the newest is said.
   return [t("conn.accountN", { p0: index + 1 }), several && account.created_at ? formatShortDateTime(account.created_at * 1000) : "",
     several && account.newest ? t("picker.sortNewest") : ""].filter(Boolean).join(" · ");
 }
 
-/** Show one row per managed account, or one for a signed-in custom server. */
 function accountsHTML(g: ConnectionGroup): string {
   const rows: { label: string; kind: "ok" | "warn" | "err" | "idle"; text: string }[] =
     g.source === "composio" ? (g.accounts ?? []).map((account, n) => ({
@@ -734,7 +604,6 @@ function accountsHTML(g: ConnectionGroup): string {
   return `<div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct">${ico("person")}<span class="nm">${esc(r.label)}</span>${st(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", t("mcp.actions"), ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(esc(t("account.add")), "sm", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div>`;
 }
 
-/** How an app is signed in to, in a word, from what the catalog says it needs; null when it is not known. */
 function signInWords(s: StoreService | undefined, g: ConnectionGroup | undefined): string | null {
   if (s) {
     if (s.id === OWN_GOOGLE) return "OAuth";
@@ -747,7 +616,6 @@ function signInWords(s: StoreService | undefined, g: ConnectionGroup | undefined
   return g.auth === "none" ? t("conn.info.none") : "OAuth";
 }
 
-/** Who provides the app: Composio, Google, or the app itself when it is built in; none for a server of the owner's own. */
 function providerWords(s: StoreService | undefined): string | null {
   if (!s) return null;
   if (s.source === "composio") return "Composio";
@@ -755,10 +623,8 @@ function providerWords(s: StoreService | undefined): string | null {
   return PRESET_FORMS[s.id] ? s.publisher : t("conn.info.builtIn");
 }
 
-/** A card of rows with a thin line round it and between them: a label at the left and its value at the right. */
 const infoRow = (label: string, value: string): string => `<div class="cs-info-row"><span class="k">${esc(label)}</span><span class="v">${esc(value)}</span></div>`;
 
-/** What is the app's tools, one card: the kinds with their switches, how many are on, and the tools themselves unfolded. */
 function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggingIn: boolean): string {
   const id = ` data-id="${esc(g.id)}"`;
   const held = g.tools.filter((tool) => tool.held);
@@ -766,7 +632,6 @@ function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggin
   const kinds = (["write", "read"] as const).filter((kind) => usable.some((tool) => tool.kind === kind));
   const on = usable.filter((tool) => tool.enabled).length;
   const heldHTML = held.length ? `<div class="cs-box cs-tool-list">${held.map((tool) => heldRow(g, tool, busy)).join("")}</div>` : "";
-  // Tools that are known stay while they are read again (a switch just pressed): the page would otherwise shrink and scroll from under the pointer.
   if (g.tools_state === "loading" && !g.tools.length) return `<p role="status">${esc(t("conn.loading"))}</p>`;
   if (g.tools_state === "failed") return `<div class="note" role="alert">${esc(t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="refresh"${id}`)}</div>`;
   if (!g.tools.length) return `<p class="cs-count conn-empty">${esc(t("conn.noTools"))}</p>`;
@@ -782,11 +647,6 @@ function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggin
     `</div>${v.toolsOpen ? `<div class="cs-plugin-tools">${kinds.map(kind => `<section><h3>${esc(kindName(kind))}</h3><div class="cs-box cs-tool-list">${usable.filter(tool => tool.kind === kind).map(tool => toolRow(g, tool, busy)).join("")}</div></section>`).join("")}</div>` : ""}</section>`;
 }
 
-/**
- * An app's page, in the dialog's place: a back chevron alone on the first row (the dialog's own × at the other corner), then on one
- * row the app's mark on a white tile, its name and, at the right, 「連結」 (or, when it is connected, its state, its ⋯ and its switch),
- * a paragraph on it, then what is known of it in bordered cards: its tools, and its information. It is the page of an app of the catalog, of a connected one, and of a server of the owner's own.
- */
 function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined, v: ConnectionsView, close: string): string {
   const name = g?.name ?? s!.name;
   const key = g?.id ?? s!.id;
@@ -805,7 +665,6 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   const title = `<div class="cs-app">${tileHTML(mark, "lg")}<h2 class="big" id="cs-page-title">${esc(name)}</h2><div class="cs-join">${action}</div></div>`;
   const about = `<p class="cs-desc">${linkedText(g?.description || (s ? words(s.about) : t("conn.customServer")))}</p>`;
   const secrets = g ? [...g.env, ...g.headers] : [];
-  // What signing in asks of the owner, said once, in a line, where the old page said it twice.
   const lead = !g && s?.needs === "key" && !inChat(s) ? `<p class="cs-needs">${esc(t("setup.leadKey", { p0: s.name }))}</p>` : "";
   const alert = g && needsLogin(g)
     ? `<div class="ca-alert">${ico("info")}<span class="msg">${esc(t("conn.status.relogin"))}</span>` +
@@ -836,7 +695,6 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   const where = s?.url || (g?.transport === "http" ? g.url : "");
   if (where) facts.push(infoRow(t("conn.server"), where));
   if (g && g.tools_state !== "failed" && g.tools.length) facts.push(infoRow(t("conn.toolsHeading"), String(g.tools.length)));
-  // A server of the owner's own says where it is and which secrets it was given, by name.
   const meta = g && !s && !g.source
     ? `<div class="cs-meta"><span>${ico("link")}<span class="code">${esc(g.transport === "http" ? g.url : g.command)}</span></span>` +
       (secrets.length ? `<span>${ico("lock")}<span class="code">${esc(secrets.join(", "))}</span></span>` : "") + `</div>`
@@ -850,8 +708,6 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
     meta + (g ? auditHTML(v, g.name) : "") + acts
   );
 }
-
-// ---------- the form that connects a server of the user's own ----------
 
 const fld = (label: string, control: string, hint = "", forId = ""): string =>
   `<div class="fld">${forId ? `<label class="flabel" for="${forId}">${esc(label)}</label>` : `<span class="flabel">${esc(label)}</span>`}${hint ? `<span class="fhint">${esc(hint)}</span>` : ""}${control}</div>`;
@@ -892,9 +748,6 @@ function formHTML(f: ConnectionForm, close: string): string {
   );
 }
 
-// ---------- the dialog ----------
-
-/** What is open: the page of an app of the catalog, of a connected one, or of a server of the owner's own. */
 function openTarget(v: ConnectionsView): { entry?: StoreService; group?: ConnectionGroup } | null {
   if (!v.open) return null;
   const groups = Array.isArray(v.groups) ? v.groups : [];
@@ -906,13 +759,8 @@ function openTarget(v: ConnectionsView): { entry?: StoreService; group?: Connect
   return entry ? { entry, group: entry.server_id ? groups.find((g) => g.id === entry.server_id) : undefined } : null;
 }
 
-/** The dialog's title as a heading only a screen reader meets, over a page that has no title row. */
 const quietHeading = (heading: string): string => (heading ? `<div class="cs-vh">${heading}</div>` : "");
 
-/**
- * The dialog, below its title: the form, an app's page, the list of the connected apps, or the one view of the apps (a search, the
- * chips of its categories, then the sections). The key dialog of Composio stands over any of them.
- */
 export function connectionsHTML(v: ConnectionsView, heading = "", close = ""): string {
   const key = v.keyOpen ? keyDialogHTML(v) : "";
   if (v.form) return `<div class="cs cs-form">${formHTML(v.form, close)}</div>`;
@@ -922,20 +770,15 @@ export function connectionsHTML(v: ConnectionsView, heading = "", close = ""): s
     return `<div class="cs cs-connected"><header class="cs-top"><span class="back-title">${backHTML(true)}<h2 class="cs-top-t" data-title-back>${esc(t("conn.tab.installed"))}</h2></span>${close}</header>${quietHeading(heading)}` +
       `<div class="cs-body" data-cs-body>${installedHTML(v)}</div></div>` + key;
   }
-  // The connected apps could not be read: the chip that would open them says so instead, with the way to read them again.
   const unread = v.groups === "failed" ? `<div class="alert core-note">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>` : "";
   return `<div class="cs cs-apps"><header class="cs-top">${heading}${haveChipHTML(v)}${close}</header>${unread}${barHTML(v)}${chipsHTML(v)}` +
     `<div class="cs-results" data-cs-scroll><div class="cs-body" data-cs-body>${bodyHTML(v)}</div></div></div>` + key;
 }
 
-// ---------- doing ----------
-
-/** Focuses the element `selector` names, if the page is there (not in a test without one). */
 const focusOn = (selector: string): void => {
   if (typeof document !== "undefined") document.querySelector<HTMLElement>(selector)?.focus();
 };
 
-/** A dropdown's menu, as the settings panel opens it. */
 export interface ConnectionMenu {
   choices: Choice[];
   current: string;
@@ -944,46 +787,27 @@ export interface ConnectionMenu {
 
 export interface ConnectionsHost {
   root?: HTMLElement;
-  /** The dialog is on screen. */
   visible(): boolean;
-  /** Draws the page again. */
   redraw(): void;
-  /** 「試試看」: closes the settings and puts `text` in the composer of the 拉斐爾 page. */
   tryPrompt(text: string): void;
-  /** Hands an app that is not one click to Raphael: closes the settings, opens Raphael's conversation and sends 「幫我連接…」
-   *  with the intent `connect-app:<slug>`, so Raphael walks the owner through it. */
   askConnect?(slug: string, name: string): void;
 }
 
 export interface Connections {
   view(): ConnectionsView;
-  /** Reads the services, the store and the latest actions. */
   load(): Promise<void>;
-  /** A click on one of this dialog's buttons or switches; false for anything else. */
   click(target: Element): boolean;
-  /** Something typed in one of this dialog's fields; false for any other input. */
   input(input: HTMLInputElement): boolean;
-  /** Enter in one of the form's fields, or Esc with an app's page, the connected list or the key's dialog open; false for any other key. */
   key(e: KeyboardEvent): boolean;
-  /** The menu of a dropdown of this dialog, by its `data-k`. */
   menuFor(k: string): ConnectionMenu | null;
-  /** The dialog was drawn: the row of chips is fitted to its width. */
   painted(): void;
-  /** Something scrolled: a long list draws its next rows when its end is near. */
   scrolled(target: Element): void;
-  /** An event of the main window: the connections changed. */
   followEvent(event: MainEvent): void;
-  /** Opens a Composio app's page and signs in to it again in place of its accounts that stopped working (the notice of a
-   *  lost connection leads here). Nothing happens for an app that is not on the list. */
   relogin(id: string): void;
-  /** The panel is closed or leaves the dialog: drop what must not stay (an unsent form, a pending disconnect). */
   reset(): void;
-  /** The view on screen in words the way back keeps: the connected list (`connected`) and an app's page over it (`group:github`). */
   restoreList(): () => void;
   navView(): string;
-  /** Shows the view `navView` named; an app that is gone leaves the list it was in. */
   showNavView(key: string): void;
-  /** The Composio key was replaced or removed in Settings › 安全 › 保管箱: the connections and the catalog are read again. */
   keyReplaced(): Promise<void>;
 }
 
@@ -993,9 +817,7 @@ export function createConnections(host: ConnectionsHost): Connections {
   let category = "";
   let keyOpen = false;
   let keySaves = 0;
-  /** The latest key sent to the core, so that the next one is written after it. */
   let keyWrite: Promise<unknown> = Promise.resolve();
-  /** How many times the core's connections were read: a save that reads them again can tell whether it got an answer. */
   let statusReads = 0;
   let keyBusy = false;
   let keyError: ConnectionsView["keyError"] = "";
@@ -1024,17 +846,10 @@ export function createConnections(host: ConnectionsHost): Connections {
   let loads = 0;
   let stopOutside: (() => void) | null = null;
 
-  /** Something is over the view: an app's page, or the key's dialog. */
   const dialogOpen = (): boolean => keyOpen || open !== null;
 
-  /**
-   * What the dialog last drew from its view, kept to tell whether a reading brought anything to show. The core says the connections
-   * changed after every tool call of every member, and a page that draws itself again from under a press loses it: the button went
-   * down on a row that is no longer there when it comes up, and no click follows.
-   */
   let drawn: string | null = null;
 
-  /** Draws again only if the view would draw something else than the dialog drew (a reading that found nothing new touches nothing). */
   const refresh = (): void => {
     if (drawn === null || connectionsHTML(view()) !== drawn) redraw();
   };
@@ -1042,7 +857,6 @@ export function createConnections(host: ConnectionsHost): Connections {
   const redraw = (): void => {
     drawn = host.visible() ? connectionsHTML(view()) : null;
     if (host.visible()) host.redraw();
-    // The key's dialog is the one that stands over the page; a press outside it closes it.
     if (keyOpen && !stopOutside && typeof document !== "undefined") {
       const root = host.root ?? document.querySelector("#cs-dialog")?.parentElement?.parentElement;
       if (root) stopOutside = registerDismissal(() => root.querySelector<HTMLElement>("#cs-dialog"), closeDialog, undefined, undefined, {
@@ -1052,7 +866,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     } else if (!keyOpen) { stopOutside?.(); stopOutside = null; }
   };
 
-  /** Connection actions report inside the open page instead of covering its footer. */
   const notify = (text: string, kind: "ok" | "err" = "ok"): void => {
     if (dialogOpen()) { dialogNotice = { text, kind }; redraw(); }
     else toaster.info(text);
@@ -1063,20 +876,14 @@ export function createConnections(host: ConnectionsHost): Connections {
     groups, catalog, composioCatalog, composioApps: managed.some(c => c.kind === "composio"), inventory, placed, audit, screen, search, shown, recommendedAll, open, toolsOpen, auditOpen, busy, login, loginError, dialogNotice, form, now: Date.now(),
   });
 
-  /** The dialog's scrolling list. */
   const scroller = (): HTMLElement | null => (typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("[data-cs-scroll]") : null);
 
-  /**
-   * Draws only what is under the search: the chips and the list (the search box keeps its focus and its input method). A new
-   * category or a new search starts at the top of the list; the rows drawn further down keep their place.
-   */
   function repaintBody(top = false, withChips = true): void {
     const root = typeof document !== "undefined" ? host.root ?? document : null;
     const body = root?.querySelector<HTMLElement>("[data-cs-body]");
     const chips = root?.querySelector<HTMLElement>("[data-cs-chips]");
     if (!body || !chips || !host.visible() || screen !== "apps" || open) { redraw(); return; }
     const current = view();
-    // The chips change only when a category is chosen or a search starts or ends: a letter typed in the search leaves them alone.
     if (withChips) {
       const active = document.activeElement instanceof HTMLElement && chips.contains(document.activeElement) ? document.activeElement.dataset : undefined;
       chips.outerHTML = chipsHTML(current);
@@ -1092,7 +899,6 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   const groupById = (id: string): ConnectionGroup | undefined => (Array.isArray(groups) ? groups.find((g) => g.id === id) : undefined);
   const entryById = (id: string): StoreService | undefined => everyApp(view()).find(s => s.id === id);
-  /** The connection of what is open: an app's page of a connected app is its connection's. */
   const openedGroup = (): ConnectionGroup | undefined => {
     if (!open) return undefined;
     if (open.kind === "group") return groupById(open.id);
@@ -1104,7 +910,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     const mine = ++loads;
     const [list, status, recent, counted, builtins] = await Promise.allSettled([api.toolsetsList(), api.connectorsStatus(), api.integrationsAudit(AUDIT_READ), api.integrationsInventory(), api.integrationsCatalog()]);
     if (mine !== loads) return;
-    // The count is the core's, read with the list it counts: both say the same moment.
     inventory = counted.status === "fulfilled" ? counted.value : "failed";
     if (inventory !== "failed") for (const app of inventory.apps) if (!placed.has(app.id)) placed.set(app.id, app.connected);
     if (status.status === "fulfilled") {
@@ -1122,16 +927,12 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (Array.isArray(composioCatalog)) composioCatalog = composioCatalog.map(s => s.source ? { ...s,
       server_id: managed.find(c => c.id === `composio:${s.id}` && c.status === "ACTIVE")?.id ?? null } : s);
     if (recent.status === "fulfilled") audit = recent.value.entries;
-    // what is open is gone (removed from elsewhere): back to the list
     if (open && !(open.kind === "group" ? groupById(open.id) : entryById(open.id))) open = null;
-    // A reading that finds nothing new touches nothing: the page stands as it is, under a press that is on its way.
     refresh();
     if (status.status === "fulfilled" && managed.some(c => c.accounts?.some(a => a.status === "ACTIVE"))) void rereadAccounts(mine);
     if (configured && status.status === "fulfilled" && !Array.isArray(composioCatalog)) await loadCatalog();
   }
 
-  /** The page drew what the core stored. One read of Composio's accounts (the core makes it at most every half minute) says
-   *  whether one was removed or changed elsewhere, and only a difference draws the page again. */
   async function rereadAccounts(mine: number): Promise<void> {
     try {
       const read = await api.connectorsStatus(true);
@@ -1144,14 +945,12 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (!configured) return;
     const mine = ++catalogLoads;
     const before = Array.isArray(composioCatalog) ? composioCatalog : null;
-    // A refresh keeps the existing rows; drawing them again before its reply forces extra layout.
     if (!before) { composioCatalog = "loading"; repaintBody(); }
     try {
       const result = await api.connectorsCatalog();
       if (mine !== catalogLoads) return;
       const next = result.items.map(s => storePlugin(s, managed));
       const nextCategories = result.categories.map(c => ({ value: c.id, label: c.name }));
-      // A background refresh still reads the catalog, but identical rows need no second layout.
       const unchanged = before && JSON.stringify(before) === JSON.stringify(next) && JSON.stringify(categories) === JSON.stringify(nextCategories);
       composioCatalog = next;
       categories = nextCategories;
@@ -1167,7 +966,6 @@ export function createConnections(host: ConnectionsHost): Connections {
   async function loadTools(id: string): Promise<void> {
     const group = groupById(id);
     if (!group?.source || group.tools_state === "loading") return;
-    // The tools are drawn on the app's page only: a reading that ends after the owner stepped back to the list leaves the list as it is.
     group.tools_state = "loading"; refresh();
     try {
       const result = await api.connectorsTools(id);
@@ -1182,17 +980,11 @@ export function createConnections(host: ConnectionsHost): Connections {
     refresh();
   }
 
-  /** A key in the place of another, saved here or in Settings › 安全 › 保管箱 (#320), or the key removed there: the core
-   *  forgot the apps of an old key and its catalog (the same key again keeps them). A read of the catalog still on its way is
-   *  of the old key; the core's connections then say which apps are left, even when the list of the connections cannot be
-   *  read again. */
   async function keyReplaced(): Promise<void> {
     catalogLoads++;
     composioCatalog = "loading";
     const reads = statusReads;
     await load();
-    // Without the core's word the old apps go (a new key is what is saved nearly always; the next read brings back what
-    // the same key kept).
     if (statusReads === reads) managed = managed.filter(c => c.kind !== "composio");
     if (Array.isArray(groups)) {
       const left = groups.filter(g => g.source !== "composio" || managed.some(c => c.id === g.id));
@@ -1209,13 +1001,10 @@ export function createConnections(host: ConnectionsHost): Connections {
     const replacing = configured === true;
     keyBusy = true; keyError = ""; redraw();
     try {
-      // One key is written at a time, in the order they were saved: a key saved after the dialog was closed and opened
-      // again waits for the one still being checked, so the last key saved is the one kept.
       const value = key;
       const write = keyWrite.catch(() => undefined).then(() => api.connectorsSetKey(value));
       keyWrite = write;
       await write;
-      // The key is saved whether or not its dialog is still open: what the page shows follows it either way.
       configured = true;
       if (mine === keySaves) keyOpen = false;
       if (replacing) await keyReplaced();
@@ -1229,7 +1018,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     finally { key = ""; if (mine === keySaves) { keyBusy = false; redraw(); } }
   }
 
-  /** Does `work` for a service (its buttons wait meanwhile), says what went wrong, and reads everything again. */
   async function act(id: string, work: () => Promise<void>): Promise<void> {
     if (busy.has(id)) return;
     busy.add(id);
@@ -1244,7 +1032,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (openedGroup()?.id === id) await loadTools(id);
   }
 
-  /** Opens an app's page in the place of the view, and reads its tools when it is connected. */
   function openPage(next: OpenApp): void {
     open = next;
     loginError = null;
@@ -1280,7 +1067,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     }, () => showNavView(key));
   }
 
-  /** The key's dialog closes, and the focus goes back to what opened it. */
   function closeDialog(): void {
     loginError = null;
     dialogNotice = null;
@@ -1289,7 +1075,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     redraw(); focusOn('[data-conn="configure-composio"]');
   }
 
-  /** Steps back: from an app's page to the view it was opened from, or from the list of the connected apps to the one view. */
   function back(): void {
     const key = navView();
     if (key) rememberLayerBack(backToParent, () => showNavView(key));
@@ -1306,12 +1091,10 @@ export function createConnections(host: ConnectionsHost): Connections {
     } else if (screen === "connected") screen = "apps";
     else return;
     redraw();
-    // The focus returns to the row (or the chip) that was pressed.
     if (from) focusOn(`[data-k="${from.kind === "group" ? "cs-open" : "cs-store"}:${typeof CSS !== "undefined" ? CSS.escape(from.id) : from.id}"]`);
     else focusOn('[data-k="cs-have"]');
   }
 
-  /** Asks in the red dialog naming the app (R-UI-56) before disconnecting or deleting it. */
   async function disconnect(id: string): Promise<void> {
     const group = groupById(id);
     const name = group?.name ?? id;
@@ -1336,11 +1119,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     });
   }
 
-  /**
-   * Removes one account of an app (R-ACCT-01). One that is not connected (waiting, expired, revoked, failed) goes at once; a connected
-   * one asks first, in the app's one delete question. The last connected account is the app itself: that is the app's own disconnect,
-   * with its own question (the red dialog the app's menu opens), and the owner's own Google, which has one account, is that too.
-   */
   async function removeAccount(id: string, accountId: string): Promise<void> {
     const group = groupById(id);
     const account = group?.accounts?.find((a) => a.id === accountId);
@@ -1372,7 +1150,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     dialog.el.querySelector<HTMLInputElement>("[data-account-name]")?.focus();
   }
 
-  /** Ends the sign-in that waits, and waits (a little) for its call to come back so that the next one can begin. */
   async function stopLogin(): Promise<void> {
     try {
       await api.integrationsConnectCancel();
@@ -1383,27 +1160,19 @@ export function createConnections(host: ConnectionsHost): Connections {
     for (let waited = 0; login && waited < LOGIN_STOP_MS; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
   }
 
-  /** Hands an app to Raphael (the host's way), or drafts the same words where the host has none. */
   function askConnect(slug: string, name: string): void {
     if (host.askConnect) host.askConnect(slug, name);
     else host.tryPrompt(slug === OWN_GOOGLE ? t("store.googleSetUp") : t("store.setUpInChat", { p0: name }));
   }
 
-  /** A connected app whose store entry is not one click (a key, a developer app): signing it in again or adding an account
-   *  is done with Raphael as connecting it was. */
   function chatGroup(group: { id: string; catalog_id?: string | null; source?: string | null }): boolean {
-    // The private Google, once connected, keeps its client: signing it in again is one click.
     if (group.source === "google" || group.id === OWN_GOOGLE) return false;
     const entry = entryById(group.catalog_id ?? group.id) ?? entryById("composio:" + appSlug(group.catalog_id ?? group.id));
     return !!entry && inChat(entry);
   }
 
-  /** Opens the browser login for a store entry (`catalog_id`) or for a service that must sign in again (`id`). A Composio
-   *  app signed in to `again` takes the place of the row in `replace`, or with none of what the core holds as stopped and
-   *  of the app's only other account: the core chooses, since this window's list may be older than its last read (R-ACCT-04). */
   async function signIn(target: { catalog_id: string } | { id: string }, name: string, again: boolean, replace: string[] = []): Promise<void> {
     const key = "catalog_id" in target ? target.catalog_id : target.id;
-    // One sign-in waits at a time, and it holds no other app back: the next one ends it (the core gives back the account it made).
     if (login) {
       if (login.target === key) return;
       await stopLogin();
@@ -1428,16 +1197,13 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (result.connected) {
       loginError = null;
     } else if (result.error !== "cancelled") {
-      // Closing or replacing a page discards its pending failure as well as its visible one.
       if (!fromDialog || open === fromDialog) loginError = { target: key, kind: result.error ?? "error" };
-      // A sign-in left unfinished until it ran out is not an error: the line on the app's page says so, and no toast.
       if (!fromDialog && result.error !== "timeout") notify(result.error === "toolkit_not_allowed" ? failureText(result.error) : t("plugins.connectFailed"), "err");
     }
     await load();
     if (result.connected) {
       const group = groupById(result.connector?.id || (key.startsWith("composio:") || key === "google" ? key : "composio:" + key));
       const account = result.connector?.accounts?.find(account => !previousAccounts.has(account.id)) || group?.accounts?.find(account => !previousAccounts.has(account.id));
-      // Signing in again is the same login, which keeps its name: only an app or an account added is asked for a name.
       if (group && account && !again) nameAccount(group.id, account);
     }
   }
@@ -1476,7 +1242,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       request.headers = f.type === "http" ? parseMcpPairs(f.pairLines ?? "") : undefined;
       if (f.id) await api.integrationsUpdate(f.id, request);
       else await api.integrationsAdd(request);
-      form = null; // the values were sent to the core's vault: nothing of them stays here
+      form = null;
       screen = "connected";
       await load();
       return;
@@ -1505,7 +1271,6 @@ export function createConnections(host: ConnectionsHost): Connections {
   function click(target: Element): boolean {
     const button = target.closest<HTMLElement>("[data-conn]");
     if (!button) {
-      // What is in a row of the one view but is no control (「✓ 已連結」, the gap beside it) opens the app's page, as the row's name does.
       const name = target.closest(".cs-card")?.querySelector<HTMLElement>('[data-conn="open-store"]');
       if (!name) return false;
       if (entryById(name.dataset.id ?? "")) openPage({ kind: "app", id: name.dataset.id! });
@@ -1549,7 +1314,6 @@ export function createConnections(host: ConnectionsHost): Connections {
         if (groupById(id)) openPage({ kind: "group", id });
         break;
       case "scrim":
-        // Outside gestures are handled by the shared dismissal layer.
         break;
       case "close":
         closeDialog();
@@ -1630,8 +1394,6 @@ export function createConnections(host: ConnectionsHost): Connections {
       case "join": {
         const entry = entryById(id);
         if (!entry || entry.server_id) break;
-        // A sign-in, or one key, is done here at once. Anything more (a server of the owner's own, a developer app) is set
-        // up in the conversation, where the member says what it needs and explains it.
         if (inChat(entry)) { askConnect(appSlug(entry.id), entry.name); break; }
         void signIn({ catalog_id: entry.id }, entry.name, false);
         break;
@@ -1651,7 +1413,7 @@ export function createConnections(host: ConnectionsHost): Connections {
         void api.integrationsConnectCancel().catch((err) => notify(describeError(err), "err"));
         break;
       case "form-cancel":
-        form = null; // an unsent value is dropped with the form
+        form = null;
         redraw();
         break;
       case "connect":
@@ -1700,7 +1462,6 @@ export function createConnections(host: ConnectionsHost): Connections {
       case "retry-connections": void load(); break;
       case "retry-builtin-store": void load(); break;
       case "store-group":
-        // A chip clears the search and lists its category (全部 goes back to the sections); pressing the chosen one again changes nothing.
         chooseCategory(id);
         break;
       case "recommended-all":
@@ -1716,7 +1477,6 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   function input(el: HTMLInputElement): boolean {
     if (el.id === "conn-search") {
-      // The search is over the whole catalog: its results take the place of the sections while it has words.
       const searching = search.trim() !== "";
       search = el.value; shown = LIST_STEP;
       repaintBody(true, searching !== (search.trim() !== ""));
@@ -1749,8 +1509,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (e.key === "Enter" && (e.target as HTMLElement)?.id === "conn-key") { e.preventDefault(); void saveKey(); return true; }
     const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("#cs-dialog") : null;
     if (e.key === "Escape" && panel && !isTopLayer(panel)) return false;
-    // Escape steps back (the key's dialog, then an app's page, then the list of the connected apps); once there is nothing to step back
-    // from it is the settings' own, and closes the dialog.
     if (e.key === "Escape" && !e.defaultPrevented && (keyOpen || form || open || screen === "connected")) {
       e.preventDefault();
       if (keyOpen) closeDialog(); else if (form) backFromForm(); else back();
@@ -1763,7 +1521,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     return true;
   }
 
-  /** A category is chosen (a chip, or 更多): its list replaces the sections, and the search is cleared. */
   function chooseCategory(id: string): void {
     if (id === category && !search.trim()) return;
     category = id; search = ""; shown = LIST_STEP;
@@ -1772,7 +1529,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     repaintBody(true);
   }
 
-  /** Fits the row of chips to the width the dialog has now. */
   function painted(): void {
     const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>(".cs") : null;
     if (panel) bindNavLayer(panel, () => { if (form) backFromForm(); else back(); }, {
@@ -1783,7 +1539,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (row) fitChips(row);
   }
 
-  /** A long list draws its next rows when the end of what is drawn comes near. */
   function scrolled(target: Element): void {
     if (!(target instanceof HTMLElement) || !target.matches("[data-cs-scroll]") || screen !== "apps" || open) return;
     if (target.scrollTop + target.clientHeight < target.scrollHeight - 320) return;
@@ -1807,7 +1562,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       case "conn-add":
         return {
           choices: [{ value: "custom", label: t("mcp.add") }, { value: "paste", label: t("mcp.paste") }, { value: "import", label: t("mcp.fromApps") }],
-          current: "", // nothing is checked: it is an act, not a state
+          current: "",
           pick: (value) => {
             if (value === "paste" || value === "import") { openMcpImport(value === "import", () => void load()); return; }
             if (value !== "custom" || form?.busy) return;
@@ -1827,7 +1582,7 @@ export function createConnections(host: ConnectionsHost): Connections {
               pick: (value) => {
                 if (form && (value === "stdio" || value === "http") && value !== form.type) {
                   form.type = value;
-                  form.pairLines = ""; // Variables and headers are different things.
+                  form.pairLines = "";
                   form.testReport = undefined;
                   redraw();
                 }
@@ -1854,8 +1609,7 @@ export function createConnections(host: ConnectionsHost): Connections {
     screen = "apps";
     loginError = null;
     dialogNotice = null;
-    drawn = null; // whatever stands on the page is not this view's: the next reading draws
-    // the code stays: the login still waits for it in the core, which does not send it again
+    drawn = null;
     loads++;
   }
 

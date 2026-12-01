@@ -1,9 +1,7 @@
-"""A member's question waits where it was asked: a room's turn in the room, not on the member's page (R-AG-34)."""
 from .test_questions import note_then_report, paused
 
 
 async def in_a_room(rig, plugins, conn):
-    """A task that paused for the owner's yes, as a room's turn does."""
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit()

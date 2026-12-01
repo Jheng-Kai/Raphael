@@ -1,35 +1,7 @@
-//! The overlay window: Raphael's emblem, reports, answers and questions in the bottom-right
-//! corner.
-//!
-//! The window is transparent, never takes focus, lets the mouse click through, and stays on top
-//! and out of the taskbar and Alt+Tab. Normally the page draws nothing to hide itself. When that
-//! frame fails to arrive on Windows, the watchdog can hide the HWND and show it without activating
-//! it, then recover the renderer independently of the dictation controller.
-//!
-//! Only physical pixels reported as live controls take the mouse. A light cursor poll runs
-//! while those controls exist; a held button keeps its release. Clicking is not activating: the window has
-//! `WS_EX_NOACTIVATE` (tao gives it to a window that is not `focusable`, and
-//! [`apply_passive_style`] makes sure of it), so a click on a button reaches the page without the
-//! window becoming the foreground window, and the app the person was typing into keeps its focus.
-//! [`takes_clicks`] clears obsolete geometry when the scene changes.
-//!
-//! The page learns what to do from [`OverlayEvent`]s on a channel that it opens once with the
-//! `overlay_subscribe` command, and answers a question with `overlay_confirm`. The rest of the app
-//! drives the overlay through [`OverlayApi`].
-//!
-//! The page can draw the emblem in a window that nobody sees: something else may have hidden,
-//! minimized or covered the window, or the shell may keep it on another virtual desktop. So each
-//! time the emblem appears, and again as it thinks and counts, [`sight`] looks at the window from
-//! the main thread, writes what it saw to the log, and puts right what it can, without ever
-//! activating the window. In between, [`screen`] writes down what happens to the screen (the
-//! display turning off and on, the session locking, sleep, the webview's GPU process exiting), so
-//! that an emblem that nobody saw in a window that was in sight can be put next to it.
-
 mod frame;
 pub(crate) mod mouse;
 #[cfg(any(windows, test))]
 mod recovery;
-// The screen and sight diagnostics read Windows' own state.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod screen;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -51,20 +23,13 @@ use tauri::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-/// What the emblem shows while it is on screen, as the shell sets it. The page has one more of its
-/// own, "steady", which it picks by itself for a notice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
-    /// The white ring follows the user's microphone.
     Listening,
-    /// Processing continues while its numeric percentage is shown.
     Thinking,
 }
 
-/// How far a dictation has come after the key was released: the speech that is left is
-/// transcribed, then the brain cleans the text, then it is pasted (the core's
-/// `dictation.progress`; `Done` is the stop's reply).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Stage {
@@ -73,9 +38,6 @@ pub enum Stage {
     Done,
 }
 
-/// What the percentage beside the emblem is made from: `done` of `total` segments transcribed
-/// (while transcribing), and the length of the speech, which sets how long the cleanup is expected
-/// to take.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Progress {
     pub stage: Stage,
@@ -85,7 +47,6 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// The text is ready; delivery must still succeed before the UI reports 100%.
     pub const DONE: Progress = Progress {
         stage: Stage::Done,
         done: 0,
@@ -94,9 +55,6 @@ impl Progress {
     };
 }
 
-/// How much a question matters (`tier` of the core's confirmations): `T2` changes something that
-/// can be undone, `T3` something that cannot. The page makes the YES of a `T3` question wait for a
-/// long press.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Tier {
     T2,
@@ -104,7 +62,6 @@ pub enum Tier {
 }
 
 impl Tier {
-    /// The tier the core named. Anything else is taken for the more careful one.
     pub fn parse(tier: &str) -> Self {
         match tier {
             "T2" => Tier::T2,
@@ -113,15 +70,9 @@ impl Tier {
     }
 }
 
-/// A question for the person to answer YES or NO, with the words on its buttons, from the core's
-/// confirmation. `id` comes back with the answer (`overlay_confirm`); `timeout_ms` is how long the
-/// question stays open before it counts as a NO. `always`, sent only when there is one, is the
-/// label of a third button (「一律允許」, the question about an app Raphael is to operate): a YES
-/// that is also kept for next time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AskPrompt {
     pub id: String,
-    /// The recipient of the request, supplied by the controller rather than the model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member_id: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -140,38 +91,27 @@ pub struct AskPrompt {
     pub groups: Option<Vec<serde_json::Value>>,
 }
 
-/// What the overlay page is told. Every text in it is in the interface language and in that one
-/// alone, never a pair.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum OverlayEvent {
-    /// A recording-only global key, interpreted by the shared UI cancellation gesture.
-    CancelKey { reset: bool },
-    /// The page reports this revision after applying the preceding scene.
-    Mouse { revision: u64 },
-    /// Acknowledge the preceding scene after it has had a chance to paint.
+    CancelKey {
+        reset: bool,
+    },
+    Mouse {
+        revision: u64,
+    },
     #[cfg(any(windows, test))]
     FrameProbe {
         id: u64,
         hidden: bool,
         watch_end: bool,
-        /// Asked again about a caption whose time was extended: the page drew it before, so a page that has cleared it
-        /// answers "hidden" at once instead of waiting to see it first.
         again: bool,
     },
-    /// The emblem appears (the appear animation) and shows `mode`. A `line` (sent only when there
-    /// is one) is Raphael's greeting to a question, written beside the emblem while it listens; a
-    /// dictation shows the emblem alone.
     Show {
         mode: Mode,
         #[serde(skip_serializing_if = "Option::is_none")]
         line: Option<String>,
     },
-    /// The emblem shows another mode. A `quiet` one (sent only when it is) shows no progress
-    /// caption beside it: Raphael is thinking about a question, not working through a dictation.
-    /// It may bring `lines` (sent only when there are some): Raphael's short reports on the
-    /// analysis (《告。解析中……》), in the interface language, that the page changes in the
-    /// caption's place until the thinking is over.
     Mode {
         mode: Mode,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -179,105 +119,67 @@ pub enum OverlayEvent {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         lines: Vec<String>,
     },
-    /// Loudness from 0 to 1: the white ring's width while listening or speaking.
-    Level { value: f32 },
-    /// How far the dictation has come since the key was released, shown beside the glyph ring.
+    Level {
+        value: f32,
+    },
     Progress(Progress),
-    /// The latest public narration from the same turn stream as the conversation.
-    Step { text: String, language: String },
-    /// Raphael's report: the emblem appears with `text` as its subtitle, then vanishes.
-    Notice { text: String },
-    /// Learned words are reported like a notice, but they never take the emblem from a dictation
-    /// that is showing: the page tells them when it is over.
-    Learned { text: String },
-    /// Raphael answers: the emblem and one subtitle line, 《`prefix`。`text`》.
-    Say { prefix: String, text: String },
-    /// Raphael asks a question: the subtitle line 《`prefix`。`text`》 and two buttons under it.
-    /// Only the live controls take the mouse while the question is open.
+    Step {
+        text: String,
+        language: String,
+    },
+    Notice {
+        text: String,
+    },
+    Learned {
+        text: String,
+    },
+    Say {
+        prefix: String,
+        text: String,
+    },
     Ask(AskPrompt),
-    /// Delivery succeeded: show 100% briefly before the normal vanish animation.
     Complete,
-    /// The vanish animation.
     Hide,
-    /// Raphael operates the desktop: the emblem shows its 「操作中」 look, with `line` (the step,
-    /// 《告。操作中：點擊「七」》) beside it until something else takes the stage. A question that
-    /// was on screen goes; the corner is the apps' again (the window lets the mouse through).
-    Operate { line: String },
-    /// The emblem's diameter in logical pixels, whether the subtitles show (`"on"` or `"off"`)
-    /// and the interface language (`"zh-TW"`, `"en"` or `"ja"`).
+    Operate {
+        line: String,
+    },
     Settings {
         px: u32,
         subtitles: String,
         language: String,
     },
-    /// Raphael's picture changed (avatar.rs): the page asks for it again (`avatar_get`). A page
-    /// that loads asks for it anyway, so the event is not kept for one that has not.
     Avatar,
 }
 
-/// How the rest of the app drives the overlay. Calls do not wait for the page and none of them
-/// can fail: a problem with the window is logged, because the overlay must never get in the way
-/// of dictation.
 pub trait OverlayApi: Send + Sync + 'static {
     fn cancel_key(&self, _reset: bool) {}
-    /// The emblem appears and shows `mode`. The window is put back in its corner first (the
-    /// taskbar or the screen's scale may have changed).
     fn show(&self, mode: Mode);
-    /// Raphael listens for a question: like `show(Mode::Listening)`, with `line` (its greeting, in
-    /// the interface language) beside the emblem until it has heard it. It also greets on the
-    /// emblem of a dictation that the question took over. No default: a wrapper that forgot it
-    /// would show a question as a dictation.
     fn greet(&self, line: &str);
-    /// Changes what the visible emblem shows.
     fn set_mode(&self, mode: Mode);
-    /// The emblem thinks about a question: [`Mode::Thinking`] without the progress caption of a
-    /// dictation. In its place the page changes the `lines` (its reports on the analysis, in the
-    /// interface language) every second or so, until the answer or something else replaces them.
-    /// No default, for the same reason as [`Self::greet`].
     fn think_quietly(&self, lines: &[&str]);
     fn step(&self, text: &str, _language: &str) {
         self.think_quietly(&[text]);
     }
-    /// Loudness from 0 to 1.
     fn level(&self, value: f32);
-    /// Raphael reports `text` (in the interface language) as a subtitle for a time that depends on
-    /// its length, then the emblem vanishes. Reports that arrive meanwhile wait their turn.
     fn notice(&self, text: &str);
-    /// Report learned words in the usual corner. Fakes can keep the ordinary notice behavior.
     fn learned_notice(&self, text: &str) {
         self.notice(text);
     }
-    /// New learned batches carry an opaque undo token; fakes retain their ordinary notice route.
     fn learned_batch(&self, text: &str, _words: &[String], _undo: Option<&str>, _language: &str) {
         self.learned_notice(text);
     }
-    /// Raphael answers: the emblem appears with 《`prefix`。`text`》 as one subtitle line, then
-    /// vanishes after a time that depends on the length of `text`.
     fn say(&self, prefix: &str, text: &str);
-    /// Raphael asks a YES/NO question: the subtitle line and two buttons. From now on the window
-    /// takes the mouse, without ever being activated, until another call puts something else on
-    /// the stage (the reply to the answer, a notice, a hide). It keeps the mouse while the answer
-    /// is being dealt with, so that a second click on a button that is still drawn does not land
-    /// in the app below.
     fn ask(&self, prompt: &AskPrompt);
-    /// The vanish animation plays; the window stays, empty, where it is.
     fn hide(&self);
-    /// Finish successfully; simple implementations may retain their ordinary hide behavior.
     fn complete(&self) {
         self.hide();
     }
-    /// How far the dictation has come since the key was released.
     fn progress(&self, progress: Progress);
-    /// Raphael operates the desktop: the emblem's 「操作中」 look with `line`, the step, beside it
-    /// (see [`OverlayEvent::Operate`]). A fake may show it as a notice.
     fn operate(&self, line: &str) {
         self.notice(line);
     }
 }
 
-// ---------- placement ----------
-
-/// A rectangle in physical pixels: the work area, or the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
@@ -297,28 +199,13 @@ impl From<&PhysicalRect<i32, u32>> for Rect {
     }
 }
 
-/// Width of the window in logical pixels: the subtitles use the room left of the emblem.
 const WINDOW_WIDTH: f64 = 540.0;
-/// Room above the canvas for the subtitles' upper lines, in logical pixels.
 const SUBTITLE_ROOM: f64 = 40.0;
-/// Extra reading room is reserved only while the confirmation card is open.
 const CONFIRMATION_ROOM: f64 = 300.0;
-/// The emblem's circle is this far from the right edge of the work area, in logical pixels.
 const RIGHT_GAP: f64 = 18.0;
-/// The emblem's circle is this far above the taskbar, in logical pixels.
 const BOTTOM_GAP: f64 = 12.0;
-/// The square canvas is this much larger than the emblem so that the rays fit (the same ratio
-/// as `CANVAS_RATIO` in emblem.ts).
 const CANVAS_RATIO: f64 = 1.3;
 
-/// Where the window goes: `work` is the work area (without the taskbar) of the primary monitor,
-/// `emblem_px` the emblem's diameter in logical pixels and `scale` the monitor's scale factor.
-///
-/// The window is 540 wide and as tall as the canvas plus 40 (logical pixels, times `scale`). The
-/// canvas sits in the window's bottom-right corner, so the window overhangs the emblem's circle
-/// by the canvas margin on the right and at the bottom. That puts the circle 18 px from the right
-/// edge and 12 px above the taskbar; the transparent margin may overlap the taskbar by a few
-/// pixels, which is harmless because the window is click-through.
 pub fn place(work: Rect, emblem_px: u32, scale: f64) -> Rect {
     let e = f64::from(emblem_px);
     let canvas = (CANVAS_RATIO * e).round();
@@ -337,8 +224,6 @@ pub fn place(work: Rect, emblem_px: u32, scale: f64) -> Rect {
     }
 }
 
-/// Where the window was put, for the check that follows: the work area, the window's rectangle
-/// in it ([`place`]) and the side of the emblem's square canvas, all in physical pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Placement {
     pub work: Rect,
@@ -346,7 +231,6 @@ pub(crate) struct Placement {
     pub canvas: i32,
 }
 
-/// [`place`], with what the check needs to find the emblem in the window.
 pub(crate) fn placement(work: Rect, emblem_px: u32, scale: f64) -> Placement {
     let canvas = (CANVAS_RATIO * f64::from(emblem_px)).round();
     Placement {
@@ -363,9 +247,6 @@ fn confirmation_placement(mut placement: Placement, scale: f64) -> Placement {
     placement
 }
 
-// ---------- the mouse ----------
-
-/// Scene changes clear the previous controls. Only reported rectangles can enable the mouse.
 pub(crate) fn takes_clicks(event: &OverlayEvent) -> Option<bool> {
     match event {
         OverlayEvent::Ask(_) | OverlayEvent::Show { .. } | OverlayEvent::Mode { .. } => Some(false),
@@ -374,8 +255,6 @@ pub(crate) fn takes_clicks(event: &OverlayEvent) -> Option<bool> {
         | OverlayEvent::Operate { .. }
         | OverlayEvent::Complete
         | OverlayEvent::Hide => Some(false),
-        // The loudness and progress are about the emblem, learned words wait behind whatever is
-        // on the stage, and the settings are no scene.
         OverlayEvent::Step { .. }
         | OverlayEvent::Level { .. }
         | OverlayEvent::Progress(_)
@@ -389,31 +268,18 @@ pub(crate) fn takes_clicks(event: &OverlayEvent) -> Option<bool> {
     }
 }
 
-// ---------- the pages that listen ----------
-
-/// How many events wait for a page that has not subscribed yet.
 const BACKLOG_MAX: usize = 16;
 
-/// The pages that listen to the overlay, and what a page that comes late still needs to know.
 struct Bus {
-    /// One channel per webview: a page that is reloaded subscribes again and replaces its old
-    /// channel (the old one would silently swallow events).
     subscribers: Vec<(String, Channel<OverlayEvent>)>,
-    /// The latest `Settings`. Every new page hears it first, because `create` sends it before
-    /// the page has loaded.
     settings: OverlayEvent,
-    /// Events from before the first page subscribed. The webview takes a moment to load, and a
-    /// report at start-up (say, "the core did not start") must not be lost.
     backlog: VecDeque<OverlayEvent>,
-    /// Whether "no page is listening" has been logged since the last page subscribed. An event
-    /// that waits is normal at start-up, but one during a dictation means the emblem cannot show.
     backlog_warned: bool,
     #[cfg(windows)]
     recovery: recovery::Recovery,
 }
 
 impl OverlayEvent {
-    /// The event's `type`, for the log.
     fn kind(&self) -> &'static str {
         match self {
             OverlayEvent::Mouse { .. } => "mouse",
@@ -465,8 +331,6 @@ impl Bus {
         }
         if self.subscribers.is_empty() {
             match event {
-                // Replayed to a new page as `self.settings`, and a loudness reading or a progress
-                // report is stale by the time a page could use it.
                 OverlayEvent::Settings { .. }
                 | OverlayEvent::Avatar
                 | OverlayEvent::CancelKey { .. }
@@ -490,7 +354,6 @@ impl Bus {
             }
             return;
         }
-        // A loudness reading comes many times a second.
         if matches!(event, OverlayEvent::Level { .. }) {
             log::trace!("overlay: \"{kind}\" to {} page(s)", self.subscribers.len());
         } else {
@@ -534,8 +397,6 @@ impl Bus {
     }
 }
 
-// ---------- the overlay ----------
-
 #[derive(Clone)]
 struct NativeWindow {
     window: WebviewWindow,
@@ -545,23 +406,18 @@ struct NativeWindow {
     visible: Arc<AtomicBool>,
 }
 
-/// The overlay and its event stream live in app state across WebView2 window replacements.
 pub struct Overlay {
     app: AppHandle,
     window: Mutex<Option<NativeWindow>>,
     #[cfg(windows)]
     watchdog_posted: AtomicBool,
-    /// The emblem's diameter in logical pixels, which sets the size of the window.
     emblem_px: AtomicU32,
     question_open: AtomicBool,
     bus: Mutex<Bus>,
-    /// When the window was created, and when it was last checked (ms after that): a long
-    /// recording has no other event, and another window may come over the emblem meanwhile.
     born: Instant,
     last_sight_ms: AtomicU64,
 }
 
-/// How often the window is checked while the emblem is on screen with nothing else happening.
 const SIGHT_EVERY_MS: u64 = 2_000;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -569,9 +425,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Overlay {
-    /// Creates the overlay window, with an emblem `emblem_px` logical pixels wide, the subtitles
-    /// `"on"` or `"off"` and the interface language (`"zh-TW"`, `"en"` or `"ja"`). Call it once,
-    /// from `setup`.
     pub fn create(
         app: &AppHandle,
         emblem_px: u32,
@@ -620,8 +473,6 @@ impl Overlay {
         .data_directory(crate::webview_data_dir(app)?)
         .build()?;
 
-        // Let the mouse through (`WS_EX_TRANSPARENT | WS_EX_LAYERED`). A window that does not
-        // do that would block clicks on whatever is under the corner, so do not keep it.
         if let Err(err) = window.set_ignore_cursor_events(true) {
             if let Err(err) = window.destroy() {
                 log::warn!("could not close the overlay window either: {err}");
@@ -726,7 +577,6 @@ impl Overlay {
                 native.set_visible(false);
                 native.set_visible(true);
                 if let Err(err) = native.window.with_webview(|webview| {
-                    // SAFETY: this runs on the WebView2 controller's owning thread.
                     if let Err(err) = unsafe { webview.controller().NotifyParentWindowPositionChanged() } {
                         log::warn!("overlay recovery: could not notify the renderer of its parent window: {err}");
                     }
@@ -752,8 +602,6 @@ impl Overlay {
     #[cfg(windows)]
     fn recreate_window(self: &Arc<Self>) {
         let overlay = self.clone();
-        // Building a WebView2 window from an event callback can deadlock. Let Tauri dispatch
-        // creation to its event loop from a worker after the previous label has been removed.
         tauri::async_runtime::spawn_blocking(move || {
             let deadline = Instant::now() + std::time::Duration::from_secs(2);
             while overlay
@@ -788,7 +636,6 @@ impl Overlay {
         });
     }
 
-    /// Raphael's picture changed: the page asks for the new one.
     pub fn avatar_changed(&self) {
         self.publish(OverlayEvent::Avatar);
     }
@@ -797,7 +644,6 @@ impl Overlay {
         self.publish(OverlayEvent::CancelKey { reset });
     }
 
-    /// A caption owns this Escape. Confirm its vanish or hide natively on timeout.
     #[cfg(windows)]
     pub fn dismiss_caption(&self) -> bool {
         let mut bus = lock(&self.bus);
@@ -808,7 +654,6 @@ impl Overlay {
         true
     }
 
-    /// A new emblem size changes the window's size, so it is put in its corner again.
     pub fn apply_settings(&self, emblem_px: u32, subtitles: &str, language: &str) {
         self.emblem_px.store(emblem_px, Ordering::Relaxed);
         self.place_window();
@@ -838,8 +683,6 @@ impl Overlay {
         }
         let native = self.current_window();
         let mut bus = lock(&self.bus);
-        // Finite captions can expire entirely in the page, without a native hide.
-        // Keep those Low throughout; live recording and questions use Normal.
         if let Some(native) = &native {
             match &event {
                 OverlayEvent::Hide
@@ -883,9 +726,6 @@ impl Overlay {
         }
     }
 
-    /// Puts the window in its corner of the primary monitor's work area, where the taskbar or the
-    /// screen's scale may have moved it since the last time, and says where that is (`None` if it
-    /// could not).
     fn place_window(&self) -> Option<Placement> {
         match self.try_place_window() {
             Ok(placement) => Some(placement),
@@ -912,8 +752,6 @@ impl Overlay {
             placement = confirmation_placement(placement, monitor.scale_factor());
         }
         let target = placement.window;
-        // Compare with where the window really is: Windows itself moves windows when the
-        // screens change.
         let Some(native) = self.current_window() else {
             return Ok(placement);
         };
@@ -930,12 +768,10 @@ impl Overlay {
         native
             .window
             .set_position(PhysicalPosition::new(target.x, target.y))?;
-        // tao rebuilds the extended window style whenever it changes flags or the size.
         apply_passive_style(&native.window);
         Ok(placement)
     }
 
-    /// Schedule geometry and visibility checks without making hotkeys wait on the UI thread.
     fn place_and_keep_in_sight(&self) {
         let app = self.app.clone();
         if let Err(err) = self.app.run_on_main_thread(move || {
@@ -947,9 +783,6 @@ impl Overlay {
         }
     }
 
-    /// Checks on the main thread that the person can see the window that the emblem is about to
-    /// appear in (see [`sight`]). It is queued behind the placing that came before it, so it sees
-    /// the window where it was just put; the caller does not wait for it.
     fn keep_in_sight(&self, placement: Option<Placement>) {
         self.last_sight_ms
             .store(self.elapsed_ms(), Ordering::Relaxed);
@@ -961,7 +794,6 @@ impl Overlay {
             return;
         };
         if let Some(hwnd) = native.hwnd {
-            // Only Windows watches whether the page should be seen; elsewhere the check takes no such flag.
             #[cfg(windows)]
             sight::check(&native.window, hwnd, placement, native.visible.clone());
             #[cfg(not(windows))]
@@ -971,9 +803,6 @@ impl Overlay {
         crate::macos::window::keep_in_front(&native.window);
     }
 
-    /// [`Self::keep_in_sight`], at most every [`SIGHT_EVERY_MS`]: for the events that keep coming
-    /// while the emblem is on screen (the microphone's level, an answer being said), so that a
-    /// window that came over it during a long recording is put back under it.
     fn keep_in_sight_now_and_then(&self) {
         let now = self.elapsed_ms();
         let last = self.last_sight_ms.load(Ordering::Relaxed);
@@ -1001,7 +830,6 @@ impl NativeWindow {
             UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow},
         };
         if let Some(hwnd) = self.hwnd {
-            // SAFETY: called on the window's thread, while its native window is alive.
             unsafe {
                 let _ = ShowWindow(
                     HWND(hwnd as *mut _),
@@ -1027,8 +855,6 @@ impl OverlayApi for Overlay {
     }
 
     fn set_mode(&self, mode: Mode) {
-        // Another topmost window may have come over the emblem since it appeared: the person
-        // must see it think and count up to 100 %.
         self.place_and_keep_in_sight();
         self.publish(OverlayEvent::Mode {
             mode,
@@ -1115,8 +941,6 @@ impl OverlayApi for Overlay {
     }
 }
 
-/// The overlay page calls this once and receives all its events on `channel`. Only the overlay
-/// page may: the events carry Raphael's answers and its questions.
 #[tauri::command]
 pub fn overlay_subscribe(
     app: AppHandle,
@@ -1135,25 +959,18 @@ pub fn overlay_subscribe(
     Ok(())
 }
 
-/// An answer to the question on screen: whether the YES button (`approved`) or the NO button was
-/// clicked, for the question `id`, on the overlay or (`in_app`) on the card of the main window's
-/// 拉斐爾 page (`agent_question_answer` in commands.rs).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Confirmation {
     pub id: String,
     pub approved: bool,
     pub in_app: bool,
-    /// The third answer of a question that has one (「一律允許」): a YES, kept for next time.
     pub always: bool,
     pub drafts: Option<Vec<serde_json::Value>>,
     pub groups: Option<Vec<serde_json::Value>>,
 }
 
-/// Where the page's answers go: the dictation controller's task takes them from the other end.
-/// Kept in the app state.
 pub struct ConfirmSender(pub UnboundedSender<Confirmation>);
 
-/// A confirmed gesture or an explicit Stop click from the passive overlay.
 #[tauri::command]
 pub fn overlay_cancel(app: AppHandle, webview: Webview) -> Result<(), String> {
     crate::commands::ensure_caller(webview.label(), crate::OVERLAY_WINDOW)?;
@@ -1163,14 +980,6 @@ pub fn overlay_cancel(app: AppHandle, webview: Webview) -> Result<(), String> {
     hotkeys.window_hotkey(crate::hotkey::WindowHotkey::Cancel)
 }
 
-/// The overlay page answers the question on screen: `approved` is true for its YES button. The
-/// answer goes to the controller, which takes it only for the question that is open (`id`). Only
-/// the overlay page may call it; the main window answers through its own command
-/// (`agent_question_answer`), which says so, and nothing else may approve what Raphael was about
-/// to do.
-///
-/// It needs no capability: the commands of the app itself are not behind the capabilities (the
-/// build declares no app manifest), and the window is checked here, like `overlay_log` does.
 #[tauri::command]
 pub fn overlay_confirm(
     app: AppHandle,
@@ -1196,15 +1005,8 @@ pub fn overlay_confirm(
         .map_err(|_| "nothing is listening to the overlay's answers".to_owned())
 }
 
-/// The longest page message that is logged, in characters.
 const PAGE_LOG_MAX: usize = 2000;
 
-/// The overlay page reports a problem (an event it could not handle, an uncaught error, a
-/// subscription that failed, animation frames that stopped) or, at `info` and `debug`, what it
-/// is doing. It has no console anyone can see, so this is the only trace. `level` is `"error"`,
-/// `"warn"`, `"info"` or `"debug"`; errors are logged as warnings, because the overlay never
-/// stops dictation. Only the overlay page may call it, and what it sends is event kinds and
-/// metadata, never the words of a report (see diagnostics.ts): the log is not a place for them.
 #[tauri::command]
 pub fn overlay_log(webview: Webview, level: String, message: String) -> Result<(), String> {
     crate::commands::ensure_caller(webview.label(), crate::OVERLAY_WINDOW)?;
@@ -1218,7 +1020,6 @@ pub fn overlay_log(webview: Webview, level: String, message: String) -> Result<(
     Ok(())
 }
 
-/// How a page message of `level` is logged: unknown levels count as warnings.
 #[tauri::command]
 pub fn overlay_frame(
     app: AppHandle,
@@ -1246,7 +1047,6 @@ fn page_log_level(level: &str) -> log::Level {
     }
 }
 
-/// `message` on one line, cut to [`PAGE_LOG_MAX`] characters.
 fn page_message(message: &str) -> String {
     let mut out: String = message
         .chars()
@@ -1259,12 +1059,6 @@ fn page_message(message: &str) -> String {
     out
 }
 
-// ---------- a window that is only ever there ----------
-
-/// The extended style the overlay window must have, from the `style` it has: out of Alt+Tab
-/// (`WS_EX_TOOLWINDOW` added and `WS_EX_APPWINDOW` removed, because `skip_taskbar` only keeps it off
-/// the taskbar) and never activated, not even by a click (`WS_EX_NOACTIVATE`). The rest, the
-/// mouse flags above all, is left as it is.
 #[cfg(windows)]
 fn passive_ex_style(style: isize) -> isize {
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -1275,14 +1069,6 @@ fn passive_ex_style(style: isize) -> isize {
         & !(WS_EX_APPWINDOW.0 as isize)
 }
 
-/// Gives the window [`passive_ex_style`]. tao already makes a window that is not `focusable`
-/// `WS_EX_NOACTIVATE`, but it rebuilds the whole extended style from its own flags whenever one
-/// of them changes (and when the size does), which drops the tool window style, so this is done
-/// again after every such change, and it makes sure of `WS_EX_NOACTIVATE` once more. It also
-/// takes the title bar out of the window's style for good (see [`frame`]).
-///
-/// The change is made on the main thread, which owns the window: from any other thread
-/// `SetWindowLongPtrW` would wait for the main thread, and that is a deadlock waiting to happen.
 #[cfg(windows)]
 pub(crate) fn apply_passive_style(window: &WebviewWindow) {
     use windows::Win32::Foundation::HWND;
@@ -1294,22 +1080,15 @@ pub(crate) fn apply_passive_style(window: &WebviewWindow) {
             return;
         }
     };
-    let change = window.run_on_main_thread(move || {
-        // SAFETY: `hwnd` is the overlay window, which lives as long as the app, and this runs on
-        // the thread that owns it.
-        unsafe {
-            restore_passive_style(HWND(hwnd as *mut _));
-            // tao's rebuild of the style puts a title bar back each time; the window has none.
-            frame::keep_bare(HWND(hwnd as *mut _));
-        }
+    let change = window.run_on_main_thread(move || unsafe {
+        restore_passive_style(HWND(hwnd as *mut _));
+        frame::keep_bare(HWND(hwnd as *mut _));
     });
     if let Err(err) = change {
         log::warn!("could not keep the overlay out of Alt+Tab and out of focus: {err}");
     }
 }
 
-/// On macOS the window is turned into a non-activating panel that floats on every Space (see
-/// `macos::window`), which is what the extended style does on Windows.
 #[cfg(target_os = "macos")]
 pub(crate) fn apply_passive_style(window: &WebviewWindow) {
     crate::macos::window::make_passive(window);
@@ -1318,18 +1097,12 @@ pub(crate) fn apply_passive_style(window: &WebviewWindow) {
 #[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn apply_passive_style(_window: &WebviewWindow) {}
 
-/// Gives the window [`passive_ex_style`] if it lost it, and says whether it had.
-///
-/// # Safety
-///
-/// `hwnd` must be a window that the calling thread owns (see [`apply_passive_style`]).
 #[cfg(windows)]
 unsafe fn restore_passive_style(hwnd: windows::Win32::Foundation::HWND) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW,
     };
 
-    // SAFETY: the caller owns `hwnd`, so the style cannot change between the read and the write.
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let wanted = passive_ex_style(style);
@@ -1341,8 +1114,6 @@ unsafe fn restore_passive_style(hwnd: windows::Win32::Foundation::HWND) -> bool 
     true
 }
 
-/// The window's handle as a number that can go to the main thread, or `None` (logged) if there is
-/// none. It never changes: the window lives as long as the app.
 #[cfg(windows)]
 fn native_handle(window: &WebviewWindow) -> Option<isize> {
     match window.hwnd() {
@@ -1361,8 +1132,6 @@ fn native_handle(_window: &WebviewWindow) -> Option<isize> {
     None
 }
 
-/// A Windows error as its HRESULT, for the log: the system's message for it is in the user's
-/// language, and the code is what can be looked up.
 #[cfg(windows)]
 fn hresult(err: &windows::core::Error) -> String {
     format!("0x{:08X}", err.code().0 as u32)
@@ -1375,7 +1144,6 @@ mod tests {
 
     #[test]
     fn only_the_overlay_page_hears_the_overlay_writes_to_its_log_and_answers_its_questions() {
-        // The commands cannot be called here without a running app, so read their source.
         let source = include_str!("overlay.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         for name in [
@@ -1394,7 +1162,6 @@ mod tests {
                 body.contains("ensure_caller(webview.label(), crate::OVERLAY_WINDOW)"),
                 "{name} does not check who calls it"
             );
-            // the check comes before anything is done
             let first = body
                 .split("-> Result<(), String> {")
                 .nth(1)
@@ -1409,7 +1176,6 @@ mod tests {
 
     #[test]
     fn every_command_of_the_overlay_is_known_to_this_list() {
-        // A new command of the overlay has to decide who may call it, so it has to be added here.
         let source = include_str!("overlay.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let mut commands: Vec<&str> = production
@@ -1446,7 +1212,7 @@ mod tests {
                 h: 1392,
             };
             let r = place(work, e, scale);
-            let c = (1.3 * e as f64).round() * scale; // canvas size in physical px
+            let c = (1.3 * e as f64).round() * scale;
             let center_x = (r.x + r.w) as f64 - c / 2.0;
             let center_y = (r.y + r.h) as f64 - c / 2.0;
             let radius = e as f64 * scale / 2.0;
@@ -1570,14 +1336,12 @@ mod tests {
             assert_eq!(placement.work, work);
             assert_eq!(placement.window, place(work, e, scale));
             assert_eq!(placement.canvas, canvas, "emblem {e} at {scale}");
-            // the canvas and the 40 logical pixels above it make the window's height
             assert!((placement.window.h - placement.canvas - (40.0 * scale) as i32).abs() <= 1);
         }
     }
 
     #[test]
     fn overlay_api_can_be_held_as_a_trait_object() {
-        // The dictation controller keeps `Arc<dyn OverlayApi>` so that it can be tested with a fake.
         fn assert_usable(_: Option<Arc<dyn OverlayApi>>) {}
         fn assert_implemented<T: OverlayApi>() {}
         assert_usable(None);
@@ -1600,8 +1364,6 @@ mod tests {
             }
         );
     }
-
-    // ---- what the page receives ----
 
     #[test]
     fn events_have_the_shape_the_page_expects() {
@@ -1629,7 +1391,6 @@ mod tests {
             r#"{"type":"mode","mode":"thinking"}"#
         );
 
-        // a question being thought about: no progress caption, and the waiting lines in its place
         assert_eq!(
             json(OverlayEvent::Mode {
                 mode: Mode::Thinking,
@@ -1743,8 +1504,6 @@ mod tests {
         }
     }
 
-    // ---- the mouse ----
-
     #[test]
     fn scene_events_never_enable_the_mouse_before_controls_are_measured() {
         let ask = OverlayEvent::Ask(prompt(Tier::T2));
@@ -1775,7 +1534,6 @@ mod tests {
         ] {
             assert_eq!(takes_clicks(&ends), Some(false), "{ends:?}");
         }
-        // and what is not about the stage changes nothing
         for neutral in [
             OverlayEvent::CancelKey { reset: true },
             OverlayEvent::Level { value: 0.5 },
@@ -1795,7 +1553,6 @@ mod tests {
 
     #[test]
     fn a_question_that_nobody_answers_is_over_with_the_next_thing_shown() {
-        // Scene changes invalidate old geometry; no scene alone may enable the mouse.
         let replay = |events: &[OverlayEvent]| {
             let mut takes = false;
             let mut seen = Vec::new();
@@ -1826,7 +1583,6 @@ mod tests {
             replay(&[listening, thinking, ask.clone(), level.clone(), say.clone()]),
             [false, false, false, false, false]
         );
-        // the loudness of the room does not close the question; a hide does
         assert_eq!(
             replay(&[ask, level, OverlayEvent::Hide]),
             [false, false, false]
@@ -1835,9 +1591,6 @@ mod tests {
 
     #[test]
     fn the_overlay_window_is_built_to_never_take_focus() {
-        // The window cannot be built here without a running app, so read its source: tao gives a
-        // window that is not focusable `WS_EX_NOACTIVATE`, and `focused(false)` keeps its first
-        // show from activating it.
         let source = include_str!("overlay.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let build = production
@@ -1851,8 +1604,6 @@ mod tests {
 
     #[test]
     fn the_window_is_kept_in_sight_when_the_emblem_appears_thinks_and_counts() {
-        // Another topmost window can cover the corner after `show`, while the user speaks or
-        // while transcription runs, so `set_mode` and `progress` must also raise the window.
         let source = include_str!("overlay.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let api = production
@@ -1874,8 +1625,6 @@ mod tests {
 
     #[test]
     fn every_passive_window_is_kept_bare_after_each_style_change() {
-        // The overlay and the learned-word pill flip a tao flag whenever the pointer enters or
-        // leaves one of their buttons, and tao writes a title bar into the style each time.
         let source = include_str!("overlay.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let apply = production
@@ -1884,8 +1633,6 @@ mod tests {
             .and_then(|rest| rest.split("\n}\n").next())
             .unwrap();
         assert!(apply.contains("frame::keep_bare("));
-        // The click-through change (mouse.rs) and the pill's own set-up and layout (learned.rs)
-        // all run it after the change.
         let mouse = include_str!("overlay/mouse.rs").replace("\r\n", "\n");
         let on = mouse
             .split("window.set_ignore_cursor_events(!on)")
@@ -1931,7 +1678,6 @@ mod tests {
             style & flag.0 as isize != 0
         };
         let base = (WS_EX_WINDOWEDGE.0 | WS_EX_ACCEPTFILES.0 | WS_EX_TOPMOST.0) as isize;
-        // what tao builds, with the mouse going through, and with the mouse taken
         for mouse in [(WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize, 0] {
             for tao in [
                 base | mouse | WS_EX_APPWINDOW.0 as isize,
@@ -1942,7 +1688,6 @@ mod tests {
                 assert!(has(fixed, WS_EX_NOACTIVATE), "{tao:#x}");
                 assert!(has(fixed, WS_EX_TOOLWINDOW), "{tao:#x}");
                 assert!(!has(fixed, WS_EX_APPWINDOW), "{tao:#x}");
-                // the rest is what it was, the mouse flags above all
                 let touched =
                     (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_APPWINDOW.0) as isize;
                 assert_eq!(fixed & !touched, tao & !touched, "{tao:#x}");
@@ -1951,7 +1696,6 @@ mod tests {
         }
     }
 
-    /// A page that records what it receives, as JSON text.
     fn page() -> (Channel<OverlayEvent>, Arc<Mutex<Vec<String>>>) {
         let received = Arc::new(Mutex::new(Vec::new()));
         let sink = received.clone();
@@ -2011,8 +1755,8 @@ mod tests {
             mode: Mode::Listening,
             line: None,
         });
-        bus.publish(OverlayEvent::Level { value: 0.3 }); // a loudness reading is stale by then
-        bus.publish(OverlayEvent::Progress(Progress::DONE)); // and so is a progress report
+        bus.publish(OverlayEvent::Level { value: 0.3 });
+        bus.publish(OverlayEvent::Progress(Progress::DONE));
         bus.publish(OverlayEvent::Notice { text: "了".into() });
         let (channel, got) = page();
         bus.subscribe("overlay", channel);
@@ -2034,7 +1778,7 @@ mod tests {
         bus.subscribe("overlay", first);
         let (second, got_second) = page();
         bus.subscribe("other", second);
-        assert_eq!(received(&got_first).len(), 2); // settings and the notice
+        assert_eq!(received(&got_first).len(), 2);
         assert_eq!(received(&got_second), [SETTINGS_150_ON]);
     }
 
@@ -2084,7 +1828,7 @@ mod tests {
         let (old, got_old) = page();
         bus.subscribe("overlay", old);
         let (new, got_new) = page();
-        bus.subscribe("overlay", new); // the page was reloaded
+        bus.subscribe("overlay", new);
         bus.publish(OverlayEvent::Hide);
         assert_eq!(bus.subscribers.len(), 1);
         assert_eq!(received(&got_old), [SETTINGS_150_ON]);
@@ -2129,7 +1873,7 @@ mod tests {
     #[test]
     fn waiting_without_a_page_is_warned_about_once_until_a_page_subscribes() {
         let mut bus = Bus::new(150, "on", "zh-TW");
-        bus.publish(OverlayEvent::Level { value: 0.2 }); // dropped, not worth a warning
+        bus.publish(OverlayEvent::Level { value: 0.2 });
         bus.publish(OverlayEvent::Settings {
             px: 150,
             subtitles: "on".into(),
@@ -2211,9 +1955,6 @@ mod tests {
 
     #[test]
     fn the_window_on_a_1920x1080_screen_overhangs_only_by_the_transparent_margin() {
-        // What GetWindowRect showed on the user's screen (work area 1920x1032, scale 1). The
-        // window has no frame, so this is the window itself, and the overhang is the canvas's
-        // transparent margin.
         let work = Rect {
             x: 0,
             y: 0,
@@ -2222,8 +1963,6 @@ mod tests {
         };
         let r = place(work, 150, 1.0);
         assert_eq!((r.x, r.y, r.x + r.w, r.y + r.h), (1385, 808, 1925, 1043));
-        // The emblem's circle (the 195 px canvas sits in the bottom-right corner) is inside the
-        // work area, about 18 px from its right edge and 12 px above the taskbar.
         let center = (f64::from(r.x + r.w) - 97.5, f64::from(r.y + r.h) - 97.5);
         assert!(center.0 + 75.0 <= 1920.0 - 17.0);
         assert!(center.1 + 75.0 <= 1032.0 - 11.0);
@@ -2235,8 +1974,8 @@ mod tests {
         let mut bus = Bus::new(150, "on", "zh-TW");
         let gone = Channel::new(|_| Err(tauri::Error::WebviewNotFound));
         bus.subscribers.push(("gone".into(), gone));
-        bus.publish(OverlayEvent::Hide); // dropped with the page that failed to take it
-        bus.publish(notice(7)); // nobody is listening any more
+        bus.publish(OverlayEvent::Hide);
+        bus.publish(notice(7));
         let (channel, got) = page();
         bus.subscribe("overlay", channel);
         assert_eq!(

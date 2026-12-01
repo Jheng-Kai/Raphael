@@ -1,16 +1,3 @@
-//! The system tray icon and its menu.
-//!
-//! Left click shows the main window. The right-click menu holds what is used most (see
-//! [`model`]): the pages of the main window that matter day to day, the microphone, the version
-//! and "Quit". It speaks the interface language only, like the notices ([`Notice::text`]).
-//!
-//! The menu is plain data ([`model`]) until it is drawn, so what it holds is tested without a
-//! tray. It is drawn again, whole, when something it shows has changed: the interface language or
-//! the microphone ([`refresh`]), and the list of microphones ([`rescan`]). That list is read
-//! from the core, which reads the devices again only when asked, so it is asked when the pointer
-//! reaches the icon (the menu follows a moment later, long before a right click has finished),
-//! when the core starts and when it restarts.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -31,11 +18,7 @@ fn tray_icon() -> tauri::image::Image<'static> {
     tauri::include_image!("icons/tray-icon.png")
 }
 
-/// Id of the tray icon (`AppHandle::tray_by_id` finds it by this).
 pub const TRAY_ID: &str = "raphael";
-
-// ---------- the words ----------
-// A [`Notice`] supplies fixed text for every interface locale; the menu uses it for its labels.
 
 const OPEN: Notice = Notice {
     zh: "打開 Raphael",
@@ -52,7 +35,6 @@ const ADD_WORD: Notice = Notice {
     en: "Add Word to Dictionary",
     ja: "辞書に単語を追加",
 };
-/// Shown only while a background task runs.
 const STOP_BACKGROUND: Notice = Notice {
     zh: "中止背景任務",
     en: "Stop Background Task",
@@ -68,19 +50,16 @@ const MICROPHONE: Notice = Notice {
     en: "Choose Microphone",
     ja: "マイクを選択",
 };
-/// The same name as the settings page gives the choice that follows the system (`null`).
 const AUTOMATIC: Notice = Notice {
     zh: "自動偵測",
     en: "Auto-detect",
     ja: "自動検出",
 };
-/// A chosen microphone that is not plugged in, as in the settings page; `{name}` is its name.
 const DISCONNECTED: Notice = Notice {
     zh: "{name}（未連接）",
     en: "{name} (disconnected)",
     ja: "{name}（未接続）",
 };
-/// `{version}` is the version of the app.
 const VERSION: Notice = Notice {
     zh: "版本 {version}",
     en: "Version {version}",
@@ -92,31 +71,18 @@ const QUIT: Notice = Notice {
     ja: "Raphael を終了",
 };
 
-// ---------- the menu as data ----------
-
-/// What choosing a menu item does. An item's id is its action written out ([`Action::id`]), and
-/// the menu event gives the id back ([`Action::from_id`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Action {
-    /// 「打開 Raphael」
     Open,
-    /// 「顯示歷史紀錄」
     ShowHistory,
-    /// 「將單字加入字典」
     AddWord,
-    /// 「中止背景任務」, while a task of the background worker runs
     StopBackground,
-    /// 「設定…」
     Settings,
-    /// A microphone of 「選擇麥克風」; `None` is the automatic choice.
     Microphone(Option<String>),
-    /// 「結束 Raphael」
     Quit,
 }
 
-/// The id of the version line, which does nothing.
 const VERSION_ID: &str = "version";
-/// Ids of the microphones: this one for the automatic choice, this and the name for the others.
 const MICROPHONE_AUTOMATIC_ID: &str = "mic";
 const MICROPHONE_ID_PREFIX: &str = "mic:";
 
@@ -150,7 +116,6 @@ impl Action {
         })
     }
 
-    /// The page of the main window that this action opens, and what it asks there.
     fn destination(&self) -> Option<(TrayPage, Option<TrayAction>)> {
         match self {
             Self::Open => Some((TrayPage::Agent, None)),
@@ -162,7 +127,6 @@ impl Action {
     }
 }
 
-/// One entry of the menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Entry {
     Item {
@@ -170,7 +134,6 @@ enum Entry {
         label: String,
         enabled: bool,
     },
-    /// An item with a tick, which is on for the one that is in use.
     Check {
         id: String,
         label: String,
@@ -183,12 +146,9 @@ enum Entry {
     },
 }
 
-/// What the microphone submenu is drawn from.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Microphones {
-    /// The names the core listed; `None` until it has answered.
     found: Option<Vec<String>>,
-    /// The microphone of the device settings; `None` follows the system.
     selected: Option<String>,
 }
 
@@ -208,9 +168,6 @@ fn check(action: &Action, label: &str, checked: bool) -> Entry {
     }
 }
 
-/// The whole menu, in the interface `language` (`"zh-TW"`, `"en"` or `"ja"`; any other is
-/// Chinese, as for the notices). `background_running` is whether a task of the background worker
-/// is under way: only then does the menu offer to stop it.
 fn model(
     language: &str,
     version: &str,
@@ -246,9 +203,6 @@ fn model(
     entries
 }
 
-/// The automatic choice, then the microphones that were found, with a tick on the one in use. The
-/// one in use is in the list even when it was not found, as in the settings page: it would be
-/// wrong to show no tick at all, and unplugging a headset is no reason to forget the choice.
 fn microphone_entries(language: &str, microphones: &Microphones) -> Vec<Entry> {
     let Microphones { found, selected } = microphones;
     let mut entries = vec![check(
@@ -264,7 +218,6 @@ fn microphone_entries(language: &str, microphones: &Microphones) -> Vec<Entry> {
     if let Some(name) = selected
         && !listed.contains(name)
     {
-        // Until the core has listed the microphones nothing says that this one is unplugged.
         let label = if found.is_some() {
             DISCONNECTED.text(language).replace("{name}", name)
         } else {
@@ -275,7 +228,6 @@ fn microphone_entries(language: &str, microphones: &Microphones) -> Vec<Entry> {
     entries
 }
 
-/// The names in the core's reply to `audio.devices`.
 fn microphone_names(reply: &Value) -> Vec<String> {
     reply
         .get("devices")
@@ -288,24 +240,15 @@ fn microphone_names(reply: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The text of a label for a menu: Windows reads a lone `&` as the mark of a shortcut key, and
-/// the name of a microphone may have one.
 fn escape(label: &str) -> String {
     label.replace('&', "&&")
 }
 
-// ---------- drawing it ----------
-
-/// What the tray keeps between two drawings of its menu. In the app state.
 #[derive(Default)]
 struct TrayState {
-    /// The microphones the core listed last; `None` until it has listed them.
     microphones: Mutex<Option<Vec<String>>>,
-    /// Held while the menu is drawn, so that an older reading never replaces a newer one.
     drawing: tokio::sync::Mutex<()>,
-    /// A reading of the microphones is under way. The pointer can enter the icon often.
     scanning: AtomicBool,
-    /// A task of the background worker is under way (`background`): the menu offers to stop it.
     background: AtomicBool,
 }
 
@@ -349,9 +292,6 @@ fn build_menu(app: &AppHandle, entries: &[Entry]) -> tauri::Result<Menu<Wry>> {
     Menu::with_items(app, &refs)
 }
 
-/// Builds the tray icon; it stays for the life of the app. The menu starts in the default
-/// language with no microphones listed: the device settings are not loaded yet, and
-/// [`refresh`] draws it again when they are.
 pub fn build(app: &AppHandle) -> tauri::Result<TrayIcon> {
     app.manage(TrayState::default());
     let menu = build_menu(
@@ -370,8 +310,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<TrayIcon> {
         .icon(icon)
         .tooltip("Raphael")
         .menu(&menu)
-        // Windows opens the window with a left click and the menu with a right one; a menu bar
-        // extra on macOS opens its menu with any click, and the menu's first item opens the window.
         .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, event| match Action::from_id(event.id().as_ref()) {
             Some(action) => run(app, action),
@@ -384,10 +322,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<TrayIcon> {
                 button_state: MouseButtonState::Up,
                 ..
             } => crate::show_main_window(tray.app_handle()),
-            // A right click follows almost every time the pointer comes to the icon, and the
-            // menu opens at the end of it: read the microphones now so that it is right then.
             TrayIconEvent::Enter { .. } => rescan(tray.app_handle()),
-            // On macOS the menu opens as the button goes down.
             #[cfg(target_os = "macos")]
             TrayIconEvent::Click {
                 button_state: MouseButtonState::Down,
@@ -398,7 +333,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<TrayIcon> {
         .build(app)
 }
 
-/// Does what a chosen menu item stands for.
 fn run(app: &AppHandle, action: Action) {
     match action {
         Action::Microphone(name) => choose_microphone(app, name),
@@ -406,7 +340,6 @@ fn run(app: &AppHandle, action: Action) {
         Action::Quit => app.exit(0),
         Action::Open | Action::ShowHistory | Action::AddWord | Action::Settings => {
             if let Some((page, ask)) = action.destination() {
-                // The page is told first, so that the window comes up on it.
                 commands::tell_main_window(MainEvent::TrayOpen { page, action: ask });
                 crate::show_main_window(app);
             }
@@ -414,8 +347,6 @@ fn run(app: &AppHandle, action: Action) {
     }
 }
 
-/// Asks the core to stop the background task that runs. Esc does not do this; the tray does. The
-/// core reports what was done by itself when the task has stopped.
 fn stop_background(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -428,8 +359,6 @@ fn stop_background(app: &AppHandle) {
     });
 }
 
-/// Tells the tray whether a task of the background worker is under way, and draws the menu again
-/// when that is not what it shows.
 pub fn set_background_running(app: &AppHandle, running: bool) {
     let Some(state) = app.try_state::<TrayState>() else {
         return;
@@ -439,9 +368,6 @@ pub fn set_background_running(app: &AppHandle, running: bool) {
     }
 }
 
-/// Sets the microphone as the settings page does. The menu is drawn again afterwards whatever
-/// came of it: choosing an item ticks it, and a choice that was refused (or was the one already
-/// in use, which unticks it) must not leave a tick that is not true.
 fn choose_microphone(app: &AppHandle, name: Option<String>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -452,15 +378,11 @@ fn choose_microphone(app: &AppHandle, name: Option<String>) {
     });
 }
 
-/// Draws the menu again from the interface language, the microphone of the device settings and
-/// the microphones last listed. For when the language or the microphone has changed.
 pub fn refresh(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move { draw(&app).await });
 }
 
-/// Asks the core for the microphones again and draws the menu if they are not the ones it shows.
-/// A core that does not answer leaves the menu as it is.
 pub fn rescan(app: &AppHandle) {
     let Some(state) = app.try_state::<TrayState>() else {
         return;
@@ -483,8 +405,6 @@ pub fn rescan(app: &AppHandle) {
     });
 }
 
-/// The microphones the core finds now (it reads the devices again for this, which it does not
-/// while a recording has one open).
 async fn list_microphones(app: &AppHandle) -> Option<Vec<String>> {
     let core = app.try_state::<Arc<CoreProcess>>()?;
     match core.call("audio.devices", json!({ "refresh": true })).await {
@@ -496,7 +416,6 @@ async fn list_microphones(app: &AppHandle) -> Option<Vec<String>> {
     }
 }
 
-/// Reads what the menu shows and hands it to the main thread to draw.
 async fn draw(app: &AppHandle) {
     let Some(state) = app.try_state::<TrayState>() else {
         return;
@@ -520,8 +439,6 @@ async fn draw(app: &AppHandle) {
         state.background.load(Ordering::Acquire),
     );
 
-    // Items are made on the main thread; one hop for the whole menu keeps this task from waiting
-    // there for each of them.
     let handle = app.clone();
     let drawn = app.run_on_main_thread(move || {
         let Some(tray) = handle.tray_by_id(TRAY_ID) else {
@@ -540,10 +457,6 @@ async fn draw(app: &AppHandle) {
 mod tests {
     use super::*;
 
-    // ---- the menu ----
-
-    /// The menu as lines of text: `-` for a separator, `x` or `o` for a ticked or an unticked
-    /// item, `(label)` for an item that is off, and the entries of a submenu indented under it.
     fn outline(entries: &[Entry]) -> Vec<String> {
         let mut lines = Vec::new();
         for entry in entries {
@@ -697,7 +610,6 @@ mod tests {
         ] {
             assert!(!has_kana(word.zh), "{}", word.zh);
             assert!(has_han(word.zh), "{}", word.zh);
-            // Some Japanese words are kanji alone, like the Chinese.
             assert!(has_kana(word.ja) || has_han(word.ja), "{}", word.ja);
             assert!(!has_han(word.en) && !has_kana(word.en), "{}", word.en);
         }
@@ -714,7 +626,6 @@ mod tests {
             let quiet = outline(&model(language, "0.1.0", &microphones, false));
             let busy = outline(&model(language, "0.1.0", &microphones, true));
             assert!(!quiet.iter().any(|line| line == stop), "{language}");
-            // It sits with the items that act (open, history, add a word), above the first rule.
             let at = busy.iter().position(|line| line == stop).expect(language);
             assert_eq!(at, 3, "{language}");
             assert_eq!(busy[4], "-", "{language}");
@@ -846,7 +757,6 @@ mod tests {
             Action::from_id("mic:USB Mic: left"),
             Some(Action::Microphone(Some("USB Mic: left".to_owned())))
         );
-        // A name is whatever the device is called, which may look like an id.
         let odd = Action::Microphone(Some("open".to_owned()));
         assert_eq!(Action::from_id(&odd.id()), Some(odd));
         assert_eq!(Action::from_id("mic:"), None);

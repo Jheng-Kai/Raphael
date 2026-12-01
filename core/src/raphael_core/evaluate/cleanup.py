@@ -1,44 +1,3 @@
-"""Compare cleanup models with the real cleanup prompt.
-
-    uv run python -m raphael_core.evaluate.cleanup --cases ../eval/cleanup_cases.jsonl --models a,b
-
-Each case of the cases file is a line of speech-to-text output. It goes through the same steps as in
-the app: given to the model as it was heard (without OpenCC, which the app applies only to the
-raw text it pastes when there is no cleanup), cleaned by the model with the system prompt (the
-case's target app included), user message and token limit the app uses, with no fallback model
-so that what is measured is the model that was named, and the reply made final by
-`finish_cleaned_text`. The checks judge what the user would get: `must_contain` and
-`must_not_contain` are looked for in the final text, and the rule of `CleanupService` for a reply
-that is no cleanup (`is_suspicious_reply`: empty, longer than the dictation allows, or with too
-little in common with it) is applied to the reply as the model wrote it. These are the functions
-the app itself uses, imported, not copied. Those rules do not catch every answer to a question (an
-answer that repeats the question first passes them), so the cases hold such questions and the
-prompt is what must keep the model from answering them.
-
-The report (`cleanup_report.md` in the data folder) has, for every call, the final text, the
-model's own reply when it differs, the latency, the cost and the checks that failed. The key is
-read from Windows Credential Manager, where `--set-key` stores it; it is never printed or written
-to a file.
-
-Cases file: one JSON object per line with `id`, `input`, and optionally `dictionary` (a list of
-words), `must_contain` and `must_not_contain` (lists of text), `must_contain_ci` (like
-`must_contain`, in any letter case: for a name whose capitalisation is not the point) and
-`must_contain_any` (alternatives: at least one of them must be there, in any letter case),
-`misheard` (an object from a dictionary word to the forms speech-to-text gives for it: the prompt
-lists them as 常被聽成 hints, as the app does for corrections it has seen, and they are never applied
-as replacement rules), and
-`target_app` (the process name of the window the text goes to, such as LINE.exe) and `languages`
-(the `languages` setting the case is cleaned for; DEFAULT_LANGUAGES when it
-is left out). Spaces are ignored when a text is looked for, so 打開 YouTube and 打開YouTube are the
-same. What the model leaves in the wrong Chinese script is converted as the app does for the
-case's Chinese variant (for Taiwan, 打开 into 開啟), so a text to look for must be one that
-conversion leaves alone: Chinese in the variant's own script is.
-
-There are two cases files. `cleanup_cases.jsonl` holds the held-out cases: none of them, nor
-anything like its wording, is in the prompt, so that what is measured is the model's judgment, not
-its memory of the examples. `regression_cases.jsonl` holds regression examples for previously incorrect cleanup, and is run the same way (`--cases ../eval/regression_cases.jsonl`).
-"""
-
 import argparse
 import asyncio
 import getpass
@@ -72,13 +31,9 @@ from raphael_core.brain.textnorm import apply_replacements, finish_cleaned_text
 from raphael_core.evaluate import use_utf8_output
 from raphael_core.languages import checked_languages, chinese_variant
 
-# Default languages for multilingual evaluation cases.
 DEFAULT_LANGUAGES = ("zh-TW", "en-US", "ja-JP")
 
-# Generous: the app gives a cleanup 10 s and a second for every 3 of audio (cleanup.timeout_for),
-# and a case is a line of speech. This measures the models, not that timeout.
 CALL_TIMEOUT_S = 30.0
-# A failure of these kinds will be the same for every call that follows.
 _ABORT_KINDS = ("auth", "credits")
 
 NO_KEY_MESSAGE = (
@@ -96,27 +51,22 @@ class Case:
     dictionary: list[str]
     must_contain: list[str]
     must_not_contain: list[str]
-    target_app: str | None = None  # the process name of the window the text goes to
-    # The `languages` setting the case is cleaned for.
+    target_app: str | None = None
     languages: list[str] = field(default_factory=lambda: list(DEFAULT_LANGUAGES))
-    must_contain_ci: list[str] = field(default_factory=list)  # must_contain, in any letter case
-    must_contain_any: list[str] = field(default_factory=list)  # at least one, in any letter case
-    # word -> the forms speech-to-text gives for it: hints in the prompt, never replacement rules
+    must_contain_ci: list[str] = field(default_factory=list)
+    must_contain_any: list[str] = field(default_factory=list)
     misheard: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def chinese(self) -> str | None:
-        """The Chinese variant of the case's languages, as the app converts for it."""
         return chinese_variant(self.languages)
 
     @property
     def prompt_words(self) -> list[str]:
-        """The dictionary words the prompt lists: the case's words, then its misheard words."""
         return self.dictionary + [word for word in self.misheard if word not in self.dictionary]
 
     @property
     def prompt_hints(self) -> list[tuple[str, str]]:
-        """The (misheard, word) pairs the prompt lists as 常被聽成."""
         return [(form, word) for word, forms in self.misheard.items() for form in forms]
 
 
@@ -124,12 +74,12 @@ class Case:
 class Outcome:
     case_id: str
     model: str
-    text: str | None  # the final text, as the app would paste it; None when the call failed
-    error: str | None  # the kind of the OpenRouterError when the call failed
+    text: str | None
+    error: str | None
     latency_ms: int
     cost_usd: float
-    failures: list[str]  # the checks that failed; empty when the case passed
-    reply: str | None = None  # what the model wrote, before the app's processing
+    failures: list[str]
+    reply: str | None = None
 
     @property
     def passed(self) -> bool:
@@ -137,11 +87,6 @@ class Outcome:
 
 
 class Abort(Exception):
-    """The run cannot go on: the key is refused or there is no credit.
-
-    `outcomes` are the results that were in before it.
-    """
-
     def __init__(self, error: OpenRouterError, outcomes: list[Outcome] | None = None) -> None:
         super().__init__(error.kind)
         self.error = error
@@ -166,7 +111,6 @@ def _misheard(entry: dict, where: str) -> dict[str, list[str]]:
 
 
 def load_cases(path: Path) -> list[Case]:
-    """The cases in a JSON Lines file. ValueError, naming the line, for a case that is not valid."""
     cases: list[Case] = []
     seen: set[str] = set()
     for number, line in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), 1):
@@ -212,14 +156,10 @@ def load_cases(path: Path) -> list[Case]:
     return cases
 
 
-# The dictionary's replacement rules (misheard form -> word) come from the user's dictionary in the
-# app. A case lists only the words, so there are none to apply here.
 _NO_RULES: tuple[tuple[str, str], ...] = ()
 
 
 def transcript_for(case: Case) -> str:
-    """The case's input as the model gets it. The app gives the model the speech-to-text result
-    as it was heard, with the dictionary's replacements (a case has none) and without OpenCC."""
     return apply_replacements(case.input, _NO_RULES)
 
 
@@ -228,12 +168,10 @@ def _squash(text: str) -> str:
 
 
 def _quoted(texts: list[str]) -> str:
-    """The texts as 「a」、「b」."""
     return "、".join(f"「{text}」" for text in texts)
 
 
 def _suspicious(sent: str, reply: str) -> str:
-    """The failure for a reply that the app takes for no cleanup, by the reason it gives."""
     if suspicion(sent, reply) == "unrelated":
         share = content_overlap(sent, reply) or 0.0
         return (
@@ -248,17 +186,6 @@ def _suspicious(sent: str, reply: str) -> str:
 
 
 def failed_checks(case: Case, reply: str) -> list[str]:
-    """What is wrong with the model's `reply` to the case: one message per failed check.
-
-    This judges what the user would get. The rule for a reply that is no cleanup (too long, or
-    with too little in common with the dictation) is applied to the reply as the model wrote it,
-    as `CleanupService` does. The words that must or must not be there are looked for in
-    the text after the app's processing of the reply (`finish_cleaned_text`: what is still
-    Simplified Chinese made Taiwan Traditional, which turns 打开 into 開啟, and the dictionary's
-    replacements), because that
-    is what is pasted. A reply that the app refuses is pasted as the raw text there; it fails here,
-    and the other checks still look at what the model wrote.
-    """
     reply = reply.strip()
     if not reply:
         return ["輸出是空的（app 會改貼原文）"]
@@ -287,11 +214,6 @@ def failed_checks(case: Case, reply: str) -> list[str]:
 async def run_case(
     client, model: str, case: Case, *, timeout_s: float = CALL_TIMEOUT_S, template: str | None = None
 ) -> Outcome:
-    """Have `model` clean the case, and check what the user would get.
-
-    A call that fails gives an Outcome that says so, except when the key is refused or the credit
-    is gone: that raises Abort.
-    """
     sent = transcript_for(case)
     try:
         completion = await client.complete_json(
@@ -337,10 +259,6 @@ async def run_all(
     *,
     on_outcome: Callable[[Outcome], None] | None = None,
 ) -> list[Outcome]:
-    """Every case with every model, one call at a time (so that the latencies are not a queue).
-
-    Abort, when the key or the credit gives out, carries the outcomes so far.
-    """
     outcomes: list[Outcome] = []
     for model in models:
         for case in cases:
@@ -355,7 +273,6 @@ async def run_all(
 
 
 def _fence(text: str) -> str:
-    """`text` as a Markdown code block whose fence cannot be closed by the text itself."""
     longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
     mark = "`" * max(3, longest + 1)
     return f"{mark}\n{text}\n{mark}"
@@ -368,8 +285,6 @@ def render_report(
     when: str,
     note: str | None = None,
 ) -> str:
-    """The report as Markdown (in Traditional Chinese). `note` is a remark for the top, such as
-    why the report is not complete."""
     by_key = {(o.model, o.case_id): o for o in outcomes}
     lines = [
         "# 清理模型評估報告",
@@ -471,7 +386,7 @@ def _set_key(store, read_secret: Callable[[str], str]) -> int:
         return 1
     try:
         store.set(secret)
-    except Exception as exc:  # the vault can fail in ways of its own; its message is not shown
+    except Exception as exc:
         print(f"無法把金鑰存進 Windows 認證管理員（{type(exc).__name__}）。", file=sys.stderr)
         return 1
     print("金鑰已存進 Windows 認證管理員（服務名稱 Raphael）。")
@@ -525,7 +440,7 @@ def main(
 
     try:
         key = store.get()
-    except Exception as exc:  # not shown: the message of a vault error could hold anything
+    except Exception as exc:
         print(f"無法從 Windows 認證管理員讀取 OpenRouter 金鑰（{type(exc).__name__}）。", file=sys.stderr)
         return 1
     if not key or not key.strip():
@@ -545,7 +460,6 @@ def main(
         else:
             reason = f"OpenRouter 沒有額度或已達花費上限（{stop.error}）"
             print(f"{reason}。", file=sys.stderr)
-        # Models are run one after the other, so the ones that finished have complete results.
         done = [m for m in models if sum(o.model == m for o in stop.outcomes) == len(cases)]
         if done:
             note = f"中止於 `{next(m for m in models if m not in done)}`：{reason}。"

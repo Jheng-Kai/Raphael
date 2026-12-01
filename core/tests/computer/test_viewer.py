@@ -1,4 +1,3 @@
-"""Viewer privacy, routing, lifecycle and phase A lease contracts, without Docker."""
 import asyncio
 import json
 import socket
@@ -92,7 +91,6 @@ async def test_live_view_bytes_do_not_wait_for_a_busy_core_loop(viewer, wire_ups
         async def commit(*args):
             threads["commit"] = threading.get_ident()
         async def idle(*args): pass
-        # A relay-observed recording (per-bot): no core-observed seat recording is active for this session.
         bridge.teaching = SimpleNamespace(relay_hook=lambda token: SimpleNamespace(identifier="fake", capture=capture),
                                          relay_input=commit, disconnected=idle, tick=idle, active=lambda token: None)
         bridge.publish_session(opened["session"])
@@ -132,7 +130,7 @@ async def test_live_view_bytes_do_not_wait_for_a_busy_core_loop(viewer, wire_ups
             from dataclasses import replace
             bridge.relay.publish(opened["session"], replace(bridge.relay.policies[opened["session"]], deadline=time.monotonic() + .05))
         start.set()
-        time.sleep(.3)  # Synthetic synchronous work on the core loop, independent of both network peers.
+        time.sleep(.3)
         await asyncio.to_thread(thread.join, 3)
         assert not thread.is_alive() and "error" not in result, result
         assert bool(result["response"]) is not lease_expiry and result["delay"] < .2, result
@@ -186,15 +184,12 @@ def test_bridge_pictures_are_requested_and_stopped_explicitly():
 
 
 def test_the_page_holds_back_the_owners_paste_only_while_they_hold_control_and_never_reads_a_clipboard():
-    # R-PASTE-01. What the page does is run against a stand-in for noVNC in app/src/main/desktop-paste-page.test.ts.
     from raphael_core.computer.viewer import BOOTSTRAP
     script = BOOTSTRAP.decode()
     assert "if (!rfb || rfb.viewOnly || !Object.hasOwn(KEYS, event.code)" in script
     assert "raphael-desktop-paste-request" in script and "rfb.clipboardPasteFrom(text)" in script
     assert "if (!rfb || rfb.viewOnly) return;" in script
     assert "navigator.clipboard" not in script and "readText" not in script
-    # The paste is a client cut text, a message of the owner's input: the relay carries one of the largest size the page sends
-    # while they hold control, and drops it when they do not.
     import struct
     from raphael_core.computer.rfb_input import frame
     from .test_rfb_input import payload, ready
@@ -405,16 +400,16 @@ async def test_the_panel_shows_the_default_when_the_owner_picture_goes_away_or_c
     bridge, _, _ = viewer
     picture = tmp_path / 'computer-wallpaper.jpg'
     with monkeypatch.context() as patch:
-        patch.setattr(bridge.vm, 'own_wallpaper', lambda: picture)  # looked at and chosen, then replaced or removed before the read
+        patch.setattr(bridge.vm, 'own_wallpaper', lambda: picture)
         assert await bridge.wallpaper({}) == {}
         picture.mkdir()
         assert await bridge.wallpaper({}) == {}
-    assert await bridge.wallpaper({}) == {}  # a folder is no picture
+    assert await bridge.wallpaper({}) == {}
     picture.rmdir()
     picture.write_bytes(b'\xff\xd8\xff first')
     first = (await bridge.wallpaper({}))['image']
     picture.write_bytes(b'\xff\xd8\xff another one')
-    assert (await bridge.wallpaper({}))['image'] != first  # the panel reads the file as it is now, not as it was
+    assert (await bridge.wallpaper({}))['image'] != first
 
 
 async def test_status_and_session_urls_never_publish_vnc_credentials(viewer):
@@ -454,7 +449,6 @@ async def test_take_control_refuses_active_tools_and_handback_releases_only_its_
 
 
 async def test_the_owner_takes_over_from_a_hold_another_view_of_theirs_left_behind(viewer):
-    """The owner can take over at any time. Two views of one computer are the owner's own."""
     bridge, _, _ = viewer
     one, two = await bridge.open({}), await bridge.open({})
     target = bridge.vm.target()
@@ -463,7 +457,6 @@ async def test_the_owner_takes_over_from_a_hold_another_view_of_theirs_left_behi
     assert bridge.owners[target.key] == two["session"] and target.key in bridge.vm.held
     assert (await bridge.renew(one))["control"] == "member"
     assert bridge.relay.policies[one["session"]].held is False and bridge.relay.policies[two["session"]].held is True
-    # The view that was replaced cannot hand the new holder's control back.
     await bridge.control({**one, "held": False})
     assert bridge.owners[target.key] == two["session"] and target.key in bridge.vm.held
     assert (await bridge.control({**two, "held": False}))["control"] == "member"
@@ -471,8 +464,6 @@ async def test_the_owner_takes_over_from_a_hold_another_view_of_theirs_left_behi
 
 
 async def test_a_press_between_a_working_members_actions_takes_the_computer_once_the_action_ends(viewer):
-    """Taking over while a member works: the press holds the screen at once (the member's next action
-    is refused), waits for the action under way, and takes."""
     bridge, _, _ = viewer
     opened = await bridge.open({})
     target = bridge.vm.target()
@@ -504,7 +495,7 @@ async def test_a_hold_nobody_keeps_is_the_owners_to_take(viewer):
     bridge, _, _ = viewer
     opened = await bridge.open({})
     target = bridge.vm.target()
-    bridge.vm.hold(target, True)  # no view holds it and no request waits: it is a leftover
+    bridge.vm.hold(target, True)
     assert (await bridge.status({}))["control"] == "owner"
     assert (await bridge.renew(opened))["control"] == "member"
     assert (await bridge.control({**opened, "held": True}))["control"] == "owner"
@@ -545,7 +536,6 @@ async def test_closed_and_expired_viewers_release_the_hold_but_renewal_preserves
 
 
 async def test_a_view_that_fails_to_close_still_gives_the_hold_back(viewer):
-    """A hold that outlives its holder blocks every member and every later Take control until the core restarts."""
     bridge, _, _ = viewer
     opened = await bridge.open({})
     await bridge.control({**opened, "held": True})
@@ -576,7 +566,6 @@ async def test_one_view_that_cannot_close_does_not_end_the_watch_over_the_others
 
 
 async def test_a_lease_the_owner_stopped_using_is_released_but_a_touched_or_waited_for_one_is_not(viewer):
-    """How long a lease lives: while their input arrives, a sign-in request waits or a recording runs; else OWNER_IDLE_S."""
     from raphael_core.computer.vm import OWNER_IDLE_S
     bridge, _, clock = viewer
     opened = await bridge.open({})
@@ -591,7 +580,7 @@ async def test_a_lease_the_owner_stopped_using_is_released_but_a_touched_or_wait
         await asyncio.sleep(1.2)
     await pass_time(OWNER_IDLE_S - 20)
     assert target.key in bridge.vm.held
-    bridge.relay.sequences[token] = bridge.relay.sequence(token) + 1  # the relay forwarded one of their clicks
+    bridge.relay.sequences[token] = bridge.relay.sequence(token) + 1
     await pass_time(OWNER_IDLE_S - 20)
     assert target.key in bridge.vm.held, "a touched screen restarts the wait"
     bridge.vm.work.pending = lambda t: SimpleNamespace(request_id="nonce", member_id=0, conversation_id=None)
@@ -734,7 +723,6 @@ async def test_persistent_websocket_gates_input_before_and_after_handback(viewer
     from dataclasses import replace
     session = bridge.sessions[opened['session']]
     session.target = replace(session.target, screen=screen, screens=4 if screen > 1 else 1)
-    # The screen is placed by hand to reach its view; whether a session's seat is still its member's has its own tests.
     bridge.target_current = lambda target, member: True
     await bridge.control({**opened, "held": True})
     from urllib.parse import urlsplit
@@ -762,7 +750,6 @@ async def test_persistent_websocket_gates_input_before_and_after_handback(viewer
         assert b"never-in-websocket-url" not in requests[0]
         await bridge.control({**opened, "held": False})
         assert bridge.sessions[opened["session"]].sockets
-        # The same connection still carries framebuffer updates, but drops input.
         display = b"\x03" + bytes(9)
         writer.write(frame(pointer) + frame(display)); await writer.drain()
         assert payload(await asyncio.wait_for(reader.read(1024), 2)) == display
@@ -847,8 +834,6 @@ async def test_handback_invalidates_an_inflight_websocket_handshake(viewer, monk
 
 
 async def test_a_computer_the_owner_is_watching_is_not_idle_and_one_nobody_watches_sleeps(viewer):
-    """R-COMP-WAKE-01: the stream that is open counts as activity, so the idle bound never puts the computer to sleep under the
-    owner's eyes; the same computer, unwatched and quiet, is stopped at that bound."""
     bridge, runtime, clock = viewer
     opened = await bridge.open({})
     session = bridge.sessions[opened["session"]]

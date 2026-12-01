@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Raphael's face when the person asked for less motion: nothing turns and nothing plays.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const GIF = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
@@ -7,7 +6,6 @@ const PNG = "data:image/png;base64,iVBORw0KGgo=";
 const STILL = "data:image/png;base64,U1RJTEw=";
 
 let change: ((e: { matches: boolean }) => void) | null = null;
-/** What hears the screen's pixel ratio change, and the ratio each listener was made for. */
 let ratioChange: (() => void) | null = null;
 const ratioQueries: string[] = [];
 let reduce = true;
@@ -107,21 +105,18 @@ describe("with reduced motion", () => {
     const heard = vi.fn();
     avatar.onAvatarChange(heard);
     avatar.setAvatar({ url: GIF, crop: { x: 0.25, y: 0.5, zoom: 2 } });
-    // until the still is made, nothing that could move is shown
     const first = avatar.avatarHTML({ size: 34 });
     expect(first).toContain('class="av av-custom"');
     expect(first).not.toContain(GIF);
     await flush();
     expect(drawImage).toHaveBeenCalledTimes(1);
-    expect(heard).toHaveBeenCalledTimes(2); // the picture, then its still
+    expect(heard).toHaveBeenCalledTimes(2);
     const still = avatar.avatarHTML({ size: 34 });
     expect(still).toContain(`src="${STILL}"`);
     expect(still).toContain("object-position:25% 50%");
     expect(still).not.toContain(GIF);
-    // with motion again, the picture itself plays
     change!({ matches: false });
     expect(avatar.avatarHTML({ size: 34 })).toContain(`src="${GIF}"`);
-    // a PNG never moves: it is shown as it is
     change!({ matches: true });
     avatar.setAvatar({ url: PNG, crop: { x: 0.5, y: 0.5, zoom: 1 } });
     expect(avatar.avatarHTML({ size: 34 })).toContain(`src="${PNG}"`);

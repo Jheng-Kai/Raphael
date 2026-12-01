@@ -1,6 +1,3 @@
-"""The web's services: each search engine and each page reader, as httpx MockTransport fakes of
-their APIs, and the budget a page's text is held to. No test reaches the network."""
-
 import asyncio
 import json
 import time
@@ -20,8 +17,6 @@ PUBLIC = "93.184.216.34"
 
 
 class Api:
-    """A fake of the services' APIs: an answer for each host, and every request kept."""
-
     def __init__(self, answers):
         self.answers = answers
         self.requests: list[httpx.Request] = []
@@ -37,9 +32,6 @@ async def kind_of(awaitable):
     with pytest.raises(ServiceError) as caught:
         await awaitable
     return caught.value.kind
-
-
-# --- the budget ---------------------------------------------------------------------------------
 
 
 def test_a_text_within_the_budget_is_kept_whole():
@@ -58,9 +50,6 @@ def test_a_longer_text_keeps_three_quarters_of_its_head_a_quarter_of_its_tail_an
     assert footer == "[Cut short: the text had 50000 characters; 35000 in the middle were left out.]"
 
 
-# --- the search ---------------------------------------------------------------------------------
-
-
 @pytest.fixture
 def fast_search(monkeypatch):
     monkeypatch.setattr(web, "SEARCH_INTERVAL_S", .03, raising=False)
@@ -77,8 +66,6 @@ async def test_searches_share_a_provider_queue_across_clients_and_successive_cal
         now += delay
         await sleep(0)
 
-    # Measure the queue's cooldown without Windows timer granularity or scheduling delays
-    # between dispatch and the mock transport. Still yield so the clients compete for the gate.
     monkeypatch.setattr(loop, "time", lambda: now)
     monkeypatch.setattr(asyncio, "sleep", advance)
 
@@ -349,9 +336,6 @@ async def test_a_service_that_cannot_be_reached_or_answers_nonsense_is_a_failure
     assert await kind_of(web.search("brave", "q", http=Api({"api.search.brave.com": down}).http, key=KEY)) == "network"
     nonsense = Api({"api.search.brave.com": httpx.Response(200, text="<html>")})
     assert await kind_of(web.search("brave", "q", http=nonsense.http, key=KEY)) == "bad_response"
-
-
-# --- reading a page -----------------------------------------------------------------------------
 
 
 def page_fetcher(pages):

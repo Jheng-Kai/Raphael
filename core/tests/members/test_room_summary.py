@@ -1,5 +1,3 @@
-"""The rolling summary of a room thread: what has fallen out of the members' recent window is folded into it, and a failed
-call never blocks the room."""
 import logging
 
 import pytest
@@ -40,7 +38,7 @@ def summariser(*replies):
 
 async def test_a_short_discussion_is_not_folded_and_nothing_is_asked(rig, exchange):
     room, ids, thread = await talk(rig, exchange, 2)
-    exchange.summaries.summarize = summariser()  # a call would fail the test
+    exchange.summaries.summarize = summariser()
     assert exchange.summaries.due(room["id"], thread) == []
     assert await exchange.summaries.fold(room["id"], thread) is False
 
@@ -90,7 +88,7 @@ async def test_when_even_the_least_is_too_long_the_messages_are_left_out_with_a_
     text, through = summaries.get(room["id"], thread)
     assert text.startswith(LEFT_OUT) and through == older[-1]["id"]
     assert "without a model" in caplog.text
-    assert summaries.due(room["id"], thread) == []  # the progress moved on: nothing is asked again
+    assert summaries.due(room["id"], thread) == []
 
 
 async def test_a_summary_that_fails_is_tried_again_later_and_then_given_up_without_blocking(rig, exchange):

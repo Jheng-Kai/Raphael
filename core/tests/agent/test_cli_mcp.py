@@ -65,8 +65,6 @@ async def test_official_mcp_client_can_initialize_list_and_call():
 
 
 async def test_a_call_waiting_at_an_owner_question_does_not_hold_the_server_open():
-    """The end of a turn (a question that ran out, a no, a stop) cancels the call that waits at it: the server's exit does not
-    wait out the question."""
     import asyncio
     import time
     waiting = asyncio.Event()
@@ -88,9 +86,6 @@ async def test_a_call_waiting_at_an_owner_question_does_not_hold_the_server_open
 
 
 async def test_a_cli_started_again_in_the_same_turn_makes_calls_of_its_own(monkeypatch, tmp_path):
-    # Each CLI process counts its requests from 1, and a turn keeps one server for all its runs: the completion check, a
-    # changed tool list or a recovery starts the CLI again. Both runs' first call came in as request 1, and the second's
-    # result was recorded over the first call's (owner's data: a command's arguments beside another command's output).
     from types import SimpleNamespace
     from raphael_core.agent.cli import loop as cli
     from raphael_core.agent.cli.drivers import Event

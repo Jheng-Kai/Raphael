@@ -1,5 +1,3 @@
-"""The skill library is one folder, and the Docker computer mounts that very folder: a script of a skill runs there by its path."""
-
 import csv
 from dataclasses import replace
 
@@ -9,7 +7,7 @@ from raphael_core.computer.vm import GUEST, SKILLS, LocalVm, Result, VmError, co
 from raphael_core.computer.vm_tools import VmTools
 from raphael_core.members.skill_library import SkillHomes
 from raphael_core.services.attachment_store import AttachmentStore
-from .test_vm import Bridge, EmptyHub, Runtime, container, desktop, per_bot_desktop  # noqa: F401 (fixtures)
+from .test_vm import Bridge, EmptyHub, Runtime, container, desktop, per_bot_desktop  # noqa: F401
 
 
 def mounts_of(args):
@@ -27,7 +25,6 @@ def test_the_computer_mounts_the_folder_the_library_keeps_its_skills_in_and_only
     mounts = mounts_of(run_args(target, vm.owner, "secret"))
     library = next(mount for mount in mounts if f"target={SKILLS}" in mount)
     assert library == ["type=bind", f"source={held}", f"target={SKILLS}", "readonly"]
-    # The mount's source is the library's own folder: what the app writes there is what the computer reads, with no copy between.
     assert (held / "7" / "scripts" / "run.sh").read_text(encoding="utf-8") == "echo hi"
     assert mounts[0][2] == f"target={GUEST}"
 
@@ -35,7 +32,7 @@ def test_the_computer_mounts_the_folder_the_library_keeps_its_skills_in_and_only
 def test_a_plugin_is_in_the_mounted_folder_too(tmp_path):
     vm = LocalVm(tmp_path)
     assert vm.library == SkillHomes(vm.machine).home(-1) / "skills"
-    assert (vm.library.parent / "skill-sets") != vm.library  # plugins are no folder of their own
+    assert (vm.library.parent / "skill-sets") != vm.library
 
 
 def test_the_mount_is_read_only_and_must_be_the_library(desktop):
@@ -88,7 +85,6 @@ async def test_no_file_is_copied_into_the_computer_to_give_it_the_library(per_bo
     runtime.raw = container(vm, target, runtime)
     runtime.calls.clear()
     assert (await vm.start(target))["ready"]
-    # The one command that names the folder only tells git to trust it (trust_args); it writes nothing into the library.
     assert not [args for args, _ in runtime.calls if args[0] in ("cp", "exec") and args != trust_args(target)
                 and (SKILLS in " ".join(args[1:]) or str(vm.library) in " ".join(args[1:]))]
     assert any(args == trust_args(target) and SKILLS in args for args, _ in runtime.calls)
@@ -101,6 +97,6 @@ async def test_a_member_on_docker_is_told_where_the_library_is_in_its_computer(p
     assert hub.library_path(0) == SKILLS
     runtime.raw = container(vm, replace(target, library=None), runtime)
     await vm.status(target, probe=False)
-    assert hub.library_path(0) is None  # the computer that exists does not have it yet: no path is promised
+    assert hub.library_path(0) is None
     vm.enabled = False
     assert hub.library_path(0) is None

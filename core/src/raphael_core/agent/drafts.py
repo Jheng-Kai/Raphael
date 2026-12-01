@@ -1,36 +1,3 @@
-"""Email drafts: the mail a member writes for the owner, shown in a private chat typed at this computer as
-an editable card (寄件者, 收件者, 副本, 主旨, body; 傳送 and 捨棄), and sent only by the owner, once.
-
-A member forms a draft with the tool `email_draft` instead of sending: the draft is an artifact with a
-version and the digest of that version (`draft_digest`: the app that sends it and every field the owner
-sees). What happens to it after that is the owner's, through four methods the card calls:
-
-- `integrations.draft_save {id, digest, to?, cc?, subject?, body?, via?}`: the owner edited it. Every
-  change makes a new version with a new digest; a change on top of an old digest (a card that is not
-  the draft any more) is refused, and nothing changes.
-- `integrations.draft_send {id, digest}`: 傳送. It sends the version whose digest the card shows, through
-  the one gate, with the app that sends (a tool of a connection of the owner's that sends mail, found by
-  its schema: `is_mail_sender`), **once**: the draft is claimed with one conditional update, so a double
-  click, a replay and a second card find it claimed. The owner's click on that very version is the yes the
-  gate asks for, so no second question is asked; the owner's Never (a rule that forbids sending) still
-  refuses it, and nothing is sent. An old digest never sends, and a send whose outcome is not known (a
-  timeout) is not tried again by itself: the owner edits it (a new version) to send it anew.
-- `integrations.draft_discard {id}`: 捨棄. It changes nothing outside: no call, no gate, no receipt.
-- `integrations.draft_handover {id, choice}`: the member offered the draft to a colleague with a choice
-  card (「這封回信可以交給焦媽媽寄嗎？」). On yes the same version appears, editable, in that colleague's
-  private chat, and the first chat shows one centred line (「已轉交給 ◎ 焦媽媽」); on no it stays where it
-  is. Handing a draft over never sends it: only 傳送 does.
-
-A member's preference to write drafts first (`Speaker.draft_first`, on unless the owner turns it off)
-never takes the owner's rules away: where it is off the member sends through the gate like any tool, and
-a rule that asks first has the question asked. Background and routine owner waits show the same draft
-in the originating conversation; room drafts remain in their room and thread. An exchange between
-members, a quick question, a spoken request and a message from a phone never carry a draft.
-
-A draft holds the owner's own words for the mail; they are shown in their chat and kept in the database
-like the rest of the conversation, and never logged.
-"""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 import hashlib
@@ -59,14 +26,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# The longest each field of a draft may be, in characters.
 LIMITS = {"to": 1000, "cc": 1000, "subject": 300, "body": 50_000}
-# Where a draft is in its life. `sending` is the claim of the one send.
 STATES = ("draft", "sending", "sent", "failed", "discarded")
-# A tool whose name says it sends (`send`, `gmail_send`, `send_email`) and does not say it writes a draft.
 _SENDS = re.compile(r"(?:^|[^a-z])send(?:[^a-z]|$)", re.IGNORECASE)
 _DRAFT = re.compile(r"draft", re.IGNORECASE)
-# The names a mail tool may give the recipient parameter.
 RECIPIENT = ("to", "recipient_email")
 _ADDRESS = re.compile(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -76,16 +39,12 @@ _COLUMNS = ("kind, id, author_id, holder_id, conversation_id, turn_id, origin_tu
 
 
 class DraftError(Exception):
-    """Why a draft cannot be written or sent: a kind, never the words of the mail."""
-
     def __init__(self, kind: str) -> None:
         super().__init__(kind)
         self.kind = kind
 
 
 def is_mail_sender(tool: PluginTool) -> bool:
-    """Whether a connection's tool sends mail: its name says it sends (and not that it writes a draft), and
-    its input takes the recipient, the subject and the body as text."""
     if _DRAFT.search(tool.name) or not _SENDS.search(tool.name):
         return False
     props = tool.schema.get("properties") if isinstance(tool.schema, dict) else None
@@ -111,16 +70,12 @@ def slack_arguments(tool, to, body):
 
 
 def draft_digest(send_via: str, to: str, cc: str, subject: str, body: str) -> str:
-    """The digest of a version: the app that sends it and every field the owner sees. A send is for one."""
     text = json.dumps({"via": send_via, "to": to, "cc": cc, "subject": subject, "body": body},
                       ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def mail_arguments(tool: PluginTool, to: str, cc: str, subject: str, body: str) -> dict[str, str]:
-    """What the sending tool is given for a version: its recipient, subject and body, and the copy when it
-    has a place for it. DraftError for a version it cannot carry whole: a recipient that is no address, or
-    a copy for a tool with nowhere to put it (never dropped without a word)."""
     props = tool.schema.get("properties", {})
     recipients = [part for part in re.split(r"[,;\s]+", to.strip()) if part]
     if not recipients or not all(_ADDRESS.fullmatch(part) for part in recipients):
@@ -139,7 +94,6 @@ def mail_arguments(tool: PluginTool, to: str, cc: str, subject: str, body: str) 
 
 
 def clean_field(name: str, value: Any) -> str:
-    """One field as the owner (or the model) wrote it: text without control characters, cut to its limit."""
     if not isinstance(value, str):
         raise invalid_params(f"{name} must be text")
     text = _CONTROL.sub("", value.replace("\r\n", "\n").replace("\r", "\n"))
@@ -187,10 +141,6 @@ def _draft(row: sqlite3.Row) -> Draft:
 
 
 class DraftStore:
-    """The drafts, in the database: the head of each (its current version) and every version it had. A send
-    that was claimed when the core last ended is of unknown outcome: it is `failed` with `interrupted`, and is
-    never sent again by itself."""
-
     def __init__(self, conn: sqlite3.Connection, now_ms: Callable[[], int] = wall_clock_ms) -> None:
         self._conn, self._now_ms = conn, now_ms
         with conn:
@@ -199,7 +149,6 @@ class DraftStore:
 
     def create(self, *, author_id: int, turn_id: int, conversation_id: int | None, language: str, send_via: str, to: str,
                cc: str, subject: str, body: str, offer_to: int | None, kind: str = "email") -> Draft:
-        """A new draft, version 1, held by its author's chat, with a choice card when it is offered to a colleague."""
         draft_id, now = secrets.token_hex(8), self._now_ms()
         digest = draft_digest(send_via, to, cc, subject, body)
         with self._conn:
@@ -224,14 +173,11 @@ class DraftStore:
         return None if row is None else _draft(row)
 
     def versions(self, draft_id: str) -> list[dict]:
-        """Every version of a draft, oldest first: the number, the digest and who wrote it."""
         return [{"version": row["version"], "digest": row["digest"], "by_owner": bool(row["by_owner"])}
                 for row in self._conn.execute("SELECT version, digest, by_owner FROM email_draft_versions WHERE draft_id=?"
                                               " ORDER BY version", (draft_id,))]
 
     def shown_in(self, turn_ids: Iterable[int]) -> dict[int, list[Draft]]:
-        """The drafts each turn shows: the cards the turn holds, and for the turn that wrote a draft since
-        handed to a colleague, that draft (to draw its centred line)."""
         ids = sorted({int(turn_id) for turn_id in turn_ids})
         found: dict[int, list[Draft]] = {}
         for start in range(0, len(ids), 500):
@@ -247,7 +193,6 @@ class DraftStore:
         return found
 
     def open_in_chat(self, holder_id: int, conversation_id: int | None, kind: str | None = None) -> Draft | None:
-        """The draft still waiting for the owner in this chat (the latest), if any: what a member's revision replaces."""
         row = self._conn.execute(
             f"SELECT {_COLUMNS} FROM email_drafts WHERE holder_id=? AND conversation_id IS ? AND state='draft'"
             " AND (? IS NULL OR kind=?)"
@@ -256,7 +201,6 @@ class DraftStore:
         return None if row is None else _draft(row)
 
     def open_in_room(self, holder_id: int, room_id: int, thread_id: int | None) -> Draft | None:
-        """The latest open draft held in this room and thread."""
         row = self._conn.execute(
             f"SELECT {_COLUMNS} FROM email_drafts WHERE holder_id=? AND conversation_id IS NULL AND state='draft'"
             " AND turn_id IN (SELECT id FROM agent_turns WHERE scope='room' AND room_id=? AND thread_id IS ?)"
@@ -265,9 +209,6 @@ class DraftStore:
 
     def revise(self, draft: Draft, *, send_via: str, to: str, cc: str, subject: str, body: str, by_owner: bool,
                base_digest: str | None = None, turn_id: int | None = None) -> Draft | None:
-        """A new version, with its digest, on top of the draft's current one: None when the draft is not open for it
-        (sent, sending, discarded) or `base_digest` is not the current version's (a card of an older one). A member's
-        revision shows the card on the turn that made it (`turn_id`)."""
         digest = draft_digest(send_via, to, cc, subject, body)
         version, now = draft.version + 1, self._now_ms()
         with self._conn:
@@ -282,16 +223,12 @@ class DraftStore:
         return self.get(draft.id)
 
     def claim_send(self, draft_id: str, digest: str) -> bool:
-        """True once: the draft is taken to `sending` if it is a draft of exactly this digest. A double click, a replay
-        and a second card find nothing to claim."""
         with self._conn:
             return self._conn.execute(
                 "UPDATE email_drafts SET state='sending', error='', updated_at_ms=? WHERE id=? AND digest=? AND state='draft'",
                 (self._now_ms(), draft_id, digest)).rowcount > 0
 
     def release(self, draft_id: str, error: str) -> None:
-        """The claim of a send that did not reach the tool (the rules forbid it, there is nowhere to send it, the version
-        cannot be carried): the draft is open for the owner again, with why."""
         with self._conn:
             self._conn.execute("UPDATE email_drafts SET state='draft', error=?, updated_at_ms=? WHERE id=? AND state='sending'",
                                (error, self._now_ms(), draft_id))
@@ -307,15 +244,12 @@ class DraftStore:
                                    (error, now, draft_id))
 
     def discard(self, draft_id: str) -> bool:
-        """捨棄: True once. Nothing outside is touched."""
         with self._conn:
             return self._conn.execute(
                 "UPDATE email_drafts SET state='discarded', updated_at_ms=? WHERE id=? AND state IN ('draft','failed')",
                 (self._now_ms(), draft_id)).rowcount > 0
 
     def answer_offer(self, draft_id: str, accept: bool, *, turn_id: int | None, conversation_id: int | None) -> bool:
-        """The owner's answer to the choice card: yes moves the draft to the colleague's chat (`turn_id` and
-        `conversation_id` are where its card is now), no leaves it where it is. True once."""
         now = self._now_ms()
         with self._conn:
             if accept:
@@ -328,11 +262,6 @@ class DraftStore:
 
 
 class EmailDrafts:
-    """The drafts' flow. `plugins` are the connections whose tools send the mail, `gate` the one gate, `history` and
-    `conversations` where the card of a handed draft is shown. The agent sets `approve` (the owner's click on a version
-    is the yes of the gate: it opens and answers the question there), `ledger` (what a screening of the rules is paid
-    into), `names` (a member's name) and `colleague` (the member a name or id stands for)."""
-
     def __init__(self, conn: sqlite3.Connection, plugins: PluginHub | None, gate: ToolGate, *,
                  notify: Callable[[str, dict], None] | None = None, now_ms: Callable[[], int] = wall_clock_ms) -> None:
         from .conversations import Conversations
@@ -352,15 +281,12 @@ class EmailDrafts:
         router.register("integrations.draft_discard", self._discard)
         router.register("integrations.draft_handover", self._handover)
 
-    # --- the apps that send mail ---------------------------------------------------------------------------
-
     def senders(self, kind: str | None = None) -> list[PluginTool]:
-        """The tools of the owner's connections that send mail, as they are now (on, of a connection that is on)."""
         if self._plugins is None:
             return []
         try:
             return [tool for tool in self._plugins.offered() if (is_mail_sender(tool) and kind != "slack") or (is_slack_sender(tool) and kind != "email")]
-        except Exception as exc:  # a connection that breaks leaves its tools out
+        except Exception as exc:
             logger.warning("Could not list the tools that send mail: %s", type(exc).__name__)
             return []
 
@@ -368,8 +294,6 @@ class EmailDrafts:
         return next((tool for tool in self.senders() if tool.key == key), None)
 
     def choose_sender(self, via: str | None, kind: str = "email") -> str:
-        """The key of the tool that will send a draft: the one the model named (its connection's name or id, or the tool's key),
-        else the first there is (a connection called Gmail first). "" when nothing sends mail."""
         found = self.senders(kind)
         if via:
             wanted = via.strip().casefold()
@@ -380,13 +304,8 @@ class EmailDrafts:
         found.sort(key=lambda tool: (tool.server.casefold() != "gmail", tool.server.casefold(), tool.name))
         return found[0].key if found else ""
 
-    # --- what the agent does --------------------------------------------------------------------------------
-
     def write(self, *, author_id: int, turn_id: int, conversation_id: int | None, language: str, to: str, cc: str, subject: str,
               body: str, via: str | None, hand_to: str | None, revise: bool, kind: str = "email") -> tuple[Draft, str]:
-        """The draft a member wrote, shown in its chat: a new one, or with `revise` a new version of the draft still waiting
-        there. The second value says what the card asks, for the member's note: "" or the name of the colleague it is offered to.
-        DraftError("unknown_member") for a colleague nobody is."""
         origin = self._history.get(turn_id)
         if kind not in ('email', 'slack') or (kind == 'slack' and (origin is None or origin.scope != 'private')):
             raise DraftError('private_chat_only')
@@ -413,17 +332,16 @@ class EmailDrafts:
         return draft, self.names(offer) if offer is not None and draft.offer_state == "pending" else ""
 
     def views(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
-        """What each turn shows of the drafts: the full card, or for the first chat of a draft handed to a colleague its line."""
         found = self.store.shown_in(turn_ids)
         if not found:
-            return {}  # most pages of a chat have no draft: the connections are not listed for them
+            return {}
         senders = [{"key": tool.key, "name": tool.server} for tool in self.senders()]
         shown: dict[int, list[dict]] = {}
         for turn_id, drafts in found.items():
             for draft in drafts:
                 if draft.turn_id == turn_id:
                     shown.setdefault(turn_id, []).append(self._card(draft, senders))
-                elif draft.holder_id != draft.author_id:  # handed on: the first chat keeps one line, the card is elsewhere
+                elif draft.holder_id != draft.author_id:
                     shown.setdefault(turn_id, []).append({
                         "id": draft.id, "mode": "handed", "state": draft.state, "holder_id": draft.holder_id,
                         "holder_name": self.names(draft.holder_id)})
@@ -436,14 +354,11 @@ class EmailDrafts:
         offer = None
         if draft.offer_state == "pending" and draft.offer_to is not None:
             offer = {"member_id": draft.offer_to, "name": self.names(draft.offer_to)}
-        # Who wrote it, when it was handed on: the colleague's card says whose draft it is.
         author = self.names(draft.author_id) if draft.holder_id != draft.author_id else ""
         return {"kind": draft.kind, "id": draft.id, "mode": "card", "state": draft.state, "version": draft.version, "digest": draft.digest,
                 "from": {"key": draft.send_via, "name": names.get(draft.send_via, "")}, "senders": senders, "to": draft.to,
                 "cc": draft.cc, "subject": draft.subject, "body": draft.body, "offer": offer,
                 "error": draft.error or None, "holder_id": draft.holder_id, "author_name": author}
-
-    # --- the card's methods -----------------------------------------------------------------------------------
 
     def _of(self, params: dict) -> Draft:
         draft_id = params.get("id")
@@ -460,7 +375,6 @@ class EmailDrafts:
         return None if draft is None else self._card(draft, [{"key": t.key, "name": t.server} for t in self.senders()])
 
     async def _save(self, params: dict) -> dict:
-        """The owner's edit: a new version when something changed, on top of the version the card shows."""
         draft = self._of(params)
         base = params.get("digest")
         if not isinstance(base, str):
@@ -481,7 +395,6 @@ class EmailDrafts:
         return {"draft": self._view(draft.id), "saved": revised is not None}
 
     async def _discard(self, params: dict) -> dict:
-        """捨棄: the draft is dropped and nothing outside changes (no call, no gate, no receipt)."""
         draft = self._of(params)
         done = self.store.discard(draft.id)
         if done:
@@ -489,8 +402,6 @@ class EmailDrafts:
         return {"draft": self._view(draft.id), "discarded": done}
 
     async def _handover(self, params: dict) -> dict:
-        """The owner's answer to 「這封回信可以交給…寄嗎？」. Yes shows the same version, editable, in the colleague's private chat;
-        it never sends."""
         draft = self._of(params)
         choice = params.get("choice")
         if choice not in ("yes", "no"):
@@ -501,7 +412,6 @@ class EmailDrafts:
             done = self.store.answer_offer(draft.id, False, turn_id=None, conversation_id=None)
             self._changed(self.store.get(draft.id) or draft)
             return {"draft": self._view(draft.id), "handed": False, "declined": done}
-        # The colleague's own chat: a turn there carries the card, written before the draft moves.
         colleague = draft.offer_to
         conversation = self._conversations.main(colleague)
         subject = draft.subject or ""
@@ -511,7 +421,7 @@ class EmailDrafts:
                 name=self.names(draft.author_id), subject=subject),
             status="done", source="draft", member_id=colleague, conversation_id=conversation)
         if not self.store.answer_offer(draft.id, True, turn_id=turn_id, conversation_id=conversation):
-            self._history.delete(turn_id)  # another click got there first: the card it made is not needed
+            self._history.delete(turn_id)
             return {"draft": self._view(draft.id), "handed": False}
         moved = self.store.get(draft.id)
         assert moved is not None
@@ -520,8 +430,6 @@ class EmailDrafts:
         return {"draft": self._view(draft.id), "handed": True}
 
     async def _send(self, params: dict) -> dict:
-        """傳送: the version whose digest the card shows, once, through the one gate. An old digest, a draft that is not
-        open (sent, being sent, discarded) and a second click send nothing."""
         draft = self._of(params)
         digest = params.get("digest")
         if not isinstance(digest, str):
@@ -531,7 +439,6 @@ class EmailDrafts:
             if (type(retry_version) is not int or retry_version != draft.version or draft.state != "failed"
                     or digest != draft.digest or draft.error == ResultClass.OUTCOME_UNKNOWN):
                 return {"draft": self._view(draft.id), "sent": False}
-            # Only the owner's explicit retry creates a new attempt. Replayed clicks keep their old version.
             draft = self.store.revise(draft, send_via=draft.send_via, to=draft.to, cc=draft.cc,
                                       subject=draft.subject, body=draft.body, by_owner=True, base_digest=digest)
             if draft is None:
@@ -546,11 +453,9 @@ class EmailDrafts:
         except DraftError as error:
             return await self._refused(draft, error.kind)
         if not self.store.claim_send(draft.id, digest):
-            return {"draft": self._view(draft.id), "sent": False}  # claimed already: nobody sends it twice
+            return {"draft": self._view(draft.id), "sent": False}
         self._changed(self.store.get(draft.id) or draft)
         language = draft.language
-        # The owner's own rules: a Never refuses it. (An Ask first is answered by the click: this is the owner, at the
-        # card of that very version, which is what the question would have asked.)
         ledger = self.ledger() if self.ledger is not None else None
         screening = await self._gate.screen(
             Proposed(f"{tool.server} / {tool.name}", tool.description, summarize(arguments), narrow_scope(tool.key)),
@@ -593,15 +498,11 @@ class EmailDrafts:
         return {"draft": self._view(draft.id), "sent": result.ok}
 
     async def _refused(self, draft: Draft, kind: str) -> dict:
-        """A send that cannot be made as the card stands (no app sends it, a recipient is no address...): the draft stays
-        open, and says why."""
         with self._conn:
             self._conn.execute("UPDATE email_drafts SET error=?, updated_at_ms=? WHERE id=? AND state='draft'",
                                (kind, self._now_ms(), draft.id))
         self._changed(self.store.get(draft.id) or draft)
         return {"draft": self._view(draft.id), "sent": False}
-
-    # --- telling the window --------------------------------------------------------------------------------------
 
     def _changed(self, draft: Draft) -> None:
         self._notify_turn(draft.turn_id, draft.holder_id)
@@ -613,7 +514,6 @@ class EmailDrafts:
             self._notify("agent.turn", {"turn_id": turn_id, "member_id": member_id})
 
 
-# What a colleague's chat says (to the model, never as a bubble) when a draft was handed to it.
 _RECEIVED: Mapping[str, str] = with_ui_words({
     "zh-TW": "{name}把一封郵件草稿「{subject}」交給你，等使用者編輯後寄出。",
     "en": "{name} handed you an email draft, \"{subject}\", for the owner to edit and send.",

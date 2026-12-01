@@ -1,5 +1,3 @@
-"""Offline shared readings: windows return immediately and members await their first read."""
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -20,7 +18,6 @@ def core_service():
 
 
 def members():
-    """What Home reads of the members service to name people: no members, no unread, no profile."""
     return SimpleNamespace(store=SimpleNamespace(routines=lambda: [], unread_from=lambda: {}),
                            _ui_language=lambda params: "en", first_bot_profile=lambda: {})
 

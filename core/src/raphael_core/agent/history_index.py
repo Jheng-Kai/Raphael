@@ -1,5 +1,3 @@
-"""Repair the legacy receipt index once, using a connection owned by the worker."""
-
 import asyncio
 import logging
 import sqlite3
@@ -16,7 +14,6 @@ _STATE_KEY = "event_index_public_receipts"
 def repair(conn, stopping):
     if conn.execute("SELECT 1 FROM memory_state WHERE key=?", (_STATE_KEY,)).fetchone():
         return
-    # Older indexes included transport keys. Current writes already index only public words.
     turns = conn.execute("SELECT DISTINCT turn_id FROM agent_messages WHERE kind='event'"
                          " AND ltrim(text) LIKE '{%'").fetchall()
     history = AgentHistory(conn)
@@ -26,8 +23,6 @@ def repair(conn, stopping):
                 return
             try:
                 with conn:
-                    # In WAL mode this reads and builds terms without taking the writer lock.
-                    # If a concurrent write invalidates the snapshot, read the current turn again.
                     conn.execute("BEGIN")
                     history.reindex(turn_id)
                 break

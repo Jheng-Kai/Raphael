@@ -1,4 +1,3 @@
-// Calendar math follows each saved zone, including its offset at each occurrence.
 import type { Routine } from "./types";
 import { dateKey, localDay, shiftDay } from "./schedule-picker";
 import { zonedParts, zonedTime } from "./timezones";

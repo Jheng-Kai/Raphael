@@ -1,5 +1,3 @@
-"""A task that keeps working has no clock; one that reaches a ceiling says where it stands."""
-
 import asyncio
 
 import pytest
@@ -17,8 +15,6 @@ SUMMARY = "Done: two topics looked up. Not done: the report. Next: write the rep
 
 
 class Recording(FakeHost):
-    """A host that notes the tools every model call was offered."""
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.offered = []
@@ -33,7 +29,6 @@ def looking(n):
 
 
 async def test_a_task_that_keeps_making_progress_is_never_out_of_time():
-    # Each step takes less than the stall time and the whole takes more: only silence is a limit.
     def step(n):
         async def slow():
             await asyncio.sleep(0.06)

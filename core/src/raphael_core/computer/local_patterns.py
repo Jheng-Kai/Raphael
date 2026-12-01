@@ -1,5 +1,3 @@
-# Best-effort detection only; the owner approval card remains the execution gate.
-
 DANGEROUS_PATTERNS = [
     ('\\brm\\s+(-[^\\s]*\\s+)*/', 'delete in root path'),
     ('\\brm\\s+-[^\\s]*r', 'recursive delete'),
@@ -117,9 +115,6 @@ DANGEROUS_PATTERNS = [
     ('\\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\\b[^\\n]*\\|\\s*(?:sh|bash|pwsh|powershell|iex|Invoke-Expression)\\b', 'Download and execute'),
 ]
 
-# The same protections for the commands of a Mac (zsh), which the list above, written for PowerShell and
-# Linux, does not name: erasing disks, turning off the system's protections, the boot settings, the backups,
-# the SSH keys of the home folder and the browsers' profiles. Added to the list on macOS only.
 MAC_DANGEROUS_PATTERNS = [
     ('\\bdiskutil\\s+(?:erase\\w*|zerodisk|secureerase|randomdisk|reformat|partitiondisk|apfs\\s+(?:delete\\w*|erase\\w*))\\b', 'erase a disk (diskutil)'),
     ('\\bcsrutil\\s+(?:disable|clear|authenticated-root\\s+disable)\\b', 'turn off System Integrity Protection (csrutil)'),

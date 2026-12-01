@@ -1,5 +1,3 @@
-"""Live turn sequences through the request, history and confirmation APIs."""
-
 import asyncio
 import json
 import threading
@@ -20,8 +18,6 @@ def chat(text, *calls, call_id=None):
 
 
 def use(name, arguments):
-    """A call of a tool that is found, not listed (a connection's, management, the seldom ones): the list is
-    fixed, so the model calls it through use_tool."""
     return ("use_tool", {"name": name, "arguments": arguments})
 
 
@@ -164,7 +160,6 @@ async def test_tool_narration_is_progress_and_only_final_is_a_reply(make_rig, cl
     assert len({data["turn_id"] for method, data in notes if method == "agent.turn"}) == 1
     assert turn["cost_usd"] == pytest.approx(0.9)
     events = rig.conn.execute('SELECT turn_id,tool,outcome FROM turn_tool_events ORDER BY id').fetchall()
-    # This fixture reuses call id "0"; retries replace that event instead of duplicating it.
     assert [tuple(event) for event in events] == [(turn['id'], 'local_time', 'ok')]
 
 
@@ -264,7 +259,7 @@ async def test_a_permission_pauses_the_sequence_and_yes_continues_the_same_turn(
     [turn] = await rig.turns()
     assert turn["status"] == "done"
     assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["progress", "progress", "reply"]
-    assert turn["cost_usd"] == pytest.approx(0.9)  # typed turns do not pay for routing
+    assert turn["cost_usd"] == pytest.approx(0.9)
     assert [m["role"] for m in client.chat_calls[1]["messages"]][-2:] == ["tool", "tool"]
 
 
@@ -319,7 +314,6 @@ async def test_a_resumed_turn_can_be_cancelled(make_rig, plugins, client):
     await task
     [turn] = await rig.turns()
     assert turn["status"] == "cancelled"
-    # A stop says nothing (R-CHAT-STOP-02): the line it had said stays, and no 取消 line, word or prefix follows it.
     assert [message["text"] for message in turn["messages"] if message["kind"] == "reply"] == []
     assert not turn["prefix"] and "cancel" not in json.dumps(turn["messages"]).lower() and "已取消" not in json.dumps(turn, ensure_ascii=False)
     assert turn["cost_usd"] >= 0.3
@@ -351,7 +345,6 @@ async def test_a_confirmed_result_can_supply_the_address_for_the_next_round(make
     ('"text"：「收到，我會記住。」\n"messages":["收到，我會記住。"],"thinking":"","detail":"","memory":[],"need":}', "收到，我會記住。"),
     ('"text": "Done.", "detail": ""', "Done.")])
 async def test_a_reply_object_without_its_braces_is_read_not_shown(make_rig, client, final, text):
-    # Live, a member's final dropped its object's braces (with 「」 and ：) and the owner read the protocol itself.
     rig = make_rig()
     client.decisions.append(decision("answer"))
     client.chats = [chat(final)]

@@ -1,26 +1,15 @@
-// A pane's edge that the pointer drags to resize it: no handle is drawn and
-// there is no button for it. The cursor changes over the edge and a thin line shows while it moves. From the keyboard it is
-// a separator: the arrow keys move it, and Enter does what the pane does when it is dragged as far as it goes.
-
 import { followLines } from "./reading-place";
 
 export interface EdgeOptions {
   label: string;
-  /** The pane's width with the pointer at `x` (a left pane: x; a right pane: the window's width minus x). */
   widthAt(x: number): number;
-  /** The pane's width now, which the arrow keys move from. */
   width(): number;
-  /** Shows `width` while the edge moves; false ends the drag (the pane closed). */
   resize(width: number): boolean | void;
-  /** The edge stopped: keep what it was left at. */
   done(): void;
-  /** Which way the right arrow moves the width: 1 for a pane on the left, -1 for one on the right. */
   grow: 1 | -1;
-  /** Enter on the edge: the left pane folds to its rail or back, the right one closes. */
   toggle?(): void;
 }
 
-/** How far one arrow press moves the edge (px). */
 const STEP = 16;
 
 export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
@@ -29,12 +18,7 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
   edge.setAttribute("aria-label", o.label);
   edge.tabIndex = 0;
   let pointer: number | null = null;
-  // The window keeps the resize cursor and selects no text while the edge moves: one element over it says so. The same words set as
-  // inherited properties on the root (`cursor`, `user-select`) styled every element of the window again, when the pointer went down and again
-  // when it came up.
   let shield: HTMLElement | null = null;
-  // The conversations take the width they have at every moment of the drag and keep the line the owner reads where it stands
-  // (reading-place.ts followLines).
   let letLinesGo: (() => void) | null = null;
   const end = (): void => {
     if (pointer === null) return;
@@ -88,7 +72,6 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
   };
 }
 
-/** A width saved in the browser's storage, when it is a number within the range; otherwise null. */
 export function savedWidth(key: string, min: number, max: number): number | null {
   try {
     const value = Number(localStorage.getItem(key));
@@ -100,5 +83,5 @@ export function saveWidth(key: string, width: number | null): void {
   try {
     if (width === null) localStorage.removeItem(key);
     else localStorage.setItem(key, String(Math.round(width)));
-  } catch { /* The width holds for this session. */ }
+  } catch { }
 }

@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The thread's stick to its bottom on a Mac (message-rich.ts readingAnchor, R-FOLLOW-03): WebKit left a thread black when a long
-// reply landed while it followed, until a scroll, so the view is painted afresh once the following settles, and at least every
-// REPAINT_MAX_MS while a reply keeps coming. The other platforms scroll nothing (message-rich.test.ts).
 import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("../shared/platform", async original => ({ ...(await original<typeof import("../shared/platform")>()), IS_MAC: true, PLATFORM: "macos" }));
@@ -30,14 +27,11 @@ test("a long reply that lands in a following thread is painted afresh on a Mac o
   vi.spyOn(root, "getBoundingClientRect").mockReturnValue({ top: 0 } as DOMRect);
   richScrollFollows(root);
   const run = (): void => { frames.splice(0).forEach(frame => frame()); };
-  // A long reply lands: the thread is 9000 px in one change and the stick takes the new bottom.
   Object.assign(view, { height: 9000 }); resized();
   expect(view.top).toBe(8400);
   writes.length = 0;
   vi.advanceTimersByTime(SETTLE_MS); run(); run();
-  // One step up and back down, after the change settled.
   expect(writes).toEqual([8400 - NUDGE_PX, 8400]);
-  // A reply that keeps coming every 100 ms is still painted afresh within REPAINT_MAX_MS of its first growth.
   writes.length = 0;
   let grown = 0;
   for (let elapsed = 0; elapsed < REPAINT_MAX_MS; elapsed += 100) {

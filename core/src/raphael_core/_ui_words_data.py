@@ -1,5 +1,3 @@
-"""Fixed UI translations authored for the additional interface locales."""
-
 WORDS = {'This version cannot connect compatibly to {name}. Update Raphael. If it is current, report this connection problem.': {'zh-CN': '目前版本与 '
                                                                                                                                   '{name} '
                                                                                                                                   '的连接不兼容，请更新拉斐尔，若已是最新版请回报这项连接问题。',
@@ -18093,7 +18091,6 @@ WORDS.update({
     },
 })
 
-# Why a member's reply in a group did not finish, for the kinds a room used to call "an error" (members/rooms.py).
 WORDS.update({
     'credits used up': {
         'zh-CN': '服务点数已用完',

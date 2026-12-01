@@ -1,7 +1,3 @@
-"""A page that asks for a client certificate (#345). A Chrome no one sees cannot show its chooser, so for that step Raphael's
-Chrome is started once more where the owner sees it, every member's tab bound to it again, and it stays so, out of the way
-once the owner is done (the choice lives in that Chrome's memory), until Chrome would start again anyway."""
-
 import asyncio
 import contextlib
 import json
@@ -22,8 +18,6 @@ from raphael_core.computer.vm_tools import BROWSER_OPEN
 
 
 class Launch:
-    """One start of a fake Chrome: its own connection, its own targets and what it was told."""
-
     def __init__(self, browser, number, shown):
         self.browser, self.number, self.shown = browser, number, shown
         self.calls = []
@@ -35,7 +29,6 @@ class Launch:
         self.cookies = []
         self.startup = f"startup-{number}"
         self.startup_url = f"http://127.0.0.1:1/{number}"
-        # What Page.navigate answers: nothing yet (a page waiting for a certificate), or an error text, or a loaded page.
         self.navigation = None
         self.navigated = asyncio.Event()
 
@@ -67,14 +60,12 @@ class Launch:
 
 
 class Machine:
-    """A HostBrowser whose Chrome is a fake: every start is a Launch."""
-
     def __init__(self, tmp_path, monkeypatch):
         self.browser = browser = HostBrowser(tmp_path / "profile")
         browser.profile.mkdir(parents=True, exist_ok=True)
         self.launches = []
         self.fail_next = False
-        self.next_navigation = None  # what Page.navigate answers on the next Chrome that starts
+        self.next_navigation = None
         monkeypatch.setattr(browser, "start", self.start)
         self.begin()
 
@@ -93,7 +84,6 @@ class Machine:
         self.browser.startup_url = launch.startup_url
         if self.next_navigation is not None:
             launch.navigation, self.next_navigation = self.next_navigation, None
-        # What a real start does before it launches Chrome (R-COMP-CERT-02).
         host_browser.write_auto_select(self.browser.profile, self.browser._auto_record()["origins"])
         return True
 
@@ -147,7 +137,7 @@ async def test_a_certificate_step_shows_chrome_before_its_card_and_tucks_it_away
     async def wait(**context):
         order.append("card")
         if reason == "certificate":
-            assert context["detail"] == "certificate_unmatched"  # the card says why Chrome could not choose by itself
+            assert context["detail"] == "certificate_unmatched"
 
     async def snapshot(*args):
         return {"tab_id": "original"}, []
@@ -266,7 +256,6 @@ async def test_showing_chrome_binds_every_members_tab_to_the_new_chrome_and_keep
     new = fake.now
     assert len(fake.launches) == 2 and browser.cdp is new and browser.shown and new.shown
     assert old.closed and ("Browser.close", None, None) in old.calls
-    # The same tabs, under the same ids: what refers to a tab (the viewer, the card, the owner's hold) still does.
     assert list(browser.tabs) == ["gate", "other", "blank"] and not closed
     assert browser.tabs["gate"] is gate and browser.tabs["other"] is other and browser.tabs["blank"] is blank
     assert browser.handback == {1: gate} and browser.held == {2: other}
@@ -274,12 +263,10 @@ async def test_showing_chrome_binds_every_members_tab_to_the_new_chrome_and_keep
     assert all(browser.live(tab) and tab.ready for tab in (gate, other, blank))
     assert all((tab.target, tab.session) != ids[tab.id] for tab in (gate, other, blank))
     assert {tab.target: tab.member for tab in (gate, other, blank)} == browser.owned_targets
-    # The tab that asked for the certificate is the one in the window Chrome started with; the others are made far off.
     assert gate.target == "startup-2"
     made = new.sent("Target.createTarget")
     assert len(made) == 2 and all(params["newWindow"] and params["background"] for params, _ in made)
     assert all(params["left"] == params["top"] == -32000 for params, _ in made)
-    # A Mac puts a window placed far off back on its screen: each opens minimized there, with its size, never on the screen.
     assert all(params.get("windowState") == "minimized" and (params["width"], params["height"]) == (1280, 900)
                for params, _ in made) is (system == "darwin")
     assert all("windowState" not in params for params, _ in made) is (system != "darwin")
@@ -288,18 +275,14 @@ async def test_showing_chrome_binds_every_members_tab_to_the_new_chrome_and_keep
         assert tab.session in enabled and tab.viewport == (1280, 900)
     assert gate.dialog is None and gate.refs == {} and gate.title == "" and other.title == "Inbox"
     assert gate.work == (("turn", 1, 3), 2) and gate.conversation == 3
-    # A member's page is opened again where it was; the one that waited for the certificate where it was going.
     await asyncio.gather(*browser.background)
     opened = {session: params["url"] for params, session in new.sent("Page.navigate")}
     assert opened == {gate.session: "https://ef.example.test:8443/", other.session: "https://app.example.test/inbox"}
-    # Session cookies were gone with the old Chrome; the profile keeps the others.
     cookies, _ = new.sent("Storage.setCookies")[0]
     assert [cookie["name"] for cookie in cookies["cookies"]] == ["sid"]
     assert not {"session", "size", "expires"} & cookies["cookies"][0].keys()
-    # A watched tab is streamed again from the new page; the window the owner chooses in is in front.
     assert (other.session, True) in [(session, True) for params, session in new.sent("Page.startScreencast")]
     assert gate.session in [session for params, session in new.sent("Page.bringToFront")]
-    # The old Chrome's last words, such as its targets going away, forget no tab.
     old.event("Target.targetDestroyed", {"targetId": "old-gate"}, None)
     old.event("Browser.disconnected", {}, None)
     assert browser.tabs["gate"] is gate and not gate.disconnected and not closed
@@ -316,11 +299,9 @@ async def test_chrome_asked_again_for_a_certificate_comes_to_the_front_instead_o
     await browser.show_for_owner(gate)
     await asyncio.gather(*browser.background)
     assert len(fake.launches) == 2 and browser.shown
-    # In two steps: a window brought back from where it was tucked is first a normal window, then placed.
     first, second = [params["bounds"] for params, _ in fake.now.sent("Browser.setWindowBounds")[-2:]]
     assert first == {"windowState": "normal"} and second["left"] >= 0 and second["top"] >= 0 and "windowState" not in second
     assert fake.now.sent("Page.navigate")[-1][0]["url"] == "https://ef.example.test:8443/retry"
-    # A certificate the page asks for with nothing left to load needs no new navigation.
     gate.requested = ""
     count = len(fake.now.sent("Page.navigate"))
     await browser.show_for_owner(gate)
@@ -342,7 +323,6 @@ async def test_once_the_owner_is_done_chrome_stays_but_is_out_of_the_way(tmp_pat
         "windowState": "normal", "left": 60, "top": 60}][-1:]
     assert window == {"windowId": 7, "bounds": bounds}
     assert fake.browser.shown and len(fake.launches) == 2
-    # Chrome that is not shown has nothing to tuck away.
     await fake.browser._stop()
     assert not fake.browser.shown
     await fake.browser.tuck_away(gate)
@@ -391,12 +371,9 @@ async def test_a_tab_the_owner_opened_while_chrome_changed_is_not_left_pointing_
     browser = fake.browser
     gate = fake.add("gate", 1, tmp_path, "https://ef.example.test:8443/")
     half = fake.add("half", 1, tmp_path, "about:blank", shown=False)
-    half.ready = False  # still being attached when Chrome was stopped: its target is gone with the old Chrome
+    half.ready = False
     await browser.show_for_owner(gate)
     assert list(browser.tabs) == ["gate"] and half.closed.is_set()
-
-
-# --- Chrome chooses the certificate by itself first (R-COMP-CERT-02) ---
 
 
 @pytest.mark.parametrize(("url", "origin"), [
@@ -425,14 +402,11 @@ def test_the_preferences_tell_chrome_which_origins_choose_their_certificate_and_
     (profile / "Default" / "Preferences").write_text(json.dumps(other), encoding="utf-8")
     assert host_browser.write_auto_select(profile, ["https://ef.example.test:8443", "https://app.example.test:443"])
     entries = chosen(profile)
-    # The very shape Chrome stores and reads (`pattern,*` and the setting's own value: a filter with nothing in it matches
-    # every certificate the site asks for), measured on a real Chrome on a Mac.
     assert set(entries) == {"https://ef.example.test:8443,*", "https://app.example.test:443,*"}
     assert all(item["setting"] == {"filters": [{}]} and item["last_modified"].isdigit() for item in entries.values())
     preferences = json.loads((profile / "Default" / "Preferences").read_text(encoding="utf-8"))
     assert preferences["download"] == other["download"]
     assert preferences["profile"]["content_settings"]["exceptions"]["cookies"] == {"a,*": {}}
-    # Written again as it is, nothing changes (the time an exception was made stays); another list replaces the whole setting.
     stamp = entries["https://ef.example.test:8443,*"]["last_modified"]
     assert host_browser.write_auto_select(profile, ["https://ef.example.test:8443"])
     assert chosen(profile) == {"https://ef.example.test:8443,*": {"last_modified": stamp, "setting": {"filters": [{}]}}}
@@ -449,7 +423,7 @@ def test_preferences_chrome_cannot_read_are_left_as_they_are_and_none_are_made_u
     assert not host_browser.write_auto_select(profile, ["https://ef.example.test:443"])
     assert broken.read_text(encoding="utf-8") == "{not json"
     fresh = tmp_path / "fresh"
-    assert host_browser.write_auto_select(fresh, [])  # nothing to say: nothing is made
+    assert host_browser.write_auto_select(fresh, [])
     assert not (fresh / "Default" / "Preferences").exists()
     assert host_browser.write_auto_select(fresh, ["https://ef.example.test:443"])
     assert set(chosen(fresh)) == {"https://ef.example.test:443,*"}
@@ -476,7 +450,6 @@ async def test_every_start_of_a_chrome_writes_the_recorded_origins_before_it_lau
         browser.shown = shown
         with pytest.raises(RuntimeError):
             await browser.start()
-        # Before the Chrome launched, and also for the one shown to the owner: its other origins still choose by themselves.
         assert set(chosen(browser.profile)) == {"https://ef.example.test:8443,*"}, shown
         seen.append(shown)
     assert seen == [False, True]
@@ -487,7 +460,7 @@ def test_the_page_waits_a_minute_where_the_keychain_may_ask_the_owner_and_a_quar
         monkeypatch, system, seconds):
     monkeypatch.setattr(host_browser.sys, "platform", system)
     assert host_browser.auto_wait_s() == seconds
-    monkeypatch.setattr(host_browser, "AUTO_WAIT_S", 0.05)  # a test's own short wait wins everywhere
+    monkeypatch.setattr(host_browser, "AUTO_WAIT_S", 0.05)
     assert host_browser.auto_wait_s() == 0.05
 
 
@@ -508,13 +481,12 @@ async def test_chrome_chooses_the_certificate_by_itself_and_no_window_comes_to_t
     seen = []
 
     async def loaded():
-        seen.append(dict(browser.signing_in))  # what the view is told while the page loads
+        seen.append(dict(browser.signing_in))
         return {"frameId": "f", "loaderId": "l"}
 
     fake.next_navigation = loaded
     assert await browser.sign_in_with_certificate(gate) is None
     new = fake.now
-    # A Chrome of the background kind, started again with the origin written for it, every member's tab bound to it again.
     assert len(fake.launches) == 2 and not browser.shown and not new.shown and old.closed
     assert {pattern: item["setting"] for pattern, item in chosen(browser.profile).items()} == {
         "https://ef.example.test:8443,*": {"filters": [{}]}}
@@ -524,11 +496,8 @@ async def test_chrome_chooses_the_certificate_by_itself_and_no_window_comes_to_t
     await asyncio.gather(*browser.background)
     opened = {session: params["url"] for params, session in new.sent("Page.navigate")}
     assert opened == {gate.session: "https://ef.example.test:8443/inbox", other.session: "https://app.example.test/inbox"}
-    # No window comes to the owner's screen at any point: nothing is shown, brought to the front or made normal, and a Mac's
-    # Chrome here is the headless one, which has none.
     assert not new.sent("Page.bringToFront") and not new.sent("Browser.setWindowBounds")
     assert not any("windowState" in params for params, _ in new.sent("Target.createTarget"))
-    # While Chrome chooses, the view says so (the host, and what macOS may ask the first time); afterwards it says nothing.
     assert seen and all(item == {1: {"host": "ef.example.test", "keychain": True}} for item in seen) and browser.signing_in == {}
 
 
@@ -540,7 +509,7 @@ async def test_the_owner_is_told_what_the_keychain_may_ask_only_once(tmp_path, m
     for system in ("darwin", "darwin", "win32"):
         monkeypatch.setattr(host_browser.sys, "platform", system)
         told.append(browser._tell_keychain())
-    assert told == [True, False, False]  # a Mac, once; Windows has no keychain prompt to explain
+    assert told == [True, False, False]
     browser._save_auto_record({**browser._auto_record(), "told": False})
     monkeypatch.setattr(host_browser.sys, "platform", "win32")
     assert browser._tell_keychain() is False and not browser._auto_record()["told"]
@@ -553,14 +522,13 @@ async def test_chrome_that_finds_no_certificate_to_choose_hands_the_choice_to_th
     browser = fake.browser
     gate = tab_at(fake, tmp_path, requested="https://ef.example.test:8443/")
     forever = asyncio.get_running_loop().create_future()
-    fake.next_navigation = lambda: forever  # a page waiting for a certificate never answers
+    fake.next_navigation = lambda: forever
     assert await browser.sign_in_with_certificate(gate) == "certificate_unmatched"
     assert browser._auto_record()["origins"] == [] and browser.signing_in == {} and not browser.shown
-    assert forever.cancelled()  # the navigation that waited is let go of
-    # The owner's own step follows as before, in a Chrome shown to them.
+    assert forever.cancelled()
     await browser.show_for_owner(gate)
     assert browser.shown and len(fake.launches) == 3
-    assert chosen(browser.profile) is None  # the origin is not chosen for in the Chrome the owner chooses in
+    assert chosen(browser.profile) is None
 
 
 async def test_a_keychain_that_does_not_let_chrome_use_the_key_is_told_apart_from_no_certificate(tmp_path, monkeypatch):
@@ -574,7 +542,7 @@ async def test_a_keychain_that_does_not_let_chrome_use_the_key_is_told_apart_fro
     assert await browser.sign_in_with_certificate(gate) == "certificate_unmatched"
     fake.next_navigation = {"errorText": "net::ERR_NAME_NOT_RESOLVED"}
     with pytest.raises(BrowserError, match="browser_navigation_failed"):
-        await browser.sign_in_with_certificate(gate)  # a page that fails for another reason is not a certificate step
+        await browser.sign_in_with_certificate(gate)
     assert browser._auto_record()["origins"] == [] and browser.signing_in == {}
 
 
@@ -584,8 +552,8 @@ async def test_an_origin_chosen_for_that_still_asks_goes_to_the_owner_at_once_an
     browser._save_auto_record({"version": 1, "origins": ["https://ef.example.test:8443", "https://other.example.test:443"], "told": True})
     gate = tab_at(fake, tmp_path, requested="https://ef.example.test:8443/")
     assert await browser.sign_in_with_certificate(gate) == "certificate_unmatched"
-    assert len(fake.launches) == 1  # Chrome was not started again for nothing
-    assert browser._auto_record()["origins"] == ["https://other.example.test:443"]  # other origins keep choosing by themselves
+    assert len(fake.launches) == 1
+    assert browser._auto_record()["origins"] == ["https://other.example.test:443"]
 
 
 async def test_a_page_with_nothing_to_choose_for_or_a_chrome_the_owner_chose_in_is_left_to_the_owner(tmp_path, monkeypatch):
@@ -594,7 +562,7 @@ async def test_a_page_with_nothing_to_choose_for_or_a_chrome_the_owner_chose_in_
     plain = tab_at(fake, tmp_path, "http://ef.example.test/", requested="http://ef.example.test/")
     assert await browser.sign_in_with_certificate(plain) == "" and len(fake.launches) == 1
     secure = fake.add("secure", 2, tmp_path, "https://ef.example.test:8443/")
-    browser.shown = True  # a Chrome shown for a certificate keeps the choice the owner made in it
+    browser.shown = True
     assert await browser.sign_in_with_certificate(secure) == "" and len(fake.launches) == 1
     assert browser._auto_record()["origins"] == []
 
@@ -656,7 +624,7 @@ async def test_a_certificate_chosen_by_chrome_ends_the_step_with_no_card_and_no_
     result = await tools.call(key, {"reason": "certificate"}, member=1, scope=("turn", 1, 3), turn_id=2, conversation_id=3,
                               private=True, approver="auto", language="en", announce=None)
     assert result.ok and order == ["auto", "snapshot"] and json.loads(result.text)["status"] == "certificate_chosen"
-    assert browser.handback == {}  # nothing is left waiting for the owner
+    assert browser.handback == {}
 
 
 @pytest.mark.parametrize(("system", "shown", "state"), [
@@ -671,7 +639,6 @@ def test_a_member_window_is_never_on_a_macs_screen(monkeypatch, system, shown, s
 
 
 async def test_a_minimized_mac_window_is_not_brought_back_by_selecting_its_tab(tmp_path, monkeypatch):
-    # Page.bringToFront on a minimized window puts it back on the screen (measured on a Mac).
     for system, fronted in (("darwin", False), ("win32", True)):
         monkeypatch.setattr(host_browser.sys, "platform", system)
         (tmp_path / system).mkdir()
@@ -694,7 +661,6 @@ async def test_the_launch_a_mac_makes_to_be_seen_is_a_windowed_chrome_with_its_b
     started, launched = [], host_browser.LaunchedChrome
 
     class Chrome(launched):
-        # The Chrome made to be seen outlives the app, so it is a plain subprocess (`LaunchedChrome`), never an asyncio one.
         def __init__(self, argv):
             started.append(argv)
             super().__init__([sys.executable, "-c", "raise SystemExit(13)"])
@@ -758,8 +724,6 @@ async def serve(reader, writer):
 
 
 def visible_windows(pid):
-    """The windows of the process on the desktop the owner works on that are on the screen (Windows): shown, not minimized
-    and not placed far off it."""
     import ctypes
     from ctypes import wintypes
     user = ctypes.WinDLL("user32")
@@ -798,7 +762,7 @@ async def test_native_chrome_shown_for_a_certificate_keeps_the_pages_and_the_ses
         await host_page.evaluate(browser, other, "document.cookie = 'carried=1; path=/'")
         assert not browser.shown
         if os.name == "nt":
-            assert not visible_windows(browser.process.pid)  # on a desktop of its own
+            assert not visible_windows(browser.process.pid)
         ids = (gate.id, other.id)
         await browser.show_for_owner(gate)
         assert browser.shown and (gate.id, other.id) == ids and browser.tabs[gate.id] is gate and browser.live(other)
@@ -810,14 +774,13 @@ async def test_native_chrome_shown_for_a_certificate_keeps_the_pages_and_the_ses
         assert (await bounds_of(browser, gate))["windowState"] == "normal" and (await bounds_of(browser, gate))["left"] > -1000
         assert (await bounds_of(browser, other))["left"] == -32000
         if os.name == "nt":
-            assert visible_windows(browser.process.pid)  # the owner's own desktop
+            assert visible_windows(browser.process.pid)
         shown_process = browser.process
         await browser.tuck_away(gate)
         bounds = await bounds_of(browser, gate)
         assert (bounds["windowState"] == "minimized") if sys.platform == "darwin" else (bounds["left"] == -32000)
         if os.name == "nt":
             assert not visible_windows(shown_process.pid)
-        # Chrome stays the shown one, working: the pages of every member load as before.
         assert browser.shown and await host_page.navigate(browser, other, base + "/again")
         assert (await host_page.evaluate(browser, gate, "document.title"))[0] == "Staff area"
         await browser._stop()
@@ -832,14 +795,13 @@ async def test_native_chrome_shown_for_a_certificate_keeps_the_pages_and_the_ses
         site.close()
 
 
-MTLS = os.environ.get("RAPHAEL_MTLS_FIXTURE")  # the file `mtls_fixture.py` wrote: a client certificate and the sites
+MTLS = os.environ.get("RAPHAEL_MTLS_FIXTURE")
 MTLS_NATIVE = pytest.mark.skipif(sys.platform not in ("darwin", "win32") or not MTLS or host_browser.chrome_executable() is None,
                                  reason="needs a Mac or Windows throwaway machine with Chrome, a client certificate in its store "
                                         "and the sites of mtls_fixture.py (the workflow of the pull request)")
 
 
 def describe_windows(handles):
-    """What the Windows windows are (class, title, place), for a failure to say."""
     import ctypes
     from ctypes import wintypes
     user = ctypes.WinDLL("user32")
@@ -854,7 +816,6 @@ def describe_windows(handles):
 
 
 def onscreen_windows(pid):
-    """The windows of the process that are on the Mac's screen (not minimized, not hidden), or None without Quartz."""
     try:
         import Quartz
     except ImportError:
@@ -874,21 +835,20 @@ async def test_native_chrome_chooses_a_client_certificate_by_itself_and_no_windo
     monkeypatch.setattr(host_browser, "AUTO_WAIT_S", 10)
     answer = f"CLIENT-CN={fixture['common_name']}"
     browser = HostBrowser(tmp_path / "profile")
-    waiting = "browser_navigation_waiting|browser_certificate_needed"  # a Chrome with nothing to offer may answer or wait
+    waiting = "browser_navigation_waiting|browser_certificate_needed"
 
     async def page_text(tab):
         return ((await host_page.evaluate(browser, tab, "document.body.innerText"))[0] or "").strip()
 
     async def windows():
-        await asyncio.sleep(1.5)  # a window takes a moment to show or to go
+        await asyncio.sleep(1.5)
         if sys.platform == "win32":
-            return visible_windows(browser.process.pid)  # the owner's desktop: the background Chrome has its own
+            return visible_windows(browser.process.pid)
         return onscreen_windows(browser.process.pid)
 
     try:
         tab, _ = await browser.open_tab(1, tmp_path, 10)
         other = await browser.new_tab(2, tmp_path, 11)
-        # The background Chrome has no chooser: the page waits, as it does for a member.
         try:
             raw = await asyncio.wait_for(browser.command(tab, "Page.navigate", {"url": fixture["site"]}), 12)
         except TimeoutError:
@@ -902,18 +862,16 @@ async def test_native_chrome_chooses_a_client_certificate_by_itself_and_no_windo
         print(f"TIMING auto sign-in (relaunch and load): {time.monotonic() - began:.1f} s", flush=True)
         assert not browser.shown and browser.live(other) and other.ready
         if sys.platform == "win32":
-            assert isinstance(browser.process, host_browser.DesktopChrome)  # still the background Chrome, on a desktop of its own
+            assert isinstance(browser.process, host_browser.DesktopChrome)
         assert await page_text(tab) == answer
         if (found := await windows()) is not None:
             assert found == []
-        # Chrome starting from nothing writes the noted origin before it launches: the page needs no step at all.
         await browser._stop()
         again, _ = await browser.open_tab(1, tmp_path, 10)
         began = time.monotonic()
         assert await host_page.navigate(browser, again, fixture["site"])
         print(f"TIMING restart and load with the noted origin: {time.monotonic() - began:.1f} s", flush=True)
         assert await page_text(again) == answer
-        # A site whose authority none of the certificates here is issued by: nothing to choose, so the owner's step follows.
         began = time.monotonic()
         with pytest.raises(BrowserError, match=waiting):
             await host_page.navigate(browser, again, fixture["other"])
@@ -922,17 +880,15 @@ async def test_native_chrome_chooses_a_client_certificate_by_itself_and_no_windo
         await browser.show_for_owner(again)
         assert browser.shown
         if (found := await windows()) is not None:
-            assert found, "the owner's window is on the screen"  # and Chrome's own chooser, which is a window of its own
+            assert found, "the owner's window is on the screen"
             if sys.platform == "win32":
                 print(f"WINDOWS while the owner chooses: {describe_windows(found)}", flush=True)
-        # The owner chooses or cancels in the chooser and presses Done: here the page is left, which closes the chooser.
         await browser.command(again, "Page.navigate", {"url": "about:blank"})
         await browser.tuck_away(again)
         member = await browser.new_tab(2, tmp_path, 11)
         await browser.activate(member)
         await browser.activate(again)
         if (found := await windows()) is not None:
-            # Nothing is on the screen after the owner is done, nor for a new member window or a selected one.
             assert found == [], f"windows on the screen: {describe_windows(found) if sys.platform == 'win32' else found}"
     finally:
         await browser._stop()

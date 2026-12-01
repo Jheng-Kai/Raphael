@@ -1,5 +1,3 @@
-"""An import of Team skills says what it is doing and can be stopped, and stopping it leaves nothing behind (R-SKILL-38)."""
-
 import asyncio
 import contextvars
 import sys
@@ -29,7 +27,6 @@ async def test_an_import_says_each_step_and_how_many_skills_it_has_read(rig, tmp
     assert steps[0][0] == "fetch" and steps[-1][0] == "install"
     reads = [(done, total) for step, done, total in steps if step == "read"]
     assert reads == [(1, 3), (2, 3), (3, 3)]
-    # The steps come in their order: nothing is read before it is fetched, nothing installed before it is read.
     order = [step for step, _, _ in steps]
     assert order == sorted(order, key=["fetch", "read", "install"].index)
 
@@ -59,7 +56,6 @@ async def test_cancelling_a_clone_ends_git_and_keeps_nothing(rig, tmp_path, monk
     folders = []
 
     def hanging(args, env, timeout):
-        """A git that does not finish, and ends at the import's token as the real one is killed by it."""
         if "config" in args:
             return type("Done", (), {"returncode": 0, "stdout": "", "stderr": ""})()
         folders.append(Path(args[-1]))
@@ -79,7 +75,6 @@ async def test_cancelling_a_clone_ends_git_and_keeps_nothing(rig, tmp_path, monk
         await importing
     assert killed.is_set()
     assert (await rig.call("skills.library.list"))["packages"] == []
-    # The folder the clone was made in is gone with it.
     assert folders and not folders[0].exists()
 
 
@@ -93,7 +88,6 @@ def test_the_real_git_runner_kills_its_program_at_the_token(tmp_path):
             skill_git._run([sys.executable, "-c", "import time; time.sleep(60)"], None, 120)
         assert time.monotonic() - began < 10
 
-    # In a context of its own: the token is the import's, and no other test is to find it set.
     contextvars.copy_context().run(run)
 
 
@@ -124,7 +118,6 @@ def test_an_import_that_is_writing_the_library_finishes_and_cannot_be_stopped():
         skill_progress.start(token, lambda step, done, total: None)
         skill_progress.commit()
         assert token.cancel() is False and not token.cancelled
-        # And a token that was cancelled before stops the next report.
         stopped = skill_progress.Token()
         assert stopped.cancel() is True
         skill_progress.start(stopped, None)

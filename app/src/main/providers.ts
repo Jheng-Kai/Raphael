@@ -1,4 +1,3 @@
-// Settings > Models: provider metadata is public; credentials live only in the input until sent.
 import { rememberLayerBack } from "./nav-history";
 import { keepEditedField } from "./nav-layers";
 import * as api from "./api";
@@ -25,7 +24,6 @@ export interface ProvidersView {
   query: string;
   kindQuery?: string;
   adding?: boolean;
-  /** The feature the directory was opened for from a model's choice (cleanup, stt, image, video): only kinds that can do it. */
   role?: string;
   accountSet?: boolean;
   fieldValues?: Partial<Record<"region" | "location", string>>;
@@ -50,7 +48,6 @@ const FIELD_CHOICES = {
 };
 const choicesFor = (field: "region" | "location") => FIELD_CHOICES[field].map((value) => ({ value, label: value }));
 const GROUP_TITLES = { official: () => t("providers.official"), gateway: () => t("providers.gateway"), local: () => t("providers.local") };
-/** What a kind must do for the feature the directory is for; the answer, quick questions and anything else take every kind. */
 const ROLE_NEEDS: Record<string, "text" | "stt" | "image" | "video"> = { cleanup: "text", stt: "stt", image: "image", video: "video" };
 const ROLE_LABELS: Record<string, () => string> = { quick: () => t("settings.quickModel"), cleanup: () => t("settings.035"), stt: () => t("settings.031"), image: () => t("media.image"), video: () => t("media.video") };
 const ROLE_NOTES: Record<string, () => string> = { cleanup: () => t("providers.forCleanup"), stt: () => t("providers.forStt"), image: () => t("providers.forImage"), video: () => t("providers.forVideo") };
@@ -58,9 +55,7 @@ const fitsRole = (kind: ProviderKind, role = ""): boolean => !ROLE_NEEDS[role] |
 const GROUP_NOTES = { official: () => t("providers.officialNote"), gateway: () => t("providers.gatewayNote"), local: () => t("providers.localNote") };
 const POPULAR = ["openrouter", "litellm", "portkey", "vercel"];
 const allowsMultiple = (kind: ProviderKind): boolean => kind.group === "local" || ["openai_compatible", "litellm", "bifrost"].includes(kind.kind);
-/** The kinds the core connects without a key (OPTIONAL_KEY_KINDS): a server on this computer and the self-hosted gateways. */
 const keyOptional = allowsMultiple;
-/** The field that holds the credential, beside which the page for getting one is offered. */
 const credentialField = (kind: ProviderKind): ProviderField | undefined => kind.fields.find(secret);
 const editorFields = (kind: ProviderKind): (ProviderField | "name")[] =>
   [...(allowsMultiple(kind) ? ["name" as const] : []), ...kind.fields.filter(field => kind.group !== "local" || field !== "key")];
@@ -77,7 +72,6 @@ function editorChoices(field: "region" | "location", saved: boolean) {
   const choices = choicesFor(field);
   return saved ? [{ value: "", label: t("providers.unchanged") }, ...choices] : choices;
 }
-/** What a provider is, in one line: its official API, a model gateway, a cloud host or a server on this computer. */
 export function description(kind: ProviderKind): string {
   if (kind.kind === "openai_compatible") return t("providers.compatibleNote");
   if (kind.group === "official") return t("providers.officialAPI", { p0: kind.name });
@@ -128,7 +122,6 @@ function fieldsHTML(v: ProvidersView, kind: ProviderKind): string {
           `<label class="field"><textarea id="${esc(inputId(v, field))}" rows="3" autocomplete="off" spellcheck="false" aria-label="${esc(t("providers.pasteAccount"))}" placeholder="${esc(t("providers.pasteAccount"))}"${disabled}></textarea></label></div>`
       : field === "region" || field === "location"
         ? sel(editorChoices(field, !!v.open?.id), value, title, ` id="${esc(inputId(v, field))}" data-pv="field" data-pv-field="${field}" data-value="${esc(value)}"${disabled}`)
-        // The label above the field says what it is: a placeholder that repeats it says nothing twice.
         : fieldHTML("", value, { id: inputId(v, field), label: title, type: secret(field) ? "password" : "text", disabled: v.busy });
     const getKey = v.open?.view === "setup" && !provider?.has_key && field !== "service_account" && field === credentialField(kind) && kind.docs_url ? btn(esc(t("providers.getKey")), "pv-link", ` data-pv="docs" data-k="pv-docs"${disabled}`) : "";
     return `<div class="pv-field"><div class="pv-label-row"><label class="pv-label" for="${esc(inputId(v, field))}">${esc(title)}</label>${getKey}</div><div class="svc-line">${control}</div></div>`;
@@ -199,8 +192,6 @@ function statusNote(provider: ModelProvider): string {
 }
 
 export function providersHTML(v: ProvidersView): string {
-  // ChatGPT is a sign-in, shown with the subscription accounts rather than as an API key. A card has no switch: it opens the
-  // provider's models. A provider turned off in an earlier version says so and offers 啟用.
   const rows = v.providers.filter((p) => p.id !== "chatgpt").map((p) => `<div class="row row-open pv-item">` +
     btn(`<span class="ic">${providerMark(p.kind)}</span><span class="lbl"><span class="t">${esc(p.name)}</span><span class="d">${esc(statusNote(p))}</span></span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "pv-open", ` data-pv="open" data-id="${esc(p.id)}" data-k="pv-open:${esc(p.id)}" aria-haspopup="dialog"`) +
     (p.enabled ? "" : btn(esc(t("providers.enable")), "sm", ` data-pv="enable" data-id="${esc(p.id)}" data-k="pv-enable:${esc(p.id)}" aria-label="${esc(t("providers.switch", { p0: p.name }))}"${v.busy ? " disabled" : ""}`)) +
@@ -213,7 +204,6 @@ export function providersHTML(v: ProvidersView): string {
     (v.state === "failed" ? btn(esc(t("providers.retry")), "", ' data-pv="retry" data-k="pv-retry"') : "") + `</section>`;
 }
 
-/** `lead`: what comes before the providers in the directory, the subscription sign-ins (cli-brains.ts cliDirectoryHTML). */
 export function providersAddHTML(v: ProvidersView, lead = ""): string {
   return dialogHTML(v, lead);
 }
@@ -269,7 +259,6 @@ export function createProviders(host: ProvidersHost) {
   }
   const redraw = (carryForm = true) => {
     if (!host.visible()) return;
-    // Carry input drafts between DOM drawings, never into page state or HTML attributes.
     const inputs = [...host.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.pv-field input:not([type="file"]), .pv-field textarea')];
     const drafts = new Map((carryForm ? inputs : []).map((input) => [input.id, input.value]));
     const active = document.activeElement as HTMLElement | null;
@@ -390,7 +379,6 @@ export function createProviders(host: ProvidersHost) {
     const id = open?.id;
     if (!id || state.busy || open.view !== "settings") return;
     const name = providerOf(state)?.name ?? kindOf(state)?.name ?? "";
-    // The red dialog asks (R-UI-56); the provider is removed only by its red button.
     if (!(await confirmDelete(name, { words: { title: t("confirm.deleteTitle", { p0: name }), hint: t("providers.removeHint"), action: t("members.delete") } }))) return;
     if (state.open !== open || state.busy) return;
     state.busy = true; state.error = null; redraw();
@@ -407,7 +395,7 @@ export function createProviders(host: ProvidersHost) {
     try {
       const { models } = await api.providersModels(id);
       if (mine === modelLoads && state.open?.id === id) { state.models = models; redraw(); }
-    } catch { /* Keep the current result if a refresh fails. */ }
+    } catch { }
   }
 
   async function testSaved(id: string) {
@@ -464,12 +452,10 @@ export function createProviders(host: ProvidersHost) {
     catch { state.error = "error"; }
     finally { state.busy = false; redraw(); }
   }
-  /** The dialog on screen in words the way back keeps: the list of kinds (`pv:dir`) or one provider (`pv:openai:4`, `pv:openai:new`). */
   function navView(): string {
     if (state.open) return `pv:${state.open.kind}:${state.open.id ?? "new"}`;
     return state.adding ? "pv:dir" : "";
   }
-  /** Shows the dialog `navView` named, or closes it for "". */
   function showNavView(key: string): void {
     if (!key) { if (state.open || state.adding) close(); return; }
     if (key === "pv:dir") { if (!state.adding || state.open) directory(); return; }
@@ -481,7 +467,6 @@ export function createProviders(host: ProvidersHost) {
   return {
     view: () => state, load,
     openRepair(id: string): void {
-      // `connect` opens the directory; `connect:<feature>` opens it for one feature, with only the kinds that can do it.
       if (id === "connect" || id.startsWith("connect:")) { directory(id.slice("connect:".length)); return; }
       const provider = state.providers.find(p => p.id === id);
       if (provider) {

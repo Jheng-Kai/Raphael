@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { buildGrid, heatmapSVG, level, monthLabels, weeksThatFit } from "./heatmap";
 
-/** `n` days up to Wednesday 14 October, oldest first, with words from `words(k)` for day k from today. */
 function days(n: number, words: (back: number) => number = () => 0) {
   const out = [];
   for (let k = n - 1; k >= 0; k--) {
@@ -28,7 +27,7 @@ describe("buildGrid", () => {
     const grid = buildGrid(days(30, (k) => (k === 0 ? 50 : 0)), 3);
     expect(grid.weeks).toHaveLength(3);
     const last = grid.weeks[2];
-    expect(last[0].date).toBe("2026-10-11"); // Sunday
+    expect(last[0].date).toBe("2026-10-11");
     expect(last[3]).toMatchObject({ date: "2026-10-14", words: 50, state: 4 });
     expect(last[4].state).toBe("future");
     expect(last[6].state).toBe("future");
@@ -38,10 +37,10 @@ describe("buildGrid", () => {
     const grid = buildGrid(days(10, (k) => (k === 2 ? 5 : 0)), 3);
     const cells = grid.weeks.flat();
     const at = (date: string) => cells.find((c) => c.date === date)!;
-    expect(at("2026-09-27").state).toBe("nodata"); // before the list
-    expect(at("2026-10-11").state).toBe("nodata"); // before the first dictation (the 12th)
+    expect(at("2026-09-27").state).toBe("nodata");
+    expect(at("2026-10-11").state).toBe("nodata");
     expect(at("2026-10-12").state).toBe(4);
-    expect(at("2026-10-13").state).toBe(0); // after it, a day without words
+    expect(at("2026-10-13").state).toBe(0);
   });
 
   test("paging back shows older weeks, and says when there are none older", () => {
@@ -66,12 +65,10 @@ describe("labels and drawing", () => {
   });
 
   test("a month that begins in the last weeks ends at the grid's right edge instead of running past it", () => {
-    // Up to Monday 2 November 2026: November begins in the last column, where its name has 18 px, less than 「11 月」.
     const november = Array.from({ length: 30 }, (_, k) => ({ date: new Date(Date.UTC(2026, 10, 2, 12) - (29 - k) * 86_400_000).toISOString().slice(0, 10), dictations: 1, words: 10 }));
     const svg = heatmapSVG(buildGrid(november, 5));
     const width = svg.match(/<svg class="heat" width="(\d+)"/)![1];
     expect(svg).toContain(`<text class="ax" x="${width}" y="164" text-anchor="end">11 月</text>`);
-    // A month with room keeps its place at its first column.
     expect(svg).toMatch(/<text class="ax" x="\d+" y="164">10 月<\/text>/);
   });
 

@@ -1,9 +1,3 @@
-"""Cloud session provisioning for a future guarded computer adapter.
-
-These are not agent tools or RPCs: CDP access must stay behind the existing VM
-grant/lifecycle. No arbitrary browser actions or host execution are exposed here.
-"""
-
 import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit

@@ -1,8 +1,3 @@
-"""What a routine's run may read: the team, its skill's own files, the app's recent failures.
-
-The data floor exists so that commands and file tools cannot WRITE the app's database, credentials, vault or core files; what a
-run needs of its own material it reads through the tools meant for it, and those never open the database, vault, keys or `.env`."""
-
 from types import SimpleNamespace
 
 import pytest
@@ -30,7 +25,6 @@ async def test_a_routines_run_reads_the_team_as_its_member_does_in_the_conversat
     assert overview.ok and {item["name"] for item in overview.data["members"]} >= {"蛋博士"}
     work = await rig.service.background_owner_tool(task, "team_work", {"days": 3})
     assert work.ok
-    # The reads of the owner's data run through the app's own services (wired by the app); here the run is authorised for them.
     from raphael_core.management import BACKGROUND_READS, background_management
     assert {"settings_read", "conversation_list", "dictionary_list", "memory_document_read"} <= BACKGROUND_READS
     asked = {"settings_read": {}, "dictionary_list": {}, "conversation_list": {"member_id": health.id}}
@@ -48,7 +42,7 @@ async def test_the_team_reads_stay_closed_to_a_room_and_to_everything_that_is_no
     assert not (await rig.service.background_owner_tool(routine_task(rig, team, health, scope="room", room_id=1),
                                                        "team_work", {})).ok
     with pytest.raises(RpcError):
-        await team.members.admin_tool(health.id, "team_work", {})  # not a conversation, not a run: still closed
+        await team.members.admin_tool(health.id, "team_work", {})
     for name in ("member_update", "group_delete", "settings_update"):
         assert not (await rig.service.background_owner_tool(routine_task(rig, team, health), name, {"id": 1})).ok, name
 
@@ -120,7 +114,6 @@ def test_what_a_colleague_handed_a_member_is_read_as_the_colleagues_in_every_for
     assert turn_speakers(brief)[0] == "Raphael" and turn_speakers(delegated)[0] == "Raphael"
     assert turn_speakers(owners)[0] == "owner" and turn_speakers(routine)[0] == "routine"
     assert owner_lines([exchange, brief, delegated, routine]) == () and owner_lines([owners]) == ("主人要求你每天檢查",)
-    # a member's own work, handed to itself, names itself and is not a colleague's
     assert not from_colleague(made(route="worker", source="worker", peer_id=5))
 
 
@@ -134,7 +127,6 @@ WRITE_ACTIONS = ({"action": "member_routine_update", "arguments": {"id": 1, "mem
 
 
 async def test_a_routines_run_reads_any_member_with_no_card_and_a_change_still_asks(setup):
-    """A team health check once raised a card for each member it read (16, two timed out) and was cancelled."""
     from raphael_core.management import background_management, background_requires_approval
 
     rig, team = setup
@@ -148,9 +140,8 @@ async def test_a_routines_run_reads_any_member_with_no_card_and_a_change_still_a
         for arguments in WRITE_ACTIONS:
             assert background_requires_approval("member_manage", arguments), arguments
             assert rig.service._gate.tier("member_manage", arguments) == Tier.T3
-            with pytest.raises(RpcError):  # without the owner's yes for this very action
+            with pytest.raises(RpcError):
                 team.members.authorize_management(health.id, "member_manage", arguments, interactive=False)
         for name in ("member_update", "member_create"):
             assert background_requires_approval(name, {"id": 1, "name": "x"})
-    # Outside a run nothing is asked on account of the run.
     assert not background_requires_approval("member_manage", WRITE_ACTIONS[0])

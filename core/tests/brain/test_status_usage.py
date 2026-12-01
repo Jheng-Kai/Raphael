@@ -1,5 +1,3 @@
-"""OpenRouter account usage through real RPC handlers and an HTTP mock, without credentials."""
-
 import asyncio
 
 import httpx
@@ -166,7 +164,6 @@ async def test_status_usage_refreshes_expired_cache_without_blocking_dictation(u
     assert endpoint.requests == [KEY]
 
     await router.call("settings.set", {"key": "cleanup_model", "value": "openai/gpt-6-luna"})
-    # A newer cleanup contact must not make the older key usage look fresh.
     await finalize(router, "Hello")
     endpoint.data[KEY]["usage_monthly"] = 4.5
     endpoint.gate = asyncio.Event()
@@ -179,7 +176,6 @@ async def test_status_usage_refreshes_expired_cache_without_blocking_dictation(u
     result = await asyncio.wait_for(finalize(router, "Hello"), 0.2)
     assert result["cleaned"] is True
     assert endpoint.requests == [KEY, KEY]
-    # Account usage and key limits never change the app's own spend tracking or budget.
     spend = (await router.call("status.get", {}))["spend"]
     assert spend["month_usd"] == pytest.approx(0.0004)
     assert spend["limit_usd"] is None
@@ -232,7 +228,7 @@ async def test_status_usage_cannot_restore_old_key_data_after_key_changes(usage_
     _, router, keys, clock = usage_brain(endpoint)
     await router.call("secrets.set_openrouter_key", {"key": KEY})
     endpoint.gate = asyncio.Event()
-    endpoint.ignore_cancellation = True  # A response racing cancellation still must be discarded.
+    endpoint.ignore_cancellation = True
     clock.now_ms += 60_000
     await status(router)
     await asyncio.wait_for(endpoint.started.wait(), 1)
@@ -265,7 +261,6 @@ async def test_status_usage_key_store_failure_hides_cache(usage_brain):
     def locked():
         raise RuntimeError("private vault details")
 
-    # A store that fails fails whether it is read or only looked at (keychain.py).
     keys.get = keys.peek = locked
     inaccessible = await status(router)
     assert inaccessible["state"] == "error" and inaccessible["error"] == "auth"
@@ -286,7 +281,7 @@ async def test_older_background_check_cannot_overwrite_a_newer_same_key_check(
     clock.now_ms += 60_000
     await status(router)
     await asyncio.wait_for(endpoint.started.wait(), 1)
-    pending = brain._key_refresh_task  # Synchronize the older request before reading public status.
+    pending = brain._key_refresh_task
 
     endpoint.data[KEY]["usage_monthly"] = 6.7
     await router.call(newer_check, {"key": KEY} if newer_check.startswith("secrets.") else {})

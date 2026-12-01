@@ -1,19 +1,3 @@
-"""Compare speech-to-text engines on the user's own recordings.
-
-    uv run python -m raphael_core.evaluate.stt --data ../eval/data --engines qwen3-asr,sensevoice
-
-Every `NN.wav` in the data folder is decoded by each engine and compared with the reference text in
-`NN.txt`. The results are printed and written to `stt_results.csv` in the data folder, one row per
-engine: the mean character error rate (see metrics.py; lower is better), the real-time factor (the
-time spent decoding divided by the length of the audio; below 0.3 keeps a short dictation inside
-the 2 s budget) and the mean seconds per clip. `stt_clips.csv` beside it has one row per engine and
-clip, with what the engine heard, to see where the mistakes are.
-
-Loading a model is not counted, and neither is one untimed decoding of the first clip that comes
-first, which absorbs the one-off start-up cost of the runtime. A model that is not downloaded yet is
-downloaded first.
-"""
-
 import argparse
 import csv
 import logging
@@ -31,17 +15,15 @@ from raphael_core.evaluate import use_utf8_output
 from raphael_core.evaluate.metrics import cer
 from raphael_core.paths import models_dir
 
-# The engines take 20 seconds of speech at most per call.
 MAX_SEGMENT_SECONDS = 20.0
-# A longer clip is cut at its quietest moment within this many seconds before the limit.
 _CUT_SEARCH_SECONDS = 4.0
-_CUT_FRAME = SAMPLE_RATE // 10  # the loudness is measured over 100 ms
+_CUT_FRAME = SAMPLE_RATE // 10
 RTF_TARGET = 0.3
 
 
 @dataclass(frozen=True)
 class Clip:
-    name: str  # "01"
+    name: str
     wav: Path
     reference: str
 
@@ -54,7 +36,7 @@ class ClipResult:
     hypothesis: str
     cer: float
     audio_seconds: float
-    seconds: float  # spent decoding
+    seconds: float
 
 
 @dataclass(frozen=True)
@@ -62,13 +44,11 @@ class EngineSummary:
     engine: str
     clips: int
     mean_cer: float
-    rtf: float  # total decoding time / total audio time
-    mean_seconds: float  # per clip
+    rtf: float
+    mean_seconds: float
 
 
 def find_clips(data_dir: Path) -> tuple[list[Clip], list[str]]:
-    """The clips in `data_dir` (every `NN.wav` that has a `NN.txt` with text in it), in name
-    order, and the names of the recordings that have no usable reference text."""
     clips: list[Clip] = []
     unusable: list[str] = []
     for wav in sorted(Path(data_dir).glob("*.wav")):
@@ -86,11 +66,6 @@ def find_clips(data_dir: Path) -> tuple[list[Clip], list[str]]:
 
 
 def split_long(samples: np.ndarray, max_seconds: float = MAX_SEGMENT_SECONDS) -> list[np.ndarray]:
-    """`samples` in pieces of `max_seconds` at most, for the engines to decode one by one.
-
-    A cut falls in the quietest 100 ms of the last few seconds before the limit, where there is
-    most likely a pause between words. Joined again, the pieces are the whole.
-    """
     limit = round(max_seconds * SAMPLE_RATE)
     search = round(_CUT_SEARCH_SECONDS * SAMPLE_RATE)
     pieces: list[np.ndarray] = []
@@ -114,10 +89,8 @@ def evaluate_engine(
     clock: Callable[[], float] = time.perf_counter,
     on_clip: Callable[[ClipResult], None] | None = None,
 ) -> list[ClipResult]:
-    """Decode every clip with `engine`, timing each with two readings of `clock`."""
     if not clips:
         return []
-    # Not timed: the first decoding of a process also sets up the runtime.
     engine.transcribe(split_long(read_wav(clips[0].wav))[0])
     results = []
     for clip in clips:
@@ -187,7 +160,6 @@ def write_clips_csv(path: Path, results: list[ClipResult]) -> None:
 
 
 def _download_progress(name: str) -> Callable[[int, int], None]:
-    """A progress callback for the model manager that reports every tenth of a download."""
     last = -1
 
     def report(done: int, total: int) -> None:

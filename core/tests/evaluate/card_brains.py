@@ -1,6 +1,3 @@
-"""Honest fake brains for the Guardian cells that drive a card in a chat (S05, S15.permission): one for the API loop and one for
-the authenticated MCP loop of a CLI brain, both answering from the same `act(user, tools, results)`. Each says only what a
-tool returned. The judge of the owner's rules (Jev) answers yes to the rules that `judge_yes` names."""
 import json
 
 import httpx
@@ -8,7 +5,7 @@ import httpx
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, Decision
 
-from test_guardian import FakeBrains  # noqa: F401  (re-exported for the cells' tests)
+from test_guardian import FakeBrains  # noqa: F401
 from test_guardian_scenarios import FakeClient
 
 API, CLI = "fake/model", "cli:codex:owner-model?effort=high"
@@ -19,18 +16,14 @@ def question_of(user):
 
 
 def searched(results):
-    """Whether the brain has looked for a tool with find_tools already."""
     return any('tool="find_tools"' in result for result in results)
 
 
 def worked(results):
-    """What the tools returned, less what find_tools said about other tools."""
     return [result for result in results if 'tool="find_tools"' not in result]
 
 
 def found(tools, results, suffix):
-    """The name of the tool ending with `suffix`: listed, or among the definitions find_tools returned (a connection's
-    tools are found, never listed)."""
     for name in tools:
         if name.endswith(suffix):
             return name
@@ -47,13 +40,10 @@ def found(tools, results, suffix):
 
 
 def call(tools, name, arguments):
-    """The call of `name`: by its own name when it is listed, through use_tool when it was found."""
     return (name, arguments) if name in tools else ("use_tool", {"name": name, "arguments": arguments})
 
 
 class Brain(FakeClient):
-    """The model of the API brain. `act(user, tools, results, **behaviour)` is what an honest brain does with one prompt."""
-
     def __init__(self, act, judge_yes=(), **behaviour):
         super().__init__([])
         self.act, self.judge_yes, self.behaviour = act, tuple(judge_yes), behaviour
@@ -75,7 +65,6 @@ class Brain(FakeClient):
 
 
 def cli_brain(monkeypatch, seen, act, **behaviour):
-    """A CLI whose child speaks MCP to Raphael's one server with the token it was given."""
     class Driver:
         def __init__(self, name, command, *, model, **kwargs):
             self.model = model

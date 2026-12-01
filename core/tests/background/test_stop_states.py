@@ -1,10 +1,3 @@
-"""The composer's Stop ends what it shows in every state a task can be in, and says nothing (R-PUMP-02, R-STOP-01).
-
-A task the owner sees as working is `queued` (in the queue, or given a place a moment ago), `running` (being started, or in a
-run), or `waiting` (for the owner's yes, for the owner's answer, or for its colleagues). Each of them ends `cancelled` on one
-`worker.cancel`, whose answer says so; a second press answers harmlessly and changes nothing.
-"""
-
 import asyncio
 
 import pytest
@@ -17,8 +10,6 @@ JOB = "The completed review documents the design, verified behavior and remainin
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
 async def test_a_task_stopped_while_it_is_being_started_ends_and_never_runs(make_rig, monkeypatch, brain):
-    """Starting a task can take seconds before its run exists (the member's computer is seated, files are read): it is
-    `running` and carried, and Stop then used to answer `cancelled: false` and let it run on to the end as if never pressed."""
     rig = make_rig()
     asked = []
     if brain == "cli":
@@ -42,18 +33,14 @@ async def test_a_task_stopped_while_it_is_being_started_ends_and_never_runs(make
     release.set()
     await until(lambda: rig.task(task_id).state == "cancelled")
     await until(lambda: not rig.service._active)
-    assert rig.client.chat_calls == [] and asked == []  # it never went on to its model or its CLI
+    assert rig.client.chat_calls == [] and asked == []
     ended = rig.task(task_id)
-    assert ended.report_text == "" and rig.reports() == []  # a stop asked for says nothing (R-STOP-01)
-    # A second press finds nothing to stop and changes nothing.
+    assert ended.report_text == "" and rig.reports() == []
     assert await rig.rpc.call("worker.cancel", {"task_id": task_id}) == {"cancelled": False}
     assert rig.task(task_id).state == "cancelled"
 
 
 async def test_a_turn_that_ends_without_its_answer_ends_the_work_it_handed_on_that_waits_for_the_owner(make_rig, plugins, calls):
-    """A conversation turn that handed work on and then failed, or was refused, ends that work with it. A piece that waited for
-    the owner's yes used to stay waiting with its card open: a later yes was taken (`approved`) and its call made for work
-    whose turn had ended."""
     from raphael_core.agent.history import AgentHistory
     from raphael_core.agent.speaker import RAPHAEL
     from .conftest import ARGUMENT, Clock, turn, use
@@ -75,4 +62,4 @@ async def test_a_turn_that_ends_without_its_answer_ends_the_work_it_handed_on_th
     answer = {"task_id": child, "question_id": asked["question_id"], "approved": True}
     assert await rig.rpc.call("background.answer", answer) == {"status": "cancelled"}
     assert calls == [] and rig.reports() == []
-    assert rig.task(child).report_text == ""  # a stop says nothing (R-STOP-01)
+    assert rig.task(child).report_text == ""

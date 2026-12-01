@@ -1,6 +1,3 @@
-"""Fixtures for the plugins' tests: a vault in memory, and servers that live in the test (the
-database fixture `conn` is the whole suite's)."""
-
 from contextlib import asynccontextmanager
 
 import pytest
@@ -15,7 +12,6 @@ from . import fake_server
 
 @pytest.fixture(autouse=True)
 def calls():
-    """What the fake servers' tools were asked to do, by tool name; empty at the start."""
     fake_server.CALLS.clear()
     yield fake_server.CALLS
     fake_server.CALLS.clear()
@@ -27,12 +23,10 @@ def vault() -> MemoryVault:
 
 
 class Servers:
-    """The opener of the tests: a server is in-process, found by its name in the config."""
-
     def __init__(self) -> None:
         self.by_name = {}
         self.opened: list[tuple[str, dict[str, str], dict[str, str]]] = []
-        self.active = 0  # connections that are open now
+        self.active = 0
 
     def add(self, name: str, **kwargs):
         self.by_name[name] = fake_server.build(**kwargs)

@@ -1,4 +1,3 @@
-// The parts of the field that are more than a tag: a toggle's arrow, a task's box, an equation drawn by KaTeX.
 import type { Node as PMNode } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
 import type { EditorView, NodeView } from "prosemirror-view";
@@ -7,7 +6,6 @@ import { t } from "./i18n";
 
 type Position = () => number | undefined;
 
-/** A control inside the text that is not text: the editor leaves it alone, and so do its mutations. */
 function control(tag: string, className: string): HTMLElement {
   const element = document.createElement(tag);
   element.className = className;
@@ -15,7 +13,6 @@ function control(tag: string, className: string): HTMLElement {
   return element;
 }
 
-/** A press on a control changes the document without taking the caret from the words. */
 function press(element: HTMLElement, act: () => void): void {
   element.addEventListener("mousedown", event => event.preventDefault());
   element.addEventListener("click", event => { event.preventDefault(); act(); });
@@ -24,7 +21,6 @@ function press(element: HTMLElement, act: () => void): void {
 
 const reaches = (event: Event, ...controls: (HTMLElement | undefined)[]): boolean => controls.some(element => element?.contains(event.target as Node));
 
-/** A toggle: the summary's line with its arrow, and what is under it while it is open. */
 export class ToggleView implements NodeView {
   dom = document.createElement("div");
   contentDOM = this.dom;
@@ -72,7 +68,6 @@ export class SummaryView implements NodeView {
     if (!parent) return;
     const { state } = this.view, open = !parent.node.attrs.open;
     let tr = state.tr.setNodeMarkup(parent.pos, undefined, { ...parent.node.attrs, open });
-    // A closed toggle hides its lines: the caret does not stay in them.
     if (!open && state.selection.from > parent.pos + 1 + parent.node.firstChild!.nodeSize) tr = tr.setSelection(TextSelection.create(tr.doc, parent.pos + 1 + parent.node.firstChild!.nodeSize - 1));
     this.view.dispatch(tr);
     this.view.focus();
@@ -86,7 +81,6 @@ export class SummaryView implements NodeView {
   ignoreMutation(mutation: { target: Node }): boolean { return !this.contentDOM.contains(mutation.target); }
 }
 
-/** An item of a list: a plain one is the browser's, a task has its box. */
 export class ItemView implements NodeView {
   dom = document.createElement("li");
   contentDOM: HTMLElement;
@@ -124,7 +118,6 @@ export class ItemView implements NodeView {
   ignoreMutation(mutation: { target: Node }): boolean { return !this.contentDOM.contains(mutation.target) || (mutation.target === this.dom); }
 }
 
-/** An inline equation: one unit, drawn; Backspace after it puts its source back (composer-rich-field.ts). */
 export class MathInlineView implements NodeView {
   dom = control("span", "cmp-math");
   constructor(private node: PMNode) { this.draw(); }
@@ -142,7 +135,6 @@ export class MathInlineView implements NodeView {
   ignoreMutation(): boolean { return true; }
 }
 
-/** A display equation: the LaTeX the owner writes, and the equation drawn under it. */
 export class MathBlockView implements NodeView {
   dom = document.createElement("div");
   contentDOM = document.createElement("div");

@@ -1,5 +1,3 @@
-"""The computer's housekeeping: a size from the engine, old scratch cleared, a UTF-8 locale. No Docker: the existing fakes, and the shell scripts run for real where one is there."""
-
 import logging
 import os
 import shutil
@@ -19,13 +17,9 @@ SHELL = shutil.which("sh")
 
 
 def earlier_layer(raw, layer="12"):
-    """A computer as a layer before 13 made it: its own label and image (and no locale in its environment)."""
     raw["Config"]["Labels"][f"{LABEL}.layer"] = layer
     raw["Image"] = "sha256:the-layer-before"
     return raw
-
-
-# --- 1. a UTF-8 locale ------------------------------------------------------------------------------------------------
 
 
 def test_the_computer_runs_with_a_utf8_locale(tmp_path):
@@ -36,18 +30,15 @@ def test_the_computer_runs_with_a_utf8_locale(tmp_path):
         assert "LANG=C.UTF-8" in environment and "LC_ALL=C.UTF-8" in environment
 
 
-# --- 2. the shared computer's size follows the engine ----------------------------------------------------------------
-
-
 @pytest.mark.parametrize("memory_gib,cpus,expected", [
-    (7.5, 8, (6, 4)),        # today's numbers on an engine of that size
-    (7.8, 20, (6, 8)),       # the owner's Docker Desktop: about half of 15.7 GB, every logical CPU
-    (2.0, 1, (4, 2)),        # clamped up
+    (7.5, 8, (6, 4)),
+    (7.8, 20, (6, 8)),
+    (2.0, 1, (4, 2)),
     (3.0, 3, (4, 2)),
-    (15.7, 20, (12, 8)),     # clamped down, 12.56 floors then clamps
+    (15.7, 20, (12, 8)),
     (64.0, 64, (12, 8)),
-    (10.0, 12, (8, 6)),      # floor(8.0) and half of 12
-    (11.0, 5, (8, 2)),       # floor(8.8) is 8 and half of 5 is 2
+    (10.0, 12, (8, 6)),
+    (11.0, 5, (8, 2)),
 ])
 def test_the_size_rule_clamps_memory_to_4_to_12_gib_and_cpus_to_2_to_8(memory_gib, cpus, expected):
     assert sized(int(memory_gib * GIB), cpus) == expected
@@ -96,7 +87,7 @@ async def test_an_engine_that_cannot_be_asked_leaves_the_numbers_it_always_had(d
     vm.run = runner
     with caplog.at_level(logging.WARNING):
         assert await vm.machine_size(target) == module.SHARED_SIZE == (6, 4)
-    assert target.remote not in vm.sizes  # a guess is not kept: the next start asks again
+    assert target.remote not in vm.sizes
 
 
 async def test_an_engine_that_fails_while_asked_leaves_the_numbers_it_always_had(desktop):
@@ -130,7 +121,6 @@ async def test_a_running_shared_computer_of_another_size_is_updated_in_place_onc
     assert (await vm.start(target))["ready"]
     updates = [args for args, _ in runtime.calls if args[0] == "update"]
     assert updates == [["update", "--memory", "12g", "--memory-swap", "12g", "--cpus", "8", target.name]]
-    # Nothing was rebuilt or stopped, and the computer is still the one `compatible` accepts.
     assert not any(args[0] in ("rm", "stop", "restart") or args[:2] == ["run", "-d"] for args, _ in runtime.calls)
     assert runtime.raw["HostConfig"]["Memory"] == 12 * GIB and runtime.raw["HostConfig"]["NanoCpus"] == 8_000_000_000
     assert compatible(runtime.raw, target, vm.owner, runtime.image_id)
@@ -166,7 +156,7 @@ def test_a_shared_computer_is_compatible_at_any_size_the_rule_allows_and_no_othe
     vm, target, _ = desktop
     host = {"Memory": memory * GIB, "MemorySwap": swap * GIB, "NanoCpus": nano * 1_000_000_000}
     assert limits_match(host, target) is ok
-    host["Memory"] += 1  # not a whole GiB
+    host["Memory"] += 1
     assert not limits_match(host, target)
 
 
@@ -175,9 +165,6 @@ def test_a_members_own_computer_is_compatible_only_at_its_own_size(per_bot_deskt
     assert compatible(runtime.raw, target, vm.owner, runtime.image_id)
     runtime.raw["HostConfig"]["Memory"] = runtime.raw["HostConfig"]["MemorySwap"] = 6 * GIB
     assert not compatible(runtime.raw, target, vm.owner, runtime.image_id)
-
-
-# --- 3. old scratch ------------------------------------------------------------------------------------------------
 
 
 async def test_old_scratch_is_cleared_when_a_computer_is_prepared_and_once_a_day_after(desktop):
@@ -189,7 +176,6 @@ async def test_old_scratch_is_cleared_when_a_computer_is_prepared_and_once_a_day
         return [args for args, _ in runtime.calls if args[0] == "exec" and "find" in " ".join(args)]
     assert (await vm.start(target))["ready"]
     assert clearings() == [scratch_args(target)]
-    # Another tool call a moment later, and one an hour later: the same computer is not searched again.
     for later in (1010.0, 1000.0 + 3600):
         clock[0] = later
         vm.running.clear()
@@ -199,7 +185,6 @@ async def test_old_scratch_is_cleared_when_a_computer_is_prepared_and_once_a_day
     vm.running.clear()
     assert (await vm.start(target))["ready"]
     assert len(clearings()) == 2
-    # A computer that sleeps and wakes is prepared again, so it is cleared again at once.
     clock[0] += 10
     runtime.raw["State"]["Running"] = False
     vm.running.clear()
@@ -215,7 +200,6 @@ def test_the_cleanup_command_names_exactly_tmp_and_the_job_folder(desktop):
     script = args[-3]
     assert 'find /tmp -xdev -mindepth 1 -type f ! -path "/tmp/.*" -mmin +4320 -amin +4320 -delete' in script
     assert 'find "$1" -maxdepth 1 -type f \\( -name "*.log" -o -name "*.exit" \\) -mmin +10080 -delete' in script
-    # Three days, and seven; nothing is removed with rm, nothing recursive, nothing else is searched.
     assert " rm " not in script and "-r" not in script.replace("-mindepth", "").replace("-maxdepth", "")
 
 
@@ -279,7 +263,6 @@ async def test_detached_output_is_capped_without_changing_the_job_exit_code(desk
 
 @pytest.fixture
 def scratch(tmp_path):
-    """The cleanup command, run with a real POSIX shell and GNU find over a folder standing for /tmp and a job folder."""
     if SHELL is None:
         pytest.skip("A POSIX shell is required")
     version = subprocess.run([SHELL, "-c", "find --version"], capture_output=True, text=True)
@@ -310,7 +293,7 @@ def test_old_files_in_tmp_go_and_everything_else_stays(scratch):
     temporary, jobs, run, make = scratch
     old = make(temporary / "render" / "video.mp4", 5)
     read_lately = make(temporary / "tool.bin", 5)
-    os.utime(read_lately, (time.time(), time.time() - 5 * 86_400))  # written long ago but read a moment ago
+    os.utime(read_lately, (time.time(), time.time() - 5 * 86_400))
     recent = make(temporary / "render" / "new.mp4", 2)
     lock = make(temporary / ".X1-lock", 30)
     socket_dir_file = make(temporary / ".X11-unix" / "X1", 30)
@@ -323,11 +306,11 @@ def test_old_files_in_tmp_go_and_everything_else_stays(scratch):
 def test_job_logs_older_than_a_week_go_and_a_running_job_never_does(scratch):
     temporary, jobs, run, make = scratch
     finished_log, finished_exit = make(jobs / "aaaa.log", 8), make(jobs / "aaaa.exit", 8, "0")
-    running = make(jobs / "bbbb.log", 0.01)            # being written now, no exit file yet
-    quiet_running = make(jobs / "cccc.log", 6)         # a long job whose last line was days ago: its limit is six hours
+    running = make(jobs / "bbbb.log", 0.01)
+    quiet_running = make(jobs / "cccc.log", 6)
     recent_pair = make(jobs / "dddd.log", 1), make(jobs / "dddd.exit", 1, "0")
-    other = make(jobs / "notes.txt", 30)               # not a job's file
-    nested = make(jobs / "folder" / "eeee.log", 30)    # not one level down
+    other = make(jobs / "notes.txt", 30)
+    nested = make(jobs / "folder" / "eeee.log", 30)
     assert run().returncode == 0
     assert not finished_log.exists() and not finished_exit.exists()
     assert running.exists() and quiet_running.exists() and all(path.exists() for path in recent_pair)
@@ -353,9 +336,6 @@ def test_a_missing_job_folder_is_no_failure(scratch):
     assert run().returncode == 0 and not old.exists()
 
 
-# --- 4. an existing computer is made again once, keeping its workspace and sign-ins --------------------------------
-
-
 async def test_a_computer_of_the_layer_before_is_made_again_once_and_not_at_every_start(desktop):
     vm, target, runtime = desktop
     runtime.raw = earlier_layer(runtime.raw)
@@ -373,10 +353,8 @@ async def test_a_computer_of_the_layer_before_is_made_again_once_and_not_at_ever
     runtime.calls.clear()
     assert (await vm.start(target))["ready"]
     order = [(args[0], args[1] if len(args) > 1 else "") for args, _ in runtime.calls if args[0] in ("stop", "rm", "run")]
-    # Stopped, removed, made: one of each, and its workspace is never removed.
     assert order == [("stop", "--time"), ("rm", target.name), ("run", "-d")]
     assert not any(args[:2] == ["volume", "rm"] for args, _ in runtime.calls)
-    # The next starts find a computer of the layer, whole: nothing is made again.
     for _ in range(2):
         runtime.calls.clear()
         vm.running.clear()
@@ -408,7 +386,6 @@ async def test_a_member_computer_of_the_layer_before_is_made_again_once_too(per_
 
 
 async def made_again_once(vm, target, runtime):
-    """Started once, a computer of an earlier layer is stopped, removed and made again; the next start finds it whole."""
     original = vm.run
     mounts = runtime.raw["Mounts"]
     kept = []
@@ -442,8 +419,6 @@ async def made_again_once(vm, target, runtime):
 
 @pytest.mark.parametrize("layer", ["13", "14"])
 async def test_a_shared_computer_of_layer_13_is_made_again_once_on_layer_14_with_its_size_from_the_engine(desktop, layer):
-    # Layer 14 changed only the image (Google's Chrome on arm64). A layer 13 computer has this layer's environment (the
-    # locale), its screens and its limits; a shared one its size from the engine, which no layer before 13 had.
     vm, target, runtime = desktop
     runtime.raw = earlier_layer(runtime.raw, layer)
     runtime.raw["HostConfig"].update(Memory=8 * GIB, MemorySwap=8 * GIB, NanoCpus=6_000_000_000)
@@ -467,7 +442,7 @@ async def test_a_shared_computer_of_layer_13_in_another_shape_is_not_made_again(
     if change == "screens":
         raw["Config"]["Env"] = ["VNC_PW=private", "LANG=C.UTF-8", "LC_ALL=C.UTF-8", "RAPHAEL_SCREENS=1"]
     elif change == "shared size":
-        raw["HostConfig"]["NanoCpus"] = 16_000_000_000  # outside the bounds any shared computer is held in
+        raw["HostConfig"]["NanoCpus"] = 16_000_000_000
     elif change == "owner":
         raw["Config"]["Labels"][f"{LABEL}.owner"] = "someone-else"
     else:
@@ -489,11 +464,8 @@ async def test_every_shared_layer_before_13_is_recognised_with_its_screens_and_o
     raw = earlier_layer(runtime.raw, layer)
     raw["Config"]["Env"] = ["VNC_PW=private", "RAPHAEL_SCREENS=6"]
     assert known_previous(raw, target, vm.owner)
-    raw["HostConfig"]["NanoCpus"] = 8_000_000_000  # a size no layer ever made: somebody else's container
+    raw["HostConfig"]["NanoCpus"] = 8_000_000_000
     assert not known_previous(raw, target, vm.owner)
-
-
-# --- 5. the image -------------------------------------------------------------------------------------------------------
 
 
 def test_the_dockerfile_comment_about_root_is_true_and_the_layer_is_the_one_the_core_names():
@@ -501,9 +473,6 @@ def test_the_dockerfile_comment_about_root_is_true_and_the_layer_is_the_one_the_
     assert "Nothing in a computer is root" not in text and "sudo without a password" in text
     assert f'org.raphael.computer.layer="{module.IMAGE_LABELS[LABEL + ".layer"]}"' in text
     assert module.IMAGE.endswith("-v" + module.IMAGE_LABELS[LABEL + ".layer"])
-
-
-# --- 4. git trusts the mounted folders ----------------------------------------------------------------------------------
 
 
 def test_git_is_told_to_trust_exactly_the_mounted_projects_and_the_skills_folder(desktop):
@@ -516,7 +485,6 @@ def test_git_is_told_to_trust_exactly_the_mounted_projects_and_the_skills_folder
     assert command[:2] == ["sh", "-c"] and command[3] == "sh"
     assert command[4:] == [module.SKILLS, "/home/cua/projects/Repo", "/home/cua/projects/Repo (2)"]
     assert "git config --global --add safe.directory" in command[2] and "'*'" not in command[2]
-    # A computer without projects or a library names only what is there; the remote one has no skills mount.
     assert module.trust_args(replace(target, projects=(), library=None))[len(exec_args(target, [])) + 4:] == []
     assert module.trust_args(replace(target, remote="host", library=Path("/library"), projects=()))[len(exec_args(target, [])) + 4:] == []
 
@@ -529,7 +497,6 @@ def test_the_trust_command_writes_each_folder_once_and_keeps_names_with_spaces(d
                                                      ("/home/cua/projects/My Repo (2)", Path("/b"))))
     script = module.trust_args(target)[len(exec_args(target, [])) + 2]
     folders = [destination for destination, _ in target.projects]
-    # Each repository directly inside the skills folder is named too; a folder without one is not.
     skills = tmp_path / "skills"
     (skills / "pack" / ".git").mkdir(parents=True)
     (skills / "plain").mkdir()

@@ -1,7 +1,3 @@
-"""A model call that streams: the reply is read as it arrives, a long think is not a dead connection, a connection that
-went quiet is. Every request goes to an httpx.MockTransport (the stream is an async generator that waits where a model
-would), so no test touches the network."""
-
 import asyncio
 import json
 
@@ -22,13 +18,10 @@ def chunk(delta=None, finish=None, **rest):
 
 
 def sse(*events):
-    """Server-sent events: a dict is a data packet, a string is a line of its own (a comment, [DONE])."""
     return "".join(f"data: {json.dumps(e)}\n\n" if isinstance(e, dict) else f"{e}\n\n" for e in events).encode()
 
 
 def streaming(*parts, status=200, headers=None):
-    """A response whose body arrives in parts; a number is a wait, in seconds, before the next part."""
-
     async def body():
         for part in parts:
             if isinstance(part, (int, float)):
@@ -97,7 +90,7 @@ async def test_a_server_that_ignores_the_stream_and_answers_whole_is_still_read(
 
 async def test_a_server_that_says_done_has_finished_whether_or_not_it_named_a_reason():
     assert (await call(lambda request: streaming(sse(chunk({"content": "Hi."}), "data: [DONE]")))).content == "Hi."
-    last = b"data: " + json.dumps(chunk({"content": "Hi."}, "stop")).encode()  # no blank line after the final event
+    last = b"data: " + json.dumps(chunk({"content": "Hi."}, "stop")).encode()
     assert (await call(lambda request: streaming(last))).content == "Hi."
 
 
@@ -130,9 +123,6 @@ async def test_a_refusal_before_the_stream_starts_is_the_error_it_earns_with_the
     with pytest.raises(OpenRouterError) as error:
         await call(handler)
     assert error.value.kind == "rate_limit" and 29 <= classify(error.value).retry_after <= 30
-
-
-# --- silence -----------------------------------------------------------------------------------------------
 
 
 async def test_a_model_that_thinks_in_silence_is_waited_for_up_to_the_silence_it_is_given():
@@ -210,9 +200,6 @@ async def test_a_dead_host_is_given_up_on_at_the_connect_limit_not_the_silence(m
     assert seen[0]["connect"] == 30.0 and seen[0]["read"] == 1800
 
 
-# --- the other providers that speak the same wire --------------------------------------------------------------
-
-
 def compatible(http):
     return CompatibleProvider("openai", "https://api.openai.com/v1", lambda: "sk-test", http=http)
 
@@ -228,7 +215,7 @@ async def test_an_openai_compatible_provider_streams_too_and_asks_for_the_usage(
     turn = await call(handler, make=compatible, model="gpt-4.1")
     assert seen[0]["stream"] is True and seen[0]["stream_options"] == {"include_usage": True}
     assert (turn.content, turn.prompt_tokens, turn.completion_tokens) == ("Hi.", 7, 2)
-    assert turn.usage_known is False  # a price it does not know is not a free call
+    assert turn.usage_known is False
 
 
 def test_the_kinds_that_stream_are_kinds_there_are():
@@ -236,7 +223,6 @@ def test_the_kinds_that_stream_are_kinds_there_are():
     from raphael_core.brain.providers.presets import BY_KIND
 
     assert STREAMING_KINDS <= BY_KIND.keys()
-    # The ones that speak another wire than the OpenAI chat completions are never among them.
     assert not STREAMING_KINDS & {"anthropic", "bedrock", "vertex", "google", "mistral"}
 
 

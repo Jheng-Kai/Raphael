@@ -35,7 +35,6 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   function position(scroll = false): void {
     if (results) {
       const target = results[resultIndex];
-      // A turn can be drawn in several lines (conversation.ts threadItems).
       const matching = target ? marks.filter(mark => mark.closest<HTMLElement>("[data-key]")?.dataset.key?.replace(/:(?:after:\d+|answer)$/, "") === target.key) : [];
       index = matching.length ? marks.indexOf(matching[Math.min(target!.occurrence, matching.length - 1)]!) : -1;
     }
@@ -54,7 +53,6 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       for (let group = mark.closest('details'); group; group = group.parentElement?.closest('details') ?? null) {
         if (!group.open && !group.querySelector(':scope > summary')?.contains(mark)) group.open = true;
       }
-      // A collapsed owner preview must reveal the exact occurrence being visited.
       message?.classList.add("is-search-expanded");
       mark.scrollIntoView?.({ block: "center", inline: "nearest" });
     }

@@ -1,5 +1,3 @@
-"""A group is people reading the same messages: each decides for itself, in a turn of its own, and nothing hands out the
-floor or sums up. (Who speaks first and who may pass: test_room_turns.py.)"""
 from raphael_core.members.exchanges import MAX_ROUNDS
 from .test_exchanges import exchange, team, send, finish, history  # noqa: F401
 

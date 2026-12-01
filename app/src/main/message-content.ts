@@ -1,4 +1,3 @@
-// One typed reply parser for history, streaming, search and copy. Only generated tags enter HTML.
 import { highlightHTML } from "./conversation";
 import { IS_MAC } from "../shared/platform";
 import { getLocale, t } from "./i18n";
@@ -14,7 +13,6 @@ import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serv
 
 export { bareUrl, linkDestination, messageUrl, tableCells } from "./markdown-text";
 
-// Team file chips keep their own opener. Other paths can become links after the core checks them.
 const TEAM_FILE = /^\/home\/cua\/team\/[^\s<>"'`]+$/;
 export function fileChipHTML(label: string, attrs: string, title = t("agent.openFile")): string {
   return `<button type="button" class="btn team-file"${attrs} title="${esc(title)}">${ico("file")}<span>${label}</span></button>`;
@@ -23,7 +21,6 @@ const LOCAL_PATH = /^(?:\/(?!\/)|[A-Za-z]:[\\/])/;
 const drivePath = (path: string): string => !IS_MAC && /^\/?[A-Za-z]:[\\/]/.test(path)
   ? path.replace(/^\/(?=[A-Za-z]:)/, "").replace(/\//g, "\\") : path;
 
-/** Decode only the local path. Line references can change its label, never its opening target. */
 function fileUrlPath(target: string): { path: string; hasSuffix: boolean; lines: string } | null {
   const match = /^file:\/\/(?:localhost)?(\/[^?#]*)(\?[^#]*)?(?:#(.*))?$/i.exec(target);
   if (!match) return null;
@@ -37,7 +34,6 @@ function fileUrlPath(target: string): { path: string; hasSuffix: boolean; lines:
   } catch { return null; }
 }
 
-/** A path as inline code, pressable once checked; `name` shows it by its name instead, with the whole path as its title. */
 function pathHTML(path: string, query: string, teamChip = true, name?: string, lines = ""): string {
   if (teamChip && TEAM_FILE.test(path)) {
     const base = (lines && name) || path.slice(path.lastIndexOf("/") + 1);
@@ -56,25 +52,16 @@ function barePath(text: string, at: number): string {
   return path?.replace(/[.,;!?]+$/, "") ?? "";
 }
 
-/**
- * The files a conversation knows, by stored id: the only ids an `attachment:<id>` link may open. A model writes such a link to a
- * file it delivered (the core reads the same form, members/library.py); the app opens it only when that file is the conversation's
- * own, and never by a path.
- */
 export type KnownFiles = ReadonlyMap<string, { name: string }>;
 const ATTACHMENT_LINK = /^(?:attachment:(?:attachments\/)?|attachments\/)([a-f0-9]{32}\.[a-z0-9]{1,12})$/;
-/** The stored id a link's target names, or null for any other target. */
 export const attachmentTarget = (target: string): string | null => ATTACHMENT_LINK.exec(target.trim())?.[1] ?? null;
-/** The known ids that words mention: a kept reply stays as drawn only while they are the same. */
 export function fileLinkStamp(text: string, files: KnownFiles | undefined): string {
   if (!files?.size || !text.includes("attachment")) return "";
   const ids = new Set<string>();
   for (const found of text.matchAll(/[a-f0-9]{32}\.[a-z0-9]{1,12}/g)) if (files.has(found[0])) ids.add(found[0]);
   return [...ids].sort().join(",");
 }
-/** Whether a link's target is of the `attachment:` kind, whatever follows: it never shows as raw text. */
 const isAttachmentLink = (target: string): boolean => attachmentTarget(target) !== null || /^attachments?:/i.test(target.trim());
-/** A link to a file of the conversation is its chip, which opens the file as every other chip of a file does; any other is its words alone. */
 function attachmentLinkHTML(target: string, label: string, files: KnownFiles | undefined, query: string): string {
   const id = attachmentTarget(target);
   const known = id ? files?.get(id) : undefined;
@@ -82,18 +69,12 @@ function attachmentLinkHTML(target: string, label: string, files: KnownFiles | u
   if (!known) return words ? highlightHTML(label, query) : "";
   return fileChipHTML(highlightHTML(words || known.name, query), ` data-act="attachment-open" data-id="${esc(id!)}" data-attachment-link`);
 }
-/**
- * A picture a model links by its stored id, `![words](attachment:<id>)`, is the same chip as a plain link to it (R-MSG-LINK-02):
- * the picture itself is the message the member sent it in, so it is not drawn twice. One the conversation does not have says,
- * in words, that it cannot be shown; a renderer that is not given the files (a group, search, copy) has only the words.
- */
 function pictureLinkHTML(target: string, label: string, files: KnownFiles | undefined, query: string): string {
   const id = attachmentTarget(target);
   if (!files || (id && files.has(id))) return attachmentLinkHTML(target, label, files, query);
   const words = label.trim();
   return highlightHTML(words ? t("chat.pictureMissing", { p0: words }) : t("chat.pictureMissingBare"), query);
 }
-/** Where an image's markdown `![words](target)` starting at `at` ends, with its words and target; null when it is not whole. */
 function imageAt(text: string, at: number): { label: string; target: string; end: number } | null {
   const middle = text.indexOf("](", at + 2);
   if (middle < 0) return null;
@@ -104,9 +85,8 @@ function imageAt(text: string, at: number): { label: string; target: string; end
 
 export function urlLabel(url: string): string {
   const parsed = new URL(url);
-  // A path in another script reads as the words it is, not as its percent codes.
   let path = parsed.pathname;
-  try { path = decodeURI(path); } catch { /* A broken code stays as it came. */ }
+  try { path = decodeURI(path); } catch { }
   return parsed.host + (path === "/" ? "" : path);
 }
 
@@ -115,12 +95,6 @@ export function shortUrl(url: string): string {
   return label.length > 32 ? label.slice(0, 31) + "…" : label;
 }
 
-/**
- * Plain words as HTML for the places that show text which is not a message (an event's notes, a card's words, a
- * routine's instructions): every character escaped, and each http or https address a link whose words are the address
- * itself, as it was written, never other words, so no text can show one address and open another. It opens in the
- * owner's browser through the window's one link opener (`link-opener.ts`); it has no tooltip, which would only repeat it.
- */
 export function linkedText(text: string): string {
   const start = /https?:\/\//gi;
   let out = "", from = 0;
@@ -135,7 +109,6 @@ export function linkedText(text: string): string {
   return out + esc(text.slice(from));
 }
 
-/** Owner messages keep their literal URLs and the slash names offered by the member. */
 export function ownerTextHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>): string {
   const tokens = /https?:\/\/|(?<!\S)\/\S+/gi;
   const words = (plain: string): string => mentionsHTML(plain, mentions, value => highlightHTML(value, query));
@@ -156,13 +129,11 @@ export function ownerTextHTML(text: string, query: string, mentions: readonly Me
   return html + words(text.slice(from));
 }
 
-/** An address only this machine or its network can open: no public page, so no title to read and no preview. */
 export function isLocalAddress(url: string): boolean {
   const host = new URL(url).hostname;
   return !host.includes(".") || /\.(?:local|internal|lan)$/.test(host) || /^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host);
 }
 
-/** The mark before a link's name: the site's own mark when the app knows it, else a plain link. */
 function siteMark(url: string): string {
   const id = serviceIconOf({ name: "", url });
   if (id && hasLogo(id)) return `<span class="link-mark logo-art" aria-hidden="true">${serviceLogoHTML(id)}</span>`;
@@ -170,12 +141,6 @@ function siteMark(url: string): string {
   return `<span class="link-mark" aria-hidden="true">${ico("link")}</span>`;
 }
 
-/**
- * A link  source chips: the site's
- * mark and the link's name, in the link colour, inside the words; the page's preview shows under the pointer
- * (`link-previews.ts`). A link with words of its own says them; a bare address says its site until the page's own
- * title is read (`data-link-title`), and an address of this machine says itself in full.
- */
 function linkChipHTML(url: string, labelHTML: string | null, query: string): string {
   const web = messageUrl(url), local = web && isLocalAddress(web);
   const name = labelHTML ?? highlightHTML(local ? urlLabel(url) : web ? new URL(web).host.replace(/^www\./, "") : new URL(url).pathname, query);
@@ -183,14 +148,9 @@ function linkChipHTML(url: string, labelHTML: string | null, query: string): str
     `${web ? ` data-link-url="${esc(url)}"` : ""}${labelHTML === null ? ` data-link-bare${web && !local ? " data-link-title" : ""}` : ""} rel="noreferrer noopener">${siteMark(url)}<span class="link-name">${name}</span></a>`;
 }
 
-/** A letter or digit of any script: what an underscore must not sit between to be emphasis. */
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
-/**
- * The owner's own words, drawn as Markdown the way a reply's are: but an address is a plain link in the words (not a chip with its
- * site's mark), a /name the owner's skill, an @ a mention, and a path just words, since it is the owner who wrote them.
- */
-export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: ReadonlyMap<string, number>; /** A group draws an address as the chip a reply's is (R-UI-82). */ chips?: boolean }
+export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: ReadonlyMap<string, number>; chips?: boolean }
 
 function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords, inLink = false): string {
   let out = "", at = 0, plain = "";
@@ -222,18 +182,15 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
         flush(); out += owner || inLink ? `<code>${highlightHTML(code, query)}</code>` : pathHTML(code, query); at = end + marker.length; continue;
       }
     }
-    // An unfinished image must never become an automatic link preview while streaming.
     if (markdown && text.startsWith("![", at)) {
       const image = imageAt(text, at);
       if (!inLink && image && isAttachmentLink(image.target)) { flush(); out += pictureLinkHTML(image.target, image.label, files, query); at = image.end; continue; }
-      // One to a stored file still arriving shows its words, never the part of its target that has come.
       const middle = text.indexOf("](", at + 2);
       if (!image && middle >= 0 && /^attachments?[:/]/i.test(text.slice(middle + 2))) { plain += text.slice(at + 2, middle); at = text.length; continue; }
       const end = text.indexOf(")", at + 2);
       plain += text.slice(at, end < 0 ? text.length : end + 1); at = end < 0 ? text.length : end + 1; continue;
     }
     if (markdown && !inLink && text[at] === "[") {
-      // A later link starts its own label even when an earlier opening bracket was never closed.
       let middle = at + 1, brackets = 1;
       for (; middle < text.length; middle++) {
         if (text[middle] === "\\" && middle + 1 < text.length) middle++;
@@ -255,8 +212,6 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
           const html = link(target, owner ? label : decodeEntities(label));
           if (html) { flush(); out += html; at = end; continue; }
           if (isAttachmentLink(target)) { flush(); out += attachmentLinkHTML(target, label, files, query); at = end; continue; }
-          // A local destination keeps a distinct label beside the path. A matching file name or a URL with a query
-          // or fragment uses the file name as the path's display, with the whole path a hover away (R-UI-185).
           if (LOCAL_PATH.test(target) || target.startsWith("/")) {
             flush();
             const said = drivePath(label.trim().replace(/^(`+)(.+)\1$/, "$2").trim());
@@ -271,7 +226,6 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
     }
     const raw = /^https?:\/\//i.test(text.slice(at, at + 8)) ? bareUrl(text.slice(at)) : "";
     if (raw) {
-      // The owner's address stays words (the owner's text links it): its underscores and stars are not emphasis.
       if (owner && !owner.chips && markdown && messageUrl(raw)) { urls.add(messageUrl(raw)!); plain += raw; at += raw.length; continue; }
       const html = link(raw);
       if (html) { flush(); out += html; at += raw.length; continue; }
@@ -285,7 +239,6 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       if (path) { flush(); out += pathHTML(path, query, false); at += path.length; continue; }
     }
     if (markdown && text[at] === "<") {
-      // Angle-bracket autolinks predate the HTML forms and keep their own syntax.
       const rest = owner ? "" : text.slice(at);
       const auto = /^<(https?:\/\/[^\s<>]+)>/i.exec(rest);
       const html = auto ? link(auto[1]) : null;
@@ -307,11 +260,9 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
           }
           at = pair.end; continue;
         }
-        // The whole literal tag is escaped together, including anything that looks like a URL or Markdown.
         flush(); out += highlightHTML(text.slice(at, tag.end), query); at = tag.end; continue;
       }
       if (!owner && /^<\/?[a-z][\w:-]*\s/i.test(rest)) {
-        // An unfinished tag can arrive with a partial URL in one of its attributes.
         const close = text.indexOf(">", at);
         const end = close < 0 ? text.length : close + 1;
         flush(); out += highlightHTML(text.slice(at, end), query); at = end; continue;
@@ -326,14 +277,12 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
     if (markdown && depth < 8 && /[*_~]/.test(text[at])) {
       const marker = text[at + 1] === text[at] ? text.slice(at, at + 2) : text[at];
       if (marker === "~") { plain += text[at++]; continue; }
-      // An underscore run touching a letter, digit or CJK character is part of the word (GFM): `connections_list` is no emphasis.
       const intraword = (index: number, step: 1 | -1): boolean => {
         if (text[at] !== "_") return false;
         while (text[index] === "_") index += step;
         return WORD_CHAR.test(text[index] ?? "");
       };
       if (intraword(at - 1, -1)) { plain += text[at++]; continue; }
-      // A star or underscore followed by a space opens nothing (2 * 3 * 4), and one after a space closes nothing.
       if (/\s/.test(text[at + marker.length] ?? " ")) { plain += marker; at += marker.length; continue; }
       let end = text.indexOf(marker, at + marker.length);
       while (end > at + marker.length && (intraword(end + marker.length, 1) || /\s/.test(text[end - 1]))) end = text.indexOf(marker, end + marker.length);
@@ -358,14 +307,12 @@ export type MessageBlock =
   | { type: "table"; source: string; headers: string[]; align: ("left" | "center" | "right")[]; rows: string[][]; htmlRows?: { head: TableCell[][]; body: TableCell[][] } }
   | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean }
   | { type: "image"; source: string; alt: string; url: string }
-  /** A toggle, `<details>` with its `<summary>`: `body` is Markdown of its own. */
   | { type: "details"; source: string; summary: string; body: string; open: boolean; complete: boolean };
 
 type TableCell = { tag: "th" | "td"; source: string };
 
 const DETAILS_OPEN = /^\s*<details(\s[^>]*)?>/i;
 
-/** Direct children of a structural HTML container, or null if its content has another shape. */
 function htmlChildren(text: string, names: readonly string[]): HtmlElement[] | null {
   const children: HtmlElement[] = [], next = /\S/g;
   for (let match = next.exec(text); match; match = next.exec(text)) {
@@ -454,7 +401,6 @@ export function parseMessageBlocks(text: string, streaming = false, owner = fals
         const cells = tableCells(lines[i]); rows.push(headers.map((_, index) => cells[index] ?? "")); i++;
       }
       const source = lines.slice(start, i).join("\n");
-      // A cut row is provisional until its newline or the final stored reply arrives.
       if (streaming && i === lines.length && !text.endsWith("\n")) pending.push(source);
       else { flush(); blocks.push({ type: "table", source, headers, rows, align: separators.map(cell => cell.endsWith(":") ? cell.startsWith(":") ? "center" : "right" : "left") }); }
       i--; continue;
@@ -479,7 +425,6 @@ export function parseMessageBlocks(text: string, streaming = false, owner = fals
       } else if (!owner) {
         const tag = htmlTagAt(normalized, at);
         if (!tag) continue;
-        // Even discarded attributes and raw code spans are opaque to the image and block scanner.
         tokens.lastIndex = tag.end - offsets[i];
         if (tag.closing) continue;
         if (tag.name === "img") {
@@ -531,7 +476,6 @@ function textHTML(text: string, query: string, urls: Set<string>, depth = 0, fil
       const task = /^\[([ xX])\]\s+(.*)$/.exec(item[4]);
       out += `<li${task ? ' class="message-task"' : ""}>${task ? `<input type="checkbox" disabled${task[1] !== " " ? " checked" : ""} aria-label="${esc(task[2])}">` : ""}${inline(task ? task[2] : item[4], query, true, urls, 0, [], files, owner)}`;
     } else if (lists.length && /^ {2,}\S/.test(line)) {
-      // Indented words under an item carry on that item.
       out += "<br>" + inline(line.trim(), query, true, urls, 0, [], files, owner);
     } else {
       closeList();
@@ -561,12 +505,9 @@ function textHTML(text: string, query: string, urls: Set<string>, depth = 0, fil
   flush(); closeList(); return out;
 }
 
-/** The most characters a cell may show for its column to count as short words (a number, a level, a label). */
 const SHORT_CELL = 12;
-/** The words a table cell shows, near enough to tell a short one: a link by its words, code and emphasis without their marks. */
 const shownWords = (cell: string): string => cell.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[`*_~]/g, "").trim();
 
-/** The toggles of messages the owner opened or closed by hand: a thread is drawn again at every change, and they stay as left. */
 export const toggleStates = new Map<string, boolean>();
 
 function blockHTML(block: MessageBlock, query: string, urls: Set<string>, streaming = false, files?: KnownFiles, depth = 0): string {
@@ -588,11 +529,9 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
       if (!children.length) return words(inner);
       return children.map(child => child.type === "text" ? words(child.source) : draw(child)).join("");
     }
-    // These flow containers can hold both Markdown and other generated blocks.
     return `<${name}>${children.map(draw).join("")}</${name}>`;
   }
   if (block.type === "table") {
-    // A column of short words keeps each on one line, and the long text wraps in the room left (R-UI-167).
     const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...shownWords(row[i] ?? "")].length <= SHORT_CELL));
     const cell = (source: string, tag: "th" | "td", i: number): string => {
       const words = (text: string): string => inline(text, query, true, urls, 0, [], files);
@@ -615,7 +554,6 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
   }
   if (block.type === "image") return `<section class="rich-block message-image" data-image-url="${esc(block.url)}"><header class="rich-head"><span>${esc(block.alt || t("chat.image"))}</span><span>${esc(new URL(block.url).host)}</span></header><div class="rich-image-body"><button type="button" class="btn sm" data-rich-act="load-image">${esc(t("chat.loadImage"))}</button></div></section>`;
   const diagram = block.type === "diagram";
-  // A form still arriving is half a JSON document: the owner sees that a card is coming, not its source.
   if (!diagram && !block.complete && streaming && isAnswerFormKind(block.info)) return `<section class="rich-block answer-form-pending" role="status"><header class="rich-head"><span>${esc(t("chat.formPending"))}</span></header></section>`;
   if (!diagram && block.complete) {
     const form = parseAnswerForm(block.info, block.source);
@@ -625,11 +563,9 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
   return `<section class="rich-block message-code${diagram ? " message-diagram" : ""}" data-source="${esc(block.source)}" data-language="${esc(block.language)}" data-complete="${block.complete}" data-query="${esc(query)}"><header class="rich-head"><span class="rich-language">${esc(diagram ? t("chat.diagram") : block.language || t("chat.code"))}</span><div>${iconBtn("copy", t(diagram ? "chat.copySource" : "chat.copyCode"), ' data-rich-act="copy-source" data-act="copy-code"')}${diagram ? iconBtn("steps", t("chat.viewSource"), ` data-rich-act="view-source" aria-expanded="${showSource}"`) + iconBtn("external", t("chat.expandBlock"), ' data-rich-act="expand" hidden') : ""}</div></header><div class="diagram-view"${diagram ? "" : " hidden"}></div><pre><code>${highlightHTML(block.source, query)}</code></pre>${diagram ? `<p class="rich-note">${esc(t(block.complete ? "chat.diagramFallback" : "chat.diagramStreaming"))}</p>` : ""}</section>`;
 }
 
-/** `mentions` are the addresses of the owner's words, drawn as chips (a reply's `@` is just text). */
 export const messageHTML = (text: string, query = "", markdown = false, mentions: readonly MentionTarget[] = [], files?: KnownFiles): string => markdown
   ? parseMessageBlocks(composioText(text)).map(block => blockHTML(block, query, new Set(), false, files)).join("") : inline(text, query, false, new Set(), 0, mentions);
 
-/** One block of the owner's Markdown: in the owner's bubble a block is the plain thing itself (no card), drawn in the bubble's own colours. */
 function ownerBlockHTML(block: MessageBlock, query: string, owner: OwnerWords): string {
   switch (block.type) {
     case "html": return `<p>${highlightHTML(block.source, query)}</p>`;
@@ -647,16 +583,11 @@ function ownerBlockHTML(block: MessageBlock, query: string, owner: OwnerWords): 
   }
 }
 
-/**
- * The owner's own message as Markdown, the way a reply is drawn (headings, lists, tasks, quotes, code, tables, equations, toggles):
- * what the composer showed is what the bubble shows. Its addresses, /skills and @mentions are the owner's (OwnerWords).
- */
 export function ownerMessageHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>, chips = false): string {
   const owner: OwnerWords = { mentions, skills, chips };
   return parseMessageBlocks(text, false, true).map(block => ownerBlockHTML(block, query, owner)).join("");
 }
 
-/** A thread is drawn again on every change, and a reply that has finished reads the same each time. */
 const finished = new Map<string, string>();
 function remembered(key: string, make: () => string): string {
   const known = finished.get(key);
@@ -667,7 +598,6 @@ function remembered(key: string, make: () => string): string {
   return made;
 }
 
-/** Rich cards are siblings of text bubbles, including in authored multi-message replies. */
 export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles): string {
   const draw = (): string => {
     let html = "", words = "";
@@ -682,19 +612,16 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
     }
     flush(); return html;
   };
-  // A forecast card marks today, so a kept reply lasts the day.
   return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${query}\0${fileLinkStamp(text, files)}\0${text}`, draw);
 }
 export function messageUrls(text: string): string[] {
   const urls = new Set<string>(); parseMessageBlocks(text).forEach(block => { if (block.type === "text" || block.type === "html" || block.type === "table") blockHTML(block, "", urls); }); return [...urls];
 }
-/** The addresses of finished words, one per line, for the cards under a reply. */
 export const rememberedUrls = (text: string): string[] => {
   const known = remembered(`urls\0${text}`, () => messageUrls(text).join("\n"));
   return known ? known.split("\n") : [];
 };
 
-/** Copy rendered Markdown as text, preserving full addresses even when their labels are short. */
 export function messagePlainText(text: string, markdown = false, action?: string, spoken = false): string {
   text = publicEventText(text);
   if (!markdown) return text;
@@ -716,7 +643,6 @@ function plainTextBlock(block: MessageBlock, spoken: boolean): string {
   for (const link of el.querySelectorAll<HTMLAnchorElement>("a")) {
     if (spoken) continue;
     const url = link.dataset.url!;
-    // A bare address copies as itself, whatever its chip says on screen (its site, or the page's title once read).
     link.textContent = link.hasAttribute("data-link-bare") || link.textContent === url || (messageUrl(url) && link.textContent === shortUrl(url)) ? url : `${link.textContent} (${url})`;
   }
   const read = (node: Node): string => {

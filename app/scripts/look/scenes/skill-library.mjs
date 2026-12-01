@@ -1,8 +1,6 @@
-// Team skills in Settings: packages, who may use each, and the importer.
 import { scene, click, type, wait, waitGone, settings, scroll, focus, key, check, hover, sideButton, dropFile, lookCall, paste } from "./steps.mjs";
 import { memberSettingsPage } from "./member-settings.mjs";
 
-/** What the core refuses an import with: its kind, its reason and what the reason names (members/skill_errors.py). */
 const MB = 1024 * 1024;
 const REFUSALS = {
   "clash-single": ["clash/single", ["taken", "clash", { skill: "pdf-read", held_by: "pdf", off: false, incoming: "" }]],
@@ -11,13 +9,11 @@ const REFUSALS = {
   "repo": ["owner/missing", ["not_found", "repo", { repo: "owner/missing" }]],
   "network": ["owner/offline", ["download", "network", {}]],
   "document": ["owner/bad-doc", ["skill", "front_matter", { file: "skills/bad/SKILL.md", line: 4 }]],
-  // A Git address fetched by the system's git (members/skill_git.py): what is wrong, said with the one thing that helps.
   "git-sign-in": ["git@gitlab.example.com:group/handbook.git", ["source", "git_sign_in", { host: "gitlab.example.com" }]],
   "git-host-key": ["ssh://git@gitlab.example.com/group/handbook.git", ["source", "git_host_key", { host: "gitlab.example.com" }]],
   "git-network": ["https://gitlab.example.com/group/handbook.git", ["download", "git_network", { host: "gitlab.example.com" }]],
   "git-missing": ["git@git.example.org:team/tools.git", ["source", "git_missing", {}]],
 };
-/** What the core answers when what was put in is no skill: the facts the window hands to Raphael's conversation (members/skill_intake.py). */
 const HANDOFFS = [
   { match: "https://example.com/handbook", handoff: { kind: "link", label: "https://example.com/handbook", address: "https://example.com/handbook" } },
   { match: "team-handbook.pdf", handoff: { kind: "file", label: "team-handbook.pdf" } },
@@ -27,14 +23,12 @@ const HANDOFFS = [
 const LAZY_TEXT = "---\nname: lazy-mode\ndescription: Do the least that works\n---\nRead [how](actions/how.md) before you act.";
 const list = [...settings("skills"), wait(".skl-pack")];
 const opened = [...list, click('[data-skl="open"][data-key="set:1"]'), wait('.skl-page .skl-skills .skl-skill')];
-// 匯入 is in the page's header and opens the importer's dialog.
 const importing = [...list, click('[data-skl="import-open"]'), wait(".skl-dlg #skl-input")];
 export default [
   scene("skill-library", "Plugins and standalone skills have separate sections and equal rows", [...list, check("skill-library")]),
   scene("skill-library-row-lit", "A plugin's row under the pointer is lit across its whole card, corners and all", [...list, hover('[data-skl="open"][data-key="set:1"]'), check("skill-library-row-lit")]),
   scene("skill-library-doc-alone", "A skill alone opens on its own page: its controls, a quote of its words and where it came from, then its document", [
     ...list, click('[data-skl="open-skill"][data-key="skill:3"]'), wait(".skl-doc-page .skl-doc .ans"), check("skill-library-doc-alone")]),
-  // Settings has no right click and no ⋯: a package is deleted from its page's trash, which asks in the red dialog.
   scene("skill-library-page-remove", "A plugin's page has its trash beside its update button; it asks in the red dialog naming the package", [
     ...opened, click('.skl-page-actions [data-skl="remove"][data-key="set:1"]'), wait(".mb-dialog.mb-delete"), check("skill-library-page-remove")]),
   scene("skill-library-open", "The way back and the plugin title, then access, the update button and the switch on its row; a quote of its words holds where it came from; each skill row opens its page.", [...opened, check("skill-library-open")]),
@@ -54,9 +48,6 @@ export default [
     key("Escape"), waitGone(".skl-page"), check("skill-library-back")], { skillPackages: true }),
   scene("skill-library-access", "Who may use a package: the whole team, or the characters ticked, in one menu that stays open while names are ticked; each row leads with a face (the team's own picture for the whole team) and its check stands at the right", [
     ...list, click('[data-skl="access"][data-key="pack:2"]'), wait(".skl-access-menu [data-member]"), check("skill-library-access")]),
-  // The importer (R-SKILL-26) in its states: idle, a file dragged over it, a file chosen, what is no skill, the import under way at
-  // each step, cancelled back to idle, and the failures below.
-  // The menu of who may use a package stays short however many characters there are (R-SKILL-17).
   scene("skill-library-access-many", "With 25 characters the menu stays short: the whole team, a search, six rows in view and the rest scrolling, and 移除所有人 at its foot", [
     ...list, click('[data-skl="access"][data-key="pack:2"]'), wait(".skl-access-menu [data-member]"), check("skill-library-access-many")], { skillMembers: 25 }),
   scene("skill-library-access-search", "Typing in the menu's search narrows the characters to those that match, and what is ticked stays ticked", [
@@ -79,8 +70,6 @@ export default [
     wait('.skl-pack[data-skl-pack="pack:13"]'), check("skill-library-imported")]),
   scene("skill-library-import-failed", "A source with no SKILL.md says so in the importer and keeps it open", [
     ...importing, type("#skl-input", "nothing/here"), click('[data-skl="import-go"]'), wait(".skl-error"), check("skill-library-import-failed")]),
-  // What is no skill: the dialog says what it is and asks; only 請拉斐爾做 closes it and opens Raphael's own conversation with the
-  // owner's words (the source as readable words, a file as the message's own attachment) and Raphael's first answer, a question card.
   scene("skill-library-notskill", "A web page that is no skill: the dialog says what it is, with 換一個 and 請拉斐爾做", [
     ...importing, type("#skl-input", "https://example.com/handbook"), click('[data-skl="import-go"]'), wait(".skl-notice"), check("skill-library-notskill")],
     { skillHandoff: HANDOFFS }),
@@ -103,7 +92,6 @@ export default [
     ...importing, type("#skl-input", "https://example.com/handbook"), click('[data-skl="import-go"]'), wait(".skl-notice"), click('[data-skl="import-ask"]'),
     wait('[data-owner-question="skill-choice"]'), ...settings("skills"), wait(".skl-pack"), click('[data-skl="import-open"]'), wait(".skl-dlg #skl-input"),
     check("skill-library-handoff-back"), key("Escape"), waitGone(".skl-dlg")], { skillHandoff: HANDOFFS }),
-  // The import under way: the title names the source, the bar and one line say the step, 取消 is the only way out and really stops it.
   scene("skill-library-fetching", "A Git address being fetched: the title names the repository and the first step is getting the files", [
     ...importing, type("#skl-input", "git@gitlab.example.com:group/handbook.git"), click('[data-skl="import-go"]'),
     wait(".skl-import.is-busy .skl-bar"), check("skill-library-fetching")], { skillImportPending: true }),
@@ -116,13 +104,11 @@ export default [
   scene("skill-library-import-cancelled", "取消 stops the import: the core is told, and the dialog is the importer again with the address kept", [
     ...importing, type("#skl-input", "owner/slow-import"), click('[data-skl="import-go"]'), wait(".skl-import.is-busy .skl-bar"),
     lookCall("importStep", "read", 2, 7), click('[data-skl="import-cancel"]'), wait(".skl-zone"), check("skill-library-import-cancelled")], { skillImportPending: true }),
-  // Pasted text that is a skill but sends the model to other files cannot bring them: it is said, and the owner may keep the text alone.
   scene("skill-library-failed-needs-files", "A pasted skill that names other files says so, and asks for its folder instead", [
     ...importing, paste("#skl-input", { text: LAZY_TEXT }), wait(".skl-error"), check("skill-library-failed-needs-files")], { needsFiles: true }),
   scene("skill-library-needs-files-alone", "只匯入這段文字 imports the text as it is, once the owner says it needs nothing else", [
     ...importing, paste("#skl-input", { text: LAZY_TEXT }), wait(".skl-error"), click('[data-skl="import-alone"]'),
     wait('.skl-pack[data-skl-pack="pack:13"]'), check("skill-library-needs-files-alone")], { needsFiles: true }),
-  // An empty library, then the plugin it makes, what it leaves out and each failure in its own words.
   scene("skill-library-empty", "A library with nothing in it says so, and 匯入 stays in the header", [
     ...settings("skills"), wait(".skl-empty"), check("skill-library-empty")], { skillLibraryEmpty: true }),
   scene("skill-library-plugin-imported", "Skills of one name prefix imported from a GitHub link become one plugin that opens on its page at once", [

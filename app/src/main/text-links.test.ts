@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Words that are read whole show their web addresses as links (R-LINK-01): one helper draws them (`linkedText`), one
-// listener opens them (`link-opener.ts`), and every surface that reads words whole goes through both.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), openExternalUrl: vi.fn() }));
@@ -29,7 +27,6 @@ const links = (html: string): HTMLAnchorElement[] => {
   return [...box.querySelectorAll<HTMLAnchorElement>("a")];
 };
 const shown = (html: string): string[] => links(html).map(link => link.textContent ?? "");
-/** The words of the links that plain text becomes. */
 const linked = (text: string): string[] => shown(linkedText(text));
 const targets = (html: string): string[] => links(html).map(link => link.dataset.url ?? "");
 
@@ -116,7 +113,6 @@ describe("the link opener", () => {
   beforeAll(() => installLinkOpener());
   beforeEach(() => { opened.mockReset(); opened.mockResolvedValue(undefined); document.body.innerHTML = ""; });
 
-  /** Words with a link inside a row that opens on a press, as a list row or a card that opens does. */
   const row = (): { row: HTMLElement; link: HTMLAnchorElement; outer: ReturnType<typeof vi.fn> } => {
     const outer = vi.fn();
     const row = document.createElement("div");
@@ -181,7 +177,6 @@ describe("every surface that reads words whole", () => {
 
   const URL_IN_WORDS = "從任務看板同步。詳細內容請看https://notes.example.com/p/weekly-report-1f2e3d4c?pvs=4#summary。下週再確認。";
   const TARGET = "https://notes.example.com/p/weekly-report-1f2e3d4c?pvs=4#summary";
-  /** Mounted in a row that opens on a press, as a page's own delegated handler would be: the link alone opens, once. */
   const pressedOnce = (html: string): void => {
     const outer = vi.fn();
     const host = document.createElement("div");
@@ -221,14 +216,12 @@ describe("every surface that reads words whole", () => {
     const html = ownerQuestionHTML(question);
     expect(targets(html)).toEqual([TARGET, TARGET]);
     pressedOnce(html.replace(/(<b class="card-title[^>]*>)[\s\S]*?<\/b>/, "$1</b>"));
-    // A card title that is one line, cut short, stays words.
     expect(links(cardHTML({ title: TARGET, status: "done" }))).toEqual([]);
   });
 
   test("a permission card links the message it would send and the step it asks for", () => {
     const card: PermissionCard = { id: "p", source: "ask", kind: "tool", service: "Slack", tool: "SLACK_SEND_MESSAGE", summary: `讀取 ${TARGET}`, reason: null, digest: "d", always: false, state: "pending", expires_at_ms: 0,
       message: { workspace: "範例", to: "#規劃", body: URL_IN_WORDS } } as PermissionCard;
-    // The message it would send stands in its well; a step with no message shows the step itself there.
     pressedOnce(permissionCardHTML(card));
     pressedOnce(permissionCardHTML({ ...card, message: undefined }));
   });

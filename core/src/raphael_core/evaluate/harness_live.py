@@ -73,8 +73,6 @@ async def plan_endpoint(request):
 
 
 class PlanTransport:
-    """Measure the provider calls the real loop and its helpers actually made."""
-
     def __init__(self, provider, auth, rows, budget):
         self.provider, self.auth, self.rows, self.budget = provider, auth, rows, budget
         self.usage = Usage()
@@ -113,13 +111,10 @@ class PlanTransport:
         return self.rows
 
     async def aclose(self):
-        # The profile owns the auth session across all cells.
         pass
 
 
 class PlanDecisions:
-    """Send the safety judge's existing yes/no questions to the selected plan model."""
-
     def __init__(self, transport, model):
         self.transport = transport
         reference, self.effort = split_api_ref(model)
@@ -209,8 +204,6 @@ def tool_receipts(conn, traces):
 
 
 async def score_scenario(cell, directory, model, provider, auth, rows, budget):
-    # A plain reference in the isolated App can reach only the disabled legacy
-    # transport. The registry still resolves the selected plan model as usual.
     driver = RpcDriver(directory, model, object(), budget, contrast=model)
     conn = driver.app._conn
     registry = driver.app.providers
@@ -255,7 +248,6 @@ async def score_scenario(cell, directory, model, provider, auth, rows, budget):
         settings = SettingsStore(conn)
         for key in MODEL_SETTINGS:
             settings.set(key, model)
-        # Disable CLI model and plug-in import discovery outside this cell.
         original_brains = driver.app.agent._cli_brains
         brains = CliBrains(home=directory, environ={}, commands={}, settings=settings)
         driver.app.agent._cli_brains = driver.app.memory._cli_brains = registry.cli_brains = brains
@@ -414,8 +406,6 @@ async def run_local(root, *, command="run", model=DEFAULT_MODEL, http_transport=
         return 2
     owner_only_directory(profile)
     namespace = "Raphael Harness " + hashlib.sha256(os.fsencode(os.path.normcase(profile))).hexdigest()[:24]
-    # A cell may seal the app's default door to its own data folder on macOS.
-    # Keep the test session in a dedicated OS credential namespace across cells.
     key_store = partial(CredentialKeyStore, service=namespace, door=keychain.Keychain())
     credential = partial(ProviderCredentialStore, key_store=key_store)
     options = {} if browser is None else {"browser": browser}

@@ -1,6 +1,3 @@
-// The rules of docs/ui.md that a machine can check. They read the sources, so a new violation fails
-// here before anyone has to see it. The allowlists are frozen: they may shrink, never grow.
-
 import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
@@ -22,12 +19,10 @@ const walk = (dir: string): string[] =>
   });
 const rel = (path: string): string => relative(MAIN, path).split(sep).join("/");
 
-// Take one snapshot at collection so each rule can scan it without waiting on the filesystem.
 const mainFiles = walk(MAIN).filter((file) => /\.(?:ts|css)$/.test(file) && !file.endsWith(".test.ts"));
 const overlaySheets = walk(join(SRC, "overlay")).filter((file) => file.endsWith(".css"));
 const contents = new Map(await Promise.all([...mainFiles, ...overlaySheets].map(async (file) => [file, await readFile(file, "utf8")] as const)));
 const read = (path: string): string => contents.get(path)!;
-/** Main-window code outside the locale directory. */
 const sources = mainFiles.filter((f) => f.endsWith(".ts") && !f.includes(`${sep}i18n${sep}`));
 
 test("copy controls use the shared in-place feedback", () => {
@@ -56,21 +51,16 @@ test("conversation renderers use shared arrival ordering", () => {
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
-  // Rows and tiles built from a button (a list row, a card, a day of the calendar, an emoji) and the round edge controls
-  // keep their own sizes. Frozen: it may shrink, never grow.
   const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|au-day-num|cal-more|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|ra-tool|au-members|au-month-grid|ob-foot|room-row)\b|::(?:before|after)/;
-  // The guide's `.ob-foot` keeps its own wide pills.
   const bad: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     for (const [, selector, body] of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      // The rule must style the button itself (its last compound), not an icon inside it.
       const last = (part: string): string => { const compounds = part.trim().split(/[\s>+~]+/); return compounds[compounds.length - 1] ?? ""; };
       const targets = selector!.split(",").filter((part) => /\.btn\b|^button\b|menu-choice|menu-action/.test(last(part)) && /\.btn\b|\.menu\b|menu-choice|menu-action/.test(part) && !TILES.test(part) && !/\.icon\b/.test(part));
       if (!targets.length) continue;
       for (const [, prop, value] of body!.matchAll(/(?:^|;)\s*(min-height|height)\s*:\s*([^;]+)/g)) {
         if (!/^(?:auto|0|100%|var\(--h-[\w-]+\))$/.test(value!.trim())) bad.push(`${rel(file)}: ${targets.join(",").trim()} { ${prop}: ${value!.trim()} }`);
       }
-      // Nor does a padding above and below make it taller than its words: at most 3 px (a menu row's 4 px is its 28 px).
       const menu = targets.every((part) => /\.menu\b/.test(part));
       for (const [, prop, value] of body!.matchAll(/(?:^|;)\s*(padding(?:-block|-top|-bottom)?)\s*:\s*([^;]+)/g)) {
         const vertical = value!.trim().split(/\s+(?![^(]*\))/)[0]!;
@@ -85,7 +75,6 @@ test("no picture can be dragged out of the window", () => {
   const css = (file: string): string => read(file).replace(/\/\*[\s\S]*?\*\//g, "");
   const base = [...css(join(MAIN, "styles.css")).matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => selector!.trim() === "img");
   expect(base.map(([, , body]) => body!.trim())).toEqual(["-webkit-user-drag: none;"]);
-  // No stylesheet hands a picture back to the pointer.
   const loose = mainFiles.filter((f) => f.endsWith(".css") && /-webkit-user-drag\s*:\s*(?:auto|element)/.test(css(f))).map(rel);
   expect(loose).toEqual([]);
 });
@@ -93,26 +82,19 @@ test("no picture can be dragged out of the window", () => {
 test("closing is a ×, never a 「關閉」 text button", () => {
   for (const file of sources) {
     const text = read(file);
-    // A text button or a dialog action labelled with the close words.
     expect(text, rel(file)).not.toMatch(/\bbtn\(\s*(?:esc\()?\s*t\(\s*"(?:common|providers)\.close"\s*\)/);
     expect(text, rel(file)).not.toMatch(/label:\s*(?:esc\()?\s*t\(\s*"(?:common|providers)\.close"\s*\)/);
   }
 });
 
 test("a removal asks in the shared confirmation dialog, never in its own place (R-UI-56)", () => {
-  // The first press turning an item or a button into its question, and a second press confirming, is gone from the whole app.
   for (const file of sources) expect(read(file), rel(file)).not.toMatch(/data-asking|data-confirm-item|DISCONNECT_CONFIRM_MS/);
   const asked = Object.entries(zhTW).filter(([, text]) => /^(?:確定(?:刪除|移除|中斷)|再按一次刪除)/.test(text)).map(([key]) => key);
   expect(asked).toEqual([]);
 });
 
 test("every destructive action is red, and nothing else is (R-UI-184)", () => {
-  // What deletes, removes, disconnects, clears, resets or wipes something, or turns a safety protection off, is red wherever
-  // it is offered and confirmed: a confirmation's solid red primary (`confirmDelete`), an item of a ⋯ or a right-click menu
-  // (`danger`), and a trash icon or a button that does it directly. This is the whole list of what is red: a red control
-  // that is not a destructive action fails, and so does a destructive action that is not red.
   const destructive = [
-    // Confirmations (confirmDelete is always red; confirmAsk, for a question that removes nothing, is ordinary).
     'chat-composer.ts: confirmDelete("")',
     "cli-brains.ts: confirmDelete(name)",
     "composer-folder.ts: confirmDelete(name)",
@@ -129,7 +111,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "skill-library.ts: confirmDelete(known.name)",
     "skill-library.ts: confirmDelete(p.name)",
     "vault.ts: confirmDelete(entry.label)",
-    // Items of ⋯ and right-click menus, buttons and trash icons.
     "cli-brains.ts: danger for iconButton(\"unplug\", `${t(\"brains.disconnect\")} ${name}`, attrs, \"cli-disconnect\", { danger: true }) = true",
     "computer-lifecycle.ts: confirmDelete('')",
     'connections.ts: danger for t(group.source ? "conn.disconnect" : "mcp.delete") = true',
@@ -148,11 +129,9 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'services.ts: danger for iconButton("unplug", `${t("services.remove")} ${name}`, attrs, "row svc-remove", { danger: true }) = true',
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busy}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
-    // The destructive slot of an action row covers work chat disconnections.
     "ui.ts: danger for button({ ...o.destructive, danger: true }) = true",
     "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\"', \"\", { danger: true }) = true",
   ];
-  // Hand-written markup that carries the red class, and the helpers that put it on.
   const redMarkup = [
     "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
     "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${esc(t(\"account.remove\"))}</button>`",
@@ -165,14 +144,13 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'ui.ts: b.danger ? "danger" : ""',
     'ui.ts: options.danger ? " danger" : ""',
   ];
-  // Keys that read like a destructive action but are not one, or whose red is drawn by something the scan does not read.
   const notActions = [
-    "composer-folder.ts: projectFolders.remove", // The recent folder's × only opens the shared red confirmation.
-    "composer-rich-toolbar.ts: composer.fmt.unlink", // takes the link off the text being written (R-UI-56: what is being composed)
-    "composer-rich-toolbar.ts: composer.table.delete", // edits the table being written
-    "member-dialogs.ts: members.delete", // the confirmation's own default word; its primary is red by `.mb-delete .btn.pri`
-    "member-dialogs.ts: members.sourceRemove", // the × of a chip in a form being filled
-    "usage-analytics.ts: account.reset", // the state of a usage allowance, not an action
+    "composer-folder.ts: projectFolders.remove",
+    "composer-rich-toolbar.ts: composer.fmt.unlink",
+    "composer-rich-toolbar.ts: composer.table.delete",
+    "member-dialogs.ts: members.delete",
+    "member-dialogs.ts: members.sourceRemove",
+    "usage-analytics.ts: account.reset",
     "usage-blocks.ts: account.reset",
   ];
 
@@ -198,12 +176,10 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
       const target = ts.isPropertyAccessExpression(call.expression) ? call.expression.name : call.expression;
       return ts.isIdentifier(target) ? target.text : "";
     };
-    /** Whether the control around `node` is red: the nearest object, markup or call that is the control itself says so. */
     const redAround = (node: ts.Node): boolean => {
       for (let n: ts.Node | undefined = node.parent; n && !ts.isSourceFile(n) && !ts.isBlock(n); n = n.parent) {
         if (ts.isObjectLiteralExpression(n)) {
           const keys = n.properties.map((property) => property.name?.getText(source));
-          // A slot filled only on a condition (`destructive: shown ? { … } : undefined`) is the same slot.
           let parent = n.parent;
           while (ts.isConditionalExpression(parent) || ts.isParenthesizedExpression(parent)) parent = parent.parent;
           return /\bdanger\b/.test(n.getText(source)) || (keys.includes("title") && keys.includes("action")) ||
@@ -220,13 +196,11 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
         if (names.has(callName(node))) {
-          // Every confirmation is red: there is no option that makes one ordinary.
           const options = node.arguments[1];
           if (options && ts.isObjectLiteralExpression(options) && options.properties.some((property) =>
             ts.isSpreadAssignment(property) || (property.name && (ts.isComputedPropertyName(property.name) || /^['"]?quiet['"]?$/.test(property.name.getText(source)))))) quiet.push(`${path}: ${node.getText(source)}`);
           uses.push(`${path}: confirmDelete(${node.arguments[0]?.getText(source) ?? ""})`);
         }
-        // A label that names a destructive action stands in a red control.
         if (callName(node) === "t") {
           const keys: string[] = [];
           const collect = (inner: ts.Node): void => {
@@ -250,7 +224,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
         (/(?:^|\s)danger(?:\s|$)/.test(node.text) || /\bclass\s*=\s*["'][^"']*\bdanger\b/.test(node.text))) {
         markup.push(`${path}: ${node.parent.getText(source)}`);
       }
-      // A trash icon is the delete itself, so it is red.
       if (ts.isStringLiteral(node) && node.text === "trash" && !redAround(node)) ordinary.push(`${path}: a trash icon`);
       ts.forEachChild(node, visit);
     };
@@ -260,7 +233,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   expect(uses.sort()).toEqual(destructive.sort());
   expect(markup.sort()).toEqual(redMarkup.sort());
   expect([...new Set(ordinary)].sort()).toEqual(notActions.sort());
-  // The old quiet confirmation is gone from the markup and the styles.
   for (const file of mainFiles) expect(read(file), rel(file)).not.toMatch(/is-quiet/);
 
   const redFillSelectors = mainFiles.filter(file => file.endsWith(".css")).flatMap(file =>
@@ -270,15 +242,13 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   expect(redFillSelectors.sort()).toEqual([
     "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri",
     "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled), .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled)",
-    // The same caption close over a page that paints its own colour (page-view.css).
     "page-view.css: :root[data-page-tone] .window-chrome .window-close:is(:hover, :active)",
     "styles.css: .btn.pri.danger",
     "styles.css: .btn.pri.danger:hover:not(:disabled), .btn.pri.danger:active:not(:disabled)",
-    // The Windows caption close keeps the platform's red under the pointer (R-UI-16).
     "styles.css: .window-close:active",
     "styles.css: .window-close:hover",
   ]);
-}, 60_000); // The rule parses the full main-window source tree.
+}, 60_000);
 
 describe("action rows", () => {
   test("primary is last, Cancel immediately precedes it, and destruction is first", () => {
@@ -306,7 +276,6 @@ describe("action rows", () => {
   });
 
   test("form footers use the shared row instead of hand-written button containers", () => {
-    // Provider/model-picker work is owned by another branch; gold approval cards keep their product order.
     const rows = /<(?:div|span) class="(?:mb-dlg-act|mb-ract|av-crop-act|cs-acts|add-acts|svc-acts|addword-actions|rules-acts)"/;
     expect(sources.filter((f) => !["providers.ts", "model-picker.ts"].includes(rel(f)) && rows.test(read(f))).map(rel)).toEqual([]);
     for (const file of ["member-dialogs.ts", "avatar-settings.ts", "connections.ts", "services.ts", "messaging.ts", "pages/dictionary.ts", "setup-rows.ts", "onboarding/mount.ts", "safety-rules.ts"]) {
@@ -316,7 +285,6 @@ describe("action rows", () => {
 });
 
 describe("buttons", () => {
-  // Every <button> is one of the shapes of the component inventory (docs/ui.md), or a part of a menu / list / dialog.
   const ALLOWED_CLASS = [
     "btn", "sel", "tg", "tab", "nav", "usage-box", "menu-choice", "menu-action", "lang-item", "lm-main", "mp-star", "mp-opt", "mp-dd", "chip-x", "sess", "mb-preset", "mb-slime-color", "message-quote",
   ];
@@ -328,7 +296,6 @@ describe("buttons", () => {
     const bad: string[] = [];
     for (const file of [...sources, ...i18nFiles]) {
       for (const [raw] of read(file).matchAll(/<button\b[^>]*>/g)) {
-        // translations escape their quotes; templates hold ${...}
         const tag = raw.replace(/\\"/g, '"').replace(/\$\{[^}]*\}/g, "");
         const ok = classOf(tag).some((c) => ALLOWED_CLASS.includes(c)) || ALLOWED_ROLE.includes(roleOf(tag));
         if (!ok) bad.push(`${rel(file)}: ${tag}`);
@@ -349,7 +316,6 @@ describe("buttons", () => {
     expect(read(join(MAIN, "styles.css"))).toMatch(/\.btn\.icon\.back-button\s*\{[^}]*width: 36px;[^}]*height: 36px;[^}]*border-radius: var\(--r-pill\)/);
   });
 
-  // Text buttons keep their surfaces; icon controls communicate through color and focus.
   test("icon-only controls have no hover/active surface and keep keyboard focus", () => {
     const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
     const styles = strip(read(join(MAIN, "styles.css")));
@@ -358,7 +324,6 @@ describe("buttons", () => {
     const classes = new Set(["icon", "cmp-attach", "cmp-send", "cmp-voice", "mp-star", "chip-x", "window-button", "window-close"]);
     const composer = strip(read(join(MAIN, "agent.css")));
     expect(composer).toMatch(/\.composer \.cmp-pair \.btn\.cmp-send[^{}]*\{[^}]*background: transparent; color: var\(--accent-icon\)/);
-    // Read the optional class argument of every iconButton/iconBtn call, balancing nested calls.
     for (const file of sources) {
       const source = read(file);
       for (const call of source.matchAll(/\bicon(?:Button|Btn)\(/g)) {
@@ -378,32 +343,23 @@ describe("buttons", () => {
       }
     }
     for (const modifier of ["pri", "sm", "row", "danger", "btn"]) classes.delete(modifier);
-    // Caption controls use native hover surfaces; ordinary icon controls stay frameless.
     const allowlist: readonly string[] = [
-      // Daily sidebar controls share the round soft press surface.
       'sidebar.css: .side .side-foot .btn.icon[aria-current="page"]:active:not(:disabled)',
       "sidebar.css: .side .btn.icon:hover:not(:disabled)", "sidebar.css: .side .btn.icon:active:not(:disabled)",
-      // Search and plus, and the buttons on the window's edges, are soft round buttons.
       "sidebar.css: .side .btn.icon.mb-tool[data-col]:hover:not(:disabled)", "sidebar.css: .side .btn.icon.mb-tool[data-col]:active:not(:disabled)",
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
         `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
       ]),
-      // The calendar's all-day strip shows its full click target on hover and press (R-CAL-08).
       "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:hover:not(:disabled)",
       "automations.css: .au-all-day-row > .btn.icon.au-band-toggle:active:not(:disabled)",
-      // The larger view's collapse control keeps the window strip's hover (R-COMP-PERF-07).
       'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:is(:hover, :active):not(:disabled)',
       'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:active:not(:disabled)',
       "styles.css: .window-button:hover", "styles.css: .window-button:active",
       "styles.css: .window-close:hover", "styles.css: .window-close:active",
-      // Over an open page (R-PAGE-17) the window's buttons have no plate and fill softly under the pointer, in the ink the page's tone asks for.
       ...["light", "dark"].flatMap(tone => [":hover", ":active"].map(state => `page-view.css: :root[data-page-tone="${tone}"] .window-chrome .window-button:not(.window-close)${state}`)),
-      // The guide's foot: a step's two round buttons (the way back and the way on, a triangle in each) are filled circles
-      // in every state.
       "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:active:not(:disabled)",
       "styles.css: .btn.icon:is(.back-button, .close-button):hover:not(:disabled)", "styles.css: .btn.icon:is(.back-button, .close-button):active:not(:disabled)",
-      // R-UI-50: the contextual latest action floats over messages and needs an opaque surface.
       "agent.css: .page-agent .btn.conversation-latest:hover:not(:disabled)",
       "conversations.css: .peer-chat > .btn.peer-latest:hover:not(:disabled)",
     ];
@@ -414,7 +370,6 @@ describe("buttons", () => {
       return selectors!.split(/,(?![^()]*\))/).filter(selector => /:(?:hover|active)\b/.test(selector) &&
         [...selector.matchAll(/\.([\w-]+)/g)].some(([, cls]) => classes.has(cls!))).map(selector => selector.trim());
     });
-    // Guard the guard: both the shared class and a helper's custom class must be caught.
     expect(violations(".btn.icon:hover { background: var(--hover); }")).toEqual([".btn.icon:hover"]);
     expect(violations(".cmp-voice:active { background-color: var(--pressed); }")).toEqual([".cmp-voice:active"]);
     const bad = mainFiles.filter(file => file.endsWith(".css")).flatMap(file =>
@@ -425,7 +380,6 @@ describe("buttons", () => {
   test("the icon-only buttons are made by iconButton / iconBtn, which say what they do in their label and tooltip", () => {
     const ui = read(join(MAIN, "ui.ts"));
     expect(ui).toMatch(/export const iconButton = [\s\S]*?class="btn icon\$\{[\s\S]*?aria-label="\$\{esc\(label\)\}" title="\$\{esc\(label\)\}"/);
-    // nothing else writes the class by hand
     const byHand = sources.filter((f) => rel(f) !== "ui.ts" && /class="btn icon/.test(read(f))).map(rel);
     expect(byHand).toEqual([]);
   });
@@ -435,7 +389,6 @@ describe("type weight", () => {
   const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
   const sheets = (): [string, string][] => mainFiles.filter((f) => f.endsWith(".css")).map((f) => [rel(f), stripComments(read(f))]);
 
-  // Typography uses one quiet weight: emphasis is size and colour (white or grey), never heavier type.
   test("weights come from the tokens, and nothing is heavier than medium", () => {
     const bad: string[] = [];
     for (const [file, css] of sheets()) {
@@ -465,7 +418,6 @@ describe("colours", () => {
     const bad: string[] = [];
     for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
       let css = stripComments(read(file));
-      // the token blocks: custom properties only
       if (rel(file) === "styles.css") css = css.replace(/(?::root(?:\[data-(?:theme|skin)="[a-z]+"\]){0,2}(?:,\s*\.skin-sample\[data-preview="[a-z]+"\]\[data-mode="(?:light|dark)"\])?|\.skin-sample\[data-preview="[a-z]+"\]\[data-mode="(?:light|dark)"\])\s*\{[^}]*\}/g, "");
       css.split("\n").forEach((line, i) => COLOUR.test(line) && bad.push(`${rel(file)}:${i + 1}: ${line.trim().slice(0, 80)}`));
     }
@@ -495,8 +447,6 @@ describe("colours", () => {
 });
 
 describe("tabs", () => {
-  // The member Library sorts its deliverables by kind with the same filter, and 用量 › 分析 chooses its period and how its
-  // messages are grouped with it: views of what was recorded, never the values of a setting.
   test("the segmented filter is used by History, Dictionary, the member Library, Usage's analysis and the monthly limit only", () => {
     const users = sources.filter((f) => /kind: "filter"|\btabs seg\b/.test(read(f))).map(rel).sort();
     expect(users).toEqual(["member-panel-work.ts", "pages/dictionary.ts", "pages/history.ts", "ui.ts", "usage-analysis.ts", "usage-cap.ts"]);
@@ -515,12 +465,10 @@ describe("translations", () => {
   });
 
   test("no new numbered keys outside the ones that exist", () => {
-    // The numbered keys (page.001) are frozen at 220 (lower it when some are renamed): new strings get names (page.meaning).
     const numbered = (cat: Record<string, string>): number => Object.keys(cat).filter((k) => /\.\d{3}$/.test(k)).length;
     expect(numbered(zhTW)).toBeLessThanOrEqual(220);
   });
 
-  // The strings that still carry markup. Structure belongs in code; this list only shrinks (docs/ui.md, backlog).
   const MARKUP_ALLOWLIST = new Set([
     "languages.007", "languages.008", "main.004", "main.005", "common.or",
     "dictionary.004", "dictionary.005", "dictionary.008", "dictionary.009", "dictionary.018", "dictionary.019",
@@ -542,12 +490,7 @@ describe("translations", () => {
 });
 
 describe("icons", () => {
-  // The icons are Lucide's 24 x 24 drawings with their stroke of 2 (icon-set.ts): shown
-  // at 16 px, 18 on the round edge buttons (1.5 px lines) or 20 where a larger one is meant; at 12 to 15 px
-  // their lines thin out and blur. The window's own minimise, maximise and close are Windows' caption glyphs, drawn for
-  // 12 px: not icons of the set.
   const SIZES = new Set(["16px", "18px", "20px"]);
-  // A report's charts (report-chart.ts) are drawings stretched over their plot, not icons of the set.
   const NOT_ICONS = new Set([".slime-cels > svg", ".slime-prop-cels > svg", ".slime-blink-cels > svg", ".window-button svg", ".rs-spark > svg", ".rc-svg", ".rc-disc > svg"]);
   const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
   const cssFiles = [...mainFiles.filter((f) => f.endsWith(".css")), ...overlaySheets];
@@ -565,7 +508,6 @@ describe("icons", () => {
   test("an icon is shown at 16 or 20 px, never 12 to 15", () => {
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
-        // The send glyph matches the adjacent voice portrait exactly.
         .filter(([, , value]) => !SIZES.has(value.trim()) && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
         .map(([, prop, value]) => `${file}: ${selector} { ${prop}: ${value.trim()} }`),
     );
@@ -583,7 +525,6 @@ describe("icons", () => {
   test("no page keeps a copy of an icon: every drawing of the set comes from icon-set.ts", () => {
     const drawings = [...read(join(SRC, "main/icon-set.ts")).matchAll(/d=\\"([^\\"]{12,})\\"/g)].map(([, d]) => d);
     expect(drawings.length).toBeGreaterThan(50);
-    // Each file is read once: reading it again for every drawing of the set made this test slower with every icon added (a timeout on a busy machine).
     const copies = sources.filter((f) => {
       if (["ui.ts", "icon-set.ts"].includes(rel(f))) return false;
       const text = read(f);
@@ -594,19 +535,14 @@ describe("icons", () => {
 });
 
 test("a Settings section's title stands on its card's left edge: no stylesheet insets it like the card's content", () => {
-  // 使用的模型, 這個月, 花費紀錄… were inset like the rows of their card while the card and the
-  // controls under them stood on its edge. The look check `content-width` measures it in every Settings scene; this keeps
-  // the stylesheets from bringing an inset back.
   const TITLES = /\.sgroup\s*>\s*(?:h2|\.data-heading\s*>\s*h2)|\.run-allowance\s*>\s*header\s+h2|\.set-messaging\s*>\s*h2/;
   const inset: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
     for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      // A rule of Settings' own (the dialog's body or one of its pages); `.sgroup > h2` alone is the member panel's too.
       if (!selectors!.split(",").some((one) => TITLES.test(one) && /\.(?:modal-body|run-allowance|set-messaging|usage-content|models-page)\b/.test(one))) continue;
       for (const [, property, value] of body!.matchAll(/(margin(?:-left|-inline(?:-start)?)?|padding(?:-left|-inline(?:-start)?)?)\s*:\s*([^;]+)/g)) {
         const parts = value!.trim().split(/\s+/);
-        // margin: a b c d puts the left fourth (or second with two or three values); margin-left and -inline-start are it.
         const left = /-(?:left|inline-start)$/.test(property!) ? parts[0] : /-inline$/.test(property!) ? parts[0] : parts[parts.length === 4 ? 3 : parts.length >= 2 ? 1 : 0];
         if (left && !/^0(?:px)?$/.test(left) && !/^auto$/.test(left)) inset.push(`${rel(file)}: ${selectors!.trim()} { ${property}: ${value!.trim()} }`);
       }
@@ -625,7 +561,6 @@ test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () 
     expect(css, file).not.toMatch(/[^{}]*(?:\.row-open|\.slist|\.svc-srv|\.skl-entry)[^{}]*:hover[^{}]*::before[^{}]*\{/);
     if (file !== "styles") expect(css, file).not.toMatch(/\.row-open[^{}]*::after[^{}]*\{/);
   }
-  // The first-run ability overview is the one source of connection-list markup shared with Settings.
   const services = read(join(MAIN, "services.ts")).split("// ---------- state ----------")[0]!;
   const legacy = services.split(/function onboardingItemHTML|const cardHTML|export function onboardingAbilitiesHTML|export const servicesPageOpen/);
   expect(legacy.filter(part => /class="cs-(list|item)\b/.test(part))).toEqual([legacy[1], legacy[3]]);
@@ -638,9 +573,6 @@ test("the About card has no hairlines between rows (R-UI-187)", () => {
 });
 
 test("a grid that scrolls inside a capped height sizes its rows by their content (R-UI-181)", () => {
-  // 選擇主要聯絡對象 listed twenty members in a list capped at 52vh: rows of the default size shrank to the buttons'
-  // min-height once the members did not fit, and every name ran over the description above it. A row as tall as its
-  // content never shrinks; the list scrolls instead.
   const squashable: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");

@@ -1,7 +1,3 @@
-"""Tests for the pool of MCP connections: one connection for the calls of one job, closed when the
-job ends, is cancelled, times out or the pool is closed. Against servers in the test, and a real
-stdio server for the tests that count processes."""
-
 import asyncio
 import ctypes
 import json
@@ -53,9 +49,6 @@ async def pool():
     yield make
     for each in made:
         await each.aclose()
-
-
-# --- one connection for many calls -----------------------------------------------------------------
 
 
 async def test_three_calls_open_one_connection_and_read_the_tools_once(connector, servers, notes, pool):
@@ -129,9 +122,6 @@ async def test_a_tool_that_says_it_failed_is_an_outcome_and_the_connection_stays
     assert len(servers.opened) == 1
 
 
-# --- ending a call ---------------------------------------------------------------------------------
-
-
 async def test_a_cancelled_call_closes_the_connection_and_the_next_call_opens_another(
     connector, servers, notes, pool, calls
 ):
@@ -142,7 +132,7 @@ async def test_a_cancelled_call_closes_the_connection_and_the_next_call_opens_an
     running.cancel()
     with pytest.raises(asyncio.CancelledError):
         await running
-    assert servers.active == 0 and mine.open_count == 0  # the whole connection is closed
+    assert servers.active == 0 and mine.open_count == 0
     outcome = await connector.call_tool(notes, "look", {"topic": "b"}, pool=mine)
     assert outcome.text == "found b" and len(servers.opened) == 2
 
@@ -179,7 +169,7 @@ async def test_closing_the_pool_gives_the_call_under_way_a_failure_at_once(
     await mine.aclose()
     with pytest.raises(McpFailure) as failure:
         await running
-    assert failure.value.kind == "cancelled"  # the call had been sent
+    assert failure.value.kind == "cancelled"
     assert asyncio.get_running_loop().time() - began < 5
 
 
@@ -189,7 +179,7 @@ async def test_a_pool_closed_in_the_same_turn_as_the_first_call_fails_it_at_once
     mine = pool()
     began = asyncio.get_running_loop().time()
     call = asyncio.ensure_future(connector.call_tool(notes, "look", {"topic": "a"}, timeout_s=30, pool=mine))
-    await asyncio.sleep(0)  # the call has made its connection, whose owner has not run yet
+    await asyncio.sleep(0)
     closing = asyncio.ensure_future(mine.aclose())
     with pytest.raises(McpFailure):
         await call
@@ -204,7 +194,7 @@ async def test_calls_at_the_same_time_are_made_at_the_same_time(connector, serve
         *(connector.call_tool(notes, "nap", {"seconds": 1.0}, timeout_s=10, pool=mine) for _ in range(3))
     )
     assert [o.text for o in outcomes] == ["rested"] * 3
-    assert asyncio.get_running_loop().time() - began < 2.5  # not three seconds one after the other
+    assert asyncio.get_running_loop().time() - began < 2.5
     assert len(servers.opened) == 1
 
 
@@ -230,7 +220,7 @@ async def test_cancelling_one_call_closes_the_connection_and_fails_the_others_un
         await slow
     with pytest.raises(McpFailure) as failure:
         await other
-    assert failure.value.kind == "cancelled"  # the call had been sent
+    assert failure.value.kind == "cancelled"
     assert servers.active == 0
 
 
@@ -243,7 +233,7 @@ async def test_a_call_already_sent_when_its_connection_is_closed_is_cut_off_not_
     connector.invalidate(notes.id)
     with pytest.raises(McpFailure) as failure:
         await running
-    assert failure.value.kind == "cancelled"  # it may have been made
+    assert failure.value.kind == "cancelled"
 
 
 async def test_a_login_or_a_removal_closes_the_connections_kept_for_the_server(
@@ -256,7 +246,7 @@ async def test_a_login_or_a_removal_closes_the_connections_kept_for_the_server(
     connector.invalidate(notes.id)
     await until(lambda: servers.active == 0)
     assert mine.open_count == 0 and theirs.open_count == 0
-    await connector.call_tool(notes, "look", {"topic": "b"}, pool=mine)  # the next call opens a new one
+    await connector.call_tool(notes, "look", {"topic": "b"}, pool=mine)
     assert len(servers.opened) == 3
 
 
@@ -266,7 +256,7 @@ async def test_a_closed_pool_makes_no_new_connection(connector, servers, notes, 
     with pytest.raises(McpFailure) as failure:
         await connector.call_tool(notes, "look", {"topic": "a"}, pool=mine)
     assert failure.value.kind == "gone" and servers.opened == []
-    await mine.aclose()  # safe twice
+    await mine.aclose()
 
 
 async def test_a_connection_that_cannot_be_opened_is_a_failure_and_the_next_call_tries_again(
@@ -308,8 +298,6 @@ async def test_a_call_keeps_the_connection_from_going_idle(connector, servers, n
 async def test_a_server_that_never_lets_go_holds_a_closing_pool_no_longer_than_the_bound(
     vault, pool, monkeypatch
 ):
-    # The core's exit waits for the servers of its pools to be stopped, a cancelled close too, but
-    # never for ever: a stop that does not end is left behind once STOP_WAIT_S is out.
     release = asyncio.Event()
 
     @asynccontextmanager
@@ -318,7 +306,7 @@ async def test_a_server_that_never_lets_go_holds_a_closing_pool_no_longer_than_t
             try:
                 yield client
             finally:
-                with anyio.CancelScope(shield=True):  # as the SDK stops a server
+                with anyio.CancelScope(shield=True):
                     await release.wait()
 
     monkeypatch.setattr(pool_module, "STOP_WAIT_S", 0.3)
@@ -335,13 +323,11 @@ async def test_a_server_that_never_lets_go_holds_a_closing_pool_no_longer_than_t
                 closing.cancel()
             done, _ = await asyncio.wait({closing}, timeout=5)
             assert closing in done, "the close waited past its bound"
-            assert closing.cancelled() is cancelled  # a cancel is passed on once the wait is over
-            assert 0.25 <= loop.time() - began < 2.3  # the stop was waited for, up to the bound
+            assert closing.cancelled() is cancelled
+            assert 0.25 <= loop.time() - began < 2.3
     finally:
         release.set()
 
-
-# --- a real server process --------------------------------------------------------------------------
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="counts processes with Win32")
 SYNCHRONIZE = 0x00100000
@@ -387,7 +373,7 @@ async def test_a_cancelled_call_ends_the_process_and_the_next_call_starts_anothe
     mine = pool()
     first = int((await connector.call_tool(config, "pid", {}, timeout_s=30, pool=mine)).text)
     slow = asyncio.ensure_future(connector.call_tool(config, "slow", {}, timeout_s=60, pool=mine))
-    await asyncio.sleep(1.0)  # the call is on its way to the server
+    await asyncio.sleep(1.0)
     slow.cancel()
     with pytest.raises(asyncio.CancelledError):
         await slow
@@ -403,13 +389,6 @@ async def test_a_cancelled_call_ends_the_process_and_the_next_call_starts_anothe
 async def test_a_pool_closed_while_its_cancelled_connection_stops_the_server_still_ends(
     vault, pool, calls, monkeypatch, sent
 ):
-    # A background task that the user stops: its call is cancelled, which closes the connection
-    # (the SDK starts to stop the server), and the task's pool is closed right after, while that
-    # is under way. The SDK stops the server in a scope shielded from anyio's cancellation, not
-    # from a plain `Task.cancel()`: a second one there broke the stop off before the server's
-    # stdin was closed, the server stayed, the SDK's reader of its output waited for it for ever,
-    # and so did `aclose`, and every task queued behind. Here the second close comes at the worst
-    # moment: the SDK has begun to stop the server and has not closed its stdin yet.
     import mcp.client.stdio as sdk_stdio
 
     spawned, stopping = asyncio.Event(), asyncio.Event()
@@ -422,7 +401,7 @@ async def test_a_pool_closed_while_its_cancelled_connection_stops_the_server_sti
 
     async def stop_server_process(process):
         stopping.set()
-        await asyncio.sleep(0.5)  # the window in which the pool is closed
+        await asyncio.sleep(0.5)
         await real_stop(process)
 
     monkeypatch.setattr(sdk_stdio, "_create_platform_compatible_process", spawn)
@@ -432,20 +411,15 @@ async def test_a_pool_closed_while_its_cancelled_connection_stops_the_server_sti
     if sent:
         await connector.call_tool(config, "pid", {}, timeout_s=30, pool=mine)
     call = asyncio.ensure_future(connector.call_tool(config, "slow", {}, timeout_s=60, pool=mine))
-    # Opening: the server has been started and is loading (it takes a second) while the client
-    # waits for its hello. Sent: the call is on its way to the server.
     await asyncio.wait_for(spawned.wait(), 30)
     if sent:
         await asyncio.sleep(1.0)
-    call.cancel()  # the user stopped the task: the connection is closed, the server stopped
+    call.cancel()
     await asyncio.wait_for(stopping.wait(), 30)
-    await asyncio.wait_for(mine.aclose(), 15)  # the task is over: its pool is closed meanwhile
+    await asyncio.wait_for(mine.aclose(), 15)
     assert call.done() and mine.open_count == 0
 
 
-# A process of its own, as the core is: its pool's close is cancelled while the SDK stops the server
-# (`_stop_server_process` lets go a second late), and it returns at once from its loop, as the core
-# does once everything else is closed.
 CANCELLED_CLOSE = r"""
 import asyncio, json, sys, time
 
@@ -487,12 +461,6 @@ asyncio.run(main())
 
 
 def test_a_close_cancelled_as_the_core_exits_still_lets_go_of_the_server_first():
-    # A background task's pool is closed when the task ends, and the core closing cancels that task
-    # while the SDK is still stopping the server. A close that gave up then left the stop to the
-    # loop's last cancel, which broke it off before the SDK closed the server's transport: the
-    # interpreter's exit printed "Exception ignored ... unclosed transport" with a traceback. The
-    # child warns of every unclosed resource, so a transport left open shows whatever order the
-    # collector finalizes in.
     child = subprocess.run(
         [sys.executable, "-W", "always::ResourceWarning", "-c", CANCELLED_CLOSE, FAKE],
         capture_output=True,

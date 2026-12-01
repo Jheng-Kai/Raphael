@@ -1,16 +1,7 @@
-"""What a Composio toolkit asks of the owner before it can be added, read from what Composio says of it.
-
-Three things, and only three: a `sign_in` (Composio signs the app in for everyone, or it needs nothing), a
-`key` (the owner's own API key, token or password for that service: Composio keeps it) or an `own_app`
-(an OAuth service whose provider gives Composio no shared login: the owner registers a developer app of
-their own and gives its id and secret). Nothing here holds a value the owner typed.
-"""
-
 import re
 
 SIGN_IN, KEY, OWN_APP = "sign_in", "key", "own_app"
 OAUTH = {"OAUTH2", "OAUTH1", "DCR_OAUTH"}
-# Where a service that registers an OAuth app sends the browser back, when its own field does not say.
 REDIRECT = "https://backend.composio.dev/api/v3/toolkits/auth/callback"
 _SECRET = re.compile(r"key|secret|token|password", re.I)
 _REDIRECT_FIELD = "oauth_redirect_uri"
@@ -18,8 +9,6 @@ MAX_FIELDS = 12
 
 
 def needs_of_row(item: dict) -> str:
-    """What a toolkit of the catalog list needs, from the list alone (no request for each of 1700).
-    The toolkit's own page says exactly what (`plan_of`)."""
     if item.get("no_auth") or item.get("composio_managed_auth_schemes"):
         return SIGN_IN
     schemes = {str(scheme).upper() for scheme in item.get("auth_schemes") or []}
@@ -44,7 +33,6 @@ def _fields(section, stage: str, required: bool) -> list[dict]:
 
 
 def _text(value) -> str | None:
-    """A web address Composio gave, kept only when the window may offer it to the owner to open."""
     if not isinstance(value, str):
         return None
     value = value.strip()
@@ -52,9 +40,6 @@ def _text(value) -> str | None:
 
 
 def plan_of(data: dict) -> dict:
-    """What `GET /toolkits/<slug>` says the toolkit needs: the one way to add it that asks the owner for least,
-    the fields that way asks for (`stage` "app": the OAuth app's, "account": the account's), and where the owner
-    finds what is asked (`guide_url`, else the service's own page `app_url`)."""
     meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
     home = _text(meta.get("app_url"))
     guide = _text(data.get("auth_guide_url"))
@@ -79,7 +64,6 @@ def plan_of(data: dict) -> dict:
             "redirect_url": (_text((redirect or {}).get("default")) or REDIRECT) if needs == OWN_APP else None,
             "guide_url": _text(detail.get("auth_hint_url")) or guide, "app_url": home}))
     if not options:
-        # Composio does not say how it signs in: what the catalog list says of it, with the usual fields.
         needs = needs_of_row(data)
         usual = {
             KEY: [("generic_api_key", "API key", "account")],
@@ -94,8 +78,6 @@ def plan_of(data: dict) -> dict:
 
 
 def credentials_of(plan: dict, values: dict, stage: str) -> dict[str, str]:
-    """The values of the fields of `stage` the owner gave, by name, as Composio takes them. A field left empty
-    is left out (an optional one is Composio's to default); a default the owner kept is sent as it is."""
     given = {}
     for field in plan["fields"]:
         if field["stage"] != stage:
@@ -110,7 +92,6 @@ def credentials_of(plan: dict, values: dict, stage: str) -> dict[str, str]:
 
 
 def check_values(plan: dict, values) -> str | None:
-    """None when `values` answers the plan: only fields it lists, each text, every required one filled."""
     if not isinstance(values, dict) or len(values) > MAX_FIELDS:
         return "bad_fields"
     names = {field["name"] for field in plan["fields"]}
@@ -126,7 +107,6 @@ def check_values(plan: dict, values) -> str | None:
 
 
 def view_of(slug: str, name: str, plan: dict) -> dict:
-    """The plan as the window draws it: what is asked and where to get it, never a value."""
     return {"slug": slug, "name": name, "needs": plan["needs"], "scheme": plan["scheme"],
             "fields": [{k: field[k] for k in ("name", "label", "description", "required", "secret", "default")} for field in plan["fields"]],
             "redirect_url": plan["redirect_url"], "guide_url": plan["guide_url"], "app_url": plan["app_url"]}

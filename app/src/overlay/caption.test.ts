@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import { PAGE_CHARS, captionLines, captionText, pagesOf } from "./caption";
 
-// A synthetic numbered answer exercises caption paging and link removal.
 const COMPOSIO = "1. 建立範例帳號並登入測試控制台。 2. 若範例設定需要金鑰，前往「Settings → Project Settings → API Keys」複製。" +
   "[範例指南](https://example.test/setup) 3. 將測試金鑰填入範例欄位，再回到連結卡查看測試結果。" +
   "此處僅使用虛構資料，請勿填入任何真實帳號或金鑰。";
@@ -22,7 +21,6 @@ test("a long line is told in pages of about two lines, cut where a sentence or a
   expect(pages.length).toBeGreaterThan(1);
   for (const page of pages) expect(chars(page)).toBeLessThanOrEqual(PAGE_CHARS["zh-TW"]);
   expect(pages.join("").replace(/\s/g, "")).toBe(text.replace(/\s/g, ""));
-  // each item of the list starts a page, and no word is cut in two
   expect(pages.filter((page) => /^\d\.\s/.test(page)).map((page) => page[0])).toEqual(["1", "2", "3"]);
   expect(pages.join("|")).toContain("API Keys」");
 });

@@ -71,7 +71,6 @@ const brain: BrainSettings = {
   agent_model: "openai/gpt-6-luna",
   agent_city: "台北",
 };
-/** A model of the catalog that every role of its kind can use. */
 const model = (id: string, name: string, provider: string, price: Partial<CatalogModel>, stt = false): CatalogModel => ({
   id, name, provider, input_per_mtok: null, output_per_mtok: null, per_minute: null, free: false, variable_price: false,
   context_length: stt ? null : 1_000_000, created_at_ms: NOW, capabilities: {},
@@ -137,7 +136,6 @@ test("no tab of Settings shows memory, and an old link to the memory tab lands o
     expect(html).not.toMatch(/data-mem|mem-entry|共同記憶/);
     expect(html).not.toMatch(/data-import|data-memory-import|匯入記憶/);
   }
-  // A saved or deep-linked "memory" pane draws General, not an empty tab.
   expect(tab("memory")).toBe(general);
 });
 
@@ -162,10 +160,8 @@ test("Tools contains five shared service rows", () => {
   expect(agent).toContain("<h2>服務</h2>");
   expect(agent.indexOf("data-svc-section")).toBeGreaterThan(agent.indexOf('data-k="worker-cap"'));
   expect(agent.match(/data-k="svc-open:/g)).toHaveLength(5);
-  // Service choices and fields belong to their dialog rather than the shared list.
   expect(agent).not.toContain("data-model-picker");
   expect(agent).not.toContain('data-k="svc-search"');
-  // The explicit vision service uses the existing picker of image-capable models.
   const picker = tab("agent", { services: { ...emptyServicesView(), open: { kind: "vision", service: "model" } }, brain: { ...brain, vision_model: "anthropic/claude-haiku-5.5" } });
   expect(picker).toMatch(/<span class="mp-slot" data-model-picker="vision"><button type="button" class="sel mp-trigger"[^>]*data-k="svc-vision">/);
   expect(picker).toContain('<strong class="mp-tname">Claude Haiku 5.5</strong>');
@@ -217,10 +213,8 @@ test("Settings tab pages use shared list rows outside their picker dialogs (R-UI
     for (const pane of PANES) {
       if (pane.id === STANDALONE_PANE) continue;
       document.body.innerHTML = tab(pane.id, { services: emptyServicesView() });
-      // The provider directory and provider models are separate dialogs with their own list formats.
       document.querySelectorAll(".pv-dialog").forEach(dialog => dialog.remove());
       expect(document.querySelector(".cs-list, .cs-item, .pv-grid"), pane.id).toBeNull();
-      // The Safety tab's vault list and safety rules table keep their own layouts.
       const safety = pane.id === "safety";
       if (!safety) expect(document.querySelector(".rules-list"), pane.id).toBeNull();
       const selectors = [
@@ -278,19 +272,15 @@ test("an inherited quick price keeps the catalog identity when effort is selecte
 const IDS = PANES.map((p) => p.id);
 const LOCALES = ["zh-TW", "en", "ja"] as const;
 
-/** The opening tag of every button. */
 const buttons = (html: string): string[] => html.match(/<button\b[^>]*>/g) ?? [];
-/** The names of the groups, and of the rows, in order. */
 const groups = (html: string): string[] => [...html.matchAll(/<h2>(.*?)<\/h2>/g)].map((m) => m[1]);
 const names = (html: string): string[] => [...html.matchAll(/<div class="t">(.*?)<\/div>/g)].map((m) => m[1]);
-/** The row called `name`, from its start to the start of the next one. */
 function rowOf(html: string, name: string): string {
   const rows = html.split(/(?=<div class="row[ "]|<section)/);
   const found = rows.find((r) => r.includes(`<div class="t">${name}</div>`));
   if (!found) throw new Error(`no row called ${name}`);
   return found;
 }
-/** The rows that have a line under their name. */
 const described = (html: string): string[] =>
   html.split(/(?=<div class="row[ "])/).filter((r) => r.includes('<div class="d">')).map((r) => /<div class="t">(.*?)<\/div>/.exec(r)![1]);
 
@@ -311,7 +301,6 @@ describe("the tabs", () => {
 
   test("sit flat: no group names and no search", () => {
     const list = paneListHTML();
-    // 連結應用程式 is no tab: the sidebar opens it as a dialog of its own (R-UI-111).
     expect([...list.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1])).toEqual(["general", "models", "usage", "tools", "skills", "dictation", "safety", "about"]);
     expect(list).not.toContain("nav-group");
     expect(list).not.toContain("set-search");
@@ -319,7 +308,6 @@ describe("the tabs", () => {
 
   test("every tab is a real button and links of before land on their new tab", () => {
     expect(paneListHTML().match(/<button type="button" class="nav" data-pane="\w+" aria-current="false">/g)).toHaveLength(8);
-    // A link to 用量 opens 用量 itself, no longer a view of 模型.
     expect(canonicalPane("usage")).toBe("usage");
     expect(paneListHTML()).not.toContain('data-pane="agent"');
     expect(canonicalPane("agent")).toBe("tools");
@@ -335,7 +323,6 @@ describe("the tabs", () => {
         const title = PANES.find((p) => p.id === id)!.title();
         const head = `<h1 id="set-title" tabindex="-1">${title.replace("&", "&amp;")}</h1>`;
         expect(html).not.toContain("set-purpose");
-        // Connections' Add stands beside its search, clear of the dialog's ✕.
         if (id === "connections") expect(html).toMatch(/<div class="cs-bar">.*?<\/div><button type="button" class="sel cs-add"[^>]*data-k="conn-add"/s);
         const headerStart = id === "connections" ? '<div class="cs cs-apps"><header class="cs-top">' : '<header class="set-head">';
         expect(html.startsWith(headerStart + head)).toBe(true);
@@ -372,9 +359,7 @@ describe("the rules for every tab, in every language", () => {
     for (const id of IDS) {
       const doc = new Window().document;
       doc.body.innerHTML = tab(id);
-      // Vault filters browse saved data; they are not mutually exclusive setting values.
       doc.querySelector(".vault .tabs")?.remove();
-      // So do the category chips of 連結應用程式: they narrow a catalogue of apps, they are not the values of a setting.
       doc.querySelector(".cs-chips")?.remove();
       const html = doc.body.innerHTML;
       expect(html).not.toMatch(/role="radio|aria-pressed|class="tabs"|class="chip|lchip/);
@@ -383,9 +368,7 @@ describe("the rules for every tab, in every language", () => {
 
   test("a line under a row's name only where the setting would otherwise be set wrong", () => {
     expect(described(tab("general"))).toEqual(["時區"]);
-    // Learning from corrections says that it pays the model for each check.
     expect(described(tab("dictation"))).toEqual(["自動加入字典"]);
-    // the key's status, the month's forecast, what the limit does, and what each model costs
     expect(described(tab("models"))).toEqual(["拉斐爾的快速提問", "整理文字", "語音轉文字", "畫圖", "做影片"]);
     expect(described(tab("usage"))).toEqual([]);
   });
@@ -401,7 +384,6 @@ describe("一般", () => {
     expect(html).not.toContain("data-msg-section");
     expect(groups(html)).toEqual(["關於你", t("skin.title"), t("agent.title")]);
     expect(names(html).slice(0, 3)).toEqual([t("settings.067"), t("settings.059"), "時區"]);
-    // The guide is the first run's only.
     expect(html).not.toContain("導覽");
   });
 
@@ -439,7 +421,6 @@ describe("聽寫", () => {
     for (const name of ["聽寫", "問拉斐爾", "整理選取文字", "貼上上一次", "取消"]) expect(buttons(rowOf(html, name)), name).toEqual([]);
     expect(html).not.toContain(ico("pencil"));
     expect(html).not.toMatch(/data-act="rec/);
-    // One 編輯, a small button with its word, beside the section's name and before its first row.
     const section = html.slice(html.indexOf('<section class="sgroup set-shortcuts">'), html.indexOf('<div class="row', html.indexOf("set-shortcuts")));
     expect(section).toContain(`<div class="data-heading"><h2>快捷鍵</h2><button type="button" class="btn sm" data-act="keys-edit" data-k="keys-edit">編輯</button></div>`);
     expect(html.match(/data-act="keys-edit"/g)).toHaveLength(1);
@@ -464,9 +445,8 @@ describe("聽寫", () => {
     expect(row).toContain('<span class="mic-ctl"><button type="button" class="sel"');
     expect(row).toContain("<span>自動（麥克風排列）</span>");
     expect(row).toContain(`title="自動偵測（目前：${REALTEK}）"`);
-    // the meter of small bars, under the dropdown and inside its box, which is as wide as the dropdown
     expect(row).toContain(`<span class="meter" aria-hidden="true">${"<i></i>".repeat(46)}</span></span>`);
-    expect(buttons(row)).toHaveLength(1); // the search for microphones is an item of its menu
+    expect(buttons(row)).toHaveLength(1);
     const choices = settingsMicrophones(view());
     expect(choices.map((c) => c.label)).toEqual(["自動偵測（目前：麥克風排列）", REALTEK]);
     expect(choices.map((c) => c.short)).toEqual(["自動（麥克風排列）", "麥克風排列"]);
@@ -474,7 +454,7 @@ describe("聽寫", () => {
   });
 
   test("fits a long microphone name to the dropdown and the menu, the whole name in the tooltip", () => {
-    const cut = "麥克風 (5- HyperX Cloud II Core Wi"; // as MME gives it: 31 characters at most
+    const cut = "麥克風 (5- HyperX Cloud II Core Wi";
     const devices = { devices: [{ index: 0, name: cut, is_default: true }, { index: 1, name: REALTEK, is_default: false }], selected: null, automatic_device: cut };
     const row = rowOf(tab("dictation", { devices }), "麥克風");
     expect(row).toContain("<span>自動（HyperX Cloud II…）</span>");
@@ -552,7 +532,6 @@ describe("拉斐爾", () => {
   test("warns about Right Alt under their key only when the keyboard uses it as AltGr", () => {
     const html = tab("dictation", { altgr: true });
     expect(html).toContain("AltGr");
-    // Under the dictation key, then under the question key, each of which holds Right Alt.
     const notes = [...html.matchAll(/AltGr/g)].map((m) => m.index!);
     expect(notes.length).toBeGreaterThanOrEqual(2);
     expect(notes[0]).toBeGreaterThan(html.indexOf('data-row="hotkey"'));
@@ -589,12 +568,9 @@ describe("Models", () => {
     expect(html).not.toContain('data-row="raphael-spend"');
     expect(html).not.toContain("data-usage-host");
     expect(html).not.toContain("data-fallback");
-    // 模型 shows its content directly: no 模型 / 用量 pill tabs inside it any more.
     expect(html).not.toMatch(/role="tablist"|data-models-tab|models-panel/);
     expect(html.indexOf('<div class="models-page"><section class="sgroup">')).toBeGreaterThan(0);
     const usage = tab("usage");
-    // This month's spending of the app is the spending card above the allowances; an OpenRouter account's own usage is
-    // read on OpenRouter. An OpenRouter key is its provider card's, on Models.
     expect(names(usage)).toEqual([]);
     expect(usage.indexOf('data-row="raphael-spend"')).toBeLessThan(usage.indexOf("data-usage-host"));
     expect(usage).toContain("<h2>這個月</h2>");
@@ -623,11 +599,8 @@ describe("Models", () => {
     const card = /<div class="spend-card"[\s\S]*?<\/div><\/section>/.exec(usage)![0];
     expect(card).toContain("照目前速度，月底約 US$2.50 · 未設上限");
     expect(card).not.toContain("progressbar");
-    // The gear is the app's icon button, named 每月上限 for the popover it opens (usage-cap.ts), last in the card.
     expect(card).toMatch(/<button type="button" class="btn icon row spend-cap" aria-label="每月上限" title="每月上限" data-act="usage-cap" data-k="usage-cap" aria-haspopup="dialog" aria-expanded="false"><svg[^>]*>[\s\S]*?<\/svg><\/button><\/div><\/section>$/);
-    // The section says what it counts, from the first of the month.
     expect(usage).toContain('<p class="ua-note">大家用 API 金鑰花的錢，從 10月1日 算起。訂閱方案不算在這裡。</p>');
-    // While the core does not answer, the limit cannot be changed.
     expect(tab("usage", { brain: null })).toMatch(/data-act="usage-cap"[^>]*disabled>/);
   });
 
@@ -667,7 +640,6 @@ describe("Models", () => {
         `<span class="price num" data-price="${k}"><span class="price-part">${price}</span></span></div></div>` +
           `<div class="ctl"><span class="mp-slot" data-model-picker="${role}"><button type="button" class="sel mp-trigger" aria-haspopup="dialog"`,
       );
-      // The button names what is chosen and leaves its price to the line under the row's name.
       expect(row).toMatch(new RegExp(`data-k="${k}">.*<strong class="mp-tname">${chosen}</strong>.*<svg`));
       expect(row).not.toContain("mp-tprice");
       expect(buttons(row).filter((tag) => tag.includes('class="sel mp-trigger"'))).toHaveLength(1);
@@ -694,7 +666,6 @@ describe("Models", () => {
     const local = { ...brain, stt_engine: "local" };
     expect(modelPickerLook(view({ brain: local }), "stt").local?.active).toBe("qwen3-asr");
     expect(modelPickerLook(view({ brain: { ...local, stt_local_model: "sensevoice" } }), "stt").local?.active).toBe("sensevoice");
-    // With the cloud in use, the local model chosen is only what the fallback is.
     expect(modelPickerLook(view({ brain: { ...brain, stt_local_model: "sensevoice" } }), "stt").local?.active).toBeNull();
     expect(modelPickerLook(view({ brain: { ...brain, stt_local_model: "sensevoice" } }), "stt").local?.fallback).toBe("sensevoice");
     expect(modelPickerLook(view({ brain: { ...brain, stt_local_model: null } }), "stt").local?.fallback).toBeNull();
@@ -772,7 +743,6 @@ describe("dictation history retention", () => {
     expect(row).toMatch(/<button type="button" class="sel"[^>]*aria-label="保留聽寫紀錄" title="30 天" data-k="retention">/);
     expect(RETENTIONS.map((c) => c.value)).toEqual(["1", "7", "30", "365", "36500"]);
     expect(rowOf(tab("dictation", { brain: { ...brain, history_retention_days: 36_500 } }), "保留聽寫紀錄")).toContain("一直保留");
-    // a retention set elsewhere that is none of the choices is still shown
     expect(rowOf(tab("dictation", { brain: { ...brain, history_retention_days: 90 } }), "保留聽寫紀錄")).toContain("90 天");
   });
 });
@@ -825,7 +795,6 @@ describe("電腦", () => {
   });
 
   test('host health separates states and offers an exact copyable repair where it must be run', () => {
-    // The core names the class and sends the one command; the panel pastes it as it stands and says where to run it.
     const command = `ssh studio-mini "echo 'export PATH=\\$PATH:/Applications/Docker.app/Contents/Resources/bin' >> ~/.zshenv"`;
     const html = computerHostHealthHTML({host:'studio-mini',ok:false,checks:[{kind:'docker_path',ok:false,command}]});
     expect(html).toContain('data-computer-host-health');
@@ -837,7 +806,6 @@ describe("電腦", () => {
     expect(html).toContain('data-act="copy-code"');
     expect(html).toContain('~/.zshenv');
     expect(html).toContain('/Applications/Docker.app/Contents/Resources/bin');
-    // The panel never invents a command: a failure the core sent none for shows no repair.
     expect(computerHostHealthHTML({host:'studio-mini',ok:false,checks:[{kind:'docker_path',ok:false}]})).not.toContain('data-computer-host-repair');
   });
 

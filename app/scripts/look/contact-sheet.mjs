@@ -1,7 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-// Paginate large matrices so each sheet remains readable at full resolution.
 export async function contactSheets(browser, results, directory) {
   const files = [];
   for (let offset = 0; offset < results.length; offset += 16) {

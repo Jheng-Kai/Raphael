@@ -1,5 +1,3 @@
-"""Exercise member conversations through the real RPC, loop and provider adapters."""
-
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import json

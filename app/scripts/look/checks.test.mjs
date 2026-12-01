@@ -203,7 +203,6 @@ it("reports each shifted scroll container and the app root's position", () => {
 });
 
 it.each(["keys", "apps"])("hit-tests the dim at the window edges of the %s step", step => {
-  // The keys step dims everything; the Connect apps step, once opened, lights the whole dialog while the person reads.
   const highlightsSearch = step === "apps";
   const browser = new Window();
   const doc = browser.document;
@@ -276,7 +275,6 @@ it.each(["keys", "apps"])("hit-tests the dim at the window edges of the %s step"
       expect(check().pressable).toBe(2);
       measure(".modal button", 320, 150, 120, 45);
       expect(check).toThrow("the bubble clears the pressable element Telegram Connect");
-      // Standing on the dialog is allowed only while it leaves no strip for the group, and the dialog keeps its place.
       const bubble = doc.querySelector(".tour-bubble");
       bubble.dataset.side = "inside";
       expect(check).toThrow("Raphael stands on the dialog only when no strip round it holds the group");

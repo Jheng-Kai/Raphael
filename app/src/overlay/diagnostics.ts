@@ -1,17 +1,8 @@
-// What the overlay page reports to the app's log (through the `overlay_log` command), so that an
-// emblem that does not show can be tracked down from raphael.log: an event the page could not
-// handle, a subscription that failed, an animation loop that the webview stopped, an uncaught
-// error. The page itself has no console anyone can see.
-//
-// Kept apart from `overlay.ts` and free of browser objects so that the tests run it in Node.
-
 import type { OverlayEvent } from "./overlay";
 
-/** How a page message is logged (overlay.rs maps it to the log level). */
 export type LogLevel = "error" | "warn" | "info" | "debug";
 export type PageLog = (level: LogLevel, message: string) => void;
 
-/** An error as one line of text, with the top of its stack when there is one. */
 export function describeError(err: unknown): string {
   if (err instanceof Error) {
     const head = `${err.name}: ${err.message}`;
@@ -32,11 +23,9 @@ export function describeError(err: unknown): string {
   }
 }
 
-/** Keep text and future payload fields out of the ordinary application log. */
 function eventMetadata(event: OverlayEvent): object {
   switch (event.type) {
     case "show":
-      // Whether Raphael greets (a question, not a dictation), never what it says.
       return { type: event.type, mode: event.mode, ...(event.line ? { greeting: true } : {}) };
     case "mode":
       return { type: event.type, mode: event.mode, ...(event.quiet === true ? { quiet: true } : {}) };
@@ -51,10 +40,6 @@ function eventMetadata(event: OverlayEvent): object {
   }
 }
 
-/**
- * Wraps the page's event handler: every event but the loudness logs safe metadata at debug level,
- * and an event that throws is reported instead of being lost in the webview's console.
- */
 export function guardHandler(
   handle: (event: OverlayEvent) => void,
   log: PageLog,
@@ -72,17 +57,10 @@ export function guardHandler(
   };
 }
 
-/** The waits between subscription attempts, in milliseconds (about half a minute in all). */
 export const SUBSCRIBE_RETRY_MS: readonly number[] = [250, 500, 1000, 2000, 2000, 3000, 5000, 5000, 5000, 5000];
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/**
- * Opens the page's event channel with `open` (the `overlay_subscribe` command). A failure is
- * reported and tried again: without the subscription the page never hears an event and the
- * emblem never shows. Subscribing again is harmless, because overlay.rs keeps one channel per
- * page. Resolves to whether it worked.
- */
 export async function subscribeWithRetry(
   open: () => Promise<unknown>,
   log: PageLog,
@@ -108,27 +86,15 @@ export async function subscribeWithRetry(
   }
 }
 
-/** A frame of the emblem's entrance that takes longer than this is a visible hitch: two frames at
- * 60 Hz, and a little more. */
 export const SLOW_FRAME_MS = 40;
-/** How long the entrance is timed: the appear animation lasts 0.833 s. */
 export const ENTRANCE_WATCH_MS = 1000;
-/** A timing that has had no frame for this long is given up, so that the next entrance is timed. */
 const ENTRANCE_GIVE_UP_MS = 3000;
 
-/**
- * Times the frames of the emblem's entrance, because it sometimes stutters and nothing said why:
- * how long the first frame took to come after the emblem was asked to appear, and every later
- * frame that took longer than SLOW_FRAME_MS. Writes one line when something was slow and nothing
- * otherwise; never anything about what is said. A webview that gives no frames at all is
- * FrameWatch's to report.
- */
 export class EntranceTimer {
   private startedAt: number | undefined;
 
   constructor(
     private readonly log: PageLog,
-    /** `document.visibilityState`. */
     private readonly visibility: () => string,
     private readonly now: () => number = () => performance.now(),
     private readonly nextFrame: (callback: (ms: number) => void) => void = (callback) => {
@@ -136,10 +102,8 @@ export class EntranceTimer {
     },
   ) {}
 
-  /** The emblem has just been asked to appear. */
   start(): void {
     const askedAt = this.now();
-    // One entrance at a time; a timing whose frames never came does not block the next one.
     if (this.startedAt !== undefined && askedAt - this.startedAt < ENTRANCE_GIVE_UP_MS) return;
     this.startedAt = askedAt;
     let previous: number | undefined;
@@ -167,27 +131,18 @@ export class EntranceTimer {
   }
 }
 
-/** How long the emblem may go without an animation frame while it should be on screen. */
 const FRAME_WAIT_MS = 1500;
-/** Pixel readback is deliberately much slower than the animation loop. */
 const PAINT_CHECK_MS = 500;
 
-/**
- * A frame callback runs before painting. Two callbacks leave a render opportunity between them.
- * A hidden acknowledgement additionally waits for the vanish animation to clear the canvas.
- */
 export class FrameAcknowledgements {
   private generation = 0;
 
   constructor(
     private readonly hidden: () => boolean,
     private readonly acknowledge: (id: number, hidden: boolean) => void,
-    // Called through a wrapper: the browser's own function, kept as a method of this object and called as one, throws
-    // "Illegal invocation" (this is not the window), and then no probe is ever acknowledged.
     private readonly nextFrame: (callback: FrameRequestCallback) => unknown = (callback) => requestAnimationFrame(callback),
   ) {}
 
-  /** `again`: a caption whose time was extended, drawn before; already cleared, it is answered "hidden" at once. */
   probe(id: number, waitForHidden: boolean, watchEnd: boolean, again = false): void {
     const generation = ++this.generation;
     let painted = false;
@@ -210,15 +165,9 @@ export class FrameAcknowledgements {
 
 interface PaintSource {
   canvas: HTMLCanvasElement;
-  /** False for an intentional hide or vanish, including when a notice expires. */
   expected: () => boolean;
 }
 
-/**
- * Notices when the webview gives the page no animation frames while the emblem should be
- * moving (a webview that thinks its window cannot be seen stops them, and the emblem stays
- * blank). Reports the first stall and the recovery, not every one in between.
- */
 export class FrameWatch {
   private stalled = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -227,15 +176,12 @@ export class FrameWatch {
   private blankWarned = false;
 
   constructor(
-    /** How many frames the emblem has stepped so far. */
     private readonly frames: () => number,
-    /** `document.visibilityState`. */
     private readonly visibility: () => string,
     private readonly log: PageLog,
     private readonly paint?: PaintSource,
   ) {}
 
-  /** The emblem should be animating now, because of `why` (an event type). */
   expectFrames(why: string): void {
     if (this.paint && this.paintTimer === undefined) {
       this.blankSince = performance.now();
@@ -259,7 +205,6 @@ export class FrameWatch {
     }, FRAME_WAIT_MS);
   }
 
-  /** Frames can run and still clear the canvas to transparency; inspect actual alpha too. */
   private checkPaint(): void {
     this.paintTimer = undefined;
     if (!this.paint || !this.paint.expected()) {
@@ -282,7 +227,7 @@ export class FrameWatch {
       }
     } catch (err) {
       this.log("warn", `could not check emblem pixels: ${describeError(err)}`);
-      return; // Do not repeat a failing readback every half second.
+      return;
     }
     if (ink) {
       if (this.blankWarned) this.log("info", "the emblem has visible pixels again");

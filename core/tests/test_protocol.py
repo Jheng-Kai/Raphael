@@ -42,11 +42,7 @@ def test_error_response_shape():
     assert msg == {"jsonrpc": "2.0", "id": 7, "error": {"code": 1003, "message": "busy"}}
 
 
-# --- edge cases ------------------------------------------------------------------------------
-
-
 def test_protocol_version_and_error_codes_are_the_wire_contract():
-    # The Rust side hard-codes these numbers: changing one is a protocol change.
     assert PROTOCOL_VERSION == 1
     assert [PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR] == [
         -32700,
@@ -93,7 +89,6 @@ def test_request_and_notification_shapes():
 
 def test_response_shape():
     assert response(3, {"ok": True}) == {"jsonrpc": "2.0", "id": 3, "result": {"ok": True}}
-    # A null result is still a result: the member must be present.
     assert response(4, None) == {"jsonrpc": "2.0", "id": 4, "result": None}
 
 
@@ -215,11 +210,10 @@ def test_parse_rejects_unparseable_text_as_a_parse_error(line):
 def test_peek_id_reads_a_usable_id_from_a_rejected_line(line, expected):
     result = peek_id(line)
     assert result == expected
-    assert type(result) is type(expected)  # True must not pass for 1
+    assert type(result) is type(expected)
 
 
 def test_parse_errors_never_echo_the_rejected_text():
-    # secrets.set_openrouter_key sends the API key through this channel.
     with pytest.raises(RpcError) as e:
         parse_message('{"jsonrpc":"2.0","method":"secrets.set_openrouter_key","params":{"key":"sk-or-v1-SECRET"')
     assert "SECRET" not in e.value.message

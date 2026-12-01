@@ -1,4 +1,3 @@
-"""Meeting cursors, attributed posts and restart close-out on synthetic data."""
 import pytest
 from raphael_core.agent.history import AgentHistory
 from raphael_core.members.rooms import RoomsService
@@ -12,7 +11,7 @@ async def test_speech_cursor_sends_only_new_messages_with_the_board(rig,exchange
     await send(rig,room,'@Alice NEW-QUESTION','next')
     prompt=rig.background.submitted[-1]['text']
     assert 'NEW-QUESTION' in prompt and 'OLD-QUESTION' not in prompt
-    assert 'OLD-ANSWER' in prompt  # The previous answer arrived after its prior snapshot.
+    assert 'OLD-ANSWER' in prompt
     assert 'Status board and pinned decisions' in prompt
     assert rig.conn.execute('SELECT seen_message_id FROM room_member_cursor').fetchone()[0]==1
 
@@ -42,7 +41,6 @@ async def test_startup_closes_interrupted_speech_and_reoffers_its_address_once(r
     restored=RoomsService(rig.conn,members=rig.service,background=rig.background)
     restored.start()
     await restored.wait_idle()
-    # A restart is no one's words: the interrupted reply is offered again, and no close-out is written for it.
     assert rig.conn.execute("SELECT COUNT(*) FROM room_messages WHERE kind='wrapup'").fetchone()[0]==0
     assert len(rig.background.submitted)==2
     assert rig.conn.execute('SELECT restart_count FROM room_reply_intents').fetchone()[0]==1
@@ -92,7 +90,6 @@ def test_room_context_preserves_the_source_and_unicode_messages_without_partial_
     messages, folded = bounded_transcript([source, huge, recent, current], required=(1,), chars=2200, byte_limit=2200)
     assert messages == [source, recent, current] and folded == 1
     assert len(json.dumps(messages, ensure_ascii=False).encode("utf-8")) <= 2200
-    # A giant current request is mandatory: the CLI reports it instead of changing its meaning.
     messages, folded = bounded_transcript([source, huge], chars=2200, byte_limit=2200)
     assert huge in messages and messages[-1]["text"] == huge["text"]
 
@@ -139,11 +136,11 @@ async def test_a_busy_room_pauses_every_member_and_the_same_words_twice_are_a_re
                                              status='running', member_id=member) for member in members}
     thread = rig.conn.execute('SELECT thread_id FROM room_messages').fetchone()[0]
     rig.conn.execute('DELETE FROM room_messages WHERE member_id IS NOT NULL')
-    with rig.conn:  # twelve posts in the last minute, three or four from each
+    with rig.conn:
         for number in range(12):
             rig.conn.execute('INSERT INTO room_messages(room_id,thread_id,member_id,text,created) VALUES (?,?,?,?,?)',
                              (room['id'], thread, members[number % 3], f'Earlier {number}.', exchange._now() - 1000))
-    for member in members:  # the room itself is full, whoever has said how much
+    for member in members:
         with pytest.raises(RpcError) as refused:
             exchange.post(member, {'room_id': room['id'], 'text': 'One more.'}, sources[member])
         assert 'room is pausing' in refused.value.message

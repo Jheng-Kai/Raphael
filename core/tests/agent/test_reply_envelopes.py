@@ -1,4 +1,3 @@
-"""Written CLI routes unwrap only strict reply envelopes and retain authored JSON."""
 import json
 from types import SimpleNamespace
 
@@ -70,7 +69,6 @@ def test_the_rest_of_the_reply_object_written_into_its_words_is_never_shown(plai
     reply = parse_reply(leaked, "en", plain=plain, long=True)
     assert reply.text == words
     assert all('"messages"' not in message and "\\n" not in message for message in reply.messages)
-    # Words that only quote such fields, or carry more after them, stay as they were written.
     for authored in ('Write it as {"text":"hi","messages":["hi"]} and send it.', 'It ends with ","memory":[]} then more words',
                      'Here is the result: {"text": "Done.", "detail": ""}'):
         assert parse_reply({"text": authored, "messages": [authored]}, "en", plain=plain, long=True).text == authored
@@ -86,7 +84,6 @@ def test_a_progress_object_written_just_before_the_reply_object_never_shows_as_b
                         long=True)
     assert reply.messages[0] == "All three are checked." and "### 1. The daily reminder" in reply.text
     assert not any(mark in reply.text for mark in ('{"', '"thinking"', '"memory"', "\\n"))
-    # Words that only contain two objects among other words stay as they were written.
     authored = 'Send {"a": 1} and then {"text": "b"} to the API.'
     assert parse_reply(authored, "en", plain=plain, long=True).text == authored
 

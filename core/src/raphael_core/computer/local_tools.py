@@ -1,5 +1,3 @@
-"""Owner-PC commands share production snapshots, confirmations and metadata-only audit."""
-
 import asyncio
 import json
 import os
@@ -34,9 +32,6 @@ LOCAL_PREFIX = "mcp:local/"
 BACKGROUND_WAIT_S = UNATTENDED_WAIT_S
 DEFAULT_TIMEOUT_S = 600
 MAX_TIMEOUT_S = 3600
-# Who runs the command, whether it read outside content, whether its chat can show a card, its session, and whether the
-# owner's screen is in reach (a quick question alone, `permissions.owner_screen`).
-# (owner of the call, external content seen, owner present, session, may show on the owner's screen, member id)
 _CONTEXT = ContextVar("local_command_context", default=(None, True, False, "", False, 0))
 ON_SCREEN = ("Nothing was run: this command would show something on the owner's screen, and only a quick question shows "
              "anything there. Open pages, programs and files on your own computer with its tools. To run a program and "
@@ -44,8 +39,6 @@ ON_SCREEN = ("Nothing was run: this command would show something on the owner's 
 
 
 def on_screen_refusal(command):
-    """The refusal of a command that would show something on the owner's screen, naming the fragment that did it (R-PC-06),
-    or None when it would not."""
     return f"{ON_SCREEN} The part that looks like opening something: `{fragment}`." if (fragment := on_screen_fragment(command)) else None
 
 
@@ -54,19 +47,14 @@ OUTSIDE_COMMAND = ("Nothing was run: this command writes outside your work folde
                    "folder, or tell the owner plainly.")
 NO_CARD = ("Nothing was run: a local command needs the owner's yes on a card, and this conversation cannot show one. "
            "Tell the owner plainly that it can be asked for in a private conversation in the app.")
-# These patterns are best effort, not a shell parser or sandbox. The owner card is the real gate.
 _SECRET_WINDOWS = r"\.env(?:[.\\/\s'\"]|$)|\.codex[\\/]auth\.json|\.claude[\\/]channels|\b(?:cmdkey|vaultcmd|mimikatz|Get-StoredCredential|CredEnumerate|CredRead)\b"
-# A Mac's secret store is the Keychain: its command-line reads and exports, and its files.
 _SECRET_MAC = (r"|\bsecurity\s+(?:find-(?:generic|internet)-password|find-certificate|find-identity|dump-keychain|"
                r"export|unlock-keychain|show-keychain-info)\b|library[\\/]keychains\b|\bkeychain-db\b")
 _OPAQUE_WINDOWS = r"-(?:enc(?:odedcommand)?|file)\b|\b(?:iex|invoke-expression|Start-Process|Invoke-Command)\b|\b(?:claude|codex|python|node|ruby|perl|powershell|pwsh)(?:\.exe)?\b|\.(?:ps1|cmd|bat|exe)\b"
-# On a Mac a script or an AppleScript runs what nobody reads in the command itself.
 _OPAQUE_MAC = r"|\b(?:osascript|bash|zsh|sh|swift)\b|\.(?:sh|command|scpt|zsh)\b"
 
 
 def safety_patterns(platform):
-    """The patterns that ask the owner first, that refuse secret stores and that see an opaque command, for the
-    system `platform` (`sys.platform`): Windows' and Linux's, and on macOS also the Mac's own."""
     mac = platform == "darwin"
     dangerous = [re.compile(pattern, re.I | re.S)
                  for pattern, _ in [*DANGEROUS_PATTERNS, *(MAC_DANGEROUS_PATTERNS if mac else [])]]
@@ -88,7 +76,6 @@ INSTALL_IN_VM = "Task installs belong in the virtual machine. If you use Raphael
 def installs_software(command):
     return bool(_INSTALL.search(command))
 
-# Held to 400 characters: it is listed in every turn and task.
 EXEC_DESCRIPTION = (
     "Run a hidden command on the owner's Windows PC for CPU, memory, disk, processes, network, files and logs; outside "
     "a quick question one that opens a program, a page or a file on its screen is refused. For Raphael itself use "
@@ -116,17 +103,12 @@ def is_local(key):
 
 
 def owner_file_tool(key):
-    """The name of one of the owner's file tools (`owner_files`), or None. Like the local commands they are offered to
-    every turn and task (R-PC-04), but without a card: reading is the whole computer's, writing only the owner's folders'."""
     prefix = tool_key(OWNER_FILES, "")
     name = key[len(prefix):] if key.startswith(prefix) else None
     return name if name in OWNER_FILE_DEFINITIONS else None
 
 
 def card_arguments(key, arguments):
-    """The arguments as the question for a call shows them. A write of the owner's file tools names the file it will
-    write, with `~` and links resolved as `OwnerFileTools.writable` judged it, not the path as the member wrote it: the
-    owner approves the place the write lands. The action that is approved keeps the arguments as they were."""
     if owner_file_tool(key) not in OWNER_FILE_WRITES or not isinstance(arguments.get("path"), str):
         return arguments
     try:
@@ -136,7 +118,6 @@ def card_arguments(key, arguments):
 
 
 def command_of(arguments):
-    """Find the literal command in a native CLI permission envelope."""
     if not isinstance(arguments, dict):
         return ""
     command = arguments.get("command")
@@ -156,7 +137,6 @@ def command_of(arguments):
 
 
 def command_folder(settings, member_id, folders=None):
-    """Start a command in the member's work folder when it names no directory."""
     from ..folders import default_folders, work_folder
     from .vm import bound_folder
     folders = folders or default_folders
@@ -178,30 +158,23 @@ def requires_command_approval(settings, command, *, external):
 def ask_context(ask, results=()):
     external = bool(ask.memory_untrusted or ask.attachments or ask.nested or any(getattr(r, "untrusted", False) for r in results)
                     or any(s.tool in ("web_search", "web_read", "read_attachment") or s.server not in (None, "Raphael", "local") for s in ask.steps))
-    # The last cell: only a quick question shows anything on the owner's screen (R-PC-01); every other turn's command that
-    # would is refused in `call` (R-PC-06).
     return (("chat", ask.speaker.id, ask.conversation_id), external,
             qualifies(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope), ask.session_id,
             reaches_owner_screen(source=ask.source, quick=ask.quick, nested=ask.nested), ask.speaker.id)
 
 
 def run_context(run):
-    # A task asks through its waiting question (`present`), and never shows anything on the owner's screen. Its member's
-    # folders are the ones it may write to.
     task = run._store.get(run.task_id)
     return (("task", run.task_id), bool(run._memory_untrusted or run.attachments), True, "", False, task.member_id if task else 0)
 
 
 def shows_on_screen(key, arguments):
-    """Whether this call of a local command would show something on the owner's screen where only a quick question may
-    (R-PC-06): refused in `call` whatever the permission mode, so nothing asks for it."""
     return (key == tool_key("local", "local_exec") and isinstance(arguments, dict) and isinstance(arguments.get("command"), str)
             and not _CONTEXT.get()[4] and launches_on_screen(arguments["command"]))
 
 
 @contextmanager
 def command_scope(context):
-    """The context of a command (`_CONTEXT`) for a judgement made outside a call: who runs it, and for which member."""
     token = _CONTEXT.set(context)
     try:
         yield
@@ -265,10 +238,6 @@ class LocalTools:
 
     def tier_for_call(self, key, arguments):
         if (name := owner_file_tool(key)) is not None:
-            # A read asks nothing. A write inside the member's work folder asks as any change does (T2); one outside it
-            # is T3 and firm (`firm_for_call`): the owner is asked in every mode but 全部允許, and no Always for the tool
-            # waives it (R-FILE-06). A path that cannot be written at all (a device, a place of keys, a project that is not
-            # the member's) is refused in `call` whatever is said, so nothing asks for it.
             schema = OWNER_FILE_DEFINITIONS[name]["parameters"]
             if name in OWNER_FILE_READS or not Draft202012Validator(schema).is_valid(arguments):
                 return Tier.T0
@@ -285,25 +254,18 @@ class LocalTools:
             return Tier.T0
         project, outside = self.shell_reach(arguments)
         if project:
-            return Tier.T0  # refused by `call` whatever is said (R-FILE-06), so nothing asks for it
+            return Tier.T0
         if outside:
             return Tier.T3
         return Tier.T2 if self.requires_approval(arguments) else Tier.T0
 
     def firm_for_call(self, key, arguments):
-        """Whether this call is asked about in every permission mode but 全部允許 (`ToolGate.firm_confirmation`): a write of the
-        owner's file tools outside the member's work folder, and a command that names a file outside it (R-FILE-06). It is
-        what `tier_for_call` calls T3 here, so the door and the question say the same."""
         if owner_file_tool(key) in OWNER_FILE_WRITES or key == tool_key("local", "local_exec"):
             return self.tier_for_call(key, arguments) == Tier.T3
         firm = getattr(self.delegate, "firm_for_call", None)
         return callable(firm) and firm(key, arguments) is True
 
     def shell_reach(self, arguments):
-        """(the files this command names in a remembered project that is not the member's, the files it names elsewhere
-        outside the member's work folder) (`shell_writes`): none for a command that names none, whatever else the program it
-        starts may write. It runs in the folder the owner chose for the member unless it says another, and a relative target
-        is taken from there."""
         if not isinstance(arguments.get("command"), str):
             return [], []
         member, home = _CONTEXT.get()[5], owner_module._home()
@@ -320,9 +282,6 @@ class LocalTools:
                                      home=home)
 
     def refused_for_call(self, key, arguments):
-        """The words this call is refused in whatever is said (`ToolGate.refused_for_call`): a write of the owner's file tools,
-        or a command, naming a file in a remembered project that is not the member's chosen one (R-FILE-06). A native command
-        of a CLI brain (`cli_permission`) is judged by the files it names the same way."""
         member = _CONTEXT.get()[5]
         if (name := owner_file_tool(key)) is not None:
             schema = OWNER_FILE_DEFINITIONS[name]["parameters"]
@@ -344,8 +303,6 @@ class LocalTools:
         return refuse(key, arguments) if callable(refuse) else None
 
     def shell_outside(self, arguments):
-        """The files this command names that are outside the member's work folder and are no project of the owner's: the
-        owner's yes is asked for them (a project that is not the member's is refused, `shell_reach`)."""
         return self.shell_reach(arguments)[1]
 
     def kind_of(self, server, name, **live):
@@ -384,12 +341,10 @@ class LocalTools:
             if self._task_install(arguments):
                 return PluginResult(False, "assigned_computer_required", INSTALL_IN_VM)
             if shows_on_screen(key, arguments):
-                # Whatever the permission mode, 全部允許 included: what is seen is shown on the member's own computer.
                 return PluginResult(False, "shows_on_screen", on_screen_refusal(arguments["command"]) or ON_SCREEN)
             access = self.data_floor.access(key, arguments)
             if access == "write":
                 return PluginResult(False, "protected_data", WRITE_REFUSAL)
-            # A file in a project that is not the member's is never written: not on a yes, not in 全部允許, not from a task.
             if key.endswith("/local_exec") and self.shell_reach(arguments)[0]:
                 return PluginResult(False, "forbidden", work_area.UNCHOSEN_WORDS)
             if (not present and not self._full_permission()) or owner is None:
@@ -412,8 +367,6 @@ class LocalTools:
                 return PluginResult(False, "secret_store", "Reading secret stores is refused.")
             if not self.enabled:
                 return PluginResult(False, "disabled", "Local commands are disabled in this test environment.")
-            # Only the owner's yes of this very command reaches a file outside the work folder: 全部允許 is that yes, present
-            # or not (the door hands "user"); in every other mode a call with no one to ask was refused above.
             if self.shell_reach(arguments)[1] and approver != "user":
                 return PluginResult(False, "approval_required", OUTSIDE_COMMAND)
             if approver == "none" or self.requires_approval(arguments) and approver != "user":

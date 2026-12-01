@@ -5,7 +5,6 @@ import { setLocale } from "./i18n";
 
 const api = vi.hoisted(() => ({ core: vi.fn() }));
 vi.mock("./api", () => api);
-// The red dialog of R-UI-56: answered by each test.
 const dialogs = vi.hoisted(() => ({ confirmDelete: vi.fn(async () => true) }));
 vi.mock("./member-dialogs", () => dialogs);
 

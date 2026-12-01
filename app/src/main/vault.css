@@ -7,8 +7,6 @@
 .vault-editor h3, .vault-editor p { margin: 0; }
 .vault-editor .field { width: 100%; }
 .vault-editor .vault-actions { justify-content: flex-end; }
-/* Who may use an entry, and what a file brings in: rows with no box (R-UI-174), the group dialog's `.room-row` on the pane itself,
-   so that a chosen row's selected fill stands out from the pane in both themes. */
 .vault-members, .vault-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .vault-members { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .vault-preview { max-height: 260px; overflow-x: hidden; overflow-y: auto; }
@@ -20,8 +18,6 @@
 .vault-copy strong, .vault-copy small, .vault-copy p { overflow-wrap: anywhere; margin: 0; }
 .vault-copy small { color: var(--text-3); }
 .vault-copy p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* An entry's own page, in Safety's place: the way back and its title, its trash, 儲存 and the dialog's close on one row; then each
-   value with its label above it, the private ones masked behind an eye. */
 .vault.vault-page { margin-block: 0; }
 .vault-page-head .sp { flex: 1; }
 .modal-body .vault-page-head .back-title > h1 { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -35,5 +31,4 @@
 .vault-secret-field .vault-eye { flex: none; width: 28px; height: 28px; min-height: 28px; }
 .vault-site { margin: 0; font-size: var(--fs-sm); color: var(--text-3); overflow-wrap: anywhere; }
 .vault-form .vault-actions { justify-content: flex-end; }
-/* Narrow, the members stand in one column, so that a long name is read whole rather than cut. */
 @media (max-width: 800px) { .vault-actions { flex-wrap: wrap; } .vault-members { grid-template-columns: minmax(0, 1fr); } }

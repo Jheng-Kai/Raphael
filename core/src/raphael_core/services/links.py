@@ -1,5 +1,3 @@
-"""Lazy chat previews: bounded public fetches, isolated cookies and a small one-day cache."""
-
 import asyncio
 import base64
 from collections import OrderedDict
@@ -47,7 +45,6 @@ class LinkPreviews:
         result = None
         try:
             async with self._slots:
-                # One overall budget also bounds the extra image fetch and metadata DNS check.
                 async with asyncio.timeout(20):
                     data = await preview(url, self.fetcher)
                     thumbnail = None
@@ -61,7 +58,7 @@ class LinkPreviews:
                     result = {key: data[key] for key in ("url", "site", "title", "description")}
                     result["thumbnail"] = thumbnail
         except (ServiceError, TimeoutError):
-            pass  # A failed preview leaves the original clickable URL; no address is logged.
+            pass
         finally:
             self._pending.pop(url, None)
         self._cache[url] = (monotonic() + (DAY if result else 300), result)

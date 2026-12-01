@@ -20,7 +20,6 @@ const stats: StatsSummary = {
   time_saved_seconds: 1800,
 };
 
-/** The page with the history's cards drawn into the main column, as `paint` does. */
 const page = (s: StatsSummary = stats): string => overviewHTML().replace('<div class="usage"></div>', `<div class="usage">${usageHTML(s)}</div>`);
 
 const device = {
@@ -68,12 +67,10 @@ describe("the dictation overview", () => {
     const activity = html.indexOf('class="card activity"');
     expect(numbers).toBeGreaterThan(-1);
     expect(activity).toBeGreaterThan(numbers);
-    // and all of it comes before the right column
     expect(html.indexOf('class="home-side"')).toBeGreaterThan(activity);
   });
 
   test("the first number names what the core counts: a CJK character or a Latin word is one", () => {
-    // 字 is how Chinese counts mixed text already; English and Japanese call them words.
     const first = (): string => usageHTML(stats).match(/<div class="icard">.*?<\/div><\/div>/)![0];
     expect(first()).toBe('<div class="icard"><div class="v">1,200<small>字</small></div><div class="k">聽寫字數</div></div>');
     setLocale("en");

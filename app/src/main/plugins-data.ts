@@ -11,7 +11,6 @@ export interface ManagedConnector {
   enabled: boolean;
   enabled_tools: string[];
   disabled_tools: string[];
-  /** Public identity and status of each sign-in. */
   accounts?: ConnectionGroup["accounts"];
 }
 
@@ -27,23 +26,18 @@ export interface Toolkit {
   description: string;
   logo: string;
   categories: Array<{ id?: string; slug?: string; name: string } | string>;
-  /** What adding it asks of the owner (the core reads it from the toolkit's own sign-in schemes). */
   needs: AppNeeds;
   no_auth: boolean;
 }
 
-/** What adding a toolkit asks, field by field, and where the owner finds it (`connectors.toolkit`). Never a value. */
 export interface ToolkitPlan {
   slug: string;
   name: string;
   needs: AppNeeds;
   scheme: string;
   fields: Array<{ name: string; label: string; description: string; required: boolean; secret: boolean; default: string | null }>;
-  /** The address an own developer app must allow, for an app that asks for one. */
   redirect_url: string | null;
-  /** The page that tells where to get what is asked, when the catalog has one. */
   guide_url: string | null;
-  /** The service's own home page, offered when there is no guide. */
   app_url: string | null;
 }
 
@@ -55,7 +49,6 @@ export interface ConnectorTool {
   kind: "read" | "write";
 }
 
-/** Remote artwork is restricted independently of the app's broader media CSP. */
 export function pluginLogoURL(value: string | undefined): string | null {
   try {
     const url = new URL(value ?? "");

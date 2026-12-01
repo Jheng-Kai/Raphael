@@ -1,11 +1,3 @@
-"""End to end: the owner edits a message their member already answered, in the core as the Tauri app runs it (R-UI-163).
-
-The core is a child process speaking JSON-RPC on stdio, with the fake LLM, a data directory of its own and a keyring that
-fails on every use: no key, no network, no cost. The edit is written in the message's place as its second version, the first
-exchange is read again through `agent.history.version`, and the database the core keeps reads the newest words alone, so
-nothing that builds a model's context can read the first.
-"""
-
 import sqlite3
 
 import pytest
@@ -42,7 +34,6 @@ def test_an_answered_message_edited_is_its_second_version_and_the_first_is_read_
     assert missing["error"]["code"] == -32602
     assert core.close() == 0
     assert b"Traceback" not in bytes(core.stderr), core.log()
-    # What the core keeps: the conversation's turns hold the newest words alone; the first exchange is kept beside them.
     database = sqlite3.connect(tmp_path / "raphael.db")
     try:
         assert database.execute("SELECT question FROM agent_turns WHERE id = ?", (first["turn_id"],)).fetchall() == [("Plan a trip to Osaka",)]

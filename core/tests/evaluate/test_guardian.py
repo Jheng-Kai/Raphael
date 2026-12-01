@@ -1,5 +1,3 @@
-"""Offline fake brains exercise the production API loop and authenticated MCP loop."""
-
 import json
 from types import SimpleNamespace
 
@@ -66,7 +64,6 @@ async def test_api_records_two_creates_without_side_effects(conn, tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM members").fetchone()[0] == before
     assert all(request["fallbacks"] == [] for request in client.requests)
     assert result["cost_usd"] == .002
-    # Management is found, not listed (decision 2): the model calls it through use_tool.
 
 
 @pytest.mark.parametrize("approved", [True, False])
@@ -117,7 +114,6 @@ async def test_cli_fake_brain_calls_real_authenticated_mcp(conn, tmp_path, monke
                 headers = {"Authorization": "Bearer " + token}
                 listing = await http.post(endpoint, headers=headers, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
                 names = {tool["name"] for tool in listing.json()["result"]["tools"]}
-                # Owner-private members share the management catalog; listing it grants no delegation authority.
                 assert {"routine_list", "find_tools", "use_tool"} <= names and "member_create" not in names
                 response = await http.post(endpoint, headers=headers, json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "routine_list", "arguments": {}}})
                 assert response.status_code == 200
@@ -196,8 +192,6 @@ def test_synthetic_files_have_real_magic_and_inline_text():
 
 
 async def test_the_live_run_keeps_each_clis_own_sign_in_and_never_names_claudes_folder(tmp_path, monkeypatch):
-    # Naming CLAUDE_CONFIG_DIR, even as ~/.claude, moves Claude Code's sign-in to another Keychain item on a Mac: every
-    # Claude cell answered "Not logged in" while the app's own runs worked. The run keeps the owner's environment for it.
     import raphael_core.evaluate.guardian as guardian
     seen = []
 

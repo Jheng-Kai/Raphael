@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The 聽寫 overview's activity grid answers the pointer, not a press: a day under it says its words in the app's own tip.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { AppContext, DeviceSettings, StatsSummary } from "../types";
 
@@ -39,7 +38,6 @@ describe("a day of the activity grid", () => {
     expect(tip.textContent).toBe("10 月 20 日：1,200 字");
     expect(tip.getAttribute("role")).toBe("tooltip");
     expect(day.classList.contains("is-picked")).toBe(true);
-    // From one day to the next: the next one speaks.
     const next = el.querySelector<SVGRectElement>('.heat rect[data-date="2026-10-21"]')!;
     day.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: next }));
     next.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));

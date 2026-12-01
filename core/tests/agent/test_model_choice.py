@@ -1,4 +1,3 @@
-"""Chosen conversation models, undivided budgets and truthful failure/provenance, offline."""
 import json
 
 import pytest
@@ -48,12 +47,11 @@ async def test_timed_out_turn_stays_on_the_chosen_model_and_reports_it(conn, act
     chosen = "openai/owner-chosen-model"
     registry.settings.set("agent_model", chosen)
     if saved:
-        # There is no fallback control in the UI; stale hidden settings confer no consent.
         registry.settings.set("agent_fallbacks", ["unasked/backup-one", "unasked/backup-two"])
     rig = Rig(conn, router, actions)
     try:
         result = await rig.call("agent.ask", {"session_id": "chosen", "text": "Hello", "ui_language": language, "source": "app"})
-        assert result["status"] == "done" and chosen in result["text"]  # RPC completion; persisted status is error.
+        assert result["status"] == "done" and chosen in result["text"]
         assert {"en": "Try again", "zh-TW": "再試", "ja": "試"}[language] in result["text"]
         assert len(provider.calls) == 4
         assert all(call["model"] == chosen and call["fallbacks"] == [] and call["timeout_s"] == MODEL_SILENCE_S for call in provider.calls)

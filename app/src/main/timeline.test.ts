@@ -202,7 +202,6 @@ test.each(["zh-TW", "en", "ja"] as const)("a completed turn keeps the exact miss
       expect(notes.querySelector(`[data-missing-resource="${missing.resource}"]`)?.getAttribute("data-missing-repair")).toBe(missing.repair);
       expect(notes.closest(".ra-body")).not.toBeNull();
       expect(root.querySelector(".sys [data-missing-repair],.task-actions [data-missing-repair]")).toBeNull();
-      // Words of the member say what is missing, so under them it is only the repair; with none, the note says it.
       if (words) expect(notes.textContent?.trim()).toBe(t("missing.open"));
       else if (missing.repair === "search") expect(notes.textContent).toContain(t("missing.url"));
     }
@@ -239,7 +238,6 @@ test("a prerequisite the reply already states is said once", () => {
   const root = document.createElement("div"); root.innerHTML = turnHTML(item, emptyTimelineState(), false, LOOK);
   expect(root.querySelectorAll('[data-missing-repair="search"]')).toHaveLength(1);
   expect(root.textContent).not.toContain(t("missing.search"));
-  // The repair comes after the reply that says what is missing, never above it.
   const reply = root.querySelector(".chat-message[data-reply]")!, repair = root.querySelector('.turn-prerequisites [data-missing-repair="search"]')!;
   expect(reply.compareDocumentPosition(repair) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
@@ -277,7 +275,6 @@ describe("a reply that failed for want of its subscription CLI's sign-in (R-CLI-
     expect(expired.querySelector(".chat-message[data-reply] .message-text")?.textContent).toBe("Claude Code 的登入已過期。");
     expect(button(expired).map(b => [b.textContent, b.dataset.act, b.dataset.cli, b.dataset.cause])).toEqual([["重新登入", "cli-signin", "claude", "expired"]]);
     expect(button(html(failed("signed_out"))).map(b => [b.textContent, b.dataset.act])).toEqual([["登入", "cli-signin"]]);
-    // The old generic sentence, which named two causes and a settings page, is no longer anything the window shows.
     expect(expired.textContent).not.toContain("還沒登入或缺少金鑰");
     expect(expired.querySelector(".turn-signin .signin-note")).toBeNull();
   });
@@ -309,7 +306,6 @@ describe("a reply that failed for want of its subscription CLI's sign-in (R-CLI-
     expect(html(failed("expired"), "waiting", false).querySelector(".turn-signin")).not.toBeNull();
     expect(html({ status: "done", failure: null }).querySelector(".turn-signin")).toBeNull();
     expect(html({ ...failed("expired"), status: "done" }).querySelector(".turn-signin")).toBeNull();
-    // An API model's refused key is its provider's 開啟設定 (R-UI-02), never this button.
     expect(html({ status: "error", failure: { kind: "auth_expired", provider: "openrouter", resets_at: null } }).querySelector(".turn-signin")).toBeNull();
     expect(html({ status: "error", failure: { kind: "auth_expired", provider: "chatgpt", resets_at: null, cause: "expired" } }).querySelector(".turn-signin")).toBeNull();
     expect(html({ status: "error", failure: { kind: "auth_expired", provider: "cli:claude", resets_at: null } }).querySelector(".turn-signin")).toBeNull();
@@ -323,14 +319,12 @@ describe("a reply that failed for want of its subscription CLI's sign-in (R-CLI-
   });
 });
 
-/** What a sighted reader sees: the text outside the tags, without what only a screen reader hears. */
 const visible = (html: string): string =>
   html.replace(/<span class="sr">.*?<\/span>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 const running = (over: Partial<AgentTask> = {}): AgentTask => ({ id: 41, state: "running", started_at_ms: T0, finished_at_ms: null, ...over });
 
 test("a spoken quick answer with public progress shows its answer after the work line", () => {
-  // The core writes no reply message for a question spoken to Raphael: its answer is the turn's text.
   const spoken = turn(7, { text: "下午兩點有專案會議。", messages: [{ seq: 1, kind: "progress", text: "《告。正在查看今天下午的行程。》", at_ms: T0 + 500 }] });
   const html = turnHTML(spoken, emptyTimelineState(), false, { face: () => "" });
   expect(visible(html)).toContain("下午兩點有專案會議。");
@@ -408,7 +402,6 @@ describe("an owner message with its own answer during earlier work", () => {
     expect(card?.querySelector(".card-status")?.textContent?.trim()).toBe("已取消");
     expect(card?.querySelector(".card-body")?.textContent).toBe("已取消，沒有執行");
     expect(card?.querySelector(".card-close, .card-actions")).toBeNull();
-    // The owner's Stop is quiet instead (R-CHAT-STOP-02): the same card in a stopped turn keeps its action and no status word.
     const stopped = render({ ...work, status: "cancelled", permissions }, answer).querySelector(".permission-card");
     expect(stopped?.querySelector(".card-status")).toBeNull();
     expect(stopped?.textContent).toContain("Send a review");
@@ -502,13 +495,12 @@ describe("a step in words", () => {
       ["createPages", "Notion", "Notion：修改"],
       ["getMe", "Telegram", "Telegram：讀取"],
       ["create-event", "Google Calendar", "Google Calendar：修改"],
-      ["frobnicate", "Odd", "Odd：修改"], // a name that is no known verb is counted as one that changes things
+      ["frobnicate", "Odd", "Odd：修改"],
     ];
     for (const [tool, server, title] of tools) {
       expect(stepTitle(step({ tool, server })), tool).toBe(title);
       expect(stepToolTip(step({ tool, server })), tool).toBe(tool);
     }
-    // a command or a lookup with no words of its own says so in the window's language, its name in the tooltip
     expect(stepTitle(step({ kind: "command", tool: "something_new", server: null }))).toBe("操作這台電腦");
     expect(stepToolTip(step({ kind: "command", tool: "something_new", server: null }))).toBe("something_new");
     expect(stepTitle(step({ tool: "get_news" }))).toBe("讀取");
@@ -530,17 +522,14 @@ describe("a step in words", () => {
       const row = step({ tool });
       expect(stepTitle(row), tool).toBe(title);
       expect(stepTitle(row), tool).not.toContain("拉斐爾");
-      // the picture has no name either: it would show Raphael on a member's turn
       const html = stepHTML(row, false);
       expect(html, tool).not.toContain("拉斐爾");
       expect(html, tool).toContain('<span class="step-ic" aria-hidden="true">');
     }
     expect(stepPlace(step({ tool: "routine_update" }))).toBe("");
-    // and the picture says the same as the words: a change is a pencil, a question a bubble, a reading a lens
     expect(stepHTML(step({ tool: "routine_update" }), false)).toContain(ico("pencil"));
     expect(stepHTML(step({ tool: "ask_member" }), false)).toContain(ico("chat"));
     expect(stepHTML(step({ tool: "session_search" }), false)).toContain(ico("search"));
-    // a connected service keeps its name, in the title and on its picture
     expect(stepTitle(step({ tool: "search", server: "Notion" }))).toBe("Notion：讀取");
     expect(stepHTML(step({ tool: "search", server: "Notion" }), false)).toContain('aria-label="Notion"');
     setLocale("en");
@@ -562,7 +551,7 @@ describe("a step in words", () => {
   test("read or change is told by the name's first word, as the connections group them", () => {
     expect(toolAccess("search_issues")).toBe("read");
     expect(toolAccess("fetchPage")).toBe("read");
-    expect(toolAccess("HTTPGet")).toBe("write"); // the first word is HTTP
+    expect(toolAccess("HTTPGet")).toBe("write");
     expect(toolAccess("update_page")).toBe("write");
     expect(toolAccess("github.list_repos", "GitHub")).toBe("read");
     expect(toolAccess("")).toBe("write");
@@ -588,7 +577,7 @@ describe("a step in words", () => {
     expect(formatDuration(2_340)).toBe("2.3 秒");
     expect(formatDuration(42_000)).toBe("42 秒");
     expect(formatDuration(72_000)).toBe("1 分 12 秒");
-    expect(formatDuration(12)).toBe("<0.1 秒"); // a key press: never 0.0
+    expect(formatDuration(12)).toBe("<0.1 秒");
     expect(formatDuration(-5)).toBe("<0.1 秒");
     expect(formatDuration(60)).toBe("0.1 秒");
   });
@@ -641,16 +630,14 @@ describe("what a turn did", () => {
     const html = stepsHTML(t1, state);
     expect(html).toContain('data-open="false"');
     expect(html).toContain('aria-expanded="false" aria-controls="steps-1"');
-    expect(html).toContain('id="steps-1" inert'); // closed: out of the way of the keyboard
-    // 「› 3 個動作 · 2.4 秒」: a real button whose words are its label too
+    expect(html).toContain('id="steps-1" inert');
     const summary = /<button[^>]*steps-sum[^>]*>.*?<\/button>/.exec(html)![0];
     expect(summary).toContain('<button type="button" class="btn steps-sum"');
     expect(visible(summary)).toBe("3 個動作 · 2.4 秒 · 1 件失敗");
     expect(summary).toContain('aria-label="3 個動作 · 2.4 秒 · 1 件失敗"');
-    expect(summaryText(t1, T0).time).toBe("2.4 秒"); // the first start (0.48 s) to the last end (2.9 s)
+    expect(summaryText(t1, T0).time).toBe("2.4 秒");
     expect(html.match(/class="step is-ok/g)).toHaveLength(2);
-    expect(html).toContain("登入或金鑰尚未就緒，請到側欄的「連結應用程式」開啟對應應用程式並完成登入設定。"); // a failure is said in words
-    // the service is the picture's name, and its tool is said as the service and what it did
+    expect(html).toContain("登入或金鑰尚未就緒，請到側欄的「連結應用程式」開啟對應應用程式並完成登入設定。");
     expect(html).toContain('role="img" aria-label="Google Calendar" title="Google Calendar"');
     expect(visible(html)).toContain("Google Calendar：修改");
     expect(visible(html)).not.toContain("create-event");
@@ -673,7 +660,7 @@ describe("what a turn did", () => {
     const t1 = turn(1, { steps: [step({ kind: "model", tool: null, server: null }), step(), step({ kind: "model", tool: null, server: null, outcome: "error", reason: "network" })] });
     const html = stepsHTML(t1, emptyTimelineState());
     expect(html).toContain("1 個動作");
-    expect(html.match(/<li class="step/g)).toHaveLength(2); // the lookup, and the thinking that failed
+    expect(html.match(/<li class="step/g)).toHaveLength(2);
     expect(html).toContain("連不上服務");
   });
 
@@ -702,7 +689,7 @@ describe("what a turn did", () => {
     expect(html).toContain('<div class="steps task is-live" data-open="true">');
     expect(html).toContain('aria-label="進行中"');
     expect(html).toContain(`data-since="${T0}"`);
-    expect(html).toContain('<span class="step-t shimmer">思考中…</span>'); // the live step, with light passing over it
+    expect(html).toContain('<span class="step-t shimmer">思考中…</span>');
     expect(html).toContain('class="spin"');
     expect(html).toContain('<button type="button" class="btn sm stop" data-act="stop" data-task="41">停止</button>');
     const host = document.createElement("div"); host.innerHTML = html;
@@ -716,11 +703,10 @@ describe("what a turn did", () => {
     expect(summaryText(stopped, T0).lead).toBe("1 個動作");
     const html = stepsHTML(stopped, emptyTimelineState());
     expect(visible(html)).not.toMatch(/中止|停止了|已取消/);
-    expect(html).not.toContain("task-mark"); // no empty slot where the stop icon was
-    expect(html).not.toContain('data-act="stop"'); // nothing to stop any more, and a run again stays
+    expect(html).not.toContain("task-mark");
+    expect(html).not.toContain('data-act="stop"');
     expect(html).toContain('data-act="rerun"');
-    expect(workMs(stopped, T0 + 99_000)).toBe(5_000); // an ended task's time does not grow
-    // A task that ran into its limit or lost its worker still says so: only the owner's own stop is quiet.
+    expect(workMs(stopped, T0 + 99_000)).toBe(5_000);
     expect(summaryText(turn(3, { task: running({ state: "limit" }), steps: [step()] }), T0).lead).toBe("達到上限 · 1 個動作");
   });
 
@@ -735,7 +721,7 @@ describe("what a turn did", () => {
     const html = stepsHTML(turn(3, { task: running({ state: "waiting" }), steps: [step()] }), { ...emptyTimelineState(), nowMs: T0 + 42_000 });
     expect(html).toContain('<div class="steps task" data-open="false">');
     expect(visible(html)).toMatch(/^等你處理 /);
-    expect(html).toContain('<path d="' + "M"); // an icon, not the turning ring
+    expect(html).toContain('<path d="' + "M");
     expect(html).not.toContain('class="spin"');
     expect(html).not.toContain("data-since");
     expect(html).toContain('<button type="button" class="btn sm stop" data-act="stop" data-task="41">停止</button>');
@@ -775,7 +761,6 @@ describe("what a turn did", () => {
     expect(stepsHTML(done, state)).toContain('<span class="task-check is-pop">');
     noteTaskEnds([done], state);
     expect(stepsHTML(done, state)).toContain('<span class="task-check">');
-    // a task that was done before the page saw it does not pop
     const fresh = emptyTimelineState();
     noteTaskEnds([done], fresh);
     expect(stepsHTML(done, fresh)).not.toContain("is-pop");
@@ -793,7 +778,7 @@ describe("停止", () => {
     expect(html).toContain('data-act="stop" data-task="41" disabled>正在停止…</button>');
     finish({ cancelled: true });
     expect(await asked).toEqual({ cancelled: true });
-    expect(state.stopping.has(41)).toBe(true); // until the task is seen to have ended
+    expect(state.stopping.has(41)).toBe(true);
   });
 
   test("a stop that fails, or finds nothing to stop, gives the button back", async () => {
@@ -814,7 +799,6 @@ describe("停止", () => {
   });
 });
 
-/** How the tests draw a turn: a face that says whether it moves. */
 const LOOK: TurnLook = { face: (loop) => `<i class="face${loop ? " loop" : ""}"></i>` };
 
 describe("a turn", () => {
@@ -834,14 +818,13 @@ describe("a turn", () => {
   test("the person on the right without 「」 with where and when; Raphael on the left with its face and plain words", () => {
     const html = turnHTML(turn(5), emptyTimelineState(), false, LOOK);
     expect(html).not.toContain('class="me-src"');
-    // The owner's own finished message: its ⋯ decides 編輯 when it opens (R-UI-163).
     expect(html).toContain('data-owner-act="own"');
     expect(html).toContain('<div class="bubble"><div class="message-text"><p>台北天氣如何，順便記到行事曆</p></div><button');
     expect(html).not.toContain('class="ra-face"');
     expect(html).not.toContain("查看過程");
     expect(html).toContain('class="work-meta">GPT-6 Luna · US$0.0012');
     expect(html).toContain('<div class="ans"><div class="message-text"><p>台北現在 24 度。</p>');
-    expect(html).not.toContain("tn-foot"); // nothing more to open
+    expect(html).not.toContain("tn-foot");
   });
 
   test("source data stays available but no source marks are drawn", () => {
@@ -939,7 +922,6 @@ describe("a turn", () => {
       { seq: 7, kind: "reply" as const, text: "以上是今天 Example News 的頭條新聞與解說影片。", at_ms: T0 + 6_000 },
       { seq: 8, kind: "reply" as const, text: "我也幫你設好每天早上 08:00 的範例晨報例行任務了，需要查看哪一項進度隨時跟我說！", at_ms: T0 + 6_500 },
     ];
-    // While running, only the current public action is exposed beside the avatar.
     const runningHtml = turnHTML(
       turn(20, { model, status: "running", text: "不該重複出現的文字", detail: "不該出現的詳細", messages }),
       emptyTimelineState(),
@@ -952,7 +934,6 @@ describe("a turn", () => {
     expect(runningHtml).toContain('class="live-action"');
     expect(runningHtml).toContain("先幫你找今天的 Example News 重點新聞。");
 
-    // When done: thinking block auto-collapses to 思考了 N 秒, and turn.text / turn.detail are not duplicated
     const doneHtml = turnHTML(
       turn(20, { model, status: "done", text: "不該重複出現的文字", detail: "不該出現的詳細", messages }),
       emptyTimelineState(),
@@ -1031,7 +1012,6 @@ describe("a turn", () => {
       LOOK,
     );
     expect(html).toContain('data-act="lightbox" data-src="https://example.com/chart.png"');
-    // An older URL video plays in our own player too (R-MEDIA-01), never the browser's.
     expect(html).toContain('<video class="media-video" preload="metadata" src="https://example.com/clip.mp4" playsinline disablepictureinpicture');
     expect(html).not.toMatch(/<video[^>]*\scontrols[\s>=]/);
     expect(html).toContain('<iframe class="media-pdf-frame" src="https://example.com/report.pdf"');
@@ -1085,7 +1065,6 @@ describe("Raphael operating an app", () => {
     const steps = [computer("apps"), computer("look"), computer("click"), computer("look", { outcome: "error", reason: "error" }), computer("apps", { outcome: "blocked", reason: "refused_app" })];
     const shown = shownSteps(turn(7, { steps }));
     expect(shown.map((s) => `${s.tool}:${s.outcome}`)).toEqual(["click:ok", "look:error", "apps:blocked"]);
-    // find_tools stays bookkeeping, and a look of anything else is no bookkeeping
     expect(shownSteps(turn(8, { steps: [step({ tool: "find_tools" }), step({ kind: "tool", tool: "look", server: "X" })] }))).toHaveLength(1);
   });
 
@@ -1096,7 +1075,6 @@ describe("Raphael operating an app", () => {
     expect(["password", "handoff", "refused_app", "interrupted", "denied"].map(why)).toEqual(["Password field", "Complete this sign-in, payment or administrator prompt yourself, then return to the conversation.", "App not allowed", "Interrupted by you", "Not allowed"]);
     setLocale("ja");
     expect(["password", "handoff", "refused_app", "interrupted", "denied"].every((reason) => why(reason) !== "")).toBe(true);
-    // a service's refused login keeps its own words
     setLocale("zh-TW");
     expect(reasonText(step({ outcome: "error", reason: "denied" }))).toBe("這項操作未獲允許，請到側欄的「連結應用程式」確認讀寫工具與登入授權；你已拒絕的操作不會自動重試。");
   });
@@ -1139,7 +1117,6 @@ test("owner skill and URL links preserve literal words and a skipped skill is on
   expect(bubble.querySelector("[data-act='open-url']")?.getAttribute("href")).toBe("https://example.com/changes");
   expect(bubble.querySelectorAll(".message-link")).toHaveLength(2);
   expect(bubble.textContent).toContain("/unknown");
-  // A skill that could not be loaded is never written into the conversation: nothing comes between its messages.
   expect(document.querySelectorAll("[data-skill-notice], .owner-skill-notice")).toHaveLength(0);
   expect(document.body.textContent).not.toContain("Could not load");
 });

@@ -73,7 +73,6 @@ test("Codex's drawing model wears OpenAI's mark as the source, its head and its 
     expect(node.innerHTML).not.toContain("lucide-plug");
   }
   expect(document.querySelector(".mc-pane-head h3")!.textContent).toBe("Codex");
-  // The core's English name is said in the window's language: one language on the row.
   expect(document.querySelector('.mc-row[data-model="@codex:gpt-image-2"] strong')!.textContent).toBe("Codex 訂閱");
 });
 test("a subscription's drawing model stands under the subscriptions with no price per token", () => {
@@ -117,7 +116,6 @@ test("every subscription tool has its maker's mark wherever it stands as a sourc
   for (const cli of CLIS) {
     const wanted = providerMark(cli.mark, true);
     expect(wanted, cli.name).not.toBe("");
-    // the id, the name and the lowercased name a source can carry (chooserSources lowercases a name into the kind)
     for (const kind of [cli.id, cli.name.toLowerCase()]) expect(providerMark(kind, true), `${cli.name} as ${kind}`).toBe(wanted);
   }
 });

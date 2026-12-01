@@ -1,4 +1,3 @@
-"""Public words for structured receipts, shared by history and every text consumer."""
 from raphael_core.ui_words import ui_word, with_ui_words
 import json
 
@@ -83,7 +82,6 @@ def _routine_line(name: str, data: dict, language: str) -> str:
 
 
 def _calendar_line(name: str, data: dict, language: str) -> str:
-    """The line a calendar change leaves in the conversation, as a routine's does."""
     from ..ui_languages import fixed_language
     language = fixed_language(language)
     event = data["event"]

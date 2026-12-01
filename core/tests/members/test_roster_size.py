@@ -1,11 +1,8 @@
-"""The roster names the pictures and does not carry them (the list was once 9.8 MB and was read about
-seven times while the app started). A picture is read through its own call, by the revision the roster names."""
-
 import base64
 import json
 
 PNG = b"\x89PNG\r\n\x1a\n"
-BOUND = 100 * 1024  # ten members, each with a large cover and avatar
+BOUND = 100 * 1024
 
 
 def upload(identifier, size, fill):
@@ -13,7 +10,6 @@ def upload(identifier, size, fill):
 
 
 async def test_a_roster_with_large_covers_and_avatars_stays_small_and_the_pictures_come_by_revision(rig):
-    # Raphael's look is fixed: whatever picture the shell holds is never sent, only its cover can be an image.
     folder = rig.local / "avatar"
     folder.mkdir(parents=True)
     (folder / "picture").write_bytes(PNG + b"\x07" * 1_000_000)
@@ -35,7 +31,6 @@ async def test_a_roster_with_large_covers_and_avatars_stays_small_and_the_pictur
     raphael, first = listed["members"][0], listed["members"][1]
     assert "avatar_rev" not in raphael and raphael["cover"]["kind"] == "image" and raphael["cover"]["rev"]
     assert first["avatar_rev"] and first["cover"]["rev"] and "avatar_url" not in first and "url" not in first["cover"]
-    # Different pictures have different revisions; the same file keeps its own while the roster is read again.
     revs = {member["avatar_rev"] for member in listed["members"][1:]}
     assert len(revs) == 9
     assert [m["avatar_rev"] for m in (await rig.call("members.list"))["members"][1:]] == [m["avatar_rev"] for m in listed["members"][1:]]

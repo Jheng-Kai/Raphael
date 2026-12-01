@@ -1,7 +1,3 @@
-"""Discord DMs, with pairing and approvals owned by the existing switchboard.
-
-"""
-
 import asyncio
 import json
 import time
@@ -82,7 +78,6 @@ class DiscordChannel(PairedHistory):
                 if len(page) < 100:
                     break
             else:
-                # Identify again from the saved boundary before accepting newer live events.
                 raise ChannelError("network")
 
     async def run(self, deliver):

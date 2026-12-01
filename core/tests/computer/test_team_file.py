@@ -1,4 +1,3 @@
-"""The owner's press on a file in a reply: the team folder on this PC, and nothing that runs."""
 from types import SimpleNamespace
 
 import pytest

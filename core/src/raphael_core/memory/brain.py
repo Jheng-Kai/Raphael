@@ -1,5 +1,3 @@
-"""Tool-less memory work on the selected member's brain, including subscriptions."""
-
 from ..agent.cli.discovery import brain_ref
 from ..brain.openrouter import Completion, OpenRouterError
 from ..failures import KINDS
@@ -21,14 +19,13 @@ REASONS = {
 
 
 def failure_summary(error):
-    """Bound diagnostics to known kinds; provider text can contain private prompt data."""
     kind = getattr(error, "kind", "timeout" if isinstance(error, TimeoutError) else "bad_response")
     kind = kind if kind in KINDS or kind in REASONS else "unavailable"
     return kind, REASONS.get(kind, "Memory provider request failed")
 
 
 class MemoryBrainError(OpenRouterError):
-    """Subscription memory failure; no OpenRouter request was made on this path."""
+    pass
 
 
 class MemoryBrain:
@@ -39,8 +36,6 @@ class MemoryBrain:
     async def complete_json(self, **kwargs):
         model = kwargs["model"]
         if not brain_ref(model):
-            # Keep the chosen member model; an auxiliary-purpose provider must not
-            # replace it with the global memory model or silently cross providers.
             kwargs["fallbacks"] = []
             client = self.memory._base_client
             if hasattr(client, "for_purpose"):

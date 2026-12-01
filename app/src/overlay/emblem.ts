@@ -1,23 +1,9 @@
-// Raphael's emblem, recreated frame by frame from the anime.
-//
-// Every number in the tables and in `params` / `drawEmblem` was measured from the anime clip:
-// change none of them without measuring again. Radii are in units of R, the emblem's outer radius.
-//
-// This module must stay importable without a browser (the tests run in Node), so nothing here
-// touches `document`, `window` or `Image` until a function that needs it is called.
-
 const TAU = Math.PI * 2;
 const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x));
 
-/**
- * What the emblem shows while it is on screen. `operating` is Raphael working an app on the
- * owner's PC: it looks like `thinking`, but the glyph ring turns `OPERATING_SPEEDUP` times faster.
- */
 export type Mode = "listening" | "thinking" | "operating" | "steady";
-/** `hidden` draws nothing; `appear` and `vanish` are the two animations from the anime. */
 export type Phase = "hidden" | "appear" | "vanish" | Mode;
 
-/** Keyframes: `[seconds, value]` pairs with linear interpolation between them. */
 export type Keyframes = ReadonlyArray<readonly [number, number]>;
 
 export function kf(table: Keyframes, t: number): number {
@@ -32,20 +18,13 @@ export function kf(table: Keyframes, t: number): number {
   return table[table.length - 1][1];
 }
 
-/** The anime effect runs at 24 frames per second: every effect clock is quantized to it. */
 export const tick = (t: number): number => Math.floor(t * 24 + 1e-6) / 24;
 
-// ---------- numbers measured from the anime clip ----------
-
-/** The glyph ring turns clockwise, in radians per second (3.55 degrees). */
 export const RATE = (3.55 * Math.PI) / 180;
-/** How much faster the glyph ring turns while Raphael operates an app (the `operating` mode). */
 export const OPERATING_SPEEDUP = 2.5;
-/** Half the texture's size in units of R. */
 const TEX_HALF = 104 / 97;
 const RING_R = 0.6;
 
-/** The appear animation, 0.833 s. */
 export const AP = {
   dur: 0.833,
   point: [[0, 0.012], [0.033, 0.02], [0.067, 0.034], [0.133, 0.045], [0.167, 0.05]],
@@ -58,7 +37,6 @@ export const AP = {
   rays: [[0.15, 0.05], [0.2, 0.15], [0.267, 0.3], [0.333, 0.5], [0.4, 0.75], [0.5, 1]],
 } as const satisfies Record<string, number | Keyframes>;
 
-/** The vanish animation, 0.467 s. */
 export const VA = {
   dur: 0.467,
   ringR: [[0, 0.59], [0.033, 0.55], [0.067, 0.52], [0.1, 0.46], [0.167, 0.41], [0.2, 0.35], [0.233, 0.3], [0.267, 0.24], [0.333, 0.18], [0.367, 0.13], [0.4, 0.08], [0.433, 0.04], [0.467, 0]],
@@ -68,9 +46,6 @@ export const VA = {
   coreA: [[0, 1], [0.3, 0.7], [0.333, 0.6], [0.367, 0.9], [0.4, 0.9], [0.433, 0.3], [0.467, 0]],
 } as const satisfies Record<string, number | Keyframes>;
 
-// ---------- how a frame looks ----------
-
-/** Everything `drawEmblem` needs to know about one frame (radii in units of R). */
 export interface Params {
   coreR: number;
   coreA: number;
@@ -88,19 +63,12 @@ export interface Params {
   sparkT: number;
 }
 
-/**
- * The look of the emblem `pt` seconds into `phase`; `lvl` (0 to 1) is the loudness that sets the
- * white ring's width. Returns null when nothing is drawn. Every phase that is not `hidden`,
- * `appear` or `vanish` looks the same, `operating` included (the modes differ in rotation speed, brightness and in
- * where `lvl` comes from, see `Emblem`).
- */
 export function params(phase: Phase, pt: number, lvl: number): Params | null {
   if (phase === "hidden") return null;
   const p: Params = {
     coreR: 0.08 + 0.03 * lvl,
     coreA: 1,
     ringR: RING_R,
-    // At rest the stroke is a twentieth of the radius.
     ringW: 0.06 + lvl * 0.05,
     ringA: 1,
     glyphR: 0.86,
@@ -147,7 +115,6 @@ export function params(phase: Phase, pt: number, lvl: number): Params | null {
   return p;
 }
 
-/** A small seeded random generator: the same seed draws the same wobbly ring and rays. */
 function mulberry32(seed: number): () => number {
   let a = seed;
   return function () {
@@ -159,27 +126,16 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-// ---------- the glyph texture ----------
-
-/** How Raphael feels: calm, or angry (red) while it refuses. */
 export type Mood = "calm" | "angry";
 
-// The ring texture is app/public/brand/glyph-ring.png, the runes of the owner's own picture, kept soft as they always were
-// If it fails to load, a plain vector ring is drawn.
 let glyph: HTMLImageElement | null = null;
 let tintCanvas: HTMLCanvasElement | null = null;
 let completedGlyph: { source: HTMLImageElement; canvas: HTMLCanvasElement } | null = null;
 const inkedGlyphs = new Map<Mood, { source: HTMLImageElement; canvas: HTMLCanvasElement }>();
 
-/** Whether the texture is there to draw with. */
 export const glyphTextureReady = (): boolean => !!glyph?.naturalWidth;
-/** Redraw requests for the emblems when the texture arrives (set by the emblem loop below). */
 let onTextureLoaded: () => void = () => {};
 
-/**
- * Loads the glyph ring texture and uses it from now on. A failed load returns null and the
- * plain vector ring is drawn.
- */
 export function loadGlyphTexture(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     if (typeof Image === "undefined") {
@@ -197,7 +153,6 @@ export function loadGlyphTexture(url: string): Promise<HTMLImageElement | null> 
   });
 }
 
-/** Repair the sampled texture's narrow missing sector using its adjacent glyph ink. */
 function completeGlyph(tex: HTMLImageElement): CanvasImageSource {
   if (completedGlyph?.source === tex) return completedGlyph.canvas;
   if (typeof document === "undefined") return tex;
@@ -224,11 +179,6 @@ function completeGlyph(tex: HTMLImageElement): CanvasImageSource {
   return canvas;
 }
 
-/**
- * The photo's colours on the texture, made once per mood: its dark brown matte goes, and its letters, whose soft edges are
- * a little lighter than their middles, take the photo's golden yellow at the edges and its orange in the middle (red when
- * it is angry). The letters' shapes and softness are the texture's own.
- */
 const INK = { calm: { middle: [236, 104, 26], edge: [247, 198, 28] }, angry: { middle: [170, 18, 32], edge: [255, 96, 72] } } as const;
 function inkedGlyph(tex: HTMLImageElement, mood: Mood): CanvasImageSource {
   const kept = inkedGlyphs.get(mood);
@@ -251,13 +201,11 @@ function inkedGlyph(tex: HTMLImageElement, mood: Mood): CanvasImageSource {
     }
     ctx.putImageData(image, 0, 0);
   } catch {
-    // A canvas that cannot be read back keeps the texture's own colours.
   }
   inkedGlyphs.set(mood, { source: tex, canvas });
   return canvas;
 }
 
-/** The texture in the photo's colours, tinted yellow while it grows (mix 0) up to its own colours (mix 1). */
 function tinted(tex: HTMLImageElement, mix: number, mood: Mood): CanvasImageSource {
   const inked = inkedGlyph(tex, mood);
   if (mix >= 0.999) return inked;
@@ -277,10 +225,6 @@ function tinted(tex: HTMLImageElement, mix: number, mood: Mood): CanvasImageSour
   return tintCanvas;
 }
 
-/**
- * The glyph ring at the context's current transform: the texture (with the appear animation's
- * glow on top) or plain strokes.
- */
 function glyphRing(ctx: CanvasRenderingContext2D, R: number, p: Params, base: number, dim: number, surface: EmblemSurface = "dark", mood: Mood = "calm"): void {
   ctx.globalAlpha = base * p.glyphA * dim;
   if (p.glyphBlur > 0) ctx.filter = "blur(" + (p.glyphBlur * R).toFixed(2) + "px)";
@@ -301,20 +245,8 @@ function glyphRing(ctx: CanvasRenderingContext2D, R: number, p: Params, base: nu
   }
 }
 
-// ---------- the glyph ring while recording (not from the anime) ----------
-
-// While the user speaks the whole glyph ring gets a little brighter: it is drawn once more on top.
-// After the key is released the ring stays whole; how far the dictation has come is the
-// percentage that the overlay page writes beside the emblem (overlay.ts).
-
-/** The speaking boost never adds more than this: the ring drawn once more on top, at this alpha. */
 export const BOOST_MAX = 0.3;
 
-/**
- * How much brighter the glyph ring gets while recording, for the loudness `lvl` that sets the
- * white ring: nothing when quiet (the 0.05 rest level and a little above), about 0.2 at a normal
- * speaking level (0.5), up to `BOOST_MAX` when loud.
- */
 export function boostAmount(lvl: number): number {
   if (!Number.isFinite(lvl)) return 0;
   const speech = clamp((lvl - 0.08) / 0.42);
@@ -322,7 +254,6 @@ export function boostAmount(lvl: number): number {
   return 0.2 * speech * speech * (3 - 2 * speech) + (BOOST_MAX - 0.2) * loud;
 }
 
-/** The glyph ring drawn with plain strokes, for when there is no texture. */
 function plainGlyphs(ctx: CanvasRenderingContext2D, R: number, p: Params, clean = false): void {
   const s = p.glyphR / 0.86;
   const mix = p.glyphMix;
@@ -349,39 +280,22 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, sty
   ctx.fill();
 }
 
-/** Transparent overlays cannot assume that the desktop behind them is dark. */
 export type EmblemSurface = "light" | "dark" | "transparent";
 
-/** The dark background under the emblem keeps its appearance consistent on light and dark pages. */
 export const BACKDROP = { inner: "#222724", outer: "#2c312d", r: 1.035 } as const;
 
-/** What the renderer needs besides the look of the frame. */
 export interface DrawOptions {
-  /** A light page lays the photo's dark ground under the emblem; a transparent overlay keeps firmer edges over any desktop. */
   surface?: EmblemSurface;
-  /** The effect clock, quantized to 24 fps (seeds the wobble of the ring and the rays). */
   tq: number;
-  /** Angle of the glyph ring, radians. */
   rot: number;
-  /** Brightness of the glyph ring (0.8 while listening). */
   dim: number;
-  /** How lively the rays are (less while listening and when steady). */
   calm: number;
-  /** Loudness, 0 to 1. */
   lvl: number;
-  /** Extra light on the glyph ring while the user speaks, 0 to `BOOST_MAX` (see `boostAmount`). */
   boost?: number;
-  /** Calm in gold, or angry in red: the ring, its rays and its centre. */
   mood?: Mood;
-  /**
-   * A still a few dozen pixels across (the composer's voice button): what is finer than a pixel there only smears the runes.
-   * The rays stop at the white ring, the faint circle at the letters' feet is left out, the white ring is a whole number of
-   * pixels wide and its warm edge one pixel. The anime's numbers stay those of every larger emblem (R-UI-161).
-   */
   small?: boolean;
 }
 
-/** Draws one frame, centered on the context's origin, `R` pixels in outer radius. */
 export function drawEmblem(
   ctx: CanvasRenderingContext2D,
   R: number,
@@ -392,7 +306,6 @@ export function drawEmblem(
   const base = ctx.globalAlpha;
   const angry = o.mood === "angry";
   const unknown = o.surface === "transparent";
-  // On a light page the emblem stands on the photo's dark ground and is drawn exactly as on a dark one.
   const surface: EmblemSurface = o.surface === "light" ? "dark" : o.surface ?? "dark";
   if (o.surface === "light" && (p.glyphA > 0.003 || p.ringA > 0.01 || p.coreA > 0.01)) {
     ctx.save();
@@ -408,15 +321,12 @@ export function drawEmblem(
   }
 
   if (p.glyphA > 0.003) {
-    // While the user speaks the ring gets a little brighter: drawn once more, added on top.
     const boost = typeof o.boost === "number" && Number.isFinite(o.boost) ? clamp(o.boost, 0, BOOST_MAX) : 0;
     const s = p.glyphR / 0.86;
     ctx.save();
     ctx.rotate(o.rot);
     glyphRing(ctx, R, p, base, o.dim, surface, o.mood);
     if (boost > 0.003) {
-      // Added on top at full brightness (not the listening dim), with a soft golden glow when
-      // the texture is there.
       ctx.filter = "none";
       ctx.globalCompositeOperation = "lighter";
       glyphRing(ctx, R, p, base * boost, 1, surface, o.mood);
@@ -430,7 +340,6 @@ export function drawEmblem(
     ctx.restore();
   }
 
-  // The photo's thin faint yellow circle just inside the letters' feet.
   if (p.glyphA > 0.003 && !o.small) {
     ctx.save();
     ctx.globalAlpha = base * p.glyphA * o.dim;
@@ -455,15 +364,11 @@ export function drawEmblem(
     ctx.restore();
   }
 
-  // Forty thin yellow-green rays extend from the centre, most reaching the white ring,
-  // some passing through it to the letters' feet and a few out past the letters: its light shines out.
-  // They go under the white ring, which hides them where they cross it.
   if (p.rays > 0.01) {
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     const rnd = mulberry32(5000 + Math.round(o.tq * 24));
     const n = Math.round(36 + 10 * o.lvl * o.calm);
-    // Over an unknown desktop a deeper yellow that reads on white as on black; red when it is angry.
     const rgb = angry ? (unknown ? "236,70,48" : "255,138,108") : unknown ? "222,196,24" : "228,242,96";
     for (let i = 0; i < n; i++) {
       const a = ((i + (rnd() - 0.5) * 0.9) / n) * TAU;
@@ -489,7 +394,6 @@ export function drawEmblem(
     ctx.restore();
   }
 
-  // The white ring: an irregular 13-gon of the photo's pale blue-white, a corner at the top, redrawn every tick.
   if (p.ringA > 0.01 && p.ringR > 0.005) {
     const rnd = mulberry32(1000 + Math.round(o.tq * 24));
     const N = 13;
@@ -507,7 +411,6 @@ export function drawEmblem(
     ctx.closePath();
     ctx.lineJoin = "round";
     const w = o.small ? Math.max(1, Math.round(R * p.ringW)) : Math.max(1, R * p.ringW);
-    // Over an unknown desktop the white ring keeps a firm warm edge, so a white window behind it never swallows it.
     ctx.lineWidth = w + (o.small ? 1 : unknown ? 3 : 1.5);
     ctx.strokeStyle = unknown ? "rgba(120,70,0,0.55)" : "rgba(8,14,18,0.3)";
     ctx.stroke();
@@ -521,7 +424,6 @@ export function drawEmblem(
 
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  // The centre: a small white-blue point in a yellow-green glow.
   if (p.coreA > 0.01) {
     const a = clamp(p.coreA);
     const gr = R * p.coreR * 1.4 * Math.max(1, p.coreA);
@@ -549,10 +451,6 @@ export function drawEmblem(
   ctx.restore();
 }
 
-// ---------- loudness for notices ----------
-
-// Raphael's notices have no voice yet, so while one is shown the white ring
-// moves with a made-up loudness, as if she were speaking it.
 interface Syllable {
   t0: number;
   dur: number;
@@ -593,29 +491,14 @@ function envAt(syl: Syllable[], t: number): number {
 }
 
 const SPEAK = makeSyllables(21, 40, { dmin: 0.1, dmax: 0.16, amin: 0.5, amax: 1.0, gmin: 0.015, gmax: 0.04, pause: 0.1, pmin: 0.25, pmax: 0.4 });
-/** The made-up loudness repeats every 36 s; it is built for 40 s so that it never runs dry. */
 const SPEAK_CYCLE = 36;
 
-// ---------- the emblem on a canvas ----------
-
-// ---------- the person's own picture in the emblem's place ----------
-
-/**
- * Which part of a picture shows in its circle (the same as `AvatarCrop` of the main window): the
- * picture covers the circle and is enlarged `zoom` times about the point at `x`, `y` (fractions of
- * its width and height), which stays at the same fractions of the circle.
- */
 export interface PictureCrop {
   x: number;
   y: number;
   zoom: number;
 }
 
-/**
- * Where a picture `w` × `h` is drawn for a circle of diameter `side` whose top left is 0, 0: the
- * rectangle the CSS of the main window gives it (`object-fit: cover`, `object-position` and
- * `transform: scale` about the same point), so that both windows cut it alike.
- */
 export function pictureRect(w: number, h: number, side: number, crop: PictureCrop): { x: number; y: number; w: number; h: number } {
   const cover = side / Math.min(w, h);
   const width = w * cover;
@@ -624,24 +507,17 @@ export function pictureRect(w: number, h: number, side: number, crop: PictureCro
   return { x: at(crop.x, width - side), y: at(crop.y, height - side), w: width * crop.zoom, h: height * crop.zoom };
 }
 
-/**
- * The same cut in CSS, for an `<img>` with `object-fit: cover` that fills a square box: the main
- * window's faces (`cropStyle` of avatar.ts) and the overlay's moving picture (`setPicture`).
- */
 export function pictureStyle(crop: PictureCrop): string {
   const x = `${Math.round(crop.x * 1000) / 10}%`;
   const y = `${Math.round(crop.y * 1000) / 10}%`;
   return `object-position:${x} ${y};transform-origin:${x} ${y};transform:scale(${Math.round(crop.zoom * 1000) / 1000})`;
 }
 
-/** The thin ring around the picture: this bright when quiet, up to 1 at full voice while listening. */
 export const PICTURE_RING_REST = 0.35;
 
-/** How bright the ring around the picture is for the loudness `lvl` while listening (else at rest). */
 export const pictureRingAlpha = (lvl: number, listening: boolean): number =>
   listening ? PICTURE_RING_REST + (1 - PICTURE_RING_REST) * clamp((lvl - 0.05) / 0.6) : PICTURE_RING_REST;
 
-/** How large the picture is during the appear (growing in) and vanish (shrinking away) animations, 0 to 1. */
 export function pictureScale(phase: Phase, pt: number): number {
   if (phase === "hidden") return 0;
   if (phase === "appear") return 1 - (1 - clamp(pt / AP.dur)) ** 3;
@@ -649,20 +525,14 @@ export function pictureScale(phase: Phase, pt: number): number {
   return 1;
 }
 
-/** The canvas is this much larger than the emblem so that the rays have room. */
 export const CANVAS_RATIO = 1.3;
 
-/** The square canvas for an emblem of diameter `px` (CSS pixels). */
 export const canvasSize = (px: number): number => Math.round(px * CANVAS_RATIO);
 
 export interface EmblemOptions {
-  /** Override document theme for an overlay drawn above an unknown desktop background. */
   surface?: EmblemSurface;
-  /** Loudness of the white ring when nothing makes noise (0.05 is about 1 px). */
   base?: number;
-  /** Start on screen (steady) instead of hidden. */
   visible?: boolean;
-  /** Starting angle of the glyph ring, radians. */
   rot0?: number;
 }
 
@@ -674,22 +544,8 @@ const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/**
- * Raphael's emblem on a canvas. It animates itself: all emblems share one animation loop that
- * runs only while something is on screen, so a hidden emblem costs nothing.
- *
- * - `appear()` plays the 0.833 s appear animation and then shows the mode set with `set`.
- * - `vanish()` plays the 0.467 s vanish animation and then the emblem is hidden.
- * - `level` (0 to 1) sets the white ring's width while listening.
- * - `speak(seconds)` moves the ring with a made-up loudness for that long.
- * - While listening (recording) the emblem looks as always and the glyph ring gets a little
- *   brighter with the voice (`boost`). The ring stays whole after the key is released.
- *
- * With reduced motion the two animations are skipped and the glyph ring stands still.
- */
 export class Emblem {
   readonly canvas: HTMLCanvasElement;
-  /** Set when the next frame must be drawn even if the 24 fps clock did not tick. */
   dirty = true;
 
   private _phase: Phase;
@@ -711,13 +567,8 @@ export class Emblem {
   private reduce = false;
   private ctx: CanvasRenderingContext2D | null = null;
   private steps = 0;
-  /** The extra light on the glyph ring at the last tick: only a recording has any. */
   private shownBoost = 0;
   private _mood: Mood = "calm";
-  /**
-   * The person's picture, in a circle in the emblem's place, or null for the emblem. `layer`, when
-   * there is one, shows the picture itself over the canvas (see `setPicture`).
-   */
   private picture: { image: HTMLImageElement; crop: PictureCrop; layer: HTMLElement | null } | null = null;
 
   constructor(canvas: HTMLCanvasElement, sizePx: number, opts: EmblemOptions = {}) {
@@ -734,12 +585,10 @@ export class Emblem {
     wake();
   }
 
-  /** What is on screen now. */
   get phase(): Phase {
     return this._phase;
   }
 
-  /** Calm in gold or angry in red; a change shows on the next frame. */
   get mood(): Mood {
     return this._mood;
   }
@@ -751,27 +600,22 @@ export class Emblem {
     wake();
   }
 
-  /** The angle of the glyph ring, radians. */
   get rot(): number {
     return this._rot;
   }
 
-  /** How many times the animation loop has stepped this emblem (the page watches for a stall). */
   get frames(): number {
     return this.steps;
   }
 
-  /** The extra light on the glyph ring now, 0 to `BOOST_MAX` (0 outside a recording). */
   get boost(): number {
     return this.shownBoost;
   }
 
-  /** The loudness the white ring shows now, 0 to 1. */
   get lvl(): number {
     return this._lvl;
   }
 
-  /** Seconds of the appear animation still to play (0 when it is not playing). */
   get appearLeft(): number {
     return this._phase === "appear" ? Math.max(0, AP.dur - this.pt) : 0;
   }
@@ -784,16 +628,6 @@ export class Emblem {
     this.external = Number.isFinite(value) ? clamp(value) : 0;
   }
 
-  /**
-   * Shows the person's picture in a circle instead of the emblem (null: the emblem again). The
-   * circle grows in and shrinks away where the emblem appears and vanishes, and while listening a
-   * thin ring around it brightens with the voice instead of the emblem's own movement.
-   *
-   * A canvas paints only the first frame of a GIF or WebP that moves. So with `layer` (an element
-   * laid over the canvas's circle, holding the picture as an `<img>` cut with `pictureStyle`) the
-   * picture is shown there, grown and faded as the circle would be, and the canvas draws only the
-   * ring. With reduced motion the layer stays hidden and the canvas draws the first frame: nothing moves.
-   */
   setPicture(image: HTMLImageElement | null, crop: PictureCrop = { x: 0.5, y: 0.5, zoom: 1 }, layer: HTMLElement | null = null): void {
     const before = this.picture?.layer;
     if (before && before !== layer) before.hidden = true;
@@ -803,20 +637,16 @@ export class Emblem {
     wake();
   }
 
-  /** Whether the person's picture is shown instead of the emblem. */
   get hasPicture(): boolean {
     return this.picture !== null;
   }
 
-  /** Resizes the emblem to a diameter of `px` CSS pixels. */
   size(px: number): void {
     this.diameter = px;
     this.dpr = devicePixelRatioNow();
     this.side = canvasSize(px);
     this.canvas.width = Math.round(this.side * this.dpr);
     this.canvas.height = Math.round(this.side * this.dpr);
-    // The box is exactly the bitmap on the screen. A box a fraction of a pixel larger or smaller would be resampled to fit,
-    // which blurs the letters.
     this.canvas.style.width = this.canvas.width / this.dpr + "px";
     this.canvas.style.height = this.canvas.height / this.dpr + "px";
     this.dirty = true;
@@ -824,7 +654,6 @@ export class Emblem {
   }
 
   appear(): void {
-    // The screen's scale may have changed since the last time.
     this.reduce = prefersReducedMotion();
     this.shownBoost = 0;
     if (devicePixelRatioNow() !== this.dpr) this.size(this.diameter);
@@ -835,7 +664,6 @@ export class Emblem {
   }
 
   vanish(): void {
-    // Already going: starting over would make the emblem grow back and vanish twice.
     if (this._phase === "hidden" || this._phase === "vanish") return;
     this.reduce = prefersReducedMotion();
     this._phase = this.reduce ? "hidden" : "vanish";
@@ -844,10 +672,8 @@ export class Emblem {
     wake();
   }
 
-  /** Sets the mode; while the emblem is appearing, vanishing or hidden it takes effect later. */
   set(mode: Mode): void {
     this.mode = mode;
-    // Only a recording is brightened by the voice: the next tick brings it in, this ends it.
     if (mode !== "listening") this.shownBoost = 0;
     if (this._phase !== "appear" && this._phase !== "vanish" && this._phase !== "hidden") {
       this._phase = mode;
@@ -857,17 +683,12 @@ export class Emblem {
     }
   }
 
-  /** The white ring moves with a made-up loudness for `seconds`. */
   speak(seconds: number): void {
     this.talkUntil = this.clock + seconds;
     this.talkOff = Math.random() * 6;
     wake();
   }
 
-  /**
-   * Advances the animation by `dt` seconds. Returns true when the 24 fps clock ticked, that is,
-   * when the picture changed and should be drawn.
-   */
   step(dt: number): boolean {
     this.steps++;
     this.clock += dt;
@@ -881,7 +702,6 @@ export class Emblem {
       this.dirty = true;
     }
     if (this._phase !== "hidden" && !this.reduce) {
-      // While appearing, the ring already turns at the pace of the mode it is appearing into.
       const turning = this._phase === "appear" ? this.mode : this._phase;
       this._rot += dt * RATE * (turning === "operating" ? OPERATING_SPEEDUP : 1);
     }
@@ -891,10 +711,8 @@ export class Emblem {
     this.shownRot = this._rot;
 
     let raw = this.base;
-    // While the emblem is appearing, what counts is the mode it is appearing into.
     const shown = this._phase === "appear" ? this.mode : this._phase;
     if (shown === "listening") {
-      // Only the microphone moves the ring while listening.
       raw = Math.max(raw, this.external);
     } else if (this.clock < this.talkUntil) {
       raw = Math.max(raw, envAt(SPEAK, (this.clock + this.talkOff) % SPEAK_CYCLE));
@@ -904,7 +722,6 @@ export class Emblem {
     return true;
   }
 
-  /** Draws the current frame. */
   draw(): void {
     this.ctx ??= this.canvas.getContext("2d");
     const ctx = this.ctx;
@@ -932,10 +749,6 @@ export class Emblem {
     });
   }
 
-  /**
-   * The person's picture in its circle, with the thin ring around it, centred on the canvas; or,
-   * with a layer and motion allowed, the layer grown and faded as that circle and only the ring.
-   */
   private drawPicture(ctx: CanvasRenderingContext2D, picture: { image: HTMLImageElement; crop: PictureCrop; layer: HTMLElement | null }): void {
     const scale = pictureScale(this._phase, this.pt);
     const { image, crop, layer } = picture;
@@ -964,7 +777,7 @@ export class Emblem {
     }
     ctx.save();
     ctx.globalAlpha = pictureRingAlpha(this._lvl, listening) * alpha;
-    ctx.strokeStyle = "#ffffff"; // the white of the emblem's own listening ring
+    ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = Math.max(1.5, this.diameter / 80);
     ctx.beginPath();
     ctx.arc(0, 0, r + ctx.lineWidth * 1.5, 0, TAU);
@@ -972,20 +785,16 @@ export class Emblem {
     ctx.restore();
   }
 
-  /** Stops animating this emblem for good. */
   dispose(): void {
     emblems.delete(this);
   }
 }
-
-// ---------- the shared animation loop ----------
 
 const emblems = new Set<Emblem>();
 let frameId = 0;
 let lastFrame = 0;
 let nextFrameAt = 0;
 
-/** Starts the loop if it is not running. It stops by itself when every emblem is hidden. */
 function wake(): void {
   if (frameId !== 0 || typeof requestAnimationFrame !== "function") return;
   lastFrame = performance.now();
@@ -1005,7 +814,6 @@ function frame(ms: number): void {
       emblems.delete(e);
       continue;
     }
-    // A canvas that is not on screen (display: none) waits without animating.
     if (e.canvas.getClientRects().length === 0) {
       if (e.phase !== "hidden") busy = true;
       continue;

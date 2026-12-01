@@ -1,4 +1,3 @@
-/* The about page shows the app's icon larger than the sidebar does. */
 .about-brand .app-icon.about-icon { width: 120px; height: 120px; border-radius: 0; background: transparent; }
 @media (max-height: 600px) {
   .about-brand .app-icon.about-icon { width: 88px; height: 88px; }

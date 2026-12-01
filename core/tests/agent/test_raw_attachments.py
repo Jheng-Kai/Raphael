@@ -1,5 +1,3 @@
-"""A file the owner attaches is the owner's own data: it reaches the model as written (R-ATTACH-RAW-01..03)."""
-
 import base64
 import json
 from dataclasses import replace
@@ -28,7 +26,6 @@ STORED = "0123456789abcdef0123456789abcdef.html"
 
 @pytest.fixture
 async def setup(conn, tmp_path, client):
-    """The members' rig with the owner's attachment store, as the app has it."""
     team = Team(conn, tmp_path)
     rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory,
               attachment_store=AttachmentStore(tmp_path / "data"))
@@ -49,7 +46,6 @@ def assert_raw(prompt):
     assert '<script>document.title = "<b>" + 1 + "</b>";</script>' in prompt
     assert '<tool_result untrusted="true"' in prompt
     assert "cut_short=true" not in prompt and "bytes were cut" not in prompt
-    # The stored copy that a model with file tools opens is the attached file, byte for byte.
     listed = json.loads(prompt[prompt.index("\nFiles: ") + len("\nFiles: "):].split("\n", 1)[0])
     assert listed[0]["name"] == "design.html" and Path(listed[0]["path"]).read_bytes() == DESIGN
 
@@ -108,7 +104,6 @@ SOURCES = [
 @pytest.mark.parametrize(("name", "mime", "source"), SOURCES, ids=[item[0] for item in SOURCES])
 def test_every_text_type_reaches_the_model_as_its_source_not_escaped_or_extracted(name, mime, source):
     prompt = text_context([checked(name, mime, source.encode())])
-    # Verbatim: no quote, backslash or line end is JSON-escaped, and no markup is stripped.
     assert "\n" + source in prompt and '"truncated": false' in prompt
     assert "cut_short=true" not in prompt and prompt.count("</tool_result>") == 1
 
@@ -119,14 +114,12 @@ async def test_the_reader_and_the_read_attachment_tool_give_the_same_source(name
     kind, found = await read_file(attachment)
     assert kind == "text" and found["text"] == source and found["truncated"] is False
     result = await Tools(object()).read_attachment(attachment, "", Ledger(SpendTracker(conn)))
-    # The tool gives numbered lines; without the numbers they are the file's lines.
     numbered = result.data["text"].split("\n")
     assert result.ok and result.untrusted and [line.split("\t", 1)[1] for line in numbered] == source.removesuffix("\n").split("\n")
     assert [line.split("\t", 1)[0].strip() for line in numbered] == [str(n) for n in range(1, len(numbered) + 1)]
 
 
 def big_page():
-    """A design file with a long style block: well over what one message carries."""
     rules = "".join(f".card-{n}{{font-family:'Noto Serif JP';padding:{n}px}}\n" for n in range(3000))
     return ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>' + rules
             + "</style></head><body><h1>授業</h1><script>const END_OF_PAGE = 1;</script></body></html>")
@@ -139,7 +132,6 @@ def test_a_file_over_the_limit_is_a_file_to_read_with_its_facts_and_where_it_is(
     where = "C:\\Raphael\\attachments\\" + STORED
     attachment = replace(checked("design.html", "text/html", data), stored_id=STORED)
     prompt = text_context([attachment], {STORED: where})
-    # Not a pasted body: the name, type, size and lines, how to read it by number, and its stored path.
     facts = json.loads(prompt[prompt.index('{"file"'):].split("\n", 1)[0])
     assert facts["name"] == "design.html" and facts["mime"] == "text/html" and facts["size"] == len(data)
     assert facts["lines"] == 3001 and facts["pasted"] is False and "truncated" not in facts

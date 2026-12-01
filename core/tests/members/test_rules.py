@@ -1,11 +1,7 @@
-"""Tests for the owner's safety rules on the team: adding a member is judged like a plugin's tool that
-changes something (forbidden, or asked about first), and asking another is not judged. The model and
-the judge are fakes."""
-
 import pytest
 
 from agent.conftest import FakeActions, FakeOpenRouter, decision, noul, tool_plan
-from agent.test_plugins import Plugins, calls  # noqa: F401  (calls empties the fake server)
+from agent.test_plugins import Plugins, calls  # noqa: F401
 from agent.test_service import Rig
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.history import AgentHistory
@@ -97,7 +93,6 @@ async def test_an_allow_rule_still_requires_the_editable_team_proposal(guarded, 
 
 @pytest.fixture
 async def with_notes(conn, tmp_path, client):
-    """An assistant with the team and the test's plugins (the Notes server), and no rules."""
     team = Team(conn, tmp_path / "team")
     plugins = Plugins(conn, tmp_path / "plugins")
     rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory, plugins=plugins.hub)
@@ -110,27 +105,24 @@ async def test_a_member_asked_for_what_needs_a_yes_hands_it_to_the_background(wi
     rig, team, plugins = with_notes
     one = member(team)
     await plugins.connect(note="T2", look="T1")
-    client.decisions.append(decision("answer"))  # Raphael's request
+    client.decisions.append(decision("answer"))
     client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "PRIVATE 記下明天的會"})))
-    # The member picks a call that runs at once and one that needs a yes: neither is made here.
     client.chats.append(chat("先確認並儲存行程。", use("Notes__look", {"topic": "x"}), use("Notes__note", {"text": "x"})))
     client.replies.append(raphael_said("小行程的這件事在它的對話中等你處理。"))
     reply = await rig.ask("叫小行程記下明天的會")
     assert reply["text"] == "小行程的這件事在它的對話中等你處理。"
-    assert calls == []  # made by the task, once, not here and again there
+    assert calls == []
     background = rig.service._background
     assert background.members == [one.id]
     assert [text for _, text, _, _ in background.submitted] == ["PRIVATE 記下明天的會"]
     (asked,) = background.asked_by
     assert (asked.id, asked.depth, asked.chain) == (one.id, 1, frozenset({0}))
-    # What the member said back is that the question waits in its thread.
     assert "「小行程」的對話中等你處理" in client.json_calls[-1]["user"]
     assert AgentHistory(conn).list(member_id=one.id) == []
     threads = [AgentHistory(conn).get(row[0]) for row in conn.execute("SELECT id FROM agent_turns WHERE member_id=? AND scope='exchange'", (one.id,))]
     assert sorted(t.route for t in threads) == ["delegate", "exchange"]
     (handed,) = [t for t in threads if t.route == "delegate"]
     assert (handed.source, handed.prefix, handed.question) == ("member", "", "PRIVATE 記下明天的會")
-    # It names who asked (Raphael, 0), so the thread shows it as an exchange with that one.
     assert handed.peer_id == 0
     assert (1, handed.id) in background.attached
 
@@ -139,10 +131,10 @@ async def test_asking_another_member_is_never_judged(guarded, rules, client):
     rig, team = guarded
     member(team)
     rules.create("問別人事情", DENY)
-    client.decisions.append(decision("answer"))  # Raphael's request
+    client.decisions.append(decision("answer"))
     client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "明天呢？"})))
     client.chats.append(live_said("明天九點開會。"))
     client.replies.append(raphael_said("小行程說明天九點開會。"))
     reply = await rig.ask("問小行程我明天有什麼行程")
     assert reply["text"] == "小行程說明天九點開會。"
-    assert len(client.decide_calls) == 1  # the voice fast route, and no judge
+    assert len(client.decide_calls) == 1

@@ -1,6 +1,3 @@
-"""Tests for the members' RPC methods: the list, making, changing and deleting members, their
-pictures, groups, routines, and which threads are unread or waiting."""
-
 import base64
 import json
 import logging
@@ -94,7 +91,7 @@ async def test_a_member_is_made_listed_changed_and_deleted(rig, caplog):
         {"name": "小行程", "role": "管行程", "instructions": "PRIVATE-INSTRUCTIONS", "group_id": group["id"]},
     )
     member = made["member"]
-    assert made["routine_offer"] is None  # the group has no place to look
+    assert made["routine_offer"] is None
     assert {k: member[k] for k in ("name", "role", "instructions", "group_id", "tools", "unread")} == {
         "name": "小行程", "role": "管行程", "instructions": "PRIVATE-INSTRUCTIONS",
         "group_id": group["id"], "tools": None, "unread": False,
@@ -131,7 +128,7 @@ async def test_a_member_of_a_group_with_places_to_look_is_offered_a_morning_rout
     assert offer["title"] == "每天早上的進度"
     assert offer["schedule"] == {"kind": "daily", "time": "09:00"}
     assert "GitHub：octo/repo" in offer["prompt"] and "Notion：0123456789abcdef0123456789abcdef" in offer["prompt"]
-    assert (await rig.call("routines.list", {"member_id": made["member"]["id"]}))["routines"] == []  # offered, not made
+    assert (await rig.call("routines.list", {"member_id": made["member"]["id"]}))["routines"] == []
     english = await rig.call("routines.template", {"member_id": made["member"]["id"], "ui_language": "en"})
     assert english["offer"]["title"] == "Morning progress"
     assert (await rig.call("routines.template", {"member_id": 0}))["offer"] is None
@@ -145,9 +142,6 @@ async def test_deleting_a_group_moves_its_members_to_no_group(rig):
     assert member["group_id"] == group["id"]
 
 
-# --- pictures --------------------------------------------------------------------------------------
-
-
 async def test_a_picture_of_the_owners_is_copied_in_and_shown_and_the_old_one_goes(rig):
     member = (await rig.call("members.create", {"name": "A"}))["member"]
     data = base64.b64encode(PNG).decode()
@@ -158,7 +152,7 @@ async def test_a_picture_of_the_owners_is_copied_in_and_shown_and_the_old_one_go
     assert (await rig.call("members.list"))["members"][1]["avatar_rev"] == shown["avatar_rev"]
     folder = rig.local / "avatars" / "members"
     (first,) = folder.iterdir()
-    assert first.read_bytes() == PNG and "Users" not in first.name  # the path it came from is never kept
+    assert first.read_bytes() == PNG and "Users" not in first.name
     again = (await rig.call("members.set_avatar", {"id": member["id"], "name": "b.webp", "mime": "image/webp", "data": base64.b64encode(WEBP).decode()}))["member"]
     assert [p.name for p in folder.iterdir()] == [again["avatar"].removeprefix("file:")]
     await rig.call("members.update", {"id": member["id"], "avatar": ""})
@@ -184,11 +178,9 @@ async def test_a_picture_from_an_older_build_has_no_url_left(rig):
     folder.mkdir(parents=True)
     (folder / "old.png").write_bytes(PNG)
     member = (await rig.call("members.create", {"name": "A", "avatar": "preset:old"}))["member"]
-    assert "avatar_url" not in member and "avatar_rev" not in member  # the app shows its slime
+    assert "avatar_url" not in member and "avatar_rev" not in member
     assert await rig.call("members.picture", {"id": member["id"], "kind": "avatar"}) == {"rev": None, "url": None}
 
-
-# --- unread and waiting ----------------------------------------------------------------------------
 
 async def test_unread_from_keeps_the_first_unseen_turn_until_read(rig, conn):
     member = (await rig.call("members.create", {"name": "Sample reader"}))["member"]["id"]
@@ -230,7 +222,6 @@ async def test_reading_one_conversation_leaves_the_other_conversations_news(rig,
     from raphael_core.agent.conversations import Conversations
 
     conversations = Conversations(conn)
-    # Only a database made before schema 102 holds a second conversation for Raphael; the machinery still keeps their news apart.
     main, quick = conversations.main(), another_conversation(conn)
     history = AgentHistory(conn)
 
@@ -269,8 +260,8 @@ async def test_a_turn_in_a_thread_that_is_not_on_screen_is_unread_until_it_is_re
         rig.service.turn_arrived(turn_id)
 
     await rig.call("members.viewing", {"id": member["id"]})
-    turn(member["id"])  # on screen: no news
-    turn(0, source="voice")  # heard on the overlay: no news
+    turn(member["id"])
+    turn(0, source="voice")
     listed = {m["id"]: m for m in (await rig.call("members.list"))["members"]}
     assert not listed[member["id"]]["unread"] and not listed[0]["unread"]
     assert listed[member["id"]]["preview"] == "好的，已經整理好了。"
@@ -285,7 +276,6 @@ async def test_a_turn_in_a_thread_that_is_not_on_screen_is_unread_until_it_is_re
 
 
 async def test_the_column_shows_what_the_member_last_said_once_it_spoke_after_the_question(rig, conn):
-    # R-SIDE-06: the owner's own words stay under the name only until the member says something back.
     member = (await rig.call("members.create", {"name": "A"}))["member"]["id"]
     history = AgentHistory(conn)
     turn_id = history.add(session_id="s", question="我沒有要商業化沒有關係", route="chat", prefix="", text="", status="running",
@@ -298,7 +288,6 @@ async def test_the_column_shows_what_the_member_last_said_once_it_spoke_after_th
         return listed[member]["preview"]
 
     assert await line() == "我沒有要商業化沒有關係"
-    # Its thinking and the conversation's own lines are no words of its own.
     history.add_message(turn_id, "thinking", "planning")
     history.add_message(turn_id, "event", json.dumps({"type": "computer", "action": "woken"}))
     assert await line() == "我沒有要商業化沒有關係"
@@ -307,7 +296,6 @@ async def test_the_column_shows_what_the_member_last_said_once_it_spoke_after_th
     history.add_message(turn_id, "reply", "onetake 下載好了。")
     history.add_message(turn_id, "progress", "   ")
     assert await line() == "onetake 下載好了。"
-    # The answer, once written, is the line.
     history.publish_terminal(turn_id, prefix="", text="準備齊了。", detail=None, status="done", cost_usd=0, replies=[], model=None)
     assert await line() == "準備齊了。"
 
@@ -329,15 +317,15 @@ async def test_a_member_that_is_thinking_is_not_news_until_it_has_sent_something
     history = AgentHistory(conn)
     await rig.call("members.viewing", {"id": None})
     running = history.add(session_id="s", question="q", route="answer", prefix="", text="", status="running", source="app", member_id=member)
-    rig.service.turn_arrived(running)  # the turn was written and is still thinking
-    rig.service.turn_arrived(running)  # and again at each step it takes
+    rig.service.turn_arrived(running)
+    rig.service.turn_arrived(running)
     listed = {m["id"]: m for m in (await rig.call("members.list"))["members"]}
     assert listed[member]["unread"] is False and listed[member]["unread_kind"] is None
     history.add_message(running, "progress", "looking it up")
-    rig.service.turn_arrived(running)  # a progress line is not a message to the owner
+    rig.service.turn_arrived(running)
     assert not {m["id"]: m for m in (await rig.call("members.list"))["members"]}[member]["unread"]
     history.add_message(running, "reply", "first answer")
-    rig.service.turn_arrived(running)  # a reply sent while it goes on is
+    rig.service.turn_arrived(running)
     listed = {m["id"]: m for m in (await rig.call("members.list"))["members"]}
     assert listed[member]["unread"] is True and listed[member]["unread_kind"] == "message"
 
@@ -368,7 +356,7 @@ async def test_a_failed_turn_is_failed_news_and_a_reply_after_it_does_not_hide_i
     listed = {m["id"]: m for m in (await rig.call("members.list"))["members"]}
     assert listed[member]["unread_from"] == bad and listed[member]["unread_kind"] == "failed"
     await rig.call("members.unread", {"id": 0})
-    assert {m["id"]: m for m in (await rig.call("members.list"))["members"]}[0]["unread_kind"] == "message"  # by hand: no turn behind it
+    assert {m["id"]: m for m in (await rig.call("members.list"))["members"]}[0]["unread_kind"] == "message"
 
 
 def test_unread_kind_ranks_failed_over_done_over_message():
@@ -382,7 +370,7 @@ def test_unread_kind_ranks_failed_over_done_over_message():
     assert unread_kind([("error", "app", 0, None)]) == "failed"
     assert unread_kind([("done", "app", 0, "limit")]) == "failed"
     assert unread_kind([("expired", "app", 0, None), ("done", "routine", 0, None)]) == "failed"
-    assert unread_kind([("denied", "app", 0, None), ("cancelled", "app", 0, None)]) == "message"  # the owner's own no is no failure
+    assert unread_kind([("denied", "app", 0, None), ("cancelled", "app", 0, None)]) == "message"
 
 
 async def test_a_thread_waits_while_a_question_waits_there_or_the_background_says_so(rig, conn):
@@ -393,7 +381,7 @@ async def test_a_thread_waits_while_a_question_waits_there_or_the_background_say
         member_id=member["id"],
     )  # fmt: skip
     rig.service.add_waiting_source(lambda: [other["id"]])
-    rig.service.add_waiting_source(lambda: 1 / 0)  # a source that breaks breaks nothing
+    rig.service.add_waiting_source(lambda: 1 / 0)
     listed = {m["id"]: m["waiting"] for m in (await rig.call("members.list"))["members"]}
     assert listed == {0: False, member["id"]: True, other["id"]: True}
 
@@ -405,16 +393,13 @@ async def test_the_tool_choices_are_raphaels_own_and_the_connections(rig):
     }
 
 
-# --- routines --------------------------------------------------------------------------------------
-
-
 async def test_a_routine_is_made_listed_switched_and_deleted(rig):
     member = (await rig.call("members.create", {"name": "A"}))["member"]
     routine = (await rig.call(
         "routines.create",
         {"member_id": member["id"], "title": "晨報", "prompt": "看新聞", "schedule": {"kind": "daily", "time": "09:00"}},
     ))["routine"]  # fmt: skip
-    assert routine["next_run"] == rig.wall.now + 60_000  # 09:00, a minute from now
+    assert routine["next_run"] == rig.wall.now + 60_000
     assert routine["last_run"] is None and routine["enabled"] is True
     assert (await rig.call("routines.list", {"member_id": member["id"]}))["routines"] == [routine]
     off = (await rig.call("routines.update", {"id": routine["id"], "enabled": False}))["routine"]
@@ -436,14 +421,12 @@ async def test_deleting_a_member_takes_its_conversation_memory_and_routines(rig,
     folder = rig.memory.homes.home(member_id)
     assert folder.exists()
     await rig.call("members.delete", {"id": member_id})
-    assert [t.id for t in history.list(member_id=0)] == [kept]  # the exchange with it went too
+    assert [t.id for t in history.list(member_id=0)] == [kept]
     assert history.list(member_id=member_id) == []
     assert not folder.exists()
     assert rig.service.store.routines(member_id) == []
 
 async def test_one_update_puts_a_member_in_a_folder_at_a_place_among_all_members_and_numbers_them_again(rig):
-    """What the sidebar relies on when a row is dropped (app/src/main/member-order.ts has the same table): `position` counts every
-    member but Raphael, in the folders' order, and the places are numbered again from 0, so a drop is one request."""
     one = (await rig.call("groups.create", {"name": "學習"}))["group"]["id"]
     two = (await rig.call("groups.create", {"name": "工作"}))["group"]["id"]
     ids = []
@@ -460,7 +443,7 @@ async def test_one_update_puts_a_member_in_a_folder_at_a_place_among_all_members
     await rig.call("members.update", {"id": b, "group_id": two, "position": 3})
     assert await places() == {a: (one, 0), c: (one, 1), d: (two, 2), b: (two, 3), e: (two, 4), f: (None, 5)}
     await rig.call("members.update", {"id": f, "group_id": one, "position": 99})
-    assert (await places())[f] == (one, 5)  # past the end is the last place
+    assert (await places())[f] == (one, 5)
     await rig.call("groups.update", {"id": two, "position": 0})
     listed = await rig.call("members.list")
     assert [(g["id"], g["position"]) for g in listed["groups"]] == [(two, 0), (one, 1)]

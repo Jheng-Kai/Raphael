@@ -1,9 +1,3 @@
-"""Tests for the owner's safety rules: the table and its RPC methods, the rules of the first run, the
-judge (Jev, faked) and how its verdicts combine with what is built in.
-
-No test spends money or touches the network.
-"""
-
 import asyncio
 import logging
 
@@ -60,14 +54,9 @@ def ledger(conn):
 
 
 def judged(*matches, cost=0.00004, **answers):
-    """Jev's answers to the rules: the ids in `matches` say yes, every other id named in `answers`
-    as it is given there."""
     found = {f"rule_{rule_id}": noul(0.93) for rule_id in matches}
     found.update({key: noul(value) for key, value in answers.items()})
     return Decision(answers=found, cost_usd=cost, latency_ms=500)
-
-
-# --- the table and its methods -------------------------------------------------------------------
 
 
 async def test_the_four_methods_are_registered(rpc):
@@ -80,7 +69,7 @@ async def test_the_four_methods_are_registered(rpc):
 
 
 async def test_a_rule_is_created_listed_changed_and_deleted(rpc):
-    await rpc.call("safety.rules.list", {"ui_language": "en"})  # the first run's three
+    await rpc.call("safety.rules.list", {"ui_language": "en"})
     made = (await rpc.call("safety.rules.create", {"action": "  在網路上\n留言 ", "verdict": "deny"}))["rule"]
     assert made == {"id": 4, "action": "在網路上 留言", "verdict": "deny", "position": 4}
     changed = (await rpc.call("safety.rules.update", {"id": 4, "verdict": "ask"}))["rule"]
@@ -128,7 +117,6 @@ async def test_a_rule_cannot_be_renamed_to_one_that_is_there(rpc):
     with pytest.raises(RpcError) as error:
         await rpc.call("safety.rules.update", {"id": 1, "action": "刪除檔案"})
     assert error.value.data == {"kind": "duplicate"}
-    # ... but it may keep its own words with another case or spacing
     assert (await rpc.call("safety.rules.update", {"id": 1, "action": "付款結帳 "}))["rule"]["id"] == 1
 
 
@@ -139,9 +127,6 @@ async def test_there_are_at_most_so_many_rules(rules):
     with pytest.raises(RpcError) as error:
         rules.create("one more", ASK)
     assert error.value.data == {"kind": "too_many"}
-
-
-# --- the rules of the first run ------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("language", ["zh-TW", "en", "ja"])
@@ -167,9 +152,6 @@ async def test_a_rule_the_owner_wrote_first_keeps_the_seeds_away(rules):
 async def test_an_unknown_language_seeds_in_the_one_raphael_falls_back_to(rules):
     rules.ensure_seeded("ar")
     assert [r.action for r in rules.rules()] == list(SEEDS["en"])
-
-
-# --- the judge -----------------------------------------------------------------------------------
 
 
 async def test_the_judge_asks_one_question_for_each_rule_and_pays_for_it(rules, ledger):
@@ -206,7 +188,7 @@ async def test_no_rule_matching_is_an_empty_set(rules, ledger):
         OpenRouterError(500, "server", "down"),
         OpenRouterError(401, "auth", "no"),
         RuntimeError("boom"),
-        Decision(answers={}, cost_usd=0.0, latency_ms=1),  # it answered no rule
+        Decision(answers={}, cost_usd=0.0, latency_ms=1),
         Decision(answers={"rule_1": {"type": "choice"}}, cost_usd=0.0, latency_ms=1),
     ],
 )
@@ -252,7 +234,7 @@ async def test_the_first_screening_seeds_the_rules_in_the_language_of_the_reques
 async def test_a_gate_without_a_guard_passes_everything_with_no_call(conn, ledger):
     gate = ToolGate(None, conn=conn)
     assert await gate.screen(Proposed("x"), language="en", ledger=ledger) == PASS
-    assert gate.reads_only("Notes", "look") is False  # no hub: every tool changes things
+    assert gate.reads_only("Notes", "look") is False
 
 
 async def test_nothing_of_an_action_or_a_rule_is_logged(rules, ledger, caplog):
@@ -269,9 +251,6 @@ async def test_nothing_of_an_action_or_a_rule_is_logged(rules, ledger, caplog):
     assert "Safety check: verdict=deny" in logged
     for private in (PRIVATE_RULE, PRIVATE_ARGUMENT, "Gmail", "Send it"):
         assert private not in logged
-
-
-# --- combining ------------------------------------------------------------------------------------
 
 
 RULES = [Rule(1, "寄信", ALLOW, 1), Rule(2, "寄信給別人", ASK, 2), Rule(3, "寄給老闆", DENY, 3)]
@@ -299,7 +278,7 @@ def test_a_failed_judge_asks():
 
 def test_allow_never_waives_a_built_in_question():
     allowed = combine(RULES, frozenset({1}))
-    assert needs_yes(True, allowed) is True  # a T2 tool, a step that sends: asked anyway
+    assert needs_yes(True, allowed) is True
     assert needs_yes(False, allowed) is False
     assert needs_yes(False, combine(RULES, frozenset({2}))) is True
     assert needs_yes(False, PASS) is False
@@ -322,8 +301,6 @@ def test_the_summary_of_the_arguments_is_short():
     assert len(long) == 400 and long.endswith("…")
 
 
-# --- the narrow rule of Always (P08c) -------------------------------------------------------------
-
 SEND = "mcp:mail/send"
 POST = "mcp:mail/post"
 
@@ -331,8 +308,8 @@ POST = "mcp:mail/post"
 def test_always_makes_a_narrow_rule_once_in_the_owners_words_and_after_the_seeds(rules):
     first = rules.always(narrow_scope(SEND), "寄信服務：send", "zh-TW")
     assert (first.verdict, first.scope, first.action) == (ALLOW, "tool:mcp:mail/send", "寄信服務：send")
-    assert [r.action for r in rules.rules()] == [*SEEDS["zh-TW"], "寄信服務：send"]  # the first run's three came first
-    assert rules.always(narrow_scope(SEND), "another words", "zh-TW") == first  # the one that is there
+    assert [r.action for r in rules.rules()] == [*SEEDS["zh-TW"], "寄信服務：send"]
+    assert rules.always(narrow_scope(SEND), "another words", "zh-TW") == first
     assert len(rules.rules()) == 4
     assert rules.always_allows(narrow_scope(SEND)) and not rules.always_allows(narrow_scope(POST))
     assert not rules.always_allows("")
@@ -342,7 +319,6 @@ async def test_a_narrow_rule_is_listed_like_any_other_without_its_scope(rpc, rul
     rules.always(narrow_scope(SEND), "Mail：send", "en")
     listed = (await rpc.call("safety.rules.list", {"ui_language": "en"}))["rules"]
     assert listed[-1] == {"id": 4, "action": "Mail：send", "verdict": "allow", "position": 4}
-    # ... and changed like any other: its words, its verdict, and deleted.
     changed = (await rpc.call("safety.rules.update", {"id": 4, "verdict": "ask"}))["rule"]
     assert changed["verdict"] == "ask"
     assert rules.scoped(narrow_scope(SEND))[0].verdict == ASK
@@ -369,10 +345,10 @@ def test_the_owner_can_turn_a_narrow_rule_into_ask_first_or_never_in_settings(ru
     rule = rules.always(narrow_scope(SEND), "Mail：send", "en")
     assert rules.always_allows(narrow_scope(SEND))
     rules.update(rule.id, verdict=ASK)
-    assert not rules.always_allows(narrow_scope(SEND))  # Ask first: no Always any more
+    assert not rules.always_allows(narrow_scope(SEND))
     assert rules.scoped(narrow_scope(SEND))[0].verdict == ASK
     rules.update(rule.id, verdict=DENY)
-    assert rules.scoped(narrow_scope(SEND))[0].scope == narrow_scope(SEND)  # it stays that tool's
+    assert rules.scoped(narrow_scope(SEND))[0].scope == narrow_scope(SEND)
 
 
 async def test_a_narrow_rule_is_matched_by_its_tool_with_no_call_to_the_judge(rules, ledger):
@@ -385,8 +361,8 @@ async def test_a_narrow_rule_is_matched_by_its_tool_with_no_call_to_the_judge(ru
     sending = await guard.screen(Proposed("Mail / send", scope=narrow_scope(SEND)), language="en", ledger=ledger)
     assert sending == Screening(RUN, "Mail：send", allowed=True, narrow=True)
     other = await guard.screen(Proposed("Mail / post", scope=narrow_scope(POST)), language="en", ledger=ledger)
-    assert other == PASS  # a narrow rule covers one tool and nothing else
-    assert client.decide_calls == []  # nothing in the owner's words to judge
+    assert other == PASS
+    assert client.decide_calls == []
 
 
 async def test_a_narrow_never_refuses_without_a_call(rules, ledger):
@@ -403,11 +379,10 @@ async def test_ask_first_in_the_owners_words_wins_over_a_narrow_always(rules, le
     client = FakeOpenRouter()
     rules.ensure_seeded("en")
     rules.always(narrow_scope(SEND), "Mail：send", "en")
-    client.decisions.append(judged(3, rule_1=0.0, rule_2=0.0))  # the seeded 「send an email...」 matches
+    client.decisions.append(judged(3, rule_1=0.0, rule_2=0.0))
     guard = SafetyGuard(rules, SafetyJudge(client))
     screening = await guard.screen(Proposed("Mail / send", scope=narrow_scope(SEND)), language="en", ledger=ledger)
     assert screening.verdict == ASK and screening.rule == SEEDS["en"][2] and not screening.narrow
-    # The judge was asked about the owner's words only, never about the narrow rule.
     assert sorted(client.decide_calls[0]["questions"]) == ["rule_1", "rule_2", "rule_3"]
 
 
@@ -418,12 +393,11 @@ async def test_a_judge_that_fails_asks_even_when_a_narrow_always_matches(rules, 
     client.decisions.append(OpenRouterError(500, "server", "down"))
     guard = SafetyGuard(rules, SafetyJudge(client))
     screening = await guard.screen(Proposed("Mail / send", scope=narrow_scope(SEND)), language="en", ledger=ledger)
-    assert screening == Screening(ASK, None, unchecked=True)  # an Ask first the judge could not read may be there
+    assert screening == Screening(ASK, None, unchecked=True)
 
 
 async def test_never_ask_and_always_against_an_ask_first_of_the_owner(rules, ledger):
-    """The matrix of the rules: every verdict of one rule against an Ask first that also matches."""
-    expected = {DENY: DENY, ASK: ASK, ALLOW: ASK}  # Never wins over Ask first; Ask first wins over Always
+    expected = {DENY: DENY, ASK: ASK, ALLOW: ASK}
     for verdict, outcome in expected.items():
         client = FakeOpenRouter()
         rules.ensure_seeded("en")
@@ -441,10 +415,10 @@ async def test_never_ask_and_always_against_an_ask_first_of_the_owner(rules, led
 
 def test_a_narrow_always_waives_the_questions_of_the_tier_and_nothing_firm():
     narrow = Screening(RUN, "Mail：send", allowed=True, narrow=True)
-    assert needs_yes(True, narrow) is False  # a T2 tool, or the global switch's question
-    assert needs_yes(True, narrow, firm=True) is True  # T3, a step that sends, a hand-over
+    assert needs_yes(True, narrow) is False
+    assert needs_yes(True, narrow, firm=True) is True
     assert needs_yes(False, narrow) is False
-    assert needs_yes(True, Screening(RUN, "寄信", allowed=True)) is True  # the owner's words waive no built-in question
+    assert needs_yes(True, Screening(RUN, "寄信", allowed=True)) is True
     assert needs_yes(False, Screening(ASK, "寄信")) is True and needs_yes(True, Screening(ASK, "寄信")) is True
 
 

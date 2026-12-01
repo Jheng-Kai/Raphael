@@ -1,7 +1,3 @@
-"""A native CLI brain starts in the project chosen for its member (R-CLI-13), as Claude Code starts in the folder it is
-given and so names it as its own working directory. Its private state stays in its private workspace, and nothing is written in
-the project."""
-
 import json
 import sys
 
@@ -27,7 +23,7 @@ def test_the_brains_name_the_chosen_project_only_while_it_is_there(conn, tmp_pat
     settings, project = chosen(conn, tmp_path)
     brains = CliBrains(home=tmp_path, environ={}, settings=settings)
     assert brains.work_folder(5) == str(project)
-    assert brains.work_folder(6) is None  # no project chosen for this member
+    assert brains.work_folder(6) is None
     project.rmdir()
     assert brains.work_folder(5) is None
     assert CliBrains(home=tmp_path, environ={}).work_folder(5) is None
@@ -49,7 +45,7 @@ async def test_a_loop_hands_the_chosen_project_to_the_cli_and_keeps_its_private_
     rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain, member_id=6)
     rig.loop.brains.work_folder = CliBrains(home=tmp_path, environ={}, settings=settings).work_folder
     await rig.loop.run()
-    assert "project" not in rig.calls[0]  # no project chosen: the CLI starts where it always did
+    assert "project" not in rig.calls[0]
 
 
 CLAUDE = '''import json, os, sys
@@ -100,7 +96,7 @@ async def test_claude_code_is_started_in_the_project(tmp_path):
     script.write_text(CLAUDE, encoding="utf-8")
     await run(Driver("claude", [sys.executable, str(script), str(record)]), private, project)
     assert json.loads(record.read_text(encoding="utf-8"))["cwd"] == str(project)
-    assert list(project.iterdir()) == []  # nothing of the CLI's own is left in the owner's project
+    assert list(project.iterdir()) == []
     await run(Driver("claude", [sys.executable, str(script), str(record)]), private)
     assert json.loads(record.read_text(encoding="utf-8"))["cwd"] == str(private)
 

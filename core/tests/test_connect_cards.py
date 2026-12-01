@@ -1,6 +1,3 @@
-"""Connector cards through the production connector RPCs, the real loopback sign-in and an
-automatic Google fixture. Nothing reaches a network or a real account."""
-
 import asyncio
 import json
 import logging
@@ -76,12 +73,10 @@ async def test_a_card_signs_in_through_the_loopback_and_resumes_its_task_once(tm
     assert fixture.sign_ins == [{"url_digest": fixture.sign_ins[0]["url_digest"], "authorization_endpoint": True,
                                  "client": True, "pkce": True, "state_present": True, "loopback": True}]
     assert rig.cards.ready_tools(APPS["gmail"]) == ["gmail_search", "gmail_get_message"]
-    # A replayed callback reaches nothing; Connect again neither signs in nor resumes.
     assert await fixture.replay() is None
     again, card = await rig.connect(card)
     assert not again["started"] and card.state == "connected"
     assert rig.resumed == [rig.turn] and fixture.opened == 1
-    # What the window and the logs see holds no part of the sign-in.
     seen = json.dumps(rig.events) + json.dumps(card.view()) + caplog.text + json.dumps(
         [list(row) for row in conn.execute("SELECT * FROM connect_cards")])
     assert fixture.secrets and not any(secret in seen for secret in fixture.secrets)
@@ -146,10 +141,9 @@ async def test_a_grant_without_the_apps_scope_is_never_connected(tmp_path, conn)
     gmail, calendar = rig.card("gmail"), rig.card("googlecalendar")
     _, gmail = await rig.connect(gmail)
     assert (gmail.state, gmail.error) == ("failed", "scope")
-    # The same grant covers Calendar: its card connects without a second sign-in.
     _, calendar = await rig.connect(calendar)
     assert (calendar.state, calendar.tool_count) == ("connected", 1) and fixture.opened == 1
-    assert not rig.resumed  # the turn still waits for Gmail
+    assert not rig.resumed
 
 
 async def test_a_turn_with_two_cards_resumes_once_when_both_are_connected(tmp_path, conn, fixture):
@@ -160,7 +154,7 @@ async def test_a_turn_with_two_cards_resumes_once_when_both_are_connected(tmp_pa
     assert not rig.resumed
     await rig.connect(calendar)
     assert rig.resumed == [rig.turn]
-    assert rig.card("gmail") is None  # connected: no new card
+    assert rig.card("gmail") is None
 
 
 async def test_an_expired_card_starts_no_sign_in(tmp_path, conn, fixture):
@@ -318,7 +312,6 @@ def test_a_card_that_timed_out_asks_for_no_setup():
 
 
 async def test_a_composio_card_signing_in_again_replaces_the_account_that_stopped(tmp_path, conn):
-    """R-ACCT-04: a card that reconnects an app hands its dead accounts to the sign-in, which takes their place."""
     deleted = []
     platform = Platform()
 
@@ -342,8 +335,6 @@ async def test_a_composio_card_signing_in_again_replaces_the_account_that_stoppe
 
 
 async def test_a_composio_card_that_reconnects_an_app_still_read_as_connected_takes_its_one_accounts_place(tmp_path, conn):
-    """R-ACCT-04: a member's tools were refused while Composio still lists the account as connected; the card that asks the
-    owner to sign in again leaves one account, the new one, with the old one's name."""
     deleted = []
     platform = Platform()
 
@@ -362,13 +353,11 @@ async def test_a_composio_card_that_reconnects_an_app_still_read_as_connected_ta
         accounts=[{"id": "ca_main", "status": "ACTIVE", "label": "Jack"}])
     card = rig.cards.show(turn_id=rig.turn, member_id=0, conversation_id=None, app=APPS["gmail"], language="zh-TW", reconnect=True)
     _, card = await rig.connect(card)
-    assert card.state == "connected" and deleted == [("/connected_accounts/ca_main", None)]  # given back, never revoked
+    assert card.state == "connected" and deleted == [("/connected_accounts/ca_main", None)]
     assert [(a["id"], a["label"]) for a in rig.connectors.store.connectors["composio:gmail"].accounts] == [("ca_test", "Jack")]
 
 
 async def test_an_app_composio_no_longer_connects_gets_its_card_even_while_the_list_says_connected(tmp_path, conn):
-    """connect_app said "connected already" on a memory: the app's account had been removed at Composio and every tool of it
-    failed. Before it says so the app is read at Composio; one that still works is still connected."""
     listing = [None]
     platform = Platform()
 
@@ -384,10 +373,8 @@ async def test_an_app_composio_no_longer_connects_gets_its_card_even_while_the_l
     rig.vault.set("connectors:composio:key", "ak_test")
     _, card = await rig.connect(rig.card())
     assert card.state == "connected" and rig.cards.ready_tools(APPS["gmail"])
-    # Composio still has the account: nothing to ask the owner.
     await rig.cards.verify(APPS["gmail"])
     assert rig.card() is None
-    # Composio has none now: the app is not connected, and a card is shown for it.
     listing[0] = []
     await rig.cards.verify(APPS["gmail"])
     assert not rig.cards.ready_tools(APPS["gmail"]) and rig.connectors.store.connectors["composio:gmail"].status == "INACTIVE"
@@ -398,7 +385,6 @@ async def test_an_app_composio_no_longer_connects_gets_its_card_even_while_the_l
 
 
 def _stalled_on(path_end, platform, release):
-    """A Composio that answers everything but the request for the sign-in link, which it never answers."""
     async def transport(request):
         if request.url.path.endswith(path_end):
             await release.wait()
@@ -407,7 +393,6 @@ def _stalled_on(path_end, platform, release):
 
 
 async def test_a_card_whose_sign_in_page_cannot_be_made_fails_instead_of_waiting_for_a_browser_that_never_opens(tmp_path, conn):
-    """#354: the card said 等你在瀏覽器登入 while the core was still asking Composio for the page, and nothing ever opened."""
     opened, release = [], asyncio.Event()
 
     async def browser(url):
@@ -425,7 +410,6 @@ async def test_a_card_whose_sign_in_page_cannot_be_made_fails_instead_of_waiting
     card = rig.cards.store.get(card.id)
     assert (card.state, card.error) == ("failed", "no_answer") and not opened and not rig.resumed
     assert not rig.connectors.login_pending
-    # Pressing again signs in once Composio answers: the same card, the same page Connect apps opens.
     _, again = await rig.connect(card)
     assert again.state == "connected" and opened == ["https://connect.composio.dev/link/lt_private"]
 

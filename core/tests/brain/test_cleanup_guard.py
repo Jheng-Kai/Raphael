@@ -1,5 +1,3 @@
-"""Cleanup boundary notes are not dictated content; all models and storage are local fakes."""
-
 from unittest.mock import AsyncMock
 
 import pytest
