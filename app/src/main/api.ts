@@ -7,8 +7,9 @@ import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { withWindowHotkeyPause } from "./window-hotkeys";
 import { IS_MAC } from "../shared/platform";
 import { crownPrimary } from "./crown";
-import { fillPictures } from "./member-pictures";
+import { fillPictures, fillPicturesFromStore } from "./member-pictures";
 import { optionalReadsOpen, trackCoreCall } from "./startup-reads";
+import { coreAnswered, recall, remember, startupSnapshotsServed } from "./startup-snapshot";
 import type { DesktopState, DesktopSession } from "./desktop-viewer";
 import type { LanguageGroup } from "./languages";
 import type { TelegramStatus } from "./messaging";
@@ -90,10 +91,26 @@ let heard = 0;
 const RECENT_MS = 1500;
 const recent = new Map<string, { value: unknown; at: number; changes: number; heard: number }>();
 
+export const READY_GRACE_MS = 1500;
+let readyHeard = false;
+let servedEarly = false;
+let deliver: ((event: MainEvent) => void) | null = null;
+
+function answered(): void {
+  if (servedEarly && !readyHeard && startupSnapshotsServed())
+    setTimeout(() => { if (!readyHeard) deliver?.({ type: "CoreReady" }); }, READY_GRACE_MS);
+  coreAnswered();
+}
+
 /** A call to the core; a member comes back with its picture put in (member-pictures.ts), not carried by the core. */
 function ask<T>(method: string, params: object): Promise<T> {
-  const call = invoke<T>("core_call", { method, params });
-  trackCoreCall(call);
+  const asked = invoke<T>("core_call", { method, params });
+  trackCoreCall(asked);
+  const call = asked.then(answer => {
+    answered();
+    remember(method, params, answer);
+    return answer;
+  });
   if (!method.startsWith("members.") || method === "members.picture") return call;
   return call.then(async answer => {
     await fillPictures((name, args) => invoke("core_call", { method: name, params: args }), answer);
@@ -102,6 +119,11 @@ function ask<T>(method: string, params: object): Promise<T> {
 }
 
 export function core<T>(method: string, params: object = {}): Promise<T> {
+  const kept = recall<T>(method, params);
+  if (kept !== undefined) {
+    servedEarly = true;
+    return fillPicturesFromStore(kept).then(() => kept);
+  }
   if (!SHARED_READS.has(method)) {
     changes++;
     return ask<T>(method, params);
@@ -667,10 +689,13 @@ export const microphoneAsk = (): Promise<boolean> => invoke("microphone_ask");
 
 /** Starts hearing the events of the core. Call once; a page that calls again replaces the first. */
 export async function subscribeMainEvents(handler: (event: MainEvent) => void): Promise<void> {
-  const channel = new Channel<MainEvent>(event => {
+  const receive = (event: MainEvent): void => {
     if (!NOISE.has(event.type)) heard++;
+    if (event.type === "CoreReady") { readyHeard = true; coreAnswered(); }
     handler(event);
-  });
+  };
+  deliver = receive;
+  const channel = new Channel<MainEvent>(receive);
   await invoke("main_events", { channel });
 }
 

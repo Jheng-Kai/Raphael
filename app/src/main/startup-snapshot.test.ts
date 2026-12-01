@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { PictureStore, StoredPicture } from "./picture-store";
+
+const { invoke, handlers } = vi.hoisted(() => ({ invoke: vi.fn(), handlers: [] as Array<(event: { type: string }) => void> }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class { constructor(handler: (event: { type: string }) => void) { handlers.push(handler); } } }));
+
+type Api = typeof import("./api");
+type Snapshot = typeof import("./startup-snapshot");
+let api: Api;
+let snapshot: Snapshot;
+
+const roster = () => ({ members: [
+  { id: 1, name: "Moss", avatar_rev: "a1", cover: { kind: "image", rev: "c1", position: 40 } },
+  { id: 2, name: "Fern", avatar: "slime:green" },
+], groups: [] });
+
+const asked = (method: string): number => invoke.mock.calls.filter(([command, args]) => command === "core_call" && args?.method === method).length;
+
+function memoryPictures(entries: Record<string, StoredPicture> = {}): PictureStore {
+  const kept = new Map(Object.entries(entries));
+  return { get: async slot => kept.get(slot), put: async (slot, picture) => { kept.set(slot, picture); } };
+}
+
+async function newWindow(pictures: PictureStore | null = null): Promise<void> {
+  vi.resetModules();
+  handlers.length = 0;
+  api = await import("./api");
+  snapshot = await import("./startup-snapshot");
+  (await import("./member-pictures")).usePictureStore(pictures);
+}
+
+beforeEach(async () => {
+  localStorage.clear();
+  invoke.mockReset();
+  invoke.mockImplementation(async (command: string, args?: { method?: string; params?: { kind?: string } }) => {
+    if (command !== "core_call") return undefined;
+    if (args?.method === "members.list") return roster();
+    if (args?.method === "members.picture") return args.params?.kind === "cover" ? { rev: "c1", url: "data:cover" } : { rev: "a1", url: "data:avatar" };
+    if (args?.method === "rooms.list") return { rooms: [{ id: 3, name: "Desk" }] };
+    if (args?.method === "agent.history.list") return { turns: [{ id: 9, text: "hello" }] };
+    if (args?.method === "settings.get") return { settings: { owner_name: "Ann" } };
+    return {};
+  });
+  await newWindow();
+});
+
+afterEach(() => { vi.useRealTimers(); });
+
+test("the next window draws the roster, rooms and newest page it last read before the core answers, and asks the core for none of them", async () => {
+  await api.membersList("en");
+  await api.roomsList();
+  await api.agentHistoryList({ limit: 50, member_id: 1 });
+  const stored = memoryPictures({ "avatar:1": { rev: "a1", url: "data:avatar" }, "cover:1": { rev: "c1", url: "data:cover" } });
+  await newWindow(stored);
+  invoke.mockClear();
+
+  const list = await api.membersList("en");
+  expect(list.members.map(member => member.name)).toEqual(["Moss", "Fern"]);
+  expect(list.members[0]!.avatar_url).toBe("data:avatar");
+  expect(list.members[0]!.cover).toMatchObject({ kind: "image", url: "data:cover", position: 40 });
+  expect((await api.roomsList()).rooms).toEqual([{ id: 3, name: "Desk" }]);
+  expect((await api.agentHistoryList({ limit: 50, member_id: 1 })).turns).toEqual([{ id: 9, text: "hello" }]);
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+test("pictures are not kept in the snapshot, and a picture the store does not hold leaves the silhouette until the core answers", async () => {
+  await api.membersList("en");
+  const text = Object.keys(localStorage).map(key => localStorage.getItem(key)).join("");
+  expect(text).not.toContain("data:avatar");
+  expect(text).not.toContain("data:cover");
+  await newWindow(memoryPictures());
+  invoke.mockClear();
+  const list = await api.membersList("en");
+  expect(list.members[0]!.avatar_url).toBeUndefined();
+  expect(list.members[0]!.cover).toMatchObject({ kind: "image", url: "" });
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+test("once the core has answered anything, or said it is ready, every read goes to the core again", async () => {
+  await api.membersList("en");
+  await newWindow();
+  invoke.mockClear();
+  await api.settingsGet();
+  await api.membersList("en");
+  expect(asked("members.list")).toBe(1);
+
+  await newWindow();
+  invoke.mockClear();
+  await api.subscribeMainEvents(() => {});
+  handlers[0]!({ type: "CoreReady" });
+  await api.membersList("en");
+  expect(asked("members.list")).toBe(1);
+});
+
+test("settings, other languages, other conversations and earlier or later pages are never answered from the snapshot", async () => {
+  await api.membersList("en");
+  await api.settingsGet();
+  await api.agentHistoryList({ limit: 50, member_id: 1 });
+  const reads: Array<[string, () => Promise<unknown>]> = [
+    ["settings.get", () => api.settingsGet()],
+    ["members.list", () => api.membersList("zh-TW")],
+    ["agent.history.list", () => api.agentHistoryList({ limit: 50, member_id: 2 })],
+    ["agent.history.list", () => api.agentHistoryList({ limit: 50, member_id: 1, before_id: 9 })],
+    ["agent.history.list", () => api.agentHistoryList({ limit: 50, member_id: 1, around_id: 9 })],
+    ["agent.history.list", () => api.agentHistoryList({ limit: 50, member_id: 1, after_id: 9, turn_ids: [] })],
+  ];
+  for (const [method, read] of reads) {
+    await newWindow();
+    invoke.mockClear();
+    await read();
+    expect(asked(method)).toBe(1);
+  }
+});
+
+test("a window served from the snapshot hears that the core is ready even when the event never comes", async () => {
+  await api.membersList("en");
+  await newWindow();
+  vi.useFakeTimers();
+  const events: string[] = [];
+  await api.subscribeMainEvents(event => events.push(event.type));
+  await api.membersList("en");
+  await api.settingsGet();
+  expect(events).toEqual([]);
+  await vi.advanceTimersByTimeAsync(api.READY_GRACE_MS);
+  expect(events).toEqual(["CoreReady"]);
+});
+
+test("a ready event that comes in time is the only one the window hears", async () => {
+  await api.membersList("en");
+  await newWindow();
+  vi.useFakeTimers();
+  const events: string[] = [];
+  await api.subscribeMainEvents(event => events.push(event.type));
+  await api.membersList("en");
+  await api.settingsGet();
+  handlers[0]!({ type: "CoreReady" });
+  await vi.advanceTimersByTimeAsync(api.READY_GRACE_MS * 2);
+  expect(events).toEqual(["CoreReady"]);
+});
+
+test("an answer too large for the snapshot is not kept, and only the newest reads are kept", async () => {
+  snapshot.remember("rooms.list", {}, { rooms: "x".repeat(snapshot.SNAPSHOT_LIMIT) });
+  expect(snapshot.recall("rooms.list", {})).toBeUndefined();
+  for (let id = 0; id < snapshot.SNAPSHOT_KEEP + 3; id++) snapshot.remember("conversations.list", { member_id: id }, { conversations: [id] });
+  expect(snapshot.recall("conversations.list", { member_id: 0 })).toBeUndefined();
+  expect(snapshot.recall("conversations.list", { member_id: snapshot.SNAPSHOT_KEEP + 2 })).toEqual({ conversations: [snapshot.SNAPSHOT_KEEP + 2] });
+  expect(Object.keys(localStorage).filter(key => key.includes(".conversations.list "))).toHaveLength(snapshot.SNAPSHOT_KEEP);
+});
+
+test("what another version of the app kept is never drawn, and is removed once this version keeps its own", async () => {
+  localStorage.setItem('raphael.startup.0.0.1.members.list {"ui_language":"en"}', JSON.stringify(roster()));
+  localStorage.setItem("raphael.startup.0.0.1.index", "[]");
+  await newWindow();
+  const { version } = await import("../../package.json");
+  const ours = Object.keys(localStorage).filter(key => key.startsWith(`raphael.startup.${version}.`));
+  expect(ours).toEqual([]);
+  await api.membersList("en");
+  expect(asked("members.list")).toBe(1);
+  expect(Object.keys(localStorage).filter(key => key.startsWith("raphael.startup.0.0.1."))).toEqual([]);
+  expect(Object.keys(localStorage).some(key => key.startsWith(`raphael.startup.${version}.members.list`))).toBe(true);
+});
+
+test("the owner's name and photo are kept for the next window", () => {
+  snapshot.rememberOwner({ owner_name: "Ann", owner_photo: "data:me" });
+  expect(snapshot.recallOwner()).toEqual({ owner_name: "Ann", owner_photo: "data:me" });
+});
