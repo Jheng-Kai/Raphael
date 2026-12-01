@@ -18,11 +18,21 @@ export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map
 // file runs them too. A new reading of an app file must be added here (verify.test.mjs finds every one).
 export const READ_BY_CORE_TESTS = {
   "app/src-tauri/src/commands.rs": ["tests/architecture/test_boundaries.py", "tests/architecture/test_management_coverage.py"],
+  "app/src-tauri/src/computer/keys.rs": ["tests/computer/test_safety.py"],
+  "app/src-tauri/src/computer/policy.rs": ["tests/computer/test_safety.py"],
   "app/src/main/api.ts": ["tests/architecture/test_management_coverage.py"],
   "app/src/main/types.ts": ["tests/agent/test_self_diagnosis.py"],
   "app/src/main/slime-ids.ts": ["tests/members/test_slime_ids.py"],
+  "app/src/main/timeline.ts": ["tests/integrations/test_toolsets.py"],
+  "app/src/main/service-icons.ts": ["tests/integrations/test_catalog.py"],
+  "app/src/main/service-logos/": ["tests/integrations/test_catalog.py"],
+  "app/public/wallpapers/": ["tests/computer/test_wallpaper.py"],
+  "catalog-template/member.schema.json": ["tests/members/test_templates.py"],
   "core/src/raphael_core/management.py": ["tests/architecture/test_management_coverage.py"],
 };
+
+/** The core tests that read `file` as text; a key ending in a slash stands for every file under that folder. */
+export const readersOf = file => Object.entries(READ_BY_CORE_TESTS).filter(([key]) => key.endsWith("/") ? file.startsWith(key) : key === file).flatMap(([, tests]) => tests);
 
 /** The core tests --changed runs for the files a change touched, from the core folder: the test folder of each core
  *  package it changed (`raphael_core/members/…` → `tests/members`), the test file of a changed top-level module
@@ -31,7 +41,7 @@ export const READ_BY_CORE_TESTS = {
 export function coreTargets(changed, exists = path => existsSync(join(root, "core", path))) {
   const targets = new Set();
   for (const file of changed) {
-    for (const reader of READ_BY_CORE_TESTS[file] ?? []) if (exists(reader)) targets.add(reader);
+    for (const reader of readersOf(file)) if (exists(reader)) targets.add(reader);
     const inPackage = /^core\/src\/raphael_core\/([^/]+)\//.exec(file), module = /^core\/src\/raphael_core\/([^/]+)\.py$/.exec(file);
     const test = /^core\/(tests\/.+\.py)$/.exec(file);
     if (inPackage && exists(`tests/${inPackage[1]}`)) targets.add(`tests/${inPackage[1]}`);
@@ -100,7 +110,7 @@ export function verifyChecks({ args, directory, judge, environment = process.env
     checks.push({ name: "vitest", command: process.execPath, args: [...vitest, "run", ...vitestOptions], cwd: app });
     if (!args.includes("--quick")) checks.push({ name: "contrast", command: process.execPath, args: [join(app, "scripts/check-palette.mjs")], cwd: app });
   }
-  // --core is the whole suite, which CI runs on every push over twelve machines; here it runs in shares at once
+  // --core is the whole suite, which CI runs over twelve machines when a change reaches the core; here it runs in shares at once
   // (pytest-shards.mjs) and still takes longer. --contract is the part a change to the core loop or its prompt runs before it is handed back: the scenario
   // drivers and the default prompt's size budget, where the work of two units that each passed alone has broken together.
   const whole = args.includes("--core"), contract = args.includes("--contract") && !whole;
