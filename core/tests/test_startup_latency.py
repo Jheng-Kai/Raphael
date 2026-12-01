@@ -77,6 +77,22 @@ async def test_the_whole_database_is_checked_off_the_loop_and_stops_with_the_cor
     assert not app.startup_running
 
 
+async def test_existing_member_homes_are_brought_up_to_date_after_the_startup_grace(tmp_path):
+    first = App(data_dir=tmp_path, fake_llm=True)
+    await first.aclose()
+    soul = first.members.capabilities.homes.home(0) / 'SOUL.md'
+    made = soul.read_text(encoding='utf-8')
+    soul.write_text('# Stale\n', encoding='utf-8')
+    app = App(data_dir=tmp_path, fake_llm=True)
+    try:
+        assert soul.read_text(encoding='utf-8') == '# Stale\n'
+        app.members.start()
+        await asyncio.wait_for(app.members._homes_task, 5)
+        assert soul.read_text(encoding='utf-8') == made
+    finally:
+        await app.aclose()
+
+
 async def test_database_and_services_have_separate_startup_phases(tmp_path, caplog):
     with caplog.at_level(logging.INFO, logger=app_module.__name__):
         app = App(data_dir=tmp_path, fake_llm=True)

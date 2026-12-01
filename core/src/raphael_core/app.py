@@ -1077,6 +1077,7 @@ class App(Router):
             connections=self.integrations.connections,
             vault=self.vault,
             default_answer_model=self.providers.starting_answer_model,
+            homes_later=True,
         )
         # The Docker computers mount the library's own folder, read-only: a skill's script runs there by its path, with no copy of
         # the skills anywhere (R-SKILL-29). A member told where a skill is is told the path in its own computer.
