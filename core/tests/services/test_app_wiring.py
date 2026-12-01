@@ -9,6 +9,7 @@ import pytest
 from raphael_core.app import App
 from raphael_core.brain.providers.clients import model_info
 from raphael_core.services.attachments import checked
+from raphael_core.services.tts_providers import PROVIDERS
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
@@ -80,6 +81,29 @@ async def test_speech_reuses_existing_official_keys_and_prefers_its_own(app, pro
     await app.call("services.clear_key", {"service": provider})
     assert await app.call("speech.test", {"provider": provider}) == {"ok": True}
     assert used == ["account-key", "speech-key", "account-key"]
+
+
+@pytest.mark.parametrize("provider", list(PROVIDERS))
+async def test_every_speech_provider_reads_its_model_and_voice_from_the_owner_settings(app, provider):
+    speech = app.speech_output
+    assert speech.model(provider) == PROVIDERS[provider].models[0]
+    assert speech.voice(provider, "zh-TW") == speech.default_voice(provider, "zh-TW")
+
+
+async def test_the_default_free_voice_reads_a_reply_aloud_through_the_whole_core(app):
+    spoken = []
+
+    async def synthesize(http, text, model, voice, key):
+        spoken.append((text, model, voice, key))
+        return b"ID3synthetic"
+
+    app.speech_output.backends["edge"] = synthesize
+    reply = await app.call("speech.say", {"text": "Hello.", "language": "zh-TW"})
+    assert set(reply) == {"id"}
+    assert (await app.call("attachments.get", reply))["mime"] == "audio/mpeg"
+    assert await app.call("speech.test", {"provider": "edge"}) == {"ok": True}
+    assert spoken[0] == ("Hello.", "edge-tts", "zh-TW-HsiaoChenNeural", None)
+    assert [call[:2] for call in spoken] == [("Hello.", "edge-tts")] * 2
 
 
 async def test_new_members_skip_a_disconnected_saved_model(app):

@@ -14,7 +14,7 @@ export const vi = {
   "speech.read": "Đọc thành tiếng",
   "speech.stop": "Dừng đọc",
   "speech.voice": "Giọng đọc",
-  "speech.automatic": "Theo ngôn ngữ giao diện",
+  "speech.automatic": "Theo ngôn ngữ của câu trả lời",
   "speech.network": "Không kết nối được với dịch vụ giọng nói.",
   "speech.refused": "Dịch vụ giọng nói đã từ chối yêu cầu.",
   "speech.failed": "Không thể phát giọng nói.",

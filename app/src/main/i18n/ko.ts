@@ -14,7 +14,7 @@ export const ko = {
   "speech.read": "소리 내어 읽기",
   "speech.stop": "읽기 중지",
   "speech.voice": "음성",
-  "speech.automatic": "인터페이스 언어 따르기",
+  "speech.automatic": "답변 언어 따르기",
   "speech.network": "음성 서비스에 연결할 수 없습니다.",
   "speech.refused": "음성 서비스가 요청을 거부했습니다.",
   "speech.failed": "음성을 재생할 수 없습니다.",

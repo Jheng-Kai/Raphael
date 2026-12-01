@@ -4,12 +4,14 @@ import asyncio
 import hashlib
 import io
 import json
+import logging
 import time
 import wave
 
 import httpx
 
 from ..bots.homes import atomic
+from ..conversation_language import detect_language
 from ..paths import local_storage_root
 from ..protocol import RpcError
 from ..ui_languages import normalize_language
@@ -19,6 +21,7 @@ from .common import ServiceError
 from .tts_providers import EDGE_VOICES, MP3, PROVIDERS, WAV, valid_model, valid_voice
 
 VOICE_CACHE_SECONDS = 300
+log = logging.getLogger(__name__)
 
 
 def speech_chunks(text, limit=2000):
@@ -67,6 +70,7 @@ def failure(error):
     if isinstance(error, (httpx.TransportError, TimeoutError)):
         return {"error": "network"}
     # Provider exception strings can contain request content or credentials.
+    log.warning("Speech output failed: %s", type(error).__name__)
     return {"error": "provider_refused"}
 
 
@@ -100,12 +104,19 @@ class SpeechOutput:
             return EDGE_VOICES[normalize_language(language or self.language())]
         return PROVIDERS[provider].default_voice
 
+    def spoken_language(self, text, language=None):
+        owner = normalize_language(language or self.language())
+        written = detect_language(text, firm=True)
+        return owner if written is None or written.split("-")[0] == owner.split("-")[0] else written
+
     def voice(self, provider, language=None):
         saved = self.settings.get(f"speech_{provider}_voice")
         return saved if saved and valid_voice(PROVIDERS[provider], saved) else self.default_voice(provider, language)
 
     def model(self, provider):
         option = PROVIDERS[provider]
+        if len(option.models) == 1 and option.list_models is None:
+            return option.models[0]
         saved = self.settings.get(f"speech_{provider}_model")
         return saved if saved and valid_model(option, saved) else option.models[0]
 
@@ -186,7 +197,7 @@ class SpeechOutput:
         if not isinstance(text, str) or not text.strip():
             return {"error": "empty"}
         provider = self.selected()
-        voice = params.get("voice", self.voice(provider, params.get("language")))
+        voice = params.get("voice", self.voice(provider, self.spoken_language(text, params.get("language"))))
         if not valid_voice(PROVIDERS[provider], voice) or (not voice and provider != "fish_audio"):
             return {"error": "bad_voice"}
         try:

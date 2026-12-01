@@ -14,7 +14,7 @@ export const tr = {
   "speech.read": "Sesli oku",
   "speech.stop": "Okumayı durdur",
   "speech.voice": "Ses",
-  "speech.automatic": "Arayüz dilini kullan",
+  "speech.automatic": "Yanıtın dilini kullan",
   "speech.network": "Ses hizmetine ulaşılamadı.",
   "speech.refused": "Ses hizmeti isteği reddetti.",
   "speech.failed": "Ses oynatılamadı.",

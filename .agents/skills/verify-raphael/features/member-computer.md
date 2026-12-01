@@ -699,6 +699,11 @@ Two causes, both in `desktop-viewer.ts`, none in the core (`viewer.py::_control`
 Reproduced before the fix: `computer-release-keeps-watching` red at 1920 and 720 (the view left), `computer-preview-running`
 red at 1920 (no iframe in the tab after the handback), and the vitest cases listed in the rules.
 
+我完成了 folds only the screen (R-PANEL-09). `handback()` used to close the details panel whenever the panel had not shown
+the Computer tab before the screen opened, or the window was under 1440 px: pressing the card's own 我完成了 closed a panel the
+screen never opened, and a panel open on another tab closed with the screen. The viewer now remembers whether the larger view
+opened the panel (`closePanelOnReturn`, from the shell's `detailsOpen`) and closes it on the way back only then.
+
 ```powershell
 npm run look -- computer-release-keeps-watching computer-preview-running takeover-handback desktop-handback desktop-takeover-done desktop-teach-discard desktop-watch desktop-watch-collapse --theme both --width 1120,720,1920x1080
 ```

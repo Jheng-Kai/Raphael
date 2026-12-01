@@ -14,7 +14,7 @@ export const ptBR = {
   "speech.read": "Ler em voz alta",
   "speech.stop": "Parar leitura",
   "speech.voice": "Voz",
-  "speech.automatic": "Seguir o idioma da interface",
+  "speech.automatic": "Seguir o idioma da resposta",
   "speech.network": "Não foi possível conectar ao serviço de voz.",
   "speech.refused": "O serviço de voz recusou a solicitação.",
   "speech.failed": "Não foi possível reproduzir a voz.",

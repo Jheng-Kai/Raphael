@@ -68,7 +68,31 @@ async def test_speech_defaults_language_and_cache(output):
     assert len(calls) == 2
 
 
-async def test_speech_provider_availability_and_named_failures(output):
+async def test_the_free_voice_reads_each_reply_in_the_language_it_is_written_in(output):
+    service, settings, calls, _ = output
+    service.language = lambda: "en"
+    replies = {
+        "我先檢查這個資料夾裡的檔案。": "zh-TW-HsiaoChenNeural",
+        "これから確認します。": "ja-JP-NanamiNeural",
+        "지금 바로 확인할게요.": "ko-KR-SunHiNeural",
+        "Je vais vérifier les fichiers dans ce dossier pour vous.": "fr-FR-DeniseNeural",
+        "Done.": "en-US-AriaNeural",
+    }
+    for text in replies:
+        assert "id" in await service.say({"text": text, "language": "en"})
+    assert [voice for _, voice, _ in calls] == list(replies.values())
+    calls.clear()
+    service.language = lambda: "zh-CN"
+    for text in ("我先檢查這個資料夾裡的檔案。", "好的", "Docker"):
+        assert "id" in await service.say({"text": text})
+    assert {voice for _, voice, _ in calls} == {"zh-CN-XiaoxiaoNeural"}
+    calls.clear()
+    settings["speech_edge_voice"] = "ja-JP-NanamiNeural"
+    assert "id" in await service.say({"text": "Je vais vérifier les fichiers pour vous."})
+    assert calls[0][1] == "ja-JP-NanamiNeural"
+
+
+async def test_speech_provider_availability_and_named_failures(output, caplog):
     service, settings, calls, keys = output
     assert all(not option["has_key"] for option in service.status()["options"])
     settings["speech_provider"] = "openai"
@@ -84,7 +108,9 @@ async def test_speech_provider_availability_and_named_failures(output):
         raise RuntimeError(keys["value"])
 
     service.backends["openai"] = fail
-    assert await service.say({"text": "Try again"}) == {"error": "provider_refused"}
+    with caplog.at_level("WARNING", logger="raphael_core.services.speech_output"):
+        assert await service.say({"text": "Try again"}) == {"error": "provider_refused"}
+    assert "RuntimeError" in caplog.text and keys["value"] not in caplog.text
 
     async def offline(*args):
         raise TimeoutError

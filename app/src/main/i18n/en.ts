@@ -18,7 +18,7 @@ export const en = {
   "speech.read": "Read aloud",
   "speech.stop": "Stop reading",
   "speech.voice": "Voice",
-  "speech.automatic": "Match interface language",
+  "speech.automatic": "Match the reply's language",
   "speech.network": "Could not reach the speech service.",
   "speech.refused": "The speech service refused the request.",
   "speech.failed": "Could not play speech.",

@@ -3704,8 +3704,10 @@ service page has (R-SVC-PAGE-01): a card whose key row holds the field and its s
 "set" words with the replace icon and the red unplug icon, with the test result as one line under that
 row; a second card with the model and voice rows; and at the foot the one primary use action, or the
 quiet in-use words. The page saves that provider's voice. A step back goes from the provider to the list
-and out of the capability, and a step forward reopens each in turn. Edge is free and follows the interface
-language by default.
+and out of the capability, and a step forward reopens each in turn. Edge is free and, until a voice is picked,
+reads each part in the language the reply is written in (`detect_language`), keeping the interface's region
+for the same language and the interface language when the text cannot tell, so an English interface reads a
+Chinese reply with a Chinese voice instead of getting no audio. Each part of a long reply is judged alone.
 OpenAI offers gpt-4o-mini-tts and tts-1. ElevenLabs loads voices when its keyed page is opened and
 caches the list in the core for five minutes per key. Fish Audio accepts a voice model ID. Leaving it
 empty lets the provider select the voice. Google Gemini uses a prebuilt voice and produces WAV

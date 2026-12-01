@@ -12,7 +12,7 @@ import { computerStateText, computerUpdateLine } from './computer-state';
 import { resetAsks } from './chat-ask';
 const running: DesktopState = { state:"running", ready:true, control:"member" };
 const work = { id:"task", request_id:"nonce", turn_id:42, state:"waiting_control", reason:"sign_in", tool:"get_desktop_state" } as const;
-let host: HTMLElement, mounted: ReturnType<typeof mountDesktopViewer>, member = 1, panelOpen = false;
+let host: HTMLElement, mounted: ReturnType<typeof mountDesktopViewer>, member = 1, panelOpen = false, detailsOpen = false;
 const chooseComputer = vi.fn(async (_transport: "host" | "docker") => {});
 const flush = async (): Promise<void> => { for (let i=0; i<30; i++) await Promise.resolve(); };
 const panel = (): HTMLElement => host.querySelector('.desktop-panel')!;
@@ -132,13 +132,13 @@ function message(state: string, extra = {}): void {
 }
 function dispatchMessage(state: string, extra = {}): void { window.dispatchEvent(new MessageEvent('message', {source:frame().contentWindow, origin:'http://127.0.0.1:5000', data:{type:'raphael-desktop', state, ...extra}})); }
 beforeEach(() => {
-  vi.useFakeTimers(); vi.resetAllMocks(); setLocale('zh-TW'); member=1; panelOpen=false;
+  vi.useFakeTimers(); vi.resetAllMocks(); setLocale('zh-TW'); member=1; panelOpen=false; detailsOpen=false;
   api.core.mockResolvedValue({}); api.settingsGet.mockResolvedValue({settings:{computer_ssh_alias:""}});
   api.desktopStatus.mockResolvedValue(running); api.desktopRenew.mockResolvedValue(running); api.desktopClose.mockResolvedValue({});
   api.desktopOpen.mockResolvedValue({session:'one',url:'http://127.0.0.1:5000/one/vnc.html'});
   api.ownerClipboardSequence.mockResolvedValue(null); api.desktopClipboard.mockResolvedValue({put:true});
   host=document.createElement('aside'); host.innerHTML='<div class="mb-det-scroll"></div><ol><li data-desktop-slot="42"></li></ol>'; document.body.append(host);
-  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",face:()=>faceHTML({id:member,name:'Sample'},22),openPanel:()=>{panelOpen=true;},closePanel:()=>{panelOpen=false;},panelVisible:()=>panelOpen,trySkill:trySent,changed:waitChanged,chooseComputer});
+  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",face:()=>faceHTML({id:member,name:'Sample'},22),openPanel:()=>{panelOpen=true;detailsOpen=true;},closePanel:()=>{panelOpen=false;detailsOpen=false;},panelVisible:()=>panelOpen,detailsOpen:()=>detailsOpen||panelOpen,trySkill:trySent,changed:waitChanged,chooseComputer});
   host.append(mounted.computerSettings);
 });
 afterEach(async()=>{mounted.hide(true);resetAsks();await flush();document.body.replaceChildren();vi.useRealTimers();});
@@ -527,10 +527,11 @@ test('a failed takeover open cannot acquire input when a later watching stream c
 });
 
 test('a new control request after handback resumes watching without acquiring input',async()=>{
- panelOpen=true; api.desktopStatus.mockResolvedValue({...running,works:[work]});
+ api.desktopStatus.mockResolvedValue({...running,works:[work]});
  mounted.show(); await flush(); message('connected');
  api.desktopControl.mockResolvedValueOnce({...running,control:'owner',works:[work]}).mockResolvedValueOnce({...running,works:[work]});
- await takeOver(); handback().click(); await flush();
+ host.querySelector<HTMLButtonElement>('[data-card-desktop="take"].pri')!.click(); await flush(); handback().click(); await flush();
+ expect(panelOpen).toBe(false);
  const askedAgain={...running,works:[{...work,request_id:'next-request'}]};
  api.desktopStatus.mockResolvedValue(askedAgain); api.desktopRenew.mockResolvedValue(askedAgain);
  api.desktopOpen.mockResolvedValue({session:'two',url:'http://127.0.0.1:5000/two/vnc.html'});
@@ -542,10 +543,11 @@ test('a new control request after handback resumes watching without acquiring in
 });
 
 test('handing back the current request does not reopen its watching stream',async()=>{
- panelOpen=true; api.desktopStatus.mockResolvedValue({...running,works:[work]});
+ api.desktopStatus.mockResolvedValue({...running,works:[work]});
  mounted.show(); await flush(); message('connected');
  api.desktopControl.mockResolvedValueOnce({...running,control:'owner',works:[work]}).mockResolvedValueOnce({...running,works:[{...work,state:'returning'}]});
- await takeOver(); handback().click(); await flush();
+ host.querySelector<HTMLButtonElement>('[data-card-desktop="take"].pri')!.click(); await flush(); handback().click(); await flush();
+ expect(panelOpen).toBe(false);
  await vi.advanceTimersByTimeAsync(4000); await flush();
  expect(api.desktopOpen).toHaveBeenCalledTimes(1);
  expect(api.desktopClose).toHaveBeenCalledWith('one');
@@ -1173,11 +1175,39 @@ test('a member without a computer retains the computer choice without starting o
  expect(panel().hidden).toBe(false); expect(computerChoice()).not.toBeNull(); expect(api.desktopOpen).not.toHaveBeenCalled();
 });
 
-test('completing a sign-in request restores the compact conversation even when takeover began in its preview',async()=>{
+test('completing a sign-in request folds only the screen: a panel that stood open before the takeover stays open in a narrow window',async()=>{
+ expect(window.innerWidth).toBeLessThan(1440);
  panelOpen=true; api.desktopStatus.mockResolvedValue({...running,works:[work]}); mounted.show(); await flush(); message('connected');
  api.desktopControl.mockResolvedValueOnce({...running,control:'owner',works:[work]}).mockResolvedValueOnce({...running,works:[{...work,state:'returning'}]});
  await takeOver(); handback().click(); await flush();
+ expect(panel().hasAttribute('data-expanded')).toBe(false); expect(panelOpen).toBe(true);
+});
+
+test("the card's own 我完成了 leaves the details panel on the tab it stood on",async()=>{
+ detailsOpen=true; api.desktopStatus.mockResolvedValue({...running,works:[work]}); mounted.show(); await flush(); message('connected');
  expect(panelOpen).toBe(false);
+ api.desktopControl.mockResolvedValue({...running,works:[{...work,state:'returning'}]});
+ host.querySelector<HTMLButtonElement>('[data-card-desktop="return"]')!.click(); await flush();
+ expect(api.desktopControl).toHaveBeenLastCalledWith('one',false,'nonce');
+ expect(detailsOpen).toBe(true);
+});
+
+test('a takeover from the card while the details panel shows another tab keeps the panel open after 我完成了',async()=>{
+ detailsOpen=true; api.desktopStatus.mockResolvedValue({...running,works:[work]}); mounted.show(); await flush(); message('connected');
+ api.desktopControl.mockResolvedValueOnce({...running,control:'owner',works:[work]}).mockResolvedValueOnce({...running,works:[{...work,state:'returning'}]});
+ host.querySelector<HTMLButtonElement>('[data-card-desktop="take"].pri')!.click(); await flush();
+ expect(panel().hasAttribute('data-expanded')).toBe(true);
+ handback().click(); await flush();
+ expect(panel().hasAttribute('data-expanded')).toBe(false); expect(detailsOpen).toBe(true);
+});
+
+test('a panel the larger view opened for a takeover closes again with 我完成了',async()=>{
+ api.desktopStatus.mockResolvedValue({...running,works:[work]}); mounted.show(); await flush(); message('connected');
+ api.desktopControl.mockResolvedValueOnce({...running,control:'owner',works:[work]}).mockResolvedValueOnce({...running,works:[{...work,state:'returning'}]});
+ host.querySelector<HTMLButtonElement>('[data-card-desktop="take"].pri')!.click(); await flush();
+ expect(panelOpen).toBe(true);
+ handback().click(); await flush();
+ expect(panel().hasAttribute('data-expanded')).toBe(false); expect(panelOpen).toBe(false); expect(detailsOpen).toBe(false);
 });
 
 test('Stop can be followed by a fresh takeover on the same stream, with no reconnect',async()=>{

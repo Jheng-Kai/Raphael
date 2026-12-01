@@ -14,7 +14,7 @@ export const th = {
   "speech.read": "อ่านออกเสียง",
   "speech.stop": "หยุดอ่าน",
   "speech.voice": "เสียง",
-  "speech.automatic": "ตามภาษาของหน้าจอ",
+  "speech.automatic": "ตามภาษาของคำตอบ",
   "speech.network": "เชื่อมต่อบริการเสียงไม่ได้",
   "speech.refused": "บริการเสียงปฏิเสธคำขอ",
   "speech.failed": "เล่นเสียงไม่ได้",
