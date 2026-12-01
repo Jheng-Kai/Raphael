@@ -1,7 +1,3 @@
-"""The owner's switches of the capabilities (Settings › 工具 › 服務) in a background task: what is off
-is not offered to the task and is refused if the task asks for it anyway, with nothing sent to any
-service. Fakes for every service: no test reaches the network."""
-
 from raphael_core.background.snapshot import take_snapshot
 from raphael_core.services.attachments import checked
 
@@ -25,7 +21,7 @@ async def test_team_overview_uses_each_members_brain_and_actual_tool_catalog(mak
     assert rows[reader.id]["brain"]["native_files"] == "read-only"
     assert rows[reader.id]["brain"]["attached_images"] == "native"
     assert rows[writer.id]["brain"]["model"] == "cli:claude:synthetic"
-    assert "allowed" not in rows[reader.id]["computer"] and rows[writer.id]["computer"] == {"local_commands": "ask"}  # R-PC-02
+    assert "allowed" not in rows[reader.id]["computer"] and rows[writer.id]["computer"] == {"local_commands": "ask"}
     assert {"look", "note"} <= {t["name"] for t in rows[reader.id]["tools"]}
 
 
@@ -63,7 +59,7 @@ async def test_what_the_owner_turned_off_is_not_offered_to_a_task_at_all(web_rig
     rig.settings.set("vision_enabled", False)
     rig.settings.set("pdf_enabled", False)
     off = rig.run._tools.turned_off()
-    assert "read_attachment" in names(take_snapshot(None, turned_off=off))  # Local text still works.
+    assert "read_attachment" in names(take_snapshot(None, turned_off=off))
 
 
 def test_the_snapshot_leaves_out_what_it_is_told_is_off_whoever_the_speaker():

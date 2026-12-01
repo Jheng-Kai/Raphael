@@ -1,5 +1,3 @@
-"""Script for the host transport's loopback canvas page."""
-
 SCRIPT = br"""
 const canvas = document.querySelector('canvas');
 const context = canvas.getContext('2d', { alpha: false });

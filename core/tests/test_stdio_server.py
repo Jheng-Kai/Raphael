@@ -44,9 +44,6 @@ async def test_notifications_are_written():
     assert {"jsonrpc": "2.0", "method": "audio.level", "params": {"level": 0.5}} in [json.loads(x) for x in out]
 
 
-# --- edge cases ------------------------------------------------------------------------------
-
-
 def feed(*lines):
     async def gen():
         for line in lines:
@@ -63,7 +60,6 @@ def call(id, method, params=None):
 
 
 async def run(router, *lines):
-    """Serve the given input lines to the end and return the decoded output messages."""
     out = []
     await serve(router, feed(*lines), out.append)
     return [json.loads(x) for x in out]
@@ -99,7 +95,6 @@ async def test_requests_may_overlap():
 
     r.register("t.waits", waits)
     r.register("t.opens", opens)
-    # A server that handled one request at a time would never get to t.opens.
     msgs = await asyncio.wait_for(run(r, call(1, "t.waits"), call(2, "t.opens")), timeout=5)
     assert {m["id"]: m["result"] for m in msgs} == {1: "waited", 2: "opened"}
 
@@ -168,7 +163,6 @@ async def test_rpc_error_from_a_handler_is_sent_with_its_code_and_data():
     ids=["set", "path", "numpy-scalar", "nan"],
 )
 async def test_error_data_that_cannot_be_encoded_still_gets_an_answer(data, caplog):
-    # A handler's RpcError reaches serve untouched, so its data may be anything.
     r = echo_router()
 
     async def busy(p):
@@ -183,8 +177,8 @@ async def test_error_data_that_cannot_be_encoded_still_gets_an_answer(data, capl
         "id": 1,
         "error": {"code": -32603, "message": "Response could not be encoded"},
     }
-    assert by_id[2]["result"] == {"a": 1}  # and the server went on
-    assert any(rec.exc_info for rec in caplog.records)  # the cause is in the log, with a traceback
+    assert by_id[2]["result"] == {"a": 1}
+    assert any(rec.exc_info for rec in caplog.records)
 
 
 async def test_unexpected_handler_error_is_sent_as_internal_error():
@@ -201,8 +195,6 @@ async def test_unexpected_handler_error_is_sent_as_internal_error():
 
 
 async def test_a_request_whose_sub_task_another_request_cancels_is_answered():
-    # dictation.stop awaits the pipeline task that dictation.cancel cancels. The input ends while
-    # both are in flight, which is when serve drains them with gather().
     r = Router()
     pipeline = None
     started = asyncio.Event()
@@ -216,7 +208,7 @@ async def test_a_request_whose_sub_task_another_request_cancels_is_answered():
     async def cancel(p):
         await started.wait()
         pipeline.cancel()
-        await asyncio.sleep(0.05)  # still in flight after stop's request has failed
+        await asyncio.sleep(0.05)
         return "cancelled"
 
     r.register("t.stop", stop)
@@ -243,10 +235,10 @@ async def test_malformed_line_gets_a_parse_error_with_a_null_id():
 async def test_invalid_request_echoes_the_id_when_it_can_be_read():
     msgs = await run(
         Router(),
-        '{"id": 7, "method": "x"}',  # no "jsonrpc"
-        '{"jsonrpc":"2.0","id":"abc","method":5}',  # method is not a string
-        "[1, 2]",  # a batch: unsupported, and there is no id to read
-        '{"jsonrpc":"2.0","id":[1],"method":"x"}',  # an id that is not allowed is not echoed
+        '{"id": 7, "method": "x"}',
+        '{"jsonrpc":"2.0","id":"abc","method":5}',
+        "[1, 2]",
+        '{"jsonrpc":"2.0","id":[1],"method":"x"}',
     )
     assert [(m["id"], m["error"]["code"]) for m in msgs] == [
         (7, -32600),
@@ -282,7 +274,6 @@ async def test_incoming_responses_are_ignored():
 
 
 async def test_notifications_from_another_thread_are_written():
-    # The microphone callback runs on a PortAudio thread, not on the event loop's thread.
     r = Router()
 
     async def ping(p):
@@ -311,7 +302,7 @@ async def test_a_failing_write_does_not_stop_the_server():
             raise BrokenPipeError
 
     await serve(echo_router(), feed(call(1, "t.echo"), call(2, "t.echo")), flaky)
-    assert len(attempts) == 2  # both responses were attempted
+    assert len(attempts) == 2
 
 
 async def test_cancelling_serve_cancels_the_requests_in_flight():
@@ -331,7 +322,7 @@ async def test_cancelling_serve_cancels_the_requests_in_flight():
 
     async def endless():
         yield call(1, "t.hang")
-        await asyncio.Event().wait()  # stdin stays open
+        await asyncio.Event().wait()
 
     out = []
     server = asyncio.create_task(serve(r, endless(), out.append))
@@ -340,31 +331,27 @@ async def test_cancelling_serve_cancels_the_requests_in_flight():
     with pytest.raises(asyncio.CancelledError):
         await server
     await asyncio.wait_for(cancelled.wait(), timeout=5)
-    r.notify("audio.level", {"level": 0.5})  # the notifier is gone too
-    assert out == []  # the cancelled request was not answered, and nothing was notified
-
-
-# --- the line splitter behind run_stdio's stdin thread ---------------------------------------
+    r.notify("audio.level", {"level": 0.5})
+    assert out == []
 
 
 def scripted(*chunks):
-    """A read(n) that returns the given chunks one by one, then b"" (the end of the input)."""
     remaining = iter(chunks)
     return lambda n: next(remaining, b"")
 
 
-_CHAR = "拉".encode()  # three bytes in UTF-8
+_CHAR = "拉".encode()
 
 
 @pytest.mark.parametrize(
     ("chunks", "expected"),
     [
         ([b"a\nb\n"], ["a", "b"]),
-        ([b"a\nb"], ["a", "b"]),  # the last line has no newline
-        ([b"a", b"b\nc\n"], ["ab", "c"]),  # one line in two reads
-        ([b"a\n", b"\n", b"b\n"], ["a", "", "b"]),  # an empty line is still a line
-        ([_CHAR[:2], _CHAR[2:] + b"\n"], ["拉"]),  # a character cut between two reads
-        ([b"\xff\n"], ["�"]),  # invalid UTF-8 is replaced, not raised
+        ([b"a\nb"], ["a", "b"]),
+        ([b"a", b"b\nc\n"], ["ab", "c"]),
+        ([b"a\n", b"\n", b"b\n"], ["a", "", "b"]),
+        ([_CHAR[:2], _CHAR[2:] + b"\n"], ["拉"]),
+        ([b"\xff\n"], ["�"]),
         ([], []),
     ],
     ids=["lines", "unterminated-last", "split-line", "empty-line", "split-character", "bad-utf8", "empty"],
@@ -372,8 +359,6 @@ _CHAR = "拉".encode()  # three bytes in UTF-8
 def test_decoded_lines(chunks, expected):
     assert list(_decoded_lines(scripted(*chunks))) == expected
 
-
-# --- run_stdio, in a real child process (the way the Tauri app runs the core) ----------------
 
 _CHILD = """
 import logging
@@ -404,7 +389,6 @@ def child():
     env = {
         k: v
         for k, v in os.environ.items()
-        # No UTF-8 mode, no unbuffered stdio: the child must not lean on either to behave.
         if k not in {"PYTHONUTF8", "PYTHONIOENCODING", "PYTHONUNBUFFERED"}
     }
     env["PYTHONUTF8"] = "0"
@@ -423,7 +407,6 @@ def child():
 
 
 def read_line(proc, timeout=30):
-    """One stdout line from the child; fails instead of hanging when none arrives."""
     box = queue.Queue()
     threading.Thread(target=lambda: box.put(proc.stdout.readline()), daemon=True).start()
     try:
@@ -449,7 +432,6 @@ def test_run_stdio_exits_when_stdin_closes_without_any_input(child):
 def test_run_stdio_reads_and_writes_utf8_and_plain_newlines(child):
     text = "你好，拉斐爾。こんにちは 🙂"
     request = {"jsonrpc": "2.0", "id": 1, "method": "t.echo", "params": {"text": text}}
-    # A Windows text-mode writer ends its lines with CRLF.
     child.stdin.write(json.dumps(request, ensure_ascii=False).encode("utf-8") + b"\r\n")
     child.stdin.flush()
     line = read_line(child)
@@ -464,17 +446,16 @@ def test_run_stdio_keeps_stdout_for_json_and_sends_logs_to_stderr(child):
         b'{"jsonrpc":"2.0","id":1,"method":"t.echo","params":{}}\n'
         b'{"jsonrpc":"2.0","id":2,"method":"t.boom","params":{}}\n'
     )
-    out, err = child.communicate(timeout=30)  # closes stdin, then collects everything
-    messages = {m["id"]: m for m in map(json.loads, out.splitlines())}  # every line is JSON
+    out, err = child.communicate(timeout=30)
+    messages = {m["id"]: m for m in map(json.loads, out.splitlines())}
     assert messages[1]["result"] == {}
     assert messages[2]["error"] == {"code": -32603, "message": "kaboom"}
-    assert b"echo called" in err  # logging goes to stderr
-    assert b"Traceback" in err and b"kaboom" in err  # a handler crash is logged with its traceback
+    assert b"echo called" in err
+    assert b"Traceback" in err and b"kaboom" in err
     assert child.returncode == 0
 
 
 def test_run_stdio_reassembles_a_line_that_arrives_in_pieces(child):
-    # A first round trip, so the reader is already waiting in read() when the first piece comes.
     child.stdin.write(b'{"jsonrpc":"2.0","id":0,"method":"t.echo","params":{}}\n')
     child.stdin.flush()
     read_line(child)
@@ -483,10 +464,10 @@ def test_run_stdio_reassembles_a_line_that_arrives_in_pieces(child):
     payload = json.dumps(
         {"jsonrpc": "2.0", "id": 1, "method": "t.echo", "params": {"text": text}}, ensure_ascii=False
     ).encode("utf-8") + b"\n"
-    cut = payload.index(text.encode("utf-8")) + 1  # in the middle of the first character
+    cut = payload.index(text.encode("utf-8")) + 1
     child.stdin.write(payload[:cut])
     child.stdin.flush()
-    time.sleep(0.3)  # the reader takes the first piece on its own
+    time.sleep(0.3)
     child.stdin.write(payload[cut:])
     child.stdin.flush()
     assert json.loads(read_line(child))["result"] == {"text": text}
@@ -502,11 +483,9 @@ def test_run_stdio_answers_a_last_line_that_has_no_newline(child):
 
 
 def test_run_stdio_leaves_cleanly_when_it_stops_before_stdin_closes(child):
-    # Ctrl-C or a crash ends the server while the reader thread is still waiting on stdin.
-    # That must not turn into "Fatal Python error ... daemon threads" and a crash exit code.
     child.stdin.write(b'{"jsonrpc":"2.0","id":1,"method":"t.quit"}\n')
-    child.stdin.flush()  # and stdin stays open
-    assert child.wait(timeout=30) == 3  # the SystemExit(3) of the handler
+    child.stdin.flush()
+    assert child.wait(timeout=30) == 3
     assert b"Fatal Python error" not in child.stderr.read()
 
 
@@ -518,8 +497,6 @@ def test_run_stdio_survives_a_line_that_is_not_valid_utf8(child):
     assert second == {"jsonrpc": "2.0", "id": 5, "result": {}}
     assert child.returncode == 0
 
-
-# --- run_stdio's on_close: what the entry point does on the way out -------------------------------
 
 _CHILD_ON_CLOSE = """
 import asyncio
@@ -572,8 +549,6 @@ def test_run_stdio_logs_a_failing_on_close_and_still_exits_cleanly():
     assert done.returncode == 0
 
 
-# --- claim_stdout: native code that writes to fd 1 cannot spoil the protocol ------------------
-
 _CHILD_NOISY = """
 import ctypes
 import os
@@ -614,7 +589,7 @@ def test_claim_stdout_sends_whatever_else_writes_to_fd_1_to_stderr():
     assert done.returncode == 0, done.stderr.decode(errors="replace")
     lines = done.stdout.split(b"\n")
     assert lines[-1] == b""
-    messages = [json.loads(line) for line in lines[:-1]]  # every line is a JSON-RPC message
+    messages = [json.loads(line) for line in lines[:-1]]
     assert sorted(m["id"] for m in messages) == [1, 2]
     assert all(m["result"] == {"ok": True} for m in messages)
     assert done.stderr.count(b"noise through fd 1") == 2
@@ -622,8 +597,6 @@ def test_claim_stdout_sends_whatever_else_writes_to_fd_1_to_stderr():
     if sys.platform == "win32":
         assert done.stderr.count(b"noise through the standard output handle") == 2
 
-
-# --- run_stdio's stop: ending the server with stdin still open (core.shutdown) ----------------
 
 _CHILD_STOP = """
 import asyncio
@@ -657,7 +630,7 @@ def test_run_stdio_stops_when_told_with_stdin_still_open():
     ) as proc:
         try:
             proc.stdin.write(b'{"jsonrpc":"2.0","id":1,"method":"t.quit","params":{}}\n')
-            proc.stdin.flush()  # and stdin stays open
+            proc.stdin.flush()
             assert proc.wait(timeout=30) == 0
             out, err = proc.stdout.read(), proc.stderr.read()
         finally:

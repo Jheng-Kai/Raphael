@@ -1,33 +1,3 @@
-"""The worker process, kept by the core: started when a task needs it, asked to carry tasks out, and
-ended when it idles, misbehaves or the core closes.
-
-The worker is the same executable as the core with `--worker` (`python -m raphael_core --worker` in
-development; `raphael-core.exe --worker` in the package). The core starts it with `asyncio`'s
-subprocess support rather than `multiprocessing`, which a frozen build makes painful, at a lower
-priority and without a window, with the keys of the environment taken out, and talks to it on its
-stdin and stdout (`worker.channel`). It belongs to the core's Job Object like any child (the app
-puts the core in one: the worker dies with it), and ends by itself when its stdin closes.
-
-`WorkerHost` owns one worker process, which carries out the tasks that are given it side by side
-(each `TaskRun` is found by its task id when the worker calls back):
-
-- `run(run, spec)` starts the worker if it is not there (and says hello to it), points the worker's
-  `host.chat` and `host.tool` at the `TaskRun`, sends `task.run` and waits for how it ended. If the
-  worker dies meanwhile, that is `WorkerCrashed` for every task it had (one crash, however many
-  tasks it had); a worker that cannot be started is `WorkerUnavailable`. A task is never started
-  again by itself after either.
-- Three crashes within ten minutes switch the worker off until the core is started again
-  (`disabled`): something is wrong that starting again will not mend.
-- `cancel(run)` tells the worker to stop the task, and ends the process if it has not stopped within
-  a few seconds. The `TaskRun` has already begun to refuse every call by then. A worker that is
-  still being started for the task (it may take a minute to say hello) is ended at once, and so is
-  one whose start is itself cancelled (the core closes, the task's time is up) or that is starting
-  when the host closes: a worker is never left behind half-started. It is ended by its own handle.
-- An idle worker is ended after ten minutes, and `aclose` ends it for good.
-
-Nothing here logs what a task is, or says.
-"""
-
 import asyncio
 import contextlib
 import logging
@@ -46,56 +16,39 @@ from .run import TaskRun, stopped
 logger = logging.getLogger(__name__)
 
 IDLE_S = 600.0
-# How long a worker that was told to stop gets before it is ended.
 GRACE_S = 5.0
-# How long a worker that was started is given to answer `worker.hello`. It runs below normal
-# priority (`_WINDOWS_FLAGS`), and loading Python and its libraries can take a busy machine (a
-# build, a game, a scan) far longer than the few seconds it takes an idle one.
 HELLO_TIMEOUT_S = 60.0
-# How long the end of a worker's output is waited for once the worker has exited.
 PIPES_END_S = 5.0
 CRASH_LIMIT = 3
 CRASH_WINDOW_S = 600.0
-# Longer than any message the core gets from the worker (asyncio's default is 64 KiB a line).
 LINE_LIMIT = 16 * 1024 * 1024
-# BELOW_NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW: a task in the background must not slow the
-# dictation down, and a console program started by a program with no window would open one.
 _WINDOWS_FLAGS = 0x00004000 | 0x08000000
-# What the environment of the worker leaves out: anything that looks like a secret. (There is none
-# that the core needs to give it; it makes no call of its own.)
 _SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH|COOKIE|SESSION", re.IGNORECASE)
-# A proxy is left out only when its address holds a password: `scheme://user:password@host`.
 _PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
 _PROXY_PASSWORD = re.compile(r"//[^/@\s:]*:[^/@\s]+@")
-# The longest log line of the worker that is looked at; a longer one is dropped.
 STDERR_LINE_MAX = 8192
-# The log lines of the worker that are passed on: a level and a logger. A traceback is not.
 _LOG_LINE = re.compile(r"^(DEBUG|INFO|WARNING|ERROR|CRITICAL) raphael_core\.worker\.")
 
 
 class WorkerCrashed(Exception):
-    """The worker died while it had a task."""
+    pass
 
 
 class WorkerUnavailable(WorkerCrashed):
-    """The worker could not be started, or did not answer hello."""
+    pass
 
 
 class WorkerStopped(Exception):
-    """The worker ended because the core asked it to (the task was cancelled, or ran out of time)."""
+    pass
 
 
 class Link(Protocol):
-    """A running worker, as the host sees it."""
-
     peer: Peer
 
     async def stop(self) -> None:
-        """End it politely (its stdin closes), and for good if it does not go."""
         ...
 
     def kill(self) -> None:
-        """End it now."""
         ...
 
 
@@ -103,16 +56,12 @@ Connect = Callable[[], Awaitable[Link]]
 
 
 def worker_command() -> list[str]:
-    """What runs a worker: this executable, with `--worker`."""
     if getattr(sys, "frozen", False):
         return [sys.executable, "--worker"]
     return [sys.executable, "-m", "raphael_core", "--worker"]
 
 
 def _leaves_out(name: str, value: str) -> bool:
-    """Whether the worker's environment goes without this variable: its name looks like a key, a
-    password, a credential, a cookie or a session, or it is a proxy address that holds a password.
-    (The bare `PWD` is the working directory, not a password.)"""
     if _SECRET_NAME.search(name):
         return True
     if name.upper() != "PWD" and "PWD" in name.upper():
@@ -121,8 +70,6 @@ def _leaves_out(name: str, value: str) -> bool:
 
 
 def worker_environment(environ: Mapping[str, str] | None = None) -> dict[str, str]:
-    """The environment of the worker: that of the core without what looks like a secret (see
-    `_leaves_out`). PATH, SystemRoot, TEMP and the rest stay."""
     source = os.environ if environ is None else environ
     env = {name: value for name, value in source.items() if not _leaves_out(name, value)}
     env["PYTHONIOENCODING"] = "utf-8"
@@ -131,8 +78,6 @@ def worker_environment(environ: Mapping[str, str] | None = None) -> dict[str, st
 
 
 class ProcessLink:
-    """A worker process and the peer that talks to it."""
-
     def __init__(self, process: asyncio.subprocess.Process) -> None:
         self.process = process
         self.peer = Peer(self._write)
@@ -159,9 +104,6 @@ class ProcessLink:
             yield raw.decode("utf-8", errors="replace")
 
     async def _read_stderr(self) -> None:
-        """Pass on the worker's status lines and drop the rest. Read in chunks: a line longer than
-        the limit is dropped whole and the pipe goes on being drained (a worker that cannot write to
-        a full pipe stops)."""
         stderr = self.process.stderr
         assert stderr is not None
         line = b""
@@ -172,24 +114,20 @@ class ProcessLink:
                 self._log_line(raw, dropping)
                 dropping = False
             if len(line) > STDERR_LINE_MAX:
-                line, dropping = b"", True  # the rest of this line, up to its end, is dropped
+                line, dropping = b"", True
         if line:
             self._log_line(line, dropping)
 
     def _log_line(self, raw: bytes, dropping: bool) -> None:
         text = raw.decode("utf-8", errors="replace").rstrip()
-        # Any other line is dropped: a traceback may quote the task, so it is not passed on.
         if not dropping and len(raw) <= STDERR_LINE_MAX and _LOG_LINE.match(text):
             logger.info("worker: %s", text)
 
     async def _watch(self) -> None:
         await self.peer.serve(self._lines())
-        # The worker's output ended: it is gone, or about to be.
         await self._reap()
 
     async def _reap(self) -> None:
-        """See to it that the process is over and its pipes are let go of: a process that exited is
-        not finished with until our end of its stdin is closed too."""
         stdin = self.process.stdin
         if stdin is not None and not stdin.is_closing():
             with contextlib.suppress(OSError):
@@ -214,8 +152,6 @@ class ProcessLink:
         try:
             await asyncio.shield(task)
         except asyncio.CancelledError:
-            # Shutdown can itself be interrupted. Once the caller has given up,
-            # end the child now and keep owning its pipes until cleanup completes.
             self.kill()
             while not task.done():
                 try:
@@ -244,12 +180,6 @@ class ProcessLink:
                 self.process.kill()
 
     async def _finish(self) -> None:
-        """Let go of the pipes of a worker that has exited. Its output is read to the end first:
-        asyncio closes the process's transport only once both pipes have reached their end, and a
-        transport left open when the core's loop closes is a "Exception ignored ... unclosed
-        transport" traceback on the way out. The process is over, so the end comes at once; on a
-        busy machine it can come after the exit has been seen. The readers are stopped only if it
-        does not come within `PIPES_END_S`."""
         self.peer.close()
         pending = [task for task in self._tasks if not task.done()]
         if pending:
@@ -258,21 +188,12 @@ class ProcessLink:
             if not task.done():
                 task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
-        # Process.wait() can return as soon as its exit code is known. The stdin pipe's
-        # connection_lost callback must also finish while its event loop is still alive.
         if self.process.stdin is not None:
             with contextlib.suppress(OSError):
                 await asyncio.wait_for(self.process.stdin.wait_closed(), PIPES_END_S)
-        # On Windows wait() can observe the exit before all pipe callbacks have released their
-        # transports. Close the owned transport explicitly before the event loop can shut down.
         transport = getattr(self.process, "_transport", None)
         if transport is not None:
             transport.close()
-            # On Windows, closing the subprocess transport schedules connection_lost on
-            # each pipe transport, which then schedules the subprocess transport's own
-            # connection_lost. A single loop turn can finish the pipes but leave the
-            # subprocess transport attached to the loop that is about to close. A bounded
-            # number of turns: a transport that never lets go must not hold shutdown.
             for _ in range(200):
                 if getattr(transport, "_loop", None) is None:
                     break
@@ -280,7 +201,6 @@ class ProcessLink:
 
 
 async def connect_process(command: Sequence[str] | None = None) -> Link:
-    """Start a worker process (`command` is for the tests, which start another program)."""
     kwargs: dict[str, Any] = {}
     if sys.platform == "win32":
         kwargs["creationflags"] = _WINDOWS_FLAGS
@@ -299,9 +219,6 @@ async def connect_process(command: Sequence[str] | None = None) -> Link:
 
 
 class WorkerHost:
-    """Keeps the worker. `connect` starts one (tests give another); the times are in seconds and
-    `clock` is a monotonic clock."""
-
     def __init__(
         self,
         connect: Connect = connect_process,
@@ -321,18 +238,13 @@ class WorkerHost:
         self._crash_window_s = crash_window_s
         self._clock = clock
         self._link: Link | None = None
-        # While a worker is being started: the task it is for, the worker once its process is
-        # there (until it has said hello), and whether that task was cancelled meanwhile.
         self._starting_for: TaskRun | None = None
         self._pending: Link | None = None
         self._start_cancelled = False
-        # The ends of workers whose start was cancelled, which are let go of in the background.
         self._reaping: set[asyncio.Task[None]] = set()
-        # The tasks the worker has now, by id, and the timers that end it if one it was told to stop does not.
         self._current: dict[int, TaskRun] = {}
         self._kill_timers: dict[int, asyncio.TimerHandle] = {}
         self._crashes: list[float] = []
-        # The worker whose death was counted already: its other tasks see it die too.
         self._counted: Link | None = None
         self._disabled = False
         self._closing = False
@@ -343,7 +255,6 @@ class WorkerHost:
 
     @property
     def disabled(self) -> bool:
-        """Switched off after crashing too often; stays so until the core is started again."""
         return self._disabled
 
     @property
@@ -352,20 +263,14 @@ class WorkerHost:
 
     @property
     def start_s(self) -> float:
-        """The longest the start of a worker may take inside `run` before the task is given up
-        on: the wait for its hello. Whoever waits for `run` leaves room for it."""
         return self._hello_timeout_s
 
-    # --- starting -------------------------------------------------------------------------------
-
     async def _ensure(self, run: TaskRun | None = None) -> Link:
-        """The running worker, or a new one that has said hello, for `run`. A start that is broken
-        off (`run` is cancelled meanwhile, or the host closes) ends its worker: WorkerStopped."""
         async with self._starting:
             link = self._link
             if link is not None and not link.peer.closed:
                 return link
-            if link is not None:  # one that ended: its pipes are let go of before another starts
+            if link is not None:
                 self._link = None
                 with contextlib.suppress(Exception):
                     await link.stop()
@@ -376,15 +281,13 @@ class WorkerHost:
                 self._starting_for = self._pending = None
 
     async def _start(self) -> Link:
-        """A new worker, under the start lock: its process, then its hello. (A start cancelled
-        while the process is being made is asyncio's to undo: it kills a process it made.)"""
         try:
             link = await self._connect()
         except Exception as exc:
             logger.warning("The worker could not be started: %s", type(exc).__name__)
-            self._note_crash()  # a worker that cannot start is no better than one that dies
+            self._note_crash()
             raise WorkerUnavailable from None
-        if self._start_broken_off():  # while the process was being made
+        if self._start_broken_off():
             await self._let_go(link)
             raise WorkerStopped
         link.peer.register("host.chat", self._chat)
@@ -398,21 +301,18 @@ class WorkerHost:
             )
         except (TimeoutError, PeerClosed, RpcError) as exc:
             await self._let_go(link)
-            if self._start_broken_off():  # ended by the cancel or the close, on purpose
+            if self._start_broken_off():
                 raise WorkerStopped from None
             logger.warning("The worker did not answer hello: %s", type(exc).__name__)
             self._note_crash()
             raise WorkerUnavailable from None
         except BaseException:
-            # The start itself was cancelled (the core closes, the task's time is up): the worker
-            # is ended now, and its pipes are let go of in the background, as a cancelled task
-            # should not wait for that; `aclose` does.
             link.kill()
             reaping = asyncio.ensure_future(self._stop_quietly(link))
             self._reaping.add(reaping)
             reaping.add_done_callback(self._reaping.discard)
             raise
-        if self._start_broken_off():  # it said hello as it was being ended
+        if self._start_broken_off():
             await self._let_go(link)
             raise WorkerStopped
         pid = hello.get("pid") if isinstance(hello, dict) else None
@@ -422,12 +322,9 @@ class WorkerHost:
         return link
 
     def _start_broken_off(self) -> bool:
-        """Whether the start under way should not go on: its task was cancelled since it began
-        (`cancel`), or the host is closing."""
         return self._closing or self._start_cancelled
 
     async def _let_go(self, link: Link) -> None:
-        """End a worker that is not to be used, now, and let go of its pipes."""
         link.kill()
         await self._stop_quietly(link)
 
@@ -436,12 +333,10 @@ class WorkerHost:
         with contextlib.suppress(Exception):
             await link.stop()
 
-    # --- the worker's calls ---------------------------------------------------------------------
-
     def _run_for(self, params: dict) -> TaskRun:
         run = self._current.get(params.get("task_id"))
         if run is None:
-            raise stopped("cancelled")  # a task that is over, or was never started
+            raise stopped("cancelled")
         return run
 
     async def _chat(self, params: dict) -> dict:
@@ -468,26 +363,18 @@ class WorkerHost:
         return await self._run_for(params).summarize(params)
 
     async def _read(self, params: dict) -> None:
-        """The task's model is given the owner's words of a ticket now. Told before the request that gives them, and before
-        the task's end, so its run is still the worker's."""
         run = self._current.get(params.get("task_id"))
         ticket = params.get("ticket")
         if run is not None and type(ticket) is int:
             run.owner_read(ticket)
 
-    # --- carrying a task out --------------------------------------------------------------------
-
     async def run(self, run: TaskRun, spec: dict) -> dict:
-        """Have the worker carry the task out; the result is how it ended (`runner._result`).
-        WorkerCrashed if it dies on the way, WorkerUnavailable if there is none to ask,
-        WorkerStopped if the task was cancelled or timed out and the worker was ended for it."""
         if self._disabled:
             raise WorkerUnavailable
         self._cancel_idle()
         link = await self._ensure(run)
         self._current[run.task_id] = run
         try:
-            # The worker keeps to its own limits too; this is the net under them.
             reply = await link.peer.request("task.run", spec)
         except PeerClosed:
             if run.cancelled or run.timed_out or self._closing:
@@ -511,8 +398,6 @@ class WorkerHost:
         return reply
 
     async def steer(self, run: TaskRun, text: str, ticket: int | None = None, *, harness_note: bool = False) -> bool:
-        """Give the owner's words to the task for its model's next step; whether it took them. With a `ticket`, the worker
-        tells when the model reads them (`host.read`, `TaskRun.owner_read`)."""
         link = self._link
         if link is None or self._current.get(run.task_id) is not run:
             return False
@@ -527,8 +412,6 @@ class WorkerHost:
             return False
 
     async def withdraw(self, run: TaskRun, ticket: int) -> bool:
-        """Take the words of `ticket` back from the task before its model reads them; whether they were still unread. A read
-        the worker made first was told before this answer (`host.read`)."""
         link = self._link
         if link is None or self._current.get(run.task_id) is not run:
             return False
@@ -539,17 +422,13 @@ class WorkerHost:
             return False
 
     def forget(self, run: TaskRun, ticket: int) -> None:
-        """Tell the task to drop the words of `ticket` unread, without waiting for its answer."""
         link = self._link
         if link is not None and self._current.get(run.task_id) is run:
             link.peer.notify("task.withdraw", {"task_id": run.task_id, "ticket": ticket})
 
     def cancel(self, run: TaskRun) -> None:
-        """Stop the task: the worker is told, and ended if it has not stopped in `grace_s`."""
         run.cancel()
         if self._starting_for is run:
-            # Still starting: there is no task to stop yet, only the worker, which is ended now
-            # (or, if its process is not there yet, as soon as it is).
             self._start_cancelled = True
             if self._pending is not None:
                 self._pending.kill()
@@ -568,7 +447,6 @@ class WorkerHost:
             self.kill()
 
     def kill(self) -> None:
-        """End the worker now (it comes back when the next task needs it)."""
         link = self._link
         if link is not None:
             link.kill()
@@ -579,8 +457,6 @@ class WorkerHost:
         if len(self._crashes) >= self._crash_limit:
             self._disabled = True
             logger.error("The worker crashed %d times: switched off until restart", len(self._crashes))
-
-    # --- the timers -----------------------------------------------------------------------------
 
     def _arm_idle(self) -> None:
         self._cancel_idle()
@@ -596,7 +472,6 @@ class WorkerHost:
             self._idle_timer = None
 
     def _cancel_kill(self, run: TaskRun | None = None) -> None:
-        """Forget the kill timer of `run`, or all of them."""
         for task_id in [run.task_id] if run is not None else list(self._kill_timers):
             timer = self._kill_timers.pop(task_id, None)
             if timer is not None:
@@ -608,8 +483,6 @@ class WorkerHost:
             await self._end()
 
     async def _end(self) -> None:
-        # An idle stop relinquishes _link before draining its pipes. Shutdown must
-        # join that stop even when there is no longer a worker available for work.
         async with self._ending:
             link, self._link = self._link, None
             if link is not None:
@@ -617,13 +490,12 @@ class WorkerHost:
                     await link.stop()
 
     async def aclose(self) -> None:
-        """End the worker for good."""
         self._closing = True
         self._cancel_idle()
         self._cancel_kill()
         if self._pending is not None:
             self._pending.kill()
-        async with self._starting:  # a start under way sees the close and ends its worker
+        async with self._starting:
             pass
         await self._end()
         if self._reaping:

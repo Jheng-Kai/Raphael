@@ -1,9 +1,3 @@
-"""Tests for what a turn keeps of what Raphael did for it: the steps the conversation view shows
-between the question and the answer, where the request came from, and the notice to the app.
-
-A step is a tool, its server, how it ended, how long it took and, when it failed, a short reason;
-never an argument, a result or a message of the service."""
-
 import json
 
 import pytest
@@ -11,8 +5,8 @@ import pytest
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 
 from .conftest import decision, tool_plan
-from .test_plugins import ARGUMENT, ask_for_note, calls, plugins, route  # noqa: F401 (fixtures)
-from .test_service import make_rig, spoken  # noqa: F401 (make_rig is the fixture the rig uses)
+from .test_plugins import ARGUMENT, ask_for_note, calls, plugins, route  # noqa: F401
+from .test_service import make_rig, spoken  # noqa: F401
 
 STEP_KEYS = {"kind", "tool", "server", "outcome", "ms", "reason", "at_ms", "detail"}
 
@@ -74,7 +68,6 @@ async def test_the_lookups_and_the_tools_of_a_turn_are_its_steps(rig, plugins, c
     ]
     for step in turn["steps"]:
         assert set(step) == STEP_KEYS and step["ms"] >= 0 and step["at_ms"] > 0
-    # What the tools were given and what they said stay out of the steps.
     assert ARGUMENT not in json.dumps(turn["steps"]) and "secret" not in json.dumps(turn["steps"])
 
 
@@ -96,7 +89,7 @@ async def test_a_command_is_a_step(rig, client, actions):
 
 async def test_the_call_made_after_a_yes_is_added_to_the_turn_that_asked(rig, plugins, client, calls):
     asked = await ask_for_note(rig, plugins, client, "T2")
-    assert (await rig.turns())[0]["steps"] == []  # nothing was done while it waited
+    assert (await rig.turns())[0]["steps"] == []
     client.replies.append(spoken("了", "記下了。"))
     await rig.confirm(asked["confirm"]["id"], True)
     (turn,) = await rig.turns()

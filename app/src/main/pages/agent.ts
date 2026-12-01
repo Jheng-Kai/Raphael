@@ -7,37 +7,6 @@ import { patchThread, threadLineIdentity } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
 import { composioAction } from "../composio-result";
-// 拉斐爾: the one conversation with Raphael (`agent.history.list`), oldest at the top and newest at
-// the bottom, under the days it was had, whether it was said to the emblem, sent from a chat app or
-// typed here. Scrolling up brings the earlier turns; the page follows the newest only while it is
-// read to the end. A turn written or completed (`AgentTurn`) and a background task that took a step
-// (`WorkerChanged`) bring the newest turns again, and a task under way can be stopped here.
-//
-// The composer accepts any file type through the picker, clipboard or thread drop target.
-// Up to four files share a 100 MB budget; each file may be up to 50 MB. Media thumbnails and
-// file cards show in the tray before sending, and stored copies remain available in history.
-// The field asks Raphael in writing
-// (`agent_ask_text`, Enter sends, Shift+Enter starts a new line) and Raphael's face is the voice
-// button, which does what the question key does (the same `window_hotkey` path) and flies up while
-// it listens (voice-mode.ts). When it asks a YES/NO question, a gold card takes the composer's
-// place: it is the overlay's question again (`AgentQuestion`), and answering either one answers
-// both. With no turn at all the page is Raphael alone, the composer under it. A background task
-// that waits for the owner's yes shows its question where the thread ends, as a gold card of its own
-// (background-questions.ts), answered here only.
-//
-// Raphael's own settings (the question key, the weather city) are the 拉斐爾 tab of Settings, which
-// the gear button at the top opens; Telegram is in its 訊息平台 tab.
-//
-// The page is also where the members are (members-shell.ts): the member column on the left, the
-// details panel on the right, and the centred pill over the chat. Each member has one thread, as
-// Raphael has: picking a member loads its turns (`agent.history.list {member_id}`), and the composer
-// asks it (`agent_ask_text {memberId}`). Every thread reads like colleagues talking: answers and
-// questions are plain words, Raphael's 《prefix。》 included only on the desktop overlay. A member's
-// composer says 「傳訊息給 <name>」 and shares Raphael's emblem voice button, and the gold card
-// shows in the thread whose member asked. While the page is on screen the main sidebar is an icon rail (main.ts). Above the composer
-// is the slot of the thread's questions from the background (background-mount.ts). A member's
-// thread is its own: the search looks in it alone, and no turn of another thread shows in it but
-// the closed line of what a colleague asked it (exchange-line.ts).
 
 import { conversationChange, newestConversation, type ConversationInfo } from "../conversation-list";
 import { eventRead } from '../event-read';
@@ -146,108 +115,67 @@ import "../agent.css";
 import "../members.css";
 import { raphaelName } from "../raphael";
 
-/** How many turns one load brings. */
 const PAGE_SIZE = 50;
-/** Within this many px of the bottom, the conversation counts as read to the end and follows new turns. */
 const BOTTOM_SLACK_PX = 80;
-/** Within this many px of the top, the earlier turns are loaded. */
-/** Events that come together (a task's step and its turn) bring the turns once. */
 const REFRESH_DELAY_MS = 150;
-/** While the composer offers Stop, the page reads its live turns this often, whatever events came (R-PUMP-03). */
 const STOP_RECHECK_MS = 15_000;
-/** The most a typed question may hold (the app's own limit is the same). */
 export const TYPED_MAX_CHARS = 100_000;
-/** A question said aloud whose turn never comes (the core went away) stops waiting after this long. */
 const HEARING_MAX_MS = 120_000;
-/** The voice button sent the key, and the app did not start listening within this long: the picture comes back down. */
 const LISTEN_WAIT_MS = 1500;
 
-/**
- * The question as the card keeps it: what the app sent, with the strictness it really has. A
- * question with the third answer (letting Raphael operate an app) is always T2, never held.
- */
 export function openQuestion(q: AgentQuestion): AgentQuestion {
   const always = typeof q.always === "string" && q.always !== "" ? q.always : undefined;
   return { ...q, always, tier: always ? "T2" : q.tier };
 }
 
-/**
- * What the card's buttons say: the question's own words for the two plain answers when it brings
- * them, else the page's Allow and Deny; `always`
- * is the third button's label, null when the question has two answers.
- */
 export function askLabels(q: AgentQuestion | null): { yes: string; no: string; always: string | null } {
   const always = q?.always ? q.always : null;
   return {
-    // A third answer keeps the core's explicit choices; ordinary approvals use the shared permission words.
     yes: (always !== null && q?.yes) || t("local.allow"),
     no: (always !== null && q?.no) || t("perm.deny"),
     always,
   };
 }
 
-/**
- * The question's words stay separate from all file types. Null when there is nothing to send or
- * it is too long. With files attached, no words is a question too: "", interpreted by the core.
- */
 export function typedQuestion(words: string, withFiles = false): string | null {
   const text = words.trim();
   if ((text === "" && !withFiles) || text.length > TYPED_MAX_CHARS) return null;
   return text;
 }
 
-// ---------- attachments ----------
 export { ATTACH_MAX, FILE_MAX_BYTES, TOTAL_MAX_BYTES, attachRefusal, base64Of };
 export const IMAGE_MAX_BYTES = FILE_MAX_BYTES;
 export const PDF_MAX_BYTES = FILE_MAX_BYTES;
 export const PDF_TYPE = "application/pdf";
-/** An empty accept list leaves the picker open to every file type. */
 export const PICKER_ACCEPT = "";
 export const attachmentType = fileMime;
 export const attachLimit = attachmentLimit;
-/** A file attached to the next question, with its tray identity and byte count. */
 export interface ComposerFile extends WireAttachment {
   id: number;
   size?: number;
-  /** Its chip stands while the bytes are still read or stored (R-ATTACH-03); a send waits for them. */
   pending?: boolean;
-  /** A picture's own file as an object URL, its thumbnail while it is pending. */
   preview?: string;
 }
 
-/** The files as `agent.ask` takes them: name, type and bytes, nothing of the page's own. */
 export const wireAttachments = (files: readonly ComposerFile[]): WireAttachment[] => files.map(({ name, mime, data, stored_id }) => ({ name, mime, data, ...(stored_id ? { stored_id } : {}) }));
 
-/** Whether a key press in the composer sends: Enter alone, never while an input method composes. */
 export const sendsOnEnter = (e: Pick<KeyboardEvent, "key" | "shiftKey" | "isComposing" | "keyCode">): boolean =>
   e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229;
 
-/**
- * The words of a draft the page is handed when it opens (`app.go("agent", "draft:" + words)`, from
- * the 「試試看」 of a connected service), cut to what a question may hold; null for none.
- */
 export function draftText(arg: PageArgument | undefined): string | null {
   if (typeof arg !== "string" || !arg.startsWith("draft:")) return null;
   return arg.slice("draft:".length).slice(0, TYPED_MAX_CHARS);
 }
 
-/** A turn typed here that the history does not have yet. */
 interface Outgoing {
   key: string;
   requestId: string;
-  /** The member whose thread it was typed in (0: Raphael's). */
   member: number;
   conversationId?: number;
   text: string;
   sentAt: number;
-  /** Files it went with, including previews until their stored copies reach history. */
   files: TurnAttachment[];
   quote?: MessageQuote;
-  /**
-   * The message this one is the edit of, as it stood: it keeps its place in the thread while the edit is on its way
-   * (the core writes the edit with the id and the time of the message it replaces), so the message never leaves where
-   * it was and never comes back at the end.
-   */
   replaces?: AgentTurn;
 }
 
@@ -277,10 +205,8 @@ export function createAgent(app: AppContext, places?: {
   el.innerHTML =
     `<section class="mb-chat">` +
     `<div class="page-head mb-head" data-window-drag><h1 class="mb-h1">${esc(t("agent.title"))}</h1><span class="mb-head-l">` +
-    // The status list at the left and share at the right, symmetric (status-light.ts): an icon; the dots are in its list.
     iconButton("steps", t("status.idle"), ' data-act="status" aria-haspopup="menu" aria-expanded="false" data-level="idle"', "ra-tool status-light") +
     `</span><span class="mb-head-c"></span><div class="ra-tools">${iconButton("share", t("template.export"), ' data-act="share-member" aria-haspopup="menu" aria-expanded="false" hidden', "ra-tool")}` +
-    // Raphael is not shared as a template: its share button stays hidden and nothing else stands in its place.
     `</div></div>` +
     `<div class="ra-find" hidden></div>` +
     `<div class="ra-stage">` +
@@ -298,19 +224,14 @@ export function createAgent(app: AppContext, places?: {
   const scroller = el.querySelector<HTMLElement>(".ra-scroll")!;
   const older = el.querySelector<HTMLElement>(".ra-older")!;
   const thread = el.querySelector<HTMLOListElement>(".thread")!;
-  // A panel dragged wider or narrower leaves the reading place where it was (reading-place.ts); a dock that grows or shrinks
-  // under a thread that follows its bottom is followed by the thread's one stick to the bottom (message-rich.ts).
   keepReadingPlace(scroller, ".thread > li");
   const none = el.querySelector<HTMLElement>(".ra-none")!;
   const wait = el.querySelector<HTMLElement>(".ra-wait")!;
   const dock = el.querySelector<HTMLElement>(".ra-dock")!;
-  /** The open thread's questions from the background, above the composer wherever it is. */
   let waiting: BackgroundQuestions | null = null;
   const backgroundSlot = document.createElement("div");
   backgroundSlot.className = "ra-bgq";
   backgroundSlot.dataset.mount = "background-questions";
-
-  // ---------- the members ----------
 
   let visible = false;
   let unreadFrom: number | null = null;
@@ -347,8 +268,6 @@ export function createAgent(app: AppContext, places?: {
     focusHeader: () => conversationButton.focus({ preventScroll: true }),
     onDetailsChange: open => { conversationButton.setAttribute("aria-expanded", String(open)); queueMicrotask(() => open && visible && !roomPane.active ? desktop.show() : desktop.sync()); },
     onSelect: (_id, sameThread) => {
-      // Another member's thread is switched to before the page is shown, so the page asks for that thread once,
-      // before anything else (opening a conversation was slow); show() then joins the read under way.
       if (!sameThread) { switchThread(); app.go("agent"); return; }
       if (openingThread) openedAt = Date.now();
       roomPane.close(); app.go("agent"); void load(false); focusComposer();
@@ -365,7 +284,6 @@ export function createAgent(app: AppContext, places?: {
       if (visible && !scroller.hidden) drawThread();
     },
   });
-  // A card waiting for the owner, scrolled out of sight, floats at the top of the conversation (card-float.ts).
   const cardFloat = mountCardFloat({ stage, scroller, thread, memberOfCard: () => members.member() });
   el.prepend(members.column);
   el.append(members.details);
@@ -389,8 +307,6 @@ export function createAgent(app: AppContext, places?: {
   detailsScrim.className = "mb-det-scrim";
   detailsScrim.innerHTML = '<span class="mb-det-scrim-row" data-window-drag></span>';
   detailsScrim.setAttribute("aria-hidden", "true");
-  // The press that closes the panel goes on to what it was over (R-UI-121).
-  // The header button opened it, and is not pressed again by the press that closes it (R-UI-124).
   detailsScrim.addEventListener("click", event => {
     if (!desktop.expanded()) closeAndPress(event, detailsScrim, () => members.setDetails(false), conversationButton);
   });
@@ -416,21 +332,13 @@ export function createAgent(app: AppContext, places?: {
   });
   const conversationCache = new Map<number, ConversationInfo[]>();
   let targetTurn: number | undefined;
-  /** The turn opened for a page of the Library is not marked in the thread: the page is what the owner came for. */
   let targetQuiet = false;
   const quotaHost = document.createElement("div"); quotaHost.className = "quota-chips";
   quotaHost.hidden = true;
-  /** Raphael's empty conversation with no answer model: the one line above the composer that says so (`drawModelLine`). */
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let quotaTimer: ReturnType<typeof setTimeout> | undefined;
-  /**
-   * The subscription CLIs whose sign-in the core says is lost (`brains.cli` `sign_in_lost`, R-CLI-SIGNIN-06): each is one
-   * line above the composer with the button that mends it, whatever turns came after the failure, until the core says
-   * the sign-in is back. A routine's failed run has no button of its own, so this line is where it is mended.
-   */
   let signinLost: { cli: CliBrainId; name: string; cause: "expired" | "signed_out" }[] = [];
-  /** The lines' sign-in phases share the replies' map (`state.signin`) under a key of their own per CLI, never a turn's id. */
   const SIGNIN_KEYS: Record<CliBrainId, number> = { claude: -1, codex: -2, gemini: -3 };
   const conversationId = (): number | undefined => chosenConversations.get(memberId());
   function statusConversationOpened(): void {
@@ -440,19 +348,15 @@ export function createAgent(app: AppContext, places?: {
     else unreadStatusVisit = member;
   }
   const belongs = (sent: Outgoing): boolean => sent.member === memberId() && sent.conversationId === conversationId();
-  /** Where a typed question goes: the conversation it was written in. The page never asks a quick question: that is the Alt+Space key's. */
   const destinationOf = (_member: number, conversation: number | undefined): { conversationId?: number } =>
     conversation === undefined ? {} : { conversationId: conversation };
 
-  /** The header names the member; the composer and its folder follow the conversation. */
   function drawConversation(): void {
     composerBrain?.draw();
     composerFolder?.draw();
     drawTitleLabel();
   }
 
-  /** The name's label and tooltip; " · 正在使用電腦" only while this member's own slime is at the computer, never because the
-   *  one shared computer is running (every member has its screen on it). */
   function drawTitleLabel(): void {
     const name = members.member().name;
     const working = liveStates().get(memberId()) === "computer" ? ` · ${t("desktop.working")}` : "";
@@ -463,7 +367,6 @@ export function createAgent(app: AppContext, places?: {
   window.addEventListener("slime-activity", () => drawTitleLabel());
 
   const conversationsDirty = new Set<number>();
-  /** The member changed while the page was not on screen: its commands and skills are read when it shows. */
   let slashStale = false;
   async function readConversations(member: number, fromEvent = false): Promise<void> {
     conversationsDirty.delete(member);
@@ -505,7 +408,7 @@ export function createAgent(app: AppContext, places?: {
       if (same && chosen === chosenConversations.get(member)) return;
       if (member === memberId()) drawConversation();
       window.dispatchEvent(new CustomEvent("conversation-opened", { detail: member }));
-    } catch { /* A core that is restarting keeps the last selection until the next refresh. */ }
+    } catch { }
   }
 
   function openConversation(member: number, id: number, turnId?: number, quiet = false, keepDetailsTab = false): void {
@@ -542,7 +445,6 @@ export function createAgent(app: AppContext, places?: {
     const names: Record<string, string> = { codex: "Codex", claude: "Claude", gemini: "Antigravity" };
     const time = (ms: number): string => new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit" })
       .formatToParts(new Date(ms)).map(part => part.type === "dayPeriod" ? `${part.value} ` : part.value).join("").trim();
-    // The newest reply's own sign-in button (R-CLI-SIGNIN-02) already mends its CLI: that CLI's line waits until it is gone.
     const newest = turns.find(turn => turn.id === latestAnsweredId()), mended = newest ? signinOf(newest)?.cli : undefined;
     const lost = signinLost.filter(item => item.cli !== mended);
     patchHTML(quotaHost, quotas.map(q => `<span class="quota-chip" role="status">${ico("clock")}<span>${esc(t("chat.quota", { p0: names[q.provider] ?? q.provider }))}${q.reset_at_ms ? esc(t("chat.quotaReset", { p0: time(q.reset_at_ms) })) : ""}</span></span>`).join("") +
@@ -566,7 +468,7 @@ export function createAgent(app: AppContext, places?: {
       const { clis } = await api.brainsCli();
       signinLost = clis.flatMap(row => row.sign_in_lost === "expired" || row.sign_in_lost === "signed_out" ? [{ cli: row.id, name: row.name, cause: row.sign_in_lost }] : []);
       drawQuotas();
-    } catch { /* The lines keep what was last known until the core answers again. */ }
+    } catch { }
   }
   quotaHost.addEventListener("click", event => {
     const act = (event.target as Element).closest<HTMLElement>("[data-act]"), cli = act?.dataset.cli as CliBrainId | undefined;
@@ -575,15 +477,13 @@ export function createAgent(app: AppContext, places?: {
     else if (act.dataset.act === "notice-signin-cancel") void signin.cancel(SIGNIN_KEYS[cli], cli);
   });
   async function readQuotas(): Promise<void> {
-    try { const result = await api.core<{ quotas: typeof quotas }>("quota.list"); if (Array.isArray(result?.quotas)) { quotas = result.quotas; drawQuotas(); } } catch { /* Preserve the last known reset until reconnection. */ }
+    try { const result = await api.core<{ quotas: typeof quotas }>("quota.list"); if (Array.isArray(result?.quotas)) { quotas = result.quotas; drawQuotas(); } } catch { }
   }
-  /** The member whose thread is open: 0 is Raphael. */
   const memberId = (): number => members.current();
   const inRaphael = (): boolean => memberId() === RAPHAEL_ID;
   drawConversation();
 
   const memberChat = el.querySelector<HTMLElement>(".mb-chat")!;
-  /** The conversation between members a centred line opened over the thread (peer-chat.ts). */
   let peer: PeerChatView | null = null;
   const roomPane = createRoomPane(app, () => {
     el.classList.remove("is-room"); memberChat.hidden = false;
@@ -596,9 +496,7 @@ export function createAgent(app: AppContext, places?: {
     unreadFrom = null;
     unreadCaptured = false;
     openingThread = true;
-    // Keep the private draft's words and clear the active formatting before hiding it under the room.
     if (!roomPane.active) input.value = input.value;
-    // The room hides the private view and ends a plain preview.
     desktop.hide(true);
     el.classList.add("is-room"); memberChat.hidden = true;
     roomPane.el.querySelector(".room-picker")!.append(members.picker);
@@ -606,8 +504,6 @@ export function createAgent(app: AppContext, places?: {
     void members.load();
     void roomPane.open((event as CustomEvent<{roomId:number}>).detail.roomId);
   });
-
-  // ---------- the composer and the approval card ----------
 
   const composer = document.createElement("form");
   composer.className = "composer";
@@ -629,7 +525,6 @@ export function createAgent(app: AppContext, places?: {
   const sendButton = composer.querySelector<HTMLButtonElement>(".cmp-send")!;
   const fileChip = composer.querySelector<HTMLElement>(".cmp-file")!;
   const picker = composer.querySelector<HTMLInputElement>(".cmp-picker")!;
-  // The + opens the menu of what can be added (composer-plus.ts); its first row, and Ctrl+U (⌘U), open the picker the + opened before.
   mountComposerPlus(attachButton, {
     input, member: () => members.member(), update: (id, patch) => members.update(id, patch),
     pickFiles: () => { picker.value = ""; picker.click(); },
@@ -652,7 +547,6 @@ export function createAgent(app: AppContext, places?: {
   askCard.setAttribute("role", "group");
   askCard.innerHTML = cardHTML({ title: t("cards.permission", { p0: raphaelName() }), status: "waiting", statusText: cardPromptText("permission"), cls: "ask-card",
     body: t("perm.title"),
-    // A local command is shown itself, never behind a disclosure: the owner allows what they can read.
     content: `<pre class="local-command ask-cmd" hidden></pre>` + cardDisclosureHTML("approval", `<p class="ask-q card-body"></p>`),
     actions: `<button type="button" class="btn sm pri ask-yes" data-act="yes"><span class="ask-yes-t"></span></button>` +
       `<button type="button" class="btn sm ask-always" data-act="always" hidden></button>` +
@@ -668,9 +562,6 @@ export function createAgent(app: AppContext, places?: {
     onCancel: () => void answer(false),
   });
 
-  // ---------- what the page keeps ----------
-
-  /** What is loaded, newest first. */
   let turns: AgentTurn[] = [];
   let pendingQuestions: { member: number; conversation?: number; questions: OwnerQuestion[] } | undefined;
   let canLoadEarlier = false;
@@ -679,9 +570,7 @@ export function createAgent(app: AppContext, places?: {
   let pending = false;
   let loads = 0;
   let loadedThread = false;
-  /** The members asked this session to open their own conversation: once each; the core decides the rest. */
   const greetAsked = new Set<number>();
-  /** Whether the open conversation showed words since it was opened: the one that becomes empty again is greeted again. */
   let hadTurns = false;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const pacing = new ReplyPacing(() => { if (visible) render(); }, () => reducedMotion?.matches ?? false);
@@ -691,10 +580,6 @@ export function createAgent(app: AppContext, places?: {
   const attachmentMedia = createAttachmentMedia(el, id => api.core("attachments.get", { id }));
   const previews = createLinkPreviews(scroller, url => api.core<LinkPreview | null>("links.preview", { url }));
   const regenerating = new Set<number>();
-  // The sign-in button under a failed reply (cli-signin.ts): a finished sign-in sends the question again, once, only while
-  // that reply is still the latest and nothing else is under way.
-  // The line above the composer does the same for the newest reply that failed on its CLI; a task's run (a routine's) is
-  // run again by the core when the sign-in is back, and its failed turn leaves the history (R-CLI-SIGNIN-06).
   const signin = createCliSignin({
     phases: state.signin,
     redraw: () => { drawQuotas(); if (visible) render(); },
@@ -710,27 +595,22 @@ export function createAgent(app: AppContext, places?: {
   const measureAllMessages = messagePreviewMeasure(thread);
   const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages) : null;
   void document.fonts?.ready.then(measureAllMessages);
-  // While an edge is dragged each frame is measured in the frame itself, before the line read is put back (reading-place.ts followLines).
   scroller.addEventListener("conversation-measure", () => measureMessagePreviews(thread, { all: true }));
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let ticker: ReturnType<typeof setInterval> | null = null;
-  /** Questions typed here whose turns have not come yet. */
   let outgoing: Outgoing[] = [];
   let sent = 0;
-  /** The pictures of a message on its way, each decoded from its own bytes: its turn's stored copy is drawn from it (`adoptSentPictures`). */
   const sentPictures = new WeakMap<TurnAttachment, HTMLImageElement>();
-  /** A message's files as the message on its way shows them: a picture or a video from its own bytes, until its turn comes. */
   const outgoingFiles = (sending: readonly ComposerFile[]): TurnAttachment[] => sending.map(({ name, mime, data, size }) => {
     const file: TurnAttachment = { name, mime, size, preview: fileKind(mime) !== "file" && data ? `data:${mime};base64,${data}` : undefined };
     if (file.preview && fileKind(mime) === "image") {
       const image = new Image();
       image.src = file.preview;
-      void image.decode().catch(() => { /* One the browser cannot decode is asked for by its stored id as any other. */ });
+      void image.decode().catch(() => { });
       sentPictures.set(file, image);
     }
     return file;
   });
-  /** The turns of messages on their way have come: each picture is their stored copy, drawn at once from what is already decoded. */
   function adoptSentPictures(got: readonly AgentTurn[]): void {
     for (const going of outgoing) {
       const turn = got.find(item => item.session_id === going.requestId);
@@ -740,18 +620,13 @@ export function createAgent(app: AppContext, places?: {
       });
     }
   }
-  /** A spoken question's recipient and history boundary stay fixed across thread changes. */
   let hearing: { since: number; after: number | null; member: number; conversation?: number } | null = null;
-  /** Ends `hearing` at `HEARING_MAX_MS` when neither its turn nor any other word of the core comes. */
   let hearingTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The read made now and then while Stop shows (`watchStop`). */
   let stopRecheck: ReturnType<typeof setTimeout> | undefined;
   const stoppingComposerTasks = new Set<string>();
-  /** The native voice key names the member's one conversation. */
   const voiceConversationId = (member: number): number | undefined =>
     conversationCache.get(member)?.find(c => c.is_default)?.id ?? conversationCache.get(member)?.[0]?.id;
   const hearingBelongs = (): boolean => hearing !== null && hearing.member === memberId() && conversationId() === hearing.conversation;
-  /** Draft file bytes, kept in memory until the request is sent. */
   let files: ComposerFile[] = [];
   let fileIds = 0;
   let missingFiles: TurnAttachment[] = [];
@@ -765,13 +640,9 @@ export function createAgent(app: AppContext, places?: {
   function saveComposerDraft(): void {
     clearTimeout(draftTimer);
     if (composerKey === "deleted") return;
-    // A pending file is not kept: leaving the conversation ends its reading (`attachmentEpoch`).
     const draft: ComposerDraft = { text: input.value, files: files.filter(file => !file.pending), missing: [...missingFiles], replacing, quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId };
-    // A message taken back to be edited is not a draft: leaving its conversation gives the edit up, and its message is as it was.
-    // Nothing of it is kept, so it never comes back as a second copy of the words; what the composer held before 編輯 is kept in its place.
     keepDraft(composerKey, draft.replacing === undefined ? draft : editOrigin?.turnId === draft.replacing ? editOrigin.before : undefined);
   }
-  /** What a conversation's composer comes back with when it is opened again: the draft, or nothing. */
   function keepDraft(key: string, draft: ComposerDraft | undefined): void {
     if (draft && (draft.text || draft.files.length || draft.missing.length || draft.quote)) restored.set(key, draft);
     else restored.delete(key);
@@ -792,19 +663,9 @@ export function createAgent(app: AppContext, places?: {
   window.addEventListener("pagehide", saveComposerDraft);
   const retracting = new Set<string>();
   const sendingNow = new Set<number>();
-  /** What the composer was given when a message was taken back to be edited, to tell an untouched edit from a changed one (Esc). */
   let editOrigin: { turnId: number; draft: ComposerDraft; before?: ComposerDraft } | null = null;
-  /**
-   * The owner's answered message open as an editor in its own bubble (`state.bubbleEditing` draws it, R-UI-163): the conversation it
-   * belongs to and what it carries (its files and quote), as the composer would send them. The composer is not touched.
-   */
   let bubbleEdit: { key: string; draft: ComposerDraft } | null = null;
-  /**
-   * The version of an edited message the owner chose to read in each conversation (‹ and › under its bubble), with how many it had
-   * then, by `${conversation}:${turn}`; the newest when none is chosen. It only changes what the owner reads, never what the member does.
-   */
   const shownVersions = new Map<string, { version: number; versions: number }>();
-  /** Earlier versions read from the core (`agent.history.version`), by `${conversation}:${turn}:${versions}:${version}`. */
   const versionTurns = new Map<string, AgentTurn>();
   const versionKey = (turnId: number): string => `${draftKey()}:${turnId}`;
   const retracted = new Set<string>();
@@ -813,30 +674,22 @@ export function createAgent(app: AppContext, places?: {
   let attachQueue: Promise<void> = Promise.resolve();
   const { measure: measureDrop, reset: resetDrop } = mountStageDrop(stage, () => composer.hidden ? (draftPanel.el.hidden ? askCard : draftPanel.el) : composer, list => { void attachAll(list); });
   const dropResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureDrop) : null;
-  /** The chip of each of them, made once (an image's picture is not loaded again at each drawing). */
   const fileChips = new Map<number, HTMLElement>();
-  /** The YES/NO question that waits for an answer, and whether an answer is on its way. */
   let question: AgentQuestion | null = null;
   const questions = new Map<string, { prompt: AgentQuestion; owner: number }>();
   const answeringQuestions = new Set<string>();
   let answering = false;
-  /** The member a typed question is on its way to, while it is: a question it asks is its thread's. */
   let askingMember: number | null = null;
-  /** The thread of the question that waits (see `setQuestion`). */
   let questionOwner = RAPHAEL_ID;
   let searching = false;
-  /** What each line of the thread was drawn from, so that a line whose HTML is the same stays as it is. */
   const drawnHTML = new WeakMap<Element, string>();
-  // An open page takes the whole area, so the details panel folds while it stands and comes back with it (R-PAGE-08).
   const pagesHost = mountPages(thread, { place: pageDraft.place, people: () => ({ nameOf: id => members.nameOf(id), colorOf: id => members.colorOf(id) }),
     shell: { fold: () => members.foldForPage(), unfold: () => members.unfoldAfterPage() } });
   mountOwnerQuestions(thread, () => { void load(false); });
   const floatingQuestions = mountPendingQuestions(thread, scroller, () => load(false), () => pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : [], revealTurn);
-  /** The newest turn drawn: a turn after it comes in from below. */
   let newestDrawn = 0;
   let drewOnce = false;
 
-  /** The thread's own turns: what colleagues asked this member is drawn, never stopped or searched here. */
   const own = (): AgentTurn[] => turns.filter((turn) => !exchangeTurn(turn));
   mountConversationScroll(scroller);
   passWheelUnder(el.querySelector<HTMLElement>(":scope > .mb-chat > .mb-head")!, scroller.parentElement!);
@@ -850,31 +703,23 @@ export function createAgent(app: AppContext, places?: {
   const isEmpty = (): boolean =>
     !turns.some(visibleTurn) && !outgoing.some(belongs) && !hearingBelongs();
 
-  /** The newest turn the owner asked and was answered in, by this thread's own member: the one a new answer replaces. */
   const latestAnsweredId = (): number => turns.filter(turn => turn.question.trim() && sourceOf(turn) !== "routine" && sourceOf(turn) !== "member" && turn.route !== "exchange" && !delegatedTurn(turn) && (turn.text.trim() || turn.messages?.some(m => m.kind === "reply"))).reduce((id, turn) => Math.max(id, turn.id), 0);
   const look = (): TurnLook => {
     const latest = latestAnsweredId();
     const busy = pacing.active || regenerating.size > 0 || outgoing.some(belongs) || own().some(turn => turn.status === "running" || isLive(turn.task));
     const shared = { regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), mentions: members.mentionTargets(),
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
-      // A permission card in the thread can be answered while the window holds its question and is not answering it.
       answerable: (cardId: string) => question?.id === cardId && !answering };
     if (inRaphael()) return { ...shared, face: moving => faceHTML(members.member(), 26, { moving }), liveFace: () => faceHTML(members.member(), 28, { moving: true }), activityLabel: members.member().activity_label };
     const member = members.member();
     return { ...shared, face: moving => faceHTML(member, 26, { moving }), liveFace: () => faceHTML(member, 28, { moving: true }), activityLabel: member.activity_label };
   };
-  /**
-   * The question that waits now (null: none), and whose thread it is in: the member a typed or
-   * spoken question was on its way to when it came. The thread is kept with the question, so what is typed later
-   * does not move it.
-   */
   function setQuestion(next: AgentQuestion | null): void {
     if (next) questions.set(next.id, { prompt: next, owner: next.member_id ?? questions.get(next.id)?.owner ?? askingMember ?? RAPHAEL_ID });
     else if (question) { questions.delete(question.id); answeringQuestions.delete(question.id); }
     selectQuestion();
   }
 
-  /** Keep other conversations' cards while selecting the question this thread can answer. */
   function selectQuestion(): void {
     const selected = [...questions.values()].find(({ prompt, owner }) => owner === memberId() &&
       (prompt.conversation_id !== undefined ? prompt.conversation_id === conversationId() : conversationCache.get(memberId())?.find(c => c.id === conversationId())?.is_default !== 0));
@@ -892,23 +737,14 @@ export function createAgent(app: AppContext, places?: {
     onClick: () => void endVoice(),
   });
 
-  // ---------- drawing ----------
-
-  /**
-   * The face of who the thread is with, where the composer and the card show it:
-   * Raphael's or the member's. Every thread's voice button is the gold emblem (拉斐爾大師), never a picture.
-   */
   function drawFaces(): void {
     cardFloat.sync();
     drawComposerTask();
-    // Each conversation wears its member's colour, Raphael's being the first blue slime's (R-UI-81).
     const member = members.member(), color = memberColor(member);
     const bubble = ownerBubble(color);
     memberChat.dataset.memberBubble = bubble.words;
     memberChat.style.setProperty("--member-bubble", bubble.fill);
     memberChat.style.setProperty("--member-accent", memberAccent(color));
-    // The member's own places, its panel and its settings page, wear the same colour on a switch that is on (styles.css `.tg`).
-    // Written only when it differs: a refresh that changes nothing touches nothing in the panel (agent-members.test.ts).
     const { track, knob } = memberSwitch(color), tint = { "--member-accent": memberAccent(color), "--member-switch": track, "--member-knob": knob };
     for (const place of [members.details, members.settings.el]) {
       if (place.dataset.memberSwitch === undefined) place.dataset.memberSwitch = "";
@@ -917,7 +753,6 @@ export function createAgent(app: AppContext, places?: {
     voice.redraw();
   }
 
-  /** A bot whose setup waits for its token in this conversation (the card's platform), newest first; null for none. */
   function waitingSetup(): string | null {
     for (let index = turns.length - 1; index >= 0; index--) for (const card of turns[index]!.secrets ?? []) {
       if (card.platform && card.secret === "bot_token" && (card.state === "pending" || card.state === "failed")) return card.platform;
@@ -925,22 +760,15 @@ export function createAgent(app: AppContext, places?: {
     return null;
   }
 
-  /** The thread's prompt in the window's language; while a bot's setup waits here it asks about that. */
   function drawComposer(): void {
     const setup = waitingSetup();
     const brand: Record<string, string> = { telegram: "Telegram", slack: "Slack", discord: "Discord" };
-    // While a question card waits the field says it takes the answer, or anything else (what is written closes the card, unanswered).
     const asked = questionWaits(turns, pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : []);
     const words = setup ? t("chat.askAboutSetup", { p0: brand[setup] ?? setup }) : asked ? t("ownerQuestion.type") : memberPlaceholder(members.member().name);
     if (input.placeholder !== words) input.placeholder = words;
     if (input.getAttribute("aria-label") !== words) input.setAttribute("aria-label", words);
   }
 
-  /**
-   * Raphael cannot speak without an answer model: while its conversation is empty one quiet line above the composer says so, with
-   * the one button that chooses it (the notice the core's own `ModelMissing` toast shows, models-notice.ts). It sits in the dock
-   * like the quota and sign-in lines, and its tour waits for the model (`greetIfSilent`).
-   */
   function drawModelLine(): void {
     const missing = inRaphael() && composerBrain?.answerChosen() === false && loadedThread && isEmpty();
     if (missing === modelHost.isConnected) return;
@@ -949,12 +777,10 @@ export function createAgent(app: AppContext, places?: {
     dock.prepend(modelHost);
   }
 
-  /** The words of the composer, the card and the search, in the language of the window. */
   function drawWords(): void {
     heading.textContent = t("agent.title");
     sendButton.setAttribute("aria-label", t("chat.send"));
     sendButton.dataset.tooltip = t("chat.send");
-    // The voice slot's tooltip is the custom one drawTaskSlot keeps (voice or Stop); a native title would double it.
     voiceButton.setAttribute("aria-label", t("agent.voice"));
     for (const [button, label] of [
       [attachButton, t("composerPlus.label")],
@@ -969,13 +795,10 @@ export function createAgent(app: AppContext, places?: {
     drawQuote();
   }
 
-  /** Send is offered only for a message that can go as it is: every file in (none still being read, R-ATTACH-04), none missing, and words or files. */
   const sendable = (): boolean => !files.some(file => file.pending) && missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
 
-  /** Keep draft cards mounted while their filenames and remove labels stay current. */
   function drawFile(): void {
     sendButton.disabled = !sendable();
-    // Most restored drafts have no files; an unchanged empty tray needs no layout read.
     if (!files.length && !missingFiles.length && fileChip.hidden && !fileChip.childElementCount) return;
     const label = esc(t("agent.unattach"));
     const beforeHeight = scroller.scrollHeight, beforeClient = scroller.clientHeight;
@@ -994,7 +817,7 @@ export function createAgent(app: AppContext, places?: {
       }
       if (file.pending) chip.setAttribute("aria-busy", "true");
       else chip.removeAttribute("aria-busy");
-      fileChip.append(chip); // preserve attachment order
+      fileChip.append(chip);
       const x = chip.querySelector<HTMLElement>(".chip-x")!;
       x.setAttribute("aria-label", t("agent.unattach"));
       x.title = t("agent.unattach");
@@ -1011,18 +834,15 @@ export function createAgent(app: AppContext, places?: {
     quoteCard.hidden = !composerQuote;
     quoteCard.innerHTML = composerQuote ? quoteHTML(composerQuote) +
       iconButton("x", t("chat.removeQuote"), ' data-act="remove-quote"').replace(" title=", " data-tooltip=") : "";
-    // A quoted picture shows its own thumbnail, from the copy the thread already loaded (R-UI-156).
     if (quoteCard.querySelector("img[data-attachment]")) attachmentMedia.sync();
   }
 
-  /** A draft card with a thumbnail or type icon, size and a remove button. */
   function fileChipElement(file: ComposerFile): HTMLElement {
     const chip = document.createElement("span");
     chip.className = "cmp-chip";
     chip.dataset.file = String(file.id);
     chip.innerHTML = draftFileHTML(file, `data-act="unattach-file" data-file="${file.id}"`);
     const thumb = chip.querySelector<HTMLImageElement>(".cmp-thumb");
-    // A raster thumbnail: the picture's own file while its bytes are read (kept until the chip goes), else the draft's bytes.
     if (thumb) {
       if (file.preview) { thumb.src = file.preview; chip.dataset.preview = file.preview; }
       else if (file.stored_id) void api.attachmentSource(file.stored_id).then(url => { if (thumb.isConnected) thumb.src = url; }).catch(() => {});
@@ -1031,7 +851,6 @@ export function createAgent(app: AppContext, places?: {
     return chip;
   }
 
-  /** Permission words, or the question's explicit choices when it offers a third answer. */
   function drawAskLabels(): void {
     const labels = askLabels(question);
     noButton.textContent = labels.no;
@@ -1040,7 +859,6 @@ export function createAgent(app: AppContext, places?: {
     alwaysButton.hidden = labels.always === null;
   }
 
-  /** The composer or, while Raphael asks, the card in its place; always the dock under the thread, empty or not. */
   function drawDock(): void {
     selectQuestion();
     drawComposerTask();
@@ -1063,7 +881,6 @@ export function createAgent(app: AppContext, places?: {
       return;
     }
     draftPanel.sync(null);
-    // The question that a permission card in the thread asks is answered there, once: the gold card stays away.
     if (asking && permissionFor(turns, question!.id)) {
       askCard.hidden = true;
       delete askCard.dataset.id;
@@ -1071,7 +888,6 @@ export function createAgent(app: AppContext, places?: {
       if (voice.isUp) voice.drop();
       return;
     }
-    // In the dock the card stands above the composer, never under it at the window's lower edge.
     if (cardHome === home) {
       const anchor = home.querySelector<HTMLElement>(':scope > [data-mount="background-questions"]') ?? composer;
       if (askCard.nextElementSibling !== anchor) home.insertBefore(askCard, anchor);
@@ -1092,7 +908,6 @@ export function createAgent(app: AppContext, places?: {
     askCard.dataset.tier = q.tier;
     askText.textContent = q.text;
     const asker = inRaphael() ? members.member().name || raphaelName() : members.nameOf(memberId());
-    // The core asks a local command as its word (本機指令) and, on the next lines, the command itself.
     const [lead = "", ...rest] = q.text.split("\n");
     const command = lead.trim() === t("local.title") ? rest.join("\n").trim() : "";
     const copy = command ? { title: t("cards.localCommand", { p0: asker }), body: t("cards.localReview") } : approvalCopy(q.text, asker);
@@ -1102,8 +917,6 @@ export function createAgent(app: AppContext, places?: {
     commandBox.textContent = command;
     commandBox.hidden = !command;
     const disclosure = askCard.querySelector<HTMLElement>(".card-disclosure")!;
-    // What cannot be undone is read before it is agreed to: its lines (what is deleted, by name, one line for each change on
-    // a card of several) stand open under the heading instead of behind 顯示.
     const readable = q.text.split("\n").slice(1).join("\n").trim();
     const reads = q.tier === "T3" && !command;
     if (reads && copy.body === lead.trim() && readable !== "") askText.textContent = readable;
@@ -1119,10 +932,6 @@ export function createAgent(app: AppContext, places?: {
     noButton.disabled = alwaysButton.disabled = yesButton.disabled = answering;
   }
 
-  /**
-   * The turn as the owner reads it: the newest version of an edited message, or the earlier one they chose with ‹ (R-UI-163). A
-   * choice made before the message was edited again is forgotten: a new version is read first.
-   */
   function shownTurn(turn: AgentTurn): AgentTurn {
     const versions = turn.versions ?? 1, key = versionKey(turn.id);
     const pick = versions > 1 ? shownVersions.get(key) : undefined;
@@ -1131,34 +940,24 @@ export function createAgent(app: AppContext, places?: {
     return versionTurns.get(`${key}:${versions}:${pick.version}`) ?? turn;
   }
 
-  /** The owner's last message in the open conversation (`lastOwnerTurnId`): none while something they sent is still on its way. */
   function lastOwnerId(): number | undefined {
     return lastOwnerTurnId(turns, outgoing.some(sent => belongs(sent) && !sent.replaces));
   }
 
-  /** How 編輯 edits this message now (`ownerEditOf`): asked when its ⋯ opens and again when 編輯 is chosen. */
   const ownerEditFor = (turn: AgentTurn): OwnerEdit | null => ownerEditOf(turn, lastOwnerId() === turn.id);
 
-  /** One line of the thread as HTML, with the key it keeps across draws. */
   const renderedTurns = new ThreadRenderCache();
   let presentationVersion = 0;
   function lines(): { key: string; html: string; turnId?: number }[] {
     const shape = look();
     const active = newestMatch(turns, turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
-    // An edit stands in the place of its message, not at the end: the old message holds its place while the edit is on its way.
     const placed = new Map(outgoing.filter(sent => belongs(sent) && sent.replaces).map(sent => [sent.replaces!.id, sent]));
     const sentHere = outgoing.filter(sent => belongs(sent) && !placed.has(sent.replaces?.id ?? -1));
     const additions = sentHere.length > 1 || active && (sentHere.length > 0 || turns.some(turn => turn.id > active.id && (turn.route === "owner_input" || turn.status === "queued")));
-    // The history may have dropped the old message already (the core removes it before it writes the edit): its place is kept.
     const held = [...placed.values()].map(sent => sent.replaces!).filter(old => !turns.some(turn => turn.id === old.id));
     const chronological = threadOrder([...turns, ...held]);
-    // One member shows at most one working slime in its conversation (R-SLIME-03): the tail of the thread (what the owner just sent,
-    // or is saying) takes it as the newest thing there is, else the newest turn that is at work, a task line with its words before a
-    // face that only waits.
-    // The files of this conversation are what a reply's `attachment:<id>` links may open (R-MSG-LINK-01).
     state.files = knownFiles(chronological);
     const hearingHere = hearingBelongs();
-    // A first unseen turn inside the newest window leaves that window alone (unreadInTail); a farther one centres it.
     const unseen = openingThread && unreadFrom !== null ? chronological.findIndex(turn => turn.id >= unreadFrom!) : -1;
     const openingTarget = targetTurn ?? (unseen >= 0 && !unreadInTail(unseen, chronological.length) ? chronological[unseen]!.id : undefined);
     if (openingTarget !== undefined && openingTarget !== openingWindowTarget && chronological.some(turn => turn.id === openingTarget)) {
@@ -1173,24 +972,19 @@ export function createAgent(app: AppContext, places?: {
       standingWants === "words" && mounted.some(turn => turn.id === standing.id);
     const tail = tailPresence || sentHere.length > 0 || hearingHere;
     const turnLook = { ...shape, deferPresence: tailPresence, presenceTurnId: tail ? null : standing?.id ?? null };
-    // What the slime at the tail says: the words of the turn that stands, or the plain thinking line when none works yet.
     const tailWords = { progress: standing ? latestProgress(standing) : undefined, words: !standing || standingWants === "words" };
     const latestFailedTurnId = newestMatch(chronological, turn => turn.status === "error" || !!turn.task && ["failed", "interrupted", "cancelled", "limit"].includes(turn.task.state))?.id;
-    // A sign-in button stands only under the failed reply that is also the newest answered one: older failures are history.
     const signinTurnId = latestAnsweredId();
     windowMount.sync();
     const out = items.map((item) =>
       item.kind === "day"
         ? { key: item.key, html: dayHTML(item.label) }
-        // Eligibility belongs to the turn; the menu checks which reply is latest when opened.
         : { key: item.key, html: (() => {
           const turn = item.turn, waiting = placed.get(turn.id);
-          // The edit is on its way and the history still has the message as it was, or has it no more: the edit stands in its place.
           if (waiting && turn.session_id !== waiting.requestId) {
             if (item.key !== `turn:${turn.id}`) return "";
             return pendingTurnHTML(waiting.text, TYPED, shape, waiting.files, { id: waiting.requestId, time: waiting.sentAt, quote: waiting.quote }, state.nowMs, state.expandedMessages.has(`pending:${waiting.requestId}:question`), !tail && turnLook.presenceTurnId === null, tailWords);
           }
-          // An edited message is drawn as the version the owner chose to read (‹ ›), with what its member answered it with.
           const shown = shownTurn(turn);
           const view = shown === turn ? pacing.view(turn) : shown, task = turn.task?.id;
           const editing = state.bubbleEditing?.turnId === turn.id ? `${state.bubbleEditing.missing.length}:${state.bubbleEditing.sendable}:${state.bubbleEditing.text}` : "";
@@ -1205,7 +999,6 @@ export function createAgent(app: AppContext, places?: {
             item.part ? `${item.part.from ?? ""}-${item.part.until ?? ""}-${item.part.owner ?? ""}` : "", tailPresence],
             () => turnHTML(view, state, details.has(turn.id), { ...turnLook, regenerateTurnId: turn.id, latestFailedTurnId, signinTurnId, exchangeTogether: item.together, part: item.part }));
         })(), turnId: item.turn.id },
-    // A stretch of a turn with nothing in it yet (owner messages or exchanges that joined its work, threadItems) has no line.
     ).filter(line => line.html !== "");
     renderedTurns.retain(new Set(out.map(line => line.key)));
     const boundary = unreadFrom;
@@ -1214,7 +1007,6 @@ export function createAgent(app: AppContext, places?: {
       const at = out.findIndex(line => line.turnId !== undefined && line.turnId === firstUnread);
       if (at >= 0) out.splice(at, 0, unreadLine(boundary));
     }
-    // What is on its way stands under the day its turn will have, so it does not move when the turn comes.
     const pendingAt = sentHere[0]?.sentAt ?? (hearingBelongs() ? hearing!.since : undefined);
     const lastAt = newestMatch(chronological, visibleTurn)?.created_at_ms;
     if (pendingAt !== undefined && (!lastAt || new Date(pendingAt).toDateString() !== new Date(lastAt).toDateString())) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(dayLabel(pendingAt, state.nowMs)) });
@@ -1224,11 +1016,6 @@ export function createAgent(app: AppContext, places?: {
     return out;
   }
 
-  /**
-   * Draws the thread again where it changed: a line whose HTML is the same is left alone (its
-   * movement is not replayed, its pictures not loaded again), a changed one is replaced where it
-   * is, and the lines that are new are put in their places without moving the others.
-   */
   function sendFromPage(text: string): void {
     const typed = input.value;
     const sourcePage = pageDraft.pageId;
@@ -1263,7 +1050,6 @@ export function createAgent(app: AppContext, places?: {
     updateLiveTimes(thread);
   }
 
-  /** Re-check wrapped lines when the window or the member details panel changes width. */
   function measureMessages(): void {
     measureMessagePreviews(thread);
   }
@@ -1293,22 +1079,17 @@ export function createAgent(app: AppContext, places?: {
     [...state.stopping], [...state.rerunning], answering, searching]);
   function render(follow = false): void {
     renderedPage = pageStamp();
-    // The message the composer holds for editing is not drawn while it is there; it is drawn again as soon as the composer lets it go.
     state.editingTurnId = replacing !== undefined && turns.some(turn => turn.id === replacing) ? replacing : null;
     composer.toggleAttribute("data-replacing", state.editingTurnId !== null);
-    // An editor in a bubble stands only where it was opened, while its message is still there and still the owner's last one.
     if (state.bubbleEditing) {
       const edited = turns.find(turn => turn.id === state.bubbleEditing!.turnId);
       if (bubbleEdit?.key !== draftKey() || !edited || ownerEditFor(edited) !== "bubble") { state.bubbleEditing = null; bubbleEdit = null; }
     }
     drawComposer();
     if (signinLost.length) drawQuotas();
-    // An open conversation between members follows the turns it is read from, and closes with its conversation.
     if (peer) queueMicrotask(() => peer?.update());
     stage.setAttribute("aria-busy", String(pending));
-    // Whose space the page shows: the guided tour knows from it that Raphael's own conversation is open.
     el.toggleAttribute("data-raphael", inRaphael());
-    // Only a thread not read yet says it is loading: a refresh of an empty one keeps its ordinary empty layout (R-UI-71, R-UI-183).
     if (pending && isEmpty() && !loadedThread) {
       wait.innerHTML = loadingHTML();
       wait.hidden = false;
@@ -1318,10 +1099,8 @@ export function createAgent(app: AppContext, places?: {
     }
     wait.hidden = true;
     const shown = turns;
-    // Raphael is the app's own: it is not shared as a template.
     shareButton.hidden = inRaphael();
     if (shown.length === 0 && searching) closeSearch(false);
-    // An empty conversation is the ordinary layout with nothing in the thread: the composer stays in the dock at the bottom.
     if (isEmpty()) {
       thread.replaceChildren();
       renderedThread = [];
@@ -1330,8 +1109,6 @@ export function createAgent(app: AppContext, places?: {
       none.hidden = failure === null;
       drawDock();
       stopTicker();
-      // A conversation that had words and is empty again (its messages deleted, or its data cleared) is greeted again, as one
-      // that was never written in: the owner is never left on a blank page.
       if (hadTurns) { hadTurns = false; greetAsked.delete(memberId()); greetIfSilent(); }
       return;
     }
@@ -1352,7 +1129,6 @@ export function createAgent(app: AppContext, places?: {
     markSeen(shown, state);
     none.hidden = true;
     finder.refresh();
-    // Written only when loading starts or stops: a draw that changes nothing touches nothing (R-SLIME-02).
     if (older.hidden === loadingEarlier) {
       older.hidden = !loadingEarlier;
       older.innerHTML = loadingEarlier ? loadingHTML() : "";
@@ -1361,11 +1137,9 @@ export function createAgent(app: AppContext, places?: {
     if (thread.querySelector(".work-section.is-live")) startTicker();
     else stopTicker();
     holdOpening();
-    // A first page that does not fill the window has no scrolling to bring the earlier ones.
     if (wasEmpty && canLoadEarlier && !turnWindow.before && !loadingEarlier && !searching && scroller.scrollHeight <= scroller.clientHeight) void load(true);
   }
 
-  /** The time since a task began, each second, in the lines that show it. */
   const clockGate = visibilityGate(tick, () => visible && !roomPane.active, () => { tick(); scheduleRefresh(); });
   function tick(): void {
     if (!windowVisible()) return;
@@ -1381,35 +1155,22 @@ export function createAgent(app: AppContext, places?: {
     ticker = null;
   }
 
-  // Event messages also cover a missed data-change notification from an older core.
   const routineEvents = new Set<string>();
 
-  // ---------- loading ----------
-
-  /** Loads the newest turns, or with `earlier` the ones before what is loaded, keeping the reader's place. */
   let activeRead: { key: string; promise: Promise<void> } | null = null;
   const dirtyTurnIds = new Set<number>();
   const OPEN_HANDOFF = new Set(["queued", "running", "waiting"]);
-  // A delta read never names turns a clear or delete removed; after a conversation change the
-  // next read is whole. The version keeps a read started before the change from settling it.
   const staleHistory = new Map<number, number>();
   let newestReadId = 0;
   let readAgain = false;
   const needsUnreadHistory = (): boolean => openingThread && unreadFrom !== null && canLoadEarlier && (oldestId(turns) ?? 0) > unreadFrom;
   function finishOpening(): void {
-    // The member settings page hides the conversation, so there is no geometry to place by; the way back places it.
     if (!openingThread || !unreadCaptured || pending || needsUnreadHistory() || !visible || scroller.hidden || targetTurn !== undefined || members.settings.isOpen()) return;
     openingThread = false;
-    // Opening at the first unread line is navigation: the first draw's follow must not pull it to the bottom.
     releaseRichScroll(scroller);
     if (!openUnread(scroller)) followRichScroll(scroller);
     holdOpening();
   }
-  /**
-   * The first placement is the final one (the conversation must not open and then jump up). While the
-   * unread boundary is not known (a roster still on its way) or its history pages are still coming, the thread is drawn
-   * but not shown, so it is never seen at the bottom and then moved to the line. It shows after OPEN_HOLD_MS at the latest.
-   */
   const OPEN_HOLD_MS = 1500;
   let openedAt = 0;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1425,7 +1186,6 @@ export function createAgent(app: AppContext, places?: {
       finishOpening();
     }, OPEN_HOLD_MS - (Date.now() - openedAt) + 1);
   }
-  /** Where the thread stood when the member settings page took its place: at the bottom, or at `top`. */
   let chatPlace: { bottom: boolean; top: number } | null = null;
   function restoreChatPlace(): void {
     const place = chatPlace;
@@ -1435,7 +1195,6 @@ export function createAgent(app: AppContext, places?: {
     if (place.bottom) { followRichScroll(scroller); scroller.scrollTop = scroller.scrollHeight; }
     else { releaseRichScroll(scroller); scroller.scrollTop = place.top; }
   }
-  /** A visit begins: its boundary is the one of the roster already loaded, else of the one on its way (onReadThread). */
   function beginOpening(): void {
     const known = members.loaded();
     unreadFrom = known ? unreadFromIn(members.member(), conversationId()) : null;
@@ -1470,15 +1229,12 @@ export function createAgent(app: AppContext, places?: {
     let got: AgentTurn[];
     const staleVersion = staleHistory.get(memberId());
     const deltaRead = fromEvent && loadedThread && turns.length > 0 && targetTurn === undefined && staleVersion === undefined;
-    // A turn whose colleagues still work can gain a receipt or change one after the turn itself ended.
     const requestedIds = deltaRead ? [...new Set([...dirtyTurnIds, ...turns.filter(turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || turn.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state))).map(turn => turn.id)])].slice(0, 50) : [];
     requestedIds.forEach(id => dirtyTurnIds.delete(id));
     let delta = false, more = false, removed: number[] = [];
     try {
       const before = earlier ? oldestId(turns) : undefined;
       const member = memberId();
-      // The event's metadata reader will switch the thread if its selection changes;
-      // its trailing read must not hold up a reply in the current conversation.
       if (conversationsDirty.has(member) || (!fromEvent && !conversationCache.has(member))) await readConversations(member,fromEvent);
       if (mine !== loads) return;
       const chosen = conversationId();
@@ -1496,7 +1252,6 @@ export function createAgent(app: AppContext, places?: {
       more = history.has_more === true;
       removed = history.removed_ids ?? [];
       if (mine === loads) {
-        // Invalidated rows can be newer than this forward page; only its cursor advances paging.
         newestReadId = delta && history.next_after_id !== undefined ? history.next_after_id : Math.max(newestReadId, ...history.turns.map(turn => turn.id));
         if (!earlier && !delta && staleVersion !== undefined && staleHistory.get(member) === staleVersion) staleHistory.delete(member);
         pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [] };
@@ -1506,8 +1261,6 @@ export function createAgent(app: AppContext, places?: {
       got = history.turns.filter(turn => !turn.session_id || !retracted.has(turn.session_id));
     } catch (err) {
       if (mine === loads) requestedIds.forEach(id => dirtyTurnIds.add(id));
-      // A newer load of the newest turns took over: what this one shows does not count, but an
-      // earlier page that failed must still let the reader page up again.
       if (mine !== loads) {
         if (earlier) loadingEarlier = false;
         return;
@@ -1518,7 +1271,7 @@ export function createAgent(app: AppContext, places?: {
         canLoadEarlier = false;
         failure = () => describeError(err);
       } else {
-        toaster.info(describeError(err)); // what is on screen stays
+        toaster.info(describeError(err));
       }
       render();
       return;
@@ -1551,22 +1304,18 @@ export function createAgent(app: AppContext, places?: {
       turns = mergeTurns(turns.filter(turn => !removed.includes(turn.id)).map(turn => updates.get(turn.id) ?? turn), got);
     } else {
       pending = false;
-      // The newest page replaces what it covers; what was paged back to beyond it stays while it
-      // joins the page, and is dropped when more came meanwhile than a page holds (refreshTurns).
       const next = refreshTurns(turns, got, PAGE_SIZE);
       canLoadEarlier = next.keptOlder ? canLoadEarlier : got.length === PAGE_SIZE;
       turns = next.turns;
     }
     if (!earlier) adoptSentPictures(got);
     if (!earlier) releaseLostEdit(delta ? removed.includes(replacing ?? -1) : got.length < PAGE_SIZE || replacing !== undefined && replacing >= (oldestId(got) ?? Infinity));
-    // A task that ended is no longer being stopped.
     for (const turn of turns) if (turn.task && !isLive(turn.task)) state.stopping.delete(turn.task.id);
     forgetReruns(state, turns);
     settlePending();
     failure = null;
     if (earlier || renderedPage !== pageStamp()) render();
     else { stage.setAttribute("aria-busy", "false"); updateLiveTimes(thread); }
-    // The earlier turns come in above the reader, who stays where they were.
     if (earlier) scroller.scrollTop = scroller.scrollHeight - fromBottom;
     if (needsUnreadHistory()) {
       await readPage(true);
@@ -1588,13 +1337,6 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  /**
-   * A member's conversation is never left empty: a member made
-   * without its greeting (by a way of making members that did not greet yet) is asked once to write it, and again when its
-   * messages were all deleted. Raphael's empty conversation begins its guided tour the same way, once an answer model is chosen
-   * to speak with (until then a line above the composer says so). The core starts it only while the owner has written nothing there and no greeting runs (members.greet); it
-   * refuses otherwise.
-   */
   function greetIfSilent(): void {
     const member = memberId();
     if (!loadedThread || greetAsked.has(member) || canLoadEarlier || searching || !isEmpty() || turns.some(turn => turn.route === "greeting")) return;
@@ -1603,7 +1345,6 @@ export function createAgent(app: AppContext, places?: {
     void api.membersGreet(member).then(() => { if (visible && memberId() === member) void load(false); }, () => undefined);
   }
 
-  /** The questions in the history now are no longer waited for: a typed one by its words, a spoken one by any new turn of the voice. */
   function settlePending(): void {
     const current = memberId();
     const sinceSent = (sent: Outgoing): AgentTurn | undefined =>
@@ -1612,7 +1353,6 @@ export function createAgent(app: AppContext, places?: {
             (turn) =>
               (turn.member_id ?? RAPHAEL_ID) === sent.member &&
               sourceOf(turn) === TYPED &&
-              // A turn named by this request is its own whenever it was made: an edit is written with the time of the message it replaces.
               (turn.session_id ? turn.session_id === sent.requestId : turn.question.trim() === sent.text.trim() && turn.created_at_ms >= sent.sentAt - 5_000),
           )
         : undefined;
@@ -1633,12 +1373,6 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  /**
-   * A question said aloud is being answered: its line shows until its turn comes, a last phase of
-   * the dictation says it ended, or `HEARING_MAX_MS` has passed. That last one is a timer of its
-   * own, because a core that crashed or restarted sends neither a turn nor a phase, and no history
-   * load would come to settle it.
-   */
   function startHearing(member: number): void {
     hearing = { since: Date.now(), after: listeningKnown ? listeningAfter : null, member, conversation: voiceConversation };
     clearTimeout(hearingTimer);
@@ -1668,17 +1402,9 @@ export function createAgent(app: AppContext, places?: {
     }, wait);
   }
 
-  // ---------- asking ----------
-
-  /**
-   * Sends what the composer holds as a typed question: it shows at once, and Raphael's answer when it lands. A message
-   * taken back to be edited (`replacing`) goes the same way and replaces its message.
-   */
   async function send(): Promise<void> {
-    // A file still being read is not sent: Enter does nothing until it is in, as the button is not offered (R-ATTACH-04).
     if (attaching || files.some(file => file.pending)) return;
     if (missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
-    // An app command typed whole (`/usage`) is the app's to run: nothing is sent and no model is asked (R-SLASH-APP-01).
     const command = !files.length && !composerQuote && replacing === undefined ? appCommandOf(input.value) : null;
     if (command) {
       clearTimeout(draftTimer); discardComposerDraft(composerKey);
@@ -1701,10 +1427,7 @@ export function createAgent(app: AppContext, places?: {
       return;
     }
     composer.querySelector(".composer-failure")?.remove();
-    // A page open in the thread's place stays: the member that answers is told which page it is (before the message goes),
-    // and what it says shows under the page while it works.
     const pageTold = pagesHost.sent();
-    // Something was said about the page opened from the Library: the exchange is in its conversation, which stays when the page is put away.
     if (libraryReturn && pagesHost.shown()) {
       libraryReturn.spoke = true;
       places?.changed();
@@ -1715,24 +1438,17 @@ export function createAgent(app: AppContext, places?: {
     const member = memberId();
     const sentConversation = conversationId();
     const requestId = crypto.randomUUID();
-    // A correction goes as the message goes, not when its answer ends: the page waits for the whole turn, which can take a
-    // member minutes, and the learned pill came long after the owner had moved on. A draft given
-    // back after a failure then holds no evidence, so a retry never counts the same correction twice.
     void learnComposerCorrections(corrections);
     const draft: ComposerDraft = { text: input.value, files: sending, missing: [], replacing, quote: composerQuote, dictation: corrections.length ? undefined : dictation, pageId: pageDraft.pageId };
     const resume = draft.replacing !== undefined && editOrigin?.turnId === draft.replacing ? editOrigin.before : undefined;
     rememberDraft(requestId, draft);
-    // What the composer held before 編輯 stays the conversation's draft while the edit is on its way: leaving meanwhile loses nothing.
     clearTimeout(draftTimer); keepDraft(composerKey, resume);
     const mine: Outgoing = { key: `out:${++sent}`, requestId, member, conversationId: sentConversation, text, sentAt: Date.now(), files: outgoingFiles(sending), quote: draft.quote };
-    // The message an edit replaces comes back to its place as the edit's own bubble, and stays there until the edit has taken its place (lines).
     if (draft.replacing !== undefined) mine.replaces = turns.find(turn => turn.id === draft.replacing);
     outgoing.push(mine);
     files = [];
     replacing = undefined;
     composerQuote = undefined;
-    // Drawn while the layout is still clean, so reading the thread's scroll position costs nothing. An edit stands where its
-    // message stood, so the reader stays where they are; a message at the end brings the reader to it.
     render(!mine.replaces);
     input.value = "";
     input.dispatchEvent(new Event("composer-draft-restored"));
@@ -1751,8 +1467,6 @@ export function createAgent(app: AppContext, places?: {
       if (memberId() === member && conversationId() === sentConversation && input.value === "" && !files.length) restoreDraft(draft);
       else restored.set(draftKey(member, sentConversation), draft);
       if (memberId() === member && conversationId() === sentConversation) {
-        // Said once: the title names the message, its status says it was not sent, and no sentence repeats either; the
-        // words themselves are back in the field below.
         const failed = document.createElement("div"); failed.className = "composer-failure"; failed.setAttribute("role", "alert");
         failed.innerHTML = cardHTML({ title: t("cards.yourMessage"), status: "failed", statusText: t("cards.sendFailed") });
         composer.querySelector(".composer-failure")?.remove(); composer.prepend(failed);
@@ -1763,26 +1477,18 @@ export function createAgent(app: AppContext, places?: {
     }
     if (retracted.has(requestId)) return;
     if (askingMember === member) askingMember = null;
-    // The turn is written by now: the history brings it, and the question waits no more.
     if (memberId() === member && conversationId() === sentConversation) await load(false, true);
     else members.changed();
     outgoing = outgoing.filter((item) => item !== mine);
     render();
-    // The edit has taken its message's place: what the composer held before 編輯 comes back, unless something newer is in it.
     if (resume && memberId() === member && conversationId() === sentConversation && input.value === "" && !files.length && replacing === undefined) resumeDraft(resume);
   }
 
-  /** Send takes words or files; the field sizes itself to its text (`.cmp-input` in agent.css). */
   function fit(): void {
     const disabled = !sendable();
     if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
   }
 
-  /**
-   * A draft handed to the page: its words in the field in place of what was there, to be sent or
-   * changed, never sent by itself. The field has the focus, the caret after the words, once the
-   * composer is where it stays (`focusComposer`).
-   */
   function putDraft(words: string): void {
     correctionLearning.clear();
     input.value = words;
@@ -1790,27 +1496,15 @@ export function createAgent(app: AppContext, places?: {
     focusComposer();
   }
 
-  /**
-   * The focus in the field, the caret at the end, when the composer is on the page: not while
-   * Raphael's YES/NO card stands in its place (the draft waits in the field under it).
-   */
   function focusComposer(): void {
     if (!visible || composer.hidden || !composer.isConnected) return;
-    // The editor restores its document selection as it takes focus after a draft switch.
     richFieldOf(input)!.view.focus();
     const end = input.value.length;
     if (input.selectionStart !== end || input.selectionEnd !== end) input.setSelectionRange(end, end);
   }
 
-  /**
-   * 「＋」 or a paste: files of this PC for the next question, one after the other. One that cannot
-   * be taken says why and the rest are still taken, but for too many: the first one over the limit
-   * says so and ends it.
-   */
   async function attachAll(list: readonly File[]): Promise<void> {
     const epoch = attachmentEpoch;
-    // Every chip stands at once; the bytes are read and
-    // stored after, one file after the other, and send is offered only once they are in (R-ATTACH-03, R-ATTACH-04).
     const placed: { file: File; id: number; mime: string; name: string }[] = [];
     for (const file of list) {
       const place = placeFile(file, attachmentType(file));
@@ -1834,7 +1528,6 @@ export function createAgent(app: AppContext, places?: {
     await attachQueue;
   }
 
-  /** The file's chip, pending, or why it cannot be taken: "stop" for too many, which ends the list. */
   function placeFile(file: File, mime: string): { file: File; id: number; mime: string; name: string } | "stop" | null {
     const name = file.name.trim() || `image.${mime.slice(mime.indexOf("/") + 1)}`;
     const refusal = attachRefusal(files.length, mime, file.size, files.reduce((sum, item) => sum + (item.size ?? 0), 0));
@@ -1862,7 +1555,6 @@ export function createAgent(app: AppContext, places?: {
     return { file, id, mime, name };
   }
 
-  /** Reads a pending file's bytes (a large one is stored in chunks) into its chip; one taken away meanwhile is dropped. */
   async function readPlaced(place: { file: File; id: number; mime: string; name: string }, epoch: number): Promise<void> {
     const kept = (): boolean => epoch === attachmentEpoch && files.some(file => file.id === place.id);
     let attached: WireAttachment;
@@ -1880,10 +1572,7 @@ export function createAgent(app: AppContext, places?: {
     drawFile();
   }
 
-  // ---------- the voice ----------
-
   let listenTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Whether the app said it is listening since the voice button last sent the key. */
   let listening = false, listeningRun = 0;
   let voiceMember = RAPHAEL_ID;
   let voiceConversation: number | undefined;
@@ -1896,10 +1585,8 @@ export function createAgent(app: AppContext, places?: {
     listeningAfter = newestId();
   }
   let pressedMember = RAPHAEL_ID;
-  /** The composer's words, files and quote on their way to the recording that ends: the key's edges wait behind it, in order. */
   let voiceHandOver: Promise<void> | undefined;
   let handedRun = 0;
-  /** What the composer held when the voice button was pressed to send: put back if that voice message comes to nothing. */
   let voiceDraft: { draft: ComposerDraft; member: number; conversation: number } | null = null;
   const sendVoice = (edge: "down" | "up", member: number): Promise<void> => {
     const send = (): Promise<void> => voiceConversation === undefined ? (member === RAPHAEL_ID ? api.agentVoice(edge) : api.agentVoice(edge, member)) :
@@ -1907,11 +1594,6 @@ export function createAgent(app: AppContext, places?: {
     return voiceHandOver ? voiceHandOver.then(send) : send();
   };
 
-  /**
-   * The press that ends a recording sends the composer with it, as a typed send would: the words, the files and the quote go to
-   * the recording before its key does, and the composer is emptied like a sent one (`takeBackVoiceDraft` fills it again if the
-   * voice message comes to nothing). Nothing happens when the composer holds nothing or is not the thread being recorded.
-   */
   function handOverComposer(member: number): void {
     const conversation = voiceConversation;
     if (!listening || voiceMember !== member || conversation === undefined || handedRun === listeningRun) return;
@@ -1937,7 +1619,6 @@ export function createAgent(app: AppContext, places?: {
     voiceHandOver = handing;
   }
 
-  /** A voice message that ended with nothing sent gives the composer back what it took, unless it holds something new. */
   function takeBackVoiceDraft(): void {
     const back = voiceDraft;
     voiceDraft = null;
@@ -1946,15 +1627,9 @@ export function createAgent(app: AppContext, places?: {
     else restored.set(draftKey(back.member, back.conversation), back.draft);
   }
 
-  /**
-   * The voice button went down: the question key went down (a click is a press and a release).
-   * The picture flies at once; if the app does not start listening (it is busy with something
-   * else, say), it comes back down.
-   */
   let taskStopPressed=false;
   function voiceDown(member = memberId(), conversation = conversationId()): void {
     const here = member === memberId() && conversation === conversationId();
-    // Recording clicks release/send audio through the native key path; only Escape cancels it.
     if(here && !(listening && voiceMember === memberId()) && composer.dataset.taskState && composer.dataset.taskState!=="idle"){taskStopPressed=true;void stopComposerTask().catch(error=>toaster.info(describeError(error)));return;}
     if (here && question) return;
     pressedMember = member;
@@ -1972,7 +1647,6 @@ export function createAgent(app: AppContext, places?: {
         if (!listening) voice.down();
       }, LISTEN_WAIT_MS);
     }
-    // In toggle mode the press made while recording is the one that ends it (in hold mode, the release is: `voiceUp`).
     if (!starting && app.device().dictation_mode !== "hold") handOverComposer(pressedMember);
     void sendVoice("down", pressedMember).catch((err) => {
       voiceRequested = false;
@@ -1986,21 +1660,16 @@ export function createAgent(app: AppContext, places?: {
     void sendVoice("up", pressedMember).catch(() => {});
   };
 
-  /** A click on the flyer: in toggle mode, a second press of the key ends the recording. */
   async function endVoice(): Promise<void> {
-    if (app.device().dictation_mode === "hold") return; // the release of the button ends it
+    if (app.device().dictation_mode === "hold") return;
     handOverComposer(voiceMember);
     try {
       await sendVoice("down", voiceMember);
       await sendVoice("up", voiceMember);
     } catch {
-      // the hotkeys are not running: Esc or the overlay ends it
     }
   }
 
-  // ---------- the approval card ----------
-
-  /** `always` is the third answer: YES, and keep allowing (only a question that has the button). */
   async function answer(approved: boolean, always = false, editedDrafts?: MemberDraft[], groups?: GroupDraft[]): Promise<void> {
     if (!question || answering) return;
     if (always && !question.always) return;
@@ -2029,7 +1698,6 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  /** The permission cards in the thread are drawn again when the question they wait on comes, goes or is being answered. */
   function redrawCards(): void {
     if (visible && turns.some((turn) => turn.permissions?.length)) drawThread();
   }
@@ -2040,8 +1708,6 @@ export function createAgent(app: AppContext, places?: {
     reveal: key => { if (turnWindow.focus(key.replace(/^turn:/, ""))) render(); },
     revealWork: id => {
       state.thinkingOpen.set(id, true);
-      // Search opens this body in place; acknowledge that state without replacing its marks or face. The body is in the
-      // turn's last line: owner messages or exchanges that joined its work break it into several (threadItems).
       const shown = lines().filter(line => line.turnId === id), drawn = thread.querySelectorAll(`.tn[data-id="${id}"]`);
       const line = shown[shown.length - 1], node = drawn[drawn.length - 1];
       if (line && node) drawnHTML.set(node, threadLineIdentity(line.html));
@@ -2086,7 +1752,6 @@ export function createAgent(app: AppContext, places?: {
     if (next) openConversation(memberId(), next.id);
   });
 
-  /** The conversation is gone in the core: the page drops every turn it loaded and shows the empty thread. */
   function forgetTurns(): void {
     pacing.flush();
     turns = [];
@@ -2097,8 +1762,6 @@ export function createAgent(app: AppContext, places?: {
     if (visible) render();
   }
 
-  // Settings › 資料 emptied the conversation while the page had it loaded (under the panel, or
-  // before it was left): a load already under way brings nothing back, and nothing waits to be cleared.
   app.cleared.on("conversation", () => {
     if (memberId() !== RAPHAEL_ID) return;
     loads++;
@@ -2108,9 +1771,6 @@ export function createAgent(app: AppContext, places?: {
     forgetTurns();
   });
 
-  // ---------- what a turn shows ----------
-
-  /** Opens or closes what a turn did, where it is: the box slides, nothing else is drawn again. */
   function toggleSteps(button: HTMLElement): void {
     const id = Number(button.closest<HTMLElement>(".tn")?.dataset.id);
     const turn = turns.find((candidate) => candidate.id === id);
@@ -2126,11 +1786,6 @@ export function createAgent(app: AppContext, places?: {
   }
 
 
-  /**
-   * The questions from the background that wait in the open thread (background-mount.ts): the gold
-   * card is Raphael's own (its emblem, its 《問。》) in its thread and the member's (their face and
-   * name, plain words) in theirs. Called when the thread changes, and it reads the questions again.
-   */
   function drawBackgroundQuestions(): void {
     waiting = mountBackgroundQuestions(backgroundSlot, {
       memberId: memberId(),
@@ -2145,10 +1800,6 @@ export function createAgent(app: AppContext, places?: {
     });
   }
 
-  /**
-   * Another member's thread: what was loaded goes, and that member's turns are read. The search
-   * closes, the composer and the card become that thread's, and nothing of the last thread moves in.
-   */
   function switchThread(): void {
     stopReplySpeech(el);
     turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); renderedThread = [];
@@ -2193,15 +1844,12 @@ export function createAgent(app: AppContext, places?: {
     fit();
     drawComposer();
     drawFaces();
-    // the card of another thread's question goes, and this thread's comes
     delete askCard.dataset.id;
-    // The thread is asked for first: the core answers in order, and the rest of the page can wait for it. A page that is not on screen reads it, and the rest, as it shows (show()).
     render();
     if (listening && voiceMember === memberId() && !question) drawComposerTask();
     if (visible) {
       const generation = loads + 1;
       const loading = load(false);
-      // The first history read can hide the dock. A hidden editor cannot take the browser selection.
       const focusWhileHidden = dock.hidden ? document.activeElement : null;
       if (!dock.hidden) focusComposer();
       void loading.then(() => {
@@ -2258,7 +1906,6 @@ export function createAgent(app: AppContext, places?: {
     if (src) openMediaLightbox(button, src);
   }
 
-  /** A line changed in place by the reader is drawn from new data next time, so it is not kept as it was. */
   function rememberLine(control: HTMLElement): void {
     const line = control.closest<HTMLElement>("[data-key]");
     if (line) drawnHTML.delete(line);
@@ -2270,7 +1917,7 @@ export function createAgent(app: AppContext, places?: {
 
   async function rerunTask(taskId: number): Promise<void> {
     const asked = requestRerun(state, taskId, api.workerRerun);
-    render(); // the button is off
+    render();
     const outcome = await asked;
     if (outcome.error !== undefined) toaster.info(describeError(outcome.error));
     if (visible) void load(false);
@@ -2279,7 +1926,7 @@ export function createAgent(app: AppContext, places?: {
   async function stop(button: HTMLElement): Promise<void> {
     const taskId = Number(button.dataset.task);
     const asked = requestStop(state, taskId, api.workerCancel);
-    render(); // the button says it is stopping
+    render();
     const outcome = await asked;
     if (outcome.error !== undefined) toaster.info(describeError(outcome.error));
     if (visible) void load(false);
@@ -2287,7 +1934,6 @@ export function createAgent(app: AppContext, places?: {
 
   function messageSource(control: HTMLElement): { turn: AgentTurn; key: string; text: string; markdown: boolean; picture?: TurnAttachment; video?: TurnAttachment } | null {
     const id = Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id);
-    // What the owner reads there: an earlier version of an edited message when they chose one (Copy copies its words).
     const live = turns.find(item => item.id === id), turn = live && shownTurn(live);
     const key = control.closest<HTMLElement>("[data-message]")?.dataset.message;
     if (!turn || !key) return null;
@@ -2295,17 +1941,14 @@ export function createAgent(app: AppContext, places?: {
     const message = turn.messages?.find(item => String(item.seq) === key);
     if (key !== "reply" && !message) return null;
     if (message?.kind === "media") {
-      // A picture the member sent is quoted as a link to its stored file, and copied as the picture itself (R-UI-156).
       const picture = mediaPicture(message.text);
       if (picture) return { turn, key, text: pictureQuote(picture), markdown: false, picture };
-      // A video is quoted the same way; it has no Copy (R-MEDIA-02).
       const video = mediaVideo(message.text);
       if (video) return { turn, key, text: pictureQuote(video), markdown: false, video };
       const media = parseMediaPayload(message.text);
       return { turn, key, text: media ? [media.title, media.description, media.url].filter(Boolean).join("\n") : message.text, markdown: false };
     }
     const markdown = key === "reply" || message?.kind === "reply";
-    // Copy and quote take the words as the thread shows them, without Raphael's 《prefix。…》.
     const replies = turnMessageOrder(turn).filter(item => item.kind === "reply");
     const text = message?.kind === "reply" ? plainReplies(replies.map(item => item.text))[replies.indexOf(message)] : plainReplies([message?.text ?? turn.text])[0];
     return { turn, key, text, markdown };
@@ -2329,11 +1972,6 @@ export function createAgent(app: AppContext, places?: {
     drawQuote(); focusComposer();
   }
 
-  /**
-   * The ⋯ of a message and a right click on it open one menu: beside the bubble only react, reply and ⋯
-   * show, so everything else is here. A colleague's message has its reactions above Reply, Copy, its work and Regenerate
-   * on the latest answer; the owner's has Reply, Copy and Edit or Cancel; a message still being sent has Copy and Cancel.
-   */
   function messageMenu(control: HTMLElement): void {
     const source = messageSource(control);
     const pending = !source && outgoing.some(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
@@ -2341,21 +1979,15 @@ export function createAgent(app: AppContext, places?: {
     const owner = !source || source.key === "question";
     const message = control.closest<HTMLElement>(".chat-message");
     const items: Parameters<typeof openActions>[1][number][] = [];
-    // A right click on a picture or a file in the message copies that one (the picture as an image, the file as a file).
     const pointedFile = contextMenuTarget()?.closest<HTMLElement>(".attachment-picture[data-attachment], .attachment-file[data-act=\"attachment-open\"][data-id]");
     const pointedId = pointedFile && message?.contains(pointedFile) ? (pointedFile.dataset.attachment ?? pointedFile.dataset.id ?? "") : "";
     const pointedPicture = !!pointedId && pointedFile!.classList.contains("attachment-picture");
-    // The name it was sent with, as shown: a file's line, a picture's own alt.
     const pointedName = (pointedFile?.querySelector(".me-file-t")?.textContent ?? pointedFile?.querySelector("img")?.getAttribute("alt")) || undefined;
-    // A picture the member sent is the message itself: its own Copy below copies it, so it is not offered twice.
     if (pointedId && !(pointedPicture && source?.picture)) items.push({ id: "copy-attachment", label: t(pointedPicture ? "chat.copyImage" : "chat.copyFile"), icon: "copy" });
     if (source) items.push({ id: "reply", label: t("chat.reply"), icon: "reply" });
     if (!source?.video) items.push({ id: "copy", label: t(source?.picture ? "chat.copyImage" : "chat.copy"), icon: "copy" });
-    // No 「查看過程」: how a reply was worked out is not shown.
-    // A greeting that came through stays: only a failed one is written again (its rerun button), never a second.
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
-    // 編輯 only on the owner's last message, decided now by the one rule (`ownerEditOf`, R-UI-163); 取消 while its work goes on.
     if (source && ownerAct && owner && ownerEditFor(source.turn) !== null) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });
     const reactions = source && !owner && message?.querySelector('[data-act="react-message"]') ? ownReaction(source.turn.reactions?.[source.key]) : null;
@@ -2386,14 +2018,8 @@ export function createAgent(app: AppContext, places?: {
     await regenerateTurn(source.turn);
   }
 
-  /**
-   * Answers a message again where it stands: the reply's own 重新產生, and what a finished sign-in does once (cli-signin.ts). The message
-   * takes its own place as an edit does (`replaceTurnId`), so the thread keeps one message, and an answer it had stays as its version
-   * (‹ ›). Its files go as the stored copies they are: nothing is read or stored again, and its pictures draw at once.
-   */
   async function regenerateTurn(turn: AgentTurn): Promise<void> {
     const member = memberId();
-    // A greeting has no question to send again: the core writes it again with the member's own model.
     if (turn.route === "greeting") {
       if (turn.status !== "error") return;
       regenerating.add(turn.id); render(true);
@@ -2429,15 +2055,12 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  // ---------- input ----------
-
   function rememberDraft(id: string, draft: ComposerDraft): void {
     drafts.set(id, draft);
     const bytes = (): number => [...drafts.values()].reduce((sum, item) => sum + item.files.reduce((size, file) => size + file.data.length, 0), 0);
     while (drafts.size > 1 && (drafts.size > 20 || bytes() > 64 * 1024 * 1024)) drafts.delete(drafts.keys().next().value!);
   }
 
-  /** A message as it was sent, for the composer or to send again; `asStored` takes every file as its stored copy, by id, without its bytes. */
   async function draftFor(turn: Pick<AgentTurn, "session_id" | "question" | "attachments" | "quote">, asStored = false): Promise<ComposerDraft> {
     const cached = asStored ? undefined : drafts.get(turn.session_id ?? "");
     if (cached) return cached;
@@ -2456,7 +2079,6 @@ export function createAgent(app: AppContext, places?: {
           draft.files.push({ id: ++fileIds, name: file.name, mime: stored.mime, data: stored.data, size });
           continue;
         } catch {
-          // Old metadata or a missing stored copy needs an explicit replacement from the owner.
         }
       }
       draft.missing.push({ ...file });
@@ -2480,28 +2102,17 @@ export function createAgent(app: AppContext, places?: {
     drawFile(); fit(); if (focus) focusComposer();
   }
 
-  /**
-   * 編輯 takes the owner's message back into the composer: its words, its files (by their stored copies, as chips) and its
-   * quote, the composer marked as replacing that turn. The message's bubble is not drawn while the composer holds it (`render`), and sending
-   * replaces the turn (`send`). Giving the edit up (`abandonEdit`) draws the message again, as it was.
-   */
   async function editMessage(control: HTMLElement): Promise<void> {
     const source = messageSource(control);
     if (!source || source.key !== "question") return;
-    // The rule decides again now, as the ⋯ offered it (R-UI-163): none for a message that is not the owner's last, the message's own
-    // bubble for one its member answered, the composer for one it has not answered yet.
     const how = ownerEditFor(source.turn);
     if (how === null) return;
     if (how === "bubble") { await editInBubble(source.turn); return; }
     if (replacing === source.turn.id) { focusComposer(); return; }
-    // A file still being read would be dropped when the composer is given the message: it is in the composer first.
     if (attaching) await attachQueue;
     const member = memberId(), epoch = attachmentEpoch, key = draftKey(), typed = input.value, held = files.length;
     const draft = await draftFor(source.turn);
-    // Words typed or a file added while the message's files were read are newer than the click: the composer keeps them.
     if (memberId() !== member || attachmentEpoch !== epoch || draftKey() !== key || input.value !== typed || files.length !== held) return;
-    // What the composer held before the edit comes back once the edit is sent or given up; it is never lost under it. Another edit
-    // taken up in its place keeps what was written in the first one, if it was changed, as one more thing that comes back.
     const before = replacing !== undefined
       ? editUntouched() ? editOrigin?.before : mergeDrafts(editOrigin?.before, heldDraft())
       : heldDraft();
@@ -2511,13 +2122,11 @@ export function createAgent(app: AppContext, places?: {
     render();
   }
 
-  /** What the composer holds as a draft, or nothing when it holds none: its words, files and quote (never a mark that it replaces a message). */
   function heldDraft(): ComposerDraft | undefined {
     if (!input.value && !files.length && !missingFiles.length && !composerQuote) return undefined;
     return { text: input.value, files: files.filter(file => !file.pending), missing: missingFiles.map(file => ({ ...file })), quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId };
   }
 
-  /** Two drafts as one, the first's words before the second's. */
   function mergeDrafts(first: ComposerDraft | undefined, second: ComposerDraft | undefined): ComposerDraft | undefined {
     if (!first || !second) return first ?? second;
     return {
@@ -2526,11 +2135,6 @@ export function createAgent(app: AppContext, places?: {
     };
   }
 
-  /**
-   * Words and files that come back to the owner's composer from elsewhere (a message stopped, cancelled or returned from the queue). The
-   * composer that holds an edit keeps it as it is, and they wait with what it held before 編輯, to come back with it; any other
-   * composer takes them after what it holds.
-   */
   function giveBack(draft: ComposerDraft): void {
     if (replacing !== undefined) {
       if (editOrigin?.turnId === replacing) editOrigin = { ...editOrigin, before: mergeDrafts(editOrigin.before, draft) };
@@ -2539,11 +2143,6 @@ export function createAgent(app: AppContext, places?: {
     restoreDraft(mergeDrafts(heldDraft(), draft)!);
   }
 
-  /**
-   * The message the composer holds for editing is no longer in the conversation (`gone` says the read covered it): the core would refuse
-   * to replace it, and nothing on the page shows what the composer would replace. The words stay as an ordinary draft after what the
-   * composer held before 編輯, and send as a new message.
-   */
   function releaseLostEdit(gone: boolean): void {
     if (replacing === undefined || !gone || turns.some(turn => turn.id === replacing)) return;
     const before = editOrigin?.turnId === replacing ? editOrigin.before : undefined;
@@ -2553,21 +2152,18 @@ export function createAgent(app: AppContext, places?: {
     saveComposerDraft();
   }
 
-  /** Puts back what the composer held before an edit, and keeps it as the conversation's draft again. */
   function resumeDraft(before: ComposerDraft | undefined): void {
     if (!before) return;
     restoreDraft(before);
     saveComposerDraft();
   }
 
-  /** Whether the composer still holds exactly what 編輯 gave it: the words, the files and the quote of the message. */
   function editUntouched(): boolean {
     const origin = editOrigin && editOrigin.turnId === replacing ? editOrigin.draft : null;
     return origin !== null && input.value === origin.text && files.length === origin.files.length && files.every(file => origin.files.includes(file))
       && missingFiles.length === origin.missing.length && JSON.stringify(composerQuote ?? null) === JSON.stringify(origin.quote ?? null);
   }
 
-  /** Gives the edit up: the message is drawn again, unchanged, and the composer holds what it held before 編輯. Nothing was sent. */
   function abandonEdit(): void {
     if (replacing === undefined) return;
     const before = editOrigin?.turnId === replacing ? editOrigin.before : undefined;
@@ -2582,13 +2178,8 @@ export function createAgent(app: AppContext, places?: {
     resumeDraft(before);
   }
 
-  /** Whether the editor's 送出 has something to send: the composer's rule, with every file of the original there. */
   const editSendable = (text: string, draft: ComposerDraft): boolean => draft.missing.length === 0 && typedQuestion(text, draft.files.length > 0) !== null;
 
-  /**
-   * 編輯 on a message its member already answered (R-UI-163): the message's own bubble becomes the editor, where it stands, with its
-   * words, its files and its quote; the composer is not touched. Sending it keeps the first exchange as a version of the message.
-   */
   async function editInBubble(turn: AgentTurn): Promise<void> {
     if (state.bubbleEditing?.turnId === turn.id) { focusEditor(); return; }
     const member = memberId(), key = draftKey();
@@ -2597,7 +2188,6 @@ export function createAgent(app: AppContext, places?: {
     openEditor(turn.id, draft);
   }
 
-  /** The owner's message turns into an editor where it stands; the newest version is the one edited. */
   function openEditor(turnId: number, draft: ComposerDraft): void {
     const carried: ComposerDraft = { ...draft, files: [...draft.files], missing: draft.missing.map(file => ({ ...file })), replacing: turnId };
     bubbleEdit = { key: draftKey(), draft: carried };
@@ -2616,7 +2206,6 @@ export function createAgent(app: AppContext, places?: {
     if (redraw) render();
   }
 
-  /** The focus in the editor, the caret at the end of its words, and the editor in view. */
   function focusEditor(): void {
     const field = thread.querySelector<HTMLTextAreaElement>("[data-edit-input]");
     if (!field) return;
@@ -2625,11 +2214,6 @@ export function createAgent(app: AppContext, places?: {
     field.closest("[data-msg-editor]")?.scrollIntoView({ block: "nearest" });
   }
 
-  /**
-   * Sends the words of the editor in the bubble as the message's new version: the same call as the composer's edit (`replaceTurnId`,
-   * the same files and quote), and the core keeps the first exchange as version 1. The edit stands in the message's place while it
-   * is on its way; a send that fails opens the editor again with the words as they were typed.
-   */
   async function sendBubbleEdit(): Promise<void> {
     const editing = state.bubbleEditing, held = bubbleEdit;
     if (!editing || !held || held.key !== draftKey()) return;
@@ -2646,7 +2230,6 @@ export function createAgent(app: AppContext, places?: {
       files: outgoingFiles(sending), replaces: turns.find(turn => turn.id === editing.turnId) };
     outgoing.push(mine);
     closeEditor(false);
-    // The edit stands where its message stood: the reader stays where they are.
     render();
     askingMember = member;
     try {
@@ -2656,7 +2239,6 @@ export function createAgent(app: AppContext, places?: {
       if (askingMember === member) askingMember = null;
       outgoing = outgoing.filter(item => item !== mine);
       toaster.info(describeError(err));
-      // Its place is back, open again with the words as they were typed.
       if (memberId() === member && conversationId() === sentConversation && turns.some(turn => turn.id === editing.turnId)) openEditor(editing.turnId, draft);
       else render();
       return;
@@ -2669,11 +2251,6 @@ export function createAgent(app: AppContext, places?: {
     render();
   }
 
-  /**
-   * ‹ or › under an edited message's bubble (R-UI-163): the version before or after it, the message and what its member answered it
-   * with, for the owner to read. An earlier version is read from the core once; the newest is the history's own turn. What the member
-   * reads is never changed by it. The pressed button keeps the focus (the other one when it reached an end).
-   */
   async function showVersion(control: HTMLElement, step: -1 | 1): Promise<void> {
     const id = Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id);
     const live = turns.find(turn => turn.id === id), versions = live?.versions ?? 1;
@@ -2696,16 +2273,13 @@ export function createAgent(app: AppContext, places?: {
     wanted?.focus({ preventScroll: true });
   }
 
-  /** Whether the work the composer's slot stands for is the one of the message the composer holds for editing (its member still thinking). */
   function editHoldsTask(): boolean {
     const edited = replacing !== undefined ? turns.find(turn => turn.id === replacing) : undefined, task = edited && composerTask();
     return !!task && (task.key === `request:${edited.session_id}` || (edited.task !== undefined && edited.task !== null && task.key === `task:${edited.task.id}`));
   }
 
-  /** The displayed slot and its action always refer to the same reply in this conversation. */
   function composerTask() {
     const member = memberId();
-    // Speaking: the button ends the recording and sends it, so it is not Stop (that comes once something has been sent); Esc cancels.
     if(listening&&voiceMember===member)return {key:`listening:${listeningRun}`,state:"recording" as const,stop:()=>api.cancelSession()};
     const turn = newestMatch(own(), turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
     const task = turn?.task;
@@ -2717,7 +2291,6 @@ export function createAgent(app: AppContext, places?: {
     if (turn?.session_id) return { key: `request:${turn.session_id}`, state: "running" as const, stop: () => api.agentStop(turn.session_id!, member) };
     const sent = outgoing.find(belongs);
     if (sent) return { key: `request:${sent.requestId}`, state: "ack" as const, stop: () => api.agentStop(sent.requestId, member) };
-    // Before agent.turn exists, the native controller alone owns transcription/routing and its session.
     if (hearingBelongs()) return { key: `voice:${hearing!.since}`, state: "ack" as const, stop: () => api.cancelSession() };
     return null;
   }
@@ -2726,18 +2299,12 @@ export function createAgent(app: AppContext, places?: {
     const task = composerTask();
     if (!task) patchHTML(voiceButton, avatarHTML({ size: 32, avatar: null }));
     voiceButton.setAttribute("aria-label", t("agent.voice"));
-    // A conversation still being read only leaves the button unavailable: no line under the composer moves it about.
     voiceButton.disabled = !task && conversationId() === undefined;
     if (task) { if (!listening || voiceMember !== memberId()) voice.drop(); voiceButton.classList.remove("vm-away"); }
     drawTaskSlot(composer, task ? question ? "waiting" : task.state : "idle", task !== null && stoppingComposerTasks.has(task.key));
     watchStop();
   }
 
-  /**
-   * Stop is the page's claim that something is in progress, and the page only knows what its last read said. A turn the core
-   * ended while no event reached the page (a core that restarted and swept its rows, a window that was hidden, a dropped
-   * message) would keep Stop on for ever, since nothing reads again. So while Stop shows, the live turns are read now and then; once it does not, nothing is (R-PUMP-03).
-   */
   function watchStop(): void {
     const task = composerTask();
     if (!task || task.state === "recording" || !visible) { clearTimeout(stopRecheck); stopRecheck = undefined; return; }
@@ -2776,7 +2343,6 @@ export function createAgent(app: AppContext, places?: {
     if (visible) void load(false);
   }
 
-  /** 取消 in the ⋯ of a message the owner chose to take back (one on its way or waiting its turn); Stop is `stopComposerTask`. */
   async function cancelMessage(control: HTMLElement): Promise<void> {
     const source = messageSource(control);
     const cardTurnId = control.dataset.act === "cancel-secret-turn" ? Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id) : undefined;
@@ -2802,7 +2368,6 @@ export function createAgent(app: AppContext, places?: {
     finally { retracting.delete(session); }
   }
 
-  /** 「立即送出」 on a queued bubble: the core ends the work in progress and starts this message; the thread then follows the turns. */
   async function sendNow(control: HTMLElement): Promise<void> {
     const turn = messageSource(control)?.turn;
     if (!turn?.session_id || turn.status !== "queued" || sendingNow.has(turn.id)) return;
@@ -2815,7 +2380,6 @@ export function createAgent(app: AppContext, places?: {
     finally { sendingNow.delete(turn.id); }
   }
 
-  /** Connect or Cancel on a connector card. The core answers at once and tells each new state (`AgentTurn`). */
   async function cardAction(act: HTMLElement): Promise<void> {
     const id = act.dataset.card ?? "";
     (act as HTMLButtonElement).disabled = true;
@@ -2823,7 +2387,6 @@ export function createAgent(app: AppContext, places?: {
       if (act.dataset.act === "card-cancel") await api.cardCancel(id);
       else {
         const result = await api.cardConnect(id);
-        // Not started while the card still waits: another card's sign-in holds the browser.
         if (!result.started && ["pending", "failed", "cancelled"].includes(result.card.state)) {
           toaster.info(t("card.busy"));
           (act as HTMLButtonElement).disabled = false;
@@ -2835,7 +2398,6 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  /** Focus the credential form already mounted in its originating conversation card. */
   async function cardSetup(act: HTMLElement): Promise<void> {
     act.closest("[data-connector]")?.querySelector<HTMLInputElement>("[data-setup-field]")?.focus();
   }
@@ -2845,11 +2407,6 @@ export function createAgent(app: AppContext, places?: {
     return { connected: result.started || !["pending", "failed", "cancelled"].includes(result.card.state), error: result.card.error ?? undefined };
   });
 
-  /**
-   * Save the key typed into a secret card. It is read from the field here, the field is emptied before the
-   * call, and the key goes to the core's vault through `integrations.card_save` and to nothing else. The
-   * card's new states come back as `AgentTurn`.
-   */
   async function secretSave(act: HTMLElement): Promise<void> {
     const field = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("input[data-secret-input]");
     if (!field || !field.value.trim()) return;
@@ -2868,7 +2425,6 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  /** Try again, 我完成了 or 停止 on a card: the core answers at once and tells each new state (`AgentTurn`). */
   async function taskCardAction(act: HTMLElement): Promise<void> {
     const id = act.dataset.card ?? "";
     const buttons = [...(act.closest(".connector-card")?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
@@ -2886,11 +2442,6 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  /**
-   * 拒絕, 一律允許 or 允許一次 on a permission card. The question of an `ask` card is the one the window holds, answered as
-   * the gold card answers it (the shell passes the answer on); a `run` card (a task that went on after the computer was
-   * given back) has its own door in the core, and gives the digest of the action it shows.
-   */
   async function permissionAnswer(act: HTMLElement): Promise<void> {
     if (act.dataset.source === "background") return;
     const id = act.dataset.card ?? "";
@@ -2932,8 +2483,6 @@ export function createAgent(app: AppContext, places?: {
     const inputs = field?.closest(".secret-card")?.querySelectorAll<HTMLInputElement>("input");
     if (inputs && save) save.disabled = [...inputs].some(input => !input.value.trim());
   });
-  // The words of an editor in a bubble are kept where a redraw can find them; 送出 follows the composer's rule, and Enter sends
-  // with the composer's own newline rule (Shift+Enter, never while an input method composes).
   thread.addEventListener("input", (e) => {
     const field = (e.target as Element).closest<HTMLTextAreaElement>("[data-edit-input]");
     if (!field || !state.bubbleEditing || !bubbleEdit) return;
@@ -2981,7 +2530,6 @@ export function createAgent(app: AppContext, places?: {
       case "open-routine":
         void Promise.all([api.routinesList(Number(act.dataset.routineMember ?? memberId())), api.membersList()]).then(([routines, team]) => {
           const routine = routines.routines.find(r => r.id === Number(act.dataset.routine));
-          // To read: its member changes it in the conversation.
           if (routine) openRoutineView(routine, team.members);
           else toaster.info(t("members.profile.noRoutines"));
         }).catch(error => toaster.info(describeError(error)));
@@ -2989,12 +2537,8 @@ export function createAgent(app: AppContext, places?: {
       case "search":
       case "search-close":
         break;
-      // One choice, 建立副本 with a line saying what follows (a file saved, or a publish request prepared on GitHub; never a link), and only that asks the member to package itself.
       case "share-member": {
         const member = memberId();
-        // Its mark is the member itself, twice: the copy that is about to be made.
-        // A drawing, not the member at work: it takes no presence, so it never moves with what the member does.
-        // Each is drawn at a whole size of its own (a scaled slime lands on a fraction of a pixel and blurs, R-UI-63).
         const face = (size: number): string => members.faceOf(member, size).replace(/ data-presence-member="\d+"/g, "");
         openMenu(act, [], "", () => {}, undefined, [{ label: t("template.copyTitle"), desc: t("template.copyHint"), ...(face(24) ? { mark: `<span class="share-faces">${face(20)}${face(24)}</span>` } : { icon: "copy" as const }),
           run() { closeMenu(); askInChat(member, "share-template"); } }], { className: "share-card" });
@@ -3011,7 +2555,6 @@ export function createAgent(app: AppContext, places?: {
         break;
       case "peer-chat":
         peer?.close();
-        // What this member sent colleagues, and what colleagues said to it (its exchange turns), are one conversation.
         peer = openPeerChat(memberChat, act, () => turns.flatMap(turn => [...(turn.handoffs ?? []), ...(exchangeTurn(turn) ? [exchangeView(turn)] : [])]),
           (id, fallback) => ({ name: members.nameOf(id) || fallback, face: members.faceOf(id, 28), accent: members.accentOf(id) }), () => { peer = null; });
         break;
@@ -3184,7 +2727,6 @@ export function createAgent(app: AppContext, places?: {
     }
   });
 
-  /** Send pressed while this thread is being recorded (toggle mode) ends the recording with the composer, as the voice button's own press does. */
   const sendOrEndRecording = (): void => {
     const holding = input.value.trim() !== "" || files.length > 0 || composerQuote !== undefined;
     if (holding && listening && voiceMember === memberId() && voiceConversation === conversationId() && app.device().dictation_mode !== "hold") void endVoice();
@@ -3203,22 +2745,14 @@ export function createAgent(app: AppContext, places?: {
     const task = composerTask();
     return visible && !roomPane.active && task ? {
       key: task.key, immediate: task.key.startsWith("listening:") || task.key.startsWith("voice:"), button: voiceButton, hint: t("common.cancelAgain"),
-      // Escape twice is the Stop button: the core decides whether anything of the reply was shown (R-CHAT-STOP-02). It never takes the
-      // message back on its own, which once removed a message its member had already answered.
       cancel: () => { void (listening ? api.cancelSession() : stopComposerTask()).catch(error => toaster.info(describeError(error))); },
     } : null;
   });
-  // Escape in the composer that holds a message taken back for editing gives the edit up: at once while the composer still holds what 編輯
-  // gave it, and as the app's other cancels (a task's Stop) once it changed: the first press arms the slot's cancel, the second within 1.5 s
-  // gives it up. A task that works (or a recording) keeps its own Escape; this one is for the composer when nothing else is, or when
-  // the work is the edited message's own (its member still thinking about it, R-UI-163): the edit is what the owner is doing then.
   const composerEditTarget = () => visible && !roomPane.active && replacing !== undefined && (composerTask() === null || editHoldsTask()) ? {
       key: `edit:${replacing}`, immediate: editUntouched(), button: voiceButton, hint: t("common.cancelAgain"),
       cancel: abandonEdit,
     } : null;
   cancelGesture().register(() => document.activeElement === input ? composerEditTarget() : null);
-  // Escape in the editor of a bubble leaves it: at once while its words are the original's, and as the app's other cancels once they
-  // changed (the first press arms 取消, the second within 1.5 s leaves). It comes before the composer's while the focus is in it.
   const bubbleEditTarget = (focused: boolean) => {
     const field = thread.querySelector<HTMLTextAreaElement>("[data-edit-input]");
     const cancel = field?.closest("[data-msg-editor]")?.querySelector<HTMLElement>('[data-act="edit-cancel"]');
@@ -3237,7 +2771,6 @@ export function createAgent(app: AppContext, places?: {
   });
   bindFilePaste(input, pasted => { void attachAll(pasted); }, fit, () => files.map(file => file.name));
 
-  // The voice button records while held. Capture the destination on press, before navigation can change it.
   let voicePointer: { id: number; member: number; conversation?: number } | null = null;
   let suppressVoiceClick = false;
   voiceButton.addEventListener("pointerdown", (e) => {
@@ -3259,13 +2792,8 @@ export function createAgent(app: AppContext, places?: {
   voiceButton.addEventListener("pointercancel", e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
   voiceButton.addEventListener("lostpointercapture", e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
   voiceButton.addEventListener("click", e => {
-    // A browser click follows pointerup even after a hold. Keyboard/assistive clicks stay usable.
     if (e.detail > 0 && suppressVoiceClick) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, { capture: true });
-  // A key held on the button is let go wherever the focus is by then: the release is heard on the
-  // whole page, for the key that pressed it, once; a window that loses the focus lets it go too.
-  // (The button stays where it is while the picture is up, but the focus may still move: the
-  // approval card can take the composer's place.)
   let heldKey: string | null = null;
   const releaseKey = (): void => {
     heldKey = null;
@@ -3287,13 +2815,6 @@ export function createAgent(app: AppContext, places?: {
     if (heldKey !== null) releaseKey();
   });
 
-  /**
-   * A page of the Library opens as the page itself (R-PAGE-08):
-   * the details panel folds, the page's view stands at once and the page takes its place when its card is drawn in the
-   * thread (its turn is read quietly, in its own conversation if that is another). The card is still the page's one home
-   * (its frame, revisions and what the member is told it is called), so what stands behind the view is the thread, hidden.
-   * Putting the page away puts back what the press found: the panel on its Library tab, the conversation, and the thread where it was.
-   */
   let libraryReturn: { member: number; conversation: number | undefined; bottom: boolean; top: number; window: ReturnType<typeof turnWindow.snapshot>; spoke: boolean } | null = null;
   async function openLibraryPage(page: { id: string; title: string; conversation?: number; turn: number }): Promise<void> {
     const back = { member: memberId(), conversation: conversationId(), bottom: atBottom(), top: scroller.scrollTop, window: turnWindow.snapshot(), spoke: false };
@@ -3304,7 +2825,6 @@ export function createAgent(app: AppContext, places?: {
       if (conversation !== undefined && conversation !== back.conversation) openConversation(back.member, conversation, page.turn, true);
       else if (!thread.querySelector(`.tn[data-id="${page.turn}"]`)) await revealTurn(page.turn);
     } catch (error) {
-      // The turn could not be read: nothing is left open, and everything the press found is put back.
       pagesHost.close();
       toaster.info(describeError(error));
       return;
@@ -3313,7 +2833,6 @@ export function createAgent(app: AppContext, places?: {
   }
   function leaveLibraryPage(back: NonNullable<typeof libraryReturn>): void {
     if (libraryReturn === back) libraryReturn = null;
-    // The owner went to another member meanwhile: nothing here is theirs to put back.
     if (memberId() !== back.member || roomPane.active) return;
     const away = back.conversation !== undefined && conversationId() !== back.conversation && !back.spoke;
     const place = (): void => {
@@ -3363,8 +2882,6 @@ export function createAgent(app: AppContext, places?: {
     if (event.type === "Hotkey" && event.kind === "cancel_key" && visible ) cancelGesture().press();
     if (event.type === "Hotkey" && event.kind === "cancel_reset") cancelGesture().clear();
     members.follow(event);
-    // A restarted core ended what the last run left (turns expired, tasks interrupted) and told the page only that it is ready:
-    // the live turns are read again (R-PUMP-03).
     if (event.type === "CoreReady") {
       for (const member of conversationCache.keys()) conversationsDirty.add(member);
       staleHistory.set(memberId(), (staleHistory.get(memberId()) ?? 0) + 1);
@@ -3376,7 +2893,6 @@ export function createAgent(app: AppContext, places?: {
     if (event.type === "BrainsChanged") void readSignin();
     if (event.type === "MembersChanged") slashMenu.invalidate();
     if (wantsRefresh(event)) {
-      // a turn of another thread changes only that member's row
       if (event.type === "WorkerChanged") {
         for (const turn of turns) if (turn.task?.id === event.task_id || turn.handoffs?.some(handoff => handoff.task_id === event.task_id)) dirtyTurnIds.add(turn.id);
         const loaded=hasWorkerTask(turns,event.task_id);
@@ -3384,7 +2900,6 @@ export function createAgent(app: AppContext, places?: {
         scheduleRefresh(loaded ? 0 : 1000+REFRESH_DELAY_MS);
       }
       else if (event.type === "AgentTurn" && (event.member_id ?? RAPHAEL_ID) === memberId()) { desktop.refreshStatus(); dirtyTurnIds.add(event.turn_id); scheduleRefresh(); }
-      // Loaded running work changes history; activity and turn events own the roster's state and preview.
       if (event.type !== "WorkerChanged" || event.state !== "running" || !hasWorkerTask(turns, event.task_id)) members.changed(event.type === "WorkerChanged" ? 1000 : undefined);
     }
     waiting?.follow(event);
@@ -3418,8 +2933,6 @@ export function createAgent(app: AppContext, places?: {
         }
         listening = false;
         voiceRequested = false;
-        // The recording is over: the flyer goes back into the composer, over a page as anywhere (held over a
-        // page until the words came back, it stayed after the send). The page's own line says the member is at work (R-VC-04).
         voice.down();
         if (event.phase === "cancelled" || event.phase === "failed") takeBackVoiceDraft();
         drawComposerTask();
@@ -3438,8 +2951,6 @@ export function createAgent(app: AppContext, places?: {
     presentationVersion++;
     drawFaces();
     void members.load();
-    // A line that the new picture changes differs in its HTML and is replaced by the next draw. The ones it does not change stay:
-    // the start-up reads (the emblem texture, the owner's picture) end after the first draw and must not cost the reader every line.
     if (visible) render();
   });
 
@@ -3467,7 +2978,6 @@ export function createAgent(app: AppContext, places?: {
     void members.load().then(async () => {
       if (jump !== memberJump) return;
       members.select(memberId);
-      // Words handed with the member (the calendar's ask for a routine) wait in its composer once it is the open one.
       if (typeof draft === "string" && jump === memberJump && memberId === members.current()) { putDraft(draft.slice(0, TYPED_MAX_CHARS)); focusComposer(); }
       if (!turnId) return;
       await load(false);
@@ -3484,8 +2994,6 @@ export function createAgent(app: AppContext, places?: {
       el.querySelector<HTMLElement>(`.tn[data-id="${turnId}"]`)?.scrollIntoView({ block: "center" });
     }).catch(error => toaster.info(describeError(error)));
   });
-
-  // ---------- the way back (nav-history.ts) ----------
 
   function currentChatPlace(): ChatPlace {
     const room = currentRoomId();
@@ -3530,10 +3038,7 @@ export function createAgent(app: AppContext, places?: {
     showChatPlace,
     show(arg) {
       const wasVisible = visible;
-      // The member settings page (member-settings.ts) is asked for by the gear; any other way here is the conversation.
       const settingsFor = typeof arg === "string" && arg.startsWith("member-settings:") ? Number(arg.slice("member-settings:".length)) : null;
-      // The settings page hides the conversation, and a hidden scroller forgets its place: it is remembered as the page
-      // opens and put back as the page is left (back from the settings the thread was not at the bottom).
       if (settingsFor !== null && !members.settings.isOpen() && !roomPane.active) chatPlace = wasVisible && !scroller.hidden ? { bottom: atBottom(), top: scroller.scrollTop } : { bottom: true, top: 0 };
       const leavingSettings = settingsFor === null && members.settings.isOpen();
       if (settingsFor === null) members.closeSettings();
@@ -3541,18 +3046,13 @@ export function createAgent(app: AppContext, places?: {
       if (!wasVisible) beginOpening();
       visible = true;
       if (arg === "computer") { if (roomPane.active) roomPane.close(); members.computer(); }
-      // Raphael's own conversation space, from the account menu and where an app handed over from the connections is set up
-      // (connections.ts askConnect). Chosen outright, so that a roster still on its way does not take the page to the chief.
       if (arg === "raphael") { if (roomPane.active) roomPane.close(); members.select(RAPHAEL_ID); }
-      // The thread is asked for before anything else on the page: the core answers in order.
       const draft = draftText(arg);
       const refocus = (): void => {
         if (!members.settings.isOpen() && (!wasVisible || draft !== null)) focusComposer();
       };
-      // The page opens at the newest turn, and with the question that waits, if one does.
       void load(false).then(() => {
         if (visible && !scroller.hidden && (!wasVisible || draft !== null)) {
-          // A page just opened is placed once, by finishOpening, when its thread and its boundary are both known.
           if (openingThread) finishOpening();
           else if (unreadFrom === null) scroller.scrollTop = scroller.scrollHeight;
         }
@@ -3568,7 +3068,6 @@ export function createAgent(app: AppContext, places?: {
       dropResize?.observe(composer);
       dropResize?.observe(askCard);
       dropResize?.observe(draftPanel.el);
-      // The roster is read as the page comes on screen; while it stays there, the core's events keep it current.
       if (!wasVisible) void members.load();
       if (settingsFor === null && (!wasVisible || leavingSettings)) {
         statusConversationOpened();
@@ -3576,8 +3075,6 @@ export function createAgent(app: AppContext, places?: {
       }
       void readQuotas();
       void readSignin();
-      // A draft goes into the field at once; the composer may give way to a question, which takes the
-      // focus away: it is given back once that is known.
       if (draft !== null) putDraft(draft);
       void api
         .agentQuestionOpen()

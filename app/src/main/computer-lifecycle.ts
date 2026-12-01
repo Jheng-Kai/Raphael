@@ -37,7 +37,6 @@ export function mountComputerLifecycle(holder: HTMLElement, member: () => number
     const action = maintenanceActions.find(action => action === button.dataset.computerMaintain);
     if (!action || captured.lifecycle) return;
     if (action !== 'reset') { void perform(action, captured); return; }
-    // The shared red confirmation every destructive action asks in (R-UI-146, R-UI-184), naming whose computer it is.
     void confirmDelete('', { words: { title: t('desktop.resetConfirm'), hint: `${t('desktop.resetHint')} ${scope(captured)}`, action: t('desktop.reset') } })
       .then(yes => { if (yes && owner === member()) void perform('reset', captured); });
   });

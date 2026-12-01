@@ -1,6 +1,3 @@
-"""An ordinary skill or plugin is never refused for its size, its depth or its files; the one guard that stays names what it
-stopped (#355)."""
-
 import json
 import re
 
@@ -14,7 +11,6 @@ NL = chr(10)
 
 
 def detail(error):
-    """The cause the window says in words: the object the core appends to its message."""
     found = re.search(r"\[\[(\{.*\})\]\]$", str(error.value), re.S)
     return json.loads(found[1]) if found else {}
 

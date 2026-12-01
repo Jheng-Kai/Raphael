@@ -1,5 +1,3 @@
-"""The real worker offers member tools and waits for approval before a profile write."""
-
 import pytest
 
 from raphael_core.agent.policy import Action
@@ -34,8 +32,6 @@ async def test_background_rechecks_connection_grant_at_execution(rig, allowed):
 
 
 def test_a_task_runs_composio_tools_only_of_the_apps_its_member_was_given():
-    """#350: a member given Google Sheets but not Gmail (its list became explicit when one app was switched off) keeps
-    Composio's router in its tasks and routines, and the worker refuses a call of a Gmail tool through it."""
     from types import SimpleNamespace
     from raphael_core.background.service import BackgroundService
     toolkit = {"GOOGLESHEETS": "composio:googlesheets", "GMAIL": "composio:gmail"}
@@ -50,11 +46,10 @@ def test_a_task_runs_composio_tools_only_of_the_apps_its_member_was_given():
     assert not allows(execute, {"tools": [{"tool_slug": "GMAIL_FETCH_EMAILS", "arguments": {}}]})
     assert not allows(execute, {"tools": [{"tool_slug": "GOOGLESHEETS_BATCH_UPDATE", "arguments": {}},
                                           {"tool_slug": "GMAIL_FETCH_EMAILS", "arguments": {}}]})
-    assert not BackgroundService._member_allows(service, 2, search)  # a member that is gone
+    assert not BackgroundService._member_allows(service, 2, search)
 
 
 def profile_update_task(rig, tmp_path, mode, routine, replies):
-    """A background task asked to change a member's personality, in the permission `mode`; the model's `replies` follow its call."""
     rig.service._settings.set("action_mode", mode)
     members = MembersService(rig.conn, tmp_path, background=rig.service, memory=None)
     members.register(rig.rpc)

@@ -1,5 +1,3 @@
-"""Tests for the character error rate that the evaluation tools report."""
-
 import pytest
 
 from raphael_core.evaluate.metrics import cer, edit_distance, normalize_for_cer
@@ -26,8 +24,8 @@ def test_cer_of_identical_text_is_zero():
 
 
 def test_cer_counts_insertions_and_deletions():
-    assert cer("今天天氣", "今天") == pytest.approx(2 / 4)  # two deleted
-    assert cer("今天", "今天天氣") == pytest.approx(2 / 2)  # two inserted: more than the reference
+    assert cer("今天天氣", "今天") == pytest.approx(2 / 4)
+    assert cer("今天", "今天天氣") == pytest.approx(2 / 2)
     assert cer("今天天氣", "") == 1.0
 
 
@@ -46,7 +44,6 @@ def test_cer_treats_full_width_letters_as_the_same_as_plain_ones():
 
 
 def test_cer_leaves_japanese_kanji_alone():
-    # 会 is Japanese here: turning it into 會 on one side only would count a mistake that is not.
     assert cer("明日の会議は三時から。", "明日の会議は三時から") == 0.0
 
 

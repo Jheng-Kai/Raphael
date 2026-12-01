@@ -1,7 +1,3 @@
-"""What the member reads about the Computer panel never sends the owner there instead of an answer (#344): a member asked a
-question in chat told the owner to look at a blank panel. The answer goes in the reply; the panel shows a page only when
-the owner asked to see one."""
-
 import re
 
 import pytest

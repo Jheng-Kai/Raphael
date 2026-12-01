@@ -1,8 +1,3 @@
-"""What a Chrome no one sees cannot ask: a permission prompt, a passkey sheet, the site's own sign-in prompt (HTTP
-authentication) and a file chooser. Headless on a Mac (#308), on a desktop of its own on Windows, each was left waiting
-for an answer nobody could give. A permission and a passkey are now answered at once, a sign-in prompt by the owner in
-the view, and a file chooser by the member's browser_upload or the owner's own files."""
-
 import asyncio
 import base64
 import contextlib
@@ -25,8 +20,6 @@ NATIVE = pytest.mark.skipif(chrome_executable() is None or bool(os.environ.get("
 
 
 class Recorder:
-    """A CDP connection that answers every command and remembers it."""
-
     def __init__(self):
         self.calls = []
         self.reader = asyncio.get_running_loop().create_future()
@@ -74,7 +67,6 @@ async def test_every_tab_hands_over_its_file_chooser_and_sign_in_prompt_and_hold
                                                       "requestStage": "Request"}], "handleAuthRequests": True}
         assert sent["WebAuthn.enable"] == {"enableUI": False}
         options = sent["WebAuthn.addVirtualAuthenticator"]["options"]
-        # It holds no passkey and verifies no one, so each request ends at once instead of waiting for a sheet.
         assert (options["transport"], options["isUserVerified"], options["automaticPresenceSimulation"]) == (
             "internal", False, True)
         assert tab.ready
@@ -87,7 +79,6 @@ async def test_a_permission_a_page_asks_for_is_settled_before_any_page_runs():
     denied = {permission["name"] for permission, setting in host_browser.PERMISSIONS if setting == "denied"}
     assert {"notifications", "geolocation", "camera", "microphone", "clipboard-read", "display-capture"} <= denied
     assert "storage-access" in granted and not granted & denied
-    # The clipboard is the owner's own on Windows: a page never gets to write it unasked.
     assert "clipboard-write" not in granted | denied
 
 
@@ -108,7 +99,6 @@ async def test_a_sites_sign_in_prompt_waits_for_the_owner_and_a_proxys_is_refuse
         first = tab.auth
         assert (first["origin"], first["realm"], first["scheme"]) == ("https://intranet.example.test", "Staff", "basic")
         assert tab.auth_opened.is_set()
-        # A newer prompt replaces it, and the older one is cancelled.
         browser._event("Fetch.authRequired", challenge("second"), "session")
         await settled(browser)
         assert cancel("first") in browser.cdp.calls
@@ -118,7 +108,6 @@ async def test_a_sites_sign_in_prompt_waits_for_the_owner_and_a_proxys_is_refuse
         assert browser.cdp.calls[-1] == ("Fetch.continueWithAuth", {"requestId": "second", "authChallengeResponse": {
             "response": "ProvideCredentials", "username": "staff", "password": "s3cret"}}, "session")
         assert tab.auth is None and not tab.auth_opened.is_set() and tab.auth_timer is None
-        # One left by a navigation Chrome abandoned for another goes with the next document.
         browser._event("Fetch.authRequired", challenge("third"), "session")
         browser._event("Page.frameNavigated", {"frame": {"id": "frame", "url": "https://example.test/"}}, "session")
         assert tab.auth is None and tab.auth_timer is None
@@ -149,7 +138,6 @@ async def test_a_navigation_that_meets_a_sign_in_prompt_reports_it_at_once(tmp_p
         data, blocks = await asyncio.wait_for(HostComputerTools.guarded(tab, navigation), 5)
         assert data["status"] == "sign_in_prompt" and data["sign_in_prompt"] == tab.auth and blocks == []
         assert "request_takeover" in data["note"] and "sign_in" in data["note"]
-        # The page shown before stays usable while the prompt waits, and each result names the prompt.
         data, _ = await HostComputerTools.guarded(tab, read)
         assert data == {"tab_id": tab.id, "sign_in_prompt": tab.auth}
         browser._event("Page.fileChooserOpened", {"frameId": "frame", "mode": "selectMultiple", "backendNodeId": 7},
@@ -191,7 +179,6 @@ async def test_browser_upload_gives_the_chooser_work_files_only(tmp_path, conn):
     async def upload(*paths, chooser_id=chooser["chooser_id"], approver="user"):
         return await tools.upload(1, browser, tab, {"chooser_id": chooser_id, "paths": list(paths)}, approver)
 
-    # Files leave for the site: only the owner's yes for this very upload lets them go, as for an outward click.
     with pytest.raises(BrowserError, match="browser_owner_approval_required"):
         await upload("report.pdf", approver="auto")
 
@@ -209,7 +196,6 @@ async def test_browser_upload_gives_the_chooser_work_files_only(tmp_path, conn):
     assert browser.cdp.calls == []
     result = await upload("report.pdf")
     assert (result["status"], result["files"]) == ("files_chosen", ["report.pdf"])
-    # Chrome gets a copy in the private profile, read through the file opened in the work folder.
     [(method, params, session)] = browser.cdp.calls
     copy = Path(params["files"][0])
     assert (method, params["backendNodeId"], session) == ("DOM.setFileInputFiles", 7, "session")
@@ -221,8 +207,6 @@ async def test_browser_upload_gives_the_chooser_work_files_only(tmp_path, conn):
 
 @pytest.mark.skipif(os.name == "nt", reason="links need privileges on Windows; its open handle's final path is the same check")
 async def test_browser_upload_never_sends_a_file_swapped_for_a_link_after_its_checks(tmp_path, conn):
-    """The member's own commands can change its work folder while browser_upload runs: a file, or a folder on its path,
-    swapped for a link to a private file once the checks passed must not reach the site (Codex review of #348)."""
     tools = HostComputerTools(LocalVm(tmp_path, settings=SettingsStore(conn)), conn, BROWSER_OPEN)
     workspace = tools.folders(1)[0]
     (workspace / "docs").mkdir(parents=True)
@@ -247,7 +231,6 @@ async def test_browser_upload_never_sends_a_file_swapped_for_a_link_after_its_ch
         (workspace / "docs").rmdir()
         (workspace / "docs").symlink_to(secret)
 
-    # A folder above the work folder itself: its whole path leads into another copy of the same names.
     other = tmp_path / "other"
     (other / workspace.relative_to(tmp_path) / "docs").mkdir(parents=True)
     (other / workspace.relative_to(tmp_path) / "docs" / "report.pdf").write_text("a private key")
@@ -271,8 +254,6 @@ async def test_browser_upload_never_sends_a_file_swapped_for_a_link_after_its_ch
 
 @pytest.mark.skipif(os.name == "nt", reason="links need privileges on Windows")
 async def test_an_upload_that_fails_keeps_none_of_its_copies(tmp_path, conn):
-    """Copies are made one by one before Chrome gets them: a later file refused, or a chooser the page replaced while they
-    were made, leaves none behind in the private profile (Codex review of #348)."""
     tools = HostComputerTools(LocalVm(tmp_path, settings=SettingsStore(conn)), conn, BROWSER_OPEN)
     workspace = tools.folders(1)[0]
     workspace.mkdir(parents=True, exist_ok=True)
@@ -307,8 +288,6 @@ async def test_an_upload_that_fails_keeps_none_of_its_copies(tmp_path, conn):
 
 
 async def test_a_copy_whose_upload_was_stopped_meanwhile_is_removed_once_made(tmp_path, conn, monkeypatch):
-    """A copy is made in a thread, which a stopped upload (the member's turn stopped, a timeout) cannot stop: once made it
-    is removed, so no copy stays that Chrome never gets (Codex review of #348)."""
     import threading
     tools = HostComputerTools(LocalVm(tmp_path, settings=SettingsStore(conn)), conn, BROWSER_OPEN)
     workspace = tools.folders(1)[0]
@@ -320,7 +299,7 @@ async def test_a_copy_whose_upload_was_stopped_meanwhile_is_removed_once_made(tm
     copy = browser._copy_upload
 
     def slow(*args):
-        made = copy(*args)  # made whole, and the upload is stopped before it is handed back
+        made = copy(*args)
         started.set()
         release.wait(5)
         return made
@@ -342,8 +321,6 @@ async def test_a_copy_whose_upload_was_stopped_meanwhile_is_removed_once_made(tm
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="folder modes; root crosses any folder")
 async def test_a_folder_the_owner_may_cross_but_not_list_still_uploads_its_files(tmp_path, conn):
-    """A folder on the way that may be crossed but not listed (mode 0111) lets the path be read, so the file opened through
-    it uploads too (Codex review of #348)."""
     tools = HostComputerTools(LocalVm(tmp_path, settings=SettingsStore(conn)), conn, BROWSER_OPEN)
     workspace = tools.folders(1)[0]
     (workspace / "docs").mkdir(parents=True)
@@ -363,7 +340,6 @@ async def test_a_folder_the_owner_may_cross_but_not_list_still_uploads_its_files
 
 
 def test_a_copy_still_being_made_when_the_core_shuts_down_is_removed_once_made(tmp_path):
-    """Shutting down cancels every task, the copy's own too, while its thread goes on: the thread removes what it made."""
     import threading
     started, release = threading.Event(), threading.Event()
 
@@ -385,8 +361,6 @@ def test_a_copy_still_being_made_when_the_core_shuts_down_is_removed_once_made(t
 
 
 async def test_a_copy_made_just_before_the_core_shuts_down_is_removed_too(tmp_path):
-    """The thread may finish just as shutting down cancels every task, before its result comes back: the copy is removed
-    all the same (Codex review of #348)."""
     import threading
     import time
     started, go = threading.Event(), threading.Event()
@@ -402,7 +376,7 @@ async def test_a_copy_made_just_before_the_core_shuts_down_is_removed_too(tmp_pa
     copy = asyncio.ensure_future(host_browser.made_off_loop(make))
     await asyncio.to_thread(started.wait, 5)
     go.set()
-    time.sleep(0.2)  # the thread finishes while the loop is held: its result is not back yet
+    time.sleep(0.2)
     me = asyncio.current_task()
     for task in asyncio.all_tasks():
         if task is not me:
@@ -414,8 +388,6 @@ async def test_a_copy_made_just_before_the_core_shuts_down_is_removed_too(tmp_pa
 
 
 async def test_copies_chrome_was_given_stay_for_the_page_even_when_the_answer_is_lost(tmp_path, conn):
-    """Once the files are handed to Chrome, the page may send them later whatever became of Chrome's answer: a failed or
-    stopped call after that point keeps them (until Chrome starts again)."""
     tools = HostComputerTools(LocalVm(tmp_path, settings=SettingsStore(conn)), conn, BROWSER_OPEN)
     workspace = tools.folders(1)[0]
     workspace.mkdir(parents=True, exist_ok=True)
@@ -438,8 +410,6 @@ async def test_copies_chrome_was_given_stay_for_the_page_even_when_the_answer_is
 @pytest.mark.skipif(sys.platform != "darwin" or not os.path.isdir("/System/Volumes/Data/private"),
                     reason="a Mac's data volume spells every folder a second way")
 async def test_a_work_folder_spelled_through_the_macs_data_volume_still_uploads(tmp_path, conn):
-    """A Mac reaches one folder as /private/var/… and as /System/Volumes/Data/private/var/…; a work folder kept the second
-    way is the member's all the same, and its files upload (Codex review of #348)."""
     root = Path("/System/Volumes/Data") / tmp_path.resolve().relative_to("/")
     tools = HostComputerTools(LocalVm(root, settings=SettingsStore(conn)), conn, BROWSER_OPEN)
     workspace = tools.folders(1)[0]
@@ -455,8 +425,6 @@ async def test_a_work_folder_spelled_through_the_macs_data_volume_still_uploads(
 
 
 async def test_files_made_ready_for_a_chooser_since_replaced_go_to_none(tmp_path):
-    """The owner's files are stored and copied before they are given: a chooser the page opened meanwhile, or one gone,
-    gets none of them, and its own element is never given another chooser's files (Codex review of #348)."""
     browser, tab = prompt_tab(tmp_path)
     browser._event("Page.fileChooserOpened", {"frameId": "frame", "mode": "selectSingle", "backendNodeId": 7}, "session")
     first = tab.chooser
@@ -481,7 +449,6 @@ async def test_a_file_the_owner_chose_keeps_its_name_in_the_private_profile(tmp_
 
 
 async def test_an_owner_copy_that_fails_partway_leaves_nothing(tmp_path, monkeypatch):
-    """Not hard-linked (another disk), the owner's file is copied, and a disk full partway leaves no half file behind."""
     browser = HostBrowser(tmp_path / "profile")
     stored = tmp_path / "store" / "a1b2c3"
     stored.parent.mkdir()
@@ -527,7 +494,6 @@ async def prompt_page(tmp_path):
     site = await asyncio.start_server(serve, "127.0.0.1", 0)
     try:
         tab, _ = await browser.open_tab(1, tmp_path, 10)
-        # A name, not an address: a passkey's relying party must be a domain.
         base = f"http://localhost:{site.sockets[0].getsockname()[1]}"
         assert await host_page.navigate(browser, tab, base + "/")
         yield browser, tab, base
@@ -565,7 +531,6 @@ async def test_native_chrome_hands_the_sites_sign_in_prompt_to_the_owner(tmp_pat
         data, _ = await asyncio.wait_for(HostComputerTools.page_call(
             browser, tab, "browser_navigate", {"url": base + "/staff"}, "user"), 15)
         assert data["status"] == "sign_in_prompt" and data["sign_in_prompt"]["realm"] == "Staff"
-        # A wrong answer: the site asks again.
         first = tab.auth
         await browser.answer_auth(tab, first, ("staff", "wrong"))
         async with asyncio.timeout(10):

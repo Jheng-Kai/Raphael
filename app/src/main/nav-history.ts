@@ -1,4 +1,3 @@
-/** How many places are kept; the oldest go first. */
 export const NAV_LIMIT = 50;
 
 export type NavStep = "back" | "forward";
@@ -15,7 +14,6 @@ export function clearLayerForward(): void {
   for (const entry of forwardLayers.splice(0)) entry.discard?.();
 }
 
-/** An arrow and either navigation shortcut save the same return path. */
 export function rememberLayerBack(close: () => void, restore: RestoreLayer, discard?: () => void): void {
   const wasRestoring = restoring;
   restoring = true;
@@ -23,7 +21,6 @@ export function rememberLayerBack(close: () => void, restore: RestoreLayer, disc
   rememberLayerForward(restore, discard);
 }
 
-/** Records a Back action whose redraw has already closed a level. */
 export function rememberLayerForward(restore: RestoreLayer, discard?: () => void): void {
   forwardLayers.push({ place, restore, discard });
 }

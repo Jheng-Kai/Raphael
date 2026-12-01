@@ -1,12 +1,3 @@
-// What floats over a selection in the composer: the block's kind (a menu: text, headings, lists, a quote, a toggle, code...), the
-// marks (bold, italic, underline, strike, code, highlight), an inline equation, and the link, whose editor takes the bar's place
-// (Mod+K, or its button). It is in the app's flat design language: icons from the app's set at 16 px, the menu of `ui.ts`, tokens
-// for sizes and colours. It stands above the words (below them when there is no room above), never over them, and it
-//  - is closed by Escape, by the words leaving the selection (typing replaces it), and by the editor losing the focus elsewhere,
-//  - keeps the focus in the editor (a press on a button changes the words, not the caret), and is reached from the keyboard with
-//    Alt+F10 (arrows move along it, Escape goes back to the words),
-//  - positions itself with Floating UI, which is also what TipTap's bubble menu does; TipTap's is not used because it keeps the
-//    bar open by a flag that a press sets and only a blur clears, and it cannot stay open while a menu or the link editor holds the focus.
 import { autoUpdate, computePosition, flip, offset, shift, type VirtualElement } from "@floating-ui/dom";
 import { type Editor, Extension } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
@@ -17,12 +8,10 @@ import { messageUrl } from "./markdown-text";
 import type { MessageKey } from "./i18n/zh-TW";
 import { type Choice, closeMenu, ico, type IconName, iconButton, menuIsOpenFor, openMenu } from "./ui";
 
-/** A message without slots, whichever of the plain ones it is. */
 const word = t as (key: MessageKey) => string;
 type Keys = readonly string[];
 interface Format { id: string; icon: IconName; label: MessageKey; keys: Keys; mark: string; run(editor: Editor): void }
 
-// Each format: its words and its keys are written out here, one place for the bar's button, its tooltip and its menu.
 const FORMATS: readonly Format[] = [
   { id: "bold", icon: "bold", label: "composer.fmt.bold", keys: ["Primary", "B"], mark: "bold", run: e => e.chain().focus().toggleBold().run() },
   { id: "italic", icon: "italic", label: "composer.fmt.italic", keys: ["Primary", "I"], mark: "italic", run: e => e.chain().focus().toggleItalic().run() },
@@ -77,7 +66,6 @@ const TABLE_OPS: readonly TableOp[] = [
   { value: "delTable", label: () => t("composer.table.delete"), run: e => e.chain().focus().deleteTable().run() },
 ];
 
-/** The address a link editor's words are: `example.com` is `https://example.com`, and only what a reply would draw as a link is one. */
 export function linkAddress(words: string): string | null {
   const raw = words.trim();
   if (!raw || /\s/.test(raw)) return null;
@@ -85,21 +73,17 @@ export function linkAddress(words: string): string | null {
   return messageUrl(full) ? full : null;
 }
 
-/** An icon button of the bar: the app's own (ui.ts), one tab stop for the bar as a whole (the arrows move it). */
 const button = (icon: IconName, label: string, id: string, extra = "", cls = ""): string =>
   iconButton(icon, label, ` data-bar="${id}" tabindex="-1"${extra}`, `cmp-fmt-btn${cls ? " " + cls : ""}`);
 const escape = (words: string): string => words.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 export interface ComposerToolbar {
-  /** The extension that holds the bar: it listens to the editor's selection. */
   extension: Extension;
-  /** Mod+K: the link editor for the words selected (or the word or link the caret is in). Whether it opened. */
   openLink(): boolean;
   reset(): void;
   destroy(): void;
 }
 
-/** The bar for one composer: `host` is the field's element, whose focus and selection the bar follows. */
 export function composerToolbar(host: HTMLElement): ComposerToolbar {
   const bar = document.createElement("div");
   bar.className = "cmp-fmt menu-like";
@@ -136,9 +120,6 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
   const formatRow = (): HTMLElement => bar.querySelector<HTMLElement>('[data-row="format"]')!;
   const linkRow = (): HTMLElement => bar.querySelector<HTMLElement>('[data-row="link"]')!;
 
-  // ----- what the bar shows of the words under it
-
-  /** The innermost kind of block the selection starts in: a task list inside a quote is a task list. */
   const kindOf = (): Block => {
     const { $from } = editor!.state.selection;
     for (let depth = $from.depth; depth > 0; depth--) {
@@ -171,12 +152,6 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
     if (inCode && document.activeElement !== language) language.value = String(editor.getAttributes("codeBlock")["language"] ?? "");
   };
 
-  // ----- where it stands
-
-  /**
-   * Where the bar stands against: the selection's own stretch across the field and the whole field's height, so that the bar is over
-   * (or, with no room over, under) the field and never over any of the words in it, a line above the selection or a row of a table.
-   */
   const reference = (): VirtualElement => ({
     contextElement: host,
     getBoundingClientRect: () => {
@@ -197,7 +172,6 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
   const focusInside = (): boolean => bar.contains(document.activeElement) || !!document.activeElement?.closest("#app-popover, #app-submenu");
   const wanted = (): boolean => {
     if (!editor || editor.isDestroyed || !editor.isEditable || dismissed) return false;
-    // The link editor keeps the bar for as long as the focus is in it or in the words, whatever the selection (a caret in a link).
     if (linking) return focusInside() || editor.view.hasFocus();
     const { selection } = editor.state;
     if (selection.empty || editor.view.composing) return false;
@@ -221,17 +195,12 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
   const update = (): void => {
     if (wanted()) {
       open(); sync();
-      // It moves with the selection, not with what the words under it are made of: a bold press leaves it where it stands.
       const { from, to } = editor!.state.selection, key = `${from}:${to}`;
       if (key !== placedFor) { placedFor = key; place(); }
     } else close();
   };
   const later = (): void => { cancelAnimationFrame(pending); pending = requestAnimationFrame(update); };
 
-  /**
-   * The words the link editor is for stay drawn as selected while its field has the focus (the editor, blurred, shows no selection):
-   * the page's highlight (CSS Custom Highlight API: no change of the editor's DOM, which would move its selection), where it has one.
-   */
   function hold(on: boolean): void {
     const highlights = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights, Mark = (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
     if (!highlights || !Mark) return;
@@ -240,7 +209,7 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
       const { from, to } = editor.state.selection, a = editor.view.domAtPos(from), b = editor.view.domAtPos(to), range = document.createRange();
       range.setStart(a.node, a.offset); range.setEnd(b.node, b.offset);
       highlights.set("cmp-held", new Mark(range));
-    } catch { /* The words stay as they are. */ }
+    } catch { }
   }
 
   function showRow(which: "format" | "link"): void {
@@ -249,8 +218,6 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
     linkRow().hidden = !linking;
     hold(linking);
   }
-
-  // ----- the link editor
 
   const wordAt = (): { from: number; to: number } | null => {
     const { state } = editor!, { $from } = state.selection, parent = $from.parent;
@@ -292,14 +259,11 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
     backToWords();
   };
 
-  // ----- the controls
-
   const choices = (): Choice[] => BLOCKS.map(block => ({
     value: block.value, label: block.label(), lead: ico(block.icon), trail: block.keys ? shortcutText([...block.keys]) : undefined,
     group: block.group === "turn" ? t("composer.block.turn") : t("composer.block.insert"),
   }));
   const current = (): string => kindOf().value;
-  /** The focus goes back to the words before a choice is made on them: ProseMirror then puts its selection in the page, and reads none from it. */
   const back = (): void => { editor!.view.focus(); };
   const chooseBlock = (anchor: HTMLElement): void => {
     openMenu(anchor, choices(), current(), value => { back(); BLOCKS.find(block => block.value === value)?.run(editor!); later(); },
@@ -310,15 +274,12 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
       undefined, [], { selectionIndicator: false, placement: "start", anchorRect: () => anchor.getBoundingClientRect() });
   };
 
-  // A press on a control changes the words and leaves the caret where it is (the editor keeps the focus).
   bar.addEventListener("mousedown", event => { if (!(event.target as Element).closest("input")) event.preventDefault(); });
   bar.addEventListener("click", event => {
     const control = (event.target as Element).closest<HTMLButtonElement>("button[data-bar]");
     if (!control || !editor || control.disabled) return;
     const id = control.dataset.bar!;
     const format = FORMATS.find(item => item.id === id);
-    // The words have the focus before a press changes them (reached by the keyboard, the bar has it): ProseMirror then writes its
-    // selection to the page, and reads none from it.
     if ((format || id === "math") && !editor.view.hasFocus()) editor.view.focus();
     if (format) { format.run(editor); later(); return; }
     if (id === "block") { chooseBlock(control); return; }
@@ -345,7 +306,6 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
       return;
     }
     if (target.matches(".cmp-fmt-address")) { if (event.key === "Enter") { event.preventDefault(); applyLink(); } return; }
-    // The arrows move along the bar (one stop at a time, as a toolbar does), and Home and End go to its ends.
     const items = [...formatRow().querySelectorAll<HTMLElement>("button:not([hidden]):not(:disabled)")];
     const at = items.indexOf(target.closest("button") as HTMLElement);
     const next = event.key === "ArrowRight" ? items[(at + 1) % items.length] : event.key === "ArrowLeft" ? items[(at - 1 + items.length) % items.length]
@@ -359,8 +319,6 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
     later();
   });
 
-  // ----- the editor
-
   const extension = Extension.create({
     name: "composerToolbar",
     addProseMirrorPlugins() {
@@ -370,7 +328,6 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
         view: () => ({
           update: (_view, before) => {
             const selection = this.editor.state.selection;
-            // A new selection brings the bar back after Escape; the words changing under a caret that stayed does not.
             if (!before.selection.eq(selection) && !selection.empty) dismissed = false;
             later();
           },
@@ -378,7 +335,6 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
         }),
         props: {
           handleKeyDown: (_view, event) => {
-            // Alt+F10 goes to the bar.
             if (event.key === "F10" && event.altKey) { if (!shown) return false; holding = true; document.documentElement.setAttribute(KEYS_ATTRIBUTE, ""); const first = formatRow().querySelector<HTMLElement>("button:not([hidden]):not(:disabled)"); first?.focus(); return true; }
             return false;
           },
@@ -388,7 +344,6 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
   });
   host.addEventListener("focusout", later);
   host.addEventListener("focusin", later);
-  // Escape in the words closes the bar before it is anything else's (a task to cancel, a menu): the next one is the page's.
   host.addEventListener("keydown", event => {
     if (event.key === "Escape" && shown) { dismissed = true; close(); event.stopPropagation(); event.preventDefault(); }
   }, true);

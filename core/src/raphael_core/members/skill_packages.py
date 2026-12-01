@@ -1,5 +1,3 @@
-"""Team library packages, access and transactional document replacement."""
-
 import asyncio
 import json
 import os
@@ -33,8 +31,6 @@ def refetchable(origin, source):
 
 
 def refreshable(origin, source, skills):
-    """Whether a package can be read again from where it came. A group (skills joined one by one, R-SKILL-20) is read from
-    the source of each skill."""
     if origin == "group":
         return bool(skills) and all(refetchable("source", skill["_source"]) for skill in skills)
     return refetchable(origin, source)
@@ -46,8 +42,6 @@ def restore_file(backup, path):
 
 
 def told_apart(held, new):
-    """What tells two packages of one name apart: the first of their (version, source) that both have and that differs,
-    else the first each has."""
     for one, other in zip(held, new):
         if one and other and one != other:
             return one, other
@@ -55,12 +49,6 @@ def told_apart(held, new):
 
 
 def taken_by(conn, member, stored, incoming="", *, incoming_version="", incoming_source="", own_key=None):
-    """A name that is taken, as a refusal, and the package that holds it. A switched-off skill keeps its name (#313), so the
-    owner is told where it is and that it is off, to remove that one skill. `incoming` is the package that brings the
-    other skill of that name, when it has one of its own: both sides are named. Two packages can go by one name (a plugin
-    imported again from another version folder): each is then named with its version, or its source when the version is
-    the same or unknown, so the owner can tell which is which. `own_key` is the package the other skill is in already, when it
-    is not a package that comes in (a rename), so a name shared with itself is not two packages."""
     row = conn.execute(
         "SELECT s.enabled, s.package_key, p.enabled AS package_enabled, COALESCE(t.name,p.name) AS package, t.version AS version, "
         "COALESCE(t.source,p.source) AS source FROM member_skills s "
@@ -73,7 +61,6 @@ def taken_by(conn, member, stored, incoming="", *, incoming_version="", incoming
             "SELECT COUNT(*) FROM skill_packages WHERE name=? COLLATE NOCASE", (package,)).fetchone()[0] > 1):
         held_detail, new_detail = told_apart(*(tuple(part.removeprefix("local:") for part in parts)
                                                for parts in ((row["version"] or "", row["source"] or ""), (incoming_version, incoming_source))))
-        # What only repeats the name (an upload is its own file name) tells nothing.
         held_detail, new_detail = (detail if detail.casefold() != package.casefold() else "" for detail in (held_detail, new_detail))
         package = f"{package} ({held_detail})" if held_detail else package
         incoming = f"{incoming} ({new_detail})" if incoming and new_detail else incoming
@@ -123,7 +110,6 @@ class SkillPackages:
 
     def _view(self, row, skills, plugin):
         key = row["key"]
-        # A group's skills each come from their own source: it has none of its own to show.
         name, source = row["name"], "" if row["origin"] == "group" else row["source"]
         skipped_links, skipped_references = {}, {}
         plugin_manifest = False
@@ -190,8 +176,6 @@ class SkillPackages:
 
     async def install(self, member, documents, source, origin, label, *, access=None, name=None, key=None,
                       required_skill=None, local=None, enabled=None, skill=None, skill_switches=None, skipped=None):
-        """Write a complete snapshot before publishing its folders and rows. A new import of several skills skips each
-        skill whose name is taken and appends it to `skipped` (its name and who holds it); the rest is installed."""
         self.cap.check(member)
         if access is not None:
             self.validate_access(access)
@@ -202,7 +186,6 @@ class SkillPackages:
             incoming = self.row(key)["name"]
             old = {r["name"].casefold(): r for r in self.conn.execute(
                 "SELECT id,name FROM member_skills WHERE package_key=?", (key,))}
-            # A skill the owner renamed is still the skill its source calls by the name it had (see rename_skill).
             home = self.cap.homes.home(SHARED) / "skills"
             for row in old.values():
                 upstream = self.cap._package_info_at(home / str(row["id"]) / "SKILL.md").get("upstream_name")
@@ -285,7 +268,6 @@ class SkillPackages:
             raise refused
         if not prepared:
             raise MemberError("not_found", "no SKILL.md found")
-        # A skill imported alone whose name begins as another's does joins it: one plugin, not two loose skills (R-SKILL-20).
         join = self._group_for(member, key, local, documents, origin, prepared)
         revision = self.cap.skill_revision()
         root = self.cap.homes.home(member) / "skills"
@@ -306,10 +288,6 @@ class SkillPackages:
         return key, ids
 
     def _group_for(self, member, key, local, documents, origin, prepared):
-        """`(package key, new name)` of the package a lone new shared skill joins, else None. It joins a package that is one
-        skill from a source, pasted or uploaded, or a group, that holds a skill of its name's family (skill_names.family):
-        the first becomes a group named by the family, and keeps who may use it. A package of an import of several skills,
-        a plugin set and a skill refreshed in place are never joined."""
         if member != SHARED or key is not None or local or len(documents) != 1 or len(prepared) != 1 or origin not in ("source", "paste", "upload"):
             return None
         wanted = family(prepared[0][0])
@@ -345,8 +323,6 @@ class SkillPackages:
 
     def _publish(self, member, source, origin, label, access, name, key, old, prepared, root, temp, local,
                  enabled, skill, skill_switches, single=None, regroup=None):
-        # What was imported decides a new package's defaults (a single skill is open to all, a package is not), never what
-        # is left of it after a taken name was skipped (#313).
         single = len(prepared) == 1 if single is None else single
         ids = []
         with ExitStack() as rollback:
@@ -437,8 +413,6 @@ class SkillPackages:
         base = home / plugin["folder"]
         if part["set_kind"] != "skill":
             return home / "skills", base / ".raphael-commands" / part["set_key"], len(skills), []
-        # A skill may hold another skill's folder (skills/outer/inner/SKILL.md): that one keeps its own files.
-        # Paths are compared ignoring case: Windows keeps skills/Outer and skills/outer/inner in one folder tree.
         nested = [base / r["set_key"] for r in self.conn.execute(
             "SELECT set_key FROM member_skills WHERE set_id=? AND set_kind='skill' AND id<>?", (plugin["id"], skill_id))
             if folded_path(r["set_key"]).startswith(folded_path(part["set_key"]) + "/")]
@@ -446,8 +420,6 @@ class SkillPackages:
 
     @staticmethod
     def _own_entries(folder, skip):
-        """The files and links under `folder`, outside every folder of `skip`. A link or junction is listed as itself and never
-        entered, so what it points to (maybe outside the library) is neither read nor moved."""
         found = []
         pending = [folder]
         while pending:
@@ -462,12 +434,10 @@ class SkillPackages:
         return sorted(found)
 
     def _remove_own_files(self, folder, nested, temp, rollback):
-        """Move the files of `folder` that lie outside every folder of `nested` into `temp`, undoing it with `rollback`."""
         folder = self.cap.homes.safe(folder)
         if not nested:
             self._backup(folder, temp, rollback)
             return
-        # A folder already gone from the disk (removed by hand) has nothing to move: its record still goes.
         if not folder.is_dir():
             return
         skip = [self.cap.homes.safe(path) for path in nested]
@@ -477,7 +447,6 @@ class SkillPackages:
             path.rename(backup)
             rollback.callback(restore_file, backup, path)
             moved.append(path.parent)
-        # The emptied folders go with it; a folder that still holds a nested skill stays.
         for parent in sorted({d for path in moved for d in (path, *path.parents) if d.is_relative_to(folder)},
                              key=lambda d: len(d.parts), reverse=True):
             try:
@@ -486,8 +455,6 @@ class SkillPackages:
                 pass
 
     def rename_skill(self, key, skill_id, name):
-        """Give one skill of a package another name (its document and its row), and keep the name its source calls it by, so
-        that an update of the package finds it again and leaves it renamed. A plugin's skills keep the plugin's names."""
         from .skill_names import normalize_skill_name, with_name
 
         row, skills, plugin = self._view_inputs(key)
@@ -515,8 +482,6 @@ class SkillPackages:
         return self.view(key)
 
     async def delete_skill_async(self, key, skill_id):
-        """Remove one skill of a package (its files too) and leave the others; the package's view is returned, or None
-        when it was the last skill and the package went with it."""
         root, folder, count, nested = self._skill_delete_inputs(key, skill_id)
         if count == 1:
             await self.delete_async(key)

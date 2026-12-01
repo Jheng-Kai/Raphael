@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Exercise the real page and member shell; only the native IPC boundary is mocked.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent, Member, TurnMessage } from "../types";
 
@@ -24,7 +23,6 @@ const $ = <T extends HTMLElement>(selector: string): T => document.querySelector
 const flush = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
 const refresh = async (event: MainEvent = { type: "MembersChanged" }) => { emit(event); await vi.advanceTimersByTimeAsync(400); await flush(); };
 const choose = async (member: number, _conversation = 1) => {
-  // Raphael is not in the sidebar: its space opens from the account menu's route. Each member, Raphael too, has the one conversation.
   if (member === 0) agent.show("raphael"); else $(`.mb-col [data-member="${member}"]`).click();
   await flush();
 };
@@ -126,7 +124,6 @@ test("a member's voice button records a voice message on a click, a hold and a k
 });
 
 const PICTURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-/** The composer holding a picture and the owner's words, as the plus button and the keyboard leave it. */
 const compose = async (words: string) => {
   const picker = $<HTMLInputElement>(".cmp-picker");
   Object.defineProperty(picker, "files", { value: [new File([PICTURE], "photo.png", { type: "image/png" })], configurable: true });
@@ -134,7 +131,6 @@ const compose = async (words: string) => {
   const field = $<HTMLTextAreaElement>(".cmp-input"); field.value = words; field.dispatchEvent(new Event("input", { bubbles: true }));
 };
 const PHOTO = { name: "photo.png", mime: "image/png", data: expect.any(String) };
-/** The voice button held and let go in a conversation: the recording is heard in between. */
 const holdAndRelease = async (member: number) => {
   const button = $(".cmp-voice");
   pointer(button, "pointerdown"); await vi.advanceTimersByTimeAsync(300); await flush();
@@ -289,7 +285,6 @@ test("a queued message shows its own actions and sends immediately by turn", asy
  expect(api.agentSendNow).toHaveBeenCalledWith("queued-b",0,12);
  expect(api.agentStop).not.toHaveBeenCalled();
  expect(api.core).not.toHaveBeenCalledWith("agent.history.retract",expect.anything());
- // The running message has no send now: nothing waits there.
  expect(document.querySelector('.tn[data-id="11"] [data-act="send-now"]')).toBeNull();
 });
 
@@ -366,12 +361,10 @@ test("a message sent while the work runs stands where it was sent and the reply 
  turns = [live({ question: "Make a poster for the open day", messages: before }), addition];
  mount(); await flush();
  inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead");
- // The work goes on after reading the message: what it makes now comes under the message, not above it.
  turns = [live({ question: "Make a poster for the open day", messages: [...before, file] }), addition];
  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
  inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead", "poster-notes.txt");
  expect(document.querySelectorAll(".thread .live-presence")).toHaveLength(1);
- // Finished, the reply answers the message above it: the owner's words are not left last and unanswered.
  const reply = "Made as a generated picture, as you asked.";
  turns = [live({ question: "Make a poster for the open day", status: "done", text: reply, messages: [...before, file, said(4, "reply", reply, 9000)] }), addition];
  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
@@ -380,7 +373,6 @@ test("a message sent while the work runs stands where it was sent and the reply 
  const last = [...document.querySelectorAll(".thread > li")].pop()!;
  expect(last.querySelector(".owner-message")).toBeNull();
  expect(last.textContent).toContain(reply);
- // The owner's message keeps its own line and actions, and the question its own.
  expect($('.tn[data-id="12"] .owner-message').textContent).toContain("Generate a picture instead");
  expect(document.querySelectorAll('.thread .owner-message')).toHaveLength(2);
  expect(thread().split(reply)).toHaveLength(2);
@@ -403,7 +395,6 @@ test("a colleague's exchange that came while the member worked stands above its 
  expect(isAbove(line, presence), "the exchange line stands above the work's live line").toBe(true);
  expect(isAbove($('.tn[data-id="11"]:not([data-after])'), line), "what the work said before stays above it").toBe(true);
  expect($('.tn[data-id="11"]:not([data-after])').textContent).toContain("Checking the site first.");
- // Finished, the reply the work gave after the exchange stays under the exchange line.
  const reply = "The site passes every check.";
  turns = [live({ question: "Test the website", status: "done", text: reply, messages: [...before, said(3, "reply", reply, 9000)] }), asked];
  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
@@ -503,10 +494,8 @@ test("while the owner speaks the one button sends, and Stop appears only once it
   const button = $<HTMLButtonElement>(".cmp-voice");
   expect($(".composer").dataset.taskState).toBe("idle");
   expect(button.querySelector(".av")).not.toBeNull();
-  // The owner presses the microphone; the app says it is listening.
   press(); await flush();
   emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
-  // Recording: the same real button, now the send glyph with the send label; no Stop square yet.
   expect($(".composer").dataset.taskState).toBe("recording");
   expect($(".cmp-voice")).toBe(button);
   expect(button.tagName).toBe("BUTTON"); expect(button.type).toBe("button"); expect(button.disabled).toBe(false);
@@ -514,11 +503,9 @@ test("while the owner speaks the one button sends, and Stop appears only once it
   expect(button.dataset.tooltip).toBe("送出"); expect(button.hasAttribute("title")).toBe(false);
   expect(button.querySelector(".cmp-plane")).not.toBeNull(); expect(button.querySelector(".av")).toBeNull();
   expect(button.querySelector('[d*="M6 6"], .i')).toBeNull();
-  // Pressing it sends what was said: the question key goes down and up, and nothing is cancelled.
   api.agentVoice.mockClear(); press(); await flush();
   expect(api.agentVoice.mock.calls.map(call => call[0])).toEqual(["down", "up"]);
   expect(api.cancelSession).not.toHaveBeenCalled();
-  // Sent: now the same button is Stop, and it stops that.
   emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 });
   expect($(".cmp-voice")).toBe(button);
   expectStop("ack");
@@ -534,7 +521,6 @@ test("a quick voice request is Raphael's alone and returns with Stop after navig
   await choose(3, 31); expect($(".composer").dataset.taskState).toBe("idle");
   expect(document.querySelector('[data-key="hearing"]')).toBeNull();
   await choose(0, 1); expectStop("ack");
-  // A voice/CLI path may announce only the final turn, after processing began.
   turns = [live({ conversation_id: 1, source: "voice", status: "done", text: "Report ready" })];
   await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
   expect($(".composer").dataset.taskState).toBe("idle");
@@ -575,7 +561,6 @@ test("typed acknowledgement becomes a running turn, then idle before the native 
   $(".composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   expectStop("ack");
   turns = [live({ session_id: api.agentAskText.mock.lastCall![3].requestId })];
-  // AgentService._record(running) precedes progress/final agent.turn and the ask RPC return.
   await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 }); expectStop();
   turns = [{ ...turns[0], status: "done", text: "Report ready" }];
   await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
@@ -656,7 +641,6 @@ test("a failed typed send restores the exact draft and clears the failure on suc
  input.dispatchEvent(new Event("input", {bubbles:true}));
  $(".composer").dispatchEvent(new Event("submit", {bubbles:true,cancelable:true})); await flush();
  expect(input.value).toBe("Please review the note"); expect(document.querySelector(".composer-failure [data-card-retry]")).not.toBeNull();
- // Said once: the title names the message, its status says it was not sent, no sentence repeats it; the words are back in the field.
  const failed = $(".composer-failure");
  expect(failed.getAttribute("role")).toBe("alert"); expect(failed.querySelector(".card-title")!.textContent).toBe("你的訊息");
  expect(failed.querySelector(".card-status.is-failed")!.textContent).toBe("未能傳送"); expect(failed.querySelector(".card-failure p")).toBeNull();
@@ -665,7 +649,6 @@ test("a failed typed send restores the exact draft and clears the failure on suc
  expect(api.agentAskText).toHaveBeenCalledTimes(2); expect(document.querySelector(".composer-failure")).toBeNull();
 });
 
-// One member shows at most one working slime in its conversation (R-SLIME-03).
 const presences = () => [...document.querySelectorAll<HTMLElement>(".thread .live-presence")];
 const at = (id: number, more: Partial<AgentTurn> = {}) => live({ id, session_id: `slime-${id}`, created_at_ms: 1_000_000 + id * 1000, question: `Request ${id}`, ...more });
 const task = (id: number, more: Partial<NonNullable<AgentTurn["task"]>> = {}) => ({ id, state: "running", started_at_ms: 1, finished_at_ms: null, ...more }) as AgentTurn["task"];
@@ -693,7 +676,6 @@ test("two background tasks of one member show one slime, on the newest", async (
   expect(presences()).toHaveLength(1);
   expect(presences()[0]!.closest("li")?.dataset.id).toBe("24");
   expect(presences()[0]!.querySelector(".live-action")?.textContent).toBe("The newer task");
-  // A refresh that changes nothing keeps that very slime.
   const stands = presences()[0]!;
   await refresh({ type: "AgentTurn", turn_id: 24, member_id: 0 });
   expect(presences()).toHaveLength(1);
@@ -707,7 +689,6 @@ test("a task line with words wins over a face that only waits, as in the owner's
   expect(presences()).toHaveLength(1);
   expect(presences()[0]!.closest("li")?.dataset.id).toBe("26");
   expect(presences()[0]!.querySelector(".live-action")?.textContent).toBe("Checking the sandbox");
-  // Once the working task is over, the waiting turn's own face comes back: it is the only one left.
   turns = [turns[0]!, { ...turns[1]!, task: task(11, { state: "done", finished_at_ms: 2 }) }];
   await refresh({ type: "AgentTurn", turn_id: 26, member_id: 0 });
   expect(presences()).toHaveLength(1);
@@ -726,7 +707,6 @@ test("a message just sent takes the one slime from a task that waits", async () 
   expect($(".thread > li:last-child").contains(presences()[0]!)).toBe(true);
 });
 
-// R-PUMP-03: Stop is offered only while something it can stop is in progress, and a refresh reads the truth.
 const seven = (state: string, over: Partial<NonNullable<AgentTurn["task"]>> = {}) => task(7, { state, ...over } as Partial<NonNullable<AgentTurn["task"]>>);
 const ended = (state: string) => seven(state, { finished_at_ms: 2 });
 
@@ -737,7 +717,6 @@ test.each([
 ] as const)("a core that restarted and ended %s takes Stop away without any other event", async (_name, before, after) => {
   turns = [live(before as Partial<AgentTurn>)];
   mount(); await flush(); expectStop();
-  // The restart sweeps the rows and tells the page nothing but that it is ready again.
   turns = [live(after as Partial<AgentTurn>)];
   await refresh({ type: "CoreReady" });
   expect($(".composer").dataset.taskState).toBe("idle");
@@ -762,7 +741,6 @@ test("an end the page was never told of still takes Stop away, by the read it ma
   turns = [live({ status: "done", task: seven("running") })];
   mount(); await flush(); expectStop();
   turns = [live({ status: "done", text: "Finished", task: ended("done") })];
-  // No AgentTurn, no WorkerChanged: the event was dropped (a window that was hidden, a channel that lost it).
   await vi.advanceTimersByTimeAsync(20_000); await flush();
   expect($(".composer").dataset.taskState).toBe("idle");
 });
@@ -776,8 +754,6 @@ test("the read made while Stop shows stops with it: an idle composer reads nothi
   expect(api.agentHistoryList).not.toHaveBeenCalled();
 });
 
-// Every pairing of a turn's status and its task's state: Stop shows exactly while the turn or its task is in progress, and
-// pressing it asks the core to end the very thing shown (the task by its id, the turn by its session).
 const STATUSES = ["running", "confirm", "done", "error", "expired", "cancelled", "denied"] as const;
 const STATES = [null, "queued", "running", "waiting", "done", "failed", "limit", "cancelled", "interrupted"] as const;
 test.each(STATUSES.flatMap(status => STATES.map(state => [status, state] as const)))(
@@ -793,8 +769,6 @@ test.each(STATUSES.flatMap(status => STATES.map(state => [status, state] as cons
     else expect(api.workerCancel).not.toHaveBeenCalled();
   });
 
-// The composer's right-hand button for every combination of turn status and task state the data model allows (R-PUMP-03): Stop only while
-// something it can stop is in progress, and the page's claim is taken back by a read whatever way the work ended.
 const TURN_STATUSES = ["queued", "running", "confirm", "done", "denied", "expired", "error", "cancelled"] as const;
 const TASK_STATES = [null, "queued", "running", "waiting", "done", "failed", "limit", "cancelled", "interrupted"] as const;
 const inProgress = (status: string, state: string | null): boolean => status === "running" || status === "confirm" || state === "queued" || state === "running" || state === "waiting";

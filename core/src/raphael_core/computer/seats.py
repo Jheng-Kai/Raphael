@@ -1,15 +1,9 @@
-"""Persistent first-use seats for the shared computer on each host.
-
-This store is synchronous: a seat changes hands before the caller can yield. The
-caller is responsible for closing the displaced member's windows.
-"""
-
 import sqlite3
 import time
 
 
 class SeatsFull(Exception):
-    """Every seat on this host belongs to a busy member."""
+    pass
 
 
 class ComputerSeats:
@@ -34,8 +28,6 @@ class ComputerSeats:
                 for sql, params in statements:
                     self.conn.execute(sql, params)
         except sqlite3.Error:
-            # Another store may have claimed a seat since this snapshot was loaded.
-            # Rollback precedes reload, including any deletion made for eviction.
             self._load()
             raise
         self._load()
@@ -45,7 +37,6 @@ class ComputerSeats:
         return row[0] if row is not None else None
 
     def candidate(self, host, member_id, *, busy=lambda member_id: False):
-        """Select without publishing; the caller can revoke and clean up before take."""
         number = self.seat(host, member_id)
         displaced = None
         if number is None:
@@ -85,12 +76,6 @@ class ComputerSeats:
         self._write(rows, [("UPDATE computer_seats SET used=? WHERE host=? AND member_id=?", (used, host, member_id))])
 
     def restore(self, host, member_id, number, used=None):
-        """Put a member on exactly this screen; never silently select another free seat.
-
-        `used` gives a displaced holder back its own last use. A hand-over that failed must not make the idle
-        member look recently used: the next attempt would then take a busier member's screen instead (seen on a
-        real computer: the retry displaced the other member).
-        """
         if number in self.holders(host):
             raise SeatsFull("The reserved screen is no longer free")
         used = self.clock() if used is None else used

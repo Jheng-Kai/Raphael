@@ -48,7 +48,6 @@ test("the glow travels on the ground while the body rises and falls", () => {
   expect(find("slime").parentElement).toBe(ground);
 
   view.render(modelAt(430, 250), { hop: true });
-  // Three hops of 110 px along one straight line: the ground moves a third of the way during each and waits on every touch-down.
   expect(motion("ground").frames.map(frame => frame.transform)).toEqual([
     "translate(-330px, 0px)", "translate(-330px, 0px)", "translate(-220px, 0px)", "translate(-220px, 0px)",
     "translate(-110px, 0px)", "translate(-110px, 0px)", "translate(0px, 0px)", "translate(0px, 0px)",
@@ -87,16 +86,13 @@ test("the hops crouch, stretch at their tops, touch down, land and settle before
 test("a move the layout forces is hopped too, and hops under way keep their course until they land", () => {
   view.render(modelAt(100, 250), { hop: false });
   expect(calls).toHaveLength(0);
-  // A resize or a layer that opened moves the place without a new step: Raphael still hops there, never appearing at once.
   view.render(modelAt(430, 250), { hop: false });
   const hops = motion("slime");
   expect(hops.duration).toBe(1198);
-  // Meanwhile the place moves again: the hops go on to where they were going, on their straight line, and nothing is cut short.
   view.render(modelAt(600, 250), { hop: false });
   expect(hops.animation.cancel).not.toHaveBeenCalled();
   expect(calls).toHaveLength(3);
   expect(find("ground").style.left).toBe(`${430 + 100 + 12 + 16 - 16}px`);
-  // Landed, Raphael hops on from there to the new place, again in a straight line.
   hops.animation.onfinish?.call(hops.animation, new Event("finish") as AnimationPlaybackEvent);
   expect(calls).toHaveLength(6);
   expect(motion("ground").frames[0]?.transform).toBe("translate(-170px, 0px)");

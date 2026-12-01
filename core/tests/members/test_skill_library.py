@@ -1,5 +1,3 @@
-"""Shared skills and installed packages use synthetic homes only."""
-
 import os
 from pathlib import Path
 
@@ -34,7 +32,7 @@ async def test_shared_packages_reach_every_member_and_grants_are_individual(rig,
     for identifier in (0, member):
         [visible] = (await rig.call("members.skills.list", {"member_id": identifier}))["skills"]
         assert visible["shared"] and visible["enabled"]
-        assert "- references/check.md" in rig.service.skill_read(identifier, "writing")  # named, read when needed (R-SKILL-31)
+        assert "- references/check.md" in rig.service.skill_read(identifier, "writing")
         assert "REFERENCE-2048" in rig.service.skill_file(identifier, "writing", "references/check.md")
         assert "Skill folder:" in cap.expand(identifier, "/writing current request")
         target = cap._path(identifier, skill["id"]).parent
@@ -248,8 +246,6 @@ def test_discovery_walk_is_bounded(rig, tmp_path, monkeypatch):
 
 
 async def test_a_member_is_deleted_and_copied_with_the_shared_library_full(rig, tmp_path):
-    """#278: with skills in the shared library, deleting a member failed (each shared skill was deleted as its own and
-    refused) after its conversation and memory had gone; copying one copied every shared skill as the copy's own."""
     cap = rig.service.capabilities
     cap.skill_home = tmp_path / "synthetic-home"
     installed(cap.skill_home)

@@ -9,19 +9,11 @@ const contrast = (a: number[], b: number[]): number => {
   return (high! + 0.05) / (low! + 0.05);
 };
 const WHITE = [255, 255, 255];
-/** The composer's panel on the black theme (`--panel` in styles.css). */
 const DARK_PANEL = [0x16, 0x16, 0x16];
 const onWhite = (rgb: number[]): number => contrast(rgb, WHITE);
 
-/** How far white words must stand off a bubble: white words on a coloured bubble use a 3.4:1 minimum, and
- *  this preserves the member's hue without unnecessary darkening. */
 export const LIGHT_WORDS_RATIO = 3.4;
 
-/**
- * The owner's bubble in a member's conversation, so the member shows at a glance. The words are
- * white on a shade of the member's colour, darkened only as far as it must; only a slime nearly white (a silver or
- * white one, under 1.6:1) stays itself and takes dark words.
- */
 export function ownerBubble(color: string): { fill: string; words: "light" | "dark" } {
   let rgb = channels(color);
   if (onWhite(rgb) < 1.6) return { fill: hexOf(rgb), words: "dark" };
@@ -29,11 +21,9 @@ export function ownerBubble(color: string): { fill: string; words: "light" | "da
   return { fill: hexOf(rgb), words: "light" };
 }
 
-/** A member's colour, Raphael's being the first blue slime's. */
 export const memberColor = (member: { id: number; avatar?: string | null }): string =>
   slimeColorOf(member.id === 0 ? { id: 0, avatar: RAPHAEL_SLIME } : member);
 
-/** Pick the stronger ink and cap the linear-sRGB hover mix so that it also keeps 4.5:1. */
 export function cardFloatInk(fill: string): { ink: string; maxMix: number } {
   const light = luminance(channels(fill));
   const darkInk = (light + 0.05) / 0.05 >= 1.05 / (light + 0.05);
@@ -41,16 +31,11 @@ export function cardFloatInk(fill: string): { ink: string; maxMix: number } {
   return { ink: hexOf(darkInk ? [0, 0, 0] : WHITE), maxMix: limit * 0.9 };
 }
 
-/**
- * The member's colour on the controls of its conversation (send, stop, its computer): darkened on the white
- * theme and lightened on the black one only until it stands 3:1 off the panel, the least a control needs.
- */
 export function memberAccent(color: string): string {
   const { light, dark } = accentPair(color);
   return `light-dark(${hexOf(light)}, ${hexOf(dark)})`;
 }
 
-/** The member's colour as each theme's panel needs it (see `memberAccent`). */
 function accentPair(color: string): { light: number[]; dark: number[] } {
   let light = channels(color), dark = channels(color);
   while (contrast(light, WHITE) < 3) light = light.map(value => Math.round(value * 0.97));
@@ -58,12 +43,6 @@ function accentPair(color: string): { light: number[]; dark: number[] } {
   return { light, dark };
 }
 
-/**
- * A switch that is on in the member's own places (its panel and its settings page): its track is the colour the owner's bubble
- * wears on the white theme and the lightened `memberAccent` on the black one (as that colour stands off the black panel, the
- * bubble's darker shade does not), its outline `memberAccent`. The knob follows the bubble's rule for light colours: white,
- * or dark on a slime too light for white (a yellow one, a nearly white one), so it always shows on its track.
- */
 export function memberSwitch(color: string): { track: string; knob: string } {
   const bubble = ownerBubble(color), { dark } = accentPair(color);
   const knobLight = bubble.words === "light" ? "var(--on-tint-light)" : "var(--on-tint-dark)";
@@ -71,5 +50,4 @@ export function memberSwitch(color: string): { track: string; knob: string } {
   return { track: `light-dark(${bubble.fill}, ${hexOf(dark)})`, knob: `light-dark(${knobLight}, ${knobDark})` };
 }
 
-/** A member's name in its colour, to identify each speaker in a conversation. */
 export const nameAccent = (member: { id: number; avatar?: string | null }): string => memberAccent(memberColor(member));

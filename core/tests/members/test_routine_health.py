@@ -1,8 +1,3 @@
-"""What a member writes into a routine, what it reads of its own material, and how a run's end reaches the routine.
-
-The owner's health-check routines named tools a run does not have; a daily page routine was refused the read of its own
-template; failed runs left `routines.last_error` empty and the routine view looked as good as ever."""
-
 import pytest
 
 from raphael_core.agent.history import AgentHistory
@@ -16,9 +11,6 @@ SCHEDULE = {"kind": "daily", "time": "09:00"}
 
 async def create(rig, member, prompt):
     return await rig.service.routine_tool(member.id, "routine_create", {"title": "Health", "prompt": prompt, "schedule": SCHEDULE})
-
-
-# --- the tools a routine's instructions name --------------------------------------------------------------------------------
 
 
 async def test_instructions_that_name_a_tool_a_run_does_not_have_are_refused_with_the_tools_that_exist(rig):
@@ -55,9 +47,6 @@ async def test_editing_the_instructions_is_checked_the_same_way_and_a_switch_is_
 async def test_a_background_that_cannot_say_leaves_the_instructions_alone(rig):
     member = rig.service.store.create_member(name="蛋博士", role="健檢")
     assert (await create(rig, member, "Call team_overview."))["routine"]["title"] == "Health"
-
-
-# --- how a run's end reaches the routine ------------------------------------------------------------------------------------
 
 
 def started(rig, member):
@@ -101,8 +90,6 @@ async def test_a_good_run_after_it_clears_the_reason_and_the_failed_mark(rig):
 
 
 def run_again(rig, routine):
-    """A run started the way `worker.rerun` starts one: a new turn and a new run row of the routine, and no `_run`, which
-    would have cleared the reason itself."""
     turn_id = AgentHistory(rig.conn, rig.wall).add(session_id=f"routine:{routine.id}", question=routine.title, route="routine",
                                                    prefix="", text="", status="running", source="routine", member_id=routine.member_id)
     with rig.conn:
@@ -143,7 +130,6 @@ async def test_a_run_that_failed_unexpectedly_keeps_its_short_cause_in_the_run_r
     end(rig, turn_id, "error", "處理過程中發生異常。請再試一次。")
     [run] = (await rig.call("routines.runs", {"routine_id": routine.id}))["runs"]
     assert run["summary"].startswith("處理過程中發生異常。請再試一次。") and trace in run["summary"]
-    # The reason of the routine stays the one sentence; only a run that failed unexpectedly names where.
     assert (await listed(rig, member))["last_error"] == "處理過程中發生異常。請再試一次。"
 
 
@@ -161,9 +147,6 @@ async def test_a_run_the_owner_stopped_is_no_failure_of_the_routine(rig):
     end(rig, turn_id, "cancelled", "已停止。")
     view = await listed(rig, member)
     assert view["last_error"] == "" and "last_failed" not in view
-
-
-# --- reading its own material ----------------------------------------------------------------------------------------------
 
 
 DOCUMENT = "---\nname: daily-page\ndescription: Make the daily page\n---\nFill templates/page.html and show it.\n"
@@ -235,9 +218,6 @@ async def test_a_file_that_is_too_large_or_not_text_is_refused(rig):
     for name in ("big.html", "binary.html"):
         with pytest.raises(MemberError):
             rig.service.skill_file(member.id, "daily-page", name)
-
-
-# --- a file that is there but cannot be read is not a missing file ---------------------------------------------------------
 
 
 async def test_a_folder_of_the_files_name_is_told_apart_from_a_file_that_is_not_there(rig):

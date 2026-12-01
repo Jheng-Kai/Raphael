@@ -1,5 +1,3 @@
-"""Shared, bounded failure diagnostics. Raw packets and credentials never leave ingress."""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import json
 import logging
@@ -16,23 +14,15 @@ KINDS = frozenset(("no_model", "credits", "usage_limit", "rate_limit", "overload
                    "network", "cli_stopped", "permission_denied", "not_found", "tool_broken", "invalid_request", "timeout", "refused", "unknown",
                    "chatgpt_unavailable", "chatgpt_plan_unavailable", "chatgpt_scope",
                    "context_overflow", "payload_too_large", "content_policy"))
-# Why a subscription CLI could not take a turn when the fix is its own sign-in or install (`Failure.cause`): the sign-in it
-# had was refused, it never had one (or was disconnected), or it is not on this computer. Each is told apart from the
-# others and from an API brain's key, and each has its own button under a reply.
 CAUSES = frozenset(("expired", "signed_out", "not_installed"))
 LIMIT_CAUSES = frozenset(("plan_spent", "shared_limit"))
-# What is worth asking again. A spent quota (`credits`, `usage_limit`) is not: waiting does not refill it.
 TRANSIENT = frozenset(("rate_limit", "overloaded", "server", "network", "timeout", "cli_stopped"))
-# A failed model call is made again after these waits, which are all a question gets before the owner is told: nothing
-# was done yet, and they learn in seconds. After something was done it goes on at the patient pace until they stop it.
 RETRY_WAITS = (1.0, 3.0, 8.0)
 PATIENT_WAITS = (30.0, 60.0, 120.0, 300.0)
-# How a CLI says a tool server it needs did not start.
 _MCP_START = r"required MCP servers failed to initialize"
 RECENT = deque(maxlen=40)
 logger = logging.getLogger(__name__)
 
-# Owner copy never interpolates provider reasons; those remain in wire diagnostics.
 _OWNER_MESSAGES = {
     "zh-TW": {
         "invalid_request": "目前版本與 {name} 的連線不相容，請更新拉斐爾，若已是最新版請回報這項連接問題。",
@@ -124,14 +114,12 @@ _OWNER_MESSAGES["ja"].update({
 
 _OWNER_MESSAGES = with_ui_words(_OWNER_MESSAGES)
 
-# One sentence that names the tool and the true cause, and nothing else: a button under the reply is the fix.
 _CAUSE_MESSAGES = with_ui_words({
     "zh-TW": {"expired": "{name} 的登入已過期。", "signed_out": "{name} 還沒登入。", "not_installed": "{name} 還沒安裝。"},
     "ja": {"expired": "{name} のログインの有効期限が切れました。", "signed_out": "{name} にログインしていません。", "not_installed": "{name} がインストールされていません。"},
     "en": {"expired": "{name}'s sign-in has expired.", "signed_out": "{name} is not signed in.", "not_installed": "{name} is not installed."},
 })
 
-# When the provider says a usage limit lifts, the owner is told when (`{when}` is `_when`).
 _RESET_MESSAGES = with_ui_words({
     "en": "{name} has reached its usage limit; it resets {when}. Wait for it or choose another model.",
     "zh-TW": "{name} 的用量已達上限，預計{when}重設。請等額度重設或選擇其他模型。",
@@ -154,7 +142,6 @@ _LIMIT_MESSAGES = with_ui_words({
         "shared_limit": "ChatGPT がラファエルによるプランの使用を止めました。プランの利用枠を使い切ったか、ラファエルのアプリの上限に達したためです。リセットの時期は ChatGPT の「設定 › 使用量」で確認できます。ChatGPT クレジットで続けるには、そこでアプリによるクレジットの使用を許可し、ラファエルのアプリの上限を 100% にしてください。または別のモデルを選んでください。",
     },
 })
-# The one line a run says while it waits to ask again: what is wrong, that the work is intact, and when it asks.
 _WAITING_MESSAGES = with_ui_words({
     "en": {
         "rate_limit": "{name} is limiting requests right now. The work is intact, and I try again {when}.",
@@ -180,7 +167,6 @@ def _language(language):
 
 
 def _when(at, language, now=None):
-    """`at` (seconds since the epoch) as the owner reads it: how long from now when that is soon, else the time of day."""
     now = time.time() if now is None else now
     left = at - now
     if left < 90 * 60:
@@ -199,8 +185,6 @@ def _when(at, language, now=None):
 
 
 def scrub(text: str) -> str:
-    """`text` without what looks like a credential, and otherwise as it was: addresses, paths and
-    long ids stay, for a text that has to keep them (a run's summary), unlike `redact`."""
     text = re.sub(r"(?i)\b(?:bearer|basic)\s+[^\s,;\"']+", "[redacted]", text)
     text = re.sub(r'''(?ix)(?<![\w-])(["']?(?:[\w-]*(?:key|token|secret|password|authorization|cookie))["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}]+)''', r"\1[redacted]", text)
     text = re.sub(r"(?i)\b(?:sk[-_]|ak_|lt_|gh[pousr]_|eyJ)[A-Za-z0-9_.-]+", "[redacted]", text)
@@ -225,7 +209,6 @@ def redact(value: object, *, secrets=(), limit=240) -> str:
 
 @dataclass(frozen=True)
 class Missing:
-    """Public prerequisite metadata, never a credential, URL, argument or remote error."""
     resource: str
     requirement: str
     state: str
@@ -301,11 +284,9 @@ def missing_for(kind, tool, detail=None):
 class Failure:
     kind: str
     reason: str
-    # When the provider says a limit lifts or a new try can work: seconds since the epoch. None when it said nothing.
     resets_at: float | None = field(default=None, compare=False)
     missing: Missing | None = None
     detail: str | None = field(default=None, compare=False)
-    # One of `CAUSES` for a subscription CLI whose sign-in or install is the whole problem; None for every other failure.
     cause: str | None = field(default=None, compare=False)
 
     @property
@@ -314,7 +295,6 @@ class Failure:
 
     @property
     def retry_after(self):
-        """Seconds from now to `resets_at`, never below zero; None when the provider named no time."""
         return None if self.resets_at is None else max(0.0, self.resets_at - time.time())
 
     def wire(self):
@@ -359,7 +339,6 @@ class Failure:
         return messages.get(self.kind, messages["unknown"]).format(name=name)
 
     def waiting(self, name, language, seconds):
-        """The line a run says when it will ask again in `seconds`."""
         language = _language(language)
         family = ("rate_limit" if self.kind == "rate_limit" else "busy" if self.kind in ("overloaded", "server") else "silent")
         return _WAITING_MESSAGES[language][family].format(name=name, when=_when(time.time() + seconds, language))
@@ -399,7 +378,6 @@ _ALIASES = {"auth": "auth_expired", "login": "auth_expired", "not_configured": "
             "content_filter": "content_policy", "content_policy_violation": "content_policy",
             "safety_violation": "content_policy"}
 
-# Words providers use. A throttle is told apart from a spent quota by them, and a context that does not fit from both.
 _CREDITS = (r"insufficient[_ ]?(?:credits|funds|quota|balance)|out of (?:credits|funds)|no credits|payment required|credit balance"
             r"|top up your|exceeded your current quota|billing[_ ](?:hard[_ ])?limit|billing_not_active|budget limit exceeded|\b402\b")
 _QUOTA = r"usage[_ ]?limit|quota|hit your (?!rate)[\w ]*limit|resource_exhausted"
@@ -412,16 +390,11 @@ _OVERFLOW = (r"context[_ ](?:length|window|size)|maximum context|(?:prompt|input
              r"|reduce the length|more than max tokens|上下文長度|上下文长度|超過最大長度|超过最大长度")
 _CONTENT_POLICY = (r"content[_ ]filter|content[_ ]polic|usage polic|flagged (?:by|for)|safety (?:system|filter|polic)"
                    r"|responsibleaipolicyviolation|data_inspection_failed")
-# How a subscription CLI says its sign-in is no good: Claude Code prints "Please run /login" after a 401 or "Not logged in", Codex
-# says its token "could not be refreshed" or asks to "log out and sign in again".
 _SIGN_IN_WORDS = (r"(?:please )?run /login|not signed in|not authenticated|(?:log ?in|sign ?in) again|log ?out and (?:log|sign) ?in|could not be refreshed|refresh token"
                   r"|invalid(?:ated)? (?:authentication|credentials|token|api key)|(?:please )?(?:log|sign) ?in (?:first|to continue)")
-# A CLI that was never signed in, or was signed out, says so; one whose sign-in ran out says it was refused or expired.
 _SIGNED_OUT = r"not (?:logged|signed) in|not authenticated|no (?:stored |saved )?(?:credentials|login session)|logged out|signed out"
 
 
-# A connected app's answer that this account's plan does not include a tool: the same answer whatever the arguments, until
-# the plan changes. Words that say to wait (a limit that lifts) are never this, whatever else they say.
 _PLAN_REFUSAL = (r"entitlement_required|not (?:included|available) (?:in|on|with) (?:your|this|the) (?:current )?(?:plan|subscription)"
                  r"|upgrade (?:your|the) (?:plan|subscription|workspace)|requires? an? (?:paid|higher|upgraded|different) plan")
 _WAIT_WORDS = (r"try again|retry (?:in|after|later)|rate.?limit|usage.?limit|quota|too many requests"
@@ -432,14 +405,11 @@ _UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600}
 
 
 def plan_refusal(text) -> bool:
-    """Whether a connected app answered that this account's plan does not include the tool (see `_PLAN_REFUSAL`)."""
     said = str(text or "")
     return bool(re.search(_PLAN_REFUSAL, said, re.I)) and not re.search(_WAIT_WORDS, said, re.I)
 
 
 def allowance_wait(text) -> tuple[bool, float | None]:
-    """Whether a connected app answered that its allowance (an hourly limit, a quota, a rate) is used up for now, and the
-    seconds it said to wait before trying again: None when it named no time (then nobody can say when it passes)."""
     said = str(text or "")
     if not re.search(_QUOTA_WALL + "|" + _THROTTLE, said, re.I) or re.search(_CREDITS, said, re.I):
         return False, None
@@ -450,15 +420,12 @@ def allowance_wait(text) -> tuple[bool, float | None]:
 
 
 def sign_in_cause(kind, *texts):
-    """`expired` or `signed_out` for an `auth_expired` failure of a subscription CLI, told by what the CLI said; None for any other kind.
-    A CLI that reached its model had a sign-in, so a refusal that does not say "not logged in" means it ran out."""
     if kind != "auth_expired":
         return None
     return "signed_out" if re.search(_SIGNED_OUT, " ".join(str(text) for text in texts if text), re.I) else "expired"
 
 
 def _status(value, error):
-    """The HTTP status a failure carries, if it carries one: on the error, or in the dict that describes it."""
     candidates = [getattr(value, "status", None), getattr(value, "status_code", None)]
     for source in (value, error):
         if isinstance(source, dict):
@@ -467,8 +434,6 @@ def _status(value, error):
 
 
 def _seconds_to_reset(value, error, raw):
-    """Seconds until the provider says the limit lifts: given by the call that failed (`retry_after`, or `resets_at` as a
-    time), else read from its words."""
     for source in (value, error):
         given = source.get("retry_after") if isinstance(source, dict) else getattr(source, "retry_after", None)
         if type(given) in (int, float) and given > 0:
@@ -481,8 +446,6 @@ def _seconds_to_reset(value, error, raw):
 
 
 def _turned_down(status, text):
-    """Why a provider turned the request itself down, when it says so: it is too big, it holds more than the model reads,
-    or its content was filtered. Throttling and server trouble are never this."""
     if status == 413 or re.search(_PAYLOAD, text, re.I):
         return "payload_too_large"
     if status != 429 and not (status or 0) >= 500 and re.search(_OVERFLOW, text, re.I) and not re.search(_THROTTLE, text, re.I):
@@ -511,16 +474,12 @@ def classify(value: object, *, secrets=(), record=True) -> Failure:
     kind = _ALIASES.get(str(code), str(code)) if code else _ALIASES.get(raw, raw)
     searchable = f"{status or ''} {type(value).__name__} {raw}"
     wait = _seconds_to_reset(value, error, raw)
-    # What the provider said, without the names of the fields it came in (a "rate_limit" kind is no throttle wording).
     said = f"{reason} {code}" if isinstance(code, str) and kind not in KINDS else str(reason)
     if kind not in KINDS or kind in ("unknown", "tool_broken", "refused", "invalid_request"):
         kind = _turned_down(status, said) or kind
     if status == 429 and kind not in KINDS:
-        # A provider that sends no kind of its own (Google's, through CompatibleProvider) is told by its status.
         kind = "rate_limit"
     if kind == "rate_limit":
-        # A 429 is a throttle that passes, unless it says the money or the plan's allowance is spent. A spent allowance
-        # names no short wait: "retry in 12s" is a per-minute limit, whatever else the words say of the quota.
         soon = bool(wait and wait <= RETRY_AFTER_CAP_S)
         if re.search(_CREDITS, said, re.I) and not soon:
             kind = "credits"
@@ -529,12 +488,9 @@ def classify(value: object, *, secrets=(), record=True) -> Failure:
     if kind not in KINDS or kind in ("unknown", "tool_broken", "server"):
         fallback = kind if kind in KINDS else "unknown"
         patterns = (
-            # Docker Desktop is the member computer's engine: still starting is a wait, not a defect.
             ("timeout", r"docker_start_timeout"),
             ("tool_broken", r"docker_(?:stopped|start_failed|missing)"),
             ('tool_broken', r'\bCLI tool (?:is missing|failed)\b'),
-            # A server that cannot start does not start on a second try: a setting is wrong, and the owner is told
-            # which server rather than kept waiting through retries.
             ("tool_broken", _MCP_START),
             ("cli_stopped", r"CLI (?:process|stream) ended before completion|CLI ended without an answer"),
             ("credits", _CREDITS),
@@ -557,7 +513,6 @@ def classify(value: object, *, secrets=(), record=True) -> Failure:
     detail = value.get("detail") if isinstance(value, dict) else None
     safe_detail = "\n".join(redact(line, secrets=secrets, limit=500) for line in str(detail).splitlines())[:4000] if detail else None
     cause = value.get("cause") if isinstance(value, dict) else None
-    # A cause belongs to the failure it explains: a CLI that is not installed has no kind of its own, a refused sign-in is `auth_expired`.
     details = getattr(value, "details", None)
     limit = {"plan": "plan_spent", "shared": "shared_limit"}.get(details.get("limit")) if kind == "usage_limit" and isinstance(details, dict) else None
     cause = limit or (cause if cause in CAUSES and kind == ("unknown" if cause == "not_installed" else "auth_expired")
@@ -571,7 +526,6 @@ def classify(value: object, *, secrets=(), record=True) -> Failure:
 
 
 def tool_failure(kind, content="", *, record=True):
-    """Preserve structured diagnostics across the existing tool-result text boundary."""
     try:
         data = json.loads(content)
     except (ValueError, TypeError):
@@ -581,18 +535,12 @@ def tool_failure(kind, content="", *, record=True):
     return classify({"kind": kind, "message": content or kind or "unknown"}, record=record)
 
 
-# What a turn about to end right after a failed call is told before it may (R-PERSIST-03: members gave up
-# after one failure). A list of facts, never a count of how many ways to try: what failed, which of the tools it was
-# offered it has not called, and to take the next plausible way.
 CORRECTIVE_NOTE = "<harness_note>A call failed in this turn. Before you finish, take the next plausible way, or say why none fits."
 LEDGER_FAILED = 6
 LEDGER_UNTRIED = 40
 
 
 def failure_ledger(failed, untried):
-    """The note for a turn whose calls failed: `failed` holds (tool, kind) in the order they failed (no kind where the
-    harness told the model in words what to do instead), `untried` the names of the offered tools it has not called. The
-    tool names and kinds are the harness's own words, held short."""
     seen = list(dict.fromkeys(f"{redact(tool, limit=80)} ({redact(kind, limit=40)})" if kind else redact(tool, limit=80)
                               for tool, kind in failed))
     lines = [CORRECTIVE_NOTE]

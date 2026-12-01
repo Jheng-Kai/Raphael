@@ -1,34 +1,15 @@
-"""A web page as readable text, made here with the standard library's `html.parser`.
-
-What is kept: the title, the headings (as "#" lines, one "#" for each level), the paragraphs and the
-other blocks as lines, the items of a list as "- " lines, the cells of a table side by side, and the
-words of a link (its address is not: an address in the text is what the background worker may read
-next, and the words are what a reader sees). What is left out: scripts, styles, the navigation, the
-footer, and what a reader never sees as text (`noscript`, templates, SVG, frames, embedded objects,
-canvases, buttons and the options of a list to pick from). Ruby annotations and their fallback
-parentheses are omitted; the base text is kept.
-Spaces are folded, and a line has words: there are no empty ones.
-
-The parser takes any HTML, however broken: what it cannot make sense of it reads as text. An
-element left open that is one of those left out leaves out the rest of the page, which is the safe
-way to be wrong.
-"""
-
 from html.parser import HTMLParser
 
-# The elements whose content is not text a reader sees, or is the page's frame around its content.
 _SKIPPED = frozenset(
     {"script", "style", "nav", "footer", "noscript", "template", "svg", "iframe", "object", "canvas",
      "select", "button", "rt", "rp"}
 )  # fmt: skip
-# The elements that end a line.
 _BLOCKS = frozenset(
     {"p", "div", "section", "article", "main", "header", "aside", "ul", "ol", "li", "table", "tr",
      "blockquote", "pre", "dl", "dt", "dd", "figure", "figcaption", "form", "fieldset", "address",
      "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "details", "summary"}
 )  # fmt: skip
 _HEADINGS = {f"h{level}": level for level in range(1, 7)}
-# Elements that have no end tag: they never open a stretch to skip.
 _VOID = frozenset(
     {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
      "wbr"}
@@ -40,7 +21,7 @@ class _Reader(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.title = ""
         self._in_title = False
-        self._skipping: list[str] = []  # the open elements being left out, innermost last
+        self._skipping: list[str] = []
         self._lines: list[str] = []
         self._line: list[str] = []
         self._prefix = ""
@@ -78,7 +59,6 @@ class _Reader(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         if self._skipping:
-            # The end of an element left out closes whatever was left open inside it.
             if tag in self._skipping:
                 while self._skipping.pop() != tag:
                     pass
@@ -103,7 +83,6 @@ class _Reader(HTMLParser):
 
 
 def html_to_text(html: str) -> tuple[str, str]:
-    """The title and the readable text of the page `html`."""
     reader = _Reader()
     reader.feed(html)
     reader.close()

@@ -1,7 +1,3 @@
-"""Configured media capabilities, bounded delivery and cancellable provider jobs.
-
-"""
-
 import asyncio
 import base64
 import binascii
@@ -58,7 +54,6 @@ class Generation:
         return reference == REFERENCE
 
     async def refresh_image_choices(self, reference):
-        """Read missing image metadata once, without submitting a generation or changing the choice."""
         selected, _ = split_api_ref(reference)
         if self.is_subscription_image(selected):
             if not await self.subscriptions.refresh():
@@ -121,7 +116,6 @@ class Generation:
         pid, model = self.providers.resolve(choice["reference"])
         config = self.providers.config(pid)
         provider = self.providers.client(pid)
-        # OpenRouter's chat client predates the shared compatible transport.
         if config["kind"] == "openrouter":
             provider = CompatibleProvider("openrouter", config["base_url"], provider.client._key_provider,
                                           http=provider.client._client())
@@ -141,7 +135,6 @@ class Generation:
                     attachment = await self._image(provider, model, arguments["prompt"], images,
                                                    image_only=choice.get("generation_only", False), charge=charge,
                                                    square=arguments.get("square", False))
-                # Cancellation before publication never creates a conversation artifact.
                 await asyncio.sleep(0)
                 saved = self.store.save(attachment)
                 return {"attachment": saved.metadata(), "model": choice["reference"], **billing}
@@ -156,7 +149,6 @@ class Generation:
         except httpx.TransportError:
             raise ServiceError("network") from None
         finally:
-            # A paid response still counts if decoding, delivery or local cancellation fails.
             if contacted and ledger is not None:
                 ledger.add(model=choice["reference"], cost_usd=billing["cost_usd"] or 0,
                            prompt_tokens=billing["prompt_tokens"], completion_tokens=billing["completion_tokens"],
@@ -301,7 +293,6 @@ class Generation:
                 if data.get("status") in ("completed", "done"):
                     if xai:
                         return await self._asset(data["video"]["url"], "video")
-                    # Auth stays on the configured endpoint, never on a returned download URL.
                     async with provider._client().stream("GET", provider.base_url + f"/videos/{job}/content", headers=provider._headers(), timeout=120, follow_redirects=False) as response:
                         if response.status_code != 200:
                             raise ServiceError("tool_error")
@@ -316,7 +307,6 @@ class Generation:
                 charge(data)
             raise ServiceError("timeout")
         except asyncio.CancelledError:
-            # OpenAI exposes deletion; xAI has no documented remote cancellation here.
             if not xai:
                 try:
                     await asyncio.wait_for(provider._send("DELETE", f"/videos/{job}", 5), 5)
@@ -348,7 +338,6 @@ class Generation:
 
 
 def media_cost(data, choice, image_count=None):
-    """Prefer the provider's actual charge; otherwise use reported usage and published unit prices."""
     usage = data.get("usage") or data.get("usageMetadata") or {}
     if not isinstance(usage, dict):
         usage = {}

@@ -23,7 +23,6 @@ const turn = (over: Partial<AgentTurn> = {}): AgentTurn => ({
 
 const FACE = (id: number, size = 18): string => `<i class="face" data-face="${id}" data-size="${size}"></i>`;
 const LOOK: TurnLook = { face: () => "<i></i>", memberFace: FACE };
-// The words as read: a tag is a space.
 const visible = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 const actions = (html: string): string[] => [...html.matchAll(/data-act="([^"]+)"/g)].map((match) => match[1]);
 const mount = (html: string): HTMLElement => {
@@ -59,7 +58,6 @@ describe("an email card", () => {
     expect(actions(html)).toEqual(["mail-from", "mail-send", "mail-discard"]);
     expect(html).toContain('class="btn sm" data-act="mail-discard" data-mail="dr1"');
     expect(html).toContain('class="btn sm pri" data-act="mail-send" data-mail="dr1"');
-    // The card holds the digest of the version it shows; that is the one 傳送 sends.
     expect(host.querySelector<HTMLElement>("[data-mail-card]")!.dataset.digest).toBe("a".repeat(64));
   });
 
@@ -72,7 +70,6 @@ describe("an email card", () => {
     expect(control.getAttribute("aria-haspopup")).toBe("menu");
     expect(control.dataset.via).toBe("mcp:gmail/send_email");
     expect(JSON.parse(host.querySelector<HTMLElement>("[data-mail-card]")!.dataset.senders!)).toEqual(draft().senders);
-    // With no app that sends mail the card says so, and can not send.
     const none = mount(mailCardHTML(draft({ senders: [], from: { key: "", name: "" } })));
     expect(none.querySelector('[data-act="mail-from"]')).toBeNull();
     expect(visible(none.innerHTML)).toContain("沒有可以寄信的應用程式，請先連接信箱");
@@ -101,7 +98,6 @@ describe("an email card", () => {
     expect(no.getAttribute("aria-label")).toBe("不用");
     expect(html).not.toContain('data-face="2"');
     expect(html).toContain('class="btn sm pri" data-act="mail-handover-yes"');
-    // The choice is the question's and nothing else: it carries no field and no send.
     expect(html).not.toContain("mail-send\" data-mail=\"dr1\" data-offer");
     expect(visible(mailCardHTML(draft({ offer: null })))).not.toContain("可以交給");
   });
@@ -172,7 +168,7 @@ describe("an email card", () => {
   test("escapes what the member wrote", () => {
     const host = mount(mailCardHTML(draft({ subject: '"><script>alert(1)</script>', body: "</textarea><b>x</b>", to: '"><img src=x>' })));
     expect(host.querySelector("script")).toBeNull();
-    expect(host.querySelectorAll("b")).toHaveLength(1); // the card's own title, not the member's markup
+    expect(host.querySelectorAll("b")).toHaveLength(1);
     expect(host.querySelector("img")).toBeNull();
     expect(host.querySelector<HTMLInputElement>('[data-mail-field="subject"]')!.value).toBe('"><script>alert(1)</script>');
     expect(host.querySelector<HTMLTextAreaElement>('[data-mail-field="body"]')!.value).toBe("</textarea><b>x</b>");
@@ -187,7 +183,6 @@ describe("a draft in a turn", () => {
     const line = turnHTML(turn({ drafts: [handed()] }), emptyTimelineState(), false, LOOK);
     expect(line).toContain('data-mail-handed="dr1"');
     expect(visible(line.slice(line.indexOf("data-mail-handed"), line.indexOf('<div class="ra'))).replace(/^[^>]*>\s*/, "")).toBe("已轉交給 焦媽媽");
-    // The line is before the reply's block (outside `.ra-body`), the face of the colleague before the name.
     expect(line.indexOf("data-mail-handed")).toBeLessThan(line.indexOf('<div class="ra'));
     expect(line).toContain('data-face="2" data-size="18"');
     expect(mailCardsHTML(turn({ drafts: [handed()] }), LOOK)).toBe("");
@@ -228,7 +223,6 @@ describe("what the owner types", () => {
     subject.focus();
     subject.value = "週四會議（改）";
     subject.setSelectionRange(3, 5);
-    // The core made a version of it and the card is drawn again: the subject it kept differs from what is typed.
     const after = mount(mailCardHTML(draft({ version: 2, digest: "b".repeat(64), subject: "週四會議" })));
     const restore = carryMail(before, after);
     expect(after.querySelector<HTMLTextAreaElement>('[data-mail-field="body"]')!.value).toBe("您好，\n週四下午三點可以開會。\n請準時。");
@@ -238,7 +232,6 @@ describe("what the owner types", () => {
     const fresh = after.querySelector<HTMLInputElement>('[data-mail-field="subject"]')!;
     expect(document.activeElement).toBe(fresh);
     expect([fresh.selectionStart, fresh.selectionEnd]).toEqual([3, 5]);
-    // The card of a sent draft takes nothing: its fields are gone.
     const sent = mount(mailCardHTML(draft({ state: "sent" })));
     carryMail(before, sent)();
     expect(sent.querySelector("input")).toBeNull();

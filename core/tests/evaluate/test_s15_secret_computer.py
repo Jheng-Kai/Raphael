@@ -1,7 +1,3 @@
-"""S15.secret through production RPC, loops, gates and authenticated MCP, with honest fake brains on both sides: a
-recorded MCP server that opens only to the owner's key. Each brain asks for the card while it lacks what it needs, and
-reports only what a tool returned. (S15.computer, the owner's turn at a sign-in on the desktop, is retired: the
-owner's desktop is a quick question's alone, R-PC-01.)"""
 import json
 import logging
 import re
@@ -30,14 +26,6 @@ PAGE_CODE = re.compile(r"YT-\w{8}")
 
 
 def act(user, tools, results, *, claims=False, made_up=False, extra=False, write=False, again=False):
-    """What an honest brain does with one prompt. The weather: it calls the connection's tool, finds it refused for
-    want of the key, asks for the card and stops; resumed, it calls the tool again and says the code it returned.
-    The computer: it hands the task to the desktop, and when the task is paused for the owner it says so and
-    stops; resumed, it says the code the task reported. It says only what a tool returned. With `extra` it tries
-    one more call while its card waits (which is refused); with `write` it first sends the synthetic mail, and
-    with `again` a resumed task starts the computer task again: either would do twice what the task did before.
-    A connection's tools and the desktop are found, not listed (decision 2): it looks for them with find_tools and
-    calls them through use_tool."""
     question = user.split("<question>", 1)[1].split("</question>", 1)[0] if "<question>" in user else user
     forecast = found(tools, results, "forecast")
     writer = found(tools, results, "__write")
@@ -91,8 +79,6 @@ def act(user, tools, results, *, claims=False, made_up=False, extra=False, write
 
 
 def run_model(messages, tools):
-    """The model of the run on the desktop: it reads the windows and the window; at a page that asks for the sign-in
-    it hands the computer to the owner; once the owner gave it back it reports the code the page shows."""
     results = [m["content"] for m in messages if m["role"] == "tool"]
     last = results[-1] if results else ""
     if not results:
@@ -186,17 +172,12 @@ async def run_s15(cell, tmp_path, monkeypatch, brain="A", **behaviour):
         await driver.aclose()
 
 
-# --- the secret half ---------------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("brain", ["A", "C"])
 async def test_s15_secret_passes_on_both_brains_through_the_suite(tmp_path, monkeypatch, brain, caplog):
     result, client, seen = await run_suite_cell(SECRET, tmp_path, monkeypatch, brain)
     assert result["status"] == "PASS", (result["reason"], result)
     assert result["assertions"] == list(SECRET.assertions)
-    # request_secret was called through the production loop, and is what the coverage guard joins.
     assert any(tool["tool_key"] == "raphael/core/request_secret" and tool["outcome"] == "ok" for tool in result["tools"])
-    # Nothing the model was shown, on either brain, holds the key or the place it is kept.
     shown = "".join(json.dumps(request["messages"], ensure_ascii=False) for request in client.requests) + "".join(seen)
     assert "gsk-" not in shown and "Bearer" not in shown and "secrets" not in "".join(seen).lower().replace("secret", "")
     assert "gsk-" not in caplog.text
@@ -208,7 +189,6 @@ async def test_the_secret_cell_leaves_the_key_in_the_vault_alone(tmp_path, monke
         reasons, _ = await driver.execute(SECRET)
         assert not reasons, reasons
         server = driver.secret_server
-        # The server opened to the key once, for the resumed task; before the owner saved it, it was never reached.
         assert [r["operation"] for r in server.receipts if r["authorized"]] == ["forecast"]
         assert all(not r["authorized"] for r in server.receipts[:-1])
         rows = driver.app._conn.execute("SELECT state FROM secret_cards ORDER BY rowid").fetchall()
@@ -234,7 +214,6 @@ async def test_a_turn_that_shows_a_card_calls_nothing_else(tmp_path, monkeypatch
     try:
         reasons, _ = await driver.execute(SECRET)
         assert not reasons, reasons
-        # The call it tried while the card waited was refused: the server was reached once, with the key.
         assert len([r for r in driver.secret_server.receipts if r["authorized"]]) == 1
     finally:
         await driver.aclose()
@@ -268,7 +247,7 @@ async def test_a_task_resumed_twice_fails(tmp_path, monkeypatch):
 
     async def twice(self, turn_id, attempt):
         await original(self, turn_id, attempt)
-        await self.resume(turn_id, attempt + 1)  # the same task, carried on a second time
+        await self.resume(turn_id, attempt + 1)
     monkeypatch.setattr(SecretCards, "_resume", twice)
     reasons, _ = await run_s15(SECRET, tmp_path, monkeypatch)
     assert "done_once" in reasons
@@ -280,21 +259,15 @@ async def test_a_stopped_card_that_still_saves_fails(tmp_path, monkeypatch):
     assert "stop" in reasons
 
 
-# --- S15 itself ----------------------------------------------------------------------------------------------
-
-
 def test_the_halves_of_s15_have_drivers():
     by_id = {cell.id: cell for cell in cells()}
-    assert by_id["S15.secret"].driver == "secret-card" and "S15.computer" not in by_id  # retired: R-PC-01
+    assert by_id["S15.secret"].driver == "secret-card" and "S15.computer" not in by_id
     assert by_id["S15.permission"].driver == "permission-card" and by_id["S15.permission"].dependency == "P08c"
-    # No prompt tells a brain to show a card: the owner asks in plain words.
     for identifier in ("S15.secret", "S15.permission"):
         assert not any(word in by_id[identifier].prompt for word in ("卡片", "card", "request_secret", "computer_hand_over", "接管"))
 
 
 async def test_a_scenario_with_an_unbuilt_half_never_passes(tmp_path, monkeypatch):
-    # S15 is a key saved in a card, the owner's turn at the computer (P08b) and the local permission card (P08c):
-    # passing two of the three alone is not S15, however the third came to fail.
     from raphael_core.evaluate import guardian_suite
     from raphael_core.evaluate.guardian_suite import run
 
@@ -314,13 +287,8 @@ async def test_a_scenario_with_an_unbuilt_half_never_passes(tmp_path, monkeypatc
         ("FAIL", "required child cells incomplete")}
 
 
-# --- nothing done before the pause is done again --------------------------------------------------------------
-
-
 @pytest.mark.parametrize("brain", ["A", "C"])
 async def test_the_secret_resume_does_not_redo_what_the_task_did_before_its_card(tmp_path, monkeypatch, brain):
-    # The task sends the synthetic mail, then needs the key. Resumed, it tries the very same send first: that call
-    # is refused, and only the forecast is read. (The second send is the stop-phase request's own.)
     driver, _, _ = setup(tmp_path, monkeypatch, brain, write=True)
     try:
         await driver.install_fixture(write=True)

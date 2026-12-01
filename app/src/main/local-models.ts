@@ -1,28 +1,13 @@
-// The local tab of the speech-to-text picker (model-picker.ts): the catalogue of the speech models
-// that run on this computer (`models.local`), none downloaded until the user chooses it. Each row
-// has the model's name, the languages it knows, its size, a line on what it is for and its state:
-// 未下載, 下載中 42%, 已下載, 備援 (the model behind the cloud) or 使用中. A model that is not downloaded has a 下載
-// button that starts at once (the row shows its size, and 取消 takes over while it downloads); a
-// downloaded one that is not in use can be deleted, after asking in the red dialog (`deleteWords`).
-//
-// This file only draws and counts. The picker keeps the open tab and the question being asked,
-// and the settings page does the downloading and holds the progress of it.
-
 import { GB, MB } from "./format";
 import { t } from "./i18n";
 import type { ConfirmWords } from "./member-dialogs";
 import type { LocalModel } from "./types";
 import { btn, esc, iconButton } from "./ui";
 
-/** What the local tab is drawn from. */
 export interface LocalView {
-  /** The catalogue (`models.local`), or why there is none. */
   models: LocalModel[] | "loading" | "failed";
-  /** The model of the speech-to-text in use; null while the cloud is in use. */
   active: string | null;
-  /** The model that backs up the cloud, while the cloud is in use; null when there is none. */
   fallback?: string | null;
-  /** The download under way: bytes done of bytes in all (0 while the size is not known). */
   download: { name: string; done: number; total: number } | null;
 }
 
@@ -34,7 +19,6 @@ export type LocalState =
   | { kind: "fallback" }
   | { kind: "active" };
 
-/** A download's size as it is announced: `163 MB`, `1.8 GB`. */
 export function formatSize(bytes: number): string {
   if (bytes >= GB) return `${(bytes / GB).toFixed(1)} GB`;
   return `${Math.round(bytes / MB)} MB`;
@@ -49,7 +33,6 @@ const LANGUAGES: Record<string, () => string> = {
   multi: () => t("local.langMulti"),
 };
 
-/** The languages of a model, named in the language of the window. */
 export const languagesText = (codes: readonly string[]): string => codes.map((code) => LANGUAGES[code]?.() ?? code).join(t("local.listSeparator"));
 
 const NOTES: Record<string, () => string> = {
@@ -65,7 +48,6 @@ const NOTES: Record<string, () => string> = {
 
 const percentOf = (done: number, total: number): number => (total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : 0);
 
-/** Where a model stands: in use, being fetched, installed after the last byte, on disk, or not there. */
 export function localState(model: LocalModel, view: LocalView): LocalState {
   const { download } = view;
   if (download?.name === model.name) {
@@ -76,7 +58,6 @@ export function localState(model: LocalModel, view: LocalView): LocalState {
   return model.ready ? { kind: "ready" } : { kind: "absent" };
 }
 
-/** The state in words. */
 export function stateText(state: LocalState): string {
   switch (state.kind) {
     case "absent":
@@ -94,14 +75,12 @@ export function stateText(state: LocalState): string {
   }
 }
 
-/** What the picker's button says while a local model is in use: 「本機 · SenseVoice」; null while the cloud is. */
 export function faceTitle(view: LocalView): string | null {
   if (view.active === null) return null;
   const model = view.models === "loading" || view.models === "failed" ? undefined : view.models.find((m) => m.name === view.active);
   return `${t("picker.tabLocal")} · ${model?.title ?? view.active}`;
 }
 
-/** The words of the confirmation before a deletion; the fallback's adds who backs up the cloud afterwards, if anyone. */
 export function deleteWords(model: LocalModel, view: LocalView): ConfirmWords {
   const hint = t("local.deleteHint");
   const words = { title: t("local.confirmDelete", { p0: model.title, p1: formatSize(model.size) }), action: t("local.delete") };
@@ -139,7 +118,6 @@ function rowHTML(model: LocalModel, view: LocalView, selectionOnly: boolean): st
   return `${open}${main}${action}</div>`;
 }
 
-/** The rows of the local tab. */
 export function localListHTML(view: LocalView, selectionOnly = false): string {
   if (view.models === "loading") return `<p class="mp-empty" role="status">${esc(t("common.loading"))}</p>`;
   if (view.models === "failed" || Array.isArray(view.models) && !view.models.length) return `<p class="mp-empty" role="status">${esc(t("local.unavailable"))}</p>`;

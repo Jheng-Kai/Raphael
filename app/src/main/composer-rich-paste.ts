@@ -1,6 +1,3 @@
-// What a paste keeps. A copy from the app's own messages, a web page, Notion, Word or Google Docs carries HTML; before the
-// editor reads it (its schema's parse rules, composer-rich-extensions.ts), this makes it plainer where each source writes the same
-// thing its own way: a code block, an address chip, a tick box, a nested list, an equation, a table cell.
 import { Fragment, type Schema, Slice } from "prosemirror-model";
 
 const DROPPED = "style, script, meta, link, title, svg, canvas, iframe, object, embed, img, video, audio, select, textarea, button, noscript, template, "
@@ -20,7 +17,6 @@ function unwrap(element: Element, between = ""): void {
   element.remove();
 }
 
-/** A code block of the app's own messages is its source in a `data-source`, not the highlighted spans drawn from it. */
 function codeBlocks(doc: Document): void {
   for (const section of doc.querySelectorAll<HTMLElement>("section.message-code, [data-source][data-language]")) {
     const pre = create(doc, "pre"), code = create(doc, "code", section.dataset.language ? { class: `language-${section.dataset.language}` } : {});
@@ -35,7 +31,6 @@ function codeBlocks(doc: Document): void {
   for (const section of doc.querySelectorAll("section.rich-block")) section.remove();
 }
 
-/** An address the app draws as a chip (its site's mark and name) is the link it opens, its words the address or its own name. */
 function links(doc: Document): void {
   for (const link of doc.querySelectorAll<HTMLAnchorElement>("a[data-url], a.link-chip")) {
     const url = link.dataset.url ?? link.getAttribute("href") ?? "";
@@ -48,7 +43,6 @@ function links(doc: Document): void {
 
 const texOf = (element: Element): string => element.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? element.getAttribute("data-math") ?? "";
 
-/** An equation, drawn by KaTeX or by the app, is its LaTeX again. */
 function equations(doc: Document): void {
   for (const element of [...doc.querySelectorAll<HTMLElement>("[data-math], .katex-display, .katex")]) {
     if (!element.isConnected) continue;
@@ -60,7 +54,6 @@ function equations(doc: Document): void {
   }
 }
 
-/** A tick box is the item's own: GitHub's and the app's input, Notion's drawn box. */
 function tasks(doc: Document): void {
   for (const item of doc.querySelectorAll("li")) {
     const box = item.querySelector(":scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]") as HTMLInputElement | null;
@@ -70,7 +63,6 @@ function tasks(doc: Document): void {
   }
 }
 
-/** A list written inside its sibling list (Google Docs) belongs to the item before it. */
 function nesting(doc: Document): void {
   for (const inner of [...doc.querySelectorAll("ul > ul, ul > ol, ol > ul, ol > ol")]) {
     let previous = inner.previousElementSibling;
@@ -79,7 +71,6 @@ function nesting(doc: Document): void {
   }
 }
 
-/** Word's lists are paragraphs with a mark and a level, not lists. */
 function wordLists(doc: Document): void {
   const isItem = (element: Element | null): element is HTMLElement => !!element && element.tagName === "P" && (/MsoListParagraph/.test(element.className) || /mso-list:\s*l\d+/i.test(element.getAttribute("style") ?? ""));
   for (const first of [...doc.body.querySelectorAll("p")]) {
@@ -109,7 +100,6 @@ function wordLists(doc: Document): void {
   }
 }
 
-/** A table cell holds words, not paragraphs. */
 function cells(doc: Document): void {
   for (const cell of doc.querySelectorAll("td, th")) {
     for (const block of [...cell.querySelectorAll("p, div, h1, h2, h3, h4, h5, h6, ul, ol, li")]) {
@@ -118,7 +108,6 @@ function cells(doc: Document): void {
   }
 }
 
-/** Paragraphs are set apart by the space between them: here an empty paragraph keeps it, as a blank line does. */
 function gaps(doc: Document): void {
   for (const paragraph of [...doc.querySelectorAll("p")]) {
     if (paragraph.parentElement?.closest("li, td, th")) continue;
@@ -126,7 +115,6 @@ function gaps(doc: Document): void {
   }
 }
 
-/** The pasted HTML as the editor should read it. */
 export function normalizePastedHTML(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   codeBlocks(doc); links(doc); equations(doc); tasks(doc);
@@ -138,7 +126,6 @@ export function normalizePastedHTML(html: string): string {
   return doc.body.innerHTML;
 }
 
-/** Words that are only words: each line a paragraph, a blank line an empty one, every space kept. */
 export function literalSlice(text: string, schema: Schema): Slice {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   return new Slice(Fragment.from(lines.map(line => schema.nodes["paragraph"]!.create(null, line ? schema.text(line) : null))), 1, 1);

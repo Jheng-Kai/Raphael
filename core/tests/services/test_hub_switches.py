@@ -1,6 +1,3 @@
-"""The switches of the capabilities in `services.status`: each capability says whether it is on, and
-the status follows the settings."""
-
 from .test_hub import Rig, rig  # noqa: F401
 
 CAPABILITIES = {
@@ -26,14 +23,10 @@ async def test_the_status_follows_each_switch(rig):
         assert rig.hub.enabled(name) is (not before)
 
 
-# --- what self_check's setup says (#316) ----------------------------------------------------------
-
-
 def test_a_vision_tool_that_is_on_but_cannot_see_is_a_setup_gap(rig):
     rig.hub.vision.ready = lambda: False
     gaps = rig.hub.setup_gaps()
     assert {"tool": "vision", "missing": "model", "where": "Settings > Tools > Services > Images"} in gaps
-    # Once it can see, or once the owner turns it off, it is no gap.
     rig.hub.vision.ready = lambda: True
     assert all(gap["tool"] != "vision" for gap in rig.hub.setup_gaps())
     rig.hub.vision.ready = lambda: False
@@ -64,17 +57,14 @@ def test_a_chosen_search_service_whose_key_is_not_stored_is_a_setup_gap(rig):
     rig.settings.set("web_search_service", "brave")
     gap = {"tool": "search", "missing": "key", "where": "Settings > Tools > Services > Web search"}
     assert gap in rig.hub.setup_gaps()
-    # The key is stored: no gap. The key is cleared again: the gap is back, the same as the search's own `missing_secret`.
     rig.keys.set("brave", "b-key")
     assert all(entry["tool"] != "search" for entry in rig.hub.setup_gaps())
     rig.keys.clear("brave")
     assert gap in rig.hub.setup_gaps()
-    # A search that is off, or a service that needs no key, is no gap.
     rig.settings.set("web_search_enabled", False)
     assert all(entry["tool"] != "search" for entry in rig.hub.setup_gaps())
     rig.settings.set("web_search_enabled", True)
     rig.settings.set("web_search_service", "searxng")
     assert gap not in rig.hub.setup_gaps()
-    # The chosen OpenRouter search with no OpenRouter key is a gap as well.
     rig.settings.set("web_search_service", "openrouter")
     assert gap in rig.hub.setup_gaps()

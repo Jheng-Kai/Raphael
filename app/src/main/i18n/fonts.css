@@ -1,4 +1,3 @@
-/* Script-specific installed fonts; shared layout and the existing three locales stay unchanged. */
 :root[lang="zh-CN"] {
   --ui: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --voice: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;

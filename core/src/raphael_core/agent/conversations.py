@@ -1,9 +1,3 @@
-"""One persistent main conversation per member for chat, voice, routines and messaging.
-
-The main conversation is created lazily and cannot be replaced through public actions. Raphael has no second
-one: its quick questions (Alt+Space) are written to its main conversation and only answered the quick way (`QUICK`).
-"""
-
 import sqlite3
 from collections.abc import Callable
 
@@ -11,7 +5,6 @@ from ..clock import wall_clock_ms
 from ..protocol import invalid_params
 
 TITLE_MAX = 80
-# The destination (and model purpose) of an Alt+Space question: Raphael's one conversation, answered the quick way.
 QUICK = "quick"
 
 
@@ -39,7 +32,6 @@ class Conversations:
         ).fetchone()
         if row is not None:
             return row[0]
-        # Adopt a legacy standard conversation if it has not been marked as default.
         row = self.conn.execute(
             "SELECT id FROM conversations WHERE member_id = ? AND kind = 'standard'"
             " ORDER BY updated_at_ms DESC, id DESC LIMIT 1", (member_id,),
@@ -54,8 +46,6 @@ class Conversations:
         return self.main(member_id) if conversation_id is None else self.get(conversation_id, member_id)["id"]
 
     def destination(self, member_id: int, conversation_id: int | None, *, quick: bool) -> int:
-        """Where a request is written: the member's main conversation, or the one it names. A quick request is
-        Raphael's alone (it says how the turn is answered, not where it is kept)."""
         if quick and member_id != 0:
             raise invalid_params("quick questions belong to Raphael")
         return self.resolve(member_id, conversation_id)

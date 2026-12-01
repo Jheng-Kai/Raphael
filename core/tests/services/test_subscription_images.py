@@ -1,5 +1,3 @@
-"""Subscription-only images, bounded session output and shared catalog/delivery contracts."""
-
 import asyncio
 import json
 from pathlib import Path
@@ -151,7 +149,6 @@ async def test_catalog_requires_subscription_login_not_a_key_or_file_alone(conn,
         await brain._provider_refresh
         view = await brain._models_catalog({})
         assert [row['id'] for row in view['image']] == [REFERENCE]
-        # model-picker.ts removes cli: IDs before constructing non-answer sources.
         assert REFERENCE == '@codex:gpt-image-2' and not view['image'][0]['id'].startswith('cli:')
         row = view['image'][0]
         assert row['name'] == 'Codex (subscription)' and row['provider_id'] == 'codex'

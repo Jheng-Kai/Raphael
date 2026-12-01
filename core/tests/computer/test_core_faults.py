@@ -1,10 +1,3 @@
-"""A computer call that breaks in the core says so, and a closed driver connection is a closed connection.
-
-The app's log held 24 lines "Failure unknown: Elapsed: N seconds." in three days: twelve screen reads and browser opens
-whose result was a bare `error` with no text (the core's own catch-all, which kept neither the exception nor a line of
-the log), to which the read's elapsed time was added as all the result said. The member was told "The call failed
-(error). Elapsed: 70.78 seconds."; the owner's step read "The cause is unknown"."""
-
 import logging
 
 import pytest
@@ -28,7 +21,7 @@ async def test_a_screen_read_that_breaks_in_the_core_says_where_and_is_no_bare_e
 
         async def request(self, method, params=None):
             if method == "tools/call" and (params or {}).get("name") == "list_windows":
-                raise KeyError("window_id")  # a fault of ours, not anything the driver said
+                raise KeyError("window_id")
             return await super().request(method, params)
 
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Broken)
@@ -59,8 +52,6 @@ async def test_a_read_that_answers_still_says_how_long_it_took(desktop, tmp_path
 
 
 async def test_a_request_on_a_connection_another_call_closed_is_a_closed_connection():
-    # A call that ran out of time closes the one driver connection for every call on it; one that was between two
-    # requests then found no process and failed with an AttributeError, which the core took for a fault of unknown cause.
     bridge = CuaBridge(None, None)
     assert bridge.process is None
     with pytest.raises(ConnectionError):

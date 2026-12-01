@@ -37,7 +37,6 @@ class RecordingBackground:
         self.submitted = []
 
     def submit(self, **kwargs):
-        # A delegated question is recorded as a task and never run.
         self.submitted.append(kwargs)
         return len(self.submitted)
 
@@ -84,7 +83,6 @@ class FakeProvider:
 
 
 def owner_tools():
-    """The tools of a quick question to Raphael, listed and found (the owner's screen is in reach of it alone, R-PC-01)."""
     return take_snapshot(None, memory=True, interactive=True, max_tier=Tier.T3, owner_screen=True)
 
 
@@ -133,7 +131,6 @@ async def replay(args):
     log.addHandler(trace)
     try:
         with tempfile.TemporaryDirectory(prefix="raphael-quick-") as directory, closing(connect(Path(directory) / "replay.db")) as conn:
-            # Model traffic uses its own transport; all ordinary lookup HTTP is blocked.
             async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(503))) as http:
                 service = AgentService(conn, client, keys, actions=NullActions(), http=http,
                     background=RecordingBackground())
@@ -141,7 +138,7 @@ async def replay(args):
                     service._settings.set("agent_model", args.formal_model)
                     service._settings.set("quick_model", args.model)
                     service._settings.set("quick_effort", args.effort)
-                    quick = service.conversations.main()  # Raphael's one conversation holds the earlier quick answers
+                    quick = service.conversations.main()
                     for n in range(12):
                         service._history.add(session_id=f"seed-{n}", question=f"QUICK_SEED_{n:02}", route="answer",
                             prefix="", text="Earlier quick answer", status="done", conversation_id=quick)

@@ -1,5 +1,3 @@
-"""Nonsecret pairing cards that follow the member's current conversation."""
-
 import asyncio
 import secrets
 
@@ -18,7 +16,6 @@ class MessagingCards:
         self.conn, self.service, self.notify, self.now_ms = conn, service, notify, now_ms
         self.history = AgentHistory(conn, now_ms)
         self.timers = {}
-        # The corresponding in-memory pairing codes do not survive a restart.
         with conn:
             conn.execute("UPDATE messaging_pairing_cards SET state='expired' WHERE state='pending'")
 
@@ -28,7 +25,6 @@ class MessagingCards:
             self.watch(account, row["turn_id"])
 
     def watch(self, account, turn_id):
-        """Show waiting codes in the conversation where the owner asked to reconnect."""
         with self.conn:
             self.conn.execute("INSERT OR REPLACE INTO messaging_card_accounts (account,turn_id) VALUES (?,?)", (account, turn_id))
             old = self.conn.execute("SELECT DISTINCT turn_id FROM messaging_pairing_cards WHERE account=? AND state='pending'", (account,)).fetchall()
@@ -69,7 +65,6 @@ class MessagingCards:
             timer = self.timers.pop(identifier, None)
             if timer:
                 timer.cancel()
-            # A replacement never leaves an older, still-approvable code behind.
             running.switchboard.pairing.take(previous["code"])
             with self.conn:
                 self.conn.execute("UPDATE messaging_pairing_cards SET code=?,who=?,expires_at_ms=? WHERE id=?",
@@ -124,8 +119,6 @@ class MessagingCards:
         return {"card": self.view(self.conn.execute("SELECT * FROM messaging_pairing_cards WHERE id=?", (identifier,)).fetchone())}
 
     def _say_paired(self, row):
-        """Once the owner allows a pairing, its member says so in the conversation, under the card: the newest words stand
-        last, never the card the owner just answered (R-PAIR-LINE-01). The words are the ones the chat itself is sent."""
         card_turn = self.history.get(row["turn_id"])
         language = self.service._language()
         turn_id = self.history.add(session_id="paired-" + row["id"], question="", route="answer", prefix="",

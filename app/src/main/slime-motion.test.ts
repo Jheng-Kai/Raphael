@@ -6,7 +6,6 @@ import { resolve } from 'node:path';
 import { motionSource } from '../../scripts/slime-cels.mjs';
 
 test('the loop reserve retains the body and accessory envelope at every sampled pose', () => {
-  // Includes the outermost wings/hat, with padding for their independent mark rotation.
   for (const state of Object.keys(LOOPS) as (keyof typeof LOOPS)[]) {
     for (let cel = 0; cel < celCount(state); cel++) {
       const pose = sample(`slime-${state}-body`, cel/celCount(state), LOOPS[state].ease);
@@ -67,7 +66,6 @@ test('every loop carries cels for about 24 frames a second, within the strip lim
     const cels = celCount(state);
     expect(cels, state).toBeGreaterThanOrEqual(MIN_CELS);
     expect(cels, state).toBeLessThanOrEqual(MAX_CELS);
-    // Below the cap the loop shows its target rate, within a frame of rounding.
     if (cels < MAX_CELS) expect(Math.abs(cels / LOOPS[state].body - CEL_RATE) * LOOPS[state].body, state).toBeLessThanOrEqual(.5);
     expect(celsOf(state, 'body'), state).toBe(cels);
     expect(celsOf(state, 'eyes'), state).toBe(gazeRows(state));

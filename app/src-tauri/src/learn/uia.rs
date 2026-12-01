@@ -1,6 +1,3 @@
-//! Paste-scoped UIA reads, terminal regions, and an opt-in ASCII keyboard fallback.
-//! The focused element and its edit/document ancestors are the only text sources queried.
-
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -40,29 +37,17 @@ use super::{
 use crate::paste::Target;
 
 const MAX_CHARS: usize = 20_000;
-/// How many levels above the focused field the walk to the target window may go. A web page nests
-/// its fields deep: the composer of Claude's desktop app stood 36 levels below its window,
-/// and a limit of 32 stopped every watch there before it began.
 const MAX_ANCESTORS: usize = 128;
-// Twice the depth measured in Claude's desktop app, at the least.
 const _: () = assert!(MAX_ANCESTORS > 36 * 2);
-/// UI Automation waits 2 s to connect and 20 s per call unless told otherwise, and the watch
-/// thread would stand still that long on a busy app.
 const CALL_TIMEOUT_MS: u32 = 500;
 static CODE_HINT_LOGGED: AtomicBool = AtomicBool::new(false);
 
-/// Which UI Automation class a client was made from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ClientClass {
-    /// `CUIAutomation8`: offers `IUIAutomation2`, whose timeouts can be set.
     Modern,
-    /// `CUIAutomation`: the original class. On some systems (Windows 11 build 26300 among them)
-    /// it answers E_NOINTERFACE for `IUIAutomation2`, so its calls keep the default timeouts.
     Original,
 }
 
-/// Makes the client with the first creator that works. The modern class comes first, because
-/// only it can be given timeouts; `original` runs only when `modern` fails.
 fn create_in_order<T, E>(
     modern: impl FnOnce() -> Result<T, E>,
     original: impl FnOnce() -> Result<T, E>,
@@ -80,10 +65,7 @@ fn hresult<T>(result: &windows::core::Result<T>) -> String {
     }
 }
 
-/// A UI Automation client with its call timeouts set where the system allows it. Only metadata
-/// is logged: classes, timeouts and HRESULTs.
 fn create_client() -> Option<IUIAutomation> {
-    // SAFETY: the caller joined a COM apartment, which the client does not outlive.
     let modern = || {
         unsafe { CoCreateInstance::<_, IUIAutomation>(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) }
             .inspect_err(|error| {
@@ -108,8 +90,6 @@ fn create_client() -> Option<IUIAutomation> {
     Some(automation)
 }
 
-/// Bounds how long one call into an unresponsive app may take. A client that cannot be bounded
-/// is still used, and says so.
 fn apply_timeouts(automation: &IUIAutomation, class: ClientClass) {
     let client = match automation.cast::<IUIAutomation2>() {
         Ok(client) => client,
@@ -121,7 +101,6 @@ fn apply_timeouts(automation: &IUIAutomation, class: ClientClass) {
             return;
         }
     };
-    // SAFETY: plain property setters on a client owned by this thread.
     let (connection, transaction) = unsafe {
         (
             client.SetConnectionTimeout(CALL_TIMEOUT_MS),
@@ -165,8 +144,6 @@ impl FieldProbe for UiaProbe {
             return None;
         }
         let expires = scope.deadline;
-        // The apartment outlives everything below. The field that is returned joins it once more
-        // for itself, and ends that join last.
         let _com = probe_step(Com::join(), "com_apartment")?;
         let automation = probe_step(create_client(), "automation_client")?;
         if foreground() != target.hwnd || !scope.active() {
@@ -176,8 +153,6 @@ impl FieldProbe for UiaProbe {
         let mut field = discover_with_retries(&automation, target, pasted, &scope, kind)?;
         let subscribed = field.handler.is_some();
         if kind == AppKind::Terminal {
-            // Screen text cannot prove whether a command has already been submitted. Cover the
-            // discovery window too, before accepting any initial terminal text.
             if !subscribed
                 || !field.paste_input_is_current()
                 || !field.focus.input_observation_allowed()
@@ -237,14 +212,9 @@ impl FieldProbe for UiaProbe {
     }
 }
 
-/// Why one attempt to find the field gave up. Fixed metadata only.
 struct Failure {
     stage: &'static str,
-    /// Whether the problem could be an accessibility tree that is not built yet, which another
-    /// attempt may find built. A refusal (a password field, another window in front, a cancelled
-    /// watch) is never retried.
     retry: bool,
-    /// More fixed metadata for the log, ready to follow the stage: roles, flags, HRESULTs.
     detail: String,
 }
 
@@ -268,11 +238,6 @@ impl Failure {
     }
 }
 
-/// Whether a failed focus check can be a tree that was not built yet. The element a Chromium
-/// tree reports first is replaced by the real one once the tree stands: it compares unequal and
-/// raises a focus event of its own. A cancelled watch or another window in front is a real end,
-/// and a field declared a password is never tried again (an unreadable status is, and still
-/// must read as explicitly not a password before anything goes on).
 fn focus_failure_may_clear(reason: &str, declared_password: Option<bool>) -> bool {
     match reason {
         "identity_mismatch_or_error" | "focused_element_error" | "focus_event" => true,
@@ -281,14 +246,10 @@ fn focus_failure_may_clear(reason: &str, declared_password: Option<bool>) -> boo
     }
 }
 
-/// Chromium and every Electron app draw their top-level windows with this class.
 fn is_chromium_class(class: &str) -> bool {
     class.starts_with("Chrome_WidgetWin_")
 }
 
-/// The family of the target, by its window as well as its executable: the list in `apps` names a
-/// few Electron apps, and any other one (Claude's desktop app among them) is a Chromium window all
-/// the same, whose tree is built on demand.
 fn refine_kind(kind: AppKind, class: Option<String>) -> AppKind {
     match kind {
         AppKind::Other if class.as_deref().is_some_and(is_chromium_class) => AppKind::Chromium,
@@ -296,10 +257,8 @@ fn refine_kind(kind: AppKind, class: Option<String>) -> AppKind {
     }
 }
 
-/// The window class of a top-level window: markup of the app, never text of the user; not logged.
 fn window_class(hwnd: isize) -> Option<String> {
     let mut class = [0u16; 64];
-    // SAFETY: a plain query on a window handle that may already be gone.
     let length = unsafe { GetClassNameW(HWND(hwnd as *mut _), &mut class) };
     let class = usize::try_from(length)
         .ok()
@@ -308,31 +267,23 @@ fn window_class(hwnd: isize) -> Option<String> {
     Some(String::from_utf16_lossy(class))
 }
 
-/// Apps that build their accessibility tree when a client first asks for it: its first answers
-/// can describe a stand-in for the real focused element.
 fn tree_is_built_on_demand(kind: AppKind) -> bool {
     matches!(kind, AppKind::Chromium | AppKind::CodeEditor)
 }
 
-/// A Chromium tree takes a moment to appear after the first request, and the focused element it
-/// first reports is not the one it ends up with. A few more attempts are allowed inside this
-/// window, which is part of the time the watch waits for the pasted text to show up.
 const DISCOVERY_WINDOW: Duration = Duration::from_secs(1);
-/// The pauses before the second, third and fourth attempt.
 const DISCOVERY_PAUSES: [Duration; 3] = [
     Duration::from_millis(150),
     Duration::from_millis(250),
     Duration::from_millis(350),
 ];
 
-/// Hands out the pauses between discovery attempts, as long as they fit in the window.
 struct Retries {
     ends: Instant,
     used: usize,
 }
 
 impl Retries {
-    /// `deadline` is the end of the watch, which no attempt may outlast.
     fn new(now: Instant, deadline: Instant) -> Self {
         Self {
             ends: (now + DISCOVERY_WINDOW).min(deadline),
@@ -340,7 +291,6 @@ impl Retries {
         }
     }
 
-    /// The pause before the next attempt, or `None` when another would not end inside the window.
     fn next(&mut self, now: Instant) -> Option<Duration> {
         let pause = *DISCOVERY_PAUSES.get(self.used)?;
         if now + pause > self.ends {
@@ -351,16 +301,10 @@ impl Retries {
     }
 }
 
-/// Whether another attempt is still wanted: the watch is live, the target is still in front, and
-/// nothing was typed or clicked since the paste. (A paste checkpoint is only current while no
-/// physical input was counted and native focus is where it was.)
 fn discovery_wanted(active: bool, target_in_front: bool, input_current: Option<bool>) -> bool {
     active && target_in_front && input_current != Some(false)
 }
 
-/// One discovery, repeated for an app whose tree is built on demand while the answer looks like
-/// a tree that is not ready, as long as the window and the conditions of [`discovery_wanted`]
-/// allow. Logs why it stopped; never any text.
 fn discover_with_retries(
     automation: &IUIAutomation,
     target: &Target,
@@ -407,9 +351,6 @@ fn discover_with_retries(
     }
 }
 
-/// One attempt to find the focused field of `target`. Whatever it holds besides the returned
-/// field is released when it returns, inside the apartment the caller joined; the field joins
-/// the apartment for itself and ends that join after its last interface.
 fn discover(
     automation: &IUIAutomation,
     target: &Target,
@@ -428,8 +369,6 @@ fn discover(
             .map(|role| role.0);
         return Err(Failure {
             stage: "password_status",
-            // An unreadable status may be a tree that is not ready; a password never is. Either
-            // way nothing goes on until the status reads as explicitly not a password.
             retry: password.is_none(),
             detail: format!(", role: {role:?}, declared: {password:?}"),
         });
@@ -449,7 +388,6 @@ fn discover(
         return Err(Failure::stop("target_changed_after_discovery"));
     }
     let containers = container_ids(automation, &root, &focused);
-    // The root is not needed any more, and nothing but the field may outlive this function.
     drop(root);
     let metadata = focus_element_metadata(&focused, target.pid);
     log::info!(
@@ -475,7 +413,6 @@ fn discover(
         FocusWatch::new(identity.ok(), target.pid, target.hwnd).with_containers(containers),
     );
     let handler: IUIAutomationFocusChangedEventHandler = FocusChanged(focus.clone()).into();
-    // Plain fields can still be polled without events. Terminals require a submission guard.
     let subscribed = unsafe {
         automation.AddFocusChangedEventHandler(None::<&IUIAutomationCacheRequest>, &handler)
     }
@@ -520,7 +457,6 @@ fn discover(
     Ok(field)
 }
 
-/// Logs only a fixed stage identifier; never element names, values, or dictated text.
 fn probe_step<T>(value: Option<T>, stage: &'static str) -> Option<T> {
     if value.is_none() {
         log::info!("learn: probe stopped (stage: {stage})");
@@ -538,7 +474,6 @@ fn safe_password_status(password: Option<bool>) -> bool {
     password == Some(false)
 }
 
-/// Identity policy shared by the polling guard and its regression tests.
 fn poll_identity_matches(same: bool, stale_own: bool, original_focused: Option<bool>) -> bool {
     same || (stale_own && original_focused == Some(true))
 }
@@ -547,15 +482,10 @@ fn keyboard_field_role(role: i32) -> bool {
     role == UIA_EditControlTypeId.0
 }
 
-/// Whether every source that could be read held nothing at all (and at least one was read).
 fn all_sources_empty(empty: usize, filled: usize) -> bool {
     empty > 0 && filled == 0
 }
 
-/// Whether a failed search for the pasted words points to a code editor that keeps its text from
-/// other programs. With accessibility support off, the input box such an editor types into is
-/// empty to UI Automation (it only holds a selection); with it on, it holds the text around the
-/// caret. A paste that was not in a box of that kind, or that is blank, says nothing.
 fn editor_hides_text(
     kind: AppKind,
     keyboard_field: bool,
@@ -570,27 +500,18 @@ fn editor_hides_text(
         && !pasted.trim().is_empty()
 }
 
-/// The HTML class a page element reports, for telling the editor's own input box from a terminal
-/// panel's. Markup of the app, never text of the user; not logged.
 fn class_name(element: &IUIAutomationElement) -> Option<String> {
-    // SAFETY: a plain property read on an element owned by this thread.
     unsafe { element.CurrentClassName() }
         .ok()
         .map(|name| name.to_string())
 }
 
-/// Whether the class is that of the hidden input of an xterm.js terminal, such as the integrated
-/// terminal of VS Code. It is empty whatever the editor's accessibility setting is, so it says
-/// nothing about that setting.
 fn is_terminal_panel_class(class: &str) -> bool {
     class
         .split_whitespace()
         .any(|name| name.starts_with("xterm"))
 }
 
-/// What Enter means to the keystroke fallback. In a code editor it may accept an IntelliSense
-/// suggestion instead of sending, and the keys cannot tell which, so it cannot end an edit that
-/// can be learned from. Only a one-line edit box is sent by it.
 fn enter_key(kind: AppKind, single_line: bool) -> EnterKey {
     if kind == AppKind::CodeEditor && !single_line {
         EnterKey::Invalidate
@@ -599,16 +520,11 @@ fn enter_key(kind: AppKind, single_line: bool) -> EnterKey {
     }
 }
 
-/// Whether a window of this class and style is a classic one-line edit box.
 fn is_single_line_edit(class: &str, style: u32) -> bool {
     class.eq_ignore_ascii_case("Edit") && style & ES_MULTILINE as u32 == 0
 }
 
-/// Whether the focused element is a classic one-line Win32 edit box, such as the file name of a
-/// dialog an editor opened. Nothing else says "one line" from outside the process: a web input
-/// in an Electron editor looks like the editor surface, so those count as multi-line.
 fn single_line_edit_box(element: &IUIAutomationElement) -> bool {
-    // SAFETY: plain queries on a window handle that may already be gone.
     unsafe {
         let Ok(hwnd) = element.CurrentNativeWindowHandle() else {
             return false;
@@ -632,8 +548,6 @@ fn single_line_edit_box(element: &IUIAutomationElement) -> bool {
 }
 
 fn declared_password(element: &IUIAutomationElement) -> Option<bool> {
-    // Ignore UIA's default false: an absent property on a renderer/container is not proof that
-    // the actual input is non-secret. VT_UNKNOWN/NotSupported cannot convert to a bool.
     let value =
         unsafe { element.GetCurrentPropertyValueEx(UIA_IsPasswordPropertyId, true) }.ok()?;
     bool::try_from(&value).ok()
@@ -643,8 +557,6 @@ fn document_is_scoped(terminal: bool, focused: bool, child_range: bool) -> bool 
     terminal || focused || child_range
 }
 
-/// Verify ancestry to the target root and skip every unknown/password field. Empty readers
-/// still allow keyboard fallback for a known focused field that exposes no text.
 fn find_readers(
     automation: &IUIAutomation,
     root: &IUIAutomationElement,
@@ -684,8 +596,6 @@ fn find_readers(
             } else {
                 None
             };
-            // An ancestor web document can include unrelated form fields. Read only its focused
-            // descendant's range; never fall back to the whole page if the provider cannot scope it.
             if role == UIA_DocumentControlTypeId.0 && !same && !terminal {
                 value = None;
             }
@@ -711,11 +621,6 @@ fn find_readers(
     None
 }
 
-/// The runtime ids of the elements that contain `focused`, up to and including the target's root.
-/// A focus event from one of them is not a move to another field: around a contenteditable field,
-/// Chromium raises one for the enclosing document while the field keeps the keyboard focus (in a
-/// logged session the sender was a Document and GetFocusedElement still returned the field). An
-/// element whose id cannot be read is left out, so an event from it still counts as a move.
 fn container_ids(
     automation: &IUIAutomation,
     root: &IUIAutomationElement,
@@ -772,8 +677,6 @@ impl Reader {
         }
         let text = self.text.as_ref()?;
         if let Some(range) = &self.range {
-            // Moving a child range's start backwards can escape into other fields in the
-            // containing document. Its original boundaries must remain authoritative.
             if !scope.active() {
                 return None;
             }
@@ -781,7 +684,6 @@ impl Reader {
                 .ok()
                 .map(|text| text.to_string());
         }
-        // Bound DocumentRange at its end so long terminal history cannot hide the command.
         let tail = unsafe { text.DocumentRange() }.ok()?;
         let bounded = unsafe {
             tail.MoveEndpointByRange(
@@ -841,20 +743,11 @@ struct UiaField {
     automation: IUIAutomation,
     focused: IUIAutomationElement,
     readers: Vec<Reader>,
-    /// Whether the focused element is an edit control, the only kind the key fallback may follow.
     keyboard_field: bool,
-    /// Whether every source that was read came back empty: a code editor's input box while its
-    /// accessibility support is off, as opposed to one that holds other text than the paste.
     hidden_input: bool,
-    /// The largest placeholder count already reported for this paste, never its text or ID.
     collapsed_pastes: usize,
-    /// An edit was captured since the last authoritative terminal snapshot.
     terminal_edited: bool,
-    /// Whether the focused element is the hidden input of an editor's terminal panel (xterm.js).
     terminal_panel: bool,
-    /// Whether discovery took more than one attempt. A retry may have adopted another element
-    /// than the one the paste went to; a source that shows the pasted text proves the field, but
-    /// the key fallback has only the assumption, so it is not started after one.
     retried: bool,
     hwnd: isize,
     kind: AppKind,
@@ -870,7 +763,6 @@ struct UiaField {
     _com: Com,
 }
 
-/// Fixed metadata only: no element names, runtime identifiers, or field contents.
 struct FocusFailure {
     reason: &'static str,
     final_recheck: bool,
@@ -891,8 +783,6 @@ impl FocusFailure {
 
 impl WatchedField for UiaField {
     fn read(&mut self) -> Snapshot {
-        // The text found during discovery was read under the same guard (`select_source`), and
-        // the last check of the discovery ran just before this call.
         if let Some(initial) = self.initial.take() {
             return if self.scope.active() {
                 Snapshot::Text(initial)
@@ -900,9 +790,6 @@ impl WatchedField for UiaField {
                 Snapshot::Left
             };
         }
-        // Every poll checks focus and password status once before and once after the provider
-        // reads text (`checked_read`), or once if it reads none (`read_keys`). Nothing else
-        // repeats those checks: each one is three calls into another process.
         match &mut self.mode {
             ReadMode::Pending => self.read_pending(),
             ReadMode::Field(index) => {
@@ -930,8 +817,6 @@ impl WatchedField for UiaField {
         }
     }
 
-    /// A keyboard source or a terminal knows the send itself: Enter, or the input row cleared. A
-    /// focus move or the end of the watch is not one.
     fn submitted(&self) -> Option<bool> {
         match &self.mode {
             ReadMode::Terminal { tracker, .. } => Some(tracker.is_sent()),
@@ -954,9 +839,6 @@ impl UiaField {
             .is_some_and(|input| input.is_current())
     }
 
-    /// Whether the watch may go on, checked before and after every provider call: still the
-    /// same focused field and not a password, and for a terminal no Enter or unknown input
-    /// since the last look (what was typed or printed after it must never be read).
     fn read_allowed(&mut self) -> bool {
         if self.ended || !self.still_focused() {
             self.ended = true;
@@ -973,7 +855,6 @@ impl UiaField {
             for event in events {
                 self.terminal_edited |= !matches!(event, EditEvent::Enter | EditEvent::Invalidated);
                 if event == EditEvent::Resync {
-                    // IME, clipboard and pointer edits use committed provider text, never VK guesses.
                     self.keys.take();
                 } else if let Some(keys) = &mut self.keys {
                     keys.apply(event);
@@ -996,7 +877,6 @@ impl UiaField {
         true
     }
 
-    /// The text of one source, with a check on each side of the provider call.
     fn read_source(&mut self, index: usize) -> Option<String> {
         checked_read(self, Self::read_allowed, |field| {
             field
@@ -1006,12 +886,10 @@ impl UiaField {
         })
     }
 
-    /// Finds the source that shows the pasted text, with one check on each side of all the reads.
     fn select_source(&mut self) -> Option<String> {
         checked_read(self, Self::read_allowed, |field| Some(field.pick_source())).flatten()
     }
 
-    /// [`Self::select_source`] without the checks, for a caller that makes them.
     fn pick_source(&mut self) -> Option<String> {
         let terminal = self.kind == AppKind::Terminal;
         let (mut empty, mut filled) = (0, 0);
@@ -1064,10 +942,6 @@ impl UiaField {
         None
     }
 
-    /// Whether this looks like a code editor that keeps its text from other programs: the
-    /// pasted words are in no source, the focused element is an edit control (the input box the
-    /// editor types into), and everything the sources hold is empty. With the editor's
-    /// accessibility support on, that box holds the text around the caret instead.
     fn hides_editor_text(&self) -> bool {
         editor_hides_text(
             self.kind,
@@ -1078,11 +952,8 @@ impl UiaField {
         )
     }
 
-    /// The pasted text has not shown up in any source yet. Looks again, in the sources the
-    /// focused field offers now: a Chromium tree or a terminal may need a moment.
     fn read_pending(&mut self) -> Snapshot {
         let found = checked_read(self, Self::read_allowed, |field| {
-            // Retry patterns after accessibility activation without searching other fields.
             if let Ok(root) = unsafe {
                 field
                     .automation
@@ -1105,8 +976,6 @@ impl UiaField {
         }
     }
 
-    /// Follows the pasted rows of a terminal. The checks around the read also drain the keyboard
-    /// observer, so an Enter ends the watch before any later screen is read.
     fn read_terminal(&mut self, reader: usize) -> Snapshot {
         if !self.read_allowed() {
             return Snapshot::Left;
@@ -1115,8 +984,6 @@ impl UiaField {
             if let Some(text) = keys.text() {
                 return Snapshot::Text(text.to_owned());
             }
-            // A caret that crossed the pasted boundary cannot be safely reconstructed.
-            // Only an explicit Resync event may switch to authoritative screen text.
             if let ReadMode::Terminal { tracker, .. } = &mut self.mode {
                 tracker.invalidate();
             }
@@ -1144,8 +1011,6 @@ impl UiaField {
         }
     }
 
-    /// The text rebuilt from the keys since the last poll. The provider is not asked, so this
-    /// is the one poll with a single check.
     fn read_keys(&mut self) -> Snapshot {
         if !self.read_allowed() {
             return Snapshot::Left;
@@ -1175,7 +1040,6 @@ impl UiaField {
         self.check_focus().is_ok()
     }
 
-    /// Only the initial failed probe reads this metadata; it never changes cancellation state.
     fn log_failed_focus_snapshot(&self) {
         let now = match unsafe { self.automation.GetFocusedElement() } {
             Ok(now) => now,
@@ -1208,7 +1072,6 @@ impl UiaField {
         );
     }
 
-    /// Preserve the original short-circuit order before and after the provider calls.
     fn focus_guard(&self, final_recheck: bool) -> Result<(), FocusFailure> {
         let reason = if !self.scope.active() {
             "scope_cancelled"
@@ -1225,16 +1088,12 @@ impl UiaField {
         })
     }
 
-    /// Polling stays silent; only the initial probe reports this failure metadata.
     fn check_focus(&self) -> Result<(), FocusFailure> {
         self.focus_guard(false)?;
         let now = unsafe { self.automation.GetFocusedElement() }.map_err(|error| FocusFailure {
             hresult: Some(error.code().0),
             ..FocusFailure::new("focused_element_error")
         })?;
-        // A non-activating overlay can leave UIA's global focused-element cache pointing at
-        // our unfocused Pane. Never adopt it or another terminal pane: revalidate the exact
-        // original element, including its explicit non-password status and current focus.
         let stale_own = unsafe { now.CurrentProcessId() }.ok() == Some(std::process::id() as i32)
             && unsafe { now.CurrentHasKeyboardFocus() }
                 .ok()
@@ -1289,7 +1148,6 @@ impl Drop for UiaField {
     }
 }
 
-/// Read numeric and Boolean properties only, including provider HRESULTs on failure.
 struct FocusElementMetadata {
     role: Result<i32, i32>,
     has_keyboard_focus: Result<bool, i32>,
@@ -1297,7 +1155,6 @@ struct FocusElementMetadata {
 }
 
 fn focus_element_metadata(element: &IUIAutomationElement, target_pid: u32) -> FocusElementMetadata {
-    // SAFETY: the reference stays on its current apartment/callback thread.
     unsafe {
         FocusElementMetadata {
             role: element
@@ -1316,11 +1173,8 @@ fn focus_element_metadata(element: &IUIAutomationElement, target_pid: u32) -> Fo
     }
 }
 
-/// UIA returns caller-owned arrays; copy only integer values before crossing callback threads.
 fn runtime_id(element: &IUIAutomationElement) -> windows::core::Result<Vec<i32>> {
-    // SAFETY: this COM reference is used only on its current apartment/callback thread.
     let array = unsafe { element.GetRuntimeId() }?;
-    // SAFETY: GetRuntimeId transfers ownership of its returned SAFEARRAY to the caller.
     unsafe { copy_owned_runtime_id(array) }
 }
 
@@ -1328,25 +1182,17 @@ struct RuntimeIdArray(*mut SAFEARRAY);
 
 impl Drop for RuntimeIdArray {
     fn drop(&mut self) {
-        // SAFETY: the array is owned here and SafeArrayGetElement leaves no locks outstanding.
         unsafe {
             drop(SafeArrayDestroy(self.0));
         }
     }
 }
 
-/// Takes ownership of a valid, nullable SAFEARRAY returned by UIA; never interprets ID values.
-///
-/// # Safety
-/// A non-null pointer must identify a live, exclusively owned SAFEARRAY.
 unsafe fn copy_owned_runtime_id(array: *mut SAFEARRAY) -> windows::core::Result<Vec<i32>> {
     if array.is_null() {
         return Err(windows::core::Error::from_hresult(E_POINTER));
     }
     let _owned = RuntimeIdArray(array);
-    // Microsoft requires clients to destroy received arrays and recommends GetElement:
-    // https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-workingwithsafearrays
-    // SAFETY: validate the shape, VARTYPE and element width before copying into i32 storage.
     unsafe {
         if SafeArrayGetDim(array) != 1
             || SafeArrayGetVartype(array)? != VT_I4
@@ -1357,7 +1203,6 @@ unsafe fn copy_owned_runtime_id(array: *mut SAFEARRAY) -> windows::core::Result<
         let lower = SafeArrayGetLBound(array, 1)?;
         let upper = SafeArrayGetUBound(array, 1)?;
         let count = i64::from(upper) - i64::from(lower) + 1;
-        // Bound metadata allocation; an empty or unexpectedly large identity remains unknown.
         if !(1..=128).contains(&count) {
             return Err(windows::core::Error::from_hresult(E_INVALIDARG));
         }
@@ -1371,12 +1216,9 @@ unsafe fn copy_owned_runtime_id(array: *mut SAFEARRAY) -> windows::core::Result<
     }
 }
 
-/// A focus subscription can cancel only the observation attached to this watch.
 #[derive(Default)]
 struct FocusWatch {
     runtime_id: Option<Vec<i32>>,
-    /// The elements that contain the field (see `container_ids`). A focus event from one of them
-    /// leaves the field where it is; whether it still has the focus, check_focus asks the system.
     containers: Vec<Vec<i32>>,
     target_pid: u32,
     hwnd: isize,
@@ -1401,13 +1243,10 @@ impl FocusWatch {
         self
     }
 
-    /// Whether `sender` is one of the elements that contain the field.
     fn is_container(&self, sender: &[i32]) -> bool {
         !sender.is_empty() && self.containers.iter().any(|id| id.as_slice() == sender)
     }
 
-    /// `sender_in_target`: whether the sender belongs to the target's process (None when that
-    /// cannot be read).
     fn changed_from(
         &self,
         sender_runtime_id: Option<&[i32]>,
@@ -1422,8 +1261,6 @@ impl FocusWatch {
             .filter(|identity| !identity.is_empty())
             .zip(sender_runtime_id.filter(|identity| !identity.is_empty()))
             .map(|(original, sender)| original == sender || self.is_container(sender));
-        // Our overlay's non-activating UIA notifications are not a user leaving the target.
-        // Check foreground independently; polling still verifies the original focused field.
         if foreground_matches
             && (sender_is_own
                 || (sender_in_target == Some(false) && has_keyboard_focus == Some(false)))
@@ -1433,12 +1270,6 @@ impl FocusWatch {
         if !foreground_matches || same.is_none() || has_keyboard_focus.is_none() {
             self.changed();
         } else if has_keyboard_focus == Some(false) {
-            // A stale sender must not poison field reads, but cannot vouch for an input gap. Unless
-            // it lives in another process: while the target window stays in front, keys go to the
-            // focused element of that window, so an element elsewhere without the keyboard focus
-            // took none of them. Such panes raise focus events right after a paste (in one
-            // logged session, a pane outside Windows Terminal, as Raphael's overlay took its "complete"
-            // event), and blocking on them kept every terminal dictation from being learned.
             if sender_in_target != Some(false) {
                 self.block_input_observation();
             }
@@ -1458,7 +1289,6 @@ impl FocusWatch {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         if !self.input_observation_allowed() {
-            // A focus event may arrive before observation arming has finished.
             drop(slot);
             cancellation.cancel();
             false
@@ -1515,7 +1345,6 @@ impl IUIAutomationFocusChangedEventHandler_Impl for FocusChanged_Impl {
             own_process,
         );
         let container = sender_id.is_some_and(|id| self.0.is_container(id));
-        // A small per-watch cap keeps repeated provider notifications from spamming the log.
         if self.0.event_reports.fetch_add(1, Ordering::Relaxed) < 3 {
             let metadata = sender
                 .as_ref()
@@ -1556,15 +1385,12 @@ fn foreground() -> isize {
     unsafe { GetForegroundWindow() }.0 as isize
 }
 
-/// Whether any of these keyboard events ends the watch of a terminal: Enter, or input that
-/// cannot be followed.
 fn ends_terminal(events: &[EditEvent]) -> bool {
     events
         .iter()
         .any(|event| matches!(event, EditEvent::Enter | EditEvent::Invalidated))
 }
 
-/// A provider call may outlive the focused field, the watch, or a terminal submission.
 fn checked_read<S, T>(
     state: &mut S,
     mut current: impl FnMut(&mut S) -> bool,
@@ -1581,7 +1407,6 @@ fn checked_read<S, T>(
 mod tests {
     use super::*;
 
-    /// The dictated span changed, from a text holding `misheard` to one holding `word`.
     fn assert_revised(revision: Option<Revision>, misheard: &str, word: &str) {
         let revision = revision.expect("a revision");
         assert!(revision.pasted.contains(misheard), "{revision:?}");
@@ -1594,7 +1419,6 @@ mod tests {
         let pasted = "Please use Sample Tool Ex";
         let focus = FocusWatch::new(Some(vec![1, 2]), 7, 42);
         let mut keys = Keystrokes::with_enter(pasted, EnterKey::Submit).unwrap();
-        // The application's own Pane is unfocused while the target stays foreground.
         focus.changed_from(Some(&[9]), Some(false), true, Some(false), true);
         assert!(focus.input_observation_allowed());
         for _ in 0.."Sample Tool Ex".len() {
@@ -1636,8 +1460,6 @@ mod tests {
 
     #[test]
     fn a_focus_event_from_an_element_around_the_field_keeps_the_watch() {
-        // Chromium, around a contenteditable field: the document that holds it raises the focus
-        // event while the field keeps the keyboard focus.
         let original = vec![42, 7, 19];
         let document = vec![42, 7, 3];
         let window = vec![42, 1];
@@ -1666,8 +1488,6 @@ mod tests {
     fn the_elements_around_the_field_do_not_loosen_the_other_checks() {
         let original = vec![42, 7, 19];
         let document = vec![42, 7, 3];
-        // An unknown field, a foreground that changed, or a sender's focus that cannot be read
-        // still cancel, whatever the sender.
         for (field, has_keyboard_focus, foreground_matches) in [
             (None, Some(true), true),
             (Some(original.clone()), Some(true), false),
@@ -1683,7 +1503,6 @@ mod tests {
             );
             assert!(focus.left.load(Ordering::SeqCst));
         }
-        // An empty id never matches a container.
         let focus = FocusWatch::new(Some(original), 0, 11).with_containers(vec![Vec::new()]);
         assert!(!focus.is_container(&[]));
         focus.changed_from(Some(&[]), Some(true), true, Some(true), false);
@@ -1707,7 +1526,6 @@ mod tests {
         assert!(!focus.left.load(Ordering::SeqCst));
         assert!(focus.input_blocked.load(Ordering::SeqCst));
         assert!(!focus.input_observation_allowed());
-        // A later duplicate cannot re-arm keyboard capture for the same watch.
         focus.changed_from(Some(&original), Some(true), true, Some(true), false);
         assert!(!focus.left.load(Ordering::SeqCst));
         assert!(!focus.input_observation_allowed());
@@ -1715,9 +1533,6 @@ mod tests {
 
     #[test]
     fn an_unfocused_element_of_another_process_changes_nothing_while_the_target_is_in_front() {
-        // A pane outside Windows Terminal raises a focus event right after the paste, without the
-        // keyboard focus: the terminal still gets every key, so the watch and its keyboard
-        // observation go on.
         let focus = FocusWatch::new(Some(vec![42, 7, 19]), 0, 11);
         focus.changed_from(Some(&[61, 2, 8]), Some(false), true, Some(false), false);
         assert!(!focus.left.load(Ordering::SeqCst));
@@ -1758,8 +1573,6 @@ mod tests {
     fn another_native_terminal_control_is_a_different_field_even_in_the_same_process() {
         let focus = FocusWatch::new(Some(vec![42, 7, 19]), 7, 11)
             .with_containers(vec![vec![42, 7], vec![42]]);
-        // Native Windows Terminal splits expose distinct focused Text providers; the readers
-        // walk ancestors, never siblings, and a sibling control's focus ends the original watch.
         assert!(readable_role(UIA_TextControlTypeId.0, true, true));
         assert!(!readable_role(UIA_TextControlTypeId.0, true, false));
         focus.changed_from(Some(&[42, 7, 20]), Some(true), true, Some(true), false);
@@ -1823,7 +1636,6 @@ mod tests {
 
         let values = [42_i32, 7, 19];
         for lower in [-3, 0, 5] {
-            // SAFETY: these test-owned arrays use the same integer element type as UIA IDs.
             unsafe {
                 let array = SafeArrayCreateVector(VT_I4, lower, values.len() as u32);
                 assert!(!array.is_null());
@@ -1832,7 +1644,6 @@ mod tests {
                     let index = lower + offset as i32;
                     SafeArrayPutElement(array, &index, (value as *const i32).cast()).unwrap();
                 }
-                // Transfer exactly one ownership obligation to the production copier.
                 std::mem::forget(owned);
                 let copied = copy_owned_runtime_id(array).unwrap();
                 assert!(copied == values);
@@ -1846,7 +1657,6 @@ mod tests {
         use windows::Win32::System::Ole::{SafeArrayCreate, SafeArrayCreateVector};
         use windows::Win32::System::Variant::VT_UI4;
 
-        // SAFETY: every non-null array is newly allocated and consumed exactly once.
         unsafe {
             assert!(copy_owned_runtime_id(std::ptr::null_mut()).is_err());
             for (kind, count) in [(VT_I4, 0), (VT_UI4, 3), (VT_I4, 129)] {
@@ -1914,7 +1724,6 @@ mod tests {
 
             fn flush(&self) {}
         }
-        // This opt-in test runs alone; only fixed probe metadata reaches the terminal.
         static LOGGER: MetadataLogger = MetadataLogger;
         assert!(
             log::set_logger(&LOGGER).is_ok(),
@@ -2014,9 +1823,7 @@ mod tests {
     fn a_retry_that_would_end_after_the_window_is_not_made() {
         let start = Instant::now();
         let mut retries = Retries::new(start, start + Duration::from_secs(60));
-        // The first attempt used up most of the window.
         assert_eq!(retries.next(start + Duration::from_millis(900)), None);
-        // Nothing is handed out after one refusal that was not for lack of pauses either.
         let mut retries = Retries::new(start, start + Duration::from_secs(60));
         assert!(retries.next(start + Duration::from_millis(849)).is_some());
         assert_eq!(retries.next(start + Duration::from_millis(851)), None);
@@ -2035,9 +1842,7 @@ mod tests {
     fn only_a_live_watch_in_the_target_with_no_input_since_the_paste_is_worth_a_retry() {
         assert!(discovery_wanted(true, true, None));
         assert!(discovery_wanted(true, true, Some(true)));
-        // Typed, clicked or moved native focus since the paste.
         assert!(!discovery_wanted(true, true, Some(false)));
-        // Another window in front, or the watch was cancelled or ran out.
         assert!(!discovery_wanted(true, false, Some(true)));
         assert!(!discovery_wanted(false, true, Some(true)));
     }
@@ -2052,7 +1857,6 @@ mod tests {
 
     #[test]
     fn any_electron_window_is_a_chromium_one_whatever_its_executable() {
-        // Claude's desktop app (claude.exe) is in no list; its window class says what it is.
         let electron = Some("Chrome_WidgetWin_1".to_owned());
         assert_eq!(
             refine_kind(AppKind::Other, electron.clone()),
@@ -2062,7 +1866,6 @@ mod tests {
             refine_kind(AppKind::Other, Some("Chrome_WidgetWin_0".to_owned())),
             AppKind::Chromium
         );
-        // A known family keeps its own handling: VS Code is an Electron editor, not a browser.
         assert_eq!(
             refine_kind(AppKind::CodeEditor, electron.clone()),
             AppKind::CodeEditor
@@ -2086,13 +1889,11 @@ mod tests {
         ] {
             assert!(focus_failure_may_clear(reason, Some(false)), "{reason}");
         }
-        // A password status that cannot be read yet, but never one that reads as true.
         assert!(focus_failure_may_clear("password_unknown_or_true", None));
         assert!(!focus_failure_may_clear(
             "password_unknown_or_true",
             Some(true)
         ));
-        // The watch is over, or another window is in front.
         assert!(!focus_failure_may_clear("scope_cancelled", None));
         assert!(!focus_failure_may_clear("foreground_changed", None));
         assert!(!focus_failure_may_clear("anything_else", None));
@@ -2130,8 +1931,6 @@ mod tests {
             false,
             "pasted words"
         ));
-        // The box holds other text than the paste: accessibility support is on, or it is not the
-        // editor's own input.
         assert!(!hides(
             AppKind::CodeEditor,
             true,
@@ -2139,7 +1938,6 @@ mod tests {
             false,
             "pasted words"
         ));
-        // Not an edit control, not an editor, or nothing was pasted.
         assert!(!hides(
             AppKind::CodeEditor,
             false,
@@ -2152,7 +1950,6 @@ mod tests {
         }
         assert!(!hides(AppKind::CodeEditor, true, true, false, " \n"));
         assert!(!hides(AppKind::CodeEditor, true, true, false, ""));
-        // The terminal panel's input is empty whatever the setting is.
         assert!(!hides(
             AppKind::CodeEditor,
             true,
@@ -2198,7 +1995,6 @@ mod tests {
         assert!(is_single_line_edit("Edit", WS_CHILD_VISIBLE));
         assert!(is_single_line_edit("edit", WS_CHILD_VISIBLE | 0x80));
         assert!(!is_single_line_edit("Edit", WS_CHILD_VISIBLE | 0x0004));
-        // Other classes say nothing about lines, a rich edit control included.
         assert!(!is_single_line_edit("RICHEDIT50W", WS_CHILD_VISIBLE));
         assert!(!is_single_line_edit("Chrome_RenderWidgetHostHWND", 0));
         assert!(!is_single_line_edit("", 0));
@@ -2208,14 +2004,13 @@ mod tests {
     fn only_edit_and_document_ancestors_supply_text() {
         assert!(readable_role(50004, false, false));
         assert!(readable_role(50030, false, false));
-        assert!(!readable_role(50032, false, false)); // Window
-        assert!(!readable_role(50033, false, false)); // Pane
-        assert!(!readable_role(50020, false, false)); // Text label
+        assert!(!readable_role(50032, false, false));
+        assert!(!readable_role(50033, false, false));
+        assert!(!readable_role(50020, false, false));
     }
 
     #[test]
     fn the_focused_terminal_text_provider_is_eligible_without_opening_other_labels() {
-        // Windows Terminal exposes its active TextPattern on Text, not Edit or Document.
         assert!(readable_role(UIA_TextControlTypeId.0, true, true));
         assert!(!readable_role(UIA_TextControlTypeId.0, true, false));
         assert!(!readable_role(UIA_TextControlTypeId.0, false, true));
@@ -2244,7 +2039,6 @@ mod tests {
         assert!(ends_terminal(&[EditEvent::Enter]));
         assert!(ends_terminal(&[EditEvent::Invalidated]));
         assert!(ends_terminal(&[EditEvent::Ascii(b'a'), EditEvent::Enter]));
-        // Typing is not buffered for a terminal, so nothing else can be in the list.
         assert!(!ends_terminal(&[
             EditEvent::Backspace,
             EditEvent::Left { shift: false }
@@ -2253,8 +2047,6 @@ mod tests {
 
     #[test]
     fn a_guarded_read_checks_once_before_and_once_after_the_provider() {
-        // The guard is the three-call focus and password check of `check_focus`. A poll reads
-        // through this and nothing else makes the check (see `UiaField::read`).
         let mut checks = 0;
         let text = checked_read(
             &mut checks,
@@ -2319,7 +2111,6 @@ mod tests {
                 &mut provider,
                 |provider| provider.focused && provider.active && provider.pending.is_empty(),
                 |provider| {
-                    // A delayed UIA reply can contain the next command or another field's text.
                     match event {
                         DuringRead::Submit => provider.pending.push(EditEvent::Enter),
                         DuringRead::UnknownInput => provider.pending.push(EditEvent::Invalidated),

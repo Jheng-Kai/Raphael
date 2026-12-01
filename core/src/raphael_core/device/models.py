@@ -1,20 +1,3 @@
-"""The speech models Raphael runs on the user's machine, and the code that fetches them.
-
-Each model lives in its own directory, `<root>/<name>`, and is ready when the files its spec lists
-exist there. The root is `paths.models_dir()` in the app: outside the repository, and shared by
-every checkout. A model is either an archive (a .tar.bz2 that is unpacked) or a list of single
-files, and `ModelManager.ensure` downloads whatever is missing.
-
-Nothing is installed half way. An archive is downloaded and unpacked under `<root>/.tmp` and then
-moves into place with one rename. A single file is written to a `.part` file next to its place
-and renamed once it is complete. An install that fails raises ModelDownloadError and leaves
-nothing behind in `.tmp`, and no `.part` file.
-
-`LOCAL_STT_MODELS` is the catalogue the settings page offers for speech-to-text on this computer:
-which of the registry's models, what to call them and what they are good for. Nothing in it is
-downloaded until the user chooses it.
-"""
-
 import contextlib
 import logging
 import os
@@ -30,15 +13,11 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# Installs run one at a time. They share the files under the root (the names in .tmp, the model
-# directories), whichever ModelManager does the work, and a second caller for a model that is being
-# installed does better to wait for it than to download it again.
 _install_lock = threading.Lock()
 
-Progress = Callable[[int, int], None]  # called with (bytes done, bytes in all; 0 if unknown)
+Progress = Callable[[int, int], None]
 
 _RELEASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
-# The Hugging Face models are pinned to a commit, so that what is downloaded is what was measured.
 _HF = "https://huggingface.co/"
 _BREEZE = _HF + "MediaTek-Research/Breeze-ASR-25-onnx-250806/resolve/a3a2256b20854a2009ca9b4e1d22a05aa7ba992e/"
 _WHISPER_SMALL = _HF + "csukuangfj/sherpa-onnx-whisper-small/resolve/8f3c18b358db4d1f2fc1eae49d75cd20989e4309/"
@@ -58,33 +37,21 @@ _QWEN3_ASR = "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25"
 _SENSE_VOICE = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17"
 
 _TMP = ".tmp"
-# Progress is reported after each chunk, so this is the most that arrives between two reports.
 _CHUNK = 512 * 1024
-# Each request waits up to 30 s to connect and 120 s for each piece of data, whatever the client's
-# own settings: httpx's default of 5 s is too short for a server that is slow to start.
 _TIMEOUT = httpx.Timeout(connect=30.0, read=120.0, write=30.0, pool=30.0)
-# The files are already compressed. Asking for them as they are keeps the byte count honest.
 _HEADERS = {"Accept-Encoding": "identity"}
-# A rename is tried this many times, a little longer apart each time (about a second in all).
 _RENAME_TRIES = 5
 
 
 @dataclass(frozen=True)
 class ModelFile:
     url: str
-    path: str  # relative to the model directory
-    size: int | None  # in bytes; None when it is not pinned
+    path: str
+    size: int | None
 
 
 @dataclass(frozen=True)
 class ModelSpec:
-    """One speech model.
-
-    `files` are the paths, relative to the model directory, that exist once the model is ready.
-    It comes from an archive (`archive_url`; `archive_root` is the folder in the tarball whose
-    contents become the model directory, None for the top level) or from `downloads`.
-    """
-
     name: str
     files: tuple[str, ...]
     archive_url: str | None = None
@@ -94,22 +61,18 @@ class ModelSpec:
 
     @property
     def download_size(self) -> int:
-        """The bytes `ModelManager.ensure` fetches for the model; 0 for sizes that are not pinned."""
         if self.archive_url is not None:
             return self.archive_size or 0
         return sum(file.size or 0 for file in self.downloads)
 
 
 def _files(base: str, *files: tuple[str, int]) -> tuple[ModelFile, ...]:
-    """Downloads of `base` + path, each with its pinned size."""
     return tuple(ModelFile(base + path, path, size) for path, size in files)
 
 
 REGISTRY: dict[str, ModelSpec] = {
     spec.name: spec
     for spec in (
-        # Silero VAD v5, not the v6 the design names: sherpa-onnx ships only v4 and v5. v5 needs a
-        # window of 512 samples.
         ModelSpec(
             name="silero-vad",
             files=("silero_vad_v5.onnx",),
@@ -138,7 +101,6 @@ REGISTRY: dict[str, ModelSpec] = {
             archive_size=163_002_883,
             archive_root=_SENSE_VOICE,
         ),
-        # Taiwanese Mandarin (MediaTek's Whisper, int8). Large: about 1.8 GB.
         ModelSpec(
             name="breeze-asr-25",
             files=(
@@ -153,8 +115,6 @@ REGISTRY: dict[str, ModelSpec] = {
                 ("breeze-asr-25-half-tokens.txt", 816_730),
             ),
         ),
-        # OpenAI's Whisper in sherpa-onnx's int8 form. Only the int8 files are fetched: the
-        # archives of the release also hold the float ones, three times the size.
         ModelSpec(
             name="whisper-small",
             files=("small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt"),
@@ -203,21 +163,12 @@ REGISTRY: dict[str, ModelSpec] = {
 
 @dataclass(frozen=True)
 class LocalModel:
-    """One entry of the catalogue of speech models for this computer.
-
-    `name` is the registry's, and the id the app and the `stt_local_model` setting use. `languages`
-    are codes (`zh`, `en`, `ja`, `ko`, `yue`; `multi` for many more) and `note` is a key the app
-    puts in words, so that the wording lives with the other texts of the window.
-    """
-
     name: str
     title: str
     languages: tuple[str, ...]
     note: str
 
 
-# In the order the page lists them: what Raphael uses unless the user chooses otherwise first, then
-# by what they are good for. Sizes come from the registry, which pins them.
 LOCAL_STT_MODELS: tuple[LocalModel, ...] = (
     LocalModel("qwen3-asr", "Qwen3-ASR", ("zh", "en", "ja", "ko", "yue"), "dictionary"),
     LocalModel("sensevoice", "SenseVoice", ("zh", "en", "ja", "ko", "yue"), "fast"),
@@ -231,7 +182,6 @@ LOCAL_STT_MODELS: tuple[LocalModel, ...] = (
 
 
 def local_model(name: str) -> LocalModel:
-    """The catalogue entry called `name`; ValueError for anything else (the detector included)."""
     for entry in LOCAL_STT_MODELS:
         if entry.name == name:
             return entry
@@ -239,12 +189,10 @@ def local_model(name: str) -> LocalModel:
 
 
 class ModelDownloadError(Exception):
-    """A model that could not be installed: no connection, an HTTP error, a file of the wrong
-    size, an archive that is damaged or unsafe or lacks a file, a disk that refuses the write."""
+    pass
 
 
 def _described(exc: Exception) -> str:
-    # httpx gives a timeout no message at all.
     return str(exc) or type(exc).__name__
 
 
@@ -273,8 +221,6 @@ def _content_length(response: httpx.Response) -> int:
 
 
 def _discard(path: Path) -> None:
-    """Delete a file if it is there. One that cannot be deleted is only logged: the error that
-    brought us here matters more than the leftover."""
     try:
         path.unlink(missing_ok=True)
     except OSError:
@@ -282,8 +228,6 @@ def _discard(path: Path) -> None:
 
 
 def _replace(source: Path, destination: Path) -> None:
-    """os.replace, tried again for a moment when Windows refuses it. A virus scanner or the search
-    indexer can hold a file it has just seen written, and a rename fails while it does."""
     for attempt in range(1, _RENAME_TRIES + 1):
         try:
             os.replace(source, destination)
@@ -302,13 +246,6 @@ def _download(
     progress: Progress | None,
     label: str,
 ) -> None:
-    """Stream `url` into `destination`, through a `.part` file that becomes `destination` only
-    once it is complete.
-
-    `progress(done, total)` is called after every chunk, so at least every megabyte, and at the
-    end; `total` is `expected`, else the Content-Length, else 0. A body whose size is not
-    `expected` is an error.
-    """
     part = destination.with_name(destination.name + ".part")
     logger.info("Downloading %s", label)
     try:
@@ -333,15 +270,13 @@ def _download(
         if expected is not None and done != expected:
             raise ModelDownloadError(f"Downloaded {done} bytes of {label}, expected {expected}")
         if progress is not None and done == 0:
-            progress(0, total)  # an empty body: no chunk reported anything
+            progress(0, total)
         _replace(part, destination)
     finally:
         _discard(part)
 
 
 def _unpack(archive: Path, destination: Path, label: str) -> None:
-    """Extract a .tar.bz2 into `destination`. The "data" filter refuses members that would land
-    outside it (absolute paths, "..", links that lead out) and device files."""
     try:
         with tarfile.open(archive, "r:bz2") as tar:
             tar.extractall(destination, filter="data")
@@ -350,13 +285,6 @@ def _unpack(archive: Path, destination: Path, label: str) -> None:
 
 
 class ModelManager:
-    """Finds and installs the speech models under `root`, one directory per model.
-
-    `client` is the httpx client to download with, which the caller then owns. Without one, each
-    install makes a client of its own and closes it. Asking about a model (`dir`, `is_ready`) never
-    touches the disk beyond looking; the root is created by the first install that needs it.
-    """
-
     def __init__(self, root: Path, client: httpx.Client | None = None) -> None:
         self._root = Path(root)
         self._client = client
@@ -374,14 +302,6 @@ class ModelManager:
         return self.ensure_spec(_registered(name), progress)
 
     def ensure_spec(self, spec: ModelSpec, progress: Progress | None = None) -> Path:
-        """The model's directory, after downloading the model if it is not ready.
-
-        A model that is ready is returned at once, without any request. `progress(done, total)`
-        reports the bytes of the file being downloaded (of the archive, if there is one), which for
-        a model made of several files starts again with each file; unpacking reports nothing. A
-        callback that raises stops the download and its exception comes out of here, with nothing
-        left behind. Callers that ask for a model while another is being installed wait their turn.
-        """
         directory = self.dir(spec.name)
         if self.is_ready_spec(spec):
             return directory
@@ -389,7 +309,7 @@ class ModelManager:
         if from_archive == bool(spec.downloads):
             raise ValueError(f"{spec.name}: give an archive or downloads, not both and not neither")
         with _install_lock:
-            if self.is_ready_spec(spec):  # the caller we waited for has installed it
+            if self.is_ready_spec(spec):
                 return directory
             try:
                 (self._root / _TMP).mkdir(parents=True, exist_ok=True)
@@ -398,7 +318,7 @@ class ModelManager:
                         self._install_archive(client, spec, progress)
                     else:
                         self._install_files(client, spec, progress)
-            except OSError as exc:  # a full disk, a file in use, no permission
+            except OSError as exc:
                 message = f"Could not install {spec.name}: {_described(exc)}"
                 raise ModelDownloadError(message) from exc
         logger.info("%s is ready", spec.name)
@@ -419,7 +339,7 @@ class ModelManager:
         archive = tmp / f"{spec.name}.download"
         unpacked = tmp / f"{spec.name}.extract"
         try:
-            shutil.rmtree(unpacked, ignore_errors=True)  # left by a run that crashed
+            shutil.rmtree(unpacked, ignore_errors=True)
             _download(client, spec.archive_url, archive, spec.archive_size, progress, spec.name)
             unpacked.mkdir()
             _unpack(archive, unpacked, spec.name)
@@ -430,7 +350,7 @@ class ModelManager:
             _require(source, spec, f"The archive of {spec.name}")
             target = self.dir(spec.name)
             if target.exists():
-                shutil.rmtree(target)  # a partial install: a ready model never gets here
+                shutil.rmtree(target)
             _replace(source, target)
         finally:
             _discard(archive)
@@ -449,4 +369,4 @@ class ModelManager:
             _require(directory, spec, f"The downloads of {spec.name}")
         finally:
             with contextlib.suppress(OSError):
-                directory.rmdir()  # only an empty one goes: a failed first try leaves nothing
+                directory.rmdir()

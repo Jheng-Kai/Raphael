@@ -1,6 +1,3 @@
-"""Raphael (member 0) is the app's guide, never a slime: not the chief of staff, not in the roster, and fixed in
-its name and look. The chief is a real member, the first one made, or nobody while there is none."""
-
 import sqlite3
 
 import pytest
@@ -17,9 +14,6 @@ def store(conn):
 
 def flagged(conn):
     return [row[0] for row in conn.execute("SELECT id FROM members WHERE primary_contact = 1 ORDER BY id")]
-
-
-# --- the store -----------------------------------------------------------------------------------------------------
 
 
 def test_with_no_slime_there_is_no_chief_and_raphael_is_not_it(store):
@@ -49,7 +43,6 @@ def test_a_chief_that_is_hidden_hands_the_role_to_the_next_visible_slime_and_to_
     assert flagged(conn) == [bob.id]
     store.update_member(bob.id, hidden=True)
     assert flagged(conn) == [] and store.primary_id() == 0
-    # unhiding the first one with nobody in the chair gives it the role: there is a slime, so there is a chief
     store.update_member(alice.id, hidden=False)
     assert flagged(conn) == [alice.id]
 
@@ -83,8 +76,6 @@ def test_raphaels_persona_is_the_guides_and_never_takes_a_name_from_a_profile():
 
 
 def test_raphael_is_a_slime_who_names_itself_in_the_first_person_never_as_a_place():
-    """The tour opened with 「主人，這裡是拉斐爾」: the persona called Raphael an analytical intelligence and never said how it names
-    itself, so the model spoke like a voice on a line. Raphael is a slime, the app's own, and says 「我是拉斐爾」."""
     from raphael_core.agent.persona import TOUR, _raphael_persona
 
     prompt = _raphael_persona()
@@ -92,9 +83,6 @@ def test_raphael_is_a_slime_who_names_itself_in_the_first_person_never_as_a_plac
     assert "analytical intelligence" not in prompt
     assert "「我是拉斐爾」" in prompt and "never 「這裡是拉斐爾」" in prompt
     assert "naming yourself in the first person" in TOUR
-
-
-# --- the service ---------------------------------------------------------------------------------------------------
 
 
 async def make(rig, name, **fields):

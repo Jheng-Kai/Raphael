@@ -1,7 +1,4 @@
-"""Workspace DuckDB runtime, serialized to the member computer.
-
-Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
-"""
+# Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
 
 import base64
 import csv
@@ -159,6 +156,5 @@ if __name__ == '__main__':
             raise ValueError('Result size limit; aggregate or filter first')
         print(output)
     except Exception as error:
-        # Database diagnostics can contain source data; expose a bounded local result only.
         print(json.dumps({'error': type(error).__name__, 'message': str(error)[:500]}))
         raise SystemExit(1)

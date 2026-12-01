@@ -1,4 +1,3 @@
-"""Synthetic message metadata never settles an owner decision or sends a draft."""
 import pytest
 
 from raphael_core.agent.history import AgentHistory

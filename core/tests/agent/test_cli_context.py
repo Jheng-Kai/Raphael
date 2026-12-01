@@ -1,5 +1,3 @@
-"""Overflow recovery and native session deltas preserve synthetic owner requests."""
-
 import json
 from types import SimpleNamespace
 
@@ -18,7 +16,6 @@ from agent.test_cli_recovery import recovery_rig
 
 
 async def recorded_error_packets(driver, **kwargs):
-    """Replay provider-shaped errors through the real parser, without launching a model."""
     if driver.name == "claude":
         packet = {"type": "assistant", "isApiErrorMessage": True, "message": {"model": "<synthetic>",
             "content": [{"type": "text", "text": "Prompt is too long"}]}}
@@ -57,40 +54,33 @@ def test_fresh_context_keeps_question_and_file_names_before_a_12k_tail():
 
 
 def test_fresh_context_never_silently_truncates_a_large_owner_request():
-    # Only a request that alone outgrows the model's window is an overflow, not one over the old 16,000 characters.
     window = 200_000
     prompt = fresh_user("x" * (FRESH_CONTEXT_CHARS + 1), (), (), RECOVER, "records", window=window)
     assert "x" * (FRESH_CONTEXT_CHARS + 1) in prompt
     with pytest.raises(ValueError, match="context_overflow"):
         fresh_user("x" * int(window * CONTEXT_HEADROOM), (), (), RECOVER, "records", window=window)
-    with pytest.raises(ValueError, match="context_overflow"):  # the system prompt beside it counts
+    with pytest.raises(ValueError, match="context_overflow"):
         fresh_user("x" * 150_000, (), (), RECOVER, "records", window=window, reserve=20_000)
 
 
 def test_a_codex_model_starts_from_codex_window_before_it_reports_its_own():
-    """Before Codex reports its window (the first turn after the app starts), a Codex model was given the 64K default: with
-    the system prompt beside it, a skill's document called with / was refused as more than "Codex CLI" could take, though
-    every Codex model reads well over 200K tokens. Claude Code's models start from theirs the same way."""
     from raphael_core.brain.windows import KNOWN_CONTEXT_TOKENS, window_of
 
     window = window_of("cli:codex:gpt-unlisted")
     assert window == KNOWN_CONTEXT_TOKENS["codex"] >= 200_000
-    document = "Step. " * 8_000  # a 48 KB SKILL.md
+    document = "Step. " * 8_000
     assert document in fresh_user(document, (), (), RECOVER, "records", window=window, reserve=40_000)
-    with pytest.raises(ValueError, match="context_overflow"):  # what the old 64K guess left beside a 40 KB system prompt
+    with pytest.raises(ValueError, match="context_overflow"):
         fresh_user(document, (), (), RECOVER, "records", window=64_000, reserve=40_000)
 
 
 async def test_a_codex_members_first_turn_after_a_start_reaches_codex_with_a_long_skill(monkeypatch, tmp_path):
-    """The owner's case: the first turn after the app starts, with a skill called by / on a Codex member. Codex had reported no
-    window yet, so the loop measured the system prompt and the skill's words against 64K, gave the session up for a fresh one,
-    and refused the request itself (context_overflow, "Codex CLI cannot take this much text at once") without asking Codex."""
     async def play(loop, attempt):
         yield Event("final", "Done with the skill.")
 
     rig = recovery_rig(monkeypatch, tmp_path, play, brain="codex")
-    request = "/weekly-report this week\n\n" + "Follow this step of the skill. " * 1000  # a 31 KB request
-    rig.loop.system = "Keep the owner's scope. " * 1250  # a 30 KB system prompt
+    request = "/weekly-report this week\n\n" + "Follow this step of the skill. " * 1000
+    rig.loop.system = "Keep the owner's scope. " * 1250
     rig.loop.user = rig.loop.owner_text = request
     result = await rig.loop.run()
     assert result.final == "Done with the skill." and rig.loop.failure is None
@@ -98,30 +88,27 @@ async def test_a_codex_members_first_turn_after_a_start_reaches_codex_with_a_lon
 
 
 async def test_a_brain_whose_window_is_unknown_is_asked_and_never_refused_on_a_guess(monkeypatch, tmp_path):
-    """A CLI whose window Raphael has no figure for (Antigravity, any newer agent) was measured against the 64K default and a
-    long request was refused by Raphael itself, never asked. With no known window the brain itself decides; an overflow it
-    reports goes through the usual recovery."""
     async def play(loop, attempt):
         yield Event("final", "Done.")
 
     rig = recovery_rig(monkeypatch, tmp_path, play, brain="gemini")
-    request = "/weekly-report this week\n\n" + "Follow this step of the skill. " * 1500  # a 46 KB request
-    rig.loop.system = "Keep the owner's scope. " * 1250  # a 30 KB system prompt
+    request = "/weekly-report this week\n\n" + "Follow this step of the skill. " * 1500
+    rig.loop.system = "Keep the owner's scope. " * 1250
     rig.loop.user = rig.loop.owner_text = request
     result = await rig.loop.run()
     assert result.final == "Done." and rig.loop.failure is None
     assert len(rig.calls) == 1 and request in rig.calls[0]["user"]
-    with pytest.raises(ValueError, match="context_overflow"):  # a known window still refuses what cannot fit
+    with pytest.raises(ValueError, match="context_overflow"):
         fresh_user(request, (), (), RECOVER, "records", window=8_000)
 
 
 def test_the_fresh_budget_grows_with_the_models_window_and_leaves_room_for_the_turn():
     small, large = fresh_budget(50_000), fresh_budget(1_000_000)
     assert small[0] < large[0] and small[1] < large[1]
-    assert fresh_budget(None) == fresh_budget(DEFAULT_CONTEXT_TOKENS)  # a conservative default for an unknown window
+    assert fresh_budget(None) == fresh_budget(DEFAULT_CONTEXT_TOKENS)
     assert small == (int(50_000 * CONTEXT_HEADROOM), int(50_000 * FRESH_CONTEXT_SHARE))
     assert fresh_budget(50_000, reserve=10_000)[1] == small[1] - 10_000
-    assert fresh_budget(1_000_000, byte_limit=5_000) == (5_000, 5_000)  # a provider's own limit still wins
+    assert fresh_budget(1_000_000, byte_limit=5_000) == (5_000, 5_000)
     turns = [(number, f"turn {number} " + "w" * 9_000) for number in range(1, 41)]
     kept = [len(fresh_user("Q", (), (), RECOVER, "r", turns=turns, window=window).encode()) for window in (50_000, 200_000)]
     assert kept[0] < kept[1] <= fresh_budget(200_000)[1] and kept[0] <= small[1]
@@ -134,9 +121,8 @@ def test_a_fresh_context_keeps_memory_and_summary_before_recent_turns_and_trims_
     assert prompt.startswith("<question>\nCurrent request\n</question>")
     assert "SUMMARY " * 500 in prompt and "TEAM ROSTER" in prompt and "MEMORY SNAPSHOT" in prompt
     shown = [number for number in range(1, 31) if f"[turn {number}]" in prompt]
-    assert 0 < len(shown) < 30 and shown == list(range(31 - len(shown), 31))  # the newest, no gap
+    assert 0 < len(shown) < 30 and shown == list(range(31 - len(shown), 31))
     assert len(prompt.encode()) <= fresh_budget(20_000)[1]
-    # Order: the request, memory, summary, then the turns oldest first.
     assert prompt.index("MEMORY SNAPSHOT") < prompt.index("SUMMARY") < prompt.index(f"[turn {shown[0]}]")
 
 
@@ -147,7 +133,6 @@ def test_the_owners_own_words_outlive_the_turns_that_do_not_fit():
     assert "The owner's own recent words" in prompt
     whole = [number for number in range(1, 21) if f"<{number:02}>\nRaphael:" in prompt]
     assert 0 < len(whole) < 20
-    # Each owner line is there once: in a turn that fit whole, or alone among the owner's own words.
     assert all(prompt.count(f"<{number:02}>") == 1 for number in range(1, 21))
     capped = fresh_user("Q", (), (), RECOVER, "r", owner_words=[(n, "o" * 1_000) for n in range(1, 200)], window=1_000_000)
     assert 0 < capped.count("o" * 1_000) <= OWNER_WORDS_BYTES // 1_000
@@ -269,7 +254,6 @@ async def test_sixty_native_turns_submit_flat_deltas_and_fresh_gets_full_context
     assert len({len(call["user"]) for call in calls[1:]}) == 1
     assert all("Earlier question" not in call["user"] for call in calls[1:])
     assert all("Team snapshot" not in call["user"] and "Memory snapshot" not in call["user"] for call in calls[1:])
-    # A separate native session still receives the entire available history.
     sessions.forget(5, f"cli:{brain}:fake", 7)
     loop.task = None
     loop._session = None
@@ -306,7 +290,6 @@ def tool_call(identifier, name, arguments, result, *, ok=True):
 
 @pytest.mark.parametrize("brain", ["claude", "codex", "gemini"])
 async def test_an_over_budget_continuation_starts_afresh_with_the_owners_answer_first(monkeypatch, tmp_path, brain):
-    # Failed lookups would fill the short work record; the owner's answer still leads it, so it is never asked again.
     earlier = [message for index in range(10)
                for message in tool_call(f"look-{index}", "find_app", {"query": "q" * 1500}, "e" * 1500, ok=False)]
     earlier += tool_call("ask", "ask_owner", {"question": "Which day?"}, json.dumps({"answer": "Wednesday after lunch"}))
@@ -316,7 +299,7 @@ async def test_an_over_budget_continuation_starts_afresh_with_the_owners_answer_
 
     rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain, owner_text="Arrange a visit.", tool_conversation=earlier)
     assert "Previous tool conversation" in rig.loop.user and "Wednesday after lunch" in rig.loop.user
-    rig.loop.user += "z" * 160_000  # over any window's budget
+    rig.loop.user += "z" * 160_000
     assert (await rig.loop.run()).final == "Tuesday confirmed."
     [call] = rig.calls
     assert call["session"] is None and len(call["user"]) <= FRESH_CONTEXT_CHARS
@@ -325,8 +308,6 @@ async def test_an_over_budget_continuation_starts_afresh_with_the_owners_answer_
 
 
 async def test_a_fresh_session_keeps_a_long_request_the_summary_and_memory_inside_the_models_window(monkeypatch, tmp_path):
-    # Claude Code's models hold 200K tokens: a 30K request is no overflow, and the summary and memory are not left behind
-    # the recent turns (they were, and the request was refused above 16,000 characters).
     async def play(loop, attempt):
         yield Event("final", "Done.")
 
@@ -334,7 +315,7 @@ async def test_a_fresh_session_keeps_a_long_request_the_summary_and_memory_insid
     turns = [(number, f"[turn {number}] " + "t" * 6_000) for number in range(1, 41)]
     rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude", owner_text=request, context_turns=turns,
                        context_summary="SUMMARY of the earlier talk", context_sections={"Memory": "MEMORY SNAPSHOT"})
-    rig.loop.user = rig.loop.user + "z" * 200_000  # more than the window takes: the session starts afresh
+    rig.loop.user = rig.loop.user + "z" * 200_000
     result = await rig.loop.run()
     [call] = rig.calls
     assert result.final == "Done." and not rig.loop.failure and call["session"] is None
@@ -344,8 +325,6 @@ async def test_a_fresh_session_keeps_a_long_request_the_summary_and_memory_insid
 
 
 async def test_a_new_claude_code_loop_sends_a_long_request_whole(monkeypatch, tmp_path):
-    # Nothing is measured yet, but Claude Code's models hold at least 200K tokens: 60 KB is no reason to start from a
-    # short work record, as the 64K guess made it.
     async def play(loop, attempt):
         yield Event("final", "Done.")
 
@@ -383,9 +362,9 @@ async def test_the_window_a_cli_reported_sizes_its_next_loop(monkeypatch, tmp_pa
         await loop.run()
         return calls[-1]["user"]
 
-    assert await submitted("cli:gemini:fake") != long  # nothing known yet: the 64K guess compacts it
-    assert await submitted("cli:gemini:fake?effort=high") == long  # the window its first run reported
-    assert await submitted("cli:gemini:other") != long  # another model's window is its own
+    assert await submitted("cli:gemini:fake") != long
+    assert await submitted("cli:gemini:fake?effort=high") == long
+    assert await submitted("cli:gemini:other") != long
 
 
 def test_native_context_state_survives_restart_and_is_scoped_and_deleted(conn):
@@ -405,7 +384,6 @@ def test_native_context_state_survives_restart_and_is_scoped_and_deleted(conn):
 
 @pytest.mark.parametrize("flag", ["model", "isApiErrorMessage"])
 async def test_recorded_claude_synthetic_packet_is_an_error_not_an_answer(monkeypatch, flag):
-    # Protocol shape from the audit, with synthetic text and no owner conversation data.
     assistant = {"type": "assistant", "message": {"role": "assistant", "model": "claude",
         "content": [{"type": "text", "text": "Prompt is too long"}], "stop_reason": "end_turn"}}
     if flag == "model":

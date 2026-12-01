@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fromIme, guardImeKeys } from "./ime";
 
-/** A keydown as the webview fires it; the test DOM's constructor does not take keyCode from the init. */
 const key = (target: EventTarget, init: KeyboardEventInit & { keyCode?: number }): KeyboardEvent => {
   const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
   if (init.keyCode !== undefined) Object.defineProperty(event, "keyCode", { value: init.keyCode });
@@ -27,13 +26,10 @@ test("the Enter that picks a candidate in WebKit never reaches the page's handle
     const handler = vi.fn();
     field.addEventListener("keydown", handler);
     document.addEventListener("keydown", handler, true);
-    // WebKit: compositionend has come, isComposing is false, keyCode is 229.
     key(field, { key: "Enter", keyCode: 229 });
-    // Chromium: still composing.
     key(field, { key: "Escape", isComposing: true });
     key(field, { key: "ArrowDown", keyCode: 229 });
     expect(handler, selector).not.toHaveBeenCalled();
-    // A plain Enter after the candidate was picked is the owner's own.
     key(field, { key: "Enter", keyCode: 13 });
     expect(handler, selector).toHaveBeenCalledTimes(2);
     field.removeEventListener("keydown", handler);

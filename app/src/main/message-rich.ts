@@ -10,11 +10,8 @@ import { mountShimmers } from './shimmer';
 import { repaintView, SETTLE_MS } from "./reading-place";
 import { IS_MAC } from "../shared/platform";
 
-/** While a following thread keeps growing (a long reply arriving), a Mac still repaints it at least this often (R-FOLLOW-03). */
 export const REPAINT_MAX_MS = 600;
 
-/** The first of `nodes`, in reading order, whose bottom is below `y`. Lines stack down the thread, so a
- * halving search reads a few positions where reading them all took a long thread most of a frame. */
 export function firstBelow<T extends Element>(nodes: readonly T[], y: number): T | undefined {
   let low = 0, high = nodes.length;
   while (low < high) {
@@ -27,18 +24,14 @@ export function firstBelow<T extends Element>(nodes: readonly T[], y: number): T
 
 interface ReadingAnchor {
   node?: HTMLElement; scrollTop: number; queued: boolean; correction: boolean; follows: boolean;
-  /** The owner scrolled up on their own: following waits until they are back at the very bottom. */
   held: boolean;
-  /** The thread's height when `scrollTop` was last measured: a move up it explains (the end clamped) is not the owner's. */
   height: number;
   position?: number; turnId?: string; roomId?: string; content?: string | null;
   generation: number;
 }
 const anchors = new WeakMap<HTMLElement, ReadingAnchor>();
 const ANCHOR_CONTENT = ".rich-block, .message-text, .message-actions";
-/** How far above its bottom a thread still follows the newest turn, unless the owner scrolled up on their own. */
 const NEAR_BOTTOM_PX = 80;
-/** The very bottom, where a thread the owner scrolled up follows again. */
 const AT_BOTTOM_PX = 2;
 const SCROLL_UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"]);
 function readingAnchor(root: HTMLElement): ReadingAnchor {
@@ -56,20 +49,15 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
   root.addEventListener("conversation-near-bottom", event => {
     if (!observed || root.closest('[hidden]')) return;
     const near = (event as CustomEvent<boolean>).detail;
-    // The place the owner scrolled to is theirs until they are back at the bottom (selectAnchor), however near it is.
     if (near && state.held) return;
     state.follows = near;
     if (state.follows) { state.node = undefined; state.position = undefined; }
     else schedule();
   });
   root.addEventListener("scroll", () => {
-    // The shared end observer owns following. Programmatic bottom writes need
-    // no geometry read in a scroll callback after the next content mutation.
     if (observed) { if (!state.follows) schedule(); return; }
     if (state.scrollTop !== root.scrollTop) schedule();
   }, { passive: true });
-  // The owner's own scrolling up lets go of the bottom at once, before the scroll it starts has moved anything, so nothing that
-  // grows meanwhile pulls them back (R-FOLLOW-01). A thread that cannot scroll up is not let go: no scroll would come to take it again.
   const letGo = (): void => {
     if (!state.follows) return;
     const top = root.scrollTop;
@@ -88,22 +76,12 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     const y = event.touches[0]?.clientY;
     if (y !== undefined && touchY !== undefined && y > touchY + 2) letGo();
   }, { passive: true });
-  // The owner asked for the newest turn: the thread follows it from this press on.
   root.addEventListener("conversation-latest", () => { state.held = false; state.follows = true; state.node = undefined; state.position = undefined; });
-  // A width change put the owner's place in the middle back (reading-place.ts): it stays theirs, even if the narrower thread
-  // was clamped to its new end for a moment.
   root.addEventListener("conversation-hold", () => {
     state.follows = false; state.held = true; state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
     state.node = undefined; state.position = undefined;
   });
-  // One place keeps a following thread at its bottom, whatever changed its height or its scroller's: words drawn, a picture
-  // or a card that loads late, the work line or the slime going, the composer growing or shrinking under it. A ResizeObserver is
-  // told after layout and before paint, so the correction lands in the frame of the change and no frame is seen above the
-  // bottom. A clamped write, no geometry read.
   if (typeof ResizeObserver === "function") {
-    // On a Mac, WebKit left a thread kept at its bottom black when a long reply landed in one frame (the longer, the surer), until
-    // a scroll: once the following settles, or every REPAINT_MAX_MS while the reply keeps coming, the view is painted afresh
-    // (reading-place.ts repaintView). No geometry is read here; the repaint reads it in its own frame.
     let settle = 0, since = 0, cancel = (): void => {};
     const repaintSoon = (): void => {
       const now = performance.now();
@@ -128,8 +106,6 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   const was = state.scrollTop, before = state.height;
   state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
   const gap = state.height - state.scrollTop - root.clientHeight, later = Number(root.dataset.windowLater) > 0;
-  // A thread the owner scrolled up follows again only at its very bottom, and not while their scroll is still going up. A move
-  // up that a shorter thread explains (its end clamped, another room drawn in its place) is the thread's, not theirs.
   const up = was - state.scrollTop;
   if (state.held) state.held = later || gap > AT_BOTTOM_PX || (up > 0.5 && before - state.height < up - 0.5);
   state.follows = !state.held && !later && gap < NEAR_BOTTOM_PX;
@@ -144,15 +120,12 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
   state.content = state.node?.dataset.source ?? state.node?.textContent;
 }
-/** Scroll events own container measurements; content updates reuse that decision. */
 export function richScrollFollows(root: HTMLElement): boolean { return readingAnchor(root).follows; }
-/** Follow the latest with a clamped write instead of a layout-producing scrollHeight read. */
 export function followRichScroll(root: HTMLElement): void {
   const state = readingAnchor(root);
   state.follows = true; state.held = false; state.node = undefined; state.position = undefined;
   queueRichCorrection(root, state);
 }
-/** Explicit navigation owns its destination; an older deferred correction cannot move it. */
 export function releaseRichScroll(root: HTMLElement): void {
   const state = readingAnchor(root);
   state.generation++; state.correction = false; state.follows = false; state.held = false;
@@ -163,7 +136,6 @@ interface ScrollTrace { elements: string[] }
 function scrollProbe(): ScrollProbe | undefined {
   return (window as typeof window & { __raphaelConversationProbe?: ScrollProbe }).__raphaelConversationProbe;
 }
-/** Coalesce updates, then measure only the reader's one anchor once in the next frame. */
 export function preserveRichScroll(root: HTMLElement, change: () => void): void {
   const state = readingAnchor(root), probe = scrollProbe();
   const trace = probe && { at: performance.now(), phase: probe.phase, elements: [] as string[], coalesced: state.correction, follows: state.follows };
@@ -182,7 +154,6 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
     if (state.follows) { root.scrollTop = 1e9; return; }
     let anchor = state.node;
     if (anchor && !anchor.isConnected) {
-      // A turn that owner messages or exchanges joined is drawn in several lines (conversation.ts threadItems): look in each.
       const turns = state.turnId ? root.querySelectorAll<HTMLElement>(`.tn[data-id="${CSS.escape(state.turnId)}"]`)
         : state.roomId ? root.querySelectorAll<HTMLElement>(`.tn[data-room-message="${CSS.escape(state.roomId)}"]`) : [];
       anchor = [...turns].flatMap(turn => [...turn.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)])
@@ -194,7 +165,6 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
     if (Math.abs(delta) >= 1) root.scrollTop = state.scrollTop + delta;
     state.scrollTop += delta;
     state.node = anchor;
-    // Moving the scroll position cancels the anchor's displacement.
     state.position = after - delta;
   });
 }
@@ -215,11 +185,8 @@ function colorsOf(root: HTMLElement): Record<string, string> {
     .map(([key, token]) => [key, style.getPropertyValue(token).trim()]));
 }
 
-/** One controller for private, chief and group replies; no remote image request before consent. */
 export function mountRichContent(root: HTMLElement): void {
-  // Establish container metrics at mount; mutations only use the cached reading state.
   readingAnchor(root);
-  // A toggle the owner opens or closes stays so while the thread is drawn again around it.
   root.addEventListener("toggle", event => {
     const toggle = event.target;
     if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details, .owner-details") || !toggle.dataset.source) return;
@@ -239,8 +206,6 @@ export function mountRichContent(root: HTMLElement): void {
     const pending = checkBlocks ? blocks.filter(block => block.classList.contains("message-diagram")
       ? block.dataset.complete === "true" && themes.get(block) !== themeVersion
       : !!block.dataset.language && !block.dataset.query && !states.has(block)) : [];
-    // Completed highlighting is immutable. Ordinary text/scroll mutations must
-    // not force layout just to rediscover that these blocks have no work left.
     if (pending.length) {
       const viewport = root.getBoundingClientRect();
       if (!viewport.width) return;
@@ -275,7 +240,6 @@ export function mountRichContent(root: HTMLElement): void {
                 block.querySelector<HTMLElement>(".rich-note")!.hidden = true;
                 block.querySelector<HTMLButtonElement>('[data-rich-act="expand"]')!.hidden = false;
                 block.dataset.diagramState = "rendered";
-                // The drawn chart is one control that opens it larger (R-UI-173): pressed, or Enter or Space on it.
                 view.dataset.richAct = "open-diagram"; view.tabIndex = 0; view.setAttribute("role", "button"); view.setAttribute("aria-label", t("chat.diagramOpen"));
               } else {
                 block.dataset.diagramState = "source";
@@ -289,7 +253,7 @@ export function mountRichContent(root: HTMLElement): void {
             const html = highlight(source, language);
             if (block.isConnected && html) block.querySelector("code")!.innerHTML = html;
             block.dataset.highlighted = "true";
-          }).catch(() => { /* Escaped plain code remains usable if the optional chunk fails. */ });
+          }).catch(() => { });
         }
       }
     }
@@ -303,13 +267,11 @@ export function mountRichContent(root: HTMLElement): void {
     const button = document.createElement("button"); button.type = "button"; button.className = "rich-image-open"; button.dataset.richAct = "expand-image";
     button.setAttribute("aria-label", t("chat.expandBlock")); button.append(image);
     const settle = (): void => { if (card.isConnected) preserveRichScroll(root, () => { image.style.height = ""; }); };
-    // Reserve a stable loading area; settle only when the image has its intrinsic dimensions.
     image.style.height = "220px"; image.onload = settle;
     image.onerror = () => { images.delete(card.dataset.imageUrl ?? ""); if (card.isConnected) preserveRichScroll(root, () => { body.textContent = t("chat.imageFailed"); }); };
     preserveRichScroll(root, () => body.replaceChildren(button));
     if (image.complete && image.naturalWidth) settle();
   }
-  // Where the button went down on a drawn chart: a press that moved (a drag, words being selected) does not open it.
   let pressed: { x: number; y: number } | null = null;
   root.addEventListener("pointerdown", event => {
     pressed = (event.target as Element).closest?.('[data-rich-act="open-diagram"]') ? { x: event.clientX, y: event.clientY } : null;
@@ -398,19 +360,11 @@ export function mountRichContent(root: HTMLElement): void {
 }
 
 function showLarge(title: string, body: string): void {
-  // A picture, larger: its × closes it, with no 「關閉」 under it.
   openDialog({ title, body, cls: "rich-view-dialog", actions: {}, onAct(_act, _target, dialog) { dialog.close(); } });
 }
 
-/** A press that moved less than this (px) between going down and coming up is a press, not a drag. */
 const PRESS_SLOP_PX = 4;
 
-/**
- * A diagram, larger (R-UI-173): fitted to the view, zoomed by the wheel, a pinch or the head's − and +, dragged with any mouse
- * button, put back by a double press or the head's reset, and one quiet line under it says so. Its × and Escape close it.
- * `ground` is the conversation's panel the chart was drawn on: a dialog's own panel is lighter (the floating surface), and on
- * it the dark theme's nodes sank into the ground and the light theme's label boxes stood out.
- */
 function showDiagram(svg: string, ground: string): void {
   const hint = `diagram-hint-${++instance}`;
   let zoom: DiagramZoom | undefined;

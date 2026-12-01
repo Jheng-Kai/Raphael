@@ -1,5 +1,3 @@
-"""Small, read-only projections of recorded team work for owner-private reports."""
-
 import json
 import re
 from datetime import datetime, timedelta
@@ -70,18 +68,12 @@ _TITLES = {
 
 
 def _title(conn, ended_id):
-    """What an ended piece of work was, read only for the few a report shows (Home's count never needs it)."""
     source, identifier = ended_id.split(":", 1)
     row = conn.execute(_TITLES[source], (identifier,)).fetchone()
     return row[0] if row else ""
 
 
 def read(conn, roster, zone, now_ms, member_id=None, days=14):
-    """Read history in the last `days` local days; pending work and routines are current.
-
-    Missing recorded times/statuses stay empty. No filesystem, provider, clock or
-    persistence side effects are needed to assemble this projection.
-    """
     if type(days) is not int or not 1 <= days <= 30:
         raise invalid_params("days must be an integer from 1 to 30")
     people = {item["id"]: item for item in roster["members"]}
@@ -171,10 +163,6 @@ def read(conn, roster, zone, now_ms, member_id=None, days=14):
               "schedule": _text(schedule.get("kind", "")) if isinstance(schedule, dict) else "",
               "last_status": last["status"] if last else "", "last_at": at(timestamp), "last_error": _text(error)})
 
-    # Owner uploads are agent_turns.attachments, never member outputs. Durable
-    # media/reply messages (and legacy replies) record member-delivered files;
-    # verified artifact receipts record member-produced files; pages record what
-    # the member showed. Read these stored sources only, without scanning disk.
     outputs = {}
 
     def output(mid, identifier, name, timestamp, kind):

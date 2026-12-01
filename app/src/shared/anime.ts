@@ -1,13 +1,6 @@
-// How Raphael's words are written on the desktop: the person's in 「…」, Raphael's in 《prefix。text》,
-// and 《Answer. text》 when the prefix is a word in letters. The main window reads like a conversation
-// with colleagues and shows them plain (`plainReplies`). Pure and browser-free, so that both pages and
-// their tests can use it.
-
-/** A prefix written in Chinese or Japanese ends with 。; one written in letters ends with ". ". */
 const CJK_PREFIX = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const TRAILING_STOP = /[。.]+$/u;
 
-/** The persona's prefixes in every language: the core's `persona.PREFIXES` (anime.test.ts keeps them one). */
 export const PREFIXES = [
   "答", "告", "否", "了", "問", "解", "问", "Answer", "Notice", "Negative", "Understood", "Question",
   "답변", "알림", "거절", "확인", "질문", "Respuesta", "Aviso", "No", "Entendido", "Pregunta",
@@ -17,16 +10,8 @@ export const PREFIXES = [
   "คำตอบ", "แจ้งให้ทราบ", "ไม่", "เข้าใจแล้ว", "คำถาม", "Jawaban", "Pemberitahuan", "Tidak", "Dipahami", "Pertanyaan",
   "Yanıt", "Bildirim", "Hayır", "Anlaşıldı", "Soru",
 ] as const;
-/** How the core opens one of Raphael's lines (`answers._REPLY_OPEN`): 《, a prefix, its stop. */
 const OPENING = new RegExp(`^《(?:${PREFIXES.join("|")})[。.：:]\\s*`, "iu");
 
-/**
- * The messages of one of Raphael's replies without its 《prefix。…》. The core writes a long reply as
- * several messages of one line: the first opens it with 《prefix。 and the last before the next opening
- * closes it with 》. Anything else, a 》 that ends a book's title included, is kept as it is. A 《prefix。 that starts a piece
- * while the line is still open (the piece before it does not end with 》) is the line's own words, a quoted example: the
- * outermost line wins (R-TEXT-06).
- */
 export function plainReplies(texts: readonly string[]): string[] {
   const plain = texts.map(replyBody);
   let open = -1;
@@ -45,7 +30,6 @@ export function plainReplies(texts: readonly string[]): string[] {
   return plain.map((text, index) => OPENING.test(texts[index].trimStart()) && text !== texts[index] ? replyBody(text) : text);
 }
 
-/** Older stored CLI envelopes still read as words; authored JSON without reply keys stays intact. */
 export function replyBody(text: string): string {
   return replyMessages(text).join("\n\n");
 }
@@ -64,7 +48,6 @@ function decodeReplyString(token: string): string {
   }
 }
 
-/** Older history can still hold the broken object that reached the window before core recovery. */
 function brokenReply(body: string): string[] | null {
   const text = body.trimStart();
   if (!text.startsWith("{")) return null;
@@ -110,7 +93,6 @@ function brokenReply(body: string): string[] | null {
   return fallback ? [replyBreaks(decodeReplyString('"' + fallback + '"'))] : [];
 }
 
-/** Preserve authored reply envelopes as separate messages; never split Markdown text. */
 export function replyMessages(text: string): string[] {
   let body = text;
   for (let depth = 0; depth < 4; depth++) {
@@ -127,7 +109,6 @@ export function replyMessages(text: string): string[] {
   return [];
 }
 
-/** Raphael's words: `replyLine("答", "好的")` is 《答。好的》; an English prefix reads 《Answer. Done》. */
 export function replyLine(prefix: string, text: string): string {
   const head = prefix.trim().replace(TRAILING_STOP, "");
   const body = text.trim();
@@ -137,5 +118,4 @@ export function replyLine(prefix: string, text: string): string {
   return `《${head}${cjk ? "。" : ". "}${body}》`;
 }
 
-/** The person's words, as the anime quotes them. */
 export const userLine = (text: string): string => `「${text.trim()}」`;

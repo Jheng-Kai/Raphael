@@ -1,10 +1,3 @@
-"""An owner's message edited after its member answered it keeps what came before as a version (R-UI-163).
-
-The first exchange (the message and what the member answered it with) stays as version 1, the edit is version 2 in the same
-place, and the member answers it anew; the owner can read either again (`agent.history.version`), while every model, summary
-and search reads the newest alone. A message that was not answered yet is only replaced, as before (R-UI-158).
-"""
-
 import asyncio
 import json
 
@@ -25,7 +18,6 @@ async def version(rig, turn_id, number):
 
 
 def said(view):
-    """What the member answered in a turn as the app reads it: its reply lines, or its answer when it has none."""
     replies = [line["text"] for line in view["messages"] if line["kind"] == "reply"]
     return replies or [view["text"]]
 
@@ -36,20 +28,17 @@ async def test_an_answered_message_edited_keeps_the_first_exchange_as_version_on
     seven = routine(rig, "r7", "seven o'clock")
     edited = await say(rig, client, "one-edited", "Plan a trip to Osaka", "Osaka plan", replace_turn_id=first["turn_id"])
     assert edited["turn_id"] == first["turn_id"]
-    # The thread holds the newest version in the message's place, above what came after it, and says how many there are.
     turns = (await listed(rig))["turns"]
     assert [turn["id"] for turn in turns] == [seven, first["turn_id"]]
     newest = turns[1]
     assert (newest["question"], newest["text"], newest["version"], newest["versions"]) == ("Plan a trip to Osaka", "Osaka plan", 2, 2)
     assert "version" not in turns[0] and "versions" not in turns[0]
-    # The first exchange is there to read again: the words the owner sent and what the member answered them with.
     earlier = await version(rig, first["turn_id"], 1)
     assert (earlier["version"], earlier["versions"]) == (1, 2)
     old = earlier["turn"]
     assert (old["id"], old["question"], old["status"], old["version"], old["versions"]) == (first["turn_id"], "Plan a trip to Kyoto", "done", 1, 2)
     assert "Kyoto plan" in " ".join(said(old))
     assert old["steps"] == [] and old["task"] is None and old["reactions"] == {}
-    # Switching back reads the turn itself.
     again = await version(rig, first["turn_id"], 2)
     assert (again["turn"]["question"], again["turn"]["text"], again["version"], again["versions"]) == ("Plan a trip to Osaka", "Osaka plan", 2, 2)
 
@@ -76,14 +65,11 @@ async def test_the_member_answering_version_two_never_reads_version_one(team_rig
     await say(rig, client, "two", "Plan a trip to Osaka", "Osaka plan", replace_turn_id=first["turn_id"])
     answering = json.dumps(client.chat_calls[-1], ensure_ascii=False, default=str)
     assert "Osaka" in answering and "Kyoto" not in answering
-    # The brain's resume session and the summary held the first words: they are forgotten, as in any retraction.
     assert conn.execute("SELECT COUNT(*) FROM agent_conversation_cli_sessions WHERE conversation_id=?", (rig.conversation,)).fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM conversation_summaries WHERE member_id=?", (rig.member,)).fetchone()[0] == 0
-    # The next message reads the newest version as the conversation so far, never the first.
     await say(rig, client, "three", "And the hotel?", "Hotel near the station")
     later = json.dumps(client.chat_calls[-1], ensure_ascii=False, default=str)
     assert "Osaka" in later and "Kyoto" not in later
-    # Nor does the search, the model's or the owner's.
     assert (await rig.call("agent.history.search", {"query": "Kyoto", "member_id": rig.member}))["turns"] == []
     recent = rig.history.recent(10, member_id=rig.member, conversation_id=rig.conversation, unfinished=True)
     assert not any("Kyoto" in (turn.question + turn.text + " ".join(turn.messages)) for turn in recent)
@@ -105,7 +91,7 @@ async def test_a_message_its_member_has_not_answered_yet_is_only_replaced(team_r
     [running] = (await listed(rig))["turns"]
     assert running["status"] == "running" and running["messages"] == []
     edited = await say(rig, client, "one-edited", "Plan a trip to Osaka", "Osaka plan", replace_turn_id=running["id"])
-    await request  # the old work was stopped by the edit
+    await request
     [turn] = (await listed(rig))["turns"]
     assert (turn["id"], turn["question"], turn["text"]) == (running["id"], "Plan a trip to Osaka", "Osaka plan") and edited["turn_id"] == running["id"]
     assert "version" not in turn and "versions" not in turn
@@ -134,13 +120,12 @@ async def test_a_message_answered_while_its_member_still_works_is_kept_and_the_w
     rig.history.add_message(running["id"], "reply", "First part of the Kyoto plan")
     await say(rig, client, "one-edited", "Plan a trip to Osaka", "Osaka plan", replace_turn_id=running["id"])
     await request
-    assert stopped.is_set()  # stopped as Stop stops it
+    assert stopped.is_set()
     [turn] = (await listed(rig))["turns"]
     assert (turn["question"], turn["version"], turn["versions"]) == ("Plan a trip to Osaka", 2, 2)
     old = (await version(rig, running["id"], 1))["turn"]
     assert old["question"] == "Plan a trip to Kyoto" and old["status"] == "cancelled"
     assert "First part of the Kyoto plan" in [line["text"] for line in old["messages"] if line["kind"] == "reply"]
-    # Its work lines are not words to read again.
     assert all(line["kind"] in ("reply", "media", "event") for line in old["messages"])
 
 
@@ -151,7 +136,6 @@ async def test_versions_go_with_their_turn_and_never_reach_a_turn_given_its_id_l
     assert len(rig.history.versions(first["turn_id"])) == 1
     await rig.call("agent.history.delete", {"turn_id": first["turn_id"], "member_id": rig.member, "conversation_id": rig.conversation})
     assert rig.history.versions(first["turn_id"]) == []
-    # Explicit placement can still assign an old id, as it does for an edit.
     reused = rig.history.add(session_id="reused", question="A replacement question", route="chat", prefix="",
                              text="A replacement answer", status="done", member_id=rig.member,
                              conversation_id=rig.conversation, place=(first["turn_id"], rig.wall()))
@@ -182,7 +166,6 @@ async def test_another_version_is_read_only_in_its_own_conversation(team_rig, cl
             await rig.call("agent.history.version", {"member_id": rig.member, "conversation_id": rig.conversation,
                                                      "turn_id": first["turn_id"], "version": 1, **bad})
         assert error.value.code == -32602
-    # Raphael's thread does not reach a member's message.
     with pytest.raises(RpcError):
         await rig.call("agent.history.version", {"turn_id": first["turn_id"], "version": 1})
 

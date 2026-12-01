@@ -1,5 +1,3 @@
-"""HTTP boundary with deliberately value-free failures and diagnostics."""
-
 import asyncio
 import logging
 import zlib
@@ -13,9 +11,6 @@ REQUEST_TIMEOUT_S = 120.0
 
 
 class ConnectorFailure(Exception):
-    """`stage` says where it happened when that changes what the owner does: "request" is a call to the service that got
-    no answer (a `timeout` or a `network` failure of this PC), against a sign-in the owner did not finish in time."""
-
     def __init__(self, kind: str, status: int = 0, diagnostic=None, stage: str = "") -> None:
         self.kind = kind
         self.status = status
@@ -31,7 +26,6 @@ class _PrivateRequests(logging.Filter):
 
 
 logging.getLogger("httpx").addFilter(_PrivateRequests())
-# Debug transport traces may include authorization headers. Match the MCP boundary's policy.
 logging.getLogger("httpcore").setLevel(logging.CRITICAL)
 
 
@@ -53,7 +47,6 @@ class PrivateHttp:
                         encoding = response.headers.get("content-encoding", "identity").lower().strip()
                         if encoding not in ("identity", "gzip"):
                             raise ConnectorFailure("protocol")
-                        # Injected transports may return an already decoded response.
                         cached = response.is_stream_consumed
                         decoder = zlib.decompressobj(31) if encoding == "gzip" and not cached else None
                         data = bytearray()
@@ -73,7 +66,6 @@ class PrivateHttp:
                             data.extend(chunk)
                         if decoder and (not decoder.eof or decoder.unused_data):
                             raise ConnectorFailure("protocol")
-                        # The body is already decoded; do not decode Content-Encoding again.
                         headers = dict(response.headers)
                         headers.pop("content-encoding", None)
                         headers["content-length"] = str(len(data))
@@ -88,11 +80,9 @@ class PrivateHttp:
         return response
 
     async def json(self, method: str, url: str, **kwargs: Any) -> dict:
-        # `hide`: values the owner gave for this very request (a key); a message that echoes one is redacted of it.
         hide = [value for value in kwargs.pop("hide", ()) if isinstance(value, str) and value]
         response = await self.response(method, url, **kwargs)
         if response.status_code >= 300:
-            # Only a bounded, redacted provider message crosses the private boundary.
             diagnostic = None
             kind = {400: "invalid_request", 401: "auth", 403: "auth", 404: "gone", 409: "conflict", 422: "invalid_request", 429: "rate_limit"}.get(
                 response.status_code, "http_error")

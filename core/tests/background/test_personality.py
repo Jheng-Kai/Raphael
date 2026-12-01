@@ -1,5 +1,3 @@
-"""Background tasks and scheduled runs keep each speaker's character and private context."""
-
 import json
 from datetime import timezone
 
@@ -57,8 +55,6 @@ async def test_worker_and_scheduler_use_only_the_selected_persona(make_rig, conn
         system, team = (message["content"] for message in model_call["messages"][:2])
         shown = json.dumps(model_call["messages"], ensure_ascii=False)
         assert "CITY-TAIPEI" in shown
-        # The team as it is now comes with the task; the rules stay the same from one task to the next
-        # (tests/background/test_task_prefix.py).
         assert "<team_roster>" in team and "<team_roster>" not in system
         assert "another member's thread" in system and "ask_member" in system
         assert "Without one, use the interface language." in system
@@ -68,7 +64,6 @@ async def test_worker_and_scheduler_use_only_the_selected_persona(make_rig, conn
             if person.id != speaker_id:
                 assert person.name in team and person.role in team
         if who:
-            # Raphael is the guide, not a slime: the roster lists the slimes only, and the chief of staff is the first slime made.
             assert '"name": "Raphael"' not in team and "拉斐爾" not in team and '"coordination_duty": "primary_contact"' in team
             other = coach if who.id == teacher.id else teacher
             assert who.personality in system and who.instructions in system

@@ -1,5 +1,3 @@
-"""Provider definitions and credential-safe synthesis requests."""
-
 import base64
 import binascii
 import json
@@ -70,7 +68,6 @@ async def elevenlabs_voices(http, key):
 
 
 def model_rows(ids):
-    """The model ids a provider listed, each once and well formed, as rows the settings page shows."""
     seen = []
     for value in ids:
         if isinstance(value, str) and MODEL_ID.fullmatch(value) and value not in seen:
@@ -88,7 +85,6 @@ async def openai_models(http, key):
 
 
 async def elevenlabs_models(http, key):
-    # The one listing answered with a bare JSON array, which json_request refuses.
     raw, _ = await request(http(), "elevenlabs", "GET", f"{ELEVENLABS_URL}/models",
                            headers={"xi-api-key": key}, limit=2 * 1024 * 1024)
     try:
@@ -163,7 +159,6 @@ class SpeechProvider:
     mime: str = MP3
     accepts_voice_id: bool = False
     list_voices: Callable[..., Awaitable[list[dict[str, str]]]] | None = None
-    # The provider's own list of its speech models; `models` is the documented list it starts from and falls back to.
     list_models: Callable[..., Awaitable[list[dict[str, str]]]] | None = None
 
 
@@ -198,5 +193,4 @@ def valid_voice(provider, voice):
 
 
 def valid_model(provider, model):
-    """A documented model, or for a provider that lists its own, any well-formed id it may have listed."""
     return isinstance(model, str) and (model in provider.models or provider.list_models is not None and bool(MODEL_ID.fullmatch(model)))

@@ -1,4 +1,3 @@
-"""Durable assignments share production gates, worker protocol and CLI adapters offline."""
 import asyncio
 import hashlib
 import json
@@ -95,7 +94,6 @@ def setup(rig, *, model='fake/model', room=True):
 
 
 def colleague(rig,source,target,name):
-    """Another member of the setup room, so nested work need not go back to someone waiting upstream."""
     member = MemberStore(rig.conn).create_member(name=name,role=name)
     other = Speaker(id=member.id,name=member.name,model=target.model)
     rig.service.use_team(team_of(target,other),unused)
@@ -150,7 +148,7 @@ async def test_one_undeliverable_result_leaves_the_others_and_is_delivered_once_
     second=rig.service.handoff(RAPHAEL,args(target,mode='consult',stage_id='two',request='Another question for the writer.'),source_turn_id=source.id,language='en').data['task_id']
     rig.conn.execute(f"CREATE TRIGGER fail_delivery BEFORE INSERT ON room_messages WHEN NEW.request_id='handoff-{first}' "
                      "BEGIN SELECT RAISE(ABORT,'fixture delivery failure'); END")
-    later=rig.submit()  # Raphael's own task runs beside the Writer's two, which follow one another
+    later=rig.submit()
     await until(lambda:all(rig.task(task).state=='done' for task in (first,second,later)))
     delivered=lambda task:rig.conn.execute('SELECT delivered_at_ms FROM task_outbox WHERE event_id=?',(f'{task}:result',)).fetchone()[0]
     assert rig.task(first).state==rig.task(second).state=='done'
@@ -169,7 +167,6 @@ async def test_a_refused_handoff_tells_the_model_what_to_do_instead_of_a_code(ma
     target,source=setup(rig,model=model)
     shown=[]
     if brain=='api':
-        # The run is then told what failed and what it has not tried (R-PERSIST-03), and answers once more.
         rig.client.replies.extend([turn(calls=[call('handoff',args(target,member_id=target.id,stage_id='self'))]),report('Answered in place'),
                                    report('Answered in place')])
     else:
@@ -190,7 +187,6 @@ async def test_a_refused_handoff_tells_the_model_what_to_do_instead_of_a_code(ma
 
 @pytest.mark.parametrize('who', ['Writer', '寫手', '  writer  ', 'Ｗｒｉｔｅｒ', '{id}', 1.0, True, None, [1], -1])
 async def test_a_colleague_is_named_by_id_and_a_name_or_a_look_alike_never_stands_for_one(make_rig, who):
-    """A name, a name in another case or width, a number written as text and a boolean all say no member: refused, with what to give."""
     rig = make_rig()
     target, source = setup(rig, room=False)
     before = rig.conn.execute('SELECT COUNT(*) FROM worker_tasks').fetchone()[0]
@@ -212,7 +208,6 @@ async def test_a_member_hands_work_to_the_lead_and_the_receipt_names_whoever_hol
     assert accepted.ok and accepted.data['member_id'] == RAPHAEL.id
     [view] = rig.service.handoff_views(source_turn_id=own.id)
     assert view['member_id'] == RAPHAEL.id and view['from_member_id'] == target.id
-    # the colleague was renamed since: the receipt of the work it was given reads the name it has now, whoever asks
     renamed = replace(target, name='Author')
     rig.service.use_team(team_of(renamed), unused)
     lead_turn = history.get(history.add(session_id='lead', question='Hand this on.', route='answer', source='app', scope='private',
@@ -224,7 +219,6 @@ async def test_a_member_hands_work_to_the_lead_and_the_receipt_names_whoever_hol
 
 
 async def test_a_handoff_back_to_a_colleague_waiting_upstream_is_refused(make_rig):
-    # Live, members bounced one verification request between them ten times.
     rig=make_rig()
     target,source=setup(rig,room=False)
     first=rig.service.handoff(RAPHAEL,args(target,mode='consult'),source_turn_id=source.id,language='en')
@@ -257,7 +251,7 @@ async def test_receipt_dedupe_stage_conflict_and_removed_member(make_rig):
     assert task.scope=='private' and task.report_room_id==source.room_id and task.model_ref=='fake/model' and task.root_task_id==task.id
     assert json.loads(task.schedule_provenance)['source_turn_id']==source.id
     assert rig.service.handoff(RAPHAEL,args(target,request='Different work'),source_turn_id=source.id,language='zh-TW').error=='stage_conflict'
-    with rig.conn:  # the first member made is the chief, and a chief cannot leave a room: hand the chair back first
+    with rig.conn:
         rig.conn.execute('UPDATE members SET primary_contact=0')
         rig.conn.execute('DELETE FROM room_members WHERE room_id=? AND member_id=?',(source.room_id,target.id))
     assert rig.service.handoff(RAPHAEL,args(target,stage_id='next'),source_turn_id=source.id,language='zh-TW').error=='member_removed_from_room'
@@ -268,7 +262,6 @@ async def test_receipt_dedupe_stage_conflict_and_removed_member(make_rig):
 
 @pytest.mark.parametrize('brain',['api','cli'])
 async def test_a_turn_hands_off_every_item_at_once_and_resumes_once(make_rig,monkeypatch,brain):
-    # Live, a turn stopped at its first hand-off, so a meeting's items could only start one after another.
     rig=make_rig()
     model='cli:codex:gpt-5.6-terra' if brain=='cli' else 'fake/model'
     SettingsStore(rig.conn).set('agent_model',model)
@@ -317,7 +310,6 @@ async def test_parent_releases_slot_real_file_result_and_resume_once(make_rig,tm
     nonce='fixture-'+deadline
     receipt=[]
     async def file_tool(server,name,arguments,**kwargs):
-        # The child works beside its parent, which parks as soon as it has handed the work over.
         await until(lambda:rig.task(parent).state=='waiting')
         output.write_text('<!doctype html><p>'+nonce+'</p>',encoding='utf8')
         receipt.append(rig.service._store.verify_artifact(next(iter(rig.service._runs)),'file',output,workspace=tmp_path,mime='text/html'))
@@ -368,8 +360,6 @@ class NoMemoryModel:
 
 
 def knowing(rig, tmp_path, target):
-    """The asked member knows a code from its own conversation and a date from its own note; every
-    member knows the brand colour."""
     memory = MemoryService(rig.conn, tmp_path/'memory', NoMemoryModel(), MemoryKeyStore())
     memory.own(target.id).edit_document('上市日 PRIVATE-NOTE\n', None)
     memory.shared.edit_document('品牌主色是金色 — 拉斐爾 · 2026-10-27\n', None)
@@ -417,7 +407,6 @@ async def test_a_consultation_answers_from_what_the_asked_member_knows_and_the_a
     assert all(known in seen['asked'] for known in ('PRIVATE-CHAT','PRIVATE-NOTE'))
     assert 'history_search' in seen['tools']
     assert 'memory_read' not in seen['tools']
-    # Only the answer reaches the asker: never the asked member's conversation or notes.
     assert 'PRIVATE-CHAT' in seen['asker'] and 'PRIVATE-NOTE' not in seen['asker'] and '好，我記住了' not in seen['asker']
     exchange=AgentHistory(rig.conn).get(child.turn_id)
     assert (exchange.question,exchange.text,exchange.member_id,exchange.peer_id)==('新品代號是什麼？','新品代號是 PRIVATE-CHAT。',target.id,0)
@@ -441,7 +430,6 @@ async def test_a_conversation_turn_that_consults_comes_back_once_with_the_answer
                                 source_turn_id=source.id,language='zh-TW')
     child=rig.task(receipt.data['task_id'])
     asker=rig.task(child.parent_task_id)
-    # While the turn is being answered its asker stays off the turn, so the chat shows no second task.
     assert (asker.state,asker.member_id,asker.turn_id)==('running',0,None) and rig.service.tasks_for_turns([source.id])=={}
     if answer_first:
         await until(lambda:rig.task(child.id).state=='done')
@@ -482,7 +470,6 @@ async def test_a_chat_that_handed_out_work_is_told_how_it_went_and_goes_on(make_
 
 
 async def test_a_chat_that_handed_out_work_keeps_going_until_the_job_is_done(make_rig):
-    # Live, a chief woken by the first results told the owner "not accepted yet" and stopped, its promised check undone.
     rig=make_rig()
     target,source=setup(rig,room=False)
     other=MemberStore(rig.conn).create_member(name='Checker',role='Checker')
@@ -509,7 +496,6 @@ async def test_a_chat_that_handed_out_work_keeps_going_until_the_job_is_done(mak
     assert 'hand the next piece' in seen[0] and 'do not ask them again' not in seen[0]
     assert '我驗收後再回報' in seen[0]
     assert 'CHECK-OK' in seen[1]
-    # The reply reads whole in the conversation, paragraphs too; the overlay says one line of it.
     said=[row[0] for row in rig.conn.execute("SELECT text FROM agent_messages WHERE turn_id=? AND kind='reply'",(source.id,))]
     assert any('\n\nWriter 做了頁面' in text and text.count('每個按鈕都試過了')==30 for text in said)
     (spoken,)=[item for item in rig.reports() if item['task_id']==asker.id]
@@ -527,7 +513,6 @@ async def test_a_task_hands_out_only_so_many_pieces(make_rig,monkeypatch):
 
 @pytest.mark.parametrize('chosen',['@chatgpt:gpt-6-luna?effort=high','@my-service:big-model'])
 async def test_work_goes_to_the_brain_the_owner_chose_and_not_to_the_auxiliary_model(make_rig,chosen):
-    # Live, work chosen for a ChatGPT sign-in was quietly sent to OpenRouter's auxiliary model and billed there.
     rig=make_rig()
     rig.client.api_providers=lambda:{'openrouter','my-service'}
     settings=SettingsStore(rig.conn)
@@ -557,7 +542,6 @@ async def test_a_stopped_conversation_turn_stops_the_questions_it_sent(make_rig,
 
 @pytest.mark.parametrize('room',[True,False])
 async def test_assigned_work_reads_its_own_private_context_and_shared_notes(make_rig,tmp_path,room):
-    # Hand-offs read no memory at all, so a fact the owner gave the whole team never reached the work.
     rig=make_rig()
     target,source=setup(rig,room=room)
     knowing(rig,tmp_path,target)
@@ -605,7 +589,7 @@ async def test_restart_recovers_queued_child_and_waiting_parent_once(make_rig,mo
     async def hold_child(task,files=()):
         if task.mode:
             queued.set()
-            await asyncio.Event().wait()  # Stop before any child effect is dispatched.
+            await asyncio.Event().wait()
         await execute(task,files)
     monkeypatch.setattr(rig.service,'_execute',hold_child)
     async def cli_work(loop):
@@ -778,7 +762,7 @@ async def test_stage_owner_cas_prevents_two_sources_claiming_one_stage(make_rig)
     rig=make_rig()
     target,source=setup(rig)
     store=rig.service._store
-    rig.service._closing=True  # nothing is started: the test plays the task's part itself
+    rig.service._closing=True
     parent=rig.submit()
     rig.service._queue.remove(parent)
     rig.service.attach_turn(parent,source.id)
@@ -862,7 +846,6 @@ async def test_room_progress_is_status_only_and_a_dangling_address_is_never_publ
     accepted=rig.service.handoff(RAPHAEL,args(target,mode='consult'),source_turn_id=source.id,language='en')
     await until(lambda:rig.task(accepted.data['task_id']).state=='done')
     task=rig.task(accepted.data['task_id'])
-    # The reply is kept; only the address that would never be served is dropped.
     assert task.reason is None and AgentHistory(rig.conn).get(task.turn_id).text=='Delivered'
     assert len([event for event in rig.notifications if event[0]=='worker.progress'])==3
     saved=AgentHistory(rig.conn).messages([task.turn_id])[task.turn_id]

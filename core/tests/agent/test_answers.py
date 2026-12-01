@@ -1,6 +1,3 @@
-"""Tests for the answers: what the language model is asked, and what comes back as Raphael's words.
-The OpenRouter client is a fake that answers as told."""
-
 import asyncio
 import logging
 
@@ -92,15 +89,12 @@ async def reply(voice, ledger, **overrides):
     return await voice.reply(**{**args, **overrides})
 
 
-# --- what is asked ---------------------------------------------------------------------------------
-
-
 async def test_the_model_is_asked_for_json_with_a_little_reasoning(voice, client, ledger):
     client.replies.append(completion(spoken()))
     await reply(voice, ledger)
     call = client.json_calls[0]
     assert call["model"] == "openai/gpt-6-luna"
-    assert call["fallbacks"] == []  # the owner's brain answers as itself, never a fallback model
+    assert call["fallbacks"] == []
     assert call["system"] == persona.system_prompt("answer") + answers_module.MESSAGE_RULES
     assert call["schema_name"] == "raphael_reply"
     assert call["reasoning_effort"] == "none"
@@ -109,7 +103,6 @@ async def test_the_model_is_asked_for_json_with_a_little_reasoning(voice, client
 
 
 def test_the_schema_offers_the_fixed_reply_kinds_and_requires_every_field():
-    # Reply schemas offer a fixed set of model-facing kinds.
     schema = reply_schema()
     assert schema["properties"]["prefix"]["enum"] == list(persona.REPLY_KINDS)
     assert schema["properties"]["text"] == {"type": "string"}
@@ -150,7 +143,6 @@ async def test_the_question_goes_in_tags_after_the_time(voice, client, ledger):
 async def test_last_instruction_follows_speaker_and_owner_not_interface(
     voice, client, ledger, language, named
 ):
-    # A Chinese owner question stays authoritative in any interface locale.
     client.replies.append(completion(spoken()))
     await reply(voice, ledger, question="台北天氣如何", language=language)
     last_line = client.json_calls[0]["user"].rsplit("\n\n", 1)[1]
@@ -206,9 +198,6 @@ async def test_chinese_in_a_tool_result_goes_as_it_is_and_not_escaped(voice, cli
     assert "明天有雨" in client.json_calls[0]["user"]
 
 
-# --- what comes back -------------------------------------------------------------------------------
-
-
 async def test_a_good_reply_is_the_prefix_the_text_and_the_detail(voice, client, ledger):
     client.replies.append(completion(spoken("告", "明天有雨。", "降雨機率 70%。")))
     result = await reply(voice, ledger)
@@ -241,7 +230,7 @@ def test_the_prefix_is_made_one_of_the_language_and_defaults_to_an_answer():
 
 
 def test_raphael_keeps_the_full_text_and_independent_receipt():
-    long = "這是一句剛好十個字的話。" * 12  # 144 characters
+    long = "這是一句剛好十個字的話。" * 12
     result = parse_reply(spoken(text=long, detail="簡短"), "zh-TW")
     assert result.text == long
     assert result.detail == "簡短"
@@ -293,9 +282,6 @@ def test_a_detail_that_is_not_text_is_none():
     assert parse_reply({"prefix": "答", "text": "好。", "detail": 5}, "zh-TW").detail is None
 
 
-# --- the pages it drew on --------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("language", "label"), [("zh-TW", "來源"), ("en", "Sources"), ("ja", "出典")]
 )
@@ -326,9 +312,6 @@ async def test_the_pages_are_listed_even_when_the_model_wrote_no_detail(voice, c
     tools = [ToolResult("web_search", True, {"answer": "x", "sources": [{"title": "CWA", "url": "u"}]})]
     result = await reply(voice, ledger, tools=tools)
     assert result.detail == "來源:\n- CWA u"
-
-
-# --- when it goes wrong ----------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

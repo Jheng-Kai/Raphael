@@ -1,8 +1,4 @@
-"""Tests for the members in the whole core: the methods are on the app, a member made by RPC answers
-a message typed in its thread with the fake LLM, and the pictures go to the local folder beside the
-memory."""
-
-from test_app import make_app  # noqa: F401  (the fixture)
+from test_app import make_app  # noqa: F401
 
 MEMBER_METHODS = {
     "members.avatar_generate", "members.library", "members.library_file",
@@ -31,7 +27,6 @@ async def test_a_member_made_by_rpc_answers_in_its_thread(make_app):  # noqa: F8
     assert [t["member_id"] for t in turns] == [member["id"]]
     assert (await app.call("agent.history.list", {}))["turns"] == []
     assert ("agent.turn", {"turn_id": turns[0]["id"], "member_id": member["id"], "failure": None}) in heard
-    # Nobody viewed the thread: it is news.
     listed = {m["id"]: m for m in (await app.call("members.list", {}))["members"]}
     assert listed[member["id"]]["unread"] is True
     assert await app.call("members.delete", {"id": member["id"]}) == {"deleted": True}
@@ -40,11 +35,9 @@ async def test_a_member_made_by_rpc_answers_in_its_thread(make_app):  # noqa: F8
 async def test_the_background_names_the_members_and_tells_which_threads_wait(make_app, monkeypatch):  # noqa: F811
     app = make_app()
     member = (await app.call("members.create", {"name": "進度官", "role": "看進度"}))["member"]
-    # The overlay's notice of a question names the member whose thread holds it.
     assert app.background._notice("zh-TW", member["id"]) == "進度官 等你處理。"
     assert app.background._notice("zh-TW", 0) == "有一件事等你處理。"
     assert app.members.name_of(member["id"] + 1) is None
-    # A question the background waits on makes that thread `waiting` in the member column.
     member_id = member["id"]
     await app.call("agent.ask", {
         "session_id": "s1", "text": "Check progress", "ui_language": "en", "source": "app", "member_id": member_id,

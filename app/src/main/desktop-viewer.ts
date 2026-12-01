@@ -1,6 +1,5 @@
 import { bindNavFrame, bindNavLayer, keepEditedField } from "./nav-layers";
 import { visibilityGate, windowVisible } from "./window-visibility";
-/** One persistent noVNC stream shared by the card, preview and takeover. */
 import { noticeHTML } from "./missing";
 import * as api from "./api";
 import { getLocale, onLocaleChange, t } from "./i18n";
@@ -29,7 +28,6 @@ export interface DesktopState {
   state: "absent" | "unavailable" | "missing" | "stopped" | "incompatible" | "running" | "starting" | "building" | "preparing";
   ready: boolean;
   image?: boolean;
-  /** The preparation under way makes the computer again on a newer image (R-COMP-UPDATE-01). */
   update?: boolean;
   control: "member" | "owner";
   progress?: string;
@@ -37,23 +35,17 @@ export interface DesktopState {
   works?: DesktopWork[];
   transport?: ComputerTransport | "idle";
   host_request?: DesktopWork;
-  /** Chrome is choosing the page's client certificate by itself, with no window (R-COMP-CERT-02): the site, and whether macOS
-   *  may ask the owner about the certificate's key, which is said once. */
   signing_in?: { host: string; keychain: boolean };
   preview_allowed?: boolean;
   teaching?: api.TeachingDraft;
   teach_available?: boolean;
 }
 export interface DesktopSession { session: string; url: string }
-/** Asleep and woken by one press on the screen: an engine, image or remote failure names its own way back instead. */
 export function isAsleep(state: DesktopState | undefined): boolean {
   return !!state && !state.lifecycle && (state.state === 'stopped' || state.state === 'missing' && state.image !== false)
     && state.error !== 'docker_stopped' && state.error !== 'remote_unavailable';
 }
 const STATUS_KEY = { stopped: "desktop.stopped", unavailable: "desktop.unavailable", connecting: "desktop.connecting", starting: "desktop.starting", building: "desktop.building", preparing: "desktop.preparing", owner: "desktop.owner", member: "desktop.member" } as const;
-/** R-UI-92: the computer's default picture at a moment, light by day (06:00 to 17:59) and dark by night, as wallpaper.py
- * chooses it in the computer. The computer's clock runs in the zone this window tells the core with members.viewing
- * (its own Intl zone, the zone of its Date), so the window's local hour is the computer's hour. */
 export function defaultWallpaper(at: number): string {
   const hour = new Date(at).getHours();
   return `/wallpapers/${hour >= 6 && hour < 18 ? "day" : "night"}.jpg`;
@@ -69,13 +61,10 @@ export function preparationHTML(state: DesktopState, face = ""): string {
   const identity = character.content.querySelector('[data-presence-member]')?.getAttribute('data-presence-member') ?? '';
   for (const node of character.content.querySelectorAll<HTMLElement>('.av')) node.style.removeProperty('--av');
   for (const node of character.content.querySelectorAll('[data-presence-member], [data-tooltip]')) { node.removeAttribute('data-presence-member'); node.removeAttribute('data-tooltip'); }
-  // The computer's boot face is a picture of the slime like every face outside the member list and the thinking line
-  //; it no longer works while the computer starts.
   const label = esc(t(STATUS_KEY[stages[Math.max(0, at)]]));
   return `<div class="desktop-preparation" role="status"><div class="desktop-boot-face" data-k="desktop-face-${esc(identity)}" aria-hidden="true">${character.innerHTML}</div>` +
     `<p class="desktop-stage">${esc(computerStateText(state))}</p>` +
     (value === undefined ? "" : `<progress aria-label="${label}" max="100" value="${value}"></progress>`) +
-    // R-UI-93: only a first build says how long it can take.
     (state.state === "building" ? `<p class="desktop-first-build">${esc(t("desktop.firstBuild"))}</p>` : "") +
     `</div>`;
 }
@@ -84,10 +73,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   options: { timeline: HTMLElement; conversation: () => number | undefined; name: () => string; face?(): string; closePanel?(): void; openPanel(): void; panelVisible(): boolean; detailsOpen?(): boolean; status?(active: boolean): void; changed?(): void; stop?(turnId: number): Promise<unknown>; trySkill?(text: string): void; showConversation?(): void; chooseComputer?(transport: ComputerTransport): Promise<void> }): { show(): void; hide(closePreview?: boolean): void; refresh(): void; refreshStatus(): void; sync(): void; carry(before: Element): void; takeover(): void; watch(): void; expanded(): boolean; waitingForOwner(turnId: number): boolean; computerSettings: HTMLElement; settingsShown(): void } {
   const panel = document.createElement("section");
   panel.className = "desktop-panel"; panel.id = 'member-computer-panel'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'member-tab-computer'); panel.hidden = true;
-  // The larger view fills the window and folds back
-  // from beside the window buttons. Everything about the computer sits in one foot directly under the screen and
-  // as wide as it: one quiet line of state above the pill, and a demonstration's actions beside the pill. The
-  // skill review and the file changes take the screen's own place, so the foot never moves.
   panel.innerHTML = `<div class="desktop-takeover-bar" hidden>${roundBackButton(t("members.panelBack"), ' data-desktop="back" hidden')}${iconButton("shrink", t("desktop.collapse"), ' data-desktop="collapse" hidden')}</div><div class="desktop-shell">` +
     `<div class="desktop-stand"><div class="desktop-screen"><img class="desktop-wallpaper" alt=""><img class="desktop-last" alt="" hidden><div class="desktop-placeholder"></div>${btn("", "sm", ' data-desktop="retry" hidden')}` +
     `<iframe referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin" hidden></iframe>` +
@@ -130,7 +115,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     try {
       choice.status = await api.desktopStatus(member(), options.conversation(), "docker");
       if (requested === choice) draw();
-    } catch { /* The viewer's own status poll reports connection failures. */ }
+    } catch { }
     finally { choice.checking = false; }
   }
   async function choose(transport: ComputerTransport, local = false): Promise<void> {
@@ -195,7 +180,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       frame.contentWindow?.postMessage({ type: "raphael-desktop-browser-action", action, id }, new URL(session.url).origin);
     }
   }, async file => {
-    // A file the owner chose for a page's file chooser goes through the upload store, as a dropped file does.
     const held = session;
     if (!held || file.size > FILE_MAX_BYTES) throw new Error("not stored");
     const stored = await storeUpload(file, fileMime(file), () => session === held);
@@ -219,8 +203,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const takeoverBar = panel.querySelector<HTMLElement>('.desktop-takeover-bar')!;
   const collapseButton = panel.querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!;
   const backButton = panel.querySelector<HTMLButtonElement>('[data-desktop="back"]')!;
-  /** The larger view's fold back and Back sit in the window's own top strip, beside its buttons: the
-   *  strip paints above every page, so a button left in the panel would be under it. */
   function placeStripButtons(expanded: boolean): void {
     const strip = document.querySelector<HTMLElement>('.window-chrome'), controls = strip?.querySelector('.window-controls');
     if (expanded && strip && controls) {
@@ -252,7 +234,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   let drawn = "", drawnInline: Element | null = null, suspended = false, closePanelOnReturn = false;
   let returnedRequests: string[] = [];
   let state: DesktopState | undefined, session: DesktopSession | undefined;
-  /** Status and the stream are each tied to the conversation that asked for them. */
   let stateMember: number | undefined, stateConversation: number | undefined;
   let maintenance: { member: number; phase: NonNullable<DesktopState['lifecycle']> } | undefined;
   const maintenanceState = () => selected() === "docker" && actual() === "docker" && !choosing ? state : undefined;
@@ -271,23 +252,19 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     } finally { if (maintenance === operation) maintenance = undefined; if (id === member() && current === generation) { if (state) state = {...state, lifecycle: undefined}; draw(); if (state?.state === 'running' && active()) void openStream(); } }
   }, draw);
   let connected = false, painted = false, interactive = false, changing = false, loading = false, opening = false, takeOnConnect = false, waking = false;
-  /** A stream that has not shown a picture this long is out of reach, with a retry. */
   const STALL_MS = 20_000;
   let stalled = false, everPainted = false, retryAt = 0, stallTimer: ReturnType<typeof setTimeout> | undefined;
-  /** A lease the screen has not confirmed (its `interactive` answer) this long was not taken: say so and go back to watching. */
   const TAKE_MS = 6_000;
   let takeTimer: ReturnType<typeof setTimeout> | undefined;
   const clearTakeTimer = (): void => { clearTimeout(takeTimer); takeTimer = undefined; };
   let releaseAfterControl: DesktopSession | undefined;
   let closePending: Promise<unknown> = Promise.resolve(), clickedAt = 0;
-  // Nothing is painted until the read answers, so the default picture never flashes under the owner's.
   let ownWallpaper: string | undefined, wallpaperKnown = false, wallpaperRead: Promise<void> | undefined;
   const readWallpaper = (): void => {
     wallpaperRead ??= Promise.resolve().then(() => api.desktopWallpaper())
       .then(result => { ownWallpaper = result?.image; }, () => {})
       .then(() => { wallpaperKnown = true; draw(); });
   };
-  // Left for a moment, the stream stays: coming back then costs no reconnect at all.
   const LINGER_MS = 120_000;
   const lastFrames = new Map<number, string>();
   let lingering: ReturnType<typeof setTimeout> | undefined, streamMember: number | undefined, streamConversation: number | undefined;
@@ -319,8 +296,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     frameExpanded = expanded;
     frame.contentWindow?.postMessage({ type: "raphael-desktop-expanded", expanded }, new URL(session.url).origin);
   }
-  // The live view draws its screen to a picture only while this panel shows one (the stream then plays in a chat
-  // card): a picture every few seconds is work a view that is watched live does not need.
   let framesOn = false;
   const askFrames = (on: boolean): void => {
     if (on === framesOn || !session) return;
@@ -331,14 +306,12 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   function paint<T extends object, K extends keyof T>(target: T, key: K, value: T[K]): void {
     if (target[key] !== value) target[key] = value;
   }
-  // R-UI-71: a renewal that changes nothing on screen writes nothing, attributes included.
   function attr(target: Element, name: string, value: string): void {
     if (target.getAttribute(name) !== value) target.setAttribute(name, value);
   }
 
   function draw(): void {
     const inline = inlineScreen();
-    // A closed panel with no card on screen shows no face, and building one on every render is most of a draw.
     const face = inline || options.panelVisible() || panel.hasAttribute('data-expanded') ? options.face?.() ?? "" : "";
     const fallback = defaultWallpaper(Date.now());
     const signature = JSON.stringify([visible, options.panelVisible(), member(), state, requested?.transport, requested?.status, choosing, connected, painted, interactive, changing, watching, opening, stalled, suspended, demonstration, skillName, teachingBusy, drafting, !!skillEditor, review.hidden, panel.hasAttribute('data-expanded'), options.name(), face.replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, ""), getLocale(), location.ready(), location.alias(), session, lastFrames.get(member()), fallback, wallpaperKnown, !!ownWallpaper]);
@@ -346,7 +319,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     drawn = signature; drawnInline = inline ?? null;
     paint(panel, "hidden", !visible || !state);
     const expanded = panel.hasAttribute('data-expanded');
-    // A certificate sign-in is feedback for the page being watched. Image progress belongs to settings.
     const caption = panel.querySelector<HTMLElement>('.desktop-caption')!, signing = state?.transport === "host" ? state.signing_in : undefined;
     const imageUpdate = computerUpdateLine(state);
     const captionText = signing ? t(signing.keychain ? "memberComputer.certificateAutoKeychain" : "memberComputer.certificateAuto", { p0: signing.host }) : "";
@@ -358,7 +330,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     attr(enlarge, 'aria-label', t(asleep ? "desktop.wake" : "desktop.openLarger"));
     enlarge.toggleAttribute('data-asleep', asleep);
     paint(enlarge.querySelector<HTMLElement>('.desktop-open-pill > span')!, 'textContent', t("desktop.openShort"));
-    // The one line of a notice stands under the small screen, and among the larger view's quiet lines above its pill.
     if (expanded && notice.parentElement === under) panel.querySelector('.desktop-recording')!.before(notice);
     else if (!expanded && notice.parentElement !== under) under.append(notice);
     const transport = selected();
@@ -398,7 +369,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     panel.toggleAttribute('data-teaching', !!recording || drafting || !!demonstration);
     paint(teach, "textContent", t(drafting ? "teach.drafting" : recording ? "teach.stop" : demonstration ? "teach.review" : "teach.start"));
     paint(teach, "disabled", teachingBusy || changing || !demonstration && (!running || !connected || !!pending() || state?.teach_available === false));
-    // While the draft is written the line above the pill says so; the button would only repeat it.
     paint(teach, "hidden", !!skillEditor || drafting);
     const missing = panel.querySelector<HTMLElement>('.desktop-teach-missing')!;
     paint(missing, "hidden", state?.teach_available !== false);
@@ -413,24 +383,17 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     const label = preparing ? state!.state as "starting" | "building" | "preparing" : !running ? state?.transport === "host" || state?.transport === "idle" ? "idle" : state?.state === "stopped" || state?.state === "missing" ? "stopped" : "unavailable" : !connected && !suspended ? "connecting" : owner ? "owner" : "member";
     paint(panel.dataset, "desktopState", label);
     paint(panel.dataset, "interactive", String(interactive));
-    // 你正在控制 only once the screen itself says the owner's input reaches it; until then 正在接手. Watching is view-only whoever holds the lease.
-    // A press the core is still deciding (`changing`) is a take too: until it answers the pill says so, and if the core
-    // refuses it the pill watches again with the button, however the press began.
     const mode = !watching && (owner || changing) ? interactive ? "operating" : "taking" : "watching";
     paint(modeLabel.querySelector('span')!, "textContent", t(mode === "operating" ? "desktop.operating" : mode === "taking" ? "desktop.taking" : "desktop.watching"));
     paint(modePill, "hidden", !expanded);
     paint(modeLabel.dataset, "mode", mode);
-    // The owner can take over whenever the pill says 觀看中, whoever the core says holds the lease: a pill that watches always offers the way out of it.
-    // A demonstration that is not being recorded (an interrupted recording the core recovered from the member's home, a draft nobody reviewed) holds nothing: it never hides the button (only the skill review, which takes the screen's place, does), and holding the computer shows its Discard and Review.
     paint(take, "textContent", t("desktop.take")); paint(take, "hidden", !expanded || mode !== "watching" || !running || !!recording || !review.hidden); paint(take, "disabled", changing || !connected);
     paint(frame, "hidden", !running || !painted);
     paint(frame.style, "pointerEvents", screenInput ? "auto" : "none");
     paint(frame, "tabIndex", screenInput ? 0 : -1);
     paint(action, "textContent", t(pending() ? "desktop.done" : "desktop.release")); paint(action, "hidden", !expanded || watching || !!recording || !owner && !(expanded && pending()));
     paint(panel.querySelector<HTMLElement>('[data-desktop="menu"]')!, "hidden", !expanded || watching || state?.transport === 'host'); paint(action, "disabled", changing);
-    // A sleeping computer: its face and one short line, and the whole screen wakes it.
     paint(retry, "textContent", t(state?.error === 'docker_stopped' ? 'desktop.startDocker' : state?.state === 'missing' && state.image === false ? 'desktop.prepareImage' : "desktop.retry"));
-    // One press on the screen starts it, whatever stopped it (the cover's click below); no button is drawn on it.
     paint(retry, "hidden", true); paint(retry, "disabled", opening);
     paint(enlarge, 'hidden', expanded || !!preparing || (state?.transport === 'host' || state?.transport === 'idle') && !running);
     paint(enlarge, 'disabled', asleep && opening);
@@ -440,9 +403,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       image.toggleAttribute('data-own', !!ownWallpaper);
     };
     const wallpaper = panel.querySelector<HTMLImageElement>('.desktop-wallpaper')!;
-    // Keep the wallpaper underneath while the painted iframe fades in.
     paintWallpaper(wallpaper);
-    // The small picture is a card in the conversation; the larger view and the Computer tab are the stream itself.
     const hostView = state?.transport === "host";
     browserToolbar.draw(hostView && running ? browserModel : undefined, owner);
     askFrames(!!running && connected && !!inline && !expanded && !owner && (hostView || !pending()));
@@ -451,7 +412,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     paint(last, "hidden", !picture);
     if (picture && last.src !== picture) paint(last, "src", picture);
     paint(placeholder, "hidden", (!!running && connected) || (!!picture && !stalled));
-    // Nothing is written or drawn over a computer that is not showing its screen, asleep, starting or stopped: the wallpaper alone, and a press anywhere starts it. Its state stays in the panel's data and labels.
     patchHTML(stateContent, '');
     patchHTML(stateRecovery, '');
     if (!running && frame.hasAttribute('src')) { frame.remove(); frame.removeAttribute('src'); connected = painted = interactive = false; }
@@ -476,7 +436,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     if (frame.hasAttribute('src') && frame.parentElement !== destination) {
       if ('moveBefore' in destination && frame.isConnected) destination.moveBefore(frame, destination.firstChild);
       else {
-        // Reparenting an iframe reloads it on WebKit. Keep the wallpaper up for the new document.
         if (frame.isConnected && painted) {
           painted = false;
           frame.hidden = true;
@@ -527,7 +486,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
         .finally(() => { view.renewing = false; });
     }
   }
-  /** The frame stays connected to its document so a hidden view keeps its authenticated socket. */
   function keepStream(): boolean {
     const expanded = panel.hasAttribute('data-expanded');
     if (!session || !state || streamMember === undefined || !expanded && !interactive && !changing) return false;
@@ -563,36 +521,27 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     expand(view.expanded, false);
     if (view.expanded && connected && state.control === 'owner' && !watching && !changing) send(true);
     if (state.transport === "host") frame.contentWindow?.postMessage({ type: "raphael-desktop-browser-refresh" }, new URL(session.url).origin);
-    // The member selector finishes drawing its default tab in the same turn.
     queueMicrotask(() => { if (visible && session === view.session && !options.panelVisible()) options.openPanel(); });
     return true;
   }
-  /** A plain preview can go away; the enlarged view owns its stream until explicitly folded or returned. */
   function leave(closePreview = false): void {
     if (keepStream()) return;
     if (closePreview || panel.hasAttribute('data-expanded')) { closeStream(); return; }
     if (!session) return;
     if (state?.transport === 'host') {
-      // A watching Chrome lease owns no input. Its token can close while the same page opens in a new lease.
       closeStream(false, state.control === 'owner' || interactive || changing);
       return;
     }
     clearTimeout(lingering);
     lingering = setTimeout(closeStream, LINGER_MS);
   }
-  /** The PC clipboard's change number when it last matched the computer's (a paste handed it over, or a copy brought it back). */
   let syncedClipboard: number | null | undefined;
   const holding = (held: DesktopSession): boolean => session === held && interactive && state?.control === 'owner';
-  /** The owner's own Ctrl+V in the live screen: their clipboard text goes to the computer's clipboard through the core, and the
-   *  screen's page then sends the paste's keys. Only while they hold this screen; a member at work, or the owner only watching,
-   *  reads nothing of their clipboard. A clipboard they have not changed since it last matched the computer's is not sent: the
-   *  computer pastes its own, which may hold a copy made in it (R-PASTE-01). */
   async function answerPaste(id: unknown): Promise<void> {
     if (typeof id !== 'number' || !session || !interactive || state?.control !== 'owner') return;
     const target = frame.contentWindow, origin = new URL(session.url).origin, held = session;
     let text: string | null = null, sequence: number | null = null;
     try { [text, sequence] = await Promise.all([api.ownerClipboardText(), api.ownerClipboardSequence().catch(() => null)]); } catch { text = null; }
-    // Control may have ended, or the screen changed, while the clipboard was read: then it is told nothing.
     if (!holding(held)) return;
     if (state?.transport === 'host') {
       target?.postMessage({ type: 'raphael-desktop-paste', id, text }, origin);
@@ -606,15 +555,12 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     }
     target?.postMessage({ type: 'raphael-desktop-paste', id, text }, origin);
   }
-  /** The owner's own copy key in the screen they hold: what the computer copied comes to their PC's clipboard (R-PASTE-02). */
   async function bringCopy(): Promise<void> {
     if (!session || !interactive || state?.control !== 'owner') return;
     const held = session;
     const taken = await api.desktopClipboard(held.session, 'take').catch(() => undefined);
     if (taken?.copied && session === held) syncedClipboard = await api.ownerClipboardSequence().catch(() => null);
   }
-  /** Files the owner dropped on the screen or chose for it: each goes into the computer's team folder, and one quiet line says
-   *  where (R-COMP-FILE-01). Watching is enough. */
   async function sendFiles(files: readonly File[]): Promise<void> {
     const held = session;
     if (!held) return;
@@ -635,7 +581,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   picker.type = 'file'; picker.multiple = true; picker.hidden = true;
   picker.addEventListener('change', () => { const files = [...picker.files ?? []]; picker.value = ''; void sendFiles(files); });
   panel.append(picker);
-  // A drop on the screen while only watching lands here (the stream takes no pointer then); while held, the page passes it on.
   const screenBox = panel.querySelector<HTMLElement>('.desktop-screen')!;
   screenBox.addEventListener('dragover', event => {
     if (!session || state?.transport === 'host' || !event.dataTransfer?.types.includes('Files')) return;
@@ -690,7 +635,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     if (event.data.state === 'interactive') {
       interactive = panel.hasAttribute('data-expanded') && !watching && event.data.held === true && state?.control === 'owner';
       if (!interactive && menuIsOpenFor(frame)) closeMenu();
-      // The page focuses its own input once the lease is confirmed: an open dialog takes the keys back.
       if (interactive) { clearTakeTimer(); browserToolbar.focusDialog(); }
       if (interactive && clickedAt) panel.dataset.controlLatencyMs = String(performance.now() - clickedAt);
     } else if (event.data.state === 'input-accepted') {
@@ -703,17 +647,13 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     } else if (['connected', 'disconnected', 'unreachable'].includes(event.data.state)) {
       connected = event.data.state === 'connected';
       painted = false;
-      // Ask a new document for its current presentation mode and thumbnail settings.
       if (connected) { frameExpanded = undefined; drawn = ""; framesOn = false; }
       if (!connected) {
-        // A stream that ends before it ever showed the screen, or says it cannot reach it, is out of reach: it waits for
-        // a retry instead of reopening on every poll.
         const unreached = event.data.state === 'unreachable' || !everPainted;
         interactive = false; closeStream(true); if (state) state = { ...state, control:'member' };
         if (unreached) { stalled = true; retryAt = Date.now() + pollDelay; reportProblem("show the screen"); }
         if (state?.transport === 'host') void poll();
       }
-      // Only a fresh takeover click can acquire input after the new stream connects.
     }
     draw();
     if (connected && takeOnConnect) { takeOnConnect = false; void control(true); }
@@ -799,12 +739,10 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     if (beganWork) options.openPanel();
     const previousWaiting = waitingTurns();
     if (!next.host_request && !next.works?.some(work => work.state === "waiting_control")) parkFrame();
-    // A refused stream needs a new lease, with a delay before retrying a visible target.
     if (next.state === 'running' && next.error === 'viewer_unreachable' && !stalled) {
       closeStream(true); stalled = true; retryAt = Date.now() + pollDelay;
     }
     if (session && next.state !== 'running') closeStream();
-    // A status read taken before the wake press landed must not put the screen back to sleep.
     if (waking && next.state !== 'stopped' && next.state !== 'missing') waking = false;
     state = maintenance?.member === member() ? { ...next, lifecycle: maintenance.phase } : waking ? { ...next, lifecycle: 'waking' } : next;
     stateMember = member(); stateConversation = options.conversation();
@@ -812,18 +750,15 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
         stateProblem !== next.error) reportProblem("show the screen", next);
     stateProblem = next.error;
     if (pending() && next.transport !== "host") lastFrames.delete(member());
-    // A lease the core no longer gives this view (handed back, idle, replaced) is not input: the screen goes view-only.
     if (interactive && state.control !== 'owner') { interactive = false; send(false); }
     if (suspended && waitingRequests().some(request => !returnedRequests.includes(request))) suspended = false;
     if (next.state !== 'running') connected = painted = interactive = false;
     timeline.update(next);
     if (previousWaiting !== waitingTurns()) options.changed?.();
     if (next.teaching && !teachingBusy) demonstration = next.teaching;
-    // Looking never starts a computer: only a running one is streamed, and only a press starts one.
     if (maintenance?.member !== member() && active() && next.state === 'running') void openStream();
     draw();
   }
-  /** R-COMP-SWITCH-01: the old view may stay connected, but only its own conversation may paint it. */
   const foreign = (): boolean => !!session && (streamMember !== member() || streamConversation !== options.conversation())
     || stateMember !== undefined && (stateMember !== member() || stateConversation !== options.conversation());
   let pollDelay = 2000;
@@ -831,14 +766,12 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const pollGate = visibilityGate(() => { clearTimeout(timer); void poll(); }, () => host.isConnected && (visible || !!session));
   async function poll(): Promise<void> {
     if ((!visible && !session) || loading || (changing && session) || !windowVisible()) return;
-    // A lingering stream of the member open before a switch is never renewed as the new member's.
     if (foreign()) { refreshPanel(); return; }
     loading = true;
     let current = generation;
     const id = member(), conversation = options.conversation(), opened = session;
     const here = () => (visible || session) && current === generation && id === member() && conversation === options.conversation();
     try {
-      // The core renews a connected lease from the authenticated socket and live work metadata.
       const next = opened ? await api.desktopRenew(opened.session).catch(async error => {
         if (!here()) throw error;
         closeStream(true); current = generation;
@@ -860,7 +793,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   async function control(held: boolean, answerRequest = true): Promise<boolean> {
     if (!session || changing || held && (!connected || !panel.hasAttribute('data-expanded'))) return false;
     changing = true; notice.hidden = true; clearTakeTimer();
-    // A renewal started before this click must not overwrite the new lease state.
     const current = ++generation, opened = session, request = answerRequest ? pending()?.request_id : undefined;
     if (held) { clickedAt = performance.now(); delete panel.dataset.controlLatencyMs; delete panel.dataset.acceptedInputLatencyMs; }
     interactive = false; if (!held) send(false); draw();
@@ -900,15 +832,13 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       }
     }
   }
-  /** The core gave the lease but the screen never took the owner's input: give the lease back without counting it as
-   *  done (no request id) and watch again, where Take control tries once more. */
   async function takeFailed(opened: DesktopSession): Promise<void> {
     const current = ++generation;
     interactive = false; send(false);
     try {
       const next = await api.desktopControl(opened.session, false);
       if (current === generation && session === opened) update(next);
-    } catch { /* the next renewal says who holds it */ }
+    } catch { }
     if (current !== generation || session !== opened) return;
     watching = true; document.documentElement.toggleAttribute('data-desktop-watch', panel.hasAttribute('data-expanded'));
     reportProblem("pass control through the viewer");
@@ -917,7 +847,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const expand = (on: boolean, openPanel = true): void => {
     if (on && openPanel && !panel.hasAttribute('data-expanded')) { closePanelOnReturn = !(options.detailsOpen?.() ?? options.panelVisible()); options.openPanel(); }
     panel.toggleAttribute('data-expanded', on);
-    // Back folds the view, as Escape and the shrink button do; folding never ends control. Forward opens it again.
     if (on) bindNavLayer(panel, collapse, {
       active: () => panel.hasAttribute('data-expanded'),
       step: direction => {
@@ -936,7 +865,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   async function releaseFolded(opened: DesktopSession): Promise<void> {
     if (state?.control !== 'owner') return;
     if (await control(false, false) || session !== opened) return;
-    // Closing a lease also releases its input without completing a takeover request.
     closeStream();
     if (options.panelVisible() && state?.state === 'running') void openStream();
     draw();
@@ -956,17 +884,14 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     expand(false);
     if (closePanelOnReturn && !keepPanel) { closePanelOnReturn = false; options.closePanel?.(); }
   }
-  /** The press that wakes a sleeping computer; it reads 正在喚醒 until the core reports it awake. */
   function wake(): void {
     if (!state || opening) return;
     suspended = false; closeStream();
     waking = true; state = { ...state, lifecycle: 'waking' }; draw();
     void openStream();
   }
-  // Opening never waits for the stream: a screen that is still connecting opens large and connects there.
   enlarge.addEventListener('click', () => {
     if (isAsleep(state)) { wake(); return; }
-    // A stopped engine, a missing image or a failure: the same one press starts it again.
     if (state && state.state !== 'running') { if (!opening && !state.lifecycle) retry.click(); return; }
     if (state?.state !== 'running') return;
     if (stalled) { retry.click(); return; }
@@ -1064,22 +989,15 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     expand(false); review.hidden = true;
     if (hostView) suspended = false; else closeStream();
     if (closePanelOnReturn) { closePanelOnReturn = false; options.closePanel?.(); }
-    // The panel that stays open is a preview of a computer that runs: it streams again at once. `suspended` only keeps a
-    // returned request's card from reopening its stream, and a visible panel is not that card (otherwise a black
-    // frame with only 開啟 would show after control ended).
     if (options.panelVisible()) { suspended = false; if (state?.state === 'running') void openStream(); }
     draw(); return true;
   }
-  /** 停止 hands the computer back and nothing else: the larger view stays open on the same stream, watching, with Take
-   *  control offered again. Only 我完成了, which answers a
-   *  sign-in request, goes back to the conversation (handback). */
   async function release(answerRequest = true): Promise<void> {
     if (changing || !session) return;
     const opened = session;
     watching = true; document.documentElement.toggleAttribute('data-desktop-watch', panel.hasAttribute('data-expanded'));
     await control(false, answerRequest);
     if (session !== opened) return;
-    // The core refused: the owner still holds the computer, so the pill goes back to saying so and the screen takes their input again.
     if (panel.hasAttribute('data-expanded') && state?.control === 'owner') { watching = false; document.documentElement.removeAttribute('data-desktop-watch'); send(true); }
     draw();
   }
@@ -1088,9 +1006,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     const target = event.target as Element;
     const button = target.closest<HTMLButtonElement>('[data-card-desktop]');
     if (!button || button.disabled) return;
-    // A sign-in is no work for a small picture: the
-    // card's screen and its 接手 open the same stream in the larger view and take control there; 我完成了 in its pill
-    // gives the request back.
     else if (button.dataset.cardDesktop === 'take') { visible = true; acquire(true); }
     else if (button.dataset.cardDesktop === 'return') void handback();
     else {
@@ -1126,7 +1041,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   });
   onLocaleChange(draw);
   function refreshPanel(): void {
-    // Back to the conversation whose stream is still open: nothing to reconnect.
     if (session && streamMember === member() && streamConversation === options.conversation()) { clearTimeout(lingering); draw(); return; }
     if (!keepStream()) closeStream();
     requested = undefined; opening = false; notice.hidden = true; suspended = false; pollDelay = 2000; clearReview(); demonstration = undefined; skillName = ''; teachingBusy = drafting = waking = false; state = undefined; stateMember = stateConversation = undefined; stateProblem = undefined; timeline.clear(); clearTimeout(timer);
@@ -1149,7 +1063,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     sync() {
       if (foreign()) refreshPanel();
       if (!options.panelVisible()) {
-        // The SSH locations popover can also open from member settings.
         if (!choice.isConnected || choice.closest('[hidden]')) location.hide();
         keepStream();
       } else if (!session) restoreStream();
@@ -1160,7 +1073,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     },
     carry(before) { if (before.contains(frame)) parkFrame(); },
     takeover() { visible = true; acquire(true); void poll(); },
-    /** The panel's computer row was pressed: a sleeping or stopped computer is started, a running one opens in the larger view. */
     watch() { visible = true; enlarge.click(); },
     expanded: () => panel.hasAttribute('data-expanded'),
     computerSettings,

@@ -64,10 +64,8 @@ import "./sidebar.css";
 guardImeKeys();
 sizeFieldsByScript();
 
-/** The glyph ring texture (app/public/brand/glyph-ring.png); if it fails to load the emblem draws a plain ring. */
 const GLYPH_URL = "/brand/glyph-ring.png";
 
-/** What the window uses until the real settings arrive (the same as device_settings.rs). */
 const DEFAULT_DEVICE: DeviceSettings = {
   dictation_keys: ["AltRight"],
   dictation_mode: "toggle",
@@ -87,14 +85,10 @@ const DEFAULT_DEVICE: DeviceSettings = {
   computer_apps: [],
 };
 
-/** A page that comes on screen again within this time of the last time is not loaded again. */
 const RESHOW_MS = 1000;
 
 
-// ---------- the theme ----------
-
 const prefersDark = matchMedia("(prefers-color-scheme: dark)");
-/** The device settings, kept right when reads and writes overlap. */
 const device = new DeviceState(
   DEFAULT_DEVICE,
   { get: api.deviceSettingsGet, set: api.deviceSettingsSet, removeComputerApp: api.deviceComputerAppRemove },
@@ -104,14 +98,11 @@ const device = new DeviceState(
   },
 );
 
-/** Light or dark, as `appearance` says; `system` follows the system. */
 function applyTheme(): void {
   const { appearance } = device.get();
   applyAppearance(appearance, prefersDark.matches);
 }
 prefersDark.addEventListener("change", applyTheme);
-
-// ---------- start ----------
 
 function mountWindowChrome(): void {
   markPlatform();
@@ -148,7 +139,6 @@ function mountWindowChrome(): void {
 async function start(): Promise<void> {
   holdOptionalReads();
   applyTheme();
-  // Focus rings only while Tab moves the focus (focus-keys.ts); a click or the caret shows the rest.
   installFocusKeys(document);
   let deviceRead = false;
   try {
@@ -160,19 +150,14 @@ async function start(): Promise<void> {
   const fixed = deviceRead ? fixedDevicePatch(device.get()) : null;
   if (fixed) void device.set(fixed).catch((err) => console.error("main: could not keep the fixed device settings", err));
   installWindowHotkeys(() => device.get());
-  // The emblem's runes are the texture app/public/brand/glyph-ring.png; the faces draw again once it is there.
   void loadGlyphTexture(GLYPH_URL).then(image => emblemTextureArrived(!!image));
 
-  // A right click presses the ⋯ of the row under it; elsewhere the browser's own menu has no place in an app. Text fields keep theirs.
   installContextMenus(document);
-  // Every link opens in the owner's browser, wherever it stands.
   installLinkOpener();
-  // A title that only repeats the words under it never shows.
   dropEchoTitles(document);
   prefetchEmojiWhenIdle();
 
   const listeners = new Set<(event: MainEvent) => void>();
-  /** Raphael's guided tour of the window. */
   let tour: Tour | null = null;
   const ctx: AppContext = {
     go,
@@ -223,7 +208,6 @@ watchChipRows(document.body);
   void loadAvatar(api.avatarGet);
   void agent.loadSidebar();
   nav.addEventListener("click", (e) => {
-    // 連結應用程式 is no page of Settings: it opens its own dialog (R-UI-111).
     if ((e.target as Element).closest("[data-connect-apps]")) { go("settings", "connections"); return; }
   });
   async function refreshOwner(): Promise<void> {
@@ -232,8 +216,6 @@ watchChipRows(document.body);
       setOwnerProfile(value);
       rememberOwner(value);
       setReplySpeechEnabled(value.speech_enabled !== false);
-      // Settings and Connect apps read ahead once the first view is shown and answered, one read at a time: the core
-      // answers on one loop, so a read ahead at start-up keeps the owner waiting for the page in front of them. The time since launch plays no part: a slow core start used to let it pass.
       void optionalRead(() => settings.preload());
     } catch (err) {
       const recovery = databaseRecovery(err);
@@ -245,7 +227,6 @@ watchChipRows(document.body);
         showStartupFailure("newer_database");
         return;
       }
-      // The core can be restarting: keep asking, or the owner's face and name stay blank.
       setTimeout(() => void refreshOwner(), 1000);
     }
   }
@@ -254,9 +235,7 @@ watchChipRows(document.body);
   if (owner) setOwnerProfile(owner);
   void refreshOwner();
   for (const page of Object.values(pages)) if (page !== settings) main.append(page.el);
-  // The panel goes before the window controls, which come last in the document.
   document.getElementById("window-chrome")!.before(settings.el);
-  // Keep the overview version outside the scroll container's containing block.
   document.querySelector(".wbody")!.append(overview.el.querySelector(".home-version")!);
 
   let current: MainPageId | null = null;
@@ -264,16 +243,9 @@ watchChipRows(document.body);
   tour = createTour({ ...ctx, isConversation: () => current === "agent" && guide.hidden && !settingsOpen && agent.conversationShown(),
     practiseKeys: on => void api.hotkeysPractice(on).catch(error => console.warn("tour: the keys could not be practised", error)),
     rehearse: (prefix, text) => void api.overlayRehearse(prefix, text).catch(error => console.warn("tour: the corner could not answer", error)) });
-  /** What had the focus before the settings opened: it gets it back when they close. */
   let opener: HTMLElement | null = null;
   let shownAt = 0;
-  /** What the app last heard of whether the 拉斐爾 page is what the window shows (`agentPageShown`). */
   let agentPageTold = false;
-  /**
-   * Tells the app whether the 拉斐爾 page is what the window shows: the page is the current one,
-   * with no settings over it, no member settings page over its conversation and no guide in its place. While it is and the window is in front, a
-   * question to Raphael is shown here alone, and the overlay at the bottom right stays empty.
-   */
   function tellAgentPage(): void {
     tour?.conversationChanged();
     const shown = current === "agent" && !settingsOpen && guide.hidden !== false && agent.settingsOf() === null;
@@ -315,10 +287,6 @@ watchChipRows(document.body);
   });
   installNavNotes(window, clearLayerForward);
 
-  /**
-   * Goes to a page, or opens the settings panel over the one on screen (at the tab `arg` names, if
-   * any). The 拉斐爾 page is handed a draft for its composer the same way.
-   */
   function go(id: PageId, arg?: PageArgument): void {
     clearLayerForward();
     if (id === "settings") openSettings(arg?.startsWith("draft:") ? undefined : arg);
@@ -326,10 +294,6 @@ watchChipRows(document.body);
     notePlace();
   }
 
-  /**
-   * Shows a page in place of the one on screen. A page that comes on screen fades in and rises a
-   * little (styles.css, on its becoming visible); the same page shown again stands still.
-   */
   function showPage(target: Exclude<PageId, "settings">, arg?: PageArgument): void {
     const { page: id, tab } = resolvePage(target);
     if (settingsOpen) closeSettings(false);
@@ -343,7 +307,6 @@ watchChipRows(document.body);
     tellAgentPage();
   }
 
-  /** Stops the settings' way out (`closeSettings`) when they are opened again before it is over. */
   let stopLeaving: (() => void) | null = null;
 
   function openSettings(pane?: PageArgument): void {
@@ -362,10 +325,6 @@ watchChipRows(document.body);
     tellAgentPage();
   }
 
-  /**
-   * Closes the settings at once for everything but the eye: the page under them works again, and the
-   * panel shrinks and fades away (140 ms) before it is hidden, letting clicks through meanwhile.
-   */
   function closeSettings(restoreFocus = true): void {
     if (!settingsOpen) return;
     settingsOpen = false;
@@ -381,10 +340,8 @@ watchChipRows(document.body);
     tellAgentPage();
   }
 
-  // Back from the tray: what a page shows may be old. (The settings keep what is being typed.)
   const comeBack = (): void => {
     if (!current || document.hidden || settingsOpen || performance.now() - shownAt < RESHOW_MS) return;
-    // Polling pages already refresh through their visibility gate. Re-showing them would read twice.
     if (current !== "dictation" || dictation.tab() === "overview") return;
     shownAt = performance.now();
     void (dictation.tab() === "history" ? history : dictionary).show();
@@ -396,11 +353,8 @@ watchChipRows(document.body);
   });
 
 
-  // The tray's menu asks for a page. Rust sends this before it shows the window.
   ctx.onEvent((event) => followTray(event, { inGuide: () => !guide.hidden, go, addWord: () => dictionary.addWord() }));
 
-  // A member template file double-clicked in the file manager: the shell keeps its text, and the members page shows the import
-  // review of it, once the guide (if any) is done and when the window has started.
   const templateFile: TemplateOpenTarget = {
     inGuide: () => !guide.hidden,
     take: api.memberTemplatePending,
@@ -409,7 +363,6 @@ watchChipRows(document.body);
   };
   ctx.onEvent((event) => followTemplateFile(event, templateFile));
 
-  // On a Mac a YouTube video plays in a page of the core's own host (timeline.ts `youtubeFrameUrl`); a new core has a new one.
   const readVideoBase = (): void => {
     if (IS_MAC) api.pagesVideoBase().then(({ base }) => setVideoBase(base), () => setVideoBase(null));
   };
@@ -421,7 +374,6 @@ watchChipRows(document.body);
     if (event.type === "KeychainRefused") warnKeychainRefused();
     followDeviceLogin(event);
     if (event.type === "ConnectionLost") warnConnectionLost(event, (id) => go("settings", `repair:relogin:${id}`));
-    // The answer's model is chosen where the owner writes; the others in Settings, each in its own row.
     if (event.type === "ModelMissing") warnModelMissing(event, (role) => role === "answer" ? document.querySelector<HTMLButtonElement>(".composer .cmp-model .mp-trigger")?.click() : go("settings", `repair:models:${role}`));
     if (event.type === "Dictation") followDictation(event.phase, event.agent);
     if (event.type === "DictationPasted" && document.activeElement instanceof HTMLTextAreaElement) {
@@ -432,12 +384,10 @@ watchChipRows(document.body);
     console.warn("main: no events from the app", err);
   });
 
-  /** The guide takes the place of the pages on a first run, until it is done. */
   function startGuide(): void {
     document.documentElement.dataset.windowLayout = "onboarding";
     document.querySelector<HTMLElement>(".wbody")!.hidden = true;
     guide.hidden = false;
-    // The window becomes the guide's card until it is done (guide-window.ts).
     const strip = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--window-controls-height")) || 32;
     const room = async (): Promise<{ width: number; height: number } | null> => {
       const screen = await currentMonitor();
@@ -458,7 +408,6 @@ watchChipRows(document.body);
           firstViewShown();
           tour?.offerOnce();
           void openPendingTemplate(templateFile).catch((err) => console.warn("main: the opened template file was not shown", err));
-          // The speech models that the guide did not wait for come on in the background.
           void resumeModels({ status: api.modelsStatus, ensure: api.modelsEnsure }, (message) => console.warn("main:", message));
         },
       },
@@ -466,8 +415,6 @@ watchChipRows(document.body);
     );
   }
 
-  // Until the first-run guide is done it takes the place of the pages. (Settings that could not be
-  // read are no reason to start a guide for someone who has been through it.)
   if (deviceRead && !device.get().onboarded) {
     startGuide();
   } else {
@@ -476,15 +423,10 @@ watchChipRows(document.body);
     firstViewShown();
     if (deviceRead && device.get().onboarded) tour?.offerOnce();
     void openPendingTemplate(templateFile).catch((err) => console.warn("main: the opened template file was not shown", err));
-    // A guide that was left before the speech models were all there: fetch what is missing.
     void resumeModels({ status: api.modelsStatus, ensure: api.modelsEnsure }, (message) => console.warn("main:", message));
   }
 }
 
-/**
- * The pages are hidden in the HTML until `start` knows whether this is a first run: the window of
- * a first run opens while the page is still being built, and would show an empty sidebar.
- */
 function showPages(): void {
   document.documentElement.dataset.windowLayout = "main";
   document.querySelector<HTMLElement>(".wbody")!.hidden = false;
@@ -492,12 +434,10 @@ function showPages(): void {
 
 function showStartupFailure(requirement: "startup" | "newer_database" | "database_recovery", recovery?: DatabaseRecovery): void {
   firstViewShown();
-  // Whatever went wrong, the window must not stay blank.
   document.getElementById("ob")!.hidden = true;
   showPages();
   const main = document.getElementById("main");
   if (requirement === "newer_database" || requirement === "database_recovery") {
-    // The core cannot open this data. Keep the notice in view without the unusable conversation.
     document.getElementById("nav")!.hidden = true;
     if (main && !main.classList.contains("startup-failed")) {
       main.classList.add("startup-failed");

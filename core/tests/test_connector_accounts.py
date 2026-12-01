@@ -1,6 +1,3 @@
-"""The accounts of an app (R-ACCT-01): a sign-in that was given up leaves no account, and every account can be removed.
-Every request stops at an HTTP double of Composio."""
-
 import asyncio
 import json
 from contextlib import asynccontextmanager
@@ -26,8 +23,6 @@ def iso(seconds_ago: float) -> str:
 
 
 class Accounts(Platform):
-    """Composio with the connected accounts it lists, and every DELETE of one written down."""
-
     def __init__(self, listing=(), *, delete_status=200, revoke_ok=True, statuses=("ACTIVE",)):
         super().__init__(list(statuses))
         self.listing, self.deleted = [dict(a) for a in listing], []
@@ -41,7 +36,7 @@ class Accounts(Platform):
                 return httpx.Response(self.delete_status, json={})
             ident = path.rsplit("/", 1)[1]
             self.deleted.append((ident, request.url.params.get("revoke_on_delete") == "true"))
-            if self.revoke_ok:  # what Composio gave back it lists no more
+            if self.revoke_ok:
                 self.listing = [a for a in self.listing if a["id"] != ident]
             return httpx.Response(200, json={"success": self.revoke_ok})
         if request.method == "GET" and path == "/connected_accounts":
@@ -54,7 +49,6 @@ class Accounts(Platform):
 
 
 def account(ident, status, *, since=None, label=""):
-    """A row of the local list; `since` is when Raphael began the sign-in."""
     return {"id": ident, "status": status, "label": label, **({"since": NOW - since} if since is not None else {})}
 
 
@@ -63,13 +57,11 @@ def listed(ident, status, ago=None):
 
 
 def mirrored(rows, slug="gmail"):
-    """What Composio lists for local rows that stand for its accounts (a row's `since` is when it began; with none, no time)."""
     return [{"id": a["id"], "status": a["status"], "toolkit": {"slug": slug},
              **({"created_at": iso(NOW - a["since"])} if a.get("since") else {})} for a in rows]
 
 
 def make(tmp_path, conn, fake, accounts=(), **options):
-    # An account is read from Composio before it is removed: unless the test says what Composio lists, it lists these.
     if isinstance(fake, Accounts) and not fake.listing:
         fake.listing = mirrored(accounts)
     router, service, hub, vault = setup_service(tmp_path, conn, fake, sleep=no_wait, wall=lambda: NOW, **options)
@@ -98,10 +90,9 @@ async def test_the_local_list_is_swept_too_without_asking_composio_for_everythin
         account("ca_active", "ACTIVE", since=99999), account("ca_old", "INITIATED", since=SIGN_IN_LIMIT_S + 1),
         account("ca_young", "INITIALIZING", since=30), account("ca_legacy", "INITIATED")])
     result = await router.call("connectors.status", {"refresh": False})
-    assert sorted(fake.ids_deleted()) == ["ca_legacy", "ca_old"]  # an earlier build left no time on its rows: they count as old
+    assert sorted(fake.ids_deleted()) == ["ca_legacy", "ca_old"]
     assert [a["id"] for a in result["connectors"][0]["accounts"]] == ["ca_active", "ca_young"]
     assert all(not revoke for _, revoke in fake.deleted)
-    # nothing is stale now: a second read asks Composio for nothing
     before = len(fake.requests)
     await router.call("connectors.status", {"refresh": False})
     assert len(fake.requests) == before
@@ -163,7 +154,7 @@ async def test_a_sign_in_that_is_closed_or_fails_on_the_way_leaves_no_account(tm
     async def browser(url):
         opened.append(url)
         if len(opened) > 1:
-            return  # the sign-in that follows is let through
+            return
         if how == "browser-error":
             raise RuntimeError("private")
         entered.set()
@@ -184,7 +175,6 @@ async def test_a_sign_in_that_is_closed_or_fails_on_the_way_leaves_no_account(tm
     assert fake.deleted == [("ca_test", False)]
     assert service.store.connectors["composio:gmail"].accounts == []
     assert not service.login_pending and service._signing_in == set()
-    # the wait is over, so another sign-in can begin at once
     fake.statuses = ["ACTIVE"]
     assert (await router.call("connectors.connect", {"toolkit": "gmail"}))["connected"] is True
 
@@ -208,7 +198,7 @@ async def test_a_row_that_is_not_active_is_removed_at_once(tmp_path, conn, statu
     fake = Accounts()
     router, service, hub, entry = make(tmp_path, conn, fake, [account("ca_keep", "ACTIVE"), account("ca_row", status, since=10)])
     result = await router.call("connectors.remove_account", {"id": "composio:gmail", "account_id": "ca_row"})
-    assert fake.deleted == [("ca_row", False)]  # nothing to revoke: it never held a login
+    assert fake.deleted == [("ca_row", False)]
     assert [a["id"] for a in result["connector"]["accounts"]] == ["ca_keep"]
     assert result["connector"]["status"] == "ACTIVE"
     assert [a["id"] for a in ConnectorStore(tmp_path).connectors["composio:gmail"].accounts] == ["ca_keep"]
@@ -252,7 +242,7 @@ async def test_the_last_active_account_is_the_app_and_removing_it_disconnects_th
     result = await router.call("connectors.remove_account", {"id": "composio:gmail", "account_id": "ca_me"})
     assert result == {"disconnected": True}
     assert "composio:gmail" not in service.store.connectors
-    assert sorted(fake.deleted) == [("ca_me", True), ("ca_wait", True)]  # the app's existing disconnect path: all of them go
+    assert sorted(fake.deleted) == [("ca_me", True), ("ca_wait", True)]
 
 
 async def test_remove_account_checks_what_it_is_asked_to_remove(tmp_path, conn):
@@ -267,7 +257,6 @@ async def test_remove_account_checks_what_it_is_asked_to_remove(tmp_path, conn):
 
 
 async def test_a_waiting_sign_in_does_not_stop_the_list_from_being_read(tmp_path, conn):
-    """The app reads the list while a sign-in waits in the browser; the read neither waits for it nor touches its account."""
     entered = asyncio.Event()
 
     async def browser(url):
@@ -279,15 +268,13 @@ async def test_a_waiting_sign_in_does_not_stop_the_list_from_being_read(tmp_path
     await router.call("connectors.set_key", {"key": "ak_private"})
     task = asyncio.create_task(router.call("connectors.connect", {"toolkit": "gmail"}))
     await asyncio.wait_for(entered.wait(), 2)
-    service.store.connectors["composio:gmail"].accounts[0]["since"] = NOW - SIGN_IN_LIMIT_S - 1  # past the limit, still waited for
+    service.store.connectors["composio:gmail"].accounts[0]["since"] = NOW - SIGN_IN_LIMIT_S - 1
     result = await asyncio.wait_for(router.call("connectors.status", {"refresh": False}), 2)
     assert [a["status"] for a in result["connectors"][0]["accounts"]] == ["INITIALIZING"] and fake.deleted == []
     await router.call("integrations.connect_cancel")
     assert (await task)["error"] == "cancelled" and fake.deleted == [("ca_test", False)]
 
 async def test_removing_the_account_whose_sign_in_is_waiting_ends_that_sign_in_and_removes_it_at_once(tmp_path, conn):
-    """The owner pressed 移除 on 帳號 2 (等待登入) again and again and it stayed: the sign-in waiting in the browser holds the
-    connector lock for its whole wait, so the removal queued behind it until it timed out. It ends that sign-in instead."""
     entered = asyncio.Event()
 
     async def browser(url):
@@ -303,12 +290,11 @@ async def test_removing_the_account_whose_sign_in_is_waiting_ends_that_sign_in_a
     await asyncio.wait_for(entered.wait(), 2)
     assert [(a["id"], a["status"]) for a in alex.accounts] == [("ca_main", "ACTIVE"), ("ca_test", "INITIALIZING")]
     result = await asyncio.wait_for(router.call("connectors.remove_account", {"id": "composio:gmail", "account_id": "ca_test"}), 2)
-    assert fake.deleted == [("ca_test", False)]  # given back at Composio, never revoked: it held no login
+    assert fake.deleted == [("ca_test", False)]
     assert [a["id"] for a in result["connector"]["accounts"]] == ["ca_main"] and result["connector"]["status"] == "ACTIVE"
     assert [a["id"] for a in ConnectorStore(tmp_path).connectors["composio:gmail"].accounts] == ["ca_main"]
-    assert (await asyncio.wait_for(task, 2))["error"] == "cancelled"  # the page that waited for it is told it ended
+    assert (await asyncio.wait_for(task, 2))["error"] == "cancelled"
     assert not service.login_pending and service._signing_in == set()
-    # and it stays gone: the next read of Composio lists nothing waiting
     fake.listing = [listed("ca_main", "ACTIVE", 99999)]
     result = await router.call("connectors.status")
     assert [a["id"] for a in result["connectors"][0]["accounts"]] == ["ca_main"]
@@ -338,7 +324,6 @@ async def test_removing_another_account_while_a_sign_in_waits_leaves_that_sign_i
 
 
 async def sign_in_waiting_for(tmp_path, conn, *, stage="browser", accounts=()):
-    """A Gmail sign-in that waits (in the browser, or for Composio to say it is done), with GitHub connected beside it."""
     entered = asyncio.Event()
 
     async def browser(url):
@@ -356,7 +341,6 @@ async def sign_in_waiting_for(tmp_path, conn, *, stage="browser", accounts=()):
         await asyncio.sleep(0.01)
 
     github = Connector("composio:github", "composio", status="ACTIVE", name="GitHub", accounts=[account("ca_gh", "ACTIVE", label="Me")])
-    # Composio lists what the local rows stand for, and the account the sign-in made.
     fake = Waiting([*mirrored(github.accounts, "github"), *mirrored(accounts), listed("ca_test", "INITIATED", 5)], statuses=("INITIATED",))
     router, service, hub, vault = setup_service(tmp_path, conn, fake, open_browser=browser, sleep=sleep, wall=lambda: NOW)
     await router.call("connectors.set_key", {"key": "ak_private"})
@@ -377,13 +361,11 @@ async def sign_in_waiting_for(tmp_path, conn, *, stage="browser", accounts=()):
     ("connectors.tools", {"id": "composio:github"}),
 ], ids=["disconnect", "rename", "switch", "tools"])
 async def test_nothing_else_of_the_connections_waits_behind_a_sign_in_that_waits(tmp_path, conn, stage, method, params):
-    """The owner works on the apps while a sign-in waits in the browser (up to ten minutes): what they press is done, not queued
-    behind the lock until it runs out its 30 seconds and fails."""
     router, service, fake, task = await sign_in_waiting_for(tmp_path, conn, stage=stage)
     try:
         result = await asyncio.wait_for(router.call(method, params), 2)
         assert not (isinstance(result, dict) and result.get("ok") is False), result
-        assert service.login_pending and not task.done()  # and the sign-in goes on
+        assert service.login_pending and not task.done()
     finally:
         await router.call("integrations.connect_cancel")
         assert (await asyncio.wait_for(task, 2))["error"] == "cancelled"
@@ -401,16 +383,15 @@ async def test_a_switch_pressed_while_a_sign_in_waits_is_not_undone_when_the_sig
         await asyncio.wait_for(task, 2)
     assert service.store.connectors["composio:github"].enabled is False
     patched = [json.loads(r.content) for r in fake.requests if r.method == "PATCH" and "/tool_router/session/" in r.url.path]
-    assert patched and "github" not in patched[-1]["toolkits"]["enable"]  # the permission the sign-in gave back is the switched state, not the old one
+    assert patched and "github" not in patched[-1]["toolkits"]["enable"]
 
 
 @pytest.mark.parametrize("stage", ["browser", "polling"])
 async def test_disconnecting_the_app_a_sign_in_waits_for_ends_that_sign_in_too(tmp_path, conn, stage):
-    """Alex is connected and a second account waits: disconnecting the app is the owner's last word on all of it."""
     router, service, fake, task = await sign_in_waiting_for(tmp_path, conn, stage=stage, accounts=[account("ca_main", "ACTIVE", label="Alex")])
     result = await asyncio.wait_for(router.call("connectors.disconnect", {"id": "composio:gmail"}), 2)
     assert result == {"disconnected": True}
-    assert (await asyncio.wait_for(task, 2))["error"] == "cancelled"  # no failure shown for a wait that was ended on purpose
+    assert (await asyncio.wait_for(task, 2))["error"] == "cancelled"
     assert "composio:gmail" not in service.store.connectors and not service.login_pending and service._signing_in == set()
     assert sorted(a for a, _ in fake.deleted) == ["ca_main", "ca_test"]
     assert "composio:gmail" not in ConnectorStore(tmp_path).connectors
@@ -426,29 +407,27 @@ async def test_removing_the_waiting_account_works_in_every_stage_of_the_wait(tmp
 
 
 async def test_removing_the_waiting_account_twice_is_one_removal(tmp_path, conn):
-    """The owner presses 移除 again while the first press is still ending the sign-in."""
     router, service, fake, task = await sign_in_waiting_for(tmp_path, conn)
     params = {"id": "composio:gmail", "account_id": "ca_test"}
     first, second = await asyncio.wait_for(asyncio.gather(router.call("connectors.remove_account", params),
                                                           router.call("connectors.remove_account", params), return_exceptions=True), 5)
     assert not isinstance(first, Exception) and first["connector"]["accounts"] == []
-    assert not isinstance(second, Exception) or "No such connected account" in str(second)  # the account is already gone
-    assert fake.deleted == [("ca_test", False)]  # given back once
+    assert not isinstance(second, Exception) or "No such connected account" in str(second)
+    assert fake.deleted == [("ca_test", False)]
     assert (await asyncio.wait_for(task, 2))["error"] == "cancelled"
 
 
 async def test_disconnecting_an_app_twice_at_once_is_one_disconnect_and_one_plain_refusal(tmp_path, conn):
     router, service, hub, entry = make(tmp_path, conn, Accounts(), [account("ca_me", "ACTIVE")])
-    async with service._lock:  # both presses find the app, and both wait for the lock
+    async with service._lock:
         presses = [asyncio.create_task(service.disconnect({"id": "composio:gmail"})) for _ in range(2)]
         await asyncio.sleep(0.05)
     first, second = await asyncio.gather(*presses, return_exceptions=True)
     assert first == {"disconnected": True}
-    assert isinstance(second, RpcError) and "no such connector" in str(second).lower()  # not an internal error
+    assert isinstance(second, RpcError) and "no such connector" in str(second).lower()
 
 
 async def test_a_waiting_account_that_composio_will_not_give_back_stays_and_says_so(tmp_path, conn):
-    """Composio cannot be reached when the sign-in is ended: the row stays, the removal fails in the usual way, a later one works."""
     router, service, fake, task = await sign_in_waiting_for(tmp_path, conn)
     fake.delete_status = 503
     result = await asyncio.wait_for(router.call("connectors.remove_account", {"id": "composio:gmail", "account_id": "ca_test"}), 5)
@@ -460,12 +439,7 @@ async def test_a_waiting_account_that_composio_will_not_give_back_stays_and_says
     assert result["connector"]["accounts"] == [] and fake.deleted == [("ca_test", False)]
 
 
-# ---- The built-in Google sign-in waits in the browser too (R-ACCT-03): it takes the lock to set up and to finish, never for the wait.
-
 class GoogleBrowser:
-    """The two outside parties of the Google sign-in, without a browser or a socket: the page the owner is sent to and the
-    loopback address the answer comes back to. `answer` is what the owner does in the browser."""
-
     def __init__(self):
         self.opened, self.listeners, self.closed = [], 0, 0
         self.again()
@@ -498,8 +472,6 @@ class GoogleBrowser:
 
 
 class GoogleWorld(Accounts):
-    """Composio, and Google's token, profile and revocation, as HTTP doubles."""
-
     def __call__(self, request):
         if request.url.host == "oauth2.googleapis.com":
             if request.url.path == "/revoke":
@@ -515,7 +487,6 @@ REFRESH = "connectors:google:refresh_token"
 
 
 async def google_sign_in_waiting(tmp_path, conn):
-    """The owner's own Google, signing in (the answer not yet given), with GitHub connected beside it."""
     browser = GoogleBrowser()
     router, service, hub, vault = setup_service(tmp_path, conn, GoogleWorld(statuses=("ACTIVE",)), open_browser=browser.open,
                                                 google_listener=browser.listener, sleep=no_wait, wall=lambda: NOW)
@@ -530,7 +501,6 @@ async def google_sign_in_waiting(tmp_path, conn):
 
 
 def nothing_half_written(tmp_path, service, browser, vault, *, token=None):
-    """What an ended sign-in leaves: the app not connected (on disk too), no waiting marker, the lock free, the callback closed."""
     assert service.store.connectors["google"].status == "INACTIVE" and ConnectorStore(tmp_path).connectors["google"].status == "INACTIVE"
     assert service._signing_in == set() and not service.login_pending and not service._lock.locked()
     assert browser.closed == browser.listeners
@@ -547,20 +517,17 @@ def nothing_half_written(tmp_path, service, browser, vault, *, token=None):
     ("connectors.tools", {"id": "google"}),
 ], ids=["disconnect", "rename", "switch", "tools", "google-switch", "google-tools"])
 async def test_nothing_else_of_the_connections_waits_behind_a_google_sign_in_that_waits(tmp_path, conn, method, params):
-    """The Google sign-in waits two minutes for the browser; what the owner presses meanwhile is done, not queued behind the
-    lock until it runs out its 30 seconds and fails."""
     router, service, browser, vault, task = await google_sign_in_waiting(tmp_path, conn)
     try:
         result = await asyncio.wait_for(router.call(method, params), 2)
         assert not (isinstance(result, dict) and result.get("ok") is False), result
-        assert service.login_pending and not task.done()  # and the sign-in goes on
+        assert service.login_pending and not task.done()
     finally:
         await router.call("integrations.connect_cancel")
         assert (await asyncio.wait_for(task, 2))["error"] == "cancelled"
 
 
 async def test_a_second_sign_in_asked_for_while_a_google_sign_in_waits_starts_no_second_browser_flow(tmp_path, conn):
-    """The same answer as for an app of Composio: busy, and the sign-in that waits is the only one (one page, one callback)."""
     router, service, browser, vault, task = await google_sign_in_waiting(tmp_path, conn)
     try:
         again = await asyncio.wait_for(router.call("connectors.google.connect"), 2)
@@ -574,8 +541,6 @@ async def test_a_second_sign_in_asked_for_while_a_google_sign_in_waits_starts_no
 
 
 async def test_cancelling_a_google_sign_in_ends_it_and_leaves_nothing_half_written(tmp_path, conn):
-    """Cancelled while it waits for the browser, and again after the answer came back but before it could finish (another
-    request had the lock): no grant is kept, the app is not connected, and the next sign-in starts clean."""
     router, service, browser, vault, task = await google_sign_in_waiting(tmp_path, conn)
     assert service.store.connectors["google"].status == "INITIATED" and service._signing_in == {"google"}
     await router.call("integrations.connect_cancel")
@@ -584,14 +549,14 @@ async def test_cancelling_a_google_sign_in_ends_it_and_leaves_nothing_half_writt
     browser.again()
     task = asyncio.create_task(router.call("connectors.google.connect"))
     await asyncio.wait_for(browser.entered.wait(), 2)
-    await service._lock.acquire()  # another request is in the middle of its work when the answer comes back
+    await service._lock.acquire()
     try:
         browser.answer.set_result("code-private")
         for _ in range(300):
             if vault.get(REFRESH):
                 break
             await asyncio.sleep(0.01)
-        assert vault.get(REFRESH) == "refresh-private"  # the answer was taken; the sign-in waits for its turn to finish
+        assert vault.get(REFRESH) == "refresh-private"
         await router.call("integrations.connect_cancel")
     finally:
         service._lock.release()
@@ -612,13 +577,11 @@ async def test_closing_the_core_ends_a_sign_in_that_waits_and_leaves_nothing_hal
     if kind == "google":
         nothing_half_written(tmp_path, service, browser, vault)
     else:
-        assert fake.deleted == [("ca_test", False)]  # the account Composio made for it goes back
+        assert fake.deleted == [("ca_test", False)]
         assert [a["id"] for a in ConnectorStore(tmp_path).connectors["composio:gmail"].accounts] == []
 
 
 async def test_a_google_sign_in_that_runs_out_of_time_says_so_and_keeps_what_was_pressed_meanwhile(tmp_path, conn):
-    """The wait ends without an answer: the same sentence as any sign-in that was not finished in time, the app is not
-    connected, and the switch the owner pressed while it waited stays as pressed."""
     router, service, browser, vault, task = await google_sign_in_waiting(tmp_path, conn)
     switched = await asyncio.wait_for(router.call("connectors.set_tools", {"id": "google", "enabled": False}), 2)
     assert switched["connector"]["enabled"] is False
@@ -639,7 +602,7 @@ async def test_changing_or_taking_away_the_google_app_ends_the_sign_in_that_wait
     router, service, browser, vault, task = await google_sign_in_waiting(tmp_path, conn)
     result = await asyncio.wait_for(router.call(method, params), 5)
     assert not (isinstance(result, dict) and result.get("ok") is False), result
-    assert (await asyncio.wait_for(task, 2))["error"] == "cancelled"  # no failure shown for a wait that was ended on purpose
+    assert (await asyncio.wait_for(task, 2))["error"] == "cancelled"
     assert not service.login_pending and service._signing_in == set() and browser.closed == browser.listeners
     if after == "gone":
         assert "google" not in service.store.connectors and vault.get("connectors:google:client_id") is None
@@ -654,12 +617,10 @@ async def test_a_google_sign_in_finishes_and_keeps_the_switch_pressed_while_it_w
     result = await asyncio.wait_for(task, 2)
     assert result["connected"] is True and result["connector"]["status"] == "ACTIVE"
     entry = service.store.connectors["google"]
-    assert entry.enabled is False and [a["label"] for a in entry.accounts] == ["me@example.com"]  # not undone by the finish
+    assert entry.enabled is False and [a["label"] for a in entry.accounts] == ["me@example.com"]
     assert vault.get(REFRESH) == "refresh-private" and service._signing_in == set() and not service._lock.locked()
     assert ConnectorStore(tmp_path).connectors["google"].status == "ACTIVE"
 
-
-# R-ACCT-04: signing in again takes the place of a dead account, and a connection that stopped is told once.
 
 async def test_signing_in_again_replaces_the_expired_account_and_keeps_its_name(tmp_path, conn):
     fake = Accounts(statuses=("ACTIVE",))
@@ -670,7 +631,7 @@ async def test_signing_in_again_replaces_the_expired_account_and_keeps_its_name(
     service.store.connectors[old.id] = old
     result = await router.call("connectors.connect", {"toolkit": "gmail", "replace": ["ca_work"]})
     assert result["connected"] is True
-    assert fake.deleted == [("ca_work", False)]  # given back at Composio; an expired login holds nothing to revoke
+    assert fake.deleted == [("ca_work", False)]
     assert [(a["id"], a["status"], a["label"]) for a in result["connector"]["accounts"]] == [("ca_home", "ACTIVE", "家裡"), ("ca_test", "ACTIVE", "公司信箱")]
     assert [a["id"] for a in ConnectorStore(tmp_path).connectors["composio:gmail"].accounts] == ["ca_home", "ca_test"]
 
@@ -683,13 +644,12 @@ async def test_replace_never_removes_a_connected_account_or_one_composio_will_no
         accounts=[account("ca_live", "ACTIVE"), account("ca_dead", "EXPIRED")])
     result = await router.call("connectors.connect", {"toolkit": "gmail", "replace": ["ca_live", "ca_dead"]})
     assert result["connected"] is True
-    assert [a["id"] for a in result["connector"]["accounts"]] == ["ca_live", "ca_dead", "ca_test"]  # nothing given back: it stays as it was
+    assert [a["id"] for a in result["connector"]["accounts"]] == ["ca_live", "ca_dead", "ca_test"]
     with pytest.raises(RpcError):
         await router.call("connectors.connect", {"toolkit": "gmail", "replace": "ca_dead"})
 
 
 async def test_signing_in_again_lets_the_core_choose_from_what_it_holds_not_from_the_windows_list(tmp_path, conn):
-    """`again` with no account named: the core takes every account it holds as stopped, never a connected one beside it."""
     fake = Accounts(statuses=("ACTIVE",))
     router, service, hub, vault = setup_service(tmp_path, conn, fake, open_browser=no_wait, sleep=no_wait, wall=lambda: NOW)
     await router.call("connectors.set_key", {"key": "ak_private"})
@@ -704,8 +664,6 @@ async def test_signing_in_again_lets_the_core_choose_from_what_it_holds_not_from
 
 
 async def test_signing_in_again_to_an_app_with_one_login_takes_its_place_even_while_composio_reads_it_connected(tmp_path, conn):
-    """Its tools were refused (the app reads expired) while Composio still lists the account as connected: 重新登入 is that
-    login again, so the one account goes back (not revoked: it may be the same grant) and the new one keeps its name."""
     fake = Accounts(statuses=("ACTIVE",))
     router, service, hub, vault = setup_service(tmp_path, conn, fake, open_browser=no_wait, sleep=no_wait, wall=lambda: NOW)
     await router.call("connectors.set_key", {"key": "ak_private"})
@@ -718,7 +676,6 @@ async def test_signing_in_again_to_an_app_with_one_login_takes_its_place_even_wh
 
 
 async def test_adding_another_account_takes_no_ones_place(tmp_path, conn):
-    """加入另一個帳號 (no `again`, nothing named) leaves the app's one connected account and its dead one as they are."""
     fake = Accounts(statuses=("ACTIVE",))
     router, service, hub, vault = setup_service(tmp_path, conn, fake, open_browser=no_wait, sleep=no_wait, wall=lambda: NOW)
     await router.call("connectors.set_key", {"key": "ak_private"})
@@ -752,9 +709,9 @@ async def test_a_connection_that_stops_is_told_once_and_again_only_after_it_work
     seen = told(service)
     assert await service.watch_once() == "read"
     assert seen == ["composio:gmail"] and entry.status == "EXPIRED"
-    assert await service.watch_once() == "skipped"  # nothing is connected any more: Composio is not asked
+    assert await service.watch_once() == "skipped"
     await router.call("connectors.status")
-    assert seen == ["composio:gmail"]  # told once
+    assert seen == ["composio:gmail"]
     fake.listing = [listed("ca_main", "ACTIVE")]
     await router.call("connectors.status")
     fake.listing = [listed("ca_main", "REVOKED")]
@@ -782,7 +739,7 @@ async def test_an_app_turned_off_is_not_told_and_a_sign_in_ending_is_no_loss(tmp
     entry.enabled, entry.accounts = True, [account("ca_wait", "INITIATED", since=30)]
     fake.listing = [listed("ca_wait", "EXPIRED")]
     await router.call("connectors.status")
-    assert seen == []  # a sign-in that never connected was not a connection
+    assert seen == []
 
 
 async def test_the_watch_reads_only_when_it_may(tmp_path, conn, monkeypatch):
@@ -792,8 +749,8 @@ async def test_the_watch_reads_only_when_it_may(tmp_path, conn, monkeypatch):
     monkeypatch.setattr(keychain, "asks", lambda: True)
     read = {"key": False}
     monkeypatch.setattr(service.vault, "read_in_run", lambda name: read["key"])
-    assert await service.watch_once() == "skipped"  # a Mac: the key was not read in this run, so the watch asks nothing
-    read["key"] = True  # the members' tools read it (not Composio's own calls): that is a read in this run too
+    assert await service.watch_once() == "skipped"
+    read["key"] = True
     assert await service.watch_once() == "read"
     read["key"], service.composio.key_read = False, True
     assert await service.watch_once() == "read"
@@ -802,12 +759,10 @@ async def test_the_watch_reads_only_when_it_may(tmp_path, conn, monkeypatch):
     service.vault.delete("connectors:composio:key")
     assert await service.watch_once() == "skipped"
     reads = [r for r in fake.requests if r.method == "GET" and r.url.path.endswith("/connected_accounts")]
-    assert len(reads) == 2 and not [r for r in fake.requests if "/tool_router/" in r.url.path]  # nothing changed: no patch
+    assert len(reads) == 2 and not [r for r in fake.requests if "/tool_router/" in r.url.path]
 
 
 async def test_an_app_the_watch_finds_working_again_gives_the_members_its_tools_back(tmp_path, conn):
-    """A refused call marked every app expired while Composio still lists the account as connected: the watch's read puts
-    the app back, and the session's toolkits and the managed server follow (the members are offered its tools again)."""
     from raphael_core.connectors.service import COMPOSIO_SERVER
     fake = Accounts([listed("ca_main", "ACTIVE")])
     router, service, hub, entry = make(tmp_path, conn, fake, [account("ca_main", "ACTIVE")])
@@ -820,8 +775,6 @@ async def test_an_app_the_watch_finds_working_again_gives_the_members_its_tools_
 
 
 async def test_the_list_still_answers_when_a_stale_sign_in_cannot_be_given_back_for_want_of_the_key(tmp_path, conn, monkeypatch):
-    """On a Mac the key may be refused: the sweep that a plain read of the list runs leaves the stale row for the next read,
-    and the list answers instead of failing whole."""
     from raphael_core import keychain
     fake = Accounts()
     router, service, hub, entry = make(tmp_path, conn, fake, [account("ca_main", "ACTIVE"), account("ca_old", "INITIATED", since=SIGN_IN_LIMIT_S + 60)])
@@ -844,16 +797,12 @@ async def test_the_loss_is_told_to_the_window_with_the_apps_name(tmp_path, conn)
 
 
 async def test_removing_an_account_reads_composio_first_and_never_revokes_the_only_one_that_works(tmp_path, conn):
-    """The list said two connected accounts; one had been deleted at Composio. Counting from the list, 移除 on the one that
-    works revoked it and left the dead one: Composio is read first, and an app whose only working account is the one pressed
-    is not disconnected on a list that was out of date."""
     fake = Accounts([listed("ca_new", "ACTIVE", 10)])
     router, service, hub, entry = make(tmp_path, conn, fake, [account("ca_old", "ACTIVE"), account("ca_new", "ACTIVE")])
     result = await router.call("connectors.remove_account", {"id": "composio:gmail", "account_id": "ca_new"})
     assert fake.deleted == []
     assert [(a["id"], a["status"]) for a in result["connector"]["accounts"]] == [("ca_new", "ACTIVE")]
     assert result["connector"]["status"] == "ACTIVE" and "composio:gmail" in service.store.connectors
-    # The owner presses again, now on a list that says what Composio has: the last connected account is the app.
     result = await router.call("connectors.remove_account", {"id": "composio:gmail", "account_id": "ca_new"})
     assert result == {"disconnected": True} and fake.deleted == [("ca_new", True)]
 
@@ -902,7 +851,6 @@ async def test_the_page_reading_the_accounts_drops_one_removed_elsewhere_and_ask
     def reads():
         return sum(r.method == "GET" and r.url.path.endswith("/connected_accounts") for r in fake.requests)
 
-    # What the window asks for first is what is stored: no read, as before.
     result = await router.call("connectors.status", {"refresh": False})
     assert [a["id"] for a in result["connectors"][0]["accounts"]] == ["ca_old", "ca_new"] and reads() == 0
     result = await router.call("connectors.status", {"refresh": False, "accounts": True})
@@ -925,7 +873,6 @@ async def test_accounts_with_no_address_or_name_say_when_they_were_made_and_whic
     first, second = result["connectors"][0]["accounts"]
     assert (first["id"], first["created_at"]) == ("ca_first", NOW - 5000) and "newest" not in first
     assert (second["id"], second["created_at"], second["newest"]) == ("ca_second", NOW - 100, True)
-    # One account is never "the newest"; a later read keeps the time it was given.
     fake.listing = [{"id": "ca_second", "status": "ACTIVE", "toolkit": {"slug": "gmail"}}]
     result = await router.call("connectors.status")
     [only] = result["connectors"][0]["accounts"]

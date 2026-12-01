@@ -1,5 +1,3 @@
-"""Memory growth contracts: privacy, silent reads and bounded recall."""
-
 import pytest
 
 from raphael_core.agent.conversations import Conversations
@@ -17,7 +15,7 @@ async def growing(conn, tmp_path, clock):
     service = MemoryService(conn, tmp_path / "memory", FakeModel(), MemoryKeyStore(),
                             now=clock.now, now_ms=clock.ms,
                             notify=lambda *event: events.append(event))
-    assert events == []  # lazy reads and service construction never announce a change
+    assert events == []
     yield service, events
     await service.aclose()
 
@@ -32,7 +30,7 @@ async def test_a_daily_log_is_private_searchable_and_reads_never_notify(growing)
     assert events
     events.clear()
     for _ in range(3):
-        assert "amber" not in str(memory.snapshot(2))  # a log is never in the prompt
+        assert "amber" not in str(memory.snapshot(2))
         assert memory.session_search(2, "amber").data["hits"]
         assert "amber" in memory.recall(2, "amber")
         hit = memory.session_search(2, "amber").data["hits"][0]["id"]
@@ -170,8 +168,6 @@ async def test_cli_capture_uses_toolless_subscription_loop(growing, monkeypatch)
     from types import SimpleNamespace
     from raphael_core.memory.brain import MemoryBrain
     from raphael_core.agent.cli import loop as cli
-    # Import the background adapter before replacing its production loop source;
-    # otherwise its module-level alias would retain this test's fake afterward.
     from raphael_core.background.cli import RoomCliSessions
     memory, _ = growing
     calls = []

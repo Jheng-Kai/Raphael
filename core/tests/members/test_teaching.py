@@ -1,4 +1,3 @@
-"""Owner demonstrations use a private computer and an explicit publication boundary."""
 import json
 import asyncio
 from types import SimpleNamespace
@@ -108,8 +107,6 @@ async def test_recording_size_limit_and_single_press_discard(rig):
 
 @pytest.mark.parametrize("via", ["input", "tick"])
 async def test_a_recording_that_cannot_be_written_ends_as_full_and_keeps_no_unwritten_event(rig, via):
-    # Review D-04: a failed write left the key in memory, to be written later with whatever followed, while the
-    # recording still said "recording"; the same failure on a tick ended the viewer's monitor.
     from unittest.mock import MagicMock
     teaching, member, session = await setup(rig)
     teaching.viewer.publish_session = published = MagicMock()
@@ -138,8 +135,6 @@ async def test_a_recording_that_cannot_be_written_ends_as_full_and_keeps_no_unwr
 
 @pytest.mark.parametrize("ending", ["disconnect", "stop", "relay_deadline"])
 async def test_a_recording_that_ends_on_a_full_disk_still_lets_go_of_the_computer(rig, ending):
-    # Second review, D2-03: the write at a recording's end raised into the viewer's close (session removed, the
-    # computer still held, the monitor of every other session ended) and kept stop from handing control back.
     teaching, member, session = await setup(rig)
     result = await teaching.call({"action": "start", "session": "viewer"})
     recording = teaching.items[result["id"]]

@@ -1,10 +1,3 @@
-"""Tests for the speech-to-text engines.
-
-Most tests put a fake recognizer in place of sherpa-onnx's, so they need no model and load nothing.
-The tests marked `models` run the real models from the models folder: set RAPHAEL_TEST_MODELS=1 to
-include them.
-"""
-
 import re
 import struct
 import threading
@@ -44,7 +37,6 @@ ENGINES = {
     "dolphin-small": DolphinEngine,
     "fire-red-asr": FireRedAsrEngine,
 }
-# Every file of every model, to leave out one at a time.
 MODEL_FILES = [(name, file) for name in ENGINES for file in REGISTRY[name].files]
 
 
@@ -64,16 +56,12 @@ class FakeStream:
 
 
 class FakeRecognizer:
-    """What sherpa_onnx.OfflineRecognizer builds: answers with `text`, and keeps each stream as it
-    was when it was decoded in `decoded`."""
-
     def __init__(self, text: str = "hello") -> None:
         self.text = text
         self.created = 0
         self.decoded: list[SimpleNamespace] = []
 
     def create_stream(self, hotwords=None) -> FakeStream:
-        # The real one ends the whole process for Qwen3-ASR and SenseVoice when it is given these.
         assert hotwords is None, "create_stream(hotwords=...) ends the process in sherpa-onnx"
         self.created += 1
         return FakeStream()
@@ -91,8 +79,6 @@ class FakeRecognizer:
 
 
 class SlowRecognizer(FakeRecognizer):
-    """Takes a moment to decode, and notes how many decodings ran at the same time."""
-
     def __init__(self) -> None:
         super().__init__()
         self._guard = threading.Lock()
@@ -110,9 +96,6 @@ class SlowRecognizer(FakeRecognizer):
 
 
 class FakeOfflineRecognizer:
-    """In place of the class sherpa_onnx.OfflineRecognizer: loads nothing, and notes each `from_*`
-    call as (method, keyword arguments) in `calls`."""
-
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
         self.recognizer = FakeRecognizer()
@@ -142,14 +125,12 @@ class FakeOfflineRecognizer:
 
 @pytest.fixture
 def sherpa(monkeypatch):
-    """sherpa_onnx.OfflineRecognizer replaced by a fake that records how it is used."""
     fake = FakeOfflineRecognizer()
     monkeypatch.setattr(sherpa_onnx, "OfflineRecognizer", fake)
     return fake
 
 
 def install(root: Path, name: str, *, without: str | None = None) -> Path:
-    """The files of model `name` under `root`, empty, all but `without`. Gives the directory."""
     directory = root / name
     directory.mkdir(parents=True, exist_ok=True)
     for file in REGISTRY[name].files:
@@ -166,11 +147,7 @@ def qwen3(tmp_path, sherpa):
 
 @pytest.fixture
 def speech():
-    """A second of noise: anything but silence."""
     return np.random.default_rng(0).uniform(-0.5, 0.5, 16_000).astype(np.float32)
-
-
-# --- choosing and loading an engine
 
 
 def test_language_names():
@@ -375,9 +352,6 @@ def test_the_engines_that_have_no_use_for_hints_ignore_them(tmp_path, sherpa, sp
     assert len(sherpa.recognizer.decoded) == 4
 
 
-# --- transcribing
-
-
 @pytest.mark.parametrize("name", ENGINES)
 def test_transcribe_gives_the_text_of_the_audio(name, tmp_path, sherpa, speech):
     sherpa.recognizer.text = "  hello world \n"
@@ -392,8 +366,6 @@ def test_transcribe_gives_the_text_of_the_audio(name, tmp_path, sherpa, speech):
 @pytest.mark.parametrize(
     ("written", "text"),
     [
-        # What Qwen3-ASR wrote for a burst of noise in a probe: only the marker that comes before
-        # the text, which sherpa-onnx removes when something else comes before it, but not alone.
         ("<asr_text>", ""),
         ("language None<asr_text>", ""),
         ("language Chinese<asr_text>你好", "你好"),
@@ -434,11 +406,7 @@ def test_each_call_gets_its_own_stream(qwen3, sherpa, speech):
     assert second.options == {}
 
 
-# --- hints and language
-
-
 def test_hints_go_to_the_stream_as_hotwords(qwen3, sherpa, speech):
-    # The fake refuses create_stream(hotwords=...), as the real recognizer would end the process.
     qwen3.transcribe(speech, hints=["拉斐爾", "OpenRouter", "Codex"])
     assert sherpa.recognizer.decoded[0].options == {"hotwords": "拉斐爾,OpenRouter,Codex"}
 
@@ -446,7 +414,6 @@ def test_hints_go_to_the_stream_as_hotwords(qwen3, sherpa, speech):
 @pytest.mark.parametrize(
     ("hints", "hotwords"),
     [
-        # A comma would end a word in the list, so it ends the hint's word there.
         (["拉斐爾", "OpenRouter,Codex"], "拉斐爾,OpenRouter,Codex"),
         ([" Codex ", "Open Router"], "Codex,Open Router"),
         (["Codex", "", "  ", ",", " , "], "Codex"),
@@ -474,25 +441,25 @@ def ten_characters(count: int) -> list[str]:
 
 
 def test_hint_text_does_not_pass_200_characters(qwen3, sherpa, speech):
-    words = ten_characters(20)  # 19 of them with their commas would be 208 characters
+    words = ten_characters(20)
     qwen3.transcribe(speech, hints=words)
     hotwords = sherpa.recognizer.decoded[0].options["hotwords"]
-    assert hotwords == ",".join(words[:18])  # 197 characters
+    assert hotwords == ",".join(words[:18])
     assert len(hotwords) <= 200
 
 
 @pytest.mark.parametrize(
     ("after", "kept"),
     [
-        (["ab"], ["ab"]),  # 200 characters in all: it fits
-        (["abc"], []),  # 201: it does not
-        (["abc", "ab"], ["ab"]),  # the one that does not fit is skipped, a shorter one still does
-        (["abc", "ab", "c"], ["ab"]),  # and then nothing more fits
+        (["ab"], ["ab"]),
+        (["abc"], []),
+        (["abc", "ab"], ["ab"]),
+        (["abc", "ab", "c"], ["ab"]),
     ],
     ids=["200", "201", "201 then 200", "201 then 200 then more"],
 )
 def test_the_200_character_limit_is_exact(after, kept, qwen3, sherpa, speech):
-    first = ten_characters(18)  # 197 characters
+    first = ten_characters(18)
     qwen3.transcribe(speech, hints=[*first, *after])
     hotwords = sherpa.recognizer.decoded[0].options["hotwords"]
     assert hotwords == ",".join([*first, *kept])
@@ -502,7 +469,6 @@ def test_the_200_character_limit_is_exact(after, kept, qwen3, sherpa, speech):
 @pytest.mark.parametrize(
     ("hints", "hotwords"),
     [
-        # An entry too long for what is left is skipped, and the later words are still sent.
         (["x" * 500, "Codex", "Tauri"], "Codex,Tauri"),
         (["Codex", "x" * 500, "Tauri"], "Codex,Tauri"),
         (["Codex", "x" * 201, "Tauri"], "Codex,Tauri"),
@@ -552,9 +518,6 @@ def test_other_engines_ignore_hints_and_language(name, tmp_path, sherpa, speech)
     assert sherpa.recognizer.decoded[0].options == {}
 
 
-# --- several threads
-
-
 def test_decodings_run_one_at_a_time(tmp_path, sherpa, speech):
     sherpa.recognizer = SlowRecognizer()
     engine = Qwen3AsrEngine(install(tmp_path, "qwen3-asr"))
@@ -562,9 +525,6 @@ def test_decodings_run_one_at_a_time(tmp_path, sherpa, speech):
         texts = list(pool.map(lambda _: engine.transcribe(speech), range(4)))
     assert texts == ["hello"] * 4
     assert sherpa.recognizer.most_running == 1
-
-
-# --- read_wav
 
 
 def write_wav(path: Path, frames: bytes, *, rate=16_000, width=2, channels=1) -> Path:
@@ -597,19 +557,17 @@ def test_read_wav_resamples_to_16k(rate, tmp_path):
     samples = read_wav(write_wav(tmp_path / "a.wav", pcm.tobytes(), rate=rate))
     assert samples.dtype == np.float32
     assert samples.shape == (16_000,)
-    # 440 cycles in the second, so the same tone at 16 kHz, with nothing lost or added on the way.
     assert np.max(np.abs(samples - tone(440, 16_000))) < 1e-3
 
 
 def test_resampling_keeps_what_is_above_8_khz_out(tmp_path):
-    # Dropping samples without a filter would fold this tone down to 4 kHz.
     pcm = np.round(tone(12_000, 48_000) * 32768).astype("<i2")
     samples = read_wav(write_wav(tmp_path / "a.wav", pcm.tobytes(), rate=48_000))
     assert np.max(np.abs(samples)) < 1e-3
 
 
 def test_resampling_keeps_the_length_in_seconds(tmp_path):
-    pcm = np.zeros(44_100 * 3 + 17, dtype="<i2")  # a length that does not divide evenly
+    pcm = np.zeros(44_100 * 3 + 17, dtype="<i2")
     samples = read_wav(write_wav(tmp_path / "a.wav", pcm.tobytes(), rate=44_100))
     assert abs(samples.size / 16_000 - pcm.size / 44_100) < 1 / 16_000
 
@@ -626,7 +584,6 @@ def test_read_wav_refuses_other_layouts(layout, tmp_path):
 
 
 def float_wav(path: Path) -> Path:
-    """A WAV of 32-bit float samples (format tag 3), which is not PCM."""
     data = np.zeros(4, dtype="<f4").tobytes()
     fmt = struct.pack("<HHIIHH", 3, 1, 16_000, 64_000, 4, 32)
     chunks = (
@@ -654,15 +611,12 @@ def test_read_wav_of_a_missing_file(tmp_path):
         read_wav(tmp_path / "nope.wav")
 
 
-# --- the real models (RAPHAEL_TEST_MODELS=1)
-
-
 @pytest.mark.models
 def test_qwen3_transcribes_with_hints():
     models = ModelManager(models_dir())
     eng = create_engine("qwen3-asr", models)
     wav = read_wav(models.dir("qwen3-asr") / "test_wavs" / "raokouling.wav")
-    text = eng.transcribe(wav, hints=["拉斐爾", "OpenRouter,Codex"])  # must not crash the process
+    text = eng.transcribe(wav, hints=["拉斐爾", "OpenRouter,Codex"])
     assert len(text) > 5
 
 
@@ -672,12 +626,11 @@ def test_sensevoice_transcribes_japanese():
     text = create_engine("sensevoice", models).transcribe(
         read_wav(models.dir("sensevoice") / "test_wavs" / "ja.wav")
     )
-    assert any(0x3040 <= ord(ch) <= 0x30FF for ch in text)  # some kana
+    assert any(0x3040 <= ord(ch) <= 0x30FF for ch in text)
 
 
 @pytest.mark.models
 def test_read_wav_keeps_the_length_of_a_test_recording():
-    # raokouling.wav is recorded at 44.1 kHz, so read_wav has to resample it to 16 kHz.
     wav = ModelManager(models_dir()).dir("qwen3-asr") / "test_wavs" / "raokouling.wav"
     with wave.open(str(wav), "rb") as reader:
         seconds = reader.getnframes() / reader.getframerate()

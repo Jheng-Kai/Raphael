@@ -55,7 +55,7 @@ export function mountMessagePaths(root: HTMLElement): (scopes: Iterable<HTMLElem
               code.tabIndex = 0;
             }
           }
-        }).catch(() => { /* Unchecked paths remain plain text. */ });
+        }).catch(() => { });
       }
     }
   };

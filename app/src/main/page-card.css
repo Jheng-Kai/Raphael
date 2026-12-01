@@ -1,10 +1,4 @@
 .pg-ask-words { margin: 0; overflow-wrap: anywhere; color: var(--text); }
-/* A page in the conversation is a card of one height, --h-page-peek (styles.css), whatever the page is and whether it is
-   loading, ready or failed, so a change of state moves nothing and three pages still read as a conversation (a page shown whole made the conversation one very long block). Under its title row the card shows only the top
-   of the page, clipped, with no scrollbar and nothing in it to press or scroll (the frame is inert and takes no pointer, so
-   the thread scrolls over it); the cut fades into the card's own surface (--panel), in both themes. The preview is one
-   control: pressing it opens the page whole, in the conversation's place (page-view.css). The frame keeps the height the page says, so
-   the page itself never scrolls behind the clip. */
 .pg-card { display: grid; grid-template-columns: minmax(0, 1fr); justify-self: start; width: min(calc(560px + 200 * var(--pa-u)), 100%); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--content); }
 .pg-body { position: relative; height: var(--h-page-peek); overflow: hidden; border-radius: var(--r-sm); background: var(--panel); cursor: pointer; }
 .pg-body[data-state="loading"] { background: var(--surface-2); animation: pg-loading 1.6s ease-in-out infinite; }
@@ -14,14 +8,9 @@
 .pg-body > .pg-frame { position: absolute; top: 0; left: 0; height: var(--pg-h, 320px); pointer-events: none; }
 .pg-body[data-state="loading"] .pg-frame { visibility: hidden; }
 .pg-body[data-state="ready"]::after { content: ""; position: absolute; inset: auto 0 0 0; z-index: 1; height: var(--peek-fade, 56px); background: linear-gradient(to bottom, transparent, var(--panel)); pointer-events: none; }
-/* The sign that it opens: the shared expand icon, bare, in the fade's corner (it only shows once there is a page to open). */
 .pg-more { position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: 2; display: none; color: var(--text-3); pointer-events: none; }
 .pg-body[data-state="ready"] > .pg-more { display: block; }
 .pg-more .i { display: block; width: 16px; height: 16px; }
-/* A page that failed is an empty state of the card, in the place of the preview and as tall as it (--h-page-peek), so a
-   card that fails moves nothing: what failed, what the member knows of the page and 再試一次 stand together, centred in
-   that area on the same surface the preview has (再試一次 at the foot would leave a blank gap under the
-   title row). The × stays in the card's heading (R-UI-117). */
 .pg-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); height: var(--h-page-peek); padding: 0 var(--sp-3); border-radius: var(--r-sm); background: var(--panel); text-align: center; }
 .pg-failed[hidden], .pg-body[hidden] { display: none; }
 .pg-failed > .card-body { max-width: 100%; }

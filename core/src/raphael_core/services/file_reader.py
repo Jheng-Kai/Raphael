@@ -1,5 +1,3 @@
-"""Bounded attachment readers. File content is data, never code or instructions."""
-
 import asyncio
 import io
 import re
@@ -26,13 +24,10 @@ TEXT_EXTENSIONS = {
 }
 
 
-# A control character that makes a file binary rather than text (a tab and the line ends are not).
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
 def decoded(data: bytes, *, partial: bool = False) -> tuple[str, str] | None:
-    """`data` as text and the codec that read it. `partial` says `data` is only the start of a longer file, so a
-    character the cut split in two is left out rather than taken for a bad encoding."""
     for encoding in ("utf-8-sig", "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8", "big5", "cp1252"):
         try:
             try:
@@ -54,7 +49,6 @@ def decode(data: bytes) -> str | None:
 
 
 def width(text: str, encoding: str, data: bytes) -> int:
-    """How many bytes of the file `data` the start `text` is, in the codec that read it."""
     if encoding == "utf-8-sig":
         return len(text.encode("utf-8")) + (3 if data.startswith(b"\xef\xbb\xbf") else 0)
     if encoding == "utf-16":
@@ -63,7 +57,6 @@ def width(text: str, encoding: str, data: bytes) -> int:
 
 
 def is_text(attachment: Attachment) -> bool:
-    """Whether the reader takes `attachment` for a text file, by its extension or its type."""
     if attachment.is_image or attachment.is_pdf:
         return False
     return (Path(attachment.name).suffix.lower() in TEXT_EXTENSIONS or attachment.mime.startswith("text/")
@@ -72,14 +65,9 @@ def is_text(attachment: Attachment) -> bool:
 
 
 def read_text(attachment: Attachment, *, budget: int = TEXT_BUDGET, where: str | None = None) -> dict | None:
-    """A text file as the owner wrote it. Its source is data the owner handed over: HTML keeps its style and
-    script, SVG and XML their markup, code its code, and nothing is turned into "readable" text in its place. A file
-    longer than `budget` characters gives its start, whole and in order, and says how many bytes were cut;
-    the note, which says where the whole file is (`where`, else its stored copy), is kept beside the text, never inside it."""
     if not is_text(attachment):
         return None
     size = len(attachment.data)
-    # Four bytes hold any character, so this much always reaches the budget.
     data = attachment.data[:min(size, MAX_EXTRACT_BYTES, budget * 4 + 4)]
     facts = {"name": attachment.name, "mime": attachment.mime, "size": size}
     found = decoded(data, partial=len(data) < size)
@@ -88,7 +76,6 @@ def read_text(attachment: Attachment, *, budget: int = TEXT_BUDGET, where: str |
     text, encoding = found
     shown = text[:budget]
     cut = size - width(shown, encoding, data)
-    # A prefix that stopped short of the file's end is cut even when every character of it fits the budget.
     result = {**facts, "encoding": "utf-8" if encoding == "utf-8-sig" else encoding, "text": shown, "truncated": cut > 0}
     if cut > 0:
         result.update(shown_bytes=size - cut, cut_bytes=cut)
@@ -97,7 +84,6 @@ def read_text(attachment: Attachment, *, budget: int = TEXT_BUDGET, where: str |
 
 
 def cut_note(found: dict, where: str | None = None) -> str:
-    """The words that go beside a file's start when the rest was cut: what was shown, what was left out, where the whole is."""
     place = (f"The complete original file is stored on this computer at {where}." if where
              else "The complete original file is kept on this computer as it was attached.")
     return (f"[Cut short: the file has {found['size']} bytes; the first {found['shown_bytes']} are shown above exactly as "
@@ -105,19 +91,13 @@ def cut_note(found: dict, where: str | None = None) -> str:
             "or ask the owner.]")
 
 
-# Reading a text file in lines: numbered like `cat -n`, 2000 lines a call, a longer
-# line cut, and the line to go on from when there is more.
 LINE_LIMIT = 2000
 LINE_CHARS = 2000
-# The most characters one read returns, so that 2000 long lines never fill the window; the next read goes on from there.
 READ_CHARS = 60_000
-# Base64 inside a line that is too long is shown as a marker first: a data: URI's payload, or any other long run.
 _BASE64 = re.compile(r"(?<=;base64,)[A-Za-z0-9+/=_-]{1024,}|[A-Za-z0-9+/]{1024,}={0,2}")
 
 
 def _shown(line: str) -> tuple[str, int, bool]:
-    """A line as it is shown: base64 data inside a long one as a marker, and what is still over LINE_CHARS cut off
-    with how much. Also the characters of data left out, and whether the line was cut."""
     if len(line) <= LINE_CHARS:
         return line, 0, False
     left = 0
@@ -126,7 +106,7 @@ def _shown(line: str) -> tuple[str, int, bool]:
         nonlocal left
         run = match.group(0)
         if len(set(run)) < 16 and line[max(match.start() - 8, 0):match.start()] != ";base64,":
-            return run  # a ruler of "=" or "/" is not data
+            return run
         left += len(run)
         return f"[{len(run) / 1024:.1f} KB of base64 data elided]" if len(run) < 10240 else f"[{round(len(run) / 1024)} KB of base64 data elided]"
 
@@ -137,7 +117,6 @@ def _shown(line: str) -> tuple[str, int, bool]:
 
 
 def _window(arguments: dict) -> tuple[dict | None, str]:
-    """The window of `arguments` and "", or None and what is wrong with it, said to the model."""
     window: dict = {}
     for key in ("offset", "limit"):
         if arguments.get(key) is not None:
@@ -156,21 +135,14 @@ def _window(arguments: dict) -> tuple[dict | None, str]:
 
 
 def read_window(arguments: dict) -> dict | None:
-    """Where in a file a `read_attachment` call asks to read: in a text file its `offset` (a line, from 1) and `limit`
-    (lines); in a video its `start` and `end` (seconds, `end` after `start`). Empty when it asks for none; None when
-    one is not valid (`window_refusal` says what is wrong)."""
     return _window(arguments)[0]
 
 
 def window_refusal(arguments: dict) -> str:
-    """What a `read_attachment` call with a window that is not valid is told: which part is wrong and what is valid."""
     return _window(arguments)[1]
 
 
 def index_refusal(index: object, names: Sequence[str], *, handed_on: bool = False) -> str:
-    """What a `read_attachment` call is told when its `index` names no file: whether there are no files, the number is
-    not a whole number or is out of range, with the files it can read (`names`, in order, already neutralized).
-    `handed_on` is for a task another member handed over, whose files are not those of the member's own message."""
     count = len(names)
     if not count:
         return ("This turn has no attachments, so there is nothing for read_attachment to read. Do not call it again; "
@@ -186,10 +158,6 @@ def index_refusal(index: object, names: Sequence[str], *, handed_on: bool = Fals
 
 def read_lines(attachment: Attachment, *, number: int | None = None, offset: int | None = None,
                limit: int | None = None) -> dict | None:
-    """A text file in lines: the lines from line `offset` (1-based, default 1), up to `limit` of
-    them (default 2000), each numbered like `cat -n` (the number is not part of the line), a line over 2000
-    characters cut with a note of what was left (base64 data inside one is first shown as a marker), and when there is
-    more, `next_offset` and a note naming the call that reads it. None for a file that is not text."""
     if not is_text(attachment):
         return None
     size = len(attachment.data)
@@ -245,7 +213,6 @@ def read_lines(attachment: Attachment, *, number: int | None = None, offset: int
 
 
 def reference_note(found: dict, where: str | None, number: int | None, lines: int) -> str:
-    """The words beside a text file too long to be pasted into a message: what it is, and how to read it."""
     place = (f"It is stored on this computer at {where}; a file tool opens it too." if where
              else "The complete original file is kept on this computer as it was attached.")
     return (f"[Not pasted: the file has {lines} lines ({found['size']} bytes), more than a message carries. Read it with "
@@ -254,13 +221,11 @@ def reference_note(found: dict, where: str | None, number: int | None, lines: in
 
 
 def line_count(attachment: Attachment) -> int:
-    """How many lines a text file has (in the first 8 MB it can be read to)."""
     found = read_lines(attachment, limit=1)
     return found.get("total_lines", 0) if found else 0
 
 
 def office_text(data: bytes | Path, extension: str) -> str:
-    """Read only known document parts, without extraction, relationships or external entities."""
     parts = []
     used = 0
     emitted = 0
@@ -316,8 +281,6 @@ def office_text(data: bytes | Path, extension: str) -> str:
 
 
 def convert_media(attachment: Attachment, start: float | None = None, end: float | None = None) -> tuple[bytes, float | None, bool]:
-    """Convert at most five minutes to mono WAV, from second `start` to second `end` of the media when they are given;
-    no shell, network protocols or stderr text."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise FileNotFoundError
@@ -345,8 +308,6 @@ def convert_media(attachment: Attachment, start: float | None = None, end: float
 
 async def read_file(attachment: Attachment, transcribe: Transcribe | None = None, *,
                     start: float | None = None, end: float | None = None) -> tuple[str, dict]:
-    """What a file says: text as it was written, a document's words, a media file's transcript (from second `start` to
-    second `end` of it when they are given). A video's frames are not here: see `services.video`."""
     if (text := read_text(attachment)) is not None:
         return "text", text
     extension = Path(attachment.name).suffix.lower()
@@ -359,7 +320,6 @@ async def read_file(attachment: Attachment, transcribe: Transcribe | None = None
         if transcribe is None:
             return kind, {**facts, "limitation_kind": "audio_transcriber", "limitation": "This installation cannot transcribe media attachments. Attach a text transcript and ask an administrator to check the speech recognition component; there is no setting here to add it."}
         try:
-            # libsndfile can read these directly; other formats need ffmpeg's WAV conversion.
             direct = not video and len(attachment.data) <= MAX_EXTRACT_BYTES and extension in (".wav", ".mp3", ".ogg", ".flac")
             if direct:
                 import soundfile

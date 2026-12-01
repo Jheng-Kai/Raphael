@@ -1,5 +1,3 @@
-"""Signed member catalogue with bounded downloads and validated exports."""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 import base64
@@ -22,9 +20,6 @@ from .templates import MAX_BYTES, checked, findings
 from .capabilities import DOWNLOAD_SECONDS, DOWNLOAD_STALL_SECONDS
 
 DEFAULT_URL = "https://raw.githubusercontent.com/Jheng-Kai/SlimesStore/main"
-# The catalogue's public keys, raw Ed25519 as 64 hex characters, one or two (a second while a key is rotated). The private half
-# lives only in the catalogue repository's signing secret (catalog-template/README.md). With no key the store is not open, asks
-# nothing of the network and says so. Fixture keys are supplied only by offline tests.
 PUBLIC_KEYS: tuple[str, ...] = ("fc8425a35255a86798e7ee9f73d2e6347ab1210cec4cc44fdc2c4cb01b1005c6",)
 INDEX_CAP = 256 * 1024
 MAX_INDEX_AGE = 7 * 24 * 60 * 60
@@ -56,7 +51,6 @@ def schema(value):
         for key, cap in (("name", 100), ("creator", 100), ("summary", 300), ("version", 40)):
             if not isinstance(entry[key], str) or not entry[key].strip() or len(entry[key]) > cap or "\n" in entry[key]:
                 raise ValueError("Invalid catalogue text")
-        # An index published before the faces were renamed still names them by the old ids.
         entry["avatar"] = current_id(entry["avatar"]) if isinstance(entry["avatar"], str) else entry["avatar"]
         if entry["category"] not in CATEGORIES or entry["avatar"] not in AVATARS or type(entry["featured"]) is not bool:
             raise ValueError("Invalid catalogue category or avatar")
@@ -125,7 +119,6 @@ class Catalog:
 
     @property
     def is_open(self):
-        """Without a public key nothing the catalogue says can be believed, so the store stays closed."""
         return bool(self.keys)
 
     async def fetch(self):
@@ -139,8 +132,6 @@ class Catalog:
                     if raw is None:
                         if not self.cached:
                             raise ValueError("Unexpected unmodified catalogue")
-                        # HTTPS conditional revalidation confirms the cached
-                        # signed bytes are still the server's current index.
                         self.verify(base64.b64decode(self.cached["raw"], validate=True), self.cached["signature"])
                         saved = {key: value for key, value in self.cached.items() if key != "index"}
                         saved["verified_at"] = self.now()
@@ -207,14 +198,12 @@ class Catalog:
 
 
 def export_files(service, value):
-    """The bytes a publish request holds, their digest and the folder they are prepared in; one recipe is always the same folder."""
     raw = (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode()
     digest = hashlib.sha256(raw).hexdigest()
     return raw, digest, service._avatars.parent / "template-exports" / digest[:16]
 
 
 def export_file(service, folder_id):
-    """The recipe file of a folder this app prepared, found by the 16 characters its name is made of and by nothing else."""
     if not isinstance(folder_id, str) or not re.fullmatch(r"[0-9a-f]{16}", folder_id):
         raise invalid_params("folder_id must name a prepared publish request")
     file = service._avatars.parent / "template-exports" / folder_id / "member.raphael-member"
@@ -236,7 +225,6 @@ async def handle(service, params):
         try:
             return await client(service).fetch()
         except (ValueError, OSError):
-            # An unavailable or rejected catalogue has the same calm empty state.
             return {"entries": [], "offline": True, "open": client(service).is_open}
     if action == "catalog-preview":
         value = await client(service).package(params.get("catalog_id"))

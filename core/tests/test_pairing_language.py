@@ -1,5 +1,3 @@
-"""Conversation-following pairing and speaker language, with fake transports only."""
-
 import pytest
 
 from agent.test_narration import chat
@@ -52,12 +50,11 @@ async def test_late_pairing_is_a_new_bottom_turn_and_replacement_updates_it(rig,
 
 @pytest.mark.parametrize("platform", list(LINKS))
 async def test_an_allowed_pairing_ends_with_its_member_saying_so_under_the_card(rig, platform):
-    """R-PAIR-LINE-01: the newest words stand last, never the card the owner just answered."""
     card, running = await connected(rig, platform)
     running.switchboard.pairing.issue("U1", "D1", "Owner")
     [paired_turn] = [t for t in await rig.agent.turns(member_id=card.member_id) if t.get("pairings")]
     await rig.agent.call("messaging.pairing.answer", {"id": paired_turn["pairings"][0]["id"], "approve": True})
-    turns = await rig.agent.turns(member_id=card.member_id)  # newest first
+    turns = await rig.agent.turns(member_id=card.member_id)
     last = turns[0]
     assert last["id"] > paired_turn["id"] and not last.get("pairings")
     assert last["text"] == words(rig.messaging._language(), "paired")
@@ -70,7 +67,7 @@ async def test_a_refused_pairing_adds_no_line(rig):
     running.switchboard.pairing.issue("U1", "D1", "Stranger")
     [paired_turn] = [t for t in await rig.agent.turns(member_id=card.member_id) if t.get("pairings")]
     await rig.agent.call("messaging.pairing.answer", {"id": paired_turn["pairings"][0]["id"], "approve": False})
-    turns = await rig.agent.turns(member_id=card.member_id)  # newest first
+    turns = await rig.agent.turns(member_id=card.member_id)
     assert turns[0]["id"] == paired_turn["id"]
 
 
@@ -175,7 +172,6 @@ async def test_owner_script_covers_api_cli_messages_and_public_narration(rig, mo
             yield Event("thinking", text=original)
             yield Event("tool_start", data={"id": "time", "name": "local_time"})
             yield Event("tool_end", data={"id": "time", "name": "local_time", "ok": True})
-            # Ordinary CLI turns author plain messages, not the API's JSON reply envelope.
             yield Event("final", text=f"{original}\n{MESSAGE_BREAK}\n{japanese}")
 
         monkeypatch.setattr(Driver, "run", run)
@@ -227,7 +223,6 @@ async def test_terminal_pairing_updates_in_place_then_next_code_adds_a_turn(rig,
         await rig.agent.call("messaging.pairing.answer", {"id": row["id"], "approve": state == "approved"})
     [updated] = rig.messaging.cards.views([row["turn_id"]])[row["turn_id"]]
     assert updated["state"] == state and updated["code"] == code
-    # An allowed pairing ends with its member's line under the card (R-PAIR-LINE-01); the card itself stays in place.
     said = 1 if state == "approved" else 0
     assert len(await rig.agent.turns(member_id=card.member_id)) == before + said
     assert ("agent.turn", {"turn_id": row["turn_id"], "member_id": card.member_id}) in rig.events

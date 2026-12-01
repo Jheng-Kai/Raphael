@@ -12,7 +12,6 @@ from .conftest import learn
 
 
 def ticking_clock():
-    """A clock that moves 1000 ms on every call, so each added word gets its own time."""
     ticks = itertools.count(1000, 1000)
     return lambda: next(ticks)
 
@@ -64,7 +63,7 @@ def test_adding_an_existing_word_returns_the_existing_entry(conn):
     assert again.id == first.id
     assert again.source == "suggested"
     assert again.misheard == ["tail scale"]
-    assert d.add("Tailscale").misheard == ["tail scale"]  # nothing new: nothing lost
+    assert d.add("Tailscale").misheard == ["tail scale"]
 
 
 def test_list_is_newest_first(conn):
@@ -125,18 +124,10 @@ def test_unknown_source_is_rejected(conn):
 
 
 def test_misheard_must_be_a_list_not_one_string(conn):
-    # A bare string would be split into characters, and each one would become a replacement rule.
     d = DictionaryStore(conn)
     with pytest.raises(TypeError):
         d.add("拉斐爾", "拉菲爾")
     assert d.list() == []
-
-
-# --- words learned from the user's corrections ----------------------------------------------------
-# A learned pair is a hint (the word becomes a term of the dictionary, the form a "heard as" for the
-# cleanup prompt) and only a rule when it passes `mishearing.may_become_rule`, is seen a second time
-# and breaks no other replacement. The tests of what makes a form distinctive are in
-# test_mishearing.py; these are about what the dictionary does with the verdict.
 
 
 def test_learn_adds_a_new_word_as_learned_with_the_misheard_form_as_a_hint(conn):
@@ -157,7 +148,7 @@ def test_a_pair_becomes_a_rule_when_it_is_seen_a_second_time(conn):
     assert d.replacements() == [("tail scale", "Tailscale")]
     [entry] = d.list()
     assert (entry.misheard, entry.source) == (["tail scale"], "learned")
-    assert learn(d, "Tailscale", "tail scale") is False  # a rule already
+    assert learn(d, "Tailscale", "tail scale") is False
     assert d.hint_forms() == [("tail scale", "Tailscale")], "told to the model once"
 
 
@@ -228,8 +219,6 @@ def test_pairs_that_may_not_be_rules_stay_hints_however_often_they_are_seen(
     assert apply_replacements(sentence, d.replacements()) == sentence
 
 
-# Whether an edit is a misheard term or rewording is the cleanup model's judgement
-# (`learn_review`, tests/brain/test_learn_review.py); the store only checks the shape of a pair.
 @pytest.mark.parametrize(("word", "misheard"), [
     ("release", "release，please review the remaining notes"),
     ("release", "release review"), ("Claude Code", "Claude Code today"),
@@ -259,7 +248,6 @@ def test_automatic_learning_keeps_corrected_names_and_technical_terms(conn, word
 
 
 @pytest.mark.parametrize(("word", "misheard"), [
-    # What speech-to-text wrote for dictionary words.
     ("pinebot", "Pinebox"), ("pinebot", "Pine Bus"), ("pinebot", "Pinebat"), ("kelvr", "Kelver"),
     ("pinebot", "pinebox"), ("claude", "cloud"),
 ])
@@ -338,10 +326,8 @@ def test_undo_restores_prior_evidence_and_preserves_later_edits(conn):
 @pytest.mark.parametrize(
     ("word", "misheard", "sentence", "expected"),
     [
-        # A Latin rule keeps its word boundaries.
         ("Claude", "cloud", "cloud clouds iCloud", "Claude clouds iCloud"),
         ("Tailscale", "tail scale", "Open tail scale.", "Open Tailscale."),
-        # A rule of three CJK characters applies as it always did.
         ("拉斐爾", "拉菲爾", "請問拉菲爾先生。", "請問拉斐爾先生。"),
     ],
 )
@@ -360,7 +346,6 @@ def test_a_rule_that_would_change_what_another_rule_writes_is_refused(conn):
     learn(d, "Claude", "cloud")
     learn(d, "Claude", "cloud")
     assert d.replacements() == [("cloud", "Claude")]
-    # "clod storage" for "cloud storage" would give "Claude storage": cloud is Claude now.
     assert learn(d, "cloud storage", "clod storage") is True
     assert learn(d, "cloud storage", "clod storage") is True
     assert d.replacements() == [("cloud", "Claude")]
@@ -387,13 +372,13 @@ def test_a_rule_that_builds_on_another_rule_without_breaking_it_is_accepted(conn
 
 def test_the_users_own_rules_are_not_judged(conn):
     d = DictionaryStore(conn)
-    d.add("兩", ["to"])  # a rule by hand, as short and unlike as can be
+    d.add("兩", ["to"])
     assert d.replacements() == [("to", "兩")]
 
 
 def test_learn_skips_a_dismissed_word_in_any_letter_case(conn):
     d = DictionaryStore(conn)
-    d.delete(d.add("tailscale", source="learned").id)  # deleted, so dismissed
+    d.delete(d.add("tailscale", source="learned").id)
     assert learn(d, "Tailscale", "tail scale") is False
     assert d.list() == []
 
@@ -409,8 +394,6 @@ def test_learn_skips_blank_or_same_pairs(conn, word, misheard):
 
 
 def test_learn_does_not_turn_a_dictionary_word_into_a_misheard_form(conn):
-    # The user changed a word the dictionary knows into another: that is no misheard form, and as
-    # a replacement rule it would undo the dictionary's own word.
     d = DictionaryStore(conn)
     d.add("拉斐爾")
     assert learn(d, "拉菲爾", "拉斐爾") is False
@@ -418,8 +401,6 @@ def test_learn_does_not_turn_a_dictionary_word_into_a_misheard_form(conn):
 
 
 def test_learn_does_not_add_a_word_that_is_a_form_of_another_that_the_user_chose(conn):
-    # 首機 → 手機 is a rule of the user's; learning 手機 → 首機 as well would swap them back and
-    # forth, and the user typed that rule: a correction does not withdraw it.
     d = DictionaryStore(conn)
     d.add("手機", ["首機"])
     assert learn(d, "首機", "手機") is False
@@ -448,7 +429,7 @@ def test_deleting_a_word_drops_what_the_brain_had_learned_about_it(conn):
     learn(d, "Claude", "cloud")
     learn(d, "Claude", "clod")
     learn(d, "Claude", "clawed")
-    d.learn_pair("clawed", "Claude")  # the user rejected this one
+    d.learn_pair("clawed", "Claude")
     learn(d, "Alice", "Allice")
     claude = next(e for e in d.list() if e.word == "Claude")
     d.delete(claude.id)
@@ -510,10 +491,6 @@ def test_learning_keeps_non_ascii_case_distinct_like_replacement_matching(conn):
     assert ("éclair", "Patisserie") in d.hint_forms()
 
 
-# --- the user changes a learned rule back ---------------------------------------------------------
-# Retyping the form over the word that a rule wrote is evidence against the rule.
-
-
 def test_changing_a_learned_rule_back_withdraws_it_and_blocks_the_pair(conn):
     d = DictionaryStore(conn)
     learn(d, "Claude", "cloud")
@@ -522,7 +499,6 @@ def test_changing_a_learned_rule_back_withdraws_it_and_blocks_the_pair(conn):
     assert learn(d, "cloud", "Claude") is True
     assert d.replacements() == [] and d.hint_forms() == []
     assert [e.misheard for e in d.list()] == [[]]
-    # The word stays and is not dismissed; the pair is not learned again.
     assert d.hint_words() == ["Claude"] and d.dismissed() == set()
     assert learn(d, "Claude", "cloud") is False
     assert learn(d, "Claude", "cloud") is False
@@ -565,16 +541,12 @@ def test_a_rule_added_by_hand_overrides_a_blocked_pair_and_a_hint(conn):
     assert learn(d, "cloud", "Claude") is False, "a rule typed by the user is not withdrawn"
 
 
-# --- the hints the brain reads --------------------------------------------------------------------
-
-
 def test_hint_words_put_what_the_user_chose_before_what_was_learned(conn):
     d = DictionaryStore(conn, now_ms=ticking_clock())
     d.add("OpenRouter")
     learn(d, "Typepad", "type pat")
     d.add("Tailscale", source="suggested")
     learn(d, "Gemini", "gem mini")
-    # A list of hints is cut off at its end, so the learned words go there.
     assert d.hint_words() == ["Tailscale", "OpenRouter", "Gemini", "Typepad"]
     assert [e.word for e in d.list()] == ["Gemini", "Tailscale", "Typepad", "OpenRouter"]
 

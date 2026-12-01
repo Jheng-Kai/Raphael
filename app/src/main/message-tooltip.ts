@@ -1,14 +1,9 @@
 let typing = false;
 let listening = false;
 
-/** The dictation pages keep their tooltips; everywhere else a tip that only repeats is left out. */
 const KEEPS_ECHOES = ".page-dictation, .page-dict";
 const words = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-/**
- * Whether `tip` only repeats what `element` already shows.
- * The rendered text counts, so a name hidden in the folded sidebar still gets its tip; an icon has no text to repeat.
- */
 export function echoesItsText(element: HTMLElement, tip: string): boolean {
   const said = words(tip);
   if (!said || element.closest(KEEPS_ECHOES)) return false;
@@ -16,10 +11,6 @@ export function echoesItsText(element: HTMLElement, tip: string): boolean {
   return shown.length > 0 && shown.includes(said);
 }
 
-/**
- * The browser's own tooltip (`title`) waits for a long hover and then repeats the same words: under the pointer, a title
- * that only repeats the element's text is taken away before it can show.
- */
 export function dropEchoTitles(root: Document | HTMLElement = document): void {
   root.addEventListener("pointerover", event => {
     const element = (event.target as Element | null)?.closest?.<HTMLElement>("[title]");
@@ -28,12 +19,9 @@ export function dropEchoTitles(root: Document | HTMLElement = document): void {
   }, true);
 }
 
-/** One app tooltip shared by the message actions and composer controls. */
 export function messageTooltip(host: HTMLElement): () => void {
   if (!listening) {
     listening = true;
-    // A composer key does not bubble through its sibling sidebar. Hide visible tips once,
-    // and ignore pointer retargeting caused by animation until the pointer really moves.
     document.addEventListener("keydown", event => {
       if (typing || !(event.target instanceof Element) || !event.target.closest('input, textarea, [contenteditable="true"]')) return;
       typing = true;

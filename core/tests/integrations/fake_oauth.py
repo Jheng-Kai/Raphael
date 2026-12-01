@@ -1,12 +1,3 @@
-"""A service that signs people in, for the tests: an authorization server and an MCP server in one,
-on a port of this computer, with the endpoints the SDK looks for (RFC 9728 and 8414 metadata,
-dynamic client registration, authorize, token with PKCE, refresh, revoke) and an MCP endpoint that
-answers only to a bearer token it handed out. No real network, no real login.
-
-`browser` is the "browser" of a test: it does what a person does (opens the authorization address
-and follows the redirect to the listener on this computer), so a test can run a whole login.
-"""
-
 import asyncio
 import base64
 import hashlib
@@ -41,22 +32,22 @@ TOOLS = [
 class FakeService:
     def __init__(self, *, access_ttl: int = 3600, padding: int = 0, deny: bool = False) -> None:
         self.access_ttl = access_ttl
-        self.padding = padding  # extra characters in each token, to make them long
+        self.padding = padding
         self.deny = deny
         self.server: asyncio.Server | None = None
         self.base = ""
         self.clients: dict[str, dict] = {}
         self.codes: dict[str, dict] = {}
         self.access: set[str] = set()
-        self.refresh: dict[str, str] = {}  # refresh token -> client id
+        self.refresh: dict[str, str] = {}
         self.revoked: list[str] = []
         self.registrations = 0
         self.authorizations = 0
         self.refreshes = 0
-        self.mcp_calls: list[str] = []  # the methods of the requests that were let in
+        self.mcp_calls: list[str] = []
         self.reject_refresh = False
         self.tools = list(TOOLS)
-        self.agents: list[str] = []  # the User-Agent of every request
+        self.agents: list[str] = []
 
     async def start(self) -> None:
         self.server = await asyncio.start_server(self._serve, "127.0.0.1", 0)
@@ -71,15 +62,11 @@ class FakeService:
             self.server.close()
             await self.server.wait_closed()
 
-    # --- the browser of a test -----------------------------------------------------------------
-
     async def browser(self, url: str) -> None:
         async with httpx2.AsyncClient(follow_redirects=False, headers={"User-Agent": "Browser/1"}) as http:
             reply = await http.get(url)
             if reply.status_code in (301, 302, 303, 307):
                 await http.get(reply.headers["location"])
-
-    # --- http ----------------------------------------------------------------------------------
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
@@ -186,7 +173,7 @@ class FakeService:
             return "405 Method Not Allowed", {}, b""
         message = json.loads(body)
         self.mcp_calls.append(message.get("method", "?"))
-        if "id" not in message:  # a notification
+        if "id" not in message:
             return "202 Accepted", {}, b""
         kind = message["method"]
         if kind == "initialize":

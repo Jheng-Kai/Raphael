@@ -1,4 +1,3 @@
-/** Compare wire values without serializing message histories or retaining a second copy of their strings. */
 export function sameWire(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
@@ -6,7 +5,6 @@ export function sameWire(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(right).length && keys.every(key => Object.prototype.hasOwnProperty.call(right, key) && sameWire(left[key], right[key]));
 }
 
-/** A page owns its rendered lines. Only a changed record or that line's presentation dependencies rebuilds it. */
 export class ThreadRenderCache {
   private readonly lines = new Map<string, { source: unknown; dependencies: readonly unknown[]; html: string }>();
 

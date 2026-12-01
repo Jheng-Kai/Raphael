@@ -1,9 +1,3 @@
-"""Owner UI management contracts, shared by tool offers, execution and coverage checks.
-
-Rows name existing UI RPCs. No generic RPC or settings-key escape hatch is offered.
-Owner-only boundaries live beside the registry so new UI mutations require a decision.
-"""
-
 from dataclasses import dataclass
 from contextvars import ContextVar
 from contextlib import contextmanager
@@ -15,8 +9,6 @@ from .agent.policy import Tier
 from .members.skill_names import SKILL_NAME_RULE
 from .members.skill_paths import as_local
 
-# Trusted execution context, never an RPC/model argument. Clearing the very chat
-# that requested a change must not cancel or await its own executing tool.
 ORIGIN_TURN = ContextVar("management_origin_turn", default=None)
 _BACKGROUND_MEMBER = ContextVar("background_management_member", default=None)
 
@@ -35,9 +27,6 @@ def background_actor():
 
 
 def only_reads(name, arguments):
-    """Whether the call is one of the reads of `READS` (listing a member's routines or skills, reading its settings...): it
-    changes nothing, so no card is asked for it (a health check of the team raised a card for every member
-    it read, and the runs were cancelled while they waited)."""
     from .protocol import RpcError
     if not isinstance(arguments, dict):
         return False
@@ -49,7 +38,6 @@ def only_reads(name, arguments):
 
 
 def background_requires_approval(name, arguments):
-    """A routine's run of a member asks the owner for each change it makes to the team, never for a read."""
     return background_actor() is not None and name in BACKGROUND_MEMBER_TOOLS and not only_reads(name, arguments)
 
 
@@ -174,7 +162,6 @@ ACTIONS = (
     row("memory_document_update", "memory.update", "Edit a memory document exposed in Settings using the revision from memory.get.", {"text": TEXT, "revision": TEXT, "space": {"type": "string", "enum": ["own", "shared"]}, "member_id": MEMBER_ID}, ("text", "revision")),
     row("memory_clear", "memory.clear", "Clear the first Bot's memory documents.", destructive=True),
     row("memory_summary_clear", "memory.summary_clear", "Clear the first Bot's conversation summaries.", destructive=True),
-    # Legacy connection tools keep their names and their existing editable proposal card.
     row("manage_connection", "integrations.set_enabled", "Manage a connection; disconnect always asks. Sign-in still uses the owner's card.",
         {"connection": TEXT, "operation": {"type": "string", "enum": ["enable", "disable", "tool_enable", "tool_disable", "disconnect", "refresh", "reconnect"]}, "tool": TEXT}, ("connection", "operation"), service="connection"),
     row("add_mcp_server", "integrations.proposal", "Propose a custom MCP through the existing editable owner card. Never submit secrets.",
@@ -230,21 +217,15 @@ DEFINITIONS = {item.name: item.definition for item in ACTIONS if not item.settin
 DEFINITIONS[SETTINGS_TOOL.name] = SETTINGS_TOOL.definition
 DEFINITIONS.update({name: item.definition for name, item in GROUPED_TOOLS.items()})
 MANAGEMENT_TOOLS = frozenset(REGISTRY) | {"create_member"}
-# What these actions give back is the owner's own data and nothing changes; in the mode that asks first they still
-# ask, and the owner's yes then covers the reading (`ManagementAction.tier` is T1 for every action that is not destructive).
 READS = frozenset({"member_library_list", "conversation_list", "dictionary_list", "settings_read", "member_skills_list", "member_skill_read",
                    "member_commands_list", "member_routines_list", "memory_document_read"})
 BACKGROUND_MEMBER_TOOLS = frozenset(name for name in DEFINITIONS if name.startswith("member_")) | {"create_member"}
-# The reads of the owner's own data that a routine's run has as its member does in the conversation (the rest of READS are
-# member tools, which a run of a private task has with an approval card).
 BACKGROUND_READS = READS - BACKGROUND_MEMBER_TOOLS
 TIERS = {item.name: item.tier for item in ACTIONS}
 TIERS[SETTINGS_TOOL.name] = SETTINGS_TOOL.tier
 TIERS.update({name: item.tier for name, item in GROUPED_TOOLS.items()})
 
 
-# Like team_tools_for, use the owner's request to offer only relevant areas.
-# The full catalog remains discoverable; these words never grant authority.
 _AREA_WORDS = {
     "members": r"\b(?:members?|assistants?|bots?|createagent|teammates?|teams?|company|roles?|profiles?|covers?|skills?|commands?|routines?|first bot)\b|\b(?:name|rename|call)\s+yourself\b|成員|助手|隊員|團隊|公司|技能|例行|封面|メンバー|スキル|カバー",
     "folders": r"\b(?:folders?|company|teams?)\b|\bgroups?\b(?!\s+chats?\b)|資料夾|文件夾|團隊|公司|フォルダ",
@@ -257,7 +238,6 @@ _AREA_WORDS = {
 
 
 def tool_areas(name):
-    """Derive discovery areas from the same action rows that generate the tools."""
     areas = set()
     for item in GROUPS.get(name, (REGISTRY[name],)):
         prefix = item.rpc.partition(".")[0]
@@ -273,7 +253,6 @@ def tool_areas(name):
 
 
 def tools_for_request(text, *, member_named=False):
-    """Select matching management areas without adding another model call."""
     areas = {area for area, pattern in _AREA_WORDS.items() if re.search(pattern, text or "", re.I)}
     if member_named:
         areas.add("members")
@@ -281,7 +260,6 @@ def tools_for_request(text, *, member_named=False):
 
 
 def resolve(name, arguments):
-    """Keep per-preference contracts while offering one bounded settings tool."""
     if name == "settings_update":
         from .protocol import invalid_params
         key = arguments.get("key")
@@ -299,7 +277,6 @@ def resolve(name, arguments):
 
 
 def publish(name, arguments):
-    """Project an action row to its generated area tool without another policy list."""
     if name in GROUPED_NAMES:
         return GROUPED_NAMES[name], {"action": name, "arguments": arguments}
     item = REGISTRY[name]
@@ -307,7 +284,6 @@ def publish(name, arguments):
 
 
 def validate(value, schema):
-    """Reject widening and malformed JSON before entering a UI service."""
     from .protocol import invalid_params
 
     kind = schema.get("type")
@@ -344,8 +320,6 @@ def refreshes_skill_package(name, arguments):
 
 
 def destructive(name, arguments, retention=None):
-    # Tier discovery must remain total for malformed model arguments; the
-    # service rejects them with a readable schema error before any mutation.
     if name in {"member_create", "member_update", "create_member"} and "tools" in arguments:
         return True
     key = arguments.get("key")
@@ -364,13 +338,10 @@ def destructive(name, arguments, retention=None):
         return True
     if item.setting == "history_retention_days":
         value = arguments.get("value")
-        # Negative means forever; zero prunes immediately. Unknown old state fails closed.
         return retention is None or (type(value) is int and value >= 0 and (retention < 0 or value < retention))
     return False
 
 
-# These are UI-controlled boundaries, never direct management tools. Work tools may
-# propose a card, but may not answer it or handle its credentials.
 OWNER_ONLY = {
     "members.avatar_generate": "Only an explicit owner press requests one paid image candidate using the chosen image model.",
     "members.template": "The owner previews, imports and exports portable member recipes.",
@@ -431,9 +402,6 @@ INTERACTION_RPCS = {
                    "Existing owner conversation, work or presentation entry; not team administration."),
     **dict.fromkeys(("calendar.add", "calendar.update", "calendar.delete"), "Shared calendar work tools retain their existing gate for every member."),
 }
-# Settings are classified per key, never by the broad settings.set RPC.
-# Native device settings such as auto_update stay owner-only in DeviceStore;
-# they are not core settings or accepted by the model's settings_update tool.
 OWNER_ONLY_SETTINGS = {
     **dict.fromkeys(("speech_enabled", "speech_provider", "speech_edge_voice", "speech_openai_voice",
                      "speech_openai_model", "speech_elevenlabs_model", "speech_fish_audio_model", "speech_gemini_model",
@@ -458,8 +426,6 @@ OWNER_ONLY_SETTINGS = {
                    "Internal routine guard state (owner activity and the run-rate window), never model-editable."),
 }
 
-# Explicit reads, not a suffix heuristic: a newly named RPC is unclassified until
-# reviewed. routines.webhook is owner-only because it can reveal a secret.
 READ_ONLY_RPCS = frozenset("""
 agent.history.list agent.history.search agent.history.sent
 attachments.get audio.devices background.questions.list background.waiting.list
@@ -490,7 +456,6 @@ SELF_PROFILE_FIELDS = frozenset({"id", "name", "role", "personality", "instructi
 
 
 def self_action(member_id, name, arguments):
-    """Self administration never grants authority over peers, shared resources or permissions."""
     item, values = resolve(name, arguments)
     if item is None:
         return False
@@ -504,7 +469,6 @@ def self_action(member_id, name, arguments):
 
 
 def self_definitions(member_id):
-    """Offer the same generated tools with only the speaker-owned actions and fields."""
     from copy import deepcopy
 
     result = {}

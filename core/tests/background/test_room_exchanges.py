@@ -1,4 +1,3 @@
-"""A small fake team completes an exchange through the real background worker."""
 import asyncio
 from datetime import timezone
 
@@ -57,7 +56,6 @@ async def test_api_room_team_talks_through_shared_worker_and_ends_by_itself(make
         assert "PRECISE-PLANNER" in rig.client.chat_calls[1]["messages"][0]["content"]
         assert "CAUTIOUS-ENGINEER" in rig.client.chat_calls[2]["messages"][0]["content"]
         assert "I propose shipping today" in str(rig.client.chat_calls[2]["messages"])
-        # A room reads the team's shared notes; what the owner told Alice alone stays out of it.
         alice_turn = str(rig.client.chat_calls[1]["messages"])
         assert "BRAND-GOLD" in alice_turn and "ALICE-PRIVATE" not in alice_turn
         assert "history_search" not in [tool["function"]["name"] for tool in rig.client.chat_calls[1]["tools"]]
@@ -118,8 +116,6 @@ async def test_room_roles_keep_shared_notes_and_normal_tools_without_rounds(make
 
 
 def test_a_room_drive_asked_for_before_the_loop_runs_waits_for_the_start(conn, plugins, tmp_path):
-    """Start-up delivers what the last run left before the loop runs (`BackgroundService.use_team`), and a room's result asks
-    for the room to be driven: that used to raise (no running loop) and break the delivery off. The room is driven by the start."""
     rig = Rig(conn, plugins)
     memory = MemoryService(conn, tmp_path / "memory", QuietModel(), MemoryKeyStore(), quiet_s=3600, start_delay_s=3600)
     members = MembersService(conn, tmp_path, background=rig.service, memory=memory, now_ms=rig.wall, tz=timezone.utc)

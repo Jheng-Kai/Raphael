@@ -1,11 +1,3 @@
-"""A team does a job from start to end, on the production app with a scripted model and a fake Docker:
-the owner creates two members and the chief hands each a task, both work at the same time on their own screens,
-both finish with evidence, and the chief gets the results and answers.
-
-The real app runs: the chief's tools, the member service, the background service with its worker (in
-this event loop), the gates, the shared computer's tools. Only the model and the container engine are
-scripted. Nothing is spent, no Docker starts."""
-
 import asyncio
 import base64
 import hashlib
@@ -28,8 +20,6 @@ PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nimage").decode()
 
 
 class Docker(Runtime):
-    """The container engine: a command that builds the page writes it where the container's workspace is."""
-
     workspace = None
 
     async def __call__(self, args, **kwargs):
@@ -40,8 +30,6 @@ class Docker(Runtime):
 
 
 class Desktop:
-    """The driver inside the container: the first look at the screen takes a while, as a real one can."""
-
     release = None
     log = []
     alive = True
@@ -76,8 +64,6 @@ class Desktop:
 
 
 class Crew:
-    """The model of the whole team, scripted by who is asking and where the work stands."""
-
     def __init__(self):
         self.ids = {}
         self.active, self.peak = set(), 0
@@ -90,7 +76,6 @@ class Crew:
 
     async def chat_tools(self, **kwargs):
         messages = kwargs["messages"]
-        # The team comes with the task, in the first message after the rules.
         me = json.loads(messages[1]["content"].split("<team_roster>")[-1].split("</team_roster>")[0])["self_id"]
         told = " ".join(str(message.get("content")) for message in messages if message.get("role") == "user")
         if me == 0 and "handoff_results" in told:
@@ -99,7 +84,6 @@ class Crew:
             return self.turn(reply, [], kwargs)
         if me == 0:
             offered = {tool["function"]["name"] for tool in kwargs["tools"]}
-            # Member management is found and called through use_tool, never listed (decision 2).
             assert "use_tool" in offered and not {"member_create", "create_member"} & offered
             work = [("Builder", "build", "Build office.html in the workspace", "office.html exists in the workspace"),
                     ("Tester", "test", "Look at the screen and test the page", "Report what the test run showed")]
@@ -109,7 +93,7 @@ class Crew:
         name = next(name for name, number in self.ids.items() if number == me)
         step = sum(bool(message.get("tool_calls")) for message in messages)
         if step == 0:
-            for _ in range(1000 if name == "Tester" else 0):  # the Builder is at the screen first
+            for _ in range(1000 if name == "Tester" else 0):
                 if ("held", 1) in Desktop.log:
                     break
                 await asyncio.sleep(0.01)
@@ -135,18 +119,16 @@ async def test_an_existing_team_works_at_once_on_independent_screens(tmp_path, m
     app = driver.app
     try:
         app.background._host = WorkerHost(connect=Links(), grace_s=0.3)
-        app.gate._safety = None  # no rule of the owner's is in play here
+        app.gate._safety = None
         for name in ("Builder", "Tester"):
             result = await app.members.admin_tool(0, "member_create",
                                                   {"name": name, "role": name, "instructions": f"You are the {name}."},
                                                   interactive=True)
             crew.ids[name] = result["member"]["id"]
         Desktop.release, Desktop.log = asyncio.Event(), []
-        # Clip captures stay synthetic; the fake list above blocks the first seat observation.
         def capture(port, password, screen):
             return base64.b64decode(PNG)
         monkeypatch.setattr("raphael_core.computer.rfb_view.capture", capture)
-        # The shared computer, on a container engine that is a fake.
         hub = app.vm_tools
         runtime = Docker()
         settings = SettingsStore(app._conn)
@@ -168,7 +150,6 @@ async def test_an_existing_team_works_at_once_on_independent_screens(tmp_path, m
 
         lines = lambda: [params["text"] for method, params in driver.events if method == "worker.progress"]
         await until(lambda: ("held", 1) in Desktop.log and ("end", "get_desktop_state") in Desktop.log, timeout=30)
-        # The second member reads its seat while the first member's read is pending.
         assert crew.peak == 2 and set(crew.ids) == {"Builder", "Tester"}
         assert len({vm.target(member).screen for member in crew.ids.values()}) == 2
         Desktop.release.set()
@@ -179,14 +160,11 @@ async def test_an_existing_team_works_at_once_on_independent_screens(tmp_path, m
         children = {name: app.background.task(task.id) for name in crew.ids
                     for task in app.background._store.handoffs(turn) if task.member_id == crew.ids[name]}
         assert {task.state for task in children.values()} == {"done"}
-        # The page is the Builder's evidence: the bytes found in the workspace, not the Builder's word.
         [page] = [e for e in app.background._store.evidence(children["Builder"].id) if e["kind"] == "artifact"]
         assert page["uri"] == "office.html"
         assert page["digest"] == hashlib.sha256((workspace / "office.html").read_bytes()).hexdigest()
-        # Both screen reads started before the first pending one was released.
         starts = [n for n, (kind, name) in enumerate(Desktop.log) if (kind, name) == ("start", "get_desktop_state")]
         assert starts[1] < Desktop.log.index(("end", "get_desktop_state"))
-        # The chief was told how each ended, in three words, and what to rely on.
         told = crew.seen["chief"]
         assert told.count('"state": "completed"') == 2 and "claim" in told and "evidence" in told
         assert app.background.task(parent).report_text == "Builder and Tester are both done."

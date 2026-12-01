@@ -1,4 +1,3 @@
-"""Rich reply guidance reaches every production brain without changing tool safety."""
 import json
 
 import pytest

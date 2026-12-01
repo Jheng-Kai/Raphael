@@ -16,8 +16,6 @@ try {
 } finally { $speaker.Dispose() }
 `;
 
-// The owner speaks Taiwan Chinese with English names in it: Hanhan says the Chinese, David the
-// names. 「herder」 is how 「herdr」 sounds, 「pine bot」 is 「pinebot」.
 const mixedSpeech = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Speech
@@ -35,12 +33,10 @@ try {
 } finally { $speaker.Dispose() }
 `;
 
-// A remark, never a request: the corrected message reaches a real model, which must find nothing to do.
 export const DICTIONARY_SPEECH = [{ text: "我覺得" }, { text: "herder", en: true }, { text: "跟" }, { text: "pine bot", en: true }, { text: "都很好用" }];
 
 export async function prepareDictionarySample(directory, { executeCommand = execute } = {}) {
   const file = join(directory, "dictation.wav");
-  // The words go as data in the environment, never as PowerShell source.
   await executeCommand(join(process.env.SystemRoot || "C:/Windows", "System32/WindowsPowerShell/v1.0/powershell.exe"),
     ["-NoProfile", "-NonInteractive", "-Command", mixedSpeech],
     { windowsHide: true, timeout: 30000, env: { ...process.env, RAPHAEL_NATIVE_SYNTH_WAV: file, RAPHAEL_NATIVE_SYNTH_PARTS: JSON.stringify(DICTIONARY_SPEECH) } });
@@ -51,7 +47,6 @@ export async function prepareVoiceSample(directory, { override = process.env.RAP
   const file = join(directory, "voice.wav");
   if (override) await copyFile(override, file);
   else {
-    // Pass the destination as data, including spaces and quotes, never as PowerShell source.
     await executeCommand(join(process.env.SystemRoot || "C:/Windows", "System32/WindowsPowerShell/v1.0/powershell.exe"),
       ["-NoProfile", "-NonInteractive", "-Command", speech],
       { windowsHide: true, timeout: 30000, env: { ...process.env, RAPHAEL_NATIVE_SYNTH_WAV: file } });

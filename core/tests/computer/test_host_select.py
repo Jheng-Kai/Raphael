@@ -1,5 +1,3 @@
-"""A drop-down list on a page in the app's own Chrome opens as a menu of the Computer panel: headless Chrome draws no popup."""
-
 import asyncio
 import json
 import os

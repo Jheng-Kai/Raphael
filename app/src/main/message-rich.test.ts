@@ -6,7 +6,6 @@ import { copyButton } from "./ui";
 import { renderDiagram } from "./message-diagram";
 import { openDialog } from "./member-dialogs";
 import { t } from "./i18n";
-// The dialog's own behaviour is diagram-zoom.test.ts's: here it only has to stand as the larger view's element.
 vi.mock("./member-dialogs", () => ({ openDialog: vi.fn((options: { body: string; tools?: string }) => {
   const el = document.createElement("div");
   el.innerHTML = `<div class="mb-dlg-head">${options.tools ?? ""}</div><div class="mb-dlg-body">${options.body}</div>`;
@@ -65,7 +64,6 @@ test("a diagram retains its render across text updates and rerenders for changed
   delete document.documentElement.dataset.theme;
 });
 
-/** A reply whose diagram has been drawn (its own source, so no other test's drawing is reused). */
 async function drawnDiagram(source: string): Promise<HTMLElement> {
   const root = document.createElement("div"); document.body.append(root);
   root.innerHTML = replyContentHTML("```mermaid\n" + source + "\n```");
@@ -82,7 +80,6 @@ const press = (target: Element, at: [number, number], to = at): void => {
 const opened = (): number => vi.mocked(openDialog).mock.calls.filter(([options]) => options.cls?.includes("diagram-dialog")).length;
 
 test("a press anywhere on a drawn diagram's chart opens it larger, and the header's icons keep their own actions", async () => {
-  // Before it is drawn, the chart is nothing to press: the source stands in its place.
   const pending = document.createElement("div"); document.body.append(pending);
   pending.innerHTML = replyContentHTML("```mermaid\nflowchart LR\n  Writing -->");
   expect(pending.querySelector(".diagram-view")!.matches('[role], [tabindex], [data-rich-act]')).toBe(false);
@@ -331,7 +328,6 @@ test("scrolling reuses the observer's code list and only measures nearby blocks"
   expect(blocks.reduce((count, block) => count + vi.mocked(block.getBoundingClientRect).mock.calls.length, 0)).toBeLessThan(40);
 });
 
-/** A thread with real-looking geometry: its content height, its viewport and a clamped scroll position; the stick's observer is ours to call. */
 function stickThread(view = { height: 2000, client: 600, top: 1400 }) {
   let resized: () => void = () => {};
   const watched: Element[] = [];
@@ -348,7 +344,6 @@ function stickThread(view = { height: 2000, client: 600, top: 1400 }) {
   vi.spyOn(root, "getBoundingClientRect").mockReturnValue({ top: 0 } as DOMRect);
   richScrollFollows(root);
   const gap = (): number => view.height - view.top - view.client;
-  // A change of size is told after layout: the content grew or shrank, or what stands under the scroller did.
   const change = (next: Partial<typeof view>): void => { Object.assign(view, next); view.top = Math.min(view.top, view.height - view.client); resized(); };
   const scroll = async (top: number): Promise<void> => { root.scrollTop = top; root.dispatchEvent(new Event("scroll")); await new Promise(requestAnimationFrame); };
   return { root, view, watched, gap, change, scroll };
@@ -356,7 +351,6 @@ function stickThread(view = { height: 2000, client: 600, top: 1400 }) {
 
 test("a thread at its bottom stays there through every change of its height or its scroller's, in the frame of the change", () => {
   const thread = stickThread();
-  // The column and the end marker are watched as well as the scroller: words, a late picture, a card, the work line going.
   expect(thread.watched).toEqual([thread.root, thread.root.querySelector(".ra-col"), thread.root.querySelector(".conversation-end")]);
   for (const next of [{ height: 2272 }, { height: 2316 }, { height: 2290 }, { client: 520 }, { client: 640 }, { height: 2900, client: 560 }]) {
     thread.change(next);
@@ -376,18 +370,15 @@ test("the stick to the bottom writes a clamped position and reads no container g
 
 test("a thread the owner scrolled up stays where they read, near the bottom or far from it, until they are back at its bottom", async () => {
   const thread = stickThread();
-  // Their wheel lets go of the bottom before the scroll it starts has moved anything: the growth in that frame does not pull them back.
   thread.root.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
   thread.change({ height: 2040 });
   expect(thread.view.top).toBe(1400);
   await thread.scroll(1370);
-  // Thirty pixels up is still their place: nearer than the 80 px band, and the end observer saying "near" changes nothing.
   thread.root.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: true }));
   thread.change({ height: 2300 });
   thread.change({ client: 520 });
   expect(thread.view.top).toBe(1370);
   expect(richScrollFollows(thread.root)).toBe(false);
-  // Back at the very bottom by their own scroll down: the thread follows again.
   await thread.scroll(1780);
   expect(richScrollFollows(thread.root)).toBe(true);
   thread.change({ height: 2500 });
@@ -396,8 +387,6 @@ test("a thread the owner scrolled up stays where they read, near the bottom or f
 
 test("a place in the middle that a width change put back is the owner's: the end in view for a moment does not make the thread follow", async () => {
   const thread = stickThread({ height: 7000, client: 600, top: 4600 });
-  // The thread was following (nothing let it go), then the details panel closed: a shorter thread clamped the view to its end and
-  // the end observer said "near"; the reading place put the line read back and says so.
   thread.change({ height: 5100 });
   thread.root.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: true }));
   thread.root.scrollTop = 3360;
@@ -407,7 +396,6 @@ test("a place in the middle that a width change put back is the owner's: the end
   thread.root.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: true }));
   thread.change({ height: 5140 });
   expect(thread.view.top).toBe(3360);
-  // Back at the very bottom by their own scroll, it follows again.
   await thread.scroll(4540);
   expect(richScrollFollows(thread.root)).toBe(true);
 });
@@ -415,14 +403,12 @@ test("a place in the middle that a width change put back is the owner's: the end
 test("a scroll still going up does not take the bottom again, a thread that cannot scroll is not let go, and the latest button follows", async () => {
   const thread = stickThread();
   thread.root.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
-  // The first frame of a smooth scroll up has moved one pixel: within the bottom, but going up.
   await thread.scroll(1399);
   expect(richScrollFollows(thread.root)).toBe(false);
   thread.root.dispatchEvent(new Event("conversation-latest"));
   expect(richScrollFollows(thread.root)).toBe(true);
   thread.change({ height: 2400 });
   expect(thread.gap()).toBe(0);
-  // Words typed in a message edited in place, and a wheel on a thread at its top, let nothing go.
   const field = document.createElement("textarea"); thread.root.querySelector(".thread")!.append(field);
   field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
   expect(richScrollFollows(thread.root)).toBe(true);
@@ -437,7 +423,6 @@ test("a thread the owner scrolled up that comes to its bottom by getting shorter
   thread.root.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
   await thread.scroll(1300);
   expect(richScrollFollows(thread.root)).toBe(false);
-  // What stood under them went (another room drawn in its place, the end of a long card): the end clamps to the bottom.
   thread.change({ height: 1500 });
   thread.root.dispatchEvent(new Event("scroll"));
   await new Promise(requestAnimationFrame);

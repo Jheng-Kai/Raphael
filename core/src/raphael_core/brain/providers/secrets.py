@@ -1,10 +1,3 @@
-"""Large provider credentials stay entirely in Windows Credential Manager or the macOS Keychain.
-
-Service-account JSON exceeds a single Windows generic credential's blob limit.
-Small keys retain the existing credential name; larger values use vault chunks
-and a small manifest, with no files or database copies of the secret.
-"""
-
 import json
 import re
 import uuid
@@ -45,7 +38,6 @@ class ProviderCredentialStore:
         return "".join(chunks)
 
     def peek(self):
-        """The credential when it can be had without asking the owner, None without one, or `keychain.UNREAD`."""
         value = self.root.peek()
         if value is keychain.UNREAD:
             return value

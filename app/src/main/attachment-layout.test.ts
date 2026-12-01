@@ -46,7 +46,6 @@ test("pictures sent with a video, documents and words: the pictures' row, the vi
   expect([...files.children].map(node => node.className)).toEqual(["attachment-thumbs", "attachment-grid", "btn me-file attachment-file", "me-file attachment-audio mp"]);
   expect(files.querySelectorAll(".attachment-thumbs > .attachment-image")).toHaveLength(3);
   expect(files.querySelectorAll(".attachment-grid > .attachment-video")).toHaveLength(1);
-  // A picture whose stored copy is gone is named as a file, never an empty thumbnail.
   const gone = parse(pendingTurnHTML("", "app", { face: () => "" }, [picture(1), picture(2), { name: "lost.png", mime: "image/png" }]));
   expect(gone.querySelectorAll(".attachment-thumbs > .attachment-image")).toHaveLength(2);
   expect(gone.querySelector(".me-files > .attachment-file:disabled")?.textContent).toContain("lost.png");
@@ -61,8 +60,6 @@ test("the thumbnails are squares of one token size in rows that wrap at the bubb
 });
 
 test("one picture keeps its own shape within 420 by 420 px, never enlarged, and its button is the picture's own size (R-UI-149)", () => {
-  // A phone's screenshot was drawn as a narrow strip in a 420 by 300 box that showed grey under the pointer, and a small
-  // picture was enlarged to 420 px wide.
   const css = readFileSync("src/main/agent.css", "utf8");
   expect(css).toContain(".attachment-grid:not(.is-multiple) > .attachment-image { justify-self: end; width: fit-content; max-width: 100%; }");
   expect(css).toContain(".attachment-grid:not(.is-multiple) .attachment-picture img { width: auto; height: auto; max-width: 100%; max-height: 420px; }");
@@ -71,21 +68,16 @@ test("one picture keeps its own shape within 420 by 420 px, never enlarged, and 
 
 test("the actions of a message with pictures stand against its bubble, never against the pictures (R-UI-159)", () => {
   const css = readFileSync("src/main/agent.css", "utf8");
-  // The actions are anchored to the bubble (CSS anchor positioning), out of the message's grid, so a wider picture never moves them and the
-  // message keeps the layout of R-UI-149 and the width of R-UI-104. The rendered distance is the look check owner-picture-actions.
   const root = parse(pendingTurnHTML("Caption", "app", { face: () => "" }, pictures(2)));
   const message = root.querySelector(".owner-message")!;
   expect([...message.querySelectorAll(".me-files + .bubble")]).toHaveLength(1);
   expect(css).toContain(".owner-message:has(.me-files + .bubble) { anchor-scope: --owner-bubble; column-gap: 0; }");
-  // Out of the grid, the actions leave their column empty: the bubble keeps that room itself, react's 28 px and reply's and ⋯'s small
-  // control size with their gaps, so a long message wraps where it wraps without a picture (R-UI-149, look check owner-picture-bubble).
   expect(css).toContain(".owner-message:has(.me-files + .bubble) .bubble { anchor-name: --owner-bubble; max-width: calc(100% - 28px - 2 * var(--h-ctl-sm) - 3 * var(--sp-1)); }");
   expect(css).toContain(".message-actions .btn.icon { width: 28px;");
   expect(readFileSync("src/main/styles.css", "utf8")).toContain(".btn.icon.row { width: var(--h-ctl-sm);");
   expect(css).toContain(".owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); top: anchor(center); translate: 0 -50%; }");
   expect(css).not.toContain("display: contents");
   expect(css).not.toContain("grid-template-columns: subgrid");
-  // Pictures with no words keep the actions beside the pictures.
   expect(parse(pendingTurnHTML("", "app", { face: () => "" }, pictures(2))).querySelector(".owner-content > .bubble")).toBeNull();
 });
 
@@ -93,7 +85,6 @@ test("pictures and video have no visible filename, size, or separate information
   for (const attachment of [image, video]) {
     const root = parse(sentFileHTML(attachment));
     expect(root.querySelector(".attachment-info,.attachment-name,.me-file-t")).toBeNull();
-    // A video's only words are its own player's: the time and the speed (R-MEDIA-01).
     root.querySelectorAll(".mp-time, .mp-length, .mp-rate").forEach(node => node.remove());
     expect(root.textContent).toBe("");
   }

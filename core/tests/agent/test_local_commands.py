@@ -1,6 +1,3 @@
-"""Owner-PC commands through the production harness, MCP and worker snapshot: every turn and task runs them hidden, with
-the card (R-PC-02), and none of them opens anything on the owner's screen outside a quick question (R-PC-06)."""
-
 import json
 import asyncio
 from unittest.mock import AsyncMock
@@ -24,7 +21,6 @@ def local_hub(conn):
 
 
 async def test_imported_skill_script_uses_ordinary_local_command_approval(make_rig, client, conn, tmp_path):
-    # R-SKILL-03: a skill's script runs through the local command tool and its card, as any other command.
     from raphael_core.members.capabilities import MemberCapabilities
     from raphael_core.members.store import MemberStore
     cap = MemberCapabilities(conn, tmp_path / "local/skills", MemberStore(conn))
@@ -85,7 +81,6 @@ async def test_cpu_question_calls_local_command_without_a_desktop(make_rig, clie
 
 
 async def test_a_question_said_into_a_conversation_gets_the_card_a_typed_one_gets(make_rig, client, conn):
-    # A voice request from this computer can approve a local command.
     hub, host = local_hub(conn)
     SettingsStore(conn).set("local_commands_seen", True)
     rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
@@ -101,7 +96,6 @@ async def test_a_question_said_into_a_conversation_gets_the_card_a_typed_one_get
 
 @pytest.mark.parametrize("mode", ["ask", "always", "bypass"])
 async def test_a_conversation_that_asks_to_open_something_by_command_is_sent_to_its_own_computer(make_rig, client, conn, mode):
-    # R-PC-06: no card asks for it, nothing runs, and the model reads where to do it instead.
     hub, host = local_hub(conn)
     SettingsStore(conn).set("local_commands_seen", True)
     rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
@@ -112,7 +106,7 @@ async def test_a_conversation_that_asks_to_open_something_by_command_is_sent_to_
     client.chats = [chat("Opening YouTube.", ("local__local_exec", {"command": "Start-Process https://www.youtube.com"})),
                     chat('{"text":"I have no computer of my own to open it on."}')]
     result = await typed(rig, "Open YouTube for me")
-    assert result["status"] == "done"  # no card waits for it
+    assert result["status"] == "done"
     host.execute.assert_not_awaited()
     told = [message["content"] for message in client.chat_calls[-1]["messages"] if message["role"] == "tool"]
     assert any("your own computer" in text and "Nothing was run" in text for text in told)

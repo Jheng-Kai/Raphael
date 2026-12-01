@@ -31,15 +31,12 @@ from .design_cli import CliReviewer, subscription_environment
 
 
 class ComparisonError(ValueError):
-    """A fixed diagnostic code, safe to retain without CLI stderr or private data."""
-
     def __init__(self, code, *, details=None):
         super().__init__(code)
         self.details = details or {}
 
 
 def failure_reason(exc):
-    """Never retain exception messages, JSON documents, fact IDs or model text."""
     if isinstance(exc, ComparisonError):
         return {"reason": str(exc), "details": exc.details}
     if isinstance(exc, json.JSONDecodeError):
@@ -118,11 +115,9 @@ def render(template: str, case: Case) -> str:
 
 
 def prompt_stats(template: str) -> dict:
-    """Token counts are unavailable without a locally cached tokenizer; never guess."""
     result = {"characters": len(template), "utf8_bytes": len(template.encode("utf-8")),
               "sha256": hashlib.sha256(template.encode("utf-8")).hexdigest(),
               "tokens": None, "tokenizer": "unavailable"}
-    # tiktoken is optional, not an app dependency. Do not fetch its vocabulary.
     try:
         import tiktoken
         from unittest.mock import patch
@@ -137,7 +132,6 @@ def prompt_stats(template: str) -> dict:
 
 
 def lexical_scores(case: Case, text: str) -> dict:
-    """Diagnostics only: literal matching cannot resolve corrections or paraphrases."""
     lines = [line for line in text.splitlines() if line.strip()]
     numbers = lambda value: set(NUMBER.findall(LIST_LINE.sub("", value)))
     blocks = re.split(r"\n\s*\n", text.strip())
@@ -208,12 +202,9 @@ def parse_reply(brain: str, stdout: str, schema: dict) -> tuple[dict, dict]:
 
 
 class SubscriptionCli:
-    """Reuse the existing bounded, shell-free CLI process and private-file boundary."""
-
     def __init__(self, brain, model, *, timeout=240, commands=None, environ=None):
         self.brain, self.model = brain, model
         env = subscription_environment(environ)
-        # Use CLI-managed login only, including for Claude; no injected bearer token.
         env = {key: value for key, value in env.items() if key.upper() not in
                {"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID"}}
         self.runner = CliReviewer(brain, model, timeout=timeout, commands=commands, environ=env)
@@ -360,7 +351,6 @@ def aggregate_metrics(summary, label):
 
 
 def factual_regressions(summary):
-    """Count each case once, including one failing both factual checks."""
     return sum(bool(set(row["reasons"]) & {"lost_facts", "wrong_additions"})
                for row in summary["regressions"])
 
@@ -438,11 +428,6 @@ def summarize(rows, expected, *, noise=None):
 
 
 def calibrate_noise(noise_report, report):
-    """Validate the control before writing artifacts or starting subscription CLIs.
-
-    Recompute counts from rows, not a possibly stale summary. Retain only calibration
-    metadata and spreads, never copy the control's private outputs into a new report.
-    """
     try:
         hashes = [noise_report["prompts"][label]["sha256"] for label in ("old", "new")]
         if not hashes[0] or hashes[0] != hashes[1]:
@@ -496,7 +481,6 @@ def case_manifest(cases):
 
 
 def prepare_report(cases, templates, cleaner, judge, out, seed):
-    """Validate before writing or starting any CLI. Older v2 reports lack full fingerprints."""
     manifest = case_manifest(cases)
     if len({item["case"] for item in manifest}) != len(manifest):
         raise ComparisonError("duplicate_case_key")
@@ -527,8 +511,6 @@ def prepare_report(cases, templates, cleaner, judge, out, seed):
         if previous["case_manifest"] != manifest:
             raise ComparisonError("resume_case_manifest_mismatch")
     elif previous.get("schema_version") == 2 and previous.get("summary", {}).get("expected_cases") == len(cases):
-        # The original v2 writer recorded only attempted IDs and a total. The owner's
-        # same-command resume can preserve them; never claim absent fingerprints existed.
         report["legacy_resume"] = {"schema_version": 2, "verified_row_ids": len(rows),
                                    "full_input_fingerprints_available": False}
     else:
@@ -541,7 +523,6 @@ def prepare_report(cases, templates, cleaner, judge, out, seed):
 
 
 async def compare(cases, templates, cleaner, judge, out, *, seed=0, noise=None):
-    """Resume cached cleanup work; retry invalid judgments once; stop after four failures."""
     report = prepare_report(cases, templates, cleaner, judge, out, seed)
     calibration = calibrate_noise(noise, report) if noise is not None else None
     report["noise_calibration"] = calibration
@@ -596,7 +577,6 @@ async def compare(cases, templates, cleaner, judge, out, *, seed=0, noise=None):
         attempts = row.get("judge_attempts", [])
         if (attempts and attempts[-1]["status"] == "invalid" and not attempts[-1].get("retry")
                 and attempts[-1].get("reason") in INVALID_JUDGE_REASONS):
-            # Resume an interrupted retry window, including the legacy v2 rejection.
             judge_starts[row["case"]] = 1
         for key in ("error", "error_code", "judge_failure", "winner", "facts", "scores", "reason", "judge"):
             row.pop(key, None)
@@ -623,7 +603,6 @@ async def compare(cases, templates, cleaner, judge, out, *, seed=0, noise=None):
                                            "expected_structure": getattr(case, "structure", None), "status": "pending"})
         report["rows"] = [by_key[key] for key, _, _ in cases if key in by_key]
         checkpoint()
-        # Balance both inference order and blind judging positions independently.
         order = ["old", "new"] if index % 2 == 0 else ["new", "old"]
         try:
             for label in order:
@@ -733,7 +712,6 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
     try:
-        # Artifacts can contain private text. Refuse a tracked source directory.
         out = args.out.resolve()
         if not any(p.name == "data" and p.parent.name == "eval" for p in [out, *out.parents]):
             raise ValueError("output_must_be_under_eval_data")

@@ -1,6 +1,3 @@
-"""Tests for what the fast tier is told of the background: the tasks that run, wait or ended lately,
-in a few facts (never an argument or a result), and how they read to the router and the answer."""
-
 from raphael_core.background.brief import (
     BRIEF_WINDOW_MS,
     TaskBrief,
@@ -15,7 +12,6 @@ MINUTE = 60_000
 
 
 def make(rig, text=TASK_TEXT, *, state="running", steps=(), ago_min=None, report=None):
-    """A task written straight into the table (nothing starts it), finished `ago_min` minutes ago."""
     store = rig.service._store
     task_id = store.create(session_id="s1", language="en", text=text)
     if state != "queued":
@@ -60,7 +56,7 @@ def test_queued_and_running_tasks_and_the_ones_ended_in_the_last_half_hour_not_o
     waiting = make(rig, "waiting", state="queued")
     running = make(rig, "running")
     briefs = rig.service.brief_for_assistant()
-    assert [b.id for b in briefs] == [running, waiting, recent]  # newest first
+    assert [b.id for b in briefs] == [running, waiting, recent]
     done = briefs[2]
     assert (done.state, done.report, done.ended_min_ago) == ("done", "It is done.", 3)
     assert BRIEF_WINDOW_MS == 30 * MINUTE

@@ -1,5 +1,3 @@
-"""Owner script preferences apply to prose without translating authored speech or code."""
-
 import pytest
 
 from raphael_core.agent.answers import Reply, owner_script

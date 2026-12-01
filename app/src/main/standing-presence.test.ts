@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// One member shows at most one working slime in its conversation (R-SLIME-03).
 import { expect, test } from "vitest";
 import { emptyTimelineState, presenceWant, standingPresence, turnHTML, type TurnLook } from "./timeline";
 import type { AgentTask, AgentTurn } from "./types";
@@ -47,7 +46,6 @@ test("two tasks: the newest stands, the older line draws none", () => {
 test("a task with words stands before a newer face that only waits", () => {
   const turns = [turn(1, { task: task(1, { progress: "Working" }) }), turn(2, { status: "confirm", text: "" })];
   expect(standingPresence(turns)?.id).toBe(1);
-  // A face that only waits is the only one when nothing works; the newest waiting one stands.
   expect(standingPresence([turn(1, { status: "confirm" }), turn(2, { task: task(2, { state: "waiting" }) })])?.id).toBe(2);
   expect(standingPresence([turn(1), turn(2)])).toBeUndefined();
 });

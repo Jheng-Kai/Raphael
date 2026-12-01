@@ -1,10 +1,3 @@
-"""Tests for asking from the background: a task whose call needs the owner's yes pauses, its question
-waits in the app (never in a chat app) for at most a day, and the task goes on from where it was.
-
-The worker is a real `Worker` joined to the host by two queues; the plugins are real ones; the model,
-the judge of the safety rules and the clocks are fakes. No test spends money or touches the network.
-"""
-
 import json
 import logging
 
@@ -24,8 +17,6 @@ from .conftest import ARGUMENT, TASK_TEXT, Clock, call, report, turn, until, use
 
 
 class ScriptedJudge:
-    """Says the rules in `matches` match every call it is shown."""
-
     def __init__(self, matches=()):
         self.matches = frozenset(matches)
         self.shown = []
@@ -36,8 +27,6 @@ class ScriptedJudge:
 
 
 class OneMember:
-    """A team of one member, 3, as the background asks who a task's member is."""
-
     def speaker(self, member_id):
         return Speaker(id=3, name="進度官") if member_id == 3 else None
 
@@ -93,9 +82,6 @@ async def test_background_holds_a_changed_descriptor_until_the_owner_answers(mak
     await rig.wait_for_reports()
     await rig.rpc.call("background.answer", answer)
     assert calls == ["look"]
-
-
-# --- the pause --------------------------------------------------------------------------------------
 
 
 async def test_a_read_tool_that_now_writes_leaves_a_receipt_after_the_yes_and_a_timeout_is_unknown(make_rig, plugins, conn, monkeypatch):
@@ -167,7 +153,6 @@ async def test_a_call_that_needs_a_yes_pauses_the_task_with_its_question(make_ri
     assert [q["id"] for q in listed] == [asked["question_id"]]
     assert listed[0]["expires_at_ms"] - listed[0]["created_at_ms"] == QUESTION_WAIT_S * 1000
     assert (await rig.rpc.call("background.questions.list", {"member_id": 7}))["questions"] == []
-    # The app is told the task moved on, and that no task runs while it waits.
     last = rig.changes()[-1]
     assert (last["state"], last["running"]) == ("waiting", False)
 
@@ -223,11 +208,7 @@ async def test_a_routines_run_pauses_too_and_is_never_asked_at_the_overlay(make_
     )
     asked = await paused(rig, task_id)
     assert asked["state"] == "waiting" and calls == []
-    # The overlay is only told, once, that something waits (no buttons there): no report is said.
     assert set(asked["notice"]) == {"prefix", "text"} and rig.reports() == []
-
-
-# --- the answers ------------------------------------------------------------------------------------
 
 
 async def test_a_yes_makes_the_call_and_the_task_goes_on_from_where_it_was(make_rig, plugins, calls, clock):
@@ -236,12 +217,11 @@ async def test_a_yes_makes_the_call_and_the_task_goes_on_from_where_it_was(make_
     note_then_report(rig, "Noted it.")
     task_id = rig.submit()
     asked = await paused(rig, task_id)
-    clock.now += QUESTION_WAIT_S - 60  # nine minutes waiting is not the task's time
+    clock.now += QUESTION_WAIT_S - 60
     answer = {"task_id": task_id, "question_id": asked["question_id"], "approved": True}
     assert await rig.rpc.call("background.answer", answer) == {"status": "approved"}
     [done] = await rig.wait_for_reports()
     assert (done["state"], done["text"]) == ("done", "Noted it.") and calls == ["note"]
-    # The model went on with the conversation it had, and the result of the call that waited.
     second = rig.client.chat_calls[1]["messages"]
     assert [m["role"] for m in second] == ["system", "user", "assistant", "tool"]
     assert second[-1]["tool_call_id"] == "c1" and "noted" in second[-1]["content"]
@@ -251,7 +231,6 @@ async def test_a_yes_makes_the_call_and_the_task_goes_on_from_where_it_was(make_
     task = rig.task(task_id)
     assert (task.model_calls, task.tool_calls) == (2, 1)
     assert task.cost_usd == pytest.approx(0.005)
-    # A second answer finds the question closed.
     assert await rig.rpc.call("background.answer", answer) == {"status": "approved"}
 
 
@@ -309,7 +288,6 @@ async def test_after_a_no_the_task_gets_round_it_with_no_other_tool_and_asks_not
     await plugins.connect(look="T0", note="T2", wipe="T2")
     rig.client.replies = [
         turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")], cost=0.002),
-        # Another way to the same end: the tool again, a synonym that also changes something, and a lookup.
         turn("Another way.", [use("Notes__note", {"text": ARGUMENT}, "c2"), use("Notes__wipe", {}, "c3"),
                               use("Notes__look", {"topic": "milk"}, "c4")], cost=0.002),
         report("Did not note it.", cost=0.003),
@@ -320,7 +298,6 @@ async def test_after_a_no_the_task_gets_round_it_with_no_other_tool_and_asks_not
     assert await rig.rpc.call("background.answer", answer) == {"status": "denied"}
     [done] = await rig.wait_for_reports()
     assert done["text"] == "Did not note it."
-    # Only the lookup was made, and the owner was asked once: nobody was asked about the way round.
     assert calls == ["look"] and {params["question_id"] for params in questions(rig)} == {asked["question_id"]}
     told = [message["content"] for message in rig.client.chat_calls[2]["messages"] if message["role"] == "tool"]
     assert sum(OWNER_SAID_NO_BEFORE in text for text in told) == 2 and sum("found milk" in text for text in told) == 1
@@ -330,12 +307,10 @@ async def test_after_a_no_the_task_gets_round_it_with_no_other_tool_and_asks_not
 
 
 async def test_a_question_waits_thirty_minutes_and_its_end_leaves_the_rest_of_the_task_alone(make_rig, plugins, calls, clock):
-    # R-AG-MGMT-04: nobody at the keyboard; the card waits as long as a local command does, and what needed no yes goes on.
     rig = make_rig(clock=clock)
     await plugins.connect(look="T0", note="T2")
     rig.client.replies = [
         turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")], cost=0.002),
-        # The task goes on without the call: a lookup is made, the same tool is not asked about again.
         turn("Another way.", [use("Notes__look", {"topic": "milk"}, "c2"), use("Notes__note", {"text": "again"}, "c3")], cost=0.002),
         report("Looked up milk; the note was not made and can be asked again.", cost=0.003),
     ]
@@ -358,7 +333,6 @@ async def test_a_question_waits_thirty_minutes_and_its_end_leaves_the_rest_of_th
     assert ("Notes", "note", None, "none", "expired", task_id) in plugins.audit()
     steps = [(s.tool, s.outcome, s.reason) for s in rig.steps(task_id) if s.kind == "tool"]
     assert steps[0] == ("note", "blocked", "expired")
-    # A yes that comes after that finds nothing, and nothing more is spent on it.
     answer = {"task_id": task_id, "question_id": asked["question_id"], "approved": True}
     assert await rig.rpc.call("background.answer", answer) == {"status": "expired"}
     assert len(rig.client.chat_calls) == 3
@@ -376,7 +350,6 @@ async def test_a_question_that_ran_out_while_another_was_answered_still_goes_on_
     second = rig.submit("another task")
     await paused(rig, second)
     clock.now += QUESTION_WAIT_S + 1
-    # Stopping the second answers its question, which sweeps the first one's out of the way.
     await rig.rpc.call("worker.cancel", {"task_id": second})
     rig.service.sweep_questions()
     await until(lambda: rig.task(first).state != "waiting")
@@ -427,7 +400,7 @@ async def test_a_waiting_task_can_be_stopped(make_rig, plugins, calls, clock):
     task_id = rig.submit()
     asked = await paused(rig, task_id)
     assert await rig.rpc.call("worker.cancel", {"task_id": task_id}) == {"cancelled": True}
-    assert rig.reports() == [] and rig.task(task_id).state == "cancelled" and calls == []  # a stop says nothing (R-STOP-01)
+    assert rig.reports() == [] and rig.task(task_id).state == "cancelled" and calls == []
     assert questions(rig)[-1]["state"] == "cancelled"
     answer = {"task_id": task_id, "question_id": asked["question_id"], "approved": True}
     assert await rig.rpc.call("background.answer", answer) == {"status": "cancelled"}
@@ -456,9 +429,6 @@ async def test_clearing_the_history_takes_a_waiting_task_and_its_question(make_r
     assert (await rig.rpc.call("background.questions.list"))["questions"] == []
 
 
-# --- the owner's safety rules -----------------------------------------------------------------------
-
-
 async def test_a_rule_that_asks_pauses_a_call_that_would_run_at_once(make_rig, plugins, calls, clock, conn):
     rules = SafetyRules(conn)
     rules.create("寫筆記", ASK)
@@ -473,7 +443,7 @@ async def test_a_rule_that_asks_pauses_a_call_that_would_run_at_once(make_rig, p
     answer = {"task_id": task_id, "question_id": asked["question_id"], "approved": True}
     await rig.rpc.call("background.answer", answer)
     await rig.wait_for_reports()
-    assert calls == ["note"] and len(judge.shown) == 1  # the yes is not judged again
+    assert calls == ["note"] and len(judge.shown) == 1
 
 
 async def test_a_rule_that_forbids_refuses_the_call_and_the_task_goes_on(make_rig, plugins, calls, clock, conn):
@@ -514,9 +484,6 @@ async def test_a_tool_that_only_reads_is_not_judged_in_the_background(make_rig, 
     assert calls == ["look"] and judge.shown == []
 
 
-# --- what is kept and logged ------------------------------------------------------------------------
-
-
 async def test_neither_the_logs_nor_the_tasks_hold_the_arguments(make_rig, plugins, clock, caplog, conn):
     rig = make_rig(clock=clock)
     await plugins.connect(note="T2")
@@ -535,7 +502,6 @@ async def test_neither_the_logs_nor_the_tasks_hold_the_arguments(make_rig, plugi
         + [dict(r) for r in conn.execute("SELECT * FROM worker_steps")]
     )
     assert ARGUMENT not in kept
-    # The question keeps only the start of what the call is given, as the card says it.
     row = rig.service._store.question(asked["question_id"])
     assert len(row.text) < 120
 
@@ -564,13 +530,7 @@ def test_the_conversation_goes_on_with_a_result_for_every_call_of_the_last_reply
     assert "not made" in out[5]["content"]
 
 
-# --- adding a member from the background ------------------------------------------------------------
-
-
 class Creating:
-    """A team with nobody in it yet, and the team tools as the assistant makes them: it notes the
-    members added."""
-
     def __init__(self):
         self.created = []
 

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// 換成其他角色 on a pinned tile (member-actions.ts): the member chosen takes the tile's place, the old one goes back
-// to its folder, in one press and with no question.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ membersUpdate: vi.fn(async () => ({})), settingsSet: vi.fn(), settingsGet: vi.fn(), core: vi.fn(), membersSetPrimary: vi.fn(), membersDelete: vi.fn() }));
@@ -57,7 +55,6 @@ describe("換成其他角色 on a pinned tile", () => {
     await done;
     expect(document.querySelector(".mb-dialog")).toBeNull();
     expect(api.membersUpdate.mock.calls).toEqual([[5, { pinned: true, position: 3 }], [3, { pinned: false }]]);
-    // The old member's folder and position are not written: it returns to where it was before it was pinned.
     expect(JSON.stringify(api.membersUpdate.mock.calls)).not.toContain("group_id");
     expect(load).toHaveBeenCalledTimes(1);
   });
@@ -167,7 +164,6 @@ describe("where the open conversation goes when its member leaves", () => {
 
   test("the chief it opens is the one the core chose when the roster was read again, not its own guess from the old roster", async () => {
     api.membersDelete.mockResolvedValue({ deleted: true });
-    // The sidebar lists the folder 專案 (1, 2) before 學習 (3, 4), but the core promotes by pinned, position, id: member 3.
     const stale = () => roster(2, { 3: { position: 0 } });
     const fresh = (gone: "hidden" | "deleted") => {
       const next = roster(3, { 3: { position: 0 } });

@@ -1,12 +1,3 @@
-"""End to end: a task for the background, in the core as the Tauri app runs it.
-
-The core is a child process with the fake LLM (`[delegate]` at the start of a request sends it to the
-worker, and the fake model then plays a fixed script), a data directory of its own and a keyring that
-fails on every use. Its worker is a second child, started by the core for the task: the real
-`python -m raphael_core --worker`. The plugin is the fake MCP server of the plugins' tests as a real
-stdio program. No key, no network, no cost.
-"""
-
 import ctypes
 import json
 import os
@@ -54,7 +45,6 @@ def connect_the_fake_server(core, **tiers):
     result(core, "integrations.set_enabled", {"id": added["id"], "enabled": True})
     refreshed = result(core, "integrations.refresh", {"id": added["id"]}, timeout=60)
     assert refreshed["server"]["status"] == "ready", refreshed
-    # every tool of a new server is on: leave on the ones named and no others
     for tool in refreshed["tools"]:
         on = tiers.get(tool["name"]) is not None
         result(core, "integrations.set_tool_enabled", {"id": added["id"], "tool": tool["name"], "enabled": on})
@@ -70,7 +60,6 @@ def ask(core, text, language="en"):
 
 
 def wait_for(core, predicate, timeout=60.0):
-    """Keep the conversation going (so that notifications are read) until `predicate()`."""
     deadline = time.monotonic() + timeout
     while not predicate():
         assert time.monotonic() < deadline, f"timed out\n{core.log()}"
@@ -83,11 +72,6 @@ def reports(core):
 
 
 def tool_call_under_way(core):
-    """Whether the task has sent a tool call to its plugin. The task is "running" from the moment
-    the core takes it, before its worker has started (which takes a while on a busy machine), so
-    the running state alone says neither that a worker exists nor that the slow tool was called.
-    Its first call is the search that finds the plugin's tools (a connection's tools are found,
-    never listed: decision 2), its second the plugin's."""
     return any(
         n["params"]["state"] == "running" and n["params"]["tool_calls"] >= 2
         for n in core.notifications
@@ -96,8 +80,6 @@ def tool_call_under_way(core):
 
 
 def stopped(core):
-    """Whether a task ended as stopped. A stop somebody asked for says nothing (R-STOP-01): no report is said on the
-    overlay, so the end is read from the task's own move."""
     return any(n["params"]["state"] == "cancelled" and not n["params"]["running"]
                for n in core.notifications if n["method"] == "worker.changed")
 
@@ -107,9 +89,7 @@ def worker_pids(core):
 
 
 def is_alive(pid):
-    """Inspect only this test's child, without requiring system-wide WMI process access."""
     if os.name != "nt":
-        # A child of this process that ended is reaped here; any other ended process is gone from the table.
         try:
             if os.waitpid(pid, os.WNOHANG)[0] == pid:
                 return False
@@ -129,14 +109,14 @@ def is_alive(pid):
     kernel.OpenProcess.restype = wintypes.HANDLE
     kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE, no read or write access
+    handle = kernel.OpenProcess(0x00100000, False, pid)
     if not handle:
-        if ctypes.get_last_error() == 87:  # ERROR_INVALID_PARAMETER: the process is gone
+        if ctypes.get_last_error() == 87:
             return False
         raise ctypes.WinError(ctypes.get_last_error())
     try:
         result = kernel.WaitForSingleObject(handle, 0)
-        if result not in (0, 258):  # WAIT_OBJECT_0 or WAIT_TIMEOUT
+        if result not in (0, 258):
             raise ctypes.WinError(ctypes.get_last_error())
         return result == 258
     finally:
@@ -164,9 +144,6 @@ def test_a_task_is_handed_over_carried_out_by_the_worker_and_reported(spawn):
     assert report["state"] == "done" and report["prefix"] == "Notice", core.log()
     assert report["text"] == "The scripted task saw 2 results."
 
-    # The conversation shows the report where the handoff was, with the worker's steps: the search
-    # that found the plugin's tool (decision 2), then the tool by its own name; nothing was spent.
-    # The quick ask was a turn of Raphael's one conversation, so the report is there.
     [conversation] = result(core, "conversations.list")["conversations"]
     [turn] = result(core, "agent.history.list", {"conversation_id": conversation["id"]})["turns"]
     assert (turn["route"], turn["prefix"], turn["text"]) == ("delegate", "Notice", report["text"])
@@ -181,7 +158,6 @@ def test_a_task_is_handed_over_carried_out_by_the_worker_and_reported(spawn):
     ]
     task = turn["task"]
     assert (task["id"], task["cost_usd"], task["tool_calls"]) == (report["task_id"], 0, 3)
-    # Two audit rows, both the worker's, none with an argument or a result.
     audit = result(core, "integrations.audit", {})["entries"]
     assert [(e["tool"], e["tier"], e["approver"], e["outcome"], e["task_id"]) for e in audit] == [
         ("look", None, "auto", "ok", report["task_id"]),
@@ -193,7 +169,6 @@ def test_a_task_is_handed_over_carried_out_by_the_worker_and_reported(spawn):
     assert [c["running"] for c in changes][0] is False and any(c["running"] for c in changes)
     assert changes[-1]["running"] is False and changes[-1]["state"] == "done"
 
-    # The worker was a process of its own, and it goes when the core does.
     wait_for(core, lambda: worker_pids(core))
     [pid] = worker_pids(core)
     assert pid != core.proc.pid and is_alive(pid)
@@ -209,7 +184,7 @@ def test_a_message_while_a_task_runs_joins_it_at_once(spawn):
     ask(core, "[delegate] this one is slow")
     wait_for(core, lambda: tool_call_under_way(core))
     started = time.monotonic()
-    answer = ask(core, "hello there")  # said while the worker is under way: it goes to the work
+    answer = ask(core, "hello there")
     assert answer["steered"] is True
     assert time.monotonic() - started < 10
     result(core, "worker.cancel", {})
@@ -222,15 +197,10 @@ def test_a_task_the_user_stops_ends_quietly_and_the_worker_stays_for_the_next(sp
     core = spawn()
     connect_the_fake_server(core, look="T0", slow="T0")
     ask(core, "[delegate] this one is slow")
-    # The slow tool is under way: its call was written down as sent, and its server may still be
-    # starting (on a busy machine it takes a second or more) or have the call already. The stop
-    # lands in either, and either way the next task must not wait behind the stopped one's server.
     wait_for(core, lambda: tool_call_under_way(core))
     assert result(core, "worker.cancel", {}) == {"cancelled": True}
-    # The stop ends the task and says nothing: no report, no count of the calls it made (R-STOP-01).
     wait_for(core, lambda: stopped(core))
     assert not reports(core)
-    # The next task is carried out as usual.
     ask(core, "[delegate] now look something up")
     wait_for(core, lambda: len(reports(core)) == 1)
     assert reports(core)[0]["state"] == "done"
@@ -249,8 +219,8 @@ def test_a_worker_that_is_killed_interrupts_its_task_and_the_core_goes_on(spawn)
     assert interrupted["state"] == "interrupted" and interrupted["prefix"] == "Notice"
     assert interrupted["text"].startswith("The task was interrupted.")
     time.sleep(1.0)
-    assert len(reports(core)) == 1 and len(worker_pids(core)) == 1  # not started again
-    assert ask(core, "hello again")["text"] == "hello again"  # the assistant is fine
+    assert len(reports(core)) == 1 and len(worker_pids(core)) == 1
+    assert ask(core, "hello again")["text"] == "hello again"
     assert core.close(timeout=30) == 0
 
 
@@ -260,13 +230,11 @@ def test_a_worker_whose_core_dies_ends_by_itself(spawn):
     ask(core, "[delegate] this one is slow")
     wait_for(core, lambda: tool_call_under_way(core) and worker_pids(core))
     [pid] = worker_pids(core)
-    core.kill()  # the core is gone, as if the app crashed (nothing closes its stdin politely)
+    core.kill()
     assert wait_gone(pid), "the worker outlived its core"
 
 
 def test_the_worker_is_not_given_the_core_s_secrets(spawn):
-    # The fake LLM's key is in the core's memory only; a worker's environment holds none of it. (The
-    # worker's modules import no key store: tests/worker/test_isolation.py.)
     core = spawn(OPENROUTER_API_KEY="sk-or-v1-in-the-environment")
     ask(core, "[delegate] what time is it")
     wait_for(core, lambda: reports(core))

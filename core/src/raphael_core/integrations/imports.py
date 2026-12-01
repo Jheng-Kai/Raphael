@@ -1,9 +1,3 @@
-"""MCP definition imports from a fixed list of config files. No login or history is consulted.
-
-Previews retain secret values in memory only and return opaque, short-lived selection ids. A new
-preview replaces the old one; importing revalidates against the current names before saving.
-"""
-
 import json
 import os
 import secrets
@@ -70,8 +64,6 @@ class McpImports:
 
     def discover(self, taken):
         home = self.home
-        # Only these exact configuration paths are ever opened. Symlinks, oversized files and
-        # malformed configs are skipped; project history and authentication stores are not paths.
         desktop = (Path(os.environ.get("APPDATA", home / "AppData/Roaming")) if home == Path.home()
                    else home / "AppData/Roaming") / "Claude/claude_desktop_config.json"
         files = [("Claude Code", home / ".claude.json"), ("Claude Code", home / ".claude/settings.json"),

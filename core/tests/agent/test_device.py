@@ -1,9 +1,3 @@
-"""Tests for the actions on this computer, with fakes in place of Windows.
-
-`WindowsActions` is handed the user32 and kernel32 libraries, `os.startfile` and `subprocess`, so
-none of these tests presses a key, locks a screen, opens a page or touches the clipboard.
-"""
-
 import base64
 import ctypes
 import json
@@ -30,12 +24,12 @@ from raphael_core.agent.opening import SETTINGS_URIS
 
 class FakeUser32:
     def __init__(self, kernel32=None):
-        self.events = []  # (vk, flags)
+        self.events = []
         self.locked = 0
         self.calls = []
-        self.open_failures = 0  # the next OpenClipboard calls fail
+        self.open_failures = 0
         self.set_fails = False
-        self.clipboard = None  # (format, bytes)
+        self.clipboard = None
         self.kernel32 = kernel32
 
     def keybd_event(self, vk, scan, flags, extra):
@@ -70,8 +64,6 @@ class FakeUser32:
 
 
 class FakeKernel32:
-    """Memory that is real, so that the actions' memmove writes somewhere."""
-
     def __init__(self):
         self.buffers = {}
         self.freed = []
@@ -134,15 +126,11 @@ class Rig:
 
 @pytest.fixture
 def rig():
-    return Rig()  # a Start menu with no folders: the tests never read the real one
+    return Rig()
 
 
 def apps_output(apps):
-    """What the PowerShell command prints: the apps as JSON, in base64."""
     return base64.b64encode(json.dumps(apps, ensure_ascii=False).encode("utf-8")) + b"\r\n"
-
-
-# --- keys ----------------------------------------------------------------------------------------
 
 
 def test_the_virtual_key_codes_are_the_windows_ones():
@@ -173,9 +161,6 @@ def test_a_key_that_is_none_of_them_or_pressed_no_times_is_refused(rig, bad):
     with pytest.raises(ValueError):
         rig.actions.press_key(*bad)
     assert rig.user32.events == []
-
-
-# --- locking and opening ---------------------------------------------------------------------------
 
 
 def test_the_screen_is_locked_with_the_windows_call(rig):
@@ -211,7 +196,6 @@ def test_a_page_of_this_computer_or_its_network_or_a_program_is_not_opened(rig, 
 
 
 def test_an_http_page_is_opened_when_it_is_given(rig):
-    # The assistant gives one only when the speaker said "http://" outright.
     rig.actions.open_url("http://example.com/")
     assert rig.started == ["http://example.com/"]
 
@@ -232,9 +216,6 @@ def test_only_a_page_of_the_list_of_settings_is_opened(rig, uri):
     assert rig.started == []
 
 
-# --- the apps in the Start menu --------------------------------------------------------------------
-
-
 def test_the_start_menu_apps_are_listed_with_powershell_in_a_window_nobody_sees(rig):
     rig.run_result = subprocess.CompletedProcess(
         [], 0, stdout=apps_output([{"Name": "計算機", "AppID": "Microsoft.Calc_8wek!App"}])
@@ -244,7 +225,7 @@ def test_the_start_menu_apps_are_listed_with_powershell_in_a_window_nobody_sees(
     args, kwargs = rig.ran[0]
     assert args[:4] == ["powershell", "-NoProfile", "-NonInteractive", "-Command"]
     assert "Get-StartApps | ConvertTo-Json" in args[4]
-    assert "ToBase64String" in args[4]  # so the console's code page cannot garble the names
+    assert "ToBase64String" in args[4]
     assert kwargs["creationflags"] == CREATE_NO_WINDOW == 0x08000000
     assert kwargs["capture_output"] is True and kwargs["timeout"] > 0
 
@@ -325,12 +306,7 @@ def test_an_app_id_that_cannot_be_one_is_refused(rig, app_id):
     assert rig.popened == []
 
 
-# --- the shortcuts of the Start menu ---------------------------------------------------------------
-
-
 def start_menu(tmp_path, *names):
-    """A Start menu folder holding a shortcut for each of `names` (a name with a slash is in a
-    folder)."""
     root = tmp_path / "Programs"
     for name in names:
         path = root / f"{name}.lnk"
@@ -342,7 +318,7 @@ def start_menu(tmp_path, *names):
 def test_the_shortcuts_of_the_start_menu_are_apps_found_without_powershell(tmp_path):
     root = start_menu(tmp_path, "Spotify", "Office/Word", "筆記本")
     rig = Rig(start_menu=[root])
-    rig.run_result = subprocess.CompletedProcess([], 1, stdout=b"")  # PowerShell is no help
+    rig.run_result = subprocess.CompletedProcess([], 1, stdout=b"")
     apps = rig.actions.list_start_apps()
     assert sorted((app.name, Path(app.app_id).name) for app in apps) == [
         ("Spotify", "Spotify.lnk"),
@@ -399,16 +375,13 @@ def test_a_shortcut_outside_the_start_menu_is_not_opened(tmp_path):
     assert rig.started == [] and rig.popened == []
 
 
-# --- the clipboard ---------------------------------------------------------------------------------
-
-
 def test_text_is_put_on_the_clipboard_as_utf16_with_its_terminator(rig):
     rig.actions.copy_to_clipboard("台北 24°C ☁")
     fmt, data = rig.user32.clipboard
     assert fmt == CF_UNICODETEXT == 13
     assert data == "台北 24°C ☁\0".encode("utf-16-le")
     assert rig.user32.calls == ["open", "empty", "set", "close"]
-    assert rig.kernel32.freed == []  # the clipboard owns the memory now
+    assert rig.kernel32.freed == []
     assert rig.kernel32.locked == rig.kernel32.unlocked
 
 
@@ -440,10 +413,7 @@ def test_memory_that_cannot_be_had_is_an_error(rig, failing):
     setattr(rig.kernel32, failing, True)
     with pytest.raises(OSError):
         rig.actions.copy_to_clipboard("x")
-    assert rig.user32.calls == []  # the clipboard was not even opened
-
-
-# --- no device -------------------------------------------------------------------------------------
+    assert rig.user32.calls == []
 
 
 def test_the_null_actions_do_nothing_and_find_no_apps():
@@ -457,13 +427,7 @@ def test_the_null_actions_do_nothing_and_find_no_apps():
     assert actions.list_start_apps() == []
 
 
-# --- macOS ---------------------------------------------------------------------------------------
-
-
 class MacRig:
-    """`MacActions` with its processes, its lock and its folders of apps given: nothing is opened,
-    pressed, locked or copied."""
-
     def __init__(self, folders=(), returncode=0, fail_jxa=False, lock_fails=False):
         self.ran = []
         self.locked = 0

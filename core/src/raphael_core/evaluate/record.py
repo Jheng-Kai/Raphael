@@ -1,16 +1,3 @@
-"""Record the evaluation set: the user reads each prompt aloud and the clips are saved as files.
-
-    uv run python -m raphael_core.evaluate.record --prompts ../eval/dictation_prompts.txt --out ../eval/data
-
-For every prompt, Enter starts the recording and Enter stops it. Prompt number N is saved as
-`NN.wav` (16 kHz, mono, 16-bit PCM) with `NN.txt` beside it, which holds the prompt as the reference
-text: edit it to what was really said if the user read something differently. A clip that is
-already there is kept, so the run can be stopped and continued; the reference text is never
-replaced.
-
-The microphone is opened with sounddevice, and only while a clip is being recorded.
-"""
-
 import argparse
 import logging
 import os
@@ -27,34 +14,26 @@ from raphael_core.evaluate import use_utf8_output
 logger = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16_000
-# A take shorter than this is a slip of the finger, not speech.
 MIN_SECONDS = 0.3
 
 
 class RecordingError(Exception):
-    """The microphone could not be opened or read."""
+    pass
 
 
 class Recorder(Protocol):
     def start(self) -> None:
-        """Begin capturing."""
         ...
 
     def stop(self) -> np.ndarray:
-        """Stop capturing; the audio since `start` as 1-D int16 samples at 16 kHz."""
         ...
 
 
 class SoundDeviceRecorder:
-    """Captures from the microphone with sounddevice (PortAudio): 16 kHz, mono, 16-bit.
-
-    `device` is an index or a part of a device's name; None is the system default input.
-    """
-
     def __init__(self, device: int | str | None = None) -> None:
         try:
             import sounddevice
-        except (ImportError, OSError) as exc:  # OSError: PortAudio itself is missing
+        except (ImportError, OSError) as exc:
             raise RecordingError(f"無法載入 sounddevice：{exc}") from exc
         self._sd = sounddevice
         self._device = device
@@ -87,7 +66,7 @@ class SoundDeviceRecorder:
             try:
                 stream.stop()
                 stream.close()
-            except self._sd.PortAudioError as exc:  # the microphone was unplugged, say
+            except self._sd.PortAudioError as exc:
                 raise RecordingError(f"麥克風中斷了：{exc}") from exc
         if not self._chunks:
             return np.zeros(0, dtype="<i2")
@@ -95,22 +74,16 @@ class SoundDeviceRecorder:
 
 
 def load_prompts(path: Path) -> list[str]:
-    """The lines of the prompts file, without blank lines and without lines that start with #."""
     lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
     stripped = (line.strip() for line in lines)
     return [line for line in stripped if line and not line.startswith("#")]
 
 
 def clip_name(number: int) -> str:
-    """The file name without extension of prompt `number` (counted from 1): 01, 02, ..."""
     return f"{number:02d}"
 
 
 def write_wav(path: Path, pcm: np.ndarray) -> None:
-    """Save 1-D int16 samples as a 16 kHz mono 16-bit PCM WAV file.
-
-    The file appears under its name only once it is complete.
-    """
     path = Path(path)
     part = path.with_name(path.name + ".part")
     try:
@@ -125,7 +98,6 @@ def write_wav(path: Path, pcm: np.ndarray) -> None:
 
 
 def _take(recorder: Recorder, ask: Callable[[str], str]) -> np.ndarray:
-    """One recording: Enter has started it, and it lasts until the user presses Enter again."""
     recorder.start()
     try:
         ask("  錄音中……說完後按 Enter 停止：")
@@ -143,13 +115,6 @@ def record_session(
     say: Callable[[str], None] = print,
     overwrite: bool = False,
 ) -> int:
-    """Walk through `prompts`, record each, and save the clips in `out_dir`. Returns how many
-    clips were saved.
-
-    Per prompt: Enter starts, "s" skips it, "q" ends the session. After a take, Enter keeps it and
-    "r" records it again. A take shorter than MIN_SECONDS is refused. The end of the input, or
-    Ctrl-C, ends the session; what was saved stays.
-    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     saved = 0
@@ -176,7 +141,7 @@ def record_session(
                     continue
                 write_wav(wav, pcm)
                 reference = wav.with_suffix(".txt")
-                if not reference.exists():  # the user may have corrected it
+                if not reference.exists():
                     reference.write_text(prompt + "\n", encoding="utf-8", newline="\n")
                 say(f"  已儲存 {wav.name}")
                 saved += 1

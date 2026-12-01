@@ -29,7 +29,6 @@ describe("keyFieldAction", () => {
   });
 });
 
-/** A page root that remembers its listeners, and fields to aim events at. */
 function fakeHost() {
   const handlers: Record<string, (e: unknown) => void> = {};
   const host = {

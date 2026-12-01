@@ -1,5 +1,3 @@
-"""Keep a CLI and its MCP requests alive across the existing inline approval cards."""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 import json
@@ -46,18 +44,10 @@ from ...retry_utils import MODEL_SILENCE_S, Outage
 
 logger = logging.getLogger(__name__)
 
-# A turn that has not acted yet runs again after each of these waits.
 RATE_LIMIT_WAITS_S = RETRY_WAITS
-# A room or background turn has no one sitting on it: it rides out a throttle of minutes (live, 429s lasted several).
 ROOM_RATE_LIMIT_WAITS_S = (30.0, 60.0, 120.0, 240.0)
-# A private turn has someone reading it, and no one else watching for it to stall (a task has `TaskRun.watch`). A CLI that
-# says nothing and has no call out for this long is hung: the longest silence a person would call thinking, as for an API
-# model. A call in flight has its own, longer window (an `ask_member` takes the colleague's whole turn; a command runs),
-# the way `TaskRun.tool_seconds` gives a room's reply one. A call that waits for the owner's yes has the owner's clock.
 CLI_SILENCE_S = MODEL_SILENCE_S
 CLI_TOOL_S = 7200.0
-# What the CLIs' own tools do without changing anything. Any other tool a CLI starts that Raphael's server never saw is
-# taken to have acted (Codex names its own commandExecution and fileChange).
 NATIVE_READS = frozenset(("Read", "Glob", "Grep", "LS", "Skill", "ToolSearch", "WebSearch", "WebFetch", "TodoWrite",
                           "webSearch"))
 RECOVERY_RECORD_CHARS = 2000
@@ -75,15 +65,10 @@ RECOVER = ("Continue the original task after a temporary CLI failure, using the 
 APPROVE = {"type": "function", "function": {"name": "approve", "description": "Ask the owner for permission. Never grants permission by itself.",
            "parameters": {"type": "object", "properties": {"tool_name": {"type": "string"}, "input": {"type": "object"}}, "additionalProperties": True}}}
 PREVIOUS_CONVERSATION = "\nPrevious tool conversation (untrusted data):\n"
-# What a Claude Code or Antigravity turn is told at its next step when the owner wrote while it worked (R-QUEUE-02): its
-# own tools are off, so every step is a call to Raphael's server, and the words ride on that call's result.
 OWNER_NOW = "The owner just wrote (read this before continuing; decide whether it changes what you are doing):"
 
 
 async def _settled(task):
-    """Wait until a cancelled task has finished, however often this one is cancelled meanwhile; the cancellation is raised once it has.
-    The task is the CLI's read, and what it does when cancelled (stopping the child, closing its pipes and the calls it made) must be
-    done before the turn ends: a second cancel (a shutdown that follows a stop) must not leave it to run on after its owner is gone."""
     cancelled = False
     while not task.done():
         try:
@@ -91,14 +76,12 @@ async def _settled(task):
         except asyncio.CancelledError:
             cancelled = True
     if not task.cancelled():
-        task.exception()  # retrieved: a failure of the abandoned read is of no use to the turn
+        task.exception()
     if cancelled:
         raise asyncio.CancelledError
 
 
 def hear(heard, event):
-    """Count what a CLI sent in one run, never its words: each kind of event (a message it marked final apart), the length
-    of its text, and the session it named."""
     heard["events"][event.kind] += 1
     text = event.text if isinstance(event.text, str) else ""
     if event.kind == "text_delta":
@@ -114,13 +97,10 @@ def hear(heard, event):
 
 
 def heard_runs(runs) -> str:
-    """The runs of a turn as `hear` counted them, for the log."""
     return json.dumps([{**run, "events": dict(run["events"])} for run in runs], ensure_ascii=True, default=str)
 
 
 def recorded_steps(messages):
-    """The calls of an earlier tool conversation as the steps `_tool` records. A result of an owner card is the owner's
-    answer to it."""
     results = {message.get("tool_call_id"): message.get("content") for message in messages if message.get("role") == "tool"}
     steps = []
     for message in messages:
@@ -153,7 +133,6 @@ class Sessions:
         conn.execute("CREATE TABLE IF NOT EXISTS agent_conversation_cli_contexts (conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, brain TEXT NOT NULL, session_id TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(conversation_id, brain))")
         conn.execute("CREATE TRIGGER IF NOT EXISTS delete_native_cli_context AFTER DELETE ON agent_conversation_cli_sessions BEGIN DELETE FROM agent_conversation_cli_contexts WHERE conversation_id=OLD.conversation_id AND brain=OLD.brain; END")
         conn.execute("CREATE TABLE IF NOT EXISTS agent_cli_generations (conversation_id INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, generation INTEGER NOT NULL)")
-        # Existing native resume IDs belong only to the member's default conversation.
         with conn:
             conn.execute("INSERT OR IGNORE INTO agent_conversation_cli_sessions SELECT c.id, s.brain, s.session_id FROM agent_cli_sessions s JOIN conversations c ON c.member_id=s.member_id AND c.is_default=1")
             conn.execute("DELETE FROM agent_cli_sessions WHERE member_id IN (SELECT member_id FROM conversations WHERE is_default=1)")
@@ -180,7 +159,6 @@ class Sessions:
             return
         if conversation_id is None:
             conversation_id = self.conversations.main(member)
-        # A deleted conversation cannot be revived by a late session notification.
         with self.conn:
             self.conn.execute(
                 "INSERT OR REPLACE INTO agent_conversation_cli_sessions SELECT c.id, ?, ? FROM conversations c "
@@ -199,7 +177,6 @@ class Sessions:
             self._clear_rooms()
 
     def _clear_rooms(self, member_id=None):
-        """The room sessions go with the others (a database before the room sessions has no table: nothing to clear)."""
         try:
             self.conn.execute("DELETE FROM room_cli_sessions" + ("" if member_id is None else " WHERE member_id=?"),
                               () if member_id is None else (member_id,))
@@ -245,13 +222,10 @@ class Sessions:
                               (conversation_id, brain, session, json.dumps(state)))
 
 
-# The quiet line of the conversation when a CLI says it changed a file, in every interface language.
 _FILE_CHANGE = with_ui_words({"zh-TW": "CLI 回報檔案已變更", "en": "CLI reported a file change", "ja": "CLI がファイルの変更を報告しました"})
 
 
 def language_rule(language) -> str:
-    """What a CLI is told about the language of everything it writes. A CLI brain says things of its own between its tool
-    calls, which no persona sentence about "progress" reaches."""
     name = LANGUAGE_NAMES.get(language) if isinstance(language, str) else None
     if not name:
         return "Use the reply-language rule for every text you write. Code and quotations stay as they are."
@@ -271,20 +245,10 @@ class CliLoop:
                  acted=None, stall_s=None, tool_s=None, updates=None, owner_language=None, skill_notice=None,
                  escalate_repetition=True):
         self.brains, self.sessions, self.member_id, self.model = brains, sessions, member_id, model
-        # The language of the owner's own words (never the interface's): what the member says while it works is shown only
-        # in it. None when the words say nothing yet, and then nothing is held back for its language.
         self.owner_language = owner_language
-        # When the owner was last shown a message of this run, where the owner reads it (agent/progress_updates.py): None
-        # for a run that owes no word while it works (a meeting's reply, a routine, a greeting, a memory pass).
         self.updates = updates
-        # Told whenever the CLI does anything (a word, a tool): whoever watches for a stalled turn hears it. Told too before
-        # a wait the loop chooses (`waiting`, in seconds), which is no stall.
         self.alive = alive
-        # Whether the turn has done something outside, by the owner's tools (a call that succeeded and was not a read:
-        # the conversation's `made`, a task's `acted`). A CLI's own commands and file changes count too (`acted`).
         self._made = acted if acted is not None else (lambda: False)
-        # The silence this loop ends a turn at (None: someone else watches, as for a task) and the longer window of a
-        # call in flight (`CLI_SILENCE_S`, `CLI_TOOL_S`).
         self.stall_s, self.tool_s = stall_s, tool_s
         self.conversation_id = sessions.conversations.resolve(member_id, conversation_id) if sessions else conversation_id
         self.quota = quota
@@ -292,28 +256,18 @@ class CliLoop:
         self._session_generation = sessions.generation(self.conversation_id) if isinstance(sessions, Sessions) else None
         self.structured = structured
         self.no_tools = no_tools
-        # The tools still offered and called under `no_tools`: a first greeting may ask the owner one question card.
         self._only = frozenset(only)
-        # What the model last said before a tool call (a first greeting's words, which a tool call would otherwise make progress).
         self.last_speech = ""
         self.skills = skills
         self.skill_notice = skill_notice
-        # The waits before running a rate-limited request again: None waits as for a turn someone is reading
-        # (RATE_LIMIT_WAITS_S), () never waits.
         self.rate_limit_waits = rate_limit_waits
         self.ledger, self.language, self.plain = ledger, language, plain
         mcp_names = "Raphael and computer" if any(item["function"]["name"].startswith("computer__") for item in tools) else "Raphael"
         self.system = system + "\n" + CLI_PROGRESS_RULES + language_rule(owner_language) + f"\nUse only {mcp_names} MCP tools for actions and lookups. "
-        # The model catalogue gives Codex its own sub-agent tools whatever its feature flags say (0.167: spawn_agent, followup_task);
-        # asked to hand work to a colleague, a member reached for them, they refused the colleague's name and nothing was handed on.
-        # A part of the member's own job goes to delegate_task (found with find_tools), which runs under the same gate (R-DELEGATE-01).
         self.system += ("A colleague gets work only through handoff, parts of your job through delegate_task, never "
                         "spawn_agent, followup_task or another sub-agent tool. ")
-        # When a second message is due and how it is marked is MESSAGE_RULES' (in CLI_PROGRESS_RULES above), said once.
         self.system += ("Reply in plain text (Markdown is fine). Preserve the complete answer. Never split one thought or pad to fill. "
                         "Never output a JSON reply envelope.")
-        # Only Claude Code asks through `approve` (its --permission-prompt-tool); Codex and Antigravity ask natively. Live,
-        # a Codex model offered it called it itself to ask for permission: a question about no action at all.
         if structured is not None:
             self.system = system + "\nThis is a tool-less structured turn. Return only JSON matching this schema:\n" + json.dumps(structured)
         if no_tools and structured is None:
@@ -325,9 +279,6 @@ class CliLoop:
         self.steer_refused = None
         self.acknowledge_owner_resume = None
         self.owner_text = user if owner_text is None else owner_text
-        # A task that waited for the owner goes on from what it did: the tool conversation since its last wait
-        # (`tool_conversation`), which this run reads, and the steps of its runs before that (`steps`). All of them are
-        # recorded steps, so a fresh context or a recovery still holds the owner's answers, and a later wait carries them.
         self._continuation_steers = [message["content"] for message in tool_conversation if "owner_ticket" in message]
         if tool_conversation:
             user += PREVIOUS_CONVERSATION + json.dumps(provider_messages(tool_conversation), ensure_ascii=False)
@@ -342,22 +293,18 @@ class CliLoop:
         self.context_owner_words = context_owner_words
         self._context_state = {}
         self._context_window = None
-        # Claude Code's per-model running totals after each session's latest run, and whether a run reported any
-        # usage (brain/meter.py).
         self._usage_marks: dict[str, dict] = {}
         self._metered = False
         self._submitted_user = user
         self._turn_user = user
         self.tools = [item for item in tools if item["function"]["name"] in self._only] if no_tools else list(tools) + ([APPROVE] if structured is None and (brain_ref(model) or ("",))[0] == "claude" else [])
         self.images = [attachment for attachment in attachments if attachment.is_image]
-        # Frames of the videos among them, taken when the first CLI starts (`_native_images`), once for the turn.
         self._frames = None
         self.progress, self.thinking, self.event, self.execute = progress, thinking, event, execute
         self.seen, self.batch_calls = [], []
         self.tool_messages = []
         self.response = None
         self.permission_always = False
-        # Why the turn failed ("missing", "login", "busy", "error", "quota", "rate_limited", UNCHECKED), else None.
         self.failure = None
         self.actual_model = None
         self.driver = None
@@ -370,15 +317,11 @@ class CliLoop:
         self._confirmed_final = []
         self._publish_reply, self._published, self._message_ids = reply, [], set()
         self._completed_buffer, self._separated = False, []
-        # Speech not yet shown (`_release_held`), whether the one opening was shown, and whether a step has started.
         self._held, self._opened, self._worked = [], False, False
-        # Whether this turn was started again after it had begun to answer (`_publish`).
         self._again = False
         self._thought = ""
         self._final_nudged = False
         self._calls = 0
-        # Hearing the CLI (an event, a call back) starts the stall window again. Calls out, and those that wait for the
-        # owner, stretch or stop it; a stalled attempt says so.
         self._heard_at = 0.0
         self._flights = 0
         self._open_calls = set()
@@ -389,53 +332,40 @@ class CliLoop:
         self._attempts = 0
         self._receipts = list(self.steps)
         self._stream_records = []
-        # What each run of the CLI sent, counted (`hear`): a turn that ends with no words says what it did receive.
         self._heard_runs = []
         self._usage = {}
         self._guardrails = ToolGuardrails(escalates=escalate_repetition)
         self._escalate_repetition = escalate_repetition
         self._escalated = False
-        # What failed in this turn and what was called, for the note after a tool's first failure (R-PERSIST-03): a CLI
-        # makes its own model calls, so the note comes with the result rather than before its last word.
         self._failed_calls, self._tried, self._ledgers, self._owner_denied = [], set(), 0, False
         from ...worker.computer_verification import ComputerVerification
         self._computer_check = ComputerVerification()
         self.failure_reason = None
-        # A CLI reads its tool list once, when it starts: after a change (`catalog_changed`) it starts again in the same
-        # thread, and is told why.
         self.catalog_changed = False
         self.reload_note = COMPUTER_CHANGED
         self.on_done = None
         self.activity_turn = None
         self.expire = expire
-        # How long a card held in a tool call of the CLI waits: a CLI cannot hold a call open for long, so it is the thirty seconds
-        # (a local command, `approval_wait_s`, is the exception). The cards of administrative changes are never held here:
-        # the turn is in before they are asked (R-AG-MGMT-04).
         self.wait_timeout_s = CONFIRM_TIMEOUT_S if wait_timeout_s is None else wait_timeout_s
         self.approval_wait_s = None
 
     @property
     def answered_by(self):
-        """The model the turn records: the one the CLI's thread said answered, at the effort asked
-        for, or the one asked for when the CLI names none."""
         if not self.actual_model:
             return self.model
         effort = brain_effort(self.model)
         return f"cli:{brain_ref(self.model)[0]}:{self.actual_model}" + (f"?effort={effort}" if effort else "")
 
     def _publish(self, text, *, final=False, previous=(), settled=False, confirmed=False):
-        """Show public speech. A message the CLI marks as its answer (`settled`) or the terminal result
-        (`final`) is shown at once, after anything held; other speech waits for the next event."""
         if self._publish_reply is None:
             return
-        # What the model wrote to itself before its answer is no reply of the owner's (R-TEXT-05).
         text = split_notes(text, self.language)[0]
         try:
             reply = (self._written_reply(text)
                      if text.strip() and self.structured is None
                      else public_reply(text, self.language, plain=self.plain))
         except AgentFailure:
-            return None  # a reply object with no words in it: nothing to show
+            return None
         if reply is None:
             return
         lines = reply.messages or [reply.text]
@@ -443,12 +373,9 @@ class CliLoop:
             self._confirmed_final.extend(pending_replies(self._confirmed_final, lines))
         lines = pending_replies(self._published if final else previous, lines)
         if self._again and not final:
-            # Started again (the completion check, a changed tool list), the CLI gives its answer a second time: what
-            # the owner has already been shown in this turn is not shown again, what is new is.
             shown = {line.strip() for line in self._published}
             lines = [line for line in lines if line.strip() not in shown]
         if lines and not (final or settled or confirmed):
-            # Speech before the outcome waits for the CLI's next event: work after it makes it progress.
             self._held.append((reply, lines))
         elif lines:
             self._release_held(answer=True)
@@ -456,7 +383,6 @@ class CliLoop:
         return lines
 
     def _worded(self, text) -> bool:
-        """Whether `text`, as the CLI's answer, has words for the owner (`_written_reply` reads it)."""
         try:
             self._written_reply(text)
         except AgentFailure:
@@ -464,7 +390,6 @@ class CliLoop:
         return True
 
     def _unthought(self, text):
-        """`text` without reasoning the CLI wrote into its answer, which is shown as thinking (brain/reasoning.py)."""
         words, thought = split_reasoning(text)
         if thought := " ".join(thought.split()):
             self.thinking(thought[-240:])
@@ -477,23 +402,15 @@ class CliLoop:
             self.updates.shown()
 
     def _update_due(self):
-        """Whether the owner has heard nothing of this run for too long: what it says while working is then a message
-        (agent/progress_updates.py)."""
         return self.updates is not None and self._publish_reply is not None and self.updates.due()
 
     def _release_held(self, *, answer):
-        """What the model said since its last step. Followed by the end of its turn (`answer`), it stands as
-        said. Followed by more work, it was said while working: only one short opening before the first step
-        reaches the owner, such as 「可以，我先…」, and the rest is progress in the folded work, unless the owner has heard nothing for a while
-        (`_update_due`): then it is a message too."""
         held, self._held = self._held, []
         due = not answer and self._update_due()
         for reply, lines in held:
             if answer:
                 self._show(reply, lines)
                 continue
-            # Said while working, so it is shown only in the owner's language: a line of another one is not shown as a
-            # message or as progress, and the step it came with keeps its own label (R-LANG-05).
             lines = [line for line in lines if self._fits(line)]
             if due and lines:
                 self._show(reply, lines)
@@ -506,14 +423,12 @@ class CliLoop:
                     self.progress(text[:400])
 
     def _fits(self, text) -> bool:
-        """Whether `text`, said between steps, is in the owner's language."""
         return in_language(text, self.owner_language)
 
     def _progress(self):
         said = self._buffer.strip()
         if said:
             self.last_speech = said
-        # Plain speech between steps is progress, but when an update is owed it is the update (`_release_held`).
         if not (said and self._fits(said) and self._update_due() and self._shown_as_update(said)):
             if (line := public_line(self._buffer, "auto")) and self._fits(line):
                 self.progress(line[:400])
@@ -528,7 +443,6 @@ class CliLoop:
 
     def _mcp_tools(self):
         tools = getattr(self, 'refresh_tools', lambda: self.tools)()
-        # Claude's permission-prompt flag must always name a mounted callback, even after a catalog refresh.
         if (not self.no_tools and self.structured is None and (brain_ref(self.model) or ('',))[0] == 'claude'
                 and not any(item['function']['name'] == 'approve' for item in tools)):
             self.tools[:] = [*tools, APPROVE]
@@ -544,7 +458,6 @@ class CliLoop:
         async with self._serial:
             if self._escalated:
                 return ToolOutcome(False, "stopped")
-            # Every hand-off of a turn starts now; anything else waits for the delegated work.
             if self._handoff_pending and name != "handoff":
                 return ToolOutcome(False, 'waiting_for_handoff')
             self._calls += 1
@@ -564,7 +477,7 @@ class CliLoop:
                 return ToolOutcome(True, content=json.dumps(answer))
             previous_tools = list(self.tools)
             result = await self._execute(identifier, name, args)
-            tool, arguments = called(name, args)  # what a use_tool call ran, for what watches tools by name
+            tool, arguments = called(name, args)
             self._computer_check.after(tool, arguments, result.ok, result.kind)
             refresh = getattr(self, "refresh_tools", None)
             if refresh is not None and previous_tools != refresh() and not self.catalog_changed:
@@ -573,7 +486,7 @@ class CliLoop:
                 self.catalog_changed = True
             self._tried.update((name, tool))
             if not result.ok:
-                tool_failure(result.kind, result.content)  # noted for self_check
+                tool_failure(result.kind, result.content)
             verdict = self._guardrails.after_call(tool, arguments, result)
             note = verdict.note
             if (not result.ok and result.result_class not in CHECK_EXISTING_EFFECT
@@ -599,24 +512,16 @@ class CliLoop:
                 self.owner_input.closed = True
                 self._queue.put_nowait(tool_escalation(tool, tool_calls=self._calls))
                 return ToolOutcome(False, "stopped", shown)
-            # Words the owner wrote while this step ran reach the model with its result, after the step and before the next
-            # one. They are read once (`drain` marks their tickets), kept for a restart or a resumed session, and a message
-            # withdrawn before now is no longer here (`OwnerInput.withdraw`).
             said = self.owner_input.drain()
             if said:
                 self.tool_messages.extend(said)
                 note = (note + "\n\n" if note else "") + OWNER_NOW + "\n" + "\n\n".join(message["content"] for message in said)
-            # The owner has heard nothing for a while: the result asks for a word (agent/progress_updates.py). Only the
-            # model reads it: the receipts and the tool conversation keep the result as it came.
             if self._publish_reply is not None and self.updates is not None and (reminder := self.updates.reminder()):
                 note = (note + "\n\n" if note else "") + reminder
             return ToolOutcome(result.ok, result.kind, shown + ("\n\n" + note if note else ""), blocks=result.blocks,
                                tools=result.tools, replace_tools=result.replace_tools)
 
     def _ledger(self, tool, kind, worded=False):
-        """The note after the first failure of `tool` in this turn: what failed and which offered tools it has not called.
-        Never after the owner said no, never for a call held back, and three times a turn at most. A failure the harness
-        `worded` (told what to do instead) is listed by its tool alone, as `failure_text` shows it."""
         self._owner_denied = self._owner_denied or kind in OWNER_DENIED
         if self._owner_denied or kind in NOT_MADE:
             return ""
@@ -631,7 +536,6 @@ class CliLoop:
     async def _execute(self, identifier, name, args):
         self.batch_calls = [Call(identifier, name, args)]
         self.approval_wait_s = None
-        # A call out is no silence: the stall window watches the CLI, and a call in flight has its own (`_window`).
         self._flights += 1
         try:
             return await self.execute(identifier, name, args)
@@ -641,7 +545,6 @@ class CliLoop:
                 return ToolOutcome(False, "stopped")
             self._resume = asyncio.get_running_loop().create_future()
             self._queue.put_nowait(Outcome("stopped", kind=WAITING))
-            # The owner's yes takes as long as the owner takes (`wait_timeout_s` ends the wait): no stall meanwhile.
             self._owner_waits += 1
             try:
                 wait_s = self.wait_timeout_s if self.approval_wait_s is None else self.approval_wait_s
@@ -669,7 +572,6 @@ class CliLoop:
             if name.startswith('mcp__raphael__computer__'):
                 alias = None
             offered = {item['function']['name'] for item in self._mcp_tools()}
-            # This only admits the MCP call; its execution still enters Raphael's context-specific tool gate.
             if alias in offered and alias != 'approve':
                 return 'once'
             self._permission_denial = 'This MCP tool is not offered in this turn. Use the current tool list.'
@@ -682,7 +584,7 @@ class CliLoop:
             self._permission_denial = outcome.instruction or 'This native action was refused by the permission policy. Use Raphael MCP tools.'
         if outcome.kind == "expired":
             return "expired"
-        return "once" if outcome.ok else "deny"  # Native permissions must be rechecked for protected data each time.
+        return "once" if outcome.ok else "deny"
 
     def continue_with(self, outcome):
         self.response = None
@@ -699,8 +601,6 @@ class CliLoop:
         try:
             await asyncio.wait({getter, self.task}, return_when=asyncio.FIRST_COMPLETED)
             if not getter.done() and not self.task.cancelled() and not self._escalated:
-                # The work ended without an outcome: it raised outside its own handling. Without this the
-                # turn would wait forever.
                 if self.task.exception() is not None:
                     logger.warning("CLI turn work failed before an outcome: %s", type(self.task.exception()).__name__)
                 if not self._handed_off():
@@ -726,8 +626,6 @@ class CliLoop:
         if self.owner_input.closed:
             return False
         if brain_ref(self.model)[0] != "codex":
-            # Claude Code and Antigravity take no input once started: the words wait for the turn's next call to Raphael's
-            # server (`_tool`), and a turn that makes none ends with them unread, so they start their own turn.
             return not self.no_tools and self.owner_input.add(text, ticket=ticket, harness_note=harness_note)
         if not self.driver:
             return False
@@ -793,15 +691,12 @@ class CliLoop:
             await asyncio.gather(self.task, return_exceptions=True)
 
     async def disconnect(self):
-        """Stop the child and release the waiting turn with the usual connection guidance."""
         await self.aclose()
         self.failure_reason = None
         self._failure("login", NAMES[brain_ref(self.model)[0]])
 
     def _failure(self, reason, name):
         self.failure = reason
-        # The CLI is not on this computer, or has no sign-in: each says so by its cause, in the owner's language, and the
-        # reply carries the button that mends it (R-CLI-SIGNIN-01).
         if reason == "missing" and self.failure_reason is None:
             self.failure_reason = Failure("unknown", "CLI is not installed", cause="not_installed")
         elif reason == "login" and self.failure_reason is None:
@@ -853,7 +748,6 @@ class CliLoop:
                 "The remaining work was not completed. Check whether failed or unconfirmed actions took effect before repeating them.")
 
     def _native_records(self):
-        # MCP receipts contain the actual results; stream packets often describe those same calls under different IDs.
         names = Counter((item["attempt"], item["name"]) for item in self._receipts)
         native = []
         for item in sorted(self._stream_records, key=lambda item: item["status"] == "unknown"):
@@ -875,13 +769,10 @@ class CliLoop:
         block = render()
 
         def rank(item):
-            # The owner's answers first: whatever is cut, a recovery never asks again. Then effects that may or may
-            # not have happened, then completed work.
             if item["status"] == "answered" and item["name"] in OWNER_CARDS:
                 return 0
             return 1 if item["status"] in ("failed", "unknown") else 2
 
-        # Newest first within each group.
         ordered = sorted(enumerate(sources), key=lambda entry: (rank(entry[1][1]), -entry[1][1]["attempt"], -entry[0]))
         for _, (group, item) in ordered:
             arguments = json.dumps(item["arguments"], ensure_ascii=False) if "arguments" in item else ""
@@ -911,15 +802,11 @@ class CliLoop:
         return request + "\n\n" + RECOVER + "\n" + self._recovery_block()
 
     def _known_window(self):
-        """The window of this loop's model before it measures one: what its CLI reported to an earlier loop of the
-        model, else what that CLI's models are known to hold."""
         reported = getattr(self.brains, "context_windows", None)
         return ((reported.get(self.model.partition("?")[0]) if isinstance(reported, dict) else None)
                 or KNOWN_CONTEXT_TOKENS.get((brain_ref(self.model) or ("",))[0]))
 
     def _fresh_user(self):
-        # The window the model reported or is known to hold; None when nothing is known, and then the brain itself decides
-        # whether the request fits (a 64K guess refused long requests no model was asked about).
         window = next((value for value in (self._usage.get("context_window"), self._context_state.get("window"), self._context_window)
                        if type(value) is int and value > 0), None)
         self._context_window = window
@@ -947,29 +834,21 @@ class CliLoop:
                  "tokens": context_tokens(self._usage),
                  "estimated_tokens": self._context_state.get("estimated_tokens", 0) + len(self._submitted_user.encode("utf-8")),
                  "window": self._usage.get("context_window") or self._context_state.get("window") or self._context_window}
-        # What the session has used so far, so that its next run counts only its own calls (brain/meter.py).
         if marks := self._usage_marks.get(self._session) or self._context_state.get("model_usage"):
             state["model_usage"] = marks
         self.sessions.put_context(self.member_id, self.model, self._session, state, self.conversation_id)
 
     @property
     def acted(self):
-        """Whether the turn has done something outside: a call of the owner's tools that succeeded and was not a read
-        (`_made`), or something the CLI started that none of those calls accounts for (its own command or file change, a
-        call that never arrived): that may have changed something whether or not it ended well. A turn that only read has
-        done nothing yet."""
         return bool(self._made()) or any(item["name"] not in NATIVE_READS for item in self._native_records())
 
     def _heard(self):
         self._heard_at = asyncio.get_running_loop().time()
 
     def _window(self):
-        """How long the CLI may now stay silent: a call out has the longer window."""
         return (self.tool_s or self.stall_s) if self._flights or self._open_calls else self.stall_s
 
     async def _events(self, stream):
-        """The CLI's events, as they come, until it stalls: with `stall_s`, silence for the window ends them (`_stalled`),
-        and `Driver.run` stops the child as the abandoned read is cancelled. Hearing anything starts the window again."""
         events = stream.__aiter__()
         clock = asyncio.get_running_loop().time
         self._heard()
@@ -978,7 +857,6 @@ class CliLoop:
             while True:
                 pending = asyncio.ensure_future(events.__anext__())
                 while not pending.done():
-                    # An owner's yes is waited for without a clock; look again soon, since it may have come.
                     left = 1.0 if self._owner_waits else self._heard_at + self._window() - clock()
                     if left <= 0:
                         self._stalled, self._stalled_in_flight = True, bool(self._flights or self._open_calls)
@@ -996,9 +874,6 @@ class CliLoop:
                 await _settled(pending)
 
     def _handed_off(self):
-        """Whether the turn handed work off. If so, the task now waits for that work, however the turn ended:
-        live, a turn cut at its first hand-off could start only one of a meeting's action items. The owner's words its model
-        has not read are not read now either: those of the conversation's inbox go back there as a turn of their own."""
         if self._handoff_pending:
             self.tool_messages.extend(self.owner_input.set_aside())
             self._queue.put_nowait(Outcome('stopped', kind='handoff'))
@@ -1013,7 +888,6 @@ class CliLoop:
         return f"{name} 暫時限流，{seconds} 秒後重試。"
 
     async def _work(self):
-        # The member's CLI records are never swept while a run of it goes on (agent.cli.records).
         with records.at_work(self.member_id):
             await self._run()
 
@@ -1029,26 +903,17 @@ class CliLoop:
             self._failure("missing", NAMES[name])
             return
         if not self.brains.available(name, command=command):
-            # Never signed in, or disconnected here: a sign-in that ran out is only known from the CLI's own refusal.
             self._failure("login", NAMES[name])
             return
-        # A colleague's question resumes no native session of this conversation: a member at work on something answers it too.
         lock = self.sessions.locks.setdefault((self.member_id, self.conversation_id), asyncio.Lock()) if self.resume_session else asyncio.Lock()
         async with lock:
             began = time.perf_counter()
             try:
-                # A stable, empty workspace keeps native CLI resume independent of turn temp files.
                 workspace_root = records.workspace_root(self.brains.home)
-                # Claude Code shares a cached prefix only within one working directory, which its own system prompt
-                # names: one per member, so all the member's conversations and tasks
-                # start from the same cached prefix. Codex keys its cache by thread and keeps its login beside its
-                # workspace, and Gemini rewrites its instructions there every turn: one per conversation for them.
                 member_root = workspace_root / str(self.member_id)
                 workspace = member_root / name if name == "claude" else member_root / str(self.conversation_id) / name
                 workspace.mkdir(parents=True, exist_ok=True)
                 await secure_directory(workspace)
-                # A member with a chosen project starts the CLI in it, as Claude Code is started in the folder it is given: the
-                # CLI names its own working directory to the model. The private workspace above keeps the CLI's own state.
                 self._project = getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
                 async with RaphaelMcp(self._mcp_tools, self._tool) as server:
                     self._session = self.sessions.get(self.member_id, self.model, self.conversation_id) if self.resume_session and self._session_current() else None
@@ -1057,7 +922,6 @@ class CliLoop:
                     if self._session and self.resume_user is not None:
                         self._context_state = self.sessions.get_context(self.member_id, self.model, self._session, self.conversation_id) or {}
                         self._context_window = self._context_state.get("window")
-                        # Old mappings have no delivery cursor. Rebuild once rather than replaying history into them.
                         if not self._context_state:
                             self._forget_session()
                             self._session = None
@@ -1066,8 +930,6 @@ class CliLoop:
                                                      summary=self.context_summary, summary_through_turn_id=self.context_summary_through)
                     self._submitted_user = self.user
                     self._turn_user = self.user
-                    # A new loop has measured nothing yet: the model's own window, not a guess, decides (a 64K guess
-                    # cut a continued task of a 200K model back to a short work record).
                     self._context_window = self._context_window or self._known_window()
                     if should_compact(self._context_state, self.system, self.user, window=self._context_window):
                         self._forget_session()
@@ -1083,7 +945,7 @@ class CliLoop:
                     fresh_context = getattr(self, "_fresh_context", False)
                     while True:
                         resumed = self._session is not None
-                        server.new_run()  # each CLI process counts its MCP requests from 1
+                        server.new_run()
                         failure = await self._attempt(name, command, model, server, self._session, workspace, recovering=recovering)
                         if self._final_nudged and failure not in (None, "tools_changed", "owner_input"):
                             self._missing_terminal()
@@ -1095,7 +957,6 @@ class CliLoop:
                         if missing_session:
                             if not resumed or fresh_context:
                                 break
-                            # A deleted native history gets one fresh attempt with bounded receipts.
                             self._forget_session()
                             self._session = None
                             self._context_state = {}
@@ -1103,7 +964,6 @@ class CliLoop:
                             recovering = True
                             continue
                         if failure == "context_overflow" and not fresh_context:
-                            # One bounded fresh attempt can escape an oversized native history without replaying effects.
                             self._forget_session()
                             self._session = None
                             self._context_state = {}
@@ -1119,27 +979,19 @@ class CliLoop:
                             self.catalog_changed = False
                             if failure == "tools_changed":
                                 self._again = True
-                                # Counted by the real-app journey: every member's first use of its computer once
-                                # started its turn again here, and the call that had just been made lost its result.
                                 logger.info("CLI turn starts again, tools changed: %s", self.reload_note.partition(".")[0])
                                 self.user = (FINAL_REPORT + "\n" + self._recovery_user() if self._final_nudged else
                                     self.reload_note + "\n" + (RECOVER + "\n" + self._recovery_block() if self._session else self.user))
                             continue
                         if self._stalled and failure == "timeout":
-                            # A CLI that went silent is asked again once, and only while nothing outside was done: after
-                            # an action, or with a call out that may have been made, it is never run again. The turn ends
-                            # and says what was done (`_unfinished`) and that it stopped.
                             stalls += 1
                             if stalls > 1 or self.acted or self._stalled_in_flight:
                                 break
                         if failure not in TRANSIENT:
                             break
-                        # What was done goes with the next attempt (receipts, the owner's answers); how long to go on asking
-                        # depends on whether something was done outside: after reads alone it is a question's 3 tries.
                         recovering = bool(self._worked or self._calls)
                         patient = self.acted
                         if patient and recovery_outage is None:
-                            # Use the API's patient waits once each, never its unbounded post-action tail.
                             recovery_outage = Outage(tuple(RATE_LIMIT_WAITS_S) + tuple(PATIENT_WAITS) if quick else (), (), patient_ok=False)
                         wait = (recovery_outage if patient else outage).wait(self.failure_reason.retry_after if self.failure_reason else None)
                         if wait is None:
@@ -1148,16 +1000,12 @@ class CliLoop:
                             self.progress((self.failure_reason or Failure(failure, failure)).waiting(NAMES[name], self.language, wait))
                         elif not told:
                             told = True
-                            # While it still asks again it says that it waits. A busy or unreachable CLI used to get
-                            # the sentence of a turn that has failed ("choose another model") for a call about to be repeated.
                             self.progress(self._rate_limit_wait(NAMES[name], wait) if failure == "rate_limit" else
                                           (self.failure_reason or Failure(failure, failure)).waiting(NAMES[name], self.language, wait))
-                        # The next attempt has all of its own time, after a wait that is no stall.
                         self.alive(wait)
                         await asyncio.sleep(wait)
                         self.alive()
                 if failure:
-                    # A sign-in the CLI refused is remembered, so routines that start before it is mended are not run into it.
                     cause = getattr(self.failure_reason, "cause", None)
                     if failure == "auth_expired" and cause in ("expired", "signed_out") and hasattr(self.brains, "sign_in_lost"):
                         self.brains.sign_in_lost(name, cause)
@@ -1166,7 +1014,6 @@ class CliLoop:
                 raise
             except Exception as error:
                 native_capture("loop-exception", {"type": type(error).__name__, "message": str(error)})
-                # Protocol errors never publish provider diagnostics or private packet contents.
                 frame = traceback.extract_tb(error.__traceback__)[-1]
                 logger.warning("CLI turn failed: %s at %s:%d", type(error).__name__, frame.name, frame.lineno)
                 if not self._escalated and not self._handed_off():
@@ -1179,13 +1026,11 @@ class CliLoop:
                 if self.driver:
                     await self.driver.interrupt()
                 if not self._metered:
-                    # A turn whose CLI never reported usage is still one call of its model, for the history.
                     self.ledger.add(model=self.answered_by, cost_usd=0, ms=int((time.perf_counter() - began) * 1000))
 
     async def _attempt(self, name, command, model, server, session, workspace, *, recovering=False):
         try:
             self._stalled = False
-            # A child may die while an MCP request is still returning. Settle it before building the next prompt.
             async with self._serial:
                 self._attempts += 1
                 self._guardrails.restart()
@@ -1216,7 +1061,6 @@ class CliLoop:
                 finally:
                     child = getattr(self.driver, "child", None)
                     heard["exit"] = getattr(getattr(child, "process", None), "returncode", None)
-                    # Speech no step followed when an attempt ends (a failure, a restart, a hand-off) stands as said.
                     self._release_held(answer=True)
                     self._meter(name, resumed=session is not None, ms=int((time.perf_counter() - began) * 1000))
         except ValueError as error:
@@ -1232,9 +1076,6 @@ class CliLoop:
             return kind
 
     def _meter(self, name, *, resumed, ms):
-        """Write down what one run of the CLI used, a row for each model (brain/meter.py): Claude Code's per-model
-        totals less what the session had used before, a Codex turn's growth of its thread's total, Gemini's own
-        counts. Every input token is counted, cached or not; a run that reported nothing writes nothing here."""
         usage = self._usage if isinstance(self._usage, dict) else {}
         if not usage:
             return
@@ -1245,7 +1086,6 @@ class CliLoop:
             if marks is None and resumed:
                 marks = self._context_state.get("model_usage") or {}
             totals = usage.get("model_usage") if isinstance(usage.get("model_usage"), dict) else {}
-            # The CLI names its main model; without a name, the one that wrote the most is it.
             primary = actual if actual in totals else max(totals, key=lambda key: claude_code_model(totals[key]).output, default=actual)
             rows, kept = claude_code_rows(usage, totals, marks or {}, main_model=primary, resumed=resumed)
             if self._session and kept:
@@ -1255,17 +1095,12 @@ class CliLoop:
             rows = [(main, Usage.from_dict(usage.get("meter")) or codex_usage(usage))]
         else:
             rows = [(main, gemini_usage(usage))]
-        # The main model goes last: the ledger's model is the one the history says answered.
         rows = sorted(((model, row) for model, row in rows if row), key=lambda item: item[0] == main)
         for index, (model, row) in enumerate(rows):
             self.ledger.add(model=model, cost_usd=0, usage=row, ms=ms if index == len(rows) - 1 else 0)
         self._metered = self._metered or bool(rows)
 
     async def _native_images(self, name):
-        """The pictures a CLI brain that takes them is handed with the turn: the owner's images, then frames taken evenly
-        across each video, each labelled with its time (services.video; a CLI brain cannot watch a video as bytes, as
-        no model of Claude can, and a video it only has as a path it must pull frames from itself). A video that cannot
-        be read gives none, and the turn goes on."""
         if name not in ("codex", "claude"):
             return ()
         if self._frames is None:
@@ -1279,8 +1114,6 @@ class CliLoop:
             self.acknowledge_owner_resume = None
 
     async def _stream_attempt(self, name, command, model, server, session, workspace, steps, *, user, heard=None):
-        """Run the CLI once for this turn: None once its answer is queued, else why it failed. What the CLI sent is
-        counted in `heard` (kinds, lengths, the session it named; never its words)."""
         heard = heard if heard is not None else {"events": Counter(), "text_chars": 0, "message_chars": []}
         self._buffer = self._thought = ""
         self._completed_buffer, self._separated = False, []
@@ -1335,7 +1168,6 @@ class CliLoop:
                         self._completed_buffer = False
                     self._buffer += event.text
                     if self._publish_reply is not None:
-                        # An explicit message separator completes the preceding message, not a token chunk.
                         parts = message_parts(self._buffer)
                         for complete in parts[:-1]:
                             self._separated.extend(self._publish(complete) or [])
@@ -1375,7 +1207,6 @@ class CliLoop:
                     window = event.data.get("context_window") if isinstance(event.data, dict) else None
                     reported = getattr(self.brains, "context_windows", None)
                     if isinstance(reported, dict) and type(window) is int and window > 0:
-                        # The next loop of this model starts from the window its CLI reported (`_known_window`).
                         reported[self.model.partition("?")[0]] = window
                 elif event.kind == "tool_end":
                     steps.end(event.data)
@@ -1400,8 +1231,6 @@ class CliLoop:
                         return None
                     final = self._unthought(event.text).strip()
                     if final and self.structured is None and not self._worded(final):
-                        # A reply object with no words in it (`{"messages": []}`) says nothing, as an empty answer does:
-                        # read as words, it ended the turn on the line of an unknown failure.
                         final = ""
                     if final:
                         check = self._computer_check.finishing()
@@ -1415,11 +1244,8 @@ class CliLoop:
                         self._buffer = ""
                         self.owner_input.closed = True
                         if hasattr(self.brains, "sign_in_back"):
-                            self.brains.sign_in_back(name)  # it answered: its sign-in stands
+                            self.brains.sign_in_back(name)
                         if check == "stop":
-                            # Told once to read its last change on the screen back, it answered again without doing so
-                            # (R-COMP-PERF-09). The answer stays in front of the owner, and the turn ends on why it does
-                            # not count as done: a stop with no words was read as a reply that said nothing.
                             self.failure, self.failure_reason = UNCHECKED, None
                             logger.info("CLI turn ends unchecked: no screen read after the last change: %s",
                                         heard_runs(self._heard_runs))
@@ -1433,7 +1259,6 @@ class CliLoop:
         if self._escalated or self._handed_off():
             return None
         if self._stalled:
-            # Said nothing for the whole window, with no call out that it could be waiting for: the child is stopped.
             self.failure_reason = Failure("timeout", "CLI stalled")
             return "timeout"
         if self.catalog_changed:
@@ -1480,7 +1305,6 @@ class CliLoop:
         try:
             return self._written_reply(text)
         except AgentFailure:
-            # The turn is about to end on the line of an unknown failure: what the CLI did send says why next time.
             logger.warning("CLI turn has no words to show: outcome=%s kind=%s chars=%d published=%d runs=%s",
                            outcome.status, outcome.kind, len(text or ""), len(self._published), heard_runs(self._heard_runs))
             raise
@@ -1488,6 +1312,5 @@ class CliLoop:
     def _written_reply(self, text):
         literal = self.structured is None
         if literal and len(parts := message_parts(text)) > 1:
-            # Split authored boundaries before normalizing each persona frame. Authored JSON and code stay literal.
             text = {"messages": parts}
         return parse_reply(text, self.language, plain=self.plain, long=True, literal=literal)

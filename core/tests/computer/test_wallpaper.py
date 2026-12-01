@@ -14,8 +14,6 @@ PUBLIC = Path(__file__).parents[3] / "app/public/wallpapers"
 
 
 class Clock:
-    """`datetime` as the watcher reads it, stopped at one moment of the computer's own (TZ) clock."""
-
     def __init__(self, moment):
         self.moment = moment
 
@@ -24,7 +22,6 @@ class Clock:
 
 
 def painted(monkeypatch, *argv, moment=None):
-    """What one pass of the watcher sets as the picture of the one workspace a computer has."""
     main = runpy.run_path(str(WALLPAPER / "wallpaper.py"))["main"]
     process = main.__globals__["subprocess"]
     calls = []
@@ -46,7 +43,6 @@ def test_the_default_picture_turns_at_six_and_at_eighteen_by_the_computers_clock
 
 
 def jpeg_size(data):
-    """Width and height from a JPEG's frame header."""
     index = 2
     while index < len(data):
         marker, length = data[index + 1], int.from_bytes(data[index + 2:index + 4], "big")
@@ -63,13 +59,11 @@ def test_the_two_default_pictures_are_screen_shaped_jpegs_the_preview_shows_byte
         data = (WALLPAPER / "wallpapers" / name).read_bytes()
         assert data[:3] == b"\xff\xd8\xff" and len(data) < 200_000
         width, height = jpeg_size(data)
-        # The computer zooms it to fill each 1280x900 screen from its centre: at this shape nothing is cut off.
         assert width >= 1280 and height >= 900 and abs(width / height - 1280 / 900) < .005
         assert (PUBLIC / name).read_bytes() == data
 
 
 def test_the_watcher_and_its_pictures_stay_out_of_what_the_image_build_copies():
-    # Any change to a file the image's build copies makes a PC that built the layer before download Chrome again.
     assert not WALLPAPER.resolve().is_relative_to(IMAGE.resolve())
     assert (WALLPAPER / "wallpaper.py").is_file()
 
@@ -81,8 +75,6 @@ def test_an_owner_picture_replaces_the_hourly_choice(monkeypatch):
 
 
 def test_the_session_starts_no_watcher_of_its_own():
-    # A watcher started with the session ran beside the core's and put the default picture back over the owner's; one
-    # that was already running made the core leave it. The core is the one place a watcher starts.
     script = (IMAGE / "desktop/prepare-desktop").read_text(encoding="utf-8")
     commands = [line for line in script.splitlines() if line.strip() and not line.lstrip().startswith("#")]
     assert commands == ["set -eu", "xfconf-query -c xfce4-session -p /general/SaveOnExit -n -t bool -s false"]

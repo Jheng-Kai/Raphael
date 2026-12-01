@@ -1,4 +1,3 @@
-// Read-only startup instrumentation installed before the real main entry, without reloading it.
 (() => {
   const probe = window.__nativeStartup = { startedAt: Date.now(), visibility: [], coreReady: [], rows: [], errors: [], alerts: [] };
   const visibility = () => probe.visibility.push({ at: Date.now(), state: document.visibilityState });

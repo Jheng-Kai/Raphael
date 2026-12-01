@@ -1,5 +1,3 @@
-"""Contextual typed requests use one guarded harness, without router dead ends."""
-
 import json
 
 import pytest

@@ -1,4 +1,3 @@
-"""Exercise the real signing job with an ephemeral key, without GitHub or an account."""
 import base64
 import os
 from pathlib import Path

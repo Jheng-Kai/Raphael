@@ -1,7 +1,3 @@
-/* Rich reply cards share the message column and existing surface/control tokens (R-UI-167). Plain words run as wide as the
-   conversation's column, as far as the composer does, and a part holding a table, a diagram or code takes the same column, since
-   squeezing a table into a narrower measure stood its cells many lines tall. */
-/* The message stays as wide as its parts and actions (R-UI-104): the card itself takes the conversation's column. */
 .chat-message[data-reply]:has(> .rich-block), .chat-message:has(> .rich-block) { width: fit-content; grid-template-columns: minmax(0, max-content) auto; gap: var(--sp-3); }
 .chat-message:has(> .rich-block) > .rich-block { width: var(--layout-thread-max); max-width: 100%; }
 .chat-message > .ans { max-width: 100%; }
@@ -10,20 +6,11 @@
 .rich-head > span { min-width: 0; overflow-wrap: anywhere; }
 .rich-head > div { display: flex; flex-shrink: 0; gap: var(--sp-1); }
 .rich-head .i { width: 16px; height: 16px; }
-/* A table still wider than its card scrolls inside it, with a thin bar along its bottom to drag: the app hides scrollbars elsewhere (R-UI-62), and with a mouse no hidden bar can be dragged (R-UI-167). */
 .rich-scroll { overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
-/* Columns take the room their contents need: a number column stays narrow and the long text gets the rest. */
 .message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }
-/* Lines break between words (any two Chinese characters, or at spaces), never inside a word of letters and digits such as
-   12V or CAN; only a long path or address in code or a link may break anywhere. A column of longer words keeps room for
-   several of them (#307: beside four short columns it once stood one character a line), and the card scrolls sideways when
-   the columns no longer fit. */
 .message-table th, .message-table td { padding: var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }
 .message-table :is(th, td):not(.short) { min-width: 8em; }
 .message-table :is(th, td):not(.short) :is(code, a) { overflow-wrap: anywhere; }
-/* Chinese may break between any two characters, so a column of short words (a number, a level, a label) would give its room
-   away to the long text and stand each word in pieces: such a column never breaks inside a word (`short`, message-content.ts).
-   It may still break at a space, so that four such columns beside one of long text leave it room. */
 .message-table .short { word-break: keep-all; }
 .message-table .short :is(a, code) { white-space: nowrap; }
 .message-table th { background: var(--surface-2); font-weight: var(--weight-semibold); }
@@ -39,8 +26,6 @@
 .rich-note { margin: 0; padding: var(--sp-2) var(--sp-3); color: var(--text-3); font-size: var(--fs-xs); }
 .diagram-view { padding: var(--sp-4); overflow-x: auto; overflow-y: auto; text-align: center; }
 .diagram-view > .diagram-canvas { display: block; max-width: 100%; height: auto; margin: auto; }
-/* A drawn chart opens larger when it is pressed (R-UI-173): the pointer, and one grey step laid over the whole chart under it,
-   say so. The step is a veil over the drawing, not a new ground, so the chart's nodes keep their contrast in both themes. */
 .message-diagram[data-diagram-state="rendered"] > .diagram-view { position: relative; cursor: pointer; }
 .message-diagram[data-diagram-state="rendered"] > .diagram-view:hover::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--text) 5%, transparent); pointer-events: none; }
 :root[data-keys] .message-diagram > .diagram-view:focus-visible { outline-offset: -2px; }
@@ -49,11 +34,8 @@
 .rich-image-open img { display: block; max-width: 100%; max-height: 420px; margin: auto; object-fit: contain; }
 .mb-dialog.rich-view-dialog { width: min(1200px, calc(100vw - 48px)); max-width: calc(100vw - 48px); }
 .rich-view-dialog .mb-dlg-body { max-height: 75vh; overflow-x: auto; overflow-y: auto; }
-/* The larger diagram (diagram-zoom.ts): a stage the chart is fitted into, zoomed and dragged in, and one quiet line under it.
-   The chart is drawn at each size (its width and height), placed by a translation; nothing in the stage scrolls or is selected. */
 .diagram-dialog .mb-dlg-body { display: flex; flex-direction: column; gap: var(--sp-2); max-height: none; overflow: hidden; }
 .diagram-tools { display: flex; flex: none; gap: var(--sp-2); margin-inline-end: var(--sp-2); }
-/* The stage's ground is the conversation's panel the chart was drawn on (--diagram-ground, message-rich.ts), not the dialog's. */
 .diagram-stage { position: relative; flex: none; height: min(64vh, 720px); min-height: 200px; overflow: hidden; border-radius: var(--r-md); background: var(--diagram-ground, var(--panel)); cursor: grab; touch-action: none; user-select: none; }
 .diagram-stage[data-dragging] { cursor: grabbing; }
 :root[data-keys] .diagram-stage:focus-visible { outline-offset: -2px; }
@@ -66,7 +48,6 @@
 .message-text h1 { font-size: var(--fs-h1); }
 .message-text h2 { font-size: var(--fs-lg); }
 .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
-/* Spaces between reply blocks follow the reading rhythm, including content inside an HTML container. */
 :is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { margin-block: var(--sp-4) var(--sp-2); line-height: 1.3; }
 :is(.ans, .message-details) .message-text :is(h5, h6) { font-size: var(--fs-sm); }
 :is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-block-start: 0; }
@@ -81,13 +62,9 @@
 .message-text blockquote { margin: .6em 0; padding-inline-start: var(--sp-3); border-inline-start: 3px solid var(--edge); color: var(--text-2); }
 .message-text hr { border: 0; border-top: 1px solid var(--edge); margin: var(--sp-3) 0; }
 .message-task { list-style: none; }
-/* A task's box is the composer's (composer-rich.css .cmp-task-box), never the system's checkbox: an outline, filled with a tick when done. */
 .message-task input { appearance: none; display: inline-grid; place-items: center; box-sizing: border-box; width: 1em; height: 1em; margin: 0 .45em 0 -1.45em; vertical-align: -0.12em; border: 1.5px solid var(--text-3); border-radius: var(--r-sm); background: transparent; }
 .message-task input:checked { border-color: var(--accent-text); background: var(--accent-text); }
 .message-task input:checked::after { content: ""; width: 0.28em; height: 0.52em; margin-top: -0.08em; border: solid var(--on-accent); border-width: 0 2px 2px 0; rotate: 45deg; }
-/* The weather, as a weather app draws it (message-forms.ts forecastHTML): now with its glyph and the temperature large,
-   the hours ahead in one row that scrolls, one row a day with its low and high on a bar of the week's range, then the
-   unit, the source and when it was read. The glyphs are the only colour: the sun amber, rain blue, clouds grey. */
 .message-forecast { font-variant-numeric: tabular-nums; }
 .wx-glyph { flex: none; width: 24px; height: 24px; overflow: visible; }
 .wx-glyph.wx-lg { width: 52px; height: 52px; }
@@ -106,15 +83,12 @@
 .wx-now-words > strong { color: var(--text); font-size: var(--fs-sm); font-weight: var(--weight-semibold); }
 .wx-part { padding: var(--sp-2) var(--sp-4) var(--sp-3); border-top: 1px solid var(--line); }
 .wx-part > h4 { margin: 0 0 var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--weight-regular); }
-/* The hours stand in one row that scrolls on its own when they do not fit, each column as wide as its words need. */
 .wx-hours { display: flex; gap: var(--sp-1); overflow-x: auto; scrollbar-width: thin; padding-bottom: var(--sp-1); }
 .wx-hour { display: flex; flex: 1 0 48px; flex-direction: column; align-items: center; gap: var(--sp-1); min-width: 48px; font-size: var(--fs-xs); }
 .wx-hour > b { font-size: var(--fs-sm); font-weight: var(--weight-semibold); }
 .wx-when { color: var(--text-2); white-space: nowrap; }
 .wx-sky { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 36px; }
 .wx-rain { color: var(--chart-1); font-size: var(--fs-2xs); line-height: 1.2; }
-/* A day a row: its name, its sky and rain chance, its low, the bar of its range in the week's, its high. */
-/* The rows reach into the part's padding, so today's light band has room beside its words. */
 .wx-days { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 calc(-1 * var(--sp-2)); }
 .wx-day { display: grid; grid-template-columns: minmax(3.5em, 5em) 44px 3em minmax(60px, 1fr) 3em; align-items: center; gap: var(--sp-3); min-height: 40px; padding: 0 var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-sm); }
 .wx-day[aria-current] { background: var(--surface-2); }
@@ -137,13 +111,9 @@
 .board-card { padding: var(--sp-3); margin-bottom: var(--sp-2); background: var(--surface-2); border-radius: var(--r-sm); }
 .board-card p { margin: var(--sp-1) 0; }
 .board-card > span { font-size: var(--fs-xs); }
-/* A chart grows with its card only up to a reading size: wider than that, it stands centred at that height, so its words
-   never grow past a few points over the card's own. */
 .form-chart { display: block; width: 100%; height: auto; max-height: 300px; overflow: visible; }
 .form-chart text { fill: var(--text-2); font: var(--fs-xs) var(--ui); }
 .chart-axis { fill: none; stroke: var(--edge); stroke-width: 1; }
-/* A chart in a reply wears the overview's chart colours (report-chart.ts): the first series the theme's blue, the second a
-   lighter tint of it, with a faint line at the top value. */
 .chart-series { fill: var(--chart-1); stroke: var(--chart-1); stroke-width: 2; }
 .chart-series-1 { fill: color-mix(in srgb, var(--chart-1) 40%, var(--panel)); stroke: color-mix(in srgb, var(--chart-1) 55%, var(--panel)); }
 .chart-grid { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
@@ -152,7 +122,6 @@
 .chart-legend { display: flex; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3) 0; color: var(--text-2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .chart-key::before { content: ""; display: inline-block; width: 14px; margin-inline-end: 6px; border-top: 2px solid var(--chart-1); vertical-align: middle; }
 .chart-key-1::before { border-color: color-mix(in srgb, var(--chart-1) 55%, var(--panel)); border-top-style: dashed; }
-/* A bar chart's key is the bar itself, a filled swatch in the bar's colour; a line's is a stroke, solid or dashed like the line. */
 .chart-legend-bar .chart-key::before { height: 10px; border: 0; border-radius: var(--mark-radius); background: var(--chart-1); }
 .chart-legend-bar .chart-key-1::before { background: color-mix(in srgb, var(--chart-1) 40%, var(--panel)); }
 .hljs-keyword, .hljs-selector-tag, .hljs-built_in { color: var(--accent-text); font-weight: var(--weight-semibold); }
@@ -160,12 +129,10 @@
 .hljs-number, .hljs-literal, .hljs-symbol { color: var(--warn); }
 .hljs-comment, .hljs-meta { color: var(--text-3); }
 
-/* An equation: in the line it is one unit, on a line of its own it stands centred and scrolls sideways when it is wide. */
 .message-text .math-display { margin: 0.5em 0; overflow-x: auto; text-align: center; }
 .message-text .math-display:first-child { margin-top: 0; }
 .message-text .math-source { font-family: var(--mono); font-size: var(--fs-xs); }
 
-/* A toggle in a reply is a card, the summary the line that opens it. */
 .rich-block.message-details > summary { padding: var(--sp-2) var(--sp-3); font-weight: var(--weight-medium); cursor: pointer; }
 .rich-block.message-details[open] > summary { border-bottom: 1px solid var(--edge); }
 .rich-block.message-details > .details-body { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
@@ -173,10 +140,8 @@
 .rich-block.message-details .details-body > :first-child { margin-top: 0; }
 .rich-block.message-details .details-body .message-text + .message-text, .rich-block.message-details .details-body .rich-block { margin-top: var(--sp-2); }
 
-/* The owner's own Markdown in the bubble, drawn in the bubble's colours: no card, no panel fill, the words' own colour with a tint. */
 .owner-message .message-text code { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
 .owner-message .message-text blockquote { color: inherit; border-inline-start-color: color-mix(in srgb, currentColor 55%, transparent); }
-/* A divider's own colour is the browser's grey (`hr { color: gray }`): it takes the bubble's words colour first. */
 .owner-message .message-text hr { color: inherit; border-top-color: color-mix(in srgb, currentColor 40%, transparent); }
 .owner-message .message-task input { border-color: currentColor; }
 .owner-message .message-task input:checked { background: currentColor; }
@@ -191,10 +156,7 @@
 .owner-message .message-text .owner-details > summary { font-weight: var(--weight-medium); cursor: pointer; }
 .owner-message .message-text .owner-details > .details-body { padding-inline-start: 1.2em; }
 
-/* A highlight (`==words==`, the composer's highlight): the selection's fill, so it reads in both themes and is not a search hit (that is `mark[data-find-match]`). */
 .message-mark { padding: 0 0.12em; border-radius: var(--r-sm); background: var(--selection); color: var(--on-selection); }
-/* On the owner's bubble (the member's colour, light or dark words) a darker patch keeps the words readable on either. */
 .owner-message .message-text .message-mark { background: color-mix(in srgb, black 22%, transparent); color: inherit; }
-/* The words' first and last blocks stand on the bubble's (or the reply's) own padding: a list, a quote, code or a table adds no space there. */
 .message-text > :first-child, .owner-message .message-text > :first-child { margin-top: 0; }
 .message-text > :last-child, .owner-message .message-text > :last-child { margin-bottom: 0; }

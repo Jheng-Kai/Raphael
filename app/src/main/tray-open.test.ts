@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { followTray, type TrayTarget } from "./tray-open";
 import type { MainEvent } from "./types";
 
-/** A window that notes what it was asked to do, in order. */
 function fakeWindow(inGuide = false): TrayTarget & { done: string[] } {
   const done: string[] = [];
   return {
@@ -49,7 +48,6 @@ describe("the tray's choice of a page", () => {
   });
 
   test("the event is the shape Rust sends", () => {
-    // commands.rs: {"type":"TrayOpen","page":"dictionary","action":"add-word"}, no action otherwise
     const sent = JSON.parse('{"type":"TrayOpen","page":"dictionary","action":"add-word"}') as MainEvent;
     const target = fakeWindow();
     followTray(sent, target);

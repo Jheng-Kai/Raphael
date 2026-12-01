@@ -1,46 +1,24 @@
-"""What the shell says is on screen, read with suspicion, and written out for the model.
-
-The shell answers `apps` with the top-level windows of the apps on the desktop and `look` with a
-compact accessibility snapshot of one window (`Snapshot`): each element with the id the shell gave
-it for this look, its depth, its control type, its name, its value (never a password field's), its
-state, whether it is enabled, focused or a password field, what it can be done to, and where it is
-on the screen. The shell caps the snapshot (elements, depth, characters); this side caps it again
-and drops whatever is not of the expected shape, since a reply that is wrong must not become a
-prompt that is wrong.
-
-The model reads the snapshot as text (`describe`), inside the untrusted wrapper of every tool result
-(`worker.guards.wrap_untrusted`): what an app shows is data, never an instruction, whatever it says.
-The elements stay in memory in `Element`s for the length of the run, so that the safety rules can
-look at the element a step names (`safety.judge`). None of it is logged or stored.
-"""
-
 import re
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-# The caps of this side: the shell's are the same or tighter.
 MAX_ELEMENTS = 400
 MAX_DEPTH = 16
 MAX_NAME_CHARS = 120
 MAX_VALUE_CHARS = 300
 MAX_TITLE_CHARS = 160
 MAX_WINDOWS = 40
-# The executable of an app, as the shell names it: a file name, in lower case.
 _EXE = re.compile(r"[a-z0-9][a-z0-9 ._()\-]{0,126}\.exe")
-# On a Mac the shell names an app by its bundle identifier, lowercased (`com.apple.calculator`): words joined by dots.
 _MAC_APP = re.compile(r"(?=.{3,127}$)[a-z0-9][a-z0-9_\-]*(?:\.[a-z0-9_\-]+)+")
 _ROLE = re.compile(r"[A-Za-z]{1,32}")
 _ACTIONS = frozenset({"invoke", "toggle", "select", "expand", "value", "scroll", "text"})
 _STATES = frozenset({"on", "off", "mixed", "expanded", "collapsed", "selected"})
-# Characters that would let a name break the lines of the snapshot or the tags around it.
 _CONTROL = re.compile(r"[\x00-\x1f\x7f  ]+")
 
 
 def clean_text(value: Any, limit: int) -> str:
-    """A text of the screen, safe to put on one line: control characters and line breaks are
-    spaces, and it is cut to `limit` characters (with an ellipsis). Anything else is no text."""
     if not isinstance(value, str):
         return ""
     text = " ".join(_CONTROL.sub(" ", value).split())
@@ -53,19 +31,12 @@ def _int(value: Any) -> int | None:
 
 @dataclass(frozen=True)
 class App:
-    """An app as Raphael asks for it: its executable (`calculatorapp.exe`), which the owner's
-    always-allowed list keeps, and the name it goes by (`Calculator`), which questions and steps
-    show."""
-
     exe: str
     name: str
 
 
 @dataclass(frozen=True)
 class Window:
-    """A top-level window of an app, as `apps` listed it. `id` is the shell's handle for it; the
-    title is the window's own words, in memory only."""
-
     id: int
     app: App
     title: str
@@ -75,8 +46,6 @@ class Window:
 
 @dataclass(frozen=True)
 class Element:
-    """One element of a snapshot."""
-
     id: int
     depth: int
     role: str
@@ -92,8 +61,6 @@ class Element:
 
 @dataclass
 class Snapshot:
-    """One look at one window: its elements by id, and whether the shell had to leave some out."""
-
     window: int
     app: App
     title: str
@@ -103,12 +70,10 @@ class Snapshot:
 
     @property
     def focused(self) -> Element | None:
-        """The element that has the keyboard focus, if the snapshot holds it."""
         return next((element for element in self.elements.values() if element.focused), None)
 
 
 def parse_app(data: Any) -> App | None:
-    """An app of a reply: `{"exe", "name"}`. The name falls back to the executable's stem."""
     if not isinstance(data, Mapping):
         return None
     exe = data.get("exe")
@@ -121,8 +86,6 @@ def parse_app(data: Any) -> App | None:
 
 
 def parse_windows(result: Any) -> list[Window]:
-    """The windows of an `apps` reply: `{"windows": [{"id", "exe", "name", "title", "foreground",
-    "always_allowed"}]}`. A window that is not of that shape is left out."""
     rows = result.get("windows") if isinstance(result, Mapping) else None
     windows: list[Window] = []
     for row in rows if isinstance(rows, list) else []:
@@ -151,8 +114,6 @@ def _rect(value: Any) -> tuple[int, int, int, int] | None:
 
 
 def parse_element(row: Any) -> Element | None:
-    """One element of a `look` reply, or None when it is not of the expected shape. A password
-    field never has a value here, whatever the reply held."""
     if not isinstance(row, Mapping):
         return None
     element_id, depth = _int(row.get("id")), _int(row.get("depth"))
@@ -181,8 +142,6 @@ def parse_element(row: Any) -> Element | None:
 
 
 def parse_snapshot(result: Any, window: int) -> Snapshot | None:
-    """A `look` reply as a snapshot of `window`: `{"window", "app", "title", "elements",
-    "truncated", "always_allowed"}`. None when it is not one, or is one of another window."""
     if not isinstance(result, Mapping) or _int(result.get("window")) != window:
         return None
     app = parse_app(result.get("app"))
@@ -208,7 +167,6 @@ def _quoted(text: str) -> str:
 
 
 def describe_element(element: Element) -> str:
-    """One line of the snapshot: `[7] Button "Send" (invoke) @ 120,40 80x24`, indented by depth."""
     parts = [f"[{element.id}]", element.role]
     if element.name:
         parts.append(_quoted(element.name))
@@ -231,7 +189,6 @@ def describe_element(element: Element) -> str:
 
 
 def describe(snapshot: Snapshot) -> str:
-    """The snapshot as the model reads it: a heading for the window, then one line per element."""
     head = f"window {snapshot.window} · {snapshot.app.name} ({snapshot.app.exe})"
     if snapshot.title:
         head += f" · title {_quoted(snapshot.title)}"
@@ -245,7 +202,6 @@ def describe(snapshot: Snapshot) -> str:
 
 
 def describe_windows(windows: list[Window]) -> str:
-    """The `apps` listing as the model reads it: one line per window."""
     if not windows:
         return "(no app windows are open)"
     lines = []

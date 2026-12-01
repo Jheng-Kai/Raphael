@@ -1,5 +1,3 @@
-"""Task endings retain explicit contracts and the work already recorded."""
-
 import os
 from pathlib import Path
 
@@ -193,7 +191,6 @@ async def test_waiting_tree_cancel_keeps_reply_counts_and_cancelled_status(make_
     assert (task.model_calls, task.tool_calls, task.cost_usd) == (3, 7, 0.25)
     assert saved.status == "cancelled"
     assert saved.cost_usd == 0.25
-    # A stop that was asked for adds no line of its own (R-STOP-01): what was already said stays as it was.
     assert task.report_text == ""
     assert saved.text == "Findings already delivered."
     messages = history.messages([turn_id])[turn_id]
@@ -212,7 +209,7 @@ async def test_a_conclusion_keeps_its_whole_words_for_the_chat(make_rig, state, 
     rig.service._conclude(rig.task(task_id), None, state, "", "short line…", detail, None,
                           replies=["First message", "Second message"])
     assert rig.service.final_words(task_id) == expected
-    assert rig.service.final_words(task_id) == []  # read once
+    assert rig.service.final_words(task_id) == []
 
 
 @pytest.mark.parametrize("has_reply", [False, True])
@@ -249,7 +246,6 @@ async def test_conversation_handoff_persists_source_counters_before_tree_stop(ma
     rig.service.settle_asker(source.id, answered=True)
     assert (rig.task(parent_id).model_calls, rig.task(parent_id).tool_calls) == (3, 4)
     await rig.service._cancel({"task_id": parent_id})
-    # The stop says nothing, so the turn keeps its own words; the counters stay on the task (R-STOP-01).
     assert history.get(source.id).text == "Initial findings."
     changed = [data for method, data in rig.notifications if method == "worker.changed" and data["task_id"] == parent_id]
     assert changed[-1]["tool_calls"] == 4
@@ -284,7 +280,6 @@ async def test_failed_task_retains_specific_failure_kind(make_rig, kind):
 
 
 def _team_rig(rig, tmp_path):
-    """A member's own folder and its team's shared folder, as the computer binds them from this PC."""
     workspace, team = tmp_path / "workspace", tmp_path / "team"
     workspace.mkdir()
     team.mkdir()
@@ -293,7 +288,6 @@ def _team_rig(rig, tmp_path):
 
 
 def _fresh(rig, path, ahead=0):
-    """Make `path` as new as this task, `ahead` seconds newer."""
     moment = rig.wall() / 1000 + ahead
     os.utime(path, (moment, moment))
 
@@ -307,8 +301,6 @@ async def _finish(rig, target, source, **options):
 
 
 async def test_work_file_named_by_its_computer_path_counts_when_the_browser_profile_is_newer(make_rig, tmp_path, monkeypatch):
-    """A member wrote benchmark-report.md in the team folder and said so; the newest files of
-    its own folder were browser caches this PC cannot read, which took every place of the verified ones, so the work failed."""
     from raphael_core.background import tasks
     rig = make_rig()
     target, source = setup(rig)
@@ -338,7 +330,6 @@ async def test_work_file_named_by_its_computer_path_counts_when_the_browser_prof
 
 
 async def test_work_file_named_in_the_condition_fails_when_only_other_files_are_new(make_rig, tmp_path):
-    """A file the condition names (here a .md) is the one that must exist; any other new file is not it."""
     rig = make_rig()
     target, source = setup(rig)
     workspace, team = _team_rig(rig, tmp_path)
@@ -352,7 +343,6 @@ async def test_work_file_named_in_the_condition_fails_when_only_other_files_are_
 
 
 async def test_the_team_folder_is_searched_even_when_the_member_folder_is_large(make_rig, tmp_path, monkeypatch):
-    """The scan budget is each folder's own: a member folder that uses it up never hides the team folder."""
     from raphael_core.background import service
     monkeypatch.setattr(service, "ARTIFACT_SCAN", 5)
     rig = make_rig()
@@ -373,7 +363,6 @@ async def test_the_team_folder_is_searched_even_when_the_member_folder_is_large(
 
 
 async def test_the_browser_profile_is_never_taken_for_the_work(make_rig, tmp_path):
-    """Chrome's caches change all the time; a task that left no file does not pass on them."""
     rig = make_rig()
     target, source = setup(rig)
     workspace, team = _team_rig(rig, tmp_path)
@@ -398,9 +387,6 @@ def test_files_named_by_their_path_in_the_computer(text, names):
     from raphael_core.background.outcomes import computer_files
     found = [item.as_posix() for item in computer_files(text)]
     assert set(names) <= set(found) and not any(".." in item for item in found)
-
-
-# --- a file that is there but cannot be read is not a missing file ---------------------------------------------------------
 
 
 @pytest.mark.parametrize("language", ["en", "zh-TW", "ja", "de", "th"])
@@ -474,7 +460,6 @@ async def test_a_file_that_was_never_made_is_still_missing(make_rig, tmp_path):
 
 
 async def test_a_folder_that_is_no_file_the_condition_names_is_never_taken_for_it(make_rig, tmp_path):
-    """The condition gives the folder in which the file is to be; that folder is not the unreadable file."""
     rig = make_rig()
     target, source = setup(rig)
     folder = tmp_path / "My Documents"
@@ -485,7 +470,6 @@ async def test_a_folder_that_is_no_file_the_condition_names_is_never_taken_for_i
 
 
 async def test_a_file_that_was_held_a_moment_ago_and_is_free_now_counts(make_rig, tmp_path):
-    """Each look at the files starts afresh: what was found unreadable before does not stay against the task."""
     rig = make_rig()
     target, source = setup(rig)
     output = tmp_path / "report.md"

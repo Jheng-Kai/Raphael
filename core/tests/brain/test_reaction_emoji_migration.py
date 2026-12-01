@@ -1,5 +1,3 @@
-"""Migration 83: what was analysed is recorded per message and emoji, so that another emoji on the same message is a new
-reaction while the same one given again is not."""
 import sqlite3
 
 import pytest

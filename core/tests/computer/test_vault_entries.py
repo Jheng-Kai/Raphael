@@ -1,5 +1,3 @@
-"""Synthetic vault, browser and CSV checks; never inspect Windows credentials."""
-
 import json
 
 import pytest
@@ -42,7 +40,6 @@ def test_entry_sharing_revocation_and_legacy_migration_do_not_store_values(conn)
     old = LoginVault(vault, conn=conn)
     reference = old.reference(0, "https://example.com/login")
     old.save(reference, json.dumps({"username": "old-user", "password": "old-password"}), member=0, site="https://example.com")
-    # Recreate exactly the metadata-only migration against the earlier login registry.
     conn.execute("DROP TABLE vault_entries")
     conn.execute("DROP TABLE computer_payment_holds")
     conn.commit()
@@ -140,7 +137,6 @@ async def test_replacing_a_login_password_keeps_the_username_and_the_entry(conn)
     assert stored(entries, identifier) == {"username": "private-user", "password": "new-password"}
     assert row_of(entries, identifier) == before and len(entries.vault.values) == 1
     assert entries.entry(0, identifier, "login")[1]["password"] == "new-password"
-    # The username alone, with the label and hint in the same call.
     await update({"id": identifier, "label": "Shop 2", "hint": "Other", "members": "all", "values": {"username": "other-user"}})
     assert stored(entries, identifier) == {"username": "other-user", "password": "new-password"}
     assert [(r["label"], r["hint"], r["members"]) for r in entries.entries()] == [("Shop 2", "Other", "all")]
@@ -224,7 +220,6 @@ async def test_a_refused_value_change_covers_every_kind_and_a_bad_target(conn):
     assert entries.vault.values == before
     await update({"id": card, "values": {"cvc": "999"}})
     assert stored(entries, card) == CARD | {"cvc": "999"}
-    # A stored credential that cannot be read is refused, never replaced blindly.
     entries.vault.values["computer-entry:" + card] = "not json"
     with pytest.raises(RpcError):
         await update({"id": card, "values": {"number": "1"}})
@@ -240,11 +235,9 @@ async def test_values_and_metadata_change_together_or_not_at_all(conn):
     identifier = entries.put({"kind": "contact", "label": "Travel", "hint": "one", "values": CONTACT})
     update, before = owner_router(entries), dict(entries.vault.values)
     change = {"id": identifier, "label": "Other", "hint": "two", "members": "all", "values": {"phone": "new-phone"}}
-    # Bad metadata with good values: nothing is written.
     with pytest.raises(RpcError):
         await update(change | {"label": ""})
     assert entries.vault.values == before and entries.entries()[0]["hint"] == "one"
-    # A vault that refuses the write: the metadata stays as it was.
     original = entries.vault.set
     def refuse(*_): raise RuntimeError("private-phone refused")
     entries.vault.set = refuse
@@ -252,7 +245,6 @@ async def test_values_and_metadata_change_together_or_not_at_all(conn):
         await update(change)
     assert "private-phone" not in repr(raised.value)
     assert entries.entries()[0]["label"] == "Travel" and entries.vault.values == before
-    # A failure after the value was written puts the old value back.
     entries.vault.set = original
     entries.conn.execute("CREATE TRIGGER refuse_update BEFORE UPDATE ON vault_entries BEGIN SELECT RAISE(ABORT, 'no'); END")
     with pytest.raises(RpcError):
@@ -274,7 +266,7 @@ async def test_new_values_are_scrubbed_for_a_reader_already_on_the_computer(conn
     await update({"id": short, "values": {"value": "tiny"}})
     await update({"id": plain, "values": {"value": "new-site-name"}})
     assert entries.redact(7, "a new-password b new-key-value c") == "a [private] b [private] c"
-    assert entries.redact(7, "old-password") == "[private]"  # earlier values stay registered
+    assert entries.redact(7, "old-password") == "[private]"
     assert entries.redact(7, "tiny new-site-name") == "[private] new-site-name"
 
 
@@ -304,7 +296,6 @@ async def test_reveal_gives_the_owner_every_kinds_current_values_and_registers_n
     assert await reveal({"id": secret}) == {"values": {"value": "secret-key-value"}}
     assert await reveal({"id": plain}) == {"values": {"value": "plain-site-name"}}
     assert await reveal({"id": reference}) == {"values": {"username": "card-user", "password": "card-password"}}
-    # What is shown is what was last saved, and showing it tells no reader to scrub anything or changes anything.
     await handlers["vault.update"]({"id": login, "values": {"password": "new-password"}})
     assert await reveal({"id": login}) == {"values": {"username": "private-user", "password": "new-password"}}
     after_update = {member: set(seen) for member, seen in entries.values.items()}
@@ -359,7 +350,6 @@ async def test_an_exact_update_replaces_the_whole_set_and_an_emptied_field_is_cl
     assert entries.key_values(3, ["API_KEY", "JIRA_SITE"]) == ({"API_KEY": "new-key-value-2", "JIRA_SITE": "new"}, [])
     assert {i: row_of(entries, i) for i in (login, secret, plain)} == rows and rows[plain][4] == "plain"
     assert entries.redact(7, "a new-password b new-key-value-2 c") == "a [private] b [private] c"
-    # With the metadata in the same call, and the values still exact.
     await update({"id": contact, "label": "Other", "hint": "two", "members": "all", "values": CONTACT, "exact": True})
     assert stored(entries, contact) == CONTACT and {r["id"]: r["label"] for r in entries.entries()}[contact] == "Other"
 
@@ -389,7 +379,6 @@ async def test_an_exact_update_is_checked_as_a_new_entry_and_changes_nothing_whe
         with pytest.raises(RpcError):
             await update({"id": contact, "values": CONTACT | {"phone": ""}, "exact": exact})
     assert entries.vault.values == before and {i: row_of(entries, i) for i in (login, contact, card, key)} == rows
-    # A credential that cannot be read is refused, never replaced blindly.
     entries.vault.values["computer-entry:" + contact] = "not json"
     with pytest.raises(RpcError):
         await update({"id": contact, "values": CONTACT, "exact": True})
@@ -496,7 +485,6 @@ async def test_worker_pauses_for_card_even_when_all_actions_are_allowed(desktop,
     rig = Rig(conn, SimpleNamespace(hub=hub), can_wait=True)
     try:
         found = await rig.tool("find_tools", {"query": "fill_card"})
-        # Found, and called through use_tool: it is never listed (decision 2).
         assert found["ok"] and "computer__fill_card" in found["content"] and "computer__fill_card" not in rig.run.snapshot.listed()
         with vm_scope(("turn", 0, 7), turn_id=7, private=True):
             with pytest.raises(RpcError):

@@ -1,5 +1,3 @@
-"""A plugin imports from any source the owner can name, and a local source outside the old folders stays updatable (#355)."""
-
 import json
 import os
 import subprocess

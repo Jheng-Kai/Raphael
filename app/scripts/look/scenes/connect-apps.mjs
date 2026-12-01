@@ -2,20 +2,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { scene, click, wait, waitGone, check, type, scroll, settings, hover, focus, key, member, sideButton, pressAt, pressThrough } from "./steps.mjs";
 
-// 連結應用程式 (R-APPS-01, R-APPS-02): one view, a chip of the connected apps, a search, a row of chips, the apps
-// in sections; an app's page in the dialog's place. The colour rule for everything that floats (R-FLOAT-01) is checked in the pictures of
-// its consumers (`float-surface`, appended in index.mjs) and here on the dialog and its menu.
 const open = [...settings("connections"), wait(".cs-card")];
 const linked = [...settings("connections"), click('[data-conn="connected"]'), wait(".cs-linked")];
 
-// Every one-colour and coloured mark of `service-icons.ts` (SERVICE_ICONS), as a row of the apps on its tile (R-APPS-01).
 const MARKS = ["notion", "github", "googledrive", "gmail", "googlecalendar", "google", "linear", "figma", "spotify", "discord", "slack", "todoist", "obsidian", "atlassian", "cloudflare",
   "sentry", "stripe", "n8n", "zapier", "paypal", "webflow", "wix", "netlify", "neon", "prisma", "airtable", "calendly", "posthog", "postman", "sanity", "bitly", "telegram",
   "openrouter", "brave", "searxng"];
 
-// A row of the connected list opens the app's page when it is pressed anywhere but on its switch: the description, the
-// mark, the name, the empty part of the row and the keyboard each open it, the switch only turns the app on and off, and a row under the
-// pointer says it can be pressed. Every press is a real mouse press at a point of the row.
 const NOTION = '.cs-linked[data-id="composio:notion"]';
 const BACK = '[data-conn="back"]';
 const backToList = [click(BACK), wait(".cs-linked")];
@@ -29,9 +22,6 @@ const pressRows = [
   focus(`${NOTION} .cs-main`), key("Enter"), wait(".cs-page .cs-head"), check("connect-app-from-row"), ...backToList,
 ];
 
-// A typical list: Composio's Gmail, Google Calendar and Google Drive, a custom server that has a logo of its own,
-// Notion, Hugging Face and GitHub from the built-in catalog, every one on and under no heading. Every part of every row is pressed, with a real
-// mouse press, on the way an owner goes: the sidebar's 連結應用程式, the chip, the list (R-APPS-01).
 const base = JSON.parse(readFileSync(resolve(import.meta.dirname, "../fixture.json"), "utf8"));
 const composio = (slug, name, description, tools) => ({ id: `composio:${slug}`, kind: "composio", name, description, logo: "", status: "ACTIVE", enabled: true,
   enabled_tools: tools.map((tool) => tool.slug), disabled_tools: [], accounts: [{ id: `ca_${slug}`, status: "ACTIVE" }] });
@@ -53,7 +43,6 @@ const OWNER_LIST = {
     builtin("huggingface", "Hugging Face", { auth: "none" }),
     builtin("github", "GitHub", { auth: "device" }),
   ],
-  // The core marks a service of the catalog that is added (`server_id`): the main view says 「✓ 已連結」 on its row.
   services: [...base.services.map((s) => (["notion", "github"].includes(s.id) ? { ...s, server_id: s.id } : s)),
     { ...base.services[0], id: "huggingface", name: "Hugging Face", publisher: "Hugging Face", url: "https://huggingface.co/mcp", icon: "huggingface", auth: "none", server_id: "huggingface",
     summary: { "zh-TW": "搜尋 Hugging Face 的模型、資料集與論文", en: "Search Hugging Face models, datasets and papers", ja: "Hugging Face のモデル・データセット・論文を検索" } }],
@@ -64,7 +53,6 @@ const OWNER_ROWS = [["composio:gmail", "Gmail"], ["mobbin", "Mobbin MCP"], ["not
 const rowOf = (id) => `.cs-linked[data-id="${id}"]`;
 const PAGE = ".cs-page .cs-head";
 const slackDetail = [...open, type("#conn-search", "Slack"), click('.cs-card [data-conn="open-store"][data-id="slack"]'), wait(PAGE), check("connect-back"), check("connectors-slack-detail")];
-// Where a finger can land on a row: the line under the name, the name, the mark, the empty end of the row before the switch, and its top edge.
 const partsOf = (id, name) => [
   pressAt(`${rowOf(id)} .ds`, 0.3, 0.5, PAGE, name), pressAt(`${rowOf(id)} .nm`, 0.3, 0.5, PAGE, name), pressAt(`${rowOf(id)} .cs-tile`, 0.5, 0.5, PAGE, name),
   pressAt(`${rowOf(id)} .cs-main`, 0.98, 0.5, PAGE, name), pressAt(rowOf(id), 0.5, 0.04, PAGE, name),

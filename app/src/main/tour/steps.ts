@@ -1,5 +1,3 @@
-// Targets and results of the guided tour, in the order Raphael introduces them.
-
 import { bindingLabels } from "../keys";
 import type { DeviceSettings } from "../types";
 import type { Box, Side } from "./place";
@@ -10,25 +8,17 @@ type Seen = "teamSeen" | "memberSeen" | "computerSeen" | "memberSettingsSeen" | 
 type Title = "team" | "member" | "computer" | "memberSettings" | "apps" | "model" | "account" | "dictation" | "calendar" | "raphael" | "keys";
 export type Layer = keyof typeof LAYERS;
 
-/** The target's box with the room round it and the corner radius of the cut-out. */
 export interface Spot { box: Box; radius: number }
 
-/**
- * A step is one thing the person does (`text`, the framed `target`), and, when it opens something worth a look, a second
- * moment (`seen`) where that thing is lit and explained until the person says they have understood. A step without
- * `seen` moves on by itself once the app reacts, into a step that works inside what just opened.
- */
 export interface TourStep {
   id: StepId;
   title: `tour.${Title}Title`;
   text: `tour.${Line}`;
   seen?: `tour.${Seen}`;
-  /** What is lit while `seen` is read; the layer the step opened when it names none. */
   look?: string;
   target?: string;
   layer?: Layer;
   opens?: Layer;
-  /** The page the step's row goes to, instead of a layer: the tour comes back to the conversation once it was looked at. */
   page?: string;
   reacted?: () => boolean;
   prefer: readonly Side[];
@@ -36,7 +26,6 @@ export interface TourStep {
   keys?: true;
 }
 
-/** The first visible match, ignoring copies kept on hidden pages. */
 export function firstShown(selector: string, { includeInert = false } = {}): HTMLElement | null {
   const unavailable = includeInert ? "[hidden], .leaving" : "[hidden], [inert], .leaving";
   for (const el of document.querySelectorAll<HTMLElement>(selector)) {
@@ -47,7 +36,6 @@ export function firstShown(selector: string, { includeInert = false } = {}): HTM
   return null;
 }
 
-/** A settings dialog scales in from its centre. Keep its final footprint clear throughout the entrance. */
 export function boxOf(element: HTMLElement): Box {
   const scrim = element.offsetParent;
   if (!element.matches(".modal-scrim > .modal") || !(scrim instanceof HTMLElement)) return element.getBoundingClientRect();
@@ -55,7 +43,6 @@ export function boxOf(element: HTMLElement): Box {
   return { left: shell.left + element.offsetLeft, top: shell.top + element.offsetTop, width: element.offsetWidth, height: element.offsetHeight };
 }
 
-/** The target's rectangle with room round it and a radius that follows its own. */
 export function spotOf(element: HTMLElement, pad: number): Spot {
   const rect = boxOf(element);
   const own = parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
@@ -75,12 +62,10 @@ export const LAYERS = {
   team: ".mb-scrim > .cr-dialog",
   account: ".account-menu",
   settings: '.modal-scrim[data-page="settings"]:not([data-standalone]) > .modal',
-  /** The slime's own panel beside its conversation, and its settings in the page. */
   details: ".page-agent:not([hidden]) .mb-det:not([hidden])",
   memberSettings: ".page-agent:not([hidden]) .ms-pane",
 } as const;
 
-/** The page area beside the sidebar, lit while a page the account menu opened is looked at. */
 export const PAGE_AREA = "#main";
 const PAGES = {
   dictation: "#main > .page-dictation",
@@ -94,7 +79,6 @@ const pageStep = (id: keyof typeof PAGES): Pick<TourStep, "target" | "layer" | "
 
 export const PRESSABLE = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [contenteditable], [role="button"], [role="menuitem"], [role="tab"], [role="radio"], [role="switch"], [data-conn][data-row]';
 
-/** The part of each control still visible inside its scrollport, if any. */
 export function pressableBoxes(layer: HTMLElement): Box[] {
   return [...layer.querySelectorAll<HTMLElement>(PRESSABLE)].flatMap(element => {
     if (!element.checkVisibility({ visibilityProperty: true })) return [];
@@ -111,11 +95,7 @@ export function pressableBoxes(layer: HTMLElement): Box[] {
   });
 }
 
-// What sets this app apart comes first: each slime is someone of its own, with its panel, the computer it works on and its settings
-// (tools, skills, personality, notifications; no computer choice there yet), and it works in the owner's apps. Then the model that
-// thinks, the tools behind the avatar, and Raphael itself last.
 export const STEPS: readonly TourStep[] = [
-  // A new slime first, from the sidebar's plus: it can really be made here.
   { id: "team", title: "tour.teamTitle", text: "tour.team", seen: "tour.teamSeen",
     target: '#nav [data-col="add"]', opens: "team", prefer: ["right", "below"], pad: 4 },
   { id: "member", title: "tour.memberTitle", text: "tour.member", seen: "tour.memberSeen",
@@ -133,14 +113,12 @@ export const STEPS: readonly TourStep[] = [
     reacted: () => !!firstShown('.cb-menu .cb-body[data-view="models"]'), prefer: ["left", "right"] },
   { id: "account", title: "tour.accountTitle", text: "tour.account",
     target: "#nav .sidebar-account", opens: "account", prefer: ["above"], pad: 4 },
-  // Each row of the account menu worth knowing is pressed in turn; after a look the tour opens the menu again for the next one.
   { id: "dictation", title: "tour.dictationTitle", text: "tour.dictation", seen: "tour.dictationSeen", ...pageStep("dictation"), prefer: ["right", "above"] },
   { id: "calendar", title: "tour.calendarTitle", text: "tour.calendar", seen: "tour.calendarSeen", ...pageStep("calendar"), prefer: ["right", "above"] },
   { id: "raphael", title: "tour.raphaelTitle", text: "tour.raphael", seen: "tour.raphaelSeen", ...pageStep("raphael"), prefer: ["right", "above"] },
   { id: "keys", title: "tour.keysTitle", text: "tour.keys", prefer: ["inside"], keys: true },
 ];
 
-/** The first shortcut that asks Raphael, in the words of the window. */
 export function askKeys(device: Pick<DeviceSettings, "agent_keys">): string[] {
   const binding = device.agent_keys[0];
   return binding ? bindingLabels(binding) : [];

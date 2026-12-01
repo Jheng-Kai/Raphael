@@ -1,8 +1,3 @@
-"""Owner-private management is found with find_tools and called with use_tool; it is never listed.
-
-The list stays the same whatever the owner asks: the request's words
-choose what find_tools returns, never what the model is listed."""
-
 from pathlib import Path
 import json
 
@@ -33,9 +28,8 @@ def found_names(offered, query):
 
 
 def test_default_primary_offer_fits_the_measured_pre_unit_budget():
-    # feat/members at 5933b60f: 60 native tools with the same widest fixture; 53 before the fixed list.
     offered = snapshot()
-    assert len(offered.definitions) == 43  # 44 before `open` became a quick question's alone (R-PC-01)
+    assert len(offered.definitions) == 43
     assert not set(offered.refs) & MANAGEMENT_TOOLS
     assert set(offered.management) == set(DEFINITIONS) | {REMOVE_KEY}
     assert {"find_tools", "use_tool"} <= set(offered.refs)
@@ -142,10 +136,7 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
         call = client.chat_calls[0]
         captured.append((call["messages"][0]["content"], call["tools"]))
     system, tools = captured[0]
-    # feat/members has 58 for this same production fixture; 51 before the fixed list.
     assert len(tools) == 42
-    # The prompt names the member's folders under this machine's profile: with the home folder as one word the budget is
-    # the same everywhere (CI's C:\Users\runneradmin made it three tokens longer than a short local name).
     home = str(Path.home())
     for form in (json.dumps(home)[1:-1], home):
         system = system.replace(form, "HOME")
@@ -164,7 +155,6 @@ async def test_owner_request_is_carried_out_by_use_tool_with_the_list_unchanged(
         text, name, args = "Delete the folder Reports", "group_delete", {"id": folder["id"]}
         check = lambda: team.members.store.group(folder["id"]) is None
     elif change == "room":
-        # The production room service and schema are shared with the UI.
         from raphael_core.members.rooms import RoomsService
         rooms = RoomsService(rig.conn, members=team.members, background=rig.service._background,
                              now_ms=rig.wall)
@@ -204,7 +194,7 @@ async def test_owner_request_is_carried_out_by_use_tool_with_the_list_unchanged(
                     assert not (await rpc("tools/call", {"name": "use_tool", "arguments": {"name": name, "arguments": args}}))["isError"]
             yield Event("final", "Finished.")
         monkeypatch.setattr(Driver, "run", run)
-    result = await typed(rig, text, 0, language="en")  # 全部允許: even the folder's deletion asks no card
+    result = await typed(rig, text, 0, language="en")
     assert result["status"] == "done" and check()
     assert offered and all(names == offered[0] for names in offered)
 

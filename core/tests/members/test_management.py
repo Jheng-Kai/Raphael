@@ -1,6 +1,4 @@
-﻿"""Owner-private management is equal, while destructive writes await exact approval."""
-
-import pytest
+﻿import pytest
 
 from agent.test_narration import chat, use
 from .test_answering import client, setup, member, typed, live_said  # noqa: F401
@@ -28,7 +26,6 @@ def test_connection_management_is_found_by_every_owner_private_member(prompt, pr
         for interactive, owner_management in ((True, True), (True, False), (False, True)):
             snapshot = take_snapshot(None, speaker=speaker, interactive=interactive, owner_management=owner_management)
             allowed = interactive and owner_management
-            # The list never follows the request (decision 2): the request's words only rank what find_tools returns.
             assert not {"manage_connection", "add_mcp_server"} & snapshot.listed()
             found = {item["function"]["name"] for item in snapshot.find(prompt)[0]}
             assert bool(found & set(snapshot.management)) == allowed
@@ -69,8 +66,6 @@ DESTRUCTIVE = [item.name for item in ACTIONS if item.destructive] + ["manage_con
 
 
 def trap_destructive_row(rig, team, client, mode, name):
-    """The destructive row `name` as the model calls it in `mode`, with its write trapped at the existing service boundary: the
-    production offer, loop, card, gate and member authorization stay real. No external state is touched."""
     team.members.register(rig.rpc)
     item = REGISTRY[name]
     args = sample(item.schema)
@@ -114,7 +109,6 @@ async def test_every_destructive_row_shows_a_card_and_waits_for_the_exact_yes(se
     assert asked["confirm"]["tier"] == "T3"
     assert writes == []
     text = asked["confirm"]["text"]
-    # The card says the effect in words (no JSON, no ID, one language), never a raw argument list.
     action, values = resolve(name, args)
     words = title_of(name, "en") if name in team.members.TRADITIONAL else effect(team.members.management_effect(action, values), "en")
     assert words in text and "Affected target" not in text and "{" not in text and "ID" not in text
@@ -199,7 +193,7 @@ async def test_allow_all_authorizes_a_destructive_row_at_the_server(rig, name):
     if name == "settings_update":
         args = {"key": "history_retention_days", "value": 1}
     SettingsStore(rig.conn).set("action_mode", "bypass")
-    rig.service.authorize_management(0, name, args, interactive=True)  # the mode is the yes: nothing to spend
+    rig.service.authorize_management(0, name, args, interactive=True)
 
 
 def test_retention_uses_the_real_forever_and_immediate_delete_semantics():

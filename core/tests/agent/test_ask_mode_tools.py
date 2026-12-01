@@ -1,8 +1,3 @@
-"""The 手動 mode (`action_mode = "ask"`): a yes on the card makes the call.
-
-The plugins are real ones over in-memory servers and the brains are fakes (a scripted chat model, a fake
-Claude Code CLI that calls Raphael's MCP server); no test spends money or touches the network."""
-
 import json
 
 import pytest
@@ -33,8 +28,6 @@ async def test_api_brain_in_ask_mode_makes_a_t1_call_after_a_yes(make_rig, plugi
 
 
 async def test_a_yes_to_a_call_the_plugin_tiers_by_its_arguments_makes_the_call(make_rig, plugins, calls, client, monkeypatch):
-    # A router tool is one tier on offer and another once it is given its inputs (`tier_for_call`). The question is
-    # asked at the tier of the call, so the yes that answers it covers that call and nothing above it.
     await plugins.connect(note="T2")
     monkeypatch.setattr(plugins.hub, "tier_for_call", lambda key, arguments: Tier.T3 if arguments.get("text") == "wire" else Tier.T2)
     rig = make_rig(plugins=plugins.hub)

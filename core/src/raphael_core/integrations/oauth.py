@@ -1,26 +1,3 @@
-"""Signing in to a plugin with a login in the browser (OAuth), and keeping what that gives.
-
-The SDK (`mcp.client.auth`) does the protocol: it finds the server's authorization server, registers
-Raphael there (a public client, RFC 7591), sends the user to the login with PKCE and a `state`, swaps
-the code for tokens and refreshes them. This module supplies what it needs around that:
-
-- `VaultTokenStorage` keeps the tokens and the client registration of one server in Windows
-  Credential Manager (`vault`), cut over several credentials when they are long. They are never in a
-  file, a log, the database or anything that goes to the window.
-- `CallbackListener` is the one-shot listener on this computer that the login ends at: a random port
-  on 127.0.0.1, one request, a `state` that has to match, a time limit, and a small page that says the
-  tab can be closed.
-- `OAuthAccess` is what a job signs in with. A *login* (the user pressed 「加入」 or 「重新登入」) opens
-  the browser and waits for the user. Every other job is *silent*: it uses the stored tokens, refreshes
-  them when they ran out, and when that cannot be done it fails with the kind `auth`. It never opens
-  a browser by itself, so a dictation, a voice turn or a task in the background can never pop up a
-  login.
-- `revoke` tells the server to forget a token (RFC 7009), best effort, when the plugin is removed.
-
-The SDK takes over a second to import, so it is imported when it is first needed. Nothing here logs a
-token, a code, a state, an address or a client registration.
-"""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import asyncio
 import contextlib
@@ -45,9 +22,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# How long a person is given to finish the login in the browser.
 LOGIN_TIMEOUT_S = 300.0
-# How long one connection to the listener may take to send its request.
 _REQUEST_READ_S = 5.0
 _MAX_REQUEST_BYTES = 8192
 CLIENT_NAME = "Raphael"
@@ -56,8 +31,6 @@ OpenBrowser = Callable[[str], Awaitable[None]]
 
 
 async def open_in_browser(url: str) -> None:
-    """Open the login page of the server in the default browser. https only (the address came from
-    the server's own metadata, and a browser follows any scheme it is given)."""
     import webbrowser
 
     if urlsplit(url).scheme != "https":
@@ -66,14 +39,7 @@ async def open_in_browser(url: str) -> None:
         raise McpFailure("error")
 
 
-# --- what is kept ----------------------------------------------------------------------------
-
-
 class VaultTokenStorage:
-    """The SDK's `TokenStorage`, over the vault: the tokens and the client registration of one
-    server. `expires_at` is when the access token that was read, or last written, runs out (the SDK
-    keeps only a lifetime, which means nothing to a job that starts later)."""
-
     def __init__(self, vault: SecretVault, server_id: str) -> None:
         self._vault = vault
         self._tokens_name = secret_name(server_id, "oauth", "tokens")
@@ -81,7 +47,6 @@ class VaultTokenStorage:
         self.expires_at: float | None = None
 
     def has_tokens(self) -> bool:
-        """Whether tokens are kept, without asking the owner: the count they are kept under is there (keychain.py)."""
         return self._vault.has(self._tokens_name)
 
     def forget(self) -> None:
@@ -101,7 +66,7 @@ class VaultTokenStorage:
             self.expires_at = float(expires_at) if isinstance(expires_at, int | float) else None
             return OAuthToken.model_validate(record["token"])
         except (ValueError, KeyError, TypeError, AttributeError):
-            return None  # not what was written: as if there were none, and the login is asked again
+            return None
 
     async def set_tokens(self, tokens: "OAuthToken") -> None:
         self.expires_at = None if tokens.expires_in is None else time.time() + tokens.expires_in
@@ -123,7 +88,6 @@ class VaultTokenStorage:
         store_long(self._vault, self._client_name, client_info.model_dump_json(exclude_none=True))
 
     def read_for_revocation(self) -> tuple[str | None, str | None, str | None]:
-        """`(refresh token, access token, client id)` as kept, for `revoke`; None for what is not."""
         try:
             token = json.loads(load_long(self._vault, self._tokens_name) or "null")["token"]
             client = json.loads(load_long(self._vault, self._client_name) or "null")
@@ -131,8 +95,6 @@ class VaultTokenStorage:
         except (ValueError, KeyError, TypeError, AttributeError):
             return None, None, None
 
-
-# --- the end of the login --------------------------------------------------------------------
 
 _PAGE = with_ui_words({
     "en": ("You are signed in", "You can close this tab and go back to Raphael."),
@@ -153,14 +115,6 @@ def _page(accept_language: str, *, ok: bool) -> SignInPage:
 
 
 class CallbackListener:
-    """The address the login ends at: `http://127.0.0.1:<port>/callback`, on a port the system picks.
-
-    It answers requests for `/callback` only, from a `Host` that is this very address (a page on
-    the web cannot reach it through a name it controls). A request whose `state` is not the one the
-    login was started with is turned away and the wait goes on; the first one that is right ends the
-    wait, and the listener takes no more. `wait` ends with `TimeoutError` after `timeout_s`.
-    """
-
     def __init__(self, *, timeout_s: float = LOGIN_TIMEOUT_S) -> None:
         self._timeout_s = timeout_s
         self._server: asyncio.Server | None = None
@@ -178,7 +132,6 @@ class CallbackListener:
         self._port = self._server.sockets[0].getsockname()[1]
 
     def expect(self, state: str) -> None:
-        """The `state` the login was started with."""
         self._state = state
 
     async def wait(self) -> "AuthorizationCodeResult":
@@ -202,7 +155,7 @@ class CallbackListener:
         if not self._done.done():
             self._done.cancel()
         elif not self._done.cancelled():
-            self._done.exception()  # read, so that an unread failure is not reported later
+            self._done.exception()
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self._writers.add(writer)
@@ -254,25 +207,17 @@ class CallbackListener:
         return "200 OK", _page(language, ok=True)
 
 
-# --- what a job signs in with ----------------------------------------------------------------
-
-
 @functools.cache
 def _provider_type() -> type:
     from mcp.client.auth.oauth2 import OAuthClientProvider
 
     class Provider(OAuthClientProvider):
-        """The SDK's provider, told when the stored access token runs out. It reads the tokens
-        from storage when a job starts, and without this would take an expired one for good."""
-
         async def _initialize(self) -> None:
             await super()._initialize()
             if self.context.current_tokens is not None:
                 self.context.token_expiry_time = getattr(self.context.storage, "expires_at", None)
 
         async def _auth_flow(self, request):  # type: ignore[no-untyped-def]
-            """The requests of the login itself (discovery, registration, token, refresh) are built
-            by the SDK without the client's headers, so they say who is asking here."""
             flow = super()._auth_flow(request)
             try:
                 outgoing = await flow.__anext__()
@@ -310,10 +255,6 @@ async def _no_callback() -> Any:
 
 @dataclass
 class OAuthAccess:
-    """How one job signs in to a server: with the stored tokens, or, when `open_browser` is given,
-    with a login in the browser first. After a login, `revocation_url` is where the server takes
-    a token back."""
-
     storage: VaultTokenStorage
     open_browser: OpenBrowser | None = None
     login_timeout_s: float = LOGIN_TIMEOUT_S
@@ -321,9 +262,7 @@ class OAuthAccess:
 
     @asynccontextmanager
     async def auth(self, server_url: str) -> AsyncIterator["httpx2.Auth"]:
-        """The `auth` of the job's HTTP client."""
         if self.open_browser is None:
-            # A placeholder address: it would be registered only by a login, which this is not.
             yield _provider_type()(
                 server_url=server_url,
                 client_metadata=_metadata("http://127.0.0.1:1/callback"),
@@ -359,13 +298,8 @@ class OAuthAccess:
                     self.revocation_url = checked_url(str(endpoint))
 
 
-# --- taking the tokens back ------------------------------------------------------------------
-
-
 async def revoke(storage: VaultTokenStorage, revocation_url: str, *, timeout_s: float = 10.0) -> bool:
-    """Ask the server to forget the tokens (RFC 7009): the refresh token, which ends the grant, and
-    the access token. Best effort; True if the server took a request. Never raises."""
-    import httpx2  # not httpx: this one's log lines are silenced, and name the address
+    import httpx2
 
     refresh, access, client_id = storage.read_for_revocation()
     if not revocation_url or client_id is None or (refresh is None and access is None):
@@ -384,6 +318,6 @@ async def revoke(storage: VaultTokenStorage, revocation_url: str, *, timeout_s: 
                 )
                 done = done or reply.is_success
         return done
-    except Exception as exc:  # the message of an HTTP error holds the address
+    except Exception as exc:
         logger.warning("Could not revoke a plugin's token: %s", type(exc).__name__)
         return False

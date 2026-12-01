@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The composer's + menu (composer-plus.ts, R-UI-166): what each row does, that its switches are the settings' own (the member's 工具
-// list, its skills), that a submenu opens and closes as the language picker's does, and that the keyboard reaches all of it.
 import { afterEach, beforeEach, expect, test, vi, type Mock } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -22,7 +20,6 @@ import type { Member, MemberPatch } from "./types";
 import { closeMenu } from "./ui";
 
 const flush = async (): Promise<void> => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-/** A press the way the browser makes it: down, up, then the click. */
 function press(target: Element): void {
   const init = { bubbles: true, cancelable: true, button: 0, pointerId: 1, isPrimary: true, clientX: 5, clientY: 5 };
   target.dispatchEvent(new PointerEvent("pointerdown", init));
@@ -89,13 +86,11 @@ test("the + opens one menu of files, the folder, slash commands, then apps and s
   const icons = [...panel.querySelectorAll("button > .ck svg")].map(icon => icon.innerHTML);
   expect(icons).toHaveLength(5);
   expect(new Set(icons).size).toBe(5);
-  // The two that open a submenu say so; the others are plain items.
   expect([...panel.querySelectorAll("button")].map(item => item.getAttribute("aria-haspopup"))).toEqual([null, null, null, "menu", "menu"]);
   expect(panel.querySelectorAll(".menu-sep")).toHaveLength(1);
   press(button);
   expect(root()).toBeNull();
   expect(button.getAttribute("aria-expanded")).toBe("false");
-  // The press that closed it opened nothing again (R-UI-124).
   await flush();
   expect(root()).toBeNull();
 });
@@ -121,7 +116,6 @@ test("加入檔案或圖片 opens the picker, and so does Ctrl+U (⌘U) anywhere
   key(button, "U", { ctrlKey: true });
   expect(pickFiles).toHaveBeenCalledTimes(3);
   expect(root()).toBeNull();
-  // Other combinations, a Mac's Control, and typing a u are the field's own.
   for (const init of [{ ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }, { metaKey: true }, {}]) key(input, "u", init);
   expect(pickFiles).toHaveBeenCalledTimes(3);
   expect(isFilesShortcut({ key: "ц", code: "KeyU", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false })).toBe(true);
@@ -164,9 +158,7 @@ test("應用程式 › opens beside its row with 瀏覽 and 管理, a line, then
   const apps = [...panel.querySelectorAll<HTMLElement>("[data-app]")];
   expect(apps.map(item => item.getAttribute("role"))).toEqual(["menuitemcheckbox", "menuitemcheckbox"]);
   expect(apps.map(item => item.getAttribute("aria-checked"))).toEqual(["true", "true"]);
-  // Each app wears the mark the settings' list draws, and a switch the row is the button of.
   for (const item of apps) { expect(item.querySelector(".mlead .mono")).not.toBeNull(); expect(item.querySelector(".tg")).not.toBeNull(); }
-  // The member's colour is on the panel, so that a switch that is on wears it (R-UI-147).
   expect(panel.hasAttribute("data-member-switch")).toBe(true);
   expect(panel.style.getPropertyValue("--member-switch")).not.toBe("");
 });
@@ -184,7 +176,6 @@ test("an app's switch is the member's 工具 setting: the same list the settings
   await flush();
   expect(update).toHaveBeenLastCalledWith(3, { tools: ["github"] });
   expect(update.mock.calls[0][1].tools).toEqual(toolsAfterToggle(null, state.choices as never, "notion"));
-  // The menu stays open and the row says what is saved.
   expect(sub()).not.toBeNull();
   expect(panel.querySelector('[data-app="notion"]')!.getAttribute("aria-checked")).toBe("false");
   expect(panel.querySelector('[data-app="github"]')!.getAttribute("aria-checked")).toBe("true");
@@ -289,7 +280,6 @@ test("the arrow keys walk the rows of the menu and of a submenu, and Space or En
   const items = [...sub()!.querySelectorAll("button")];
   key(items[0], "End");
   expect(document.activeElement).toBe(items[items.length - 1]);
-  // A switch row is a button: Enter and Space are its click.
   const github = sub()!.querySelector<HTMLButtonElement>('[data-app="github"]')!;
   github.focus(); github.click(); await flush();
   expect(update).toHaveBeenLastCalledWith(3, { tools: ["notion"] });

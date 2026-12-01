@@ -1,5 +1,3 @@
-"""Routine narration stays progress; explicit owner messages remain live."""
-
 import json
 from datetime import timedelta
 

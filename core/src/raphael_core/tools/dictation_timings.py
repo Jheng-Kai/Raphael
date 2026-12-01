@@ -74,8 +74,6 @@ def parse(lines: list[str]) -> list[Timeline]:
         if current.stopped is not None and current.transcribed is None:
             if "/audio/transcriptions" in line and "200 OK" in line:
                 current.transcribed = at
-        # HTTPX logs response headers, before the cleanup response body has arrived. Only the
-        # shell's done event establishes that text is ready for delivery.
         if ("[app_lib::paste::windows] paste:" in line and current.stopped is not None
                 and current.pasted is None):
             current.pasted = at
@@ -85,7 +83,6 @@ def parse(lines: list[str]) -> list[Timeline]:
 
 
 def percentile(values: list[float], share: float) -> float | None:
-    """Nearest rank; reports an observed duration even for a small sample."""
     return sorted(values)[max(0, math.ceil(len(values) * share) - 1)] if values else None
 
 
@@ -117,7 +114,6 @@ def main() -> None:
     args = parser.parse_args()
     lines = [line for path in args.logs for line in path.read_text(encoding="utf-8").splitlines()]
     stamped = [line for line in lines if STAMP.match(line)]
-    # Keep file order for events sharing a second; sorting their messages would reorder stages.
     stamped.sort(key=lambda line: STAMP.match(line).groups())
     print(report(parse(stamped)))
 

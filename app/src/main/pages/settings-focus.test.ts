@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from "vitest";
 import { trapSettingsFocus } from "./settings";
 
 describe("settings and window control focus loop", () => {
-  // The panel comes first in the document and the window controls last.
   const fixture = () => {
     const heading = { focus: vi.fn() };
     const setting = { focus: vi.fn() };

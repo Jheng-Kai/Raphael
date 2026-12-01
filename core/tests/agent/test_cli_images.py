@@ -1,5 +1,3 @@
-"""Native image inputs cross the subprocess boundary without exposing source paths."""
-
 import base64
 import sys
 

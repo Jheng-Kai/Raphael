@@ -1,5 +1,3 @@
-"""The assistant's RPC methods with a fake model, for the tests of the `operate` route."""
-
 from raphael_core.agent.device import NullActions
 from raphael_core.agent.routing import Router as Decider
 from raphael_core.agent.service import AgentService
@@ -9,10 +7,6 @@ from raphael_core.router import Router
 
 
 class AssistantModel:
-    """The model as the whole assistant uses it: Jev's decisions (`decisions`), the JSON answers
-    (`replies`) and the run's turns (`chats`: a ChatTurn, an exception, or an async function of the
-    call's keyword arguments). The keyword arguments of every chat_tools call are in `chat_calls`."""
-
     def __init__(self):
         self.decisions = []
         self.replies = []
@@ -57,8 +51,6 @@ def completion(data):
 
 
 class _Background:
-    """A background worker that is never handed anything."""
-
     def handoff_views(self, **scope):
         return []
 
@@ -79,8 +71,6 @@ class _Background:
 
 
 class AssistantRig:
-    """The assistant, with a run on the fake desktop when `computer` is given."""
-
     def __init__(self, conn, client, computer=None):
         keys = MemoryKeyStore()
         keys.set("sk-or-v1-test")

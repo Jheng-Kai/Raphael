@@ -1,5 +1,3 @@
-"""Measured input validation for every computer-driver double, including subclass overrides."""
-
 from copy import deepcopy
 from functools import wraps
 import json
@@ -11,10 +9,7 @@ import pytest
 from raphael_core.computer import vm_catalog
 
 SCHEMAS = json.loads(Path(__file__).with_name("driver_tools_0.37.0.json").read_text(encoding="utf-8"))
-# The same capture as the driver gives it: what a member is offered before a driver is asked is read from this.
 KEPT = json.loads(Path(vm_catalog.__file__).with_name("driver_schemas.json").read_text(encoding="utf-8"))["tools"]
-# Several measured page schemas allow extras. Keep that evidence intact in the fixture,
-# but make doubles fail on any unreviewed argument, as the acceptance contract requires.
 VALIDATORS = {name: Draft202012Validator({**schema, "additionalProperties": False}) for name, schema in SCHEMAS.items()}
 
 
@@ -23,12 +18,10 @@ def validate_call(method, params):
         return
     error = next(VALIDATORS[params["name"]].iter_errors(params["arguments"]), None)
     if error:
-        # pytest failure must not be swallowed by product transport/vault exception handling.
         pytest.fail(f"Real driver would refuse {params['name']}: {error.message}")
 
 
 def runtime_refusal(method, params):
-    """Measured semantic refusals that JSON Schema alone does not express."""
     if method != "tools/call":
         return None
     name, args = params["name"], params["arguments"]
@@ -55,9 +48,6 @@ def checked_request(request):
 
 
 def catalog(names=None):
-    """The bridge's answer to tools/list for the offered tools, as the pinned driver gives them: the driver's own
-    words for each, the session parameter, the schema it checks a call against and the bridge's reading of it. In
-    the driver's order, which is not the order they are kept in."""
     from raphael_core.computer.vm_bridge import normalize_schema
     return {"tools": [{"name": name, "description": f"The driver's own words about {name}.",
                        "inputSchema": normalize_schema(deepcopy(schema)), "originalInputSchema": deepcopy(schema)}
@@ -65,7 +55,6 @@ def catalog(names=None):
 
 
 async def bind_page(hub, target, *, pid=1, window_id=1):
-    """Establish a real core binding in shared fake-browser journeys before using target-only calls."""
     client, session = await hub._connection(target)
     reply = await hub._driver_call(target, client, "get_browser_state", dict(pid=pid, window_id=window_id, session=session))
     assert not reply.get("isError"), reply

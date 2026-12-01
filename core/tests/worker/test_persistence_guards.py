@@ -1,8 +1,3 @@
-"""The guards that keep a model on its tools (R-PERSIST-04).
-
-A member said 「我先去看看今天的新聞。」 and the turn ended with nothing done; another had a page read, a page shown and a
-command fail one after the other and stopped, where no one tool's count had reached its note. Fakes only."""
-
 import pytest
 
 from raphael_core.worker.loop import ToolOutcome, Turn
@@ -27,7 +22,7 @@ def test_failures_of_different_tools_one_after_another_get_the_keep_using_tools_
     note = guard.after_call("vm_exec", {"command": "curl a"}, bad()).note
     assert note == STREAK.format(count=3, tools="web_read, show_page, vm_exec")
     assert "Do not switch to text-only replies; keep using tools" in note and "diagnose first" in note
-    assert not guard.after_call("web_search", {"query": "a"}, bad()).halt  # varied failures are diagnosis, never an end
+    assert not guard.after_call("web_search", {"query": "a"}, bad()).halt
 
 
 def test_a_success_between_failures_starts_the_count_again():

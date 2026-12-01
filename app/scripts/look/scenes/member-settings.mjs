@@ -5,20 +5,15 @@ import { learnedSkill, sharedSourceSkill } from './chat.mjs';
 
 const fixture = JSON.parse(readFileSync(join(import.meta.dirname, '../fixture.json'), 'utf8'));
 const withSlime = (id, avatar) => fixture.members.map(item => item.id === id ? {...item, avatar} : item);
-// The member settings page (member-settings.ts): the panel's gear opens it where the conversation is.
 const gear = [{ action: 'open-details' }, click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) .ms-name'), wait('.ms-pane .ms-nav [data-cat="computer"][aria-current="page"]')];
 const page = [member(1), ...gear];
-// Chooses a kind in the page's left column and waits for its first section.
 const kind = (id, ready) => [click(`.ms-pane .ms-nav [data-cat="${id}"]`), wait(`.ms-pane .ms-nav [data-cat="${id}"][aria-current="page"]`), wait(ready)];
 const filled = { memberSettings: true, skills: [learnedSkill(1), sharedSourceSkill] };
 export const memberSettingsPage = page;
-// A long conversation of the member's, so that the thread scrolls and its place can be told.
 const longThread = { ...filled, heavyThread: { member: 1, count: 30, newest: 300050 } };
 const back = [{ action: 'open-details' }, click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) .ms-name'), key('Escape'), wait('.page-agent:not([hidden]) .mb-chat .composer')];
-// The personality and instructions kind: two quiet rows of the member's words, each a pencil away from a field.
 const manner = '嚴厲但耐心，直接稱呼你。';
 const job = '教我日文 N1 等級 嚴厲的老師';
-// Twenty lines, some long enough to wrap: it must read whole as a row and edit whole as a field.
 const longJob = [
   '每天開始前，先用日文問我一個問題，並等我回答。', '我答錯時，先指出是哪一個文法或單字錯了，再給正確說法。', '不要直接給答案，先給一個提示，讓我再試一次。',
   '所有日文句子都附上假名讀音，漢字不要省略讀音。', '解釋文法時用中文，例句用日文，例句不超過兩句。', '每週五把這一週錯過的單字整理成一張清單給我。',
@@ -42,7 +37,6 @@ const personaScenes = [
   scene('member-persona-saved', 'Enter on one line saves it: the row is back with the new words, the pencil is back and nothing is said', [...soul, ...edit('personality'), type('.ms-pane #ms-personality', manner), key('Enter'), wait('.ms-pane [data-ms="edit"][data-field="personality"]:not([aria-busy])'), check('member-settings-persona-saved')], persona('', job)),
   scene('member-persona-escape', 'Escape puts the old words back, saves nothing and says nothing', [...soul, ...edit('instructions'), type('.ms-pane #ms-instructions', '全部改掉'), key('Escape'), wait('.ms-pane [data-ms="edit"][data-field="instructions"]'), check('member-settings-persona-escape')], persona(manner, job)),
 ];
-// One Back per level, with the selected section restored by Forward (R-NAV-03).
 const intoSkill = [...page, ...kind('soul', '.ms-pane [data-k="ms-personality"]'), ...kind('skills', '.ms-pane [data-ms="skill-open"]'), click('.ms-pane [data-ms="skill-open"]'), wait('.ms-pane #ms-skill-text')];
 const stepScenes = [
   scene('nav-steps-member-settings', 'Back from a skill goes to Skills, then to the conversation. Forward restores each level', [
@@ -91,11 +85,9 @@ export default [
   scene('member-settings-cover', 'The cover\'s round button opens its patterns as small covers and a picture from this PC', [...page, click('.ms-pane [data-ms="cover"]'), wait('#app-popover .ms-swatch'), check('member-settings-cover')], filled),
   scene('member-settings-cover-picture', 'The owner\'s picture as the cover fills it and cannot be dragged out of the window', [...page, wait('.ms-pane .ms-cover-img'), check('member-settings-cover-picture')], { ...filled, coverPicture: true }),
   scene('member-settings-back-hover', 'On the owner\'s picture the way back keeps its round surface under the pointer', [...page, wait('.ms-pane .ms-cover-img'), hover('.ms-pane [data-ms="back"]'), check('member-settings-back-hover')], { ...filled, coverPicture: true }),
-  // The page hides the conversation, and a hidden scroller forgets its place: the way back puts it where it was.
   scene('member-settings-back-bottom', 'Back from the settings page a thread that was at its bottom is at its bottom', [member(1), wait('.tn[data-id="300050"]'), waitScrollEnd('.mb-chat .ra-scroll'), ...back, waitScrollEnd('.mb-chat .ra-scroll'), check('member-settings-place-bottom')], longThread),
   scene('member-settings-back-kept', 'Back from the settings page a thread read higher up stays where it was', [member(1), wait('.tn[data-id="300035"]'), { ...scroll('.tn[data-id="300035"]'), block: 'center' }, check('member-settings-place-before'), ...back, check('member-settings-place-kept')], longThread),
   scene('member-settings-back', 'Escape and the arrow return to the member\'s conversation, and the panel is as it was', [...page, key('Escape'), wait('.page-agent:not([hidden]) .mb-chat .composer'), check('member-settings-back')], filled),
-  // A member's colour is on the switches of its settings page too, light slimes keeping a knob that shows.
   scene('member-switch-tools', 'The tools kind: the switches that are on wear the member\'s colour, the drafts switch before the connector list too', [...page, ...kind('tools', '.ms-pane [data-k="ms-tools"]'), wait('.ms-pane .tg[aria-checked="true"]'), check('member-switch')], filled),
   scene('member-switch-tools-yellow', 'A yellow slime\'s settings switches keep a knob that shows', [...page, ...kind('tools', '.ms-pane [data-k="ms-tools"]'), wait('.ms-pane .tg[aria-checked="true"]'), check('member-switch-light')], { ...filled, members: withSlime(1, 'slime:wings-yellow') }),
   scene('member-switch-skills', 'The skills kind: a skill that is on wears the member\'s colour', [...page, ...kind('skills', '.ms-pane [data-k="ms-skills"]'), wait('.ms-pane .tg[aria-checked="true"]'), check('member-switch')], filled),

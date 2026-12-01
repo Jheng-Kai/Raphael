@@ -1,9 +1,3 @@
-"""In-process narrated turns, using the worker's guarded model/tool loop.
-
-Only public assistant content is published. Reasoning fields never enter the history.
-The service supplies tool execution so its safety gate and inline confirmations stay authoritative.
-"""
-
 import asyncio
 import dataclasses
 import json
@@ -53,7 +47,6 @@ End with a separate result message, without retelling your process. If no tools 
 answer directly in a single model reply.
 """
 
-# A CLI is told once, in its own sentence (`agent/cli/loop.py` `language_rule`), that everything it writes is in the owner's language.
 CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
 
 NARRATION_RULES = PUBLIC_PROGRESS_RULES + """
@@ -81,7 +74,6 @@ Lead toward the goal in your owner's instructions.
 
 
 def _content(text: str) -> tuple[list[dict], str]:
-    """Read separate objects, without confusing nested braces or braces inside strings."""
     decoder = json.JSONDecoder()
     objects, prose = [], []
     cursor = copied = 0
@@ -96,8 +88,6 @@ def _content(text: str) -> tuple[list[dict], str]:
         copied = cursor = end
     prose.append(text[copied:])
     text = "".join(prose)
-    # Broken objects are not replies either. Remove balanced fragments from the inside out;
-    # an unfinished fragment ends at its fence, or consumes the ambiguous remainder.
     while "{" in text:
         cleaned = re.sub(r"\{[^{}]*\}", "", text)
         if cleaned == text:
@@ -108,12 +98,10 @@ def _content(text: str) -> tuple[list[dict], str]:
 
 
 def _reply_text(value: object) -> str:
-    """Last-line guard for protocol echoed inside a reply's own string fields."""
     return _content(value)[1] if isinstance(value, str) else ""
 
 
 def _public_text(value: object, limit: int, *, sentences: int | None = None) -> str:
-    """Bound public narration, preserving a complete sentence whenever one fits."""
     text = " ".join(_reply_text(value).split())
     ends = [match.end() for match in re.finditer(r"[。！？!?]|\.(?=\s|$)", text)]
     if sentences and len(ends) >= sentences:
@@ -125,8 +113,6 @@ def _public_text(value: object, limit: int, *, sentences: int | None = None) -> 
 
 
 class NarratedLoop:
-    # The conversation's name for its provider's cache, and how long Anthropic keeps it ("1h" or "5m";
-    # brain/prompt_cache.py). None leaves the provider to choose.
     cache_session: str | None = None
     cache_ttl: str | None = None
     to_asker = False
@@ -145,10 +131,7 @@ class NarratedLoop:
         owner_language: str | None = None,
     ) -> None:
         self.client, self.model, self.ledger = client, model, ledger
-        # The language the owner writes in (`AgentService._words_language`), which what the model says between its tool
-        # calls is held to (R-LANG-05); None holds nothing back.
         self.owner_language = owner_language
-        # When the owner was last shown a message of this turn (agent/progress_updates.py); None owes no word.
         self.updates = updates
         self.reasoning_effort = self.model.partition("?effort=")[2] or reasoning_effort
         self.context_window = context_window
@@ -168,17 +151,13 @@ class NarratedLoop:
         self._escalation: Outcome | None = None
         self.last_failure = None
         self.cut = ""
-        # Why the turn does not count although it answered (UNCHECKED), as a CLI loop's `failure` says it; else None.
         self.failure = None
         self.used_tools = False
-        # The conversation as the model last saw it (the loop's own list, which it goes on adding to).
         self.live: list[dict] = []
         from ..worker.owner_input import OwnerInput
         self.owner_input = OwnerInput(record_tickets=True)
 
     def go_on(self, note: str) -> None:
-        """Take the conversation up again after the turn was over, with one more message from the user:
-        a turn that stopped to ask the owner something and has their answer now."""
         self.messages = [*self.live, harness_message(note)]
         self.response = None
 
@@ -190,11 +169,6 @@ class NarratedLoop:
         estimate = estimate_cost(self.model, len(str(messages)))
         request = None
         try:
-            # Once a turn has done something it rides out a failed call for as long as that lasts, until the owner stops
-            # it: asking again repeats nothing, since the tools run only after a reply. Before that the owner learns in seconds.
-            # Here "done something" is still any tool, a read included (pinned by
-            # test_long_turn). A CLI turn and a background task count only what they changed outside (`acted`); whether
-            # this loop does too is open.
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.used_tools)
             previous_tools = tool_tokens(tools) if max_tokens is not None else 0
             retry_cap = retry_of = None
@@ -252,11 +226,11 @@ class NarratedLoop:
                         self.max_tokens, room = min(self.max_tokens, smaller), 1
                         retry_cap = smaller
                         continue
-                    if is_context_overflow(error):  # the loop shrinks the conversation and sends it again
+                    if is_context_overflow(error):
                         window = provider_window(error)
                         if window is not None and (self.context_window is None or window < self.context_window):
                             self.context_window = window
-                        self.last_failure = classify(error, record=False)  # said to the owner if it cannot be shrunk
+                        self.last_failure = classify(error, record=False)
                         raise Stop("failed", CONTEXT_OVERFLOW, window=window) from None
                     self.last_failure = classify(error)
                     wait = outage.wait(self.last_failure.retry_after) if self.last_failure.transient else None
@@ -288,11 +262,8 @@ class NarratedLoop:
             estimated=not answer.usage_known, stop_reason=getattr(answer, "finish_reason", "") or "stop",
         )
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
-            # What the model wrote into the channel of its answer is its thinking, never its reply (brain/reasoning.py).
             self.thinking(thought[-240:])
         if answer.content.strip():
-            # Only explicitly public fields are published, including those in final content.
-            # Keep envelope validation without choosing or converting the authored language.
             objects, prose = _content(answer.content)
             for public in objects:
                 for kind, emit, limit in (("thinking", self.thinking, 120), ("progress", self.progress, 60)):
@@ -301,7 +272,6 @@ class NarratedLoop:
                         emit(text)
             authored = public_reply(answer.content, self.language, plain=self.plain, explicit=True) if answer.calls else None
             if authored is not None:
-                # Said while working, so shown only in the owner's language: the step it came with keeps its label.
                 lines = [line for line in (authored.messages or [authored.text]) if self._fits(line)]
                 authored = dataclasses.replace(authored, messages=lines, text="\n\n".join(lines)) if lines else None
             if authored is not None and self.publish_reply is not None:
@@ -332,7 +302,6 @@ class NarratedLoop:
             self.updates.shown()
 
     def _fits(self, text: str) -> bool:
-        """Whether `text`, said between steps, is in the owner's language."""
         return in_language(text, self.owner_language)
 
     async def summarize(self, system: str, user: str, max_tokens: int) -> str:
@@ -343,8 +312,6 @@ class NarratedLoop:
     async def tool(self, call_id: str, name: str, arguments: dict) -> ToolOutcome:
         self.used_tools = True
         outcome = await self.execute(call_id, name, arguments)
-        # The owner has heard nothing for a while: the result asks for an update in `messages`, after the data it wraps
-        # (`run_task`); the tool events were kept before (agent/progress_updates.py).
         if self.publish_reply is not None and self.updates is not None and (reminder := self.updates.reminder(IN_MESSAGES)):
             outcome = dataclasses.replace(outcome, note=reminder)
         return outcome
@@ -369,7 +336,6 @@ class NarratedLoop:
         return outcome
 
     def continue_with(self, result: ToolOutcome) -> None:
-        """Supply the answered call and close every other call in that paused batch."""
         from ..worker.loop import called, image_parts, result_text
 
         assert self.messages and self.waiting_call
@@ -386,7 +352,7 @@ class NarratedLoop:
             content = result_text(name, outcome)
             if call["id"] == self.waiting_call:
                 if not outcome.ok:
-                    tool_failure(outcome.kind, outcome.content)  # noted for self_check
+                    tool_failure(outcome.kind, outcome.content)
                 try:
                     arguments = json.loads(call["function"]["arguments"])
                 except ValueError:
@@ -409,13 +375,11 @@ class NarratedLoop:
             words = phrase(self.language, "tool_loop_asker" if self.to_asker else "tool_loop", step=outcome.final)
             return parse_reply(words, self.language, plain=True, long=True)
         if outcome.kind == UNCHECKED_STOP:
-            # Told once to read its last change on the screen back, the model answered again without doing so
-            # (R-COMP-PERF-09): its answer stays in front of the owner, and the turn ends on why it does not count as done.
             if outcome.final.strip() and self.publish_reply is not None:
                 try:
                     self.publish_reply(parse_reply(outcome.final, self.language, plain=self.plain, long=True))
                 except AgentFailure:
-                    pass  # nothing it said can be shown: the reason stands alone
+                    pass
             self.failure = UNCHECKED
             return parse_reply(phrase(self.language, UNCHECKED), self.language, plain=True, long=True)
         if outcome.status != "done":
@@ -424,7 +388,5 @@ class NarratedLoop:
                 raise AgentFailure(self.last_failure.kind, diagnostic=self.last_failure, model=self.model)
             raise AgentFailure(outcome.detail or "error")
         if not outcome.final.strip():
-            raise AgentFailure("no_answer")  # a reply that was only reasoning is no answer (brain/reasoning.py)
-        # Final authored words use the same whole-envelope boundary as CLI replies.
-        # Progress parsing must never consume JSON examples inside the answer.
+            raise AgentFailure("no_answer")
         return parse_reply(outcome.final, self.language, plain=self.plain, long=True)

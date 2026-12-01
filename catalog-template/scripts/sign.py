@@ -1,4 +1,3 @@
-"""Sign exact index bytes; the repository secret never reaches a package or log."""
 import base64
 import os
 from pathlib import Path

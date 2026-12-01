@@ -1,5 +1,3 @@
-"""Growing skills remain private, bounded, revisioned and silent on reads."""
-
 import json
 
 import pytest
@@ -40,7 +38,6 @@ async def test_member_learns_and_updates_without_read_notifications(rig):
 
 
 async def test_a_skill_has_no_undo_anywhere_and_a_delete_is_final(rig):
-    # The "undo last change" of skills is gone from every place (R-SKILL-01).
     from raphael_core.management import REGISTRY
     cap = rig.service.capabilities
     skill = cap.manage_skill(0, {"text": DOCUMENT})
@@ -61,7 +58,7 @@ async def test_generated_skill_requires_sections_and_bounded_safe_references(rig
         cap.manage_skill(0, {"text": DOCUMENT, "references": {"../../SOUL.md": "bad"}})
     assert cap.skills(0) == []
     skill = cap.manage_skill(0, {"text": DOCUMENT, "references": {"sources.md": "Owner workflow"}})
-    assert "- references/sources.md" in cap.read_skill(0, skill["name"])  # named, read when needed (R-SKILL-31)
+    assert "- references/sources.md" in cap.read_skill(0, skill["name"])
     assert "Owner workflow" in cap.read_skill_file(0, skill["name"], "references/sources.md")
 
 
@@ -87,8 +84,6 @@ async def test_learning_distinguishes_creation_content_and_reference_updates_fro
 
 
 async def test_a_skill_learned_hours_after_its_turn_is_a_line_in_it_and_not_that_turn_arriving_again(rig):
-    """R-SKILL-12: five turns were answered in seconds to a minute, and 5 to 35 hours later a review
-    wrote a skill line into them; the line told the app the turn had arrived (a "finished" notice and an unread light)."""
     from types import SimpleNamespace
     from unittest.mock import Mock
     from raphael_core.app import App
@@ -101,12 +96,10 @@ async def test_a_skill_learned_hours_after_its_turn_is_a_line_in_it_and_not_that
     [late] = [params for method, params in rig.notes if method == "agent.turn" and params["turn_id"] == done]
     assert late == {"turn_id": done, "member_id": member, "activity_only": True}
     assert [json.loads(m["text"])["type"] for m in service._history.messages([done])[done] if m["kind"] == "event"] == ["skill_learned"]
-    # The app takes an activity_only turn as a change to draw, never as news in its thread.
     app = SimpleNamespace(members=Mock(), rooms=Mock(), notify=Mock())
     App._agent_notice(app, "agent.turn", late)
     app.members.turn_arrived.assert_not_called()
     app.notify.assert_called_once()
-    # A turn that is still under way, whose own work learned the skill, is arriving as before.
     rig.notes.clear()
     service.learn_skill(member, {"id": skill["id"], "expected_hash": skill["revision"], "text": DOCUMENT.replace("Check the", "Verify the")}, running)
     [now] = [params for method, params in rig.notes if method == "agent.turn" and params["turn_id"] == running]
@@ -131,8 +124,6 @@ async def test_learning_an_imported_skill_preserves_its_source(rig):
     assert learned["learned_at"]
 
 
-# Skill learning follows a nudge (R-SKILL-09, R-SKILL-10): real work counts, a review is rare, and a skill is not a diary.
-
 import logging
 
 HOURS = 3600_000
@@ -151,8 +142,6 @@ def work(count, tool="web_search"):
 
 
 class Desk:
-    """A member with a thread, the turns it had, and a memory whose brain answers with `changes`."""
-
     def __init__(self, rig, member):
         self.rig, self.member = rig, member
         self.conversation = Conversations(rig.conn).main(member)
@@ -176,7 +165,6 @@ class Desk:
             steps=work(steps, tool) if isinstance(steps, int) else steps)
 
     def due(self):
-        """Whether a review of this member is due (`review.due()` is for the whole team)."""
         return self.review.pending(self.member) is not None
 
     def wait(self, hours):
@@ -203,7 +191,6 @@ async def test_twelve_chat_turns_without_work_never_start_a_review(rig):
     for _ in range(12):
         desk.turn(0)
     assert not desk.review.due()
-    # Reading skills, memory, the time or the team is not work either, however often it happens.
     for tool in ("skill_read", "skills_list", "memory_update", "memory_log", "session_search", "local_time", "self_check", "team_overview"):
         desk.turn(5, tool=tool)
     assert not desk.review.due() and not desk.calls
@@ -225,7 +212,6 @@ async def test_review_counts_real_work_across_turns_uses_the_member_brain_and_lo
     skill = rig.service.enabled_skills(desk.member)[0]
     assert rig.service.skill_read(desk.member, skill["name"]) == skill_document()
     assert desk.events(last) == ["created"]
-    # Counted from the log without reading a skill: the member, the name, created or updated, where it came from.
     assert f"Skill created: member={desk.member} skill=research-summary source=review" in caplog.text
     assert "Check the sources" not in caplog.text
 
@@ -234,7 +220,7 @@ async def test_a_review_is_six_hours_after_the_last_and_nothing_is_saved_by_defa
     desk = await desk_for(rig)
     desk.turn(10)
     await desk.run()
-    assert len(desk.calls) == 1 and rig.service.enabled_skills(desk.member) == []  # an empty answer is the usual one
+    assert len(desk.calls) == 1 and rig.service.enabled_skills(desk.member) == []
     desk.turn(10)
     assert not desk.review.due()
     desk.wait(6 - 0.01)
@@ -264,14 +250,13 @@ async def test_routine_exchange_and_interrupted_turns_never_start_a_review(rig):
     for _ in range(3):
         exchange.turn(4, route="exchange", source="member")
     assert not exchange.due()
-    # Work was done, but the turn that just ended did not finish normally, or is a routine's or a colleague's.
     for status in ("cancelled", "error", "running"):
         stopped = await desk_for(rig, status)
         stopped.turn(12)
         assert stopped.due()
         stopped.turn(0, status=status)
         assert not stopped.due(), status
-        stopped.turn(0)  # the next turn that finishes normally decides
+        stopped.turn(0)
         assert stopped.due(), status
     ran = await desk_for(rig, "Ran")
     ran.turn(12)
@@ -287,21 +272,18 @@ async def test_one_new_skill_a_day_and_changes_are_not_capped(rig, monkeypatch):
     desk.turn(10)
     await desk.run()
     [first] = rig.service.enabled_skills(desk.member)
-    # A second, different new skill the same day is left out; the review did not fail.
     desk.wait(7)
     desk.changes = [{"text": OTHER}]
     desk.turn(10)
     await desk.run()
     assert [s["name"] for s in rig.service.enabled_skills(desk.member)] == ["research-summary"]
     assert rig.memory._state(desk.review._key(desk.member, "failures")) == 0
-    # A change to the skill it has is never capped.
     desk.wait(7)
     desk.changes = [{"id": first["id"], "text": skill_document(body="Verify the sources.")}]
     desk.turn(10)
     last = desk.turn(0)
     await desk.run()
     assert desk.events(last) == ["updated"]
-    # A new day: the window has passed.
     import raphael_core.members.skills as skills
     monkeypatch.setattr(skills, "NEW_SKILL_WINDOW", skills.timedelta(seconds=-1))
     desk.wait(7)
@@ -319,7 +301,6 @@ async def test_the_tool_also_refuses_a_second_new_skill_in_a_day_and_a_near_dupl
         service.learn_skill(desk.member, {"text": skill_document("research-summary-notes", "Summarise research with sources checked")})
     with pytest.raises(HomeError, match="already learned in the last day"):
         service.learn_skill(desk.member, {"text": OTHER})
-    # The owner's own skill and an imported one are not held back.
     service.learn_skill(desk.member, {"text": OTHER, "provenance": "owner"})
 
 
@@ -335,7 +316,7 @@ async def test_a_new_skill_near_an_existing_one_becomes_a_change_to_it(rig):
     last = desk.turn(0)
     await desk.run()
     skills = rig.service.enabled_skills(desk.member)
-    assert [s["name"] for s in skills] == ["research-summary"]  # one skill, its name kept
+    assert [s["name"] for s in skills] == ["research-summary"]
     assert "and the links" in rig.service.skill_read(desk.member, "research-summary")
     assert desk.events(last) == ["updated"]
 
@@ -346,7 +327,7 @@ async def test_the_review_sees_every_skill_and_may_update_one_whose_text_did_not
     cap = rig.service.capabilities
     old = cap.manage_skill(desk.member, {"text": skill_document(body="x" * 300)})
     cap.manage_skill(desk.member, {"text": OTHER, "provenance": "owner"})
-    monkeypatch.setattr(review, "BODY_BUDGET", 100)  # no document fits
+    monkeypatch.setattr(review, "BODY_BUDGET", 100)
     desk.changes = [{"id": old["id"], "text": skill_document(body="Verify the sources.")}]
     desk.turn(10)
     await desk.run()
@@ -371,10 +352,10 @@ def test_near_names_and_descriptions_are_found_without_a_model():
     from raphael_core.members.skill_names import similar_skill
     existing = [{"name": "taichung-weather", "description": "Look up the weather in Taichung"},
                 {"name": "invoice-filing", "description": "Sort scanned invoices into the monthly folders"}]
-    assert similar_skill("taichung-weather-guide", "x", existing)["name"] == "taichung-weather"  # a generic word does not make a name
-    assert similar_skill("weathers", "x", existing)["name"] == "taichung-weather"  # one word of two, stemmed
+    assert similar_skill("taichung-weather-guide", "x", existing)["name"] == "taichung-weather"
+    assert similar_skill("weathers", "x", existing)["name"] == "taichung-weather"
     assert similar_skill("filing-invoices", "x", existing)["name"] == "invoice-filing"
-    assert similar_skill("rain-lookup", "Look up the weather in Taichung quickly", existing)["name"] == "taichung-weather"  # the description
+    assert similar_skill("rain-lookup", "Look up the weather in Taichung quickly", existing)["name"] == "taichung-weather"
     assert similar_skill("rain-lookup", "查詢台中天氣預報", [{"name": "tw", "description": "查詢台中天氣預報資料"}])["name"] == "tw"
     assert similar_skill("git-rebase", "Rebase a branch", existing) is None
     assert similar_skill("email-draft", "Draft the reply", [{"name": "email-triage", "description": "Sort the inbox by sender"}]) is None
@@ -394,7 +375,7 @@ async def test_review_pauses_after_three_failures_and_recovers_after_restart(rig
         assert desk.review.due()
         await desk.run()
     desk.turn(10)
-    assert not desk.review.due()  # three failures: paused for six hours more
+    assert not desk.review.due()
     assert not SkillReview(rig.service, rig.memory).due()
     assert rig.memory.health()["status"] == "attention"
     desk.wait(6.01)
@@ -420,7 +401,7 @@ async def test_marks_kept_per_conversation_by_the_earlier_version_are_carried_ov
     from raphael_core.members.skill_review import SkillReview
     SkillReview(rig.service, memory)
     assert memory._state(f"skills:{member}:through") == 5
-    assert memory.health()["status"] == "ok"  # the old failure marks no longer keep it at "attention"
+    assert memory.health()["status"] == "ok"
     assert rig.conn.execute("SELECT key FROM memory_state WHERE key LIKE 'skills:%:%:%'").fetchall() == []
 
 

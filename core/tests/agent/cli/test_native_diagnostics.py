@@ -1,5 +1,3 @@
-"""Native diagnostic opt-in and redaction never require real credentials or a CLI."""
-
 import asyncio
 import json
 import sys

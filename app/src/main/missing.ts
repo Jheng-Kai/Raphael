@@ -31,7 +31,7 @@ function mountStartupUpdate(panel: HTMLElement, instructions: () => string): () 
       view = status;
       if (!busy && status.state !== "waiting") clearInterval(timer);
       draw();
-    } catch { /* The action itself reports failures when it completes. */ }
+    } catch { }
   };
   const click = async (event: MouseEvent): Promise<void> => {
     if (busy || !(event.target as Element).closest("[data-startup-update]")) return;
@@ -154,13 +154,10 @@ export function missingText(value: Missing): string {
   return t(key);
 }
 
-/** `action` is the note's own button where no repair page exists (a retry). */
-/** The macOS privacy pane each of its permissions is allowed in (commands.rs OPENABLE_LINKS). */
 const SYSTEM_PANES: Record<string, string> = {
   accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
   microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
 };
-/** Panes of macOS alone: Windows' microphone note keeps the words it has, with no button. */
 const MAC_ONLY_PANES = new Set(["microphone"]);
 
 export function missingHTML(value: Missing, text = missingText(value), action = ""): string {
@@ -169,10 +166,6 @@ export function missingHTML(value: Missing, text = missingText(value), action = 
   return `<div class="missing-note" role="status"><span>${esc(text)}</span>` + (repair || action) + `</div>`;
 }
 
-/**
- * Under a reply that already says what is missing, only its repair: the sentence would say it twice (R-UI-02). A note
- * with no repair page keeps its sentence, the one thing it has to show.
- */
 export function missingRepairHTML(value: Missing): string {
   const repair = repairButton(value);
   return repair ? `<div class="missing-note is-repair" role="status">${repair}</div>` : missingHTML(value);
@@ -189,13 +182,9 @@ export function noticeHTML(requirement: string, repair: string | null = null, re
   return missingHTML({resource, requirement, state: "missing", repair});
 }
 
-/** Navigation is installed once on the real entry and follows elements redrawn by every consumer. */
 export function bindMissing(root: Document | HTMLElement, go: (page: PageId, arg?: PageArgument) => void): () => void {
   const click = (event: Event): void => {
     const pane = (event.target as Element).closest<HTMLButtonElement>("[data-missing-pane]");
-    // A pane is opened, Accessibility's with the card under System Settings that drags the app into its list (R-PRIV-AX-02);
-    // if that fails, the pane alone. Accessibility's entry is never cleared: cleared while macOS's own question was up, the
-    // app was missing from the list that question opened. The note says how to add it there with + (missing.accessibility).
     const link = pane?.dataset.missingPane ?? "";
     if (pane && link === SYSTEM_PANES.accessibility) {
       void api.permissionGuideOpen("accessibility", getLocale()).catch(() => api.openLink(link).catch(() => {}));

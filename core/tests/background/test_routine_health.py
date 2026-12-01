@@ -1,8 +1,3 @@
-"""A routine's run: the tools it has, how its end is judged, and what it knows of the run before.
-
-Facts from the owner's own data: a health check named `team_overview` and `team_work` and got `unknown_tool`, four times; runs
-were marked done with nothing made; a routine did not know when it last ran or what it last reported."""
-
 import json
 
 import pytest
@@ -25,9 +20,6 @@ def routine_run(rig, text="Check the team", *, member_id=0, routine_id=1):
                               member_id=member_id, routine_id=routine_id)
 
 
-# --- the tools of a routine's run -----------------------------------------------------------------------------------------
-
-
 def test_a_routines_run_lists_the_team_reads_and_other_background_work_finds_them():
     routine = take_snapshot(None, routine=True)
     assert TEAM_READS <= set(routine.refs) and TEAM_READS <= routine.listed()
@@ -36,8 +28,6 @@ def test_a_routines_run_lists_the_team_reads_and_other_background_work_finds_the
 
 
 def test_a_routine_has_every_read_only_tool_its_member_has_in_the_conversation():
-    """A failure seen twice becomes a rule: a tool the conversation reads with that a routine does not have is a gap, unless it
-    needs the owner at the screen."""
     conversation = take_snapshot(None, interactive=True, memory=True, max_tier=Tier.T3)
     routine = take_snapshot(None, routine=True, memory=True, background_management=True)
 
@@ -46,7 +36,6 @@ def test_a_routine_has_every_read_only_tool_its_member_has_in_the_conversation()
         return {name for name in names if name in READS or name in snapshot.refs and snapshot.refs[name].tier == Tier.T0
                 or name in snapshot.work and harness_tool(name).tier == Tier.T0}
 
-    # These show something on the owner's screen or drive the desktop: nobody is there when a routine runs.
     needs_the_owner_at_the_screen = {"show", "computer"}
     assert reads(conversation) - needs_the_owner_at_the_screen <= reads(routine) | set(routine.refs)
 
@@ -80,9 +69,6 @@ async def test_a_tool_that_does_not_exist_is_told_with_the_nearest_real_ones(mak
     assert "team_overview" in told and "nearest tools" in told
 
 
-# --- how a run is judged --------------------------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("prompt, made", [
     ("Make a web page of today's news and show it with show_page.", "page"),
     ("Create a page that summarises the day", "page"),
@@ -92,7 +78,6 @@ async def test_a_tool_that_does_not_exist_is_told_with_the_nearest_real_ones(mak
     ("每天早上先擬好給客戶的郵件草稿", "draft"),
     ("把 Slack 的回覆先寫成草稿", "draft"),
     ("取引先へのメールの下書きを作って", "draft"),
-    # A post drafted in the conversation is no email or Slack draft: the run that wrote it is not failed for making none.
     ("提醒我記錄今天的進度，並幫我先擬好貼文草稿，讓我 3 分鐘內就能發出去", None),
     ("ブログ記事の下書きを書いて", None),
     ("Check the app's health with self_check and report what is wrong", None),
@@ -115,7 +100,6 @@ def test_a_run_is_done_only_when_it_did_its_work():
 
 async def test_a_run_whose_last_step_was_refused_is_failed_with_its_reason_whatever_it_reported(make_rig, conn):
     rig = make_rig()
-    # After the note of what failed and what it has not tried (R-PERSIST-03), it says the same again.
     rig.client.replies = [turn("", [use("nothing_like_it", {}, "c1")]), report("Everything is fine."), report("Everything is fine.")]
     task_id = routine_run(rig)
     task = await ended(rig, task_id)
@@ -149,7 +133,6 @@ async def test_a_run_set_to_make_a_page_is_done_only_when_the_page_exists(make_r
                                                status="running", source="routine"))
     task = await ended(rig, first)
     assert (task.state, task.reason) == ("failed", "routine_nothing") and pages == []
-    # What was missing is the app's judgement of the work, no fault of the brain: none is recorded for a member to report.
     assert history.get(task.turn_id).status == "error" and history.get(task.turn_id).failure is None
     rig.client.replies = [turn("", [call("show_page", {"title": "News", "html": "<p>News</p>"}, "c1")]), report("Made the page.")]
     second = routine_run(rig, prompt)
@@ -164,9 +147,6 @@ async def test_work_that_is_no_routine_is_judged_as_before(make_rig):
     rig.client.replies = [turn("", [use("nothing_like_it", {}, "c1")]), report("Everything is fine."), report("Everything is fine.")]
     task_id = rig.submit("Check the team")
     assert (await ended(rig, task_id)).state == "done"
-
-
-# --- what a routine knows of its last run ---------------------------------------------------------------------------------
 
 
 async def test_a_run_is_given_when_the_routine_last_ran_whether_it_worked_and_what_it_reported(make_rig, conn):
@@ -200,9 +180,6 @@ async def test_a_routines_first_run_is_told_it_has_no_run_before(make_rig, conn)
     await rig.service._cancel({"task_id": task_id})
 
 
-# --- who said it -----------------------------------------------------------------------------------------------------------
-
-
 async def test_a_routine_run_again_is_still_the_routines_and_never_the_owners_message(make_rig, conn):
     rig = make_rig()
     history = AgentHistory(conn, rig.wall)
@@ -230,9 +207,6 @@ async def test_a_routine_run_again_is_still_the_routines_and_never_the_owners_me
 
 
 async def test_a_failed_routine_run_leaves_the_history_when_it_is_run_again_and_only_the_newest_failure_stays(make_rig, conn):
-    """The owner pressed Run again under a routine's failure: the failed message stayed and the new run's progress followed it. The
-    stored history keeps the newest attempt alone, so a reload never brings the old failure back, and a second failure stands
-    alone too."""
     rig = make_rig()
     history = AgentHistory(conn, rig.wall)
     with conn:
@@ -267,8 +241,6 @@ async def test_a_failed_routine_run_leaves_the_history_when_it_is_run_again_and_
 
 
 async def test_an_older_failure_run_again_never_clears_the_error_of_a_newer_run(make_rig, conn):
-    """Two runs of a routine failed with the same words; running the older one again cleared the routine's error, which
-    belongs to the newer run (the routine's page said nothing was wrong)."""
     rig = make_rig()
     history = AgentHistory(conn, rig.wall)
     with conn:
@@ -292,7 +264,6 @@ async def test_an_older_failure_run_again_never_clears_the_error_of_a_newer_run(
     rig.client.replies = [report("Done.")]
     await rig.service._rerun({"task_id": tasks[0]})
     assert conn.execute("SELECT last_error FROM routines WHERE id=?", (routine_id,)).fetchone()[0] == said
-    # A routine whose only failed run is run again: that run's error was the routine's, and it leaves with it.
     with conn:
         conn.execute("INSERT INTO routines(member_id,title,prompt,schedule,created_at_ms) VALUES (0,'Other','Look','{}',0)")
     other = conn.execute("SELECT MAX(id) FROM routines").fetchone()[0]
@@ -313,7 +284,6 @@ async def test_an_older_failure_run_again_never_clears_the_error_of_a_newer_run(
 
 
 async def test_a_newer_run_refused_before_a_worker_took_it_still_keeps_its_error(make_rig, conn):
-    """The newer run has a run row and no task: the routine's error is still its, with the same words as the older failure's."""
     from raphael_core.members.service import _line
 
     rig = make_rig()

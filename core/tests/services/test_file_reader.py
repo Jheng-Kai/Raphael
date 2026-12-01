@@ -1,4 +1,3 @@
-"""File readers never execute files and their tool results remain untrusted data."""
 import io
 import wave
 import zipfile
@@ -28,7 +27,6 @@ from raphael_core.services.keys import memory_keys
 async def test_text_readers(name, mime, data, expected):
     kind, result = await read_file(checked(name, mime, data))
     assert kind == "text" and expected in result["text"]
-    # A text file reaches the reader as it was written.
     assert result["text"] == (data.decode("utf-16") if name == "log.txt" else data.decode())
 
 

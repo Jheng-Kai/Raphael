@@ -115,20 +115,17 @@ describe("DraftPanelController", () => {
     expect(panel.el.querySelectorAll(".draft-card")).toHaveLength(3);
     expect(panel.el.querySelector('[data-draft-act="confirm"]')?.textContent).toBe("建立 3 位");
 
-    // Edit the first draft's role and blurb
     const firstCard = panel.el.querySelector<HTMLElement>('[data-draft-id="draft-1"]')!;
     const roleInput = firstCard.querySelector<HTMLInputElement>('[data-draft-field="role"]')!;
     roleInput.value = "首席營運長";
     roleInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-    // Remove the third draft (RD)
     const thirdRemove = panel.el.querySelector<HTMLButtonElement>('[data-draft-id="draft-3"] [data-draft-act="remove"]')!;
     thirdRemove.click();
 
     expect(panel.el.querySelectorAll(".draft-card")).toHaveLength(2);
     expect(panel.el.querySelector('[data-draft-act="confirm"]')?.textContent).toBe("建立 2 位");
 
-    // Confirm
     panel.el.querySelector<HTMLButtonElement>('[data-draft-act="confirm"]')!.click();
     expect(onConfirm).toHaveBeenCalledTimes(1);
     const submitted = onConfirm.mock.calls[0]![0] as MemberDraft[];
@@ -160,7 +157,6 @@ describe("settled draft summary in timeline", () => {
     expect(closed).toContain('data-act="draft-done" aria-expanded="false"');
     expect(closed).toContain("已建立 COO、PM、RD");
     expect(closed).toContain('id="draft-done-99" hidden');
-    // No duplicate .ans reply bubble for the summary text
     expect(closed).not.toContain("《答。已建立 COO、PM、RD》");
 
     const opened = settledDraftHTML(baseTurn, true);

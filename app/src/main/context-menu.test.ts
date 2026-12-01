@@ -1,13 +1,10 @@
 // @vitest-environment happy-dom
-// Right click is the ⋯ (context-menu.ts): a right click anywhere on a row that has a ⋯ opens that button's menu at the
-// pointer, the keys do the same for the focused row, a drag is not a click, and no ⋯ is left without its right click.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { OVERFLOW_ROWS, contextMenuTarget, installContextMenus, overflowAt, uncoveredOverflows } from "./context-menu";
 import { closeMenu, iconButton, openPopover } from "./ui";
 
-/** A menu of two items per ⋯, the way `openActions` draws one: the item labels name the row. */
 function openFor(button: HTMLElement): void {
   const row = button.closest(".mb-item")!.id;
   openPopover(button, ["rename", "move", "delete"].map((id) => `<button type="button" role="menuitem" data-pick="${id}-${row}">${id}</button>`).join(""), { className: "menu", role: "menu" });
@@ -19,7 +16,6 @@ const popover = (): HTMLElement | null => document.querySelector<HTMLElement>("#
 const press = (target: Element, x: number, y: number): void => {
   target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }));
 };
-/** What the browser sends when the right button is released: a `contextmenu` with the button and the place. */
 const release = (target: Element, x: number, y: number): MouseEvent => {
   const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y });
   target.dispatchEvent(event);
@@ -29,13 +25,11 @@ const rightClick = (target: Element, x = 300, y = 200): MouseEvent => {
   press(target, x, y);
   return release(target, x, y);
 };
-/** A click of the person's own: the browser marks it trusted, which a script's `.click()` is not. */
 const personClick = (target: Element): void => {
   const click = new MouseEvent("click", { bubbles: true, cancelable: true });
   Object.defineProperty(click, "isTrusted", { value: true });
   target.dispatchEvent(click);
 };
-/** The key: no button of the mouse behind it. */
 const menuKey = (target: Element): MouseEvent => {
   const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 0, clientX: 4, clientY: 4 });
   target.dispatchEvent(event);
@@ -60,7 +54,6 @@ afterEach(() => {
 });
 function clicked(event: Event): void {
   const more = (event.target as Element).closest<HTMLElement>("[data-member-more]");
-  // like the member column's search panel, whose rows draw a ⋯ that nothing listens to
   if (more && !more.closest("#app-popover")) openFor(more);
 }
 
@@ -94,14 +87,13 @@ describe("a right click is the ⋯ of its row", () => {
     document.body.append(settings);
     for (const target of [document.getElementById("open-a")!, document.querySelector("#a [data-member-more]")!, document.getElementById("a")!]) {
       closeMenu();
-      expect(rightClick(target).defaultPrevented).toBe(true); // nor the browser's own menu
+      expect(rightClick(target).defaultPrevented).toBe(true);
       expect(popover()).toBeNull();
       expect(menuKey(target).defaultPrevented).toBe(true);
       expect(popover()).toBeNull();
     }
     document.querySelector<HTMLElement>("#a [data-member-more]")!.click();
     expect(picks()).toEqual(["rename-a", "move-a", "delete-a"]);
-    // Connect apps, drawn in the same window on its own, is not Settings: its rows keep their right click.
     closeMenu();
     settings.setAttribute("data-standalone", "");
     rightClick(document.getElementById("a")!);
@@ -194,7 +186,6 @@ describe("what is not a click", () => {
     const event = release(row, 180, 104);
     expect(event.defaultPrevented).toBe(true);
     expect(popover()).toBeNull();
-    // the next click is a click again
     expect(rightClick(row, 100, 100).defaultPrevented).toBe(true);
     expect(popover()).not.toBeNull();
   });
@@ -233,8 +224,6 @@ describe("what is not a click", () => {
   });
 });
 
-// ---------- no ⋯ without its right click ----------
-
 const SRC = __dirname;
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
@@ -246,7 +235,6 @@ const files = walk(SRC);
 const sources = files.filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !file.includes(`${sep}i18n${sep}`));
 const read = (file: string): string => readFileSync(file, "utf8");
 
-/** The text of the lines a ⋯ is drawn on: the call that draws it, to the end of its line and two lines more. */
 function drawn(): { where: string; text: string }[] {
   return sources.flatMap((file) => {
     const text = read(file);
@@ -256,7 +244,6 @@ function drawn(): { where: string; text: string }[] {
     });
   });
 }
-/** What a line of the table is known by in the code that draws its ⋯: `data-member-more`, or `data-det="routine-menu"`. */
 const needle = (more: string): string => more.slice(1, -1);
 
 describe("no ⋯ is left without its right click", () => {
@@ -307,7 +294,6 @@ test("the row's menu knows what the right click landed on while it opens, and no
   more.addEventListener("click", () => { seen = contextMenuTarget(); }, { once: true });
   const word = document.querySelector("#open-a")!;
   rightClick(word);
-  // A picture or a file in a message is offered to copy this way (pages/agent.ts `messageMenu`).
   expect(seen).toBe(word);
   expect(contextMenuTarget()).toBeNull();
 });

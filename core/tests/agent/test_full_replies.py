@@ -1,5 +1,3 @@
-"""Full visible answers survive envelopes, splitting and delegation contracts."""
-
 import json
 import pytest
 

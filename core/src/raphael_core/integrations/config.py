@@ -1,17 +1,3 @@
-"""The plugins the user connected, and what they decided about each tool: `integrations.json`.
-
-The file is in the data directory and holds, for each server, its name, how to reach it (a command
-and arguments, or a URL), whether it is on, the names (never the values) of its environment
-variables and headers, the list of tools it reported last time, and the names of the tools the
-user turned off. It never holds a secret: the values are in `vault` (a login's tokens too). Nothing
-here logs a name, a command, an address or a value.
-
-A tool is on unless the user turned it off, and only the user does: what the server says about
-itself (its annotations, its description) groups the tools on the screen and decides nothing. A tool
-that is new, or that the server describes differently later, is on like the rest; one that is off
-is never offered to a model and never run.
-"""
-
 import hashlib
 import ipaddress
 import json
@@ -30,7 +16,6 @@ FILE_NAME = "integrations.json"
 FORMAT_VERSION = 2
 
 TRANSPORTS = ("stdio", "http")
-# How a server is signed in to: none (headers, if any), or a login in the browser (OAuth).
 AUTH_KINDS = ("none", "oauth", "device")
 
 MAX_COMMAND_CHARS = 260
@@ -38,19 +23,10 @@ MAX_ARGS = 32
 MAX_ARG_CHARS = 500
 MAX_PAIRS = 16
 MAX_URL_CHARS = 2048
-# What is kept of a tool's description: it is read by the user and by a model, and no more than
-# this is worth either's time.
 MAX_DESCRIPTION_CHARS = 1000
-# The most of a schema (as JSON) that is kept: more would fill a prompt. A longer one loses the words that only explain it
-# first (`kept_schema`), and only one too long even without them is kept as "an object".
 MAX_SCHEMA_CHARS = 16000
-# What is kept of the title a server gives a tool (for the screen only).
 MAX_TITLE_CHARS = 80
-# What a server's tool may return, in characters, unless the owner says otherwise. The task cuts it
-# again to what its model's window holds, so this is what a task may be shown at most (`worker.guards`).
 DEFAULT_RESULT_SIZE = 50_000
-# The default it replaces, which every server added so far, and the form on the screen, wrote down
-# without anybody choosing it: it cut every long page a task read.
 _OLD_DEFAULT_RESULT_SIZE = 8000
 
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,128}")
@@ -58,9 +34,7 @@ _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _HEADER_NAME = re.compile(r"[A-Za-z0-9\-]{1,64}")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _OPEN_SCHEMA: dict[str, Any] = {"type": "object", "additionalProperties": True}
-# The keywords of a schema that explain it and that no call needs to be right.
 _EXPLAINING = frozenset(("description", "examples", "example", "title", "$comment", "markdownDescription"))
-# Where a schema holds other schemas: under names that are the tool's own (kept as they are), in a list, or as one value.
 _NAMED_SCHEMAS = frozenset(("properties", "patternProperties", "$defs", "definitions", "dependentSchemas"))
 _LISTED_SCHEMAS = frozenset(("anyOf", "oneOf", "allOf", "prefixItems"))
 _ONE_SCHEMA = frozenset(("items", "additionalProperties", "additionalItems", "unevaluatedProperties", "not", "if", "then",
@@ -73,16 +47,12 @@ def _current_size(limit: int | None) -> int:
 
 @dataclass
 class ToolRecord:
-    """A tool as its server described it when the list was last read."""
-
     name: str
     description: str
     input_schema: dict[str, Any]
     fingerprint: str
-    # What the server claims about the tool. Only ever used to group the tools on the screen.
     read_only_hint: bool | None = None
     destructive_hint: bool | None = None
-    # The human name the server gives the tool, if it does. For the screen only.
     title: str | None = None
     ui: dict[str, Any] = field(default_factory=dict)
     inputs_fingerprint: str = ""
@@ -126,19 +96,19 @@ class ToolPin:
 class ServerConfig:
     id: str
     name: str
-    transport: str  # "stdio" or "http"
+    transport: str
     command: str = ""
     args: list[str] = field(default_factory=list)
     url: str = ""
     enabled: bool = True
-    env: list[str] = field(default_factory=list)  # names; the values are in the vault
-    headers: list[str] = field(default_factory=list)  # names; the values are in the vault
+    env: list[str] = field(default_factory=list)
+    headers: list[str] = field(default_factory=list)
     tools: list[ToolRecord] = field(default_factory=list)
     tools_checked_at_ms: int | None = None
-    disabled_tools: set[str] = field(default_factory=set)  # the names of the tools turned off
-    auth: str = "none"  # "oauth": a login in the browser, "device": a code typed at the service; tokens are in the vault
-    catalog_id: str = ""  # the entry of the store this was added from, if it was
-    revocation_url: str = ""  # where the login's token is revoked when the server is disconnected
+    disabled_tools: set[str] = field(default_factory=set)
+    auth: str = "none"
+    catalog_id: str = ""
+    revocation_url: str = ""
     result_size_limit: int = DEFAULT_RESULT_SIZE
     managed_by: str = ""
     header_refs: dict[str, str] = field(default_factory=dict)
@@ -156,12 +126,10 @@ class ServerConfig:
         return next((tool for tool in self.tools if tool.name == name), None)
 
     def tool_on(self, tool: ToolRecord) -> bool:
-        """Whether `tool` may be used: it is on unless the user turned it off."""
         return tool.name not in self.disabled_tools
 
 
 def fingerprint(name: str, description: str, schema: Any) -> str:
-    """A short hash of what makes a tool the tool the user looked at."""
     canonical = json.dumps(
         {"name": name, "description": description, "schema": schema},
         sort_keys=True,
@@ -196,8 +164,6 @@ def shape_fingerprint(tool: ToolRecord) -> str:
 
 
 def _without_words(schema: Any) -> Any:
-    """`schema` without the keywords that only explain it, at every depth. The names of its properties are the tool's own
-    and stay, a property called `description` or `title` too; values (an enum, a default) are never looked into."""
     if isinstance(schema, list):
         return [_without_words(item) for item in schema]
     if not isinstance(schema, dict):
@@ -224,9 +190,6 @@ def _fits(schema: dict[str, Any]) -> bool:
 
 
 def kept_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    """`schema` as it is kept: whole when it fits in MAX_SCHEMA_CHARS; else without the words that explain what lies
-    inside its arguments, each argument keeping its own; else without any of those words; else "an object". A tool shown
-    as "an object" is called by guessing its arguments, so its shape is the last thing given up."""
     if _fits(schema):
         return schema
     plain = _without_words(schema)
@@ -257,8 +220,6 @@ def tool_record(
     open_world_hint: Any = None,
     inputs_fingerprint: Any = None,
 ) -> ToolRecord | None:
-    """A tool as it is kept, from what a server reported; None for one whose name cannot be kept
-    (a name is shown, audited and sent to a model, so it must be plain)."""
     if not isinstance(name, str) or not _TOOL_NAME.fullmatch(name):
         return None
     text = description.strip() if isinstance(description, str) else ""
@@ -287,13 +248,8 @@ def tool_record(
     )
 
 
-# --- what the user types ---------------------------------------------------------------------
-
-
 @dataclass
 class NewServer:
-    """A server the user asks to add, checked: the secrets apart from the rest."""
-
     config: ServerConfig
     env: dict[str, str]
     headers: dict[str, str]
@@ -314,8 +270,6 @@ def _text(params: dict, name: str, *, limit: int | None) -> str:
 
 
 def _pairs(params: dict, name: str, key_pattern: re.Pattern[str], kind: str) -> dict[str, str]:
-    """The `{name, value}` pairs the user typed, as a dict. Both are required; a pair with no value
-    would be no secret at all."""
     raw = params.get(name)
     if raw is None:
         return {}
@@ -349,8 +303,6 @@ def _is_loopback(host: str) -> bool:
 
 
 def checked_url(url: str) -> str:
-    """`url` if a plugin may be reached there: https, or http on this computer only; no credentials
-    in the address (they would be stored in the clear: a token goes in a header)."""
     parts = urlsplit(url)
     host = parts.hostname
     if parts.scheme not in ("http", "https") or not host:
@@ -365,9 +317,6 @@ def checked_url(url: str) -> str:
 
 
 def parse_new_server(params: dict, taken_names: list[str]) -> NewServer:
-    """The server the user asked to add. ValueError, saying what is wrong, when they gave
-    something a server cannot be made from (it never names a value: a value may be a secret).
-    `taken_names` are the names of the servers there are."""
     name = _text(params, "name", limit=None)
     if any(name.casefold() == other.casefold() for other in taken_names):
         raise ValueError("A plugin with this name exists already")
@@ -396,9 +345,6 @@ def parse_new_server(params: dict, taken_names: list[str]) -> NewServer:
         headers = _pairs(params, "headers", _HEADER_NAME, "header")
         config.headers = list(headers)
     return NewServer(config, env, headers)
-
-
-# --- the file --------------------------------------------------------------------------------
 
 
 def _tool_to_json(tool: ToolRecord) -> dict[str, Any]:
@@ -451,8 +397,6 @@ def _strings(value: Any) -> list[str]:
 
 
 def _server_from_json(raw: Any) -> ServerConfig | None:
-    """A server as the file has it, or None for an entry that is not one (it is dropped: a hand
-    edit can break the file, and a server that cannot be read must not block the others)."""
     if not isinstance(raw, dict):
         return None
     ident, name, transport = raw.get("id"), raw.get("name"), raw.get("transport")
@@ -484,7 +428,6 @@ def _server_from_json(raw: Any) -> ServerConfig | None:
     for item in raw.get("tools", []) if isinstance(raw.get("tools"), list) else []:
         if not isinstance(item, dict):
             continue
-        # Rebuilt, so that the fingerprint is always the one of what is kept.
         tool = tool_record(
             item.get("name"),
             item.get("description"),
@@ -518,15 +461,6 @@ def _server_from_json(raw: Any) -> ServerConfig | None:
 
 
 class ConfigStore:
-    """The servers, in `integrations.json` under `directory`. Used on the event loop only.
-
-    The file is read once, when it is first needed, and rewritten whole after each change: to a
-    file beside it that then replaces it, so that a crash leaves the old file or the new one. A
-    file that cannot be read is set aside (as `integrations.json.unreadable`) and the plugins start
-    again from none; the secrets of the lost servers stay in the vault until the user removes the
-    server again.
-    """
-
     def __init__(self, directory: Path) -> None:
         self._path = directory / FILE_NAME
         self._servers: list[ServerConfig] | None = None
@@ -589,8 +523,6 @@ class ConfigStore:
         return gone
 
     def save(self) -> None:
-        """Write the file. OSError reaches the caller: a change that was not kept must not look
-        as if it was, so the servers are read from the file again, as it is, next time."""
         data = {"version": FORMAT_VERSION, "servers": [_server_to_json(s) for s in self._load()]}
         temporary = self._path.with_name(FILE_NAME + ".tmp")
         try:

@@ -8,7 +8,6 @@ const status = (word: string, label?: string): string => `<span class="rp-st">${
 const drawn = (html: string): HTMLElement => { const box = document.createElement("div"); box.innerHTML = html; document.body.append(box); return box; };
 afterEach(() => { document.body.innerHTML = ""; });
 
-// Tasks by status, each column by owner.
 const projects: ReportChart = {
   kind: "chart", title: "專案狀態", type: "stacked", labels: ["待處理", "進行中", "等待回覆", "已完成", "已取消"], unit: "件",
   series: [{ name: "Claude", values: [4, 3, 6, 63, 0] }, { name: "Codex", values: [1, 2, 1, 17, 0] }, { name: "Alex", values: [5, 1, 14, 12, 0] }, { name: "拉斐爾", member_id: 0, values: [4, 0, 1, 0, 0] }],
@@ -25,7 +24,6 @@ test("an axis takes round steps, at most five, ending as near the values as a ro
 test("an axis writes large steps short, and whole when the short forms would repeat", () => {
   document.documentElement.lang = "zh-TW";
   const ticks = (values: number[]): string[] => [...drawn(chartHTML({ kind: "chart", type: "line", labels: values.map(String), series: [{ name: "a", values }, { name: "b", values }] }, 0, people)).querySelectorAll(".rc-tick")].map(tick => tick.textContent!);
-  // A live overview: 22,950 to 23,412 read 2.3萬 on every step.
   const taiex = ticks([22950, 23040, 23105, 23101, 23412]);
   expect(new Set(taiex).size).toBe(taiex.length);
   expect(taiex).toContain("23,000");
@@ -36,7 +34,6 @@ test("a long series writes evenly spaced labels along the bottom, its newest alw
   expect([...shownLabels(9, 5)]).toEqual([0, 2, 4, 6, 8]);
   expect([...shownLabels(4, 5)]).toEqual([0, 1, 2, 3]);
   expect([...shownLabels(10, 5)].sort((a, b) => a - b)).toEqual([0, 3, 6, 9]);
-  // One that would stand right before the newest gives way to it.
   expect([...shownLabels(11, 5)].sort((a, b) => a - b)).toEqual([0, 3, 6, 10]);
 });
 
@@ -75,19 +72,15 @@ test("stacked columns put each owner's part one on another, the total on top, in
   expect([...done.querySelectorAll<HTMLElement>(".rc-bar")].map(bar => bar.dataset.s)).toEqual(["1", "2", "3"]);
   expect(done.querySelectorAll(".rc-bar.is-top")).toHaveLength(1);
   expect(done.querySelector(".rc-bar:last-child")!.classList.contains("is-top")).toBe(true);
-  // The parts stand on one another: each begins where the one under it ends.
   const bars = [...done.querySelectorAll<HTMLElement>(".rc-bar")].map(bar => ({ bottom: parseFloat(bar.style.bottom), height: parseFloat(bar.style.height) }));
   bars.slice(1).forEach((bar, index) => expect(bar.bottom).toBeCloseTo(bars[index]!.bottom + bars[index]!.height, 0));
-  // Three owners are not members: Raphael takes the fourth chart colour, not its own blue beside the first.
   expect([...box.querySelectorAll<HTMLElement>(".rc-legend .rc-key")].map(key => [key.dataset.s, key.getAttribute("style")])).toEqual([["1", null], ["2", null], ["3", null], ["4", null]]);
   expect(box.querySelector(".rc-unit")!.textContent).toBe("件");
-  // The plot is what a reader reaches: an image named with every value, focusable for the arrow keys.
   const plot = box.querySelector<HTMLElement>(".rc-plot")!;
   expect(plot.getAttribute("role")).toBe("img");
   expect(plot.tabIndex).toBe(0);
   expect(plot.getAttribute("aria-label")).toBe(chartLabel(projects));
   expect(chartLabel(projects)).toContain("等待回覆 Claude 6 件, Codex 1 件, Alex 14 件, 拉斐爾 1 件");
-  // In a file nothing takes the focus.
   expect(drawn(chartHTML(projects, 3, people, true)).querySelector(".rc-plot")!.hasAttribute("tabindex")).toBe(false);
 });
 
@@ -118,7 +111,6 @@ test("a line with a gap is drawn in two stretches, its last point a dot and, alo
   const alone = drawn(chartHTML({ kind: "chart", type: "area", labels: ["06", "09", "12"], series: [{ values: [19, 24, 28] }], unit: "°C" }, 0, people));
   expect(alone.querySelectorAll(".rc-area")).toHaveLength(1);
   expect(alone.querySelector(".rc-end")!.textContent).toBe("28");
-  // An area stands on zero.
   expect([...alone.querySelectorAll(".rc-tick")][0]!.textContent).toBe("0");
 });
 
@@ -140,7 +132,6 @@ test("a ring shows its whole in its middle and each part's share; past eight par
   const parts = pieParts(many);
   expect(parts).toHaveLength(8);
   expect(parts[7]).toMatchObject({ label: "其他", value: 3, slot: 8 });
-  // One part alone is a whole circle.
   const whole = drawn(chartHTML({ kind: "chart", type: "pie", labels: ["全部", "沒有"], series: [{ values: [5, 0] }] }, 0, people));
   expect(whole.querySelectorAll(".rc-part")).toHaveLength(1);
   expect(whole.querySelector(".rc-part")!.getAttribute("d")).toContain("A48 48 0 0 1");

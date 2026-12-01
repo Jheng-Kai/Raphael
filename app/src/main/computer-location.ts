@@ -1,4 +1,3 @@
-/** The shared computer host setting, edited beside the member's screen. */
 import * as api from "./api";
 import { onLocaleChange, t } from "./i18n";
 import { messageHTML } from "./message-content";
@@ -7,8 +6,6 @@ import { btn, closeMenu, copyButton, esc, fieldHTML, note, openPopover, patchHTM
 
 export const validComputerAlias = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value);
 
-// What each failed check says. The core names the class and the one command that fixes it, so the
-// panel never invents a command: a command is shown only when the core sent one, and it is pasted as it stands.
 const HEALTH_WORDS = {
   ssh: 'desktop.health.ssh', docker: 'desktop.health.docker', ssh_unreachable: 'desktop.health.ssh_unreachable', ssh_key: 'desktop.health.ssh_key',
   ssh_hostkey: 'desktop.health.ssh_hostkey', ssh_hostkey_changed: 'desktop.health.ssh_hostkey_changed', ssh_alias_unknown: 'desktop.health.ssh_alias_unknown',
@@ -19,7 +16,6 @@ const HEALTH_WORDS = {
 export function computerHostHealthHTML(health: api.ComputerHostHealth): string {
   return `<div class="slist">` + health.checks.flatMap(check => {
     const label = t(check.kind.startsWith('ssh') ? 'desktop.health.connection' : check.kind === 'architecture' || check.kind === 'image_pending' ? 'desktop.health.image' : 'desktop.health.runtime');
-    // A host with no image yet is healthy: its first start prepares the image there, and the row says so.
     const state = check.ok ? t(check.kind === 'image_pending' ? 'desktop.health.image_pending' : 'desktop.health.ok') : check.kind === 'ssh_key' && check.user ? t('desktop.health.ssh_key_user', { p0: check.user }) : t(HEALTH_WORDS[check.kind as keyof typeof HEALTH_WORDS] ?? 'desktop.health.ssh_unreachable');
     const lead = check.kind === 'ssh_unreachable' ? 'desktop.health.localTerminal' : check.kind === 'ssh_alias_unknown' ? 'desktop.health.editConfig' : 'desktop.health.runHere';
     return [row(esc(label), '', st(check.ok ? 'ok' : 'err', state), { attrs: ` data-computer-host-health="${esc(check.kind)}" role="status"` }),
@@ -29,9 +25,7 @@ export function computerHostHealthHTML(health: api.ComputerHostHealth): string {
 
 export function computerLocationHTML(alias: string, invalid = false, error = "", health?: api.ComputerHostHealth, checking = false): string {
   return `<p class="computer-location-purpose">${esc(t("desktop.sharedLocation"))}</p><div class="slist">` +
-    // The field stays enabled while it saves: disabling it dropped its focus and closed the popover on Enter.
     row(t("desktop.sshAlias"), "", fieldHTML("", alias, { id: "computer-ssh-alias", label: t("desktop.sshAlias"), invalid })) + `</div>` +
-    // The check reads the typed alias, so it never waits for the save that leaving the field starts.
     btn(esc(t(checking ? 'desktop.checkingHost' : 'desktop.checkHost')), 'sm', ` data-act="computer-host-check"${checking || !validComputerAlias(alias) ? ' disabled' : ''}`) +
     (health ? computerHostHealthHTML(health) : '') +
     (invalid ? `<p class="computer-location-error" role="alert" data-computer-host-error>${esc(t("desktop.invalidAlias"))}</p>` : "") +
@@ -106,7 +100,6 @@ export function mountComputerLocation(changed: () => void) {
       const input = event.target as HTMLInputElement;
       if (input.id !== "computer-ssh-alias") return;
       draft = input.value;
-      // Tab from a valid alias reaches 檢查主機 instead of leaving the popover.
       const check = panel?.querySelector<HTMLButtonElement>('[data-act="computer-host-check"]');
       if (check) check.disabled = checking || !validComputerAlias(draft);
     });

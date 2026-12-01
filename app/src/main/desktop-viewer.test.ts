@@ -17,7 +17,6 @@ const chooseComputer = vi.fn(async (_transport: "host" | "docker") => {});
 const flush = async (): Promise<void> => { for (let i=0; i<30; i++) await Promise.resolve(); };
 const panel = (): HTMLElement => host.querySelector('.desktop-panel')!;
 const frame = (): HTMLIFrameElement => host.querySelector('iframe')!;
-// The choice is a row of the member's settings, outside the panel; the test seats it beside the panel as the settings page does.
 const computerChoice = (): HTMLButtonElement => mounted.computerSettings.querySelector("[data-computer-choice]")!;
 const selectComputer = (value: string): void => {
   computerChoice().click();
@@ -25,22 +24,17 @@ const selectComputer = (value: string): void => {
 };
 const take = (): HTMLButtonElement => host.querySelector('[data-desktop="take"]')!;
 const enlarge = (): HTMLButtonElement => host.querySelector('[data-desktop="enlarge"]')!;
-/** The preview opens the larger view, and Take control there acquires input. */
 const takeOver = async (): Promise<void> => { enlarge().click(); await flush(); take().click(); await flush(); };
 const handback = (): HTMLButtonElement => host.querySelector('[data-desktop="return"]')!;
-/** The words a reader sees: hidden elements and the cover's hover pill (hidden by CSS when the screen is not up) do not count. */
 const shownText = (node: Node): string => node.nodeType === 3 ? node.textContent! : node instanceof HTMLElement && (node.hidden || node.classList.contains('desktop-open-pill')) ? '' : [...node.childNodes].map(shownText).join('');
-/** A computer that is not showing its live screen carries nothing over its wallpaper. */
 const expectBareScreen = (scope: ParentNode): void => {
   for (const screen of scope.querySelectorAll<HTMLElement>('.desktop-placeholder')) {
     expect(shownText(screen).trim()).toBe('');
     expect(screen.querySelector('svg, img, progress, .desktop-boot-face, .desktop-message, .desktop-stage, .desktop-preparation, .desktop-first-build')).toBeNull();
     expect([...screen.querySelectorAll('button')].filter(button => !button.hidden)).toEqual([]);
   }
-  // The one press that starts the computer is the whole-screen cover; no other button is drawn on the screen.
   for (const button of scope.querySelectorAll<HTMLButtonElement>('.desktop-screen button')) if (!button.hidden) expect(button.dataset.desktop).toBe('enlarge');
 };
-/** The panel as a whole: bare screen, no caption under it, no state label in the header, no recovery entries. */
 const expectBare = (): void => {
   expectBareScreen(panel());
   expect(panel().querySelector<HTMLElement>('.desktop-caption')!.hidden).toBe(true);
@@ -175,14 +169,12 @@ test("only a Docker choice shows the missing-Docker line and asks the member, by
   mounted.show(); await flush();
   expect(computerChoice().textContent).toBe("這台電腦");
   expect(panel().querySelector("[data-docker-help]")).toBeNull();
-  // The choice is the member settings' row: the Computer tab has no menu of it, above its screen or anywhere.
   expect(panel().querySelector("[data-computer-choice]")).toBeNull();
   expect(mounted.computerSettings.querySelectorAll("button[aria-haspopup]")).toHaveLength(1);
   selectComputer("docker"); await flush();
   expect(computerChoice().textContent).toBe("虛擬機（本機）");
   expect(frame().src).toContain("/chrome/host.html");
   const help = panel().querySelector<HTMLButtonElement>("[data-docker-help]")!;
-  // The member whose computer this is installs it, and the button calls it by its own name.
   expect(help.textContent).toBe("請 小晴 安裝");
   expect(help.parentElement!.textContent).toBe("尚未安裝 Docker 請 小晴 安裝");
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
@@ -313,7 +305,6 @@ test('the captioned preview opens the larger view to watch the same stream, Esc 
   expect(enlarge().hidden).toBe(false); expect(take().hidden).toBe(true);
   expect(enlarge().getAttribute('aria-label')).toBe('開啟大畫面');
   expect(panel().querySelector('.desktop-open-pill')?.textContent).toBe('開啟');
-  // Nothing is written over the screen or under it, not even before the stream is up.
   expectBareScreen(panel());
   message('connected');
   expect(panel().querySelector('[data-computer-state-text]')).toBeNull();
@@ -377,7 +368,6 @@ test("a sign-in card's 接手 opens the same stream large under the owner's hand
   const stream=frame();
   expect(host.querySelector('[data-card-desktop-screen] iframe')).toBe(stream);
   host.querySelector<HTMLButtonElement>('[data-card-desktop="take"].pri')!.click(); await flush();
-  // R-PANEL-09: no work in a small picture; the larger view takes control with the same frame.
   expect(panel().hasAttribute('data-expanded')).toBe(true);
   expect(panel().querySelector('.desktop-screen iframe')).toBe(stream);
   expect(api.desktopControl).toHaveBeenCalledWith('one',true,'nonce');
@@ -407,7 +397,6 @@ test('a lease the screen never confirms is not called control: 正在接手, the
   api.desktopStatus.mockResolvedValue({...running,works:[work]});
   api.desktopControl.mockResolvedValueOnce({...running,control:'owner',works:[work]}).mockResolvedValueOnce({...running,works:[work]});
   mounted.show(); await flush(); message('connected');
-  // The core holds the lease for the owner all along; only the screen never says it took the owner's input.
   api.desktopRenew.mockResolvedValue({...running,control:'owner',works:[work]});
   host.querySelector<HTMLButtonElement>('[data-card-desktop="take"].pri')!.click(); await flush();
   const label = (): string => panel().querySelector('.desktop-mode-label')!.textContent!;
@@ -415,12 +404,10 @@ test('a lease the screen never confirms is not called control: 正在接手, the
   await vi.advanceTimersByTimeAsync(5_000); await flush();
   expect(label()).toBe('正在接手…');
   await vi.advanceTimersByTimeAsync(1_500); await flush();
-  // Given back without the request id: a failed take is not 我完成了.
   expect(api.desktopControl.mock.calls.filter(([,held])=>!held)).toEqual([['one',false]]);
   expect(label()).toBe('觀看中'); expect(document.documentElement.hasAttribute('data-desktop-watch')).toBe(true);
   expect(panel().querySelector<HTMLElement>('.desktop-notice')!.hidden).toBe(true);
   expect(api.core).toHaveBeenCalledWith('computer.viewer_status', expect.objectContaining({viewer_problem:'pass control through the viewer'}));
-  // Back with the member, Take control offers one more try.
   api.desktopRenew.mockResolvedValue({...running,works:[work]});
   await vi.advanceTimersByTimeAsync(10_000); await flush();
   expect(take().hidden).toBe(false); expect(take().disabled).toBe(false);
@@ -440,7 +427,6 @@ test('watching always offers Take control, whoever the core says holds the lease
   panelOpen=true; mounted.show(); await flush(); message('connected');
   enlarge().click(); await flush();
   const label = (): string => panel().querySelector('.desktop-mode-label')!.textContent!.trim();
-  // An earlier take-over's lease that the core still keeps for this session, while the view only watches.
   api.desktopRenew.mockResolvedValue({ ...running, control:'owner' });
   await vi.advanceTimersByTimeAsync(2_500); await flush();
   expect(label()).toBe(t('desktop.watching'));
@@ -455,8 +441,6 @@ test('watching always offers Take control, whoever the core says holds the lease
 });
 
 test.each(['interrupted', 'stopped', 'draft'])('a %s demonstration left on the computer never takes Take control away from a pill that watches', async leftOver => {
-  // The core recovers every unfinished recording from the member's home and reports it with each status, long after
-  // the window that made it is gone (a recording the app was closed on, a draft nobody reviewed).
   const status = { ...running, teach_available: true, teaching: { id: 'old', state: leftOver, text: '', conversation_id: 11 } };
   api.desktopStatus.mockResolvedValue(status); api.desktopRenew.mockResolvedValue(status);
   panelOpen=true; mounted.show(); await flush(); message('connected');
@@ -470,7 +454,6 @@ test.each(['interrupted', 'stopped', 'draft'])('a %s demonstration left on the c
   expect(label()).toBe(t('desktop.taking'));
   message('interactive', { held:true }); await flush();
   expect(label()).toBe(t('desktop.operating'));
-  // Holding the computer, the leftover can be discarded from the same pill's foot.
   expect(host.querySelector<HTMLElement>('[data-desktop="discard-teach"]')!.hidden).toBe(false);
 });
 
@@ -482,7 +465,6 @@ test('a take the core is still deciding reads 正在接手…, and one it refuse
   api.desktopControl.mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
   take().click(); await flush();
   expect(label()).toBe(t('desktop.taking')); expect(take().hidden).toBe(true);
-  // A member's action was still running when the press arrived and the core would not wait for it.
   refuse(new Error('desktop busy')); await flush();
   expect(label()).toBe(t('desktop.watching'));
   expect(take().hidden).toBe(false); expect(take().disabled).toBe(false); expect(handback().hidden).toBe(true);
@@ -498,7 +480,6 @@ test('a lease the core gave back is not kept on screen: the pill watches, input 
   await takeOver(); message('interactive', { held:true }); await flush();
   const label = (): string => panel().querySelector('.desktop-mode-label')!.textContent!.trim();
   expect(label()).toBe(t('desktop.operating')); expect(frame().style.pointerEvents).toBe('auto');
-  // The core released it (nothing was typed for a long while): the next renewal says so.
   api.desktopRenew.mockResolvedValue(running);
   await vi.advanceTimersByTimeAsync(2_500); await flush();
   expect(label()).toBe(t('desktop.watching')); expect(panel().dataset.interactive).toBe('false');
@@ -599,7 +580,6 @@ test('a slow draft can be discarded once and its late answer cannot open an edit
 test("the larger view keeps the review and one foot inside the screen's shell, and the draft is said once",async()=>{
   panelOpen=true;mounted.show();await flush();message('connected');
   const shell = panel().querySelector('.desktop-shell')!, foot = shell.querySelector(':scope > .desktop-foot')!;
-  // R-PANEL-08: the screen, the boxes that take its place and the foot are one column; nothing of the computer sits outside it.
   expect([...shell.children].map(child => child.className)).toEqual(['desktop-stand', 'desktop-review', 'desktop-foot']);
   expect([...shell.querySelector(':scope > .desktop-stand')!.children].map(child => child.className)).toEqual(['desktop-screen', 'desktop-under']);
   expect([...shell.querySelectorAll(':scope > .desktop-stand > .desktop-under > *')].map(child => child.className)).toEqual(['desktop-docker-setup', 'desktop-caption', 'desktop-notice']);
@@ -610,7 +590,6 @@ test("the larger view keeps the review and one foot inside the screen's shell, a
   host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click();await flush();
   api.desktopTeach.mockImplementationOnce(()=>new Promise(()=>{}));
   host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click();await flush();
-  // While the draft is written the line says so and no button repeats it; Discard stays.
   expect(shownText(panel()).split('正在整理技能草稿').length - 1).toBe(1);
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.hidden).toBe(true);
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="discard-teach"]')!.hidden).toBe(false);
@@ -661,7 +640,6 @@ test('Take control changes input in place without replacing the frame, URL or se
   expect(api.desktopControl).toHaveBeenCalledWith('one',true);expect(frame()).toBe(same);expect(frame().src).toBe(url);
   expect(frame().style.pointerEvents).toBe('auto');expect(panel().dataset.interactive).toBe('true');expect(handback().textContent).toBe('停止');
   api.desktopControl.mockResolvedValue(running);handback().click();handback().click();await flush();
-  // Stop hands the computer back once and nothing else: the stream is neither closed nor reopened.
   expect(api.desktopControl.mock.calls.filter(call=>call[1]===false)).toHaveLength(1);expect(api.desktopClose).not.toHaveBeenCalled();
   expect(api.desktopOpen).toHaveBeenCalledTimes(1);expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(frame()).toBe(same);expect(frame().src).toBe(url);
@@ -678,7 +656,6 @@ test('ending control keeps watching: the larger view, the stream and the live fr
   expect(panel().querySelector('.desktop-mode-label')!.textContent).toBe('觀看中');
   expect(take().hidden).toBe(false);expect(take().disabled).toBe(false);expect(handback().hidden).toBe(true);
   expect(api.desktopClose).not.toHaveBeenCalled();expect(api.desktopOpen).toHaveBeenCalledTimes(1);expect(panelOpen).toBe(true);
-  // Watching again: Take control works on the same stream, and Esc is what folds the view back.
   api.desktopControl.mockResolvedValue({...running,control:'owner'});take().click();await flush();
   expect(api.desktopControl).toHaveBeenLastCalledWith('one',true);expect(api.desktopOpen).toHaveBeenCalledTimes(1);
   message('interactive',{held:true});api.desktopControl.mockResolvedValue(running);handback().click();await flush();
@@ -722,9 +699,7 @@ test('a sleeping computer is shown, not started, until the owner presses its scr
   api.desktopOpen.mockImplementationOnce(()=>new Promise(resolve=>{opened=resolve;}));
   host.querySelector<HTMLButtonElement>('[data-desktop="enlarge"]')!.click();await flush();
   expect(api.desktopOpen).toHaveBeenCalledTimes(1);
-  // Waking says nothing on the screen either; the press is spent (the cover is gone) and the wallpaper stays alone.
   expectBare(); expect(enlarge().hidden).toBe(true);
-  // A status read from before the press cannot put the screen back to sleep: the cover does not come back asleep.
   await vi.advanceTimersByTimeAsync(2000); await flush();
   expect(enlarge().hidden).toBe(true); expect(enlarge().hasAttribute('data-asleep')).toBe(false);
   expect(api.desktopOpen).toHaveBeenCalledTimes(1);
@@ -735,8 +710,6 @@ test('a sleeping computer is shown, not started, until the owner presses its scr
   expect(panel().querySelector('.desktop-preparation')).toBeNull();
 });
 
-// What one press on the bare screen does for each state the computer can be in while it is not showing its screen:
-// wake it, start the engine, reopen the stream, or nothing while it is already getting ready.
 test.each([
   [{state:'stopped'}, 'stopped', 'wake'], [{state:'missing'}, 'stopped', 'wake'],
   [{state:'starting'}, 'starting', 'none'], [{state:'preparing'}, 'preparing', 'none'], [{state:'building'}, 'building', 'none'],
@@ -750,12 +723,10 @@ test.each([
   mounted.show(); await flush();
   expect(panel().dataset.desktopState).toBe(dataState);
   expectBare();
-  // The words that used to explain the state are written nowhere in the panel, header included.
   const sentence = computerStateText(snapshot);
   if (sentence) expect(shownText(panel())).not.toContain(sentence);
   expect(panel().querySelector('.computer-lifecycle-face')).toBeNull();
   expect(take().hidden).toBe(true); expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
-  // The cover is there unless the computer is already getting ready; nothing started before the press.
   expect(enlarge().hidden).toBe(press === 'none');
   expect(api.desktopOpen).not.toHaveBeenCalled();
   if (snapshot.error === 'remote_unavailable') {
@@ -763,7 +734,6 @@ test.each([
       expect.objectContaining({viewer_problem:'show the screen'}));
     api.core.mockClear();
   } else expect(api.core).not.toHaveBeenCalled();
-  // A hidden cover cannot be pressed, so a computer that is getting ready is simply left alone.
   if (!enlarge().hidden) enlarge().click();
   await flush();
   expect(panel().hasAttribute('data-expanded')).toBe(false); expect(take().hidden).toBe(true);
@@ -806,13 +776,10 @@ test.each(['starting','building','preparing'] as const)('%s shows no preparation
   expectBare();
   expect(host.querySelector('.desktop-preparation, .desktop-stage, .desktop-first-build, progress')).toBeNull();
   expect(shownText(panel())).not.toContain('#3'); expect(shownText(panel())).not.toContain(t(`desktop.${state}`));
-  // Getting ready is not pressable: there is nothing to start twice.
   expect(enlarge().hidden).toBe(true); expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
   expect(api.desktopOpen).not.toHaveBeenCalled();
 });
 
-// R-COMP-UPDATE-01: an update of the computer's image can take minutes, so it is said in one state line in
-// settings, with how long it may take; the screen itself stays as bare as R-UI-93 has it, and nothing is a notice.
 test.each(['building','preparing','starting'] as const)('an update has one line in settings while it is %s and clears when finished',async state=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue({state,ready:false,control:'member',update:true,progress:'#12 [12/21] RUN apt-get install'});mounted.show();await flush();
   const caption=mounted.computerSettings.querySelector<HTMLElement>('[data-computer-update]')!;
@@ -822,7 +789,6 @@ test.each(['building','preparing','starting'] as const)('an update has one line 
   expect(panel().querySelector('[data-computer-state-text]')).toBeNull();
   expect(panel().querySelector<HTMLElement>('.desktop-notice')!.hidden).toBe(true);
   expect(shownText(panel())).not.toContain('#12'); expect(enlarge().hidden).toBe(true); expect(api.desktopOpen).not.toHaveBeenCalled();
-  // An unchanged renewal writes nothing, the line included.
   const observer=new MutationObserver(()=>{}); observer.observe(host,{subtree:true,childList:true,attributes:true,characterData:true});
   await vi.advanceTimersByTimeAsync(2000); await flush(); expect(observer.takeRecords()).toHaveLength(0); observer.disconnect();
   api.desktopStatus.mockResolvedValue(running); await vi.advanceTimersByTimeAsync(4000); await flush();
@@ -875,8 +841,6 @@ test('the picture is read once and a failed read keeps the default picture witho
  expect(api.desktopWallpaper).toHaveBeenCalledTimes(1);
 });
 
-// R-UI-92: the same hours as wallpaper.py in the computer, by the window's clock, which is the zone the core gives the
-// computer (members.viewing sends this window's Intl zone; the tests run in Asia/Taipei, vitest.config.ts).
 test.each([['05:59','night'],['06:00','day'],['17:59','day'],['18:00','night']])('at %s the default picture is the %s one, on the panel and in the computer alike',async(time,expected)=>{
  expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('Asia/Taipei');
  const at=new Date(`2026-11-14T${time}:00+08:00`).getTime();
@@ -919,7 +883,6 @@ test.each(['data-card-desktop-screen','data-card-screen'])('the %s card shares t
 test('a booting inline card waits for readiness and stays bare until the stream connects',async()=>{
  api.desktopStatus.mockResolvedValue({state:'building',ready:false,control:'member',works:[work]}); mounted.show(); await flush();
  host.querySelector<HTMLButtonElement>('[data-card-desktop="take"]')!.click(); await flush();
- // The larger view opens at once and connects there; nothing starts a stream before the computer is up.
  expect(panel().hasAttribute('data-expanded')).toBe(true); expect(api.desktopOpen).not.toHaveBeenCalled();
  expectBareScreen(host);
  api.desktopStatus.mockResolvedValue({state:'preparing',ready:false,control:'member',works:[work]}); await vi.advanceTimersByTimeAsync(2000);
@@ -1010,7 +973,6 @@ test('taking a host tab with a dialog open leaves the keys in the dialog, even o
   const answer = (): HTMLInputElement | null => panel().querySelector<HTMLInputElement>('.host-browser-dialog-answer');
   expect(answer()?.disabled).toBe(false);
   expect(document.activeElement).toBe(answer());
-  // The page confirms the lease and focuses its own input, which would take the keys into the frame.
   frame().focus();
   message('interactive', {held:true});
   expect(document.activeElement).toBe(answer());
@@ -1260,7 +1222,6 @@ test("a running computer's panel streams again after a handback that leaves it o
   await takeOver();
   api.desktopOpen.mockResolvedValue({session:'two',url:'http://127.0.0.1:5000/two/vnc.html'});
   handback().click(); await flush();
-  // The view folds back, the wide panel stays open on the Computer tab, and its preview is the stream again.
   expect(panel().hasAttribute('data-expanded')).toBe(false); expect(panelOpen).toBe(true);
   expect(api.desktopClose).toHaveBeenCalledWith('one'); expect(api.desktopOpen).toHaveBeenCalledTimes(2);
   expect(frame().getAttribute('src')).toBe('http://127.0.0.1:5000/two/vnc.html');
@@ -1296,7 +1257,6 @@ test("desktop renewal skips hidden ticks and resumes once without requiring focu
   hidden = false; document.dispatchEvent(new Event("visibilitychange")); await flush();
   expect(api.desktopRenew.mock.calls.length).toBe(before + 1);
   window.dispatchEvent(new Event("blur"));
-  // An unchanged lease backs off up to ten seconds; losing focus must not stop it.
   await vi.advanceTimersByTimeAsync(10_000); await flush();
   expect(api.desktopRenew.mock.calls.length).toBeGreaterThanOrEqual(before + 2);
   visibility.mockRestore();
@@ -1309,14 +1269,12 @@ test('an absent remote host never offers a local Docker download', async () => {
   api.desktopStatus.mockResolvedValue({state:'unavailable',ready:false,control:'member',host:'studio-mini',error:'remote_unavailable'});
   mounted.show(); await flush();
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
-  // The host name is no longer written on the screen; the location menu still names where the computer lives.
   expectBare(); expect(panel().querySelector('.desktop-placeholder')!.textContent).not.toContain('studio-mini');
   expect(computerChoice().textContent).toContain("studio-mini");
   expect(api.desktopOpen).not.toHaveBeenCalled();
   expect(api.core).toHaveBeenCalledExactlyOnceWith('computer.viewer_status',
     expect.objectContaining({viewer_problem:'show the screen'}));
   api.core.mockClear();
-  // The press only tries the remote stream again; nothing local is downloaded or started for it.
   enlarge().click(); await flush();
   expect(api.desktopOpen).toHaveBeenCalledTimes(1); expect(api.core).not.toHaveBeenCalled();
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
@@ -1327,12 +1285,10 @@ test('Docker recovery waits for one press on the screen, uses the local host and
   api.core.mockResolvedValue({state:'stopped',ready:false,control:'member',host:''});
   mounted.show(); await flush();
   expect(api.core).not.toHaveBeenCalled();
-  // No Start Docker or Use remote button is drawn: the whole screen is the press.
   const button = panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!;
   expect(button.hidden).toBe(true); expect(panel().querySelector('[data-desktop-location]')).toBeNull();
   expect(shownText(panel())).not.toContain(t('desktop.startDocker'));
   expect(enlarge().hidden).toBe(false);
-  // A second press while the engine is starting changes nothing.
   enlarge().click(); enlarge().click(); await flush();
   expect(api.core).toHaveBeenCalledExactlyOnceWith('computer.viewer_status',{member_id:1,start_docker:true,host:''});
   expect(api.desktopOpen).not.toHaveBeenCalled();
@@ -1367,7 +1323,6 @@ test('a stream that never connects stays silent, waits after a while, and one pr
   expectBareScreen(panel()); expect(panel().dataset.desktopState).toBe('connecting');
   expect(shownText(panel())).not.toContain(t('desktop.connecting'));
   await vi.advanceTimersByTimeAsync(20_000); await flush();
-  // Stalled: still not a word on the screen, and no retry button; the screen is the press.
   expectBareScreen(panel());
   expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
   expect(api.desktopOpen).toHaveBeenCalledTimes(1);
@@ -1387,7 +1342,6 @@ test('a stream that ends before it ever showed the screen, or says it cannot rea
   expect(api.desktopOpen).toHaveBeenCalledTimes(1);
   enlarge().click(); await flush();
   expect(api.desktopOpen).toHaveBeenCalledTimes(2);
-  // The core finding the screen out of reach closes the stream and again waits for a press, not the next poll.
   api.desktopRenew.mockResolvedValue({ ...running, error: 'viewer_unreachable' });
   await vi.advanceTimersByTimeAsync(10_000); await flush();
   expectBareScreen(panel());
@@ -1397,7 +1351,6 @@ test('a stream that ends before it ever showed the screen, or says it cannot rea
 });
 
 test('a running computer is not streamed while its Computer tab is closed: Details carries no computer', async () => {
-  // The computer lives in the third tab only, so no stream is opened unseen for another view of the panel.
   api.desktopStatus.mockResolvedValue(running); mounted.show(); await vi.advanceTimersByTimeAsync(2000); await flush();
   expect(api.desktopOpen).not.toHaveBeenCalled(); expect(host.querySelector('iframe')).toBeNull();
 });
@@ -1414,7 +1367,6 @@ test.each(['host', 'docker'] as const)('returning from Details immediately shows
   const selectTab = async (tab: 'computer' | 'details'): Promise<void> => {
     host.dataset.detailsTab = tab;
     panelOpen = tab === 'computer';
-    // The conversation's member-panel-tab handler uses this path for every kind of tab selection.
     mounted.show(); mounted.sync();
     await flush();
   };
@@ -1510,7 +1462,6 @@ test.each([1, 2])("the stream has a layout box before connecting at device pixel
 });
 
 test("a seat's frame draws its line inside and takes no room, so the 1280:900 picture fills it", () => {
-  // R-COMP-FRAME-01: a 1 px border put the inside 2 px off the ratio and a dark sliver showed.
   const css = (name: string): string => readFileSync(resolve(__dirname, name), "utf8");
   const screen = /\.desktop-screen \{([^}]*)\}/.exec(css("desktop-viewer.css"))![1]!;
   expect(screen).toContain("aspect-ratio: 1280 / 900");
@@ -1595,8 +1546,6 @@ test.each(['host', 'docker'] as const)('a visible %s panel follows a replacement
 });
 
 test("another member opened while the page was away never shows the previous member's screen", async () => {
-  // The sidebar switches the member before the page is
-  // shown (refresh() runs only for a page on screen), and the first member's stream was still lingering.
   panelOpen = true; mounted.show(); await flush(); message('connected');
   expect(frame().getAttribute('src')).toContain('/one/');
   mounted.hide(); await flush();
@@ -1604,7 +1553,6 @@ test("another member opened while the page was away never shows the previous mem
   api.desktopOpen.mockResolvedValue({ session:'two', url:'http://127.0.0.1:5000/two/vnc.html' });
   api.desktopStatus.mockResolvedValue({ ...running, works:[{ id:'b', request_id:'r', turn_id:7, state:'running', reason:'', tool:'' }] });
   mounted.show(); await flush();
-  // Member 1's session is neither renewed for member 2's panel nor left open, and its screen is gone from the panel.
   expect(api.desktopRenew).not.toHaveBeenCalledWith('one');
   expect(api.desktopClose).toHaveBeenCalledWith('one');
   expect(api.desktopStatus).toHaveBeenCalledWith(2, 11);
@@ -1625,7 +1573,6 @@ test("a member's picture and state are drawn only for that member, however the p
 });
 
 const askPaste = (id: unknown = 7, over: Partial<MessageEventInit> = {}): void => { window.dispatchEvent(new MessageEvent('message', { source: frame().contentWindow, origin: 'http://127.0.0.1:5000', data: { type: 'raphael-desktop-paste-request', id }, ...over })); };
-// A page in a happy-dom frame has no window to talk to: this one records what is sent to it.
 let peer: { postMessage: ReturnType<typeof vi.fn> };
 const wire = (): void => { peer = { postMessage: vi.fn() }; Object.defineProperty(frame(), 'contentWindow', { value: peer, configurable: true }); };
 const holdControl = async (): Promise<void> => { panelOpen = true; mounted.show(); await flush(); wire(); message('connected'); api.desktopControl.mockResolvedValue({ ...running, control: 'owner' }); await takeOver(); message('interactive', { held: true }); await flush(); };
@@ -1647,7 +1594,6 @@ test('nothing is read from their clipboard while they only watch or while a memb
   askPaste(7); await flush();
   expect(api.ownerClipboardText).not.toHaveBeenCalled();
   expect(pasteReplies(sent)).toEqual([]);
-  // A member at work on the screen, the owner having pressed nothing, is the same.
   api.desktopStatus.mockResolvedValue({ ...running, works: [work] }); mounted.refresh(); await flush();
   askPaste(8); await flush();
   expect(api.ownerClipboardText).not.toHaveBeenCalled();
@@ -1688,12 +1634,10 @@ test('their paste goes to the computer through the core first, and a clipboard t
   askPaste(7); await flush();
   expect(api.desktopClipboard).toHaveBeenCalledWith('one', 'put', 'from the PC');
   expect(lastReply(sent)).toEqual([{ type: 'raphael-desktop-paste', id: 7, text: 'from the PC' }, 'http://127.0.0.1:5000']);
-  // Nothing copied on the PC since: the computer pastes its own clipboard, which may hold a copy made in it.
   api.desktopClipboard.mockClear();
   askPaste(8); await flush();
   expect(api.desktopClipboard).not.toHaveBeenCalled();
   expect(lastReply(sent)).toEqual([{ type: 'raphael-desktop-paste', id: 8, text: null }, 'http://127.0.0.1:5000']);
-  // A new copy on the PC goes again.
   api.ownerClipboardSequence.mockResolvedValue(42); api.ownerClipboardText.mockResolvedValue('newer');
   askPaste(9); await flush();
   expect(api.desktopClipboard).toHaveBeenCalledWith('one', 'put', 'newer');
@@ -1717,7 +1661,6 @@ test("their copy in the screen they hold brings the computer's copy to their PC,
   api.ownerClipboardSequence.mockResolvedValue(77);
   fromPage({ type: 'raphael-desktop-copied' }); await flush();
   expect(api.desktopClipboard).toHaveBeenCalledWith('one', 'take');
-  // Their next paste finds the PC clipboard as the copy left it: the computer pastes its own.
   api.ownerClipboardText.mockResolvedValue('copied in the computer');
   api.desktopClipboard.mockClear();
   askPaste(4); await flush();

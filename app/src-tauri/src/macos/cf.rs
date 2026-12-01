@@ -1,41 +1,23 @@
-//! Owned CoreFoundation objects and the conversions the shell needs (strings, numbers, booleans,
-//! arrays and dictionaries).
-
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
 use super::ffi::*;
 
-/// A CoreFoundation object this side owns (one retain), released when dropped.
 #[derive(Debug)]
 pub struct Cf(NonNull<c_void>);
 
-// SAFETY: CoreFoundation's retain counts are atomic and the immutable objects used here (strings,
-// numbers, arrays, dictionaries, accessibility elements) may be used from any thread.
 unsafe impl Send for Cf {}
-// SAFETY: as above.
 unsafe impl Sync for Cf {}
 
 impl Cf {
-    /// Takes ownership of an object returned by a Create or Copy function. `None` for null.
-    ///
-    /// # Safety
-    ///
-    /// `ptr` must be null or a CoreFoundation object the caller owns one retain of.
     pub unsafe fn owned(ptr: CFTypeRef) -> Option<Self> {
         NonNull::new(ptr.cast_mut()).map(Self)
     }
 
-    /// Retains an object returned by a Get function. `None` for null.
-    ///
-    /// # Safety
-    ///
-    /// `ptr` must be null or a valid CoreFoundation object.
     pub unsafe fn retained(ptr: CFTypeRef) -> Option<Self> {
         if ptr.is_null() {
             return None;
         }
-        // SAFETY: a valid object, per the caller.
         unsafe { CFRetain(ptr) };
         NonNull::new(ptr.cast_mut()).map(Self)
     }
@@ -45,26 +27,21 @@ impl Cf {
     }
 
     pub fn type_id(&self) -> CFTypeID {
-        // SAFETY: a valid object.
         unsafe { CFGetTypeID(self.as_ptr()) }
     }
 
-    /// The object as a string, if it is one.
     pub fn string(&self) -> Option<String> {
         string_of(self.as_ptr())
     }
 
-    /// The object as a boolean, if it is one (a number counts as its being non-zero).
     pub fn boolean(&self) -> Option<bool> {
         bool_of(self.as_ptr())
     }
 
-    /// The object as a 64-bit integer, if it is a number.
     pub fn int(&self) -> Option<i64> {
         int_of(self.as_ptr())
     }
 
-    /// The elements of an array (retained), if the object is one.
     pub fn array(&self) -> Option<Vec<Cf>> {
         array_of(self.as_ptr())
     }
@@ -72,7 +49,6 @@ impl Cf {
 
 impl Clone for Cf {
     fn clone(&self) -> Self {
-        // SAFETY: a valid object; the new value owns the new retain.
         unsafe { CFRetain(self.as_ptr()) };
         Self(self.0)
     }
@@ -80,14 +56,11 @@ impl Clone for Cf {
 
 impl Drop for Cf {
     fn drop(&mut self) {
-        // SAFETY: this value owns one retain.
         unsafe { CFRelease(self.as_ptr()) };
     }
 }
 
-/// A new CoreFoundation string with `text`.
 pub fn string(text: &str) -> Cf {
-    // SAFETY: the bytes are valid UTF-8 of the length given; the result is owned.
     unsafe {
         Cf::owned(CFStringCreateWithBytes(
             kCFAllocatorDefault,
@@ -100,12 +73,10 @@ pub fn string(text: &str) -> Cf {
     .expect("CFStringCreateWithBytes failed")
 }
 
-/// The text of `ptr` if it is a string.
 pub fn string_of(ptr: CFTypeRef) -> Option<String> {
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: a valid object; the buffer is as long as said.
     unsafe {
         if CFGetTypeID(ptr) != CFStringGetTypeID() {
             return None;
@@ -143,12 +114,10 @@ pub fn string_of(ptr: CFTypeRef) -> Option<String> {
     }
 }
 
-/// The value of `ptr` if it is a boolean or a number.
 pub fn bool_of(ptr: CFTypeRef) -> Option<bool> {
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: a valid object.
     unsafe {
         if CFGetTypeID(ptr) == CFBooleanGetTypeID() {
             return Some(CFBooleanGetValue(ptr) != 0);
@@ -157,12 +126,10 @@ pub fn bool_of(ptr: CFTypeRef) -> Option<bool> {
     int_of(ptr).map(|value| value != 0)
 }
 
-/// The value of `ptr` if it is a number (or a boolean).
 pub fn int_of(ptr: CFTypeRef) -> Option<i64> {
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: a valid object; the value pointer has the size of the type asked for.
     unsafe {
         let type_id = CFGetTypeID(ptr);
         if type_id == CFBooleanGetTypeID() {
@@ -181,12 +148,10 @@ pub fn int_of(ptr: CFTypeRef) -> Option<i64> {
     }
 }
 
-/// The value of `ptr` as a floating-point number, if it is a number.
 pub fn f64_of(ptr: CFTypeRef) -> Option<f64> {
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: a valid object; the value pointer has the size of the type asked for.
     unsafe {
         if CFGetTypeID(ptr) != CFNumberGetTypeID() {
             return None;
@@ -196,12 +161,10 @@ pub fn f64_of(ptr: CFTypeRef) -> Option<f64> {
     }
 }
 
-/// The elements of `ptr` (each retained) if it is an array.
 pub fn array_of(ptr: CFTypeRef) -> Option<Vec<Cf>> {
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: a valid array; each element is retained by `Cf::retained`.
     unsafe {
         if CFGetTypeID(ptr) != CFArrayGetTypeID() {
             return None;
@@ -215,12 +178,10 @@ pub fn array_of(ptr: CFTypeRef) -> Option<Vec<Cf>> {
     }
 }
 
-/// The value under `key` of the dictionary `dict` (not retained: valid while `dict` is).
 pub fn dict_get(dict: CFTypeRef, key: CFStringRef) -> CFTypeRef {
     if dict.is_null() || key.is_null() {
         return std::ptr::null();
     }
-    // SAFETY: a valid dictionary and key.
     unsafe {
         if CFGetTypeID(dict) != CFDictionaryGetTypeID() {
             return std::ptr::null();
@@ -229,10 +190,8 @@ pub fn dict_get(dict: CFTypeRef, key: CFStringRef) -> CFTypeRef {
     }
 }
 
-/// A one-entry dictionary `{key: true}`, as option dictionaries take it.
 pub fn dict_true(key: CFStringRef) -> Option<Cf> {
     let keys = [key];
-    // SAFETY: the static boolean; the callbacks are CoreFoundation's own for CF types.
     unsafe {
         let values = [kCFBooleanTrue];
         Cf::owned(CFDictionaryCreate(
@@ -246,10 +205,8 @@ pub fn dict_true(key: CFStringRef) -> Option<Cf> {
     }
 }
 
-/// A CoreFoundation number holding `value`.
 #[cfg(test)]
 pub fn number(value: i64) -> Cf {
-    // SAFETY: the pointer is to an i64 of the type given; the result is owned.
     unsafe {
         Cf::owned(CFNumberCreate(
             kCFAllocatorDefault,

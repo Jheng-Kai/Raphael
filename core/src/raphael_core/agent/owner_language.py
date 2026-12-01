@@ -1,8 +1,3 @@
-"""Read the interface language the owner chose in the window.
-
-Unattended and external conversations use it for fixed notices and as the authored-language fallback when the
-owner has supplied no words or explicit preference."""
-
 import json
 from pathlib import Path
 

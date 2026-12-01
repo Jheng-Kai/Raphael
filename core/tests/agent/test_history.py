@@ -1,5 +1,3 @@
-"""Tests for the voice assistant's history: the turns, newest first, and what a turn becomes."""
-
 import pytest
 
 from raphael_core.agent.history import AgentHistory, Turn
@@ -155,7 +153,7 @@ def test_resolve_sets_the_outcome_of_a_turn_and_adds_its_cost(history, clock):
     turn = history.get(turn_id)
     assert (turn.prefix, turn.text, turn.status, turn.detail) == ("了", "已複製。", "done", None)
     assert turn.cost_usd == pytest.approx(0.003)
-    assert turn.question == "q" and turn.created_at_ms == 1_001  # the rest stays
+    assert turn.question == "q" and turn.created_at_ms == 1_001
 
 
 def test_resolving_a_turn_that_is_gone_says_so(history):
@@ -185,7 +183,7 @@ def test_recent_can_include_the_requests_that_did_not_finish(history, clock):
     wanted = ["q0", "failed", "stopped", "unanswered", "q1"]
     assert [t.question for t in history.recent(10, unfinished=True)] == wanted
     assert [t.question for t in history.recent(3, unfinished=True)] == wanted[-3:]
-    assert [t.question for t in history.recent(10)] == ["q0", "q1"]  # as before, for who wants answers
+    assert [t.question for t in history.recent(10)] == ["q0", "q1"]
 
 
 def test_a_request_that_did_not_finish_is_told_what_it_already_did(history, clock):
@@ -206,7 +204,6 @@ def test_clear_deletes_every_turn_and_counts_them(history, clock):
 
 
 def test_the_turns_are_never_pruned_by_age(history):
-    # One continuous conversation: the turns stay until the user clears them.
     assert not hasattr(history, "prune")
 
 
@@ -244,9 +241,6 @@ def test_every_write_is_committed(tmp_path):
     reader.close()
 
 
-# --- where a turn came from, and its steps ---
-
-
 def test_a_turn_is_spoken_unless_said_otherwise_and_keeps_its_model(history, clock):
     spoken = history.get(add(history, clock))
     assert (spoken.source, spoken.model) == ("voice", None)
@@ -269,7 +263,7 @@ def test_steps_added_later_come_after_the_ones_a_turn_has(history, clock):
     history.add_steps(turn_id, [Step("command", "copy_text", None, "ok", 3)])
     steps = history.steps([turn_id])[turn_id]
     assert [s.tool for s in steps] == ["weather", "copy_text"]
-    assert steps[1].at_ms == 7_000  # stamped now when it was not given a time
+    assert steps[1].at_ms == 7_000
 
 
 def test_a_negative_duration_is_kept_as_none_at_all(history, clock):

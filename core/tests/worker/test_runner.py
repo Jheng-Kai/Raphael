@@ -1,6 +1,3 @@
-"""Tests for the worker process's side of the conversation with the core, in one process: a `Worker`
-on one end of a wire and a peer that plays the core on the other."""
-
 import asyncio
 import json
 import os
@@ -22,8 +19,6 @@ TOOLS = [
 
 @pytest.fixture
 async def core():
-    """The core's end of a wire whose other end is a Worker. Its host.chat answers from `chats`,
-    its host.tool from `tools`; the requests it gets are kept."""
     wire = Wire()
     Worker(wire.b)
     wire.chats = []
@@ -92,7 +87,6 @@ async def test_a_task_is_carried_out_by_asking_the_core_for_every_model_reply_an
     assert result["status"] == "done" and result["kind"] is None
     assert json.loads(result["final"])["text"] == "Tea is green."
     assert (result["model_calls"], result["tool_calls"]) == (2, 1)
-    # Every request carries the task, the first model call the two messages and the tools.
     assert [r["task_id"] for r in core.chat_requests + core.tool_requests] == [7, 7, 7]
     first = core.chat_requests[0]
     assert [m["role"] for m in first["messages"]] == ["system", "user"]
@@ -119,7 +113,6 @@ async def test_responses_continuation_survives_the_worker_ipc_boundary(core):
 
 
 async def test_a_background_task_that_repeats_the_same_call_for_ever_still_ends(core):
-    """Nobody is in a background task to read a note, so the worker is the one that ends it."""
     core.chats = [calling() for _ in range(10)]
     core.tools = [{"ok": True, "kind": None, "content": "green", "truncated": False} for _ in range(10)]
     result = await core.a.request("task.run", spec())
@@ -203,7 +196,6 @@ async def test_an_error_of_the_core_that_is_not_a_refusal_fails_the_run_instead_
     core.chats = [RpcError(-32603, "the core broke")]
     with pytest.raises(RpcError):
         await asyncio.wait_for(core.a.request("task.run", spec()), 2)
-    # ... and the worker takes the next task.
     core.chats = [final()]
     assert (await core.a.request("task.run", spec()))["status"] == "done"
 
@@ -287,7 +279,7 @@ async def test_cancel_stops_the_task_that_runs_and_only_that_one(core):
     core.chats = [hold]
     running = asyncio.ensure_future(core.a.request("task.run", spec()))
     await asyncio.wait_for(started.wait(), 2)
-    core.a.notify("task.cancel", {"task_id": 999})  # another task: nothing happens
+    core.a.notify("task.cancel", {"task_id": 999})
     await asyncio.sleep(0.05)
     assert not running.done()
     core.a.notify("task.cancel", {"task_id": 7})

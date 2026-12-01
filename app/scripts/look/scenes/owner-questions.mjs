@@ -1,7 +1,6 @@
 import { scene, check, click, hover, member, room, type, wait, waitGone } from "./steps.mjs";
 
 const open = [member(1), wait('[data-owner-question="owner-choice"]')];
-// Words that run past one line of the field and past one line of the collapsed row at every size.
 const LONG = "我想先把下週所有的行程整理成一份清單，再依照重要程度排好順序，最後請在週五下午之前寄給我確認，內容要包含每一場會議的時間與地點。";
 export default [
   scene("owner-question-pending", "An off-screen member question floats above the conversation", [member(1), wait('.pending-questions:not([hidden])'), check("owner-question-pending")], { ownerQuestion: "pending" }),
@@ -17,7 +16,6 @@ export default [
       [{ action: "frame-wait", selector: "#buy" }, click(".pg-card .pg-body"), wait(".pgv-frame-box iframe"), { action: "frame-click", selector: "#buy" }, check("page-placed"), click('.au-room-pane .cmp-send'), click('.mb-head [data-page-back]'), wait('[data-owner-question="room-page-q"][data-card-state="answered"]')]),
     check(`owner-card-room-${kind}`)], { roomOwnerCard: kind, ...(kind === "page" ? { pageTurn: true } : {}) })),
   scene("owner-question-room", "The room uses the same durable card and answers through the shared controller", [room(1), wait('[data-owner-question="owner-choice"]'), check("owner-question-room"), click('[data-owner-option="星期二"]'), wait('[data-card-state="answered"]'), check("owner-question-answered")], { ownerQuestion: "room" }),
-  // Where the card stands in its turn: at the end while it waits, among the conversation once answered.
   scene("owner-question-order-asked", "A question that waits for the owner stands after the replies and the computer's card", [member(1), wait('[data-owner-question="owner-choice"][data-card-state="asked"]'), check("owner-question-order")], { ownerQuestionOrder: "asked" }),
   scene("owner-question-order-answered", "An answered question stands where it was asked, before the replies and the computer's card", [member(1), wait('[data-owner-question="owner-choice"][data-card-state="answered"]'), check("owner-question-order")], { ownerQuestionOrder: "answered" }),
   scene("owner-question-asked", "A durable question uses the shared card with four real options, text and cancel", [...open, check("owner-question-asked")], { ownerQuestion: "asked" }),
@@ -26,8 +24,6 @@ export default [
   scene("owner-question-cancelled", "Cancel reports the decision on the original card", [...open, click('[data-owner-answer="cancel"]'), wait('[data-card-state="cancelled"]'), check("owner-question-cancelled")], { ownerQuestion: "asked" }),
   scene("owner-question-background", "A routine's question lives in its member conversation and keeps Stop in the composer", [...open, check("owner-question-background")], { ownerQuestion: "background" }),
   scene("owner-question-text", "An owner can send a free text answer using the same card", [...open, type('[data-owner-answer-input]', "請改到下週五寄出，先讓我確認內容。"), click('[data-owner-answer="text"]'), wait('[data-card-state="answered"]'), check("owner-question-answered")], { ownerQuestion: "asked" }),
-  // The card of choices: a grey line, described rows, a skip row, several choices,
-  // a field that grows to three lines, an answered card that is one row, and a composer that says it takes the answer or anything else.
   scene("question-card-described", "A card with a grey line, a second line under two rows and a skip row", [...open, check("question-card-described")], { ownerQuestion: "asked", ownerQuestionShape: "described" }),
   scene("question-card-skipped", "The skip row answers as a skip and the card collapses to one row", [...open, click("[data-owner-skip]"), wait('[data-card-state="answered"]'), check("question-card-skipped")], { ownerQuestion: "asked", ownerQuestionShape: "described" }),
   scene("question-card-multiple-asked", "A several-choice card says so and waits for a row", [...open, check("question-card-multiple-asked")], { ownerQuestion: "asked", ownerQuestionShape: "multiple" }),

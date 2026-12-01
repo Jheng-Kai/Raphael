@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The owner edits a message their member already answered (R-UI-163): the message's own bubble is the editor, the composer is not
-// touched, and sending keeps the first exchange as version 1 of the message; ‹ 2/2 › under the bubble shows either version and what the
-// member answered it with. The real page and member shell run; only the native IPC boundary is faked, and the core's own handling of
-// an edit (the edit written with the message's id as its newest version) is played here.
 import { navInputs, pressLayer } from "../test-support/nav-layer-input";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent, Member, MembersList } from "../types";
@@ -33,7 +29,6 @@ const turn = (id: number, more: Partial<AgentTurn> = {}): AgentTurn => ({
   detail: null, status: "done", source: "app", member_id: 3, conversation_id: 83, session_id: `s${id}`, messages: [{ seq: 1, kind: "reply", text: `回答 ${id}`, at_ms: 1 }], ...more,
 });
 
-/** Member 3's thread as the core keeps it, newest first, and the earlier versions of its edited message, oldest first. */
 let rows: AgentTurn[] = [];
 let kept: AgentTurn[] = [];
 const flush = async (): Promise<void> => { for (let i = 0; i < 30; i++) await Promise.resolve(); await new Promise(resolve => setTimeout(resolve, 0)); for (let i = 0; i < 30; i++) await Promise.resolve(); };
@@ -99,7 +94,6 @@ beforeEach(() => {
     }
     return { questions: [] };
   });
-  // The core's edit of an answered message: the first exchange is kept as a version, and the edit takes the message's id as its newest.
   api.agentAskText.mockImplementation(async (text: string, files: { name: string; mime: string }[], _member: number, options: { requestId: string; replaceTurnId?: number }) => {
     if (options.replaceTurnId === undefined) { rows = [turn(Math.max(...rows.map(item => item.id)) + 1, { question: text, session_id: options.requestId, messages: [] }), ...rows]; return; }
     const old = rows.find(item => item.id === options.replaceTurnId)!, versions = (old.versions ?? 1) + 1;
@@ -120,12 +114,10 @@ describe("the owner's answered message is edited in its own bubble", () => {
     expect(box.value).toBe("問題 8");
     expect(document.activeElement).toBe(box);
     expect([box.selectionStart, box.selectionEnd]).toEqual([4, 4]);
-    // The bubble itself is the editor, in the message's own line, with what the member answered still under it.
     const message = box.closest<HTMLElement>(".owner-message")!;
     expect(message.matches(".chat-message.owner-message.is-editing[data-msg-editor]")).toBe(true);
     expect(box.closest(".bubble")).not.toBeNull();
     expect(said(8)).toEqual(["回答 8"]);
-    // The actions beside it keep their room and cannot be pressed meanwhile.
     expect(message.querySelector(":scope > .message-actions.is-held[inert]")).not.toBeNull();
     const buttons = [...message.querySelectorAll<HTMLButtonElement>(".bubble .msg-editor-actions .btn")];
     expect(buttons.map(button => button.textContent)).toEqual(["取消", "送出"]);
@@ -149,7 +141,6 @@ describe("the owner's answered message is edited in its own bubble", () => {
     expect(api.agentAskText).toHaveBeenCalledTimes(1);
     expect(api.agentAskText).toHaveBeenCalledWith("問題 8，說得更清楚", [{ name: "shot.png", mime: "image/png", data: btoa("bytes") }], 3,
       expect.objectContaining({ replaceTurnId: 8, quote: { text: "Saved", author: "You" } }));
-    // The new version stands where the message stood, with 2/2 under it; the editor is gone and the composer is as it was.
     expect(field()).toBeNull();
     expect(document.querySelectorAll('.thread .tn[data-id="8"]')).toHaveLength(1);
     expect(words(8)).toBe("問題 8，說得更清楚");
@@ -255,9 +246,7 @@ describe("‹ 2/2 › under an edited message", () => {
     expect(said(8)).toEqual(["Kyoto plan"]);
     expect(pager(8)!.count).toBe("1/2");
     expect([pager(8)!.previous.disabled, pager(8)!.next.disabled]).toEqual([true, false]);
-    // The keyboard stays on the pager: the button pressed reached its end, so the other one has the focus.
     expect(document.activeElement).toBe(pager(8)!.next);
-    // An earlier version is read again, not answered or edited: Copy in sight, no ⋯, no reaction.
     const line = $('.thread [data-id="8"]');
     expect(line.querySelector('[data-act="more-message"], [data-act="react-message"], [data-act="reply-message"]')).toBeNull();
     expect(line.querySelectorAll('[data-act="copy-message"]').length).toBeGreaterThan(0);
@@ -267,7 +256,6 @@ describe("‹ 2/2 › under an edited message", () => {
     expect(words(8)).toBe("Plan a trip to Osaka");
     expect(pager(8)!.count).toBe("2/2");
     expect(menu(8)).toContain("edit");
-    // Read once: going back again asks the core nothing more.
     pager(8)!.previous.click(); await flush();
     expect(api.core.mock.calls.filter(call => call[0] === "agent.history.version")).toHaveLength(calls);
     expect(words(8)).toBe("Plan a trip to Kyoto");

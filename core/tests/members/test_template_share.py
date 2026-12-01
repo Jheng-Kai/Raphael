@@ -1,4 +1,3 @@
-"""Sharing a member as a template, end to end and offline: what travels, what never does, and the store's keys."""
 import json
 import re
 from pathlib import Path
@@ -40,7 +39,6 @@ async def test_a_member_exported_to_a_file_and_imported_again_is_a_copy_of_the_r
                                        "schedule": {"kind": "daily", "time": "09:00"}})
     service._history.add(session_id="private", question="PRIVATE-CONVERSATION-LINE", route="answer", prefix="", text="PRIVATE-REPLY", status="done", member_id=identifier)
 
-    # What the owner reviews is what the file holds; Notepad would add a byte-order mark when it saves the file.
     review = await rig.call("members.template", {"action": "review", "id": identifier})
     assert review["findings"] == []
     file = tmp_path / "editor.raphael-member"
@@ -52,7 +50,6 @@ async def test_a_member_exported_to_a_file_and_imported_again_is_a_copy_of_the_r
     made = (await rig.call("members.template", {"action": "import", "template": shown["template"], "name": "Editor copy"}))["member"]
     assert made["id"] != identifier and made["name"] == "Editor copy"
 
-    # carried
     for field in ("role", "personality", "instructions", "reply_style"):
         assert made[field] == original[field], field
     [skill] = service.capabilities.owned_skills(made["id"])
@@ -63,13 +60,11 @@ async def test_a_member_exported_to_a_file_and_imported_again_is_a_copy_of_the_r
     [source] = service.store.routines(identifier)
     assert (routine.title, routine.prompt, routine.schedule) == (source.title, source.prompt, source.schedule)
     assert not routine.enabled and routine.next_run_ms is None
-    # not carried: grants, memory, the owner's profile, anything said
     assert made["tools"] == [] and original["tools"] == ["srv-1"]
     for name in ("MEMORY.md",):
         assert "PRIVATE" not in service.capabilities.homes.path(made["id"], name).read_text()
     assert "PRIVATE" not in json.dumps(await rig.call("members.template", {"action": "export", "id": made["id"]}))
     assert [t for t in service._history.list(member_id=made["id"]) if t.source != "greeting"] == []
-    # and the copy shares the same recipe again
     assert (await rig.call("members.template", {"action": "export", "id": made["id"]}))["template"]["skills"] == review["template"]["skills"]
 
 
@@ -121,7 +116,6 @@ def test_a_key_that_is_not_a_key_is_refused_when_the_store_is_made(tmp_path):
 
 
 def test_the_default_store_of_the_app_is_open_on_the_store_address(rig, monkeypatch):
-    # Checked without asking the network: offline tests never reach the real catalogue.
     monkeypatch.delenv("RAPHAEL_CATALOG_URL", raising=False)
     store = member_catalog.client(rig.service)
     assert store.is_open and store.keys == PUBLIC_KEYS

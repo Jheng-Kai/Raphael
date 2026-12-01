@@ -1,5 +1,3 @@
-//! The untrusted native stderr boundary. Keep this independent of the app runtime.
-
 use std::io::{self, BufRead};
 
 pub(super) fn read_lines(mut reader: impl BufRead, mut emit: impl FnMut(&str)) -> io::Result<()> {
@@ -41,8 +39,6 @@ fn token_word(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-// Port of failures.scrub: HTTP auth, complete quoted assignments, credential prefixes and labels.
-// The scanner also discards an unterminated quoted value through end of line.
 fn scrub(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut auth = String::new();
@@ -164,7 +160,6 @@ fn scrub(text: &str) -> String {
         }
     }
     for label in ["refresh_token", "access_token", "id_token"] {
-        // Assignment values have already gone; labels themselves carry no useful diagnostics.
         let mut start = 0;
         while let Some(found) = output[start..].to_ascii_lowercase().find(label) {
             let at = start + found;

@@ -1,4 +1,3 @@
-"""Owner meeting corrections and publication retain every member's words."""
 import json
 
 from .test_exchanges import exchange, team, send, finish, history, meeting_source  # noqa: F401
@@ -10,7 +9,6 @@ async def test_every_meeting_participant_gets_a_turn_and_corrections_wake_them_a
     result = await exchange.meeting({'room_id':room['id'],'agenda':'Review this release'}, 'en', source)
     assert result['state'] == 'running'
     assert [row['member_id'] for row in rig.background.submitted] == [rig.lead]
-    # A repeated tool call cannot reset the queue or replay the first member.
     await exchange.meeting({'room_id':room['id'],'agenda':'Review this release'}, 'en', source)
     for expected in [*ids]:
         await finish(rig, exchange, '(pass)')

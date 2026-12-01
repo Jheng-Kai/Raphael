@@ -1,7 +1,3 @@
-// The small building blocks of the pages: rows, groups, switches, buttons, menus and toasts. The
-// functions that make HTML take HTML for `t`, `d`, `ctl`, `rows` and `foot`: whatever a person or
-// the core wrote goes through `esc` first.
-
 import { onLocaleChange, t, translatedMessage } from "./i18n";
 import type { LayerNavigation } from "./nav-layers";
 import { pressWentThrough, pressWithoutOpener, registerDismissal } from "./dismissals";
@@ -10,27 +6,20 @@ import { type Notifier, UNDO_MS } from "./undo";
 import { ICON } from "./icon-set";
 import { prepareName, prepareQuery, scorePreparedQuery, type PreparedName } from "./find-match";
 
-// ---------- HTML ----------
-
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
-/** Text as it can go into HTML, in an attribute too. */
 export const esc = (s: unknown): string => String(s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
-/** Whose a generated face is. The same member's new colour or character keeps its face (slime.ts makes its clock again). */
 function faceIdentity(surface: Element): string {
   return surface.querySelector("svg.slime")?.getAttribute("data-slime-member") ?? surface.getAttribute("data-slime-still") ?? "";
 }
 
-/** Update generated markup without discarding its live controls. */
 export function patchHTML(root: Element, html: string): void {
   const faces = new Map<string, Element[]>(), retained: Element[] = [];
   for (const surface of root.querySelectorAll('.slime-surface[data-slime-reuse]')) {
     const id=`${surface.getAttribute('data-slime-reuse')}|${surface.getAttribute('data-state')}`;
     const matches=faces.get(id) ?? [];matches.push(surface);faces.set(id,matches);
   }
-  // Skip parsing unchanged vector cels, as well as skipping their DOM patch.
-  // Only generated surfaces opt in; changed identity/state still takes the normal path.
   const starts=/<span class="slime-surface"[^>]*data-slime-reuse="([^"]+)"[^>]*>/g;
   const spans=/<\/?span\b[^>]*>/g;
   let match: RegExpExecArray | null, end=0, compact='';
@@ -61,15 +50,11 @@ export function patchHTML(root: Element, html: string): void {
       const id = key(fresh);
       let node: Node | null = id ? keyed.get(id) ?? null : at && !key(at) ? at : null;
       if (!node || node.nodeType !== fresh.nodeType || (node instanceof Element && fresh instanceof Element && (node.tagName !== fresh.tagName || node.namespaceURI !== fresh.namespaceURI))) {
-        // The parsed subtree is already detached; copying cels only creates garbage.
         node = fresh;
         if(node instanceof Element)for(const placeholder of node.querySelectorAll('[data-patch-slime]'))placeholder.replaceWith(retained[Number(placeholder.getAttribute('data-patch-slime'))]!);
         live.insertBefore(node, at);
       } else {
         if (node !== at) live.insertBefore(node, at);
-        // A face never turns into someone else's: its clock remembers the drawing it was made with, so morphing
-        // the pearl bow tie's into Raphael's drew its bow on Raphael while Raphael moved. Another member takes the
-        // fresh face whole.
         if (node instanceof Element && fresh instanceof Element && node.matches(".slime-surface") && fresh.matches(".slime-surface") && faceIdentity(node) !== faceIdentity(fresh)) {
           live.replaceChild(fresh, node);
           at = fresh.nextSibling;
@@ -80,7 +65,6 @@ export function patchHTML(root: Element, html: string): void {
           const sameDrawing = node.matches('.slime-surface[data-slime-drawing]') && node.getAttribute('data-slime-drawing') === fresh.getAttribute('data-slime-drawing') && (oldFace as SVGElement | null)?.style.getPropertyValue('--slime-color') === (nextFace as SVGElement | null)?.style.getPropertyValue('--slime-color');
           const keepMotion = oldFace && nextFace ? oldFace.getAttribute("data-slime-member") === nextFace.getAttribute("data-slime-member") && oldFace.getAttribute("data-state") === nextFace.getAttribute("data-state") : motion;
           if (keepMotion) {
-            // Generated faces sample a phase for new nodes; retained nodes already have a clock and transition.
             if (oldFace && nextFace) {
               const before = (node as HTMLElement | SVGElement).style, after = (fresh as HTMLElement | SVGElement).style;
               for (const name of ["--slime-delay", "--slime-since"]) {
@@ -105,16 +89,11 @@ export function patchHTML(root: Element, html: string): void {
   walk(root, template.content);
 }
 
-// The app's line icons are Lucide's: icon-set.ts is generated from the pinned
-// lucide-static by scripts/icons/build-icons.mjs. Each is drawn in a 24 x 24 box with a stroke of 2 (styles.css `svg.i`),
-// so it shows 1.33 px lines at 16 px and 1.5 px at the 18 px of the edge buttons.
 export type IconName = keyof typeof ICON;
 
-/** A line icon, 16 px unless its place says otherwise. */
 export const ico = (name: IconName): string =>
   `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 
-/** A row: the name (and a line of explanation) on the left, the control on the right. */
 export function row(t: string, d = "", ctl = "", o: { cls?: string; attrs?: string } = {}): string {
   return (
     `<div class="row${o.cls ? " " + o.cls : ""}"${o.attrs ?? ""}>` +
@@ -124,64 +103,42 @@ export function row(t: string, d = "", ctl = "", o: { cls?: string; attrs?: stri
   );
 }
 
-/** A group of settings: a short name, then its rows on one card. */
 export const settingsSection = (title: string, rows: string[], foot = "", attrs = ""): string =>
   `<section class="sgroup"${attrs}>${title ? `<h2>${esc(title)}</h2>` : ""}<div class="slist">${rows.join("")}</div>` +
   (foot ? `<p class="foot">${foot}</p>` : "") +
   `</section>`;
 
-/** A line under a row of a list: a warning about it, or what is wrong with what was typed. */
 export const note = (html: string, attrs = ""): string => `<div class="note"${attrs}>${html}</div>`;
 
-/** A block of rows with a line of small print below. */
 export function group(rows: string[], foot = ""): string {
   return `<section class="group"><div class="list">${rows.join("")}</div>${foot ? `<p class="foot">${foot}</p>` : ""}</section>`;
 }
 
-/** An on/off switch. `attrs` is raw HTML for the button: a `data-act`, say. */
 export const tg = (on: boolean, label: string, attrs = ""): string =>
   `<button type="button" class="tg" role="switch" aria-checked="${on}" aria-label="${esc(label)}"${attrs}></button>`;
 
 export interface Choice {
   value: string;
   label: string;
-  /** A quiet section heading; headings never participate in option navigation. */
   group?: string;
-  /** Packaging provenance, shown as small print under the description. */
   source?: string;
   aliases?: readonly string[];
-  /**
-   * What the closed dropdown shows when the label is too long for it (a microphone's driver in
-   * brackets): the menu lists the label, and the dropdown's tooltip has it too.
-   */
   short?: string;
-  /**
-   * The whole text, for the tooltip, when the label itself shortens it (the automatic microphone,
-   * by its short name). The label is the tooltip otherwise.
-   */
   title?: string;
-  /** A second, quieter text after the label in a menu: a price, say. */
   detail?: string;
-  /** A line under the label in a menu: what the choice does. */
   desc?: string;
-  /** A small tag after the label in a menu: 「建議」, say. */
   tag?: string;
-  /** A quiet word at the right end of the row: what the choice is (「角色」, 「應用程式」). */
   trail?: string;
-  /** A face or an icon before the label in a menu, as markup from the app's own helpers (faceHTML, ico). */
   lead?: string;
   ownerData?: boolean;
-  /** A separate, ordinary icon action revealed on this choice's hover or keyboard focus. */
   secondary?: { label: string; icon: IconName; run(): void };
 }
 
-/** The text on a closed dropdown for `choice`, and its tooltip: the whole text. */
 export const selText = (choice: Choice | undefined, current: string): { shown: string; full: string } => ({
   shown: choice?.short ?? choice?.label ?? current,
   full: choice?.title ?? choice?.label ?? current,
 });
 
-/** The button that opens a menu; it shows `current`'s label. `attrs` names it for the page. */
 export function sel(options: Choice[], current: string, label: string, attrs = ""): string {
   const { shown, full } = selText(options.find((o) => o.value === current), current);
   return (
@@ -193,19 +150,10 @@ export function sel(options: Choice[], current: string, label: string, attrs = "
 export interface TabItem {
   id: string;
   label: string;
-  /** A number beside the name; text for what is not a number yet (「—」: it cannot be known), none for an empty string. */
   count?: number | string;
-  /** Extra attributes for the tab's button, with a leading space. */
   attrs?: string;
 }
 
-/**
- * The one tab / segmented component. `nav` switches between views (bordered, joined, role=tablist);
- * `filter` narrows one list (a pill; History and Dictionary only; role=group, aria-pressed).
- * `fill` stretches the nav tabs across the width of their container. `plain` draws the nav tabs as
- * quiet words with a soft fill under the one that is open, for a bar that also holds a search (the
- * 「已安裝」 and 「商店」 of 連接): still tabs, with the same roles and keys.
- */
 export function tabs(items: TabItem[], selected: string, o: { label: string; kind: "nav" | "filter"; fill?: boolean; plain?: boolean; className?: string; attrs?: string }): string {
   const nav = o.kind === "nav";
   const one = (it: TabItem): string => {
@@ -224,7 +172,6 @@ export const btn = (label: string, kind = "", attrs = ""): string =>
   `<button type="button" class="btn${kind ? " " + kind : ""}"${attrs}>${label}</button>`;
 
 interface ActionButton {
-  /** HTML label; escape user text before passing it. */
   label: string;
   attrs?: string;
   kind?: "sm";
@@ -233,63 +180,43 @@ interface ActionButton {
 
 export interface ActionRowOptions {
   primary?: ActionButton;
-  /** Secondary controls, with Cancel last when present. */
   secondary?: string;
   destructive?: ActionButton;
   cls?: string;
   sticky?: boolean;
 }
 
-/** Removal first and separated, secondary controls next, and the primary action last in tab order. */
 export function actionRow(o: ActionRowOptions): string {
   const button = (b: ActionButton, kind = ""): string => btn(b.label, [kind, b.kind, b.danger ? "danger" : ""].filter(Boolean).join(" "), b.attrs);
-  // The destructive slot is red by its place (R-UI-184): the removal that stands apart from the other actions.
   return `<div class="action-row${o.cls ? ` ${o.cls}` : ""}${o.sticky ? " is-sticky" : ""}">` +
     (o.destructive ? `<span class="action-destructive">${button({ ...o.destructive, danger: true })}</span>` : "") +
     (o.secondary ?? "") + (o.primary ? button(o.primary, "pri") : "") + `</div>`;
 }
 
-/**
- * A button with an icon only (trash, ×, chevron, search, settings, sliders): what it does is its
- * label and its tooltip. It has no border, only a fill under the pointer and the focus ring
- * (styles.css `.btn.icon`): a border is what tells a button with words in it. The ⋯ (`more`) is marked
- * `data-overflow`: context-menu.ts presses it when its row is right-clicked.
- */
 export const iconButton = (name: IconName, label: string, attrs = "", cls = "", options: { danger?: boolean } = {}): string =>
   `<button type="button" class="btn icon${options.danger ? " danger" : ""}${cls ? " " + cls : ""}" aria-label="${esc(label)}" title="${esc(label)}"${attrs}${name === "more" ? " data-overflow" : ""}>${ico(name)}</button>`;
 
-/** The round control used to return from a page or a nested view. */
 export const backButton = (label: string, attrs = "", cls = ""): string =>
   iconButton("left", label, ' data-nav-back' + attrs, "back-button" + (cls ? " " + cls : ""));
 
-/** The matching round close control in a page or dialog header. */
 export const headerCloseButton = (label: string, attrs = "", cls = ""): string =>
   iconButton("x", label, attrs, "close-button" + (cls ? " " + cls : ""));
 
-/** The filled primary send glyph shares the icon source with the line drawings. */
 export const sendGlyph = (): string => `<svg class="cmp-plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 20.85 12.92a1 1 0 0 0 0-1.84L3.4 3.6a1 1 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91Z"/></svg>`;
 
-/** The small icon button on a row (copy, delete, close): `iconButton` at the row's size, borderless too. */
 export const iconBtn = (name: IconName, label: string, attrs = "", cls = "", options: { danger?: boolean } = {}): string => iconButton(name, label, attrs, `row${cls ? " " + cls : ""}`, options);
 
-/** Keys as caps, such as 「右 Alt」 + 「V」. */
 export const keys = (labels: string[]): string =>
   `<span class="keys">${labels.map((k) => `<kbd>${esc(k)}</kbd>`).join("<span>+</span>")}</span>`;
 
-/** A status: always a dot and a word, never the color alone. */
 export const st = (kind: "ok" | "warn" | "err" | "idle", text: string): string =>
   `<span class="st${kind === "warn" || kind === "err" ? " " + kind : ""}"><span class="dot ${kind}"></span>${esc(text)}</span>`;
 
 const METER_SEGMENTS = 14;
 
-/**
- * The microphone meter, a row of small bars that light up from the left with its loudness;
- * `setMeter` moves it. `segments` makes a longer one, such as the one as wide as a dropdown.
- */
 export const meter = (segments = METER_SEGMENTS): string =>
   `<span class="meter" aria-hidden="true">${"<i></i>".repeat(segments)}</span>`;
 
-/** Lights the meter's segments for a loudness of 0 to 1 (a little headroom, so a loud voice fills it). */
 export function setMeter(el: Element | null, level: number): void {
   if (!el) return;
   const segments = el.querySelectorAll("i");
@@ -298,19 +225,15 @@ export function setMeter(el: Element | null, level: number): void {
 }
 
 export interface FieldOptions {
-  /** Width in px. */
   w?: number;
   icon?: IconName;
-  /** Text before the input, such as `US$`. */
   pre?: string;
   id?: string;
-  /** What the input is called for a screen reader (defaults to the placeholder). */
   label?: string;
   num?: boolean;
   type?: "text" | "password";
   invalid?: boolean;
   disabled?: boolean;
-  /** The most characters the field takes. */
   max?: number;
 }
 
@@ -325,25 +248,11 @@ export function fieldHTML(placeholder: string, value = "", o: FieldOptions = {})
   );
 }
 
-/** Raphael's words, as the subtitles on the desktop have them: one line, in the language of the window. */
 export const line = (text: string): string => `<div class="line"><div class="sub-line">${esc(text)}</div></div>`;
 
-// ---------- motion ----------
-// The design's table of motion: a page that changes fades in and rises 6 px (180 ms), the rows of a
-// list that is new come in one after another (25 ms apart, 300 ms at most), a dialog grows in from
-// 96 % (200 ms) and goes the same way out (140 ms), a switch slides and tints its row (160 ms), a
-// toast slides in from the corner with a bar that counts down. Only where something changes; the
-// keyframes are in styles.css, and under `prefers-reduced-motion` nothing moves (the rule at the end
-// of styles.css), and nothing waits for an animation that does not play.
-
-/** Whether Windows asks for less motion. */
 export const reducedMotion = (): boolean =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/**
- * Plays the way out of `el` (its `leaving` class, which styles.css animates over `ms`) and then calls
- * `done`, at once when nothing may move. Returns what stops the way out and leaves `el` as it was.
- */
 export function leave(el: HTMLElement | null, ms: number, done: () => void): () => void {
   if (!el || reducedMotion()) {
     done();
@@ -360,24 +269,12 @@ export function leave(el: HTMLElement | null, ms: number, done: () => void): () 
   };
 }
 
-/** Plays a one-off animation class on `el` again from its start (a page change, say). */
 export function replay(el: HTMLElement, cls: string): void {
   el.classList.remove(cls);
-  void el.offsetWidth; // the class goes, so that its animation starts over when it comes back
+  void el.offsetWidth;
   el.classList.add(cls);
 }
 
-/**
- * Puts `html` into `host` in place of what it holds (as `innerHTML` does) and lets only what changed
- * move, since a page is drawn again whole after every change:
- * - a list marked `data-stagger="<key>"` has its rows come in one after another when it is new; the
- *   same list drawn again (the same key) is marked `again` and stands still;
- * - a dialog marked `data-dialog="<key>"` grows in when it opens, not each time it is drawn again;
- * - a switch whose state changed since the last drawing slides to it (`flip`) and tints its row for a
- *   moment (`tinted`); one drawn in the state it had stands still. Switches are told apart by their
- *   `aria-label`, which names what each one switches.
- */
-/** The lists a host showed before a tab page took their place (`swapHTML`). */
 const coveredLists = new WeakMap<HTMLElement, Set<string>>();
 
 export function swapHTML(host: HTMLElement, html: string): void {
@@ -388,7 +285,6 @@ export function swapHTML(host: HTMLElement, html: string): void {
   const dialogs = keys("data-dialog");
   const switches = new Map(Array.from(host.querySelectorAll<HTMLElement>(".tg"), (s) => [s.getAttribute("aria-label") ?? "", s.getAttribute("aria-checked")]));
   host.innerHTML = html;
-  // A tab page that stands in place of a list keeps that list as shown, so going back to it does not bring it in again.
   if (host.querySelector("[data-tab-page]")) coveredLists.set(host, lists);
   else coveredLists.delete(host);
   for (const [attr, seen] of [["data-stagger", lists], ["data-dialog", dialogs]] as const) {
@@ -404,14 +300,10 @@ export function swapHTML(host: HTMLElement, html: string): void {
   });
 }
 
-// ---------- menu ----------
-
-/** The menu or panel that is open, the button that opened it, and what it does with keys of its own. */
 interface MenuState {
   el: HTMLElement; anchor: HTMLElement; rect: DOMRect; stopOutside(): void;
   onKey?: (e: KeyboardEvent) => boolean; onClose?: () => void;
   parent: MenuState | null; placement?: "beside" | "start" | "below" | "pointer" | "above" | "center" | "right" | "middle"; anchorRect?: () => DOMRect;
-  /** Set when a right click asked for the menu: it stands at that point rather than under its button. */
   at?: PointerAt;
   stopHover?: () => void;
   completion?: (choices: Choice[], pick: (value: string) => void, anchorRect?: () => DOMRect) => void;
@@ -421,23 +313,14 @@ let menu: MenuState | null = null;
 let menuListening = false;
 let heldMenu: MenuState | null = null;
 
-/** Where a right click asked for the menu of a ⋯ button; `until` is when that stops holding (see `pressOverflow`). */
 interface PointerAt { x: number; y: number; until: number }
 const pointedAt = new WeakMap<HTMLElement, PointerAt>();
-/** How long a press waits for a menu that opens after something is read (a message's), and for one that replaces another. */
 const POINTED_GRACE_MS = 1500;
 
-/**
- * Presses a ⋯ button for a right click (context-menu.ts). Its own handler runs as it always does. With a point, the menu it
- * opens, and any that replaces it from the same button (「移到分組」 after the first), stands there instead of under the
- * button; a left click on the button afterwards places the menu under it again. Any menu that is open closes first, unless
- * the ⋯ is in it: it would otherwise take the press for a click outside it.
- */
 export function pressOverflow(button: HTMLElement, at?: { x: number; y: number }): void {
   if (!menu?.el.contains(button)) closeMenu();
   if (at) pointedAt.set(button, { ...at, until: performance.now() + POINTED_GRACE_MS });
   else pointedAt.delete(button);
-  // The row was pressed, not the ⋯: a press on the ⋯ afterwards moves the menu under it (R-UI-124 leaves it no opener).
   pressWithoutOpener(() => button.click());
 }
 
@@ -446,13 +329,11 @@ export function closeMenu(): void {
   while (menu) closeMenuLevel();
 }
 
-/** Keep a visible menu in place while a modal above it owns input. */
 export function holdMenuOpen(): () => void {
   heldMenu = menu;
   return () => { heldMenu = null; };
 }
 
-/** Closes the submenus of the open menu and keeps the menu itself (a pick in a submenu that only changes a row). */
 export function closeSubmenus(): void {
   while (menu?.parent) closeMenuLevel();
 }
@@ -471,7 +352,6 @@ function closeMenuLevel(): void {
   closing.onClose?.();
 }
 
-/** The buttons of the open menu that can be reached with the arrow keys. */
 const menuItems = (el: HTMLElement): HTMLButtonElement[] =>
   Array.from(el.querySelectorAll<HTMLButtonElement>("button")).filter((b) => !b.disabled && b.offsetParent !== null && !b.closest("[inert]"));
 
@@ -506,7 +386,6 @@ function listenForMenuEvents(): void {
       return;
     }
     if (e.key === "Tab" && menu.el.getAttribute("role") === "dialog") {
-      // A popover form (the computer location) keeps Tab inside it; only tabbing past its ends closes it.
       const stops = [...menu.el.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
         .filter(stop => stop.getClientRects().length > 0);
       const at = stops.indexOf(document.activeElement as HTMLElement), next = at + (e.shiftKey ? -1 : 1);
@@ -540,19 +419,15 @@ function listenForMenuEvents(): void {
       items[items.length - 1].focus();
     }
   });
-  // Leaving the window closes a menu. Another window taking the focus for a moment does not, and neither does a press
-  // inside a frame of this window, which is a blur too (measured: a real one came back in 450 ms and closed a menu).
   let leaving: ReturnType<typeof setTimeout> | undefined;
   window.addEventListener("blur", () => {
     clearTimeout(leaving);
     leaving = setTimeout(() => { if (!document.hasFocus()) closeMenu(); }, MENU_LEAVE_MS);
   });
   window.addEventListener("resize", closeMenu);
-  // A click of the person's own on a ⋯ puts its menu under it again, however an earlier right click placed it.
   document.addEventListener("click", (e) => {
     if (e.isTrusted && e.target instanceof Element) { const more = e.target.closest<HTMLElement>("[data-overflow]"); if (more) pointedAt.delete(more); }
   }, true);
-  // Scroll intent closes menus before the page moves; scroll events alone also come from layout and follow-bottom.
   for (const type of ["wheel", "touchmove"]) document.addEventListener(type, e => {
     if (menu && !insideMenus(e.target)) closeMenu();
   }, { capture: true, passive: true });
@@ -565,18 +440,13 @@ function listenForMenuEvents(): void {
   );
 }
 
-/** Whether a menu is open for `anchor`. */
 export const menuIsOpenFor = (anchor: HTMLElement): boolean => menu?.anchor === anchor;
 
-/** Opens a selector from the keyboard without changing its page's click behavior. */
 export function openMenuOnArrow(e: KeyboardEvent): boolean {
   if (e.defaultPrevented || (e.key !== "ArrowDown" && e.key !== "ArrowUp") || !(e.target instanceof Element)) return false;
   const anchor = e.target.closest<HTMLButtonElement>(".sel");
   if (!anchor || anchor.disabled || menuIsOpenFor(anchor)) return false;
   e.preventDefault();
-  // The Settings listens on `document`, like the menu: stopping only the propagation would still
-  // let a menu listener added after the page's (the first Settings after launch) see this key and
-  // move on from the item just focused.
   e.stopImmediatePropagation();
   anchor.click();
   if (menu?.anchor === anchor) {
@@ -588,11 +458,6 @@ export function openMenuOnArrow(e: KeyboardEvent): boolean {
 
 const pointRect = (at: PointerAt): DOMRect => new DOMRect(at.x, at.y, 0, 0);
 
-/**
- * Keep anchored menus inside the usable viewport, below any custom window controls. A menu ends at its
- * anchor's right edge by default; `start` (a text completion) begins at its left edge and prefers the space above;
- * `pointer` (a right click, whose anchor is a point) begins at the point and prefers the space below.
- */
 export function menuPlacement(
   anchor: Pick<DOMRect, "top" | "bottom" | "right"> & Partial<Pick<DOMRect, "left">>,
   size: { width: number; height: number },
@@ -602,12 +467,10 @@ export function menuPlacement(
   const upper = viewport.headerBottom + 8;
   const lower = Math.max(upper, viewport.height - 8);
   if (alignment === "middle") {
-    // A dialog: the middle of the window both ways, whatever the anchor, kept below the window controls and inside the window.
     const room = Math.max(0, lower - upper), height = Math.min(size.height, room);
     return { left: Math.max(8, Math.min((viewport.width - size.width) / 2, viewport.width - size.width - 8)), top: Math.max(upper, Math.min((viewport.height - height) / 2, lower - height)), maxHeight: room };
   }
   if (alignment === "right") {
-    // Beside the anchor on its right, ending where the anchor ends (the avatar at the foot of the rail), kept inside the window.
     const room = Math.max(0, lower - upper), height = Math.min(size.height, room);
     return { left: Math.max(8, Math.min(anchor.right + 8, viewport.width - size.width - 8)), top: Math.max(upper, Math.min(anchor.bottom - height, lower - height)), maxHeight: room };
   }
@@ -620,15 +483,12 @@ export function menuPlacement(
     : size.height <= below || (size.height > above && below >= above);
   const maxHeight = useBelow ? below : above;
   return {
-    // "center" stands under the middle of its anchor (a face picker under the face).
-    // "below" stands under its anchor, at its left edge (a menu that must not cover what is above its button), above only when it cannot fit.
     left: Math.max(8, Math.min(alignment === "center" ? ((anchor.left ?? anchor.right) + anchor.right - size.width) / 2 : alignment === "end" || alignment === "above" ? anchor.right - size.width : anchor.left ?? anchor.right, viewport.width - size.width - 8)),
     top: useBelow ? belowTop : aboveBottom - Math.min(size.height, maxHeight),
     maxHeight,
   };
 }
 
-/** A nested menu follows its row, preferring the right side while staying within the viewport. */
 export function submenuPlacement(
   anchor: Pick<DOMRect, "top" | "left" | "right">,
   size: { width: number; height: number },
@@ -643,7 +503,6 @@ export function submenuPlacement(
   };
 }
 
-/** Dropdowns prefer below; start-aligned text completions prefer above their character. */
 export function placeMenu(reuseCompletionAnchor = false): void {
   if (!menu) return;
   const { el, anchor } = menu;
@@ -663,19 +522,15 @@ export function placeMenu(reuseCompletionAnchor = false): void {
     return;
   }
   const headerBottom = document.getElementById("window-chrome")?.getBoundingClientRect().bottom ?? 0;
-  // A dropdown's menu is at least as wide as the dropdown itself.
   if (anchor.classList?.contains("sel")) el.style.minWidth = `${Math.round(r.width)}px`;
-  // Release the previous side's height limit before measuring a menu after scrolling or redraw.
   const room = Math.max(0, innerHeight - headerBottom - 16);
   el.style.maxHeight = "";
-  // A menu that scrolls (`menu-scroll`) has a height of its own in its CSS; the window's room only ever shortens it.
   const cap = el.classList?.contains("menu-scroll") ? Math.min(room, parseFloat(getComputedStyle(el).maxHeight) || room) : room;
   el.style.maxHeight = `${cap}px`;
   const size = { width: el.offsetWidth, height: el.offsetHeight }, viewport = { width: innerWidth, height: innerHeight, headerBottom };
   const placement = menu.placement === "beside" ? submenuPlacement(r, size, viewport) : menuPlacement(r, size, viewport, menu.placement === "start" || menu.placement === "below" || menu.placement === "pointer" || menu.placement === "above" || menu.placement === "center" || menu.placement === "right" || menu.placement === "middle" ? menu.placement : "end");
   if (cap < room) placement.maxHeight = Math.min(placement.maxHeight, cap);
   if (menu.placement === "beside") {
-    // The first row is a button, or a block marked `data-menu-row` where the menu starts with words that are not a button.
     const first = el.querySelector<HTMLElement>("button, [data-menu-row]");
     const inset = first ? first.getBoundingClientRect().top - el.getBoundingClientRect().top : 0;
     placement.top = Math.max(headerBottom + 8, placement.top - inset);
@@ -687,7 +542,6 @@ export function placeMenu(reuseCompletionAnchor = false): void {
 
 interface MenuPoint { x: number; y: number }
 
-/** The corridor includes either opening direction, but never motion away from its near edge. */
 export function submenuCorridor(origin: MenuPoint, point: MenuPoint, box: Pick<DOMRect, "left" | "right" | "top" | "bottom">): boolean {
   const edge = origin.x < box.left ? box.left : box.right;
   const ratio = (point.x - origin.x) / (edge - origin.x);
@@ -695,7 +549,6 @@ export function submenuCorridor(origin: MenuPoint, point: MenuPoint, box: Pick<D
     point.y <= origin.y + (box.bottom + 8 - origin.y) * ratio;
 }
 
-/** Every submenu row shares its hover delay, corridor and delayed departure here. */
 function listenForSubmenus(state: MenuState): void {
   if (!state.el.querySelector('[aria-haspopup="menu"]')) return;
   let timer: ReturnType<typeof setTimeout> | undefined, pending: HTMLElement | null = null;
@@ -724,7 +577,6 @@ function listenForSubmenus(state: MenuState): void {
       origin = point; pending = row;
       const open = (): void => {
         pending = null; timer = undefined;
-        // A press that opened the submenu before the pointer's delay ran out has done it: opening it again would be a second press on its opener, which folds it away (R-UI-124).
         if (heldMenu || !row.isConnected || !state.el.isConnected || childOf()?.anchor === row) return;
         const focus = document.activeElement as HTMLElement | null;
         row.click();
@@ -744,27 +596,18 @@ function listenForSubmenus(state: MenuState): void {
 
 export interface PopoverOptions {
   navigation?: LayerNavigation;
-  /** Beside preserves its parent menu; start aligns text completions above their character; right stands on the anchor's right, ending where it ends; middle stands in the middle of the window, whatever the anchor. */
   placement?: "beside" | "start" | "below" | "above" | "center" | "right" | "middle";
-  /** A live text/caret rectangle; the field remains the dismissal and focus anchor. */
   anchorRect?: () => DOMRect;
   onClose?: () => void;
   deferPlacement?: boolean;
-  /** The classes of the panel, `menu` among them. */
   className: string;
   role: string;
   label?: string;
-  /** Keys the panel handles itself (return true when it did); the others move between its buttons. */
   onKey?: (e: KeyboardEvent) => boolean;
 }
 
-/**
- * Opens a panel with `html` under `anchor`: it closes on Escape, Tab, a click outside or the window
- * going away, and the arrow keys move between its buttons. Returns the panel; the caller focuses in it.
- */
 export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions): HTMLElement {
   listenForMenuEvents();
-  // A panel that places itself (a caret, a submenu) keeps its own place; any other from a button that a right click pressed stands where it was.
   const pointed = o.anchorRect || o.placement === "beside" || o.placement === "middle" ? undefined : pointedAt.get(anchor);
   const at = pointed && pointed.until > performance.now() ? pointed : undefined;
   let parent: MenuState | null = null;
@@ -788,8 +631,6 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
   el.innerHTML = html;
   document.body.append(el);
   if (at) at.until = Infinity;
-  // A submenu dismissed closes itself alone: a press outside everything closes the menu under it by that menu's own dismissal,
-  // and a press on the row that opened it (its toggle, R-UI-124) leaves the menu under it open.
   const dismiss = parent
     ? () => {
       const focused = el.contains(document.activeElement);
@@ -813,20 +654,16 @@ function menuRootAnchor(): HTMLElement | undefined {
   return root?.anchor;
 }
 
-/** An item at the foot of a menu that does something rather than choose (「重新搜尋麥克風」). */
 export interface MenuAction {
   label: string;
   desc?: string;
   detail?: string;
   ownerData?: boolean;
   icon?: IconName;
-  /** A mark drawn for this item alone, in the icon's place (trusted HTML: a member's faces, a tile). */
   mark?: string;
   submenu?: boolean;
   danger?: boolean;
-  /** What it does is under way: the item stays where it is but does nothing until it is done. */
   busy?: boolean;
-  /** Runs when the item is chosen. The menu stays open, so that what the action finds shows in it. */
   run(anchor: HTMLElement): void;
 }
 
@@ -836,7 +673,6 @@ type MenuPlacement = Pick<PopoverOptions, "placement" | "anchorRect"> & {
   completion?: boolean;
   className?: string;
   scroll?: boolean;
-  /** Scroll the choices under this heading while keeping the other menu rows in view. */
   scrollGroup?: string;
 };
 
@@ -853,7 +689,6 @@ function choiceBody(o: Choice, indicator: string): string {
 
 const menuHeading = (text: string): string => `<div class="menu-head" aria-hidden="true">${esc(text)}</div>`;
 
-/** Completion keeps its panel and shared rows alive while the query changes. Large lists mount a scroll window. */
 function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: string) => void, placement: MenuPlacement): void {
   if (menu?.anchor === anchor && menu.completion && (!placement.className || menu.el.classList.contains(placement.className))) {
     menu.completion(choices, pick, placement.anchorRect);
@@ -1032,11 +867,6 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
   state.completion(choices, pick, placement.anchorRect);
 }
 
-/**
- * Opens a menu of `options` under `anchor`, with `current` checked. `onPick` gets the value chosen.
- * `head` is a line of small print above the choices (what their details mean), and `actions` are
- * items below them, after a line, that do something instead of choosing.
- */
 export function openMenu(
   anchor: HTMLElement,
   options: Choice[],
@@ -1086,7 +916,6 @@ export function openMenu(
     role: "menu",
     label: anchor.getAttribute("aria-label") ?? undefined,
   });
-  // The menu is only so wide (styles.css): a label it cuts short has its whole text as a tooltip.
   el.querySelectorAll<HTMLElement>("button").forEach((button) => {
     const label = button.querySelector<HTMLElement>(".mt");
     if (label && !button.hasAttribute("title") && label.scrollWidth > label.clientWidth) button.setAttribute("title", label.textContent ?? "");
@@ -1108,8 +937,6 @@ export function openMenu(
     }
     onPick(pick.dataset.value ?? "");
   });
-  // The item that had the focus before the menu was drawn again keeps it: a choice by its value, an
-  // action by its place.
   const remembered = again === null ? null : Array.from(el.querySelectorAll<HTMLElement>("button")).find((button) =>
     again.dataset.action !== undefined ? button.dataset.action === again.dataset.action :
       again.dataset.secondary !== undefined ? button.dataset.secondary === again.dataset.secondary :
@@ -1117,12 +944,8 @@ export function openMenu(
   if (placement?.focus !== false) (remembered ?? el.querySelector<HTMLElement>('[aria-checked="true"]') ?? el.querySelector<HTMLElement>("button") ?? el).focus();
 }
 
-/** Matches within each section, best first and stable: exact, start, inside, then near misses (`find-match.ts`), by
- * the value, the label and other names. */
 const choiceNames = new WeakMap<Choice, { lower: string[]; prepared: PreparedName[] }>();
 export function matchingChoices(options: Choice[], query: string): Choice[] {
-  // A space after the words ends them: 「@研究組 」 is a finished mention, and only a longer name that goes on after those
-  // words ("Google " for Google Calendar) still answers it.
   const finished = /\s$/u.test(query) ? query.trimStart().toLocaleLowerCase() : "";
   const wanted = prepareQuery(query);
   const groups = new Map<string | undefined, { choice: Choice; score: number }[]>();
@@ -1142,16 +965,10 @@ export function matchingChoices(options: Choice[], query: string): Choice[] {
   return [...groups.values()].flatMap(group => group.sort((a, b) => a.score - b.score).map(item => item.choice));
 }
 
-/** The check mark of a chosen item: drawn, so that it is the same in every font; the `check` of ICON,
- * drawn at 16 px by `.menu .ck svg`. */
 export const CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON.check}</svg>`;
 
-// ---------- toasts ----------
-
-/** How long a short note stays: a little more time for a longer one, which has to be read. */
 const infoMs = (message: string): number => Math.min(8000, 2000 + 100 * message.length);
 
-/** The toasts at the composer's top right corner: short notes, and the ones with 「復原」. */
 class Toaster implements Notifier {
   private host: HTMLElement | null = null;
   private undoToast: HTMLElement | null = null;
@@ -1181,11 +998,6 @@ class Toaster implements Notifier {
 
   private frame = 0;
 
-  /**
-   * Every note stands at the composer's top right corner, whatever the window shows around it: never over the sidebar or a
-   * side panel. The composer grows with its attachments, its quote and its draft and moves when a panel opens, so the notes
-   * follow it while any is on screen. With no composer in view they keep the window's lower right corner (styles.css).
-   */
   private place(host: HTMLElement): void {
     const box = [...document.querySelectorAll<HTMLElement>(".page-agent:not([hidden]) .composer")]
       .map(composer => composer.getBoundingClientRect()).find(rect => rect.width > 0 && rect.height > 0);
@@ -1208,14 +1020,7 @@ class Toaster implements Notifier {
     this.frame = requestAnimationFrame(tick);
   }
 
-  /**
-   * Shows `message`. With `undo` the toast stays until `hide()` (the 10 seconds of `Undoable`) and has
-   * a 「復原」 button; without, it goes by itself. Either way a thin bar along its foot counts down the
-   * time it has left (styles.css), so that its going is no surprise.
-   */
   show(message: string, undo?: () => void): void {
-    // The same note again takes the place of the one on screen and starts its time over: six failures in a row are one
-    // note, not a pile of six.
     for (const shown of [...this.messages.keys()]) {
       if (shown !== this.undoToast && shown.querySelector("span")?.textContent === message) { shown.remove(); this.messages.delete(shown); }
     }
@@ -1245,7 +1050,6 @@ class Toaster implements Notifier {
     this.container().append(toast);
   }
 
-  /** Same as `show(message)`. */
   info(message: string): void {
     this.show(message);
   }
@@ -1259,7 +1063,6 @@ class Toaster implements Notifier {
     setTimeout(() => { stop(); toast.remove(); }, 12000);
   }
 
-  /** Takes the toast with 「復原」 away. */
   hide(): void {
     if (this.undoToast) this.messages.delete(this.undoToast);
     this.undoToast?.remove();
@@ -1269,15 +1072,11 @@ class Toaster implements Notifier {
 
 export const toaster = new Toaster();
 
-// ---------- clipboard ----------
-
-/** Puts `text` on the clipboard. */
 export async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     return;
   } catch {
-    // not allowed here: try the old way
   }
   const area = document.createElement("textarea");
   area.value = text;
@@ -1294,7 +1093,6 @@ export async function copyText(text: string): Promise<void> {
 const copyFeedback = new WeakMap<HTMLElement, { html: string; label: string | null; title: string | null; tooltip: string | null; width: string; timer?: ReturnType<typeof setTimeout> }>();
 const copyPresses = new WeakMap<HTMLElement, number>();
 
-/** Reserve both translated labels before the first press so feedback never clips or resizes. */
 export function copyLabel(label: string, withIcon = false): string {
   return `<span class="copy-label"><span>${withIcon ? ico("copy") : ""}${esc(label)}</span><span class="copy-reserve" aria-hidden="true">${ico("check")}${esc(t("setup.copied"))}</span></span>`;
 }
@@ -1310,7 +1108,6 @@ function resetCopyButton(button: HTMLElement): void {
   copyFeedback.delete(button);
 }
 
-/** Copy feedback belongs to the pressed control and never shifts its neighbours. `copy` is the words, or what puts something else (a picture) on the clipboard. */
 export async function copyButton(button: HTMLElement, copy: string | (() => Promise<void>)): Promise<boolean> {
   const press = (copyPresses.get(button) ?? 0) + 1; copyPresses.set(button, press);
   try { await (typeof copy === "string" ? copyText(copy) : copy()); }

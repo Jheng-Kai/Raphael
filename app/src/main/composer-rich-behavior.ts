@@ -1,6 +1,3 @@
-// What the field does on top of TipTap's formats: the keys of a line-based composer (a new line, a list's next item, Tab, Backspace
-// that goes back one step at a time), the typing shortcuts TipTap has no word for (a task, a toggle, a divider, an equation, a
-// Markdown link), and the commands the toolbar and the shortcuts share for what is the app's own (a task, a toggle).
 import { type CommandProps, Extension, InputRule, textblockTypeInputRule } from "@tiptap/core";
 import { chainCommands, deleteSelection, joinBackward, joinForward, lift, liftEmptyBlock, newlineInCode, selectAll, selectNodeBackward, selectNodeForward, setBlockType, splitBlock } from "prosemirror-commands";
 import type { Node as PMNode } from "prosemirror-model";
@@ -18,13 +15,9 @@ function ancestor(state: EditorState, name: string): { depth: number; node: PMNo
   return undefined;
 }
 
-// ------------------------------------------------------------------------------------------------------------- commands
-
-/** A new line under the caret: in a list the next item, in code a line of it, in a toggle's title the first line under it. */
 export const shiftEnter: Command = (state, dispatch) => {
   const { $from } = state.selection, parent = $from.parent;
   if (parent.type.spec.code) {
-    // A second newline at the end leaves the block for the line below it.
     if (state.selection.empty && $from.parentOffset === parent.content.size && parent.textContent.endsWith("\n")) {
       if (dispatch) {
         const tr = state.tr.delete($from.pos - 1, $from.pos), after = tr.mapping.map($from.after());
@@ -49,7 +42,6 @@ export const shiftEnter: Command = (state, dispatch) => {
   if (isCell(parent)) return goToCell(1)(state, dispatch);
   const item = ancestor(state, "listItem");
   if (item && parent.type.name === "paragraph" && $from.node(item.depth).firstChild === parent) {
-    // An empty item, with no list inside one to leave, is lifted out of the list.
     if (splitListItem(type(state, "listItem"), item.node.attrs.checked === null ? undefined : { checked: false })(state, dispatch)) return true;
     return liftEmptyBlock(state, dispatch);
   }
@@ -57,7 +49,6 @@ export const shiftEnter: Command = (state, dispatch) => {
   return splitBlock(state, dispatch);
 };
 
-/** The start of a cell's words, `step` cells on (the next or the one before) in the table. */
 const goToCell = (step: 1 | -1): Command => (state, dispatch) => {
   const { $from } = state.selection;
   if (!isCell($from.parent)) return false;
@@ -69,7 +60,6 @@ const goToCell = (step: 1 | -1): Command => (state, dispatch) => {
   return true;
 };
 
-/** Tab in code is two spaces, in a list it nests the item; in a table it is TipTap's (the next cell, and a new row after the last). */
 export const tab: Command = (state, dispatch) => {
   const { $from } = state.selection;
   if ($from.parent.type.spec.code) { if (dispatch) dispatch(state.tr.insertText("  ").scrollIntoView()); return true; }
@@ -80,12 +70,10 @@ export const tab: Command = (state, dispatch) => {
 export const shiftTab: Command = (state, dispatch) => {
   const item = ancestor(state, "listItem");
   if (!item) return false;
-  // A top-level item stays where it is: leaving the list is Backspace's.
   if (state.selection.$from.node(item.depth - 2)?.type.name === "listItem") liftListItem(type(state, "listItem"))(state, dispatch);
   return true;
 };
 
-/** A just-closed equation is a unit; Backspace right after it opens its source again, for the next `$` to close. */
 const openMath: Command = (state, dispatch) => {
   const { selection } = state, before = selection.empty ? selection.$from.nodeBefore : null;
   if (!before || before.type.name !== "mathInline") return false;
@@ -96,7 +84,6 @@ const openMath: Command = (state, dispatch) => {
   return true;
 };
 
-/** Backspace at the start of a block turns it back into a paragraph, one step at a time. */
 const backspaceBlock: Command = (state, dispatch) => {
   const { selection } = state;
   if (!selection.empty || selection.$from.parentOffset !== 0) return false;
@@ -119,12 +106,6 @@ const backspaceBlock: Command = (state, dispatch) => {
   return false;
 };
 
-/**
- * Backspace in an empty line right after a block that holds other blocks (a list, a quote, a toggle, a table) goes back to the end
- * of that block's last words. Joining would pull the line into it as a new item, the next Backspace would lift that item out again,
- * and the empty line kept under a last block (`keepTail`) came back each time: the owner pressed Backspace and nothing was ever
- * deleted. A line in the middle of the words goes away; the one under a last block stays, as `keepTail` would put it back.
- */
 const backspaceIntoBlock: Command = (state, dispatch) => {
   const { selection } = state;
   if (!selection.empty || selection.$from.parentOffset !== 0) return false;
@@ -142,7 +123,6 @@ const backspaceIntoBlock: Command = (state, dispatch) => {
   return true;
 };
 
-/** A toggle made of the line the caret is in: its words are the title, an empty line is under it. */
 export const makeToggle: Command = (state, dispatch) => {
   const { $from } = state.selection;
   if (!$from.parent.isTextblock || $from.parent.type.spec.code || ancestor(state, "details")) return false;
@@ -156,7 +136,6 @@ export const makeToggle: Command = (state, dispatch) => {
   return true;
 };
 
-/** The list items whose first line the selection touches (the one the caret is in, or each one a selection crosses). */
 function itemsTouched(state: EditorState): { pos: number; node: PMNode }[] {
   const { from, to } = state.selection, found: { pos: number; node: PMNode }[] = [];
   state.doc.nodesBetween(from, to, (node, pos) => {
@@ -168,24 +147,18 @@ function itemsTouched(state: EditorState): { pos: number; node: PMNode }[] {
   return found;
 }
 
-/** Makes the selected items tasks (unticked), or plain items again when they all are tasks; outside a list it makes the lines a list of tasks. */
 export function toggleTask({ state, tr, dispatch, commands }: CommandProps): boolean {
   let items = itemsTouched(state);
-  // The list the command below makes is in the transaction this one shares; `state.tr` brings the state up to it.
   if (!items.length && commands.toggleBulletList()) { void state.tr; items = itemsTouched(state); }
   const plain = items.length > 0 && items.every(item => item.node.attrs.checked !== null);
   if (dispatch) for (const { pos, node } of items) tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: plain ? null : node.attrs.checked ?? false });
   return items.length > 0;
 }
 
-// ------------------------------------------------------------------------------------------------------------- the extension
-
 export interface BehaviorOptions {
-  /** Mod+K: the editor of the address, for the words selected or the link the caret is in. */
   openLink: () => boolean;
 }
 
-/** The keys of the field and the typing shortcuts of the app's own blocks. Its priority puts them before TipTap's formats. */
 export function composerBehavior(options: BehaviorOptions): Extension {
   return Extension.create({
     name: "composerBehavior",
@@ -277,9 +250,7 @@ export function composerBehavior(options: BehaviorOptions): Extension {
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     composerBehavior: {
-      /** Makes the selected list items tasks, or plain items when they all are tasks. */
       toggleTask: () => ReturnType;
-      /** Makes the line the caret is in the title of a toggle. */
       makeToggle: () => ReturnType;
     };
   }

@@ -18,10 +18,8 @@ export function answerOwnerPage(thread: HTMLElement, pageId: string, text: strin
   return true;
 }
 
-/** The rows a letter key can reach: the member's options, then the skip row when the card has one. */
 const rowsOf = (card: Element): HTMLButtonElement[] => [...card.querySelectorAll<HTMLButtonElement>("[data-owner-option], [data-owner-skip]")];
 
-/** A shared controller for private and room cards. The core owns every answer and continuation. */
 export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): void {
   mountMcpProposals(thread, changed);
   const busy = new Set<string>();
@@ -29,7 +27,6 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
     if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
     const target = event.target as Element;
     if (target.closest("input,textarea,[contenteditable=true]")) {
-      // Enter in the own-answer row sends it (Shift+Enter is a new line; a key that picks a candidate in an IME is not Enter).
       const own = target.closest<HTMLTextAreaElement>("[data-owner-answer-input]");
       const card = own?.closest<HTMLElement>("[data-owner-question][data-card-state=asked]");
       if (own && card && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -50,7 +47,6 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
   });
   thread.addEventListener("click", event => {
     const target = event.target as Element;
-    // The one row of an answered card: the whole words when they were cut to one line, and back.
     const line = target.closest<HTMLButtonElement>("[data-owner-line]");
     if (line) {
       const text = line.querySelector<HTMLElement>(".question-answer-text")!;
@@ -59,11 +55,9 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
       return;
     }
     const button = target.closest<HTMLButtonElement>("[data-owner-option],[data-owner-skip],[data-owner-answer]");
-    // The × of another card (a key, an app) carries its question itself: that card is what waits, and what says a failure.
     const id = button?.closest<HTMLElement>("[data-owner-question]")?.dataset.ownerQuestion;
     const card = button?.parentElement?.closest<HTMLElement>(".conversation-card, [data-owner-question]");
     if (!button || !card || !id || busy.has(id)) return;
-    // On a several-choice card a row is marked or unmarked; nothing is sent until its submit.
     if (button.dataset.ownerOption !== undefined && card.dataset.ownerMultiple === "true" && button.getAttribute("role") === "checkbox") {
       button.setAttribute("aria-checked", String(button.getAttribute("aria-checked") !== "true"));
       syncQuestionCard(card);
@@ -77,7 +71,6 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
       : button.dataset.ownerOption ?? typed;
     if (answer === "" || (Array.isArray(answer) && !answer.length)) return;
     busy.add(id);
-    // Only what was pressable is held while the answer goes, and only that is given back (a key card's Save stays off while its field is empty).
     const held = [...card.querySelectorAll<HTMLButtonElement>("button")].filter(control => !control.disabled);
     held.forEach(control => { control.disabled = true; });
     if (field) field.disabled = true;
@@ -93,6 +86,5 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
   });
 }
 
-/** Whether a question card waits for the owner in these turns (or among the conversation's pending questions): the composer then says it takes the answer or anything else. */
 export const questionWaits = (turns: readonly AgentTurn[], pending: readonly OwnerQuestion[] = []): boolean =>
   [...pending, ...turns.flatMap(turn => turn.owner_questions ?? [])].some(question => question.state === "asked" && question.kind === "ask_owner");

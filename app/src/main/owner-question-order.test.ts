@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Where a question card stands in a turn (timeline.ts turnHTML, permission-card.ts settledQuestions): at the end only while it waits.
 import { describe, expect, test } from "vitest";
 import { emptyTimelineState, turnHTML, type TurnLook } from "./timeline";
 import type { AgentTurn, OwnerQuestion } from "./types";

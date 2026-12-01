@@ -1,7 +1,3 @@
-"""Where the tools behind the secret card and the computer card may be used: a private chat typed at this
-computer, and nowhere else. A room, an exchange between members, a quick question, a spoken request and a
-message from a phone never get a card, and a connection the owner does not have has none to fill."""
-
 import asyncio
 import json
 
@@ -150,7 +146,6 @@ async def test_a_secret_card_is_shown_in_a_private_typed_chat_and_in_the_chat_a_
     shown = driver.app.agent._show_secret(ask, {"connection": SERVER_NAME})
     assert shown["card"] == "shown" and shown["secrets"] == "Authorization" and ask.waiting_secrets == [SERVER_NAME]
     assert rows(driver, "secret_cards") == 1
-    # The model is told the names it gave and nothing of the vault or the key.
     assert "gsk-" not in str(shown) and "vault" in shown["note"]
 
 
@@ -164,7 +159,6 @@ async def test_a_secret_card_names_only_a_connection_the_owner_has_and_a_secret_
         with pytest.raises((HarnessToolError, ValueError)) as raised:
             agent._show_secret(ask, arguments)
         assert kind is None or str(raised.value) == kind
-    # A connection whose secret is in the vault already has no card.
     driver.app.vault.set("guardian-weather:header:Authorization", "kept")
     ask = ask_of(driver)
     assert agent._show_secret(ask, {"connection": SERVER_NAME})["missing"] == 0
@@ -172,7 +166,6 @@ async def test_a_secret_card_names_only_a_connection_the_owner_has_and_a_secret_
 
 
 async def test_a_value_that_is_no_secret_gets_no_key_card_and_the_member_is_told_to_ask_in_chat(driver):
-    """#281: a user name, an e-mail or a site is no secret. No card is shown, and the member asks the owner in the conversation."""
     for name in ("JIRA_USERNAME", "SMTP_USER", "JIRA_EMAIL", "ATLASSIAN_SITE"):
         ask = ask_of(driver)
         shown = driver.app.agent._show_secret(ask, {"key": name, "purpose": "the Jira user"})
@@ -291,7 +284,6 @@ async def test_stopping_the_composio_card_during_validation_leaves_the_vault_emp
     ({"scope": "room", "room_id": 1}, None),
 ])
 async def test_the_run_on_the_owners_desktop_is_made_for_a_quick_question_alone_and_never_pauses_for_a_card(driver, monkeypatch, fields, expected):
-    # R-PC-01: the desktop is a quick question's alone, and a quick question shows no card, so the run never hands the computer back.
     agent = driver.app.agent
     seen = {}
 
@@ -309,14 +301,12 @@ async def test_the_run_on_the_owners_desktop_is_made_for_a_quick_question_alone_
         setattr(ask, name, value)
     ask.ledger = Ledger(agent._spend)
     if expected is None:
-        # Any other turn cannot operate this computer at all.
         result = await agent._operate(ask, agent._read_settings(), ask.ledger, narration=object(), request="x")
         assert result["status"] == "done" and not seen
         return
     with pytest.raises(Stop):
         await agent._operate(ask, agent._read_settings(), ask.ledger, narration=object(), request="x")
     assert seen["handback"] is expected
-    # A run without a narrated turn around it (the spoken route) never pauses either.
     seen.clear()
     with pytest.raises(Stop):
         await agent._operate(ask, agent._read_settings(), ask.ledger, request="x")
@@ -331,7 +321,6 @@ async def test_a_card_for_a_key_in_the_members_computer_names_a_variable_and_nev
     assert rows(driver, "secret_cards") == 1 and ask.owner_card_ids
     (card,) = driver.app.secret_cards.cards_of(ask.turn_id)
     assert (card.kind, card.server_id, card.name) == ("key", "OPENROUTER_API_KEY", "the price script")
-    # Once saved, asking again shows no card and says how to use it.
     driver.app.login_vault.put_key(0, "OPENROUTER_API_KEY", "the price script", "sk-test-" + "k" * 24)
     again = agent._show_secret(ask_of(driver), {"key": "OPENROUTER_API_KEY", "purpose": "the price script"})
     assert again["saved"] is True and "sk-test" not in str(again) and rows(driver, "secret_cards") == 1

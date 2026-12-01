@@ -1,9 +1,3 @@
-"""What a member says while a task works is in the language the owner writes (R-LANG-05).
-
-A turn of the owner's conversation held its member's notes between tool calls to the owner's language; the task a turn
-hands on to its member's own background work did not, on an API brain or on a CLI brain, so the notes of a task reached a
-Chinese owner in English."""
-
 import json
 
 import pytest
@@ -47,7 +41,7 @@ async def test_an_api_tasks_notes_in_another_language_are_not_shown_and_its_repo
     await until(lambda: rig.task(task_id).state in ("done", "failed"), timeout=15)
     assert rig.task(task_id).state == "done"
     assert any(shown in line for line in progress(rig)) and not any(hidden in line for line in progress(rig))
-    assert spoken(rig, turn_id)[-1] == "The notes are read."  # the report is never held back
+    assert spoken(rig, turn_id)[-1] == "The notes are read."
 
 
 async def test_a_task_of_a_conversation_whose_language_is_not_known_holds_nothing_back(make_rig):

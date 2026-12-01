@@ -1,8 +1,3 @@
-// Dictionary: words Raphael should spell right. A filter (all, learned by itself, typed), a search,
-// the words as a grid of chips (learned ones with a small sparkle), 「新增單字」 for a word of one's
-// own and 「匯入」 for many from a .csv or .txt, after a confirmation. A word joins by itself only when
-// the user corrected it in a pasted dictation, never for being said often.
-
 import { bindNavLayer } from "../nav-layers";
 import { onLocaleChange, t } from "../i18n";
 
@@ -23,7 +18,6 @@ const FILTERS: { id: Filter; name: string }[] = [
   { id: "manual", get name() { return t("dictionary.003"); } },
 ];
 
-/** A word Raphael added by itself, from the user's correction of a pasted dictation (the core's "learned"). The other sources count as manual. */
 export const isAuto = (entry: DictionaryEntry): boolean => entry.source === "learned";
 
 export function matches(entry: DictionaryEntry, filter: Filter, query: string): boolean {
@@ -34,7 +28,6 @@ export function matches(entry: DictionaryEntry, filter: Filter, query: string): 
   return entry.word.toLowerCase().includes(q) || heardAs(entry).some((m) => m.toLowerCase().includes(q));
 }
 
-/** Every way the word is known to be misheard: its replacement rules, then the forms learned from corrections. */
 export const heardAs = (entry: DictionaryEntry): string[] => [...new Set([...entry.misheard, ...(entry.heard ?? [])])];
 
 const wordChip = (entry: DictionaryEntry): string =>
@@ -44,9 +37,7 @@ const wordChip = (entry: DictionaryEntry): string =>
   (heardAs(entry).length > 0 ? t("dictionary.005", { p0: esc(heardAs(entry).join("、")) }) : "") +
   `</div><span class="acts">${iconBtn("more", t("members.more", { p0: entry.word }), ' data-act="word-menu" aria-haspopup="menu" aria-expanded="false"')}</span></div>`;
 
-/** The dictionary, and the way in that the tray's 「將單字加入字典」 takes. */
 export interface DictionaryPage extends Page {
-  /** Opens the fields for a new word and puts the cursor in the word. */
   addWord(): void;
 }
 
@@ -81,7 +72,6 @@ export function createDictionary(app: AppContext): DictionaryPage {
   const empty = el.querySelector<HTMLElement>(".empty")!;
   const hintBox = el.querySelector<HTMLElement>(".learn-hint")!;
 
-  // Editors that hide their text from learning: one hint each, until dismissed.
   const hints = new LearnHints();
   app.onEvent((event) => hints.handle(event));
   hints.onChange(renderHints);
@@ -100,13 +90,10 @@ export function createDictionary(app: AppContext): DictionaryPage {
   let entries: DictionaryEntry[] = [];
   let filter: Filter = "all";
   let query = "";
-  /** Deleted, but not yet for the core (the toast is still there): left out of the list. */
   const deleting = new Set<number>();
-  /** Deleted for good: a load that started before the delete must not bring the word back. */
   const deletions = new Deletions();
   let loads = 0;
   let pending = false;
-  /** The words of the chosen file that wait for the answer to the confirmation, and how many of them are there already. */
   let staged: { words: string[]; known: number } | null = null;
   let importing = false;
 
@@ -119,8 +106,6 @@ export function createDictionary(app: AppContext): DictionaryPage {
     }
     const kept = entries.filter((entry) => !deleting.has(entry.id));
     const shown = kept.filter((entry) => matches(entry, filter, query));
-    // The words come in one after another when the list is new (a load, a filter, a search); drawn
-    // again for the same list (a word deleted or added), they stand still (styles.css `data-stagger`).
     const list = `${filter}|${query}`;
     grid.classList.toggle("again", grid.dataset.stagger === list);
     grid.dataset.stagger = list;
@@ -196,7 +181,6 @@ export function createDictionary(app: AppContext): DictionaryPage {
     return t("dictionary.033", { p0: () => describeError(err) });
   }
 
-  /** Reads the chosen file and asks before anything is added. */
   async function stageFile(file: File): Promise<void> {
     try {
       const words = parseWordFile(decodeWordFile(await file.arrayBuffer()), file.name);
@@ -289,7 +273,7 @@ export function createDictionary(app: AppContext): DictionaryPage {
   });
   importFile.addEventListener("change", () => {
     const file = importFile.files?.[0];
-    importFile.value = ""; // the same file can be chosen again
+    importFile.value = "";
     if (file) void stageFile(file);
   });
   searchInput.addEventListener("input", () => {

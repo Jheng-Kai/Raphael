@@ -1,5 +1,3 @@
-"""Assigned work is private owner-facing history; only a short audit reaches its requester."""
-
 import json
 from dataclasses import replace
 
@@ -81,12 +79,10 @@ async def test_work_has_private_replies_steps_and_a_separate_ordered_exchange(ma
     before = history.messages([audit.id])[audit.id]
     rig.service._deliver_handoffs()
     assert history.messages([audit.id])[audit.id] == before
-    # The window gets the report anchor without depending on the worker's lifetime.
     agent = object.__new__(AgentService)
     agent._conn, agent._history = rig.conn, history
     order = agent._exchange_order(audit)
     assert order["report_at_ms"] == view["report_at_ms"] and order["work_turn_id"] == work.id
-    # Task rows can be removed and their SQLite IDs reused; retained history keeps its own link.
     rig.service._store.delete(task_id)
     rig.service._store.create(session_id="later", language="en", text="Unrelated work")
     assert agent._exchange_order(audit) == order

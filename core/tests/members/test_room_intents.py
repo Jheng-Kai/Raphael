@@ -1,4 +1,3 @@
-"""Durable source/recipient contracts, admission slices and visible failure states."""
 import json
 import sqlite3
 
@@ -25,7 +24,6 @@ async def test_each_member_decides_on_its_own_model_and_an_address_asks_no_one_e
 
 
 async def test_a_spaced_address_still_hands_the_turn_to_that_colleague(rig, exchange):
-    # Models often write 「@ 名字」; dropping the whole reply for it lost a moderator's opening live.
     room, ids = await team(rig)
     await send(rig, room, '@Alice open the review')
     await finish(rig, exchange, 'Opening. @ Bob please start')
@@ -42,7 +40,6 @@ async def three(rig):
 
 
 async def test_two_colleagues_addressing_one_member_get_a_single_reply(rig, exchange):
-    # Live, RD answered three times in a row: once per @ and once more for the planned turn.
     room, (alice, bob, carol) = await three(rig)
     await send(rig, room, '@Alice @Bob review the launch plan')
     await finish(rig, exchange, '@Carol please check the budget')
@@ -110,7 +107,6 @@ async def test_accepted_intents_become_named_blocks(rig, exchange, action, reaso
     assert result['exchange']['state'] == 'stopped'
     summaries=[m for m in result['messages'] if m['kind']=='wrapup']
     if reason == 'owner':
-        # The owner's Stop is closed in words; a failure is only its status lines.
         assert len(summaries)==1 and summaries[0]['member_id']==rig.lead and result['messages'][-1]['kind']=='wrapup'
         assert summaries[0]['text'].split('\n')[0] == '已停止本次工作，已完成的動作保留。'
     else:
@@ -141,7 +137,6 @@ async def test_a_failed_reply_blocks_only_its_intent_and_the_room_says_who_did_n
     assert [s['member_id'] for s in rig.background.submitted] == ids
     await finish(rig, exchange, 'Ready')
     result = await history(rig, room)
-    # The blocked intent is the room's line for Alice; no one speaks for it and nothing sums it up.
     assert [(i['recipient_id'], i['state'], i['reason']) for i in result['exchange']['reply_intents']] == [
         (ids[0], 'blocked', 'cli_rate_limited'), (ids[1], 'done', '')]
     assert not wrapups(result)
@@ -181,7 +176,6 @@ async def test_a_reply_cut_off_by_the_owners_stop_is_not_called_an_error(rig, ex
 
 @pytest.mark.parametrize('shown', ['thinking', 'progress', 'step', None])
 async def test_the_owners_stop_writes_no_wrapup_once_a_member_showed_anything_of_its_reply(rig, exchange, shown):
-    # R-CHAT-STOP-02: after a line, a thinking line or a step was shown, Stop only stops; before anything, the room says it was stopped.
     from raphael_core.agent.steps import Step
     room, ids = await team(rig)
     await send(rig, room, '@Alice and @Bob answer')
@@ -308,7 +302,6 @@ async def test_a_named_moderator_has_no_scheduled_turns_or_conclusion(rig, excha
     room, ids = await team(rig)
     await rig.call('rooms.update', {'room_id':room['id'], 'roles':{str(ids[0]):'moderator',str(ids[1]):'con'}})
     await send(rig, room, 'Discuss the evidence')
-    # The room's default responder answers first, not the moderator; the moderator then reads it like anyone else.
     assert [s['member_id'] for s in rig.background.submitted] == [rig.lead]
     await finish(rig, exchange, 'The evidence holds.')
     assert 'Otherwise reply with exactly (pass)' in rig.background.submitted[1]['text']
@@ -368,7 +361,6 @@ async def test_meeting_reuses_exact_members_and_has_one_agenda(rig, exchange):
 
 
 async def test_meeting_roles_accept_names_and_a_supporting_part(rig, exchange):
-    # Live, a model keyed roles by name or gave a colleague a part outside the enum, and the meeting never opened.
     room, ids = await team(rig)
     result = await exchange.meeting({'member_ids':[rig.lead,*ids], 'agenda':'Plan the launch',
                                      'roles':{'Alice':'moderator', 'Bob':'social content'}}, 'en', meeting_source(rig, 43))
@@ -382,7 +374,6 @@ async def test_meeting_roles_accept_names_and_a_supporting_part(rig, exchange):
     ({'Alice':'Chair', 'Bob':'for', 'Carol':'against'}, ['moderator', 'pro', 'con']),
     ({'Alice':'社群內容補充', 'Bob':'content for the launch', 'Carol':'pro side'}, ['participant', 'participant', 'pro'])])
 async def test_meeting_roles_understand_the_owners_words(rig, exchange, parts, expected):
-    # Live, every part the model named fell outside the four words, so the meeting lost its moderator.
     room, ids = await three(rig)
     await exchange.meeting({'member_ids':[rig.lead,*ids], 'agenda':'Plan the launch', 'roles':parts}, 'zh-TW', meeting_source(rig, 44))
     roles = next(r for r in (await rig.call('rooms.list'))['rooms'] if r['id'] == room['id'])['roles']

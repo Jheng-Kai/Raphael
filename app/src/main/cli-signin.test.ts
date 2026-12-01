@@ -13,7 +13,6 @@ let phases: Map<number, SigninPhase>;
 let list: CliBrain[];
 const redraws: Array<SigninPhase | undefined> = [];
 const retry = vi.fn(async (_turnId: number): Promise<void> => undefined);
-/** What reached the core: the method and its params, in order. */
 const rpc = (): Array<{ method: string; params: Record<string, unknown> }> =>
   invoke.mock.calls.filter(([command]) => command === "core_call").map(([, args]) => args as { method: string; params: Record<string, unknown> });
 
@@ -55,7 +54,6 @@ test("a window closed before the sign-in finished says so, leaves the button usa
   list = [row({ id: "codex", signing_in: false, login_result: "stopped" })];
   await vi.advanceTimersByTimeAsync(1600);
   expect(phases.get(7)).toBe("stopped"); expect(retry).not.toHaveBeenCalled();
-  // The next press starts again and waits again.
   list = [row({ id: "codex", signing_in: true })];
   await signin.start(7, "codex");
   expect(phases.get(7)).toBe("waiting");

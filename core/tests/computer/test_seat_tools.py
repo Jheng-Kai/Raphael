@@ -1,5 +1,3 @@
-"""The core seat wall with measured driver windows and in-memory sessions."""
-
 import asyncio
 import base64
 import json
@@ -114,7 +112,7 @@ async def test_a_moved_private_window_withholds_peer_product_pictures(seat_tools
     hidden = await call(hub, 2, name, args)
     assert hidden.ok and not hidden.blocks and 'no screenshot was returned' in hidden.text
     own = await call(hub, 1, 'get_desktop_state', {})
-    assert own.ok and not own.blocks  # The marker's seat stays protected even while its window is elsewhere.
+    assert own.ok and not own.blocks
     hub.private_pages.clear()
     assert (await call(hub, 2, name, args)).blocks
 
@@ -153,8 +151,6 @@ async def test_ambient_native_input_is_refused(seat_tools, name, args):
 @pytest.mark.parametrize("named", [dict(), dict(pid=99), dict(include_screenshot=False),
                                    dict(target_id="2", tab_id="2"), dict(target_id="peer-target")])
 async def test_a_page_read_that_names_the_browser_or_nothing_reads_the_seats_own_browser_window(seat_tools, named):
-    # A real member's turn at a seat: browser_prepare, then get_browser_state with the browser's pid
-    # only, was told "the window is not on this member's screen" about its own window, and gave up.
     hub, vm, _ = seat_tools
     client, session = hub.connections[vm.target(1).key]
     client.rows.append(window(50, 100, "Chromium-browser", 99))
@@ -162,7 +158,6 @@ async def test_a_page_read_that_names_the_browser_or_nothing_reads_the_seats_own
     assert not result.get("isError"), result
     sent = [args for name, args in client.calls if name == "get_browser_state"]
     assert len(sent) == 1 and (sent[0]["window_id"], sent[0]["pid"]) == (50, 99)
-    # Ids the member never bound are not sent on: the reply names the real ones.
     assert "target_id" not in sent[0] and "tab_id" not in sent[0]
 
 
@@ -179,15 +174,12 @@ async def test_a_page_read_guesses_no_window_when_the_seat_has_none_or_several(s
     client, session = hub.connections[vm.target(1).key]
     client.rows += [window(identifier, x, "Chromium-browser", pid) for identifier, x, pid in rows]
     result = await hub._driver_call(vm.target(1), client, "get_browser_state", {**named, "session": session}, own=True)
-    # Window 30 is a browser of the same process on another member's screen: never the one meant.
     assert result["isError"] and words in str(result)
     assert all(name != "get_browser_state" for name, _ in client.calls)
 
 
 @pytest.mark.parametrize("named", [dict(), dict(target_id="2", tab_id="2")])
 async def test_what_the_core_reads_for_a_member_never_finds_another_window(seat_tools, named):
-    # The private-page gate and the saved fills read a page by its ids. A read that settled for "the member's
-    # browser window" would judge, or type into, another tab than the one asked for.
     hub, vm, _ = seat_tools
     client, session = hub.connections[vm.target(1).key]
     client.rows.append(window(50, 100, "Chromium-browser", 99))
@@ -235,7 +227,7 @@ async def test_pid_mismatch_and_window_moved_since_previous_call_are_refused(sea
 async def test_cursor_and_window_results_use_seat_coordinates(seat_tools):
     hub, vm, _ = seat_tools
     result = await call(hub, 2, "get_cursor_position", {})
-    assert result.text == "✅ Cursor at (30, 40)"  # the driver's own sentence, with this screen's point
+    assert result.text == "✅ Cursor at (30, 40)"
     result = await call(hub, 1, "get_cursor_position", {})
     assert "another screen" in result.text and '"x"' not in result.text
     result = await call(hub, 2, "get_window_state", dict(pid=20, window_id=20))
@@ -248,7 +240,6 @@ async def test_cursor_and_window_results_use_seat_coordinates(seat_tools):
     await call(hub, 2, "move_cursor", dict(x=40, y=50))
     client, _ = hub.connections[vm.target(2).key]
     assert client.calls[-1][1]["x"] == 1320
-    # "desktop" is how the driver's own guide says to move the real pointer: the same point, the same translation.
     await call(hub, 2, "move_cursor", dict(x=40, y=50, scope="desktop"))
     assert client.calls[-1][0] == "move_cursor" and (client.calls[-1][1]["x"], client.calls[-1][1]["y"], client.calls[-1][1]["scope"]) == (1320, 50, "desktop")
 
@@ -425,7 +416,6 @@ async def test_shared_tool_description_additions_are_small_and_per_bot_is_unchan
     shared = {tool.name: tool for tool in hub.offered_for(1)}
     assert len(SHARED_CONTRACT) <= 160
     assert "The shell has no screen here; open a window with launch_app." in SHARED_CONTRACT
-    # On the tools it is about (the shell, opening a window, the clipboard), not said once per tool.
     assert SHARED_NOTED == {"vm_exec", "launch_app", "clipboard_read", "clipboard_write"} <= shared.keys()
     vm.settings.set("computer_vm_mode", "per-bot")
     await hub.prepare(1)
@@ -478,25 +468,15 @@ def test_layer_seven_installs_computer_browser_and_existing_profile_grant():
     dockerfile = (image / "Dockerfile").read_text(encoding="utf-8")
     assert '--permission-mode standard --grant existing-profile' in dockerfile
     assert 'install -m 0755 /opt/raphael-desktop/raphael-seat-browser /usr/local/bin/raphael-seat-browser' in dockerfile
-    # Layer 6 is main's (the desktop's picture, its keys, a lost X server); the seat browser and the grant came on top
-    # as 7, 8 is what a computer has from its first start (Google's Chrome, the tools, the fonts), 9 is the
-    # desktop saying which browser that is, 10 is the computer without Firefox ESR, 11 the loaded PC's waits, and 12 a
-    # screen a person can use (a window list, a dock's Browser icon, no marker page, tabs, windows inside their screen).
-    # 13 changed no file of the image: it is the container's shape (the locale), so what it made again is
-    # the layers' own steps above, unchanged. 14 is Google's Chrome on arm64 too.
     assert 'org.raphael.computer.layer="14"' in dockerfile and "librsvg2-common" in dockerfile
     launcher = (image / "layer12/raphael-seat-browser").read_text(encoding="utf-8")
     assert "wmctrl -lG" in launcher and "settle_deadline" in launcher
     assert 'data:text/html,<title>$marker</title>' in launcher and 'shows=${5:-chrome://newtab/}' in launcher
     assert "uniq -u" not in launcher and '!($0 in old)' in launcher
-    # The title is not at a fixed column: the class of a browser with its own profile folder has a space in it.
     assert '$3 == pid' in launcher and 'if ($i == marker)' in launcher and '$6 == marker' not in launcher
 
 
 def test_a_loaded_pc_gets_a_minute_for_the_browsers_window_and_every_outer_bound_outlasts_it():
-    # On a loaded PC a browser's first window took 13 to 41 s
-    # and members saw browser_window_missing: the launcher waited 15 s (150 looks of 0.1 s, each look several processes,
-    # so a loaded PC counted fewer seconds still), the settle wait 5 s, the driver's own launch 5 s.
     from raphael_core.computer import carry
     launcher = (Path(module.__file__).parent / "image/layer12/raphael-seat-browser").read_text(encoding="utf-8")
     assert '-lt 150' not in launcher and '-lt 50' not in launcher
@@ -504,7 +484,6 @@ def test_a_loaded_pc_gets_a_minute_for_the_browsers_window_and_every_outer_bound
     settle = int(re.search(r'settle_deadline=\$\(\( \$\(date \+%s\) \+ (\d+) \)\)', launcher)[1])
     assert first >= 60 and settle >= 30
     assert f"within {first} seconds" in launcher and f"within {settle} seconds" in launcher
-    # The script ends itself and says why; every bound outside it is longer, so its answer is the one a member reads.
     assert module.LocalVm.seat_browser_s > first + settle
     assert VmTools.browser_open_s > carry.BUDGET_SECONDS + module.LocalVm.seat_browser_s
     assert VmTools.browser_window_wait_s >= 60 and VmTools.browser_open_s > VmTools.browser_window_wait_s + 60
@@ -517,7 +496,6 @@ def test_the_launcher_waits_for_the_window_by_the_clock_and_then_says_how_long(a
     if shell is None:
         pytest.skip("An installed POSIX shell is required for the launcher's wait test")
     loop = launcher[launcher.index("new=\nattempt=0"):launcher.index("# The browser opens a new window where its last one was")]
-    # Keep the timeout-bound case short. Successful cases allow several looks even in a slow Windows POSIX shell.
     deadline = 3 if appears_after is None else 15
     loop = re.sub(r"(deadline=\$\(\( \$\(date \+%s\) \+ )60", lambda match: f"{match[1]}{deadline}", loop)
     count = (tmp_path / "looks").as_posix()
@@ -538,22 +516,18 @@ wmctrl() {{
 }}
 ''' + loop + '\necho "found $new"\n'
     began = time.monotonic()
-    # The first sh a Windows runner starts can take most of half a minute (it timed out at 30 s twice on CI, on the first
-    # case of its share): the bound only stops a hang, and what is timed is asserted below.
     result = subprocess.run([shell], input=script, text=True, capture_output=True, timeout=120)
     took = time.monotonic() - began
     if appears_after is None:
         assert result.returncode == 1 and "no browser window appeared within 60 seconds" in result.stderr
-        assert 2 <= took < 20, took  # by the clock: three seconds here, however many looks that took
+        assert 2 <= took < 20, took
     else:
         assert result.returncode == 0 and result.stdout.strip() == "found 0x5", result
-        # It stops at the look that finds the window, counted rather than timed: a loaded CI runner took 8.8 s over one look.
         assert int((tmp_path / "looks").read_text()) == after + 1
 
 
 @pytest.mark.parametrize("late", [False, True])
 async def test_a_window_the_manager_moves_slowly_is_waited_for_before_it_is_called_outside_the_screen(seat_tools, late):
-    # Half a second (ten looks of 0.05 s) was all a moved window had to reach its screen; a loaded PC takes longer.
     hub, vm, _ = seat_tools
     client, session = hub.connections[vm.target(2).key]
     client.rows[1]["bounds"].update(x=1200, width=2000, height=950)
@@ -575,14 +549,11 @@ async def test_a_window_the_manager_moves_slowly_is_waited_for_before_it_is_call
 
 
 def test_the_computer_starts_with_googles_chrome_the_tools_and_the_fonts():
-    # The environment is set up from the start: Chrome and the like come with the image, not only the driver.
-    # Nothing in a computer is root: what is not in the image a member cannot add.
     image = Path(module.__file__).parent / "image"
     dockerfile = (image / "Dockerfile").read_text(encoding="utf-8")
     for package in ("git", "wget", "zip", "unzip", "jq", "ripgrep", "npm", "sqlite3", "poppler-utils", "build-essential",
                     "fonts-noto-cjk", "fonts-noto-color-emoji"):
         assert f" {package}" in dockerfile, package
-    # Google's own build, from Google's repository and under Google's key, only where there is one.
     assert 'if [ "$(dpkg --print-architecture)" = amd64 ]; then' in dockerfile
     assert "signed-by=/usr/share/keyrings/google-linux.asc] https://dl.google.com/linux/chrome/deb/ stable main" in dockerfile
     assert "apt-get install -y --no-install-recommends google-chrome-stable;" in dockerfile
@@ -598,28 +569,21 @@ def layer_fourteen():
 
 
 def test_layer_fourteen_brings_googles_chrome_to_arm64_and_leaves_every_earlier_step_as_it_was():
-    # Google now builds Chrome for arm64 Linux. On arm64 the members' browser was Debian's Chromium: a blue icon and
-    # Chromium's defaults where amd64 computers have Google's own Chrome.
     image, dockerfile, start, step = layer_fourteen()
-    # The last step: a PC that built layer 13 builds only this one. The amd64 Chrome step above is as it was.
     assert dockerfile.index("COPY layer12/") < start and dockerfile.count("COPY layer14/") == 1
     assert 'org.raphael.computer.layer="14"' in dockerfile[start:]
     assert 'if [ "$(dpkg --print-architecture)" = amd64 ]; then' in dockerfile[:start]
     assert "Google built none for arm64 Linux then: layer 14, the last step, takes it there." in dockerfile[:start]
     assert "Google now builds its Chrome for arm64 Linux as well" in dockerfile[:start]
-    # Only where the image has no Chrome (arm64): on amd64 the step does nothing but its checks.
     branch = step[step.index("if [ ! -x /opt/google/chrome/chrome ]; then"):step.index("    fi; \\\n    /opt/google/chrome/chrome --version;")]
     assert step.count("if [ ! -x /opt/google/chrome/chrome ]; then") == 1
-    # Google's own build, from Google's repository and under Google's key, as the amd64 step takes it.
     assert "curl -fsSL https://dl.google.com/linux/linux_signing_key.pub -o /usr/share/keyrings/google-linux.asc;" in branch
     assert ("printf 'deb [arch=%s signed-by=/usr/share/keyrings/google-linux.asc] https://dl.google.com/linux/chrome/deb/ stable main\\n' "
             '"$(dpkg --print-architecture)" > /etc/apt/sources.list.d/raphael-google-chrome.list;') in branch
     assert "apt-get install -y --no-install-recommends google-chrome-stable;" in branch
     assert "rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/raphael-google-chrome.list;" in branch
-    # The workspace's preparation that removes Chromium's profiles is installed only there.
     assert "install -m 0755 /opt/raphael-layer14/prepare-raphael-workspace.sh /usr/local/bin/prepare-raphael-workspace.sh;" in branch
     assert "prepare-raphael-workspace.sh /usr/local/bin" not in step.replace(branch, "")
-    # The desktop is named for Chrome as the layer 9 step names it.
     naming = dockerfile[dockerfile.index("if [ -x /opt/google/chrome/chrome ]; then name='Google Chrome' icon=google-chrome;"):start]
     for line in ('sed -i -e "s/^Name=.*/Name=$name/" -e "s/^Icon=.*/Icon=$icon/" "$file";',
                  "'X-XFCE-Binaries=raphael-browser;' 'X-XFCE-Category=WebBrowser' 'X-XFCE-Commands=%B;' 'X-XFCE-CommandsWithParameter=%B \"%s\";'",
@@ -628,12 +592,9 @@ def test_layer_fourteen_brings_googles_chrome_to_arm64_and_leaves_every_earlier_
                  "'Exec=raphael-browser %U' \"Icon=$icon\" 'Terminal=false' 'NoDisplay=true'",
                  'update-alternatives --install "/usr/bin/$link" "$link" /usr/local/bin/raphael-browser 500;'):
         assert line in naming and line in branch, line
-    # XFCE's choice of browser (helpers.rc) is raphael-browser already; only the files written here change hands.
     assert "chown cua:cua /home/cua/.config/xfce4/panel/launcher-*/browser.desktop /home/cua/.local/share/applications/*.desktop;" in branch
     assert "helpers.rc" not in branch
     assert "name='Google Chrome' icon=google-chrome;" in branch and "Chromium" not in branch
-    # Checked on every architecture: Chrome and its name, the policy for Chrome as for Chromium, and Debian's Chromium,
-    # which the driver takes where there is no Chrome, still runs.
     checks = step[step.index("    fi; \\\n    /opt/google/chrome/chrome --version;"):]
     for line in ("test -x /usr/bin/google-chrome-stable;", "test -x /opt/google/chrome/google-chrome;",
                  "test -e /usr/share/icons/hicolor/48x48/apps/google-chrome.png;", "grep -qx 'Name=Google Chrome' \"$file\";",
@@ -644,14 +605,12 @@ def test_layer_fourteen_brings_googles_chrome_to_arm64_and_leaves_every_earlier_
                  "sh -n /usr/local/bin/prepare-raphael-workspace.sh;", "/usr/lib/chromium/chromium --version;",
                  "rm -rf /opt/raphael-layer14"):
         assert line in checks, line
-    # Under `set -e` a negated command never stops a build.
     assert step.startswith("COPY layer14/ /opt/raphael-layer14/\nRUN set -eux; \\\n") and "\n    ! " not in step
     for path in (image / "layer14").iterdir():
         assert b"\r\n" not in path.read_bytes(), f"{path.name} must keep LF line ends inside Linux"
 
 
 def todays_preparation(dockerfile):
-    """The workspace's preparation the image runs before layer 14: layer 8's script as layer 10 rewrote it."""
     written = dockerfile[dockerfile.index("RUN printf '%s\\n' \\\n      '#!/bin/sh'"):dockerfile.index("> /usr/local/bin/prepare-raphael-workspace.sh")]
     lines = [re.fullmatch(r"\s*'(.*)' \\", line)[1] for line in written.splitlines()[1:] if line.strip()]
     sed = shutil.which("sed")
@@ -670,7 +629,6 @@ def test_layer_fourteens_preparation_is_todays_with_only_the_removal_of_chromium
     assert script.replace(block, "") == todays_preparation(dockerfile)
     assert 'if [ "$(dpkg --print-architecture)" = arm64 ]' in block
     assert 'rm -rf "$profiles/driver/main" "$profiles/chromium"' in block
-    # Nothing else of the driver's, of Chrome's or of the workspace is named.
     code = "\n".join(line for line in block.splitlines() if not line.lstrip().startswith("#"))
     assert code.count("rm ") == 1 and "google-chrome" not in code and "team" not in code
     assert "mozilla" not in script and "parentlock" not in script
@@ -696,8 +654,6 @@ def run_preparation(tmp_path, architecture, workspace=None):
 
 
 def old_workspace(tmp_path):
-    """A workspace as layer 13 left it: the members' profile (driver/main), the profiles of a browser started without
-    one (chromium, google-chrome), another folder of the driver's, a file of the workspace and the team's."""
     workspace = tmp_path / "workspace"
     profiles = workspace / ".browser-profiles"
     for relative in ("driver/main/Default/Cookies", "driver/main/.cua-driver-profile.json", "chromium/Default/Cookies",
@@ -713,16 +669,13 @@ def test_on_arm64_chromiums_profiles_are_removed_once_and_everything_else_stays(
     workspace, profiles = old_workspace(tmp_path)
     done = run_preparation(tmp_path, "arm64")
     assert done.returncode == 0, done.stderr
-    # The members' sign-ins and the profile Chromium kept without one are gone; the folder for the latter is there again.
     assert not (profiles / "driver/main").exists() and (profiles / "chromium").is_dir() and not any((profiles / "chromium").iterdir())
     for relative in ("google-chrome/Default/Cookies", "driver/isolated-1/Default/Cookies", "driver/.carry-profile-1/main/x"):
         assert (profiles / relative).read_text(encoding="utf-8") == "old", relative
     assert (workspace / "notes/plan.md").read_text(encoding="utf-8") == "kept"
     assert (profiles / ".raphael-chromium-dropped").is_dir()
-    # The home's browser folders are the workspace's, as before.
     assert (tmp_path / "home/.config/chromium").resolve() == (profiles / "chromium").resolve()
     assert (tmp_path / "home/.config/google-chrome").resolve() == (profiles / "google-chrome").resolve()
-    # Once: Chrome's own profile, made since, stays at every later start.
     (profiles / "driver/main/Default").mkdir(parents=True)
     (profiles / "driver/main/Default/Cookies").write_text("chrome", encoding="utf-8")
     (profiles / "chromium/Default").mkdir()
@@ -748,7 +701,6 @@ def test_a_new_workspace_on_arm64_is_marked_and_a_linked_profile_folder_is_left_
     assert done.returncode == 0, done.stderr
     profiles = tmp_path / "workspace/.browser-profiles"
     assert (profiles / ".raphael-chromium-dropped").is_dir() and (profiles / "chromium").is_dir()
-    # A profile folder that is a link to somewhere else is not followed into.
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / "driver/main").mkdir(parents=True)
     (elsewhere / "driver/main/Cookies").write_text("elsewhere", encoding="utf-8")
@@ -761,8 +713,6 @@ def test_a_new_workspace_on_arm64_is_marked_and_a_linked_profile_folder_is_left_
 
 
 def test_a_removal_that_stops_halfway_is_never_tried_again_over_what_chrome_made_since(tmp_path):
-    # The driver's folder cannot be written, the members' profile in it can: the profile is emptied but stays. The mark
-    # was made first, so once the folder can be written again Chrome's new sign-ins in it are not removed.
     workspace, profiles = old_workspace(tmp_path)
     (profiles / "driver").chmod(0o500)
     try:
@@ -790,77 +740,54 @@ def test_a_mark_that_is_a_link_out_of_the_workspace_is_not_followed_and_nothing_
 
 
 def test_the_desktop_names_the_browser_it_opens_and_every_way_to_a_browser_opens_it():
-    # The panel did not show Chrome. Measured on layer 8:
-    # the launcher wore a globe named "Browser" over Google Chrome; XFCE's "Web Browser" named a helper that does
-    # not exist and asked which application to prefer; the menu's own Chrome entry and x-www-browser could not
-    # start (they make a sandbox); the menu's Chromium and Firefox were second browsers with profiles of their own.
     image = Path(module.__file__).parent / "image"
     dockerfile = (image / "Dockerfile").read_text(encoding="utf-8")
     step = dockerfile[dockerfile.index("if [ -x /opt/google/chrome/chrome ]; then name='Google Chrome' icon=google-chrome;"):]
     step = step[:step.index("\n# ")]
-    # Which browser there is, is known only after it was installed: the step that names it comes after that one.
     assert dockerfile.index("apt-get install -y --no-install-recommends google-chrome-stable;") < dockerfile.index(step)
     assert "else name=Chromium icon=chromium; fi;" in step
-    # A mark that is not among the icons would be drawn as nothing: the build stops there.
     assert 'test -e "/usr/share/icons/hicolor/48x48/apps/$icon.png";' in step
     assert ("for file in /home/cua/.config/xfce4/panel/launcher-*/browser.desktop "
             "/home/cua/.local/share/applications/raphael-browser.desktop; do") in step
     assert 'sed -i -e "s/^Name=.*/Name=$name/" -e "s/^Icon=.*/Icon=$icon/" "$file";' in step
-    # XFCE's own "Web Browser".
     assert "'X-XFCE-Binaries=raphael-browser;' 'X-XFCE-Category=WebBrowser'" in step
     assert "> /usr/share/xfce4/helpers/raphael-browser.desktop;" in step
     assert "sed -i 's/^WebBrowser=.*/WebBrowser=raphael-browser/' /home/cua/.config/xfce4/helpers.rc;" in step
     assert "grep -qx 'WebBrowser=raphael-browser' /home/cua/.config/xfce4/helpers.rc;" in step
-    # The menu's other browser entries start the computer's browser and are out of the menu. Firefox has none: it
-    # is not in the computer.
     assert "for entry in google-chrome com.google.Chrome chromium; do" in step
     assert "'Exec=raphael-browser %U' \"Icon=$icon\" 'Terminal=false' 'NoDisplay=true'" in step
     assert "firefox" not in step.lower()
     assert 'update-alternatives --install "/usr/bin/$link" "$link" /usr/local/bin/raphael-browser 500;' in step
     assert 'test "$(readlink -f /usr/bin/x-www-browser)" = /usr/local/bin/raphael-browser' in step
-    # The files are the session user's, as the ones they replace were.
     assert "chown cua:cua /home/cua/.config/xfce4/helpers.rc" in step
-    # What the repository keeps is the entry before it is named: it starts the computer's browser either way.
     entry = (image / "desktop/browser.desktop").read_text(encoding="utf-8").splitlines()
     assert "Exec=raphael-browser %U" in entry
 
 
 def test_firefox_esr_is_purged_and_nothing_that_opens_it_is_left():
-    # Firefox is no use and leaves the image. The members' browser is Google's
-    # Chrome (Chromium on arm64) and the driver's is Chromium, so a browser the base image brought was only a place an
-    # owner would sign in for nobody. Layer 9 had hidden its menu entry and kept the package.
     image = Path(module.__file__).parent / "image"
     dockerfile = (image / "Dockerfile").read_text(encoding="utf-8")
     start = dockerfile.index("RUN set -eux; \\\n    apt-get purge -y --auto-remove firefox-esr;")
     step = dockerfile[start:dockerfile.index("\n# ", start)]
     assert dockerfile.count("apt-get purge") == 1 and "apt-get remove" not in dockerfile
-    # The step is after the browsers' own and before the one that names the desktop's browser: nothing before it is
-    # run again on a PC that built layer 9.
     assert dockerfile.index("apt-get install -y --no-install-recommends google-chrome-stable;") < start
     assert start < dockerfile.index("if [ -x /opt/google/chrome/chrome ]; then name='Google Chrome' icon=google-chrome;")
-    # The package, what the base put beside it that no package owns, and every way to find it again.
     assert "rm -rf /etc/firefox-esr /usr/lib/mozilla /usr/lib/firefox-esr /usr/share/xfce4/helpers/firefox.desktop /home/cua/.mozilla;" in step
     assert 'test -z "$(grep -ril firefox /usr/share/xfce4/helpers || true)";' in step
-    # Each is a `test -z` of what is found: under `set -e` a negated command (`! grep ...`) never stops a build.
     assert 'test -z "$(dpkg-divert --list | grep -i firefox || true)";' in step
     assert 'test -z "$(dpkg -l | grep -i firefox || true)";' in step
     assert 'test -z "$(command -v firefox || command -v firefox-esr || true)";' in step
     assert 'test -z "$(grep -il firefox /usr/local/bin/raphael-browser /usr/share/applications/mimeinfo.cache || true)";' in step
     assert 'test -z "$(grep -il -e mozilla -e parentlock /usr/local/bin/prepare-raphael-workspace.sh || true)";' in step
     assert "test ! -e /usr/share/applications/firefox-esr.desktop;" in step
-    # Chromium, the driver's browser and the arm64 members', survives the purge.
     assert step.rstrip().endswith("/usr/lib/chromium/chromium --version")
-    # A menu entry for it is no longer made, nor is any hidden one.
     assert "firefox-esr.desktop" not in dockerfile.replace("/usr/share/applications/firefox-esr.desktop", "")
-    # The two scripts that named it are rewritten in the image, not in desktop/ or in the step that wrote them: any
-    # change there would make every step after it run again (Chrome and the packages downloaded anew).
     fallback = r"""sed -i 's|^exec firefox "\$@"$|echo "raphael-browser: this computer has no browser" >\&2; exit 1|' /usr/local/bin/raphael-browser;"""
     assert fallback in step
     assert r"""sed -i -e '/migrate_profile "\$HOME\/\.mozilla" mozilla/d' -e 's# "\$profiles/mozilla"##g'""" in step
     assert r"""-e 's/ -o -name \.parentlock -o -name lock -type l//' /usr/local/bin/prepare-raphael-workspace.sh;""" in step
     assert "sh -n /usr/local/bin/raphael-browser;" in step and "sh -n /usr/local/bin/prepare-raphael-workspace.sh;" in step
     assert "\n    ! " not in step
-    # Run what the step runs on the script the repository keeps: no Firefox is left in it and it is still a shell script.
     sed, shell = shutil.which("sed"), shutil.which("sh")
     if sed is not None and shell is not None:
         source = (image / "desktop/raphael-browser").read_bytes().replace(b"\r\n", b"\n")
@@ -872,9 +799,6 @@ def test_firefox_esr_is_purged_and_nothing_that_opens_it_is_left():
 
 
 def test_the_members_browser_is_never_signed_in_to_as_a_browser_and_keeps_nothing_typed():
-    # Every member reads the one profile. Google's own Chrome offers an owner who signs in to Google on a page to
-    # "turn on sync": their own passwords, history and bookmarks would come down into that profile. As policy, which
-    # holds whatever a profile says, for Chrome and for Chromium.
     dockerfile = (Path(module.__file__).parent / "image" / "Dockerfile").read_text(encoding="utf-8")
     written = next(line for line in dockerfile.splitlines() if "BrowserSignin" in line)
     policy = json.loads(written[written.index("'{") + 1:written.index("}'") + 1])
@@ -885,18 +809,13 @@ def test_the_members_browser_is_never_signed_in_to_as_a_browser_and_keeps_nothin
 
 
 def test_the_shared_computers_browser_icon_opens_the_members_own_browser():
-    # What an owner signs in to has to be every member's: the icon of a shared computer gives a window of the one
-    # browser, on the screen the pointer is on, and never starts a second browser with a profile of its own.
     script = (Path(module.__file__).parent / "image/desktop/raphael-browser").read_text(encoding="utf-8")
     shared = script[script.index('if [ "${width:-0}" -gt 1280 ]; then'):script.index("\nfi\n")]
     assert "/usr/local/bin/raphael-seat-browser $origin 1280 900" in shared and "XQueryPointer" in shared
     assert 'exec "$browser" --user-data-dir="$profile" "$@"' in shared and "--no-sandbox" not in shared
     assert script.count("profile=/home/cua/workspace/.browser-profiles/driver/main") == 1
-    # A computer of a member's own keeps the desktop's browser, and Google's Chrome there is told what Debian's
-    # Chromium reads from /etc/chromium.d: without it the icon opened nothing.
     own = script[script.index("\nfi\n"):]
     chrome = own[own.index("google-chrome-stable"):own.index("for browser in /usr/bin/chromium")]
-    # The last line of the source names Firefox; the image's step for layer 10 rewrites it (see the test of that step).
     assert "--no-sandbox --test-type" in chrome and own.rstrip().endswith('exec firefox "$@"')
     shell = shutil.which("sh")
     if shell is not None:
@@ -904,10 +823,6 @@ def test_the_shared_computers_browser_icon_opens_the_members_own_browser():
 
 
 def test_the_members_browser_is_one_a_person_signs_in_with():
-    # An owner signing in to Google for the members: "This browser or app may not be secure", a yellow
-    # bar about --no-sandbox, and "Restore pages?". A browser started with --remote-debugging-port=0 tells every
-    # page it is automated; --test-type keeps the unsupported-flag bars away; a computer is stopped by ending its
-    # processes, so the profile is marked as closed before the browser is started.
     launcher = (Path(module.__file__).parent / "image/layer12/raphael-seat-browser").read_text(encoding="utf-8")
     flags = next(line for line in launcher.splitlines() if line.startswith('flags="'))
     for flag in ("--disable-blink-features=AutomationControlled", "--test-type", "--hide-crash-restore-bubble", "--no-sandbox"):
@@ -929,13 +844,10 @@ KEEPS_NOTHING = {"credentials_enable_service": False, "credentials_enable_autosi
       "autofill": {"profile_enabled": False, "credit_card_enabled": False, "last_version_deduped": 157}}),
     ('{"browser":{"x":1}}', {"browser": {"x": 1}, **KEEPS_NOTHING,
                               "profile": {"exit_type": "Normal", "exited_cleanly": True, "password_manager_enabled": False}}),
-    # A computer's first browser: the profile is made with what it must say before the browser writes the rest.
     (None, {**KEEPS_NOTHING, "profile": {"exit_type": "Normal", "exited_cleanly": True, "password_manager_enabled": False}}),
     ("not json", None), ('["a list"]', None), ('{"profile":"odd"}', None), ('{"autofill":7}', None),
 ])
 def test_a_profile_whose_browser_was_ended_is_marked_closed_and_any_other_file_is_left(tmp_path, before, after):
-    # The same step keeps passwords, cards and addresses out of the profile every member reads (an owner
-    # signing in at a seat was offered "Save password?").
     launcher = (Path(module.__file__).parent / "image/layer12/raphael-seat-browser").read_text(encoding="utf-8")
     source = launcher[launcher.index("<<'PY' || true\n") + len("<<'PY' || true\n"):launcher.index("\nPY\n")]
     preferences = tmp_path / "Default" / "Preferences"
@@ -957,13 +869,10 @@ def test_a_profile_whose_browser_was_ended_is_marked_closed_and_any_other_file_i
 ])
 def test_launcher_difference_excludes_disappeared_windows_and_attributes_same_pid_popups(prefix, window_class):
     launcher = (Path(module.__file__).parent / "image/layer12/raphael-seat-browser").read_text(encoding="utf-8")
-    # Run the shipped selection itself against a pure shell wmctrl double; no browser, X or Docker.
     selection = launcher[launcher.index("  candidates=$("):launcher.index('  [ -n "$new" ]')]
     shell = shutil.which("sh")
     if shell is None:
         pytest.skip("An installed POSIX shell is required for the launcher's awk selection")
-    # The launcher runs in the computer's Linux image (gawk, mawk). macOS's own awk refuses a newline in a -v value,
-    # which the selection hands it, so on such a host the shipped selection cannot be run here.
     probe = subprocess.run([shell, "-c", "awk -v rows=\"$(printf 'a\\nb')\" 'BEGIN {}'"], capture_output=True, timeout=10)
     if probe.returncode != 0:
         pytest.skip("This host's awk refuses a multi-line -v value (macOS's BSD awk); the launcher's awk is the Linux image's")
@@ -980,8 +889,6 @@ window_class=PREFIX
 class='WINDOW_CLASS'
 wmctrl() { printf '%s\\n' "0x2  0 99   $class  host old - Chromium" "0x3  0 99   $class  host peer-popup - Chromium" "0x4  0 100  $class  host raphael-seat-test - Chromium" "0x5  0 99   $class  host raphael-seat-test - Chromium" '0x6  0 99   chromium-browser.Chromium-browser  host raphael-seat-testing - Chromium'; }
 '''
-    # The rows are `wmctrl -lpx` as a real computer printed them: the class has a space in it, which
-    # is where a title looked for at a fixed column was never found and no seat got a browser.
     script = script.replace("PREFIX", prefix).replace("WINDOW_CLASS", window_class)
     result = subprocess.run([shell], input=script + selection + '\nprintf "%s\\n" "$new"\n',
                             text=True, capture_output=True, timeout=10)
@@ -990,11 +897,10 @@ wmctrl() { printf '%s\\n' "0x2  0 99   $class  host old - Chromium" "0x3  0 99  
 
 
 @pytest.mark.parametrize("state,geometry,x,settled", [
-    # Measured: maximized, the content filling screen 6, the browser's own frame reaching past it.
     ("_NET_WM_STATE_MAXIMIZED_HORZ, _NET_WM_STATE_MAXIMIZED_VERT", "2544 890 1312 893", 2560, True),
-    ("_NET_WM_STATE_MAXIMIZED_HORZ, _NET_WM_STATE_MAXIMIZED_VERT", "2544 890 1312 893", 1280, False),  # the next screen's
-    ("_NET_WM_STATE_FOCUSED", "2544 890 1312 893", 2560, False),                                        # not maximized
-    ("_NET_WM_STATE_MAXIMIZED_VERT", "2580 920 1200 851", 2560, False),                                 # half maximized
+    ("_NET_WM_STATE_MAXIMIZED_HORZ, _NET_WM_STATE_MAXIMIZED_VERT", "2544 890 1312 893", 1280, False),
+    ("_NET_WM_STATE_FOCUSED", "2544 890 1312 893", 2560, False),
+    ("_NET_WM_STATE_MAXIMIZED_VERT", "2580 920 1200 851", 2560, False),
 ])
 def test_launcher_takes_a_maximized_window_that_keeps_its_own_frame_as_settled_on_its_own_screen(state, geometry, x, settled):
     launcher = (Path(module.__file__).parent / "image/layer12/raphael-seat-browser").read_text(encoding="utf-8")
@@ -1009,15 +915,11 @@ wmctrl() {{ printf '%s\\n' '0x4  0 0 0 1280 851 host other' '0x5  0 {geometry} h
     result = subprocess.run([shell], input=script, text=True, capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == ("settled" if settled else "waiting")
-    # The exact geometry is still asked for first; the looser test only after a second and a half.
     assert '[ "$attempt" -ge 15 ] && filling' in launcher
 
 
 @pytest.mark.parametrize("layer", ["7", "8", "9", "10", "11", "12"])
 async def test_the_shared_computer_of_layer_seven_is_made_again_on_the_next_layer(shared_vm, layer):
-    # The owner's own computer on the day layer 8 came: six screens, 6 GiB, four cores, labelled layer 7. The
-    # acceptance run found that layer 7 was not yet named as a released one, and such a computer did not start.
-    # It was on layer 8, in the same shape, the day layer 9 came, and on layers 9 and 10 the day the next came.
     vm, runtime = shared_vm
     target = await vm.seat(1)
     raw = container(vm, target, runtime)
@@ -1029,7 +931,6 @@ async def test_the_shared_computer_of_layer_seven_is_made_again_on_the_next_laye
     runtime.raw = raw
     assert await vm._upgrade_image(target) == {"state": "missing", "image": True}
     assert [args[0] for args, _ in runtime.calls if args[0] in ("stop", "rm")][-1] == "rm"
-    # Nothing but the released shape: another memory limit is somebody else's container.
     raw["HostConfig"]["Memory"] = 4 * 1024**3
     assert not module.known_previous(raw, target, vm.owner)
 
@@ -1076,7 +977,7 @@ async def test_every_native_window_point_is_checked_against_the_screen_not_the_w
         assert (await hub._driver_call(vm.target(2), client, name, args))["isError"]
         args.update(from_x=5, to_x=700)
     else:
-        args.update(x=700)  # Beyond the 600px window but within the screen: a menu remains clickable.
+        args.update(x=700)
     assert not (await hub._driver_call(vm.target(2), client, name, args)).get("isError")
 
 
@@ -1137,7 +1038,6 @@ async def bound_page(hub, vm):
 
 
 def window_list_fails(client, times):
-    """The driver's window list fails `times` times (None: always) and works after."""
     original, left = client.request, [times]
 
     async def request(method, params, **kwargs):
@@ -1176,7 +1076,7 @@ async def test_a_tab_id_that_is_no_longer_known_says_to_read_the_tabs_again(seat
     hub, vm, _ = seat_tools
     client, _ = await bound_page(hub, vm)
     if cause == "unbound":
-        hub.page_windows.clear()  # the browser started again: nothing it bound before is known
+        hub.page_windows.clear()
     else:
         original = client.request
 
@@ -1317,8 +1217,6 @@ def tag_of(args):
     return match and match[1]
 
 
-# "stray" is a lone new window of another process with nothing tying it to the launch: it used to be moved as a
-# helper's, and so could be another member's.
 @pytest.mark.parametrize("case,moved", [("peer", [40]), ("helper", [51]), ("ambiguous", []), ("launcher", [51]), ("stray", [])])
 async def test_launch_moves_only_the_windows_tied_to_it(seat_tools, case, moved):
     hub, vm, _ = seat_tools
@@ -1334,7 +1232,6 @@ async def test_launch_moves_only_the_windows_tied_to_it(seat_tools, case, moved)
                 client.rows[:] = [row for row in client.rows if row["window_id"] != 40]
             client.rows.append(window(51, 2600, pid=51))
             if case == "helper":
-                # A helper the launched program started carries the launch's tag in its environment.
                 environ[51] = tag_of(params["arguments"])
             if case == "ambiguous":
                 client.rows.append(window(52, 2600, pid=52))
@@ -1352,10 +1249,6 @@ async def test_launch_moves_only_the_windows_tied_to_it(seat_tools, case, moved)
 
 
 def driver_runs(args):
-    """What cua-driver 0.37.0's launch_app runs for these arguments, from its source (`spawn_launch_command`): launch_path,
-    else name, split on white space, then the additional arguments, and no shell, whatever its definition says. The
-    program's words and the environment it gets, or None when nothing starts: `env` sets its assignments and runs the
-    rest; `sh -c` reads one word as its command, so a quoted command the driver split apart is a syntax error."""
     command = args.get("launch_path") or args.get("name") or ""
     found, environment = [*command.split(), *(args.get("additional_arguments") or [])], {}
     if found[:1] == ["env"]:
@@ -1372,8 +1265,6 @@ def driver_runs(args):
 
 
 def driver_matches(app_name, command):
-    """cua-driver 0.37.0's `window_matches_launch_key`: whether a new window of another process than the one it started
-    is the launch's (one handed to a copy already running), by its class against the launch's command."""
     window_class, query = app_name.lower(), command.lower()
     stem = query.rsplit("/", 1)[-1].removesuffix(".desktop")
     last, class_last = stem.rsplit(".", 1)[-1], window_class.rsplit(".", 1)[-1]
@@ -1383,8 +1274,6 @@ def driver_matches(app_name, command):
 
 
 def driver_refusal(command, launcher):
-    """cua-driver 0.37.0's `launch_handoff_timeout_result`: the process it started ended, and no new window of the
-    launch appeared on the canvas within 8 s."""
     text = (f"'{command}' was handed off for D-Bus activation but no new window appeared within 8s; the launch could not "
             "be confirmed. Call list_windows to check whether it started anyway, or retry.")
     return dict(isError=True, content=[dict(type="text", text=text)], structuredContent=dict(
@@ -1393,8 +1282,6 @@ def driver_refusal(command, launcher):
 
 
 def driver_launched(command, launcher, pid, windows):
-    """cua-driver 0.37.0's answer once it has the launch's windows: its own process's (`pid` is the launcher), one handed
-    to another process (`pid` is that one's), or none while its process still runs after 20 s."""
     text = f"✅ Launched {command} (pid {launcher}) in background."
     state = dict(pid=pid, bundle_id=None, name=command, running=True, active=False, windows=deepcopy(windows), launcher_pid=launcher)
     if pid != launcher:
@@ -1404,13 +1291,6 @@ def driver_launched(command, launcher, pid, windows):
 
 
 class OneCopyTerminal:
-    """xfce4-terminal on the shared computer, launched through the real driver's launch_app (driver_runs and its answers
-    above). Its process opens its own window with --disable-server, or when no copy runs (it then is the copy, `copy`);
-    otherwise it hands the window to the copy and exits. A window opens where the window manager puts it (the pointer's
-    screen, 3), with the launch's DESKTOP_STARTUP_ID on it when `carries_id`, and the driver answers once it sees it. With
-    `slow`, an own window maps that many looks of the canvas after the driver answered (its process still running). With
-    `echo`, a launch handed to the copy also brings a second window of the first launch into view."""
-
     def __init__(self, vm, clients, *, carries_id=True, echo=False, slow=0, copy=None):
         self.carries_id, self.echo, self.slow, self.copy = carries_id, echo, slow, copy
         self.rows = clients[0].rows
@@ -1481,9 +1361,6 @@ def tagged_as_sent(tag, program, *words):
 
 
 async def test_a_launch_handed_to_the_copy_already_running_brings_its_window_to_the_members_screen(seat_tools):
-    # Seen on a real shared computer: a terminal launched at seat 5 opened on seat 1's screen. xfce4-terminal opens a
-    # later launch's window in the copy already running, so its process is not the launch's, and the window manager
-    # opens it on the screen the pointer is on.
     from raphael_core.computer import seat_view
     hub, vm, _ = seat_tools
     client, _ = hub.connections[vm.target(2).key]
@@ -1493,18 +1370,15 @@ async def test_a_launch_handed_to_the_copy_already_running_brings_its_window_to_
     assert result.ok, result.text
     row = terminal.titled("progress")
     assert seat_view.holder(row["bounds"], 6) == 2 and row["pid"] == 500
-    # The member reads its own command and its window's id, never the tag the core put in front of it.
     assert "Launched xfce4-terminal --title=progress --geometry=150x45 (pid 41)" in result.text
     assert f"window_id={row['window_id']} pid=500" in result.text and "DESKTOP_STARTUP_ID" not in result.text
     assert vm.command_path.await_args.args[1] == "xfce4-terminal"
     sent = next(args for name, args in client.calls if name == "launch_app")
-    # The first real-engine run refused `env ... sh -c '<command>'`: the driver split the quoted command apart.
     assert sent == dict(launch_path=tagged_as_sent(terminal.tags[0], "/usr/bin/xfce4-terminal", "--title=progress", "--geometry=150x45"),
                         session="session-2")
 
 
 async def test_a_launch_that_runs_its_own_copy_brings_its_window_to_the_members_screen(seat_tools):
-    # The acceptance's terminal wall: a name the shell finds, with --disable-server in the additional arguments.
     from raphael_core.computer import seat_view
     hub, vm, _ = seat_tools
     client, _ = hub.connections[vm.target(2).key]
@@ -1530,11 +1404,8 @@ async def test_two_members_launching_at_once_each_get_their_own_window(seat_tool
                                          call(hub, 2, "launch_app", dict(launch_path="xfce4-terminal --title=two")))
     assert first.ok and second.ok, (first.text, second.text)
     one, two, echo = terminal.titled("one"), terminal.titled("two"), terminal.titled("echo")
-    # Whichever launched first is the copy the other's window opens in.
     assert one["pid"] == two["pid"] == echo["pid"] == terminal.copy
     assert seat_view.holder(one["bounds"], 6) == 1 and seat_view.holder(two["bounds"], 6) == 2
-    # A window of the first launch that opens during the second launch is neither launch's to move, though the driver
-    # names it with the second launch's.
     assert echo["bounds"]["x"] == 2600
     assert f"window_id={one['window_id']} " in first.text and f"window_id={two['window_id']} " not in first.text
     assert f"window_id={two['window_id']} " in second.text and f"window_id={one['window_id']} " not in second.text
@@ -1542,7 +1413,6 @@ async def test_two_members_launching_at_once_each_get_their_own_window(seat_tool
 
 
 async def test_a_window_that_maps_after_the_driver_answered_is_waited_for_and_brought(seat_tools):
-    # A program still starting when the driver's 20 s are over: the driver answers with its process and no window.
     from raphael_core.computer import seat_view
     hub, vm, _ = seat_tools
     client, _ = hub.connections[vm.target(2).key]
@@ -1569,8 +1439,6 @@ async def test_a_launch_that_opens_nothing_is_the_drivers_refusal_in_the_members
 
 
 async def test_a_window_nothing_ties_to_the_launch_stays_where_it_opened_and_the_reply_says_so(seat_tools):
-    # The launch's own process still runs with no window when the driver answers; a window of another process, with no
-    # startup id, opens meanwhile.
     hub, vm, _ = seat_tools
     client, _ = hub.connections[vm.target(2).key]
     original = client.request
@@ -1588,7 +1456,6 @@ async def test_a_window_nothing_ties_to_the_launch_stays_where_it_opened_and_the
     result = await call(hub, 2, "launch_app", dict(name="xfce4-terminal", additional_arguments=["--title=plain"]))
     assert result.ok and not vm.move_window.await_count and client.rows[-1]["bounds"]["x"] == 2600
     assert "nothing ties to it" in result.text and "--disable-server" in result.text and "browser_open" in result.text
-    # A name the computer's shell finds as a program is launched by its path, tagged.
     sent = next(args for name, args in client.calls if name == "launch_app")
     tag = tag_of(sent)
     assert sent == dict(launch_path=tagged_as_sent(tag, "/usr/bin/xfce4-terminal"), additional_arguments=["--title=plain"],
@@ -1615,7 +1482,6 @@ def test_a_launch_is_tagged_so_that_its_windows_can_be_told_from_every_other_lau
     from raphael_core.computer import seat_launch
     tag = seat_launch.token()
     assert re.fullmatch(r"raphael-launch-[0-9a-f]{16}", tag) and tag != seat_launch.token()
-    # The program gets the words and arguments the driver would have given it untagged; env sets the tag.
     asked = dict(launch_path="xfce4-terminal  --title=a --hold", additional_arguments=["a b"], session="s")
     sent = seat_launch.tagged(asked, tag, "/usr/bin/xfce4-terminal")
     assert sent == dict(launch_path=tagged_as_sent(tag, "/usr/bin/xfce4-terminal", "--title=a", "--hold"),
@@ -1623,27 +1489,22 @@ def test_a_launch_is_tagged_so_that_its_windows_can_be_told_from_every_other_lau
     assert driver_runs(sent) == (["/usr/bin/xfce4-terminal", "--title=a", "--hold", "a b"],
                                  dict(DESKTOP_STARTUP_ID=tag, RAPHAEL_LAUNCH=tag))
     assert driver_runs(sent)[0][1:] == driver_runs(asked)[0][1:]
-    # What the first real-engine run refused: the driver split the quoted command apart, and sh read `'/usr/bin/...`.
     assert driver_runs(dict(launch_path=f"env DESKTOP_STARTUP_ID={tag} RAPHAEL_LAUNCH={tag} sh -c '/usr/bin/xfce4-terminal --disable-server'")) is None
     assert seat_launch.program(asked) == "xfce4-terminal" and seat_launch.program(dict(name="thunar")) == "thunar"
-    # A program the shell does not find is the driver's (a desktop entry, a file); a URL launch never is tagged.
     assert seat_launch.tagged(dict(name="Terminal Emulator"), tag) is None
     assert seat_launch.tagged(dict(name="thunar"), tag, "/usr/bin/thunar") == dict(launch_path=tagged_as_sent(tag, "/usr/bin/thunar"))
     assert seat_launch.program(dict(name="x", urls=["https://example.com"])) is None
     assert seat_launch.tagged(dict(name="x", urls=["https://example.com"]), tag, "/usr/bin/x") is None
     for path in ("./run.sh", "/opt/my tools/run", "/usr/bin/a=b"):
         assert seat_launch.tagged(dict(launch_path=path), tag, path) is None
-    # The driver turns on a Chromium-family browser's accessibility only when it runs the program itself.
     browser = seat_launch.tagged(dict(launch_path="google-chrome https://example.com"), tag, "/usr/bin/google-chrome")
     assert browser["additional_arguments"] == [seat_launch.ACCESSIBILITY]
     given = dict(launch_path="google-chrome", additional_arguments=[seat_launch.ACCESSIBILITY])
     assert seat_launch.tagged(given, tag, "/usr/bin/google-chrome")["additional_arguments"] == [seat_launch.ACCESSIBILITY]
-    # The tagged words copied back into a launch are unwrapped: one tag, this launch's.
     copied = seat_launch.tagged(dict(launch_path="xfce4-terminal --title=a"), seat_launch.token(), "/usr/bin/xfce4-terminal")["launch_path"]
     assert seat_launch.program(dict(launch_path=copied)) == "/usr/bin/xfce4-terminal"
     again = seat_launch.tagged(dict(launch_path=copied), tag, "/usr/bin/xfce4-terminal")["launch_path"]
     assert again == tagged_as_sent(tag, "/usr/bin/xfce4-terminal", "--title=a")
-    # The member reads its own command where the driver repeats the tagged one, in an answer and in a refusal.
     reply = driver_launched(again, 5, 5, [])
     shown = seat_launch.as_asked(reply, dict(launch_path=again), dict(launch_path="xfce4-terminal --title=a"))
     assert shown["content"][0]["text"] == "✅ Launched xfce4-terminal --title=a (pid 5) in background."
@@ -1655,8 +1516,6 @@ def test_a_launch_is_tagged_so_that_its_windows_can_be_told_from_every_other_lau
 @pytest.mark.parametrize("command", ["xfce4-terminal", "xfce4-terminal --title=a.b", "/usr/bin/xfce4-terminal --title=x",
                                      "xfce4-terminal --working-directory=/home/cua/workspace/notes.d"])
 def test_the_driver_reads_a_tagged_launch_as_it_reads_the_launch_untagged(command):
-    # The driver takes a window handed to a copy already running as the launch's by its class against the command, so
-    # a tagged launch must read the same; `env ... xfce4-terminal --title=a.b` would not (its first word is env).
     from raphael_core.computer import seat_launch
     tag = seat_launch.token()
     sent = seat_launch.tagged(dict(launch_path=command), tag, "/usr/bin/xfce4-terminal")
@@ -1667,19 +1526,18 @@ def test_the_driver_reads_a_tagged_launch_as_it_reads_the_launch_untagged(comman
 
 
 @pytest.mark.parametrize("mark,pid,expected", [
-    (dict(own="T"), 500, True),                    # a copy already running opened it for this launch
-    (dict(own="other", leader="T"), 41, False),    # opened for another launch, by this launch's own program
-    (dict(leader="T"), 500, True),                 # this launch's program's own window (GTK: on the client leader)
-    (dict(leader="other"), 41, False),             # a program another launch started
-    (dict(environ="T"), 500, True),                # a process this launch's program started
+    (dict(own="T"), 500, True),
+    (dict(own="other", leader="T"), 41, False),
+    (dict(leader="T"), 500, True),
+    (dict(leader="other"), 41, False),
+    (dict(environ="T"), 500, True),
     (dict(environ="other"), 500, False),
-    (dict(), 41, True),                            # the process the driver started
+    (dict(), 41, True),
     (None, 500, False),
 ])
 def test_a_window_is_a_launchs_by_its_startup_id_first_then_its_process(mark, pid, expected):
     from raphael_core.computer import seat_launch
     assert seat_launch.tied(mark, "T", pid, {41}) is expected
-    # A launch that could not be tagged has only its process.
     assert seat_launch.tied(mark, None, pid, {41}) is (pid == 41 and not (mark or {}).get("own") and not (mark or {}).get("leader"))
 
 
@@ -1692,7 +1550,6 @@ def test_the_marks_command_reads_the_window_its_leader_and_its_process(tmp_path)
     for pid, environ in ((500, b"HOME=/home/cua\0RAPHAEL_LAUNCH=raphael-launch-00000000000000aa\0"), (77, b"HOME=/home/cua\0")):
         (proc / str(pid)).mkdir(parents=True)
         (proc / str(pid) / "environ").write_bytes(environ)
-    # xprop as the image's prints it, for a window with its own id (600), one whose leader has it (601), and none (602).
     doubles = r'''xprop() {
   case "$2 $3" in
     "600 _NET_STARTUP_ID") echo '_NET_STARTUP_ID(UTF8_STRING) = "raphael-launch-00000000000000bb"' ;;
@@ -1725,11 +1582,11 @@ async def test_the_computer_answers_where_a_name_is_a_program_and_what_ties_wind
     vm.run_for = run_for
     assert await vm.command_path(target, "xfce4-terminal") == "/usr/bin/xfce4-terminal"
     assert sent[-1][-5:] == ["sh", "-c", 'command -v "$1"', "sh", "xfce4-terminal"]
-    assert await vm.command_path(target, "echo") is None           # a shell builtin is no program
+    assert await vm.command_path(target, "echo") is None
     assert await vm.command_path(target, "Terminal Emulator") is None
     assert await vm.command_path(target, "--help") is None and len(sent) == 3
     rows = [dict(window_id=600, pid=500), dict(window_id=601, pid=None), dict(window_id=0, pid=1)]
     assert await vm.launch_marks(target, rows) == {600: dict(own="raphael-launch-00000000000000bb", leader=None, environ=None)}
     assert sent[-1][-5:] == ["-c", seat_launch.MARKS, "sh", "600:500", "601:0"]
-    assert await vm.launch_marks(target, rows) == {}               # unreadable: nothing ties but the process
+    assert await vm.launch_marks(target, rows) == {}
     assert await vm.launch_marks(target, []) == {} and len(sent) == 5

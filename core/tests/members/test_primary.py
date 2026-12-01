@@ -1,5 +1,3 @@
-"""The unique primary contact also holds the chief role, read fresh by every Bot and brain."""
-
 import json
 import sqlite3
 
@@ -26,7 +24,6 @@ def flagged(rig):
 
 
 def primary(rig):
-    """The chief of staff as the store has it: 0 is nobody (Raphael is never it)."""
     return rig.service.primary_id()
 
 
@@ -35,9 +32,6 @@ async def refused(rig, params):
         await rig.call("members.set_primary", params)
     assert caught.value.code == INVALID_PARAMS
     return (caught.value.data or {}).get("kind")
-
-
-# --- one at a time, and kept ---------------------------------------------------------------------
 
 
 def test_the_method_is_registered(rig):
@@ -63,7 +57,6 @@ async def test_exactly_one_member_is_the_primary_and_choosing_another_moves_it(r
     assert rig.service.team_context(0, "en")["revision"] != before["revision"]
     await rig.call("members.set_primary", {"id": alice})
     assert flagged(rig) == [alice] and primary(rig) == alice
-    # Raphael is never chosen: it is the app's guide, not a slime
     assert await refused(rig, {"id": 0}) == "raphael"
     assert flagged(rig) == [alice]
 
@@ -73,7 +66,6 @@ async def test_the_window_is_told_the_primary_by_the_list_it_reads_the_roster_fr
     await rig.call("members.set_primary", {"id": alice})
     listed = await rig.call("members.list", {"ui_language": "en"})
     assert (listed["team_context"]["primary_id"], listed["team_context"]["chief_id"]) == (alice, alice)
-    # no member's row has a second opinion of it: the roster is the one place it is read from
     assert not any("primary" in key for member_view in listed["members"] for key in member_view)
 
 
@@ -162,8 +154,6 @@ async def test_raphaels_team_overview_names_the_primary_too(rig):
     assert (await rig.service.admin_tool(alice, "team_overview", {}))["primary_id"] == bob
 
 
-# --- choosing changes nothing else -----------------------------------------------------------------
-
 STATE = ("worker_tasks", "agent_turns", "agent_messages", "conversations", "rooms", "room_members", "room_messages",
          "room_exchanges", "room_reply_intents", "routines", "member_unread", "member_groups", "task_outbox", "settings")
 
@@ -186,7 +176,6 @@ async def test_choosing_a_primary_changes_no_room_task_exchange_conversation_or_
     submitted, state = list(rig.background.submitted), dump(rig)
     await rig.call("members.set_primary", {"id": ids[1]})
     await rig.call("members.set_primary", {"id": ids[0]})
-    # nothing was handed on, run again, ended or moved: every row of the work, the rooms and the threads is as it was
     assert dump(rig) == state
     assert rig.background.submitted == submitted
     assert rig.background.store.get(waiting).member_id == ids[0] and rig.background.store.get(done).state == "done"
@@ -198,13 +187,11 @@ async def test_new_room_membership_requires_the_current_chief(rig, exchange):
     listed = (await rig.call("rooms.list"))["rooms"]
     assert [sorted(r["member_ids"]) for r in listed] == [[rig.lead, *ids]] and listed[0]["membership_state"] == "ready"
     await rig.call("rooms.update", {"room_id": room["id"], "member_ids": ids})
-    # a room made by the primary's own choice, or by a meeting, has it as well
     with pytest.raises(RpcError):
         await rig.call("rooms.create", {"name": "No chief", "member_ids": [rig.lead, ids[1]]})
     assert (await exchange.meeting({"member_ids": [rig.lead, *ids], "agenda": "Plan"}, "en", meeting_source(rig, 7)))["member_ids"] == [rig.lead, *ids]
-    # and it is still there once the primary has been deleted
     await rig.call("members.delete", {"id": ids[0]})
-    assert rig.service.primary_id() == rig.lead  # the role went to the next slime in the sidebar's order
+    assert rig.service.primary_id() == rig.lead
     rooms = (await rig.call("rooms.list"))["rooms"]
     assert next(r for r in rooms if r["id"] == room["id"])["membership_state"] == "needs_adjustment"
     assert next(r for r in rooms if r["id"] != room["id"])["membership_state"] == "ready"
@@ -230,7 +217,6 @@ async def test_the_exchange_runs_the_same_whenever_the_primary_changes(rig, exch
     if switch == "back to the lead":
         await rig.call("members.set_primary", {"id": alice})
         await rig.call("members.set_primary", {"id": rig.lead})
-    # the same members spoke in the same order, and no one sums up by being the chief
     assert [turn["member_id"] for turn in rig.background.submitted] == [rig.lead, alice, bob]
     result = await history(rig, room)
     assert result["exchange"]["state"] == "done"
@@ -262,11 +248,7 @@ async def test_every_room_turn_carries_the_current_primary_and_chief(rig, exchan
     assert snapshot_of(rig.background.submitted[-1]["text"])["chief_id"] == bob
 
 
-# --- every Bot and every brain is told the primary, from the roster alone -----------------------------------
-
-
 def says(prompt):
-    """The lines of a roster prompt about the primary contact."""
     return prompt.split("\nPrimary contact: ")[1].split("\nApps:")[0] if "\nPrimary contact: " in prompt else ""
 
 
@@ -279,13 +261,9 @@ async def test_the_roster_names_the_primary_to_each_kind_of_speaker(rig):
     for text in (for_alice, for_bob, for_raphael):
         assert text.startswith('"Alice" (id %d).' % alice) and "This member is the default contact" in text
         assert "same owner-private abilities as every member" in text
-    # the primary dispatches what it is given
     assert "That is you" in for_alice and "handoff" in for_alice and "do only your own work yourself" in for_alice
-    # another member forwards work to the colleague it belongs to, and what it cannot place to the primary
     assert "That is you" not in for_bob and "hand it to the primary contact" in for_bob and "ask_member" in for_bob
-    # Raphael, when it is not the primary, is told what every member is
     assert "That is you" not in for_raphael and "hand it to the primary contact" in for_raphael
-    # administration is nobody's alone: every speaker has the same tools
     assert not any("administer" in text for text in (for_alice, for_bob, for_raphael))
 
 
@@ -312,7 +290,6 @@ async def test_the_prompt_follows_the_roster_at_once_and_a_roster_that_kept_the_
     await rig.call("members.set_primary", {"id": bob})
     fresh = roster_prompt(rig.service, speaker, "en")
     assert '"Alice" (id %d)' % alice in old and '"Bob" (id %d)' % bob in fresh and "That is you" in fresh
-    # what a brain keeps from before is plainly not the roster any more: its revision and its primary differ
     kept = json.loads(old.split("<team_roster>\n")[1].split("\n</team_roster>")[0])
     now = rig.service.team_context(bob, "en")
     assert (kept["primary_id"], kept["revision"]) != (now["primary_id"], now["revision"])
@@ -333,8 +310,6 @@ async def test_an_api_turn_of_a_member_is_told_the_primary_of_that_moment(setup,
     await typed(rig, "Hello", one.id, language="en")
     team.members.store.set_primary(other.id)
     await typed(rig, "Again", one.id, language="en")
-    # The team comes with each turn's message, so the member reads the primary of that moment while its system
-    # prompt stays the one the provider cached.
     first, second = (call["messages"][1]["content"] for call in client.chat_calls)
     assert says(first).startswith('"Teacher" (id %d).' % one.id) and says(second).startswith('"Coach" (id %d).' % other.id)
     assert "hand it to the primary contact" in says(second)

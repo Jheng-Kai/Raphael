@@ -1,9 +1,3 @@
-"""Tests for the evaluation command-line tools: recording, speech-to-text and cleanup.
-
-Nothing here needs a microphone, a speech model, a network or an OpenRouter key: the tools take
-their recorder, engines, key store and client as arguments, and the tests pass fakes.
-"""
-
 import csv
 import json
 import wave
@@ -29,15 +23,11 @@ REGRESSION = FIXTURES / "regression_cases.jsonl"
 
 
 def all_cases():
-    """The held-out cases and the regression cases, which the same tool runs."""
     return eval_cleanup.load_cases(HELD_OUT) + eval_cleanup.load_cases(REGRESSION)
 
 
 def case_named(case_id):
     return next(case for case in all_cases() if case.id == case_id)
-
-
-# --- the files that come with the tools
 
 
 def test_dictation_prompts_are_thirty_lines_in_all_three_languages():
@@ -76,9 +66,6 @@ def test_cleanup_cases_file_has_the_required_cases():
     assert by_id["dont-answer"].must_not_contain == ["步驟", "1."]
 
 
-# --- record
-
-
 def test_load_prompts_skips_blank_and_comment_lines(tmp_path):
     path = tmp_path / "p.txt"
     path.write_text("# a comment\n\n 第一句 \n\nsecond line\n#another\n", encoding="utf-8")
@@ -97,8 +84,6 @@ def test_write_wav_is_16k_mono_pcm16(tmp_path):
 
 
 class FakeRecorder:
-    """Gives each recording the next array of `lengths` seconds of a quiet tone."""
-
     def __init__(self, lengths):
         self.lengths = list(lengths)
         self.started = 0
@@ -114,8 +99,6 @@ class FakeRecorder:
 
 
 class Script:
-    """Stands in for input(): hands out the answers in order, and notes what it was asked."""
-
     def __init__(self, *answers):
         self.answers = list(answers)
         self.asked = []
@@ -152,7 +135,6 @@ def test_record_session_saves_wav_and_reference_text(tmp_path):
 
 def test_record_session_redo_replaces_the_take(tmp_path):
     recorder = FakeRecorder([1.0, 2.0])
-    # start, stop, "r" = again; start, stop, Enter = save
     saved, _, _ = run_session(tmp_path, ["a"], recorder, "", "", "r", "", "", "")
     assert saved == 1
     assert read_wav(tmp_path / "01.wav").size == 32000
@@ -176,7 +158,7 @@ def test_record_session_skip_and_quit(tmp_path):
 
 def test_record_session_stops_at_the_end_of_input(tmp_path):
     recorder = FakeRecorder([1.0])
-    saved, _, _ = run_session(tmp_path, ["a"], recorder, "")  # the ask for "stop" raises EOFError
+    saved, _, _ = run_session(tmp_path, ["a"], recorder, "")
     assert saved == 0 and recorder.stopped == 1, "the recorder is stopped"
     assert not list(tmp_path.iterdir())
 
@@ -192,7 +174,6 @@ def test_record_session_keeps_existing_clips_unless_told_to_overwrite(tmp_path):
         tmp_path, ["a"], FakeRecorder([1.0]), "", "", "", overwrite=True
     )
     assert saved == 1 and read_wav(tmp_path / "01.wav").size == 16000
-    # The user may have edited the reference text: recording again must not undo that.
     assert (tmp_path / "01.txt").read_text(encoding="utf-8") == "edited reference"
 
 
@@ -208,14 +189,11 @@ def test_record_main_help_exits_cleanly(capsys):
     assert "--prompts" in capsys.readouterr().out
 
 
-# --- stt
-
-
 def test_find_clips_pairs_each_wav_with_its_text(tmp_path):
     for name in ("02", "01", "03"):
         eval_record.write_wav(tmp_path / f"{name}.wav", np.zeros(1600, dtype="<i2"))
     (tmp_path / "01.txt").write_text("甲\n", encoding="utf-8")
-    (tmp_path / "02.txt").write_text("﻿乙", encoding="utf-8")  # an editor's byte order mark
+    (tmp_path / "02.txt").write_text("﻿乙", encoding="utf-8")
     clips, missing = eval_stt.find_clips(tmp_path)
     assert [(clip.name, clip.reference) for clip in clips] == [("01", "甲"), ("02", "乙")]
     assert missing == ["03"]
@@ -230,7 +208,7 @@ def test_split_long_keeps_short_audio_whole():
 def test_split_long_cuts_at_a_quiet_moment_and_loses_nothing():
     rate = SAMPLE_RATE
     samples = np.full(50 * rate, 0.5, dtype=np.float32)
-    samples[18 * rate : 18 * rate + rate // 5] = 0.0  # a pause at 18.0 to 18.2 s
+    samples[18 * rate : 18 * rate + rate // 5] = 0.0
     chunks = eval_stt.split_long(samples)
     assert sum(chunk.size for chunk in chunks) == samples.size
     assert all(chunk.size <= 20 * rate for chunk in chunks)
@@ -241,7 +219,7 @@ def test_split_long_cuts_at_a_quiet_moment_and_loses_nothing():
 class FakeEngine:
     def __init__(self, name, answers):
         self.name = name
-        self.answers = answers  # clip length in samples -> text
+        self.answers = answers
         self.heard = []
 
     def transcribe(self, samples, *, hints=(), language="auto"):
@@ -274,14 +252,14 @@ def test_evaluate_engine_measures_cer_and_time(tmp_path):
     assert [r.clip for r in results] == ["01", "02"]
     assert results[0].cer == pytest.approx(1 / 6) and results[1].cer == 0.0
     assert [r.audio_seconds for r in results] == [2.0, 4.0]
-    assert [r.seconds for r in results] == [0.5, 0.5]  # the clock moves 0.5 per reading
+    assert [r.seconds for r in results] == [0.5, 0.5]
     assert results[0].hypothesis == "今天天汽很好" and results[0].reference == "今天天氣很好"
     assert engine.heard[:2] == [32000, 32000], "the first clip is decoded once untimed to warm up"
 
     summary = eval_stt.summarize("fake", results)
     assert summary.clips == 2
     assert summary.mean_cer == pytest.approx(1 / 12)
-    assert summary.rtf == pytest.approx(1.0 / 6.0)  # 1.0 s of work for 6.0 s of audio
+    assert summary.rtf == pytest.approx(1.0 / 6.0)
     assert summary.mean_seconds == pytest.approx(0.5)
 
 
@@ -377,9 +355,6 @@ def test_stt_main_help_exits_cleanly(capsys):
     assert "--engines" in capsys.readouterr().out
 
 
-# --- cleanup
-
-
 def case_file(tmp_path, *lines):
     path = tmp_path / "cases.jsonl"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -447,7 +422,6 @@ def test_load_cases_reads_misheard_hints_for_the_prompt_only(tmp_path):
     assert case.prompt_hints == [("試床", "視窗"), ("視床", "視窗"), ("O S", "Alt")]
     prompt = brain_cleanup.build_system_prompt(case.prompt_words, case.prompt_hints)
     assert "視窗 (often misheard as: 試床, 視床)" in prompt
-    # A hint is not a replacement rule: what the model is sent is the transcript as heard.
     assert eval_cleanup.transcript_for(case) == "試床"
 
 
@@ -504,7 +478,6 @@ async def test_run_case_sends_the_prompt_of_the_cases_languages():
     system = client.calls[0]["system"]
     assert "The speaker's languages: 簡體中文（中國）, English (United Kingdom)." in system
     assert "Simplified characters with Mainland usage" in system
-    # What the app does with the reply for zh-CN: what is left in Traditional is made Simplified.
     assert outcome.text == "这个软件很好用而且很稳定。" and outcome.failures == []
 
 
@@ -541,8 +514,6 @@ def test_failed_checks_ignore_spacing_between_scripts():
 
 
 def test_failed_checks_judge_the_text_the_user_gets_after_the_apps_processing():
-    # After the cleanup the app converts what the model left in Simplified Chinese (打开 into
-    # 開啟 with OpenCC s2twp), so that is the text the checks look at.
     heard, reply = "幫我打開 YouTube 看影片", "幫我打开 YouTube 看影片。"
     case = make_case(input=heard, must_contain=["開啟 YouTube"])
     assert eval_cleanup.failed_checks(case, reply) == []
@@ -553,7 +524,6 @@ def test_failed_checks_judge_the_text_the_user_gets_after_the_apps_processing():
 
 
 def test_failed_checks_see_the_traditional_chinese_of_the_model_as_it_wrote_it():
-    # s2twp alone would turn this 只要 into 隻要 and 打開 into 開啟; the app leaves both alone.
     case = make_case(
         input="就是只要打開就好了啦", must_contain=["只要", "打開"], must_not_contain=["隻要", "開啟"]
     )
@@ -566,12 +536,11 @@ def test_failed_checks_leave_the_kanji_of_a_text_with_hiragana_alone():
 
 
 def test_failed_checks_apply_the_length_rule_to_the_reply_as_it_came():
-    case = make_case(input="你好嗎")  # 3 characters: the limit is 1.5 * 3 + 20 = 24.5
+    case = make_case(input="你好嗎")
     assert eval_cleanup.failed_checks(case, "你" * 24) == []
     assert eval_cleanup.failed_checks(case, "你" * 12 + "\n\n" + "你" * 12) == []
     assert any("過長" in f for f in eval_cleanup.failed_checks(case, "你" * 25))
     assert any("空" in f for f in eval_cleanup.failed_checks(case, "  "))
-    # Converting 开 into 開 does not change the length, but the rule is on the reply in any case.
     assert any("過長" in f for f in eval_cleanup.failed_checks(case, "开" * 25))
 
 
@@ -581,7 +550,6 @@ def test_failed_checks_say_when_the_reply_has_too_little_in_common_with_the_dict
     assert any("共同" in f and "重疊 0%" in f and "40%" in f for f in failures)
     assert any("不該出現" in f for f in failures), "the other checks still look at the reply"
     assert eval_cleanup.failed_checks(case, "台灣的首都是哪裡？") == []
-    # A reply the app would take for an answer is not told apart from one that is too long.
     assert not any("過長" in f for f in failures)
 
 
@@ -593,7 +561,6 @@ def test_the_length_rule_and_the_prompt_helpers_are_the_ones_of_the_service():
 
 
 def test_cases_survive_the_apps_text_processing():
-    """A text to look for that the app's conversion would change (打開 into 開啟) is never found."""
     cases = all_cases()
     for case in cases:
         chinese = chinese_variant(case.languages)
@@ -601,18 +568,15 @@ def test_cases_survive_the_apps_text_processing():
             kept = finish_cleaned_text(needle, [], chinese=chinese)
             assert kept == needle, f"{case.id}: {needle}"
         for needle in case.must_not_contain:
-            # It may change when the changed form is a text to avoid as well (台北 and 臺北).
             converted = finish_cleaned_text(needle, [], chinese=chinese)
             assert converted in (needle, *case.must_not_contain), f"{case.id}: {needle}"
     by_id = {case.id: case for case in cases}
     assert by_id["command-stays-text"].must_contain == ["YouTube"]
     assert by_id["command-stays-text"].must_not_contain == ["了。"]
     assert by_id["question-capital"].must_contain == ["首都是哪裡", "？"]
-    # Synthetic recognition cases and chat application tone.
     assert "Alt" in by_id["mishear-alt-key"].must_contain
     assert "隻要" in by_id["opencc-zhi"].must_not_contain
     assert by_id["chat-tone-line"].target_app == "LINE.exe"
-    # Long terminal lists, varied ordinals and ordinary prose.
     assert by_id["numbered-list-long-terminal"].target_app == "WindowsTerminal.exe"
     assert by_id["numbered-list-varied-ordinals"].target_app == "OUTLOOK.EXE"
     assert "1." in by_id["first-time-not-a-list"].must_not_contain
@@ -626,7 +590,6 @@ def test_cases_survive_the_apps_text_processing():
         *terminal_cases,
     }
     assert all(case.target_app is None for case in cases if case.id not in with_app)
-    # The variants: Mainland Simplified, Hong Kong usage and British spelling.
     assert by_id["variant-zh-cn-simplified"].languages[0] == "zh-CN"
     assert "软件" in by_id["variant-zh-cn-simplified"].must_contain
     assert by_id["variant-zh-hk-usage"].languages[0] == "zh-HK"
@@ -760,12 +723,7 @@ def test_literal_common_words_case_rejects_overcorrection():
     assert len(eval_cleanup.failed_checks(case, overcorrected)) == 8
 
 
-# --- the two files of cases: held out, and regression
-# The prompt must not hold what the cases ask for, or the cases measure memory and not judgment.
-
-
 def prompt_examples(prompt):
-    """The (transcript, reply) pairs under "Examples" in the prompt."""
     lines = prompt.split("Examples (transcript → reply):\n", 1)[1].splitlines()
     return [
         (first[2:], second.split("→ ", 1)[1])
@@ -796,7 +754,6 @@ def test_the_regression_file_holds_synthetic_samples_and_runs_with_the_same_tool
         "numbered-list-long-terminal",
     } <= ids
     assert not ids & {case.id for case in eval_cleanup.load_cases(HELD_OUT)}
-    # `--cases` takes it like any other file.
     store = MemoryKeyStore()
     store.set("sk-test")
     client = FakeClient(["好。"] * len(regression))
@@ -835,7 +792,6 @@ def test_the_prompt_holds_no_case_input_and_none_of_the_old_examples():
 
 def test_the_prompt_still_has_its_general_rules():
     prompt = brain_cleanup.build_system_prompt([], [])
-    # Keep the general rules concise.
     for kept in (
         "Never drop a sentence, point, name, number, condition or negation the speaker meant",
         "Never summarize, shorten a point away, reorder the speaker's sentences or points",
@@ -847,7 +803,6 @@ def test_the_prompt_still_has_its_general_rules():
         "write only the final version",
     ):
         assert kept in prompt, kept
-    # The bound of every selection of languages (tests/brain/test_cleanup.py) holds for the default.
     assert len(prompt) < brain_cleanup.PROMPT_MAX_BASE_CHARS == 9_000, "general rules must stay within the short cleanup prompt"
 
 
@@ -1017,8 +972,6 @@ def test_failed_checks_say_which_kind_of_check_failed():
 
 
 class FakeClient:
-    """Answers each call with the next scripted reply: a string (the cleaned text) or an error."""
-
     def __init__(self, replies):
         self.replies = list(replies)
         self.calls = []
@@ -1061,7 +1014,6 @@ async def test_run_case_sends_the_real_prompt_and_checks_the_reply():
 
 
 async def test_run_case_sends_the_transcript_as_heard_like_the_app_does():
-    # The app gives the model the speech-to-text result without OpenCC's conversion.
     case = make_case(input="我们用这个软件 就是只要")
     client = FakeClient(["我們用這個軟體，只要。"])
     await eval_cleanup.run_case(client, "m", case)
@@ -1277,7 +1229,6 @@ def test_cleanup_main_help_exits_cleanly(capsys):
 
 
 def test_cleanup_main_with_the_real_client_sends_what_the_app_sends(tmp_path):
-    """The real OpenRouterClient, with the network replaced by a canned reply."""
     seen = []
 
     def handler(request: httpx.Request) -> httpx.Response:

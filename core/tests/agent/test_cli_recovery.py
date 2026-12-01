@@ -1,5 +1,3 @@
-"""A broken CLI continues from receipts, never by replaying tools in the harness."""
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -31,7 +29,7 @@ def recovery_rig(monkeypatch, tmp_path, play, *, brain="codex", sessions=None, m
 
     async def execute(identifier, name, arguments):
         effects.append((name, arguments))
-        if not name.endswith("_look"):  # a tool that ends in _look only reads; any other changes something
+        if not name.endswith("_look"):
             made.append(name)
         return ToolOutcome(True, content="Saved receipt 17; file draft.txt exists.")
 
@@ -195,7 +193,6 @@ async def test_turns_sharing_a_native_session_are_serialized(monkeypatch, tmp_pa
         thinking=lambda text: None, event=lambda value: None, execute=rig.loop.execute)
     first = asyncio.create_task(rig.loop.run())
     await asyncio.wait_for(entered.wait(), 5)
-    # Two turns for the same persistent session cannot start native children concurrently.
     second = asyncio.create_task(second_loop.run())
     try:
         await asyncio.sleep(.05)
@@ -366,7 +363,6 @@ async def test_after_reads_alone_a_failing_cli_has_done_nothing_and_gets_only_th
     monkeypatch.setattr(cli, "RATE_LIMIT_WAITS_S", (0., 0., 0.))
     monkeypatch.setattr(cli, "PATIENT_WAITS", (0., 0., 0., 0.))
     result = await rig.loop.run()
-    # The first try and the three of a question that has done nothing; what it read goes with each of them.
     assert len(rig.calls) == 4 and not rig.loop.acted and rig.loop.failure == "network"
     assert "notes_look" in rig.calls[3]["user"] and "Recorded steps: 4 completed" in result.final
 
@@ -378,7 +374,7 @@ async def test_after_reads_alone_a_failing_cli_has_done_nothing_and_gets_only_th
     monkeypatch.setattr(cli, "RATE_LIMIT_WAITS_S", (0., 0., 0.))
     monkeypatch.setattr(cli, "PATIENT_WAITS", (0., 0., 0., 0.))
     await rig.loop.run()
-    assert len(rig.calls) == 8 and rig.loop.acted  # the quick waits, then the patient ones
+    assert len(rig.calls) == 8 and rig.loop.acted
 
 
 async def test_original_answer_is_published_and_unread_addition_stays_ticketed(monkeypatch, tmp_path):
@@ -512,7 +508,6 @@ async def test_large_recovery_context_is_bounded_and_preserves_uncertain_steps(m
 
 
 async def checked_turn(monkeypatch, tmp_path, second_answer):
-    """A member changes its computer and answers without looking; told to check, it looks and answers again."""
     shown = []
 
     async def play(loop, attempt):
@@ -533,7 +528,6 @@ async def checked_turn(monkeypatch, tmp_path, second_answer):
 
 
 async def test_a_turn_started_again_for_the_completion_check_says_its_answer_once(monkeypatch, tmp_path):
-    # The same answer used to stand in the conversation twice, as two bubbles.
     assert await checked_turn(monkeypatch, tmp_path, "Saved.") == ["Saved."]
 
 
@@ -543,7 +537,6 @@ async def test_what_the_check_changed_in_the_answer_is_still_said(monkeypatch, t
 
 
 async def test_a_page_that_was_opened_needs_no_second_read_before_the_answer(monkeypatch, tmp_path):
-    # browser_open answers with the page: asked to read it again, every such turn was started a second time.
     shown = []
 
     async def play(loop, attempt):

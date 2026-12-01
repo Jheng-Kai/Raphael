@@ -1,5 +1,3 @@
-"""Remote screen regressions with fake Docker, SSH and HTTP only."""
-
 import asyncio
 import copy
 from unittest.mock import AsyncMock
@@ -205,7 +203,6 @@ async def test_shared_forward_is_probed_and_connects_to_published_port(remote, m
     shared.endpoint.return_value = "unix://fake/docker.sock"
     vm.remote_sessions[target.remote] = shared
     async def probe(port):
-        # Exercise the local forward against fake SSH streams, with no remote host.
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
         writer.write(b"GET /vnc.html HTTP/1.0\r\n\r\n")
         await writer.drain()

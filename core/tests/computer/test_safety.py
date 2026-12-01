@@ -1,5 +1,3 @@
-"""The rules a step on the owner's desktop is judged by: hand-off, a yes first, and the keys."""
-
 import re
 from pathlib import Path
 
@@ -44,7 +42,6 @@ def test_a_chord_of_the_allowlist_is_read_in_one_spelling(text, chord):
         ("ctrl+esc", "system"),
         ("alt+space", "system"),
         ("ctrl+alt+t", "system"),
-        # closing a tab, a window or the app: Raphael never closes anything
         ("ctrl+w", "system"),
         ("Ctrl+Shift+W", "system"),
         ("ctrl+f4", "system"),
@@ -77,7 +74,6 @@ def test_the_shell_refuses_the_same_closing_chords():
     body = re.search(r"const CLOSE_LETTERS: &\[char\] = &\[(.*?)\];", keys_rs.read_text(encoding="utf-8"), re.S)
     assert body, "keys.rs has CLOSE_LETTERS"
     assert tuple(re.findall(r"'(.)'", body.group(1))) == safety._CLOSE_LETTERS
-    # with Alt or Shift alone the letters are an app's menu or typing, not closing
     assert parse_chord("alt+w") == ("alt", "w")
     assert parse_chord("ctrl+e") == ("ctrl", "e")
 
@@ -129,7 +125,6 @@ def test_an_ordinary_button_runs(name):
 def test_a_password_field_is_the_owners_whatever_it_is_called():
     assert judge(action="type", declared_final=False, name="Box", role="Edit", password=True) == HANDOFF
     assert judge(action="click", declared_final=True, name="x", role="Edit", password=True) == HANDOFF
-    # typing or keys with no element reach the focused field
     assert judge(action="type", declared_final=False, focused_password=True) == HANDOFF
     assert judge(action="keys", declared_final=False, chord=("ctrl", "v"), focused_password=True) == HANDOFF
 
@@ -152,14 +147,12 @@ def test_enter_in_a_message_box_sends_and_asks_first():
         == CONFIRM
     )
     assert judge(action="keys", declared_final=False, chord=("enter",), name="Message", role="Edit") == CONFIRM
-    # Enter in a box that is no message box, or on a button, runs
     assert judge(action="keys", declared_final=False, chord=("enter",), focused_name="檔名", focused_role="Edit") is None
     assert judge(action="keys", declared_final=False, chord=("enter",), focused_name="Message", focused_role="Button") is None
 
 
 @pytest.mark.parametrize("text", ["hi\nthere", "hi\r\n", "line\rline", "a b", "a b", "end\x0b", "a\x85b"])
 def test_typing_a_line_break_may_press_enter_and_asks_first(text):
-    # the shell types a line break as Enter, which sends a chat message or a form
     assert judge(action="type", declared_final=False, text=text) == CONFIRM
     assert judge(action="type", declared_final=False, name="檔名", role="Edit", text=text) == CONFIRM
     assert judge(action="type", declared_final=False, focused_name="Body", focused_role="Document", text=text) == CONFIRM
@@ -173,7 +166,6 @@ def test_typing_on_one_line_runs():
 @pytest.mark.parametrize("chord", [("enter",), ("space",), ("ctrl", "v"), ("backspace",)])
 def test_keys_on_the_focused_sign_in_payment_or_code_are_the_owners(name, chord):
     assert judge(action="keys", declared_final=False, chord=chord, focused_name=name, focused_role="Button") == HANDOFF
-    # the element named is the one the keys reach (the shell focuses it first)
     assert judge(action="keys", declared_final=False, chord=chord, name=name, role="Edit") == HANDOFF
 
 
@@ -192,11 +184,8 @@ def test_keys_that_only_move_away_from_a_sign_in_run(chord):
 def test_enter_or_space_on_the_focused_button_that_sends_deletes_or_buys_asks_first(chord, name):
     assert judge(action="keys", declared_final=False, chord=chord, focused_name=name, focused_role="Button") == CONFIRM
     assert judge(action="keys", declared_final=False, chord=chord, name=name, role="Button") == CONFIRM
-    # other keys on it change nothing
     assert judge(action="keys", declared_final=False, chord=("tab",), focused_name=name, focused_role="Button") is None
 
-
-# --- keys that delete what is selected -------------------------------------------------------------
 
 DELETING = [("delete",), ("ctrl", "delete"), ("shift", "delete"), ("ctrl", "shift", "delete"), ("backspace",),
             ("ctrl", "backspace"), ("shift", "backspace"), ("ctrl", "d")]  # fmt: skip
@@ -206,18 +195,14 @@ EDITABLE = frozenset({"value"})
 
 @pytest.mark.parametrize("chord", DELETING)
 def test_keys_that_delete_what_is_selected_ask_first_away_from_a_text_field(chord):
-    # a file selected in File Explorer, a mail in a list, a row of a table: Delete deletes it
     for role in ("ListItem", "DataItem", "TreeItem", "List", "Pane", "Button"):
         assert judge(action="keys", declared_final=False, chord=chord, focused_name="report.docx",
                      focused_role=role, focused_actions=SELECTED) == CONFIRM, role  # fmt: skip
         assert judge(action="keys", declared_final=False, chord=chord, name="report.docx", role=role,
                      actions=SELECTED) == CONFIRM, role  # fmt: skip
-    # nothing known to have the focus: the keys may reach anything
     assert judge(action="keys", declared_final=False, chord=chord) == CONFIRM
-    # a document that cannot be edited (a mail's reading pane, a web page): Delete deletes the mail
     assert judge(action="keys", declared_final=False, chord=chord, focused_name="Message body",
                  focused_role="Document", focused_actions=frozenset({"scroll", "text"})) == CONFIRM  # fmt: skip
-    # a field that is read only
     assert judge(action="keys", declared_final=False, chord=chord, name="Subject", role="Edit") == CONFIRM
 
 
@@ -228,7 +213,6 @@ def test_keys_that_delete_inside_a_text_field_only_edit_and_run(chord):
     assert judge(action="keys", declared_final=False, chord=chord, name="檔名", role="Edit", actions=EDITABLE) is None
     assert judge(action="keys", declared_final=False, chord=chord, focused_name="Body",
                  focused_role="Document", focused_actions=frozenset({"value", "scroll"})) is None  # fmt: skip
-    # the element named is the one the keys reach, whatever has the focus
     assert judge(action="keys", declared_final=False, chord=chord, name="report.docx", role="ListItem",
                  actions=SELECTED, focused_name="Search", focused_role="Edit",
                  focused_actions=EDITABLE) == CONFIRM  # fmt: skip
@@ -249,34 +233,25 @@ def test_the_shell_refuses_the_same_deleting_keys_away_from_a_text_field():
     keys_rs = Path(__file__).resolve().parents[3] / "app" / "src-tauri" / "src" / "computer" / "keys.rs"
     source = keys_rs.read_text(encoding="utf-8")
     assert "pub fn deletes_items(self) -> bool" in source
-    # the rule both sides keep: Delete or Backspace without Alt, and Ctrl+D alone
     assert all(safety.deletes_items(chord) for chord in DELETING)
     for chord in [("alt", "delete"), ("alt", "backspace"), ("ctrl", "shift", "d"), ("alt", "d"), ("enter",)]:
         assert not safety.deletes_items(chord), chord
 
 
-# --- what the keys reach when the look knows no focus, and an element with no name ----------------
-
-
 @pytest.mark.parametrize("chord", [("enter",), ("space",)])
 def test_enter_or_space_with_no_element_and_no_known_focus_asks_first(chord):
-    # a window looked at in the background: once it comes to the front, the focus may be on Send
     assert judge(action="keys", declared_final=False, chord=chord) == CONFIRM
-    # with a focus the look knows, it is judged by that
     assert judge(action="keys", declared_final=False, chord=chord, focused_name="七", focused_role="Button") is None
-    # other keys with no known focus run as before
     assert judge(action="keys", declared_final=False, chord=("ctrl", "s")) is None
     assert judge(action="keys", declared_final=False, chord=("tab",)) is None
 
 
 def test_an_element_named_without_a_name_is_still_the_target():
-    # a plain search box with no accessible name, while the look's focus is on a password field
     unnamed = {"name": "", "role": "Edit", "actions": EDITABLE}
     elsewhere = {"focused_name": "Password", "focused_role": "Edit", "focused_password": True}
     assert judge(action="type", declared_final=False, text="cats", **unnamed, **elsewhere) is None
     assert judge(action="keys", declared_final=False, chord=("ctrl", "a"), **unnamed, **elsewhere) is None
     assert judge(action="keys", declared_final=False, chord=("delete",), **unnamed, **elsewhere) is None
-    # and is judged as itself: an unnamed list item takes Delete only with a yes
     assert judge(action="keys", declared_final=False, chord=("delete",), name="", role="ListItem",
                  focused_name="Search", focused_role="Edit", focused_actions=EDITABLE) == CONFIRM  # fmt: skip
 
@@ -298,19 +273,14 @@ def test_the_shell_judges_the_live_focus_by_the_same_send_words():
     assert rust_list("CLOSE_CJK") == safety._CLOSE_CJK
 
 
-# --- Enter and Space with modifiers press too; nothing that closes is pressed ------------------------
-
 PRESSES = [("shift", "enter"), ("shift", "space"), ("alt", "enter"), ("ctrl", "space"), ("ctrl", "shift", "space")]
 
 
 @pytest.mark.parametrize("chord", PRESSES)
 def test_enter_or_space_with_modifiers_on_a_send_button_asks_first(chord):
-    # Shift+Enter or Shift+Space still presses the button with the focus
     assert judge(action="keys", declared_final=False, chord=chord, focused_name="Send", focused_role="Button") == CONFIRM
     assert judge(action="keys", declared_final=False, chord=chord, name="Delete", role="Button") == CONFIRM
-    # with no element named and no known focus, it may press Send
     assert judge(action="keys", declared_final=False, chord=chord) == CONFIRM
-    # on an ordinary button it runs
     assert judge(action="keys", declared_final=False, chord=chord, focused_name="七", focused_role="Button") is None
 
 
@@ -322,11 +292,9 @@ def test_shift_enter_in_a_message_box_asks_first_too():
 @pytest.mark.parametrize("name", ["Close", "Close tab", "CLOSE_WINDOW", "Exit", "Quit", "關閉", "关闭", "閉じる"])
 def test_a_button_that_closes_a_window_a_tab_or_the_app_is_never_pressed(name):
     assert judge(action="click", declared_final=False, name=name, role="Button") == REFUSE
-    # not even with final: Raphael closes nothing
     assert judge(action="click", declared_final=True, name=name, role="Button") == REFUSE
     for chord in [("enter",), ("space",), ("shift", "enter")]:
         assert judge(action="keys", declared_final=False, chord=chord, focused_name=name, focused_role="Button") == REFUSE
-    # moving away from it is fine
     assert judge(action="keys", declared_final=False, chord=("tab",), focused_name=name, focused_role="Button") is None
 
 

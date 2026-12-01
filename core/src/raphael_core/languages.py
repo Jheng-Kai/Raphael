@@ -1,23 +1,9 @@
-"""The dictation languages the user can choose, with their regional variants.
-
-The `languages` setting is a list of the ids below, in the user's order of priority. Speech-to-text
-always detects the spoken languages; the selection only chooses their written variants. Each group
-holds variants of one language (its Chinese written forms, its kinds of English); at most one
-variant of a group may be chosen, since they would contradict each other in how the text is
-written.
-
-This is plain data shared by the brain and the device side; it calls nothing.
-"""
-
 from collections.abc import Sequence
 from typing import Any
 
 MAX_LANGUAGES = 5
 DEFAULT_LANGUAGES: tuple[str, ...] = ("zh-TW",)
 
-# (group id, group name, ((variant id, name, note), ...)). Names are in the language's own form;
-# the Chinese ones are in Traditional characters, as the rest of the app's copy is. A note says how
-# a variant is written when variants of one language differ in spelling, script or usage.
 _GROUPS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] = (
     (
         "zh",
@@ -62,21 +48,13 @@ LANGUAGE_IDS: tuple[str, ...] = tuple(v[0] for _, _, variants in _GROUPS for v i
 _GROUP_OF = {v[0]: group for group, _, variants in _GROUPS for v in variants}
 _NAME_OF = {v[0]: v[1] for _, _, variants in _GROUPS for v in variants}
 
-# The Chinese written forms: the text is converted to the script of the one chosen.
 CHINESE_VARIANTS = ("zh-TW", "zh-HK", "zh-CN", "yue-HK")
 
-# The code speech-to-text is told for each id: ISO 639-1, except Cantonese, which has none.
 _ISO_CODE = {language_id: language_id.split("-")[0] for language_id in LANGUAGE_IDS}
 STT_CODES: tuple[str, ...] = tuple(dict.fromkeys(_ISO_CODE.values()))
 
 
 def checked_languages(key: str, value: Any) -> list[str]:
-    """`value` as a new list, if it is a valid selection.
-
-    TypeError when it is not a list of strings; ValueError, naming `key`, when it is empty, holds
-    more than MAX_LANGUAGES ids, an id that is not one of LANGUAGE_IDS, an id twice, or two
-    variants of one group (two Chinese written forms, two kinds of English or Spanish).
-    """
     if type(value) is not list or not all(type(item) is str for item in value):
         raise TypeError(f"Setting {key!r} must be a list of language ids")
     if not value:
@@ -95,7 +73,6 @@ def checked_languages(key: str, value: Any) -> list[str]:
 
 
 def language_groups() -> dict[str, Any]:
-    """What `languages.list` answers: the groups and their variants, in the order shown."""
     return {
         "groups": [
             {
@@ -112,21 +89,16 @@ def language_groups() -> dict[str, Any]:
 
 
 def display_name(language_id: str) -> str:
-    """The name of a language as the picker and the cleanup prompt write it."""
     return _NAME_OF[language_id]
 
 
 def iso_code(language_id: str) -> str:
-    """The code speech-to-text knows a language by: "zh" for every Chinese written form, "yue"
-    for Cantonese, "en" for every kind of English, and so on."""
     return _ISO_CODE[language_id]
 
 
 def stt_languages(languages: Sequence[str]) -> list[str]:
-    """The codes of all the chosen languages, in order, each once."""
     return list(dict.fromkeys(iso_code(language_id) for language_id in languages))
 
 
 def chinese_variant(languages: Sequence[str]) -> str | None:
-    """The Chinese written form chosen (at most one can be), or None."""
     return next((item for item in languages if item in CHINESE_VARIANTS), None)

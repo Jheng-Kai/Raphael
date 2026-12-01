@@ -1,5 +1,3 @@
-"""The core's narrow way to ask the shell: a notification out, a request back."""
-
 import asyncio
 
 import pytest
@@ -55,7 +53,6 @@ async def test_a_reply_nobody_waits_for_changes_nothing_and_a_bad_one_is_refused
     request_id = sent[-1]["id"]
     await bridge._reply({"id": request_id, "ok": True, "result": "not an object"})
     assert await asking == {}
-    # answered twice: the second is late
     assert await bridge._reply({"id": request_id, "ok": False, "error": "gone"}) == {}
     for bad in ({"id": "x", "ok": True}, {"id": request_id, "ok": "yes"}, {"ok": True}):
         with pytest.raises(RpcError):
@@ -72,7 +69,7 @@ async def test_the_state_of_a_run_is_a_notification_nobody_answers():
     def broken(method, params):
         raise RuntimeError("the pipe is gone")
 
-    ShellBridge(broken).state("end")  # never raises
+    ShellBridge(broken).state("end")
 
 
 async def test_a_request_and_a_state_say_the_run_they_are_for():
@@ -89,7 +86,6 @@ async def test_a_request_and_a_state_say_the_run_they_are_for():
     with pytest.raises(BridgeError) as failed:
         await asking
     assert failed.value.kind == "stopped"
-    # the shell's re-check of the live focus is a kind of its own
     assert BridgeError("handoff").kind == "handoff"
 
 

@@ -139,13 +139,13 @@ async def test_claude_and_antigravity_take_the_owner_words_at_their_next_step_an
         rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain)
         assert (await rig.loop.run()).final == "Done"
         if brain == "codex":
-            assert sent == ["Sign me in first", "And then check the time"]  # native turn/steer, nothing on a result
+            assert sent == ["Sign me in first", "And then check the time"]
             assert cli.OWNER_NOW not in results[0].content
             assert rig.loop.owner_input.consumed("one") and rig.loop.owner_input.consumed("two")
         else:
             assert sent == []
             assert results[0].content.endswith(f"{cli.OWNER_NOW}\nAnd then check the time")
-            assert "Sign me in first" not in results[0].content  # read once, with the first result
+            assert "Sign me in first" not in results[0].content
             assert [m["content"] for m in rig.loop.tool_messages if m["role"] == "user"] == ["Sign me in first", "And then check the time"]
             assert rig.loop.owner_input.consumed("one") and rig.loop.owner_input.consumed("two")
         assert len(rig.calls) == 1
@@ -163,4 +163,4 @@ async def test_a_turn_with_no_tools_takes_no_owner_words_and_a_finished_one_take
     assert await rig.loop.steer("Said before it ends", ticket="a")
     await rig.loop.run()
     assert not await rig.loop.steer("Said after it ended", ticket="b")
-    assert rig.loop.owner_input.leftover() == ["a"]  # unread: the service starts the next turn with it
+    assert rig.loop.owner_input.leftover() == ["a"]

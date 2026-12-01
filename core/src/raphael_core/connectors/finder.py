@@ -1,4 +1,3 @@
-"""Public catalog search vocabulary shared with the store; no credentials or app data."""
 import json
 import unicodedata
 from pathlib import Path

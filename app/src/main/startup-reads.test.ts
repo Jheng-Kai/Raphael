@@ -30,9 +30,9 @@ test("optional reads wait for the first view and for the core to go quiet, then 
   const a = optional("models", 500), b = optional("clis", 100), c = optional("connectors", 300);
   reads.firstViewShown();
   await settle(2500);
-  expect(log).toEqual([]);           // a first-view read is still under way
+  expect(log).toEqual([]);
   await settle(500 + reads.QUIET_MS - 1);
-  expect(log).toEqual([]);           // quiet, but not for long enough
+  expect(log).toEqual([]);
   await settle(1);
   expect(log).toEqual(["models start"]);
   await settle(500);

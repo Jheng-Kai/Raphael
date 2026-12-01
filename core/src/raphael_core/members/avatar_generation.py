@@ -1,5 +1,3 @@
-"""Owner-requested avatar candidates through the existing selected image service."""
-
 import asyncio
 import base64
 import logging
@@ -55,7 +53,6 @@ class AvatarGeneration:
             logger.warning("Avatar generation failed kind=%s model=%s member_id=%s", kind, reference, logged_member)
             raise
         except Exception:
-            # Never log exception text: it can contain the owner's prompt or provider content.
             logger.warning("Avatar generation failed kind=internal_error model=%s member_id=%s", reference, logged_member)
             raise self.failure("internal_error", reference=reference) from None
         candidate = result["candidate"]
@@ -72,7 +69,6 @@ class AvatarGeneration:
             raise invalid_params("prompt must contain 1 to 8000 characters")
         if member in self.inflight:
             raise self.failure("busy")
-        # Claim before the first await; cancellation and all failures release the member.
         self.inflight.add(member)
         stage = "catalog"
         try:

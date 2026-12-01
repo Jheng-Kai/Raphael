@@ -1,5 +1,3 @@
-"""Diagnostic text cannot retain quoted or Basic-auth credentials."""
-
 import pytest
 
 from raphael_core import failures

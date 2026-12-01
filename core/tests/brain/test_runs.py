@@ -113,7 +113,6 @@ async def test_bill_survives_deleted_runs_and_uses_the_sidebar_tracker(conn):
     settings = SettingsStore(conn)
     reader = RunAnalytics(conn, now, spend=ledger, settings=settings)
     conn.execute("INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,cost_usd) VALUES(?,'s','Retained work','answer','','ok','done',.1)", (now(),))
-    # The report's requested display zone cannot move the sidebar's bill into September.
     result = await reader.read({'range':'month', 'tz':'UTC'})
     assert result['bill']['cost_usd'] == ledger.month_total() == .5
     assert result['summary']['cost_usd'] == .1

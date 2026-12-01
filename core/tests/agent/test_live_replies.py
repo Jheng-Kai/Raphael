@@ -1,5 +1,3 @@
-"""Complete public replies reach the existing history/notification path before completion."""
-
 import json
 
 import pytest
@@ -194,8 +192,6 @@ def test_terminal_echo_deduplication_keeps_order_and_intentional_repetition():
 
 @pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
 async def test_only_a_short_opening_reaches_the_owner_while_the_cli_works(make_rig, monkeypatch, brain):
-    # Not too much unimportant thinking text, and every main point said: Claude Code turns had up to 13 messages
-    # said between steps; only the opening before the first step stays one.
     rig = make_rig()
     rig.settings.set("agent_model", f"cli:{brain}:fake")
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
@@ -230,7 +226,6 @@ async def test_explicit_cli_separator_splits_the_answer_and_a_literal_code_marke
     async def run(driver, **kwargs):
         yield Event("text_delta", first + "\n")
         assert bodies(rig) == []
-        # A completed part waits until the CLI says whether work or the answer's end follows it.
         yield Event("text_delta", "<<<next message>>>\n")
         assert bodies(rig) == []
         yield Event("text_delta", "Second.")

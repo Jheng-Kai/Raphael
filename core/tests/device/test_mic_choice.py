@@ -1,5 +1,3 @@
-"""Tests for which microphone automatic picks (R-MIC-AUTO-01). No audio device is involved."""
-
 import itertools
 from dataclasses import dataclass
 
@@ -129,14 +127,14 @@ def test_a_renumbered_headset_is_the_same_microphone_not_a_new_one():
     other = "Headset Microphone (2- USB Audio)"
     assert first(auto, mics(HEADSET, other, ARRAY)) == HEADSET
     renumbered = "麥克風 (4- HyperX Cloud II Core Wi"
-    assert first(auto, mics(other, renumbered, ARRAY)) == renumbered  # not switched to `other`
+    assert first(auto, mics(other, renumbered, ARRAY)) == renumbered
 
 
 def test_unplugging_the_headset_gives_the_array_and_plugging_it_back_gives_the_headset():
     auto = AutomaticMicrophone()
     assert first(auto, mics(HEADSET, MIX, ARRAY)) == HEADSET
     assert first(auto, mics(MIX, ARRAY)) == ARRAY
-    assert first(auto, mics(MIX, ARRAY)) == ARRAY  # and stays there
+    assert first(auto, mics(MIX, ARRAY)) == ARRAY
     back = "麥克風 (5- HyperX Cloud II Core Wi"
     assert first(auto, mics(MIX, ARRAY, back)) == back
     assert first(auto, mics(MIX, ARRAY, back)) == back
@@ -147,7 +145,6 @@ def test_a_second_attached_microphone_plugged_in_takes_over_and_then_stays():
     assert first(auto, mics(HEADSET, ARRAY)) == HEADSET
     assert first(auto, mics(HEADSET, ARRAY, USB)) == USB
     assert {first(auto, mics(HEADSET, ARRAY, USB)) for _ in range(10)} == {USB}
-    # the one it is on goes away: the other attached one, not the array
     assert first(auto, mics(HEADSET, ARRAY)) == HEADSET
 
 
@@ -194,16 +191,16 @@ def test_two_whole_silent_recordings_pass_a_microphone_over_until_it_is_heard_or
     auto = AutomaticMicrophone()
     devices = mics(HEADSET, ARRAY)
     assert first(auto, devices) == HEADSET
-    assert auto.recorded(HEADSET, loud=False, seconds=1.0) is False  # too short to say anything
+    assert auto.recorded(HEADSET, loud=False, seconds=1.0) is False
     assert auto.recorded(HEADSET, loud=False, seconds=3.0) is False
     assert first(auto, devices) == HEADSET
     assert auto.recorded(HEADSET, loud=False, seconds=3.0) is True
     assert first(auto, devices) == ARRAY
-    first(auto, mics(ARRAY))  # unplugged
-    assert first(auto, devices) == HEADSET  # plugged in again: a new microphone, its silence forgotten
+    first(auto, mics(ARRAY))
+    assert first(auto, devices) == HEADSET
     auto.recorded(HEADSET, loud=False, seconds=3.0)
     auto.recorded(HEADSET, loud=False, seconds=3.0)
     assert first(auto, devices) == ARRAY
-    auto.recorded(HEADSET, loud=True, seconds=0.5)  # chosen by hand and heard
+    auto.recorded(HEADSET, loud=True, seconds=0.5)
     assert first(auto, devices) == HEADSET
-    assert auto.recorded(HEADSET, loud=False, seconds=9.0) is False  # heard: never passed over for silence
+    assert auto.recorded(HEADSET, loud=False, seconds=9.0) is False

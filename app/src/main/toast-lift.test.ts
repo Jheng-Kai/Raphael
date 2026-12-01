@@ -19,7 +19,6 @@ test("a note stands at the composer's top right corner, wherever a long draft or
   toaster.info("最多只能附加 20 個檔案");
   const host = document.querySelector<HTMLElement>(".toasts")!;
   expect([host.style.bottom, host.style.right, host.style.getPropertyValue("--toast-max")]).toEqual(["308px", "300px", "700px"]);
-  // The composer shrinks again: the next note follows it.
   stand({ top: 780, width: 700, height: 100 });
   toaster.info("好了");
   expect(document.querySelector<HTMLElement>(".toasts")!.style.bottom).toBe("128px");
