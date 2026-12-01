@@ -48,6 +48,8 @@ class Running:
             return {"targetId": f"new-{self.sequence}"}
         if method == "Target.closeTarget":
             self.pages.pop(params["targetId"], None)
+        if method == "Page.close":
+            self.pages.pop(session.removeprefix("session-"), None)
         if method == "Target.attachToTarget":
             return {"sessionId": "session-" + params["targetId"]}
         if method == "Page.getFrameTree":
@@ -185,6 +187,8 @@ async def test_a_shown_chrome_is_left_running_when_the_app_quits(tmp_path, syste
     assert record_of(browser) == {"version": 1, "pid": PID, "port": 9333, "path": PATH, "started": 1_700_000_000.0}
     # The members' pages are closed but one blank one, out of the way, which keeps the windowed Chrome running.
     assert chrome.pages == {"first": "about:blank"}
+    assert {session for method, _, session in chrome.calls if method == "Page.close"} == {"session-gate", "session-inbox"}
+    assert not chrome.sent("Target.closeTarget")
     bounds = chrome.sent("Browser.setWindowBounds")[-1]["bounds"]
     assert bounds == ({"windowState": "minimized"} if sys.platform == "darwin" else {"left": -32000, "top": -32000})
 
@@ -233,6 +237,8 @@ async def test_the_next_run_takes_over_the_shown_chrome_and_closes_its_old_pages
     assert chrome.sent("Target.setDiscoverTargets") == [{"discover": True, "filter": [{"type": "page"}]}]
     # Its pages were the earlier run's: only one blank page is left (out of the way), none can be worked or collide.
     assert list(chrome.pages.values()) == ["about:blank"] and len(chrome.pages) == 1
+    assert ("Page.close", None, "session-late") in chrome.calls
+    assert not chrome.sent("Target.closeTarget")
     assert not second.tabs and not second.owned_targets and second.startup_url is None
     # A member's tab of this run is a new page of that Chrome, made far off the screen, never one of the old ones.
     stale = set(chrome.pages)

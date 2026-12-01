@@ -32,6 +32,7 @@ from .host_view import Screencast
 
 logger = logging.getLogger(__name__)
 VIEWPORT = (1280, 900)
+PAGE_CLOSE_GRACE = 0.6
 
 FAVICON = """(async () => {
     const link = [...document.querySelectorAll('link[rel~="icon"]')].at(-1);
@@ -785,6 +786,7 @@ class HostBrowser:
         # Where a finished download is placed for a member (`HostComputerTools.download_folder`); its tab's folder without it.
         self.download_to = None
         self.owned_targets = {}
+        self.closing_sessions = {}
         self.startup_url = None
         self.mac_version = ""  # the installed Chrome's version where it runs headless (`headless_chrome`)
         # Chrome was started to be seen, for a certificate the owner chooses in its own window (`show_for_owner`). It outlives
@@ -1148,24 +1150,13 @@ class HostBrowser:
         return True
 
     async def _keep_one_blank_page(self, cdp):
-        """Close every page of Chrome but one blank one, out of the way: the last window of a windowed Chrome closing ends
-        it. A page that does not close in a second is left, unowned."""
         listing = await cdp.call("Target.getTargets")
         pages = {info["targetId"]: info for info in listing["targetInfos"] if info["type"] == "page"}
         keep = next((target for target, info in pages.items() if info["url"] == "about:blank"), None)
         if keep is None:
             keep = (await cdp.call("Target.createTarget", {"url": "about:blank", "newWindow": True, "background": True,
                                                            **member_window(True)}))["targetId"]
-        stale = set(pages) - {keep}
-        for _ in range(10):
-            if not stale:
-                break
-            for target in stale:
-                with suppress(BrowserError):
-                    await cdp.call("Target.closeTarget", {"targetId": target})
-            await asyncio.sleep(0.1)
-            listing = await cdp.call("Target.getTargets")
-            stale &= {info["targetId"] for info in listing["targetInfos"]}
+        await self._close_pages(cdp, set(pages) - {keep})
         with suppress(BrowserError):
             await self._window_of(cdp, keep, self._tucked_bounds())
 
@@ -1274,6 +1265,9 @@ class HostBrowser:
                     tab.refs.clear()
                     tab.frames.discard(params["frameId"])
         elif method == "Page.javascriptDialogOpening":
+            if params.get("type") == "beforeunload" and session in self.closing_sessions:
+                self.closing_sessions[session].set()
+                return
             for tab in self.tabs.values():
                 if tab.session == session:
                     kind, message = params.get("type", "alert"), str(params.get("message", ""))
@@ -1665,7 +1659,7 @@ class HostBrowser:
         try:
             tab = await self._attach_tab(target, member, workspace, conversation, opener=previous)
         except BaseException:
-            await self._close_targets(lambda: {target} & self.owned_targets.keys())
+            await self._close_targets({target})
             raise
         self.select_for_member(tab)
         return tab
@@ -1903,49 +1897,98 @@ class HostBrowser:
             self.owner_closed[tab.id] = tab.member
             if len(self.owner_closed) > 512:
                 self.owner_closed.pop(next(iter(self.owner_closed)))
-        await self._close_targets(lambda: {tab.target} & self.owned_targets.keys())
-        if tab.target in self.owned_targets:
-            if by_owner:
+        try:
+            await self._close_targets({tab.target})
+        finally:
+            if by_owner and tab.target in self.owned_targets:
                 self.owner_closed.pop(tab.id, None)
+        if tab.target in self.owned_targets:
             raise BrowserError("chrome_command_failed")
         if self.tabs.get(tab.id) is tab:
             self._forget_tab(tab)
         if by_owner and was_current:
             self.owner_closed_current[tab.member] = tab.id
 
-    async def _close_targets(self, owned):
-        """Reconcile against Chrome after close; an accepted close is only a request."""
+    async def _close_targets(self, targets):
         cdp = self.cdp
-        if cdp is None:
-            return
-        requested = {}
-        try:
-            async with asyncio.timeout(4):
-                while self.cdp is cdp and (remaining := owned()):
-                    now = asyncio.get_running_loop().time()
-                    for target in remaining:
-                        if target in requested and now - requested[target] < 0.5:
-                            continue
-                        try:
-                            await cdp.call("Target.closeTarget", {"targetId": target})
-                            requested[target] = now
-                        except (BrowserError, OSError):
-                            continue
-                    if not owned():
-                        return
+        if cdp is not None:
+            await self._close_pages(cdp, targets & self.owned_targets.keys(), tracked=True)
+
+    async def _close_pages(self, cdp, targets, *, tracked=False):
+        remaining = set(targets)
+        sessions = {tab.target: tab.session for tab in self.tabs.values()} if self.cdp is cdp else {}
+        temporary = {}
+
+        def pending():
+            if tracked:
+                if self.cdp is not cdp or cdp.reader.done():
+                    return False
+                remaining.intersection_update(self.owned_targets)
+            return bool(remaining)
+
+        async def wait_for_pages():
+            while pending():
+                with suppress(BrowserError, OSError):
                     listing = await cdp.call("Target.getTargets")
-                    if self.cdp is not cdp:
-                        return
-                    live = {info["targetId"] for info in listing["targetInfos"]}
-                    for target in remaining - live:
-                        self.owned_targets.pop(target, None)
-                    if owned():
-                        await asyncio.sleep(0.05)
-        except (BrowserError, OSError, TimeoutError):
-            # Closing the last window can end CDP before the next query.
-            # Unconfirmed targets stay tracked while a peer still uses Chrome.
-            if self.cdp is cdp and cdp.reader.done():
+                    gone = remaining - {info["targetId"] for info in listing["targetInfos"]}
+                    remaining.difference_update(gone)
+                    if tracked and self.cdp is cdp:
+                        for target in gone:
+                            self.owned_targets.pop(target, None)
+                if pending():
+                    await asyncio.sleep(0.05)
+
+        if not pending():
+            return
+        requests = asyncio.gather(*(self._request_page_close(cdp, target, sessions.get(target), temporary)
+                                    for target in remaining))
+        try:
+            try:
+                with suppress(TimeoutError):
+                    async with asyncio.timeout(PAGE_CLOSE_GRACE):
+                        await asyncio.sleep(0)
+                        await wait_for_pages()
+            finally:
+                requests.cancel()
+                with suppress(asyncio.CancelledError):
+                    await requests
+            if pending():
+                async with asyncio.timeout(2.4):
+                    await asyncio.gather(*(cdp.call("Target.closeTarget", {"targetId": target}) for target in remaining),
+                                         return_exceptions=True)
+                    await wait_for_pages()
+        except TimeoutError:
+            pass
+        finally:
+            if tracked and self.cdp is cdp and cdp.reader.done():
                 self.owned_targets.clear()
+            if pending() and temporary:
+                with suppress(TimeoutError):
+                    async with asyncio.timeout(0.2):
+                        await asyncio.gather(*(cdp.call("Target.detachFromTarget", {"sessionId": temporary[target]})
+                                               for target in remaining & temporary.keys()), return_exceptions=True)
+
+    async def _request_page_close(self, cdp, target, session, temporary):
+        with suppress(BrowserError, OSError, TimeoutError):
+            if session is None:
+                session = (await cdp.call("Target.attachToTarget", {"targetId": target, "flatten": True}))["sessionId"]
+                temporary[target] = session
+                await cdp.call("Page.enable", session=session)
+            beforeunload = self.closing_sessions[session] = asyncio.Event()
+
+            async def accept():
+                await beforeunload.wait()
+                await cdp.call("Page.handleJavaScriptDialog", {"accept": True}, session=session)
+
+            answer = asyncio.create_task(accept())
+            try:
+                with suppress(BrowserError, OSError, TimeoutError):
+                    await cdp.call("Page.close", session=session)
+                await answer
+            finally:
+                self.closing_sessions.pop(session, None)
+                answer.cancel()
+                await asyncio.gather(answer, return_exceptions=True)
 
     async def _drop_state(self, *, keep_tabs):
         """What this run keeps of the Chrome it lets go of: its background work, and its tabs unless they are to be bound to the

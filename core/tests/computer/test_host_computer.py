@@ -453,7 +453,8 @@ async def test_showing_a_sign_in_page_does_not_request_control(tmp_path, conn, m
     assert not browser.handback
 
 
-async def test_tab_close_waits_for_chrome_and_keeps_other_targets(tmp_path):
+@pytest.mark.parametrize("outcome", ["closes", "stays", "confirms", "alerts"])
+async def test_tab_close_waits_for_chrome_and_keeps_other_targets(tmp_path, outcome):
     browser = HostBrowser(tmp_path)
     first = add_tab(browser, "first", 1, tmp_path, shown=False)
     second = add_tab(browser, "second", 1, tmp_path)
@@ -461,22 +462,45 @@ async def test_tab_close_waits_for_chrome_and_keeps_other_targets(tmp_path):
     targets = {first.target, second.target, other.target, "owner"}
     closing = {}
     polls = 0
+    sent = []
+    answered = asyncio.Event()
 
-    async def call(method, params=None):
+    async def call(method, params=None, *, session=None):
         nonlocal polls
+        if method == "Page.close":
+            assert session == second.session
+            sent.append(method)
+            if outcome == "closes":
+                closing[second.target] = polls + 1
+            if outcome in ("confirms", "alerts"):
+                kind = "beforeunload" if outcome == "confirms" else "alert"
+                browser._event("Page.javascriptDialogOpening", {"type": kind, "message": "Leave this page?"}, session)
+                await answered.wait()
+        elif method == "Page.handleJavaScriptDialog":
+            assert session == second.session and params == {"accept": True}
+            sent.append(method)
+            targets.remove(second.target)
+            answered.set()
         if method == "Target.closeTarget":
+            sent.append(method)
             target = params["targetId"]
             assert target not in closing
             closing[target] = polls + 1
             return {"success": True}
+        if method.startswith("Page."):
+            return {}
         assert method == "Target.getTargets"
         polls += 1
         targets.difference_update(target for target, deadline in closing.items() if deadline < polls)
         return {"targetInfos": [{"targetId": target} for target in targets]}
 
     browser.cdp = SimpleNamespace(call=call, reader=asyncio.get_running_loop().create_future())
-    await browser.close_tab(second)
-    assert set(closing) == {second.target} and polls == 2
+    async with asyncio.timeout(2):
+        await browser.close_tab(second)
+    assert sent == ["Page.close", *{
+        "closes": [], "stays": ["Target.closeTarget"], "confirms": ["Page.handleJavaScriptDialog"],
+        "alerts": ["Target.closeTarget"],
+    }[outcome]]
     assert targets == {first.target, other.target, "owner"}
     assert browser.owned_targets == {first.target: 1, other.target: 2}
     assert browser.tab(1) is first and browser.tab(2) is other
