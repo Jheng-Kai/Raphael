@@ -5,12 +5,13 @@ import json
 from dataclasses import replace
 
 import httpx
+import pytest
 
 from agent.test_narration import chat, use
 from brain.test_openrouter_chat_tools import reply as http_reply, tool_call
 from raphael_core.brain.openrouter import OpenRouterClient
 
-from .conftest import FakeModel, drive, reply
+from .conftest import FakeModel, call, drive, reply
 from .rig import decision
 from .test_handback import Desktop, hands_over
 from .test_operate import PRESS_SEVEN, operating, shell  # noqa: F401
@@ -105,6 +106,25 @@ async def test_desktop_tool_continuation_carries_both_native_outputs(make_run, s
     assert sent.get("anthropic_output") == thinking
     previous, current = (call["messages"] for call in model.calls[1:3])
     assert json.dumps(current[:len(previous)], ensure_ascii=False) == json.dumps(previous, ensure_ascii=False)
+
+
+@pytest.mark.parametrize(("window", "measured", "shortened"), [
+    (None, 1_000, False), (None, 31_000, True), (16_000, 1_000, False), (16_000, 14_000, True),
+])
+async def test_a_desktop_run_shortens_old_rounds_once_its_prompt_nears_the_model_window(
+    make_run, shell, monkeypatch, window, measured, shortened,
+):
+    answering(shell)
+    monkeypatch.setattr("raphael_core.computer.run.listed_window", lambda model: window)
+    looks = [replace(reply(call("computer_look", window=7)), prompt_tokens=measured) for _ in range(5)]
+    model = FakeModel(reply(call("computer_apps")), *looks, reply(content="已看完。"))
+    _, final = await drive(make_run(model), [(True, False)])
+
+    assert final.status == "done"
+    results = [message["content"] for message in model.calls[-1]["messages"] if message.get("role") == "tool"]
+    assert len(results) == 6
+    assert any("(shortened)" in result for result in results) is shortened
+    assert "(shortened)" not in results[-1]
 
 
 async def test_each_request_of_a_run_begins_with_the_prefix_the_one_before_it_cached(make_run, shell):

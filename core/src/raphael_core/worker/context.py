@@ -62,6 +62,7 @@ TAIL_SHARE, TAIL_MIN, TAIL_MAX = 0.10, 8_000, 40_000
 SHORT_CHARS = 200
 SHORTENED = "(shortened) "
 RETAINED_RESULT_FIELDS = "Retained task fields: "
+_RETAINED_MARK = ' fields="retained"'
 DUPLICATE = "(shortened) same output as a later call of this tool"
 REASON_CHARS = 240
 ARGUMENT_CHARS = 80
@@ -303,6 +304,7 @@ _OPAQUE_REASONING_FIELDS = {
     "redacted_thinking": "data",
     "reasoning": "encrypted_content",
 }
+OPAQUE_CHARS_PER_TOKEN = 6
 
 
 def estimate(message: dict[str, Any]) -> int:
@@ -310,10 +312,12 @@ def estimate(message: dict[str, Any]) -> int:
     total = 4
     native = message.get("responses_output") or message.get("anthropic_output")
     if native:
-        counted = [
-            {field: value for field, value in block.items() if field != _OPAQUE_REASONING_FIELDS.get(block.get("type"))}
-            for block in native
-        ]
+        counted = []
+        for block in native:
+            field = _OPAQUE_REASONING_FIELDS.get(block.get("type"))
+            if isinstance(hidden := block.get(field), str):
+                total += math.ceil(len(hidden) / OPAQUE_CHARS_PER_TOKEN)
+            counted.append({key: value for key, value in block.items() if key != field})
         return total + _tokens(json.dumps(counted, ensure_ascii=False, default=str))
     content = message.get("content")
     if isinstance(content, str):
@@ -365,6 +369,13 @@ def _unwrapped(content: object) -> tuple[bool, str, str]:
     text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False, default=str)
     found = _WRAPPED.match(text)
     return (found.group(1) == "ok", found.group(2), found.group(3) or "") if found else (True, text, "")
+
+
+def _retained_fields(content: object, body: str) -> dict | None:
+    header = content.partition("\n")[0] if isinstance(content, str) else ""
+    if not (header.startswith("<tool_result ") and _RETAINED_MARK in header and body.startswith(RETAINED_RESULT_FIELDS)):
+        return None
+    return _json_dict(body.partition("\n")[0].removeprefix(RETAINED_RESULT_FIELDS))
 
 
 def _effect_check(footer: str) -> str:
@@ -509,9 +520,8 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     ok, body, _ = _unwrapped(content)
     name, args = called(name, _json_dict(raw_arguments))
     args = args if isinstance(args, dict) else {}
-    if body.startswith(RETAINED_RESULT_FIELDS):
-        values = _json_dict(body.partition("\n")[0].removeprefix(RETAINED_RESULT_FIELDS))
-    else:
+    values = _retained_fields(content, body)
+    if values is None:
         values = _json_dict(body.partition("\n")[2] if body.startswith(SHORTENED) else body)
     details = _detail_fields(values, _TASK_FIELDS)
     if name == "ask_owner" and values.get("state") == "answered":
@@ -975,11 +985,13 @@ class ContextKeeper:
                     fields = _tool_details(name, arguments, message["content"])
                     if _effect_check(footer) or (fields and not _is_read_only(name, arguments)):
                         continue
-                    if body.startswith(RETAINED_RESULT_FIELDS):
+                    if _retained_fields(message["content"], body) is not None:
                         body = body.partition("\n")[2]
                     field_line = RETAINED_RESULT_FIELDS + neutralize(scrub(json.dumps(fields, ensure_ascii=False))) + "\n" if fields else ""
                     shown = wrap_untrusted(name, body, ok=ok, limit=max(limit - len(field_line), 0))
                     header, _, excerpt = shown.partition("\n")
+                    if field_line:
+                        header = header[:-1] + _RETAINED_MARK + ">"
                     message["content"] = header + "\n" + field_line + excerpt + footer
             if total_tokens(messages) < before:
                 return True

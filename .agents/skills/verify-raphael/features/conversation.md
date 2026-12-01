@@ -1957,7 +1957,8 @@ from 512K, with room for a reply and the next ordinary tool result).
 With a known window, the worker checks each request, caps its reply to the space
 left, and reports the context limit when the input cannot fit. Dense JSON uses
 2.5 characters per token and 2% of the window covers remaining estimate error.
-The estimate excludes opaque native reasoning payloads. Continuations calculate
+Opaque native reasoning payloads count at six characters a token, the rate of
+encrypted text, since a continuation replays them as input. Continuations calculate
 reply room from provider usage and the estimated change since that request.
 With an unknown window, 32K guides compaction and the provider gets the usual
 reply budget (R-CONTEXT-01).
@@ -1974,9 +1975,12 @@ Retained details use up to 5% of the input limit. Owner corrections have a
 reserved share, divided among corrections that need to be cut. Cut corrections
 keep their closing quote. Other details
 use the remaining space, with newer entries first. Tool
-fields stay in untrusted-data wrappers that carry the result's status. The
+fields stay in untrusted-data wrappers that carry the result's status, and are
+read back only from a result the app shortened itself (its wrapper says
+`fields="retained"`), so a page that starts with the same words supplies none. The
 checkpoint uses a message's recorded origin to distinguish owner corrections
-from internal notes. Provider requests omit the internal flag. Free-form failure
+from internal notes; a message saved before origins were recorded counts as a
+note only in one of the app's exact note forms. Provider requests omit the internal flag. Free-form failure
 output stays in its tool result (R-CONTEXT-02).
 A failed summary falls back to a static checkpoint.
 Compaction installs only smaller checkpoints. The request still goes through
@@ -1991,7 +1995,7 @@ continuations preserve the preceding prompt bytes through the last tool result
 (R-CACHE-03). When a checkpoint rewrites the history, older surviving rounds
 keep ordinary calls and results without native reasoning. Desktop runs carry
 both forms of native output and shorten earlier rounds only under context
-pressure. Anthropic budgets thinking in addition to its reply
+pressure, against the model's listed window (32K when unlisted). Anthropic budgets thinking in addition to its reply
 within the available window (R-CONTEXT-04). The ChatGPT plan's stream contracts
 are in `core/tests/brain/test_chatgpt.py`. Provider acceptance requires a real
 long round.

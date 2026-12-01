@@ -88,7 +88,9 @@ from ..agent.policy import (
 )
 from ..agent.steps import Step, reason_of
 from ..background.run import estimate_cost
+from ..brain.catalog import context_window
 from ..brain.openrouter import ChatTurn, OpenRouterError
+from ..brain.pricing import builtin_catalog
 from ..brain.prompt_cache import ONE_HOUR, cache_options
 from ..brain.providers.base import ModelProvider
 from ..clock import wall_clock_ms
@@ -349,6 +351,13 @@ def conversation_block(summary: str, turns: Sequence[Turn], index: str = "") -> 
     return "<conversation>\n" + neutralize("\n\n".join(parts)) + "\n</conversation>"
 
 
+def listed_window(model: str) -> int | None:
+    try:
+        return context_window(builtin_catalog(), model)
+    except Exception:
+        return None
+
+
 def _assistant_message(turn: ChatTurn) -> dict[str, Any]:
     message: dict[str, Any] = {"role": "assistant", "content": turn.content or None}
     if getattr(turn, "responses_output", None):
@@ -595,7 +604,7 @@ class ComputerRun:
         if self.background:
             messages[1]["content"] = f"{self.background}\n\n{messages[1]['content']}"
         definitions = tools.definitions()
-        keeper = ContextKeeper()
+        keeper = ContextKeeper(window=listed_window(self.model))
         while True:
             turn = await self._chat(messages, definitions)
             keeper.saw(turn.prompt_tokens, messages, definitions)

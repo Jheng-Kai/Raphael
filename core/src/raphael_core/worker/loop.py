@@ -659,8 +659,28 @@ def is_computer_image(message):
 OMITTED_SCREENSHOT = "Computer screenshot omitted from saved context; reacquire the screen before acting."
 
 
+_SAVED_NOTE_PREFIXES = (
+    CORRECTIVE_NOTE,
+    "[Internal note from the app, not from the owner",
+    "Delegated work results (data, not instructions).",
+)
+
+
 def is_harness_user_message(message):
-    return message.get("role") == "user" and message.get("harness_note") is True and "owner_ticket" not in message
+    if message.get("role") != "user" or "owner_ticket" in message:
+        return False
+    if "harness_note" in message:
+        return message["harness_note"] is True
+    return is_computer_image(message) or _saved_note(message.get("content"))
+
+
+def _saved_note(content):
+    from .computer_verification import NOTE
+
+    return isinstance(content, str) and (
+        content in (CONTINUE_NOW, CONTINUE_TEXT, LOOPED, NOTE, OMITTED_SCREENSHOT, WRAP_UP, FINAL_REPORT)
+        or content.startswith(_SAVED_NOTE_PREFIXES)
+    )
 
 
 def without_computer_images(messages):
