@@ -1958,9 +1958,10 @@ window, 32K guides compaction and the provider gets the usual reply budget
 (R-CONTEXT-01).
 Then old results become one-liners that mark failed and refused
 calls, and if that is not enough a checkpoint replaces the older rounds, inside the
-task's first user message. The checkpoint carries source words and tool evidence for
-corrections, open questions and cards, plans, write receipts, touched files and
-unresolved errors (R-CONTEXT-02). A failed summary falls back to a static checkpoint.
+task's first user message. The checkpoint retains recent owner corrections and
+structured task fields for questions, cards, plan items, receipts, paths and short
+errors. It keeps the newest details within 5% of the input limit (R-CONTEXT-02).
+A failed summary falls back to a static checkpoint.
 Compaction installs only smaller checkpoints. If it cannot shrink the request, the
 turn reports the context limit, including during the summarizer's pause (R-CONTEXT-03).
 A provider's "too long" shrinks and sends again, at most three times. Contracts:

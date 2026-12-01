@@ -494,9 +494,9 @@ async def test_a_summary_that_forgets_what_was_done_is_not_taken():
 
 @pytest.mark.parametrize("needed", [
     "Use the indigo ledger instead of the green one.",
-    "Which invoice should carry the credit?",
+    "question-416",
     "approval-card-716",
-    "Plan: reconcile deposits, then verify the carry-forward.",
+    "reconcile deposits",
     "write-receipt-823",
     "exports/december-reconciliation.csv",
     "ERR_LEDGER_INTERVAL_UNRESOLVED",
@@ -509,12 +509,12 @@ async def test_checkpoint_preserves_older_task_details(needed):
 
     messages = opened(
         {"role": "user", "content": "Use the indigo ledger instead of the green one."},
-        {"role": "assistant", "content": "Plan: reconcile deposits, then verify the carry-forward."},
-        *tool_round(0, "ask_owner", {"question": "Which invoice should carry the credit?",
+        *tool_round(0, "ask_owner", {"question_id": "question-416",
                                     "card_id": "approval-card-716", "status": "pending_approval"}),
         *tool_round(1, "write_file", {"receipt": "write-receipt-823", "path": "exports/december-reconciliation.csv"}),
         *tool_round(2, "read_file", {"error": "ERR_LEDGER_INTERVAL_UNRESOLVED"}, ok=False),
-        *rounds(48, start=3),
+        *tool_round(3, "write_plan", {"plan": {"items": [{"text": "reconcile deposits", "status": "pending"}]}}),
+        *rounds(48, start=4),
     )
     provider = Provider(lambda *_: Turn('{"text":"done"}'), summarize=lambda *_: CHECKPOINT.format(
         actions="1. READ the ledger\n2. WRITE the export\n3. CHECK the totals",
@@ -527,6 +527,37 @@ async def test_checkpoint_preserves_older_task_details(needed):
     assert provider.summaries
     assert "<context_summary>" in provider.conversations[0][1]["content"]
     assert needed in plain_text(provider.conversations[0])
+
+
+async def test_seven_hundred_writes_finish_with_bounded_checkpoint_details():
+    writes = 700
+    window = 32_000
+
+    def script(index, messages):
+        if index == writes:
+            return Turn('{"text":"done"}')
+        return Turn("Writing the next report.", [
+            ask("write_file", {"path": f"reports/{index}.csv", "content": "data"}, f"w{index}"),
+        ])
+
+    def answer(name, arguments):
+        path = arguments["path"]
+        return ToolOutcome(True, content=json.dumps({"receipt": f"receipt-{path}", "path": path, "bytes": 1234}))
+
+    write_tool = {"type": "function", "function": {"name": "write_file", "parameters": {"type": "object"}}}
+    provider = Provider(script, answer=answer, summarize=lambda user, _: actions_of(user))
+    outcome = await run_task(provider, system="", user="Write the reports.", tools=[*TOOLS, write_tool],
+                             limits=LONG, context_window=window)
+
+    assert provider.round == writes + 1, (outcome.detail, provider.round)
+    assert outcome.status == "done"
+    blocks = [context_module._checkpoint_of(messages[1]).partition(context_module.TASK_DETAILS)[2]
+              for messages in provider.conversations]
+    bound = ContextKeeper(window=window).input_limit // 20
+    assert 0 < max(total_tokens([{"content": block}]) - 4 for block in blocks) <= bound
+    assert "receipt-reports/0.csv" not in blocks[-1]
+    assert "Writing the next report." not in blocks[-1]
+    assert "receipt-reports/" in blocks[-1]
 
 
 async def test_ineffective_fold_does_not_send_grown_prompt():

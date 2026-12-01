@@ -431,50 +431,84 @@ def _calls_by_id(messages: Sequence[dict[str, Any]]) -> dict[str, tuple[str, str
     return calls
 
 
-def _tool_details(name: str, raw_arguments: str, content: object) -> str:
+_TASK_FIELDS = ("id", "task_id", "receipt", "receipt_id", "question_id", "card_id", "status", "paused",
+                "path", "paths", "file", "files", "files_changed", "filename", "source", "destination")
+TASK_DETAIL_SHARE = 0.05
+
+
+def _detail_value(value: object) -> object:
+    if isinstance(value, str):
+        return _clip(value, ARGUMENT_CHARS)
+    if isinstance(value, (int, bool)):
+        return value
+    if isinstance(value, list):
+        return [_detail_value(item) for item in value[:8] if isinstance(item, (str, int))]
+    return None
+
+
+def _detail_fields(values: dict, fields: Sequence[str]) -> dict:
+    return {key: detail for key in fields if (detail := _detail_value(values.get(key))) is not None}
+
+
+def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     from .loop import called
 
     ok, body, _ = _unwrapped(content)
     name, args = called(name, _json_dict(raw_arguments))
     args = args if isinstance(args, dict) else {}
-    base = name.rsplit("__", 1)[-1]
     values = _json_dict(body)
-    fields = ("id", "receipt", "receipt_id", "path", "paths", "file", "files", "files_changed", "error", "question",
-              "card", "card_id", "plan", "task_id", "status", "paused")
-    details = {key: values[key] for key in fields if key in values}
-    if not ok or _not_done(name, args, ok, body) or base in {"ask_owner", "write_file", "edit_file"}:
-        return body
-    if base == "vm_exec" and values.get("exit_code") not in (None, 0):
-        return body
-    if details:
-        return json.dumps(details, ensure_ascii=False)
-    return ""
+    details = _detail_fields(values, _TASK_FIELDS)
+    if name.rsplit("__", 1)[-1] not in READ_ONLY:
+        details = {**_detail_fields(args, ("path", "file", "filename", "source", "destination")), **details}
+
+    plan = values.get("plan", args.get("plan"))
+    items = plan.get("items") if isinstance(plan, dict) else plan
+    if isinstance(items, list):
+        details["plan"] = [
+            _detail_fields(item, ("id", "text", "title", "status")) if isinstance(item, dict) else _detail_value(item)
+            for item in items[:8] if isinstance(item, (dict, str))
+        ]
+
+    error = values.get("error")
+    if isinstance(error, dict):
+        details["error"] = _detail_fields(error, ("kind", "message"))
+    elif isinstance(error, str):
+        details["error"] = _clip(error, REASON_CHARS)
+    elif not ok:
+        details["error"] = _detail_fields(values, ("kind", "message")) or {"kind": "tool_failed"}
+    if name.rsplit("__", 1)[-1] == "vm_exec" and isinstance(exit_code := values.get("exit_code"), int) and exit_code:
+        details["exit_code"] = exit_code
+    return details
 
 
-def _retain_task_details(previous: str, middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]]) -> list[str]:
-    from .loop import called
-
+def _retain_task_details(
+    previous: str, middle: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]], budget: int,
+) -> list[str]:
     details = dict.fromkeys(previous.splitlines())
     for message in middle:
         role, content = message["role"], message.get("content")
-        if role in {"user", "assistant"}:
+        entry = ""
+        if role == "user":
             if isinstance(content, list):
                 content = "\n".join(part.get("text", "") for part in content if part.get("type") == "text")
             if isinstance(content, str) and content.strip():
-                details[f"{role}: {json.dumps(neutralize(scrub(content)), ensure_ascii=False)}"] = None
+                entry = f"user: {json.dumps(_clip(content, SUMMARY_MESSAGE_CHARS), ensure_ascii=False)}"
         elif role == "tool":
             name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
-            body = _tool_details(name, arguments, content)
-            tool, args = called(name, _json_dict(arguments))
-            args = args if isinstance(args, dict) else {}
-            if body or tool.rsplit("__", 1)[-1] not in READ_ONLY:
-                action = one_line(tool, json.dumps(args, ensure_ascii=False), content)
-                paths = {key: args[key] for key in ("path", "file", "filename", "source", "destination") if key in args}
-                entry = f"{action} {json.dumps(paths, ensure_ascii=False)}" if paths else action
-                if body:
-                    entry += f" {json.dumps(body, ensure_ascii=False)}"
-                details[neutralize(scrub(entry))] = None
-    return list(details)
+            if fields := _tool_details(name, arguments, content):
+                entry = f"[{name}] {json.dumps(fields, ensure_ascii=False)}"
+        if entry:
+            entry = neutralize(scrub(entry))
+            details.pop(entry, None)
+            details[entry] = None
+    kept = []
+    for entry in reversed(details):
+        cost = _tokens(entry + "\n")
+        if cost > budget:
+            break
+        kept.append(entry)
+        budget -= cost
+    return kept[::-1]
 
 
 def _is_short(content: object) -> bool:
@@ -825,7 +859,7 @@ class ContextKeeper:
         calls = _calls_by_id(messages)
         previous, _, retained = _checkpoint_of(messages[request]).partition(TASK_DETAILS)
         checkpoint = await self._checkpoint(previous, rounds, calls, force)
-        if details := _retain_task_details(retained, rounds, calls):
+        if details := _retain_task_details(retained, rounds, calls, int(self.input_limit * TASK_DETAIL_SHARE)):
             checkpoint += TASK_DETAILS + "\n".join(details)
         candidate = sanitize_tool_pairs([
             *[dict(message) for message in messages[:request]],
