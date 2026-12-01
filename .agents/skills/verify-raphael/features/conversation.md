@@ -1942,6 +1942,12 @@ restart resumes from the committed offset and the original turns remain availabl
 in history. Deleting a conversation removes its saved summary progress and
 source-range keys. Reapplying the cleanup migration leaves exactly one trigger
 (R-CONTEXT-05).
+Searches of past turns read the same turns as the context (R-CONTEXT-06): `AgentHistory.search` (history_search,
+the app's conversation and cross-conversation search) and `recall_index` (session_search, session_read, automatic
+recall) filter with `readable_sql`, so the owner's own request that did not finish is found and told as one that did
+not finish (`unfinished_note`, or "[This request did not finish (status).]"); a routine's or colleague's failed run is
+not. Evidence: core/tests/memory/test_service.py::test_search_finds_an_owners_request_that_did_not_finish_and_says_so
+and core/tests/memory/test_growth.py::test_session_search_and_read_find_an_owners_request_that_did_not_finish.
 CLI native sessions remain enabled; the normal context includes the saved summary
 when a native session reopens. Cold context/summary reads never save or notify.
 Auto-recall is permission-scoped FTS5 data before the question (not in system),
@@ -3041,6 +3047,17 @@ task stops, a task waiting for a yes, 「立即送出」, a restart) and core/te
 (a real core and worker process with the fake LLM: the parked `[native-steer:ask]` work goes on
 in the worker once its card is answered; words written to it are answered as their own turn when
 it is stopped, and read there once, surviving a restart, when it is not). Quick questions can still join background work without a ticket.
+
+R-BATCH-01, quoted passages: every way a message joins running work (`AgentService._queue_ask` handing it to an owner
+loop or to `BackgroundService.steer`, and `_join_running_work`) sends `_steered_words(ask)`: the passage the message
+quotes, framed by `quote_context` as quoted data, then the message. Evidence:
+core/tests/agent/test_send_now.py::test_a_message_said_mid_turn_reaches_the_model_with_the_passage_it_quotes.
+
+R-QUEUE-12: `AgentInbox.recover` gives each request that a restart cut off before it said anything (its inbox row
+still `started`, its turn's text empty) the line an interrupted task has, in the request's language from its admission
+payload: the notice prefix and `worker_interrupted` with the number of its `turn_tool_events`. The turn then ends as
+`expired` as before, and `_restore_effect_status` keeps that text when it settles a call the restart cut. Evidence:
+core/tests/agent/test_inbox_recovery.py::test_a_request_lost_to_a_restart_says_in_its_language_that_it_was_interrupted.
 Formal voice transcripts and platform messages enter the durable inbox. Unread platform messages run in FIFO order
 and their replies go to the chat identified by the original session. Stop can return the transcript or a request
 whose files were still being stored when the owner pressed Stop (core/tests/agent/test_inbox.py).
