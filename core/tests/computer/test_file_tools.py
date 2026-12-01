@@ -12,10 +12,7 @@ from raphael_core.computer.vm_tools import VmTools, vm_scope
 from raphael_core.services.attachment_store import AttachmentStore
 from raphael_core.worker.loop import TOO_LONG, Call, ToolOutcome, _refusal
 
-from .test_vm import Bridge, EmptyHub, Runtime, container
-
-HELPER = '"""Guest-only reads and writes'
-CHECKPOINT = '"""Guest-only file checkpoints'
+from .test_vm import CHECKPOINT, HELPER, Bridge, EmptyHub, Runtime, container
 
 
 class GuestRuntime(Runtime):

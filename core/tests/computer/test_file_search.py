@@ -3,6 +3,7 @@ import pytest
 from raphael_core.computer.vm import GUEST, Result
 
 from .test_file_tools import GuestRuntime, computer, use  # noqa: F401
+from .test_vm import CHECKPOINT
 
 SKIPPED = ("!.git", "!.browser-profiles", "!.raphael-checkpoints", "!.raphael-jobs")
 
@@ -163,5 +164,5 @@ async def test_a_search_takes_no_checkpoint_and_no_screen(computer, name):
     hub, runtime = computer
     result, _ = await search(hub, runtime, name, answer(code=1), pattern="x")
     assert result.ok
-    assert not any(any(str(arg).startswith('"""Guest-only file checkpoints') for arg in args) for args, _ in runtime.calls)
+    assert not any(CHECKPOINT in args for args, _ in runtime.calls)
     assert not hub.leases

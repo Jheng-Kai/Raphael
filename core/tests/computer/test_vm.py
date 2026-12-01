@@ -17,11 +17,15 @@ from raphael_core.agent.policy import Tier
 from raphael_core.background.snapshot import take_snapshot
 from raphael_core.brain.owner import owner_context
 from raphael_core.brain.settings import SettingsStore, checked
+from raphael_core.computer import checkpoints, files_guest
 from raphael_core.computer.vm import BASE, DRIVER, IMAGE, IMAGE_LABELS, LABEL, GUEST, SKILLS, LocalVm, Result, VmError, compatible, exec_args, healthy, mounts_match, run_args
 from raphael_core.computer.vm_bridge import CuaBridge, normalize_schema
 from raphael_core.computer.vm_tools import VmTools, vm_scope
 from raphael_core.services.attachment_store import AttachmentStore
 from raphael_core.worker.loop import Call, Turn, ToolOutcome, run_task, without_computer_images
+
+CHECKPOINT = Path(checkpoints.__file__).read_text(encoding="utf-8")
+HELPER = Path(files_guest.__file__).read_text(encoding="utf-8")
 
 
 class Runtime:
@@ -63,7 +67,7 @@ class Runtime:
             return Result(0, "")
         if "health_report" in args:
             return Result(0, '{"schema_version":"1","overall":"ok","checks":[]}')
-        if any(arg.startswith('"""Guest-only file checkpoints') for arg in args):
+        if CHECKPOINT in args:
             return Result(0, json.dumps("0" * 32 if args[-2] == "begin" else [] if args[-2] == "list" else None))
         if "base64" in " ".join(args):
             return Result(0, base64.b64encode(b"hello").decode())

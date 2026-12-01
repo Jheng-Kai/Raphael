@@ -185,7 +185,7 @@ def collapse(contents, endings, state):
 
 
 def main():
-    request = json.load(sys.stdin)
+    request = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     answer = {"files": [], "texts": []}
     for path in request.get("files", []):
         with open(path, "rb") as handle:
