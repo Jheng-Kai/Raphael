@@ -124,6 +124,7 @@ const REASONS: Record<string, MessageKey> = {
   protocol: "agent.reason.protocol",
   cancelled: "agent.reason.cancelled",
   not_made: "agent.reason.not_made",
+  outcome_unknown: "agent.reason.outcome_unknown",
   credits: "agent.reason.credits",
   budget: "agent.reason.budget",
   no_key: "agent.reason.no_key",
@@ -246,7 +247,7 @@ export const shortModel = (model: string): string => model.slice(model.lastIndex
  * The steps a reader is shown: everything but the model calls that went well, which are the thinking between them, and a call
  * the owner's Stop cut off, which says nothing (R-CHAT-STOP-02).
  */
-export const shownSteps = (turn: AgentTurn): AgentStep[] => (turn.steps ?? []).filter((step) => (step.kind !== "model" || step.outcome !== "ok") && step.outcome !== "cancelled" && !bookkeeping(step));
+export const shownSteps = (turn: AgentTurn): AgentStep[] => (turn.steps ?? []).filter((step) => (step.kind !== "model" || step.outcome !== "ok") && (step.outcome !== "cancelled" || step.reason === "outcome_unknown") && !bookkeeping(step));
 
 /**
  * Steps that are no step to the reader: a background task looking through the tools it was given (no
@@ -411,7 +412,7 @@ export function stepHTML(step: AgentStep, isNew: boolean): string {
     (step.missing ? missingHTML(step.missing) : ok ? "" : `<span class="step-why">${esc(why)}</span>`) +
     `</span>` +
     `<span class="step-end"><span class="step-ms num">${esc(formatDuration(step.ms))}</span>` +
-    `<span class="step-mark" role="img" aria-label="${esc(ok ? t("agent.ok") : why)}">${ok ? ico("check") : ico("x")}</span></span>` +
+    `<span class="step-mark" role="img" aria-label="${esc(ok ? t("agent.ok") : why)}">${ok ? ico("check") : step.reason === "outcome_unknown" ? ico("alert") : ico("x")}</span></span>` +
     `</li>`
   );
 }

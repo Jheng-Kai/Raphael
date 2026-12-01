@@ -1516,6 +1516,7 @@ export const zhCN = {
   "agent.reason.allowance_spent": "这项服务的这个工具额度暂时用完，到服务说的时间会再试。",
   "agent.reason.protocol": "工具回应无法使用，请到侧边栏的「链接应用程序」确认网址并重新读取工具，仍失败时更新服务器。",
   "agent.reason.not_made": "没有运行",
+  "agent.reason.outcome_unknown": "被打断，可能已完成",
   "conn.audit.none": "没有运行",
   "agent.reason.credits": "额度不足",
   "agent.reason.budget": "已达每月上限",

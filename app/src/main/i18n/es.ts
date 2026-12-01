@@ -1516,6 +1516,7 @@ export const es = {
   "agent.reason.allowance_spent": "La cuota de este servicio para esta herramienta se agotó por ahora. Se vuelve a intentar a la hora que indicó el servicio.",
   "agent.reason.protocol": "La respuesta de la herramienta no se puede usar. Revisa la URL y recarga herramientas en Conectar aplicaciones (barra lateral); actualiza el servidor si falla.",
   "agent.reason.not_made": "No ejecutado",
+  "agent.reason.outcome_unknown": "Interrumpido, puede que se haya hecho",
   "conn.audit.none": "No ejecutado",
   "agent.reason.credits": "Sin créditos",
   "agent.reason.budget": "Límite mensual alcanzado",

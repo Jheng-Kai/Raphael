@@ -731,6 +731,24 @@ describe("what a turn did", () => {
     expect(stepsHTML(turn(3, { steps: [cut] }), emptyTimelineState())).toBe("");
   });
 
+  test("a write step a crash cut off shows unknown, and what the owner's Stop cut off stays out of sight (R-CHAT-STOP-03)", () => {
+    const cut = step({ tool: "send_email", server: "Gmail", outcome: "cancelled", reason: "outcome_unknown", ms: 1_200 });
+    const crashed = turn(3, { task: running({ state: "interrupted", finished_at_ms: T0 + 5_000 }), steps: [step(), cut] });
+    expect(shownSteps(crashed)).toEqual([step(), cut]);
+    const row = stepHTML(cut, false);
+    expect(visible(row)).toBe("Gmail：修改 被打斷，可能已完成 1.2 秒");
+    expect(row).toContain('aria-label="被打斷，可能已完成"');
+    expect(row).toContain(ico("alert"));
+    expect(row).not.toContain(ico("x"));
+    expect(visible(stepsHTML(crashed, emptyTimelineState()))).toContain("被打斷，可能已完成");
+    const thread = document.createElement("div");
+    thread.innerHTML = turnHTML(crashed, emptyTimelineState(), false, LOOK);
+    expect(thread.querySelector(".work-sentences li:last-child")?.textContent).toMatch(/ · 被打斷，可能已完成$/);
+    setLocale("en");
+    expect(visible(stepHTML(cut, false))).toBe("Gmail: change Interrupted, may have been done 1.2s");
+    expect(shownSteps(turn(3, { steps: [{ ...cut, reason: "cancelled" }] }))).toEqual([]);
+  });
+
   test("a task that waits for the owner's yes says so, with a clock and 停止, and does not tick", () => {
     const html = stepsHTML(turn(3, { task: running({ state: "waiting" }), steps: [step()] }), { ...emptyTimelineState(), nowMs: T0 + 42_000 });
     expect(html).toContain('<div class="steps task" data-open="false">');

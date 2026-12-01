@@ -468,6 +468,18 @@ question: the card is `cancelled` in the core, keeps its action, has no status, 
 proposal and draft cards. The group chat's scene is `room-stop-after-reply` in `team-and-rooms.md`. The card of a background task (`taskCardHTML`, `timeline.ts`) is drawn nowhere in the
 app's thread today (only tests call `stepsHTML`), so no scene can show it: a task the owner stopped keeps its count with no 已中止 and no empty `.task-mark` slot in `timeline.test.ts`.
 
+A write that something else cut off is not hidden (R-CHAT-STOP-03). `TaskStore._settle` (`background/tasks.py`) settles a step still `in_progress`
+when its task ends: `cancelled`/`outcome_unknown` when the task has a `tool_effects` receipt for that `server/tool` in `started` or `outcome_unknown`
+(the restart runs `recover_started` first), and `cancelled`/`cancelled` when the owner stopped the task (`finish` with `cancelled`, or `stopping` at a
+restart) or nothing was receipted (a read). `update_step` keeps `outcome_unknown` when the run's own cancel handler writes `cancelled` after the
+settle (closing and the time limit settle first). `shownSteps` keeps the step, `stepHTML` draws the `alert` icon and `agent.reason.outcome_unknown`
+(被打斷，可能已完成; Interrupted, may have been done) and the task card counts it with the failed ones. In today's thread the step is one line of the
+turn's closed work body (`workSectionHTML`, what it did · 被打斷，可能已完成), which only the conversation's search opens (R-UI-120). Offline:
+`core/tests/background/test_tasks.py::test_a_write_cut_off_by_anything_but_the_owners_stop_is_marked_outcome_unknown` (restart, closing, failure,
+Stop, Stop before a restart), `test_in_progress.py::test_builtin_effect_cut_by_restart_leaves_a_cut_off_step` (an injected crash and a real restart)
+and the `timeline.test.ts` test named in the rule. No scene draws a task card (above), and the work body opens only for a search, so on a
+test build the words are found by searching a turn whose write was cut off.
+
 ## An answered message is edited in its own bubble, and keeps its first exchange as a version (R-UI-163)
 
 Once the member has answered the owner's last message, 編輯 opens an editor in that message's own bubble, and sending it makes the edit the message's second

@@ -1516,6 +1516,7 @@ export const fr = {
   "agent.reason.allowance_spent": "Le quota de ce service pour cet outil est épuisé pour l’instant. Nouvel essai à l’heure indiquée par le service.",
   "agent.reason.protocol": "La réponse de l’outil est inutilisable. Vérifiez l’URL et rechargez les outils dans Connecter des applications (barre latérale) ; si l’échec persiste, mettez le serveur à jour.",
   "agent.reason.not_made": "Non exécuté",
+  "agent.reason.outcome_unknown": "Interrompu, a peut-être été fait",
   "conn.audit.none": "Non exécuté",
   "agent.reason.credits": "Crédits épuisés",
   "agent.reason.budget": "Limite mensuelle atteinte",

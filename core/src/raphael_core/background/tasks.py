@@ -660,7 +660,7 @@ class TaskStore:
     ) -> None:
         if state not in FINAL_STATES:
             raise ValueError(f"{state!r} is not a state a task ends in")
-        self.settle_in_progress(task_id)
+        self.settle_in_progress(task_id, stopped=state == "cancelled")
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_tasks SET state = ?, finished_at_ms = ?, report_prefix = ?,"
@@ -738,8 +738,10 @@ class TaskStore:
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_steps SET outcome = ?, tier = ?, ms = ?, reason = ?,"
-                " detail = COALESCE(?, detail), cost_usd = COALESCE(?, cost_usd) WHERE id = ?",
-                (outcome, tier, ms, reason or (reason_of(outcome, None) if outcome == 'blocked' else None), detail, cost_usd, step_id),
+                " detail = COALESCE(?, detail), cost_usd = COALESCE(?, cost_usd) WHERE id = ?"
+                " AND NOT (reason IS 'outcome_unknown' AND ? = 'cancelled')",
+                (outcome, tier, ms, reason or (reason_of(outcome, None) if outcome == 'blocked' else None), detail, cost_usd, step_id,
+                 outcome),
             )
             row = self._conn.execute("SELECT task_id FROM worker_steps WHERE id=?", (step_id,)).fetchone()
             if row:
@@ -761,15 +763,20 @@ class TaskStore:
                     self._conn.execute("INSERT INTO agent_steps(turn_id,n,at_ms,kind,tool,server,outcome,ms,reason,detail) "
                                        "VALUES(?,?,?,?,?,?,?,?,?,?)", tuple(row))
 
-    def settle_in_progress(self, task_id: int) -> None:
+    def settle_in_progress(self, task_id: int, *, stopped: bool = False) -> None:
         """A call still "in_progress" when its task is over was cut off: it may have been made."""
         with self._conn:
-            self._conn.execute(
-                "UPDATE worker_steps SET outcome = 'cancelled', reason = 'cancelled'"
-                " WHERE task_id = ? AND outcome = 'in_progress'",
-                (task_id,),
-            )
+            self._settle(task_id, stopped)
             self._sync_routine_steps(task_id)
+
+    def _settle(self, task_id: int, stopped: bool) -> None:
+        self._conn.execute(
+            "UPDATE worker_steps SET outcome = 'cancelled', reason = CASE WHEN ? OR NOT EXISTS (SELECT 1 FROM tool_effects e"
+            " WHERE e.task_id = worker_steps.task_id AND e.tool = COALESCE(worker_steps.server, '') || '/' || worker_steps.tool"
+            " AND e.state IN ('started', 'outcome_unknown')) THEN 'cancelled' ELSE 'outcome_unknown' END"
+            " WHERE task_id = ? AND outcome = 'in_progress'",
+            (stopped, task_id),
+        )
 
     def get(self, task_id: int) -> Task | None:
         row = self._conn.execute(
@@ -864,11 +871,7 @@ class TaskStore:
                     " AND state = 'waiting'",
                     (row["id"],),
                 )
-                self._conn.execute(
-                    "UPDATE worker_steps SET outcome = 'cancelled', reason = 'cancelled'"
-                    " WHERE task_id = ? AND outcome = 'in_progress'",
-                    (row["id"],),
-                )
+                self._settle(row["id"], bool(row["stopped"]))
                 self._sync_routine_steps(row["id"])
                 if report is None:
                     self._conn.execute(

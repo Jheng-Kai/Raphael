@@ -1235,6 +1235,7 @@ export const zhTW = {
   "agent.reason.protocol": "工具回應無法使用，請到側欄的「連結應用程式」確認網址並重新讀取工具，仍失敗時更新伺服器。",
   "agent.reason.cancelled": "已中止",
   "agent.reason.not_made": "沒有執行",
+  "agent.reason.outcome_unknown": "被打斷，可能已完成",
   "agent.reason.credits": "額度不足",
   "agent.reason.budget": "已達每月上限",
   "agent.reason.no_key": "沒有金鑰",

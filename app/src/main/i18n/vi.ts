@@ -1516,6 +1516,7 @@ export const vi = {
   "agent.reason.allowance_spent": "Hạn mức của dịch vụ cho công cụ này tạm thời đã hết. Sẽ thử lại vào thời điểm dịch vụ cho biết.",
   "agent.reason.protocol": "Phản hồi công cụ không dùng được. Kiểm tra URL và tải lại công cụ tại Kết nối ứng dụng (thanh bên); cập nhật máy chủ nếu vẫn lỗi.",
   "agent.reason.not_made": "Chưa chạy",
+  "agent.reason.outcome_unknown": "Bị gián đoạn, có thể đã xong",
   "conn.audit.none": "Chưa chạy",
   "agent.reason.credits": "Hết tín dụng",
   "agent.reason.budget": "Đã đạt giới hạn tháng",
