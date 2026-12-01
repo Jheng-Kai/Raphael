@@ -1,3 +1,4 @@
+import copy
 from typing import Any
 
 from ..integrations.config import ToolRecord, plain_schema, tool_record
@@ -105,4 +106,4 @@ def offered_words(name: str, description: str, schema: dict[str, Any]) -> tuple[
     entry = SHIPPED.get(name)
     if entry is None:
         return description, schema
-    return entry[0], plain_schema(schema)
+    return entry[0], copy.deepcopy(entry[1])
