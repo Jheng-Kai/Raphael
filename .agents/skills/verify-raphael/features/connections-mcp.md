@@ -83,6 +83,9 @@ tools not refused so; the step reads 「你在這項服務的方案不包含這�
 that reaches many apps (`managed_by`) is never held. To check on a live install: after such a refusal the next call of the
 same tool has no `HTTP Request` line of its service in the log and a step with that reason.
 
+A plain-text answer cut to its limit keeps its head and tail, and the mark between them gives the exact count of characters
+left out and how to read them again (R-TOOL-06; `tests/worker/test_guards.py::test_a_cut_result_says_how_much_was_left_out_and_how_to_ask_for_the_rest`).
+
 ## Connect apps, one view: read this first
 
 This section supersedes every later paragraph that speaks of the 已連結 and 商店 tabs, the tab counts, the pager of 18-card pages,
