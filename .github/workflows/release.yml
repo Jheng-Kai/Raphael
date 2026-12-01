@@ -22,8 +22,10 @@ concurrency:
 jobs:
   # The frontend, Python and Rust suites took 38 of the 51 minutes of the v1.1.0 release and now take about 53
   # on one machine, which leaves a 60-minute release job no room for the build. CI runs them (the Python suite on twelve machines), so a release asks for a green CI
-  # run on this exact commit instead of repeating them. Only the release-only work stays below: the
-  # frozen core and its smoke test, the installer, signing, checksums and the install check.
+  # run on this exact commit instead of repeating them. A pull request's CI run skips the layers its files do not
+  # reach, so only a run in which every layer passed counts here: the frontend job, all twelve Python shares and both
+  # Rust jobs. Only the release-only work stays below: the frozen core and its smoke test, the installer, signing,
+  # checksums and the install check.
   ci-gate:
     name: Require a green CI run on this commit
     runs-on: ubuntu-24.04
@@ -39,12 +41,15 @@ jobs:
           COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # A push run on main only checks the Rust dependencies, so it never counts. Pull request,
-          # manual and merge queue runs check all three layers, and then "Guardian required gates" passes.
+          # A push run on main only checks the Rust dependencies, so it never counts. A pull request run skips the
+          # layers its files do not reach, and a skipped layer is not a passed one: a run counts only when the
+          # frontend job, every one of the twelve Python shares and both Rust jobs succeeded in it.
           # The API's status filter leaves out a run whose failed jobs were re-run and passed, so the run's own status is read.
           gated() {
-            [ "$(gh api "repos/$GH_REPO/actions/runs/$1/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name == "Guardian required gates" and .conclusion == "success")] | length')" = "1" ]
+            [ "$(gh api "repos/$GH_REPO/actions/runs/$1/jobs?per_page=100" --jq '
+              [.jobs[] | select(.conclusion == "success") | .name] as $passed
+              | ["Frontend tests and build", "Windows Rust and Tauri shell", "macOS Rust and Tauri shell"] + [range(1; 13) | "Python tests (\(.) of 12)"]
+              | all(.[]; . as $name | any($passed[]; . == $name))')" = "true" ]
           }
           green='.workflow_runs[] | select(.status == "completed" and .conclusion == "success" and .event != "push")'
           for id in $(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$COMMIT&per_page=100" --jq "$green | .id"); do
@@ -60,7 +65,7 @@ jobs:
               exit 0
             fi
           done
-          echo "::error::No green CI run exists for commit $COMMIT or for any commit with the same files. Run the CI workflow on this commit first (Actions > CI > Run workflow, on this branch or tag), wait for it to pass, then start the release again."
+          echo "::error::No CI run passed every layer (frontend, all twelve Python shares, both Rust jobs) on commit $COMMIT or on any commit with the same files. A pull request's own run skips the layers its files do not reach. Run the CI workflow by hand on this commit first (Actions > CI > Run workflow, on this branch or tag), wait for it to pass, then start the release again."
           exit 1
 
   windows-release:
