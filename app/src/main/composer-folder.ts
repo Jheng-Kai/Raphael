@@ -147,14 +147,22 @@ export function mountComposerFolder(
     void refreshProject();
   });
 
+  let reads = 0, retry = 0, retryTimer: ReturnType<typeof setTimeout> | undefined;
+  const retryDelays = [100, 250, 500, 1000, 2000];
+
   async function read(): Promise<void> {
+    clearTimeout(retryTimer); retryTimer = undefined;
+    const asked = ++reads;
     try {
       const answer = await api.settingsGet();
-      if (answer?.settings) take(answer.settings);
-    } catch { /* Keep the last answer while the core reconnects. */ }
+      if (asked === reads && answer?.settings) take(answer.settings);
+    } catch {
+      if (asked !== reads || settings !== null) return;
+      retryTimer = setTimeout(() => void read(), retryDelays[Math.min(retry++, retryDelays.length - 1)]);
+    }
   }
 
-  host.onEvent?.(event => { if (event.type === "SettingsChanged") void read(); });
+  host.onEvent?.(event => { if (event.type === "SettingsChanged" || event.type === "CoreReady") void read(); });
   onLocaleChange(draw);
   draw();
   void read();

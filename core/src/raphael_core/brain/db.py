@@ -2682,6 +2682,7 @@ RECOVERY_POINTS_KEPT = 3
 PROGRESS_VM_STEPS = 1000
 BACKUP_PAGES_PER_STEP = 256
 COPY_CHUNK_BYTES = 1 << 20
+PRIVATE_COPY_WAITS_S = (.05, .1, .2, .4, .8)
 _startup_progress = 0
 
 
@@ -2854,15 +2855,32 @@ def _check_existing_database(path: Path) -> bool:
         return False
     # SQLite ignores a WAL in immutable mode. Let it read the committed version and recover
     # if needed in a private snapshot. The desktop takes its single-instance lock before startup.
-    with tempfile.TemporaryDirectory(prefix="raphael-schema-") as folder:
-        snapshot = Path(folder) / path.name
+    folder = Path(tempfile.mkdtemp(prefix="raphael-schema-"))
+    try:
+        snapshot = folder / path.name
         _copy_noting_progress(path, snapshot)
         for sidecar in sidecars:
             _copy_noting_progress(sidecar, snapshot.with_name(sidecar.name))
         with closing(_watch(sqlite3.connect(snapshot))) as reader:
             _supported_version(reader)
             _check_integrity(reader)
+    finally:
+        _remove_private_copy(folder)
     return True
+
+
+def _remove_private_copy(folder: Path) -> None:
+    for wait in (*PRIVATE_COPY_WAITS_S, None):
+        try:
+            shutil.rmtree(folder)
+            return
+        except FileNotFoundError:
+            return
+        except OSError:
+            if wait is None:
+                logger.warning("Could not remove the private copy of the database check")
+                return
+            time.sleep(wait)
 
 
 def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Connection:
