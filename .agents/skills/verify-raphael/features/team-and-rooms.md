@@ -29,6 +29,15 @@ R-ROOM-02.
   lines, still one centred line: the owner needs to see it, so it must not read as small
   and faint.
 
+## A delivered report keeps its digest round across a stop (core)
+
+R-ROOM-14. `BackgroundService._deliver` asks for the report's digest round (`RoomExchanges.digest` with
+`in_transaction=True`: the `room_digest_requests` key, the queued exchange and its reply intents) in the same write
+that marks the outbox event delivered, and schedules the room after the commit. A core that stops between the two
+still has the queued exchange, and `RoomsService.start` drives it. Evidence:
+`core/tests/background/test_room_meeting.py::test_a_report_delivered_just_before_the_core_stopped_still_gets_its_digest`.
+No screen changes.
+
 ## A room stops a spiral by itself; length is no error; a CLI member keeps its session (core)
 
 Without these a long meeting fails for length again and again and nothing stops it. R-ROOM-10 to R-ROOM-13, R-MEM-11. No screen changes: the one new line is the existing close-out

@@ -67,6 +67,27 @@ async def test_self_lane_reads_private_context_and_reports_a_short_card_once(mee
     assert not rig.service.waiting_questions()
 
 
+async def test_a_report_delivered_just_before_the_core_stopped_still_gets_its_digest(meeting):
+    rig,members,rooms,room,alice = meeting
+    request = {'member_id':0,'stage_id':'review','request':'Review this in private.','done_when':'A written review; no file required.'}
+    rig.client.replies.extend([turn(calls=[call('handoff',request)]),report('The review is written and its evidence is listed. ' * 6)])
+    delivered = lambda: rig.conn.execute("SELECT 1 FROM task_outbox WHERE type='result' AND delivered_at_ms IS NOT NULL").fetchone()
+    notify = rig.service._notify
+    def stopped(method,params):
+        if method == 'rooms.changed' and delivered():
+            raise RuntimeError('core stopped')
+        notify(method,params)
+    rig.service._notify = stopped
+    await rooms._send({'room_id':room['id'],'text':'@Raphael review','request_id':'stopped','ui_language':'en'})
+    await until(delivered)
+    rig.service._notify = notify
+    [report_id] = rig.conn.execute("SELECT id FROM room_messages WHERE kind='report'").fetchone()
+    rooms.start()
+    await rooms.wait_idle()
+    assert rig.conn.execute('SELECT COUNT(*) FROM room_digest_requests WHERE message_id=?',(report_id,)).fetchone()[0]==1
+    assert rig.conn.execute('SELECT meeting FROM room_exchanges WHERE origin_message_id=?',(report_id,)).fetchone()[0]==2
+
+
 async def test_status_board_keeps_running_work_ahead_of_queued_followups(meeting,monkeypatch):
     rig,members,rooms,room,alice=meeting
     monkeypatch.setattr(rig.service,'_ensure_pump',lambda:None)

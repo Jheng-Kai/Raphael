@@ -160,6 +160,9 @@ async def test_a_routine_missed_longer_ago_is_not_run_only_moved_on(rig):
     assert rig.background.submitted == []
     moved = rig.service.store.routine(daily["id"])
     assert moved.last_run_ms is None and moved.next_run_ms > rig.wall.now
+    assert [tuple(row) for row in rig.conn.execute(
+        "SELECT run_id, skipped_at IS NOT NULL, reason FROM routine_slots WHERE routine_id=?", (daily["id"],))] == [
+        (None, 1, "outside_window")]
 
 
 @pytest.mark.parametrize(("schedule", "elapsed", "slot"), [
