@@ -1976,8 +1976,10 @@ continuation can use a shorter reply if there is room (R-CONTEXT-03).
 A provider's "too long" shrinks and sends again, at most three times. Contracts:
 `core/tests/worker/test_context.py` and `core/tests/background/test_long_job.py`.
 The assistant round being continued replays Anthropic signed and redacted
-thinking or Responses reasoning and native call items verbatim. Older rounds
-keep ordinary calls and results. Desktop runs carry both forms of native
+thinking or Responses reasoning and native call items verbatim. Ordinary API
+continuations preserve the preceding prompt bytes through the last tool result
+(R-CACHE-03). When a checkpoint rewrites the history, older surviving rounds
+keep ordinary calls and results without native reasoning. Desktop runs carry both forms of native
 output. Anthropic budgets thinking in addition to its reply within the available
 window (R-CONTEXT-04). The ChatGPT plan's stream contracts are in `core/tests/brain/test_chatgpt.py`. Provider
 acceptance requires a real long round.

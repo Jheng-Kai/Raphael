@@ -1029,7 +1029,7 @@ def responses_round(n, size=3000):
 
 
 @pytest.mark.parametrize("provider_key", ["responses_output", "anthropic_output"])
-async def test_only_the_continued_tool_round_keeps_native_reasoning(provider_key):
+async def test_all_tool_rounds_keep_native_reasoning_before_a_checkpoint(provider_key):
     messages = opened()
     expected = []
     for index in range(2):
@@ -1058,7 +1058,7 @@ async def test_only_the_continued_tool_round_keeps_native_reasoning(provider_key
     assert outcome.status == "done"
     sent = provider.conversations[0]
     assert sent[3] == messages[3]
-    assert provider_key not in sent[2]
+    assert sent[2][provider_key] == expected[0]
     assert sent[4][provider_key] == expected[-1]
     pairs_are_intact(sent)
 
@@ -1184,8 +1184,7 @@ async def test_compacted_responses_round_keeps_reasoning_for_the_surviving_resul
 async def test_old_rounds_lose_their_reasoning_and_item_ids_and_what_is_sent_is_still_well_formed():
     messages = opened(*[part for n in range(30) for part in responses_round(n)])
     keeper = ContextKeeper(None, window=32_000)
-    keeper.saw(40_000, messages)
-    await keeper.fit(messages)
+    assert await keeper._fold(messages, keeper.tail)
     pairs_are_intact(messages)
     items, _ = _input(messages)
     reasoning = [item for item in items if item.get("type") == "reasoning"]
@@ -1196,8 +1195,8 @@ async def test_old_rounds_lose_their_reasoning_and_item_ids_and_what_is_sent_is_
     for item in items:
         if item.get("type") == "function_call" and "id" in item:
             assert item["id"][3:] in kept_ids
-    old_calls = [item for item in items if item.get("type") == "function_call" and item["call_id"] == "c0"]
-    assert old_calls == [{"type": "function_call", "call_id": "c0", "name": "read_file", "namespace": "raphael", "arguments": "{}"}]
+    old_calls = [item for item in items if item.get("type") == "function_call" and item["call_id"] == "c28"]
+    assert old_calls == [{"type": "function_call", "call_id": "c28", "name": "read_file", "namespace": "raphael", "arguments": "{}"}]
 
 
 async def test_a_summary_takes_the_reasoning_of_what_it_covers_with_it():

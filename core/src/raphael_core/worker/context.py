@@ -844,7 +844,6 @@ class ContextKeeper:
         return max(int(budget) - max(tokens - then, 0), 0)
 
     async def fit(self, messages: MutableSequence[dict[str, Any]], tools: Sequence[dict] = ()) -> bool:
-        _drop_older_native_output(messages)
         before = self.used(messages, tools)
         if before < self.trigger:
             return True
@@ -932,6 +931,7 @@ class ContextKeeper:
             *steers,
             *[dict(message) for message in messages[cut:]],
         ])
+        _drop_older_native_output(candidate)
         candidate_size = total_tokens([message for message in candidate if "owner_ticket" not in message])
         previous_size = total_tokens([message for message in messages if "owner_ticket" not in message])
         if candidate_size >= previous_size:
