@@ -296,6 +296,36 @@ async def test_drag_from_a_frame_ref_uses_top_level_coordinates(tmp_path, remote
     assert (press["x"], press["y"]) == (135, 255)
 
 
+async def test_an_attached_frame_uses_its_actual_parent_inside_another_session(tmp_path, monkeypatch):
+    browser, tab, cdp = rig(tmp_path, remote=True)
+    outer = {"id": "outer", "parentId": "top", "url": "https://outer.example.test/"}
+    middle = {"id": "middle", "parentId": "outer", "url": "https://outer.example.test/nested"}
+    cdp.child["parentId"] = "middle"
+    tab.frame_sessions.clear()
+    for frame, session, parent in ((outer, "outer-session", tab.session), (cdp.child, cdp.child_session, "outer-session")):
+        browser._event("Target.attachedToTarget", {"sessionId": session, "targetInfo": {
+            "type": "iframe", "targetId": frame["id"], "url": frame["url"],
+        }}, parent)
+    original_call = cdp.call
+
+    async def call(method, params=None, *, session=None):
+        if session == "outer-session" and method == "Page.getFrameTree":
+            return {"frameTree": {"frame": outer, "childFrames": [{"frame": middle}]}}
+        if session == "outer-session" and method == "Page.createIsolatedWorld":
+            raise BrowserError("chrome_command_failed")
+        return await original_call(method, params, session=session)
+
+    monkeypatch.setattr(cdp, "call", call)
+    try:
+        state, _ = await host_page.snapshot(browser, tab, {})
+        ref = next(row["ref"] for row in state["refs"] if row["name"] == "Preview")
+        frame = tab.refs[ref][0].frame
+        assert frame.parent.id == "middle" and frame.parent.session == "outer-session"
+        assert frame.parent.parent.id == "outer"
+    finally:
+        await browser.aclose()
+
+
 @pytest.mark.parametrize("endpoint", ["source", "destination"])
 async def test_drag_frame_ref_checks_for_private_forms_at_either_end(tmp_path, endpoint):
     browser, tab, cdp = rig(tmp_path, remote=True)

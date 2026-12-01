@@ -432,12 +432,16 @@ async def snapshot(browser, tab, arguments, *, retry=None):
                 for index, frame in enumerate(frames):
                     if index >= FRAME_LIMIT or len(refs) >= REF_LIMIT or loop.time() >= deadline:
                         break
+                    frame = replace(frame, parent=known[frame.parent.id])
+                    known[frame.id] = frame
                     heading = f"[Frame {frame.id[:80]}]"
                     try:
                         if frame.id in attachments:
                             with suppress(BrowserError, OSError, TimeoutError):
                                 branch = (await browser.frame_command(tab, frame.session, "Page.getFrameTree"))["frameTree"]
-                                frame = replace(frame, url=branch["frame"].get("url", frame.url))
+                                info = branch["frame"]
+                                parent = known.get(info.get("parentId"), frame.parent)
+                                frame = known[frame.id] = replace(frame, url=info.get("url", frame.url), parent=parent)
                                 frames.extend(islice(tree_frames(branch, frame, attachments, known),
                                                      max(0, FRAME_LIMIT + 1 - len(frames))))
                         if reason := await frame_private_form(browser, tab, frame):
