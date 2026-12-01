@@ -210,6 +210,34 @@ async def test_state_bounds_frame_reads_and_notes_before_main_text_is_lost(tmp_p
         assert "Cannot read content" in page and "Drag the preview" in page
 
 
+async def test_a_page_whose_own_refs_fill_the_list_keeps_its_screenshot_and_click_retry(tmp_path, monkeypatch):
+    browser, tab, cdp = rig(tmp_path)
+    cdp.nodes["top"] = [node("Iframe", "", 33), node("button", "Save", 90),
+                        *(node("link", f"Story {index}", 100 + index) for index in range(200))]
+    original_call = cdp.call
+    pressed = []
+
+    async def call(method, params=None, *, session=None):
+        if method == "Page.captureScreenshot":
+            return {"data": "cGljdHVyZQ=="}
+        if method == "DOM.resolveNode" and params["backendNodeId"] in (90, 91):
+            return {"object": {"objectId": str(params["backendNodeId"])}}
+        if method == "Runtime.callFunctionOn" and params["objectId"] in ("90", "91"):
+            pressed.append(params["objectId"])
+            if params["objectId"] == "90":
+                cdp.nodes["top"][1] = node("button", "Save", 91)
+                return {"result": {"value": "browser_ref_changed"}}
+            return {"result": {"value": ""}}
+        return await original_call(method, params, session=session)
+
+    monkeypatch.setattr(cdp, "call", call)
+    state, blocks = await host_page.snapshot(browser, tab, {"include_screenshot": True})
+    assert [block["data"] for block in blocks] == ["cGljdHVyZQ=="]
+    ref = next(row["ref"] for row in state["refs"] if row["name"] == "Save")
+    result, _ = await host_page.act(browser, tab, "browser_click", {"ref": ref}, "auto")
+    assert pressed == ["90", "91"] and result["status"] == "delivered"
+
+
 @pytest.mark.parametrize("remote", [False, True], ids=["frame-read", "attached-tree"])
 async def test_a_stalled_frame_does_not_spend_the_main_page_read_deadline(tmp_path, monkeypatch, remote):
     browser, tab, cdp = rig(tmp_path, remote=remote)

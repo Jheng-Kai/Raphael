@@ -469,16 +469,14 @@ async def snapshot(browser, tab, arguments, *, retry=None):
                     expanded = len(frames) < FRAME_LIMIT and next(probes) <= FRAME_LIMIT
 
     blocks = []
-    if arguments.get("include_screenshot") and expanded:
+    if arguments.get("include_screenshot"):
         blocks.append(await screenshot_image(browser, tab))
     if reason := await private_form(browser, tab):
         return {**tab_ids(tab), "owner_needed": reason}, []
     if blocks and readable_frames:
         try:
-            async with asyncio.timeout_at(deadline):
+            async with asyncio.timeout(FRAME_READ_TIMEOUT):
                 for frame in readable_frames:
-                    if loop.time() >= deadline:
-                        raise TimeoutError
                     if reason := await frame_private_form(browser, tab, frame):
                         return {**tab_ids(tab), "owner_needed": reason}, []
         except (BrowserError, OSError, TimeoutError):
@@ -490,9 +488,10 @@ async def snapshot(browser, tab, arguments, *, retry=None):
         browser._update_page(tab, title=page["title"])
     data = {**tab_ids(tab), "page": {**page, "text": bounded_text(sections)}, "refs": refs,
             "snapshot": {"complete": False, "continuation": None}}
-    if expanded and len(matches) == 1:
+    if len(matches) == 1:
         ((frame, _), target), = matches.items()
-        data["retry_backend"] = (frame, target)
+        if expanded or frame == "main":
+            data["retry_backend"] = (frame, target)
     return data, blocks
 
 

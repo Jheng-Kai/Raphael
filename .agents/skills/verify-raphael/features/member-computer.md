@@ -197,8 +197,10 @@ when refs fill. Unreadable-frame notes share 2,000 characters so the main text
 stays visible. Each note shows a validated HTTP or HTTPS scheme, host and port
 within 268 characters, or says another site. The main document's navigation
 invalidates a read in progress. Child frame changes leave the main page readable.
-A requested screenshot is withheld if the frame scan or its privacy recheck
-cannot finish within the frame budget. Ref actions resolve in the frame that
+A requested screenshot is taken even when the frame scan stopped at its bounds,
+and is withheld only when the privacy recheck of the frames read cannot finish
+within two seconds. A click retry matches in the main page, or across frames once
+the scan covered them all. Ref actions resolve in the frame that
 owns the node. A drag uses the top-level viewport and checks each frame ref for
 private forms. A stale click ref is retried once when the scan covered the
 candidate frames and found a unique role and name in the original frame.
