@@ -1493,6 +1493,8 @@ class BackgroundService:
                     files=stats.get("files", []), model=child.model_ref or default, tokens=stats.get("tokens", 0),
                     cost_usd=child.cost_usd, model_calls=child.model_calls, tool_calls=child.tool_calls,
                     duration_ms=max(0, ended - (child.started_at_ms or child.created_at_ms))))
+            if parent is not None and (run := self._runs.get(parent.id)) is not None:
+                run.spent_by_children += sum(item["cost_usd"] for item in results)
         finally:
             for identifier in ids:
                 self._delegate_stats.pop(identifier, None)

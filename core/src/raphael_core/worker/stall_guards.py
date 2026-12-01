@@ -10,11 +10,13 @@ import re
 
 # The finish reason of a reply that the output limit cut off.
 LENGTH = "length"
+PAUSE = "pause"
 # How often a turn is told to go on after a reply that only says what it will do; how often a text cut off by
 # the limit is continued; how often a reply that went round in circles is asked for again.
 MAX_NUDGES = 2
 MAX_PIECES = 4
 MAX_LOOPS = 2
+MAX_PAUSES = 4
 
 CONTINUE_NOW = (
     "<harness_note>Continue now. Make the tool calls the task needs, and send your final answer only "

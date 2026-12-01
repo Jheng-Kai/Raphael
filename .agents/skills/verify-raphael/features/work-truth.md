@@ -215,7 +215,42 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 - Offline: `core/tests/background/test_endings.py` (the four tests named in R-WORK-FILE-01 and `test_files_named_by_their_path_in_the_computer`)
   and `core/tests/computer/test_bound_folders.py` (Windows only).
 
-## The worker loop's terminal results (R-LOOP-01 through R-LOOP-04)
+## Every way a tool runs passes a declared control (R-TOOL-09)
+
+`core/tests/architecture/test_dispatch_inventory.py` keeps the inventory, all offline.
+
+- The surfaces are found in the code. `evaluate/` and `tools/` are command-line harnesses, and no core module imports
+  them, so they are left out. The scans find each function that calls a door of the gate (`check`, `check_for`,
+  `call_plugin`, `check_admin_batch`, `check_management_batch`), declared by surface: the API tool path, commands for this
+  computer, background runs, the owner's desktop (`ComputerRun._pass_gate`), drafts, connected-app event reads and the
+  native journeys. They also find every hub `call` that takes an approver: connected MCP servers, the member's own computer,
+  Raphael Chrome, local commands, the owner's files and media. Each takes it keyword-only and compares it. They find every
+  place that names an approver itself. There are two: `ToolGate.call_plugin` after `_door`, and
+  `ConnectorsService.call_calendar` behind `allow_call` and its read-only execution check. They find each branch on
+  `cli_permission`: `_cli_permission` (the data floor, project refusal, screening, the owner's Always or a card), a task's
+  CLI loop (a read of Raphael's own data asks; anything else is refused unless 全部允許) and `TaskRun._lookup` (`check_for`
+  after a yes). Every `run_command` comes after a
+  gate check, and every desktop shell request comes after `_pass_gate`; the look snapshot is reached only from gated
+  steps. There is one `RaphaelMcp` server, in the CLI loop, and it answers only its token and offered tools. The MCP app
+  page bridge is `pages.tool_call` (owner-only), then `source == "mcp"`, then `_carry_out`.
+- One call per kind goes through the real `ToolGate`, over an inert hub and the real media executor. Lookups, memory
+  writes, team tools and commands pass; harness deletes, desktop final steps, `cli_permission` and both batches need the
+  yes. Commands and desktop steps never pass for a task, and a tool with no tier never passes. A yes for other arguments
+  covers nothing. A connected tool receives the approver its door gave (`auto`, `user` or `none`), and the media executor refuses a refused
+  call before it generates anything. The member's computer gestures are its sandbox (`is_vm_tool`); paying with a card is not.
+- The production app (`fake_llm`) gives what models are offered: the snapshots of a quick question, the owner's chat, a
+  background task with a routine, and a sub-worker, plus the native registrations of the gate, the pinned plugin tools,
+  the computer status and suggestion tools, the member computer catalog (on the offline driver list) and Raphael Chrome's.
+  Each is held to an explicit tier table. `find_tools` and `use_tool` are the only offered names with no tier: they name
+  the tool that runs. `approve` (Claude's permission prompt) is `cli_permission` (T2).
+- The source still gives some tools a default tier instead of their own. A harness tool not named T0 is T1
+  (`harness_tools.TIERS`), and so is a management row without `destructive=True`. Every member-computer tool but
+  `fill_card` is T0 (`VmTools._catalog`), and a Raphael Chrome tool outside `WRITES` and `INPUT_ACTIONS` is T0
+  (`HostComputerTools.base_tier`). Until the source names each, the test's table is their declaration.
+- Not covered: the tiers the owner gives a connected server's tools, which the gate reads at each call; a member
+  computer's live tool list beyond the offline one.
+
+## The worker loop's terminal results (R-LOOP-01 through R-LOOP-05)
 
 `worker/loop.py::_run_task`: `_refusal` answers `CUT_OFF` for every call of a reply that ended at the output limit, so a
 call whose arguments parse is still never made; an exception from `host.tool` other than `Stop` or a cancel becomes
@@ -228,6 +263,36 @@ narrated turn's live conversation; nothing stores them yet, and the agent servic
 receipts only for calls it dispatched. One visible change: Raphael's own background task that ends this way reports with
 the negative prefix, as a CLI task with no answer already did. Offline: `core/tests/worker/test_stalls.py`,
 `core/tests/worker/test_loop.py`, `core/tests/background/test_outcomes.py`, `core/tests/agent/test_narration.py`.
+
+R-LOOP-05: `brain/providers/clients.py::STOP_REASONS` types the stop reason of Anthropic and Bedrock replies
+(`pause_turn` is `pause`, `max_tokens` is `length`, `model_context_window_exceeded` is `context_overflow`, an unknown
+reason is passed on as it came); a paused Anthropic reply keeps all its blocks in `anthropic_output`, which the next
+request sends back unchanged. `_run_task` keeps a paused reply that makes no call in the conversation and asks again
+with no note after it, joining its words to the next reply as it does for a text cut by the output limit, and raises
+`Stop("failed", "no_answer")` at the fifth pause (`MAX_PAUSES`), which a member turn shows as no answer and a background
+task records as failed `no_answer`. A `context_overflow` reply raises `Stop("failed", CONTEXT_OVERFLOW)`, so the
+conversation is shrunk and sent again as for a refused prompt; the reply is still charged. `background/run.py` hands
+`pause` and `context_overflow` to the worker beside `length`, and `worker/runner.py` reads them back. Only Anthropic
+direct sends `pause_turn`, and only with server tools, which Raphael does not offer; Bedrock's Converse API has no
+pause, OpenRouter reports a normalized finish reason, and the ChatGPT plan tells a reply cut by its output limit from a
+completed one and fails any other incomplete one. `computer/run.py` does not read the finish reason. Offline:
+`core/tests/brain/test_providers_more.py`, `core/tests/worker/test_stalls.py`, `core/tests/worker/test_context.py`,
+`core/tests/worker/test_runner.py`, `core/tests/background/test_run.py`, `core/tests/agent/test_long_turn.py`.
+
+## A yes covers one call, and a refused call is not asked about again (R-TOOL-12, R-TOOL-13, R-AG-37)
+
+`agent/policy.py::Confirmations.resolve` makes an `Approval` bound to the pending action and its digest, spent by one run,
+and every card or question has a new id, so a second call id with the same arguments opens its own `agent.confirm` card or
+background question; `background.answer` answers only the question its task is paused on and returns a closed question's
+state for any other. `background/run.py::TaskRun._answered_call` keeps the digest of each refused call
+(`_denied`), and `_builtin` answers a later call with that digest with `OWNER_SAID_NO_BEFORE` before anything is asked;
+connected tools keep the per-tool `_declined` refusal, and a conversation turn ends at a no or declines every later asking
+call (`AgentService._carry_out`). The unattended matrix runs a `TaskRun` for each mode, tier and can-wait cell: a 自動 T2
+call with nobody to ask is refused at the hub's door (audit approver `none`, effect receipt `refused`), the other refusals
+inside the run; T3 tools stay out of the snapshot outside 全部允許 (`SNAPSHOT_MAX_TIER`). Offline:
+`core/tests/agent/test_permission_cards.py`, `core/tests/background/test_questions.py`,
+`core/tests/background/test_unattended_matrix.py`. Not covered: the denied digests are not written to a task's
+continuation, so a task resumed after the core restarts can ask about a refused call again.
 
 ## Release gates and fault points (R-GATE-01, R-GATE-02)
 
