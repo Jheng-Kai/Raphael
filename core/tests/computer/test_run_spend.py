@@ -1,5 +1,3 @@
-"""What a run's model call costs: written once when it is paid for, never when it was not sent."""
-
 import asyncio
 
 import pytest

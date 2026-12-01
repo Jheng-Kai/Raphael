@@ -9,6 +9,8 @@ import pytest
 from agent.conftest import FakeActions, FakeOpenRouter, completion, decision, tool_plan
 from agent.test_service import Rig
 from agent.test_narration import chat
+from raphael_core.agent.cli import loop as cli
+from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.persona import phrase
 from raphael_core.agent.speaker import RAPHAEL
@@ -315,6 +317,40 @@ async def test_a_member_stuck_repeating_a_step_tells_the_member_that_asked_not_t
     language = rig.service.language
     assert phrase(language, "tool_loop_asker", step="local time") in given
     assert phrase(language, "tool_loop", step="local time") not in given
+    assert conn.execute("SELECT COUNT(*) FROM agent_turns WHERE scope='exchange' AND status='error' AND detail='tool_loop'").fetchone()[0] == 1
+
+
+async def test_a_cli_member_stuck_repeating_a_step_tells_the_member_that_asked_not_the_owner(
+    setup, conn, monkeypatch,
+):
+    rig, team = setup
+    member(team, name="Researcher")
+    rig.settings.set("agent_model", "cli:codex:fake")
+    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
+    answers, repeats = [], []
+
+    async def run(driver, **kwargs):
+        nested = [loop for loop in rig.service._cli_loops if loop.to_asker]
+        if not nested:
+            [owner] = rig.service._owner_loops.values()
+            answers.append(await owner._tool("ask", "ask_member", {"member": "Researcher", "request": "Compare the reports"}))
+            yield Event("final", "Researcher could not finish.")
+            return
+        [loop] = nested
+        for number in range(7):
+            repeats.append(await loop._tool(str(number), "local_time", {}))
+        yield Event("final", "Everything is done.")
+
+    monkeypatch.setattr(cli.Driver, "run", run)
+    result = await rig.call("agent.ask", {"session_id": "stuck-cli-exchange", "text": "Ask Researcher to compare the reports",
+        "source": "app", "ui_language": "en"})
+    assert result["status"] == "done"
+    [answer] = answers
+    language = rig.service.language
+    assert phrase(language, "tool_loop_asker", step="local time") in answer.content
+    assert phrase(language, "tool_loop", step="local time") not in answer.content
+    assert sum("identical calls in a row" in result.content for result in repeats) == 1
     assert conn.execute("SELECT COUNT(*) FROM agent_turns WHERE scope='exchange' AND status='error' AND detail='tool_loop'").fetchone()[0] == 1
 
 

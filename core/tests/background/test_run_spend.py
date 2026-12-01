@@ -1,5 +1,3 @@
-"""What a task's model calls cost: written once when they are paid for, never when they were not sent."""
-
 import asyncio
 
 import pytest
@@ -71,6 +69,21 @@ async def test_cancelling_a_task_call_that_was_sent_records_one_marked_estimate_
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+    assert spend_rows(conn) == [(1, 1)] and pending(conn) == 0
+
+
+async def test_stopping_a_task_after_its_call_was_sent_records_one_marked_estimate_at_once(rig, conn):
+    started = asyncio.Event()
+
+    async def silent(**kwargs):
+        started.set()
+        await asyncio.sleep(30)
+
+    rig.client.replies = [silent]
+    waiting = asyncio.ensure_future(rig.chat())
+    await asyncio.wait_for(started.wait(), 2)
+    rig.run.cancel()
+    assert await stop_of(waiting) == ("cancelled", None)
     assert spend_rows(conn) == [(1, 1)] and pending(conn) == 0
 
 

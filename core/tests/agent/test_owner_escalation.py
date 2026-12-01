@@ -1,5 +1,3 @@
-"""A turn that keeps repeating one step ends once, in the words of whoever asked."""
-
 import pytest
 
 from raphael_core.agent.cli import loop as cli
