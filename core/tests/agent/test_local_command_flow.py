@@ -1,5 +1,3 @@
-"""A command on the owner's PC, hidden and approved with the card (R-PC-02), is visible, bounded and quietly cancellable."""
-
 import asyncio
 import json
 
@@ -56,7 +54,6 @@ async def test_cli_local_question_contains_the_exact_command_even_at_t3(make_rig
 
 
 async def test_a_cli_native_command_that_would_open_something_is_refused_in_an_ordinary_turn(make_rig, conn, tmp_path):
-    # R-PC-06: no card asks for it; the CLI is told no and the member is sent to its own computer.
     from members.test_cli_brains import fake_mcp
     rig, hub, host = rig_with_command(make_rig, conn)
     rig.settings.set('agent_model', 'cli:claude')
@@ -68,7 +65,6 @@ async def test_a_cli_native_command_that_would_open_something_is_refused_in_an_o
 
 
 def quick_ask(rig, text='Inspect synthetic processes'):
-    # As a question typed in the quick conversation asks (the overlay's spoken one reaches the same turn).
     return rig.call('agent.ask', {'session_id': 'live', 'text': text, 'ui_language': 'en', 'source': 'app', 'member_id': 0,
                                   'destination': 'quick', 'conversation_id': rig.service.conversations.main(0)})
 
@@ -77,7 +73,7 @@ def quick_ask(rig, text='Inspect synthetic processes'):
 @pytest.mark.parametrize('cancel', [False, True])
 async def test_a_quick_question_publishes_running_action_before_completion_and_stop_ends_the_command(make_rig, client, conn, monkeypatch, brain, cancel):
     rig, hub, host = rig_with_command(make_rig, conn)
-    rig.settings.set('action_mode', 'bypass')  # a quick question shows no card: a command runs only where nothing waits for a yes
+    rig.settings.set('action_mode', 'bypass')
     started, release, stopped = asyncio.Event(), asyncio.Event(), asyncio.Event()
     async def execute(command, **kwargs):
         started.set()

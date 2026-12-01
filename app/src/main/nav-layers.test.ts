@@ -86,7 +86,6 @@ test("a child layer is on top of its parent whatever order they were bound in an
   stepOpenLayer("back");
   document.body.replaceChildren(other, parent);
   stepOpenLayer("back");
-  // The parent bound last yields to its child; the unrelated layer bound after the child is on top of it either way.
   expect(closed).toEqual(["other", "other"]);
 });
 

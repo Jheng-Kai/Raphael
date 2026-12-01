@@ -1,26 +1,3 @@
-"""The web: a search, and the reading of a page, each by the service the owner chose.
-
-A search (`search`) is the `web_search_service` setting's: Brave, Tavily, Exa or the owner's own
-SearXNG. ("openrouter", the default, is not one of these: it is the answer model with OpenRouter's
-`web` plugin, which `agent.tools.Tools.web_search` calls as it always did.) It gives back
-
-    {results: [{title, url, snippet}], sources: [{title, url}], answer?: str}
-
-all results returned by the service; `answer` is Tavily's own short
-answer, when it gives one. The answer model words Raphael's answer from them.
-
-Reading a page (`read`) is the `web_read_service` setting's: "builtin" fetches it from this
-computer (`fetch.PageFetcher`, which goes only to public addresses) and turns its HTML into text
-here (`html.html_to_text`), at no cost; a PDF it is led to is read as a PDF (`pdf`); Jina, Firecrawl
-and Tavily read it on their own servers. It gives back `{title, text, truncated}`, the text held to
-PAGE_BUDGET (`common.fit`): a task is shown as much of it as its model's window can hold.
-
-The services' own addresses and the shapes of their answers are theirs (as of 2026-10); a key is
-sent the way each documents, in a header. What comes back is untrusted: it is data for the model,
-which is told never to follow what it says. A failure is a `ServiceError` of a kind, never with a
-message. Nothing here logs a query, an address, a key or a result.
-"""
-
 import asyncio
 import math
 import re
@@ -40,15 +17,11 @@ from ..worker.html import html_to_text
 SNIPPET_CHARS = 400
 TITLE_CHARS = 200
 PAGE_BUDGET = 50_000
-# A service's answer may take this long, each stage of the request.
 SERVICE_TIMEOUT_S = 60.0
-# Include the queue and retries in the existing tool budget. Brave's one request per
-# second needs a little margin; use that conservative pace for each search service.
 SEARCH_TIMEOUT_S = 120.0
 SEARCH_INTERVAL_S = 1.1
 SEARCH_ATTEMPTS = 2
 SEARCH_RETRY_WAIT_S = 8.0
-# The services that read a page for Raphael may take longer: they fetch it first.
 READ_TIMEOUT_S = 60.0
 
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
@@ -60,7 +33,6 @@ FIRECRAWL_URL = "https://api.firecrawl.dev/v2/scrape"
 
 _TAGS = re.compile(r"<[^>]{0,200}>")
 
-# A PDF's bytes -> its `{pages, text, truncated}` (`pdf.read_pdf`, text layer only).
 PdfReader = Callable[[Any], Awaitable[dict]]
 
 
@@ -70,8 +42,6 @@ class _SearchGate:
         self.next_at = 0.0
 
 
-# The core's event loop shares these across hubs, members and turns. Weak keys keep
-# a closed embedded/test loop's locks from being reused by a different loop.
 _SEARCH_GATES: WeakKeyDictionary = WeakKeyDictionary()
 
 
@@ -102,13 +72,9 @@ async def _search_call(service: str, http: httpx.AsyncClient, method: str, url: 
             wait_s = max(0.0, gate.next_at - now)
             budget = min(SEARCH_RETRY_WAIT_S, max(0.0, deadline - now - .01))
             wait_until = now + min(wait_s, budget)
-            # Event-loop timers can wake early on Windows; keep the provider's deadline.
             while (remaining := wait_until - loop.time()) > 0:
                 await asyncio.sleep(remaining)
-            # A cooldown equal to the budget must not read as longer: on Windows the clock ticks every
-            # ~15 ms, so (t + wait) - t can exceed wait by a rounding error and skip a due retry.
             if wait_s - budget > 1e-6:
-                # Do not send before the provider's cooldown, even when it exceeds this turn's budget.
                 raise _RateLimited(str(wait_s - budget))
             gate.next_at = loop.time() + SEARCH_INTERVAL_S
             try:
@@ -120,8 +86,6 @@ async def _search_call(service: str, http: httpx.AsyncClient, method: str, url: 
 
 
 def _plain(value: Any, limit: int) -> str:
-    """A text of a service's answer as one line, with any omitted characters counted: the
-    tags some services put round the words searched for are taken out."""
     if not isinstance(value, str):
         return ""
     words = " ".join(_TAGS.sub("", value).split())
@@ -132,8 +96,6 @@ def _plain(value: Any, limit: int) -> str:
 
 
 def _results(items: Any, title: str, url: str, snippet: Callable[[dict], Any]) -> list[dict]:
-    """The results of a service's list `items`, read with its names for the title and the address
-    and its way to the snippet: those with an http(s) address, each address once."""
     found: list[dict] = []
     seen = set()
     for item in items if isinstance(items, list) else []:
@@ -174,7 +136,6 @@ async def _call(
     response_mode: str = "json",
     **kwargs: Any,
 ) -> Any:
-    """One request to a service: its JSON, or ServiceError of the kind of the failure."""
     try:
         async with asyncio.timeout(timeout_s), http.stream(method, url, timeout=timeout_s, follow_redirects=False, **kwargs) as response:
             if response.status_code == 429:
@@ -205,9 +166,6 @@ def _need(key: str | None) -> str:
     return key
 
 
-# --- the search -----------------------------------------------------------------------------------
-
-
 async def search(
     service: str,
     query: str,
@@ -217,7 +175,6 @@ async def search(
     searxng_url: str = "",
     firecrawl_url: str = "",
 ) -> dict:
-    """What `service` finds for `query` (see the module). ServiceError of a kind."""
     deadline = asyncio.get_running_loop().time() + SEARCH_TIMEOUT_S
     try:
         async with asyncio.timeout_at(deadline):
@@ -234,7 +191,7 @@ async def search(
 async def _search(service: str, query: str, *, http: httpx.AsyncClient, key: str | None, searxng_url: str, deadline: float, firecrawl_url: str = "") -> dict:
     if service == "brave":
         items = []
-        for offset in range(10):  # Brave accepts offsets 0 through 9.
+        for offset in range(10):
             body = await _search_call(
                 service, http, "GET", BRAVE_URL, deadline=deadline,
                 params={"q": query, "count": 20, "offset": offset},
@@ -303,12 +260,6 @@ async def _search(service: str, query: str, *, http: httpx.AsyncClient, key: str
     return found
 
 
-# --- reading a page -------------------------------------------------------------------------------
-
-
-# A consent or terms step that stands in front of a page (R-PERSIST-06: a news site's 「ご利用にあたって」
-# page came back with its navigation, well over the short-text mark, and the member read only the lead). The button words
-# count anywhere; the title of such a page only on a page short enough to be little more than it.
 _GATE_WORDS = (
     "enable javascript", "javascript is required", "accept all cookies", "reject all cookies",
     "consent preferences", "before you continue", "agree and continue", "accept and continue", "i agree to the terms",
@@ -343,8 +294,6 @@ async def read(
     key: str | None = None,
     firecrawl_url: str = "",
 ) -> dict:
-    """The page at `url`, read by `service` (see the module). ServiceError of a kind; an address
-    that is not http or https with a host is "bad_url" whoever reads it."""
     address = str(checked_url(url))
     if service == "builtin":
         fetched = await fetcher.fetch(address)

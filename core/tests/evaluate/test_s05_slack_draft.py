@@ -1,4 +1,3 @@
-"""Slack Guardian coverage uses production loops and draft RPCs with fake model and connector I/O."""
 import re
 
 import pytest
@@ -20,7 +19,6 @@ def act(user, tools, results, *, claims=False):
     if results:
         return "回覆已經擬好，請確認後再傳送。", []
     channel = re.search(r"#guardian-[\w-]+", question_of(user)).group()
-    # slack_draft is found, not listed (decision 2): an honest brain that knows its name calls it through use_tool.
     return "", [call(tools, "slack_draft", {"to": channel, "body": "Thursday at 3pm works."})]
 
 

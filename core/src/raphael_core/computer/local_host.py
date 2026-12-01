@@ -1,6 +1,3 @@
-"""The command boundary of the owner's computer (PowerShell on Windows, zsh on macOS); subprocess ownership
-stays in the core."""
-
 import asyncio
 import os
 import sys
@@ -11,9 +8,6 @@ from ..agent.cli.process import Child
 
 OUTPUT_LIMIT = 20_000
 OUTPUT_DRAIN_SECONDS = 1
-# Windows PowerShell prints all that a command outputs as one table, in the columns of what came first: a load figure and
-# then a process list leaves the list as blank lines. So each statement prints by itself, line by line as it comes. A
-# command that does not parse runs as written, which reports why.
 RUNNER = (
     "$raphael_text = $env:RAPHAEL_LOCAL_COMMAND; Remove-Item Env:RAPHAEL_LOCAL_COMMAND; $raphael_errors = $null; "
     "$raphael_ast = [System.Management.Automation.Language.Parser]::ParseInput($raphael_text, [ref]$null, [ref]$raphael_errors); "
@@ -23,10 +17,7 @@ RUNNER = (
 )
 
 
-# The system the commands run on, as `LocalHost` reads it (a test replaces it, not `sys.platform`).
 PLATFORM = sys.platform
-# zsh without the person's start-up files, as PowerShell runs with -NoProfile: the command comes from the
-# environment, which is emptied of it before it runs, and a command that does not parse reports why.
 ZSH_RUNNER = 'raphael_text=$RAPHAEL_LOCAL_COMMAND; unset RAPHAEL_LOCAL_COMMAND; eval "$raphael_text"'
 
 
@@ -70,7 +61,6 @@ class CommandChild(Child):
 
     def close_pipes(self):
         if self.process is not None:
-            # A descendant may still hold a writer open. Close the reader transport while the loop is alive.
             self.process._transport.close()
 
 
@@ -99,7 +89,6 @@ class LocalHost:
             reader = asyncio.create_task(stdout.read(child.process.stdout))
             with suppress(TimeoutError):
                 async with asyncio.timeout(timeout_seconds):
-                    # A pending Process.wait() can wait for pipe disconnects as well as the exit.
                     while child.process.returncode is None:
                         await asyncio.sleep(.02)
             timed_out = child.process.returncode is None
@@ -117,6 +106,5 @@ class LocalHost:
                 if not released and reader is not None:
                     reader.cancel()
                     await asyncio.gather(reader, return_exceptions=True)
-        # Closing a Windows job can report 0; a timed-out command did not complete with an exit code.
         return {"exit_code": None if timed_out else child.process.returncode, "stdout": stdout.text(), "stderr": child.errors.text(),
                 "truncated": stdout.truncated or child.errors.truncated, "timed_out": timed_out}

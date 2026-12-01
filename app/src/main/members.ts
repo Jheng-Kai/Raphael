@@ -1,12 +1,3 @@
-// The members of the 拉斐爾 page, as data: the slimes the owner made, in their groups, and Raphael (member 0), who is
-// the app's guide and keeper, not a slime of the list. Everything here is pure, so its rules can be tested
-// without a browser: which members the column lists under which group for a search, what a row's
-// preview says, how a routine's schedule is said, what a member's picture is, and what a group's
-// 看的地方 are made of.
-//
-// A member's face is a slime (slime.ts), whatever an older build stored for it. Raphael's is always the first blue
-// slime (raphael.ts), never a picture.
-
 import { zoneLabel } from "./timezones";
 import { slimeFaceHTML } from "./slime";
 import { RAPHAEL_SLIME, raphaelName } from "./raphael";
@@ -18,12 +9,6 @@ import type { Member, MemberGroup, MemberSource, MembersList, Routine, RoutineSc
 import { findsName } from "./find-match";
 import { BLOCK_HTML } from "./markdown-text";
 
-/**
- * A member as a page about it draws it: without what changes with each word it says or step it takes (its last line,
- * its time, its unread mark, its activity and the words for it). The panel and the settings page compare this, not the
- * whole row, so a reply that streams in or a worker that moves on does not draw them again (an update would flash).
- * Its face carries the rest of it (a long silence, a wait) in its own markup.
- */
 export function stableMember<T extends Partial<Member>>(member: T): Omit<T, "preview" | "last_at" | "unread" | "unread_from" | "unread_kind" | "waiting" | "activity" | "activity_label" | "unread_threads" | "waiting_cards" | "main_conversation_id"> {
   const { preview: _preview, last_at: _lastAt, unread: _unread, unread_from: _unreadFrom, unread_kind: _unreadKind, waiting: _waiting, activity: _activity, activity_label: _label, unread_threads: _unreadThreads, waiting_cards: _waitingCards, main_conversation_id: _mainConversation, ...rest } = member;
   return rest;
@@ -45,53 +30,38 @@ export function firstUnreadTurn(threads: NonNullable<Member["unread_threads"]>):
   return first;
 }
 
-/** Raphael's id among the members: member 0 everywhere in the core's API. It is Raphael only, never a slime or the chief. */
 export const RAPHAEL_ID = 0;
 
-/** The unique chief has a localized role label; other members retain their profile role (Raphael has none). */
 export const memberRole = (member: { id: number; role?: string; chief?: boolean }): string =>
   member.chief ? t("rooms.chief") : member.role ?? "";
 
-/** The longest role, instructions and group name the core takes (members.* and groups.*). */
 export const ROLE_MAX = 24;
 export const PERSONALITY_MAX = 2000;
 export const GROUP_NAME_MAX = 24;
 
-/** The composer's placeholder in a member's thread: the same English words in every language, as "Ask Raphael" is. */
 export const memberPlaceholder = (name: string): string => t("members.placeholder", { p0: name });
 
-/** A one-line field (a member's name or role, or a group's name) as the core stores it: trimmed, with inner whitespace collapsed. */
 export const cleanName = (value: string): string => value.trim().replace(/\s+/g, " ");
 
-/** Whether `name` is already taken by another member or matches Raphael's reserved name in any language. */
 export function isMemberNameTaken(name: string, taken: readonly string[]): boolean {
   const key = cleanName(name).toLocaleLowerCase();
   const reserved = Object.values(catalogs).map((c) => cleanName(c["nav.agent"]).toLocaleLowerCase());
   return reserved.includes(key) || taken.some((other) => cleanName(other).toLocaleLowerCase() === key);
 }
 
-/** Text as the search compares it: the same width and case for every way of typing it. */
 const fold = (text: string): string => text.normalize("NFKC").toLocaleLowerCase();
 
-/** Whether a member answers the column's search: in its name or its role. Blank matches all. */
 export function memberMatches(member: Pick<Member, "id" | "name" | "role" | "blurb">, query: string): boolean {
   const q = fold(query.trim());
   return q === "" || fold(member.name).includes(q) || fold(memberRole(member)).includes(q) || fold(member.blurb ?? "").includes(q) ||
-    findsName([member.name, memberRole(member)], q); // a name or role nearly spelled
+    findsName([member.name, memberRole(member)], q);
 }
 
-/** A section of the column: a group (null: 未分組) and its members that answer the search. */
 export interface MemberSection {
   group: MemberGroup | null;
   members: Member[];
 }
 
-/**
- * The column under the chief of staff (`firstId`, who stands above it, or nobody): groups in their order, then 未分組,
- * with the slimes in the order the core lists them. Raphael is no slime of the list and is never in it. With a search, only the
- * members that answer it, and only the sections that keep one; without, every group, an empty one too (so that it can be
- * filled), and 未分組 only when it holds someone. A member whose group is gone is 未分組.
- */
 export function memberSections(list: MembersList, query = "", firstId: number | null = null): MemberSection[] {
   const searching = query.trim() !== "";
   const groups = [...list.groups].sort((a, b) => a.position - b.position || a.id - b.id);
@@ -102,7 +72,6 @@ export function memberSections(list: MembersList, query = "", firstId: number | 
   return sections.filter((section) => (searching || section.group === null ? section.members.length > 0 : true));
 }
 
-/** Raphael as the list gives it, or a stand-in with its name before the list is read. */
 export function raphaelOf(list: MembersList | null): Member {
   const found = list?.members.find((member) => member.id === RAPHAEL_ID);
   return (
@@ -113,54 +82,34 @@ export function raphaelOf(list: MembersList | null): Member {
   );
 }
 
-/** The member `id` of the list, if there is one. Raphael always is. */
 export const memberOf = (list: MembersList | null, id: number): Member | undefined =>
   id === RAPHAEL_ID ? raphaelOf(list) : list?.members.find((member) => member.id === id);
 
-/**
- * The slime that is the owner's chief of staff, or null when there is none (no slime yet). It is read from the roster the
- * core gives with the list (`team_context.primary_id`), the one place it is kept, and it is never Raphael or someone the
- * list does not have. This member also holds the unique chief capability.
- */
 export function primaryIdOf(list: MembersList | null): number | null {
   const id = list?.team_context?.primary_id;
   return typeof id === "number" && id !== RAPHAEL_ID && list!.members.some((member) => member.id === id) ? id : null;
 }
 
-/** The slimes of `members` with the chief first; Raphael is no slime and is left out. */
 export function chiefFirst<T extends { id: number }>(members: readonly T[], chiefId: number | null): T[] {
   const slimes = members.filter(member => member.id !== RAPHAEL_ID), at = slimes.findIndex(member => member.id === chiefId);
   return at > 0 ? [slimes[at], ...slimes.slice(0, at), ...slimes.slice(at + 1)] : slimes;
 }
 
-/** The members the sidebar and the pickers list: the chief first, then the groups, Raphael never. */
 export function orderedMembers(list: MembersList | null): Member[] {
   if (!list) return [];
   const chiefId = primaryIdOf(list), chief = chiefId === null ? undefined : list.members.find(member => member.id === chiefId);
   return [...(chief ? [chief] : []), ...memberSections(list, "", chiefId).flatMap(section => section.members)];
 }
 
-/** Where the open conversation goes when its member (`leaving`) goes: the chief, else the next slime, else Raphael. */
 export function fallbackMemberId(list: MembersList | null, leaving: number): number {
   return orderedMembers(list).find(member => member.id !== leaving && !member.hidden)?.id ?? RAPHAEL_ID;
 }
 
-/**
- * Who 換成其他角色 on a pinned tile offers: the members
- * that are not pinned, in the column's order. Nobody hidden from the sidebar, and not the chief, who already has the top slot
- * and would stand there twice.
- */
 export function pinReplacements(list: MembersList | null): Member[] {
   const primary = primaryIdOf(list);
   return orderedMembers(list).filter(m => m.id !== primary && !m.pinned && !m.hidden);
 }
 
-/**
- * A row's second line: the last line of its thread (`preview`), or, while a question waits for the
- * owner there, that line in gold after 「等你處理：」 (the waiting turn is the thread's last, so its
- * line is what is asked), 「等你處理」 alone when there is none.
- */
-/** One line of a message for a preview, which may end in the middle of a Markdown span or an HTML tag. */
 export function plainLine(text: string): string {
   const ellipsis = text.endsWith("\u2026") ? "\u2026" : "";
   const words = ellipsis ? text.slice(0, -1) : text;
@@ -176,7 +125,6 @@ export function plainLine(text: string): string {
     .replace(/^[ \t]*(?:>[ \t]*|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)+/gm, "")
     .replace(/!?\[([^\]\n]*)\]\((?:(?:[^()\n]|\([^()\n]*\))*\)|[^\n]*$)/g, (_, label: string) => label.replace(/\[/g, ""))
     .replace(/\[(?=[^[\]\n]*\([ \t]*https?:\/\/)/gi, "")
-    // A single mark needs the edge of a word, so identifiers and multiplication keep their punctuation.
     .replace(/\\([*_~`])|\*{2,}|_{2,}|~{2,}|`+|(?<![\p{L}\p{N}*_])[*_](?=[^\s*_])|(?<=[^\s*_])[*_](?![\p{L}\p{N}*_])/gu, "$1")
     .replace(/\s+/g, " ")
     .trim() + ellipsis;
@@ -188,56 +136,35 @@ export function previewOf(member: Member, last: string | undefined): { text: str
   return { text: line, waiting: false };
 }
 
-// ---------- pictures ----------
-
-/** The only pictures a member may have on the page: a data URL of one of the four kinds the app accepts. */
 const DATA_URL = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
 
-/** Whether `url` is a picture the page may show as it is. */
 export const isPictureUrl = (url: unknown): url is string => typeof url === "string" && DATA_URL.test(url);
 
-/** The placeholder's character: the first of the name (a whole character, an emoji too), or nothing. */
 export const initialOf = (name: string): string => Array.from(name.trim())[0] ?? "";
 
-/** The slime a member wears: its own, Raphael's being the first blue slime always (raphael.ts). */
 export const memberSlime = (member: { id: number; avatar?: string | null }): string | null | undefined =>
   member.id === RAPHAEL_ID ? RAPHAEL_SLIME : member.avatar;
 
-/**
- * A face at `size` px: a member's slime; Raphael's is the first blue slime, never a picture. Raphael's emblem shows only in
- * voice (the voice screen and its button, avatar.ts). Decorative: whoever shows it names it.
- *
- * A face is a picture of the slime unless `moving`. Exactly two places move: a member's row in the left list, and the
- * conversation's thinking line.
- * They pass `moving`; nothing else does.
- */
 export function faceHTML(member: { id: number; name: string; avatar?: string | null; avatar_url?: string | null }, size: number, o: { moving?: boolean; cls?: string } = {}): string {
   if (member.id === RAPHAEL_ID) return slimeFaceHTML({ ...member, avatar: RAPHAEL_SLIME }, size, o.cls, o.moving);
-  // A generated member picture replaces the slime face.
   if (member.avatar?.startsWith("file:") && member.avatar_url?.startsWith("data:image/"))
     return `<span class="av mb-av mb-av-pic${o.cls ? ` ${o.cls}` : ""}" data-presence-member="${member.id}" style="--av:${Math.round(size)}px" aria-hidden="true">` +
       `<img src="${member.avatar_url.replace(/"/g, "%22")}" alt="" draggable="false"></span>`;
   return slimeFaceHTML(member, size, o.cls, o.moving);
 }
 
-/** A group's picture: up to four of its faces sharing one square, as the sidebar draws a group and the whole team. */
 export function groupFacesHTML(members: readonly Parameters<typeof faceHTML>[0][], size: number): string {
   const faces = members.slice(0, 4);
   return `<span class="room-avatar" data-faces="${faces.length}" style="--av:${size}px" aria-hidden="true">${faces.map(member => faceHTML(member, size)).join("")}</span>`;
 }
 
-// ---------- routines ----------
-
 const DAY_KEYS: readonly MessageKey[] = ["members.day0", "members.day1", "members.day2", "members.day3", "members.day4", "members.day5", "members.day6"];
 const tr = t as unknown as (key: MessageKey) => string;
 
-/** The name of day `n` of the week, 0 being Sunday. */
 export const dayName = (n: number): string => tr(DAY_KEYS[((n % 7) + 7) % 7]);
 
-/** How a routine's schedule is said in a row: 「每天 09:00」, 「每週日 20:00」, 「每 3 小時」. */
 export type RoutineTrigger = Pick<Routine, "schedule"> & Partial<Pick<Routine, "when" | "app_name">>;
 
-/** One vocabulary for every trigger surface, without live values in its markup. */
 function triggerSentence(routine: RoutineTrigger, showWindow = true): { icon: "repeat" | "link"; verb: string; object: string } {
   const s = routine.schedule, when = routine.when;
   if (when?.webhook) return {icon:"link", verb:t("trigger.postVerb"), object:"POST"};
@@ -280,13 +207,6 @@ export function routineStatus(routine: Routine): string {
   return t("auto.triggerStatus", { p0: date(routine.last_checked), p1: date(routine.last_run) }) + (routine.last_error ? `\n${routine.last_error}` : "");
 }
 
-// ---------- group sources ----------
-
-/**
- * A place typed for 看的地方: a GitHub `owner/repo` (or the address of one), or a Notion page's
- * address or id. Null for anything else. A GitHub address becomes its `owner/repo`; a Notion one
- * is kept as typed (the core takes either).
- */
 export function parseSource(text: string): MemberSource | null {
   const typed = text.trim();
   if (typed === "") return null;
@@ -298,7 +218,6 @@ export function parseSource(text: string): MemberSource | null {
   return null;
 }
 
-/** How a place is shown on its chip: `owner/repo`, or a Notion page by the words of its address. */
 export function sourceLabel(source: MemberSource): string {
   if (source.kind === "github") return source.ref;
   const path = source.ref.replace(/^(?:https?:\/\/)?[^/]+\//, "").split(/[?#]/)[0];

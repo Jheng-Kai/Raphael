@@ -20,13 +20,11 @@ const packages = (): LibraryPackage[] => [
     skills: [skill(6, "會議紀錄")] },
 ];
 const members = [{ id: 1, name: "小晴" }, { id: 2, name: "小森" }, { id: 3, name: "小葵" }];
-/** 小森's generated picture, as the roster carries it: the face the window draws for it everywhere. */
 const PICTURE = "data:image/png;base64,AAAA";
 const roster = { members: [{ id: 0, name: "Raphael" }, { id: 1, name: "小晴" }, { id: 2, name: "小森", avatar: "file:2.png", avatar_url: PICTURE }, { id: 3, name: "小葵" }] };
 
 afterEach(() => { closeMenu(); document.body.replaceChildren(); vi.resetAllMocks(); platform.mac = false; handOff.mockImplementation(() => true); });
 
-/** What the window gives to Raphael's conversation: the owner's words and the files beside them. */
 const handOff = vi.fn((_words: string, _attachments: unknown[]) => true);
 
 async function setup(answer: (method: string, params: Record<string, unknown>) => unknown = () => ({})) {
@@ -38,7 +36,6 @@ async function setup(answer: (method: string, params: Record<string, unknown>) =
   });
   const root = document.createElement("div");
   document.body.append(root);
-  // As Settings draws it: the tab scrolls, and a drawing keeps where it was scrolled.
   const library = createSkillLibrary(root, () => {
     const at = root.scrollTop;
     root.innerHTML = skillLibraryHTML(library.view(), {
@@ -90,10 +87,8 @@ test("one row per package says who may use it, and its name opens its skills on 
   expect(root.querySelector('.skl-pack[data-skl-pack="skill:3"] [data-skl="open-skill"] .d')?.textContent).toBe("會議紀錄 的說明");
   expect([accessOf(root, "set:1"), accessOf(root, "pack:2"), accessOf(root, "skill:3")]).toEqual(["還沒給任何人", "小晴、小森", "整個團隊"]);
   expect(root.querySelector(".skl-skill")).toBeNull();
-  // No row folds open any more: the row is a way to its page, with no expanded state.
   expect(root.querySelector('[data-skl="open"]')?.hasAttribute("aria-expanded")).toBe(false);
   press(root, '[data-skl="open"][data-key="pack:2"]');
-  // The page takes the list's place: the importer and the other packages are gone from it.
   const page = root.querySelector<HTMLElement>('.skl-page[data-skl-page="pack:2"]')!;
   expect(page).not.toBeNull();
   expect(root.querySelector(".skl-import, .skl-list")).toBeNull();
@@ -101,12 +96,10 @@ test("one row per package says who may use it, and its name opens its skills on 
   expect([...root.querySelectorAll("h1")].map(heading => heading.textContent)).toEqual(["研究工具"]);
   expect(page.querySelector(".skl-page-head h1#set-title")?.textContent).toBe("研究工具");
   expect(page.querySelector(".skl-page-head .skl-count")).toBeNull();
-  // Where it came from stands in the quote under the title.
   expect(page.querySelector(".skl-about > .skl-source")?.textContent).toBe("example/research");
   expect(page.querySelector(".skl-page-head .close-button")).not.toBeNull();
   expect(document.activeElement).toBe(page.querySelector('[data-skl="back"]'));
   expect(accessOf(root, "pack:2")).toBe("小晴、小森");
-  // Who may use it, the update button, its trash and the switch; no ⋯ at all (Settings has no right click to reach one).
   const controls = [...page.querySelectorAll<HTMLElement>(".skl-page-actions .ctl > button")];
   expect(controls.map(control => control.dataset.skl)).toEqual(["access", "refresh", "remove", "toggle"]);
   expect(controls.every(control => control.dataset.key === "pack:2")).toBe(true);
@@ -116,11 +109,9 @@ test("one row per package says who may use it, and its name opens its skills on 
   expect(rows.map(row => row.querySelector(".t")?.textContent)).toEqual(["來源核對", "每週摘要"]);
   expect(rows[1].querySelector(".tg")?.getAttribute("aria-checked")).toBe("false");
   for (const row of rows) {
-    // A skill's row has its switch alone: its trash is on its own page.
     expect([...row.querySelectorAll<HTMLElement>(".ctl > button")].map(control => control.dataset.skl)).toEqual(["skill"]);
     expect(row.querySelector('[data-skl="open-skill"]')).not.toBeNull();
   }
-  // A skill opens on its own page, which reads and shows its document without its front matter.
   press(root, '[data-skl="open-skill"][data-id="4"]');
   expect(api.core).toHaveBeenCalledWith("members.skills.read", { member_id: 0, shared: true, id: 4 });
   expect(root.querySelector(".skl-doc-page h1#set-title")?.textContent).toBe("來源核對");
@@ -129,18 +120,15 @@ test("one row per package says who may use it, and its name opens its skills on 
   expect(doc.textContent).toContain("第 4 個技能的內容");
   expect(doc.textContent).not.toContain("description:");
   expect(root.querySelector(".skl-doc-page .skl-about p")?.textContent).toBe("來源核對 的說明");
-  // A skill of a pack carries its pencil, trash and switch.
   expect([...root.querySelectorAll<HTMLElement>(".skl-doc-page .skl-page-actions .ctl > button")].map(control => control.dataset.skl)).toEqual(["skill-rename", "skill-remove", "skill"]);
   press(root, '[data-skl="back"]');
   expect(root.querySelector('.skl-page[data-skl-page="pack:2"]:not(.skl-doc-page)')).not.toBeNull();
   expect(document.activeElement).toBe(root.querySelector('[data-skl="open-skill"][data-id="4"]'));
-  // A skill's own switch, and the package's.
   press(root, '[data-skl="skill"][data-id="5"]');
   expect(api.core).toHaveBeenCalledWith("skills.library.update", { key: "pack:2", skill: { id: 5, enabled: true } });
   press(root, '[data-skl="toggle"][data-key="pack:2"]');
   expect(api.core).toHaveBeenCalledWith("skills.library.update", { key: "pack:2", enabled: false });
   expect(root.querySelector<HTMLButtonElement>('[data-skl="skill"][data-id="4"]')!.disabled).toBe(true);
-  // A skill alone opens on its page too, with its package's controls, and goes back to the list.
   press(root, '[data-skl="back"]');
   expect(root.querySelector('[data-skl="open"][data-key="skill:3"]')).toBeNull();
   press(root, '[data-skl="open-skill"][data-key="skill:3"]');
@@ -164,8 +152,6 @@ test.each(navInputs)("a step back with %s returns from a package's page to the l
 });
 
 test("every page of Team skills keeps its close in a header the shared sticky rule holds at the top (R-UI-182)", async () => {
-  // A plugin's skill page drew its header straight in the page, which the shared rule did not name: its header and close
-  // scrolled away with a long document and the dialog could not be closed. Each page is drawn as Settings draws it.
   const rule = /\.modal-scrim \.modal-body :is\(([^)]*)\)\s*\{\s*position:\s*sticky/.exec(readFileSync(join(__dirname, "styles.css"), "utf8"));
   const sticky = rule![1]!.split(",").map(part => `.modal-scrim .modal-body ${part.trim()}`);
   const { root } = await setup((method, params) => method === "members.skills.read" ? { text: `# ${params.id}` } : {});
@@ -208,7 +194,6 @@ test("the back arrow and Esc return to the list where it was left, with the focu
   expect(root.querySelector('[data-skl="import-open"]')).not.toBeNull();
   expect(root.scrollTop).toBe(180);
   expect(document.activeElement).toBe(root.querySelector('[data-skl="open"][data-key="set:1"]'));
-  // Esc does the same, and is taken: Settings stays open.
   root.scrollTop = 120;
   press(root, '[data-skl="open"][data-key="pack:2"]');
   const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
@@ -217,7 +202,6 @@ test("the back arrow and Esc return to the list where it was left, with the focu
   expect(root.querySelector(".skl-page")).toBeNull();
   expect(root.scrollTop).toBe(120);
   expect(document.activeElement).toBe(root.querySelector('[data-skl="open"][data-key="pack:2"]'));
-  // On the list, Esc is left to Settings.
   const closing = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
   root.querySelector<HTMLElement>('[data-skl="open"]')!.dispatchEvent(closing);
   expect(closing.defaultPrevented).toBe(false);
@@ -226,7 +210,6 @@ test("the back arrow and Esc return to the list where it was left, with the focu
 test("a package deleted from its own page leaves for the list, and a reset starts on the list", async () => {
   const { root, library } = await setup(() => ({ deleted: true }));
   press(root, '[data-skl="open"][data-key="set:1"]');
-  // The page's trash asks in the red dialog naming the package, with no menu first: Cancel deletes nothing, its confirmation button does.
   press(root, '.skl-page-actions [data-skl="remove"][data-key="set:1"]');
   expect(document.getElementById("app-popover")).toBeNull();
   expect(document.querySelector(".mb-delete h2")?.textContent).toBe("移除「pstack」？");
@@ -255,7 +238,6 @@ test("the access menu ticks characters one by one and turns into the whole team 
   expect([...menu.querySelectorAll("[data-member]")].map(item => item.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);
   (menu.querySelector('[data-member="1"]') as HTMLElement).click();
   expect(api.core).toHaveBeenLastCalledWith("skills.library.update", { key: "set:1", access: [1] });
-  // The menu stays open while names are ticked, and says what is ticked.
   expect(document.querySelector(".skl-access-menu [data-member=\"1\"]")?.getAttribute("aria-checked")).toBe("true");
   (document.querySelector('.skl-access-menu [data-member="2"]') as HTMLElement).click();
   (document.querySelector('.skl-access-menu [data-member="3"]') as HTMLElement).click();
@@ -269,20 +251,15 @@ test("each row of the access menu leads with who it names, a face or the team's 
   press(root, '[data-skl="access"][data-key="pack:2"]');
   const menu = document.querySelector(".skl-access-menu")!;
   const rows = [...menu.querySelectorAll<HTMLElement>('[data-access="all"], [data-member]')];
-  // No check on the left any more: the face, the name, then the check's place at the right edge, on every row.
   expect(rows.map(row => [...row.children].map(part => part.className))).toEqual(rows.map(() => ["mlead", "mt", "ck"]));
   const all = menu.querySelector('[data-access="all"]')!;
-  // The whole team is drawn as the sidebar draws it: its first faces in one square (slimes only, Raphael is not among them).
   expect([...all.querySelectorAll(".mlead > .room-avatar > .av")].map(face => face.getAttribute("data-presence-member"))).toEqual(["1", "2", "3"]);
-  // Each character's own face, from the roster: 小森's picture, the others their slimes.
   expect([...menu.querySelectorAll("[data-member] .mlead > .av")].map(face => face.getAttribute("data-presence-member"))).toEqual(["1", "2", "3"]);
   expect(menu.querySelector('[data-member="2"] .mlead .mb-av-pic img')?.getAttribute("src")).toBe(PICTURE);
-  // 小晴 and 小森 may use 研究工具: their checks stand at the right, and 小葵 and the whole team keep only the check's place.
   expect([...menu.querySelectorAll("[data-member]")].map(row => !!row.querySelector(".ck:last-child svg"))).toEqual([true, true, false]);
   expect(all.querySelector(".ck svg")).toBeNull();
 });
 
-/** A library whose team has `count` characters, so that the access menu has many rows. */
 async function setupTeam(count: number) {
   const team = Array.from({ length: count }, (_, at) => ({ id: at + 1, name: at < 3 ? ["小晴", "小森", "小葵"][at]! : `角色${at + 1}` }));
   api.membersList.mockResolvedValue({ members: [{ id: 0, name: "Raphael" }, ...team] });
@@ -302,7 +279,6 @@ async function setupTeam(count: number) {
 
 test("the access menu is short however many characters there are: the whole team, a search once there are many, a list that scrolls, and 移除所有人 at the foot", async () => {
   const few = await setupTeam(6);
-  // Six characters or fewer need no search.
   expect(few.menu.querySelector("[data-skl-search]")).toBeNull();
   expect([...few.menu.children].map(part => part.className.replace("menu-sep", "sep"))).toEqual(["skl-access-top", "sep", "skl-access-list", "sep", "skl-access-foot"]);
   closeMenu();
@@ -312,7 +288,6 @@ test("the access menu is short however many characters there are: the whole team
   expect(many.menu.querySelector<HTMLInputElement>("[data-skl-search]")?.placeholder).toBe("搜尋角色");
   expect(many.menu.querySelectorAll(".skl-access-list [data-member]")).toHaveLength(25);
   expect(many.menu.querySelector('.skl-access-foot [data-access="none"]')?.textContent).toBe("移除所有人");
-  // The list is the only thing that scrolls, and it is capped at six rows.
   const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
   expect(css).toMatch(/\.skl-access-list \{[^}]*max-height: calc\(6 \* var\(--h-menu\)\)[^}]*overflow-y: auto/);
 });
@@ -327,7 +302,6 @@ test("the menu's search keeps what is ticked, and finds a character by its name"
   expect(names.length).toBeLessThan(25);
   expect(names).toContain("角色25");
   expect(names).not.toContain("小晴");
-  // What was typed stays in the field while a name is ticked, and the other names are still ticked as they were.
   (menu.querySelector('[data-member="25"]') as HTMLElement | null)?.click();
   expect(search.value).toBe("角色25");
   search.value = "沒有這個人";
@@ -350,11 +324,9 @@ test("移除所有人 sets the package to nobody, keeps the menu open, and never
   expect(document.querySelector('.skl-access-menu [data-access="all"]')?.getAttribute("aria-checked")).toBe("false");
   expect(document.querySelector('.skl-access-menu [data-access="none"]')?.getAttribute("aria-disabled")).toBe("true");
   expect(accessOf(root, "pack:2")).toBe("還沒給任何人");
-  // Nothing more to remove: pressing it again asks nothing of the core.
   api.core.mockClear();
   (document.querySelector('.skl-access-menu [data-access="none"]') as HTMLElement).click();
   expect(api.core).not.toHaveBeenCalled();
-  // Only access moved: no call touched a member.
   expect(api.core.mock.calls.length).toBe(0);
 });
 
@@ -373,7 +345,6 @@ test("the access menu still opens with a face on every row when the roster canno
 
 const made: LibraryPackage = { key: "pack:9", name: "簡報工具", kind: "pack", source: "owner/slides", description: "", version: "", enabled: true, access: [], updatable: true,
   skills: [skill(7, "簡報大綱"), skill(8, "講稿")] };
-/** The one box, with a core that imports whatever it is sent as `made`. */
 async function setupBox(extra: (method: string, params: Record<string, unknown>) => unknown = () => undefined) {
   const info = vi.spyOn(toaster, "info").mockImplementation(() => {});
   const box = await setup((method, params) => {
@@ -384,15 +355,11 @@ async function setupBox(extra: (method: string, params: Record<string, unknown>)
     return { package: made };
   });
   openBox(box.root);
-  // The dialog is over the window, not in the tab: what the tests look at is the whole document.
   return { ...box, root: document.body as HTMLElement, info };
 }
-/** 匯入 in the page's header: the importer's dialog opens. */
 const openBox = (root: ParentNode) => root.querySelector<HTMLElement>('[data-skl="import-open"]')!.click();
 const line = (_root?: ParentNode) => document.querySelector<HTMLInputElement>("#skl-input")!;
-/** What the owner types in the line: the arrow of the dialog waits for it. */
 const typeLine = (value: string) => { line().value = value; line().dispatchEvent(new Event("input", { bubbles: true })); };
-/** An import is asked of the core under an id of its own, which its steps and its cancel carry. */
 const imported = (params: Record<string, unknown>) => expect(api.core).toHaveBeenCalledWith("skills.library.import", { ...params, import_id: expect.any(String) });
 const importId = (): string => (api.core.mock.calls.filter(call => call[0] === "skills.library.import").pop()![1] as { import_id: string }).import_id;
 const dropOn = (root: ParentNode, data: Record<string, unknown>) => {
@@ -410,7 +377,6 @@ const pasteInto = (text: string) => {
 
 test("the page starts with its lists and has 匯入 in its header, and the importer is a dialog: a drop zone with ONE button and one line for an address", async () => {
   const { root } = await setup();
-  // Nothing of the importer stands in the tab: it begins with the plugins, then the skills, and 匯入 is beside the close.
   expect(root.querySelector(".skl-import, #skl-input, .skl-zone")).toBeNull();
   expect([...root.querySelector(".set-head")!.children].map(el => el.tagName === "H1" ? "title" : (el as HTMLElement).dataset.skl ?? "close")).toEqual(["title", "import-open", "close"]);
   expect(root.querySelector('[data-skl="import-open"]')?.textContent).toBe("匯入");
@@ -423,7 +389,6 @@ test("the page starts with its lists and has 匯入 in its header, and the impor
   const zone = dialog.querySelector(".skl-zone")!;
   expect(zone.querySelector(".skl-zone-icon svg")).not.toBeNull();
   expect(zone.querySelector(".skl-zone-words")?.textContent).toBe("拖到這裡，或");
-  // ONE button in the zone, one single-line field under it with its small action: no rule line, no footer, no lone button.
   expect([...zone.querySelectorAll("button")].map(button => button.textContent)).toEqual(["選擇檔案"]);
   expect(dialog.querySelectorAll("textarea, input")).toHaveLength(1);
   expect(line().type).toBe("text");
@@ -454,7 +419,6 @@ test("an address goes to the core as it is, by Enter or by its small arrow, and 
   press(root, '[data-skl="import-go"]');
   await settle(); await settle();
   imported({ text: "owner/slides" });
-  // A package of several opens on its page, so whom it is for can be chosen at once; the dialog closes and nothing is toasted.
   expect(root.querySelector('.skl-page[data-skl-page="pack:9"]')).not.toBeNull();
   expect(document.querySelector(".skl-dlg")).toBeNull();
   expect(info).not.toHaveBeenCalled();
@@ -466,7 +430,6 @@ test("an address goes to the core as it is, by Enter or by its small arrow, and 
   expect(enter()).toBe(false);
   await settle(); await settle();
   imported({ text: "https://example.com/guide" });
-  // Nothing to send, nothing sent.
   press(root, '[data-skl="back"]');
   openBox(root);
   api.core.mockClear();
@@ -491,7 +454,6 @@ test("a file dropped on the importer is sent whole, whatever its kind", async ()
   imported({ file: { name: "guide.pdf", data: btoa("%PDF-1.4") } });
   press(root, '[data-skl="back"]');
   openBox(root);
-  // Several files go as one tree, each under its own name.
   dropOn(root, { files: [new File(["a"], "a.md"), new File(["b"], "b.txt")] });
   await settle(); await settle();
   imported({ files: [{ path: "a.md", data: btoa("a") }, { path: "b.txt", data: btoa("b") }] });
@@ -542,7 +504,6 @@ test.each([[false, "D:\\skills\\travel\\SKILL.md"], [true, "/Users/a/Downloads/s
     await settle(); await settle();
     expect(api.pickImportSource).toHaveBeenCalledOnce();
     expect(api.pickOutputFolder).not.toHaveBeenCalled();
-    // The core says what the path is: a SKILL.md stands for its folder, a ZIP is opened, a folder is read.
     imported({ source: `local:${picked}` });
     api.core.mockClear();
     press(root, '[data-skl="back"]');
@@ -557,7 +518,6 @@ const asked = (): [string, { name: string; mime: string; data: string }[]] => {
   const [words, attachments] = handOff.mock.calls[handOff.mock.calls.length - 1]!;
   return [words, attachments as { name: string; mime: string; data: string }[]];
 };
-/** A box whose core says that what was put in is no skill, with the facts of the hand-off. */
 const handedOver = (found: Record<string, unknown>) => setupBox(method => method === "skills.library.import" ? { handoff: found } : undefined);
 
 test("what is no skill is no work of the dialog until asked: it says what it is, with 換一個 and 請拉斐爾做, and only the second goes to Raphael", async () => {
@@ -565,24 +525,20 @@ test("what is no skill is no work of the dialog until asked: it says what it is,
   typeLine("https://example.com/guide");
   press(root, '[data-skl="import-go"]');
   await settle(); await settle();
-  // The dialog says it in one plain sentence, and nothing went to Raphael.
   expect(document.querySelector(".skl-notice")?.textContent).toBe("這是一個網頁，不是技能。拉斐爾可以讀完後幫你做成技能。");
   expect([...document.querySelectorAll<HTMLElement>(".skl-dlg button:not(.close-button)")].map(button => [button.dataset.skl, button.textContent, button.classList.contains("pri")]))
     .toEqual([["import-another", "換一個", false], ["import-ask", "請拉斐爾做", true]]);
   expect(document.querySelector("#skl-input, .skl-zone")).toBeNull();
   expect(handOff).not.toHaveBeenCalled();
-  // 換一個 gives the importer back, the address as it was.
   press(root, '[data-skl="import-another"]');
   expect(document.querySelector(".skl-notice")).toBeNull();
   expect(line().value).toBe("https://example.com/guide");
   press(root, '[data-skl="import-go"]');
   await settle(); await settle();
-  // 請拉斐爾做 closes the dialog and gives Raphael's conversation the owner's words.
   press(root, '[data-skl="import-ask"]');
   await settle();
   expect(asked()).toEqual(["請幫我把這個網頁做成團隊技能：https://example.com/guide", []]);
   expect(document.querySelector(".skl-dlg")).toBeNull();
-  // Nothing half-done is left behind in Team skills: no draft, no busy box, no error, no new package.
   expect(state.packages).toHaveLength(3);
   openBox(root);
   expect(line().value).toBe("");
@@ -671,25 +627,21 @@ test("an import under way turns the dialog into progress: the title names the so
   expect(dialog.querySelector(".skl-bar")?.getAttribute("role")).toBe("progressbar");
   expect(dialog.querySelector(".skl-step")?.textContent).toBe("取得檔案");
   expect(dialog.querySelector("#skl-input, .skl-zone, .skl-error")).toBeNull();
-  // The core says where it is, by this import's id: the bar moves and the line says the skill it reads.
   library.follow({ type: "SkillImportProgress", import_id: importId(), step: "read", done: 3, total: 7 });
   expect(dialog.querySelector(".skl-step")?.textContent).toBe("讀取技能 3 / 7");
   expect(dialog.querySelector(".skl-bar")?.getAttribute("aria-valuenow")).toBe("47");
   library.follow({ type: "SkillImportProgress", import_id: "another-import", step: "install", done: null, total: null });
   expect(dialog.querySelector(".skl-step")?.textContent).toBe("讀取技能 3 / 7");
-  // Nothing leaves the dialog but 取消: the × is gone, and Esc and the backdrop do nothing.
   expect(dialog.classList.contains("is-working")).toBe(true);
   expect([...dialog.querySelectorAll<HTMLElement>("button")].map(button => button.dataset.skl ?? button.dataset.dlg)).toEqual(["close", "import-cancel"]);
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   press(root, '.skl-dlg [data-dlg="close"]');
   expect(document.querySelector(".skl-dlg")).not.toBeNull();
-  // The library's last step cannot be stopped.
   library.follow({ type: "SkillImportProgress", import_id: importId(), step: "install", done: null, total: null });
   expect(dialog.querySelector(".skl-step")?.textContent).toBe("安裝");
   expect(dialog.querySelector<HTMLButtonElement>('[data-skl="import-cancel"]')?.disabled).toBe(true);
   finish({ package: { ...packages()[2], key: "skill:9", name: "owner" } });
   await settle(); await settle();
-  // What landed closes the dialog; opened again it is the importer.
   expect(document.querySelector(".skl-dlg")).toBeNull();
   openBox(root);
   expect(document.querySelector(".skl-bar")).toBeNull();
@@ -712,7 +664,6 @@ test("取消 stops the import: the core is asked by its id, and the dialog is th
   expect(document.querySelector(".skl-bar")).toBeNull();
   expect(document.querySelector(".skl-dlg h2")?.textContent).toBe("匯入技能");
   expect(line().value).toBe("owner/slow-import");
-  // It is not a failure: nothing is said of it, and the × is back.
   expect(document.querySelector(".skl-error")).toBeNull();
   expect(info).not.toHaveBeenCalled();
   press(root, '.skl-dlg [data-dlg="close"]');
@@ -752,7 +703,6 @@ test("a skill pasted as text that names other files says so, asks for its folder
   await settle(); await settle();
   expect(document.querySelector(".skl-error")?.textContent).toContain("這份技能提到了別的檔案（actions/how.md），只貼文字帶不進來。請改選技能所在的資料夾。");
   expect(document.querySelector(".skl-zone")).not.toBeNull();
-  // The pasted text is not poured into the one-line field; it waits for the owner's word.
   expect(line().value).toBe("");
   press(root, '[data-skl="import-alone"]');
   await settle(); await settle();
@@ -796,7 +746,6 @@ test("a cause the core names leads its message and is said in words", async () =
   expect(document.querySelector(".skl-import")).not.toBeNull();
 });
 
-/** Opens a plugin's skill's page and presses its trash: the red dialog asks, and only its confirmation button deletes. */
 const removeSkill = async (root: ParentNode, id: number, name: string): Promise<void> => {
   if (!root.querySelector(`.skl-doc-page[data-skl-doc="${id}"]`)) press(root, `[data-skl="open-skill"][data-id="${id}"]`);
   press(root, `.skl-doc-page [data-skl="skill-remove"][data-id="${id}"]`);
@@ -824,7 +773,6 @@ test("a skill deleted from its own page returns to its plugin, and the last skil
   expect(api.core).toHaveBeenCalledWith("skills.library.delete", { key: "set:1", skill: 3 });
   expect(root.querySelector(".skl-doc-page")).toBeNull();
   expect(root.querySelector('.skl-page[data-skl-page="set:1"]')).not.toBeNull();
-  // The core answers without a package when the skill was its package's last: the package is gone from the list.
   answer = { deleted: true };
   await removeSkill(root, 2, "look");
   expect(root.querySelector(".skl-page")).toBeNull();
@@ -837,7 +785,6 @@ test("a refused delete of one skill says why and reloads the library", async () 
   press(root, '[data-skl="open"][data-key="set:1"]');
   await removeSkill(root, 1, "verify");
   expect(info).toHaveBeenCalledWith("裡面找不到 SKILL.md。");
-  // The skill stays, its page open; its plugin still holds all three.
   await settle();
   expect(root.querySelector('.skl-doc-page[data-skl-doc="1"]')).not.toBeNull();
   press(root, '[data-skl="back"]');
@@ -899,7 +846,6 @@ test("a clash names the skill and the package on both sides", () => {
     .toBe("「tools.zip」裡已有名為「tdd」的技能，「more.zip」也帶來一個同名的。請在團隊技能中重新命名或刪除其中一個。");
 });
 
-/** A pack's skill's page, where its title can become a field. */
 const openPackSkill = (root: ParentNode, id: number): void => {
   press(root, '[data-skl="open"][data-key="pack:2"]');
   press(root, `[data-skl="open-skill"][data-id="${id}"]`);

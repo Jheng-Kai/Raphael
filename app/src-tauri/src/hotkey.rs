@@ -1,30 +1,4 @@
-//! Global hotkeys: Right Alt dictates, Esc cancels, Right Alt+V pastes the last dictation,
-//! Right Alt+T tidies the selected text and Right Alt+Space asks Raphael.
-//!
-//! [`HotkeyService`] runs a `handy-keys` hotkey manager on its own thread and turns what it
-//! reports into [`HotkeyEvent`]s on a channel. The manager works in blocking mode, so a
-//! registered key never reaches the foreground app: Right Alt does not open a menu bar, and Esc
-//! does not close a dialog only while recording audio.
-//!
-//! `HotkeyManager` is `Send` but not `Sync`, so one thread owns it. The service talks to that
-//! thread over one channel shared by commands and backend wake notifications.
 //! Adapted from Handy (MIT); see app/scripts/release-licenses.
-//!
-//! handy-keys is vendored in `vendor/handy-keys` (0.3.4, patched; the note at the top of its
-//! `src/platform/windows/listener.rs` says what changed). Upstream had two gaps, found with
-//! injected keys:
-//!
-//! - For a modifier-only hotkey such as Right Alt it swallowed only the first key-down. The
-//!   auto-repeat key-downs and the key-up reached the foreground app, which could open its menu
-//!   bar (or Office its KeyTips) after a long hold.
-//! - The system's `GetAsyncKeyState` never sees a key whose down was swallowed, so the first
-//!   other key or mouse click during the hold made handy-keys think the modifier was released.
-//!   The hold ended early (`DictationUp` too soon) and a chord such as Right Alt+V never matched,
-//!   so no `PasteLast` arrived.
-//!
-//! The patched hook also ignores injected keyboard events (`LLKHF_INJECTED`): Raphael's own paste
-//! (key-ups sent with `SendInput`, the Ctrl+V chord) can not produce a `DictationDown`,
-//! `DictationUp` or `PasteLast`, and the keys it sends are never swallowed.
 
 #[cfg(windows)]
 mod system_menu;
@@ -41,40 +15,27 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::device_settings::DictationMode;
 use crate::dictation::ModeCell;
 
-/// How long [`HotkeyService::update_bindings`] waits for the hotkey thread to answer.
 const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
 const NOT_RUNNING: &str = "the hotkey service is not running";
 
-/// A key event the dictation controller reacts to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HotkeyEvent {
-    /// A dictation key went down. One per press: key auto-repeat is not reported.
     DictationDown,
-    /// A dictation key came up.
     DictationUp,
-    /// An agent key (the one that asks Raphael) went down. One per press.
     AgentDown,
-    /// A composer fixes both the recipient and the conversation before recording starts.
     ConversationDown {
         member: u64,
         conversation: u64,
         quick: bool,
     },
-    /// An agent key came up. Releasing either key of the combination reports it.
     AgentUp,
-    /// A confirmed UI Stop, independent of global Escape registration.
     Cancel,
-    /// A physical Escape requests the shared UI gesture, never direct cancellation.
     CancelKey,
-    /// Other physical input disarms that gesture without retaining any input text.
     CancelReset,
-    /// A paste-last key went down.
     PasteLast,
-    /// A tidy key went down: tidy the text that is selected in the focused window.
     Tidy,
 }
 
-/// The main webview's fallback input, mapped to exactly the same controller events as the hook.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WindowHotkey {
@@ -88,7 +49,6 @@ pub enum WindowHotkey {
     PasteLast,
     Tidy,
     Cancel,
-    /// Esc pressed in the window: the same request as the hook's physical Esc.
     CancelKey,
 }
 
@@ -115,7 +75,6 @@ enum EventSource {
     Window,
 }
 
-/// Cross-source duplicates only: quick taps from a single source remain separate presses.
 #[derive(Default)]
 struct DuplicateGate(Vec<(HotkeyEvent, EventSource, Instant)>);
 
@@ -134,15 +93,11 @@ impl DuplicateGate {
     }
 }
 
-/// The keys for each action. An entry is one key combination: see [`parse_binding`]. An action may
-/// have several, and any of them triggers it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bindings {
     pub dictation: Vec<String>,
     pub paste_last: Vec<String>,
-    /// The keys that ask Raphael something.
     pub agent: Vec<String>,
-    /// The keys that tidy the selected text. May be empty: then there is no such key.
     pub tidy: Vec<String>,
 }
 
@@ -157,13 +112,6 @@ impl Default for Bindings {
     }
 }
 
-/// Parses one key combination such as `"AltRight"`, `"AltRight+Space"` or `"AltRight+V"`.
-///
-/// This is `str::parse::<Hotkey>()` from handy-keys: case does not matter and the parts may come
-/// in any order. On top of that the key names of the browser's `KeyboardEvent.code` are accepted
-/// (`KeyV`, `Digit1`, `ArrowUp`, `Numpad5`, `Backquote`, ...), because the settings page records
-/// keys in that spelling. A name with no modifier at all, such as `"V"`, parses too; it is up to
-/// the caller not to offer such a binding, since it would block that key everywhere.
 pub fn parse_binding(s: &str) -> Result<Hotkey, String> {
     let parts: Vec<String> = s.split('+').map(|part| handy_name(part.trim())).collect();
     parts
@@ -172,11 +120,8 @@ pub fn parse_binding(s: &str) -> Result<Hotkey, String> {
         .map_err(|err| format!("invalid hotkey \"{s}\": {err}"))
 }
 
-/// handy-keys' name for a key or modifier given in the browser's `KeyboardEvent.code` spelling.
-/// Names handy-keys already understands (`AltRight`, `Space`, `V`, `F9`, ...) come back unchanged.
 fn handy_name(name: &str) -> String {
     let lower = name.to_ascii_lowercase();
-    // KeyV -> v, Digit1 -> 1
     if let Some(letter) = lower
         .strip_prefix("key")
         .filter(|rest| rest.len() == 1 && rest.bytes().all(|b| b.is_ascii_lowercase()))
@@ -205,15 +150,12 @@ fn handy_name(name: &str) -> String {
         "backquote" => "grave",
         "bracketleft" => "leftbracket",
         "bracketright" => "rightbracket",
-        // In handy-keys "delete" is the Backspace key; the browser's Delete is forward delete.
         "delete" => "forwarddelete",
         _ => name,
     }
     .to_string()
 }
 
-/// Lets the dictation controller turn the cancel keys on only while recording audio and off
-/// again afterwards. [`HotkeyService`] implements it; tests use a fake.
 pub trait CancelSwitch: Send + Sync + 'static {
     fn set(&self, on: bool);
 }
@@ -224,7 +166,6 @@ impl CancelSwitch for HotkeyService {
     }
 }
 
-/// The global hotkeys. Dropping the service stops its thread and releases the keyboard hook.
 pub struct HotkeyService {
     commands: Sender<Command>,
     thread: Option<JoinHandle<()>>,
@@ -233,10 +174,6 @@ pub struct HotkeyService {
     system_menu: Arc<system_menu::Guard>,
 }
 
-/// Tells the main window that macOS has not given Accessibility, with the button that opens its
-/// pane: whenever a paste or a tidy could not be made for want of it, at most once a minute. Not
-/// when the hotkeys start without it: macOS asks then with its own question, and a note of the
-/// app's own beside it asked twice.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn tell_accessibility_missing() {
     static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
@@ -255,12 +192,6 @@ pub(crate) fn tell_accessibility_missing() {
 }
 
 impl HotkeyService {
-    /// Installs the keyboard hook and registers the dictation, paste-last and agent keys. Key
-    /// events arrive on `events`; the service stops by itself if the receiving end is dropped.
-    ///
-    /// Fails if a binding is invalid or a key cannot be registered. A hook that Windows refuses
-    /// to install is not an error here: handy-keys installs it on a thread of its own and only
-    /// prints the failure to stderr.
     pub fn start(
         bindings: &Bindings,
         events: UnboundedSender<HotkeyEvent>,
@@ -271,9 +202,6 @@ impl HotkeyService {
         if crate::native_journey() {
             return Self::start_with(WindowOnlyBackend::default(), wanted, events, mode);
         }
-        // macOS lets an app watch and swallow keys only once the person has allowed it under
-        // Accessibility. Until then the service runs and waits: macOS shows its own question, the
-        // app adds none, and the keys work from the moment the person says yes, without a restart.
         #[cfg(target_os = "macos")]
         if !handy_keys::check_accessibility() {
             crate::macos::permissions::accessibility(true);
@@ -281,8 +209,6 @@ impl HotkeyService {
             log::info!("global hotkeys wait for the accessibility permission: {bindings:?}");
             return Ok(service);
         }
-        // Blocking mode: a plain `HotkeyManager::new()` would watch the keys without swallowing
-        // them.
         let manager = HotkeyManager::new_with_blocking()
             .map_err(|err| format!("could not install the keyboard hook: {err}"))?;
         let service = Self::start_with(manager, wanted, events, mode)?;
@@ -327,21 +253,15 @@ impl HotkeyService {
         })
     }
 
-    /// Install on the UI thread that created the window.
     #[cfg(windows)]
     pub fn guard_system_menu(&self, window: &tauri::WebviewWindow) {
         self.system_menu.install(window);
     }
 
-    /// Replaces the dictation, paste-last and agent keys. Nothing changes if a binding is invalid
-    /// (see [`parse_binding`]), is used twice, or is one of the cancel keys (Esc, and Esc with the
-    /// modifiers of the dictation and agent keys held). Keys that stay the same stay registered.
     pub fn update_bindings(&self, bindings: &Bindings) -> Result<(), String> {
         self.update_bindings_within(bindings, REPLY_TIMEOUT)
     }
 
-    /// [`update_bindings`](Self::update_bindings) with the time to wait for the thread's answer
-    /// given. After a timeout the thread may still apply the new keys.
     fn update_bindings_within(&self, bindings: &Bindings, timeout: Duration) -> Result<(), String> {
         let wanted = Wanted::from_bindings(bindings)?;
         let (reply, answer) = mpsc::channel();
@@ -351,36 +271,20 @@ impl HotkeyService {
         await_reply(&answer, timeout)
     }
 
-    /// Turns the cancel keys on or off. They are registered only while recording audio,
-    /// because while registered they are swallowed: Esc does nothing else. Esc works with the
-    /// dictation modifiers still held (hold mode, or toggle mode before the key is let go) and
-    /// without them (toggle mode after it).
-    ///
-    /// Takes effect within a few milliseconds, in order with the other calls on this service.
     pub fn set_cancel_enabled(&self, on: bool) {
         self.send(Command::SetCancel(on));
     }
 
-    /// Pauses (`true`) or resumes (`false`) the dictation, paste-last and agent keys, while the
-    /// settings page records a new key combination. While paused they are not registered, so they
-    /// reach the foreground app like any other key. Pausing again changes nothing, and one resume
-    /// ends the pause. The cancel keys follow [`set_cancel_enabled`](Self::set_cancel_enabled) and
-    /// are not affected.
-    ///
-    /// Takes effect within a few milliseconds, in order with the other calls on this service.
     pub fn set_paused(&self, paused: bool) {
         self.send(Command::SetPaused(paused));
     }
 
-    /// Routes focused-window input through the worker's pause and duplicate gate, then through
-    /// the same event channel as the global keyboard hook. The overlay never calls this.
     pub fn window_hotkey(&self, kind: WindowHotkey) -> Result<(), String> {
         self.commands
             .send(Command::WindowHotkey(kind))
             .map_err(|_| NOT_RUNNING.to_string())
     }
 
-    /// A composer's voice press uses the same worker and pause gate as the global keys.
     pub fn conversation_voice(
         &self,
         member: u64,
@@ -403,8 +307,6 @@ impl HotkeyService {
     }
 }
 
-/// Waits up to `timeout` for the hotkey thread's answer. No answer in time and a thread that is
-/// gone (it dropped its end of the channel) are different failures and say so.
 fn await_reply(answer: &Receiver<Result<(), String>>, timeout: Duration) -> Result<(), String> {
     match answer.recv_timeout(timeout) {
         Ok(result) => result,
@@ -419,7 +321,6 @@ fn await_reply(answer: &Receiver<Result<(), String>>, timeout: Duration) -> Resu
 impl Drop for HotkeyService {
     fn drop(&mut self) {
         self.closed.abort();
-        // If the thread is already gone the send fails, which is fine.
         let _ = self.commands.send(Command::Shutdown);
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
@@ -446,7 +347,6 @@ enum Command {
     Shutdown,
 }
 
-/// What a registered key does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Role {
     Dictation,
@@ -456,7 +356,6 @@ enum Role {
     Cancel,
 }
 
-/// The parsed dictation, paste-last, agent and tidy keys.
 #[derive(Debug, Clone, PartialEq)]
 struct Wanted {
     dictation: Vec<Hotkey>,
@@ -466,7 +365,6 @@ struct Wanted {
 }
 
 impl Wanted {
-    /// Parses `bindings`; refuses a key that two entries share or that is taken by cancel.
     fn from_bindings(bindings: &Bindings) -> Result<Self, String> {
         let dictation = parse_all(&bindings.dictation)?;
         let paste_last = parse_all(&bindings.paste_last)?;
@@ -504,10 +402,6 @@ fn parse_all(bindings: &[String]) -> Result<Vec<Hotkey>, String> {
     bindings.iter().map(|text| parse_binding(text)).collect()
 }
 
-/// The keys that cancel a dictation or a question to Raphael: Esc alone (nothing held: toggle mode
-/// after the key is let go) and Esc with the modifiers of each dictation and agent key (`started_by`;
-/// still held: hold mode, or toggle mode before the key is let go). A bare Esc does not fire while
-/// Right Alt is held, because handy-keys matches the modifiers exactly.
 fn cancel_hotkeys<'a>(started_by: impl IntoIterator<Item = &'a Hotkey>) -> Vec<Hotkey> {
     let escape = |modifiers| Hotkey {
         modifiers,
@@ -523,8 +417,6 @@ fn cancel_hotkeys<'a>(started_by: impl IntoIterator<Item = &'a Hotkey>) -> Vec<H
     cancel
 }
 
-/// What the worker needs from the keyboard hook. `HotkeyManager` is the real one; the tests use a
-/// fake that needs no hook.
 trait Backend {
     type Id: Copy + Eq + Send + 'static;
 
@@ -540,8 +432,6 @@ trait Backend {
     }
 }
 
-/// Native journeys keep the real worker, duplicate gate and focused-window event channel;
-/// only registration with the owner's global keyboard is omitted.
 #[cfg(debug_assertions)]
 #[derive(Default)]
 struct WindowOnlyBackend(std::cell::Cell<u64>);
@@ -561,9 +451,6 @@ impl Backend for WindowOnlyBackend {
     }
 }
 
-/// The hotkeys of a Mac that has not allowed Raphael under Accessibility yet: the bindings are
-/// kept, and the real keyboard listener starts (and takes them) the first time the permission is
-/// there. A thread wakes the worker every [`late::POLL`] until then, so that it looks again.
 #[cfg(target_os = "macos")]
 mod late {
     use std::cell::{Cell, RefCell};
@@ -575,7 +462,6 @@ mod late {
 
     use super::Backend;
 
-    /// How often the permission is looked at while it is missing.
     pub const POLL: Duration = Duration::from_secs(2);
 
     type Waker = Arc<dyn Fn() + Send + Sync>;
@@ -583,7 +469,6 @@ mod late {
     #[derive(Default)]
     pub struct LateManager {
         manager: RefCell<Option<HotkeyManager>>,
-        /// Each binding with its own id and, once the listener runs, the listener's id.
         hotkeys: RefCell<Vec<(u64, Hotkey, Option<HotkeyId>)>>,
         next: Cell<u64>,
         waker: RefCell<Option<Waker>>,
@@ -591,7 +476,6 @@ mod late {
     }
 
     impl LateManager {
-        /// Starts the listener if the permission is there now, and gives it the bindings.
         fn ensure(&self) {
             if self.manager.borrow().is_some() || !handy_keys::check_accessibility() {
                 return;
@@ -726,13 +610,11 @@ enum DictationPrefix {
     Consumed,
 }
 
-/// The body of the hotkey thread.
 struct Worker<B: Backend> {
     backend: B,
     events: UnboundedSender<HotkeyEvent>,
     wanted: Wanted,
     cancel_enabled: bool,
-    /// The dictation, paste-last, agent and tidy keys are paused: the settings page records a key.
     paused: bool,
     registered: Vec<Registration<B::Id>>,
     duplicates: DuplicateGate,
@@ -743,7 +625,6 @@ struct Worker<B: Backend> {
 }
 
 impl<B: Backend> Worker<B> {
-    /// Nothing is registered until the first [`sync`](Self::sync).
     fn new(
         backend: B,
         wanted: Wanted,
@@ -781,8 +662,6 @@ impl<B: Backend> Worker<B> {
     }
 
     fn handle(&mut self, command: Command) {
-        // Key events from before the command are reported first, under the bindings they
-        // happened with. Otherwise a pause could swallow the release of a key that was held.
         self.pump();
         match command {
             Command::ConversationVoice {
@@ -805,7 +684,6 @@ impl<B: Backend> Worker<B> {
             }
             Command::WindowHotkey(kind) => {
                 let event = HotkeyEvent::from(kind);
-                // Recording a binding must receive every key, including Escape.
                 if self.paused {
                     return;
                 }
@@ -831,7 +709,6 @@ impl<B: Backend> Worker<B> {
                 let result = self.sync();
                 if let Err(err) = &result {
                     log::error!("could not apply the new hotkey bindings: {err}");
-                    // Go back to what worked before.
                     self.wanted = previous;
                     self.sync_logged();
                 }
@@ -839,7 +716,6 @@ impl<B: Backend> Worker<B> {
                 if result.is_ok() {
                     self.system_menu.update(&self.wanted.agent);
                 }
-                // The caller may have given up waiting.
                 let _ = reply.send(result);
             }
             Command::SetCancel(on) => {
@@ -857,7 +733,6 @@ impl<B: Backend> Worker<B> {
         }
     }
 
-    /// Forwards the key events the backend has queued.
     fn pump(&mut self) {
         while let Some(reset) = self.backend.take_cancel_input() {
             if self.cancel_enabled && !self.paused {
@@ -872,7 +747,6 @@ impl<B: Backend> Worker<B> {
             }
         }
         while let Some((id, state)) = self.backend.try_recv() {
-            // An event can outlive its key: one queued just before the key was unregistered.
             let Some(registration) = self.registered.iter().find(|r| r.id == id) else {
                 continue;
             };
@@ -908,7 +782,6 @@ impl<B: Backend> Worker<B> {
         }
         match event {
             HotkeyEvent::DictationDown if prefix && self.mode.get() == DictationMode::Toggle => {
-                // A toggle can wait until release to tell a standalone tap from a chord.
                 self.dictation_prefix = Some(DictationPrefix::Pending);
                 return;
             }
@@ -942,7 +815,6 @@ impl<B: Backend> Worker<B> {
         let _ = self.events.send(event);
     }
 
-    /// The keys that should be registered right now.
     fn active(&self) -> Vec<(Hotkey, Role)> {
         let mut active = Vec::new();
         if !self.paused {
@@ -961,8 +833,6 @@ impl<B: Backend> Worker<B> {
         active
     }
 
-    /// Makes the registrations match [`active`](Self::active). Unchanged keys are left alone.
-    /// A failure does not stop the rest: every key is tried, and the first error is returned.
     fn sync(&mut self) -> Result<(), String> {
         let active = self.active();
         let mut first_error: Option<String> = None;
@@ -970,7 +840,6 @@ impl<B: Backend> Worker<B> {
             first_error.get_or_insert(err);
         };
 
-        // Release first, so that a key which changes its role is free to be registered again.
         for registration in std::mem::take(&mut self.registered) {
             if active.contains(&(registration.hotkey, registration.role)) {
                 self.registered.push(registration);
@@ -997,8 +866,6 @@ impl<B: Backend> Worker<B> {
     }
 }
 
-/// The event to report for a key of the given role changing state, if any. Only dictation and
-/// agent keys report their release; paste-last and tidy are one press.
 fn translate(role: Role, state: HotkeyState) -> Option<HotkeyEvent> {
     match (role, state) {
         (Role::Dictation, HotkeyState::Pressed) => Some(HotkeyEvent::DictationDown),
@@ -1047,7 +914,6 @@ mod tests {
         bindings.iter().map(|b| hk(b)).collect()
     }
 
-    /// Bindings with no agent key, for the tests about the other two.
     fn bindings(dictation: &[&str], paste_last: &[&str]) -> Bindings {
         bindings_with_agent(dictation, paste_last, &[])
     }
@@ -1060,8 +926,6 @@ mod tests {
             tidy: Vec::new(),
         }
     }
-
-    // ---- parse_binding ----
 
     #[test]
     fn parses_bindings() {
@@ -1117,7 +981,6 @@ mod tests {
 
     #[test]
     fn browser_key_names_are_accepted() {
-        // The settings page records `KeyboardEvent.code` values.
         assert_eq!(hk("AltRight+KeyV"), hk("AltRight+V"));
         assert_eq!(hk("keyv+altright"), hk("AltRight+V"));
         assert_eq!(hk("ControlLeft+Digit1"), hk("CtrlLeft+1"));
@@ -1179,7 +1042,6 @@ mod tests {
 
     #[test]
     fn bad_bindings_are_errors_that_name_the_binding() {
-        // "Key1" and "DigitA" are not browser key names.
         for bad in [
             "",
             "+",
@@ -1196,8 +1058,6 @@ mod tests {
         }
     }
 
-    // ---- Wanted and the cancel keys ----
-
     #[test]
     fn default_bindings_are_accepted() {
         let wanted = Wanted::from_bindings(&Bindings::default()).unwrap();
@@ -1208,7 +1068,6 @@ mod tests {
 
     #[test]
     fn an_agent_key_cannot_be_shared_with_another_action() {
-        // The agent's combination is Right Alt+Space, which dictation could be bound to as well.
         let err = Wanted::from_bindings(&bindings_with_agent(
             &["AltRight+Space"],
             &["AltRight+V"],
@@ -1216,7 +1075,6 @@ mod tests {
         ))
         .unwrap_err();
         assert!(err.contains("AltRight+Space"), "{err}");
-        // Another spelling of the same combination, and the paste-last key.
         assert!(
             Wanted::from_bindings(&bindings_with_agent(
                 &["AltRight"],
@@ -1233,7 +1091,6 @@ mod tests {
             ))
             .is_err()
         );
-        // The same action may have several keys.
         let wanted =
             Wanted::from_bindings(&bindings_with_agent(&["AltRight"], &[], &["F8", "F7"])).unwrap();
         assert_eq!(wanted.agent, vec![hk("F8"), hk("F7")]);
@@ -1259,9 +1116,7 @@ mod tests {
 
     #[test]
     fn a_key_can_be_bound_only_once() {
-        // Same action, different spelling.
         assert!(Wanted::from_bindings(&bindings(&["AltRight", "altright"], &[])).is_err());
-        // Two actions.
         let err =
             Wanted::from_bindings(&bindings(&["AltRight+V"], &["AltRight+KeyV"])).unwrap_err();
         assert!(
@@ -1278,9 +1133,7 @@ mod tests {
                 "{taken}"
             );
         }
-        // With another dictation key, Right Alt+Esc is no longer a cancel key.
         assert!(Wanted::from_bindings(&bindings(&["F9"], &["AltRight+Escape"])).is_ok());
-        // A dictation key cannot be a cancel key either.
         assert!(Wanted::from_bindings(&bindings(&["AltRight+Escape"], &[])).is_err());
     }
 
@@ -1297,8 +1150,6 @@ mod tests {
                 "{taken}"
             );
         }
-        // Esc with the modifiers of an agent key is a cancel key as well, so a paste-last key
-        // cannot take it.
         assert!(
             Wanted::from_bindings(&bindings_with_agent(
                 &["F9"],
@@ -1335,7 +1186,6 @@ mod tests {
             cancel_hotkeys(&[hk("AltRight")]),
             vec![hk("Escape"), hk("AltRight+Escape")]
         );
-        // A key without modifiers needs no second Esc.
         assert_eq!(cancel_hotkeys(&[hk("F9")]), vec![hk("Escape")]);
         assert_eq!(cancel_hotkeys(&[]), vec![hk("Escape")]);
         assert_eq!(
@@ -1354,12 +1204,10 @@ mod tests {
 
     #[test]
     fn cancel_keys_follow_the_agent_modifiers_too() {
-        // Right Alt is the modifier of both, so there is no new Esc.
         assert_eq!(
             cancel_hotkeys(&[hk("AltRight"), hk("AltRight+Space")]),
             vec![hk("Escape"), hk("AltRight+Escape")]
         );
-        // An agent key with other modifiers adds its own: they are still held when Esc comes.
         assert_eq!(
             cancel_hotkeys(&[hk("AltRight"), hk("ControlRight+Space")]),
             vec![
@@ -1368,11 +1216,8 @@ mod tests {
                 hk("ControlRight+Escape")
             ]
         );
-        // A function key needs none.
         assert_eq!(cancel_hotkeys(&[hk("F9"), hk("F8")]), vec![hk("Escape")]);
     }
-
-    // ---- translate ----
 
     #[test]
     fn dictation_reports_both_edges() {
@@ -1431,10 +1276,6 @@ mod tests {
         assert_eq!(translate(Role::Cancel, HotkeyState::Released), None);
     }
 
-    // ---- Worker, with a fake keyboard hook ----
-
-    /// Stands in for `HotkeyManager`: records registrations and replays queued key events. Clones
-    /// share their state, so a test can keep one after handing the other to a worker.
     #[derive(Clone, Default)]
     struct FakeBackend(Arc<Mutex<FakeState>>);
 
@@ -1447,7 +1288,6 @@ mod tests {
         next_id: u32,
         registered: Vec<(u32, Hotkey)>,
         queue: VecDeque<(u32, HotkeyState)>,
-        /// Registering this key fails.
         refuse: Option<Hotkey>,
     }
 
@@ -1837,7 +1677,6 @@ mod tests {
         let (mut w, _rx) = worker(&fake, &Bindings::default());
         w.sync().unwrap();
 
-        // Pausing again is not a second pause to undo.
         pause(&mut w, true);
         pause(&mut w, true);
         pause(&mut w, false);
@@ -1845,7 +1684,6 @@ mod tests {
             fake.registered(),
             hks(&["AltRight", "AltRight+V", "AltRight+Space", "AltRight+T"])
         );
-        // Resuming when nothing is paused changes nothing.
         pause(&mut w, false);
         assert_eq!(
             fake.registered(),
@@ -1940,7 +1778,6 @@ mod tests {
         w.sync().unwrap();
         w.handle(Command::SetCancel(true));
 
-        // Paste-last consumes the shared modifier in toggle mode.
         fake.press("AltRight");
         fake.press("AltRight+V");
         fake.release("AltRight+V");
@@ -1967,7 +1804,6 @@ mod tests {
         w.sync().unwrap();
         w.handle(Command::SetCancel(true));
 
-        // Tidy consumes the shared modifier in toggle mode, just as paste-last does.
         fake.press("AltRight");
         fake.press("AltRight+T");
         fake.release("AltRight+T");
@@ -1975,7 +1811,6 @@ mod tests {
         w.pump();
         assert_eq!(drain(&mut rx), vec![HotkeyEvent::Tidy]);
 
-        // The key is the chord: neither T nor Right Alt+Space (a different key) reports it.
         assert!(!fake.registered().contains(&hk("T")));
         fake.press("AltRight");
         fake.press("AltRight+Space");
@@ -1992,7 +1827,6 @@ mod tests {
         w.sync().unwrap();
         assert!(fake.registered().contains(&hk("AltRight+T")));
 
-        // another key
         let mut custom = Bindings {
             tidy: vec!["F8".to_owned()],
             ..Bindings::default()
@@ -2006,7 +1840,6 @@ mod tests {
         w.pump();
         assert_eq!(drain(&mut rx), vec![HotkeyEvent::Tidy]);
 
-        // no key at all: nothing is registered for it, and Right Alt+T is nothing
         custom.tidy = Vec::new();
         w.handle(Command::Update {
             wanted: Wanted::from_bindings(&custom).unwrap(),
@@ -2017,7 +1850,6 @@ mod tests {
             hks(&["AltRight", "AltRight+V", "AltRight+Space"])
         );
 
-        // the recorder pauses it with the others
         w.handle(Command::Update {
             wanted: Wanted::from_bindings(&Bindings::default()).unwrap(),
             reply: std::sync::mpsc::channel().0,
@@ -2049,7 +1881,6 @@ mod tests {
             let err = Wanted::from_bindings(&b).unwrap_err();
             assert!(err.contains("already used"), "{err}");
         }
-        // and Esc is for cancelling, never for tidying
         let b = Bindings {
             tidy: vec!["Escape".to_owned()],
             ..Bindings::default()
@@ -2063,7 +1894,6 @@ mod tests {
         let (mut w, mut rx) = worker(&fake, &Bindings::default());
         w.sync().unwrap();
 
-        // Right Alt released first: handy-keys releases both keys in no fixed order.
         for released in [
             ["AltRight", "AltRight+Space"],
             ["AltRight+Space", "AltRight"],
@@ -2117,7 +1947,6 @@ mod tests {
         let (mut w, mut rx) = worker(&fake, &Bindings::default());
         w.sync().unwrap();
 
-        // Right Alt went down and came up, then the pause arrived.
         fake.press("AltRight");
         fake.release("AltRight");
         pause(&mut w, true);
@@ -2137,15 +1966,11 @@ mod tests {
         let right_alt = fake.id_of("AltRight");
         pause(&mut w, true);
 
-        // An event that was produced just before the key was unregistered arrives late.
         fake.queue(right_alt, HotkeyState::Pressed);
-        // And an id nobody ever had.
         fake.queue(9999, HotkeyState::Pressed);
         w.pump();
         assert!(drain(&mut rx).is_empty());
     }
-
-    // ---- HotkeyService, with real threads and the fake keyboard hook ----
 
     #[test]
     fn idle_worker_blocks_without_timing_out_and_backend_input_wakes_it() {
@@ -2194,8 +2019,6 @@ mod tests {
         )
     }
 
-    /// Waits until the hotkey thread has handled everything sent before this call, and has looked
-    /// for key events twice since.
     fn settle(svc: &HotkeyService, b: &Bindings) {
         svc.update_bindings(b).unwrap();
         svc.update_bindings(b).unwrap();
@@ -2377,8 +2200,6 @@ mod tests {
     fn a_service_that_does_not_answer_in_time_is_reported_as_timed_out() {
         let fake = FakeBackend::default();
         let (svc, _rx) = service(&fake, &Bindings::default());
-        // While the test holds the fake's lock, the hotkey thread blocks on its next call into
-        // it and can not answer.
         let blocked = fake.0.lock().unwrap();
         let err = svc
             .update_bindings_within(&bindings(&["F9"], &[]), Duration::from_millis(50))
@@ -2395,7 +2216,6 @@ mod tests {
         assert!(err.contains("timed out"), "{err}");
         assert_ne!(err, NOT_RUNNING);
 
-        // The thread's end of the channel is gone: it has stopped.
         drop(reply);
         assert_eq!(
             await_reply(&answer, Duration::from_millis(20)),
@@ -2426,8 +2246,6 @@ mod tests {
 
     #[test]
     fn without_accessibility_macos_asks_alone_and_the_app_never_clears_its_entry() {
-        // A note of the app's own beside macOS's question asked twice, and its button cleared the
-        // app's entry, so the pane the question opened had no switch for the app to turn on.
         let source = include_str!("hotkey.rs");
         let start = source
             .find("if !handy_keys::check_accessibility()")

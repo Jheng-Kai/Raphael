@@ -1,5 +1,3 @@
-"""Validate one unambiguous structured result without treating quoted examples as replies."""
-
 import json
 import jsonschema
 

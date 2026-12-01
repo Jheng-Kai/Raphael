@@ -3,18 +3,14 @@ use std::time::{Duration, Instant};
 
 const FRAME_WAIT: Duration = Duration::from_millis(1_500);
 const NUDGE_WAIT: Duration = Duration::from_secs(1);
-// The page loads textures before subscribing. Allow that startup work after navigation.
 const PAGE_WAIT: Duration = Duration::from_secs(4);
 const CAPTION_LIMIT: Duration = Duration::from_millis(crate::agent::SAY_MAX_MS);
-/// A caption whose page still answers is given more time at its end, a long answer being read a page at a time: never
-/// more than this in all, so a caption that never clears still goes.
 const CAPTION_HARD_LIMIT: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Action {
     Show,
     Hide,
-    /// Ask the page whether it still paints the caption whose time is up (its time was extended meanwhile).
     Probe,
     Nudge,
     Reload,
@@ -42,10 +38,7 @@ pub(super) struct Recovery {
     probe: Option<Probe>,
     scene: Vec<OverlayEvent>,
     expires: Option<Instant>,
-    /// When the caption on screen came: it is not extended past `CAPTION_HARD_LIMIT` from then.
     caption_since: Option<Instant>,
-    /// The probe a caption's extension replaced. The page may have cleared the caption and said so to that probe just
-    /// before the new one came, and then it never answers the new one: its "hidden" still counts.
     extended_from: Option<u64>,
     native_hidden: bool,
     replay: bool,
@@ -154,7 +147,6 @@ impl Recovery {
         self.extended_from = None;
         self.serial += 1;
         let wait = if subscribed { FRAME_WAIT } else { PAGE_WAIT };
-        // A replacement with the same visibility cannot postpone an existing recovery step.
         let (stage, deadline) = self
             .probe
             .as_ref()
@@ -216,9 +208,6 @@ impl Recovery {
     }
 
     pub(super) fn tick(&mut self, now: Instant) -> Option<Action> {
-        // A caption read a page at a time can outlast its first time (a long answer took about 28 s): while its page still
-        // answers it is given more, up to the hard limit; a page that does not answer goes down the recovery below. One the
-        // recovery already hid natively is not asked again: it expires.
         if let Some(since) = self
             .caption_since
             .filter(|since| now < *since + CAPTION_HARD_LIMIT)
@@ -334,7 +323,6 @@ mod tests {
         );
         state.frame(1, false);
         assert!(state.is_caption());
-        // Each time its time is up the page is asked, answers, and the caption is given more, until the hard limit.
         let mut at = now + CAPTION_LIMIT;
         while at < now + CAPTION_HARD_LIMIT {
             assert_eq!(state.tick(at), Some(Action::Probe));
@@ -366,7 +354,6 @@ mod tests {
         assert_eq!(state.tick(now + CAPTION_LIMIT), Some(Action::Probe));
         assert!(!state.native_hidden());
         assert!(state.is_caption());
-        // The page goes on and clears it by itself, about 28 s in: nothing is hidden natively.
         let id = match state.probe_event() {
             Some(OverlayEvent::FrameProbe { id, .. }) => id,
             _ => panic!("no probe"),
@@ -412,7 +399,6 @@ mod tests {
         );
         state.frame(1, false);
         assert_eq!(state.tick(now + CAPTION_LIMIT), Some(Action::Probe));
-        // The page cleared the caption and told the first probe just before the second one came; it never answers that.
         state.frame(1, true);
         assert!(!state.is_caption());
         assert_eq!(state.tick(now + CAPTION_LIMIT + FRAME_WAIT), None);
@@ -473,7 +459,6 @@ mod tests {
             true,
         );
         state.frame(1, false);
-        // Each tick comes a little late, as real ones do, so the last extension would run past the limit if it were not cut.
         let late = Duration::from_millis(100);
         let mut at = now + CAPTION_LIMIT + late;
         while state.tick(at) == Some(Action::Probe) {
@@ -492,7 +477,6 @@ mod tests {
             );
             at = state.expires.unwrap() + late;
         }
-        // It ends at its first tick past the limit.
         assert!(at <= now + CAPTION_HARD_LIMIT + late);
         assert!(state.native_hidden());
     }

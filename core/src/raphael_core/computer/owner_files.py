@@ -1,22 +1,3 @@
-"""Members' file tools on the owner's own computer, the one Raphael runs on (R-PC-04, R-PC-05).
-
-As Claude Code: its Read, Glob and Grep reach the whole computer, and its
-Write and Edit only the folders it was given. So every turn and every task, wherever it was asked from, may read, find and
-search the owner's files; a write goes only into the member's shared folder, the team folder and the projects in Settings, and
-asks as any other change does. Commands on the owner's PC ask with their own card (R-PC-02); the desktop and the fixed
-commands stay with a quick question (R-PC-01).
-
-Unlike Claude Code, which a person drives at the keyboard, Raphael also takes messages from phones and rooms and reads web
-pages, any of which may try to talk a member into reading a secret and sending it on. So the places that hold keys and
-passwords are kept from these tools whatever is asked (`Kept`): SSH and cloud keys, the keychain and Windows' credential
-stores, browsers' profiles, password managers, `.env` files and private keys. Raphael's own data goes through the data
-floor as it does for every tool.
-
-The reads and the whole-file writes use the same helper as a member's own computer (`files_guest`), run here in a thread;
-read_file and edit_file keep Claude Code's semantics through `file_tools.Files` (read before edit, refused when changed).
-Glob and Grep walk the disk in Python, as ripgrep is not on the owner's computer.
-"""
-
 import asyncio
 import bisect
 import os
@@ -37,13 +18,9 @@ READS = frozenset({"read_file", "glob", "grep"})
 WRITES = frozenset({"write_file", "edit_file"})
 TOOLS = READS | WRITES
 
-# How long a walk of the disk may take, and how much of a file a search reads.
 WALK_SECONDS = 30
 GREP_FILE_BYTES = 16 * 1024 * 1024
 BINARY_PROBE = 8192
-# A search goes through a file a line at a time and looks at the walk's clock every LINE_CHECK lines: Python's regular
-# expressions cannot be stopped from another thread, so a slow pattern over a large file is bounded by the walk only if the
-# search itself stops. A search whose matches may span lines takes the file whole, so it takes smaller files only.
 LINE_CHECK = 1000
 WHOLE_FILE_BYTES = 1024 * 1024
 
@@ -121,8 +98,6 @@ PROTECTED = "This is Raphael's own data, which members do not search."
 MAC_PRIVATE = (" macOS keeps this place private: the owner can allow Raphael in System Settings › Privacy & Security › "
                "Files and Folders, or Full Disk Access for mail, messages and other apps' data.")
 
-# A Keynote document is also *.key, so a private key is known here by its other names (.pem, id_rsa, .p12).
-# Under the owner's home: where keys, passwords and browsers' sign-ins are kept, on a Mac, on Windows and on both.
 _KEPT_IN_HOME = (
     ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config/gcloud", ".config/gh", ".password-store", ".codex",
     ".claude/.credentials.json", ".netrc", ".git-credentials", ".npmrc", ".pypirc",
@@ -141,8 +116,6 @@ _KEPT_SYSTEM = ("/etc/shadow", "/etc/master.passwd", "/etc/sudoers", "/private/e
                 "/private/var/db/sudo", "/Library/Keychains")
 _KEPT_NAME = re.compile(r"\.env(?:\.(?!example$|sample$|template$|dist$)[^.]+)*|id_(?:rsa|dsa|ecdsa|ed25519)"
                         r"|.+\.(?:pem|p12|pfx|kdbx|keychain|keychain-db|ppk|jks|keystore)", re.I)
-# Folders a walk does not go into unless it starts inside them: app data and caches (large, and on a Mac each app's
-# container asks the owner for access), version control and packages.
 _HEAVY_IN_HOME = ("Library", "AppData", ".Trash", ".cache", ".npm", ".cargo", ".rustup", ".local/share/Trash")
 _HEAVY_NAMES = {".git", "node_modules", "__pycache__", ".venv", "venv", ".tox", ".mypy_cache", ".pytest_cache"}
 _HEAVY_SYSTEM = ("/System", "/private", "/dev", "/proc", "/sys", "/Volumes/.timemachine", "/cores")
@@ -153,8 +126,6 @@ _TYPES = {"py": "py pyi", "js": "js mjs cjs jsx", "ts": "ts tsx mts cts", "md": 
 
 
 def _key(path):
-    """A path as these checks compare it: forward slashes, no trailing one, case folded (a Mac's and Windows' disks
-    ignore case)."""
     return str(path).replace("\\", "/").rstrip("/").casefold()
 
 
@@ -175,16 +146,10 @@ def _resolved(path):
 
 
 def _both(places):
-    """Each of `places` as written and as resolved through links, once."""
     return list(dict.fromkeys(str(found) for place in places for found in (place, _resolved(place))))
 
 
 class Kept:
-    """Whether a path is a place that holds keys or passwords. `place` resolves the path a tool is given, so the places
-    it is compared with are resolved the same way, once for a call or a walk: a home moved behind a junction, or a folder
-    of keys that is a link, would otherwise compare a resolved path with an unresolved place and miss it. They are
-    kept as written too, for the path as it was asked."""
-
     def __init__(self, home=None):
         homes = _both([home or _home()])
         places = [Path(root) / place for root in homes for place in _KEPT_IN_HOME] + [Path(place) for place in _KEPT_SYSTEM]
@@ -201,9 +166,6 @@ class Kept:
 
 
 def _asked(path, home):
-    """The owner's path as asked, absolute but not resolved through links: `~` and a relative path are taken from the
-    owner's home, and a Windows long or device prefix (question mark or dot after two slashes) is the plain path it names;
-    a device is refused."""
     try:
         return work_area.absolute(path, home, home)
     except work_area.PathRefused:
@@ -211,8 +173,6 @@ def _asked(path, home):
 
 
 def place(path, home=None):
-    """The owner's path, absolute and resolved through links (a link cannot lead a check astray): `~` and a relative
-    path are taken from the owner's home."""
     try:
         return os.path.realpath(_asked(path, home or _home()))
     except (OSError, ValueError):
@@ -220,8 +180,6 @@ def place(path, home=None):
 
 
 def kept_place(path, home=None):
-    """Whether the owner's `path` is kept, judged both as asked and where it leads: a link named like an ordinary file
-    may lead into a kept place, and an ordinary-looking target may be reached through a kept folder that is a link."""
     home = home or _home()
     asked = _asked(path, home)
     judge = Kept(home)
@@ -229,13 +187,10 @@ def kept_place(path, home=None):
 
 
 class HostIO:
-    """`file_request` of a member's computer, answered on this computer by the same helper (`files_guest`)."""
-
     async def file_request(self, target, request, *, answer_bytes=0):
         path = request["path"]
         roots = []
         if os.name == "nt":
-            # The helper speaks in forward slashes; under a drive (or a share) it walks one folder at a time.
             drive = os.path.splitdrive(path)[0].replace("\\", "/")
             path = path.replace("\\", "/")
             roots = [drive + "/"]
@@ -243,8 +198,6 @@ class HostIO:
 
 
 class OwnerFiles(Files):
-    """read_file, write_file and edit_file of `file_tools.Files` on the owner's computer."""
-
     place = staticmethod(place)
     BINARY = "This file is not text, a picture or a PDF ({size:,} bytes), so read_file cannot show it."
     NOT_TEXT = "This file is not text in UTF-8 or UTF-16, so edit_file cannot change it in place."
@@ -259,8 +212,6 @@ class OwnerFiles(Files):
 
 
 def _glob_pattern(pattern):
-    """A gitignore-style glob as a regular expression over a path relative to the folder searched: `**/` any folders,
-    `*` and `?` within a name, `{a,b}` either. One without a slash matches at any depth."""
     if "/" not in pattern.strip("/"):
         pattern = "**/" + pattern.strip("/")
     out, index = [], 0
@@ -300,29 +251,20 @@ def _glob_pattern(pattern):
 
 
 class Walk:
-    """The files under a folder, newest first in the caller's hands: what a walk skips (app data, caches, packages and
-    the places of keys, unless it starts inside them; Raphael's own data), and whether it was cut by time or by folders it
-    could not open."""
-
     def __init__(self, base, protected, home=None):
         self.base, self.protected, self.home = base, protected, home or _home()
         self.kept = Kept(self.home)
-        # The walked paths are resolved (they are under a resolved base), so the heavy places are too, once.
         self.heavy = _both([Path(root) / place for root in _both([self.home]) for place in _HEAVY_IN_HOME]
                            + [Path(place) for place in _HEAVY_SYSTEM])
         self.deadline = time.monotonic() + WALK_SECONDS
         self.cut = self.denied = False
 
     def expired(self):
-        """Whether the walk's time is up. Once it is, the walk and the search over it stop, and the note says so."""
         if not self.cut and time.monotonic() > self.deadline:
             self.cut = True
         return self.cut
 
     def _refused(self, full, folder=False):
-        """Whether an entry of the walk is kept from it, judged where it leads: a link or a junction inside a walked folder
-        may point into a kept place or Raphael's own data, and `os.walk` descends into a Windows junction. Only links are
-        resolved; a plain file stands in a folder that was judged on the way down."""
         linked = os.path.islink(full) or getattr(os.path, "isjunction", lambda path: False)(full)
         if not linked:
             return self.kept(full) or (folder and self.protected(full))
@@ -346,8 +288,6 @@ class Walk:
             if isinstance(error, PermissionError):
                 self.denied = True
 
-        # The clock is looked at for each folder and each name in it, not only between files: a tree of folders without
-        # files, or a folder of many folders each judged on the way down, is walked within the same bound.
         for folder, folders, names in os.walk(self.base, onerror=refused):
             taken = []
             for name in folders:
@@ -386,8 +326,6 @@ def _shown(path):
 
 
 def _searched(arguments, protected):
-    """Where a search starts, resolved, and the walk over it: refused when it is missing, a kept place (as asked or where
-    it leads) or Raphael's own data."""
     home = _home()
     asked = _asked(arguments.get("path") or "~", home)
     base = os.path.realpath(asked)
@@ -420,9 +358,6 @@ def _type_pattern(name):
 
 
 def _hits(text, lines, expression, spans, walk, mode):
-    """Where a file's text matches: (line index, matches on that line), in order. A pattern that may span lines takes the
-    text whole (a file of at most WHOLE_FILE_BYTES); any other is matched one line at a time, as ripgrep matches, with a
-    look at the walk's clock every LINE_CHECK lines, and stops with the walk."""
     first = mode == "files_with_matches"
     if spans:
         ends = [match.start() for match in re.finditer("\n", text)]
@@ -455,7 +390,6 @@ def grep_files(arguments, protected):
         expression = re.compile(arguments["pattern"], flags)
     except re.error as error:
         raise Refused("bad_pattern", f"The pattern is not a valid regular expression: {str(error)[:QUOTE_CHARS]}") from None
-    # A pattern that names a line end can match only in the text whole, as with multiline.
     spans = bool(arguments.get("multiline")) or "\n" in arguments["pattern"] or "\\n" in arguments["pattern"]
     chosen = _glob_pattern(arguments["glob"]) if arguments.get("glob") else None
     typed = _type_pattern(arguments["type"]) if arguments.get("type") else None
@@ -496,8 +430,6 @@ def grep_files(arguments, protected):
             counts.append((path, sum(count for _, count in found)))
             continue
         hits = [line for line, _ in found]
-        # The hits are in order, so each one's lines start after the last line shown: a file of many hits and wide
-        # context costs one pass over its lines.
         marked, last = set(hits), None
         for hit in hits:
             start = max(0, hit - before) if last is None else max(hit - before, last + 1)
@@ -536,7 +468,6 @@ def grep_files(arguments, protected):
 
 
 def _denied_words(result):
-    """A file the owner's account could not open: on a Mac, most often its privacy protection."""
     if result.kind == "permission_denied":
         return PluginResult(False, result.kind, "Permission denied: the owner's account cannot open this path."
                             + (MAC_PRIVATE if sys.platform == "darwin" else ""))
@@ -544,15 +475,12 @@ def _denied_words(result):
 
 
 class OwnerFileTools:
-    """The five tools, their tiers and kinds, and their calls."""
-
     def __init__(self, settings, data_floor):
         self.settings, self.data_floor = settings, data_floor
         self.member_folders = default_folders
         self.reads = FileReads()
 
     def work_project(self, member_id):
-        """The project chosen for this member, when it is there."""
         from ..folders import choice
         try:
             return choice(self.settings, member_id)
@@ -560,12 +488,9 @@ class OwnerFileTools:
             return None
 
     def shared_path(self, path, member_id):
-        """Allow only ordinary files under this member's own and the team's canonical folders."""
         return self.shared_in(path, self.shared_folders(member_id))
 
     def shared_folders(self, member_id):
-        """This member's own and the team's folders. They come from the settings, whose connection belongs to the loop's
-        thread: read them here and hand a walk in another thread the plain list (`shared_in`)."""
         try:
             return list(self.member_folders(member_id))
         except (OSError, RuntimeError, ValueError, VmError):
@@ -588,9 +513,6 @@ class OwnerFileTools:
         return False
 
     def guard(self, member_id=None):
-        """Whether a path is Raphael's own data, as a walk in another thread may ask it: the data floor without its
-        database connection (which stays in this thread), and the folder of each database it has open. Everything it needs
-        from the database is read here, in this thread; the guard it returns holds plain values."""
         from ..agent.data_floor import DataFloor
         floor = DataFloor(None, environ=self.data_floor.environ, core_root=self.data_floor.core_root)
         databases = []
@@ -608,10 +530,6 @@ class OwnerFileTools:
         return protected
 
     def reach(self, arguments, member_id=0):
-        """Where a write's path is (`work_area.reach`): "inside" the member's work folder (the chosen project alone, else its
-        own folder and the team's), in a remembered "project" that is not its own (never written, so nothing asks for it),
-        "outside" (the owner's yes), or None for a path that cannot be written at all (not a path, a device, a place that
-        holds keys)."""
         try:
             path = place(arguments.get("path"))
             if kept_place(arguments["path"]):
@@ -621,25 +539,19 @@ class OwnerFileTools:
         return work_area.reach(self.settings, member_id, path, self.member_folders)
 
     def writable(self, arguments, member_id=0):
-        """Whether a write's path is inside the member's work folder: written without a card."""
         return self.reach(arguments, member_id) == "inside"
 
     async def call(self, name, arguments, *, approver, run, member_id=0):
         try:
             if name in WRITES:
-                # A project that is not the member's is never written: not on a yes, not in 全部允許, from no turn or task.
                 if self.reach(arguments, member_id) == work_area.PROJECT:
                     return PluginResult(False, "forbidden", work_area.UNCHOSEN_WORDS)
                 if approver == "none":
                     return PluginResult(False, "approval_required", "This change needs the owner's approval in the app. "
                                         "Wait for that approval before trying it again.")
-                # Outside the work folder the door asked the owner in every mode but 全部允許 (`ToolGate.firm_confirmation`,
-                # which hands "user" there): a yes of this very change is the only way here, and a call that came without
-                # one is not made.
                 if self.reach(arguments, member_id) == "outside" and approver != "user":
                     return PluginResult(False, "approval_required", OUTSIDE_WORDS)
             if name in ("glob", "grep") and not arguments.get("path") and (project := self.work_project(member_id)):
-                # A search that names no folder starts in the member's project, as Claude Code searches its working directory.
                 arguments = {**arguments, "path": project}
             path = arguments.get("path")
             if name != "glob" and name != "grep" or path:

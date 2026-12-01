@@ -1,5 +1,3 @@
-"""Project migration and owner Git operations against isolated folders."""
-
 import json
 import shutil
 import sqlite3
@@ -210,8 +208,6 @@ async def test_folder_info_lists_and_marks_branches_with_one_git_call(repository
 
 
 async def test_a_switch_slower_than_a_read_still_answers_with_what_git_did(conn, repository, monkeypatch):
-    # The owner's PC took seconds to start Git: a switch cut short by the five seconds of a read had often happened
-    # already, and the app said it failed while the folder sat on the new branch.
     settings = SettingsStore(conn)
     settings.set("project_folders", [str(repository)])
     monkeypatch.setattr(folders, "GIT_SECONDS", 0.3)
@@ -240,7 +236,6 @@ async def test_a_branch_name_with_a_unicode_line_break_stays_one_branch(reposito
 
 
 async def test_a_switch_stuck_in_one_repository_never_holds_up_another(conn, repository, tmp_path, monkeypatch):
-    # On Windows a Git killed at its limit can leave a child holding its pipes, and the waiting thread keeps its lock.
     other = tmp_path / "Other"
     shutil.copytree(repository, other)
     settings = SettingsStore(conn)

@@ -1,9 +1,3 @@
-"""R-FILE-06 in the background: a call that targets a project that is not the member's chosen one is refused before any question.
-
-In 手動 and 計畫 the owner's screening asks about every call that changes something, and a task waits for the answer. A write
-into an unchosen project is refused whatever is said, so no question is opened for it: the task goes on, told it was refused.
-"""
-
 import pytest
 
 from raphael_core import work_area

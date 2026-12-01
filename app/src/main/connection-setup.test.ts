@@ -54,7 +54,6 @@ test("the form for a key says what is needed, where to get it, how, and that Com
   expect(field("generic_api_key").type).toBe("password");
   expect(dialog().querySelector(".cn-hint")?.textContent).toBe("Your Acme key");
   expect(dialog().querySelector('[data-dlg="add"]')).toHaveProperty("disabled", false);
-  // The guide the catalog gives opens in the browser through the shell's own check of the address.
   press("guide");
   expect(api.openExternalUrl).toHaveBeenCalledWith("https://docs.acme.example/keys");
 });
@@ -105,10 +104,9 @@ test("what is typed goes to the core in one call, the secret is emptied at once,
   field("client_secret").value = KEY;
   press("add");
   expect(connect).toHaveBeenCalledWith({ client_id: "cid-test", client_secret: KEY, scopes: "" });
-  expect(field("client_secret").value).toBe(""); // gone from the page while the call is under way
+  expect(field("client_secret").value).toBe("");
   expect(field("client_id").disabled).toBe(true);
   expect(dialog().querySelector("[data-setup-status]")?.textContent).toContain("Your browser is open");
-  // Under way it cannot be dismissed: the call cannot be taken back.
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(dialog()).not.toBeNull();
   finish({ connected: true });

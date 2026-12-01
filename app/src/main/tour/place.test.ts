@@ -14,7 +14,6 @@ test("a group stands on the first side that fits, Raphael over the middle of wha
   expect(found.side).toBe("above");
   expect(bottom(found.bubble)).toBe(composer.top - SPOT_GAP);
   expect(bottom(found.slime)).toBe(bottom(found.bubble));
-  // Over the middle of the composer; the words follow to its right.
   expect(found.slime.left + 28).toBe(composer.left + composer.width / 2);
   expect(found.bubble.left).toBe(found.slime.left + 56 + GROUP_GAP);
 });
@@ -115,7 +114,6 @@ test("one short line of words leaves Raphael standing taller than its bubble, cl
   expect(apart(found.slime, face) && apart(found.bubble, face)).toBe(true);
   expect(bottom(found.slime)).toBe(bottom(found.bubble));
   expect(found.slime.left).toBeGreaterThanOrEqual(EDGE);
-  // A target too small to hold the group inside still gives a group that is in the window.
   const tiny = placeGroup({ ...base, bubble: { width: 230, height: 47 }, spot: { left: 4, top: 880, width: 10, height: 10 }, prefer: ["inside"] });
   expect(tiny.slime.left).toBeGreaterThanOrEqual(EDGE);
 });
@@ -141,7 +139,6 @@ test("a dialog that fills the window is stood on at its lower right, clear of it
     expect(bottom(part)).toBeLessThanOrEqual(bottom(dialog));
     expect(apart(part, title)).toBe(true);
   }
-  // At its lower right: the dialog's own corner, not the window's middle.
   expect(right(found.bubble)).toBe(right(dialog) - 24);
   expect(bottom(found.bubble)).toBe(bottom(dialog) - 24);
 });
@@ -159,7 +156,6 @@ test("in a strip too narrow for Raphael beside its words, it stands on top of th
   const found = placeStacked({ ...base, view: { width: 1920, height: 1018 }, bubble: { width: 274, height: 150 }, slime: 64, spot: page, prefer: ["right"] }, strip, "right", 52)!;
   expect(found.side).toBe("left");
   expect(found.bubble.left + found.bubble.width).toBe(strip.left + strip.width);
-  // Its drawn foot is on the bubble's top edge, near the page.
   expect(found.slime.top + 52).toBe(found.bubble.top);
   expect(found.slime.left + 64).toBeLessThanOrEqual(found.bubble.left + found.bubble.width);
   expect(found.bubble.left + found.bubble.width).toBeLessThanOrEqual(page.left);

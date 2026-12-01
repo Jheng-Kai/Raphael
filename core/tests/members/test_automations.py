@@ -1,4 +1,3 @@
-"""Schedule boundaries and the persisted routine execution ledger."""
 from datetime import datetime, timedelta, timezone
 import pytest
 from raphael_core.agent.history import AgentHistory

@@ -1,5 +1,3 @@
-"""Committed member and routine changes announce invalidations without private field values."""
-
 import base64
 
 import pytest
@@ -116,7 +114,7 @@ async def test_harness_group_creation_and_viewing_marks_are_announced(rig):
     assert rig.notes == [("members.changed", {})]
     rig.notes.clear()
     await rig.call("members.viewing", {"id": member.id})
-    assert rig.notes == []  # Reading the list must not start a notification loop.
+    assert rig.notes == []
 
 
 async def test_conversation_summary_changes_announce_the_owner_without_text(rig):

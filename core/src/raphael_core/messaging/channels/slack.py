@@ -1,8 +1,3 @@
-"""Slack direct messages through the same pairing switchboard as Telegram.
-
-Bot tokens stay in the shared vault.
-"""
-
 import asyncio
 import time
 from decimal import Decimal
@@ -84,13 +79,10 @@ class SlackChannel(PairedHistory):
                 if more and reply is None:
                     before = messages[0]["ts"]
                 else:
-                    # With no retained reply there is no safe way to replay pre-pairing history.
                     oldest = reply["ts"] if reply else oldest
                     user.find_last_reply = False
                     before = None
             elif more:
-                # History is newest first. Narrow the time window until its oldest page fits.
-                # A timestamp survives restart and cursor expiry without storing private messages.
                 first = Decimal(messages[0]["ts"])
                 midpoint = ((Decimal(oldest) + first) / 2).quantize(Decimal("0.000001"))
                 before = str(max(Decimal(oldest) + Decimal("0.000002"), midpoint))
@@ -107,7 +99,6 @@ class SlackChannel(PairedHistory):
                         self.save()
                 if not before:
                     return
-                # Even an empty subrange is known to be clear strictly before its upper bound.
                 oldest = self.since[chat] = str(max(Decimal(oldest), Decimal(before) - Decimal("0.000001")))
                 before = None
             self.before[chat] = before

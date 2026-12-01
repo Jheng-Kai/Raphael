@@ -1,17 +1,12 @@
-// R-COPY-03: what a first-time user reads says things in plain words. A price is counted in words, not tokens; a failed
-// connection or a stopped program is told without MCP and CLI; a key is checked without its milliseconds; the Composio
-// dialog speaks one language. The custom connection's own form keeps its technical words (MCP JSON, API version).
 import { describe, expect, test } from "vitest";
 import { catalogs, LOCALES } from "./i18n";
 
 type Messages = Record<string, string>;
 const messages = (id: (typeof LOCALES)[number]["id"]): Messages => catalogs[id] as unknown as Messages;
 
-/** The messages that a person who has never heard of the words reads (the forms of a custom connection are not among them). */
 const WITHOUT_MCP = ["agent.reason.protocol", "conn.err.not_found", "conn.err.protocol", "conn.err.missing_secret"];
 const WITHOUT_CLI = ["missing.cli", "agent.reason.cliStopped", "rooms.blockedLogin", "rooms.blockedBusy"];
 const PRICES = ["pricing.002", "pricing.004", "chooser.apiNote", "chooser.apiMediaNote"];
-/** The word for a token in each language that has one of its own (the others write Token or token). */
 const TOKEN = /token|トークン|토큰|jeton|токен|โทเคน/i;
 
 describe("plain words in what a first-time user reads", () => {

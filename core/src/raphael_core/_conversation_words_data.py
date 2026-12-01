@@ -1,11 +1,3 @@
-"""Fixed UI translations of lines the core writes into a conversation: the quiet line of a CLI's file change
-(agent/cli/loop.py), the lines of a question card written for a chat and the words that stand in a chat for a link
-its phone cannot open (messaging/words.py).
-
-Each English source maps to its twelve translations, in the order of `ui_words.NEW_LANGUAGES`; the catalogue test in
-tests/agent/test_ui_languages.py holds them to the same format fields as their source.
-"""
-
 _ORDER = ("zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {

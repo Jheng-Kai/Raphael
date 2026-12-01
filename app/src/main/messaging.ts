@@ -1,7 +1,4 @@
 import { visibilityGate, windowVisible } from "./window-visibility";
-// A member's chat platforms share a card in Details. Telegram shows its bot, pairing codes and
-// people in one list. Slack and Discord keep their expandable details. The controller holds the
-// state and sends actions through the core. Bot tokens are kept in the vault and never read back.
 
 import * as api from "./api";
 import { describeError } from "./format";
@@ -13,9 +10,7 @@ import { monogram, serviceIconSVG } from "./service-icons";
 import { iconHTML } from "./service-mark";
 import { actionRow, btn, copyButton, esc, fieldHTML, ico, iconButton, note, row, st, tg, toaster } from "./ui";
 
-/** How often a connected bot is asked who is waiting to pair. */
 const POLL_MS = 3000;
-/** Fixed setup links, also allowlisted by commands.rs. */
 export const BOTFATHER_URL = "https://t.me/BotFather";
 const SETUP_URLS = { telegram: BOTFATHER_URL, slack: "https://api.slack.com/apps", discord: "https://discord.com/developers/applications" };
 
@@ -23,7 +18,6 @@ export interface TelegramStatus {
   connected: boolean;
   enabled: boolean;
   running: boolean;
-  /** Why the latest poll failed: unauthorized, network, conflict, rate_limited. */
   error: string | null;
   bot: { username: string | null } | null;
   allowed: { user_id: string; name: string }[];
@@ -36,30 +30,24 @@ const words = (key: MessageKey, kind: MessagingKind): string => tr(key).split("T
 
 export interface MessagingView {
   kind?: MessagingKind;
-  /** The token field's id: a member's own bot (member panel) has its own, beside Raphael's in Settings. */
   tokenId?: string;
   channels?: Partial<Record<MessagingKind, MessagingView>>;
   status: TelegramStatus | "loading" | "failed";
   token: string;
   connecting: boolean;
-  /** Why the token was refused, as a message key. */
   tokenError: MessageKey | null;
   busy: boolean;
-  /** The reader opened or closed the pairing and the people; null: as the state suggests. */
   expanded: boolean | null;
 }
 
-/** A view of nothing read yet. */
 export const emptyMessagingView = (): MessagingView => ({
   status: "loading", token: "", connecting: false, tokenError: null, busy: false, expanded: null,
 });
 
 const tr = t as unknown as (key: MessageKey) => string;
 
-/** The pairing and the people are open when someone waits, or before anyone may talk to her. */
 export const isExpanded = (v: MessagingView, s: TelegramStatus): boolean => v.expanded ?? (s.pending.length > 0 || s.allowed.length === 0);
 
-/** The state of a connected bot: a dot that names itself, and the words only for a fault. */
 function state(s: TelegramStatus, kind: MessagingKind): { dot: "ok" | "warn" | "err" | "idle"; label: string; fault: boolean } {
   if (!s.enabled) return { dot: "idle", label: t("msg.tg.off"), fault: false };
   if (s.error === "unauthorized") return { dot: "err", label: words("msg.tg.revoked", kind), fault: true };
@@ -71,7 +59,6 @@ function state(s: TelegramStatus, kind: MessagingKind): { dot: "ok" | "warn" | "
 const mark = (kind: MessagingKind): string => kind === "telegram" ? `<span class="mono md logo-mono msg-mark" aria-hidden="true">${serviceIconSVG(kind)}</span>` : iconHTML(title(kind), kind, "md");
 const dotHTML = (dot: string, label: string): string => `<span class="dot ${dot}" role="img" aria-label="${esc(label)}" title="${esc(label)}"></span>`;
 
-/** The name of the group's first row: the mark, the bot (or Telegram) and a dot for its state. */
 const headName = (name: string, dot: string, kind: MessagingKind): string => `<span class="msg-name">${mark(kind)}<span class="msg-bot">${esc(name)}</span>${dot}</span>`;
 
 function setupRows(v: MessagingView, kind: MessagingKind): string[] {
@@ -126,7 +113,6 @@ function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind): s
   return [...pending, ...people];
 }
 
-/** A platform's setup, status and pairing rows. */
 export function messagingHTML(v: MessagingView): string {
   const kind = v.kind ?? "telegram";
   if (v.channels) return messagingHTML({ ...v, channels: undefined }) + (["slack", "discord"] as const).map(name => messagingHTML({ ...(v.channels?.[name] ?? emptyMessagingView()), kind: name })).join("");
@@ -158,17 +144,10 @@ export function messagingHTML(v: MessagingView): string {
     {},
   )];
   const rows = [head, ...(fault ? [note(st(dot === "err" ? "err" : "warn", label), ' role="alert"')] : []), ...(open ? [...detailRows(v, s, kind), ...disconnect] : [])];
-  // Before anyone has paired there is nothing to show but how to begin: the one line that says it.
   const waiting = open && !s.pending.length && !s.allowed.length ? `<p class="foot">${esc(t("msg.tg.waitingLead", { p0: bot }).split("Telegram").join(title(kind)))}</p>` : "";
   return group(rows, waiting);
 }
 
-/**
- * The bots of a member's panel: a connected one is its card as above; the others are one row each,
- * the platform and 「設定」, which opens the member's conversation where it sets the bot up with the owner (chat-ask.ts).
- * No token field is drawn on the panel.
- */
-/** A panel button the member is still working on: a spinner, and no second press (chat-ask.ts). */
 export const busySetupButton = (label: string, attrs: string, busy: boolean): string =>
   btn((busy ? `<span class="spin" aria-hidden="true"></span>` : "") + esc(label), "sm", attrs + (busy ? ' disabled aria-busy="true"' : ""));
 
@@ -179,8 +158,6 @@ export function chatChannelsHTML(views: readonly (readonly [MessagingKind, Messa
     row(headName(title(kind), "", kind), "", v.status === "loading" ? `<span class="spin" role="status" aria-label="${esc(t("conn.loading"))}"></span>` : busySetupButton(t("members.setUp"), ` data-det="setup" data-intent="setup-${kind}" data-k="det-setup:${kind}" aria-label="${esc(`${t("members.setUp")} ${title(kind)}`)}"`, busy(`setup-${kind}`)), { cls: "msg-head", attrs: ` data-msg-kind="${kind}"` }));
   return setUp + (rows.length ? `<section class="sgroup msg msg-chat-setup"><div class="slist">${rows.join("")}</div></section>` : "");
 }
-
-// ---------- state ----------
 
 export interface MessagingHost {
   visible(): boolean;
@@ -193,7 +170,6 @@ export interface Messaging {
   click(target: Element): boolean;
   input(input: HTMLInputElement): boolean;
   key(e: KeyboardEvent): boolean;
-  /** The panel is closed or leaves the tab: forget the draft token and stop asking. */
   reset(): void;
 }
 
@@ -209,7 +185,6 @@ export function createMessaging(host: MessagingHost): Messaging {
 }
 
 type ConnectReply = Awaited<ReturnType<typeof api.telegramConnect>>;
-/** What a channel asks the core: Raphael's Telegram, its Slack or Discord, or one member's own Telegram bot. */
 interface ChannelOps {
   status(): Promise<TelegramStatus>;
   connect(token: string): Promise<ConnectReply>;
@@ -221,7 +196,6 @@ interface ChannelOps {
 }
 
 function raphaelOps(kind: MessagingKind): ChannelOps {
-  // Read at the moment of the call, as before: a channel is made with the panel, long before it asks anything.
   if (kind === "telegram") return {
     status: () => api.telegramStatus(), connect: (token) => api.telegramConnect(token), setEnabled: (on) => api.telegramSetEnabled(on),
     approve: (code) => api.telegramApprove(code), reject: (code) => api.telegramReject(code), removeUser: (user) => api.telegramRemoveUser(user),
@@ -235,10 +209,6 @@ function raphaelOps(kind: MessagingKind): ChannelOps {
   };
 }
 
-/**
- * A member's own bot on one platform, in its panel, through `messaging.member.*`; messages to it
- * land in the member's own conversation. Telegram sends no platform, as the core first knew it.
- */
 export function createMemberChannel(host: MessagingHost, memberId: () => number, kind: MessagingKind = "telegram"): Messaging {
   const on = kind === "telegram" ? undefined : kind;
   return createChannelMessaging(host, kind, {
@@ -250,7 +220,6 @@ export function createMemberChannel(host: MessagingHost, memberId: () => number,
 }
 export const createMemberTelegram = (host: MessagingHost, memberId: () => number): Messaging => createMemberChannel(host, memberId, "telegram");
 
-/** Raphael's own bot on one platform, in its panel (Settings no longer holds it). */
 export const createRaphaelChannel = (host: MessagingHost, kind: MessagingKind): Messaging => createChannelMessaging(host, kind);
 
 function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: ChannelOps = raphaelOps(kind), ownTokenId?: string): Messaging {
@@ -274,11 +243,9 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   function schedule(): void {
     clearInterval(poller);
     poller = undefined;
-    // Only a connected bot has anything to wait for; a field being typed in is never redrawn.
     if (typeof status === "object" && status.connected && status.enabled) poller = setInterval(poll.run, POLL_MS);
   }
 
-  /** Takes a new status; the page is drawn again only if something changed. */
   function take(next: TelegramStatus): void {
     const shape = (s: TelegramStatus): string => JSON.stringify({ ...s, pending: s.pending.map((p) => [p.code, p.name]) });
     const same = typeof status === "object" && shape(status) === shape(next);
@@ -294,7 +261,6 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
       const next = await ops.status();
       if (mine === loads && !busy && next && typeof next === "object") take(next);
     } catch {
-      // a poll that fails is tried again; the state on screen stays
     }
   }
 
@@ -303,7 +269,6 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     try {
       const next = await ops.status();
       if (mine !== loads) return;
-      // A core too old to know the method answers nothing: that is a failed read, never a crash of the card.
       if (!next || typeof next !== "object") throw new Error("no status");
       status = next;
       schedule();
@@ -328,7 +293,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     try {
       const reply = await ops.connect(token.trim());
       if (reply.ok) {
-        token = ""; // it is in the vault now: nothing of it stays on this page
+        token = "";
         status = reply.status;
         schedule();
       } else {
@@ -404,7 +369,6 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
         return true;
       }
       case "disconnect":
-        // Ask for confirmation before disconnecting the bot (R-UI-56).
         void confirmDelete(title(kind), { words: { title: t("confirm.disconnectTitle", { p0: title(kind) }), hint: words("msg.tg.disconnectHint", kind), action: t("msg.tg.disconnect") } })
           .then(yes => { if (yes) void act(() => ops.disconnect()); });
         return true;
@@ -416,7 +380,6 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     if (el.id !== tokenId) return false;
     token = el.value;
     if (tokenError) {
-      // Taken off the page in place: drawing it again would drop the focus from the field.
       tokenError = null;
       el.closest(".msg")?.querySelectorAll(".note[role=alert]").forEach((n) => n.remove());
       el.closest("label")?.removeAttribute("data-invalid");

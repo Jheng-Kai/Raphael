@@ -1,47 +1,27 @@
-//! Which Raphael a build is: the release that the installer puts on the computer, or a
-//! development build run from the `target` folder.
-//!
-//! Both run on the same computer, often at the same time. Under one identity they shared the
-//! single-instance lock (so one could hand its launch to the other, or neither could), the
-//! webview's data folder (whose browser process belongs to whichever started first), the start
-//! with Windows entry, the log, `device.json` and the database, and a development build moved the
-//! release's files about with the data migration of a newer version. A development build is
-//! therefore another app: its identifier, its folders and its start with Windows entry are its
-//! own. Only the speech models are shared by default. An owner's test build can opt into the
-//! release identity at compile time, including its single-instance lock.
-
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 use tauri::utils::config::{AppDirectoriesOverride, Config};
 
-/// What a build calls itself.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Identity {
-    /// Added to the identifier in `tauri.conf.json`. The identifier names the single-instance
-    /// lock.
     pub identifier_suffix: &'static str,
-    /// The folder name in `%APPDATA%` and `%LOCALAPPDATA%`.
     pub folder: &'static str,
-    /// The name of the start with Windows entry in the registry.
     pub autostart_name: &'static str,
 }
 
-/// The installed app.
 pub const RELEASE: Identity = Identity {
     identifier_suffix: "",
     folder: "Raphael",
     autostart_name: "Raphael",
 };
 
-/// The default for a build with debug assertions.
 pub const DEVELOPMENT: Identity = Identity {
     identifier_suffix: ".dev",
     folder: "Raphael Dev",
     autostart_name: "Raphael Dev",
 };
 
-/// The identity of this build.
 pub const fn current() -> &'static Identity {
     for_build(cfg!(debug_assertions), option_env!("RAPHAEL_IDENTITY"))
 }
@@ -55,9 +35,6 @@ const fn for_build(debug: bool, requested: Option<&str>) -> &'static Identity {
 }
 
 impl Identity {
-    /// Puts this identity into the config that `tauri.conf.json` gave (which is the release's):
-    /// the identifier, and the folders of `appDirectoriesOverride` (the webview data, the logs,
-    /// the window position).
     pub fn apply(&self, config: &mut Config) {
         if self == &RELEASE {
             return;
@@ -83,7 +60,6 @@ impl Identity {
         }
     }
 
-    /// `path` with each folder named like the release's folder renamed to this one's.
     fn rename(&self, path: &Path) -> PathBuf {
         path.components()
             .map(|component| match component {
@@ -95,14 +71,6 @@ impl Identity {
             .collect()
     }
 
-    /// The environment that gives the core and the device settings this identity's data folder.
-    /// `data_dir`, `models_dir`, `appdata` and `local_appdata` are the values of
-    /// `RAPHAEL_DATA_DIR`, `RAPHAEL_MODELS_DIR`, `APPDATA` and `LOCALAPPDATA`.
-    ///
-    /// The release keeps the defaults (the core and the app both default to `%APPDATA%\Raphael`).
-    /// A development build gets `%APPDATA%\Raphael Dev` and the release's models in
-    /// `%LOCALAPPDATA%\Raphael\models`. A `RAPHAEL_DATA_DIR` that is already set (the tests, the
-    /// end-to-end runs) is left as it is, with whatever models folder goes with it.
     pub fn data_env(
         &self,
         data_dir: Option<OsString>,
@@ -129,14 +97,6 @@ impl Identity {
         env
     }
 
-    /// This identity's folder of the files that stay on this PC (Raphael's picture): the folder
-    /// of `appDirectoriesOverride`'s `localData`, `%LOCALAPPDATA%\Raphael` for the release and
-    /// `%LOCALAPPDATA%\Raphael Dev` for a development build, so that a development build that
-    /// changes or resets its picture never touches the release's. `data_dir` is the value of
-    /// `RAPHAEL_DATA_DIR` as the caller set it, read before [`use_own_data`] sets it for a
-    /// development build: a run kept apart by it (the tests, the end-to-end runs) keeps these
-    /// files under it too, as it does the rest of its data. `local_appdata` is the local folder of
-    /// [`user_folders`]. `None` when neither is known.
     pub fn local_dir(
         &self,
         data_dir: Option<OsString>,
@@ -150,10 +110,6 @@ impl Identity {
     }
 }
 
-/// The per-user folders Raphael's files go in, as `(roaming, local)`: on Windows the values of
-/// `APPDATA` and `LOCALAPPDATA`. macOS has no roaming profile, so both are
-/// `~/Library/Application Support`, which is what Tauri's `$DATA` and `$LOCALDATA` are there and
-/// what the core's `paths.data_dir` and `paths.local_dir` use.
 pub fn user_folders() -> (Option<OsString>, Option<OsString>) {
     #[cfg(windows)]
     {
@@ -180,12 +136,6 @@ pub fn user_folders() -> (Option<OsString>, Option<OsString>) {
     }
 }
 
-/// Gives this process the data folder of its identity (see [`Identity::data_env`]). The core
-/// inherits the environment, and the device settings and the data migration read it.
-///
-/// # Safety
-///
-/// It changes the environment of the process, so no other thread may be running.
 pub unsafe fn use_own_data(identity: &Identity) {
     let (roaming, local) = user_folders();
     let env = identity.data_env(
@@ -195,7 +145,6 @@ pub unsafe fn use_own_data(identity: &Identity) {
         local,
     );
     for (name, value) in env {
-        // SAFETY: the caller promises that no other thread runs.
         unsafe { std::env::set_var(name, value) };
     }
 }
@@ -247,7 +196,6 @@ mod tests {
         let mut development = config();
         DEVELOPMENT.apply(&mut development);
 
-        // The single-instance lock is named after the identifier.
         assert_eq!(development.identifier, "app.raphael.desktop.dev");
         let dev_dirs = directories(&development);
         assert_eq!(
@@ -297,7 +245,6 @@ mod tests {
                 ),
             ]
         );
-        // An empty value counts as not set, as everywhere else.
         assert_eq!(
             DEVELOPMENT.data_env(
                 Some("".into()),
@@ -330,7 +277,6 @@ mod tests {
     #[test]
     fn each_build_keeps_its_local_files_in_its_own_folder() {
         let local = || Some(OsString::from("C:/u/Local"));
-        // The picture of a development build is never the release's.
         assert_eq!(
             DEVELOPMENT.local_dir(None, local()),
             Some(PathBuf::from("C:/u/Local/Raphael Dev"))
@@ -343,7 +289,6 @@ mod tests {
             DEVELOPMENT.local_dir(Some("".into()), local()),
             Some(PathBuf::from("C:/u/Local/Raphael Dev"))
         );
-        // A run kept apart by RAPHAEL_DATA_DIR keeps them under it, whichever build it is.
         for identity in [&DEVELOPMENT, &RELEASE] {
             assert_eq!(
                 identity.local_dir(Some("D:/scratch".into()), local()),

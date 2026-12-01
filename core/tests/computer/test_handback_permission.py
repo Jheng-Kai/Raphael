@@ -1,7 +1,3 @@
-"""The questions of a run that carries on after the owner gave the computer back are permission cards in the
-chat (P08c), where P08b refused them: nobody sits at the question any more, so the card is its only door.
-Against the production card RPCs, a fake shell and a fake model: nothing here reaches a desktop."""
-
 import asyncio
 
 import pytest
@@ -48,7 +44,6 @@ class Rig:
         return run, card
 
     async def gives_back_and_waits_for_a_card(self, run, card):
-        """The owner signs in and presses 我完成了; the run carries on until it asks, and the question is a card."""
         self.desktop.signed_in = True
         await self.router.call("integrations.card_done", {"id": card.id})
         for _ in range(250):
@@ -79,16 +74,13 @@ SENDS = reply(call("computer_act", window=7, element=7, action="click", final=Tr
 async def test_a_step_that_needs_a_yes_after_the_hand_back_is_a_card_in_the_chat_that_handed_the_computer_over(rig):
     run, handed = await rig.hand_over(SENDS, reply(content="已送出。"))
     asked = await rig.gives_back_and_waits_for_a_card(run, handed)
-    # The card is on the turn that began the task, says the step in plain words and is bound to its digest.
     assert (asked.turn_id, asked.source, asked.kind, asked.state, asked.always) == (rig.turn, "run", "step", "pending", False)
     assert asked.summary and len(asked.digest) == 64 and asked.language == "zh-TW"
     view = rig.permissions.views([rig.turn])[rig.turn][0]
     assert view["state"] == "pending" and view["digest"] == asked.digest and view["source"] == "run"
     assert ("agent.turn", {"turn_id": rig.turn, "member_id": 0}) in rig.events
-    # The run waits for the owner: the step is not taken and the run is not over.
     await asyncio.sleep(0.05)
     assert "act" not in rig.shell.ops() and not run.done and rig.resumed == []
-    # It waits as long as a question nobody sits at: ten minutes, not thirty seconds.
     assert asked.expires_at_ms - asked.created_at_ms == UNATTENDED_WAIT_MS
 
 
@@ -100,7 +92,6 @@ async def test_allowing_once_takes_the_step_once_and_the_task_resumes_with_what_
     await rig.settle()
     assert rig.shell.ops().count("act") == 1 and rig.card(asked).state == "allowed"
     assert [(report.kind) for _, report in rig.resumed] == ["done"]
-    # The yes opened one step, once: a replay finds the card answered and takes nothing.
     again = await rig.answer("card_allow", asked, digest=asked.digest)
     assert not again["answered"] and again["card"]["state"] == "allowed"
     assert rig.shell.ops().count("act") == 1
@@ -115,7 +106,7 @@ async def test_denying_takes_no_step_and_the_task_resumes_told_it_was_denied(rig
     assert "act" not in rig.shell.ops() and rig.card(asked).state == "denied"
     ((turn, report),) = rig.resumed
     assert (turn, report.kind) == (rig.turn, "denied")
-    assert not (await rig.answer("card_allow", asked))["answered"]  # a no is final
+    assert not (await rig.answer("card_allow", asked))["answered"]
 
 
 async def test_the_first_use_of_another_app_after_the_hand_back_is_a_card_with_always_and_always_keeps_the_app(rig):
@@ -133,13 +124,11 @@ async def test_the_first_use_of_another_app_after_the_hand_back_is_a_card_with_a
     assert (asked.kind, asked.always, asked.state) == ("app", True, "pending") and "Excel" in asked.summary
     result = await rig.answer("card_always", asked, digest=asked.digest)
     assert result["answered"] and result["card"]["state"] == "always"
-    # The app is the owner's to allow for good: the shell is told (the list of the apps always allowed).
     for _ in range(100):
         if "allow" in rig.shell.ops():
             break
         await asyncio.sleep(0.02)
     assert "allow" in rig.shell.ops()
-    # ... and the step that sends still asks, as a card of its own: an Always never loosens that.
     for _ in range(250):
         cards = rig.permissions.store.for_turns([rig.turn])[rig.turn]
         if len(cards) == 2:
@@ -175,7 +164,7 @@ async def test_there_is_no_always_on_a_step_that_sends(rig):
 async def test_a_yes_that_comes_after_the_question_ran_out_takes_nothing(rig):
     run, handed = await rig.hand_over(SENDS, reply(content="不應該到這裡。"))
     asked = await rig.gives_back_and_waits_for_a_card(run, handed)
-    rig.now[0] += UNATTENDED_WAIT_MS  # the owner was away for ten minutes
+    rig.now[0] += UNATTENDED_WAIT_MS
     late = await rig.answer("card_allow", asked, digest=asked.digest)
     assert not late["answered"] and late["card"]["state"] == "expired"
     run.stop("closing")

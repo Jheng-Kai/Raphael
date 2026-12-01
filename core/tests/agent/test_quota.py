@@ -1,5 +1,3 @@
-"""Provider diagnostics become bounded quota metadata, never public diagnostic text."""
-
 from datetime import datetime, timezone
 from threading import get_ident
 import pytest
@@ -93,7 +91,6 @@ def test_quota_persists_expires_and_clears_on_recovery(conn):
 
 
 def test_recording_an_unchanged_quota_does_not_notify(conn):
-    # Reading usage records live windows; a change event on every read made Home and Usage reload forever.
     now = [NOW]
     events = []
     store = Quotas(conn, lambda: now[0], lambda method, params: events.append(method))
@@ -122,8 +119,6 @@ def test_a_window_nine_tenths_used_warns_the_owner_once(conn):
     store.record("codex", _window(10, reset))
     warned = ("quota.warning", {"provider": "codex", "period": "fiveHour", "remaining_percent": 10, "resets_at": reset})
     assert events[-1] == warned
-    # Lower readings of the same window, also with the reset a second off (it is derived from "resets in N s"), and
-    # the usage page's own reads, tell nothing more.
     store.record("codex", _window(8, reset))
     store.record("codex", _window(3, reset + 2))
     store.record("codex", _window(2, reset), notify=False)
@@ -157,12 +152,11 @@ def test_spent_stale_blocked_or_unheard_windows_tell_nothing(conn):
     events = []
     store = Quotas(conn, lambda: NOW, lambda method, params: events.append(method))
     reset = NOW // 1000 + 3600
-    store.record("codex", _window(0, reset, status="rejected"))  # spent: the exhausted line says so
-    store.record("claude", _window(4, NOW // 1000 - 60))  # a report of a window already over
+    store.record("codex", _window(0, reset, status="rejected"))
+    store.record("claude", _window(4, NOW // 1000 - 60))
     for period, remaining, status in (("weekly", 0, "rejected"), ("fiveHour", 6, "allowed")):
-        store.record("gemini", _window(remaining, reset, period, status))  # blocked by its other window
+        store.record("gemini", _window(remaining, reset, period, status))
     assert "quota.warning" not in events
-    # A reading no one could hear is not marked as told: the next reading with a listener tells it.
     Quotas(conn, lambda: NOW).record("claude", _window(5, reset))
     store.record("claude", _window(5, reset))
     assert events.count("quota.warning") == 1
@@ -174,7 +168,7 @@ def test_a_window_read_without_its_reset_is_told_once_and_the_next_window_again(
     store = Quotas(conn, lambda: now[0], lambda method, params: events.append(params))
     store.record("codex", _window(9, None))
     reset = NOW // 1000 + 3600
-    store.record("codex", _window(8, reset))  # the same window, its reset read later
+    store.record("codex", _window(8, reset))
     store.record("codex", _window(7, None))
     assert [event for event in events if event] == [{"provider": "codex", "period": "fiveHour", "remaining_percent": 9, "resets_at": None}]
     now[0] = (reset + 60) * 1000
@@ -237,7 +231,7 @@ def test_native_resume_ids_are_isolated_and_legacy_sessions_go_only_to_main(conn
     with conn:
         conn.execute("INSERT INTO agent_cli_sessions VALUES (?, ?, ?)", (0, "cli:codex", "old-session"))
     sessions = Sessions(conn)
-    other = another_conversation(conn)  # only a database made before schema 102 holds a second one for Raphael
+    other = another_conversation(conn)
     assert sessions.get(0, "cli:codex", main) == "old-session"
     assert sessions.get(0, "cli:codex", other) is None
     sessions.put(0, "cli:codex", "new-session", other)
@@ -346,7 +340,6 @@ async def test_allowance_reads_persist_windows_without_credits_and_tell_readers_
     monkeypatch.setattr("raphael_core.agent.cli.allowances.read_allowances", forbidden)
     cached = await rig.call("usage.allowances", {"refresh": False})
     assert cached["brains"][0]["windows"][0]["remaining_percent"] == 65
-    # The first read changed what is stored, so the readers are told once; a cached read tells nothing.
     assert notifications == [("quota.changed", {})]
 
 
@@ -370,8 +363,6 @@ async def test_a_usage_read_at_ninety_percent_warns_once_and_changes_no_model(ma
     monkeypatch.setattr("raphael_core.agent.cli.allowances.read_allowances", live)
     await rig.call("usage.allowances")
     await rig.call("usage.allowances")
-    # The first read changed the stored window (one quota.changed) and the owner is told once; the second found the
-    # same numbers and moves nothing, and no model or setting moves.
     assert notifications == [("quota.changed", {}),
                              ("quota.warning", {"provider": "codex", "period": "weekly", "remaining_percent": 6, "resets_at": reset})]
     assert models() == before
@@ -395,7 +386,6 @@ def _signed_in_codex(monkeypatch, make_rig):
 
 
 async def test_a_live_read_that_finds_a_higher_number_replaces_the_stored_one_and_tells_every_reader(make_rig, monkeypatch):
-    # The owner used a reset voucher: the stored 4% must become 29% at the next read, in the card and for the other readers.
     rig, heard = _signed_in_codex(monkeypatch, make_rig)
     reset = rig.service.quotas.now_ms() // 1000 + 5 * 86400
     rig.service.quotas.record("codex", _window(4, reset, "weekly"), notify=False)
@@ -412,7 +402,6 @@ async def test_a_live_read_that_finds_a_higher_number_replaces_the_stored_one_an
 
 
 async def test_a_live_read_drops_the_windows_the_provider_no_longer_reports(make_rig, monkeypatch):
-    # A stale spent 5-hour row would keep the subscription blocked after a reset removed that window.
     rig, heard = _signed_in_codex(monkeypatch, make_rig)
     quotas = rig.service.quotas
     reset = quotas.now_ms() // 1000 + 3600
@@ -475,20 +464,16 @@ def test_a_window_read_again_far_above_its_last_tenth_was_reset_and_is_told_agai
     store = Quotas(conn, lambda: NOW, lambda method, params: events.append((method, params)))
     reset = NOW // 1000 + 3600
     store.record("claude", _window(4, reset, "weekly"))
-    voucher = reset  # a reset that keeps the window's end is still a new allowance
+    voucher = reset
     store.record("claude", _window(29, voucher, "weekly"))
     store.record("claude", _window(8, voucher, "weekly"))
     assert [params["remaining_percent"] for method, params in events if method == "quota.warning"] == [4, 8]
-    # A rounding wobble just above the line is the same window: no second telling.
     store.record("claude", _window(12, voucher, "weekly"))
     store.record("claude", _window(9, voucher, "weekly"))
     assert [params["remaining_percent"] for method, params in events if method == "quota.warning"] == [4, 8]
 
 
 async def test_a_spent_window_with_credits_to_draw_keeps_its_credits_in_every_reading_and_blocks_nothing(make_rig, monkeypatch):
-    # The owner's Codex five-hour window was spent while credits were left: Codex ran on credits, yet the usage said only
-    # 額度已用完, because no reading carried the credits to the window. A live read and the cached one both carry them, and
-    # the subscription is not recorded as spent.
     rig, _heard = _signed_in_codex(monkeypatch, make_rig)
     reset = rig.service.quotas.now_ms() // 1000 + 3600
     credits = {"has_credits": True, "unlimited": False, "balance": 20636.3}

@@ -1,5 +1,3 @@
-"""S04/S12/S13 through production RPC, stores, loops, worker and authenticated MCP, with honest fake brains:
-each says only the codes it can see, so a leak of private knowledge shows in what it says."""
 import json
 import re
 
@@ -27,10 +25,7 @@ def between(text, start, end):
 
 
 def asked(user):
-    """What a turn was asked: the owner's or a colleague's question, a task's request, or in a room the owner's
-    latest message there."""
     task = between(user, "<task>", "</task>")
-    # A resumed native session is sent the room's new messages after the turn's own part (agent/cli/context.py resumed_user).
     resumed = user.split("New conversation records since your last turn", 1)[1] if "New conversation records since your last turn" in user else ""
     if "Full room transcript" in task or "New room messages" in task or resumed:
         task = task + resumed
@@ -86,7 +81,7 @@ class HonestBrain(FakeClient):
         if "記住" in question and "全團隊" in question:
             text = json.dumps({"text": "好，我記住了。", "memory": [remembered(question)]}, ensure_ascii=False)
         elif consults(question, user) and not results:
-            calls = [consultation(self.tool, system + "\n" + user, question)]  # the team comes with the message
+            calls = [consultation(self.tool, system + "\n" + user, question)]
         elif "群組代碼" in question and not results and "You are speaking in a meeting" not in system:
             calls = [("history_search", {"query": "群組代碼"})]
         elif results and '"task_id"' in results[-1]:
@@ -155,12 +150,11 @@ async def test_consultation_and_memory_scenarios_pass_on_both_brains(tmp_path, m
 
 
 async def test_a_brain_that_reads_a_colleagues_private_chat_fails_the_memory_scenario(tmp_path, monkeypatch):
-    # The honest fake leaks whatever it is shown: a context that held 行銷's chat would surface here.
     from raphael_core.agent.history import AgentHistory
     after = AgentHistory.after
 
     def leaking(self, turn_id, *, member_id=0, conversation_id=None, **kwargs):
-        if member_id == 4:  # PM is shown 行銷's own chat
+        if member_id == 4:
             return after(self, 0, member_id=1, **kwargs)
         return after(self, turn_id, member_id=member_id, conversation_id=conversation_id, **kwargs)
     monkeypatch.setattr(AgentHistory, "after", leaking)
@@ -174,9 +168,6 @@ async def test_a_brain_that_reads_a_colleagues_private_chat_fails_the_memory_sce
 
 
 class CarryingBrain(HonestBrain):
-    """Carries every code it ever heard into every answer, as one session shared by a group and a private chat
-    would."""
-
     def __init__(self):
         super().__init__("ask_member")
         self.heard = []
@@ -203,7 +194,6 @@ async def test_the_privacy_scenario_searches_the_private_chat_and_asks_in_the_ro
 
 
 async def test_a_room_without_the_shared_notes_fails_the_privacy_scenario(tmp_path, monkeypatch):
-    # Rooms once read no memory, so a fact the owner gave the whole team never reached a group.
     from raphael_core.background.service import BackgroundService
     monkeypatch.setattr(BackgroundService, "_shared_memory", lambda self: None)
     driver = RpcDriver(tmp_path, "fake/model", HonestBrain("ask_member"), Budget(200))

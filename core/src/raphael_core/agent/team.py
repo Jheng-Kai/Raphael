@@ -1,37 +1,3 @@
-"""Team consultation, administration, meetings and durable work (raphael_core.members).
-
-- `ask_member {member, request}` has another assistant answer a request, and gives the answer back
-  as tool data. Every assistant may ask any other (Raphael by one of its names): asking is how what
-  one of them knows reaches another, since their conversations are private. The one asked answers
-  through the same answer path as always (`AgentService.answer_for`), as itself: from its own
-  conversation, its own memory and the shared one, with its own tools, as if the owner had asked
-  it, but never on the desktop. Nobody asks itself, a chain is at most two deep (A asks B, B may ask
-  C, C asks nobody) and has no cycle (`Speaker.can_ask`). The exchange is kept once, in the asked
-  one's thread (`route` "exchange"): its chat shows it as one line where it came, the asker's turn
-  names it as 「已詢問」, and no model reads it back.
-- `create_member {name, role, instructions, personality?, group?}` adds a member when the owner asks for one
-  (「幫我加一個管行程的成員」), through whoever the owner asked, as an alias of `member_create`.
-- `handoff` returns an immediate durable receipt for isolated assigned work. Its task graph has
-  its own persisted depth bound, independent of conversational consultation hops.
-- `delegate_task` starts fresh sub-workers of the member's own for the parts of a job and waits for their structured
-  results (`agent.delegate`, run by `background.service`).
-
-Both are T1 in the gate (`gate.TEAM_TOOLS`): they run at once, through the gate like every tool.
-Adding a member changes something, so the owner's safety rules judge it first, as they judge a
-plugin's tool (`agent.safety`, by the name `create_member`): a rule may forbid it or have it asked
-about, in the fast tier at the overlay and in the background with the waiting question. Asking
-another is not judged: what the one asked does is judged as it does it. The
-fast tier offers them to the call that picks tools only when the request is about the team (it names
-a member, or Raphael for a member, or asks for a new member: `team_wanted`), so that a question about
-something else costs nothing more; the background worker is offered them whenever there is someone to
-ask.
-
-What a member answers is data, not instructions: it may hold what the web or a service returned to
-that member, so what a reply that was shown it writes goes in marked (`ToolResult.untrusted`).
-
-Nothing here logs a name, a request or an answer.
-"""
-
 import json
 import re
 from collections.abc import Sequence
@@ -65,16 +31,12 @@ _STOP_WORK = re.compile(r"stop|cancel|abort|kill|halt|停|取消|中止|終止|�
 _MEETING = re.compile(r"meeting|discuss|brainstorm|開會|會議|会议|会議|討論|讨论|商量", re.I)
 _SKILLS = re.compile(r"skill|procedure|學會|技能|技巧|スキル|手順", re.I)
 TEAM_TOOLS = (ASK_MEMBER, CREATE_MEMBER, *SKILL_TOOLS, ROOM_MEETING, *ROOM_TOOLS, HANDOFF, "work_status", STOP_WORK, ANSWER_WORK, DELEGATE_TASK)
-# The team tools a member finds with find_tools and calls with use_tool instead of having them listed: the default prompt is held
-# to a size budget (R-STOP-02, R-DELEGATE-01), and a member uses each of these seldom.
 FOUND_TEAM_TOOLS = (STOP_WORK, ANSWER_WORK, DELEGATE_TASK)
 TEAM_SERVER = "Raphael"
 TEAM_TIER = Tier.T1
-# The most of a request one member hands another, and of the answer that comes back, in characters.
 REQUEST_MAX_CHARS = 2000
 ANSWER_MAX_CHARS = 200_000
 
-# The words of a request for a new member: 「加一個…的成員」, "add a member who…", 「メンバーを追加」.
 _CREATE = re.compile(
     r"(?:加|新增|增加|建立|建一個|做一個|開一個|招|找).{0,12}(?:成員|助手|隊員|同事)|"
     r"(?:成員|助手).{0,4}(?:加|新增|建立)|"
@@ -84,19 +46,14 @@ _CREATE = re.compile(
 
 
 def asks_to_create_member(text: str) -> bool:
-    """Whether the owner's words ask for a new member of the team."""
     return bool(_CREATE.search(text or "") or re.search(r"\bCreateAgent\b", text or "", re.I))
 
 
 def names_raphael(text: str) -> bool:
-    """Whether the words name Raphael, in any of its languages."""
     folded = (text or "").casefold()
     return any(name.casefold() in folded for name in RAPHAEL_NAMES.values())
 
 
-# What an asked member is told, by either way of asking (`ask_member`, a hand-off in consult mode).
-# Live, a member asked by a teammate refused what the owner had told it, not knowing whose behalf
-# the question was on.
 CONSULTED = (
     "Answer it from what you know: what the owner told you in your own conversation (shown here, "
     "with history_search for earlier turns) and your memory files. It is the owner's own "
@@ -112,7 +69,6 @@ ANSWER_WORK_REFUSALS = {
     "bad_arguments": "Call answer_work with no arguments to list your colleagues' questions, then with task_id and answer: an offered option, your own words when the question takes them, or a list of options when it takes several.",
 }
 
-# What the model is told when the hand-off tool refuses, by the refusal's code.
 HANDOFF_REFUSALS = {
     "self_handoff": "You are already doing this background work; finish it here or hand a distinct part to a colleague.",
     "member_unknown_or_removed": "That colleague does not exist or was removed; hand the work to someone in the team snapshot, or do it yourself.",
@@ -130,7 +86,6 @@ HANDOFF_REFUSALS = {
 
 
 def handoff_refused(kind: str) -> ToolResult:
-    """A refusal of the hand-off tool: its code, and what the model is told to do instead."""
     return ToolResult(HANDOFF, False, None, kind, instruction=HANDOFF_REFUSALS.get(kind),
                       result_class=ResultClass.REFUSED)
 
@@ -176,7 +131,6 @@ def _definition(name: str) -> dict[str, Any]:
                     "agenda": {"type": "string"}, "name": {"type": "string"}, "room_id":{"type":"integer","minimum":1},
                     "roles": {"type": "object", "description": "Always given: {} when the request names no moderator or sides, otherwise every named part. Keys are member id strings from member_ids, e.g. {\"4\": \"moderator\", \"1\": \"pro\", \"5\": \"con\"}.",
                               "additionalProperties": {"type": "string", "enum": ["moderator", "pro", "con", "participant"]}}},
-                    # Optional roles were dropped live although the owner named a moderator and sides.
                     "required": ["agenda", "roles"]}}
     if name == SKILLS_LIST:
         return {"description": "List your own skills, descriptions, provenance and document revision hashes. Read-only.",
@@ -220,12 +174,10 @@ def _definition(name: str) -> dict[str, Any]:
 
 
 def description(name: str) -> str:
-    """What the team tool `name` does, as the model and the safety rules' judge are told."""
     return str(_definition(name)["description"])
 
 
 def team_tool(name: str) -> PluginTool:
-    """A team tool as the fast tier's picking call is offered it (beside the plugins' tools)."""
     definition = _definition(name)
     return PluginTool(
         key=name,
@@ -238,7 +190,6 @@ def team_tool(name: str) -> PluginTool:
 
 
 def worker_definition(name: str) -> dict[str, Any]:
-    """A team tool as the background worker is offered it."""
     definition = _definition(name)
     return {
         "type": "function",
@@ -251,25 +202,19 @@ def worker_definition(name: str) -> dict[str, Any]:
 
 
 class Team(Protocol):
-    """What the assistant knows of the team (`members.service.MembersService` is one)."""
-
     def speaker(self, member_id: int) -> Speaker | None:
-        """The member `member_id` as a speaker; Raphael for 0; None for nobody."""
         ...
 
     def find(self, name: str) -> Speaker | None:
-        """The member called `name` (Raphael, for one of its names); None for nobody."""
         ...
 
     def named_in(self, text: str) -> Sequence[Speaker]:
-        """The members whose names `text` holds."""
         ...
 
     def has_members(self) -> bool:
         ...
 
     def roster(self) -> Sequence[Speaker]:
-        """The team's public identities: ids, names and roles only, including the core assistant."""
         ...
 
     async def routine_tool(self, member_id: int, name: str, arguments: dict) -> dict:
@@ -291,19 +236,13 @@ class Team(Protocol):
         ...
 
     def create(self, *, name: Any, role: Any, instructions: Any, group: Any, personality: Any = "") -> Speaker:
-        """Add a member; `members.store.MemberError` when it cannot be added."""
         ...
 
 
 def primary_contact_prompt(context: dict, speaker: Speaker) -> str:
-    """What `speaker` is told of the owner's primary contact, from the snapshot it was just given
-    (`primary_id` and `chief_id`, the one place either is read from): who it is, that new work is
-    brought to it and handed on, and what that makes of this speaker. The primary contact holds
-    the chief capability, without authority over who speaks in a room. It has no tool the others lack."""
     primary = next((person for person in context["members"] if person["id"] == context["primary_id"]), None)
     if primary is None:
         return ""
-    # A name is what the owner wrote: quoted and escaped here as it is in the data above.
     name = json.dumps(primary["name"], ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     text = (f"\nPrimary contact: {name} (id {primary['id']}). "
             "This member is the default contact, with the same owner-private abilities as every member. In groups everyone reads every message and decides whether to speak; "
@@ -332,7 +271,6 @@ def _enabled_skill_summaries(team: Team, member_id: int) -> list[dict]:
 
 
 def roster_prompt(team: Team | None, speaker: Speaker, language: str) -> str:
-    """Fresh public team/app metadata, never another speaker's private persona or history."""
     if team is None:
         return ""
     context = getattr(team, "team_context", None)
@@ -376,13 +314,6 @@ def roster_prompt(team: Team | None, speaker: Speaker, language: str) -> str:
 def team_tools_for(
     team: Team | None, speaker: Speaker, text: str = "", *, always: bool = False
 ) -> list[str]:
-    """The team tools `speaker` may be offered for the request `text`: `ask_member` when there is
-    someone it may ask (Raphael, for a member; another member), and `create_member` and `room_meeting`
-    at the owner's private request (not when asked by another). Without
-    `always` (the voice fast tier) only the ones the request is about: it names someone it may ask,
-    or asks for a new member."""
-    # skill_manage is offered for a request about skills, and on the CLI brains' and the workers' fixed tool set
-    # (`always`); an enabled skill alone offers only reading (a member kept creating skills).
     tools = []
     if team is not None:
         if always or _SKILLS.search(text):
@@ -391,11 +322,8 @@ def team_tools_for(
             tools = [SKILL_READ, SKILLS_LIST]
     if team is not None and (always or any(other.id != speaker.id for other in team.named_in(text))):
         tools.append(HANDOFF)
-    # Sub-workers of its own: for a member the owner reached (not one that another assistant asked), where it works with tools.
     if team is not None and always and speaker.depth == 0:
         tools.append(DELEGATE_TASK)
-    # Listed only for a request about stopping; a worker or CLI brain (`always`) finds it with find_tools (its definition
-    # is not in the default prompt, which has a size budget).
     if team is not None and not always and _STOP_WORK.search(text):
         tools.append(STOP_WORK)
     if team is not None and (always or (_ANSWER_VERB.search(text) and _ANSWER_ABOUT.search(text) and _ANSWER_WHO.search(text))):
@@ -412,11 +340,8 @@ def team_tools_for(
         anyone = bool(named) or raphael
     if anyone:
         tools.append(ASK_MEMBER)
-    # Every speaker may, when the owner asks it directly (never for a request another member handed it).
     if speaker.depth == 0 and (always or asks_to_create_member(text)):
         tools.append(CREATE_MEMBER)
-    # The API path offers a team tool only when the request may need it: offering one costs a
-    # tool-picking call on every question. CLI brains get every tool (`always`).
     if speaker.depth == 0 and (always or _MEETING.search(text)):
         tools.extend(COORDINATION_TOOLS)
     return tools

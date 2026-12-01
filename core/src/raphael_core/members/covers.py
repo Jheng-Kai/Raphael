@@ -1,5 +1,3 @@
-"""Owner-local cover selections and original image bytes beside the avatars."""
-
 import json
 import logging
 import math
@@ -28,7 +26,6 @@ def position(value):
 
 class Covers:
     def __init__(self, folder, picture, evict):
-        # `picture(path)` is the checked picture at a path (members/service.py `_picture`): its data URL and `rev`.
         self.folder, self._picture, self._evict = folder, picture, evict
 
     def _metadata(self, member_id):
@@ -58,7 +55,6 @@ class Covers:
         return None
 
     def picture(self, member_id):
-        """The cover picture of a member; None for a pattern, none, or an image that is not one any more."""
         value = self.reference(member_id)
         if not value or value['kind'] != 'image':
             return None
@@ -71,7 +67,6 @@ class Covers:
         return self._picture(path)
 
     def view(self, member_id):
-        """What a roster says of the cover. An image is named by its `rev`; its bytes are `members.picture`."""
         value = self.reference(member_id)
         if value and value['kind'] == 'image':
             picture = self.picture(member_id)

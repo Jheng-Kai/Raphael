@@ -1,5 +1,3 @@
-"""Image screen contracts, exercised without Docker, X11 or real network sockets."""
-
 from dataclasses import replace
 from pathlib import Path
 import struct
@@ -51,7 +49,6 @@ def test_environment_screen_count_is_clamped(value, expected):
 
 
 @pytest.mark.parametrize('key,plain,cipher', [
-    # FIPS DES example and the published all-zero DES known-answer vector.
     ('133457799BBCDFF1', '0123456789ABCDEF', '85E813540F0AB405'),
     ('0000000000000000', '0000000000000000', '8CA64DE9C1B123A7'),
 ])
@@ -158,7 +155,6 @@ def test_tokens_expose_only_individual_screens(count, expected):
 def test_four_panels_have_independent_outputs_and_unique_launcher_plugins():
     commands = dict((path, (kind, values)) for path, kind, values in screens.panel_commands(4))
     assert commands['/panels'] == ('int', ['1', '2', '3', '4'])
-    # Panel 1's launchers are the image's own (its configuration file); its window list is written as every panel's.
     assert '/plugins/plugin-1' not in commands and commands['/panels/panel-1/plugin-ids'] == ('int', ['1', '2', '3', '19'])
     for panel in range(1, 5):
         assert commands[f'/panels/panel-{panel}/output-name'] == ('string', [f'VNC-{panel - 1}'])
@@ -175,9 +171,6 @@ def test_four_panels_have_independent_outputs_and_unique_launcher_plugins():
 
 
 def test_what_a_panel_names_is_written_before_the_panel_and_the_list_of_panels_last():
-    # A panel was seen on a real computer 12 px wide and holding nothing for twenty seconds and more (seat 2 of six, three
-    # runs). A panel is 12 px until its launchers are loaded; the list of panels is what makes one exist, so it comes
-    # last, and an id is never written before the plugin it names has its type and its item.
     commands = screens.panel_commands(6)
     paths = [path for path, _, _ in commands]
     assert paths[-1] == '/panels' and paths.count('/panels') == 1
@@ -189,7 +182,7 @@ def test_what_a_panel_names_is_written_before_the_panel_and_the_list_of_panels_l
         assert paths.index(f'/plugins/plugin-{18 + panel}') < paths.index(f'/plugins/plugin-{18 + panel}/show-labels') < named
         assert all(paths.index(f'/panels/panel-{panel}/{name}') < named for name in ('position', 'size', 'length', 'length-adjust'))
         assert named < paths.index(f'/panels/panel-{panel}/output-name') < paths.index('/panels')
-    assert sorted(paths) == sorted(set(paths))  # no property is written twice
+    assert sorted(paths) == sorted(set(paths))
 
 
 WMCTRL = """0x00c00003 -1 567  851  146  49   xfce4-panel.Xfce4-panel  host xfce4-panel
@@ -219,7 +212,6 @@ def test_panels_that_stay_empty_are_restarted_until_they_are_whole(monkeypatch):
     monkeypatch.setattr(screens, 'wait_for_panels', lambda count, seconds=30: next(answers))
     screens.restart_panels(6)
     assert calls == [['xfce4-panel', '-r']] * 3
-    # Never for ever: a computer whose panels cannot be made whole is left to the watch, which looks again.
     calls.clear()
     monkeypatch.setattr(screens, 'wait_for_panels', lambda count, seconds=30: False)
     screens.restart_panels(6)
@@ -322,11 +314,9 @@ def test_helper_start_preserves_boot_mark_and_skips_matching_layout(monkeypatch,
     assert bool([call for call in calls if call[0] == 'layout']) is not already_configured
     assert bool([call for call in calls if call[0] == 'panels']) is (value == '4')
     assert bool([call for call in calls if call[0] == 'shadow']) is (value == '4')
-    # The keys are taken away for every number of screens, before the screens are called ready.
     assert [call[0] for call in calls[-2:]] == ['keys', 'serve'] and calls[-2][1] == (4 if value == '4' else 1)
 
 
-# `xfconf-query -c xfce4-keyboard-shortcuts -l -v` as a real computer printed it (an excerpt).
 SHORTCUTS = '''\
 /commands/custom/<Alt>F2                   xfce4-appfinder --collapsed
 /commands/custom/<Alt>F2/startup-notify    true
@@ -365,7 +355,6 @@ def test_one_screen_loses_the_keys_that_act_on_the_whole_desktop_and_keeps_its_o
         '/xfwm4/custom/<Alt>Insert', '/xfwm4/custom/<Alt>Delete', '/xfwm4/custom/<Primary><Alt>Down',
         '/xfwm4/custom/<Primary><Alt>End', '/xfwm4/custom/<Primary><Alt>KP_3', '/xfwm4/custom/<Primary><Alt>d',
         '/xfwm4/custom/<Primary><Shift><Alt>Left', '/xfwm4/custom/<Primary>F2', '/xfwm4/custom/<Primary>F4']
-    # ctrl+F4 is "close this tab" again, and a single member still walks its own windows and starts its own programs.
     assert not set(gone) & {'/xfwm4/custom/<Alt>F4', '/xfwm4/custom/<Alt>Tab', '/xfwm4/custom/<Alt><Shift>Tab',
                             '/xfwm4/custom/<Super>Tab', '/xfwm4/custom/<Super>KP_Left', '/xfwm4/custom/Escape',
                             '/commands/custom/Print', '/commands/custom/<Alt>F2', '/commands/custom/<Primary><Alt>t'}
@@ -375,7 +364,6 @@ def test_several_screens_also_lose_the_keys_that_reach_every_screen():
     gone = set(screens.shortcut_removals(SHORTCUTS, 6))
     assert gone >= set(screens.shortcut_removals(SHORTCUTS, 1))
     assert {'/xfwm4/custom/<Alt>Tab', '/xfwm4/custom/<Alt><Shift>Tab', '/xfwm4/custom/<Super>Tab'} <= gone
-    # No key starts a program where the one pointer happens to be.
     assert {'/commands/custom/<Alt>F2', '/commands/custom/<Primary><Alt>t', '/commands/custom/Print'} <= gone
     assert not gone & {'/xfwm4/custom/<Alt>F4', '/xfwm4/custom/<Super>KP_Left', '/xfwm4/custom/Escape',
                        '/xfwm4/custom/override', '/commands/custom/override', '/commands/custom/<Alt>F2/startup-notify'}
@@ -437,7 +425,6 @@ def test_a_lost_x_server_takes_the_mark_away_for_any_number_of_screens(monkeypat
     monkeypatch.setattr(screens, 'x_alive', alive)
     with pytest.raises(RuntimeError, match='The X server is gone'):
         screens.serve(count, screens.grid(count)[0])
-    # It was ready while the server answered, and is no longer called ready once it does not.
     assert looks == [True, True] and not screens.READY.exists()
 
 
@@ -567,7 +554,7 @@ def test_the_watch_restarts_panels_that_stay_empty_and_leaves_whole_ones_alone(m
     def sleep(duration):
         clock[0] += duration
         sleeps.append(duration)
-        if len(sleeps) >= 600:  # five minutes
+        if len(sleeps) >= 600:
             handlers[screens.signal.SIGTERM](None, None)
 
     monkeypatch.setattr(screens.subprocess, 'Popen', lambda args: Child())
@@ -585,9 +572,7 @@ def test_the_watch_restarts_panels_that_stay_empty_and_leaves_whole_ones_alone(m
     if whole:
         assert not restarts
     else:
-        # Thirty seconds of it before the first, and never more than five in a run of the helper.
         assert 2 <= len(restarts) <= screens.PANEL_RESTARTS + 2
-        # What the panels hold is written again before they are asked to read it (here every property differs).
         assert len([args for args in commands if '-n' in args]) >= len(restarts) * len(screens.panel_commands(2))
 
 
@@ -646,32 +631,31 @@ async def test_layer_four_upgrade_refuses_foreign_weakened_busy_or_multiscreen_t
 
 @pytest.mark.parametrize('layer,env,recognised', [
     ('5', ['VNC_PW=private', 'RAPHAEL_SCREENS=1', 'VNC_RESOLUTION=1280x900'], True),
-    ('5', ['VNC_PW=private'], False),                          # no released layer 5 lacked its screen count
-    ('5', ['VNC_PW=private', 'RAPHAEL_SCREENS=6'], False),     # six screens were never released on their own
+    ('5', ['VNC_PW=private'], False),
+    ('5', ['VNC_PW=private', 'RAPHAEL_SCREENS=6'], False),
     ('4', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], False),
     ('6', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),
     ('6', ['VNC_PW=private'], False),
-    ('7', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),      # every computer was on it when 8 came
+    ('7', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),
     ('7', ['VNC_PW=private'], False),
-    ('8', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),      # the owner's computers were on it when 9 came
+    ('8', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),
     ('8', ['VNC_PW=private'], False),
-    ('9', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),      # the owner's computers were on it when 10 came
+    ('9', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),
     ('9', ['VNC_PW=private'], False),
-    ('10', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),     # released with 11: the computer without Firefox ESR
+    ('10', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),
     ('10', ['VNC_PW=private'], False),
-    ('11', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),     # released with 12: the loaded PC's waits and whole panels
+    ('11', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),
     ('11', ['VNC_PW=private'], False),
-    ('12', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),     # released with 13: the screen a person can use
+    ('12', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], True),
     ('12', ['VNC_PW=private'], False),
-    ('13', ['VNC_PW=private', 'LANG=C.UTF-8', 'LC_ALL=C.UTF-8', 'RAPHAEL_SCREENS=1'], True),  # released with 14: Chrome on arm64
+    ('13', ['VNC_PW=private', 'LANG=C.UTF-8', 'LC_ALL=C.UTF-8', 'RAPHAEL_SCREENS=1'], True),
     ('13', ['VNC_PW=private', 'LANG=C.UTF-8', 'LC_ALL=C.UTF-8'], False),
     ('14', ['VNC_PW=private', 'LANG=C.UTF-8', 'LC_ALL=C.UTF-8', 'RAPHAEL_SCREENS=1'], True),
     ('14', ['VNC_PW=private', 'LANG=C.UTF-8', 'LC_ALL=C.UTF-8'], False),
-    ('15', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], False),    # the current layer on another image is not a previous one
+    ('15', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], False),
     ('16', ['VNC_PW=private', 'RAPHAEL_SCREENS=1'], False),
 ])
 async def test_layer_five_is_a_previous_layer_only_in_the_shape_it_was_released_in(per_bot_desktop, layer, env, recognised):
-    # A member's own computer: on this branch the plain `desktop` is the six-screen shared one.
     vm, target, runtime = per_bot_desktop
     runtime.raw['Image'] = 'sha256:old-image'
     runtime.raw['Config']['Labels'][f'{LABEL}.layer'] = layer
@@ -689,7 +673,6 @@ def test_image_installs_screen_views_and_preserves_the_single_token_port():
     dockerfile = (IMAGE / 'Dockerfile').read_text(encoding='utf-8')
     novnc = (IMAGE / 'desktop/start-novnc.sh').read_text(encoding='utf-8')
     assert 'apt-get install -y --no-install-recommends chromium tigervnc-scraping-server wmctrl librsvg2-common;' in dockerfile
-    # The town is five SVG drawings: a build without the loader that reads them must fail, not ship a flat colour.
     assert "test -n \"$(find /usr/lib -name 'libpixbufloader-svg.so' -print -quit)\"" in dockerfile
     assert 'for panel in 0 1 2 3 4 5' in dockerfile
     assert 'install -d -o cua -g cua /home/cua/.config/xfce4/panel;' in dockerfile
@@ -934,7 +917,6 @@ def test_simultaneous_view_exits_keep_boot_mark_unless_layout_is_lost(monkeypatc
     if layout_matches:
         screens.serve(2, screens.grid(2)[0])
         assert screens.READY.exists() and len(children) == 4
-        # What the view loop asks of the layout; the window watch (image layer 12) asks the window manager besides.
         assert [args for args in checks if args[0] != 'wmctrl'] == [['xrandr', '--listmonitors']] * 2
     else:
         with pytest.raises(RuntimeError, match='layout'):

@@ -1,8 +1,3 @@
-// Editors that hide their text from UI Automation, so the corrections made in them cannot be
-// learned (the `LearnLimited` main event, sent at most once per editor in a run of Raphael). The
-// dictionary page shows one hint per editor until it is dismissed; a dismissal is remembered in
-// this browser's storage, and is only a convenience: without storage the hint comes back next run.
-
 import type { MainEvent } from "./types";
 
 const DISMISSED_KEY = "raphael.learnHint.dismissed";
@@ -16,7 +11,6 @@ const NAMES: Record<string, string> = {
   positron: "Positron",
 };
 
-/** The name to show for an editor the shell reported (its own identifier when unknown). */
 export const editorName = (app: string): string => NAMES[app] ?? app;
 
 function readDismissed(storage: Storage | undefined): Set<string> {
@@ -43,7 +37,6 @@ export class LearnHints {
     this.notify();
   }
 
-  /** The editors to mention, in the order they were reported. */
   pending(): string[] {
     return [...this.limited].filter((app) => !this.dismissed.has(app));
   }
@@ -53,7 +46,6 @@ export class LearnHints {
     try {
       this.storage?.setItem(DISMISSED_KEY, JSON.stringify([...this.dismissed]));
     } catch {
-      // the hint only comes back in the next run
     }
     this.notify();
   }

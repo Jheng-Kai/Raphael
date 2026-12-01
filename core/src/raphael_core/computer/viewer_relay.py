@@ -1,8 +1,3 @@
-"""Viewer-owned network loop. Core state and recorder operations stay on their owning loop.
-
-Only immutable policies cross the lock. Writers, gates and connection tasks never
-leave this thread; the core retains opaque connection IDs for its session lifecycle.
-"""
 import asyncio
 import concurrent.futures
 import itertools
@@ -22,15 +17,12 @@ logger = logging.getLogger(__name__)
 
 
 def quiet_reset(loop, context):
-    """Finish a Windows Proactor close interrupted by a reset from the other end."""
     error = context.get("exception")
     callback = getattr(context.get("handle"), "_callback", None)
     if (isinstance(error, (ConnectionResetError, ConnectionAbortedError))
             and getattr(callback, "__qualname__", None) == "_ProactorBasePipeTransport._call_connection_lost"):
         transport = callback.__self__
         if (sock := transport._sock) is not None:
-            # Python 3.12 already notified the protocol (including wait_closed) before shutdown raised.
-            # Finish the skipped socket close and server detach without notifying the protocol again.
             sock.close()
             transport._sock = None
             if (server := transport._server) is not None:
@@ -124,8 +116,6 @@ class ViewerRelay:
         self.loop = asyncio.get_running_loop()
         self.loop.set_exception_handler(quiet_reset)
         self.stop = asyncio.Event()
-        # Every connection ever accepted, rejected ones too: Python 3.12's server cannot list them, and one left open
-        # keeps wait_closed waiting and its socket alive.
         self.accepted = weakref.WeakSet()
         async with httpx.AsyncClient(trust_env=False, timeout=10) as self.client:
             server = await asyncio.start_server(self.accept, "127.0.0.1", 0, limit=65536)
@@ -134,12 +124,8 @@ class ViewerRelay:
                 await self.stop.wait()
             finally:
                 server.close()
-                # wait_closed also waits for accepted transports on newer asyncio.
-                # A parked frame read or WebSocket cannot finish until we close its transport.
                 for writer in list(self.accepted):
                     writer.transport.abort()
-                    # A Proactor transport aborted while its read is pending keeps its socket until that read ends:
-                    # closing the socket ends the read, so connection_lost runs and the server lets go of it.
                     sock = getattr(writer.transport, "_sock", None)
                     if sock is not None:
                         with contextlib.suppress(OSError):
@@ -150,10 +136,7 @@ class ViewerRelay:
                 await asyncio.gather(*tasks, return_exceptions=True)
                 for future in list(self.pending_teaching):
                     future.cancel()
-                await asyncio.sleep(0.05)  # let the closed transports run connection_lost
-                # On Windows a transport aborted mid-read is sometimes never detached from the server, and 3.12's
-                # wait_closed then waits for it forever.
-                # Everything is closed, aborted and cancelled above, so a short wait is enough.
+                await asyncio.sleep(0.05)
                 try:
                     await asyncio.wait_for(server.wait_closed(), 1)
                 except TimeoutError:
@@ -162,8 +145,6 @@ class ViewerRelay:
     def accept(self, reader, writer):
         self.accepted.add(writer)
         if self.stop.is_set() or len(self.clients) >= 64:
-            # close(), not abort(): a Proactor transport aborted before it ever read stays counted by the server and
-            # keeps its socket open.
             writer.close()
             return
         self.clients.add(writer)
@@ -229,7 +210,6 @@ class ViewerRelay:
         await writer.drain()
 
     def forward(self, peer, data, *, inputs=0, display=False):
-        # Authority changes and writes linearize at this lock, without an await under it.
         with self.lock:
             policy = self.policies.get(peer.token)
             if (not policy or policy.revision != peer.revision or policy.deadline <= time.monotonic()
@@ -260,7 +240,6 @@ class ViewerRelay:
                 if policy.core_teaching and any(is_input for is_input, _, _ in packets):
                     for is_input, message, opcode in packets:
                         if is_input:
-                            # Shared recordings have no relay observer: core-owned privacy state must be read there.
                             await self.on_main(self.core_input(peer.token, peer.revision, message))
                         if self.forward(peer, frame(message, opcode), inputs=int(is_input)):
                             await peer.upstream.drain()
@@ -271,7 +250,6 @@ class ViewerRelay:
                                 current = self.policy(peer)
                                 hook = current.teaching if current and current.held else None
                                 payload = await hook.capture(message) if hook and (peer.token, hook.identifier) not in self.full_teaching else None
-                                # Capture privacy context before input; persistence never holds up transport.
                                 if self.forward(peer, frame(message, opcode), inputs=1):
                                     if payload is not None:
                                         self.queue_teaching(peer, hook, payload)

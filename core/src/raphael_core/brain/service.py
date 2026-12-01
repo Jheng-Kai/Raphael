@@ -1,37 +1,3 @@
-"""The brain as RPC methods: dictation, cloud speech-to-text, history, dictionary, settings, the
-OpenRouter key, status, OpenRouter's catalog of models with their prices, and dictation statistics.
-
-`Brain` owns the stores and the cleanup service and registers its methods on a Router (`register`
-lists them). The device side and the app reach it only through `router.call`, so every param
-arrives as JSON and every result leaves as JSON. What each method takes and returns is in its
-handler below; what a handler alone does not show is here:
-
-- Params are checked before anything happens. A missing or wrongly typed one is
-  RpcError(INVALID_PARAMS), and so is a value that a store refuses (it raises ValueError,
-  KeyError or TypeError). A param that may be null may also be left out. A whole number is an
-  int and a bool is no number.
-- If history cannot be written, cleaned text still comes back (with id None). Cleanup failures
-  retain recovery text and a reason; the device refuses automatic delivery of those results.
-- Voice questions share cleanup and spend accounting, and enter history as recipient-labelled asks.
-  Transcript-only consumers still use `brain.normalize_transcript` for dictionary and script
-  normalization without model calls, history or cost.
-- A dictation that is cancelled while its text is being cleaned (`brain.cancel_dictation`, for the
-  `session_id` that `brain.finalize_dictation` was given) is paid for, because the request to the
-  model is made, but it is not saved: it would be the latest dictation, which "paste last" pastes,
-  and it would be counted in the statistics. The answer still carries its text, with id None.
-- The status of OpenRouter is the latest contact: a key check or a cleanup call. It starts as
-  "unknown" and it is "no_key" for as long as no key is stored, whatever happened before.
-- Account usage is from the last successful key check. Status reads refresh it in the background
-  after a minute, without making a dictation wait for that check.
-- A model is chosen (`settings.set` of `cleanup_model`, `agent_model` or `stt_cloud_model`) from
-  the catalog OpenRouter gave last, as `models.catalog` showed it: any model it lists that the
-  role can use (catalog.choice_problem). Before any list could be had, the catalog is the builtin
-  price snapshot (pricing.builtin_catalog). Refreshing never changes a choice.
-- Nothing here logs the dictated text, a key or the message of a failure. A failure of OpenRouter
-  is logged by its kind and status, any other by the name of its type: the message, cause or
-  traceback of an OpenRouterError can hold the text of the key store.
-"""
-
 import asyncio
 import contextlib
 import hashlib
@@ -87,36 +53,21 @@ logger = logging.getLogger(__name__)
 
 HISTORY_DEFAULT_LIMIT = 50
 HISTORY_MAX_LIMIT = 200
-# The most words `dictionary.import` takes in one call.
 IMPORT_MAX = 5000
-# The most corrections `dictionary.learn` takes from one dictation.
 LEARN_MAX = 3
-# The longest text of either side of a `dictionary.learn` revision (the app reads at most 20 000
-# characters of a field).
 REVISION_MAX_CHARS = 20_000
-# How long a key check may take in all. The client's timeout applies to each stage of a request
-# (connect, send, wait, read), so by itself a check could outlast the 15 s the app waits for it.
 KEY_CHECK_TIMEOUT_S = 10.0
-# Status polls return cached usage and refresh it in the background at most once a minute.
 KEY_USAGE_REFRESH_INTERVAL_MS = 60_000
 
 _DAY_MS = 86_400_000
-# Why a model cannot be chosen (catalog.choice_problem), as the message of the error; any other
-# problem is a reason the role cannot use the model.
 _MODEL_PROBLEMS = {
     "not_listed": "Setting {key!r} must be a model that OpenRouter lists",
 }
 _MISSING_CLEANUP = {"no_model", "no_key", "error:auth", "error:auth_expired", "error:chatgpt_scope", "error:missing"}
 _MODEL_UNUSABLE = "Setting {key!r} must be a model it can use, and this one cannot: {reason}"
-# SQLite stores integers in 64 bits and refuses to bind a larger one.
 _SQLITE_MAX_INT = 2**63 - 1
 _SPEND_DAYS = 30
-# While the core runs, the history is pruned at most this often (at the start of a dictation's
-# finalize), besides at start-up and whenever the retention setting changes.
 PRUNE_INTERVAL_MS = _DAY_MS
-
-
-# --- params -------------------------------------------------------------------------------------
 
 
 def _required(params: dict, name: str) -> Any:
@@ -140,7 +91,6 @@ def _opt_str(params: dict, name: str) -> str | None:
 
 
 def _whole(value: Any, name: str) -> int:
-    # `type is int`, not isinstance: True is an int to Python, but it is no id and no time.
     if type(value) is not int or not (-_SQLITE_MAX_INT - 1 <= value <= _SQLITE_MAX_INT):
         raise invalid_params(f"{name} must be a whole number")
     return value
@@ -163,7 +113,6 @@ def _non_negative(params: dict, name: str) -> float:
 
 
 def _milliseconds(params: dict, name: str) -> int:
-    """A duration in ms. Any number is taken, since a float is a fair way to say 312.6 ms."""
     value = _non_negative(params, name)
     if value > _SQLITE_MAX_INT:
         raise invalid_params(f"{name} is too large")
@@ -181,7 +130,6 @@ def _opt_strings(params: dict, name: str) -> list[str]:
 
 @contextlib.contextmanager
 def _store_call() -> Iterator[None]:
-    """Run a store call whose params came from outside: what a store refuses is invalid params."""
     try:
         yield
     except KeyError as exc:
@@ -190,41 +138,25 @@ def _store_call() -> Iterator[None]:
         raise invalid_params(str(exc)) from exc
 
 
-# --- the key and the status ---------------------------------------------------------------------
-
-
 def _log_failure(what: str, error: OpenRouterError) -> None:
     logger.warning("%s: kind=%s status=%s", what, error.kind, error.status)
 
 
 def _key_store_failure(exc: Exception, action: str) -> RpcError:
-    """The error for a key store that failed. Its message is dropped: it may hold the key."""
     logger.warning("The key store failed to %s the OpenRouter key: %s", action, type(exc).__name__)
     return RpcError(INTERNAL_ERROR, f"Could not {action} the OpenRouter key")
 
 
 @dataclass
 class _OpenRouterState:
-    """What is known about OpenRouter: how the latest contact went, and the last key info."""
-
-    state: str = "unknown"  # "ok", "error" or "unknown"; "no_key" is told from the key store
+    state: str = "unknown"
     latency_ms: int | None = None
     checked_at_ms: int | None = None
-    error: str | None = None  # the OpenRouterError's kind, when state is "error"
-    key: KeyInfo | None = None  # kept through a failure: it is the last one OpenRouter gave
+    error: str | None = None
+    key: KeyInfo | None = None
 
 
 class Brain:
-    """The brain's stores and cleanup, and the RPC methods that use them.
-
-    `conn` is the open database, `client` the OpenRouter client and `keys` where the key lives.
-    `now_ms` is the clock. Making a Brain prunes the history older than the retention setting and
-    makes no network call. The history is pruned again when the retention changes, and at most once
-    every PRUNE_INTERVAL_MS while dictations are finalized. `key_check_timeout_s` is the longest a
-    key check may take. `tz` is the time zone of the days and months of the spend and the
-    statistics (this machine's, if None).
-    """
-
     def __init__(
         self,
         conn: sqlite3.Connection,
@@ -244,7 +176,6 @@ class Brain:
         self._notify = lambda method, params: None
         self._notify_providers = lambda: None
         self._notify_settings = lambda: None
-        # Called when the owner's project folders are saved: the Docker computer shows them without another step.
         self.project_folders_changed = lambda: None
         from .runs import RunAnalytics
         self._keys = keys
@@ -258,7 +189,6 @@ class Brain:
         self._key_refresh_task: asyncio.Task[None] | None = None
         self._provider_refresh: asyncio.Task[None] | None = None
         self._closed = False
-        # The dictations whose text is being cleaned, by session; True once one was cancelled.
         self._cleaning: dict[str, bool] = {}
         self._pruned_at_ms: int | None = None
         self._history = HistoryStore(conn, tz=tz)
@@ -289,9 +219,6 @@ class Brain:
         self._prune_history()
 
     def known_models(self) -> list[CatalogEntry] | None:
-        """The models of OpenRouter's list as it was given last, however old, without fetching it;
-        None if it never gave one. What the assistant asks, request by request, what a model can
-        do (`tool_calling`): quick, and never a wait for the network."""
         known = self._pricing.known()
         if self._providers and not self._providers.config("openrouter")["enabled"]:
             known = []
@@ -307,7 +234,6 @@ class Brain:
         return self._has_key()
 
     async def aclose(self) -> None:
-        """Stop the status refresh before its HTTP client is closed."""
         self._closed = True
         task = self._key_refresh_task
         if task is not None:
@@ -321,7 +247,6 @@ class Brain:
                 await renewal
 
     def register(self, router: Router) -> None:
-        """Put every method of the brain on `router`."""
         self._notify = router.notify
         self._notify_settings = lambda: router.notify("settings.changed", {})
         self._notify_action_mode = lambda: router.notify("action_mode.changed", {})
@@ -363,8 +288,6 @@ class Brain:
         for method, handler in methods.items():
             router.register(method, handler)
 
-    # --- dictation ------------------------------------------------------------------------------
-
     async def _finalize_dictation(self, params: dict) -> dict:
         raw_text = _str(params, "raw_text")
         audio_seconds = _non_negative(params, "audio_seconds")
@@ -390,14 +313,12 @@ class Brain:
         self._prune_history_if_due()
 
         rules = self._dictionary.replacements()
-        # The Chinese written form the user chose decides the script of the text (or none).
         chinese = chinese_variant(self._settings.get("languages"))
         if incomplete:
             from ..agent.persona import DEFAULT_LANGUAGE, normalize_language, phrase
 
             language = _opt_str(params, "ui_language") or DEFAULT_LANGUAGE
             marker = phrase(normalize_language(language), "speech_missing")
-            # UI text keeps its language even when speech uses another written form or dictionary.
             normalized = marker.join(
                 normalize_transcript(piece, rules, chinese=chinese)
                 for piece in raw_text.split(marker)
@@ -414,11 +335,6 @@ class Brain:
                 "llm_ms": 0,
             }
 
-        # The model reads the text as speech-to-text heard it, with the replacements but without
-        # OpenCC: s2twp would hand it errors such as 隻要 for 只要, which it then keeps. The
-        # normalized text is what is saved, and what is pasted when there is no cleanup.
-        # A long dictation is cleaned in pieces (cleanup.CLEANUP_CHUNK_CHARS), cut where
-        # speech-to-text ended a sentence, each made ready the way the whole is.
         pieces = split_for_cleanup(raw_text)
         chunks = (
             [
@@ -437,8 +353,6 @@ class Brain:
                     lambda: self._cleaning.get(session_id, False),
                 )
             else:
-                # Every dictation, however short: only the model can tell, in every language, that
-                # a sentence holds no filler or correction (cleanup.py, above `timeout_for`).
                 result = await self._cleanup.clean(
                     normalized,
                     audio_seconds=audio_seconds,
@@ -448,10 +362,8 @@ class Brain:
                     is_cancelled=lambda: self._cleaning.get(session_id, False),
                 )
         finally:
-            # Taken in the same breath as the text is saved, so that no cancel comes in between.
             cancelled = self._cleaning.pop(session_id, False)
         if result.model is not None and not result.model.startswith(("@", "cli:")) and self._openrouter.state == "ok":
-            # The model answered, so the time it took is a round trip to OpenRouter.
             self._openrouter.latency_ms = result.llm_ms
         if result.cleaned or (incomplete and result.parts):
             words = self._dictionary.hint_words()
@@ -469,7 +381,6 @@ class Brain:
                 rejected = not guarded_text.strip()
                 result = replace(result, text=guarded_text)
             if rejected:
-                # Preserve model billing/timing, but never claim unsupported output was cleaned.
                 if incomplete:
                     result = replace(result, parts=tuple(
                         replace(part, text=chunks[index][0], cleaned=False)
@@ -479,7 +390,6 @@ class Brain:
                 else:
                     result = replace(result, text=normalized, cleaned=False, fallback_reason="suspicious", parts=())
         if result.parts:
-            # Finish successful heard pieces; incomplete speech keeps literal gap parts.
             def finish_part(index, part):
                 if not part.cleaned:
                     return remove_stutters(part.text)
@@ -494,16 +404,9 @@ class Brain:
         elif result.cleaned:
             text = finish_cleaned_text(result.text, rules, chinese=chinese)
         else:
-            # A fallback is the normalized text already; doing it twice could repeat a replacement.
-            # Nobody has tidied it, so its obvious stutters go; the history keeps it as it was.
             text = remove_stutters(result.text)
 
-        # An English name inside Chinese as the dictionary spells it: in its letter case, joined, or
-        # spelled right where speech-to-text wrote it as a name it did not know (`respell_dictionary_words`).
         text = respell_dictionary_words(text, self._dictionary.hint_words(), self._dictionary.hint_forms())
-        # The words are the model's to clean (fillers, particles, punctuation inside the text): no
-        # rule of one language edits them here. Only a closing full stop that can end nothing but a
-        # sentence goes, whatever the language (`drop_final_full_stop`, R-DICT-STOP-01).
         text = drop_final_full_stop(text)
 
         item = HistoryItem(
@@ -552,7 +455,6 @@ class Brain:
         }
 
     async def _clean_incomplete_dictation(self, raw, marker, rules, chinese, seconds, target_app, is_cancelled):
-        """Clean isolated heard regions without giving a model a gap or context across one."""
         regions = raw.split(marker)
         total = max(1, sum(len(region.strip()) for region in regions))
         parts, chunks, results = [], [], []
@@ -579,7 +481,6 @@ class Brain:
                 following = regions[index + 1]
                 parts.append(CleanedPart(marker, False, following[:len(following) - len(following.lstrip())]))
                 chunks.append((marker, marker))
-        # Even when every heard region succeeds, missing speech must remain visibly incomplete.
         return CleanupResult(
             join_parts(parts), False, next((r.fallback_reason for r in results if r.fallback_reason in _MISSING_CLEANUP), "incomplete_stt"),
             next((result.model for result in results if result.model), None),
@@ -587,21 +488,6 @@ class Brain:
         ), chunks
 
     async def _dictation_tidy(self, params: dict) -> dict:
-        """`{text, target_app?}` -> `{cleaned, text, fallback_reason, llm_ms, model}`: the tidy key's
-        text, tidied by the dictation cleanup (same model, dictionary, languages, tone, chunking,
-        guards and spend) with the addition that it was typed, not spoken (`tidy.TIDY_ADDENDUM`).
-
-        The text the app selected is not speech, so it is not finished as a dictation is: the
-        model is asked as for every dictation, nothing is removed as a stutter, and a final full
-        stop stays. The spaces and line breaks around the text stay as they were. Nothing
-        is saved to the history (it would become what "paste last" pastes) or counted.
-
-        The answer carries `text` only when `cleaned` is true. A failure (no key or model, no
-        connection, a reply that is no tidying: blank, longer than the text can have become, or
-        about something else) is `cleaned` false with its `fallback_reason` and no text: the text
-        is never handed back as if it were tidied. More than `MAX_TIDY_CHARS` characters is
-        INVALID_PARAMS.
-        """
         text = _str(params, "text")
         target_app = _opt_str(params, "target_app")
         if len(text) > MAX_TIDY_CHARS:
@@ -658,7 +544,6 @@ class Brain:
         else:
             tidied = finish(normalized, result.text)
         if not tidied.strip():
-            # The guards found something that is no tidying of this text.
             return {**failure, "fallback_reason": "suspicious"}
         tidied = respell_dictionary_words(tidied, words, self._dictionary.hint_forms())
         return {
@@ -670,32 +555,22 @@ class Brain:
         }
 
     async def _normalize_transcript(self, params: dict) -> dict:
-        """`{raw_text}` -> `{text}`: what speech-to-text heard, with the dictionary's replacements
-        and the Chinese written form the user chose, as `brain.finalize_dictation` starts with.
-        Used for transcript-only consumers and as a recovery path if finalization fails."""
         raw_text = _str(params, "raw_text")
         chinese = chinese_variant(self._settings.get("languages"))
         return {"text": normalize_transcript(raw_text, self._dictionary.replacements(), chinese=chinese)}
 
     async def _cancel_dictation(self, params: dict) -> dict:
-        """`{session_id}`: the app cancelled that dictation. If its text is being cleaned, the
-        current request goes on (it is paid for), without a retry, but the text is not saved.
-        A session that is not being
-        cleaned, or no longer is, is no matter."""
         session_id = _str(params, "session_id")
         if session_id in self._cleaning:
             self._cleaning[session_id] = True
         return {}
 
     def _save(self, item: HistoryItem) -> int | None:
-        """Write the history row, or return None if that fails: the text matters more."""
         try:
             return self._history.add(item)
         except Exception as exc:
             logger.warning("Could not write the dictation to the history: %s", type(exc).__name__)
             return None
-
-    # --- history --------------------------------------------------------------------------------
 
     async def _history_list(self, params: dict) -> dict:
         query = _opt_str(params, "query")
@@ -703,8 +578,6 @@ class Brain:
         before_ms = _opt_int(params, "before_ms")
         before_id = _opt_int(params, "before_id")
         after_ms = _opt_int(params, "after_ms")
-        # A limit is clamped into 1..200. The lower end matters: SQLite reads a negative LIMIT as
-        # "no limit", which would hand over the whole history.
         limit = HISTORY_DEFAULT_LIMIT if limit is None else min(max(limit, 1), HISTORY_MAX_LIMIT)
         with _store_call():
             items = self._history.list(
@@ -713,7 +586,6 @@ class Brain:
         return {"items": [asdict(item) for item in items], "total": self._history.count()}
 
     async def _history_latest(self, params: dict) -> dict:
-        """The latest pasted dictation; ask history must never replace the paste-last source."""
         latest = self._history.latest(kind="dictation")
         return {"item": None if latest is None else asdict(latest)}
 
@@ -723,15 +595,10 @@ class Brain:
             return {"deleted": self._history.delete(item_id)}
 
     async def _history_clear(self, params: dict) -> dict:
-        """Delete the whole dictation history: the dictation history, once its 10 seconds of 復原 ran out."""
         with _store_call():
             return {"deleted": self._history.clear()}
 
-    # --- dictionary -----------------------------------------------------------------------------
-
     async def _dictionary_list(self, params: dict) -> dict:
-        """Each entry with `heard`: the forms learned from corrections that are hints so far, not
-        rules (`DictionaryStore.hint_forms`), so the page shows what a correction saved."""
         entries = self._dictionary.list()
         rules = {(form, entry.word) for entry in entries for form in entry.misheard}
         heard: dict[str, list[str]] = {}
@@ -748,10 +615,6 @@ class Brain:
         return {"entry": asdict(entry)}
 
     async def _dictionary_import(self, params: dict) -> dict:
-        """`{words: [word]}` -> `{added, skipped, invalid}`: adds the words as manual entries in
-        one transaction (at most IMPORT_MAX). A word that is in the dictionary already (in any
-        letter case) or repeats is skipped, a blank one is invalid, and a word the user had
-        dismissed is added all the same. Only the counts are logged."""
         if _required(params, "words") is None:
             raise invalid_params("words must be a list of strings")
         words = _opt_strings(params, "words")
@@ -773,9 +636,6 @@ class Brain:
             return {"deleted": self._dictionary.delete(entry_id)}
 
     def _reverted_rules(self, pasted: str, sent: str) -> list[tuple[str, str]]:
-        """`(form, word)` for each replacement rule whose word the changed stretch of `pasted`
-        holds and whose form the user wrote there instead: the rule wrote the word, and the user
-        changed it back. `learn_pair` withdraws such a rule."""
         window = changed_window(pasted, sent)
         if window is None:
             return []
@@ -795,24 +655,6 @@ class Brain:
         return {"undone": self._dictionary.undo_learning(token)}
 
     async def _dictionary_learn(self, params: dict) -> dict:
-        """What the user's edit of a pasted dictation teaches the dictionary. The app only asks
-        when the owner turned on learning in its settings (the device setting `auto_learn`).
-
-        `{revision: {pasted, sent}}` is the dictated part of the field as it was pasted and as the
-        user left it. The cleanup model compares the two with the dictionary and names the
-        misheard terms (`learn_review.LearnReviewer`); a learned rule whose output the user changed
-        back is found without the model, and withdrawn. `{corrections: [{word, misheard}]}`, pairs
-        already named, is taken as it is. Learns at most LEARN_MAX different pairs and returns
-        `{learned: [word]}`: the words that changed the dictionary.
-
-        The core decides what a pair becomes (`DictionaryStore.learn_pair`): the word is a term of
-        the dictionary, and the pair a hint for the models until it has been seen again and is fit
-        for a replacement rule. So a word in `learned` need not have a rule. Two optional fields
-        are left out when empty: `rules`, the words of `learned` that gained a replacement rule,
-        and `reverted`, the words of which a learned rule was withdrawn because the user changed
-        the text back (those are not in `learned`). The words are never logged, only how many. An
-        optional `history_id` must name a plain dictation; ask history and explicit ask/agent
-        origins never supply learning evidence."""
         revision = params.get("revision")
         if revision is not None and not isinstance(revision, dict):
             raise invalid_params("revision must be an object")
@@ -841,13 +683,12 @@ class Brain:
         learned: list[str] = []
         rules: list[str] = []
         reverted: list[str] = []
-        # The same pair twice in one dictation is one sighting, not two.
         for word, misheard in list(dict.fromkeys(pairs))[:LEARN_MAX]:
             snapshot = self._dictionary.learning_snapshot(word)
             outcome = self._dictionary.learn_pair(word, misheard)
             if outcome is Learned.REVERTED:
                 if misheard not in reverted:
-                    reverted.append(misheard)  # the word whose rule was withdrawn
+                    reverted.append(misheard)
             elif outcome is not Learned.NOTHING and word not in learned:
                 learned.append(word)
                 snapshots.append(snapshot)
@@ -864,8 +705,6 @@ class Brain:
         if reverted:
             result["reverted"] = reverted
         return result
-
-    # --- settings -------------------------------------------------------------------------------
 
     async def _folder_info(self, params):
         from ..folders import folder_info
@@ -913,9 +752,6 @@ class Brain:
         return {"settings": self._settings.all()}
 
     def _check_model(self, role: Role, value: Any) -> None:
-        """ValueError (or the store's TypeError) if `value` cannot be chosen for `role`, by the
-        catalog OpenRouter gave last, or the builtin one if it never gave one: the catalog the
-        settings page showed (catalog.choice_problem)."""
         from ..agent.cli.discovery import brain_ref
         _, model_id = checked(role.setting, value)
         if not model_id or (role.setting in ("agent_model", "quick_model", "cleanup_model") and brain_ref(model_id)):
@@ -929,10 +765,6 @@ class Brain:
             raise ValueError(message.format(key=role.setting, reason=problem))
 
     def _check_vision_model(self, value: Any) -> None:
-        """ValueError (or the store's TypeError) if `value` cannot be the model that reads images:
-        "" (the answer model) always can, and so can the model chosen now; another must be a
-        language model of OpenRouter's list that reads images (`IMAGE_INPUT`). Before any list
-        could be had, a model id is taken as it is: only the list says what a model reads."""
         _, model_id = checked("vision_model", value)
         known = self.known_models()
         if not model_id or known is None or model_id == self._settings.get("vision_model"):
@@ -944,14 +776,9 @@ class Brain:
             raise ValueError(_MODEL_UNUSABLE.format(key="vision_model", reason="no_image_input"))
 
     async def _languages_list(self, params: dict) -> dict:
-        """The languages the `languages` setting can hold, by group, in the order shown."""
         return language_groups()
 
-    # --- the key --------------------------------------------------------------------------------
-
     def _has_key(self) -> bool:
-        """Whether a key is stored. Raises if the key store fails; each caller decides what then. A key kept but not read
-        in this run counts without being read: reading it only to answer would ask the owner (keychain.py)."""
         key = self._keys.peek()
         if key is keychain.UNREAD:
             return True
@@ -959,7 +786,6 @@ class Brain:
         return self._key_identity is not None
 
     def _has_key_or_none(self) -> bool | None:
-        """Like `_has_key`, but None when the key store fails (logged by the type of the error)."""
         try:
             return self._has_key()
         except Exception as exc:
@@ -969,10 +795,6 @@ class Brain:
             return None
 
     def _remember_key(self, key: str | None) -> None:
-        """Discard status from a different key, including an in-flight refresh's result.
-
-        Keep only a digest for comparison, never an extra copy of the credential.
-        """
         key = (key or "").strip()
         identity = hashlib.sha256(key.encode()).digest() if key else None
         if identity == self._key_identity:
@@ -992,7 +814,6 @@ class Brain:
             raise _key_store_failure(exc, "read") from None
 
     async def _secrets_set_openrouter_key(self, params: dict) -> dict:
-        # What is checked is what is stored, so the key is trimmed first, as the client trims it.
         key = _str(params, "key").strip()
         if not key:
             return {"valid": False, "reason": "auth"}
@@ -1025,15 +846,11 @@ class Brain:
         except Exception as exc:
             raise _key_store_failure(exc, "remove") from None
         self._remember_key(None)
-        self._openrouter = _OpenRouterState()  # what was known belonged to the key that is gone
+        self._openrouter = _OpenRouterState()
         self._notify_providers()
         return {}
 
     async def _check_key(self, key: str | None) -> tuple[KeyInfo, int]:
-        """What OpenRouter says about `key` (the stored one if None), and how long it took in ms.
-
-        Raises OpenRouterError; of kind "timeout" if OpenRouter does not answer in time.
-        """
         started = time.perf_counter()
         call = self._client.key_info() if key is None else self._client.key_info(key=key)
         try:
@@ -1043,13 +860,9 @@ class Brain:
         except TimeoutError:
             raise OpenRouterError(0, "timeout", "OpenRouter did not answer in time") from None
         except Exception as exc:
-            # The client plans for nothing but OpenRouterError. This is a bug in it, and its
-            # message could hold the key, which the router would log and send on: keep the type.
             logger.warning("The OpenRouter key check failed unexpectedly: %s", type(exc).__name__)
             raise RpcError(INTERNAL_ERROR, "Could not check the OpenRouter key") from None
         return info, round((time.perf_counter() - started) * 1000)
-
-    # --- status ---------------------------------------------------------------------------------
 
     def _note(
         self,
@@ -1059,8 +872,6 @@ class Brain:
         error: str | None = None,
         key: KeyInfo | None = None,
     ) -> None:
-        """Record how the latest contact with OpenRouter went. The last key info stays if no new
-        one is given."""
         if key is not None:
             self._key_checked_at_ms = self._now_ms()
         self._openrouter = _OpenRouterState(
@@ -1072,7 +883,6 @@ class Brain:
         )
 
     def _on_cleanup_result(self, model: str, error: Exception | None) -> None:
-        """How a call to the model went, as the cleanup service reports it."""
         if model.startswith(("@", "cli:")):
             return
         if error is None:
@@ -1083,9 +893,7 @@ class Brain:
             self._note("error", error="unexpected")
 
     def _openrouter_view(self, has_key: bool | None) -> dict:
-        """The `openrouter` object. `has_key` is None when the key store failed."""
         if has_key is None:
-            # The client calls a key it cannot read an auth error, and so does the status.
             state = _OpenRouterState(state="error", error="auth")
         else:
             state = self._openrouter if has_key else _OpenRouterState(state="no_key")
@@ -1112,7 +920,6 @@ class Brain:
         now, last = self._now_ms(), self._key_checked_at_ms
         if last is not None and 0 <= now - last < KEY_USAGE_REFRESH_INTERVAL_MS:
             return
-        # Record attempts too, so an outage does not turn every UI poll into another request.
         self._key_checked_at_ms = now
         self._key_refresh_task = asyncio.create_task(self._refresh_key_usage())
 
@@ -1120,8 +927,6 @@ class Brain:
         try:
             await self._status_check_openrouter({})
         except RpcError:
-            # _check_key already logs the type only; background failures never escape as an
-            # unobserved task exception or put the key store's message into a log.
             pass
         finally:
             if self._key_refresh_task is asyncio.current_task():
@@ -1129,14 +934,11 @@ class Brain:
 
     async def _status_get(self, params: dict) -> dict:
         has_key = self._has_key_or_none()
-        # The usage of a key not yet read in this run waits for its first use: reading it for a status would ask the owner.
         if has_key and self._key_identity is not None:
             self._refresh_key_usage_if_due()
         latest = self._history.latest(kind="dictation")
         return {
             "openrouter": self._openrouter_view(has_key),
-            # Whether dictation can be tidied at all: its model's own provider, whichever it is, is ready. A notice about it
-            # names no provider, since most people use none of OpenRouter.
             "cleanup_ready": self._cleanup_ready(has_key),
             "spend": {
                 "month_usd": self._spend.month_total(),
@@ -1157,8 +959,6 @@ class Brain:
         }
 
     def _cleanup_ready(self, has_key: bool | None) -> bool:
-        """Whether a dictation could be tidied now. A key store that cannot be read is not ready, and says nothing more
-        here than `openrouter` already does."""
         if not isinstance(self._client, ProviderRouter):
             return bool(has_key and self._settings.get("cleanup_model"))
         try:
@@ -1195,8 +995,6 @@ class Brain:
                 raise
             else:
                 has_key = self._has_key_or_none()
-                # An older background response must not replace a newer explicit check's data,
-                # even when both requests checked the same key.
                 if (
                     has_key
                     and generation == self._key_generation
@@ -1205,10 +1003,7 @@ class Brain:
                     self._note("ok", latency_ms=latency_ms, key=info)
         return self._openrouter_view(has_key)
 
-    # --- the catalog and statistics ------------------------------------------------------------
-
     async def _models_catalog(self, params: dict) -> dict:
-        """Show the catalogue without changing any saved choice."""
         if self._providers and not self._providers.config("openrouter")["enabled"]:
             entries, fetched_at_ms, source = [], None, "builtin"
         elif self._providers:
@@ -1264,32 +1059,24 @@ class Brain:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            # A failed renewal keeps the lists the window has; the next `models.catalog` tries again.
             logger.info("The providers' model lists were not renewed: %s", type(exc).__name__)
 
     async def _stats_summary(self, params: dict) -> dict:
         days = _opt_int(params, "days")
         return self._stats.summary() if days is None else self._stats.summary(days=days)
 
-    # --- history retention ----------------------------------------------------------------------
-
     def _prune_history_if_due(self) -> None:
         last = self._pruned_at_ms
         now = self._now_ms()
-        # A clock that went back (the user changed it) counts as due, rather than never.
         if last is None or now - last >= PRUNE_INTERVAL_MS or now < last:
             self._prune_history()
 
     def _prune_history(self) -> None:
-        # Tried now, whether it works or not: a failing prune is not retried at every dictation.
         self._pruned_at_ms = self._now_ms()
         try:
             days = self._settings.get("history_retention_days")
             if days < 0:
-                return  # not a retention: keep what there is rather than guess
-            # A retention longer than the epoch has nothing to prune, and a huge one would overflow
-            # SQLite's 64-bit integers, so the cutoff never goes below 0.
+                return
             self._history.prune(max(self._now_ms() - days * _DAY_MS, 0))
         except sqlite3.Error as exc:
-            # A history that cannot be pruned is no reason to stop dictating.
             logger.warning("Could not prune the history: %s", type(exc).__name__)

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addedLines, commitMessage, rangeHits, subjectHit, textHits } from "./publish-check.mjs";
 
-// A "~" marks where a sample word is broken, so that this file does not hold the very marks repo-clean.mjs finds in
-// tracked files. `rules` gives the rules a sample text breaks, once each.
 const sample = (text) => text.replaceAll("~", "");
 const identity = ["someone", "c:\\work\\someone", "c:/work/someone", "someone@corp.test"];
 const rules = (text, kinds) => [...new Set(textHits(sample(text), { identity, kinds }).map((hit) => hit.rule))];

@@ -1,5 +1,3 @@
-"""CLI reports and public progress share the owner's Chinese script boundary."""
-
 import pytest
 
 from raphael_core.agent.cli.loop import CliLoop

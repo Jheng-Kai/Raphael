@@ -1,6 +1,3 @@
-"""press_key on Raphael Chrome (#342): a refused chord says why and what to use, Shift with a key that types no text is
-delivered with Shift down, and Alt+Left / Alt+Right go back and forward in the member's own tab through Chrome's history."""
-
 import asyncio
 import os
 from types import SimpleNamespace
@@ -13,7 +10,6 @@ from raphael_core.computer.host_computer import WORDS, HostComputerTools
 
 
 def keyed_tab(tmp_path, monkeypatch, history=None):
-    """A tab whose page checks pass and whose CDP commands are recorded; `history` is [urls, current index]."""
     browser = HostBrowser(tmp_path)
     tab = Tab("tab", "target", "session", 1, tmp_path)
     browser.tabs[tab.id] = tab

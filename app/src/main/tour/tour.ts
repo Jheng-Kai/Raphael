@@ -1,5 +1,3 @@
-// Raphael's guided tour. The spotlight admits one of the window's own controls at a time.
-
 import { onLocaleChange, t } from "../i18n";
 import { confirmAsk } from "../member-dialogs";
 import { canonicalKey } from "../keys";
@@ -14,9 +12,7 @@ export type TourHost = Pick<AppContext, "closeSettings" | "onEvent" | "go"> & {
   device(): DeviceSettings;
   setDevice(patch: Partial<DeviceSettings>): Promise<unknown>;
   isConversation(): boolean;
-  /** Raphael's keys only report that they went down or up (`Hotkey` events) and start nothing: the last step's practice. */
   practiseKeys(on: boolean): void;
-  /** The real quick ask's corner answers 《`prefix`。`text`》 and vanishes by itself, recording nothing. */
   rehearse(prefix: string, text: string): void;
 };
 
@@ -32,41 +28,31 @@ type Phase = "idle" | "waiting" | "offer" | "covered" | "step" | "bye";
 
 export const OFFER_DELAY_MS = 700;
 export const BYE_MS = 4500;
-/** How long a press stays watched for the app's reaction (a menu opening). It never moves the walk on by itself. */
 const ACTION_WAIT_MS = 4000;
 const REACTION_MS = 500;
 const COVERING_SCRIMS = ".modal-scrim, .mb-scrim:not(.tour-confirm), .cs-scrim";
 
 const account = (): HTMLElement | null => firstShown("#nav .sidebar-account");
-/** The controls that open the menus a step works in or shows. */
 const MENU_OPENERS: Partial<Record<Layer, () => HTMLElement | null>> = {
   model: () => firstShown(MODEL_TRIGGER),
   account,
 };
-/**
- * What is lit, with room round it; what reaches the window's edges (a page, the slime's panel, its settings) is framed just inside
- * instead, so the whole ring shows and the window's corners stay dimmed.
- */
 function framed(el: HTMLElement, pad: number): ReturnType<typeof spotOf> {
   const box = boxOf(el), width = document.documentElement.clientWidth || innerWidth, height = document.documentElement.clientHeight || innerHeight;
   const edge = box.left < pad || box.top < pad || box.left + box.width > width - pad || box.top + box.height > height - pad;
   return spotOf(el, edge ? -6 : pad);
 }
-/** A menu opened while the window is in the background would close again at once (ui.ts closes menus of an unfocused window). */
 const windowFocused = (): boolean => typeof document.hasFocus !== "function" || document.hasFocus();
 
 export function createTour(host: TourHost): Tour {
   let phase: Phase = "idle";
   let view: TourView | null = null;
   let at = 0;
-  /** The step's action is done and what it opened is lit and explained, until the person presses 好的. */
   let seeing = false;
-  /** The person pressed something in what is lit: when that closes it (a pick, its own close), the walk goes on. */
   let used = false;
   let answered = false;
   let finishReady = false;
   let priorLayer: HTMLElement | null = null;
-  /** A control the tour presses itself (the maker's Cancel, the account button that opens the menu again). */
   let pressing: HTMLElement | null = null;
   const ownedLayers = new Map<Layer, HTMLElement>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -86,7 +72,6 @@ export function createTour(host: TourHost): Tour {
     const button = account();
     return button ? spotOf(button, 0).box : anchorSpot()?.box ?? null;
   };
-  // The composer and sidebar foot still occupy space when a modal makes the window inert.
   const keepControlsClear = () => [sidebarFoot(), firstShown(COMPOSER, { includeInert: true })]
     .flatMap(element => element ? [boxOf(element)] : []);
   const stepNow = () => STEPS[at];
@@ -95,11 +80,9 @@ export function createTour(host: TourHost): Tour {
     const selector = stepNow().target;
     return selector ? firstShown(selector, { includeInert }) : null;
   };
-  // While what a step opened is looked at, it can be used as well: the person tries it while Raphael explains it.
   const controls = () => pressing ? [pressing] : wait?.kind === "advance" || wait?.kind === "see" ? [] :
     [seeing ? lookAt() : target()].flatMap(el => el ? [el] : []);
   const openLayer = () => layer(stepNow().opens) ?? layer(stepNow().layer);
-  /** What the person looks at once the step's action is done: the page it went to, or what it opened. */
   const lookAt = (): HTMLElement | null => {
     const step = stepNow();
     return step.look ? firstShown(step.look, { includeInert: true }) : openLayer();
@@ -129,7 +112,6 @@ export function createTour(host: TourHost): Tour {
         lookArea: lookAt,
         layer: lookAt,
         prefer: step.prefer, align: "center", origin,
-        // Raphael never stands on what is looked at; a page that fills the window keeps at least its composer clear.
         keepControlsClear: () => {
           const el = lookAt(), composer = step.page ? firstShown(COMPOSER) : null;
           return el ? [boxOf(el), ...(composer ? [boxOf(composer)] : [])] : keepControlsClear();
@@ -147,7 +129,6 @@ export function createTour(host: TourHost): Tour {
         const el = target(true);
         return el ? { ...spotOf(el, step.pad ?? 0), dim: true } : null;
       },
-      // Inside a menu the whole menu stays lit, so the person sees where the framed row is.
       ...(step.layer ? { lit: () => { const el = layer(step.layer); return el ? framed(el, 4) : null; } } : {}),
       layer: openLayer,
       ...(step.id === "account" ? { anchor: () => anchorSpot()?.box ?? null } : {}),
@@ -203,7 +184,6 @@ export function createTour(host: TourHost): Tour {
         const opened = layer(step.opens);
         if (opened && step.opens && opened !== priorLayer) ownedLayers.set(step.opens, opened);
         const reacted = (opened !== null && opened !== priorLayer) || step.reacted?.();
-        // The instruction is done with: its words fade at once instead of lingering until Raphael moves on.
         if (reacted) view?.hush();
         if (reacted && step.seen) setWait("see", REACTION_MS);
         else if (reacted) setWait("advance", REACTION_MS);
@@ -212,7 +192,6 @@ export function createTour(host: TourHost): Tour {
           advance();
           return;
         }
-        // A resize, or a switch to another window, closes the app's menus: the step's own menu comes back where it now belongs.
         if (windowFocused()) reopenMenu();
         if (!seeing && step.target && !target()) {
           advance();
@@ -221,8 +200,6 @@ export function createTour(host: TourHost): Tour {
       }
       view?.keepFocus(controls());
     }
-    // Between the press and what comes next, Raphael stays put: the pressed row may be gone already (a page took the conversation's
-    // place), and placing it again then would send it somewhere it then has to hop back from.
     if (wait?.kind !== "see" && wait?.kind !== "advance") view?.reflow();
   }
 
@@ -258,7 +235,6 @@ export function createTour(host: TourHost): Tour {
     actionWait = setTimeout(() => {
       if (kind === "action") {
         check();
-        // Nothing moves on by the clock: a press the app did not react to leaves the step as it was, ready for another press.
         if (wait?.kind === "action") clearWait();
         return;
       }
@@ -268,9 +244,7 @@ export function createTour(host: TourHost): Tour {
     }, delay);
   }
 
-  /** The keys that ask Raphael, as the settings name them (`AltRight+Space`). */
   const askCodes = (): string[] => host.device().agent_keys[0]?.split("+").map(part => part.trim()).filter(Boolean) ?? [];
-  /** Which of those keys is held now: each lights up on screen, and all of them down together brings Finish. */
   const held = new Set<number>();
   let practising = false;
   function showHeld(): void {
@@ -278,13 +252,11 @@ export function createTour(host: TourHost): Tour {
     view?.pressKeys(codes.map((_, at) => held.has(at)));
     if (codes.length && held.size === codes.length) summon();
   }
-  /** The keys worked: the real quick ask's corner answers with one playful line and goes by itself (nothing listens), and Finish shows. */
   function summon(): void {
     if (finishReady) return;
     host.rehearse(t("tour.summonPrefix"), t("tour.summon"));
     showFinish();
   }
-  /** A key the window itself sees (the hook takes Raphael's keys first, and reports them as `Hotkey` events instead). */
   function trackKeys(event: KeyboardEvent): void {
     if (phase !== "step" || !stepNow().keys || confirmation) return;
     const index = askCodes().findIndex(code => canonicalKey(code) === canonicalKey(event.code) || canonicalKey(code) === canonicalKey(event.key));
@@ -292,7 +264,6 @@ export function createTour(host: TourHost): Tour {
     if (event.type === "keydown") held.add(index); else held.delete(index);
     showHeld();
   }
-  /** What the hook says while the keys are practised: the dictation key alone lights its cap, the whole question lights them all. */
   function hookKey(kind: string): void {
     const codes = askCodes();
     const dictation = new Set((host.device().dictation_keys ?? []).flatMap(binding => binding.split("+")).map(canonicalKey));
@@ -320,7 +291,6 @@ export function createTour(host: TourHost): Tour {
     watchAction();
   }
 
-  /** The step's action is done: light what it opened and explain it, until 好的. */
   function see(): void {
     clearWait();
     seeing = true;
@@ -328,13 +298,11 @@ export function createTour(host: TourHost): Tour {
     view?.keepFocus(controls());
   }
 
-  /** The tour presses one of the window's own controls, which its spotlight lets through for that press alone. */
   function press(control: HTMLElement | null): void {
     pressing = control;
     try { control?.click(); } finally { pressing = null; }
   }
 
-  /** Closes what a step opened through the window's own way out of it. */
   function closeLayer(id: Layer, panel: HTMLElement): void {
     if (id === "apps" || id === "settings") host.closeSettings();
     else if (id === "team") press(panel.querySelector<HTMLElement>('[data-dlg="cancel"]'));
@@ -344,7 +312,6 @@ export function createTour(host: TourHost): Tour {
   }
 
   function closeOpened(keep?: Layer): void {
-    // The slime's settings first: closing them brings its conversation back, and its panel closes after.
     for (const [id, panel] of [...ownedLayers].sort(([a]) => a === "memberSettings" ? -1 : 0)) {
       if (id === keep) continue;
       ownedLayers.delete(id);
@@ -353,17 +320,12 @@ export function createTour(host: TourHost): Tour {
     }
   }
 
-  /** The menu the step works in or shows: the window closes its menus on a resize, and the tour opens this one again. */
   function neededMenu(): Layer | undefined {
     const step = stepNow();
     const id = seeing ? (step.page ? undefined : step.opens ?? step.layer) : step.layer;
     return id && id in MENU_OPENERS ? id : undefined;
   }
 
-  /**
-   * Opens the step's menu again from its own control when it is not there: after a look at another row's page of the account
-   * menu (the conversation comes back first), or after a resize or a switch away closed it. The model list is shown again too.
-   */
   function reopenMenu(): void {
     const id = neededMenu();
     if (!id || layer(id)) return;
@@ -385,7 +347,6 @@ export function createTour(host: TourHost): Tour {
       closeOpened(stepNow().layer);
     }
     const step = stepNow();
-    // What the step's press opens starts closed (a wide window shows the slime's panel already), so the press opens it.
     const already = step.opens ? layer(step.opens) : null;
     if (step.opens && already && step.opens !== step.layer) closeLayer(step.opens, already);
     priorLayer = layer(step.opens);
@@ -398,7 +359,6 @@ export function createTour(host: TourHost): Tour {
   function advance(): void {
     at++;
     closeOpened(stepNow().layer);
-    // A menu the person opened from what they were trying out goes too, unless the next step works in a menu.
     if (!stepNow().layer) closeMenu();
     arrive();
   }
@@ -427,7 +387,6 @@ export function createTour(host: TourHost): Tour {
     };
     const releaseMenu = holdMenuOpen();
     const answer = confirmAsk(words);
-    // The shared confirmation mounts synchronously and focuses Cancel.
     const scrims = document.querySelectorAll<HTMLElement>(".mb-scrim:has(> .mb-confirm.mb-delete)");
     const scrim = scrims[scrims.length - 1]!;
     scrim.classList.add("tour-confirm");
@@ -476,7 +435,6 @@ export function createTour(host: TourHost): Tour {
     clearTimeout(timer);
     clearTimeout(settle);
     clearWait();
-    // The keys always come back to their real work, however the tour ends.
     practise(false);
     timer = undefined;
     unlisten?.();
@@ -520,7 +478,6 @@ export function createTour(host: TourHost): Tour {
     } else if (event.key !== "Escape" && event.key !== "Tab" && event.target instanceof Element) {
       if (allowed.some(control => control.contains(event.target as Node))) return;
       if (view?.contains(event.target) || event.target.closest(CAPTION_CONTROLS)) {
-        // Keep native button activation while keeping keys out of other open surfaces.
         event.stopImmediatePropagation();
         return;
       }
@@ -530,7 +487,6 @@ export function createTour(host: TourHost): Tour {
     event.stopImmediatePropagation();
   }
 
-  /** The window's own layer handlers get the key first. */
   function quietKey(event: KeyboardEvent): void {
     if (confirmation || event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
     if (phase === "offer" && !conversationUncovered()) return;

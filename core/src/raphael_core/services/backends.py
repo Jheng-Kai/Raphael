@@ -1,9 +1,3 @@
-"""Descriptive tool backend inventory, not another settings or credential store.
-
-Selection remains owned by brain.settings. Rows with an outstanding integration are
-still visible, including when their credentials or optional runtime are absent.
-"""
-
 from dataclasses import dataclass
 
 
@@ -83,8 +77,6 @@ GROUPS = {"search": SEARCH, "read": READ, "transcription": TRANSCRIPTION,
           "x_search": (Backend("xai", "xAI X Search", "metered", "xai", "agent_required"),
                        Backend("xai-oauth", "xAI X Search (OAuth)", "subscription", integration="oauth_required"))}
 
-# These toolsets have engines, permissions and data models, not interchangeable
-# HTTP services. They remain visible without claiming an absent tool exists.
 TOOLSETS = (
     ("file", "File Operations", "existing_engine"),
     ("code_execution", "Code Execution", "computer_required"),
@@ -108,5 +100,4 @@ TOOLSETS = (
 
 
 def credential_service(service: str) -> str:
-    """Free tiers never acquire a paid tier's stored key."""
     return "" if service.endswith("-free") else "openrouter-media" if service == "openrouter" else service

@@ -1,5 +1,3 @@
-//! Signed desktop updates. The background task checks and downloads; only an owner request
-//! can install. If members are busy, the in-memory request waits and can be cancelled.
 use crate::{
     core_process::{CoreApi, CoreProcess, startup_database_refusal},
     device_settings::DeviceStore,
@@ -56,7 +54,6 @@ impl Pending {
         }
     }
 }
-/// Managed on the builder before any window (`early_state` in lib.rs): a page asks for it at once.
 #[derive(Default)]
 pub(crate) struct Updates {
     pending: Mutex<Pending>,
@@ -102,8 +99,6 @@ fn newer_version(found: &str, ready: &str) -> bool {
     }
 }
 
-// The caller holds the operation lock across preparation and any installation.
-// A true result means a download is available for a new install request.
 async fn prepare_update(
     state: &Updates,
     action: Prepare,
@@ -162,7 +157,6 @@ async fn prepare_update(
     drop(pending);
 
     update.timeout = Some(UPDATE_TIMEOUT);
-    // The official plugin checks the signature AND its signed version before returning bytes.
     let bytes = match update.download(|_, _| {}, || {}).await {
         Ok(bytes) => bytes,
         Err(_) if ready => return Ok(true),
@@ -216,7 +210,6 @@ fn install_decision(waiting: bool, pressed: bool, ready: bool, idle: bool) -> In
     }
 }
 
-// The caller holds the operation lock across the decision and installation.
 async fn install(app: &AppHandle, state: &Updates) -> Result<(), String> {
     let mut pending = state.pending.lock().await;
     let Some(update) = pending.update.as_ref() else {
@@ -230,8 +223,6 @@ async fn install(app: &AppHandle, state: &Updates) -> Result<(), String> {
     let mut settings = store.lock().await;
     settings.update_receipt = update.version.clone();
     settings.save(store.path()).map_err(|_| "storage")?;
-    // On Windows the installer takes over. On macOS the plugin replaces the .app in place
-    // and returns; let Tauri's event loop relaunch it after releasing the state locks.
     if let Err(error) = update.install(bytes) {
         settings.update_receipt.clear();
         let _ = settings.save(store.path());
@@ -264,7 +255,6 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         false
     };
     let mut pending = state.pending.lock().await;
-    // Cancel can arrive while the roster is being read. It wins until installation starts.
     let waiting = pending.view.state == "waiting";
     let decision = install_decision(waiting, pressed, ready, idle);
     match decision {
@@ -419,7 +409,6 @@ mod tests {
             let key = directory.path().join("test.key");
             let cli = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../node_modules/@tauri-apps/cli/tauri.js");
-            // Private test keys exist only in the temporary directory, never in source or logs.
             assert!(
                 Command::new("node")
                     .arg(&cli)
@@ -550,7 +539,6 @@ mod tests {
 
     impl Drop for FakeFeed {
         fn drop(&mut self) {
-            // An empty connection stops the server after the last HTTP request.
             drop(TcpStream::connect(self.address));
             if let Err(error) = self.server.take().unwrap().join()
                 && !thread::panicking()

@@ -1,15 +1,4 @@
-//! [`WindowsPaster`]: finds the focused window, and pastes into it on Windows.
-//!
-//! Each paste runs on a thread of its own, which owns the [`ClipboardSession`]: snapshot the
-//! user's clipboard, offer the text, check the focus once more, release the modifier keys the
-//! user still holds, send the paste chord, then wait for the target to read the text and put the
-//! user's clipboard back. If the focus check says not to paste, the text stays on the clipboard.
-//!
 //! Adapted from Handy (MIT); see app/scripts/release-licenses.
-//! The chord sends modifiers down, a key click, a 100 ms hold, then modifiers up.
-//! Held modifiers are released first; [`shortcut_for`] selects the per-program chord.
-//!
-//! [`shortcut_for`]: super::shortcut_for
 
 use std::sync::{Mutex, PoisonError};
 use std::thread;
@@ -39,11 +28,8 @@ use super::{
     Paster, Selection, Shortcut, Target, changed_within, copy_shortcut_for, decide,
 };
 
-/// How long the chord's modifiers stay down after the key click. Most programs read them from
-/// the key's message, but some look at the keyboard's state while handling it.
 const CHORD_HOLD: Duration = Duration::from_millis(100);
 
-/// Modifier keys the user may still be holding, each with whether it is an extended key.
 const MODIFIERS: [(VIRTUAL_KEY, bool); 8] = [
     (VK_LSHIFT, false),
     (VK_RSHIFT, false),
@@ -55,24 +41,16 @@ const MODIFIERS: [(VIRTUAL_KEY, bool); 8] = [
     (VK_RWIN, true),
 ];
 
-/// An unassigned virtual key, tapped before Alt or Win is released so that the release alone
-/// does not open the window's menu bar or the Start menu (AutoHotkey's "menu mask key").
 const VK_MASK: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
-/// One paste at a time: a second paste while the first waits would snapshot the first one's
-/// text as the user's clipboard.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-/// The [`Paster`] for Windows.
 pub struct WindowsPaster {
-    /// Whether this app runs elevated, which lets it paste into elevated windows.
     self_elevated: bool,
 }
 
 impl WindowsPaster {
-    /// Looks up, once, whether this app runs elevated.
     pub fn new() -> Self {
-        // SAFETY: the pseudo handle of our own process needs no closing.
         let self_elevated = process_is_elevated(unsafe { GetCurrentProcess() }).unwrap_or(false);
         Self { self_elevated }
     }
@@ -96,8 +74,6 @@ impl Paster for WindowsPaster {
     fn deliver_with_receipt(&self, text: &str, at_stop: Option<&Target>) -> PasteDelivery {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let (text, target, self_elevated) = (text.to_owned(), at_stop.cloned(), self.self_elevated);
-        // The session's window is answered only while its thread waits for it, so it gets a
-        // thread that does nothing else.
         let worker = thread::Builder::new()
             .name("raphael-paste".to_owned())
             .spawn(move || paste(&text, target.as_ref(), self_elevated));
@@ -116,7 +92,6 @@ impl Paster for WindowsPaster {
     fn copy_selection(&self, at_key: Option<&Target>) -> Selection {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let (target, self_elevated) = (at_key.cloned(), self.self_elevated);
-        // A clipboard session is not `Send`: it lives and ends on a thread of its own.
         let worker = thread::Builder::new()
             .name("raphael-copy".to_owned())
             .spawn(move || copy(target.as_ref(), self_elevated));
@@ -134,25 +109,18 @@ impl Paster for WindowsPaster {
     }
 
     fn refocus(&self, target: &Target) -> bool {
-        // Windows lets the process that has the foreground give it away, which is this one
-        // when one of its windows took it.
         let hwnd = HWND(target.hwnd as *mut core::ffi::c_void);
-        // SAFETY: a plain call; a window that is gone makes it fail, nothing more.
         unsafe { SetForegroundWindow(hwnd) }.as_bool()
     }
 }
 
-/// One paste, on the current thread.
 fn paste(text: &str, at_stop: Option<&Target>, self_elevated: bool) -> PasteDelivery {
     let session = ClipboardSession::begin()
         .and_then(|mut session| session.publish_text(text).map(|()| session));
-    // Decided once the text is on the clipboard: as late as possible before the chord.
     let decision = decide(at_stop, foreground_target().as_ref(), self_elevated);
     let session = match session {
         Ok(session) => session,
         Err(e) => {
-            // Nothing was pasted or copied. PasteOutcome has no word for that; the dictation is
-            // still in the history, for "paste last".
             log::error!("paste: could not use the clipboard: {e}");
             return PasteDelivery {
                 outcome: outcome_of(decision),
@@ -165,7 +133,6 @@ fn paste(text: &str, at_stop: Option<&Target>, self_elevated: bool) -> PasteDeli
             let program = at_stop.map_or("", |target| target.process_name.as_str());
             log::info!("paste: {shortcut:?} into {program}");
             release_held_modifiers();
-            // The outer delivery lock still holds: sequence follows the actual paste order.
             let mut receipt = PasteReceipt::new();
             receipt.input = at_stop.and_then(|target| handy_keys::input_checkpoint(target.hwnd));
             if let Some(input) = &receipt.input {
@@ -187,9 +154,6 @@ fn paste(text: &str, at_stop: Option<&Target>, self_elevated: bool) -> PasteDeli
     }
 }
 
-/// One copy of the selection, on the current thread: snapshot the user's clipboard, send the
-/// program its copy chord, read the text that appears on the clipboard, and put the snapshot
-/// back. Nothing is sent to a window that no longer has focus, or that we may not send keys.
 fn copy(at_key: Option<&Target>, self_elevated: bool) -> Selection {
     let shortcut = match decide(at_key, foreground_target().as_ref(), self_elevated) {
         Decision::Paste(shortcut) => copy_shortcut_for(shortcut),
@@ -205,7 +169,6 @@ fn copy(at_key: Option<&Target>, self_elevated: bool) -> Selection {
             return Selection::Failed;
         }
     };
-    // After the snapshot, which may ask a program to render what it only promised.
     let before = clipboard::sequence_number();
     let program = at_key.map_or("", |target| target.process_name.as_str());
     log::info!("copy: {shortcut:?} in {program}");
@@ -221,12 +184,10 @@ fn copy(at_key: Option<&Target>, self_elevated: bool) -> Selection {
         thread::sleep,
     );
     if !copied {
-        // Nothing was selected: the program wrote nothing, so the clipboard is as it was.
         log::info!("copy: the clipboard did not change; nothing is selected");
         return Selection::Nothing;
     }
     let text = session.read_text();
-    // Whatever the program put there is replaced by what was there before.
     if let Err(e) = session.restore() {
         log::warn!("copy: could not put the clipboard back: {e}");
     }
@@ -250,8 +211,6 @@ fn outcome_of(decision: Decision) -> PasteOutcome {
     }
 }
 
-/// Presses the chord's modifiers, clicks its key, calls `hold` with the modifiers still down,
-/// then releases them. Returns whether the key click went out.
 fn send_chord(shortcut: Shortcut, hold: impl FnOnce()) -> bool {
     let (modifiers, key): (&[Key], Key) = match shortcut {
         Shortcut::CtrlV => (&[Key::Control], Key::V),
@@ -261,7 +220,6 @@ fn send_chord(shortcut: Shortcut, hold: impl FnOnce()) -> bool {
     send_keys(modifiers, key, &format!("{shortcut:?}"), hold)
 }
 
-/// Sends the copy chord of a program, the same way [`send_chord`] sends the paste chord.
 fn send_copy_chord(shortcut: CopyShortcut) -> bool {
     let (modifiers, key): (&[Key], Key) = match shortcut {
         CopyShortcut::CtrlC => (&[Key::Control], Key::C),
@@ -271,8 +229,6 @@ fn send_copy_chord(shortcut: CopyShortcut) -> bool {
     send_keys(modifiers, key, &format!("{shortcut:?}"), || {})
 }
 
-/// Presses `modifiers`, clicks `key`, calls `hold`, releases the modifiers. `what` names the chord
-/// in the log. Returns whether the key click went out.
 fn send_keys(modifiers: &[Key], key: Key, what: &str, hold: impl FnOnce()) -> bool {
     let mut enigo = match Enigo::new(&Settings {
         windows_dw_extra_info: Some(handy_keys::RAPHAEL_INPUT_MARKER),
@@ -310,10 +266,7 @@ fn send_keys(modifiers: &[Key], key: Key, what: &str, hold: impl FnOnce()) -> bo
     clicked
 }
 
-/// Releases the modifier keys the user is still holding, which would otherwise turn Ctrl+V
-/// into Ctrl+Alt+V and the like.
 fn release_held_modifiers() {
-    // SAFETY: plain queries.
     let held: Vec<(VIRTUAL_KEY, bool)> = MODIFIERS
         .into_iter()
         .filter(|(vk, _)| unsafe { GetAsyncKeyState(i32::from(vk.0)) } < 0)
@@ -333,14 +286,12 @@ fn release_held_modifiers() {
         held.iter()
             .map(|&(vk, extended)| key_event(vk, extended, true)),
     );
-    // SAFETY: `inputs` are initialized keyboard inputs of the size given.
     let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
     if sent as usize != inputs.len() {
         log::warn!("paste: could not release the modifier keys the user holds");
     }
 }
 
-/// A keyboard input for `SendInput`.
 fn key_event(vk: VIRTUAL_KEY, extended: bool, up: bool) -> INPUT {
     let mut flags = KEYBD_EVENT_FLAGS::default();
     if extended {
@@ -349,7 +300,6 @@ fn key_event(vk: VIRTUAL_KEY, extended: bool, up: bool) -> INPUT {
     if up {
         flags |= KEYEVENTF_KEYUP;
     }
-    // SAFETY: a plain query; scan codes fit in 16 bits.
     let scan = unsafe { MapVirtualKeyW(u32::from(vk.0), MAPVK_VK_TO_VSC) } as u16;
     INPUT {
         r#type: INPUT_KEYBOARD,
@@ -365,9 +315,7 @@ fn key_event(vk: VIRTUAL_KEY, extended: bool, up: bool) -> INPUT {
     }
 }
 
-/// The window that has focus now, with its process's executable name and elevation.
 fn foreground_target() -> Option<Target> {
-    // SAFETY: plain queries.
     let hwnd = unsafe { GetForegroundWindow() };
     if hwnd.is_invalid() {
         return None;
@@ -386,11 +334,8 @@ fn foreground_target() -> Option<Target> {
     })
 }
 
-/// A process's executable file name and whether it runs elevated. A process that we may not
-/// even look at counts as elevated: it is out of our reach in the same way.
 pub(crate) fn describe_process(pid: u32) -> (String, bool) {
     let access_denied = HRESULT::from_win32(ERROR_ACCESS_DENIED.0);
-    // SAFETY: `Owned` closes the handle.
     let process = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
         Ok(handle) => unsafe { Owned::new(handle) },
         Err(e) if e.code() == access_denied => return (String::new(), true),
@@ -404,11 +349,9 @@ pub(crate) fn describe_process(pid: u32) -> (String, bool) {
     (name, elevated)
 }
 
-/// The file name of a process's executable, such as `notepad.exe`.
 fn image_file_name(process: HANDLE) -> Option<String> {
     let mut path = vec![0u16; 32_768];
     let mut len = path.len() as u32;
-    // SAFETY: `path` has room for `len` UTF-16 units.
     unsafe {
         QueryFullProcessImageNameW(
             process,
@@ -422,12 +365,10 @@ fn image_file_name(process: HANDLE) -> Option<String> {
     path.rsplit('\\').next().map(str::to_owned)
 }
 
-/// Whether a process runs elevated.
 fn process_is_elevated(process: HANDLE) -> windows::core::Result<bool> {
     let mut token = HANDLE::default();
     let mut elevation = TOKEN_ELEVATION::default();
     let mut len = 0;
-    // SAFETY: `Owned` closes the token; `elevation` has the size passed.
     unsafe {
         OpenProcessToken(process, TOKEN_QUERY, &mut token)?;
         let token = Owned::new(token);

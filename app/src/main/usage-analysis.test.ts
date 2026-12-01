@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Settings › 用量 › 分析: a period's charts drawn from the core's `usage.analytics`, in words, never raw keys.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale } from "./i18n";
 import { bindUsageReadings, createUsageAnalysis, dayAt, readingAt, scaleTop, seriesLabel, usageAnalysisHTML, type UsageAnalysisView } from "./usage-analysis";
@@ -13,7 +12,6 @@ const breakdown = (...series: ReturnType<typeof line>[]): UsageBreakdown => ({ t
 const none: UsageBreakdown = { total: 0, series: [] };
 const person = (id: number, name: string, turns: number, cost: number, model = "openai/gpt-6-sol") => ({ id, name, role: "", turns, cost_usd: cost, share: 0, models: [{ model, turns, cost_usd: cost }] });
 
-/** A week as the core answers it: six purposes (the sixth and seventh folded into __other__), seven people, two tools. */
 const WEEK: UsageAnalytics = {
   range: "7d", days: DAYS,
   cost_by: {
@@ -51,18 +49,15 @@ describe("花費紀錄", () => {
     expect(texts(card, ".ua-sum > *")).toEqual(["11/15 – 11/21 花費", "US$9.20"]);
     expect(card.querySelector(".ua-plot")!.getAttribute("role")).toBe("img");
     expect(card.querySelector(".ua-plot")!.getAttribute("aria-label")).toBe("每天的花費");
-    // The highest day is 2.9: the scale goes to 3 with its middle at 1.5.
     expect(texts(card, ".ua-y > span")).toEqual(["US$3.00", "US$1.50", "US$0.00"]);
     const days = card.querySelectorAll(".ua-bars > .ua-day");
     expect(days).toHaveLength(7);
     expect((days[6] as HTMLElement).style.height).toBe("96.67%");
     expect(days[6].querySelectorAll("i")).toHaveLength(5);
     expect(days[2].querySelectorAll("i")).toHaveLength(0);
-    // The day says what it cost under the pointer, in the app's own tip, never the browser's title.
     expect(days[6].getAttribute("title")).toBeNull();
     expect([(days[6] as HTMLElement).dataset.day, (days[6] as HTMLElement).dataset.total]).toEqual(["11/21", "US$2.90"]);
     expect(texts(card, ".ua-x > span")).toEqual(["11/15", "", "", "11/18", "", "", "11/21"]);
-    // Purposes read as words, __other__ as 其他, each with its share, in the chart's colours in order and 其他 grey.
     expect(texts(card, ".ua-lname")).toEqual(["對話", "聽寫整理", "語音轉文字", "記憶", "畫圖", "其他"]);
     expect(texts(card, ".ua-legend strong")).toEqual(["50%", "10%", "6%", "1%", "10%", "23%"]);
     expect([...card.querySelectorAll<HTMLElement>(".ua-legend > li")].map((li) => li.dataset.s)).toEqual(["1", "2", "3", "4", "5", "other"]);
@@ -110,20 +105,17 @@ describe("誰花最多", () => {
       ["小葵", "5", "US$0.40", "GPT-6 Sol"],
       ["阿哲", "3", "US$0.30", "GPT-6 Sol"],
     ]);
-    // Every row has the member's face as the app draws members.
     expect(rows.every((row) => row.querySelector(".ua-who .av"))).toBe(true);
     expect(host.querySelector('[data-ua-person="0"] .av')!.getAttribute("data-presence-member")).toBe("0");
     expect(host.querySelector<HTMLButtonElement>("[data-ua-more]")!.className).toBe("btn sm ua-more");
     expect(host.querySelector("[data-ua-more]")!.textContent).toBe("顯示更多");
     expect(host.querySelector("[data-ua-more]")!.getAttribute("aria-expanded")).toBe("false");
-    // 顯示更多 shows everyone, and a model the core did not record reads 未記錄; the same button then says 顯示較少.
     const all = draw({ allPeople: true });
     expect(all.querySelectorAll(".ua-table tbody tr")).toHaveLength(7);
     expect(all.querySelector('[data-ua-person="6"] .ua-model')!.textContent).toBe("未記錄");
     const less = all.querySelector<HTMLButtonElement>("[data-ua-more]")!;
     expect([less.textContent, less.getAttribute("aria-expanded"), less.getAttribute("aria-controls"), less.dataset.k]).toEqual(["顯示較少", "true", "ua-people", "ua-more"]);
     expect(all.querySelector("#ua-people")).not.toBeNull();
-    // Five people or fewer need no button at all.
     expect(draw({ data: { ...WEEK, members: WEEK.members.slice(0, 5) } }).querySelector("[data-ua-more]")).toBeNull();
   });
 
@@ -141,7 +133,6 @@ describe("工具使用 and 訊息", () => {
     expect([box.getAttribute("role"), box.getAttribute("aria-label"), box.getAttribute("tabindex"), svg.getAttribute("aria-hidden")]).toEqual(["img", "每天的工具呼叫次數", "0", "true"]);
     expect(svg.querySelectorAll("polyline")).toHaveLength(3);
     expect(svg.querySelectorAll("line.ua-grid")).toHaveLength(2);
-    // The busiest day (4 searches) touches the top of the scale (4): its point is at the top line.
     expect(svg.querySelector("polyline")!.getAttribute("points")!.split(" ")[6]).toBe("600.0,8.0");
     expect(texts(card, ".ua-ends > span")).toEqual(["11/15", "11/21"]);
     expect(texts(card, ".ua-lname")).toEqual(["搜尋網路", "Gmail", "其他"]);
@@ -162,7 +153,6 @@ describe("工具使用 and 訊息", () => {
 });
 
 describe("every chart answers the pointer", () => {
-  /** A chart laid out 700 px wide from x 100 (happy-dom lays nothing out). */
   const laidOut = (node: Element, top = 300): void => {
     node.getBoundingClientRect = () => ({ left: 100, width: 700, right: 800, top, bottom: top + 160, height: 160, x: 100, y: top, toJSON: () => ({}) }) as DOMRect;
   };
@@ -175,7 +165,6 @@ describe("every chart answers the pointer", () => {
     const plot = host.querySelector<HTMLElement>('[data-ua-card="cost"] .ua-plot')!;
     expect([plot.getAttribute("tabindex"), plot.dataset.uaRead]).toEqual(["0", "cost"]);
     laidOut(plot.querySelector(".ua-bars")!);
-    // 700 px over seven days: x 760 is the last day's column.
     point(plot.querySelector(".ua-day:nth-child(7)")!, 760);
     const tip = host.querySelector<HTMLElement>(".ua-tip")!;
     expect(tip.hidden).toBe(false);
@@ -185,7 +174,6 @@ describe("every chart answers the pointer", () => {
     expect(plot.classList.contains("is-reading")).toBe(true);
     expect([...plot.querySelectorAll(".ua-day")].map((bar) => bar.classList.contains("is-on"))).toEqual([false, false, false, false, false, false, true]);
     expect(plot.getAttribute("aria-describedby")).toBe(tip.id);
-    // The pointer moving left reads the day under it; leaving the chart puts the tip away and the bars back.
     point(plot, 150);
     expect(texts(tip, ".ua-tip-day > *")).toEqual(["11/15", "US$2.00"]);
     plot.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: host }));
@@ -199,7 +187,6 @@ describe("every chart answers the pointer", () => {
     bindUsageReadings(host);
     const box = host.querySelector<HTMLElement>('[data-ua-card="tools"] .ua-linebox')!;
     laidOut(box);
-    // The nearest point to x 330: (330 - 100) / 700 × 6 days ≈ 2, the third day.
     point(box, 330);
     const tip = host.querySelector<HTMLElement>(".ua-tip")!;
     expect(texts(tip, ".ua-tip-day > *")).toEqual(["11/17"]);
@@ -209,9 +196,7 @@ describe("every chart answers the pointer", () => {
     expect(rows(tip)).toEqual([["1", "搜尋網路", "4 次"], ["2", "Gmail", "2 次"], ["other", "其他", "1 次"]]);
     expect(box.querySelector<HTMLElement>(".ua-guide")!.style.left).toBe("100%");
     const dots = [...box.querySelectorAll<HTMLElement>(".ua-dot")];
-    // Each dot where its line is that day: search at the top of the scale (4), Gmail at its middle (2), 其他 at a quarter.
     expect(dots.map((dot) => [dot.dataset.s, parseFloat(dot.style.left), parseFloat(dot.style.top)])).toEqual([["1", 100, 5], ["2", 100, 51.25], ["other", 100, 74.38]]);
-    // 訊息 reads its messages the same way, and the tools' guide goes.
     const messages = host.querySelector<HTMLElement>('[data-ua-card="messages"] .ua-linebox')!;
     laidOut(messages);
     point(messages, 100);
@@ -271,7 +256,6 @@ describe("a period with nothing in it", () => {
     expect(texts(host, ".ua-line")).toEqual(["這段時間沒有花費。", "這段時間沒有人回覆。", "這段時間沒有用到工具。", "這段時間沒有訊息。"]);
     expect(host.querySelector(".ua-card, .ua-plot, svg, table, [data-ua-more], [data-ua-messages]")).toBeNull();
     expect(host.querySelector('[data-k="ua-group"]')).toBeNull();
-    // The period stays to be changed.
     expect(host.querySelectorAll("[data-ua-range]")).toHaveLength(2);
   });
 
@@ -319,7 +303,6 @@ describe("the tab's state", () => {
     await tab.load();
     expect(tab.view().data).toBe(WEEK);
     expect(redraw).toHaveBeenCalledTimes(1);
-    // A press on 30 天 draws the tab at once and reads the month; 顯示更多 and 依來源 only draw.
     const range = document.createElement("button"); range.dataset.uaRange = "30d";
     expect(tab.click(range)).toBe(true);
     expect(tab.view().range).toBe("30d");
@@ -328,7 +311,6 @@ describe("the tab's state", () => {
     const more = document.createElement("button"); more.dataset.uaMore = "";
     expect(tab.click(more)).toBe(true);
     expect(tab.view().allPeople).toBe(true);
-    // Pressed again (it says 顯示較少 then), it folds the table back to five.
     expect(tab.click(more)).toBe(true);
     expect(tab.view().allPeople).toBe(false);
     tab.click(more);

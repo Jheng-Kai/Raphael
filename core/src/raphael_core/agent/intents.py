@@ -1,5 +1,3 @@
-"""Trusted panel actions carried beside, and separate from, the owner's visible words."""
-
 from ..protocol import invalid_params
 
 INTENTS = ("setup-telegram", "setup-slack", "setup-discord", "setup-docker", "share-template", "settings", "import-skill")

@@ -1,4 +1,3 @@
-"""Initialize only a new journey database; inspect the same database through read-only SQLite."""
 import json
 import sqlite3
 import sys
@@ -39,9 +38,6 @@ if operation == "window-action":
     hwnd = handles[0]
     user.GetForegroundWindow.restype = w.HWND
     if action == "front":
-        # A dictation pastes into the window in front when its key is released: only the owned
-        # window may be there. Windows hands the foreground over only from the thread that has it,
-        # so this one joins that thread's input for the call. No key or click is sent.
         kernel = ctypes.windll.kernel32
         user.SetForegroundWindow.argtypes = user.BringWindowToTop.argtypes = [w.HWND]
         user.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
@@ -51,7 +47,7 @@ if operation == "window-action":
         joined = theirs and theirs != mine and user.AttachThreadInput(mine, theirs, True)
         try:
             if user.IsIconic(hwnd):
-                user.ShowWindow(hwnd, 9)  # SW_RESTORE
+                user.ShowWindow(hwnd, 9)
             user.BringWindowToTop(hwnd)
             user.SetForegroundWindow(hwnd)
         finally:
@@ -183,8 +179,6 @@ elif operation == "init":
     connection = connect(database)
     from raphael_core.agent.conversations import Conversations
 
-    # The main conversation is lazy in production. Seed the prerequisite through its store,
-    # then drive all new conversations, turns and deletions from the real UI.
     Conversations(connection).main()
     if len(sys.argv) > 3 and sys.argv[3] == "startup-rooms":
         from raphael_core.members.store import MemberStore
@@ -203,24 +197,15 @@ elif operation == "init":
         from raphael_core.native_journeys import native_codex_model
         settings["agent_model"] = native_codex_model()
     if len(sys.argv) > 3 and sys.argv[3] == "shared-computer":
-        # Two members that already have a job: a new member's greeting and set-up card are member-job's subject,
-        # and on a real model they are one more thing that can go another way.
         from raphael_core.members.store import MemberStore
         for name in ("NativeSeatA", "NativeSeatB"):
             MemberStore(connection).create_member(name=name, role="Computer jobs", instructions="Do the small job asked, on your own computer: files, commands and web pages.")
-        # A third on the scripted brain (the journey gives the other two the real Codex): what it does is fixed, so
-        # that what is watched is the owner taking its seat.
         from raphael_core.brain.settings import DEFAULTS
         MemberStore(connection).create_member(name="NativeSeatC", role="Computer jobs", model=DEFAULTS["agent_model"],
                                               instructions="Do the small job asked, on your own computer: files, commands and web pages.")
     if len(sys.argv) > 3 and sys.argv[3] == "member-computer":
-        # This journey is the computer-per-member mode's: its smoke uses that mode's own tool forms.
         settings["computer_vm_mode"] = "per-bot"
     if len(sys.argv) > 3 and sys.argv[3] == "dictation-dictionary":
-        # The owner's dictation as it is usually set: MAI-Transcribe 2 in the cloud, Taiwan Chinese,
-        # a cleanup model. The dictionary holds 「pinebot」; 「herdr」 is the word that gets corrected.
-        # The corrected message reaches a real model: it may only plan, every step asks first (nobody
-        # answers), and the journey stops the turn once the correction is learned.
         settings.update({"stt_engine": "cloud", "stt_cloud_model": "microsoft/mai-transcribe-2",
                          "languages": ["zh-TW"], "cleanup_model": "~deepseek/deepseek-v4-flash-latest",
                          "action_mode": "plan"})
@@ -249,7 +234,6 @@ elif operation == "init":
         for relative, name, text in (("memory", "reference-project", "Project review"),
                                      ("memory/shared", "user-profile", "The owner speaks English"),
                                      (f"memory/members/{member.id}", "reference-private-review", "private-review")):
-            # A note as the store before the living files wrote it: the app moves it into them at its start.
             note = seed / relative / f"{name}.md"
             note.parent.mkdir(parents=True, exist_ok=True)
             note.write_text(f'---\nname: {name}\ndescription: "{text}"\ntype: {name.split("-")[0]}\ncreated: 2026-10-01T10:00:00+08:00\nupdated: 2026-10-01T10:00:00+08:00\norigin: said\nturns: []\n---\n{text}\n', encoding="utf-8")

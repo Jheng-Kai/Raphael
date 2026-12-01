@@ -1,5 +1,3 @@
-/** The handoff card of either computer, rendered in its work's turn. Work the member does on its own shows in the
- *  Computer tab, which opens when the work begins, and puts no card in the conversation. */
 import type { DesktopState } from "./desktop-viewer";
 import { t } from "./i18n";
 import { esc, ico } from "./ui";
@@ -30,7 +28,6 @@ export function desktopWorkText(work: DesktopWork): string {
   }
   if (work.state === "done") return t("desktop.finished");
   if (work.state === "stopped" || work.state === "expired") return t("desktop.ended");
-  // The line already says whose computer it is.
   const actions = { click: "desktop.doing.click", double_click: "desktop.doing.click", type_text: "desktop.doing.type",
     press_key: "desktop.doing.keys", scroll: "desktop.doing.scroll", get_desktop_state: "desktop.doing.look" } as const;
   return work.tool in actions ? t(actions[work.tool as keyof typeof actions]) : t("desktop.working");

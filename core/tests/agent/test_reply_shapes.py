@@ -1,10 +1,3 @@
-"""Whatever shape a model's output takes, the owner reads its words and never the protocol (R-TEXT-11).
-
-One table of shapes meets every path that turns model output into words the owner sees: the reply of an API model,
-the ChatGPT sign-in path and a CLI that writes structured replies (`parse_reply`), speech while a turn works
-(`public_reply`), a progress or thinking line (`public_line`), a CLI that writes its reply as words (`literal`) and a whole
-turn through the request API, both as the final answer and beside a tool call. A new path that turns output into a message
-belongs in `PATHS` below: the table then runs it against every shape."""
 import json
 
 import pytest
@@ -30,14 +23,13 @@ FINAL = obj(text=REPORT, messages=[REPORT], memory=[], need={})
 BOTH = f"{EARLY}\n\n{REPORT}"
 BACKSLASH_N = chr(92) + "n"
 
-FAILS = None  # the turn fails: the owner is told it failed, never shown the output
-WRITTEN = "written"  # a CLI that writes words shows what it wrote: authored JSON stays as it is
+FAILS = None
+WRITTEN = "written"
 
 
 class Authored(str):
-    """Words that are JSON an author put in a reply: shown as they are, by a path that reads no protocol out of words."""
+    pass
 
-# name -> (what a model wrote, what the owner reads from an API model, what the owner reads from a CLI that writes words)
 SHAPES = {
     "one object": (FINAL, REPORT, REPORT),
     "progress object, then the reply, nothing between": (PROGRESS + FINAL, BOTH, BOTH),
@@ -53,23 +45,17 @@ SHAPES = {
     "words, then the reply in a code block": ("Here you go:\n```json\n" + FINAL + "\n```", f"Here you go:\n\n{REPORT}", WRITTEN),
     "the reply in a code block, then words": ("```json\n" + FINAL + "\n```\nThanks", f"{REPORT}\n\nThanks", WRITTEN),
     "the reply cut off": (FINAL[:40], "Checked all three members.", "Checked all three members."),
-    # What stood before a cut object is the answer with a broken tail; a turn fails only when nothing stands before it.
-    # A cut object is forgiven only when plain words written outside any object stand before it. Objects alone before it are
-    # progress, and the answer is missing, whatever they said.
     "a progress object that said something, then the reply cut off": (PROGRESS + FINAL[:40], FAILS, WRITTEN),
     "a progress object with no message, then the reply cut off": (obj(thinking="t", progress="p") + FINAL[:40], FAILS, WRITTEN),
     "a progress object, words, then the reply cut off": (
         PROGRESS + "\nA clean answer.\n" + '{"text": "unfinished', f"{EARLY}\n\nA clean answer.", WRITTEN),
     "words, then the reply cut off": ("Here you go:\n" + FINAL[:40], "Here you go:", WRITTEN),
     "words, then a cut object of fields": ('A clean answer.\n{"text": "unfinished', "A clean answer.", WRITTEN),
-    # Objects at the start, words, then objects that end the text are one reply: what the earlier objects said, the words,
-    # what the last object says.
     "a progress object, words, then the reply object": (
         obj(thinking="Check the example.") + "\nDuplicate prose.\n" + obj(text="A clean answer."),
         "Duplicate prose.\n\nA clean answer.", WRITTEN),
     "a message, words, then the reply object": (
         obj(thinking="t", messages=["First."]) + "\nBetween.\n" + obj(text="Last."), "First.\n\nBetween.\n\nLast.", WRITTEN),
-    # An object with none of the protocol's fields is the member's own content: it stays where it stands.
     "a progress object, words, then an object of the member's own": (
         obj(thinking="Check the example.") + '\nA clean answer.\n{"metadata":{"ignored":true}}',
         'A clean answer.\n{"metadata":{"ignored":true}}', WRITTEN),
@@ -94,7 +80,6 @@ SHAPES = {
 
 
 def leaks(words: str) -> bool:
-    """Whether words show the protocol: an object where the words should be, its fields, or its line breaks written out."""
     shown = words.strip()
     return (shown.startswith(("{", "[", '"{', "```json")) and '"' in shown or BACKSLASH_N in words
             or any(f'"{field}"' in words for field in ("thinking", "progress", "memory", "need")))
@@ -111,7 +96,6 @@ def parsed(raw, **kwargs):
     return lambda: parse_reply(raw, "en", long=True, **kwargs)
 
 
-# Each path: what it returns for a model's output, and which column of SHAPES says what the owner reads from it.
 PATHS = {
     "reply, Raphael": (lambda raw: read(parsed(raw)), 1),
     "reply, a member": (lambda raw: read(parsed(raw, plain=True)), 1),
@@ -131,9 +115,9 @@ def test_every_shape_reads_the_same_on_every_path_that_makes_a_reply(shape, path
     shown = run(raw)
     expected = reads[column - 1]
     if path == "speech, whole" and shape == "the reply cut off":
-        expected = FAILS  # an unfinished live message is still withheld
+        expected = FAILS
     if expected == WRITTEN:
-        assert shown == raw.strip()  # authored words on a path that does not read protocol out of words
+        assert shown == raw.strip()
     else:
         assert shown == expected
         assert shown is FAILS or isinstance(expected, Authored) or not leaks(shown)
@@ -155,7 +139,6 @@ def test_a_progress_or_thinking_line_never_shows_the_protocol(shape, language):
 
 
 def test_the_last_progress_object_and_the_reply_object_are_two_messages_and_no_braces():
-    """What the owner saw: the final answer was the last progress object followed by the reply object."""
     reply = parse_reply(PROGRESS + FINAL, "en", long=True)
     assert reply.messages == [EARLY, REPORT]
     assert reply.text == BOTH and reply.detail is None
@@ -196,8 +179,6 @@ async def test_a_whole_turn_whose_last_words_are_a_progress_object_and_the_reply
 @pytest.mark.parametrize("brain", ["codex", "claude"])
 @pytest.mark.parametrize("ends", ["whole", "cut"])
 async def test_a_reply_that_streams_in_is_never_stored_or_told_as_a_part_of_an_object(make_rig, monkeypatch, tmp_path, brain, ends):
-    """Nothing is drawn from a reply while it is received: only what the loop has made of a whole message is stored, and the
-    stored words never show a part of an object, at any point of the stream, on a CLI that writes the objects."""
     from raphael_core.agent.cli.discovery import CliBrains
     from raphael_core.agent.cli.drivers import Event
     brains = CliBrains(home=tmp_path, environ={}, commands={brain: ["never-spawn"]})

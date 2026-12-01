@@ -3,13 +3,6 @@ export interface ThreadLine { key: string; html: string; turnId?: number }
 const MOVING_FACE = '<span class="slime-surface" data-slime-drawing=';
 const FACE_TAG = /<\/?span\b[^>]*>/g;
 
-/**
- * A moving face is not part of its line's content: what it does follows the member's activity by itself (slime.ts
- * `setSlimeState` hands every live face over), so its state, strips and clock, which change with every step a member
- * takes, are left out. Its drawing and member stay: another slime or another member is another line. Without this a step
- * from thinking to working made the line unequal to what is on screen and the whole turn was replaced, its words and
- * cards with it.
- */
 function withoutMovingFaces(html: string): string {
   let out = "", from = 0, at: number;
   while ((at = html.indexOf(MOVING_FACE, from)) >= 0) {
@@ -26,11 +19,6 @@ function withoutMovingFaces(html: string): string {
   return from ? out + html.slice(from) : html;
 }
 
-/**
- * What a line is, for telling whether the one on screen is still it. Face animation timing is sampled on mount, outside
- * the line's content identity, and so is what a face does and says about its member's work: its state and strips (above)
- * and the hover words `setSlimeState` keeps current on every face.
- */
 export const threadLineIdentity = (html: string): string => withoutMovingFaces(html)
   .replace(/--slime-(?:delay|since):-?[\d.]+ms;?| data-slime-mounted="[\d.]+"/g, "")
   .replace(/(data-presence-member="\d+") data-tooltip="[^"]*"/g, "$1");
@@ -49,7 +37,6 @@ function handoffSkeleton(html: string): string {
 const LIVE_TOOLTIP = /(class="live-presence"[^>]*?) data-tooltip="[^"]*"/g;
 const LIVE_LABEL = /(<span class="live-action">)[^<]*/g;
 
-/** A line without its live words. It runs on every draw of a working turn, so it reads the text and never parses it. */
 let lastSkeleton = ["", ""];
 function liveSkeleton(html: string): string {
   if (html !== lastSkeleton[0]) lastSkeleton = [html, html.replace(LIVE_TOOLTIP, "$1").replace(LIVE_LABEL, "$1")];
@@ -89,7 +76,6 @@ function updateEvent(node: HTMLDetailsElement, made: HTMLDetailsElement): void {
 
 function carryHandoffs(before: Element, after: HTMLElement): void {
   const old = new Map([...before.querySelectorAll<HTMLDetailsElement>(".handoff-event, .timeline-event")].map(node => [eventKey(node), node]));
-  // Children first: the group then carries those same children, including their open state.
   for (const made of [...after.querySelectorAll<HTMLDetailsElement>(".handoff-event, .timeline-event")].reverse()) {
     const node = old.get(eventKey(made));
     if (!node) continue;
@@ -98,7 +84,6 @@ function carryHandoffs(before: Element, after: HTMLElement): void {
   }
 }
 
-/** Share line identity across private conversations and rooms. Hooks keep interactive card state with its owner. */
 export function patchThread(thread: HTMLElement, wanted: readonly ThreadLine[], drawn: WeakMap<Element, string>, options: {
   arrives?(line: ThreadLine): boolean;
   carry?(before: Element, after: HTMLElement): () => void;
@@ -109,7 +94,6 @@ export function patchThread(thread: HTMLElement, wanted: readonly ThreadLine[], 
   let at = 0;
   let changed = false;
   for (const line of wanted) {
-    // A newly inserted face samples the current phase; an existing face keeps its running clock.
     const identity = threadLineIdentity(line.html);
     let node = before.get(line.key);
     if (!node || drawn.get(node) !== identity) {

@@ -1,5 +1,3 @@
-"""Offline contracts for member reply-language precedence and saved instructions."""
-
 import base64
 
 import pytest
@@ -10,12 +8,10 @@ from raphael_core.agent import persona
 from .test_answering import client, live_said, member, setup, typed  # noqa: F401
 
 CHINESE = "幫我整理今天的新聞重點，條列三則。"
-# What told a model the interface language before, in every form it had.
 INTERFACE_HINTS = ("configured reply language", "Interface locale", "This selects fixed UI labels only")
 
 
 async def asked(rig, client, text, member_id, interface, *, source="app", session="s1", **extra):
-    """What the model was sent for one request: the system prompt, the message and the tools."""
     seen = []
 
     def reply(**kwargs):
@@ -46,10 +42,7 @@ async def test_a_member_is_told_nothing_of_a_japanese_interface_when_the_owner_w
     assert_no_interface_language(system, user)
     assert persona.REPLY_LANGUAGE in system and persona.REPLY_LANGUAGE in user
     assert CHINESE in user
-    # The team snapshot names Raphael in the language the owner writes in, not the window's.
-    # Raphael is the guide, not on the team roster: the Japanese interface's name for it is told nowhere either.
     assert "ラファエル" not in user
-    # The rules and the tools are the same whatever the interface.
     assert prompts["ja"][0] == prompts["zh-TW"][0] == prompts["en"][0]
     assert prompts["ja"][2] == prompts["zh-TW"][2] == prompts["en"][2]
 
@@ -62,7 +55,6 @@ async def test_a_japanese_teachers_own_instructions_still_decide_its_language(se
     chinese = await asked(rig, client, "今天教我一個 N2 文法", teacher.id, "zh-TW", session="b")
     system, user, _ = english
     assert rule in system
-    # Its own instructions come first; the owner's words decide only where they say nothing.
     assert "Use the language specified in your own persona or the owner's instructions" in system
     assert_no_interface_language(system, user)
     assert english[0] == chinese[0]

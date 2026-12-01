@@ -1,6 +1,3 @@
-"""What a routine's last message is: the report of a daily reading page was one line, and the owner could not tell
-what the run had made; every such report also ended with what it had not checked. The run is told to name what it made."""
-
 from raphael_core.background.service import ROUTINE_REPORT
 
 from .conftest import report
@@ -22,7 +19,7 @@ async def test_a_routines_run_is_told_with_its_task_and_other_tasks_are_not(make
     routine = routine_run(rig, "Make today's reading page")
     await ended(rig, routine)
     system, user = (message["content"] for message in rig.client.chat_calls[-1]["messages"][:2])
-    assert ROUTINE_REPORT in user and ROUTINE_REPORT not in system  # the system prompt stays the one every task begins with
+    assert ROUTINE_REPORT in user and ROUTINE_REPORT not in system
     assert user.index("<task>") < user.index(ROUTINE_REPORT)
 
     rig.client.replies = [report("Done.")]

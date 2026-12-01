@@ -88,12 +88,10 @@ test("a window is put back as it was after another turn was revealed, and not in
   const window = new TranscriptWindow(); window.select(items, key, true);
   const was = window.snapshot();
   const mounted = window.select(items, key).map(key);
-  // A page's turn far above is revealed for a while; the window moves to it.
   expect(window.focus("4")).toBe(true);
   expect(window.select(items, key).map(key)).not.toEqual(mounted);
   expect(window.restore(was)).toBe(true);
   expect(window.select(items, key).map(key)).toEqual(mounted);
-  // Another conversation's turns hold none of its keys: it stays as it is.
   window.reset();
   window.select([{ id: "x1" }, { id: "x2" }], key, true);
   expect(window.restore(was)).toBe(false);

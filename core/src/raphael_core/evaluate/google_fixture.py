@@ -1,19 +1,3 @@
-"""An automatic Google sign-in and a recorded Gmail and Calendar, for Guardian and offline tests.
-
-Only the outside world is replaced: the owner in the browser and Google's servers. The core's own
-sign-in runs as it does for the owner (a loopback listener, PKCE, the `state` it checks, the code
-exchanged at the token endpoint), and its Gmail and Calendar calls cross the connector's real HTTP
-boundary (`connectors.http.PrivateHttp`). The fixture checks what Google would: the code it issued,
-once, for that redirect, with the verifier of that challenge, and a bearer token it issued. Each API
-call becomes a test-mode receipt of digests, never values; nothing is sent anywhere.
-
-`mode` is what the owner does in the browser: "approve", "deny", "hold" (never finishes) or
-"forged" (a callback with another `state`). `scopes` is what the owner grants. The rest is what Google's servers do:
-`token` "invalid_client" refuses the client (a wrong ID, or a secret other than `secret` when one is set), "invalid_grant"
-refuses the code, "no_refresh" answers without a refresh token; `api` "disabled" answers Gmail's profile as a project that has
-not turned the Gmail API on does; `account` is the address the profile gives.
-"""
-
 import asyncio
 import base64
 import contextlib
@@ -45,15 +29,12 @@ class GoogleFixture:
         self.receipts: list[dict] = []
         self.sign_ins: list[dict] = []
         self.opened = 0
-        # Every value that must never leave the sign-in: the URL and its parts, codes and tokens.
         self.secrets: set[str] = {secret} if secret else set()
         self._codes: dict[str, tuple[str, str]] = {}
         self._access: set[str] = set()
         self._refresh: set[str] = set()
         self._callbacks: list[str] = []
         self.transport = httpx.MockTransport(self._respond)
-
-    # --- the owner in the browser -----------------------------------------------------------------
 
     async def browser(self, url: str) -> None:
         self.opened += 1
@@ -77,14 +58,10 @@ class GoogleFixture:
         await self._open(callback)
 
     async def replay(self) -> int | None:
-        """Send the last callback again, as a reloaded tab would: its HTTP status, or None when
-        nothing listens there any more."""
         return await self._open(self._callbacks[-1]) if self._callbacks else None
 
     @staticmethod
     async def _open(url: str) -> int | None:
-        """The browser tab's request, made outside the core's HTTP clients and their logs, as a real
-        browser's is."""
         parts = urlsplit(url)
         try:
             reader, writer = await asyncio.wait_for(asyncio.open_connection(parts.hostname, parts.port), 5)
@@ -102,8 +79,6 @@ class GoogleFixture:
             writer.close()
             with contextlib.suppress(Exception):
                 await writer.wait_closed()
-
-    # --- Google's servers -------------------------------------------------------------------------
 
     def _respond(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url).split("?", 1)[0]
@@ -164,7 +139,6 @@ class GoogleFixture:
         return httpx.Response(200, json=body)
 
     def expire_access(self) -> None:
-        """Google stops taking the tokens it issued: the next call needs a new sign-in."""
         self._access.clear()
         self._refresh.clear()
 

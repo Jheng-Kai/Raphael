@@ -1,57 +1,3 @@
-"""The tools a task may use: a snapshot taken when the task starts.
-
-The worker is offered the tools by an alias and a schema and nothing else; the table that says which
-tool an alias is stays here in the core.
-
-The tools a member uses in most turns are listed, sorted by name, and the list stays the same, byte
-for byte, while the task runs and from one turn of a conversation to the next: it is the first block of every prompt, so a list that followed the request's words, the
-tools a search showed or a connection that came or went started the provider's cache again. Which
-tools are listed depends on the member and the kind of work (`take_snapshot`), never on what the task
-says. Every other tool of the task is found with `find_tools`, which returns its name, description
-and input schema, and called with `use_tool` (`Snapshot.use`), which goes down the same path as a
-direct call: the same gate, the same questions, the same limits. Neither adds to the list.
-
-The task may use:
-
-- the tools of the plugins the user connected that are on (`PluginHub.offered`), whether they read or
-  change something there: the user turned off what a task must not use, and a tool that is on runs
-  without asking, for a task as for the assistant, unless one of the owner's safety rules asks
-  first. A tool at T2 is offered too: its call pauses the task and asks the owner in the app (the
-  waiting question, `service`), and goes on only after a yes there. A tool at T3 is left out unless
-  the owner allowed everything (R-AG-35). A connection's tools are found, not listed; the core's own
-  (`PluginTool.pinned`: the member's computer, the hidden commands on the owner's PC and the owner's files,
-  the media models and Composio's router, whose executing tool shares no word with any request) are listed.
-- Raphael's own lookups on the web: the weather, a web search (by the search service the owner
-  chose), the time, and the reading of a page (`web_read`, by the reader chosen). A page is read
-  only at an address the task has seen: in its request, or in what one of its tools returned
-  (`run.TaskRun`, which refuses any other with "url_not_seen"), so a task cannot be made to send
-  what it knows to an address of someone's making;
-- `read_attachment`, which reads a file the task came with (an image, a PDF the owner handed over) by
-  its number: never a path. A task without files is refused the call;
-- and, when there is a memory, `history_search`, which only reads: a task may look up what was said
-  before; what it writes after reading what services return goes in marked (`memory.store`).
-- shared team work tools (`agent.team`), including `ask_member` when there is someone to ask.
-  Every member has the same management catalog in an interactive owner-private chat.
-  Private background member management requires an explicit owner approval card (none in 全部允許, the owner's yes).
-
-A task of a member has the same built-in abilities; connection tools follow its current
-owner-selected allowlist (`Speaker.uses_plugin`).
-
-Not the commands for this computer (open a site, the volume, lock the screen, copy), nor the `computer`
-tool that operates the owner's desktop, outside a quick question (`take_snapshot(owner_screen=True)`,
-R-PC-01): not in the background, not in the owner's own chat, a room, an exchange or a message from a phone
-either. What a conversation shows on a screen it shows on the member's own computer. The local command
-tools run hidden on the owner's PC and are offered to every turn and task, with the owner's card (R-PC-02);
-one that would show something on its screen is refused outside a quick question (R-PC-06).
-Nor the tools that operate the owner's desktop step by step (`computer.tools.PRESENCE_TOOLS`, which
-`needs_presence`): no task is offered them, no plugin's tool takes one of their names, and the gate refuses
-them to the worker in any case.
-
-A snapshot is the offer, not the permission. Every call is judged again by the gate when it is made
-(`agent.gate`), against the tier the tool has then, so a tool whose tier was raised, taken away or
-changed since the snapshot is refused, listed or not.
-"""
-
 import difflib
 import json
 import re
@@ -73,23 +19,16 @@ from ..agent.team_admin import TEAM_READS
 from ..computer.tools import PRESENCE_TOOLS
 from ..agent.toolpick import first_sentence, scored
 
-# The highest tier a task is offered: T2, whose calls ask the owner through the waiting question
-# (and so only after a yes in the app). A tool that cannot be undone at all (T3) is offered only
-# when the owner allowed everything (R-AG-35).
 SNAPSHOT_MAX_TIER = Tier.T2
 
 BUILTIN = "builtin"
 MCP = "mcp"
-FIND = "find"  # find_tools: finds a tool of the task that is not listed
-USE = "use"  # use_tool: calls a tool by its name, listed or found
+FIND = "find"
+USE = "use"
 BUILTIN_SERVER = "Raphael"
 FIND_TOOLS = "find_tools"
 USE_TOOL = "use_tool"
 
-# Raphael's own tools a member seldom calls: none of these was called in a sample of 2,600 private and
-# background tool calls. They are found, like a connection's tools, not listed. `open`
-# stays listed: live, a model asked to open an address showed it with `show` instead of looking for it
-# (Guardian's "open" cell); `update_page` stays beside `show_page`, whose description names it.
 SELDOM = frozenset({*COMMANDS, "computer"}) - {"open"}
 
 _DEFINITIONS: dict[str, dict[str, Any]] = {
@@ -191,11 +130,9 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     },
 }
 
-# The names that are Raphael's own: a plugin's tool never takes one of them.
 TAKEN = frozenset({*WEB_TOOLS, *MEMORY_READ_TOOLS, *ATTACHMENT_TOOLS, *TEAM_TOOLS, *_DEFINITIONS,
                    *PRESENCE_TOOLS, *HARNESS_DEFINITIONS})
 
-# The most tools one find_tools call returns, and the most names it lists when none fits.
 FIND_MAX = 6
 FIND_NAMES = 80
 FOUND = ("Found these tools. Call one with use_tool, its name and arguments that fit its parameters: "
@@ -212,17 +149,14 @@ USE_REFUSALS = {
 
 @dataclass(frozen=True)
 class ToolRef:
-    """What an alias stands for. `key` is the name the gate knows the tool by."""
-
-    kind: str  # MCP, BUILTIN, FIND or USE
+    kind: str
     key: str
     server: str
     name: str
-    tier: Tier  # at the moment of the snapshot; the gate asks again at the call
+    tier: Tier
 
 
 def _native_tool(name: str) -> PluginTool:
-    """One of Raphael's own tools, as the finder compares it with a query."""
     if name in _DEFINITIONS:
         item = _DEFINITIONS[name]
         return PluginTool(name, BUILTIN_SERVER, name, item["description"], item["parameters"], Tier.T0)
@@ -233,13 +167,6 @@ def _native_tool(name: str) -> PluginTool:
 
 @dataclass
 class Snapshot:
-    """The tools of a task. `definitions` are the listed tools, fixed when the snapshot is taken.
-    `refs` are the tools the worker may call now: the listed ones, and any it called by name
-    through use_tool since. `pool` is every tool of the plugins that could be offered, by alias;
-    `management` holds the speaker's eligible native actions and `work` the other native tools that
-    are found rather than listed. A tool of the pool, `management` or `work` that is not listed is
-    found (`find`) and called (`use`); neither changes `definitions`."""
-
     refs: dict[str, ToolRef]
     definitions: list[dict[str, Any]]
     pool: Offer | None = None
@@ -249,15 +176,12 @@ class Snapshot:
     management: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
     tool_allowed: Any = field(default=lambda _key: True, repr=False)
     work: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
-    # Whether the owner's own screen is in reach (R-PC-01): only a quick question's snapshot says yes, and only it lists
-    # the run on the owner's desktop and the fixed commands.
     owner_screen: bool = False
 
     def listed(self) -> set[str]:
         return {item["function"]["name"] for item in self.definitions}
 
     def _list(self, aliases: Sequence[str]) -> None:
-        """List these tools of the pool: only while the snapshot is taken, and for the member's computer."""
         listed = self.listed()
         for alias in aliases:
             tool = self.pool.by_alias.get(alias) if self.pool else None
@@ -268,8 +192,6 @@ class Snapshot:
             listed.add(alias)
 
     def catalog(self) -> dict[str, dict[str, Any]]:
-        """Every tool the task may call, by name, in the chat format: the listed ones first, then the
-        ones find_tools finds."""
         found = {item["function"]["name"]: item for item in self.definitions}
         for source in (self.management, self.work):
             for name, item in source.items():
@@ -280,13 +202,10 @@ class Snapshot:
         return found
 
     def hidden(self) -> list[str]:
-        """The aliases of the pool that are not listed: the task finds them."""
         listed = self.listed()
         return [alias for alias in (self.pool.by_alias if self.pool else {}) if alias not in listed]
 
     def reveal(self, name: str) -> ToolRef | None:
-        """The tool of the task called `name`, callable from now on: a listed one, or one find_tools
-        finds (it stays out of the list). None for a name that is no tool of the task."""
         if name in (FIND_TOOLS, USE_TOOL):
             return None
         if name in self.refs:
@@ -304,15 +223,9 @@ class Snapshot:
         return ref
 
     def ref(self, name: str) -> ToolRef | None:
-        """The tool called `name` that the task may call now. The worker and the CLI's MCP server offer
-        the model only the listed tools; a call that reaches the core by a found tool's own name is the
-        call use_tool would make."""
         return self.refs.get(name) or self.reveal(name)
 
     def nearest(self, name: Any, count: int = 5) -> list[str]:
-        """The tools of the task whose names are closest to `name`, a name that is none of them: what a model that
-        called a tool by a name it was given in its instructions (or made up) is told, so that the run goes on with
-        the real one (`unknown_tool` four times in a health check)."""
         if not isinstance(name, str) or not name.strip():
             return []
         names = sorted({*self.catalog(), *self.refs, FIND_TOOLS, USE_TOOL})
@@ -325,9 +238,6 @@ class Snapshot:
         return found[:count]
 
     def use(self, arguments: Any) -> tuple[str, dict[str, Any]] | str:
-        """The tool a use_tool call names and the arguments it gives that tool, the tool callable from
-        now on; or why the call cannot be made (`USE_REFUSALS`): "bad_arguments", "unavailable" for the
-        alias of a tool the owner turned off or disconnected since, "unknown_tool" for anything else."""
         if not isinstance(arguments, dict) or not isinstance(arguments.get("name"), str):
             return "bad_arguments"
         given = arguments.get("arguments", {})
@@ -338,9 +248,6 @@ class Snapshot:
         return arguments["name"], given
 
     def refresh_plugins(self, plugins, member_id):
-        """Read the plugins' tools again before the next call: a tool turned off or disconnected since
-        can no longer be called, listed or not, and one connected since can be found. The list stays as
-        it is (decision 2, above); a grant a snapshot holds is never more than the plugins hold now."""
         if self.sealed or plugins is None:
             return
         for alias, tool in self.pool.by_alias.items() if self.pool else ():
@@ -371,9 +278,6 @@ class Snapshot:
                     self.refs[alias] = ToolRef(MCP, tool.key, tool.server, tool.name, tool.tier)
 
     def refresh_computer(self, plugins, member_id):
-        """Refresh this member's computer offer after driver discovery: the one change the
-        list takes while a task runs, since the computer's tools are the member's own machine (for a CLI
-        brain, a separate MCP server). Returns whether the listed tools changed."""
         if self.sealed:
             return False
         before = {item["function"]["name"]: item for item in self.definitions
@@ -388,7 +292,7 @@ class Snapshot:
         self.pool = make_offer([*kept, *computer])
         self._list([alias for alias, tool in self.pool.by_alias.items()
                     if tool.server == "computer" and (alias in listed or not tool.deferred)])
-        for alias in old - listed:  # found and called through use_tool: callable still, and still not listed
+        for alias in old - listed:
             if self.pool is not None and alias in self.pool.by_alias:
                 self.reveal(alias)
         self.definitions.sort(key=lambda item: item["function"]["name"])
@@ -397,10 +301,6 @@ class Snapshot:
         return after != before
 
     def find(self, query: str) -> tuple[list[dict[str, Any]], list[str]]:
-        """The tools of the task that are not listed and fit `query` best, by their words: their
-        definitions, and the lines the model reads (each tool's name, description and input schema).
-        Nothing is listed: a found tool is called with use_tool. The calendar is listed already, but a
-        model that looks for one by the owner's words is told it is there, not sent to connect another."""
         query = query.strip()
         listed = self.listed()
         if query in listed:
@@ -419,8 +319,6 @@ class Snapshot:
                      or name in self.management and (not matching or name in matching)}
             tools.update({alias: self.pool.by_alias[alias] for alias in (self.pool.by_alias if self.pool else ())
                           if alias in hidden})
-            # One ranking for Raphael's own tools and the connections': a weak match of one never crowds out a
-            # strong match of the other (searching is the only way to a connection's tools).
             name_of = {id(tool): name for name, tool in tools.items()}
             chosen = [name_of[id(tool)] for score, tool in scored(list(tools.values()), query)
                       if score > 0 or name_of[id(tool)] in matching][:FIND_MAX]
@@ -450,21 +348,6 @@ def take_snapshot(
     owner_screen: bool = False,
     child: bool = False,
 ) -> Snapshot:
-    """The tools a task starting now may use. What is listed follows the member and the kind of work,
-    never the request (decision 2, above): with `memory`, the memory's tools that read too (the
-    conversation search only with `history`: a room's turn has no conversation of its own); in the
-    owner's own chat (`interactive`) the harness's tools for the owner at the PC, with the owner's
-    management found (`owner_management`); in the background the owner's questions, routines and the
-    memory's own tools, with member management found when the work is private
-    (`background_management`); a routine's run (`routine`) lists the team reads too. A plugin that fails to list its tools is left out. Every speaker shares
-    the enabled tools and connections; `team` are the team tools allowed by the request's depth and
-    cycle guards (`agent.team`: asking another member, adding one), T1 like the plugins' tools that are
-    on. `turned_off` are the tools of Raphael's own that the owner switched off (`Tools.turned_off`):
-    they are not offered, whatever the task or the speaker. `owner_screen` is true for a quick question and only for it:
-    the commands for this computer and the run on the owner's desktop (`computer`) are offered to no other turn, task or
-    routine, and what those show on a screen the member's own computer shows. The hidden local commands
-    (`computer.local_tools`) are every turn's and task's. A sub-worker a member started (`child`, `agent.delegate`) has the
-    member's tools without the ones that speak to the owner, start work, write memory or manage members."""
     from ..computer.suggestions import SUGGEST_COMPUTER_KEY
 
     def tool_allowed(key):
@@ -493,26 +376,17 @@ def take_snapshot(
             own(name, Tier.T0, _DEFINITIONS[name])
     for name in team:
         if name == "create_member":
-            # The management catalog offers member_create to every owner-private chat.
-            # Its legacy team alias must not consume a second native tool slot.
             continue
         if name in FOUND_TEAM_TOOLS:
-            # Found, not listed: the default prompt is held to a size budget (R-STOP-02, R-DELEGATE-01), and a member uses these seldom.
             snapshot.work[name] = {key: value for key, value in worker_definition(name)["function"].items() if key != "name"}
         elif name in TEAM_TOOLS:
             snapshot.refs[name] = ToolRef(BUILTIN, name, BUILTIN_SERVER, name, TEAM_TIER)
             snapshot.definitions.append(worker_definition(name))
-    # What every path has, a task that runs by itself too: the owner's daily routine adds what it finds to today.
-    # A sub-worker (`child`, R-DELEGATE-02) has the calendar to read and no card, routine, memory or team tool: it never speaks to
-    # the owner by itself and never starts work of its own.
     everywhere = ((CALENDAR_LIST,) if child else
                   ("self_check", "raphael_help", *CALENDAR_TOOLS, "connections_list",
                    *((*sorted(BACKGROUND_TOOLS), *sorted(ROUTINE_TOOLS)) if not interactive else ())))
     for name in everywhere:
         native(name, HARNESS_DEFINITIONS[name])
-    # Work that runs by itself reads the team as its member does in the conversation (`team_overview`, `team_work`: reads
-    # only, T0): a routine's run lists them, as a conversation does, because its instructions name them (a health check
-    # called them and got `unknown_tool`, four times); other background work finds them.
     for name in () if interactive or child else sorted(TEAM_READS):
         if routine:
             own(name, harness_tool(name).tier, HARNESS_DEFINITIONS[name])
@@ -527,8 +401,6 @@ def take_snapshot(
                 if owner_management:
                     snapshot.management[name] = item
                 continue
-            # These show things on the owner's own screen: only a quick question has them (R-PC-01). There they stand
-            # beside the member's own computer, and the owner's words choose (`persona._OWNER_PC_RULES`).
             if not owner_screen and (name == "computer" or name in COMMANDS):
                 continue
             native(name, item)
@@ -547,11 +419,11 @@ def take_snapshot(
                 if (tool.tier <= max_tier or getattr(plugins, "is_computer_tool", lambda key: False)(tool.key))
                 and tool_allowed(tool.key)
             ]
-        except Exception:  # a plugin that breaks leaves its tools out, not the task
+        except Exception:
             tools = []
         pool = make_offer(tools)
         clash = set(pool.by_alias) & TAKEN
-        if clash:  # a plugin's tool never takes the name of one of Raphael's own
+        if clash:
             pool = make_offer([tool for alias, tool in pool.by_alias.items() if alias not in clash])
         snapshot.pool = pool
         snapshot._list([alias for alias, tool in pool.by_alias.items() if tool.pinned and not tool.deferred])

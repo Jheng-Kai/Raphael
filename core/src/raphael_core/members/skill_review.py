@@ -1,21 +1,3 @@
-"""The skill review: how a member learns skills, and how seldom it may.
-
-How it works: a counter of model-loop iterations of
-work (`skills.creation_nudge_interval`, 10) that is reset whenever `skill_manage` is used and whenever a review is
-started; at the end of a turn that finished normally, once the counter reaches the interval, a review of the
-conversation runs after the answer was delivered, never for cron turns. The review prefers patching the skill that was
-used to extending an umbrella skill to creating a new class-level skill, and keeps out of the library what is not a
-durable procedure.
-
-What keeps the frequency down: at most one NEW skill per
-member per day (changes are not capped), at least six hours between two reviews of a member, and a new skill whose
-name or description is near an existing one becomes a change to that one (`skill_names.similar_skill`, no model).
-
-The core does not record model-loop iterations, so the iterations of real work are the steps a turn took (tool,
-command, computer), without the steps that only read skills, memory, the time or the team (`NON_WORK_TOOLS`): a chat
-that used no tool counts nothing, however long it is. The review runs on the member's own brain, tool-less.
-"""
-
 import asyncio
 import json
 import logging
@@ -29,17 +11,11 @@ from .skills import NEW_SKILL_CAP
 
 logger = logging.getLogger(__name__)
 
-# The steps of real work, since the last review or `skill_manage`, that
-# make a review due.
 NUDGE_INTERVAL = 10
-# Two reviews of one member are at least this far apart, so that skills are not made too often.
 REVIEW_GAP_MS = 6 * 3600_000
-# A review that failed three times pauses for this long.
 FAILURE_PAUSE_MS = 6 * 3600_000
 MAX_CHANGES = 3
-# Characters of existing skill documents the review is shown whole. Every skill's name and description is shown.
 BODY_BUDGET = 24000
-# Steps that only read skills, memory, the time or the team: they are not work.
 NON_WORK_TOOLS = frozenset({
     "skill_read", "skills_list", "skill_manage", "memory_update", "memory_log", "session_search", "session_read",
     "local_time", "self_check", "raphael_help", "find_tools", "team_overview", "work_status", "room_list",
@@ -88,13 +64,10 @@ lesson and its description let you write its complete new document, otherwise le
 
 
 def work_iterations(steps):
-    """The steps of one turn that are real work: a tool, a command or a step on the desktop, not a read of skills,
-    memory, the time or the team."""
     return sum(1 for step in steps if step.kind in _WORK_KINDS and not (step.kind == "tool" and step.tool in NON_WORK_TOOLS))
 
 
 def _renamed(text, name):
-    """`text` with the name of its frontmatter set to `name` (a change keeps the existing name)."""
     return re.sub(r"(?m)^name:[ \t]*.*$", lambda _: f"name: {name}", text, count=1)
 
 
@@ -107,9 +80,6 @@ class SkillReview:
         return f"skills:{member}:{field}"
 
     def _migrate(self):
-        """The earlier version kept its marks per conversation (`skills:<member>:<conversation>:<field>`). Now a member has
-        one count: its newest mark carries over, and the old failure marks are dropped, so that they do not keep the
-        health check at "attention" for ever."""
         try:
             old = [(key, int(value)) for key, value in self.memory._conn.execute("SELECT key, value FROM memory_state WHERE key LIKE 'skills:%:%:%'")
                    if len(key.split(":")) == 4]
@@ -120,11 +90,10 @@ class SkillReview:
                     self.memory._set_state(mine, max(value, self.memory._state(mine)))
             with self.memory._conn:
                 self.memory._conn.executemany("DELETE FROM memory_state WHERE key = ?", [(key,) for key, _ in old])
-        except Exception as error:  # a memory without its table (a test) or a mark that is not a number
+        except Exception as error:
             logger.info("Skill review marks were not migrated: %s", type(error).__name__)
 
     def _through(self, member):
-        """The last turn already counted for `member`."""
         return self.memory._state(self._key(member, "through"))
 
     def _members(self):
@@ -136,8 +105,6 @@ class SkillReview:
         return turn.status == "done" and turn.route not in ("exchange", "routine") and turn.source not in ("routine", "member")
 
     def pending(self, member):
-        """(turns, steps) once the work since the last review reaches `NUDGE_INTERVAL`, else None. Decided at the end of
-        a turn that finished normally: the newest turn of the thread is the owner's, and done."""
         memory, history = self.memory, self.members._history
         if not self.members.member_exists(member):
             return None
@@ -148,13 +115,12 @@ class SkillReview:
             return None
         newest = history.after(0, limit=1, member_id=member)
         if not newest or not self._counts(newest[-1]):
-            return None  # running, interrupted, failed, a routine's or a colleague's turn: not the end of a normal turn
+            return None
         turns = [turn for turn in history.after(self._through(member), member_id=member) if self._counts(turn)]
         steps = history.steps(turn.id for turn in turns)
         count = 0
         for turn in turns:
             made = steps.get(turn.id, ())
-            # Using skill_manage restarts the count.
             count = 0 if any(step.tool == "skill_manage" and step.outcome == "ok" for step in made) else count + work_iterations(made)
         return (turns, steps) if turns and count >= NUDGE_INTERVAL else None
 
@@ -165,7 +131,6 @@ class SkillReview:
                 yield member, *found
 
     def retry_delay_s(self):
-        """Wake the shared memory timer when a persisted review pause ends."""
         delays = []
         for key, value in self.memory._conn.execute("SELECT key,value FROM memory_state WHERE key LIKE 'skills:%:retry_at'"):
             if self.memory._state(key.rsplit(":", 1)[0] + ":failures") >= 3 and int(value) > self.memory._now_ms():
@@ -179,7 +144,6 @@ class SkillReview:
         for member, turns, steps in list(self.waiting()):
             if not self.memory.may_spend(member):
                 continue
-            # A review restarts the count and the gap when it starts, whatever comes of it.
             self.memory._set_state(self._key(member, "through"), turns[-1].id)
             self.memory._set_state(self._key(member, "review_at"), self.memory._now_ms())
             failure_key = self._key(member, "failures")
@@ -188,7 +152,6 @@ class SkillReview:
                 await self._review(member, turns, steps, clears)
                 self.memory._set_state(failure_key, 0)
             except Exception as error:
-                # Persist a bounded pause, never a permanent stop, across app restarts.
                 failures = self.memory._state(failure_key) + 1
                 self.memory._set_state(failure_key, failures)
                 if failures >= 3:
@@ -201,7 +164,6 @@ class SkillReview:
         owned = cap.owned_skills(member)
         shared = [skill for skill in cap.skills(member) if skill.get("shared")]
         documents, remaining = {}, BODY_BUDGET
-        # Bodies are budgeted, newest work first; every skill's name and description is always shown.
         for skill in sorted(owned, key=lambda s: s.get("updated_at") or "", reverse=True):
             document = cap.document(member, skill["id"])[1]
             if len(document) <= remaining:
@@ -226,7 +188,6 @@ class SkillReview:
             raise ValueError("invalid skill review")
         if clears != self.memory._turn_clears or not self.members.member_exists(member):
             return
-        # Recheck the thread after awaiting the brain; deletion or Stop invalidates it.
         latest = self.members._history.get(turns[-1].id)
         if latest is None or latest.status != "done":
             return
@@ -244,12 +205,12 @@ class SkillReview:
                     if near["id"] not in documents:
                         logger.info("Skill review: a new skill near one whose document was not shown was left out: member=%d", member)
                         continue
-                    identifier = near["id"]  # a near-duplicate is a change to the skill it is near
+                    identifier = near["id"]
                 elif not allowed_new:
                     logger.info("Skill review: a new skill was left out, one was learned in the last day: member=%d", member)
                     continue
                 else:
-                    allowed_new = False  # one new skill a day
+                    allowed_new = False
             elif type(identifier) is not int or identifier not in by_id:
                 raise ValueError("invalid skill target")
             args = {"text": text, "provenance": "learned"}

@@ -1,4 +1,3 @@
-// Present installed skill provenance without exposing transport or cache internals.
 import { formatDate } from "./format";
 import { t } from "./i18n";
 import type { MemberSkill } from "./types";
@@ -14,7 +13,6 @@ export function skillSourceLabel(source: string, plugin?: string, version?: stri
   return path.replace(/^.*(?=\/\.(?:claude|codex|agents)\/(?:skills|plugins)(?:\/|$))/i, "~");
 }
 
-/** One origin line is shared by library rows, member resources and skill dialogs. */
 export function skillOriginLabel(skill: Pick<MemberSkill, "source" | "plugin" | "plugin_version" | "provenance" | "learned_at" | "shared">): string {
   const learned = skill.provenance === "learned" || skill.source === "learned";
   const origin = learned ? (skill.learned_at ? t("skills.learnedAt", { p0: formatDate(skill.learned_at) }) : t("skills.learned"))

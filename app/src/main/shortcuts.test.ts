@@ -22,7 +22,6 @@ test.each(["input", "textarea", "select", "div[contenteditable]", "div[role=text
   expect(press(field, "f")).toBe("find");
   expect(press(field, "F", { shiftKey: true })).toBe("search");
   for (const digit of ["1", "5", "9"]) expect(press(field, digit)).toBe(`member:${digit}`);
-  // What a field uses itself, Alt+arrows and a combination with another modifier stay with the text.
   for (const key of ["a", "c", "v", "x", "z", "y", "Enter", "ArrowLeft", "ArrowRight", "Backspace", "0"]) expect(press(field, key)).toBeNull();
   for (const key of ["z", "Z"]) expect(press(field, key, { shiftKey: true })).toBeNull();
   expect(press(field, "n", { shiftKey: true })).toBeNull();
@@ -41,17 +40,14 @@ test("the composer's editor keeps Ctrl+B (bold) and Ctrl+K (link), and every oth
     expect(press(target, "b"), "bold").toBeNull();
     expect(press(target, "k"), "link").toBeNull();
     expect(press(target, "B", { shiftKey: true }), "quote").toBeNull();
-    // The palette is still one key away, and what no format uses stays the window's.
     expect(press(target, "P", { shiftKey: true })).toBe("palette");
     expect(press(target, "n")).toBe("new");
     expect(press(target, "f")).toBe("find");
     expect(press(target, "3")).toBe("member:3");
   }
-  // Outside the editor, in a plain field and on the page, B is the sidebar and K the palette, as before.
   const plain = document.createElement("input");
   document.body.append(plain);
   for (const target of [plain, document.body]) { expect(press(target, "b")).toBe("sidebar"); expect(press(target, "k")).toBe("palette"); }
-  // A ⌘ on a Mac is the same.
   const mac = (target: HTMLElement, key: string) => { const event = new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true }); target.dispatchEvent(event); return shortcut(event, true); };
   expect(mac(editor, "b")).toBeNull();
   expect(mac(editor, "k")).toBeNull();
@@ -123,18 +119,15 @@ test("on a Mac the window's shortcuts are ⌘'s, and Control stays with the text
   expect(mac("b")).toBe("sidebar");
   expect(mac("n")).toBe("new");
   expect(mac("3")).toBe("member:3");
-  // ⌃K deletes to the end of the line, ⌃F and ⌃B move the caret, ⌃N goes down a line.
   for (const key of ["k", "f", "b", "n", "1"]) expect(mac(key, { metaKey: false, ctrlKey: true }), key).toBeNull();
   expect(mac("k", { ctrlKey: true })).toBeNull();
   for (const key of ["a", "c", "v", "x", "z"]) expect(mac(key)).toBeNull();
 });
 
 test("letters and digits are found by their place, so another keyboard layout reaches them", () => {
-  // A Russian layout types л on K and а on F.
   expect(press(document.body, "л", { code: "KeyK" })).toBe("palette");
   expect(press(document.body, "а", { code: "KeyF" })).toBe("find");
   expect(press(document.body, "1", { code: "Digit1" })).toBe("member:1");
-  // Dvorak types f on the key QWERTY calls Y, and u on its F: the letter typed decides.
   expect(press(document.body, "f", { code: "KeyY" })).toBe("find");
   expect(press(document.body, "u", { code: "KeyF" })).toBeNull();
 });

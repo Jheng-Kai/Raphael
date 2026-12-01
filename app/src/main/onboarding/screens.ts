@@ -1,7 +1,3 @@
-// What each screen of the guide looks like, as HTML for a given state. Each screen is one calm centred column, with a consistent structure: a title, the choice it is about (tiles in a grid, or rows), and, drawn by
-// mount.ts, one wide black pill under it with a round arrow beside it for the way back. Nothing here reads the window or
-// the core, so a screen can be drawn from made-up data (the browser check does).
-
 import { getLocale, t } from "../i18n";
 import type { MessageKey } from "../i18n/zh-TW";
 
@@ -18,13 +14,7 @@ import { btn, esc, fieldHTML, ico, st } from "../ui";
 
 export type GuideStep = "welcome" | "slime" | "tools" | "services" | "abilities";
 
-/** A slime floating by a step's title: who it is, where (from the column's left or right edge, and down from the
- * title's top) and how large. */
 interface Floater { avatar: string; side: "left" | "right"; x: number; y: number; px: number }
-/**
- * The team's own characters float by each step's title: different ones on
- * every step, never in the same places.
- */
 const FLOATERS: Record<Exclude<GuideStep, "welcome" | "slime">, readonly Floater[]> = {
   tools: [
     { avatar: "slime:goggles-green", side: "left", x: 2, y: 2, px: 42 },
@@ -43,25 +33,16 @@ const FLOATERS: Record<Exclude<GuideStep, "welcome" | "slime">, readonly Floater
   ],
 };
 
-/** The decoration around a title: it takes no room and no part in the reading order. */
 function floaters(step: Exclude<GuideStep, "welcome" | "slime">): string {
   const one = (floater: Floater, index: number): string =>
     `<span class="ob-fl" style="${floater.side}:${floater.x}%;top:${floater.y}px">${slimeFaceHTML({ id: -1 - index, avatar: floater.avatar }, floater.px)}</span>`;
   return `<div class="ob-floaters" aria-hidden="true">${FLOATERS[step].map(one).join("")}</div>`;
 }
 
-/** The title of a screen; what the step is for is the choice itself, never a line under it. */
 export const head = (title: string, step?: Exclude<GuideStep, "welcome" | "slime">): string => (step ? floaters(step) : "") + `<h2 tabindex="-1">${esc(title)}</h2>`;
 
-/** A check in a small black square, on a tile that is chosen or ready; `word` is what a reader hears. */
 const tick = (word: string): string => `<span class="ob-tick" role="img" aria-label="${esc(word)}">${ico("check")}</span>`;
 
-/**
- * One tile of a choice, one row as a store's app is: the mark in its square, the name over one quiet line that never wraps, and on the right the control,
- * then the check when the tile is `on` (the word a reader hears for it). A `wide` tile spans its row and its line may
- * wrap; an `entry` tile (a key or an address being typed) spans it too, with its fields and buttons under its name, so
- * a narrow window never squeezes its words into a sliver.
- */
 function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; control?: string; on?: string; wide?: boolean; entry?: boolean }): string {
   const line = o.lineHTML ?? (o.line ? esc(o.line) : "");
   return (
@@ -75,10 +56,6 @@ function tile(o: { id: string; mark: string; name: string; line?: string; lineHT
 
 const alert = (html: string): string => `<div class="ob-alert" role="alert">${html}</div>`;
 
-// ---------- welcome ----------
-
-/** What the welcome types: something the owner might ask, and Raphael's answer in its own manner,
- * 告。, 解。 or 否。 — what the team can do, said by it rather than a slogan. */
 export const DEMOS = [
   ["onboarding.demo1Ask", "onboarding.demo1Reply"], ["onboarding.demo2Ask", "onboarding.demo2Reply"],
   ["onboarding.demo3Ask", "onboarding.demo3Reply"], ["onboarding.demo4Ask", "onboarding.demo4Reply"],
@@ -87,14 +64,7 @@ export const DEMOS = [
 export const demoAsk = (demo: (typeof DEMOS)[number]): string => t(demo[0]);
 export const demoReply = (demo: (typeof DEMOS)[number]): string => t(demo[1]);
 
-/**
- * Raphael's emblem (the canvas is drawn by mount.ts with the same renderer as the voice screen), its name, and under it
- * an ask being typed with its answer: mount.ts types, deletes and moves on; with reduced motion the first pair stands.
- * A reader hears one sentence of what the team does instead. The language is chosen at the window's top left.
- */
 export function welcomeHTML(): string {
-  // Its name is one wordmark for every language, 「智慧之王ラファエル」,
-  // inked in the theme's colour through a mask; a reader hears the name in the window's language.
   return (
     `<div class="ob-emblem" aria-hidden="true"><canvas class="ob-emb"></canvas></div>` +
     `<h2 tabindex="-1" class="ob-wordmark"><span class="ob-wm" aria-hidden="true"></span><span class="ob-name">${esc(t("onboarding.welcomeTitle"))}</span></h2>` +
@@ -104,38 +74,24 @@ export function welcomeHTML(): string {
   );
 }
 
-// ---------- the first slime ----------
-
-/** The longest name the guide takes for the first slime. */
 export const FIRST_NAME_MAX = 16;
 
-/** The size of the first slime on its step: larger than any face of the app, it is the one being made. */
 export const FIRST_FACE_PX = 112;
 
-/** The first slime as the step has it: the name typed so far and the slime chosen. */
 export interface FirstSlimeView { name: string; avatar: string; busy: boolean }
 
-/** The face alone, which a press in the picker draws again. It wears the chief's crown: the core makes the first slime the chief. */
 export const firstFaceHTML = (avatar: string): string => slimeFaceHTML({ id: -1, avatar, crowned: true }, FIRST_FACE_PX);
 
-/**
- * The owner's first slime, a member of their own who is their chief of staff from then on (Raphael is the app's, not this
- * slime): the slime large, its name under it (the one thing asked: the way on waits for it), and under that the members' own
- * slime picker (slime-tabs.ts), the same one the member settings and 新增角色 open. Its look starts as the picker's first.
- */
 export function firstSlimeHTML(v: FirstSlimeView): string {
   return (
     head(t("onboarding.slimeTitle")) +
     `<div class="ob-main ob-first">` +
     `<div class="ob-first-face" data-ob-face>${firstFaceHTML(v.avatar)}</div>` +
     `<div class="ob-find ob-first-name">${fieldHTML(t("members.name"), v.name, { id: "ob-first-name", max: FIRST_NAME_MAX, disabled: v.busy })}</div>` +
-    // The picker's rules belong to `.menu.mb-avpop` (slime.css); the step stands it in the column and takes off only the popover's chrome.
     `<div class="menu mb-avpop ob-first-picker" role="group" aria-label="${esc(t("settings.avatar"))}">${slimePickerHTML(v.avatar, esc)}</div>` +
     `</div>`
   );
 }
-
-// ---------- 1. the AI tools ----------
 
 type ToolId = "chatgpt" | (typeof CLIS)[number]["id"];
 
@@ -143,17 +99,13 @@ export interface ToolCard {
   id: ToolId;
   mark: string;
   name: string;
-  /** The quiet line: what the account is at, or who it is. */
   line: string;
-  /** The tool is signed in and ready. */
   ready: boolean;
-  /** The one button the card has when it is not: its label and the hook the account controller listens to. */
   action: { label: string; attrs: string } | null;
 }
 
 const versionOf = (text: string | undefined): string => text?.match(/\d+(?:\.\d+)+(?:[-+][\w.-]+)?/)?.[0] ?? "";
 
-/** The subscription accounts as cards, from the account controller's view. */
 export function toolCards(v: CliBrainsView): ToolCard[] {
   const waiting = v.state !== "ready";
   const waitLine = t(v.state === "loading" ? "common.loading" : "missing.cli");
@@ -165,7 +117,6 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
       id: "chatgpt",
       mark: providerMark("openai"),
       name: "ChatGPT",
-      // Signed in, the account is the line: the check already says it is ready.
       line: waiting ? waitLine : signing ? t("brains.chatgptSigning") : signedIn ? chatgpt?.email || t("brains.usingPlan") : chatgpt?.signed_in ? t("brains.chatgptNoPlan") : t("brains.signedOut"),
       ready: !waiting && signedIn,
       action: waiting || signedIn ? null : signing ? { label: t("common.cancel"), attrs: ' data-chatgpt="cancel" data-k="chatgpt:cancel"' } : { label: t("providers.connect"), attrs: ' data-chatgpt="sign-in" data-k="chatgpt:sign-in"' },
@@ -174,14 +125,12 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
   for (const known of CLIS) {
     const cli = v.clis.find((c) => c.id === known.id);
     const ready = !waiting && !!cli?.available;
-    // Every tile of the guide says 連接 for the same act, whatever kind of tool it is.
     const label = t(cli?.installed ? "providers.connect" : "brains.install");
     const version = versionOf(cli?.version);
     cards.push({
       id: known.id,
       mark: providerMark(known.mark),
       name: known.name,
-      // Every tile has its quiet line, so the names stand at one height: a ready tool says so, with its version.
       line: waiting ? waitLine : ready ? [t("brains.ready"), version].filter(Boolean).join(" · ") : t(cli?.disconnected ? "brains.disconnected" : !cli?.installed ? "brains.missing" : "brains.signedOut"),
       ready,
       action: waiting || ready ? null : { label, attrs: ` data-cli="${known.id}" data-k="cli:${known.id}" aria-label="${esc(`${label} ${known.name}`)}"${v.busy ? " disabled" : ""}` },
@@ -193,10 +142,6 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
 const toolTile = (card: ToolCard): string =>
   tile({ id: card.id, mark: card.mark, name: card.name, line: card.line, on: card.ready ? t("brains.ready") : undefined, control: !card.ready && card.action ? btn(esc(card.action.label), "sm", card.action.attrs) : "" });
 
-/**
- * A key typed in a wide tile: the masked field, 「取消」 and 「貼上」 (「檢查中…」 while it is checked): Composio's. A key is sent
- * by Enter or 貼上 only.
- */
 function keyEntry(o: { id: string; placeholder: string; label: string; busy: boolean; invalid: boolean; cancel: string; paste: string }): string {
   return (
     fieldHTML(o.placeholder, "", { label: o.label, id: o.id, type: "password", invalid: o.invalid, disabled: o.busy }) +
@@ -205,12 +150,6 @@ function keyEntry(o: { id: string; placeholder: string; label: string; busy: boo
   );
 }
 
-/**
- * Every provider the app can connect, as tiles, from the core's catalog (the same as Settings › 模型's 新增供應商):
- * the guide is for everyone, not only the providers one owner uses. A tile's button opens the same editor as Settings, for
- * OpenRouter as for any other: it is one gateway among them, with no key tile of its own. ChatGPT is a sign-in among the
- * accounts.
- */
 const GROUP_TITLE: Record<ProviderKind["group"], MessageKey> = { official: "providers.official", gateway: "providers.gateway", local: "providers.local" };
 
 function providerTile(kind: ProviderKind, v: ProvidersView): string {
@@ -223,14 +162,8 @@ function providerTile(kind: ProviderKind, v: ProvidersView): string {
 
 const tr = t as unknown as (key: MessageKey) => string;
 
-/** One AI tool the guide offers, whatever kind it is: a subscription account or a catalog provider. */
 interface ToolTile { id: string; name: string; group: "accounts" | ProviderKind["group"]; html: string }
 
-/**
- * The tools most people reach for, the same for everyone: the subscription accounts most people have, then the official API
- * keys. A gateway such as OpenRouter stands with the gateways. The guide is a store: it never orders itself by what one owner
- * has set up.
- */
 export const POPULAR_TOOLS = ["chatgpt", "claude", "codex", "provider:openai", "provider:anthropic", "provider:google"] as const;
 const GROUPS = ["accounts", "official", "gateway", "local"] as const;
 const groupTitle = (group: ToolTile["group"]): string => (group === "accounts" ? t("brains.accounts") : tr(GROUP_TITLE[group]));
@@ -247,10 +180,6 @@ function toolTiles(accounts: CliBrainsView, providers: ProvidersView): ToolTile[
 
 const toolGrid = (tiles: readonly ToolTile[], attrs: string): string => `<div class="ob-grid"${attrs}>${tiles.map((tile) => tile.html).join("")}</div>`;
 
-/**
- * The tools as a store: 熱門 first, then every other tool under its kind, each kind by name; a search shows the tools whose
- * name it finds (typos forgiven, R-FIND-01) in one grid instead.
- */
 export function toolsListHTML(accounts: CliBrainsView, providers: ProvidersView = emptyProvidersView(), query = ""): string {
   const tiles = toolTiles(accounts, providers);
   const wanted = query.trim();
@@ -279,13 +208,8 @@ export function toolsHTML(accounts: CliBrainsView, accountError: string, provide
   );
 }
 
-// ---------- 2. the services ----------
-
-/** Composio, as the services step knows it. The key itself is never held here. */
 export interface ComposioView {
-  /** Whether a key is set; null until the core has said, and then the card is not drawn. */
   configured: boolean | null;
-  /** The key's field is open. */
   entering: boolean;
   busy: boolean;
   error: string | null;
@@ -293,29 +217,19 @@ export interface ComposioView {
 
 export const emptyComposioView = (): ComposioView => ({ configured: null, entering: false, busy: false, error: null });
 
-/** The own-server app (n8n) whose address and key are being typed in its tile. */
 export interface ServerEntry { id: string; busy: boolean; error: string | null }
 
 export interface ServicesState {
-  /** Every app the guide can add (mergeServices): what is shown before a search is the popular sign-in ones. */
   services: StoreService[] | "loading" | "failed";
-  /** The service whose login is open in the browser. */
   waiting: string | null;
-  /** A login that did not come through. */
   failed: string | null;
-  /** What the search box holds. */
   query?: string;
   composio?: ComposioView;
   server?: ServerEntry | null;
 }
 
-/** The most a search shows: the nearest matches, the rest of the store being in 「連接」 afterwards. */
 const FOUND_SHOWN = 30;
 
-/**
- * The services whose name or id the search finds: as typed (by letters, not by case or spacing), or, when none is,
- * the names it nearly spells, nearest first (typos forgiven, R-FIND-01).
- */
 export function matchServices(services: readonly StoreService[], query: string): StoreService[] {
   const text = (value: string): string => value.toLowerCase().replace(/\s+/g, "");
   const wanted = text(query.trim());
@@ -328,11 +242,6 @@ export function matchServices(services: readonly StoreService[], query: string):
 
 const summaryOf = (s: StoreService): string => s.summary[getLocale()] ?? s.summary.en ?? "";
 
-/**
- * One app's tile. An app that asks only a sign-in is one button: pressing the tile opens its login. One that asks for
- * the owner's own key or developer app has 「加入」, which opens the store's own form; an app on the owner's own server
- * (n8n) has 「加入」 too, and its address and key are then typed across its row.
- */
 function serviceTile(s: StoreService, v: ServicesState): string {
   const mark = entryIcon(s, "md");
   const own = ownServerForm(s.id);
@@ -346,7 +255,6 @@ function serviceTile(s: StoreService, v: ServicesState): string {
     const act = own ? "server-open" : "conn-setup";
     return tile({ id: s.id, mark, name: s.name, line: need, control: btn(esc(t("conn.join")), "sm", ` data-ob="${act}" data-service="${esc(s.id)}" aria-label="${esc(`${t("conn.join")} ${s.name}`)}"${v.waiting || v.server?.busy ? " disabled" : ""}`) });
   }
-  // The whole tile is the sign-in button; the word on its right says what pressing it does.
   return (
     `<button type="button" class="btn ob-tile pick" data-item="${esc(s.id)}" data-ob="conn-login" data-id="${esc(s.id)}" data-service="${esc(s.id)}"` +
     ` aria-label="${esc(`${t("onboarding.connLogin")} ${s.name}`)}"${v.waiting ? " disabled" : ""}>` +
@@ -355,7 +263,6 @@ function serviceTile(s: StoreService, v: ServicesState): string {
   );
 }
 
-/** An own-server app being added: its address and its key across its row, then 「取消」 and 「連接」. */
 function serverTile(s: StoreService, mark: string, own: NonNullable<ReturnType<typeof ownServerForm>>, entry: ServerEntry): string {
   const off = entry.busy ? " disabled" : "";
   const control =
@@ -366,9 +273,6 @@ function serverTile(s: StoreService, mark: string, own: NonNullable<ReturnType<t
   return tile({ id: s.id, mark, name: s.name, line: t("store.leadOwnServer", { p0: s.name }), control, entry: true }) + (entry.error ? alert(st("err", entry.error)) : "");
 }
 
-/**
- * Composio, before its key is set: one card across the step that unlocks the store's other apps. Its key is typed in the card, as OpenRouter's is on the first step.
- */
 function composioTile(c: ComposioView): string {
   const entering = c.entering || c.busy || c.error !== null;
   const control = entering
@@ -383,10 +287,6 @@ function composioTile(c: ComposioView): string {
   );
 }
 
-/**
- * What the grid holds: before a search, the popular apps that ask only a sign-in; with one, every app it finds,
- * whatever it asks, or a word that none does.
- */
 export function serviceTilesHTML(v: ServicesState): string {
   if (!Array.isArray(v.services)) return "";
   const shown = v.query?.trim()
@@ -395,7 +295,6 @@ export function serviceTilesHTML(v: ServicesState): string {
   return shown.length ? shown.map((s) => serviceTile(s, v)).join("") : `<p class="ob-state">${esc(t("onboarding.connNone"))}</p>`;
 }
 
-/** The heading over the grid: what it is, so without Composio it says these need none. */
 const servicesHeading = (v: ServicesState): string =>
   v.query?.trim() ? "" : `<h3 class="ob-section" data-ob-services-title>${esc(t(v.composio?.configured === false ? "onboarding.connBuiltin" : "onboarding.popular"))}</h3>`;
 
@@ -412,17 +311,10 @@ export function servicesHTML(v: ServicesState): string {
   return head(t("onboarding.connTitle"), "services") + `<div class="ob-main" id="ob-conn">${body}</div>`;
 }
 
-/** The heading, the grid and a login's failure: what a search or a login redraws, leaving the field and Composio's card be. */
 export function servicesListHTML(v: ServicesState): string {
   return servicesHeading(v) + `<div class="ob-grid" data-ob-services>${serviceTilesHTML(v)}</div>` + (v.failed ? alert(st("err", v.failed)) : "");
 }
 
-// ---------- 3. the abilities ----------
-
-/**
- * The abilities the members share, as the same rows and dialogs as Settings › 工具 (services.ts): each says what it
- * uses now and opens the choice of service, its key and its model.
- */
 export function abilitiesHTML(services: string): string {
   return head(t("onboarding.abilitiesTitle"), "abilities") + `<div class="ob-main" data-ob-abilities>${services}</div>`;
 }

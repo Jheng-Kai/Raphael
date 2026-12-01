@@ -1,5 +1,3 @@
-"""Schema 102: Raphael keeps one conversation; its quick conversation is folded into its main one."""
-
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -27,7 +25,6 @@ def migrate(conn):
 
 
 def conversation(conn, kind, *, title="", created=10, updated=20):
-    """A conversation of Raphael's: a fresh database already has its main one, which is set to what is asked."""
     row = conn.execute("SELECT id FROM conversations WHERE member_id = 0 AND kind = 'standard'").fetchone()
     if kind == "standard" and row is not None:
         conn.execute("UPDATE conversations SET title = ?, created_at_ms = ?, updated_at_ms = ? WHERE id = ?", (title, created, updated, row[0]))
@@ -66,7 +63,7 @@ def seed(conn):
     conn.execute("INSERT INTO voice_calls(id,member_id,conversation_id,started_at_ms) VALUES ('call',0,?,1)", (quick,))
     conn.execute("INSERT INTO member_unread(member_id,conversation_id,unread_from) VALUES (0,?,?),(0,?,?)",
                  (main, ids["t_main"], quick, ids["t_quick"]))
-    Sessions(conn)  # the CLI loop makes its own tables on first use
+    Sessions(conn)
     for owner in (main, quick):
         conn.execute("INSERT INTO conversation_context_summaries(conversation_id,text,through_turn_id,updated_at_ms) VALUES (?,'folded',1,1)", (owner,))
         conn.execute("INSERT INTO agent_conversation_cli_sessions(conversation_id,brain,session_id) VALUES (?,'cli:x','thread')", (owner,))
@@ -85,13 +82,10 @@ def test_the_quick_conversation_is_folded_into_the_main_one_with_everything_it_h
     for table in ("pages", "permission_cards", "connect_cards", "voice_calls"):
         assert [row[0] for row in old.execute(f"SELECT conversation_id FROM {table}")] == [main], table
     assert [tuple(row) for row in old.execute("SELECT member_id, conversation_id, unread_from FROM member_unread")] == [(0, main, ids["t_main"])]
-    # the turns keep their IDs, so the conversation reads in the order things were said
     assert [row[0] for row in old.execute("SELECT id FROM agent_turns WHERE conversation_id = ? ORDER BY id", (main,))] == [ids["t_main"], ids["t_quick"]]
-    # the merged conversation is folded again from its turns
     assert old.execute("SELECT COUNT(*) FROM conversation_context_summaries").fetchone()[0] == 0
     assert old.execute("SELECT COUNT(*) FROM agent_conversation_cli_sessions").fetchone()[0] == 0
     assert old.execute("SELECT COUNT(*) FROM agent_conversation_cli_contexts").fetchone()[0] == 0
-    # the generation of the merged conversation moves on and the quick one's goes with it
     assert [tuple(row) for row in old.execute("SELECT conversation_id, generation FROM agent_cli_generations")] == [(main, 4)]
     row = old.execute("SELECT title, created_at_ms, updated_at_ms, is_default FROM conversations WHERE id = ?", (main,)).fetchone()
     assert tuple(row) == ("Plans", 5, 90, 1)
@@ -111,7 +105,7 @@ def test_the_main_conversation_takes_the_quick_ones_title_when_it_has_none(old):
 
 
 def test_the_quick_conversation_becomes_the_main_one_when_raphael_has_none(old):
-    old.execute("DELETE FROM conversations WHERE member_id = 0")  # its slime took the main one in schema 101
+    old.execute("DELETE FROM conversations WHERE member_id = 0")
     quick = conversation(old, "quick", title="Spoken")
     said = turn(old, quick)
     old.execute("INSERT INTO conversation_context_summaries(conversation_id,text,through_turn_id,updated_at_ms) VALUES (?,'folded',?,1)", (quick, said))
@@ -120,7 +114,7 @@ def test_the_quick_conversation_becomes_the_main_one_when_raphael_has_none(old):
     assert [tuple(row) for row in old.execute("SELECT id, kind, is_default FROM conversations")] == [(quick, "standard", 1)]
     assert Conversations(old).main(0) == quick
     assert old.execute("SELECT conversation_id FROM agent_turns WHERE id = ?", (said,)).fetchone()[0] == quick
-    assert old.execute("SELECT COUNT(*) FROM conversation_context_summaries").fetchone()[0] == 1  # nothing was merged: its summary holds
+    assert old.execute("SELECT COUNT(*) FROM conversation_context_summaries").fetchone()[0] == 1
 
 
 def test_the_inbox_goes_on_behind_the_main_conversations_and_a_clashing_request_is_cancelled(old):
@@ -129,8 +123,8 @@ def test_the_inbox_goes_on_behind_the_main_conversations_and_a_clashing_request_
         (main, "running"), (main, "queued"), (main, "queued"), (quick, "running"), (quick, "queued"), (quick, "done")))
     inbox(old, started, main, 1, "started", "a")
     inbox(old, waiting, main, 2, "queued", "b")
-    inbox(old, twin, quick, 1, "queued", "b")           # the same request ID as a waiting one of the main conversation
-    inbox(old, quick_started, quick, 2, "started", "c")  # a second started request in one conversation
+    inbox(old, twin, quick, 1, "queued", "b")
+    inbox(old, quick_started, quick, 2, "started", "c")
     inbox(old, quick_waiting, quick, 3, "queued", "d")
     inbox(old, settled, quick, 4, "terminal", "e")
     old.commit()
@@ -154,8 +148,7 @@ def test_nothing_changes_without_a_quick_conversation_and_it_runs_once(old):
 
 
 def test_every_table_that_names_a_conversation_is_folded_or_dropped_on_purpose(old):
-    """A new table with a conversation_id must be added to the step (or to the dropped ones), never forgotten."""
-    Sessions(old)  # the tables the CLI loop makes on first use hold a conversation too
+    Sessions(old)
     named = set()
     for (table,) in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
         if any(column[1] == "conversation_id" for column in old.execute(f"PRAGMA table_info({table})")):

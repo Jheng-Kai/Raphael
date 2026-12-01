@@ -1,4 +1,3 @@
-"""Durable owner answers. These cards grant no permission to execute an action."""
 import hashlib
 import json
 import re
@@ -45,7 +44,6 @@ def _short_line(value, limit):
 
 
 def question_input(args):
-    """The card a question makes: the owner's choices as labels, with their grey descriptions beside them when any has one."""
     question = args.get("question")
     options = args.get("options", [])
     free_text = args.get("free_text", True)
@@ -71,12 +69,10 @@ def question_input(args):
 
 
 def closed_by_message(said):
-    """What a card settles with when the owner wrote something else instead of answering it."""
     return {"state": "cancelled", "by": "message", "said": said.strip()[:2000]}
 
 
 def model_result(result):
-    """What the member that asked is told of how its question ended, beside the owner's own words."""
     if result.get("by_member") is not None:
         return {"state": "answered", "answer": result.get("answer"), "answered_by": "colleague", "colleague_id": result["by_member"],
                 "note": f"A colleague (member {result['by_member']}), who handed you this task, answered this question; the owner did not. "
@@ -96,9 +92,6 @@ def _split_words(text):
 
 
 def answer_from_text(payload, text, skip_words=("skip", "略過", "略过", "スキップ")):
-    """How a reply typed in a messaging chat answers the card that waits there: by the letters (A, or A and C for a card
-    that takes several), by a label written out, by the skip word, or, when the card takes an answer of the owner's own,
-    by whatever was written. None when it is not an answer and only says something else."""
     options, plain = payload.get("options", []), text.strip()
     if not plain or len(plain) > 4000:
         return None
@@ -208,7 +201,6 @@ class OwnerQuestions:
         return [question for question in self.pending() if self.may_answer(question, answerer)]
 
     def close_for_card(self, card_id):
-        """Settle a card that has already closed, as if its owner had answered with null."""
         rows = self.conn.execute(
             "SELECT id FROM owner_questions WHERE card_id=? AND result IS NULL", (card_id,)
         ).fetchall()
@@ -216,9 +208,6 @@ class OwnerQuestions:
             self.settle(row["id"], {"state": "cancelled"}, answerer=SYSTEM)
 
     def close_for_message(self, *, said, conversation_id=None, member_id=None, room_id=None, thread_id=None, source=None):
-        """The owner wrote something instead of answering: the card that waits in this conversation closes, unanswered,
-        and the member is told what was said. In a messaging chat a reply that names the card's letters or words, or
-        that a card taking the owner's own words can hold, is the answer instead. Returns whether the words were taken as the answer."""
         taken = False
         for question in self.in_conversation(conversation_id=conversation_id, member_id=member_id, room_id=room_id, thread_id=thread_id):
             answered = answer_from_text(question, said) if source else None
@@ -256,7 +245,6 @@ class OwnerQuestions:
             return {"status": self.get(question["id"])["state"]}
         options = question.get("options", [])
         if isinstance(answer, list):
-            # Several rows chosen, and at most one more of the owner's own words when the card takes them.
             chosen = [item.strip() for item in answer if isinstance(item, str)]
             own = [item for item in chosen if item not in options]
             if (not question.get("multiple") or question["kind"] != ASK_OWNER or not chosen or len(chosen) != len(answer)

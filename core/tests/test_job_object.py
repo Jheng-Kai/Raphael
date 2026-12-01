@@ -1,22 +1,8 @@
-"""The worker dies with the app, because it belongs to the core's Job Object.
-
-The shell puts the core in a Windows Job Object that kills what is in it when the last handle to the
-job closes (`app/src-tauri/src/core_process.rs`: KILL_ON_JOB_CLOSE, no breakaway). A process another
-process starts joins the job its parent is in unless it is started with CREATE_BREAKAWAY_FROM_JOB,
-which the worker is not. This test builds such a job, puts a stand-in for the core in it, has the
-stand-in start a worker the way the core does (`connect_process`), and closes the job: the stand-in
-and the worker both have to be gone. (The Rust side has a test of its own that the core is in the
-job; this is the half that the worker's start adds.)
-
-It says nothing of a frozen build, whose executable is started the same way but is not tested here.
-"""
-
 import sys
 
 import pytest
 
 if sys.platform != "win32":
-    # The module declares Win32 functions as it loads, which other systems do not have.
     pytest.skip("Job Objects are Windows", allow_module_level=True)
 
 import ctypes  # noqa: E402
@@ -103,7 +89,6 @@ def new_job():
 
 
 def waits_for(pid):
-    """A handle to wait on the process `pid`, or None if it is already gone."""
     return kernel32.OpenProcess(SYNCHRONIZE, False, pid) or None
 
 
@@ -129,13 +114,13 @@ def test_the_worker_a_process_in_a_job_starts_dies_when_the_job_closes():
             pytest.skip(f"this process may not be put in a job here (error {ctypes.get_last_error()})")
         stand_in.stdin.write("go\n")
         stand_in.stdin.flush()
-        worker_pid = int(stand_in.stdout.readline())  # the worker the stand-in started
+        worker_pid = int(stand_in.stdout.readline())
         worker = waits_for(worker_pid)
         assert worker, "the worker is not running"
         handles.append(worker)
         assert is_running(process) and is_running(worker)
 
-        kernel32.CloseHandle(job)  # the last handle to the job: what the OS does when the app exits
+        kernel32.CloseHandle(job)
         job = None
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline and (is_running(process) or is_running(worker)):

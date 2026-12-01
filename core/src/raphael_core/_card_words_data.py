@@ -1,9 +1,3 @@
-"""Fixed UI translations of the owner's confirmation card for management changes (management_words.py).
-
-Each English source maps to its twelve translations, in the order of `ui_words.NEW_LANGUAGES`; the catalogue test in
-tests/agent/test_ui_languages.py holds them to the same format fields as their source.
-"""
-
 _ORDER = ("zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {
@@ -251,7 +245,6 @@ _ROWS = {
         "添加自定义连接", "사용자 지정 연결 추가", "Añadir una conexión personalizada", "Ajouter une connexion personnalisée", "Eine eigene Verbindung hinzufügen", "Adicionar uma conexão personalizada", "Aggiungere una connessione personalizzata", "Добавить собственное подключение", "Thêm kết nối tùy chỉnh", "เพิ่มการเชื่อมต่อแบบกำหนดเอง", "Tambahkan koneksi kustom", "Özel bir bağlantı ekle"),
     "No answer came in thirty minutes. That action was not done; ask again.": (
         "三十分钟内未获回应，该操作未执行，可再请我做一次。", "30분 안에 응답이 없어 해당 작업은 실행하지 않았습니다. 다시 요청하세요.", "Sin respuesta en treinta minutos. Esa acción no se hizo; vuelve a pedirla.", "Aucune réponse en trente minutes. Cette action n'a pas été faite ; redemandez-la.", "Keine Antwort in dreißig Minuten. Diese Aktion wurde nicht ausgeführt; bitte erneut anfordern.", "Sem resposta em trinta minutos. Essa ação não foi feita; peça de novo.", "Nessuna risposta in trenta minuti. Quell'azione non è stata eseguita; chiedila di nuovo.", "Ответа не было тридцать минут. Действие не выполнено; запросите его снова.", "Không có phản hồi trong ba mươi phút. Hành động đó chưa được thực hiện; hãy yêu cầu lại.", "ไม่มีการตอบกลับใน 30 นาที ยังไม่ได้ทำการนั้น ขอให้ทำอีกครั้งได้", "Tidak ada jawaban dalam tiga puluh menit. Tindakan itu tidak dilakukan; mintalah lagi.", "Otuz dakikada yanıt gelmedi. Bu eylem yapılmadı; yeniden isteyin."),
-    # A subscription CLI that cannot take a turn, told by its true cause (failures.py `_CAUSE_MESSAGES`, members/rooms.py).
     "{name}'s sign-in has expired.": (
         "{name} 的登录已过期。", "{name}의 로그인이 만료되었습니다.", "El inicio de sesión de {name} ha caducado.",
         "La connexion de {name} a expiré.", "Die Anmeldung bei {name} ist abgelaufen.",

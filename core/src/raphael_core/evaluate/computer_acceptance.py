@@ -35,14 +35,9 @@ from ..computer.vm_catalog import BROWSER_APPS
 from ..computer.vm_tools import VmTools
 from ..services.attachment_store import AttachmentStore
 
-# Released layers a computer may still be on. A fixture of each is made from the image itself, which is only read.
-# The system's browser entries a user has an entry over: what each starts, and whether it is out of the menu.
 MENU_BROWSERS = ('for entry in google-chrome chromium; do [ -e "/usr/share/applications/$entry.desktop" ] || continue; '
                  'own="/home/cua/.local/share/applications/$entry.desktop"; '
                  'echo "$entry|$(grep -m1 "^Exec=" "$own")|$(grep -c "^NoDisplay=true$" "$own")"; done')
-# Everything of Firefox ESR a computer could still have (removed from layer 10 on): the package, its programs, its
-# menu entry (the system's and a user's), its configuration, and a mention in the menu's registrations or XFCE's choices
-# (its own helper entry among them).
 NO_FIREFOX = ('for found in /usr/bin/firefox /usr/bin/firefox.real /usr/bin/firefox-esr /usr/lib/firefox-esr /etc/firefox-esr /usr/lib/mozilla '
               '/usr/share/applications/firefox-esr.desktop /home/cua/.local/share/applications/firefox-esr.desktop '
               '/usr/share/xfce4/helpers/firefox.desktop /home/cua/.mozilla; do [ -e "$found" ] || [ -L "$found" ] && echo "$found"; done; '
@@ -57,7 +52,6 @@ OLD_IMAGES = {"4": "raphael/cua-local-vm:driver-0.37.0-v4", "5": "raphael/cua-lo
               "12": "raphael/cua-local-vm:driver-0.37.0-v12", "13": "raphael/cua-local-vm:driver-0.37.0-v13",
               "14": "raphael/cua-local-vm:driver-0.37.0-v14"}
 IMAGE_FOLDER = Path(vm.__file__).parent / "image"
-# Both supervisord and docker exec need these defaults in the image configuration.
 IMAGE_ENV = {
     "PATH": "/opt/venv/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin",
     "DEBIAN_FRONTEND": "noninteractive",
@@ -69,10 +63,6 @@ IMAGE_ENV = {
     "VNC_RESOLUTION": "1280x900",
     "VNC_COL_DEPTH": "24",
 }
-# What an earlier layer's browsers kept in the workspace, written in a computer of that layer: the members' own profile
-# (driver/main), the profiles of a browser started without one (google-chrome, chromium), something else of the driver's,
-# and a file of the workspace that is no browser's. `OLD_BROWSER_DATA` is what of it Chrome on arm64 does not open. No
-# earlier layer wrote the mark of its removal (the shared blocks of two layers share one workspace).
 PROFILES = vm.GUEST + "/.browser-profiles"
 OLD_BROWSER_FILES = ("driver/main/Default/Cookies", "chromium/Default/Cookies", "google-chrome/Default/Cookies",
                      "driver/other/kept")
@@ -82,10 +72,7 @@ OLD_BROWSER_FIXTURE = (f'mkdir -p {PROFILES} && cd {PROFILES} && rm -rf {DROPPED
                        'mkdir -p "$(dirname "$file")" && printf old > "$file"; done && printf kept > ../browser-data-kept.txt')
 CHROME_BROWSER_FIXTURE = OLD_BROWSER_FIXTURE.replace(
     f"rm -rf {DROPPED_MARK}", f'{{ [ "$(dpkg --print-architecture)" != arm64 ] || mkdir -p {DROPPED_MARK}; }}')
-# A panel leads with its three launchers, 48 px each (146 px with its border, measured), and its window list follows
-# them (image layer 12): it is as wide as that and its windows' buttons, and its terminal launcher is 121 px from its left.
 LAUNCHERS_PX, TERMINAL_LAUNCHER_X, PANEL_HIGH = 146, 121, 49
-# Where the browser's own helper puts a window back, from the image's own copy (layer 12).
 X_ICONIFY = ("import ctypes, sys\nx = ctypes.CDLL('libX11.so.6'); x.XOpenDisplay.restype = ctypes.c_void_p\nd = x.XOpenDisplay(None)\n"
              "x.XIconifyWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int]; x.XDefaultScreen.argtypes = [ctypes.c_void_p]\n"
              "x.XIconifyWindow(d, int(sys.argv[1]), x.XDefaultScreen(d)); x.XFlush.argtypes = [ctypes.c_void_p]; x.XFlush(d)\n")
@@ -94,14 +81,10 @@ X_WARP = ("import ctypes, sys\nx = ctypes.CDLL('libX11.so.6'); x.XOpenDisplay.re
           "x.XWarpPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong] + [ctypes.c_int] * 6\n"
           "x.XWarpPointer(d, 0, x.XDefaultRootWindow(d), 0, 0, 0, 0, int(sys.argv[1]), int(sys.argv[2])); x.XFlush.argtypes = [ctypes.c_void_p]; x.XFlush(d)\n")
 
-# What the owner pastes and copies (Chinese, a check mark, a line break and a tab) and the guest's own clipboard programs, tried in
-# this order; neither is added to the image, so a computer that has neither is read and written through its driver.
 OWNER_TEXTS = ("中文 ✓", "第一行 ✓\nsecond line\n\t第三行 « »\n末尾")
 CLIPBOARD_TOOL = 'for tool in xclip xsel; do command -v "$tool" >/dev/null 2>&1 && { echo "$tool"; exit 0; }; done; echo none'
 CLIPBOARD_READ = {"xclip": ["xclip", "-selection", "clipboard", "-o"], "xsel": ["xsel", "--clipboard", "--output"]}
 CLIPBOARD_WRITE = {"xclip": "xclip -selection clipboard -i", "xsel": "xsel --clipboard --input"}
-# What the guest's own user finds in a folder under a mark (and any half-written file, ".raphael-*.part"): each file's SHA-256 and
-# size, read as that user so a file it cannot read fails the program, and a folder as "dir".
 TEAM_LISTING = ("import hashlib, json, os, sys\nfolder, mark = sys.argv[1:3]\nentries = {}\n"
                 "for name in sorted(os.listdir(folder)):\n    path = os.path.join(folder, name)\n"
                 "    if mark not in name and not name.startswith('.raphael-'):\n        continue\n"
@@ -111,9 +94,7 @@ TEAM_LISTING = ("import hashlib, json, os, sys\nfolder, mark = sys.argv[1:3]\nen
 
 
 def whole_panel(rectangle):
-    """A screen's panel with its launchers loaded (a panel holding nothing is 12 px wide)."""
     return rectangle[3] == PANEL_HIGH and rectangle[2] >= LAUNCHERS_PX
-# A 64x48 JPEG, teal on the left half and orange on the right: an owner's picture no desktop draws by itself.
 OWN_PICTURE = base64.b64decode(
     "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMU"
     "FRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU"
@@ -126,12 +107,10 @@ OWN_PICTURE = base64.b64decode(
     "8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDxqiiivuz+VAooooA+taKKK/zXP9YwooooA+SqKKK/0oP8nAooooA+taKKK/zXP9Ywoooo"
     "A+SqKKK/0oP8nAooooA+taKKK/zXP9YwooooA//Z"
 )
-# The picture's two colours as a view sends a pixel: blue, green, red.
 TEAL, ORANGE = bytes((128, 128, 0)), bytes((0, 140, 255))
 
 
 def image_helper():
-    # Import by source, so the Docker context never acquires __pycache__.
     path = IMAGE_FOLDER / "layer12/screens.py"
     module = ModuleType("acceptance_image_screens")
     exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), module.__dict__)
@@ -172,8 +151,7 @@ def windows(text):
             identifier, title, width, height, relative_x, relative_y, x, y = match.groups()
             terminal = '"Xfce4-terminal"' in line or '"xfce4-terminal"' in line
             if terminal and (int(width), int(height)) == (10, 10):
-                continue  # Application leader, like the panel's helper, is not a screen window.
-            # The trailing pair is absolute; the first pair is inside the window's frame.
+                continue
             result.append(Window(identifier, title, tuple(map(int, (x, y, width, height))),
                                  terminal, (int(relative_x), int(relative_y))))
     return result
@@ -200,7 +178,6 @@ def centre(rectangle):
 
 
 def png_pixels(data):
-    """Decode the product's filter-zero RGB PNG for the same strip comparison as RFB."""
     require(data[:8] == b"\x89PNG\r\n\x1a\n", "Expected PNG signature")
     offset, compressed = 8, bytearray()
     while offset < len(data):
@@ -232,10 +209,6 @@ def strip_change(before, after, area):
 
 
 def previous_args(target, owner, password, layer="4"):
-    # The run arguments a release of that layer made. Layer 4 (release 1.2.0) had no screen variables yet;
-    # layer 5 differs from today's only by its label and image.
-    # Layers before 13 had no locale variables, and the shared computer was always 6 GiB / 4 CPUs (layer 13 sized it from
-    # the engine, and those are inside its bounds).
     args = vm.run_args(target, owner, password, size=vm.SHARED_SIZE)
     current = f"{vm.LABEL}.layer=" + vm.IMAGE_LABELS[f"{vm.LABEL}.layer"]
     result, index = [], 0
@@ -255,9 +228,6 @@ def previous_args(target, owner, password, layer="4"):
 
 
 def tiny_dockerfile(layer=None):
-    """A throwaway image as small as one can be, for the image update check: two files on nothing (no download, no
-    shell), the first the same in every build and the second its layer. With `layer` it carries the computer's labels
-    at that layer, as the computer's own image does; without, none (an image of the repository that is not ours)."""
     lines = ["FROM scratch", "COPY unchanged.txt /unchanged.txt", "COPY layer.txt /layer.txt"]
     if layer is not None:
         labels = {**vm.IMAGE_LABELS, f"{vm.LABEL}.layer": str(layer)}
@@ -266,7 +236,6 @@ def tiny_dockerfile(layer=None):
 
 
 def build_command(tag, context, previous=None):
-    """The product's own build command (`vm.build_args`) for another tag than the computer's."""
     saved = vm.IMAGE
     vm.IMAGE = tag
     try:
@@ -276,7 +245,6 @@ def build_command(tag, context, previous=None):
 
 
 def cached_steps(log):
-    """The instructions BuildKit's plain progress says were taken from a cache, by their text."""
     names, cached = {}, set()
     for line in log.splitlines():
         line = line.strip()
@@ -288,8 +256,6 @@ def cached_steps(log):
 
 
 def inline_cache_record(archive):
-    """Whether the image `docker save` wrote to `archive` carries BuildKit's inline cache record in its configuration:
-    what makes it a cache source for the next build. Only the two named members are read, nothing is extracted."""
     import tarfile
     with tarfile.open(archive) as tar:
         manifest = json.load(tar.extractfile("manifest.json"))
@@ -303,18 +269,12 @@ def colour_share(pixels, colour):
 
 
 def desktop_shows(top, lower, own):
-    """Whether one screen shows the owner's picture (teal left, orange right), or else a drawn picture.
-
-    `top` is one row of pixels high on the screen, `lower` two rows across its middle. The default pictures are soft
-    gradients, yet many colours there (measured at 1280x900: 95 by day, 28 by night); a desktop that drew nothing is one."""
     left, right = colour_share(top[100:540], TEAL), colour_share(top[740:1180], ORANGE)
     seen = (round(left, 2), round(right, 2), len(set(lower)))
     return (left >= .9 and right >= .9 if own else left < .1 and right < .1 and len(set(lower)) >= 12), seen
 
 
 class NoHub:
-    """What VmTools asks of the app's tool hub, for a check that offers no tool to a model."""
-
     def offered(self): return []
     def tier_of(self, key): return None
     def kind_of(self, server, name): return None
@@ -323,7 +283,6 @@ class NoHub:
     def record_unrun(self, *args, **kwargs): pass
 
 
-# These exact guest programs create only this run's synthetic pages and two loopback servers.
 FORM_START = """import http.client,json,pathlib,socket,subprocess,sys,time
 root=pathlib.Path('/tmp/raphael-form-'+sys.argv[1]); root.mkdir(exist_ok=False)
 (root/'index.html').write_text('<!doctype html><title>Acceptance form</title><label>Name<input aria-label="Name" value="existing"></label><label>Secret<input type="password" aria-label="Secret"></label><iframe src="/frame.html" title="Embedded form"></iframe>')
@@ -361,7 +320,6 @@ for data in json.loads(record.read_text()) if record.exists() else []:
   os.kill(data['pid'],signal.SIGTERM)
 """
 
-# Only the explicitly opted-in acceptance executes this loopback server inside its own guest.
 CARRY_SERVER = '''import http.server,json,pathlib,sys
 owner,port=sys.argv[1],int(sys.argv[2])
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -392,7 +350,6 @@ else: raise RuntimeError('Carry cookie server did not start')
 
 @contextmanager
 def canvas_observations():
-    # Acceptance is its own process. Count recorder-created bridges as well as the product tool connection.
     original = CuaBridge.request
     calls = []
     async def counted(bridge, method, params=None, **kwargs):
@@ -407,21 +364,16 @@ def canvas_observations():
 
 
 class IsolatedDocker:
-    """All product and acceptance Docker commands pass through this owner guard."""
-
     def __init__(self, runner, owner, tag, picture=None):
-        # The one host file besides the image folder that may be copied into a computer: this run's own picture.
         self.picture = Path(picture) if picture else None
         self.runner, self.owner, self.tag = runner, owner, tag
         self.label = f"{vm.LABEL}.owner={owner}"
         self.prefix = f"raphael-computer-{owner}-"
-        # Set only while the image update check runs: its throwaway repository and its own folder.
         self.update_repository, self.update_folder = None, None
         self.after_start = None
         self.created = []
         self.carry_homes = {}
         self.carry_calls = 0
-        # The homes folders this run moved its computers' folders to (Acceptance.relocation), outside its data root.
         self.moved_homes = set()
 
     async def owned(self, name):
@@ -434,10 +386,6 @@ class IsolatedDocker:
         return data
 
     def image_update_command(self, args):
-        """The image update check's own commands (`Acceptance.image_update`), only while it runs: builds, lists,
-        inspections, a save and removals of tags of its throwaway repository alone, from its own folder; one stopped
-        container of its own; and two read-only reads of which image every container on the engine was made from (the
-        product's own test before it removes an image)."""
         repository, folder = self.update_repository, self.update_folder
         if not repository or not folder:
             return False
@@ -545,7 +493,6 @@ class IsolatedDocker:
         elif args[:2] == ["image", "rm"]:
             require(args == ["image", "rm", self.tag], "Expected removal of this run's image tag only")
         elif command in ('kill', 'wait'):
-            # Only a carry helper of this run, by its exact name: never a computer.
             require(len(args) == 2 and re.fullmatch(re.escape(f'raphael-carry-{self.owner}-') + '[0-9a-f]{16}', args[1]),
                     'Expected this run\'s carry helper')
         elif args[:2] == ['volume', 'inspect']:
@@ -656,8 +603,6 @@ class Acceptance:
         return (await self.text(target, ["sh", "-c", CLIPBOARD_TOOL])).strip()
 
     async def driver_tool(self, target, name, arguments):
-        """One call of the computer's driver outside the viewer, for a computer the owner does not hold. The bridge's command is
-        the run's guarded one while `shared` runs."""
         async with CuaBridge(self.machine, target) as bridge:
             reply = await bridge.request("tools/call", {"name": name, "arguments": arguments})
         require(not reply.get("isError"), f"Expected the driver's {name} to answer, observed {reply}")
@@ -684,7 +629,6 @@ class Acceptance:
 
     async def processes(self, target):
         data = json.loads(await self.text(target, ["python3", "-c", PROCESS_SNAPSHOT]))
-        # Ignore the snapshot interpreter, whose -c argument contains these strings.
         data = [p for p in data if "import json,pathlib" not in p["cmd"]]
         return ([p for p in data if "/screens.py" in p["cmd"]],
                 [p for p in data if "X0tigervnc" in p["cmd"]])
@@ -709,7 +653,6 @@ class Acceptance:
                 await asyncio.sleep(3)
 
     async def boot_mark(self, target):
-        # This computer's own: an earlier one that was restarted after losing its X server has a repair on record.
         repairs = self.machine.repair_revisions.get(getattr(target, "state_key", target.key), 0)
         require(not repairs, f"Expected no normal-boot repairs of this computer, observed {repairs} in {self.machine.repair_revisions}")
         raw = await self.machine.inspect(target)
@@ -740,8 +683,6 @@ class Acceptance:
         panels = await self.text(target, ["xfconf-query", "-c", "xfce4-panel", "-p", "/panels"])
         ids = [int(line.strip()) for line in panels.splitlines() if line.strip().isdigit()]
         require(ids == list(range(1, count + 1)), f"Expected panel IDs 1..{count}, observed {panels!r}")
-        # One screen keeps the image's own panel, which names no output (seen in a real container: the property does
-        # not exist there). Only a computer of several screens binds each panel to its output.
         for i in ids if count > 1 else []:
             output = (await self.text(target, ["xfconf-query", "-c", "xfce4-panel", "-p", f"/panels/panel-{i}/output-name"])).strip()
             require(output == f"VNC-{i - 1}", f"Expected panel {i} output VNC-{i - 1}, observed {output!r}")
@@ -793,8 +734,6 @@ class Acceptance:
 
     async def quiet(self, target):
         rectangles, _ = vm.screen_grid(target.screens)
-        # A panel is 12 px wide until its launchers are loaded, and was once seen so for twenty seconds and more (seat 2 of
-        # six): give a booting computer a minute, say how long, and name what each panel holds when it fails.
         began = time.monotonic()
         while True:
             panels, bad = [], []
@@ -817,7 +756,6 @@ class Acceptance:
         waited = time.monotonic() - began
         require(whole, f"Expected one whole panel per output within 60 s, only 10x10 helpers, no Displays/tooltip; observed panels={panels}, "
                        f"unexpected={bad}" + ("" if whole else f", plugin ids {await self.panel_plugins(target)}"))
-        # What makes a panel whole is its launchers: every screen's three, by their own ids, and its window list (18 + its number).
         plugins = await self.panel_plugins(target)
         expected = {i: [*map(str, range(i * 3 - 2, i * 3 + 1)), str(18 + i)] for i in range(1, target.screens + 1)}
         require(plugins == expected, f"Expected each screen's panel to hold its own three launchers and window list {expected}, observed {plugins}")
@@ -825,7 +763,6 @@ class Acceptance:
                 + (f", whole after {waited:.1f} s" if waited > 3 else ""))
 
     async def panel_plugins(self, target):
-        """The plugin ids each screen's panel holds, as the panel's own configuration says."""
         found = {}
         for i in range(1, target.screens + 1):
             result = await self.guest(target, ["xfconf-query", "-c", "xfce4-panel", "-p", f"/panels/panel-{i}/plugin-ids"], allow_failure=True)
@@ -833,8 +770,6 @@ class Acceptance:
         return found
 
     async def browser_named(self, target):
-        """Which browser this computer has, and that every screen's launcher wears its name and its mark: Google's Chrome,
-        on arm64 as on amd64 (layer 14)."""
         chrome = not (await self.guest(target, ["test", "-x", "/opt/google/chrome/chrome"], allow_failure=True)).code
         require(chrome, "Expected Google Chrome in the computer")
         name, icon = "Google Chrome", "google-chrome"
@@ -847,23 +782,15 @@ class Acceptance:
         return name, icon
 
     async def browser_mark(self, target):
-        """The desktop says which browser it opens, and each of its own ways to a browser opens that one.
-
-        The panel of the members' computer did not show Chrome. Measured then: the
-        launcher wore a globe named "Browser" over Google Chrome; XFCE's "Web Browser" named a helper that does not
-        exist and asked which application to prefer; the menu's own Chrome entry and x-www-browser could not start
-        (they make a sandbox, and nothing in a computer can); the menu's Chromium and Firefox were second browsers."""
         name, icon = await self.browser_named(target)
         helper = (await self.text(target, ["cat", "/home/cua/.config/xfce4/helpers.rc"])).splitlines()
         require("WebBrowser=raphael-browser" in helper, f"Expected XFCE's Web Browser to be the computer's browser, observed {helper}")
         link = (await self.text(target, ["readlink", "-f", "/usr/bin/x-www-browser"])).strip()
         require(link == "/usr/local/bin/raphael-browser", f"Expected x-www-browser to be the computer's browser, observed {link}")
-        # The menu's other browser entries: one a user has over the system's, started as the computer's browser.
         listed = await self.text(target, ["sh", "-c", MENU_BROWSERS])
         menu = {parts[0]: parts[1:] for line in listed.splitlines() if len(parts := line.split("|")) == 3}
         require(menu and all(hidden == "1" and started == "Exec=raphael-browser %U" for started, hidden in menu.values()),
                 f"Expected the menu's other browser entries hidden and started as the computer's browser, observed {listed!r}")
-        # Firefox ESR is not in the computer at all: the owner's own browser is the only one a person signs in with.
         left = (await self.text(target, ["sh", "-c", NO_FIREFOX])).strip()
         require(not left, f"Expected no Firefox ESR in the computer, observed {left!r}")
 
@@ -902,7 +829,6 @@ class Acceptance:
                   and whole_panel(w.rectangle) and inside(rect, centre(w.rectangle))]
         require(len(panels) == 1, f"Expected one panel on screen {seat}, observed {panels}")
         px, py, pw, ph = panels[0].rectangle
-        # The three launchers lead the panel, its window list follows them.
         click = (px - rect[0] + TERMINAL_LAUNCHER_X, py - rect[1] + ph // 2)
         port, password = await self.machine.viewer_connection(target)
         sock, client = await asyncio.to_thread(self.connect, port, f"/websockify?token=screen-{seat}", password)
@@ -910,7 +836,6 @@ class Acceptance:
         other_sock = None
         try:
             other_sock, other_client = await asyncio.to_thread(self.connect, port, f"/websockify?token=screen-{other}", password)
-            # The terminal's position is not known until it opens; retain both views before the click.
             own_before = await asyncio.to_thread(client.pixels, (0, 0, 1280, 900))
             neighbour_before = await asyncio.to_thread(other_client.pixels, (0, 0, 1280, 900))
             client.pointer(*click)
@@ -933,7 +858,6 @@ class Acceptance:
             client.pointer(centre(terminal.rectangle)[0] - rect[0], centre(terminal.rectangle)[1] - rect[1])
             x, y, width, _ = terminal.rectangle
             top = y - terminal.frame_offset[1]
-            # The title and menu bars are the light parts of the window, even over night wallpaper.
             left, right = max(x, rect[0]), min(x + width, rect[0] + rect[2])
             bottom = min(top + 50, rect[1] + rect[3])
             top = max(top, rect[1])
@@ -952,7 +876,6 @@ class Acceptance:
             return detail
         finally:
             try:
-                # Re-read even after a failed assertion or click: detection itself may have failed.
                 opened = [w for w in await self.tree(target) if w.terminal and w.identifier not in before]
                 for window in opened:
                     screen = next((i for i, r in enumerate(rectangles, 1) if inside(r, centre(window.rectangle))), None)
@@ -1048,9 +971,6 @@ class Acceptance:
             sock.close()
 
     async def wallpaper(self, target):
-        """What the desktop shows: the owner's picture while there is one, and the default picture once there is none.
-        Neither was true of layer 5: a watcher that was merely left running kept the default (then a drawn town) over the
-        picture, and the town (SVG) was never drawn, so the desktop was one flat colour."""
         picture = self.root / vm.OWN_WALLPAPER
         aside = picture.with_suffix(".aside")
 
@@ -1064,7 +984,6 @@ class Acceptance:
                     right, observed[screen] = desktop_shows(top, lower, own)
                     matched = matched and right
                 if matched and not own:
-                    # Many colours are not yet ours: the desktop's own default picture is a drawing too.
                     files = {(await self.text(target, ["xfconf-query", "-c", "xfce4-desktop", "-p",
                                                        f"/backdrop/screen0/monitorVNC-{screen - 1}/workspace0/last-image"])).strip()
                              for screen in observed}
@@ -1079,7 +998,6 @@ class Acceptance:
                 await asyncio.sleep(1)
 
         async def again():
-            # A start confirmed moments ago is answered from memory and looks at nothing.
             self.machine.invalidate(target)
             await self.start(target)
 
@@ -1098,8 +1016,6 @@ class Acceptance:
         return f"owner picture shown {first}; without it the default picture is shown {default}; picture put back and shown; one watcher"
 
     async def keys(self, target):
-        """One workspace and no key that acts on the whole desktop. Layer 5 had four workspaces and every default
-        key: ctrl+F2 took every window off every screen, and ctrl+F4 (close this tab) did the same."""
         listing = await self.text(target, ["xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-l", "-v"])
         bound = [line.split()[-1] for line in listing.splitlines() if line.startswith("/xfwm4/custom/")]
         whole = [name for name in bound if "workspace" in name or name == "show_desktop_key"]
@@ -1119,7 +1035,7 @@ class Acceptance:
             port, password = await self.machine.viewer_connection(target)
             sock, client = await asyncio.to_thread(self.connect, port, "/websockify?token=screen-1", password)
             try:
-                for chord in ((0xffe3, 0xffbf), (0xffe3, 0xffc1), (0xffe3, 0xffe9, 0x64)):  # ctrl+F2, ctrl+F4, ctrl+alt+d
+                for chord in ((0xffe3, 0xffbf), (0xffe3, 0xffc1), (0xffe3, 0xffe9, 0x64)):
                     client.keys(*chord)
                     await asyncio.sleep(.4)
             finally:
@@ -1143,7 +1059,6 @@ class Acceptance:
                 "ctrl+F2, ctrl+F4 and ctrl+alt+d left an open window shown where it was")
 
     async def comes_back(self, target):
-        """A computer whose X server was lost is restarted by the product's own start and is whole again."""
         began = time.monotonic()
         self.machine.invalidate(target)
         await self.start(target)
@@ -1155,18 +1070,14 @@ class Acceptance:
         return f"ready again in {time.monotonic() - began:.1f} s with an X server, the mark and the panel"
 
     async def driver(self, target):
-        """The connection the product makes before any screen tool. The driver refuses a set-up call whose arguments
-        its schema does not name, and then every screen tool of the computer fails: fakes cannot show that."""
         guard = self.docker
 
         class Bridge(CuaBridge):
             async def __aenter__(self):
-                await guard.owned(self.target.name)  # a driver process only inside this run's own container
+                await guard.owned(self.target.name)
                 return await super().__aenter__()
 
         sessions = []
-        # Twice, each with its own VmTools: the second is a core started again beside the computer that kept running,
-        # whose driver refuses every session label the first one ended.
         for _ in range(2):
             tools = VmTools(NoHub(), self.machine, attachments=AttachmentStore(self.root / "driver-check"), bridge=Bridge)
             try:
@@ -1182,9 +1093,6 @@ class Acceptance:
         return f"VmTools set up driver sessions {sessions[0]} and, as a core started again, {sessions[1]}; {text.splitlines()[0]}"
 
     async def driver_schema(self, target):
-        """The running driver's list is the one kept with the code, and asking it through the product leaves a
-        member's offer as it was. A kept list that differs replaces every tool at the member's first use of the
-        computer: a CLI turn starts again there and loses that call's result."""
         from ..computer.vm_catalog import DRIVER_TOOLS, offline_catalog
         kept = json.loads(Path(vm.__file__).with_name("driver_schemas.json").read_text(encoding="utf-8"))["tools"]
         await self.docker.owned(target.name)
@@ -1201,13 +1109,11 @@ class Acceptance:
         require(len({tool["name"] for tool in listed}) == len(listed), "Duplicate driver tool")
         source = "the running driver's tools/list"
         if self.out:
-            # What tests/computer/fixtures/generate_driver_tools.py reads to write both kept files again.
             self.out.mkdir(parents=True, exist_ok=True)
             source = str(self.out / "driver-tools.json")
             Path(source).write_text(json.dumps(listed, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-        # The driver's schema as it gives it: the bridge keeps that beside its own reading of it.
         found = {tool["name"]: tool.get("originalInputSchema", tool.get("inputSchema")) for tool in listed}
-        written = lambda value: json.dumps(value, ensure_ascii=False)  # key order included: a provider caches the text
+        written = lambda value: json.dumps(value, ensure_ascii=False)
         names = lambda schema: sorted((schema or {}).get("properties", {}))
         changed = {name: dict(expected=names(kept.get(name)), observed=names(found.get(name)))
                    for name in sorted(kept.keys() | found.keys()) if written(kept.get(name)) != written(found.get(name))}
@@ -1223,7 +1129,6 @@ class Acceptance:
         tools = VmTools(NoHub(), self.machine, attachments=AttachmentStore(self.root / "driver-check"), bridge=Bridge)
         try:
             tools._catalog(target, offline_catalog())
-            # By tool: the driver lists in its own order and a member's list is put in order by name.
             offer = lambda: {tool.name: written([tool.description, tool.schema, tools.schemas[tool.key]])
                              for tool in (tools.tools[key] for key in tools.catalogs[target.key])}
             before = offer()
@@ -1239,7 +1144,6 @@ class Acceptance:
 
     async def app_path(self, target):
         original = self.machine.target
-        # Stage A has no seats yet: capture a last-screen target through the real viewer path.
         self.machine.target = lambda member=0: replace(target, screen=target.screens)
         viewer = DesktopViewer(self.machine)
         try:
@@ -1260,7 +1164,6 @@ class Acceptance:
             self.machine.target = original
 
     async def previous(self):
-        # The shared carry check keeps member 9201's stopped per-bot computer until cleanup.
         for layer in OLD_IMAGES:
             await self.previous_layer(layer, 10000 + 10 * int(layer))
 
@@ -1289,7 +1192,6 @@ class Acceptance:
                 fixtures.append((target, operation))
             else:
                 self.record(f"{name} {operation}", "skipped", "fixture creation failed")
-        # All three old computers are stopped before any new-code lifecycle operation runs.
         for target, operation in fixtures:
             async def exercise(target=target, operation=operation):
                 state = await self.machine.status(target)
@@ -1316,7 +1218,6 @@ class Acceptance:
             await self.previous_shared(layer)
 
     async def old_browser_data(self, target, layer):
-        """Chrome's profiles survive a rebuild. On arm64, only upgrades from before layer 14 migrate from Chromium."""
         arm64 = (await self.text(target, ["dpkg", "--print-architecture"])).strip() == "arm64"
         listed = await self.text(target, ["sh", "-c", f'cd {PROFILES} && for file in {" ".join(OLD_BROWSER_FILES)} {DROPPED_MARK}; do '
                                           '[ -e "$file" ] && echo "$file"; done; true'])
@@ -1333,14 +1234,12 @@ class Acceptance:
         return "every browser profile kept"
 
     async def previous_shared(self, layer):
-        """The computer every member shares, as the release before this layer left it on an owner's PC (six screens,
-        its own memory and cores), is made again on this layer at its next start and keeps its workspace."""
         name = f"previous layer {layer} shared"
         target = self.machine.shared_target("", 9301, 1)
         browser_fixture = CHROME_BROWSER_FIXTURE if layer == "14" else OLD_BROWSER_FIXTURE
 
         async def fixture():
-            await self.machine.stop(target, remove=True)  # this run's own shared computer of the earlier block
+            await self.machine.stop(target, remove=True)
             target.workspace.mkdir(parents=True, exist_ok=True)
             target.shared.mkdir(parents=True, exist_ok=True)
             await self.command(previous_args(target, self.machine.owner, secrets.token_urlsafe(24), layer), timeout=90)
@@ -1366,15 +1265,6 @@ class Acceptance:
         await self.check(f"{name} start", exercise)
 
     async def image_update(self):
-        """A new image layer on the real engine (R-COMP-IMAGE-01, R-COMP-IMAGE-02, R-COMP-UPDATE-01), with throwaway images
-        of two files (`tiny_dockerfile`) in a repository of this run's own, at the layers around the current one: an older
-        one a stopped container of this run uses, the previous one, a newer one, and one without the computer's labels.
-        The product's own build command makes them; its own code then names the cache source, prepares the update (its
-        preparation, its build command, its state; only the base's pull and the computer's start are left out, since this
-        image has neither), takes a maintenance press during that build, and removes the older tags. The computer's own
-        image is not built twice: a previous layer's real computer made again on the current image is the "previous layer"
-        checks. That a cache source alone gives the unchanged steps once the engine has lost its own cache is not proved
-        here, since that would mean clearing the owner's build cache."""
         token = secrets.token_hex(6)
         repository = f"raphael-acceptance-{token}/cua-local-vm"
         current = int(vm.IMAGE_LABELS[f"{vm.LABEL}.layer"])
@@ -1431,9 +1321,6 @@ class Acceptance:
             building, pressed = asyncio.Event(), asyncio.Event()
 
             async def build(target=None, *, progress=None, previous=None):
-                # The product's build of this image's folder, without its pull of the base (`FROM scratch` has none). It
-                # starts at once; the preparation stays in its build until the press and the panel's read are done,
-                # however fast the engine is with two files.
                 seen["previous"] = previous
                 seen["build"] = asyncio.create_task(self.docker(build_command(tags[current], context(current), previous),
                                                                 timeout=300, **({"progress": progress} if progress else {})))
@@ -1445,10 +1332,10 @@ class Acceptance:
                     raise vm.VmError("build_failed")
 
             async def started(target):
-                return {"state": "running", "ready": True}  # this image has no desktop: no computer is made from it
+                return {"state": "running", "ready": True}
 
             async def no_room(target):
-                return None  # and so no other computer is stopped to make room for one
+                return None
 
             self.machine.build, self.machine._start, self.machine._make_room = build, started, no_room
             self.machine.launch(target)
@@ -1526,7 +1413,6 @@ class Acceptance:
                 self.docker.update_repository = self.docker.update_folder = None
 
     async def form(self, hub, target, member, *, peer=None):
-        """Type synthetic values through the same page helper used by all saved fills."""
         from ..agent.plugins import tool_key
         from ..computer.vm_tools import vm_scope
         async def tool(name, args, *, caller=member, allow_refusal=False):
@@ -1575,11 +1461,10 @@ class Acceptance:
                 raise AssertionError("Embedded saved fill was accepted")
             state = page(await tool("get_browser_state", address))
             require(not field(state, 'Name', 'iframe').get('value'), "Embedded field changed after refusal")
-            # A name as this owner's contacts have them: the count of what was delivered must hold beyond ASCII.
             name = 'acceptance 王小明'
             await hub._type_page_fields(target, member, address['target_id'],
                 [(field(state, 'Name')['ref'], name), (field(state, 'Secret')['ref'], 'acceptance-secret')],
-                check_page, private=False)  # Synthetic acceptance data must be observable through the product.
+                check_page, private=False)
             state = page(await tool("get_browser_state", address))
             require(field(state, 'Name').get('value') == name, f"Name was not typed, observed {field(state, 'Name').get('value')!r}")
             masked = field(state, 'Secret').get('value')
@@ -1632,11 +1517,8 @@ class Acceptance:
             await tool("browser_navigate", {**address, "url": origin + "/"})
             await fill_private()
             hidden(await tool("get_window_state", {**window, "include_screenshot": True}))
-            # Open a spare real tab, return to the filled tab, and close it without closing the native window.
             for keys in (["CTRL", "t"], ["CTRL", "SHIFT", "Tab"], ["CTRL", "w"]):
                 await tool("hotkey", {**window, "keys": keys})
-            # The driver says a closed tab in two ways (both measured): a browser the seat attached to, and one the
-            # driver launched itself. The product must know the one this computer gives.
             from ..computer.vm_tools import CLOSED_TAB_ATTACH
             message = f"confirmation provider failed: tab {address['tab_id']} no longer has a live CDP page target"
             until = time.monotonic() + 5
@@ -1646,7 +1528,6 @@ class Acceptance:
                     break
                 require(time.monotonic() < until, f"Expected a measured closed-tab refusal, observed {closed.kind!r}: {closed.text[:2000]!r}")
                 await asyncio.sleep(.05)
-            # The private probe retires the mark; pixels captured before that probe still stay withheld.
             if (target.key, address['target_id'], address['tab_id']) in hub.private_pages:
                 hidden(await tool("get_window_state", {**window, "include_screenshot": True}))
             require((target.key, address['target_id'], address['tab_id']) not in hub.private_pages, "Closed-tab mark survived its probe")
@@ -1657,12 +1538,6 @@ class Acceptance:
             await self.text(target, ["python3", "-c", FORM_STOP, self.machine.owner])
 
     async def seat_windows(self, tool, target, member):
-        """A seat is a desktop a person can use (the members never open tabs,
-        a page that was minimized could not be found again, the window showed data:text/html,<title>raphael-seat-...</title>, and
-        the window stood larger than the screen with the panel over its page). The seat's window fills its screen above the
-        panel and shows no marker; a member's tool opens a site in a new tab and brings a tab back to the front; the
-        window, minimized, comes back from the panel's button for it with its page; the Browser icon gives that window a new
-        tab and makes no second one; restored and maximized again it fills the screen again."""
         x, y, width, height = vm.screen_grid(target.screens)[0][target.screen - 1]
 
         def lines(text):
@@ -1688,8 +1563,6 @@ class Acceptance:
             return await geometry() == rectangle
 
         async def seen_inside():
-            # What is seen of it: its rectangle less the shadow the browser draws round it. A window the core fitted
-            # inside its screen (a moved private window) is not maximized, and is as right as a maximized one.
             x0, y0, w0, h0 = await geometry()
             found = re.search(r"\((?:CARDINAL)\) = (\d+), (\d+), (\d+), (\d+)",
                               await self.text(target, ["xprop", "-id", hex(window), "_GTK_FRAME_EXTENTS"]))
@@ -1709,7 +1582,6 @@ class Acceptance:
         marked = [tab for tab in listed["tabs"] if "raphael-seat-" in tab["url"] + tab["title"]]
         require(not marked, f"Expected no marker page on screen {target.screen}, observed {marked}")
 
-        # A member's own tool: a site in a new tab, shown, the other kept; then the first brought back.
         before = [tab for tab in listed["tabs"] if tab["shown"]]
         opened = await tool(member, "browser_open", {"url": "about:blank#seat-windows", "new_tab": True})
         after = await tabs()
@@ -1725,7 +1597,6 @@ class Acceptance:
             await tool(member, "browser_tabs", {"show": back["tab_id"]})
             require([tab["url"] for tab in (await tabs())["tabs"] if tab["shown"]] == [before[0]["url"]],
                     "Expected the first tab brought back to the front")
-        # Minimized, the window comes back from the panel's button for it, with the page it had.
         page = [tab["url"] for tab in (await tabs())["tabs"] if tab["shown"]]
         await self.guest(target, ["python3", "-c", X_ICONIFY, str(window)])
 
@@ -1745,7 +1616,6 @@ class Acceptance:
                 return not await hidden()
             await wait(shown_again, 5, lambda: "Expected the panel's button to bring the minimized window back")
             require([tab["url"] for tab in (await tabs())["tabs"] if tab["shown"]] == page, f"Expected the window back with {page}")
-            # The Browser icon with the window open: a new tab in it, no second window.
             count = len((await tabs())["tabs"])
             await asyncio.to_thread(press, (px + 24, py + PANEL_HIGH // 2))
 
@@ -1758,7 +1628,6 @@ class Acceptance:
             require(len(again) == 1, f"Expected no second window from the Browser icon, observed {again}")
         finally:
             sock.close()
-        # Restored and maximized again by the window manager, it fills its screen above the panel again.
         await self.guest(target, ["wmctrl", "-i", "-r", str(window), "-b", "remove,maximized_vert,maximized_horz"])
         await asyncio.sleep(1)
         await self.guest(target, ["wmctrl", "-i", "-r", str(window), "-b", "add,maximized_vert,maximized_horz"])
@@ -1789,7 +1658,6 @@ class Acceptance:
                 self.machine.disconnect_driver = old_disconnect
 
     async def seed_shared_carry(self, member):
-        """Make a stopped per-bot home using only this run's product tools and owner."""
         from ..agent.plugins import tool_key
         from ..computer.vm_tools import vm_scope
         source_vm = vm.LocalVm(self.root, runner=self.docker)
@@ -1816,7 +1684,6 @@ class Acceptance:
                                            + ' ' + shlex.quote(source_vm.owner) + ' 0'})
             port = json.loads(json.loads(started.text)['output'].splitlines()[0])['port']
             await tool('browser_open', {'url': f'http://127.0.0.1:{port}/set'})
-            # Measured: seconds-old cookies can be lost when a driver-owned browser ends.
             await asyncio.sleep(40)
             await hub.aclose()
             await source_vm.stop(target)
@@ -1883,7 +1750,6 @@ class Acceptance:
                     await self.check(prefix + " recovers helper", lambda: self.recover(target, helper=True))
                 else:
                     self.record(prefix + " multi-screen recovery/app seat", "skipped", "requires N > 1")
-            # One screen has no clipped view that dies with the X server, so it is its own case.
             if count in (1, largest):
                 if await self.check(prefix + " loses X", lambda: self.lose_x(target)):
                     await self.check(prefix + " comes back after X loss", lambda: self.comes_back(target))
@@ -1899,7 +1765,6 @@ class Acceptance:
         return "LocalVm.stop completed for this run's target"
 
     async def shared(self):
-        """Exercise product tools and sessions on two seats of this run's owned computer."""
         from ..agent.plugins import tool_key
         from ..computer import seat_view
         from ..computer.seats import ComputerSeats
@@ -1960,7 +1825,6 @@ class Acceptance:
             return json.loads(result.text.splitlines()[-1])
 
         def active_tab(state):
-            # A tab snapshot (what browser_open answers) names its tab at the top level; a window bind lists tabs.
             tabs = state.get("tabs", [])
             selected = next((tab for tab in tabs if tab.get("active")), tabs[0] if tabs else {})
             tab_id = state.get("tab_id") or selected.get("tab_id")
@@ -1998,8 +1862,6 @@ class Acceptance:
                 require(self.docker.created.count(first.name) - before == 1, "Expected one container creation for two concurrent starts")
                 raw = await machine.inspect(first)
                 host = raw["HostConfig"]
-                # The size the engine gives it (`machine_size`: a rule over the engine's memory and CPUs, 6 GiB / 4 CPUs when
-                # the engine cannot say), not a fixed one.
                 memory, cpus = await self.machine.machine_size(first)
                 require(host["Memory"] == host["MemorySwap"] == memory * 1024**3 and host["NanoCpus"] == cpus * 1_000_000_000
                         and "RAPHAEL_SCREENS=6" in raw["Config"]["Env"], f"Expected {memory} GiB, {cpus} CPUs and six screens")
@@ -2070,13 +1932,6 @@ class Acceptance:
             terminals_ok = await self.check("shared terminal wall", launches)
 
             async def launches_land():
-                """A program a member launches opens on that member's screen and on no other. Seen on a real shared
-                computer: a terminal launched at one seat opened on another member's screen, and its own member could
-                not find it. The window manager opens a new window on the screen the pointer is on, so the pointer is
-                first put on a screen nobody holds; xfce4-terminal opens a later launch's window in the copy already
-                running, so both seats launch it together (no --disable-server), and then one seat launches it again
-                while a copy with a window on the other seat runs. Every window is found by what the launch's own reply
-                names, through the members' own tools."""
                 target = targets[members[0]]
                 screens = {member: targets[member].screen for member in members}
                 nobody = vm.screen_grid(target.screens)[0][target.screens - 1]
@@ -2098,7 +1953,6 @@ class Acceptance:
                 try:
                     await pointer_on_nobodys_screen()
                     began = time.monotonic()
-                    # Both run to their end before anything is judged or closed: a launch still waiting holds its window.
                     for outcome in await asyncio.gather(*(launch(member, f"lands-{member}-{marker}") for member in members),
                                                         return_exceptions=True):
                         if isinstance(outcome, BaseException):
@@ -2135,8 +1989,6 @@ class Acceptance:
                     handed = [window["title"] for window in opened.values()
                               if window["launch_pid"] is not None and window["pid"] != window["launch_pid"]]
                     again = next(window for window in opened.values() if "-again-" in window["title"])
-                    # What tied each window, as the core read it (seat_launch.MARKS): a startup id on the window itself
-                    # (xfce4-terminal's --startup-id), on its client leader (GTK at display open), or neither.
                     marks = await machine.launch_marks(target, [dict(window_id=identifier, pid=window["pid"])
                                                                 for identifier, window in opened.items()])
                     ids = {kind: [mark[kind] for mark in marks.values() if mark.get(kind)] for kind in ("own", "leader")}
@@ -2305,16 +2157,12 @@ class Acceptance:
                 self.record("shared typed form", "skipped", "shared computer browser failed")
 
             async def persons_browser():
-                """The members' browser is one a person signs in with: Google's own Chrome where there is one, a page
-                is not told it is automated, and nothing warns over the window. An owner signing in to Google for their
-                members met "This browser or app may not be secure", a yellow bar and "Restore pages?"."""
                 target = targets[members[0]]
                 profile = "/home/cua/workspace/.browser-profiles/driver/main"
                 line = (await self.text(target, ["pgrep", "-af", f"^[^ ]+ --remote-debugging-port=0 --user-data-dir={profile}"])).splitlines()[0]
                 _, binary, *flags = line.split()
                 chrome = not (await self.guest(target, ["test", "-x", "/opt/google/chrome/chrome"], allow_failure=True)).code
                 architecture = (await self.text(target, ["dpkg", "--print-architecture"])).strip()
-                # Google builds its Chrome for amd64 and arm64 Linux: the members' browser is Chrome on both (layer 14).
                 require(chrome, f"Expected Google Chrome in the image on {architecture}, observed none")
                 require(binary == "/opt/google/chrome/chrome", f"Expected the members' browser to be Google Chrome, observed {binary}")
                 missing = [flag for flag in ("--disable-blink-features=AutomationControlled", "--test-type", "--hide-crash-restore-bubble")
@@ -2331,9 +2179,6 @@ class Acceptance:
                 identifier = next(line.split()[0] for line in titles.splitlines() if said in line)
                 await self.guest(target, ["wmctrl", "-i", "-c", str(int(identifier, 16))])
                 require(said == "raphael-webdriver-false", f"Expected a page to be told this is not an automated browser, observed {said}")
-                # The desktop's Browser icon gives a window of this same browser. A second browser with a profile of
-                # its own is where an owner would sign in for nobody. On a screen with no window of it (the pointer is put
-                # on one nobody holds), the icon makes one; pressed again it is a dock's and makes no second (layer 12).
                 listed = lambda text: {line.split()[0]: line.split()[2] for line in text.splitlines() if len(line.split()) > 2}
                 empty = vm.screen_grid(target.screens)[0][target.screens - 1]
                 await self.guest(target, ["python3", "-c", X_WARP, str(empty[0] + 640), str(empty[1] + 400)])
@@ -2355,19 +2200,14 @@ class Acceptance:
                 main = line.split()[0]
                 require(set(new.values()) == {main} and mains == [main],
                         f"Expected the Browser icon to open a window of the members' own browser (pid {main}), observed windows {new} and browsers {mains}")
-                # Every member reads this one profile: the browser keeps no password, card or address in it.
                 kept = json.loads(await self.text(target, ["cat", profile + "/Default/Preferences"]))
                 offers = {"passwords": kept.get("credentials_enable_service"), "password manager": (kept.get("profile") or {}).get("password_manager_enabled"),
                           "cards": (kept.get("autofill") or {}).get("credit_card_enabled"), "addresses": (kept.get("autofill") or {}).get("profile_enabled")}
                 require(all(value is False for value in offers.values()), f"Expected the members' browser to keep nothing typed into it, observed {offers}")
-                # As the browser's own policy too, which holds whatever the profile says: and never signed in to as a
-                # browser, never syncing an owner's own passwords and history into the profile every member reads.
                 managed = json.loads(await self.text(target, ["cat", "/etc/opt/chrome/policies/managed/raphael.json"]))
                 wanted = {"BrowserSignin": 0, "SyncDisabled": True, "PasswordManagerEnabled": False,
                           "AutofillCreditCardEnabled": False, "AutofillAddressEnabled": False}
                 require(managed == wanted, f"Expected the members' browser policy {wanted}, observed {managed}")
-                # The panel of every screen names this browser under its own mark: an owner looked at a globe named
-                # "Browser".
                 named, _ = await self.browser_named(target)
                 version = (await self.text(target, [binary, "--version"])).strip()
                 require((await self.guest(target, ["test", "-x", "/usr/lib/chromium/chromium"], allow_failure=True)).code == 1,
@@ -2411,7 +2251,6 @@ class Acceptance:
                 top = max(0, y - terminal.frame_offset[1])
                 area = (max(0, x), top, min(1280, x + width) - max(0, x), min(50, 900 - top))
                 await machine.move_window(target, row["window_id"])
-                # Move away from its old title strip so that only this screen changes there.
                 await self.text(target, ["wmctrl", "-i", "-r", str(row["window_id"]), "-e", "0,80,300,-1,-1"])
                 await asyncio.sleep(.5)
                 after = {member: await screenshot(member) for member in members}
@@ -2461,10 +2300,6 @@ class Acceptance:
                 self.record("shared owner control", "skipped", "shared terminal wall failed")
 
             async def owner_input():
-                """The owner's own mouse and keys, sent as the app's page sends them (the session's relay path, on the
-                connection it made while watching), reach the seat the owner holds; before the hold and after the
-                handback they reach nothing. An owner was told "you are in control" with nothing getting in:
-                until then every check of a hold looked only at what the members were refused."""
                 second = members[1]
                 target = targets[second]
                 rect = vm.screen_grid(target.screens)[0][target.screen - 1]
@@ -2482,9 +2317,6 @@ class Acceptance:
                     require(status == 200, f"Expected the seat's connection 200, observed {status}")
                     config = json.loads(body)
                     sock, client = await asyncio.to_thread(self.connect, url.port, config["path"], config["password"], origin=viewer.origin)
-                    # A panel is as wide as what it holds, and for a moment it holds nothing (seen 12 px wide on a real
-                    # computer while a browser window was settling on its screen): the launcher is pressed once the
-                    # panel is whole, and how long that took is said.
                     waited, panels, seen = time.monotonic(), [], []
                     while len(panels) != 1:
                         seen = [w.rectangle for w in await self.tree(target) if w.title == "xfce4-panel" and inside(rect, centre(w.rectangle))]
@@ -2503,7 +2335,6 @@ class Acceptance:
                         client.pointer(*point)
 
                     def type_line(line):
-                        # As a person types it: Shift held around what needs it (a bare "@" never reaches a seat).
                         client.type_text(line + "\n")
                     before = await seat_terminals()
                     await asyncio.to_thread(press, launcher)
@@ -2527,7 +2358,6 @@ class Acceptance:
                     while not await made(mark):
                         require(time.monotonic() < until, "Expected the holding owner's typed line to run in the seat's terminal")
                         await asyncio.sleep(.2)
-                    # What needs Shift, typed as a person types it (a script's bare "@" never reached a seat).
                     await asyncio.to_thread(type_line, f"echo 'Aa@?#%&(<' > {mark}-shift")
                     until = time.monotonic() + 5
                     while not await made(mark + "-shift"):
@@ -2575,8 +2405,6 @@ class Acceptance:
                 return tool if tool != "none" else "the driver's own clipboard_read (the image has neither xclip nor xsel)"
 
             async def owner_paste():
-                """The owner's paste, through the viewer's own `clipboard` put while they hold the screen, lands in the computer's
-                clipboard: read back by a program of the guest's own where the image has one, else by the driver."""
                 target = targets[members[1]]
                 tool = await self.clipboard_tool(target)
                 opened = await viewer.open({"member_id": members[1]})
@@ -2597,8 +2425,6 @@ class Acceptance:
             await self.check("shared owner paste", owner_paste)
 
             async def owner_copy():
-                """What a program of the computer copies comes to the owner's clipboard (a recorder here, never this PC's) through the
-                viewer's `take`, once: a second take with the clipboard as it was copies nothing, a changed clipboard copies again."""
                 target = targets[members[1]]
                 tool = await self.clipboard_tool(target)
                 copied = []
@@ -2632,9 +2458,6 @@ class Acceptance:
             await self.check("shared owner copy", owner_copy)
 
             async def owner_files():
-                """The owner's files, placed through the viewer's `put_file` (the upload store and the place the product copies to), appear in
-                the computer's team folder as the guest's own user reads it: the same bytes, a taken name numbered, and a name with path
-                parts or characters a folder refuses made safe, placed in the team folder and nowhere above it."""
                 target = targets[members[1]]
                 marker = secrets.token_hex(3)
                 folder = self.root / "owner-transfer"
@@ -2673,9 +2496,6 @@ class Acceptance:
             await self.check("shared owner files", owner_files)
 
             async def member_copy():
-                """A member's own `copy_from_owner` (R-COMP-FILE-02): a file of this PC, by its absolute path, goes into the computer's
-                team folder through the member's tool as the owner's drop does: the guest's own user reads the same bytes, and the
-                same file again gets a numbered name beside it."""
                 target = targets[members[1]]
                 marker = secrets.token_hex(3)
                 folder = self.root / "owner-pc"
@@ -2714,7 +2534,6 @@ class Acceptance:
                     with canvas_observations() as wide_calls:
                         started = await recorder.call({'action': 'start', 'session': opened['session']})
                         recording = recorder.items[started['id']]
-                        # The owner's press waits for this observation on a shared computer: say what it costs.
                         began = time.monotonic()
                         await recorder.input(opened['session'], b'\x05\x01\x00\x0a\x00\x14')
                         first = time.monotonic() - began
@@ -2732,8 +2551,6 @@ class Acceptance:
                         picture = base64.b64decode(event['images'][0]['data'])
                         require(struct.unpack('>II', picture[16:24]) == (1280, 900), 'Expected seat-size teaching PNG')
                     require(not wide_calls and recording.relay is None, f'Expected zero canvas observations, observed {wide_calls}')
-                    # Measured on a Windows host: per-bot's relay capture 0.23 s; this path 1.03 s with the
-                    # per-pixel picture and 0.22 s with Rfb.frame(). A second per press is a recorder nobody can type in.
                     require(warm < .7, f'Expected an owner press observed within 0.7 s, observed {warm:.3f} s')
                     return ('Seat 2 recording: no seat 1 window ids, 1280x900 PNG, zero canvas-wide driver calls, core input/tick; '
                             f'a press waits {first:.3f} s for its first observation and {warm:.3f} s for the next')
@@ -2774,9 +2591,6 @@ class Acceptance:
                     await asyncio.sleep(.05)
                 leftover = found[0]['window_id']
                 await machine.move_window(machine.shared_target('', third, 3), leftover)
-                # A window of the member on screen 2 reaches 16 px over the edge of free screen 3, as a browser's
-                # frame can (measured: 1312x893 at -16,-10). It is that member's own: seating a third member beside
-                # it must close the leftover and leave this one.
                 beside = next(row for row in await rows(members[1]) if row['app_name'].lower() != 'xfce4-panel')
                 seat_two = targets[members[1]]
                 for command in (['wmctrl', '-i', '-r', str(beside['window_id']), '-b', 'remove,maximized_vert,maximized_horz'],
@@ -2790,7 +2604,6 @@ class Acceptance:
                 require(machine.target(third).screen == 3 and all(machine.target(member) == targets[member] for member in members),
                         "Expected third member on free seat 3 without displacement")
                 listed = (await machine.seat_windows(target))['windows']
-                # The desktop's own windows are there on every screen; the leftover must be gone, and by its id.
                 require(leftover not in {row['window_id'] for row in listed} and not any(
                     seat_view.overlaps(row['bounds'], 3, 6) and row['app_name'].lower() not in machine.DESKTOP_WINDOWS
                     and row['window_id'] != beside['window_id'] for row in listed),
@@ -2803,12 +2616,10 @@ class Acceptance:
                 machine.seats = ComputerSeats(count=2)
                 for member in members:
                     machine.seats.restore('', member, targets[member].screen)
-                # The second member was used more recently, so the first is the idle victim.
                 hub.leases.clear()
                 first_ids = {row["window_id"] for row in await rows(members[0]) if row["app_name"].lower() != "xfce4-panel"}
                 require(first_ids, "Expected windows to close on displaced seat")
                 machine.seats.touch("", members[1])
-                # Fail one list at the injected Docker boundary, keeping the product path intact.
                 original_runner = self.docker.runner
                 failed_lists = []
                 async def fail_one_list(args, **kwargs):
@@ -2838,7 +2649,6 @@ class Acceptance:
                 return "Free seat 3 is cleaned of a leftover window while the neighbour's window that reaches over its edge stays; failed listing refuses displacement and restores the exact holder; retry replaces the idle LRU seat only after all its non-panel windows close"
             await self.check("shared seat displacement", displacement)
             if seed_ok and browsers_ok:
-                # Displacement deliberately closed seat 1. Re-seat its original member before checking its datasets.
                 hub.leases.clear()
                 await hub.prepare(members[0])
                 targets[members[0]] = machine.target(members[0])
@@ -2860,13 +2670,9 @@ class Acceptance:
             require(not any(row["result"] == "failed" for row in self.results[first_result:]), "One or more shared checks failed; see named results")
 
     async def relocation(self):
-        """An install made before the computers' folders lived in the machine-local folder, on this run's own data: a
-        stopped computer with a file in its workspace, the move the next start makes (both folders renamed into the
-        machine-local folder, the stopped computer that bound them removed), then that computer made again on the new
-        place with its file kept, and nothing left to move at the start after."""
         names = await self.command(["ps", "-a", "--filter", f"label={self.docker.label}", "--format", "{{.Names}}"], timeout=60)
         for name in names.split():
-            await self.command(["stop", name], timeout=90)  # nothing of this run runs while its folders move
+            await self.command(["stop", name], timeout=90)
         target = self.machine.target(9401)
         await self.start(target)
         await self.text(target, ["sh", "-c", "printf moved > /home/cua/workspace/acceptance-moved.txt"])
@@ -2929,7 +2735,6 @@ class Acceptance:
             if self.build_attempted:
                 await self.check("cleanup image", self.remove_image)
         if self.root and safe_to_remove_data:
-            # Resolve and verify the exact temporary root before recursive removal, including on Windows.
             require(self.root.resolve() == self.root and self.root.parent == Path(tempfile.gettempdir()).resolve()
                     and self.root.name.startswith("raphael-acceptance-"), f"Refused data removal outside run root: {self.root}")
             shutil.rmtree(self.root)
@@ -2983,14 +2788,11 @@ class Acceptance:
             self.docker = IsolatedDocker(self.runner, self.machine.owner, self.tag, picture=self.root / vm.OWN_WALLPAPER)
             self.machine.run = self.docker
             vm.IMAGE = self.tag
-            # Prevent product fallback from pulling or rebuilding the normal image if ours disappears.
             async def no_build(*args, **kwargs):
                 raise AssertionError("Expected prebuilt isolated acceptance image; refusing product pull/build fallback")
             self.machine.build = no_build
             self.build_attempted = True
             async def build():
-                # A build says as much as it installs (layer 8 passed what a command's output may be): its exit and
-                # the image it leaves are what is judged, as in the product's own build.
                 result = await self.docker(["build", "--tag", self.tag, str(IMAGE_FOLDER)], timeout=1800)
                 require(result.code == 0, f"Expected build exit 0, observed {result.code}: {result.stderr.strip()[-2000:]}")
                 require(await self.machine.image(), "Expected built image with production labels")

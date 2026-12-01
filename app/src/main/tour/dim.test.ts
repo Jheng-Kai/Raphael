@@ -23,7 +23,6 @@ test.each([[720, 900], [1120, 900], [1920, 1080]])("a round account opening stil
   }
   expect(painted(clip, width, height, 30, top + 2)).toBe(false);
   expect(painted(clip, width, height, 10, top + 2)).toBe(true);
-  // The outer contour fills a resized viewport before the opening has moved.
   expect(painted(clip, width + 200, height + 200, width + 199, height + 199)).toBe(true);
 });
 

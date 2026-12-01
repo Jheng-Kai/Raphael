@@ -1,4 +1,3 @@
-"""Owner questions use the real worker loop with fake models and durable waits."""
 import asyncio
 import sqlite3
 from contextlib import closing
@@ -50,7 +49,6 @@ async def test_question_wait_releases_slot_and_resumes_once(make_rig, routine, a
     assert question["task_id"] == task_id
     assert rig.task(task_id).continuation
     assert rig.service.waiting_members() == {0}
-    # Another job can use the same member's slot while the owner decides.
     rig.client.replies = [report("Other work done.")]
     rig.submit("Other work")
     await rig.wait_for_reports()

@@ -46,7 +46,6 @@ test("a skill called by its name is a blue chip like a link, and a path is not",
   expect(chips()).toEqual(["/research-summary"]);
   typeText("a/b 不是");
   expect(chips()).toEqual([]);
-  // A name in any script, and a plugin's prefix, are blue too.
   typeText("/每日新聞摘要");
   expect(chips()).toEqual(["/每日新聞摘要"]);
   typeText("請 /field-notes:review 這份");
@@ -190,11 +189,9 @@ test("a link is drawn as a chip but corrected a letter at a time: backspace, del
   expect(caret()).toEqual([5, 5]);
   expect(press("ArrowLeft").defaultPrevented).toBe(false);
   expect(press("ArrowRight", { shiftKey: true }).defaultPrevented).toBe(false);
-  // One letter changed, it is still drawn as a link.
   const fixed = LINK.replace("x.com", "y.com");
   typeText(`a ${fixed}`, 5);
   expect(chips()).toEqual([fixed]);
-  // An address beside it is still one unit.
   typeText(`@小森 ${LINK}`, 3);
   expect(press("Backspace").defaultPrevented).toBe(true);
   expect(input.value).toBe(` ${LINK}`);
@@ -239,7 +236,6 @@ test("a skill is drawn as a chip but corrected a letter at a time, as a link is,
   expect(press("ArrowLeft").defaultPrevented).toBe(false);
   typeText("/每日新聞摘要", 3);
   expect(press("Delete").defaultPrevented).toBe(false);
-  // One letter gone, it is still a skill's chip.
   typeText("先 /research-summar 再說");
   expect(chips()).toEqual(["/research-summar"]);
   typeText("@小森 /research-summary", 3);

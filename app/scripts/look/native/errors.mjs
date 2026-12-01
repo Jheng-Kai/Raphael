@@ -1,4 +1,3 @@
-// Native journeys accept the expected notice when local models fill previously empty features (R-DEFAULT-05).
 export function toastError(text) {
   return !/^(?:Connected [^\r\n]+\. Empty features now use its recommended models\.$|已連上 [^\r\n]+，空著的功能用它的推薦模型填好了$|[^\r\n]+ を接続しました。空いていた機能におすすめのモデルを設定しました。$)/u.test(text.trim());
 }
@@ -11,7 +10,6 @@ export function paidRequests(log, gmail = false, declared = []) {
       if (["127.0.0.1", "localhost", "tauri.localhost"].includes(host)) return false;
       if (gmail && /(^|\.)composio\.(dev|ai)$/.test(host)) return false;
       if (declared.includes(host)) return false;
-      // Fail closed for unknown providers too, including custom paid API base URLs.
       return true;
     });
   });
@@ -27,7 +25,6 @@ export async function collectErrors(page, errors) {
   await page.evaluateOnNewDocument(installErrorWatch);
 }
 
-/** Watch changed alerts without forcing a whole-document layout for every animated SVG attribute. */
 export function installErrorWatch() {
     addEventListener("unhandledrejection", event => void window.nativeJourneyError("unhandledrejection", String(event.reason?.stack || event.reason)));
     const seen = new WeakMap(), pending = new Set(), alerts = new Set();

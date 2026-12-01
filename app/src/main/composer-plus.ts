@@ -1,9 +1,3 @@
-// The composer's + menu (R-UI-166), as Claude's desktop composer has it: the + opens one menu of what can be added to the words.
-// 加入檔案或圖片 (with its shortcut), 加入資料夾 (the member's folders, composer-folder.ts), 斜線指令 (a / in the words, which opens the
-// / menu as typing it does), then 應用程式 › and 技能 ›, submenus whose rows are switches bound to the settings the member's
-// 工具 and 技能與指令 tabs hold, each followed by the way into those tabs. Raphael has no plugins and no connectors: its apps and
-// its skills are what they are called elsewhere. The menu is the same one in every member's conversation; a room has no single member
-// to name the apps and skills of, so its + opens the file picker alone.
 import * as api from "./api";
 import { rememberAppLogos } from "./app-logos";
 import { describeError } from "./format";
@@ -18,38 +12,27 @@ import { primaryKey } from "../shared/platform";
 import "./composer-plus.css";
 
 export interface ComposerPlusHost {
-  /** The composer's field: the / goes into it, the shortcut is heard around it. */
   input: HTMLTextAreaElement;
-  /** The open member, as the list has it. */
   member(): Member;
-  /** Changes the member and reads the list again; false (with a toast) when the core refused (the settings' own call). */
   update(id: number, patch: MemberPatch): Promise<boolean>;
-  /** Opens the file picker. */
   pickFiles(): void;
-  /** The member's folders in the composer's row: the row of the menu is offered while that button is, and is its action. */
   folder?: { shown(): boolean; add(): void };
-  /** 瀏覽應用程式: the Connect Apps view. */
   browseApps(): void;
-  /** 管理應用程式 and 管理技能: this member's settings, on that tab. */
   manage(tab: "tools" | "skills"): void;
-  /** A skill was switched: what the / menu lists is read again. */
   skillsChanged?(): void;
   onEvent?(handler: (event: MainEvent) => void): void;
 }
 
 type Sub = "apps" | "skills";
 
-/** The shortcut that opens the file picker, written for this system. */
 export const filesShortcut = (): string => shortcutText(["Primary", "U"]);
 
-/** Whether a key press is the shortcut of 加入檔案或圖片 (Ctrl+U, ⌘U): the letter it types, else its place on the keyboard. */
 export function isFilesShortcut(event: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">): boolean {
   if (!primaryKey(event) || event.altKey || event.shiftKey) return false;
   const typed = event.key.toLowerCase();
   return typed === "u" || (!/^[a-z0-9]$/.test(typed) && event.code === "KeyU");
 }
 
-/** Puts a / where the caret is, as typing it would (after a space when a word comes before it, since a / inside a word opens nothing), and tells the field. */
 export function insertSlash(input: HTMLTextAreaElement): void {
   input.focus({ preventScroll: true });
   const start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? start;
@@ -64,7 +47,6 @@ const row = (id: string, icon: IconName, words: string, o: { trail?: string; pop
   `<button type="button" role="menuitem" tabindex="-1" data-plus="${id}"${o.popup ? ' aria-haspopup="menu" aria-expanded="false"' : ""}><span class="ck">${ico(icon)}</span><span class="mt">${esc(words)}</span>` +
   `${o.trail ? `<span class="mtrail">${esc(o.trail)}</span>` : ""}${o.popup ? ico("right") : ""}</button>`;
 
-/** A row that is a switch: the whole row is the button, so that its fill and its press are the row's (R-UI-157); the switch is drawn on it. */
 const switchRow = (attr: string, id: string | number, lead: string, name: string, on: boolean): string =>
   `<button type="button" role="menuitemcheckbox" tabindex="-1" class="pm-switch" ${attr}="${esc(id)}" aria-checked="${on}"><span class="mlead" aria-hidden="true">${lead}</span>` +
   `<span class="mt">${esc(name)}</span><span class="tg" aria-hidden="true"></span></button>`;
@@ -74,15 +56,12 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   let choices: ToolChoices | null = null, skills: MemberSkill[] | null = null, skillsOf = -1;
   let asked = 0, serial = 0, pending: { id: number; tools: Member["tools"]; serial: number } | null = null;
 
-  /** What the member may use now: what the switch just pressed says while its change is on its way, else the list's own. */
   const toolsNow = (): Member["tools"] => {
     const member = host.member();
     return pending && pending.id === member.id ? pending.tools : member.tools;
   };
-  // Its own skills: what the team library gives it is switched in the library (R-SKILL-17), and stays usable by its slash name.
   const mySkills = (): MemberSkill[] | null => (skillsOf === host.member().id ? skills?.filter(skill => !skill.shared) ?? null : null);
 
-  // The member's own colour on a switch that is on, as in its panel and settings (R-UI-147): the panel is a menu on the body, so it carries the colour itself.
   function wear(panel: HTMLElement): void {
     const color = memberColor(host.member()), { track, knob } = memberSwitch(color);
     panel.dataset.memberSwitch = "";
@@ -113,7 +92,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
       row("manage-skills", "sliders", t("composerPlus.manageSkills"));
   }
 
-  /** A name the row cuts short has its whole text as a tooltip, as the shared menu does; a name that fits has none to repeat it. */
   function nameCut(panel: HTMLElement): void {
     panel.querySelectorAll<HTMLElement>(".pm-switch").forEach(button => {
       const label = button.querySelector<HTMLElement>(".mt");
@@ -121,7 +99,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     });
   }
 
-  /** The open submenu is drawn again from what is known; the row that had the focus keeps it, and a read that changed nothing touches nothing. */
   function drawSub(): void {
     if (!sub?.isConnected || !subKind) return;
     const html = subKind === "apps" ? appsHTML() : skillsHTML();
@@ -136,7 +113,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     const mine = ++asked, member = host.member().id;
     const [tools, list] = await Promise.allSettled([api.membersToolChoices(), api.membersSkillsList(member)]);
     if (mine !== asked || member !== host.member().id) return;
-    // A reading that fails changes nothing: the last one stands, and a member's skills are never another's.
     if (tools.status === "fulfilled" && tools.value) { choices = tools.value; rememberAppLogos(choices.connections); }
     if (list.status === "fulfilled") { skills = list.value?.skills ?? []; skillsOf = member; }
     if (!pending) drawSub();
@@ -149,7 +125,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     const next = pending.tools;
     paintApps();
     await host.update(member.id, { tools: next });
-    // A press after this one answers for itself: only the last one lets go.
     if (pending?.serial === mine) pending = null;
     paintApps();
   }
@@ -177,7 +152,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     if (sub && subKind === "skills") sub.dataset.drawn = skillsHTML();
   }
 
-  /** Leaves the menu (the focus is the field's, the button's or the picker's, as each action says) and does what its row says. */
   const leave = (go: () => void): void => { closeMenu(); go(); };
 
   function openSub(anchor: HTMLElement, kind: Sub): void {
@@ -222,7 +196,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     open();
   });
 
-  // Ctrl+U (⌘U) in the composer opens the picker, whatever has the focus there.
   const form = button.closest("form") ?? host.input;
   const key = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || !isFilesShortcut(event)) return;
@@ -232,7 +205,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   };
   form.addEventListener("keydown", key as EventListener);
 
-  // What the apps and skills are changes while the menu is open (an app connected in another window, a skill learned): read again, drawn only if it differs.
   host.onEvent?.(event => { if ((event.type === "MembersChanged" || event.type === "ConnectionsChanged") && sub?.isConnected) void read(); });
   return { destroy() { form.removeEventListener("keydown", key as EventListener); closeMenu(); } };
 }

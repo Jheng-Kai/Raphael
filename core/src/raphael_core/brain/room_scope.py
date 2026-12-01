@@ -1,4 +1,3 @@
-"""Lossless migration of legacy room/exchange audit rows out of private history."""
 import json
 import sqlite3
 
@@ -69,7 +68,6 @@ CREATE TABLE room_membership_migrations (
         elif links:
             scope, reason = 'quarantine', 'conflicting_room_links'
         elif exchange:
-            # Exact session provenance only. Never infer scope from the question's words.
             roots = conn.execute("SELECT id, room_id, thread_id, member_id, route, source FROM agent_turns WHERE session_id = ? "
                                  "AND route != 'exchange' AND source != 'member'", (row['session_id'],)).fetchall()
             if len(roots) == 1:
@@ -91,15 +89,11 @@ CREATE TABLE room_membership_migrations (
         conn.execute("UPDATE agent_turns SET scope=?, room_id=?, thread_id=?, source_turn_id=?, conversation_id=NULL WHERE id=?",
                      (scope, room, thread, source, row['id']))
         affected.add(row['member_id'])
-    # Summaries and CLI sessions may contain the old mixed transcript. Preserve them in audit,
-    # invalidate the derived context, and rebuild private previews from private turns only.
     conn.execute("CREATE TABLE scope_context_archive (kind TEXT NOT NULL, original TEXT NOT NULL)")
     for task in conn.execute("SELECT * FROM worker_tasks WHERE turn_id IN (SELECT turn_id FROM scope_migrations)").fetchall():
         conn.execute("INSERT INTO scope_context_archive VALUES ('worker_tasks',?)", (json.dumps(dict(task)),))
         conn.execute("UPDATE worker_tasks SET scope=(SELECT scope FROM agent_turns WHERE id=turn_id), "
                      "room_id=(SELECT room_id FROM agent_turns WHERE id=turn_id), thread_id=(SELECT thread_id FROM agent_turns WHERE id=turn_id) WHERE id=?", (task['id'],))
-    # Legacy room workers whose source was deleted cannot be safely reattached. Keep their
-    # reports for audit, but do not let a missing source turn make them private again.
     for task in conn.execute("SELECT * FROM worker_tasks WHERE scope='private' AND session_id GLOB 'room:*' "
                              "AND NOT EXISTS(SELECT 1 FROM agent_turns WHERE id=worker_tasks.turn_id)").fetchall():
         conn.execute("INSERT INTO scope_context_archive VALUES ('worker_tasks',?)", (json.dumps(dict(task)),))
@@ -139,13 +133,10 @@ CREATE TABLE room_membership_migrations (
             state = 'ready'
         conn.execute("INSERT INTO room_membership_migrations VALUES (?, ?, ?)", (room['id'], json.dumps(ids), state))
         conn.execute("UPDATE rooms SET membership_state=? WHERE id=?", (state, room['id']))
-    # Recompute reply identity from the actual source, never the selected recipient.
     for original in conn.execute("SELECT * FROM room_messages").fetchall():
         conn.execute("INSERT INTO scope_context_archive VALUES ('room_messages',?)", (json.dumps(dict(original)),))
     conn.execute("UPDATE room_messages SET reply_to_member=(SELECT member_id FROM room_messages s WHERE s.id=room_messages.reply_to)")
     exchanges = conn.execute("SELECT * FROM room_exchanges").fetchall()
-    # Reply IDs are durable provenance, not ownership cascades: deleting a source must keep
-    # its replies, whose source is then explicitly unavailable.
     _script(conn, """
 CREATE TABLE room_messages_scoped (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

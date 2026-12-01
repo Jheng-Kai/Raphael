@@ -1,5 +1,3 @@
-"""Best-effort migration before a shared browser starts. No host-side file copying."""
-
 import asyncio
 import base64
 from collections import Counter
@@ -18,15 +16,8 @@ from .vm import HOMES, VmError, exec_args
 logger = logging.getLogger(__name__)
 RECORD = '.raphael-carried.json'
 EXCLUDE = sorted(EXCLUDED | {'.raphael-data', RECORD})
-# The member's browser_open waits this long inside VmTools.browser_open_s (300 s), holding the computer's input
-# lock. The carry itself is not cut short: it goes on behind the browser and keeps each old home's guard until that
-# home's copy has ended.
 BUDGET_SECONDS = 75
-# One home's scan or copy. Ending a Docker CLI does not end its container (measured). A helper that runs out of this
-# time is hung: it is killed by name before its home's guard is released. One whose core is closing is left to finish
-# (a killed copy leaves its staging folder behind); the next core finds it by its name and waits for it.
 HELPER_SECONDS = 1800
-# A copy that fails the same way at every start must not be paid for at every start.
 ATTEMPTS = 3
 
 
@@ -40,19 +31,16 @@ def helper_args(source, target, arguments):
 
 
 def helper_name(source):
-    # Not the computers' own prefix: nothing that lists or removes computers by name may ever match a helper.
     return 'raphael-carry-' + source.name.removeprefix('raphael-computer-')
 
 
 def helper_prefix(owner):
-    """What the name of every carry helper of the computers of `owner` starts with (`helper_name`)."""
     return f'raphael-carry-{owner}-'
 
 
 def folder_name(name, key, occupied):
     name = unicodedata.normalize('NFKC', name)
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip(' .')[:80]
-    # Leave room for a key within Linux's byte-counted filename limit.
     name = name.encode('utf-8')[:180].decode('utf-8', errors='ignore')
     if not name or name in ('.', '..') or name.startswith('.'):
         name = 'member'
@@ -60,7 +48,6 @@ def folder_name(name, key, occupied):
         name = 'member-' + name
     if name.casefold() in {part.casefold() for part in occupied}:
         name += '-' + key
-    # Never merge with an unknown pre-existing directory, including the keyed fallback.
     base, number = name, 2
     while name.casefold() in {part.casefold() for part in occupied}:
         name = base + '-' + str(number)
@@ -80,8 +67,6 @@ async def helper(vm, source, target, arguments):
             return json.loads(result.stdout)
         if again:
             break
-        # The name may be held by a helper an earlier core left running: it is reading this home now. Keep the
-        # guard until it has ended, then ask once more (its folder is found by its mark, nothing is copied twice).
         waited = await ended(vm, target, ['wait', name], HELPER_SECONDS)
         if waited is None:
             await stopped(vm, source, target)
@@ -91,8 +76,6 @@ async def helper(vm, source, target, arguments):
 
 
 async def stopped(vm, source, target):
-    """End a hung helper by name. When it cannot be seen to have ended or to be absent, its home stays closed to its
-    old computer for as long as this core lives (LocalVm.start answers busy): a reader may still be there."""
     name = helper_name(source)
     if await ended(vm, target, ['kill', name], 15):
         return
@@ -107,10 +90,6 @@ async def stopped(vm, source, target):
 
 
 async def ended(vm, target, command, seconds):
-    """Run the command that ends, or waits for the end of, a helper: True when a helper was there and has ended,
-    False when the engine says otherwise (none by that name), None when the command itself did not answer.
-    A kill is seen through even when its caller is cancelled meanwhile (then the caller is cancelled): the old
-    home's guard must outlive its reader. A wait is not: a closing core does not sit out another's copy."""
     work = asyncio.ensure_future(vm.run_for(target, command, timeout=seconds))
     cancelled = False
     while not work.done():
@@ -129,7 +108,6 @@ async def ended(vm, target, command, seconds):
 
 
 async def journal(vm, target, record=None):
-    # Core-generated journal data is written in the guest; the Linux copy never writes it.
     script = """import base64,json,pathlib,sys
 root=pathlib.Path('/home/cua/workspace').resolve()
 path=root/'.raphael-carried.json'
@@ -219,8 +197,6 @@ async def carry(vm, target):
                         if vm.carry_busy(source):
                             record[source.key] = {**record.get(source.key, {}), 'status': 'deferred', 'reason': 'busy'}
                             continue
-                        # Seat and historical per-bot keys are identical. Do not stop/disconnect the shared
-                        # seat using the key-scoped lifecycle guards; the captured physical source is guarded above.
                         stopped = await vm.run_for(source, ['stop', '--time', '10', source.name], timeout=30)
                         if stopped.code:
                             raise VmError('stop_failed')
@@ -235,11 +211,9 @@ async def carry(vm, target):
         names = Counter(folder_name(name, source.key, set()).casefold() for source, name, _ in sources)
         selected = max((row for row in sources if row[2]['profile']), key=lambda row: row[2]['cookies'], default=None)
         profile_exists = any(info['destination_profile'] for _, _, info in sources)
-        # Sign-ins first: once the browser has started with an empty profile, none is ever carried.
         sources.sort(key=lambda row: row is not selected)
         for source, name, info in sources:
             prior = record.get(source.key, {})
-            # A failed copy can have published its files before a later dataset/profile step failed.
             base = folder_name(name, source.key, set())
             taken = occupied | {base} if names[base.casefold()] > 1 else occupied
             folder = prior.get('folder') or folder_name(name, source.key, taken)
@@ -282,10 +256,6 @@ async def before_browser(vm, target):
                     logger.warning('Shared computer carry could not finish (%s)', type(error).__name__)
 
             running = vm.carry_tasks[target.physical] = asyncio.create_task(work()), loop.time()
-    # Every browser of this computer waits for the same carry until the same moment, so none starts on an empty
-    # profile while the sign-ins are still on their way; after that moment none waits. The lock is not held here:
-    # another computer's browser has its own carry and its own budget. Neither the budget nor a cancelled browser
-    # call ends the carry: asyncio.wait leaves the task running.
     task, started = running
     remaining = started + BUDGET_SECONDS - loop.time()
     if remaining > 0 and not task.done():

@@ -1,5 +1,3 @@
-"""Offline contracts for composites, completion evidence and owned remote transports."""
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -77,7 +75,7 @@ async def test_fake_brain_cannot_claim_success_without_a_post_action_check():
     result = await run_task(brain, system="", user="Save", tools=[{"type": "function", "function": {
         "name": "computer__click", "parameters": {"type": "object"}}}])
     assert result.status == "stopped" and result.kind == "computer_verification_required"
-    assert result.final == "Successfully saved; done."  # what it said goes with the stop, for the turn to keep
+    assert result.final == "Successfully saved; done."
     assert any("Before finishing computer work" in str(message.get("content")) for message in brain.messages)
 
 
@@ -127,8 +125,8 @@ def test_a_computer_notice_does_not_count_as_a_delivered_click(status):
 
 
 @pytest.mark.parametrize("arguments,checked", [
-    ({"expect": [{"window": {"exists": True}}]}, True),   # the driver's own schema (0.37.0)
-    ({"predicates": [{"exists": True}]}, True),            # the name of the older schema, still counted
+    ({"expect": [{"window": {"exists": True}}]}, True),
+    ({"predicates": [{"exists": True}]}, True),
     ({"expect": []}, False),
     ({"expect": [{}]}, False),
     ({"expect": [{"window": {}}]}, False),
@@ -159,7 +157,6 @@ def test_opening_a_page_is_its_own_read_and_a_click_after_it_still_needs_one():
     assert not check.required and check.finishing() is None
     check.after("computer__browser_click", {}, True)
     assert check.required
-    # An open that failed read nothing: what was changed before it is still unchecked.
     check.after("computer__browser_open", {"url": "https://example.com"}, False)
     assert check.required
     check.after("computer__browser_open", {"url": "https://example.com"}, True)
@@ -217,7 +214,6 @@ async def test_a_refused_key_gets_the_key_setup_for_this_computers_system(monkey
 
 
 async def test_a_reachable_host_without_an_image_is_healthy_and_asks_for_no_build():
-    # A real start pulls and builds the image on the host's own engine (vm.py `build`), so this is a note, not a failure.
     fake, _ = answer(45, "Linux\naarch64\n")
     health = await host_health("studio-mini", run=fake)
     assert health["ok"] and health["checks"][-1] == {"kind": "image_pending", "ok": True}
@@ -239,8 +235,6 @@ async def test_every_command_shown_reaches_the_host_or_sets_up_this_computers_ss
 
 
 async def test_a_matching_arm64_mac_reads_only_the_two_architectures_and_passes():
-    # Docker Desktop's full `docker info` JSON (13 KB on the owner's Mac mini) plus the image's passed the
-    # 16 KiB read, so the image line was cut and a matching host read as unsupported.
     fake, calls = answer(0, "Darwin\naarch64\narm64\n")
     health = await host_health("mac-mini", run=fake)
     assert health["ok"] and health["checks"][-1] == {"kind": "architecture", "ok": True, "architecture": "arm64"}
@@ -440,8 +434,6 @@ async def test_batch_fetches_the_live_observation_schema_before_any_action(deskt
             if method == 'tools/list':
                 result = deepcopy(catalog())
                 definition = next(tool for tool in result['tools'] if tool['name'] == 'get_window_state')
-                # Model a live catalog with a newly required, otherwise ordinary read argument: in the driver's own
-                # schema, which is what a call is checked against (the bridge's reading of it is what a model reads).
                 definition['originalInputSchema'].setdefault('required', []).append('max_elements')
                 return result
             return await super().request(method, params)

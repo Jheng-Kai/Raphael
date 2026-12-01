@@ -1,5 +1,3 @@
-"""Tests for the fixed commands: the registry, running them, and finding an app of the Start menu."""
-
 import asyncio
 import logging
 import threading
@@ -24,8 +22,6 @@ from .conftest import FakeActions
 
 URL = {"target_kind": "url", "target": "https://www.youtube.com/"}
 
-# --- the registry --------------------------------------------------------------------------------
-
 
 def test_the_commands_are_the_fixed_registry():
     assert COMMAND_NAMES == (
@@ -44,7 +40,6 @@ def test_the_commands_are_the_fixed_registry():
 
 
 def test_no_site_and_no_app_is_named_in_the_registry():
-    # Opening anything is one command, whose target is found when it is asked for.
     assert {c.kind for c in COMMANDS.values()} == {"open", "key", "lock", "copy"}
     for command in COMMANDS.values():
         for name in ("youtube", "gmail", "github", "google", "notion"):
@@ -52,7 +47,6 @@ def test_no_site_and_no_app_is_named_in_the_registry():
 
 
 def test_every_command_runs_at_once_with_no_question():
-    # Every command for this computer is on: none asks first, copying included.
     assert {c.tier for c in COMMANDS.values()} == {Tier.T1}
 
 
@@ -61,7 +55,7 @@ def test_every_command_tells_the_router_what_it_is_for():
         assert command.guidance.endswith(".") and len(command.guidance) > 12, command.name
         assert command.guidance.isascii(), command.name
     guidance = [c.guidance for c in COMMANDS.values()]
-    assert len(set(guidance)) == len(guidance)  # no two commands are described alike
+    assert len(set(guidance)) == len(guidance)
 
 
 def test_the_keys_the_commands_press_exist():
@@ -75,9 +69,6 @@ def test_the_keys_the_commands_press_exist():
         "previous_track",
     }
     assert keys <= set(VIRTUAL_KEYS)
-
-
-# --- running them --------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -115,7 +106,7 @@ async def test_a_key_command_presses_its_key(actions, name, key, times):
 
 
 def test_the_volume_moves_by_a_step_that_can_be_heard():
-    assert VOLUME_STEPS == 5  # one press is 2 %
+    assert VOLUME_STEPS == 5
 
 
 async def test_the_screen_is_locked(actions):
@@ -163,12 +154,10 @@ async def test_the_event_loop_is_not_blocked_while_a_command_runs():
 
     running = asyncio.create_task(run_command(COMMANDS["open"], URL, Slow()))
     await asyncio.sleep(0.05)
-    assert not running.done()  # still inside the device call, and the loop is free to say so
+    assert not running.done()
     gate.set()
     await running
 
-
-# --- finding an app in an utterance ------------------------------------------------------------------
 
 APPS = [
     StartApp("Calculator", "calc!App"),
@@ -192,13 +181,13 @@ APPS = [
         ("please open the calculator app", "Calculator"),
         ("打開小算盤", "小算盤"),
         ("幫我開 spotify 一下", "Spotify"),
-        ("open microsoft edge", "Microsoft Edge"),  # the whole name
-        ("open edge", "Microsoft Edge"),  # its distinctive word
+        ("open microsoft edge", "Microsoft Edge"),
+        ("open edge", "Microsoft Edge"),
         ("open word", "Microsoft Word"),
-        ("open wordpad", "WordPad"),  # not Word: WordPad is a word of its own
+        ("open wordpad", "WordPad"),
         ("open visual studio code", "Visual Studio Code"),
         ("open 7-zip file manager", "7-Zip File Manager"),
-        ("ＯＰＥＮ　ＳＰＯＴＩＦＹ", "Spotify"),  # full-width letters
+        ("ＯＰＥＮ　ＳＰＯＴＩＦＹ", "Spotify"),
     ],
 )
 def test_an_app_the_utterance_names_is_found(utterance, expected):
@@ -211,9 +200,9 @@ def test_an_app_the_utterance_names_is_found(utterance, expected):
         "",
         "   ",
         "open the thing",
-        "what is a password",  # "word" is inside "password", not a word of it
-        "open microsoft",  # Edge and Word alike
-        "open 7-zip",  # the manager and the help alike
+        "what is a password",
+        "open microsoft",
+        "open 7-zip",
         "打開那個東西",
     ],
 )
@@ -237,7 +226,6 @@ def test_two_apps_of_the_same_name_are_the_first_listed():
 
 
 def test_a_strict_match_wants_the_whole_name_of_the_app_in_the_utterance():
-    # "google" is the web site before it is the one app that has the word in its name.
     apps = [*APPS, StartApp("Google Chrome", "chrome")]
     assert match_app("open google", apps).name == "Google Chrome"
     assert match_app("open google", apps, loose=False) is None
@@ -247,9 +235,6 @@ def test_a_strict_match_wants_the_whole_name_of_the_app_in_the_utterance():
     assert match_app("打開小算盤", apps, loose=False).name == "小算盤"
 
 
-# --- looking an app up by the name a model gave -------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
@@ -257,9 +242,9 @@ def test_a_strict_match_wants_the_whole_name_of_the_app_in_the_utterance():
         ("spotify", "Spotify"),
         ("  SPOTIFY ", "Spotify"),
         ("小算盤", "小算盤"),
-        ("Visual Studio", "Visual Studio Code"),  # part of a name
-        ("Microsoft Edge Browser", "Microsoft Edge"),  # a name with more than the app's
-        ("Calculater", "Calculator"),  # a slip
+        ("Visual Studio", "Visual Studio Code"),
+        ("Microsoft Edge Browser", "Microsoft Edge"),
+        ("Calculater", "Calculator"),
         ("Notepd", "Notepad"),
     ],
 )
@@ -275,9 +260,6 @@ def test_a_name_that_is_no_app_finds_none(name):
 def test_an_exact_name_beats_a_longer_one_that_contains_it():
     apps = [StartApp("Notepad++", "pp"), StartApp("Notepad", "plain")]
     assert lookup_app("Notepad", apps).app_id == "plain"
-
-
-# --- the catalog -------------------------------------------------------------------------------------
 
 
 class Clock:
@@ -315,7 +297,7 @@ async def test_the_list_is_cached(catalog, actions, clock):
     clock.now += commands.APPS_TTL_S - 1
     await catalog.apps()
     assert actions.listed == 1
-    clock.now += 2  # now it is old
+    clock.now += 2
     await catalog.apps()
     await catalog.settle()
     assert actions.listed == 2
@@ -332,15 +314,15 @@ async def test_an_old_list_is_served_at_once_and_read_again_in_the_background(
 
     def slow():
         started.set()
-        release.wait(5)  # PowerShell, slow
+        release.wait(5)
         return original()
 
     actions.list_start_apps = slow
     clock.now += commands.APPS_TTL_S + 1
-    stale = await asyncio.wait_for(catalog.apps(), 1)  # does not wait for the read
+    stale = await asyncio.wait_for(catalog.apps(), 1)
     assert [a.name for a in stale][:2] == ["Calculator", "Notepad"]
     assert await asyncio.to_thread(started.wait, 5)
-    again = await asyncio.wait_for(catalog.apps(), 1)  # still the old list, and no second read
+    again = await asyncio.wait_for(catalog.apps(), 1)
     assert again == stale
     release.set()
     await catalog.settle()
@@ -383,15 +365,15 @@ async def test_an_app_that_is_not_in_the_list_makes_one_fresh_read_in_the_backgr
     catalog, actions, clock
 ):
     await catalog.apps()
-    actions.apps.append(StartApp("Zoom", "zoom!App"))  # installed since
-    assert await catalog.find("open zoom") is None  # the list is still new: no new read
+    actions.apps.append(StartApp("Zoom", "zoom!App"))
+    assert await catalog.find("open zoom") is None
     await catalog.settle()
     assert actions.listed == 1
     clock.now += commands.APPS_MISS_REFRESH_S
-    assert await catalog.find("open zoom") is None  # answered at once, from the list it has
+    assert await catalog.find("open zoom") is None
     await catalog.settle()
     assert actions.listed == 2
-    assert (await catalog.find("open zoom")).app_id == "zoom!App"  # the next question finds it
+    assert (await catalog.find("open zoom")).app_id == "zoom!App"
 
 
 async def test_a_name_is_looked_up_with_the_same_refresh(catalog, actions, clock):

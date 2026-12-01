@@ -1,7 +1,3 @@
-// The model picker's list without a page: what it shows of each model, the search, the orders, the
-// maker, the rows a role cannot use, the keys and the chosen model. The page around it (the button
-// and the popover) is ui.ts's, and is tried in the app.
-
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import {
@@ -37,7 +33,6 @@ test("a drawing or video model is priced by the picture or the call, or says not
     const model = llm("test/media", { input_per_mtok: null, output_per_mtok: null });
     expect(chooserPrice({ ...model, per_image: .04 }, [], role)).toBe("每張 $0.04");
     expect(chooserPrice({ ...model, per_request: .12 }, [], role)).toBe("每次請求 $0.12");
-    // FLUX on OpenRouter: text prices of zero and a price per million image tokens, which says nothing of a picture.
     expect(chooserPrice({ ...model, input_per_mtok: 0, output_per_mtok: 0, image_output_per_mtok: 9.82 }, [], role)).toBe("");
   }
 });
@@ -69,7 +64,6 @@ test("all-provider search ranks exact and prefix names across connections before
 const DAY = 86_400_000;
 const OCT_18 = Date.UTC(2026, 9, 18, 4);
 
-/** A language model the cleanup and the answers can use; `over` changes what a test needs. */
 function llm(id: string, over: Partial<CatalogModel> = {}): CatalogModel {
   return {
     id,
@@ -168,13 +162,10 @@ describe("prices", () => {
 
   test("a price is drawn in parts that never break inside, and reads as the text does", () => {
     const first = "輸入 $2.00 / 輸出 $12 約每百萬字", second = "圖片輸出 $30 每百萬單位";
-    // A part is a number with its unit; the 「·」 stands before every part but the first, so the words read as the text does.
     const html = priceHTML(`${first} · ${second}`);
     expect(html).toBe(`<span class="price-part">${first}</span> <span class="price-part">· ${second}</span>`);
     expect(html.replace(/<[^>]+>/g, "")).toBe(`${first} · ${second}`);
-    // One part is one box; a price with a single part is one box as well.
     expect(priceHTML(priceText(LUNA, "cleanup"))).toBe('<span class="price-part">$0.10 / $0.50</span>');
-    // What is written into a price is text, never markup.
     expect(priceHTML("<b>x</b> · $1")).toBe('<span class="price-part">&lt;b&gt;x&lt;/b&gt;</span> <span class="price-part">· $1</span>');
   });
 
@@ -191,7 +182,6 @@ describe("prices", () => {
 
 describe("the search", () => {
   test("finds a model by its name, its maker or its id, whatever the case", () => {
-    // The two cost the same, so their names decide, and a space comes before a hyphen.
     expect(rows({ query: "LUNA" })).toEqual(["~openai/gpt-luna-latest", "openai/gpt-6-luna"]);
     expect(rows({ query: "anthropic" })).toEqual(["anthropic/claude-haiku-5.5"]);
     expect(rows({ query: "luna-latest" })).toEqual(["~openai/gpt-luna-latest"]);
@@ -227,7 +217,6 @@ describe("the order", () => {
       "openai/gpt-10",
       "typesafe/jev-router",
       "odd/model",
-      // the role cannot use these: after the others, in the same order
       "moondream/moondream3-preview",
       "google/gemini-3.8-flash",
     ]);
@@ -245,7 +234,7 @@ describe("the order", () => {
   test("newest first, a model without a date last", () => {
     expect(rows({ sort: "newest", provider: "OpenAI" })).toEqual(["openai/gpt-10", "~openai/gpt-luna-latest", "openai/gpt-6-luna", "openai/gpt-5"]);
     const order = rows({ sort: "newest" });
-    expect(order.indexOf("nvidia/nemotron:free")).toBe(order.length - 3); // last of the usable ones
+    expect(order.indexOf("nvidia/nemotron:free")).toBe(order.length - 3);
   });
 
   test("the orders are offered in this order", () => {
@@ -339,7 +328,6 @@ describe("the keys", () => {
   test("the list opens on the chosen model, and Enter chooses the highlighted one", () => {
     const list = new PickerList("cleanup", LLMS, "openai/gpt-6-luna");
     expect(list.activeId()).toBe("openai/gpt-6-luna");
-    // the chosen model stays where the order puts it: the list opens there, not with it moved to the top
     const ids = list.rows.map((row) => row.model.id);
     const at = ids.indexOf("openai/gpt-6-luna");
     expect(at).toBeGreaterThan(0);
@@ -354,8 +342,6 @@ describe("the keys", () => {
   });
 
   test("a newer catalog keeps the search and the highlighted model", () => {
-    // What an open picker does when the catalog changes: a new list in the old one's state, on
-    // the new models, with the model that was highlighted highlighted again.
     const before = new PickerList("cleanup", LLMS, "openai/gpt-6-luna", { query: "gpt" });
     before.point("openai/gpt-10");
     const after = new PickerList("cleanup", [...LLMS, llm("openai/gpt-11", { name: "GPT-11", provider: "OpenAI" })], before.current, before.state);
@@ -458,7 +444,6 @@ describe("the picker of 看圖片 (the role vision)", () => {
     expect(usableFor(blind, "vision")).toBe(false);
     expect(fitFor(blind, "vision")).toEqual({ usable: false, reason: "no_image_input" });
     expect(reasonText("no_image_input")).toBe("無法讀圖片");
-    // a catalog that says nothing of what a model reads: the core still refuses an image to one that cannot take it
     expect(acceptsImages(unsaid)).toBe(true);
   });
 
@@ -478,19 +463,16 @@ describe("the picker of 看圖片 (the role vision)", () => {
     const look = { role: "vision" as const, label: "看圖片", catalog: { ...CATALOG, llm: [seeing] }, lead: LEAD, showPrice: false };
     expect(modelPickerHTML({ ...look, current: "" })).toContain('<strong class="mp-tname">與回答相同</strong>');
     expect(modelPickerHTML({ ...look, current: "" })).toContain('aria-label="看圖片: 與回答相同 · 與回答相同"');
-    // A model the catalogue names only by its id reads as the app words ids, as everywhere else.
     expect(modelPickerHTML({ ...look, current: "google/gemini-4-flash" })).toContain('<strong class="mp-tname">Gemini 4 Flash</strong>');
   });
 });
 
-// R-DEFAULT-04: a model whose connection is not there is never shown as the one chosen.
 describe("a choice whose connection is not connected", () => {
   const look = (over: Record<string, unknown>) => ({ role: "answer" as const, label: "回答", catalog: CATALOG, current: "openai/gpt-6-luna", shipped: "openai/gpt-6-luna", showPrice: false, ...over });
   const provider = (over: Record<string, unknown>) => ({ id: "openrouter", kind: "openrouter", name: "OpenRouter", base_url: "", has_key: false, enabled: true, status: "unknown" as const, models: 0, ...over });
 
   test("OpenRouter's default model is not chosen while OpenRouter has no key, and is when it has one", () => {
     expect(modelPickerSelection(look({ providers: [provider({})] })).name).toBe("未設定");
-    // a fresh install: the core lists no OpenRouter at all until it has a key
     expect(modelPickerSelection(look({ providers: [] })).name).toBe("未設定");
     expect(modelPickerHTML(look({ providers: [provider({})] }))).toContain('<strong class="mp-tname">未設定</strong>');
     expect(modelPickerSelection(look({ providers: [provider({ has_key: true })] })).name).toBe("GPT-6 Luna");
@@ -527,14 +509,11 @@ describe("a choice whose connection is not connected", () => {
     const claude = { id: "claude", available: true, installed: true, models: [
       { id: "cli:claude:claude-opus-5-5", name: "Claude Opus 5.5", aliases: ["opus"], reasoning_efforts: ["high"], default_effort: "high", is_default: false },
     ] } as unknown as CliBrain;
-    // Claude Code's own name, found by its id or by the alias a member was saved with, effort and all.
     expect(modelDisplayName(CATALOG, "cli:claude:claude-opus-5-5?effort=xhigh", [claude])).toBe("Claude Opus 5.5");
     expect(modelDisplayName(CATALOG, "cli:claude:opus?effort=high", [claude])).toBe("Claude Opus 5.5");
-    // With no list to name it, the id keeps the dot of its version and loses its date.
     expect(modelDisplayName(null, "cli:claude:claude-opus-5-5", [])).toBe("Claude Opus 5.5");
     expect(modelDisplayName(null, "cli:claude:claude-opus-4-1-20250805", [])).toBe("Claude Opus 4.1");
     expect(modelDisplayName(null, "cli:codex:gpt-6.1-terra", [])).toBe("GPT-6.1 Terra");
-    // ChatGPT names its model "GPT-6-Luna" where OpenRouter says "GPT-6 Luna": both read GPT-6 Luna.
     const chatgpt = { ...CATALOG, llm: [...CATALOG.llm, llm("gpt-6-luna", { name: "GPT-6-Luna", provider_id: "chatgpt", provider_name: "ChatGPT", provider: "OpenAI" })] };
     expect(modelDisplayName(chatgpt, "@chatgpt:gpt-6-luna", [])).toBe("GPT-6 Luna");
     expect(modelDisplayName(chatgpt, "openai/gpt-6-luna", [])).toBe("GPT-6 Luna");

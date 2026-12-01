@@ -1,19 +1,3 @@
-//! The media of macOS as a [`Transport`].
-//!
-//! Two kinds of player are listed:
-//!
-//! - The system's now-playing app, through the MediaRemote framework (what the media keys and
-//!   Control Center talk to), when macOS lets this app use it: it asks whether the app plays and
-//!   sends it pause and play as two different commands. macOS 15.4 and later answer only
-//!   Apple's own processes, and then this player is simply not listed.
-//! - The players that take Apple Events and run now (Music, Spotify, TV, VLC), each asked for its
-//!   state and told to pause or play by `osascript`. A player that does not run is never asked, so
-//!   that nothing is started; macOS asks the person once per player whether Raphael may control
-//!   it.
-//!
-//! Everything runs on the worker's thread; each request has a time limit, so that a player that
-//! hangs holds nothing up for long.
-
 use std::ffi::{CString, c_void};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -28,15 +12,11 @@ use objc2_foundation::NSString;
 
 use super::{Failure, Listed, MediaPauser, Outcome, Playback, SETTLE, Transport, Worker};
 
-/// How long one player may take to answer.
 const PLAYER_TIMEOUT: Duration = Duration::from_millis(1500);
 
-/// Pauses and resumes the media of this computer. See [`Worker`].
 pub struct MacMedia(Worker);
 
 impl MacMedia {
-    /// Starts the thread that talks to the players. Nothing is asked of them until the first
-    /// recording.
     pub fn start() -> Self {
         Self(Worker::start(|| Some(Players::new()), SETTLE))
     }
@@ -52,10 +32,8 @@ impl MediaPauser for MacMedia {
     }
 }
 
-/// A scriptable player: its bundle identifier and the scripts that read and change its state.
 struct Scripted {
     bundle: &'static str,
-    /// Answers "playing", "paused" or anything else.
     state: &'static str,
     pause: &'static str,
     play: &'static str,
@@ -83,18 +61,14 @@ const SCRIPTED: [Scripted; 4] = [
     Scripted {
         bundle: "org.videolan.vlc",
         state: "if playing then \"playing\" else \"paused\"",
-        // VLC's `play` toggles: each is said only from the state it changes.
         pause: "if playing then play",
         play: "if not playing then play",
     },
 ];
 
-/// A player in the list.
 #[derive(Clone, Copy)]
 pub enum Session {
-    /// The system's now-playing app (MediaRemote).
     NowPlaying,
-    /// One of [`SCRIPTED`].
     Scripted(usize),
 }
 
@@ -182,12 +156,10 @@ impl Players {
     }
 }
 
-/// Whether an app with this bundle identifier runs now.
 fn running(bundle: &str) -> bool {
     autoreleasepool(|_| {
         let class: &AnyClass = class!(NSRunningApplication);
         let bundle = NSString::from_str(bundle);
-        // SAFETY: a class method returning an array, which may be empty.
         unsafe {
             let list: objc2::rc::Retained<AnyObject> =
                 msg_send![class, runningApplicationsWithBundleIdentifier: &*bundle];
@@ -197,7 +169,6 @@ fn running(bundle: &str) -> bool {
     })
 }
 
-/// Runs `tell application id "<bundle>" to <body>` with a time limit, and gives what it printed.
 fn tell(bundle: &str, body: &str) -> Result<String, Failure> {
     let script = format!("tell application id \"{bundle}\" to {body}");
     let mut child = Command::new("/usr/bin/osascript")
@@ -232,11 +203,7 @@ fn tell(bundle: &str, body: &str) -> Result<String, Failure> {
     }
 }
 
-// ---------- MediaRemote ----------
-
-/// `kMRPlay`.
 const PLAY: u32 = 0;
-/// `kMRPause`.
 const PAUSE: u32 = 1;
 
 type GetIsPlaying = unsafe extern "C" fn(queue: *mut c_void, block: *mut c_void);
@@ -248,13 +215,11 @@ unsafe extern "C" {
     fn dispatch_get_global_queue(identifier: isize, flags: usize) -> *mut c_void;
 }
 
-/// The private MediaRemote framework, loaded at run time.
 struct MediaRemote {
     is_playing: GetIsPlaying,
     send: SendCommand,
 }
 
-// SAFETY: plain function pointers into a framework that stays loaded.
 unsafe impl Send for MediaRemote {}
 
 impl MediaRemote {
@@ -262,9 +227,8 @@ impl MediaRemote {
         let path =
             CString::new("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote")
                 .ok()?;
-        // SAFETY: dlopen and dlsym with valid strings; the symbols have the signatures declared.
         unsafe {
-            let handle = dlopen(path.as_ptr(), 1 /* RTLD_LAZY */);
+            let handle = dlopen(path.as_ptr(), 1);
             if handle.is_null() {
                 return None;
             }
@@ -283,13 +247,11 @@ impl MediaRemote {
         }
     }
 
-    /// Whether the now-playing app plays; `None` when macOS does not answer this app.
     fn is_playing(&self) -> Option<bool> {
         let (send, receive) = mpsc::channel();
         let block = RcBlock::new(move |playing: Bool| {
             let _ = send.send(playing.as_bool());
         });
-        // SAFETY: a global queue and a block that MediaRemote copies.
         unsafe {
             (self.is_playing)(
                 dispatch_get_global_queue(0, 0),
@@ -300,7 +262,6 @@ impl MediaRemote {
     }
 
     fn send(&self, command: u32) -> bool {
-        // SAFETY: a command number and no options.
         unsafe { (self.send)(command, std::ptr::null()) }
     }
 }

@@ -18,7 +18,6 @@ const turn = (over: Partial<AgentTurn> = {}): AgentTurn => ({
 });
 
 const LOOK: TurnLook = { face: () => "<i></i>" };
-// The words as read: a tag is a space, except between the clauses of a line, which a comma joins.
 const visible = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/(?<=[，、]) /g, "").trim();
 const actions = (html: string): string[] => [...html.matchAll(/data-act="([^"]+)"/g)].map(match => match[1]);
 
@@ -43,7 +42,6 @@ describe("a computer card", () => {
     setLocale("zh-TW");
     expect(why("certificate_unmatched")).toContain("Chrome 無法自己為這個網站選擇憑證。螢幕上開了一個 Chrome 視窗，請在那裡選擇憑證，再按「我完成了」。");
     expect(why("certificate_refused")).toContain("電腦不允許 Chrome 使用這張憑證。");
-    // The core's code is never shown, and a note on another reason, or a model's own words, stay as they were.
     for (const note of ["certificate_unmatched", "certificate_refused"]) expect(why(note)).not.toContain("certificate_");
     expect(visible(computerCardHTML(card({ browser: true, reason: "sign_in", app: "Chrome", note: "certificate_unmatched" })))).toContain("certificate_unmatched");
     expect(visible(computerCardHTML(card({ browser: true, reason: "certificate", app: "Chrome", note: "請選擇公司憑證" })))).toContain("請選擇公司憑證");
@@ -53,7 +51,6 @@ describe("a computer card", () => {
     const html = computerCardHTML(card());
     expect(visible(html)).toBe("電腦 需要你 請在「Google Chrome」登入你的帳號，完成後交還控制 接手 我完成了");
     expect(actions(html)).toEqual(["card-stop", "card-takeover", "card-takeover", "card-done"]);
-    // Real framed buttons; skipping is the × at the top right, never a button in the footer. No 開啟電腦 step on the owner's own computer.
     const head = html.slice(0, html.indexOf("</header>"));
     expect(head).toContain('class="btn icon close-button card-close" aria-label="略過" title="略過" data-act="card-stop" data-card="p1"');
     expect(html).not.toContain(">略過</button>");
@@ -69,7 +66,6 @@ describe("a computer card", () => {
     expect(computerStateText(card({ reason: "captcha" }))).toBe("請在「Google Chrome」完成驗證，完成後交還控制");
     expect(computerStateText(card({ reason: "other" }))).toBe("請在「Google Chrome」接手這一步，完成後交還控制");
     expect(computerStateText(card({ reason: "unheard-of" }))).toContain("接手這一步");
-    // A task that had looked at no window names the computer itself.
     expect(computerStateText(card({ app: "" }))).toBe("請在「電腦」登入你的帳號，完成後交還控制");
   });
 

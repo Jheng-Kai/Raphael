@@ -1,8 +1,3 @@
-"""Conversation pages: production harness, persistence, HTTP isolation and gated MCP apps.
-
-Only in-process MCP fixtures and a loopback test listener are used. No provider calls.
-"""
-
 import asyncio
 import json
 import re
@@ -42,7 +37,6 @@ def test_page_tools_are_t0_and_shared_by_brains():
     definitions = dict(definitions_for(RAPHAEL))
     for name in ("show_page", "update_page"):
         assert tool(name).tier == Tier.T0
-    # show_page carries the page's rules; update_page, always offered beside it, points to them instead of repeating them.
     assert "window.raphael.send" in definitions["show_page"]["description"] and "--accent" in definitions["show_page"]["description"]
     assert "show_page's rules" in definitions["update_page"]["description"]
 
@@ -87,7 +81,6 @@ PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAW
 
 
 @pytest.mark.parametrize("html", [
-    # The links on a daily overview Raphael could not show.
     "<button onclick=\"window.raphael.open('https://www.accuweather.com/zh/tw/taichung-city/315040/weather-forecast/315040')\">Source</button>",
     "<a href='https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Announces-CEO-Transition/'>NVIDIA</a>",
     f'<img alt="dot" src="data:image/png;base64,{PNG}">',
@@ -101,7 +94,7 @@ def test_ordinary_links_pictures_libraries_and_numbers_are_not_secrets(conn, htm
 
 @pytest.mark.parametrize("html", [
     "<a href='https://maps.example.com/api?key=AIzaSyA1234567890abcdefghijklmnopqrstu'>x</a>",
-    '<object data="data:text/plain;base64,cGFzc3dvcmQgaXMgaHVudGVy"></object>',  # "password is hunter"
+    '<object data="data:text/plain;base64,cGFzc3dvcmQgaXMgaHVudGVy"></object>',
     "<p>sk-or-v1-8f3a9c0d2b7e4f1a6c5d8e9f0a1b2c3d</p>",
     "<p>token: ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8</p>",
     "<script>const api_key = 'a1B2c3D4e5F6g7H8';</script>",
@@ -114,9 +107,6 @@ def test_a_secret_in_a_link_or_an_embedded_text_is_still_refused(conn, html):
     assert error.value.kind == "secret"
 
 
-# Study pages of a language-teaching member were refused three times: an ordinary news address, whose last
-# path piece mixes letters and digits, read as a key. Only credentials are secret; an address, an ID inside one, an article,
-# a hash, a file name and a person's ID number are content.
 NHK_LINKS = (
     "https://news.web.nhk/newsweb/na/nd-20261114de75840",
     "https://news.web.nhk/news/easy/20261112de74710/20261112de74710.html",
@@ -214,11 +204,9 @@ async def test_host_headers_tokens_host_validation_theme_and_deleted_pages(conn)
             assert value in headers
         assert "allow-same-origin" not in headers and "unsafe-eval" not in headers
         assert "window.raphael" in body and "ResizeObserver" in body and "--bg:#0a0a0a" in body
-        # The app's own theme words, the chart colours of its dark theme among them, and its face.
         assert "--surface:#161616" in body and "--chart-1:#3987e5" in body and "--chart-8:#e66767" in body
         assert "font-family:var(--font)" in body and '--font:"Inter"' in body
         assert "window.loaded=1" in body
-        # The page tells the window where the owner is reading, and goes back there when the window asks (a page changed while open).
         assert "post('scroll'" in body and "'scroll-to'" in body and "event.source === parent" in body and "post('escape'" in body
         assert (await fetch(url, host="attacker.example")).startswith("HTTP/1.1 403")
         assert (await fetch(url, path="/p/wrong")).startswith("HTTP/1.1 404")
@@ -230,14 +218,11 @@ async def test_host_headers_tokens_host_validation_theme_and_deleted_pages(conn)
 
 
 def test_a_page_the_member_writes_gets_the_apps_base_style_under_its_own_rules(conn):
-    """R-PAGE-06: the pages came out uneven because the app gave a page only its colours. Its base style comes first and
-    speaks at the lowest specificity, so a rule the page writes for the same thing wins; a plugin's page is left alone."""
     from raphael_core.agent.page_style import BASE
     from raphael_core.agent.pages import document
     page = stored(conn, html="<style>h1{font-size:20px}</style><h1>Mine</h1>")
     written = document(page, "dark")
     assert BASE in written and written.index(BASE) < written.index("<h1>Mine</h1>")
-    # The page's own style is after the base, and the theme's words are before it: the base reads them.
     assert written.index("--bg:#0a0a0a") < written.index(BASE) < written.index("<style>h1{font-size:20px}")
     assert BASE not in document({**page, "source": "mcp"}, "dark")
 
@@ -245,7 +230,6 @@ def test_a_page_the_member_writes_gets_the_apps_base_style_under_its_own_rules(c
 def test_the_base_style_is_all_low_specificity_theme_words_and_loads_nothing():
     from raphael_core.agent.page_style import BASE
     from raphael_core.agent.pages import FONT, THEME
-    # Every selector stands in :where() (a pseudo-element follows it), so no rule of the base outranks a page's own.
     rules = re.sub(r"@(?:media|supports)[^{]*\{", "", BASE)
     def top_level(text):
         depth, part = 0, ""
@@ -259,13 +243,10 @@ def test_the_base_style_is_all_low_specificity_theme_words_and_loads_nothing():
         yield part
     selectors = [part for chunk in rules.split("}") if "{" in chunk for part in top_level(chunk.split("{")[0])]
     assert selectors and all(part.strip().startswith(":where(") for part in selectors), [p for p in selectors if not p.strip().startswith(":where(")]
-    # It speaks in the theme's words, the face and its own tone; nothing else is read by name.
     words = set(THEME["light"]) | {"font", "tone", "pg-max", "pg-gutter"}
     assert set(re.findall(r"var\(--([\w-]+)", BASE)) <= words
     assert THEME["light"].keys() == THEME["dark"].keys() and FONT
-    # The page's policy loads nothing it names: no address, no import, no picture, no font file.
     assert not re.search(r"url\(|@import|@font-face|https?:|//", BASE, re.I)
-    # The measures: a 32 px title, a table with hairlines, right-aligned figures.
     assert ":where(h1){margin-top:0;font-size:32px" in BASE and "line-height:1.6" in BASE
     assert ":where(.num){text-align:end" in BASE and "overflow-x:auto" in BASE
 
@@ -414,7 +395,6 @@ def prompt_of(client):
 
 
 async def shown_page(rig, client, **arguments):
-    """A first turn in which the member shows a page; the page's row."""
     client.chats = [chat("", ("show_page", {"title": "Calculator", "html": "<input type=number>", **arguments})), chat('{"text":"Ready."}')]
     await typed(rig)
     [turn] = await rig.turns()
@@ -422,8 +402,6 @@ async def shown_page(rig, client, **arguments):
 
 
 async def test_a_member_reads_the_id_of_a_page_it_showed_in_an_earlier_turn(make_rig, client):
-    """Asked to change a page, the member sent a new one. Its later turn read only the
-    page's title and revision, never the id update_page needs, so it could not name the page it had made."""
     rig = make_rig()
     page = await shown_page(rig, client)
     client.chats = [chat('{"text":"Which one?"}')]
@@ -440,7 +418,6 @@ async def test_a_page_the_owner_has_open_is_what_here_and_this_mean_in_their_nex
     prompt = prompt_of(client)
     line = next(line for line in prompt.splitlines() if "the owner is looking at now" in line)
     assert f"page_id={page['id']}" in line and '"Calculator"' in line and "update_page" in line
-    # Put away, the page is not mentioned in the next message.
     await rig.call("pages.viewing", {"id": None})
     client.chats = [chat('{"text":"Ok."}')]
     await typed(rig, "And now?")
@@ -491,7 +468,6 @@ async def test_app_visibility_is_rechecked_on_server_at_execution(make_rig, plug
     server_id, bought, server = await app_server(plugins)
     rig = make_rig(plugins=plugins.hub, permissions=PermissionCards(conn))
     page = stored(conn, source="mcp", server=server_id, tool="product")
-    # The saved tool cache still permits apps, while the server now refuses them.
     server.remove_tool("buy")
 
     @server.tool(name="buy", meta={"ui": {"visibility": ["model"]}})
@@ -506,8 +482,6 @@ async def test_app_visibility_is_rechecked_on_server_at_execution(make_rig, plug
     assert result["error"] == "tool_not_visible"
     assert not plugins.hub._failure
 
-
-# --- report pages (agent/report_page.py) ----------------------------------------------------------
 
 REPORT = {"sections": [
     {"kind": "findings", "title": "Findings", "callout": "Two things wait for you.",
@@ -608,7 +582,6 @@ async def test_a_report_that_breaks_the_format_is_refused_with_what_to_fix(make_
     assert words in reply and "hunter" not in reply
 
 
-# A daily overview: weather, investments, projects by status and owner, members; two halves side by side.
 DASHBOARD = {"sections": [
     {"kind": "stats", "title": "Today", "tiles": [
         {"name": "Taichung", "value": "29", "unit": "°C", "note": "Storms after noon", "trend": [24, 26, 29, 27]},
@@ -669,7 +642,6 @@ def test_a_chart_or_tiles_that_break_the_format_are_refused_with_what_to_fix(rep
     assert words in str(refused.value)
 
 
-# A Tokyo list: a summary line, a note with an icon, a dropdown over a table whose last column is links.
 DOCUMENT = {"summary": "46 spots, 39 restaurants: pick with the filters.", "sections": [
     {"kind": "callout", "tone": "info", "heading": "Note", "text": "Staying in Otsuka. Prices are only what the sources give."},
     {"kind": "table", "title": "Spots", "filter": "Area", "columns": ["Name", "Area", "Price", "Link"],
@@ -690,9 +662,7 @@ def test_a_summary_a_callout_link_cells_and_a_filter_are_kept_and_drawn_in_the_p
     assert html.startswith("<h1>Tokyo</h1>\n<p>46 spots") and "<p><b>Note</b> Staying in Otsuka" in html
     assert '<td><a href="https://www.tokyo-skytree.jp/cn_t/">Site</a></td>' in html and "&amp;query=" in html
     assert report_fallback("Tokyo", kept).split("\n")[:3] == ["Tokyo", DOCUMENT["summary"], DOCUMENT["sections"][0]["text"]]
-    # Without a summary the page keeps saying when its data is from and that it states recorded facts only (R-PAGE-01).
     assert "summary" not in checked_report(REPORT, exists=lambda member_id: member_id == 0, as_of_ms=1794240000000)
-    # A callout's tone is info unless the member says warn or ok.
     plain = checked_report({"sections": [{"kind": "callout", "text": "Heads up"}]}, exists=lambda member_id: False, as_of_ms=1794240000000)
     assert plain["sections"][0] == {"kind": "callout", "tone": "info", "text": "Heads up"}
 
@@ -746,7 +716,6 @@ def test_a_hundred_rows_of_a_hundred_and_sixty_characters_and_every_ordinary_lin
 def test_a_report_time_never_reads_as_a_card_number():
     from raphael_core.agent.report_page import checked_report
     from raphael_core.memory.scan import _luhn, find_secret
-    # One millisecond time in ten passes the Luhn check; the kept content is scanned for secrets as a whole.
     at = next(ms for ms in range(1794240000000, 1794240000100) if _luhn(str(ms)))
     kept = checked_report(REPORT, exists=lambda member_id: member_id == 0, as_of_ms=at)
     assert find_secret(json.dumps({"report": kept})) is None and kept["as_of"] == "2026-11-09T16:00:00Z"
@@ -762,12 +731,9 @@ async def test_a_page_is_either_html_or_a_report(make_rig, client, arguments):
     assert "Give either html or report" in _tool_reply(client)
 
 
-# --- a report shared as a file (report_page.checked_file, pages.export) -------------------------------
-
 FILE_HEAD = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
              f'<meta http-equiv="Content-Security-Policy" content="{FILE_POLICY}">'
              '<meta name="viewport" content="width=device-width, initial-scale=1">')
-# What the app's drawing makes (app/src/main/report-page.ts `reportFile`): each kind of section, the team and an icon.
 DRAWING = (
     '<header class="rp-head"><h1 class="rp-title">Team report</h1><p class="rp-sub">Data as of 2026/11/10 09:30</p></header>'
     '<nav class="rp-toc" aria-label="Contents"><span class="rp-toc-h">Contents</span><a href="#rp-s0" data-report-goto="rp-s0">Findings</a></nav>'
@@ -875,20 +841,15 @@ async def test_a_page_the_core_cannot_find_or_a_plugins_page_is_not_saved_as_a_f
     assert list(tmp_path.iterdir()) == []
 
 
-# --- an HTML page shared as a file (pages.page_file, pages.export; R-PAGE-08) ----------------------------
-
 def _page_file(**overrides):
     return page_file({"title": "Product", "html": "<button>Choose</button>", "source": "html", "network": {}, **overrides})
 
 
 def test_an_html_page_file_is_the_page_without_the_window_helper_under_the_pages_own_policy():
     text = _page_file(html="<h1>Hello</h1><script>document.title = 'x'</script>")
-    # The page itself, and the theme words every page has, in both themes.
     assert "<h1>Hello</h1><script>document.title = 'x'</script>" in text and "<title>Product</title>" in text
     assert "--bg:#ffffff" in text and "@media (prefers-color-scheme:dark){:root{--bg:#0a0a0a" in text
-    # Nothing that speaks to the window: the helper is not in the file.
     assert "parent.postMessage" not in text and "window.raphael" not in text
-    # The page's policy stands first in its head: the same sources, no connection, no form, no frame; no sandbox (a header's).
     head = text.index("<meta http-equiv=\"Content-Security-Policy\"")
     assert head < text.index("<title>") < text.index("<h1>")
     policy = re.search(r'content="([^"]+)"', text[head:])[1].replace("&#x27;", "'")
@@ -903,10 +864,8 @@ def test_a_page_reads_in_the_windows_theme_even_with_a_default_of_its_own():
     page = {"title": "News", "html": '<!doctype html><html data-theme="dark"><body><h1>News</h1></body></html>', "source": "html", "network": {}}
     for theme in ("light", "dark"):
         text = document(page, theme)
-        # The window's theme is on the root before the page's <html>, whose own default the parser then leaves out.
         script = f"<script>document.documentElement.setAttribute('data-theme','{theme}')</script>"
         assert text.index(script) < text.index('<html data-theme="dark">') < text.index("<h1>News</h1>")
-    # A file follows its reader's theme instead.
     assert "setAttribute('data-theme'" not in _page_file(html="<h1>News</h1>")
 
 
@@ -919,10 +878,8 @@ async def test_a_shared_html_page_is_saved_from_what_is_stored_never_from_text_t
     assert saved == {"path": str(downloads / "Tokyo a b.html"), "place": "downloads", "folder": "Downloads"}
     written = Path(saved["path"]).read_text("utf-8")
     assert "<h1>Tokyo</h1>" in written and "alert(1)" not in written and "parent.postMessage" not in written
-    # With no `html` at all, as the window sends it for a page, and again: never over another file.
     again = await rig.call("pages.export", {"id": page["id"], "downloads": str(downloads)})
     assert again["path"] == str(downloads / "Tokyo a b (2).html")
-    # The member's selected project first.
     (tmp_path / "Out").mkdir()
     rig.settings.set("project_folders", [str(tmp_path / "Out")])
     rig.settings.set("member_work_folder", {"0": str(tmp_path / "Out")})
@@ -936,7 +893,6 @@ async def test_a_changed_page_is_shared_as_it_is_now_and_a_secret_in_it_still_st
     PageStore(rig.conn).update(page["id"], "<p>second</p>")
     saved = await rig.call("pages.export", {"id": page["id"], "downloads": str(tmp_path)})
     assert "<p>second</p>" in Path(saved["path"]).read_text(encoding="utf-8")
-    # A page that the scanner would not take is not written as a file either, even if it got into the store.
     rig.conn.execute("UPDATE pages SET html=? WHERE id=?", ("<p>sk-ant-api03-" + "a1B2c3D4" * 8 + "</p>", page["id"]))
     with pytest.raises(RpcError) as error:
         await rig.call("pages.export", {"id": page["id"], "downloads": str(tmp_path)})
@@ -959,8 +915,6 @@ def test_a_report_file_is_named_after_its_page_as_windows_takes_a_name(title, na
 
 
 def test_the_helper_does_not_pass_on_growth_that_only_follows_its_frame():
-    # R-PAGE-12: a page sized by its window grows by just as much as its frame did; that echo is not sent, or the frame
-    # would grow without end (look page-window-sized proves it in a browser).
     from raphael_core.agent.pages import _HELPER
     assert "const grown = innerHeight - framed;" in _HELPER
     assert "Math.abs(height - previous - grown) <= 1" in _HELPER
@@ -968,41 +922,26 @@ def test_the_helper_does_not_pass_on_growth_that_only_follows_its_frame():
 
 
 def test_the_window_paints_no_background_of_its_own_on_a_page():
-    # R-PAGE-10: a page's own background must never show as bars because of how Raphael frames it. The app's base style narrows
-    # the root (a centred column), so a body the window painted was a strip of that column's width, with the body's own padding
-    # as a band above and below the content, wherever the page painted its root or a wrapper itself (its own light theme over
-    # the app's dark one). The window paints nothing on the body: the page's own background, or the canvas, is all there is.
     from raphael_core.agent.pages import document, page_file
     page = {"title": "t", "html": "<h1>x</h1>", "source": "html", "network": {}}
     for text in (document(page, "dark"), document(page, "light"), page_file(page)):
         head = text[:text.index("</style>")]
         assert "body{color:var(--fg);font-family:var(--font)}" in head
         assert "background:var(--bg)" not in head
-    # The theme is told as a variable and a colour scheme: the canvas of a page that paints none follows the app's theme.
     assert "color-scheme:dark" in document(page, "dark") and "color-scheme:light" in document(page, "light")
 
 
 def test_the_helper_says_nothing_of_its_background_and_takes_the_room_over_the_page():
-    # R-PAGE-11, R-PAGE-16: the frame is the page's window from the window's top edge to its foot and the header's buttons and the
-    # composer float over it, so nothing is painted behind them and the page's own background is never reported. The window tells the
-    # page how much of its head and foot they cover (`head`, `foot`): the root's own padding, so the page's first line stands clear
-    # under the buttons, its last clear above the composer, and its canvas (its own background) runs under both.
     from raphael_core.agent.pages import _HELPER
     assert "post('background'" not in _HELPER and "getComputedStyle(root).backgroundColor" not in _HELPER
     assert "own && (data.type === 'foot' || data.type === 'head') && Number.isFinite(data.y)" in _HELPER
     assert "const room = Math.max(0, Math.min(2000, Math.round(data.y)));" in _HELPER
     assert "root.paddingTop = head ? head + 'px' : '';" in _HELPER and "root.paddingBottom = foot ? foot + 'px' : '';" in _HELPER
-    # Only the window that holds the page may say it.
     assert "own = event.source === parent && data && data.raphaelPage === 1;" in _HELPER
-    # The helper is a Python string: a backslash in it would be an escape of Python's, not of the page's script.
     assert "\\" not in _HELPER
 
 
 def test_the_helper_moves_a_fixed_or_sticky_part_clear_of_the_composer_and_the_header():
-    # R-PAGE-16: a rail one window tall (sticky, its buttons at its foot) or a bar at an edge is fixed to the window, so the room the
-    # window keeps would cover it for good. A part as tall as the window takes the room as its own padding (its background still runs to the
-    # edge, what stands at its foot floats clear), a smaller one moves by it; what was moved is put back first at every pass, so
-    # the pass reads the page as the page made it and the page's own inline styles come back when the window is gone.
     from raphael_core.agent.pages import _HELPER
     lifting = _HELPER[_HELPER.index("const lift = () => {"):_HELPER.index("const settleSoon")]
     assert "style.position !== 'fixed' && style.position !== 'sticky'" in lifting
@@ -1011,19 +950,12 @@ def test_the_helper_moves_a_fixed_or_sticky_part_clear_of_the_composer_and_the_h
     assert "box.bottom + beyond > innerHeight - foot && box.top < innerHeight);" in lifting
     assert "take('top', head, head > 0 && box.top < head && box.bottom > 0);" in lifting
     assert "else if (style[edge] !== 'auto')" in lifting
-    # What was moved is put back before anything is read again.
     assert lifting.index("for (const [element, was] of moved)") < lifting.index("if (stale || !parts) scan();")
-    # It runs when the window says a room, when the page has loaded and when the page changes or the window is resized.
     assert "addEventListener('resize', settleSoon)" in _HELPER and "new MutationObserver(settleSoon)" in _HELPER
-    # A sticky part reaches a room only once it sticks, as the page is read down to it: see the scroll test below.
     assert "\\" not in _HELPER
 
 
 def test_scrolling_a_page_never_reads_the_style_of_every_element_of_it():
-    # The page stuttered while it was read: every scroll event armed a pass that read the style of up to 4000 elements (a forced style
-    # recalculation each), put back what it had moved and set it again, a layout per pass, on every page and for as long as it scrolled. The
-    # fixed and sticky parts are found once (`scan`) and again only when the page has changed (`stale`: a mutation, a resize, a press, a
-    # transition); a scroll looks only at the parts already found, once a frame at most, and at nothing when there are none.
     from raphael_core.agent.pages import _HELPER
     scan = _HELPER[_HELPER.index("const scan = () => {"):_HELPER.index("const lift = () => {")]
     assert "querySelectorAll('*')" in scan and "parts.push(element)" in scan and "stale = false" in scan
@@ -1037,11 +969,6 @@ def test_scrolling_a_page_never_reads_the_style_of_every_element_of_it():
 
 
 def test_the_helper_says_the_pages_own_tone_and_fades_only_the_head_in_the_pages_own_colour():
-    # R-PAGE-17: the window's own buttons stand over the page with no plate, drawn in ink that reads on the page's own ground, so the helper says
-    # its tone (light or dark by the luminance of the colour its root paints, else its body's, else the app's own colour behind the frame; mixed
-    # for a gradient, a picture or a translucent colour, which has no one ground). What scrolls under the header's buttons fades out in that same
-    # colour (one fixed, pointer-less layer, none when there is no one ground), never the app's black or white. R-PAGE-11: nothing fades or is
-    # drawn across the page's foot, where the composer is a small pill over the page's own content.
     from raphael_core.agent.pages import _HELPER
     ground = _HELPER[_HELPER.index("const ground = () => {"):_HELPER.index("const lin = ")]
     assert "style.backgroundImage !== 'none'" in ground and "if (root.image || body.image) return null;" in ground
@@ -1054,7 +981,6 @@ def test_the_helper_says_the_pages_own_tone_and_fades_only_the_head_in_the_pages
     assert "position:fixed;left:0;right:0;pointer-events:none" in shade and "linear-gradient(" in shade
     assert "linear-gradient(to bottom," in shade and "const on = head > 0 && colour;" in shade
     assert "'to top'" not in shade and "bottom:0" not in shade and "data-raphael-fade', 'top'" in shade
-    # A page opened again is told its tone again; it is read again after a press, a transition, a class or a theme change.
     assert "tone = '';" in _HELPER
     assert "addEventListener('click', settleSoon, true)" in _HELPER and "addEventListener('transitionend', settleSoon, true)" in _HELPER
     assert "'data-theme'" in _HELPER
@@ -1062,17 +988,12 @@ def test_the_helper_says_the_pages_own_tone_and_fades_only_the_head_in_the_pages
 
 
 def test_a_sticky_part_as_tall_as_the_window_runs_on_to_the_foot_when_the_page_is_read_to_its_end():
-    # R-PAGE-17: a rail one window tall is sticky in a container that ends where the page's content does, so read to its end it stopped short of the
-    # window's foot by the body's own padding and the room the composer keeps (its dividing line ended well above the foot). A negative bottom
-    # margin of that much, taken from the container's content box and the page's scroll height, lets it run on to the foot; it is put back first
-    # at every pass like everything else the helper moves.
     from raphael_core.agent.pages import _HELPER
     lifting = _HELPER[_HELPER.index("const lift = () => {"):_HELPER.index("const settleSoon")]
     assert "tall && style.position === 'sticky' && element.parentElement" in lifting
     assert "document.documentElement.scrollHeight - (parent.getBoundingClientRect().bottom + scrollY" in lifting
     assert "was.marginBottom = element.style.marginBottom; element.style.marginBottom = ((parseFloat(style.marginBottom) || 0) - beyond) + 'px';" in lifting
     assert lifting.index("for (const [element, was] of moved)") < lifting.index("tall && style.position === 'sticky'")
-    # What the margin lets run on to the foot reaches the room the composer keeps, so the padding that lifts what stands at its foot counts it.
     assert "take('bottom', foot, foot > 0 && box.bottom + beyond > innerHeight - foot && box.top < innerHeight);" in lifting
     assert lifting.index("let beyond = 0;") < lifting.index("take('bottom'")
     assert "\\" not in _HELPER
@@ -1089,8 +1010,6 @@ async def test_the_page_a_window_gets_carries_the_helper_before_its_own_markup(c
     assert body.index(_HELPER) < body.index("<header>") and "body{color:var(--fg)" in body
 
 
-# A member's page shaped like a daily lesson: a Google Fonts style sheet in its head, its words built by its own script at
-# the end of its body. The words are made up.
 LESSON = ('<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
           '<link rel="preconnect" href="https://fonts.googleapis.com">'
           '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">'
@@ -1100,10 +1019,6 @@ LESSON = ('<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
 
 
 async def test_a_style_sheet_from_elsewhere_that_does_not_come_stops_holding_the_page_back(conn):
-    # R-PAGE-13: a style sheet in the head holds the whole page back while it comes (nothing is drawn, the page's script
-    # waits, no load and no height reach the card), and one whose host never answers held it back for good: the card stood
-    # as an empty box under its ready pill. Measured in Edge: with the font host silent the page stays `loading` and paints
-    # nothing; with this helper it draws within about 3.5 s and applies the style sheet if it comes later.
     from raphael_core.agent.pages import _HELPER
     page = stored(conn, title="Daily lesson", html=LESSON)
     host = PageHost(PageStore(conn))
@@ -1111,20 +1026,16 @@ async def test_a_style_sheet_from_elsewhere_that_does_not_come_stops_holding_the
         body = (await fetch(await host.url(page["id"], "dark"))).split("\r\n\r\n", 1)[1]
     finally:
         await host.aclose()
-    # The helper runs before the page's own head, so its timer is set before the style sheet starts to hold the page.
     assert body.index(_HELPER) < body.index('<link href="https://fonts.googleapis.com')
     release = _HELPER[_HELPER.index("setTimeout(() => {"):]
     release = release[:release.index("}, 3000);")]
-    # Only while the page is still loading, and only a style sheet that has not come (a loaded one has its `sheet`).
     assert "document.readyState === 'complete'" in release and "link.sheet" in release
     assert "querySelectorAll('link[rel~=\"stylesheet\" i]')" in release
-    # It is put back as one that holds nothing (a media no screen matches), which takes its own media once it has come.
     assert "late.media = 'print'" in release and "late.addEventListener('load', () => { late.media = media; }" in release
     assert "link.replaceWith(late)" in release
 
 
 async def test_a_youtube_video_plays_from_the_page_host_which_names_itself_to_youtube(conn):
-    """WebKit sends YouTube no referrer from the app's `tauri://` page (its error 153): on a Mac the player is a page here."""
     host = PageHost(PageStore(conn))
     try:
         base = await host.video_base()
@@ -1135,17 +1046,13 @@ async def test_a_youtube_video_plays_from_the_page_host_which_names_itself_to_yo
         assert "Referrer-Policy: strict-origin-when-cross-origin" in headers
         assert "frame-src https://www.youtube-nocookie.com" in headers and "script-src" not in headers
         assert 'src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=42"' in body
-        # Only a video id is served there, and only to this host's own address.
         for path in ("/v/<script>", "/v/a%20b", "/v/x", "/v/" + "a" * 30):
             assert (await fetch(base, path=path)).startswith("HTTP/1.1 404"), path
         assert (await fetch(base + "dQw4w9WgXcQ", host="evil.example")).startswith("HTTP/1.1 403")
-        # A page keeps its own referrer policy.
         assert base == await host.video_base()
     finally:
         await host.aclose()
 
-
-# R-PAGE-14: what the owner does on a page stays with it.
 
 async def test_what_the_owner_left_on_a_page_is_served_back_with_it_and_never_in_its_file(conn):
     from raphael_core.agent.pages import Pages
@@ -1158,13 +1065,12 @@ async def test_what_the_owner_left_on_a_page_is_served_back_with_it_and_never_in
         url = await pages.host.url(page["id"], "light")
         body = (await fetch(url)).split("\r\n\r\n", 1)[1]
         script = body[body.index("window.__raphaelState="):body.index(";</script>", body.index("window.__raphaelState="))]
-        assert "</script>" not in script and "\\u003c/script>" in script  # nothing in it can close the script
+        assert "</script>" not in script and "\\u003c/script>" in script
         assert json.loads(script.removeprefix("window.__raphaelState=")) == state
-        assert body.index("window.__raphaelState=") < body.index("window.raphael =")  # read before the helper runs
-        assert "window.__raphaelState=" not in page_file(PageStore(conn).get(page["id"]))  # what the owner did never leaves in the file
+        assert body.index("window.__raphaelState=") < body.index("window.raphael =")
+        assert "window.__raphaelState=" not in page_file(PageStore(conn).get(page["id"]))
     finally:
         await pages.host.aclose()
-    # a page with nothing left on it is served as before
     other = stored(conn, html="<p>plain</p>")
     from raphael_core.agent.pages import document
     assert "window.__raphaelState=" not in document(PageStore(conn).get(other["id"]), "light", PageStore(conn).state(other["id"]))

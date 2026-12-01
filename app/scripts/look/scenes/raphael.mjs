@@ -1,14 +1,9 @@
 import { scene, accountMenu, click, wait, check } from "./steps.mjs";
 
-// Raphael is the app's guide and keeper, not one of the owner's slimes: it has its own entry in the account menu, its own
-// conversation space in the same chat view (its one conversation: what was typed and what was said at the key), and no row in the sidebar. The chief of staff is a
-// slime like the others, or nobody. Each scene begins at the app's own start (`start: "app"`), where the app opens on the chief's
-// conversation (Raphael's when there is no slime), and then goes where the owner goes.
 const atStart = { start: "app" };
 const chiefOpen = wait('.mb-col .mb-chief[aria-current="true"]');
 const details = [{ action: "open-details" }, wait(".mb-det:not([hidden]) .mb-panel-identity")];
 const raphaelOpen = [accountMenu("raphael"), wait(".page-agent:not([hidden]) .conversation-trigger"), ...details, wait('.tn[data-id="90"]')];
-// The tour's card, as the core's greeting writes it (the look fixture's fake brain, `tour`): Raphael's welcome and the one question.
 const tourCard = '[data-owner-question^="greeting-card-"][data-card-state="asked"]';
 
 export default [

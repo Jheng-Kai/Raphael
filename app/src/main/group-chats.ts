@@ -8,7 +8,6 @@ import { carryInlineSetup } from "./connection-setup";
 import { patchThread } from "./thread-diff";
 import { sameWire, ThreadRenderCache } from "./thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "./transcript-window";
-// Group chat entry points share the global sidebar and the conversation header.
 import { mountConversationFind } from "./conversation-find";
 import { mountCardFloat } from "./card-float";
 import * as api from "./api";
@@ -55,15 +54,12 @@ import { btn, closeMenu, copyButton, esc, ico, iconButton, openMenu, openPopover
 import "./automations.css";
 import { raphaelName } from "./raphael";
 
-/** Why a member's room reply never came, by the core's reason for its blocked intent. */
 const BLOCKED = {
   owner: "rooms.blockedOwner", cost: "rooms.blockedCost", revoked: "rooms.blockedRevoked", restart: "rooms.blockedRestart",
   worker: "rooms.blockedWorker", source_unavailable: "rooms.blockedSource", cli_rate_limited: "rooms.blockedRateLimited",
   cli_quota: "rooms.blockedQuota", cli_login: "rooms.blockedLogin", cli_missing: "rooms.blockedLogin", cli_busy: "rooms.blockedBusy",
   cli_error: "rooms.blockedWorker",
-  // A member the owner named that passed anyway, and a reply that went silent for the room's whole stall time.
   no_reply: "rooms.blockedNoReply", stalled: "rooms.blockedStalled",
-  // The same reasons from an API brain, and a request too long to read: the line is all the room shows of a failure.
   rate_limit: "rooms.blockedRateLimited", usage_limit: "rooms.blockedQuota",
   cli_context_overflow: "rooms.blockedTooLong", context_overflow: "rooms.blockedTooLong",
 } as const;
@@ -89,11 +85,6 @@ const responderChoices = (list: MembersList, selected: Set<number>) => [
   ...chiefFirst(list.members, primaryIdOf(list)).filter(m => selected.has(m.id)).map(m => ({ value: `member:${m.id}`, label: m.name })),
   { value: "everyone", label: t("team.everyone") },
 ];
-/**
- * A group's people as one tinted list of rows (the member settings page's lists): a face, the name and, at the right,
- * a round check (who takes part) or a bare dropdown (a role, who answers first). The chief is always in and cannot be
- * taken out.
- */
 const memberRowsHTML = (list: MembersList, selected: Set<number>): string =>
   `<div class="room-list" role="group" aria-label="${esc(t("rooms.members"))}">${chiefFirst(list.members, primaryIdOf(list)).map(m =>
     btn(faceHTML(m, 28) + `<span class="room-row-name">${esc(m.name)}</span><span class="room-row-mark" data-check aria-hidden="true">${selected.has(m.id) ? ico("check") : ""}</span>`,
@@ -113,7 +104,6 @@ export async function openRoomsMenu(anchor: HTMLElement): Promise<void> {
 export async function openNewGroupChat(opts: { onCreated?(room: Room): void } = {}): Promise<void> {
   try {
     const list = await api.membersList(getLocale());
-    // A group chat has the chief of staff in it, always first: with no slime there is nobody to meet.
     const chief = primaryIdOf(list);
     if (chief === null) return;
     let group = "none", saving = false, responder = "auto";
@@ -149,7 +139,6 @@ export async function openNewGroupChat(opts: { onCreated?(room: Room): void } = 
   } catch (error) { toaster.info(describeError(error)); }
 }
 
-/** Up to four actual member faces share a square grid everywhere. */
 export function roomAvatarHTML(room: Pick<Room, "member_ids">, list: MembersList, size = 40): string {
   return groupFacesHTML(room.member_ids.map(id => list.members.find(m => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m), size);
 }
@@ -199,7 +188,6 @@ async function editRoomRoles(room: Room, saved: () => void): Promise<void> {
       { value: "pro", label: t("rooms.pro") }, { value: "con", label: t("rooms.con") }];
     let saving = false;
     const dialog = openDialog({ title: t("rooms.roles"), cls: "au-group-dialog",
-      // The same list as the members': each person's face and name, the role as a bare dropdown at the right.
       body: `<div class="room-list">${chiefFirst(room.member_ids.map(id => ({ id })), primaryIdOf(list)).map(({ id }) => {
         const member = list.members.find(m => m.id === id);
         return `<div class="room-row is-static">${member ? faceHTML(member, 28) : ""}<span class="room-row-name">${esc(member?.name ?? "")}</span>${sel(choices, roles[id] ?? "participant", `${t("rooms.roles")} ${member?.name ?? ""}`, ` data-dlg="role" data-member="${id}"`)}</div>`;
@@ -250,7 +238,6 @@ function roomActions(anchor: HTMLElement, room: Room, saved: () => void = () => 
   });
 }
 
-/** A room occupies the member conversation pane; creation and management alone use dialogs. */
 export function createRoomPane(_app: AppContext, onClose: () => void, onRender: () => void = () => {}) {
   const el=document.createElement("section");el.className="mb-chat au-room-pane";el.hidden=true;
   el.innerHTML=`<header class="page-head mb-head" data-window-drag><span class="room-picker"></span><div class="au-room-heading"></div><div class="ra-tools">${iconButton("more",t("members.more",{p0:t("rooms.title")}), ' data-room-menu')}</div></header><div class="ra-find" hidden></div><div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><div class="ra-older"></div><ol class="thread au-room-thread"></ol></div></div><div class="ra-dock"></div></div>`;
@@ -271,7 +258,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     const id = speaker?.member_id ?? pairing?.member_id ?? draft?.holder_id ?? message?.member_id ?? turn?.member_id ?? RAPHAEL_ID;
     return memberOf(list, id) ?? { id };
   } });
-  // Navigation identity remains available while the complete room is loading.
   let roomId: number | undefined;
   let closeSideThread: (() => void) | undefined;
   let sideOpening = false;
@@ -353,7 +339,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const measureAllMessages = messagePreviewMeasure(thread);
   const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages) : null;
   messageResize?.observe(thread);
-  // While an edge is dragged each frame is measured in the frame itself (reading-place.ts followLines).
   scroll.addEventListener("conversation-measure", () => measureMessagePreviews(thread, { all: true }));
   const finder = mountConversationFind({bar:el.querySelector('.ra-find')!,thread,scroll,
     records: () => roomWindow.before || roomWindow.after ? messages.map(message => ({ key: `message:${message.id}`, texts: message.member_id === null ? [messagePlainText(message.text)] : plainReplies(replyMessages(message.text)).map(text => messagePlainText(text, true, composioAction(message.turn))) })) : undefined,
@@ -377,7 +362,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const sendingRooms=new Set<number>(),pendingStops=new Set<number>();
   const composer=createChatComposer({stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),answerPage:(id,text)=>!replyTo && answerOwnerPage(thread,id,text,()=>{void refresh();}),transcriptTarget(){const id=roomId;return text=>{if(roomId===id){composer.input.value+=(composer.input.value?" ":"")+text;composer.seedDictation(text);}else if(id){const draft=drafts.get(id)??{text:"",files:[]};draft.text+=(draft.text?" ":"")+text;drafts.set(id,draft);writeDraftWords(`room:${id}`,{text:draft.text,quote:draft.quote,pageId:draft.pageId});}};},async send(text,files){
     if (!roomId) return;
-    // A page open in the thread's place stays; what the room answers shows under it while it works.
     void pagesHost.sent();
     const id = roomId, sentQuote = replyTo?.id, key = JSON.stringify([id,text,files,sentQuote]);
     const requestId = failedRequests.get(key) ?? crypto.randomUUID();
@@ -415,7 +399,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const attachmentMedia = createAttachmentMedia(el, id => api.core("attachments.get", { id }));
   composer.el.querySelector('.cmp-quote')!.addEventListener('click',e=>{if((e.target as Element).closest('[data-room-act="cancel-reply"]')){replyTo=undefined;draw();composer.input.focus();}});
   const status=document.createElement('div');status.className="au-room-controls";el.querySelector('.ra-dock')!.prepend(status);
-  // A member's question waits here, where the talk is, not on that member's page.
   const questions = createBackgroundQuestions({
     memberId: () => 0, roomId: () => roomId,
     asker: q => { const who = person(q?.member_id ?? null); return who ? { face: faceHTML(who, 22), name: who.name } : { face: "", name: "" }; },
@@ -423,7 +406,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   });
   const questionSlot = document.createElement("div"); questionSlot.className = "ra-bgq"; questionSlot.append(questions.element); status.after(questionSlot);
   const person=(id:number|null)=>list.members.find(m=>m.id===id);
-  /** The conversation between members a centred line opened over the room (peer-chat.ts). */
   let peer: PeerChatView | null = null;
   const boardHTML =(): string => roomBoardHTML(handoffs, decisions, (id, name) => faceHTML(person(id) ?? {id, name}, 28));
   const roomStamp = (): unknown => [list, room, exchange, messages.slice(), handoffs.slice(), decisions.slice(), replyTo, sendingRooms.has(roomId!), stopping, loadingOlder];
@@ -432,8 +414,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     if(!room)return;
     const follows =!drewOnce || (!roomWindow.after && richScrollFollows(scroll));
     snapshot = roomStamp();
-    // The chief's crown is the gold one its slime already wears (crown.ts, same member as primaryIdOf); a second crown
-    // icon over a 24 px face hid it, so only its name for screen readers stays here.
     patchHTML(el.querySelector('.au-room-heading')!,`<b>${esc(room.is_team ? t("rooms.team") : room.name)}</b><div class="au-room-faces">${chiefFirst(room.member_ids.map(id => ({ id })), primaryIdOf(list)).map(({ id })=>{const m=person(id);return m?`<span class="au-room-participant" data-tooltip="${esc(memberRole(m)?`${m.name} · ${memberRole(m)}`:m.name)}">${faceHTML(m,24)}${id===primaryIdOf(list)?`<span class="au-room-crown" role="img" aria-label="${esc(t("rooms.chief"))}"></span>`:""}</span>`:"";}).join("")}</div>`);
     const active=exchange&&["queued","running"].includes(exchange.state);
     composer.setTaskState(active || handoffs.some(task=>["queued","running","waiting"].includes(task.state)) ? "running" : sendingRooms.has(room.id) ? "ack" : "idle");
@@ -448,8 +428,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       if (meetingRow.hidden) closeMenu(); else patchHTML(meetingPanel, boardHTML());
     }
     const faceOf=(id:number,name:string)=>faceHTML(person(id)??{id,name},20);
-    // A reply that never came stands where its exchange stopped: after its last message, before its wrap-up.
-    // After a member showed anything of its reply, the owner's Stop only stops: it says nothing of the members that had not spoken yet (R-CHAT-STOP-02).
     const spoke=(origin:number)=>messages.some(m=>(m.origin_message_id??m.id)===origin&&m.member_id!==null&&m.kind!=="wrapup"&&m.text.trim()!=="");
     const blocked=(exchange?.reply_intents??[]).filter(intent=>intent.state==="blocked"&&!(intent.reason==="owner"&&spoke(intent.origin_message_id))).flatMap(intent=>{
       const anchor=messages.filter(m=>(m.origin_message_id??m.id)===intent.origin_message_id&&m.kind!=="wrapup").pop();
@@ -464,7 +442,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       ...blocked,
     ]);
     const addressable=mentionTargets(list);
-    // What a quote shows of a message: its first words as plain text, without Markdown's marks (two lines are drawn).
     const quoteWords = (message: RoomMessage): string => {
       const text = message.member_id === null ? message.text : plainReplies(replyMessages(message.text)).join("\n");
       return text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>~|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
@@ -478,7 +455,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       return `<button type="button" class="message-quote room-quote" data-room-act="jump-reply" data-message="${source.message_id}" aria-label="${esc(t("rooms.replyTo", { p0: author }) + (words ? `: ${words}` : ""))}">` +
         `<span class="quote-author">${esc(author)}</span>${words ? `<span class="quote-text">${esc(words)}</span>` : ""}</button>`;
     };
-    /** A quote opens a reply's first bubble; a reply that opens with a card carries it just above. */
     const quoted = (html: string, quote: string): string => {
       const opening = '<div class="ans"><div class="message-text">';
       return !quote ? html : html.startsWith(opening) ? `<div class="ans">${quote}<div class="message-text">${html.slice(opening.length)}` : quote + html;
@@ -487,8 +463,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     const entryKey = (entry: typeof entries[number]): string => "message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`;
     const mounted = roomWindow.select(entries, entryKey, follows && !finder.isOpen());
     windowMount.sync();
-    // Hand-offs in a row are one line per pair of members, and each piece of a member's own work is a line of its own
-    // (handoff-line.ts): a line never mixes exchanges between different members.
     const runOf = (item: typeof mounted[number] | undefined): string | undefined => item && "task" in item ? handoffRun(item.task) : undefined;
     const grouped = mounted.flatMap<{ entry: typeof entries[number]; tasks: HandoffView[] }>((entry, index) => {
       if (!("task" in entry)) return [{ entry, tasks: [] as HandoffView[] }];
@@ -520,8 +494,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       }
       const member=person(m.member_id),owner=m.member_id===null,parts=owner?[m.text]:plainReplies(replyMessages(m.text)).map(text=>composioText(text,composioAction(m.turn))),words=parts.join("\n\n")||(owner?"":t(m.status==="error"?"auto.error":"auto.running"));
       const source=m.reply_reference;
-      // Whom a message answers is quoted at the top of its bubble, as a quote is in a private conversation: the author's name over
-      // the first lines of the message it answers, which a press jumps to.
       const reply=replyQuoteHTML(source);
       const actions= messageActionsHTML(m.created, false, undefined, false).replace('</div>',reactionControlHTML() + iconButton("chat", t("rooms.thread"), ` data-room-act="thread" data-message="${m.id}"`).replace(" title=", " data-tooltip=") + (!owner?iconButton("reply",t("rooms.reply"),` data-room-act="reply" data-message="${m.id}"`).replace(" title="," data-tooltip="):"")+"</div>");
       const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t("rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
@@ -574,8 +546,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       if (!sameWire(next, snapshot)) { snapshot = next; draw(); }
     }catch(error){
       if(!opened||mine!==generation)return;
-      // Deletion may race the history request after the first roster read.
-      try{const rooms=await api.roomsList();if(!opened||mine!==generation)return;if(!rooms.rooms.some(r=>r.id===id)){missing();return;}}catch{/* Keep the original failure when existence cannot be checked. */}
+      try{const rooms=await api.roomsList();if(!opened||mine!==generation)return;if(!rooms.rooms.some(r=>r.id===id)){missing();return;}}catch{}
       if(opened&&mine===generation)toaster.info(describeError(error));
     }
   }
@@ -628,7 +599,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
         void playReplySpeech(target, messagePlainText(text, true, composioAction(message.turn), true));
       }
     }
-    // A member's picture is copied as the picture itself (R-UI-156).
     else if(act==="copy-picture"){const id=pictureIdAt(target);if(id)void copyButton(target, () => copyPicture(() => api.core<{mime:string;data:string}>("attachments.get", {id}))).catch(error=>toaster.info(describeError(error)));}
     else if(act==="copy-code")void copyButton(target, target.closest('.message-code')?.querySelector('code')?.textContent??"").catch(error=>toaster.info(describeError(error)));
     else if(act==="attachment-image"){const src=attachmentMedia.source(target);if(src)openMediaLightbox(target,src);}
@@ -669,7 +639,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       composer.input.focus({ preventScroll: true });
       return true;
     },
-    /** Ctrl+F opens the room's search bar: no button in its top row any more. */
     find:()=>finder.open(),
     async open(id:number){
     closeSideThread?.(); closeSideThread = undefined;
@@ -698,7 +667,6 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
   const retryDelays = [100, 250, 500, 1000, 2000];
   const draw = (): void => {
     drawnSelection = active() ? selectedRoom : null;
-    // Groups are the owner's own; a former team room stays only for the conversation it already holds.
     const shown = rooms.filter(room => (!room.is_team || room.last_at));
     const html = shown.filter(room => !room.hidden).map(rowOf).join("");
     fillHidden(shown.filter(room => room.hidden).map(rowOf).join(""));
@@ -707,16 +675,12 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
     drawnRows = rows;
     patchHTML(el, html);
   };
-  // A draft kept or let go redraws the rows; only the line that changed is touched (`patchHTML`).
   window.addEventListener(DRAFT_EVENT, event => { if (/^room:/.test(String((event as CustomEvent).detail)) && el.isConnected) draw(); });
-  /** A group chat's row in the sidebar, the hidden ones' too. */
   function rowOf(room: Room): string {
         const name = room.is_team ? t("rooms.team") : room.name;
-        // Words written in its composer and not yet sent stand in its second line, as typed (R-SIDE-05).
         const unsent = plainLine(unsentWords("room", room.id));
         return `<div class="au-room-row"><button type="button" class="nav mb-row" data-room="${room.id}" aria-current="${active() && selectedRoom === room.id}">${roomAvatarHTML(room,list,40)}<span class="mb-row-main"><span class="mb-row-t"><b>${esc(name)}</b>${room.pinned ? ico("pin") : ""}</span><span class="mb-row-p${unsent ? " is-draft" : room.waiting ? " is-wait" : ""}">${esc(unsent ? t("members.draft", { p0: unsent }) : room.waiting ? t("members.waitingShort") : ((room.preview && room.preview_member_id !== undefined ? `${room.preview_member_id === null ? t("rooms.owner") : list?.members.find(m => m.id === room.preview_member_id)?.name ?? t("members.title")}：` : "") + plainLine(replyBody(room.preview ?? ""))))}</span></span>${lightHTML(lightOf(room, active() && selectedRoom === room.id))}</button>${room.id ? iconButton("more", t("members.more",{p0:name}), ` data-room-more="${room.id}" aria-haspopup="menu" aria-expanded="false"`, "au-room-more") : ""}</div>`;
   }
-  /** The hidden group chats wait in the sidebar's hidden folder (member-column.ts), drawn again with it (R-UI-112). */
   let hiddenRows = "";
   function fillHidden(html = hiddenRows): void {
     hiddenRows = html;
@@ -738,7 +702,6 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
       draw();
     }
     catch {
-      // Startup cannot depend on one ready event. Stop retrying after the first successful snapshot, even if empty.
       if (mine !== generation || loaded || !el.isConnected) return;
       const delay = retryDelays[Math.min(retry++, retryDelays.length - 1)];
       timer = setTimeout(() => { timer = undefined; if (el.isConnected) void load(); }, delay);
@@ -751,8 +714,6 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
     if (!event || event.type === "MembersChanged" || ["CoreReady"].includes(event.type)) rosterDirty = true;
     clearTimeout(timer); timer = undefined; void load(true,!event || event.type==='RoomsChanged' || ['CoreReady'].includes(event.type));
   }); onLocaleChange(() => { draw(); void load(); });
-  // The member column draws on every page change: the row of the open room follows it.
-  // The column draws its hidden folder anew each time, so the hidden group chats go back into it.
   el.addEventListener("sidebar-draw", () => { if (drawnSelection !== (active() ? selectedRoom : null)) draw(); else fillHidden(); });
   onAvatarChange(()=>{if(el.isConnected)draw();});
   function onRoomClick(e: MouseEvent): void {

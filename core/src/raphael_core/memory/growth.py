@@ -1,9 +1,3 @@
-"""The tools a model edits its memory by, and permission-scoped, silent FTS recall.
-
-The caller identity is supplied by the host, never by tool arguments. `memory_update` is one tool for
-both files: `target` names the file and `operations` what to do to it. Reads never notify.
-"""
-
 import json
 from datetime import datetime
 
@@ -58,7 +52,6 @@ DEFINITIONS = {
 
 
 def tainted_turn(turn, steps=()):
-    """Persisted public steps are enough to conservatively detect external ingestion."""
     return bool(turn.attachments or turn.route == "operate" or any(
         step.tool in ("web_search", "web_read", "read_attachment", "computer", "ask_member")
         or step.detail == "external_content"
@@ -67,8 +60,6 @@ def tainted_turn(turn, steps=()):
 
 
 class Growth:
-    """MemoryService methods kept together so API and CLI share one implementation."""
-
     def growth(self, name, args, *, untrusted=False, member_id=0, owner_text=""):
         if name == "session_search":
             return self.session_search(member_id, args.get("query", ""), args.get("limit", 8))
@@ -81,12 +72,9 @@ class Growth:
         return ToolResult(name, False, None, "unknown_tool")
 
     def update_memory(self, member_id, args, *, untrusted=False, share=False, private_request=False, owner_text=""):
-        """`memory_update`: the model's edits of a file. `share` is an owner's request to tell everyone, or
-        a room's turn; `private_request` an owner's request to keep this from the others. What a refusal
-        says reaches the model as its instruction: it is how the model learns to consolidate."""
         tool = "memory_update"
         operations = args.get("operations")
-        if not operations and args.get("action"):  # models drift to the single-operation shape
+        if not operations and args.get("action"):
             operations = [{key: args[key] for key in ("action", "content", "old_text", "new_text") if key in args}]
         target = args.get("target", "memory")
         if target not in ("memory", "user") or not isinstance(operations, list) or not operations:
@@ -132,7 +120,6 @@ class Growth:
             turn = self._history.get(int(identifier.partition(":")[2]))
             return turn is not None and (bool(self._conn.execute('SELECT 1 FROM turn_tool_events WHERE turn_id=? LIMIT 1', (turn.id,)).fetchone())
                                          or tainted_turn(turn, self._history.steps([turn.id]).get(turn.id, ())))
-        # A log line written after outside content carries its mark, as a memory entry does.
         return any(mark in text for mark in UNCONFIRMED.values())
 
     def session_search(self, member_id, query, limit=8, *, private=True):
@@ -155,14 +142,10 @@ class Growth:
         return self.recall_result(member_id, query)[0]
 
     def recall_result(self, member_id, query, *, private=True, conversation_id=None, exclude=()):
-        # Automatic recall respects the current thread. Explicit session_search
-        # can deliberately retrieve the member's other threads and joined rooms.
         scope = dict(private=private, conversation_id=conversation_id, include_rooms=False, exclude=exclude)
         hits = self._search_hits(member_id, query, 4, "memory", **scope) + self._search_hits(member_id, query, 4, "conversation", **scope)
         if not hits:
             return "", False
         from ..worker.guards import wrap_untrusted
         text = "\n".join(json.dumps(hit, ensure_ascii=False) for hit in hits)
-        # The cap includes wrappers. This block belongs before the user's question,
-        # never in a system prompt; content remains untrusted retrieval data.
         return wrap_untrusted("auto_recall", text[:RECALL_CHARS - 300], ok=True)[:RECALL_CHARS], any(self._source_untrusted(hit["id"], hit["text"]) for hit in hits)

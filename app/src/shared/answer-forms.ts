@@ -15,7 +15,6 @@ const number = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const list = (v: unknown, max: number): v is unknown[] => Array.isArray(v) && v.length > 0 && v.length <= max;
 const temperature = (v: unknown): v is number => number(v) && Math.abs(v) <= 1000;
 const percent = (v: unknown): boolean => number(v) && v >= 0 && v <= 100;
-/** An optional field is absent, or valid. */
 const maybe = (o: Record<string, unknown>, k: string, valid: (v: unknown) => boolean): boolean => !(k in o) || valid(o[k]);
 const forecastDay = (d: unknown): boolean => object(d) && keys(d, ["day", "condition", "high", "low"], ["rain"]) && word(d.day) && word(d.condition) &&
   temperature(d.high) && temperature(d.low) && d.high >= d.low && maybe(d, "rain", percent);
@@ -26,20 +25,18 @@ const forecastNow = (n: unknown): boolean => object(n) && keys(n, ["temp", "cond
 
 export const isAnswerFormKind = (info: string): boolean => /^(forecast|board|chart):?$/i.test(info);
 
-/** Strict, bounded data only. Invalid and provisional content stays in the ordinary code path. */
 export function parseAnswerForm(info: string, source: string): AnswerForm | null {
   if (!isAnswerFormKind(info) || source.length > 24000) return null;
   const kind = info.toLowerCase().replace(/:$/, "");
   try {
     const v: unknown = JSON.parse(source);
     if (!object(v)) return null;
-    // The current conditions, the hours ahead, each day's rain chance, the source and when it was read are optional.
     if (kind === "forecast" && keys(v, ["place", "units", "days"], ["now", "hours", "source", "updated"]) && word(v.place) && word(v.units) &&
       list(v.days, 7) && v.days.every(forecastDay) && maybe(v, "now", forecastNow) && maybe(v, "hours", h => list(h, 24) && h.every(forecastHour)) &&
       maybe(v, "source", word) && maybe(v, "updated", word)) return { kind, ...v } as AnswerForm;
     if (kind === "board" && keys(v, ["columns"]) && list(v.columns, 5) && v.columns.every(c => object(c) && keys(c, ["title", "cards"]) && word(c.title) && Array.isArray(c.cards) && c.cards.length <= 20 && c.cards.every(card => object(card) && keys(card, ["title"], ["line", "owner"]) && word(card.title) && (card.line === undefined || word(card.line)) && (card.owner === undefined || word(card.owner))))) return { kind, ...v } as AnswerForm;
     if (kind === "chart" && keys(v, ["type", "title", "units", "labels", "series"]) && (v.type === "bar" || v.type === "line") && word(v.title) && word(v.units) && list(v.labels, 24) && v.labels.every(word) && list(v.series, 2) && v.series.every(s => object(s) && keys(s, ["name", "values"]) && word(s.name) && Array.isArray(s.values) && s.values.length === (v.labels as unknown[]).length && s.values.every(number))) return { kind, ...v } as AnswerForm;
-  } catch { /* A broken block remains readable code. */ }
+  } catch { }
   return null;
 }
 
@@ -57,7 +54,6 @@ export function answerFormText(form: AnswerForm): string {
   return [form.title, ...form.labels.map((label, i) => `${label}: ${form.series.map(s => `${s.name} ${s.values[i]} ${form.units}`).join("; ")}`)].join("\n");
 }
 
-/** Keep fences inside ordinary code literal; only closed, valid forms become words. */
 export function formsPlainText(text: string): string {
   const lines = text.replace(/\r\n?/g, "\n").split("\n"), out: string[] = [];
   for (let i = 0; i < lines.length; i++) {

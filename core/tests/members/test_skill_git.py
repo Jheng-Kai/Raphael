@@ -1,5 +1,3 @@
-"""Git addresses as sources of skills (R-SKILL-33): which texts are one, the clone by the system's git (faked), what its failures say."""
-
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -62,12 +60,7 @@ def test_a_pasted_address_is_a_source_the_way_the_box_reads_it():
     assert skill_intake.routed({"text": "Steps:\n1. Do it"}) == {"text": "Steps:\n1. Do it"}
 
 
-# --- the clone ----------------------------------------------------------------------------------------------------------
-
-
 class FakeGit:
-    """The system's git as `skill_git` runs it: what it was asked, what it writes into the folder, what it says."""
-
     def __init__(self, monkeypatch, files=None, stderr="", code=0, configured=""):
         self.calls, self.files, self.stderr, self.code, self.configured = [], files or {}, stderr, code, configured
         monkeypatch.setattr(skill_git.shutil, "which", lambda name: "git" if name == "git" else None)
@@ -99,7 +92,6 @@ def test_the_clone_is_shallow_never_asks_and_uses_the_owners_own_keys(monkeypatc
     assert args[args.index("clone"):][:7] == ["clone", "--depth", "1", "--single-branch", "--no-tags", "--quiet", "--"]
     assert args[-2:] == ["git@gitlab.example.com:group/repo.git", str(tmp_path)]
     assert env["GIT_TERMINAL_PROMPT"] == "0" and env["GIT_SSH_COMMAND"].startswith("ssh -o BatchMode=yes")
-    # Nothing but ssh and https is a transport, and no hook of the repository runs.
     assert "protocol.allow=never" in args and "protocol.ssh.allow=always" in args and "protocol.https.allow=always" in args
     assert any(arg.startswith("core.hooksPath=") for arg in args) and timeout == skill_git.CLONE_SECONDS
 

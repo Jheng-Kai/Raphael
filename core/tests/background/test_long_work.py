@@ -1,6 +1,3 @@
-"""Hours-long delegated work: stall detection instead of a clock, a summary at every ceiling, a money cap
-for paid models, members working at the same time, and results the parent can trust."""
-
 import asyncio
 import hashlib
 import os
@@ -29,14 +26,11 @@ def looking(n, cost=0.0):
     return turn("", [call("local_time", {"n": n}, f"c{n}")], cost=cost)
 
 
-# --- one run: the stall deadline, the money cap and the summary call -------------------------------
-
-
 async def test_every_reply_and_every_tool_moves_the_stall_deadline(conn, plugins):
     rig = RunRig(conn, plugins)
     rig.client.replies = [turn("a"), turn("b"), turn("c")]
     for n in range(3):
-        rig.clock.now += 1500  # never silent for as long as the stall time
+        rig.clock.now += 1500
         await rig.chat()
     rig.clock.now += 1500
     await rig.tool("local_time")
@@ -48,8 +42,6 @@ async def test_every_reply_and_every_tool_moves_the_stall_deadline(conn, plugins
 
 
 async def test_a_tool_in_flight_is_no_stall_for_a_reply_with_a_short_window(conn, plugins):
-    """Live, a reply in a group that asked a colleague (ask_member) could be ended as stalled: the colleague's
-    whole turn took longer than the reply's own 180 seconds of silence."""
     left = []
 
     async def exchange(name, arguments):
@@ -65,13 +57,10 @@ async def test_a_tool_in_flight_is_no_stall_for_a_reply_with_a_short_window(conn
     reply = await rig.tool("ask_member", {"member": "Sample", "request": "What is the answer?"})
     assert "The requested answer." in reply["content"]
     assert left == [1800, 1200]
-    # Back from the tool, the reply's own short window watches the model's silence again.
     assert rig.run.remaining_s() == 180
     rig.clock.now += 181
     assert await stop_of(rig.chat()) == ("limit_time", None)
-    # Out of time, a call does not bring the reply back: it is refused, as any step is.
     assert await stop_of(rig.tool("local_time", call_id="late")) == ("limit_time", None)
-    # A task whose window is already as long gets nothing more.
     rig.run.limits, rig.run.tool_seconds = RunLimits(), 1800
     rig.run.touch()
     await rig.tool("local_time", call_id="c2")
@@ -80,7 +69,6 @@ async def test_a_tool_in_flight_is_no_stall_for_a_reply_with_a_short_window(conn
 
 
 def wrap_up():
-    """The conversation the worker sends for the one call after a ceiling."""
     return [*MESSAGES, {"role": "user", "content": worker_loop.WRAP_UP}]
 
 
@@ -114,9 +102,6 @@ async def test_a_free_model_is_never_held_to_the_money_cap(conn, plugins):
     for _ in range(5):
         await rig.chat()
     await rig.meteo.http.aclose()
-
-
-# --- a task through the service ---------------------------------------------------------------------
 
 
 async def test_a_task_ended_by_a_ceiling_keeps_the_summary_as_its_result(make_rig):
@@ -163,9 +148,6 @@ async def test_a_subscription_runs_on_whatever_the_cap_is(make_rig, conn):
     assert done["state"] == "done"
 
 
-# --- members at the same time -----------------------------------------------------------------------
-
-
 def members(rig, count):
     crew = [Speaker(id=10 + n, name=f"Member{n}", tools=frozenset()) for n in range(count)]
     rig.service.use_team(team_of(*crew), unused)
@@ -186,7 +168,7 @@ async def test_members_work_at_the_same_time(make_rig):
         arrived.append(1)
         if len(arrived) == 2:
             both.set()
-        await asyncio.wait_for(both.wait(), 3)  # a service that works one task at a time never gets here twice
+        await asyncio.wait_for(both.wait(), 3)
         return report("done")
 
     rig.client.replies = [meet, meet]
@@ -265,9 +247,6 @@ async def test_cancelling_a_rooms_replies_leaves_its_assigned_work_running(make_
     await until(lambda: rig.task(task_id).state == "cancelled", timeout=10)
 
 
-# --- the evidence of a task that was to make a file --------------------------------------------------
-
-
 def workspace_writing(rig, monkeypatch, directory, *, writes=True):
     rig.service.use_workspaces(lambda member: directory)
 
@@ -332,9 +311,6 @@ async def test_workspace_absence_does_not_override_the_explicit_artifact_require
     task_id = await make_office(rig, source, target, done_when="A file with the report", requires_artifact=requires_artifact)
     assert rig.task(task_id).state == ("failed" if requires_artifact else "done")
     assert rig.task(task_id).reason == ("missing_artifact" if requires_artifact else None)
-
-
-# --- what comes back to the parent -------------------------------------------------------------------
 
 
 async def test_child_results_say_completed_error_or_cancelled(make_rig, conn):

@@ -1,9 +1,3 @@
-/**
- * Where slimes move (R-SLIME-01).
- * Runs in the page, so it is self-contained. A slime is allowed to move in two places only: a member's row or tile in the
- * left list, and the thinking or waiting line of the open conversation. In every other place it must be a picture: drawn
- * with `data-slime-still`, with no strips, and with nothing running on it or any node inside it.
- */
 export function slimePlaces() {
   const where = node => node.closest(".mb-list .mb-row, .mb-list .mb-tile") ? "list" : node.closest(".live-presence") ? "line" : "elsewhere";
   const name = node => `${node.tagName.toLowerCase()}${node.className && typeof node.className === "string" ? `.${node.className.trim().split(/\s+/).join(".")}` : ""}`;
@@ -12,7 +6,6 @@ export function slimePlaces() {
     return host ? name(host) : "page";
   };
   const found = { list: 0, line: 0, elsewhere: 0 }, offenders = [];
-  // What is running now: CSS animations and transitions, and the script's own, on or inside any slime.
   for (const animation of document.getAnimations?.() ?? []) {
     if (animation.playState !== "running") continue;
     const target = animation.effect?.target;
@@ -22,7 +15,6 @@ export function slimePlaces() {
     found[place]++;
     if (place === "elsewhere") offenders.push({ at: here(surface), reason: `${animation.constructor?.name ?? "animation"} ${animation.animationName ?? animation.transitionProperty ?? ""}`.trim() });
   }
-  // What could run: a slime outside the two places is a picture, whatever its state.
   const surfaces = [...document.querySelectorAll(".slime-surface")];
   for (const surface of surfaces) {
     if (where(surface) !== "elsewhere") continue;
@@ -34,8 +26,6 @@ export function slimePlaces() {
       if (style.transitionDuration && !/^(?:0s,?\s*)+$/.test(style.transitionDuration)) { offenders.push({ at: here(surface), reason: `${name(node)} has a transition (${style.transitionDuration})` }); break; }
     }
   }
-  // Whether the list is on screen at all: a compact window keeps it in a drawer that is closed (hidden and off to the left)
-  // while a conversation is open, and a list nobody can see has no slime to move.
   const listShown = [...document.querySelectorAll(".mb-list .mb-row, .mb-list .mb-tile")].some(row => {
     const rect = row.getBoundingClientRect();
     return getComputedStyle(row).visibility !== "hidden" && rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
@@ -43,12 +33,6 @@ export function slimePlaces() {
   return { surfaces: surfaces.length, found, listShown, offenders: offenders.slice(0, 20) };
 }
 
-/**
- * What a scene may ask of the places: a member working is moving in the list (`list`) and in the thinking line (`line`),
- * and nothing else is moving, ever. The list is asked to move only while it is on screen (`listShown`): at a compact width it
- * is a drawer, closed once a conversation is open, and no slime is drawn there to move. Returns the problems in words; an
- * empty list is a pass.
- */
 export function placesProblems(result, expect = {}) {
   const problems = result.offenders.map(offender => `a slime moves or could move at ${offender.at}: ${offender.reason}`);
   if (expect.list && result.listShown !== false && result.found.list === 0) problems.push("no slime moves in the member list while a member works");

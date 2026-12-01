@@ -1,8 +1,3 @@
-// Search, reading, vision, PDF and speech services are configured in Settings > Tools.
-// Capabilities use grouped settings rows and open their own pages. Keys are sent once to
-// services.set_key and never retained in view state. The core returns configuration status only.
-// servicesHTML draws snapshots; createServices owns actions.
-
 import { keepEditedField } from "./nav-layers";
 import { noticeHTML } from "./missing";
 import * as api from "./api";
@@ -17,7 +12,6 @@ import { speechFailure } from "./reply-speech";
 import type { BrainSettings, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
 import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, row, sel, settingsSection, st, tg, toaster } from "./ui";
 
-/** The capabilities, in the order of the list. */
 export const CAPABILITIES = [
   { kind: "search", icon: "search", enabled: "web_search_enabled", setting: "web_search_service", on: true, label: () => t("services.search"), about: () => t("services.searchAbout") },
   { kind: "read", icon: "globe", enabled: "web_read_enabled", setting: "web_read_service", on: true, label: () => t("services.read"), about: () => t("services.readAbout") },
@@ -29,7 +23,6 @@ export const CAPABILITIES = [
   icon: IconName;
   enabled: keyof BrainSettings;
   setting: keyof BrainSettings;
-  /** Whether the capability is on until the owner turns it off (the core's default). */
   on: boolean;
   label: () => string;
   about: () => string;
@@ -39,9 +32,6 @@ export type Capability = (typeof CAPABILITIES)[number]["kind"];
 
 const capability = (kind: string): (typeof CAPABILITIES)[number] | undefined => CAPABILITIES.find((c) => c.kind === kind);
 
-/** How long the dialog takes to go (connections.css: the way out of `.cs-scrim`). */
-
-/** The services by their names: brands, the same in every language. `builtin` is said in the window's language. */
 const NAMES: Record<string, string> = {
   openrouter: "OpenRouter",
   edge: "Edge TTS",
@@ -57,14 +47,12 @@ const NAMES: Record<string, string> = {
   firecrawl: "Firecrawl",
 };
 
-/** Each named service uses its own brand mark from service-icons.ts. */
 const MARKS: Record<string, ServiceIconId> = {
   openrouter: "openrouter", brave: "brave", tavily: "tavily", exa: "exa",
   searxng: "searxng", jina: "jina", firecrawl: "firecrawl",
   openai: "openai", elevenlabs: "elevenlabs", gemini: "googlegemini",
 };
 
-/** App-owned icons for choices without a bundled provider mark. */
 const LOCAL_ICONS: Record<string, IconName> = {
   builtin: "monitor", same: "sparkle", model: "bot", edge: "volume2", fish_audio: "volume2",
 };
@@ -74,9 +62,6 @@ function serviceMark(id: string, name: string): string {
   return local ? `<span class="mono md" aria-hidden="true">${ico(local)}</span>` : iconHTML(name, MARKS[id] ?? null, "md");
 }
 
-/**
- * What choosing a service means, in one line: what it costs and what it needs.
- */
 const WHY: Record<string, MessageKey> = {
   "search.openrouter": "services.why.searchOpenrouter", "search.brave": "services.why.searchBrave", "search.tavily": "services.why.searchTavily",
   "search.exa": "services.why.searchExa", "search.searxng": "services.why.searchSearxng",
@@ -87,36 +72,27 @@ const WHY: Record<string, MessageKey> = {
 const tr = t as unknown as (key: MessageKey) => string;
 const whyOf = (kind: Capability, id: string): string => (WHY[`${kind}.${id}`] ? tr(WHY[`${kind}.${id}`]!) : "");
 
-/** The name of a service: 內建 for this computer's own, its brand for the others, its id for one this app does not know yet. */
 export const serviceName = (id: string): string => (id === "builtin" ? t("services.builtin") : (NAMES[id] ?? id));
 
-/** The vision "services": the model that answers, or one chosen to look at images (the picker's). */
 export const VISION_SAME = "same";
 export const VISION_MODEL = "model";
 
 export interface ServicesView {
   status: ServicesStatus | "loading" | "failed";
-  /** The service whose key or address is on its way to the core, or being removed; "switch" while a switch is being turned. */
   busy: string | null;
-  /** The dialog that is open: the capability, and the service whose settings are shown in place of the list (null: the list). */
   open: { kind: Capability; service: string | null } | null;
-  /** Which way the dialog's view is moving, for the one drawing that follows a change of view. */
   slide: "in" | "out" | null;
   replaceKey?: string | null;
   speechVoices?: { voices?: SpeechVoice[]; error?: string } | null;
-  /** The models the provider listed for the account, or null while none are listed. */
   speechModels?: SpeechVoice[] | null;
   speechTest?: { ok?: boolean; error?: string } | null;
 }
 
 export const emptyServicesView = (): ServicesView => ({ status: "loading", busy: null, open: null, slide: null });
 
-/** The id of the field of `service`'s key on the page. */
 export const keyInputId = (service: string): string => `svc-key-${service}`;
-/** The id of SearXNG's address field. */
 export const URL_INPUT_ID = "svc-url";
 
-/** Whether `text` may be SearXNG's address: blank (none), or an http(s) URL. */
 export function isServiceUrl(text: string): boolean {
   const value = text.trim();
   if (value === "") return true;
@@ -128,20 +104,11 @@ export function isServiceUrl(text: string): boolean {
   }
 }
 
-// ---------- what is on, what is chosen, what can be used ----------
-
 const loaded = (v: ServicesView): ServicesStatus | null => (typeof v.status === "object" ? v.status : null);
 
-/** The last part of a model's id (`anthropic/claude-haiku-5.5` is `claude-haiku-5.5`), for a window that has no catalogue to name it. */
 const shortModel = (id: string): string => id.slice(id.lastIndexOf("/") + 1);
-/** What the small muted words call a model: the catalogue's name for it ("GPT-6 Sol"), never its id. */
 export type ModelNames = (id: string) => string;
 
-/**
- * Whether the owner has `kind` on. The settings the window holds are the freshest (they change the
- * moment a switch is turned, while the status is read again a moment later); the core's status
- * says it when the settings are not there yet, and the default (on) before that.
- */
 export function isOn(kind: Capability, status: ServicesStatus | null, brain: BrainSettings | null): boolean {
   const entry = capability(kind)!;
   const saved = brain?.[entry.enabled];
@@ -149,28 +116,21 @@ export function isOn(kind: Capability, status: ServicesStatus | null, brain: Bra
   return status?.[kind]?.enabled ?? entry.on;
 }
 
-/** The id of the service in use for `kind` (for the vision: `VISION_SAME` or `VISION_MODEL`). */
 export function chosenOf(kind: Capability, status: ServicesStatus | null, brain: BrainSettings | null): string {
   if (kind === "vision") return (status?.vision.model ?? brain?.vision_model ?? "") === "" ? VISION_SAME : VISION_MODEL;
   const entry = capability(kind)!;
   return status?.[kind]?.service ?? String(brain?.[entry.setting] ?? (kind === "speech" ? "edge" : ""));
 }
 
-/** What the open dialog lists for one service. */
 export interface ServiceRow {
   id: string;
   name: string;
-  /** The muted words under the name. */
   note: string;
-  /** In use: the one the capability stands on. */
   chosen: boolean;
-  /** It can be used now: it has what it needs (a key, an address). */
   usable: boolean;
-  /** It has a mark of its own in the app. */
   mark: ServiceIconId | null;
 }
 
-/** What a service says of itself under its name. */
 function noteOf(option: ServiceOption): string {
   if (option.id === "searxng") return t(option.url_set ? "services.keySet" : "services.needUrl");
   if (option.needs_key) return t(option.has_key ? "services.keySet" : "services.needKey");
@@ -181,21 +141,18 @@ function noteOf(option: ServiceOption): string {
   return "";
 }
 
-/** Whether `option` can be used now: its key is stored (when it needs one), SearXNG's address is set. */
 export function usableOption(option: ServiceOption): boolean {
   if (option.needs_key && !option.has_key) return false;
   if (option.id === "searxng" && !option.url_set) return false;
   return true;
 }
 
-/** The services of `kind` as the dialog lists them; none until the core has said. */
 export function serviceRows(kind: Capability, status: ServicesStatus | null, brain: BrainSettings | null, names: ModelNames = shortModel): ServiceRow[] {
   if (!status) return [];
   const chosen = chosenOf(kind, status, brain);
   if (kind === "vision") {
     const model = status.vision.model;
     const sees = status.vision.supports_images !== false;
-    // The model that really reads the images: a command-line brain never does, so the core names the one it falls back to.
     const resolved = names(status.vision.resolved_model ?? "");
     return [
       { id: VISION_SAME, name: t("services.sameAsAnswer"), note: chosen === VISION_SAME ? resolved : "", chosen: chosen === VISION_SAME, usable: chosen !== VISION_SAME || sees, mark: null },
@@ -213,26 +170,19 @@ export function serviceRows(kind: Capability, status: ServicesStatus | null, bra
   }));
 }
 
-/** The words under a row's name that say which service is in use, whole: never a cut name or a raw model id; 「尚未設定」 while none is set up. */
 function nowLabel(kind: Capability, status: ServicesStatus | null, brain: BrainSettings | null, names: ModelNames): string {
   const chosen = chosenOf(kind, status, brain);
   if (kind === "vision") return t("services.nowUsing", { p0: names(status?.vision.resolved_model || status?.vision.model || brain?.vision_model || "") || t("services.sameAsAnswer") });
-  // The core says "none" while nothing is set up (the default search): no service is no name. Before it has said (the setting
-  // is still "auto", or unknown), the line stays empty rather than name a service that may not be the one.
   if (chosen === "none") return t("services.nowNone");
   const name = kind === "speech" ? status?.speech?.options.find(option => option.id === chosen)?.name : undefined;
   return chosen === "" || chosen === "auto" ? "" : t("services.nowUsing", { p0: name ?? serviceName(chosen) });
 }
 
-/** Whether the service in use for `kind` can be used now (a status the core has not given: no). */
 export function canTurnOn(kind: Capability, status: ServicesStatus | null, brain: BrainSettings | null): boolean {
   const chosen = chosenOf(kind, status, brain);
   return serviceRows(kind, status, brain).some((row) => row.id === chosen && row.usable);
 }
 
-// ---------- drawing ----------
-
-/** A capability's picture: its icon, bare. */
 const capIcon = (icon: IconName, size = ""): string => `<span class="ic svc-ic${size ? " " + size : ""}" aria-hidden="true">${ico(icon)}</span>`;
 
 function capabilitySwitch(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null): string {
@@ -242,7 +192,6 @@ function capabilitySwitch(entry: (typeof CAPABILITIES)[number], v: ServicesView,
     ` data-svc="toggle" data-id="${id}" data-k="svc-toggle:${id}"${status && v.busy === null ? "" : " disabled"}`);
 }
 
-/** One settings row with its own switch and an independent button to open the capability. */
 function settingsItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
   const id = entry.kind;
   const name = entry.label();
@@ -251,7 +200,6 @@ function settingsItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView,
   return row(esc(name), esc(detail), capabilitySwitch(entry, v, brain) + iconBtn("right", name, `${open} data-k="svc-open:${id}"`), { cls: "row-open", attrs: open });
 }
 
-/** The first-run guide's ability row, with a mark and a description. */
 function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null): string {
   const status = loaded(v);
   const on = isOn(entry.kind, status, brain);
@@ -270,21 +218,12 @@ function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesVie
   );
 }
 
-/**
- * The page of a service is cards, one per group. A card's rows stand at one height with a hairline between: the name of what the
- * row holds at the left, its value or its control at the right, so every label starts at one edge and every control ends at one.
- */
 const cardHTML = (rows: string): string => (rows ? `<div class="slist svc-card">${rows}</div>` : "");
 const settingRow = (label: string, control: string, attrs = ""): string => row(esc(label), "", control, { cls: "svc-row", attrs });
 
-/** Removing a stored key: the unplugged plug the connected accounts have, red (the key is a stored secret), asked in the shared dialog. */
 const removeButton = (name: string, attrs: string): string =>
   iconButton("unplug", `${t("services.remove")} ${name}`, attrs, "row svc-remove", { danger: true });
 
-/**
- * The row of a service's key: the field and its save, or 「已設定」 in muted words with two small icon buttons, to replace the key
- * (the field opens in the row) and to remove it. Jina's key is optional: its row says so.
- */
 function keyRowHTML(option: ServiceOption, v: ServicesView, speech?: SpeechOption): string {
   const name = speech?.name ?? serviceName(option.id);
   const off = v.busy !== null ? " disabled" : "";
@@ -303,7 +242,6 @@ function keyRowHTML(option: ServiceOption, v: ServicesView, speech?: SpeechOptio
     (v.replaceKey === option.id ? iconBtn("x", t("common.cancel"), ' data-svc="cancel-replace" data-k="svc-cancel-replace"') : ""), attrs);
 }
 
-/** SearXNG's address, as the settings have it (no secret: it is shown in its field to be changed). */
 function urlRowHTML(option: ServiceOption, v: ServicesView, url: string): string {
   const name = serviceName(option.id);
   const off = v.busy === option.id ? " disabled" : "";
@@ -312,7 +250,6 @@ function urlRowHTML(option: ServiceOption, v: ServicesView, url: string): string
     btn(esc(t("services.save")), "", ` data-svc="url" data-service="${esc(option.id)}"${off}`), ` data-svc-line="${esc(option.id)}"`);
 }
 
-/** The capability's provider list uses the same card as the Tools home. */
 function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
   const status = loaded(v);
   const name = entry.label();
@@ -342,7 +279,6 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
   return head + settingsSection(t("services.installed"), rows, "", " data-svc-providers");
 }
 
-/** The service setup page owns its shared key/address and Use action. */
 function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
   const status = loaded(v);
   const row = serviceRows(entry.kind, status, brain, names).find((r) => r.id === service);
@@ -367,7 +303,6 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   const inUse = !!row?.chosen && on && !!row.usable;
   const idle = v.busy !== null;
   const why = whyOf(entry.kind, service);
-  // The footer offers Use until the provider is active, then shows its status.
   const acts = inUse
     ? `<div class="action-row svc-acts"><span class="svc-inuse" role="status" data-k="svc-use">${ico("check")}<span>${esc(t("services.inUse"))}</span></span></div>`
     : actionRow({
@@ -377,17 +312,12 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   return head + (why ? `<p class="cs-desc svc-why">${esc(why)}</p>` : "") + cards + (entry.kind === "vision" && service === VISION_SAME && !row?.usable ? noticeHTML("sameVision") : "") + acts;
 }
 
-/**
- * A capability's own page in place of the list in the tab (as Team skills opens a plugin): its services, then one
- * service's settings. The way back, Esc and a step back go up one level; nothing covers the settings.
- */
 function pageHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
   const open = v.open;
   const entry = open ? capability(open.kind) : undefined;
   if (!open || !entry) return "";
   const inner = open.service === null ? listViewHTML(entry, v, brain, names, pageClose) : subViewHTML(entry, open.service, v, visionPicker, brain, names, pageClose);
   const slide = v.slide === "in" ? " slide-in" : v.slide === "out" ? " slide-out" : "";
-  // The page names what it shows (the same words as `navView`), so that a step forward can reopen it after a step back.
   const shown = open.service === null ? open.kind : `${open.kind}:${open.service}`;
   return (
     `<section class="svc-page" id="svc-dialog" data-svc-page="${entry.kind}" data-page-forward="${esc(shown)}" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">` +
@@ -408,10 +338,6 @@ function voiceChoices(option: SpeechOption, v: ServicesView, brain: BrainSetting
   return { key, value, options };
 }
 
-/**
- * The model a provider speaks with, as saved, or its first; offered from the list the provider gave for the account when
- * it lists its own, else from the documented models. A saved model the list leaves out stays on the menu.
- */
 function modelChoices(option: SpeechOption, brain: BrainSettings | null, listed?: SpeechVoice[] | null) {
   const key = `speech_${option.id}_model` as keyof BrainSettings;
   const ids = listed?.length ? listed.map(row => row.id) : option.models;
@@ -421,10 +347,6 @@ function modelChoices(option: SpeechOption, brain: BrainSettings | null, listed?
   return { key, value, options: values.map(value => ({ value, label: value })) };
 }
 
-/**
- * The speech card shows the model and voice. A fixed model is shown as a value.
- * Fish Audio accepts a voice ID in a field with its own Save button.
- */
 function speechCardHTML(option: SpeechOption, v: ServicesView, brain: BrainSettings | null): string {
   const choices = voiceChoices(option, v, brain);
   const disabled = v.busy !== null ? " disabled" : "";
@@ -442,7 +364,6 @@ function speechCardHTML(option: SpeechOption, v: ServicesView, brain: BrainSetti
   return cardHTML(modelRow + voiceRow + voicesError);
 }
 
-/** The outcome of the test a save ran: under way, a mark that pops in with 「連線成功」, or the cause. */
 function speechTestHTML(v: ServicesView): string {
   if (v.busy === "speech-test") return `<p class="svc-tested testing" role="status">${esc(t("mcp.testing"))}</p>`;
   if (v.speechTest?.ok) return `<p class="svc-tested ok" role="status">${ico("check")}<span>${esc(t("mcp.tested"))}</span></p>`;
@@ -450,12 +371,6 @@ function speechTestHTML(v: ServicesView): string {
   return "";
 }
 
-/**
- * The section and, when one is open, the dialog of a capability. `visionPicker` is the button of the
- * 看圖片 picker (`modelPickerHTML`), which the settings draw with the catalog they hold; it is in the
- * dialog's page for 「指定模型」 only. `brain` gives what is chosen while the core has not said
- * (`status` is loading or failed).
- */
 export function servicesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames = shortModel, pageClose = ""): string {
   if (v.open && capability(v.open.kind)) return pageHTML(v, visionPicker, brain, names, pageClose);
   const rows = CAPABILITIES.map((entry) => settingsItemHTML(entry, v, brain, names));
@@ -465,25 +380,19 @@ export function servicesHTML(v: ServicesView, visionPicker: string, brain: Brain
 const servicesLoadError = (v: ServicesView): string =>
   v.status === "failed" ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
 
-/** The guide uses its own ability list and the same capability and provider pages as Settings. */
 export function onboardingAbilitiesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null): string {
   if (servicesPageOpen(v)) return servicesHTML(v, visionPicker, brain);
   const rows = CAPABILITIES.map((entry) => onboardingItemHTML(entry, v, brain)).join("");
   return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${servicesLoadError(v)}</section>`;
 }
 
-/** Whether a capability's page stands in the tab in place of the list. */
 export const servicesPageOpen = (v: ServicesView | null | undefined): boolean => !!v?.open && !!capability(v.open.kind);
-
-// ---------- state ----------
 
 export interface ServicesHost {
   root?: HTMLElement;
   visible(): boolean;
   redraw(): void;
-  /** The settings of the brain as the window holds them now (null before they are read). */
   brain(): BrainSettings | null;
-  /** Changes a setting of the brain (`settings.set`) the way the rest of the panel does; tells a refusal itself. */
   changeSetting(key: keyof BrainSettings, value: string | boolean): Promise<void>;
 }
 
@@ -491,20 +400,14 @@ export interface ServicesPanel {
   openRepair(kind: Capability, service?: string | null): void;
   view(): ServicesView;
   load(): Promise<void>;
-  /** A click on the page: whether it was the section's. */
   click(target: Element): boolean;
-  /** Enter in one of the dialog's fields sends it; Esc with the dialog open closes it. */
   key(e: KeyboardEvent): boolean;
-  /** The 看圖片 picker chose `id` ("" is 「與回答相同」). */
   chooseVision(id: string): Promise<void>;
   reset(): void;
-  /** The dialog on screen in words the way back keeps: its capability, and the service shown in it (`search:brave`); "" for none. */
   navView(): string;
-  /** Shows the dialog `navView` named, or closes it for "". */
   showNavView(key: string): void;
 }
 
-/** Focuses the element `selector` names, if the page is there (not in a test without one). */
 const focusOn = (selector: string): void => {
   if (typeof document !== "undefined") document.querySelector<HTMLElement>(selector)?.focus();
 };
@@ -527,7 +430,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
   const view = (): ServicesView => ({ status, busy, open, slide, replaceKey, speechVoices, speechModels, speechTest });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
 
-  /** Draws once with the movement of the dialog's view, which only that drawing has. */
   function move(direction: "in" | "out"): void {
     slide = direction;
     redraw();
@@ -560,7 +462,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     replaceKey = speechVoices = speechModels = speechTest = null;
   }
 
-  /** The voices and the models a provider lists for the account, once its key is in. */
   async function loadDetails(): Promise<void> {
     const option = speechOption();
     if (!option?.has_key || (option.id !== "elevenlabs" && !option.lists_models)) return;
@@ -609,9 +510,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (speechOption()?.has_key) await testSpeech();
   }
 
-  // ----- the dialog -----
-
-  /** Opens the page of `kind` at its list, or at one service's settings, with the focus in it. */
   function openDialog(kind: Capability, service: string | null = null): void {
     clearDetails();
     open = { kind, service };
@@ -620,7 +518,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     void loadDetails();
   }
 
-  /** Back to the list of the tab, the focus on the row the page was opened from. */
   function closeDialog(): void {
     if (!open) return;
     const kind = open.kind;
@@ -630,7 +527,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     focusOn(`[data-k="svc-open:${kind}"]`);
   }
 
-  /** Shows one service's settings in place of the list. */
   function showService(service: string): void {
     if (!open) return;
     clearDetails();
@@ -640,7 +536,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     void loadDetails();
   }
 
-  /** Back to the list, the focus on the service it came from. */
   function showList(): void {
     if (!open) return;
     const from = open.service;
@@ -650,17 +545,10 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (from) focusOn(`[data-k="svc-svc:${typeof CSS !== "undefined" ? CSS.escape(from) : from}"]`);
   }
 
-  /** The page's back arrow from a service; what it closed is kept for a step forward by the tab's pages (`bindPageForward`). */
   function backToList(): void {
     if (open?.service) showList();
   }
 
-  // ----- the switch and 「使用」 -----
-
-  /**
-   * The switch of `kind`: off turns it off; on turns it on when the service in use can be used, and
-   * otherwise opens that service's settings (there is a key or an address to give).
-   */
   async function toggle(kind: Capability): Promise<void> {
     const entry = capability(kind);
     const now = current();
@@ -687,7 +575,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     redraw();
   }
 
-  /** 「使用」: the service becomes the one in use, and the capability is turned on if it was off. */
   async function use(service: string): Promise<void> {
     const kind = open?.kind;
     const entry = kind ? capability(kind) : undefined;
@@ -706,12 +593,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     await load();
   }
 
-  // ----- keys and the address -----
-
-  /**
-   * Sends the key typed for `service` to the vault. The field is emptied first, so that the key is
-   * on the page no longer than the press that sent it; a key that is refused is typed again.
-   */
   async function saveKey(service: string): Promise<void> {
     if (busy !== null || typeof document === "undefined") return;
     const input = document.getElementById(keyInputId(service)) as HTMLInputElement | null;
@@ -732,11 +613,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
     busy = null;
     await load();
     void loadDetails();
-    // A speech key is tried at once: the page says it works, or why not, without a button to test.
     if (saved && open?.kind === "speech" && open.service === service) await testSpeech();
   }
 
-  /** Removing a stored key asks first, in the shared confirmation. */
   async function removeKey(service: string): Promise<void> {
     if (busy !== null) return;
     const name = speechOption()?.name ?? serviceName(service);
@@ -776,8 +655,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     busy = null;
     await load();
   }
-
-  // ----- the page's events -----
 
   function click(target: Element): boolean {
     const button = target.closest<HTMLElement>("[data-svc]");
@@ -843,16 +720,13 @@ export function createServices(host: ServicesHost): ServicesPanel {
     return false;
   }
 
-  /** Esc closes the dialog; Enter in a key's field sends it, as 「儲存」 does; Enter in the address saves it. */
   function key(e: KeyboardEvent): boolean {
     const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("#svc-dialog") : null;
-    // Esc on a page goes up one level before it closes Settings, as Team skills does; a menu open over it takes it first.
     const dialog = panel?.closest<HTMLElement>(".modal");
     if (e.key === "Escape" && dialog && !isTopLayer(dialog)) return false;
     if (e.key === "Escape" && open && !e.defaultPrevented) {
       e.preventDefault();
       if (busy !== null || (panel && keepEditedField(panel))) return true;
-      // The page's own arrow does it, so that Esc, the arrow and a step back all leave the same trail for a step forward.
       const arrow = panel?.querySelector<HTMLElement>("[data-page-back]");
       if (arrow) arrow.click();
       else if (open.service) backToList();
@@ -877,7 +751,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     return true;
   }
 
-  /** The picker chose a model (or 「與回答相同」, ""): it is the one chosen; 「使用」 turns the capability on if it is off. */
   async function chooseVision(id: string): Promise<void> {
     await host.changeSetting("vision_model", id);
     await load();
@@ -891,7 +764,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     slide = null;
   }
 
-  /** The page on screen, as the settings' way back keeps it. */
   const navView = (): string => (open ? `${open.kind}${open.service ? `:${open.service}` : ""}` : "");
   function showNavView(key: string): void {
     if (!key) { closeDialog(); return; }

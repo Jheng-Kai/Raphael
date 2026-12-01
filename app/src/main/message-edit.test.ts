@@ -8,8 +8,6 @@ const turn = (id: number, more: Partial<AgentTurn> = {}): AgentTurn => ({
 });
 const reply = (text: string) => [{ seq: 1, kind: "reply" as const, text, at_ms: 1 }];
 
-// The state rule of 編輯 (R-UI-163), in its one place: none for a message that is not the owner's last, the composer while the member has
-// sent no bubble for it, the message's own bubble once it has.
 describe("which editor 編輯 opens", () => {
   test("a message that is not the owner's last has none, whatever its state", () => {
     for (const state of [turn(1, { messages: reply("answer") }), turn(1, { status: "running" }), turn(1, { status: "error", text: "failed" })]) {
@@ -20,9 +18,7 @@ describe("which editor 編輯 opens", () => {
   test("the last one goes back to the composer while its member is still thinking and has sent no bubble", () => {
     expect(ownerEditOf(turn(1, { status: "running" }), true)).toBe("composer");
     expect(ownerEditOf(turn(1, { status: "confirm", text: "May I?" }), true)).toBe("composer");
-    // Work lines are not a bubble of the member's.
     expect(ownerEditOf(turn(1, { status: "running", messages: [{ seq: 1, kind: "progress", text: "Looking", at_ms: 1 }] }), true)).toBe("composer");
-    // A turn that ended with no bubble (a card only) has nothing to keep either.
     expect(ownerEditOf(turn(1, { status: "done" }), true)).toBe("composer");
   });
 

@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// A new member sets itself up by cards (timeline.ts, connector-card.ts): its first line stands before its card, the answer is the
-// card's and not a bubble, the job and a new name are quiet centred lines where they happened, the one app asked for has one line
-// under its card, and an older stored greeting is still read.
 import { describe, expect, test } from "vitest";
 import { catalogs, setLocale } from "./i18n";
 import { emptyTimelineState, turnHTML, type TurnLook } from "./timeline";
@@ -28,7 +25,6 @@ describe("the first message of a new member", () => {
     expect(asked).toBeGreaterThan(line);
     expect(waiting).toContain('data-card-state="asked"');
     expect(waiting).not.toContain("data-greeting");
-    // Answered, it stays where it was asked: after the line, not above it.
     const answered = html(greeting({ owner_questions: [card({ state: "answered", result: { state: "answered", answer: "整理信件" } })] }));
     const [sameLine, sameCard] = at(answered, 'data-seq="1"', 'data-owner-question="first"');
     expect(sameCard).toBeGreaterThan(sameLine);

@@ -1,19 +1,3 @@
-//! The keys a step may press, from an allowlist: the same rules as the core's
-//! (`raphael_core.computer.safety`), checked again here because this is the side that presses.
-//!
-//! - No Windows key at all (Win+L locks, Win+R runs, Win+D hides everything).
-//! - Nothing that switches or closes windows, or opens the system's own: Alt+Tab, Alt+F4,
-//!   Alt+Space, Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc, Ctrl+F4, and nothing that closes a tab, a
-//!   window or the app (Ctrl+W, Ctrl+Shift+W, Ctrl+Q, Ctrl+Shift+Q). Ctrl and Alt are never held
-//!   together (that is AltGr, or the system's: Ctrl+Alt+Del).
-//! - No bare letter or digit, nor one with Shift alone: that is typing, which `type` does.
-//!
-//! A chord is written `Ctrl+Shift+Tab`: modifiers first, then one key, any case.
-//!
-//! Text that a step types where no field takes it as its value goes as Unicode characters, in
-//! batches ([`typing`]) between which the run's ticket is checked again; a line break is Enter.
-
-/// A key a chord may end in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Enter,
@@ -31,9 +15,7 @@ pub enum Key {
     End,
     PageUp,
     PageDown,
-    /// F1 to F12.
     F(u8),
-    /// A letter (lower case) or a digit.
     Char(char),
 }
 
@@ -73,7 +55,6 @@ impl Key {
         Some(key)
     }
 
-    /// The Windows virtual-key code, and whether it is an extended key.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn virtual_key(self) -> (u16, bool) {
         match self {
@@ -98,7 +79,6 @@ impl Key {
     }
 }
 
-/// A chord of the allowlist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chord {
     pub ctrl: bool,
@@ -108,8 +88,6 @@ pub struct Chord {
 }
 
 impl Chord {
-    /// Whether the chord only moves away from the element with the focus (Tab, Shift+Tab, Esc):
-    /// it enters, presses and sends nothing there.
     pub fn moves_away(self) -> bool {
         !self.ctrl
             && !self.alt
@@ -120,16 +98,10 @@ impl Chord {
             }
     }
 
-    /// Whether the chord may press the element with the focus: Enter or Space, with any
-    /// modifiers (Shift+Enter and Shift+Space press a button as Enter does). The core's
-    /// `safety.presses`.
     pub fn presses(self) -> bool {
         matches!(self.key, Key::Enter | Key::Space)
     }
 
-    /// Whether the chord sends (Ctrl+Enter, Ctrl+Shift+Enter, Alt+S in a mail or a chat) or
-    /// deletes for good (Shift+Delete) wherever it is pressed: the core's `_CONFIRM_CHORDS`,
-    /// which always ask the owner first.
     pub fn always_asks(self) -> bool {
         match self.key {
             Key::Enter => self.ctrl && !self.alt,
@@ -139,11 +111,6 @@ impl Chord {
         }
     }
 
-    /// Whether the chord, pressed away from a text field, may delete what is selected there:
-    /// Delete or Backspace with any modifiers but Alt (a file in File Explorer, a mail in a list,
-    /// a row, a slide), and Ctrl+D alone (File Explorer, Outlook). In a field whose text can be
-    /// edited they only edit it. The core's rule, word for word
-    /// (`raphael_core.computer.safety.deletes_items`, which a test of the core holds to this).
     pub fn deletes_items(self) -> bool {
         match self.key {
             Key::Delete | Key::Backspace => !self.alt,
@@ -153,20 +120,14 @@ impl Chord {
     }
 }
 
-/// A piece of typed text, as it is sent: characters (UTF-16 units, a few at a time), or a line
-/// break, which is Enter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Typed {
     Units(Vec<u16>),
     Enter,
 }
 
-/// The most UTF-16 units sent in one batch: the run's ticket is checked between batches, so a
-/// run that is stopped halfway through a long text types no more of it.
 pub const TYPED_BATCH_UNITS: usize = 64;
 
-/// `text` as the batches it is typed in. A line break (`\r\n`, `\r` or `\n`) is Enter; a
-/// character beyond the basic plane is never split between two batches.
 pub fn typing(text: &str) -> Vec<Typed> {
     let mut batches = Vec::new();
     let mut units: Vec<u16> = Vec::new();
@@ -193,29 +154,18 @@ pub fn typing(text: &str) -> Vec<Typed> {
     batches
 }
 
-/// Why a chord is not pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// Not a chord.
     Bad,
-    /// It holds the Windows key.
     Windows,
-    /// It switches or closes windows, or is the system's.
     System,
-    /// Letters with no modifier, or with Shift alone: typing.
     Typing,
 }
 
-/// The longest a chord may be written, in characters.
 const MAX_CHARS: usize = 40;
 
-/// Letters that, with Ctrl (and Shift or not), close a tab, a window or the app: Ctrl+W and
-/// Ctrl+Shift+W (a browser's tab and window, File Explorer), Ctrl+Q and Ctrl+Shift+Q (quitting).
-/// Never pressed: Raphael closes nothing. The core's `_CLOSE_LETTERS`, held to this by a test of
-/// the core's.
 const CLOSE_LETTERS: &[char] = &['w', 'q'];
 
-/// Reads a chord and checks it against the allowlist.
 pub fn parse_chord(text: &str) -> Result<Chord, Refused> {
     if text.trim().is_empty() || text.chars().count() > MAX_CHARS {
         return Err(Refused::Bad);
@@ -255,7 +205,6 @@ pub fn parse_chord(text: &str) -> Result<Chord, Refused> {
     Ok(chord)
 }
 
-/// Whether a chord may be pressed (see the module).
 pub fn check(chord: Chord) -> Result<(), Refused> {
     let system = match chord.key {
         Key::Tab | Key::Space => chord.alt,
@@ -323,7 +272,6 @@ mod tests {
             "Ctrl+Shift+Esc",
             "Ctrl+Alt+Delete",
             "Ctrl+Alt+T",
-            // closing a tab, a window or the app
             "Ctrl+W",
             "Ctrl+Shift+W",
             "Ctrl+Shift+F4",
@@ -392,7 +340,6 @@ mod tests {
 
     #[test]
     fn enter_and_space_press_and_the_cores_sending_chords_always_ask() {
-        // with any modifiers: Shift+Enter and Shift+Space press a button too
         for text in [
             "Enter",
             "Space",
@@ -461,7 +408,6 @@ mod tests {
             );
         }
         assert_eq!(typing("\n"), [Typed::Enter]);
-        // a long text goes in batches, and a character beyond the basic plane is never split
         let long = format!("{}𠮷", "a".repeat(TYPED_BATCH_UNITS - 1));
         let batches = typing(&long);
         assert_eq!(batches.len(), 2);

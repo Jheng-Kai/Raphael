@@ -1,12 +1,3 @@
-// The owner's safety rules in Settings control which actions Raphael asks about, allows or
-// denies (the core's agent/safety.py). A framed add action follows the draft and verdict menu.
-// Each saved row has a pencil that edits it and a trash that asks in the red dialog before it deletes (Settings has no
-// right click and no ⋯); rules are always read and have no opt-out switch.
-//
-// `rulesHTML` draws it from a snapshot (pure, so its rules can be tested without a browser);
-// `createRules` holds the state and does what the buttons say, through the core's `safety.rules.*`
-// methods. A rule's words are the owner's: they are shown, never logged.
-
 import { core } from "./api";
 import { describeError } from "./format";
 import { getLocale, t } from "./i18n";
@@ -16,7 +7,6 @@ import { type Choice, actionRow, btn, esc, iconButton, note, sel, st } from "./u
 
 export type Verdict = "ask" | "allow" | "deny";
 
-/** A rule as `safety.rules.list` gives it. */
 export interface SafetyRule {
   id: number;
   action: string;
@@ -24,18 +14,15 @@ export interface SafetyRule {
   position: number;
 }
 
-/** The most a rule holds (the core's limit). */
 export const RULE_MAX = 80;
 
 const VERDICT_KEYS: Record<Verdict, MessageKey> = { ask: "rules.ask", allow: "rules.allow", deny: "rules.deny" };
 const tr = t as unknown as (key: MessageKey) => string;
 
-/** What the dropdown of a rule offers, in this order. */
 export const verdictChoices = (): Choice[] => (["ask", "allow", "deny"] as const).map((v) => ({ value: v, label: tr(VERDICT_KEYS[v]) }));
 export const verdictLabel = (verdict: string): string => (verdict in VERDICT_KEYS ? tr(VERDICT_KEYS[verdict as Verdict]) : verdict);
 const isVerdict = (value: string): value is Verdict => value === "ask" || value === "allow" || value === "deny";
 
-/** Why a rule cannot be kept, as the line under it says. */
 export type RuleError = "empty" | "too_long" | "duplicate" | "too_many" | { message: string };
 
 const ERROR_KEYS: Record<Exclude<RuleError, { message: string }>, MessageKey> = {
@@ -46,10 +33,8 @@ const ERROR_KEYS: Record<Exclude<RuleError, { message: string }>, MessageKey> = 
 };
 const errorText = (error: RuleError): string => (typeof error === "object" ? error.message : tr(ERROR_KEYS[error]));
 
-/** A rule's words as the core keeps them: one line, without the spaces around it. */
 export const cleanAction = (text: string): string => text.split(/\s+/).filter(Boolean).join(" ");
 
-/** What is wrong with `action` as a rule among `rules` (leaving out the one being changed), or null. */
 export function ruleProblem(action: string, rules: readonly SafetyRule[], except?: number): RuleError | null {
   const clean = cleanAction(action);
   if (!clean) return "empty";
@@ -59,7 +44,6 @@ export function ruleProblem(action: string, rules: readonly SafetyRule[], except
   return null;
 }
 
-/** The kind of a refusal of the core that the line can say in the window's language. */
 function refusal(err: unknown): RuleError {
   const text = String(err instanceof Error ? err.message : err);
   if (text.includes("too many rules")) return "too_many";
@@ -84,7 +68,6 @@ export interface RulesView {
   status: SafetyRule[] | "loading" | "failed";
   draft: RuleDraft;
   editing: RuleEditor | null;
-  /** Being deleted (the core has not answered yet): not drawn. */
   hidden: readonly number[];
 }
 
@@ -122,7 +105,6 @@ function ruleRow(v: RulesView, rule: SafetyRule): string {
   );
 }
 
-/** The section: its name, then the line that adds a rule and the list of the rules, on one card. */
 export function rulesHTML(v: RulesView): string {
   const open = (body: string): string =>
     `<section class="sgroup rules" data-rules-section aria-label="${esc(t("rules.title"))}"><h2>${esc(t("rules.title"))}</h2>` +
@@ -147,8 +129,6 @@ export function rulesHTML(v: RulesView): string {
   return open(add + `<div class="rules-list">${list}</div>`);
 }
 
-// ---------- state ----------
-
 export interface RulesHost {
   visible(): boolean;
   redraw(): void;
@@ -157,12 +137,10 @@ export interface RulesHost {
 export interface RulesPanel {
   view(): RulesView;
   load(): Promise<void>;
-  /** The menu of a dropdown of the section, by its `data-k`; null for any other. */
   menuFor(k: string): { choices: Choice[]; current: string; pick: (value: string) => void } | null;
   click(target: Element): boolean;
   input(el: HTMLInputElement | HTMLTextAreaElement): boolean;
   key(e: KeyboardEvent): boolean;
-  /** The panel is closed or leaves the tab: the rule being changed is closed, what was typed stays. */
   reset(): void;
   cancelEdit(): void;
 }
@@ -183,7 +161,6 @@ export function createRules(host: RulesHost): RulesPanel {
   async function load(): Promise<void> {
     const mine = ++loads;
     try {
-      // The first time, the core puts the three rules of the first run there, in this language.
       const next = await core<{ rules: SafetyRule[] }>("safety.rules.list", { ui_language: getLocale() });
       if (mine !== loads) return;
       status = next.rules;
@@ -265,7 +242,6 @@ export function createRules(host: RulesHost): RulesPanel {
     }
   }
 
-  /** The trash asks before deleting. A refused delete reads the list again. */
   async function remove(id: number): Promise<void> {
     const rule = rules().find((r) => r.id === id);
     if (!rule) return;
@@ -334,7 +310,6 @@ export function createRules(host: RulesHost): RulesPanel {
     return false;
   }
 
-  /** What is typed is kept as it is typed, without drawing the section again (the caret stays). */
   function input(el: HTMLInputElement | HTMLTextAreaElement): boolean {
     const clearError = (): void => {
       el.closest(".rules-card")?.querySelectorAll(".note[role=alert]").forEach((n) => n.remove());

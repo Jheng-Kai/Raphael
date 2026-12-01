@@ -1,5 +1,3 @@
-"""「立即送出」 and a message said while a Claude Code or Antigravity turn works (R-QUEUE-02, R-QUEUE-05, R-BATCH-01)."""
-
 import asyncio
 import base64
 from types import SimpleNamespace
@@ -20,8 +18,6 @@ FILE = {"name": "example.txt", "mime": "text/plain", "data": base64.b64encode(b"
 
 
 def cli_rig(make_rig, monkeypatch, tmp_path, brain, *, reads=False, block=1):
-    """A fake CLI whose turn number `block` waits for `release` and then calls one tool (when `reads`), and whose turns each
-    answer once. Its first turn opens native session one."""
     rig = make_rig()
     state = SimpleNamespace(rig=rig, calls=[], results=[], interrupted=[], started=asyncio.Event(), release=asyncio.Event())
 
@@ -82,8 +78,8 @@ async def test_a_message_said_mid_turn_reaches_the_model_with_its_next_tool_resu
     await until(lambda: not rig.service._drains)
     [result] = state.results
     assert cli.OWNER_NOW in result.content and "Request B, I also want to sign in" in result.content
-    assert result.content.index("12:00") < result.content.index(cli.OWNER_NOW)  # the tool's own result comes first
-    assert len(state.calls) == 1  # no second turn: the model read it at its next step
+    assert result.content.index("12:00") < result.content.index(cli.OWNER_NOW)
+    assert len(state.calls) == 1
     row = rig.service._inbox.get(said["turn_id"])
     assert (row["state"], row["outcome"]) == ("terminal", "steered")
     turn = rig.service.turn(said["turn_id"])
@@ -110,7 +106,7 @@ async def test_a_message_the_turn_never_read_starts_the_next_turn_once(make_rig,
     first = asyncio.create_task(typed(rig, "Request A"))
     await asyncio.wait_for(state.started.wait(), 2)
     said = await asyncio.wait_for(typed(rig, "Request B"), .5)
-    assert said["steered"] is True  # no tool follows, so nothing carries it
+    assert said["steered"] is True
     state.release.set()
     await first
     await until(lambda: len(state.calls) == 2 and not rig.service._drains)
@@ -142,11 +138,11 @@ async def test_a_message_withdrawn_while_steering_is_never_read(make_rig, monkey
 @pytest.mark.parametrize("brain", ["claude", "gemini", "codex"])
 async def test_send_now_ends_the_running_turn_and_starts_the_message_as_its_own(make_rig, monkeypatch, tmp_path, brain):
     rig, state = cli_rig(make_rig, monkeypatch, tmp_path, brain, block=2)
-    await typed(rig, "Warm up")  # an earlier answer, so that there is a native session to go on from
+    await typed(rig, "Warm up")
     first = asyncio.create_task(typed(rig, "Request A"))
     await asyncio.wait_for(state.started.wait(), 2)
     queued = await ask_with_file(rig, "with-file", "Request B")
-    assert queued["status"] == "queued"  # a file never steers
+    assert queued["status"] == "queued"
     running = next(t for t in await rig.turns() if t["question"] == "Request A")
     rig.history.add_message(running["id"], "reply", "I will check every page.")
     rig.history.add_steps(running["id"], [Step(kind="tool", tool="local_time", server="Raphael", outcome="ok", ms=10)])
@@ -154,9 +150,9 @@ async def test_send_now_ends_the_running_turn_and_starts_the_message_as_its_own(
     await asyncio.gather(first, return_exceptions=True)
     await until(lambda: len(state.calls) == 3 and not rig.service._drains)
     assert "Request B" in state.calls[2]["user"]
-    assert state.interrupted  # the child was told to stop (Codex: turn/interrupt; the others are ended)
+    assert state.interrupted
     if brain != "codex":
-        assert state.calls[2]["session"] == "native-1"  # the next turn resumes the stored native session
+        assert state.calls[2]["session"] == "native-1"
     turns = await rig.turns()
     ended = next(t for t in turns if t["id"] == running["id"])
     assert (ended["status"], ended["text"]) == ("superseded", "I will check every page.")
@@ -165,7 +161,6 @@ async def test_send_now_ends_the_running_turn_and_starts_the_message_as_its_own(
     assert status_of(turns, "Request B") == "done"
     assert rig.service._inbox.get(next(t for t in turns if t["question"] == "Request A")["id"])["outcome"] == "cancelled"
     assert rig.service._inbox.get(queued["turn_id"])["outcome"] == "completed"
-    # The memory that would block the next request is not left behind.
     assert not rig.service._was_cancelled(next(t for t in turns if t["question"] == "Request A")["session_id"])
 
 
@@ -192,7 +187,7 @@ async def test_send_now_takes_back_a_message_the_model_has_not_read(make_rig, mo
     assert not loop.owner_input.pending
     await asyncio.gather(first, return_exceptions=True)
     await until(lambda: len(state.calls) == 2 and not rig.service._drains)
-    assert state.results == []  # the first turn ended before its tool answered: nothing was read twice
+    assert state.results == []
     assert "Request B" in state.calls[1]["user"]
 
 

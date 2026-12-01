@@ -1,35 +1,4 @@
 # Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
-"""Talking to an MCP server: connect when there is something to do, list its tools, call one.
-
-A connection is made for each job and closed when the job is done (a stdio server is started for
-it and stopped after it; an HTTP server is called with a request client of its own). The price is
-the time a server takes to start, which is the reason the lists of tools are cached
-(`config.ToolRecord`) and the assistant plans from the cache. The calls of a tool can be given a
-pool (`pool.McpPool`) instead: one connection for each server, kept for the calls of a background
-task or for a couple of minutes of the assistant's, and closed with the pool, so that nothing is
-left running when the task or the app ends.
-
-- Every job has a time limit that covers the connection too. A stdio server is started with the
-  environment the user gave it on top of the few variables a program needs (the SDK's list), not
-  with the core's own, and its error output is thrown away: it is the server's, and could hold
-  anything.
-- What a tool returns is made to fit `MAX_RESULT_CHARS` before it goes anywhere (worker/fit.py: HTML as its
-  text, whole items left out of a long list with a note), and only its text is kept: an image or a
-  file is replaced by a note that it was left out.
-- Before a tool is called its server is asked for the tool list once more: a tool that is gone is
-  not called, and one that is described differently since is called all the same, the outcome
-  carrying the new description to keep (a tool is on unless the user turned it off).
-- A server that is signed in to with a login in the browser (`oauth`) is reached with the stored
-  tokens, refreshed when they ran out. A job never opens a browser by itself: when the tokens cannot
-  be had, it fails with the kind `auth`. Only `login`, which the user asks for, waits for a person.
-- A server that is signed in to with a code typed at the service (`device`, GitHub) is reached with
-  its stored token as a bearer (`device.BearerAuth`); a token it turns away is the kind `auth` too.
-- A failure is a kind (`McpFailure`), never a message: the message of an exception could hold an
-  address with a token in it, or what the server printed.
-
-The SDK (`mcp`) takes over a second to import, so it is imported when the first job needs it and
-not before. Nothing here logs a command, an address, a value, an argument or a result.
-"""
 
 import asyncio
 import base64
@@ -56,26 +25,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# The SDK and its HTTP client log addresses (with whatever token is in them), what a server said and
-# what a tool was called. None of it may reach the log, so they are silenced: a failure is reported
-# by `_failure` below, by the types of what went wrong.
 for _sdk_logger in ("mcp", "httpx2", "httpcore2"):
     logging.getLogger(_sdk_logger).setLevel(logging.CRITICAL)
 
-# Who is asking, on every request to a plugin server or an authorization server: some of them turn
-# away a client that does not say (their firewalls look at it).
 USER_AGENT = f"Raphael/{__version__} ({'macOS' if sys.platform == 'darwin' else 'Windows'})"
 
-# The most a job may take, connecting included. Starting a server that is fetched first (npx) can
-# take most of the refresh's time; a call the assistant makes waits for much less, since someone is
-# listening.
 REFRESH_TOTAL_S = 120.0
 CALL_TOTAL_S = 600.0
-# How long a person is given to finish a login in the browser.
 LOGIN_TIMEOUT_S = 300.0
-# What of a tool's result is passed on, in characters: what a task may be shown of it at most (`worker.guards`).
 MAX_RESULT_CHARS = 50_000
-# The most tools read from one server, and the most pages of the list that are asked for.
 MAX_TOOLS = 200
 MAX_PAGES = 10
 
@@ -106,15 +64,12 @@ KINDS = (
     "denied",
     "gone",
     "tool_not_visible",
-    "cancelled",  # the call was sent and the connection ended: it may have been made
+    "cancelled",
     "error",
 )
 
 
 class McpFailure(Exception):
-    """A job with a server that did not work out. `kind` is one of KINDS and says why in one word;
-    `denied` is a login the user refused in the browser."""
-
     def __init__(self, kind: str, *, dispatched: bool | None = None) -> None:
         super().__init__(kind)
         self.kind = kind if kind in KINDS else "error"
@@ -123,26 +78,20 @@ class McpFailure(Exception):
 
 @dataclass
 class Secrets:
-    """The secret values of one server, read from the vault for one job."""
-
     env: dict[str, str] = field(default_factory=dict)
     headers: dict[str, str] = field(default_factory=dict)
-    oauth: Any = None  # an `oauth.OAuthAccess`, for a server that is signed in to (browser or device)
+    oauth: Any = None
 
-    def __repr__(self) -> str:  # a stray print or log line must not carry the values
+    def __repr__(self) -> str:
         return f"Secrets(env={sorted(self.env)}, headers={sorted(self.headers)})"
 
 
 @dataclass
 class CallOutcome:
-    """What a tool answered: its text (cut to MAX_RESULT_CHARS), and whether it said it failed."""
-
     text: str
     is_error: bool
     truncated: bool = False
-    # The tool as its server describes it now, when that is not what the caller expected.
     fresh: ToolRecord | None = None
-    # The whole list the connection read for this call, to be compared with the saved one.
     listed: list[ToolRecord] | None = None
     page: dict | None = None
     mcp_result: dict | None = None
@@ -151,13 +100,10 @@ class CallOutcome:
 
 @dataclass
 class LoginResult:
-    """A login that worked: the tools the server has, and where it takes a token back."""
-
     tools: list[ToolRecord]
     revocation_url: str = ""
 
 
-# Opens a client for a job: an `mcp.Client`, or anything with its `list_tools` and `call_tool`.
 Opener = Callable[[ServerConfig, Secrets], AbstractAsyncContextManager[Any]]
 
 
@@ -170,8 +116,6 @@ def _import_sdk() -> None:
 
 
 async def load_sdk() -> None:
-    """Import the SDK on a worker thread. It takes over a second the first time, and the event
-    loop (a dictation among what it serves) must not stand still for that."""
     await asyncio.to_thread(_import_sdk)
 
 
@@ -237,7 +181,6 @@ async def call_on_transport(client, tool, arguments, metadata, on_dispatch):
 
 
 def with_user_agent(headers: dict[str, str]) -> dict[str, str]:
-    """`headers` with our User-Agent, unless the user gave one of their own."""
     if any(name.lower() == "user-agent" for name in headers):
         return dict(headers)
     return {**headers, "User-Agent": USER_AGENT}
@@ -245,7 +188,6 @@ def with_user_agent(headers: dict[str, str]) -> dict[str, str]:
 
 @asynccontextmanager
 async def open_client(server: ServerConfig, secrets: Secrets) -> Any:
-    """A client of the server, connected, for the length of the `async with`."""
     from mcp import Client
 
     if server.transport == "stdio":
@@ -255,7 +197,6 @@ async def open_client(server: ServerConfig, secrets: Secrets) -> Any:
             command=server.command,
             args=list(server.args),
             env=dict(secrets.env) or None,
-            # Where a person's own programs start, not in the app's install folder.
             cwd=Path.home(),
         )
         with open(os.devnull, "w", encoding="utf-8") as quiet:
@@ -265,9 +206,6 @@ async def open_client(server: ServerConfig, secrets: Secrets) -> Any:
                     yield client
             finally:
                 if sys.platform == "win32":
-                    # The MCP SDK closes the subprocess transport, then its pipe transports
-                    # schedule connection_lost callbacks that finish detaching it from the loop.
-                    # Let those callbacks run before asyncio.run closes this core's loop.
                     for _ in range(200):
                         await asyncio.sleep(0)
         return
@@ -295,24 +233,21 @@ async def open_client(server: ServerConfig, secrets: Secrets) -> Any:
 
 
 def _leaves(error: BaseException) -> list[BaseException]:
-    """The exceptions inside an exception group (the SDK's task groups wrap what went wrong), or
-    the exception itself."""
     if isinstance(error, BaseExceptionGroup):
         return [leaf for inner in error.exceptions for leaf in _leaves(inner)]
     return [error]
 
 
 def failure_kind(error: BaseException) -> str:
-    """The kind of failure `error` amounts to (one of KINDS)."""
     for leaf in _leaves(error):
         if isinstance(leaf, McpFailure):
             return leaf.kind
         if isinstance(leaf, TimeoutError):
             return "timeout"
         if isinstance(leaf, FileNotFoundError | NotADirectoryError | PermissionError):
-            return "not_found"  # the command is not there, or may not be run
+            return "not_found"
         if getattr(leaf, "winerror", None) == 193:
-            return "not_found"  # Windows: the file is not a program
+            return "not_found"
         module = type(leaf).__module__
         if module.startswith("httpx2") or module.startswith("httpcore"):
             status = getattr(getattr(leaf, "response", None), "status_code", None)
@@ -331,9 +266,6 @@ def failure_kind(error: BaseException) -> str:
 
 
 def _failure(what: str, error: BaseException) -> McpFailure:
-    """The McpFailure that `error` stands for. A failure of our own that the SDK's task groups
-    wrapped is the one raised again, with what it carries; anything else is logged, by the types of
-    what went wrong and nothing else."""
     own = next((leaf for leaf in _leaves(error) if isinstance(leaf, McpFailure)), None)
     if own is not None:
         return own
@@ -344,17 +276,13 @@ def _failure(what: str, error: BaseException) -> McpFailure:
 
 
 class McpConnector:
-    """Does the jobs. `opener` makes the client of a job (`open_client`, unless a test gives
-    another); `vault` has the secrets."""
-
     def __init__(
         self, vault: SecretVault, opener: Opener = open_client, *, device_http: dict[str, Any] | None = None
     ) -> None:
         self._vault = vault
         self._opener = opener
-        # The pools that hold connections made with this connector's secrets.
         self._pools: "weakref.WeakSet[McpPool]" = weakref.WeakSet()
-        self._device_http = device_http or {}  # a test's transport and clock for the device login
+        self._device_http = device_http or {}
         self.managed_opener: Any = None
 
     def _open(self, server: ServerConfig, secrets: Secrets):
@@ -380,19 +308,16 @@ class McpConnector:
                 secrets.headers[key] = value
         except McpFailure:
             raise
-        except Exception as exc:  # the vault is locked, say: its message could hold anything
+        except Exception as exc:
             logger.warning("The vault failed to read a plugin's secrets: %s", type(exc).__name__)
             raise McpFailure("error") from None
         if server.auth in ("oauth", "device") and not signing_in:
             secrets.oauth = self._oauth(server)
             if not secrets.oauth.storage.has_tokens():
-                raise McpFailure("auth")  # never signed in, or the tokens are gone: sign in again
+                raise McpFailure("auth")
         return secrets
 
     def invalidate(self, server_id: str) -> None:
-        """The secrets of a server changed (a login again, a removal): the connections the pools
-        hold for it were made with the old ones, so they are closed. Calls under way on them fail;
-        the next call opens a connection with the new secrets."""
         for pool in list(self._pools):
             pool.evict(server_id)
 
@@ -402,7 +327,6 @@ class McpConnector:
         return OAuthAccess(VaultTokenStorage(self._vault, server.id), **login)
 
     async def _ready(self) -> None:
-        """The SDK is loaded before a real connection is made (a test's own opener needs none)."""
         if self._opener is open_client:
             await load_sdk()
 
@@ -437,7 +361,6 @@ class McpConnector:
         pool: "McpPool | None" = None,
         keep: bool = False,
     ) -> list[ToolRecord]:
-        """The tools `server` offers now. McpFailure (of a kind) when it cannot be had."""
         secrets = self._secrets(server)
         try:
             async with asyncio.timeout(timeout_s):
@@ -457,11 +380,6 @@ class McpConnector:
         timeout_s: float = LOGIN_TIMEOUT_S,
         on_code: Any = None,
     ) -> LoginResult:
-        """Sign in to `server` with a login in the browser, then read its tools. Starts from nothing
-        (an earlier registration or token is forgotten) and waits for a person for up to `timeout_s`.
-        McpFailure (of a kind) when it does not work out; a cancellation ends the wait at once.
-        For a `device` server the user types a code at the service instead: `on_code` is told the
-        code, and the wait is the code's own (it runs out when the service says)."""
         if server.auth == "device":
             return await self._device_login(server, on_code)
         access = self._oauth(server, open_browser=open_browser, login_timeout_s=timeout_s)
@@ -568,7 +486,6 @@ class McpConnector:
         page = None
         uri = current.ui.get("resourceUri")
         if isinstance(uri, str) and uri.startswith("ui://") and len(uri) <= 2048:
-            # A pooled tool connection may be busy; the read still goes to exactly this server.
             try:
                 async with asyncio.timeout(timeout_s):
                     async with self._open(server, secrets) as client:
@@ -587,7 +504,6 @@ class McpConnector:
                                 "tool": current.name, "tool_input": sent_arguments,
                                 "tool_result": result_payload(result), "network": ui.get("csp", {}) if isinstance(ui, dict) else {}}
             except Exception as exc:
-                # A missing view must not replace a tool's normal result, or leak its failure message.
                 logger.warning("A plugin page could not be read: %s", type(exc).__name__)
         try:
             text, truncated = render_result(result, server.result_size_limit)
@@ -607,7 +523,6 @@ class McpConnector:
 
 
 def result_payload(result):
-    """The bounded public MCP result for the window bridge, never diagnostics."""
     content = []
     for item in getattr(result, "content", []) or []:
         if hasattr(item, "model_dump"):
@@ -627,8 +542,6 @@ def result_payload(result):
 
 
 def render_result(result: Any, limit: int = MAX_RESULT_CHARS) -> tuple[str, bool]:
-    """The text of a tool's result, made to fit MAX_RESULT_CHARS (worker/fit.py), and whether any of it was left out.
-    Other kinds of content (an image, audio, a file) are named and left out."""
     parts: list[str] = []
     for item in getattr(result, "content", None) or []:
         kind = getattr(item, "type", "")

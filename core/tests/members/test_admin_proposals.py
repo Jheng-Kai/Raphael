@@ -1,5 +1,3 @@
-"""Owner-editable proposals exercise both production loops and authenticated MCP."""
-
 import httpx
 import pytest
 
@@ -10,7 +8,6 @@ from .test_admin import member_rpc  # noqa: F401
 
 @pytest.fixture(autouse=True)
 def asks_first(setup):
-    """Proposals are what the mode that asks first makes; the automatic mode creates at once."""
     rig, team = setup
     rig.settings.set("action_mode", "ask")
 
@@ -31,13 +28,9 @@ def brain(request, setup, client, tmp_path, monkeypatch):
         async def run(driver, **kwargs):
             runs.append(kwargs["user"])
             if kwargs.get("no_tools"):
-                # A member made by the yes greets the owner in its own turn, which has no tools to call: it answers at once. If it
-                # went on to call the proposals, the test could end with six of these still posting; the service then cancels them
-                # in the middle of their HTTP call, and httpx/anyio on Windows leaves a connection they were opening unclosed,
-                # which a later test is blamed for (a ResourceWarning, an error under -W error).
                 yield Event("final", "Hello, I am ready to help.")
                 return
-            if "team_changes" in kwargs["user"] or "management_changes" in kwargs["user"]:  # the turn going on after the owner's yes
+            if "team_changes" in kwargs["user"] or "management_changes" in kwargs["user"]:
                 yield Event("session", "codex-thread-1")
                 yield Event("final", prepare.then)
                 return
@@ -45,7 +38,6 @@ def brain(request, setup, client, tmp_path, monkeypatch):
             proposing = rig.settings.get("action_mode") != "direct"
             async with httpx.AsyncClient(headers={"Authorization": "Bearer " + kwargs["token"]}, trust_env=False) as http:
                 for index, (name, args) in enumerate(operations):
-                    # Management is found, not listed (decision 2): the CLI calls it through use_tool.
                     response = await http.post(kwargs["endpoint"], json={"jsonrpc": "2.0", "id": index,
                         "method": "tools/call", "params": {"name": "use_tool", "arguments": {"name": name, "arguments": args}}})
                     result = response.json()["result"]
@@ -65,20 +57,16 @@ def brain(request, setup, client, tmp_path, monkeypatch):
             replies = [chat("Preparing proposals.", *used), live_said("草稿已準備好，等待確認。"), live_said(then)]
             if rig.settings.get("action_mode") == "direct":
                 replies = [chat("Preparing proposals.", *used), live_said(then)]
-            # A member made in the turn greets the owner in its own conversation: a call without tools, beside the turn's.
             def answer(**kwargs):
                 return replies.pop(0) if kwargs["tools"] else live_said("Hello, I am ready to help.")
             client.chats = [answer] * (len(replies) + len(calls))
 
     def continued():
-        """What the brain was shown when the turn went on. The new members' greetings are runs of their own, which may
-        end after it, so the turn's run is found by what it carries, as the fake brain above tells it."""
         if request.param == "cli":
             return next(user for user in reversed(runs) if "team_changes" in user or "management_changes" in user)
         return str(turn_calls()[-1]["messages"])
 
     def turn_calls():
-        """The turn's own calls to the model, without the new members' greetings."""
         return [call for call in client.chat_calls if call["tools"]]
     prepare.cli = request.param == "cli"
     prepare.continued = continued
@@ -122,7 +110,6 @@ async def test_after_the_owner_says_yes_the_turn_goes_on_with_the_real_ids(setup
     brain(("member_create", {"name": "Research", "role": "Research"}), ("member_create", {"name": "Writer", "role": "Writer"}))
     asked = await typed(rig, "Create a team and give them work", 0)
     done = await rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "drafts": asked["confirm"]["drafts"]})
-    # The model's own words, not a fixed 「已建立」: the turn did not end at the yes.
     assert done["text"] == "工作已交辦。" and done["turn_id"] == asked["turn_id"]
     made = {m["name"]: m["id"] for m in (await rig.call("members.list", {}))["members"]}
     shown = brain.continued()
@@ -200,8 +187,6 @@ async def test_cancel_and_resend_never_revive_a_proposal(setup, brain, ending):
 
 @pytest.mark.parametrize("approved", [False, True])
 async def test_once_the_owner_answers_a_proposal_a_cli_brain_starts_a_new_thread(setup, brain, approved):
-    # Live on Codex, the owner cancelled five member drafts; asked the same again, the brain's own thread still ended
-    # at "the drafts are ready", so it said so and showed none. The next request starts from the history instead.
     rig, team = setup
     brain(("member_create", {"name": "Research", "role": "Research"}))
     asked = await typed(rig, "Create member Research", 0)
@@ -210,7 +195,6 @@ async def test_once_the_owner_answers_a_proposal_a_cli_brain_starts_a_new_thread
         assert rig.service._cli_sessions.get(0, "cli:codex:test", main) == "codex-thread-1"
     await rig.confirm(asked["confirm"]["id"], approved)
     if approved and brain.cli:
-        # The turn went on in the same thread and ended with an answer: nothing is left half-said in it.
         assert rig.service._cli_sessions.get(0, "cli:codex:test", main) == "codex-thread-1"
     else:
         assert rig.service._cli_sessions.get(0, "cli:codex:test", main) is None
@@ -233,7 +217,7 @@ async def test_first_bot_profile_uses_the_same_draft_and_survives_service_restar
     assert after["members"][0]["instructions"] == "Research daily"
     assert len(after["members"]) == 1
     turn = (await rig.turns())[0]
-    assert turn["text"] == "工作已交辦。"  # the turn went on after the yes and the model closed it
+    assert turn["text"] == "工作已交辦。"
     restarted = MembersService(team.conn, tmp_path, background=team.background)
     assert restarted.speaker(0).personality == "Precise"
     assert restarted.speaker(0).instructions == "Research daily"
@@ -313,7 +297,6 @@ async def test_owner_edits_are_checked_against_current_safety_rules(setup, brain
 
 
 async def test_a_card_answered_after_five_minutes_still_applies(setup, brain):
-    # The card of a change once waited thirty seconds and the yes found nothing. In the conversation it has no timer.
     rig, team = setup
     brain(("member_create", {"name": "Research", "role": "Research"}))
     asked = await typed(rig, "Create member Research", 0)
@@ -325,7 +308,6 @@ async def test_a_card_answered_after_five_minutes_still_applies(setup, brain):
 
 
 async def test_fourteen_readings_of_one_turn_are_one_card_and_the_yes_brings_their_results(setup, brain):
-    # A health check read each member with its own card (14 of them); the mode that asks first asks for a reading too.
     from raphael_core.management import publish
 
     rig, team = setup
@@ -383,7 +365,6 @@ LAZY_MODE = "---\nname: lazy-mode\ndescription: Do the least\n---\nDo the least 
 
 
 async def test_a_library_import_that_fails_after_the_yes_tells_the_member_its_kind_and_words(setup, brain):
-    # Only "bad_arguments" reached the member before: a name that is taken looked like its own wrong call.
     from raphael_core.management import publish
 
     rig, team = setup
@@ -420,7 +401,6 @@ async def test_each_failure_on_a_card_of_several_library_changes_keeps_its_kind_
     assert said.count("未完成：") == 3 and "已不存在" in said
 
 
-# Alone on its card, and with another change on one card of several: the member is told in both.
 @pytest.mark.parametrize("several", [False, True])
 async def test_an_import_on_a_card_that_leaves_a_linked_file_out_names_it_to_the_member(setup, brain, tmp_path, several):
     from raphael_core.management import publish

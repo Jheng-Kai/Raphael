@@ -6,8 +6,6 @@ const { test } = process.env.VITEST ? await import("vitest") : await import("nod
 test("key setup keeps secret values out of output, files and process arguments", () => {
   const ps = readFileSync(new URL("updater-key.ps1", import.meta.url), "utf8");
   const lines = ps.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith("#"));
-  // Allow only the intended reads, transfers and cleanup of sensitive values. This also
-  // catches bare expressions (implicit PowerShell output) and new aliases for a secret.
   assert.deepEqual(lines.filter(line => /\$(?:plainPassword|password|again|Value|bytes|keyFile)\b/i.test(line)), [
     "$keyFile = Join-Path $directoryPath 'updater.key'",
     '$publicFile = "$keyFile.pub"',
@@ -49,7 +47,6 @@ test("key setup keeps secret values out of output, files and process arguments",
 });
 
 if (process.platform === "win32") test("PowerShell 5.1 passes exact UTF-8 on stdin and discards both child output streams", () => {
-  // Load only the pipe helper. The owner entry point, Tauri and gh never run.
   const script = `
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'

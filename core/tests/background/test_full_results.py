@@ -1,5 +1,3 @@
-"""Durable background results retain every visible message for parents and follow-ups."""
-
 import pytest
 
 from .conftest import turn

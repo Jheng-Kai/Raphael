@@ -1,6 +1,3 @@
-"""Tests for the search over past turns: SQLite FTS5 over the terms made in Python, Chinese words of
-two characters among them, and the LIKE search where SQLite has no FTS5."""
-
 import sqlite3
 
 import pytest
@@ -12,7 +9,6 @@ from .conftest import add_turn
 
 
 def test_the_bundled_sqlite_has_fts5():
-    # The search is built on it; the LIKE search is only for a build that left it out.
     assert sqlite3.sqlite_version_info >= (3, 9, 0)
     conn = sqlite3.connect(":memory:")
     assert "ENABLE_FTS5" in {row[0] for row in conn.execute("PRAGMA compile_options")}
@@ -21,7 +17,6 @@ def test_the_bundled_sqlite_has_fts5():
 
 @pytest.fixture(params=["fts5", "like"])
 def history(request, conn, clock):
-    """The history, with the search as this SQLite has it, and as one without FTS5 would."""
     if request.param == "like":
         conn.execute("DROP TABLE agent_turns_fts")
         conn.execute(
@@ -85,7 +80,7 @@ def test_only_answered_turns_are_found_and_the_limit_holds(history):
         add_turn(history, f"會議 {n}")
     add_turn(history, "會議 waiting", status="confirm")
     found = history.search("會議", limit=50)
-    assert len(found) == 10  # SEARCH_MAX
+    assert len(found) == 10
     assert "會議 waiting" not in questions(found)
     assert len(history.search("會議", limit=3)) == 3
     assert history.search("") == [] and history.search("找不到的字串") == []
@@ -104,16 +99,15 @@ def test_the_turns_left_out_are_left_out_before_the_limit(history):
     recent = [add_turn(history, f"會議 {n}") for n in range(12)]
     assert questions(history.search("會議", exclude=recent)) == ["舊的會議"]
     assert {t.id for t in history.search("會議", limit=2, exclude=recent[:11])} == {recent[11], old}
-    # The pairs a long run of Chinese falls back to leave them out too.
     assert questions(history.search("上次說的會議", exclude=recent)) == ["舊的會議"]
 
 
 def test_a_resolved_turn_is_found_by_its_final_words_and_a_cleared_one_is_not(history):
     turn = add_turn(history, "要寄信嗎", "是否寄出？", status="confirm")
-    assert history.search("寄出") == []  # not answered yet
+    assert history.search("寄出") == []
     history.resolve(turn, prefix="了", text="已寄給 Amy。", status="done")
     assert questions(history.search("Amy")) == ["要寄信嗎"]
-    assert history.search("寄出") == []  # the words it holds now
+    assert history.search("寄出") == []
     history.clear()
     assert history.search("Amy") == []
 

@@ -1,4 +1,3 @@
-// Conversation geometry stays responsive while type and rows use the shared scale.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -9,10 +8,8 @@ const agent = strip(read("agent.css"));
 const members = strip(read("members.css"));
 const both = agent + "\n" + members + "\n" + strip(read("conversations.css"));
 
-/** The block that sets the tokens: its selectors and its declarations. */
 const block = /(\.page-agent, \.side, \.mb-scrim[^{]*)\{([^{}]*)\}/.exec(agent);
 
-/** `--pa-name: calc(A px + B * var(--pa-u))` as [A, A + B]: the size in a small window and in a maximised one. */
 function ends(name: string): [number, number] {
   const m = new RegExp(`--${name}: calc\\(([\\d.]+)px \\+ ([\\d.]+) \\* var\\(--pa-u\\)\\);`).exec(block![2]);
   if (!m) throw new Error(`--${name} is not a fluid token`);
@@ -51,7 +48,6 @@ describe("the page's responsive sizes", () => {
 
   test("the conversation's thread measure stops growing with the window", () => {
     expect(block![2]).toContain("--pa-colw: var(--layout-thread-max);");
-    // The 960 px message column.
     expect(read("styles.css")).toContain("--layout-thread-max: calc(30 * var(--sp-6));");
     expect(agent).toMatch(/\.ra-col \{ max-width: var\(--pa-colw\)/);
     expect(agent).toMatch(/\.composer \{[^}]*max-width: var\(--layout-thread-max\)/);
@@ -65,7 +61,6 @@ describe("the page's responsive sizes", () => {
 
   test("a reply's words run as wide as the column and the composer (R-UI-45), and a date stands across the same two edges", () => {
     const rich = strip(read("message-rich.css")), css = strip(agent);
-    // No reading measure on a plain reply: its first column takes its words up to the column's edge.
     expect(rich).not.toMatch(/\.chat-message\[data-reply\] \{ grid-template-columns: fit-content/);
     expect(css).toMatch(/\.chat-message \{[^}]*grid-template-columns: minmax\(0, max-content\) auto;[^}]*max-width: 100%/);
     expect(css).not.toMatch(/\.chat-message \{[^}]*fit-content\(60ch\)/);
@@ -77,7 +72,6 @@ describe("the page's responsive sizes", () => {
     const set = new Set([...block![2].matchAll(/--(pa-[\w-]+):/g)].map((m) => m[1]));
     const used = new Set([...both.matchAll(/var\(--(pa-[\w-]+)\)/g)].map((m) => m[1]));
     expect([...used].filter((name) => !set.has(name))).toEqual([]);
-    // --pa-t is read by --pa-u alone
     expect([...set].filter((name) => !used.has(name) && name !== "pa-t")).toEqual([]);
   });
 
@@ -97,7 +91,6 @@ describe("the page's responsive sizes", () => {
   });
 
   test("icons stay at 16 or 20 px: they step at 1280 px wide instead of following the fluid sizes", () => {
-    // (ui-rules.test.ts holds every icon rule to 16 or 20 px; these are the steps that rule leaves)
     expect(agent).toMatch(/@media \(min-width: 1280px\) \{[^@]*\.ra-tool \.i \{ width: 20px; height: 20px; \}/);
     expect(members).toMatch(/@media \(min-width: 1280px\) \{[^@]*\.mb-tool \.i[^{]*\{ width: 20px; height: 20px; \}/);
   });
@@ -116,7 +109,6 @@ describe("the page's responsive sizes", () => {
 });
 
 test("the composer field sizes itself to its text, so a keystroke never lays out the thread from script", () => {
-  // The rich field (composer-rich-field.ts) grows with its blocks up to a height of the window's, never measured from script.
   expect(read("agent.css")).toMatch(/\.cmp-input \{[^}]*max-height: min\([^}]*field-sizing: content;[^}]*overflow-y: auto;/);
   for (const source of [read("pages/agent.ts"), read("chat-composer.ts"), read("composer-rich-field.ts"), read("composer-rich-views.ts")]) {
     expect(source).not.toMatch(/input\.style\.height|input\.scrollHeight/);

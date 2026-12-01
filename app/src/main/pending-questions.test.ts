@@ -110,7 +110,6 @@ test("a member's conversation and a room press the same row, and nothing else ca
     const text = source(file);
     expect(text, file).toMatch(/import \{ mountPendingQuestions \} from "\.\.?\/pending-questions"/);
     expect(text.match(/mountPendingQuestions\(/g), file).toHaveLength(1);
-    // The row reloads the conversation it stands in and moves the window to the newest turn.
     expect(text, file).toMatch(/mountPendingQuestions\(thread, \w+, \(\) => (?:refresh|load)\(/);
   }
   const callers = readdirSync(__dirname, { recursive: true, encoding: "utf8" })
@@ -121,13 +120,10 @@ test("a member's conversation and a room press the same row, and nothing else ca
 test("the pill of a waiting card stands under the row of a waiting question, in the stylesheet that places both", () => {
   const css = readFileSync(join(__dirname, "conversations.css"), "utf8").replace(/\r\n/g, "\n");
   const cardCss = readFileSync(join(__dirname, "card.css"), "utf8");
-  // The pill is placed from the top row (card.css); while the row is shown, a later rule moves it below the row, in a stage with and without the search bar.
   expect(cardCss).toMatch(/\.card-float \{[^}]*top: calc\(var\(--pa-top\) \+ var\(--sp-2\)\)/);
   expect(css).toMatch(/\.mb-chat \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--row-lead\) \+ var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
   expect(css).toMatch(/\.ra-find:not\(\[hidden\]\) \+ \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
-  // The row's own height is the one the pill clears: its button, and the padding above and below it.
   expect(css).toMatch(/--pq-row: calc\(var\(--h-ctl-sm\) \+ 2 \* var\(--sp-2\)\)/);
   expect(css).toMatch(/\.pending-questions \{[^}]*padding: var\(--sp-2\)/);
-  // The pill is a sibling after the row in every stage, or the sibling rule would not reach it.
   expect(readFileSync(join(__dirname, "card-float.ts"), "utf8")).toMatch(/o\.stage\.append\(pill\)/);
 });

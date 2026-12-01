@@ -1,16 +1,3 @@
-// The settings of one member, as a page of its own in the main area where the conversation is: the gear
-// of the member's panel opens it, the arrow left of its name (and Escape) goes back to the conversation. It reads like a
-// Notion page: a cover the owner can change (a pattern in the member's own slime colour, or a picture), the face large
-// across the cover's lower edge, the name and the role in place. Under them the settings are kinds in a column on the left,
-// as Settings' own, and only the chosen kind is shown, as
-// compact sections, each a name over one shared settings card. Every member has the same kinds, Raphael
-// too: computer, tools, skills and commands, personality and instructions, notifications. There is no memory
-// here, nor anywhere in the app: the core keeps it, the member
-// corrects it when told. The model is chosen at the composer alone, and members have no voice. What the panel beside it
-// already shows (routines, messaging) is not here. The personality and the instructions are one kind of thing, the words the
-// owner gives the member about how to be and what to do, so each is one quiet row of its words, whole, with a pencil: a press
-// turns the row into a field in place. A skill opens in a view of its own; no row has a text button where
-// an icon says it.
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import "./member-panel.css";
@@ -31,21 +18,16 @@ import { slimeColorOf } from "./slime";
 import type { AppContext, LibraryRef, Member, MemberCommand, MemberPatch, MemberSkill, MembersList } from "./types";
 import { type IconName, actionRow, btn, closeMenu, esc, ico, iconBtn, backButton as roundBackButton, iconButton, openMenuOnArrow, openPopover, patchHTML, tg, toaster } from "./ui";
 
-/** The page's tint: the member's slime colour, Raphael's first blue slime keeping the theme's own blue (`--raphael-color`). */
 function memberTint(member: Member): string {
   return member.id === RAPHAEL_ID ? "var(--raphael-color)" : slimeColorOf({ id: member.id, avatar: memberSlime(member) });
 }
 
 export interface MemberSettingsHost {
   app: AppContext;
-  /** The member whose thread is open: the page is about this one. */
   member(): Member;
   list(): MembersList | null;
-  /** Changes the member and reads the list again; false (with a toast) when the core refused. */
   update(id: number, patch: MemberPatch): Promise<boolean>;
-  /** Reads the list again after a change made by another call (a cover picture). */
   refreshList(): void;
-  /** The arrow and Escape: back to the member's conversation. */
   back(): void;
   reopen?(): void;
 }
@@ -54,17 +36,11 @@ export interface MemberSettings {
   readonly el: HTMLElement;
   isOpen(): boolean;
   open(category?: Category): void;
-  /** Hides the page at once, without a step back (another member or page came in its place). */
   close(): void;
-  /** The list changed, or the language: the page is drawn again if it is open. */
   draw(): void;
-  /** What the member has (skills, commands, tools) is read again. */
   refresh(): void;
-  /** The view on screen in words the way back keeps: the tab (`skills`), and a skill's or a command's page in it (`skills/skill:4`). */
   navView(): string;
-  /** Shows the view `navView` named, as the presses that lead there do. */
   showNavView(key: string): void;
-  /** The viewer supplies the Computer tab's live settings. */
   attachComputerSettings(element: HTMLElement, shown: () => void): void;
 }
 
@@ -72,7 +48,6 @@ type View = { kind: "main" } | { kind: "skill"; id: number } | { kind: "command"
 type Field = "personality" | "instructions";
 type Loaded<T> = T | "loading" | "failed";
 
-/** The kinds of settings in the page's left column, in the owner's order, the same for every member. */
 type Category = "computer" | "tools" | "skills" | "soul" | "notify";
 const CATEGORIES = [
   { id: "computer", icon: "monitor", label: "members.panelTab.computer" },
@@ -84,11 +59,9 @@ const CATEGORIES = [
 const DEFAULT_CATEGORY = CATEGORIES[0].id;
 const tr = t as unknown as (key: MessageKey) => string;
 
-/** Where a cover picture is shown, 0 (its top) to 100 (its bottom); 50 until the owner moves it. */
 export const coverPosition = (member: Member): number =>
   member.cover?.kind === "image" && typeof member.cover.position === "number" ? Math.min(100, Math.max(0, member.cover.position)) : 50;
 
-/** The cover's patterns, drawn in the member's colour by member-settings.css; the first is the page's own. */
 export const COVER_PATTERNS = ["dots", "grid", "lines", "glow", "plain"] as const;
 export function coverPattern(member: Member): string {
   const cover = member.cover;
@@ -104,7 +77,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   el.hidden = true;
   el.tabIndex = -1;
   el.dataset.memberSettings = "";
-  // The way back stays at the page's top left, on the cover and over a view's heading.
   el.innerHTML =
     `<div class="ms-bar">${roundBackButton(t("chooser.back"), ' data-ms="back" data-k="ms-back"', "ms-back")}</div>` +
     `<div class="ms-scroll"><div class="ms-cover"></div><div class="ms-body"><div class="ms-id"></div><div class="ms-main"></div></div></div>`;
@@ -116,15 +88,11 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   let view: View = { kind: "main" };
   let category: Category = DEFAULT_CATEGORY;
-  /** The cover picture being moved: where it was, and where it is now. */
   let reposition: { from: number; at: number } | null = null;
-  /** The long fields that are open to be typed in: closed, each is a row of its words. */
   const editing = new Set<Field>();
-  /** The words of a long field on their way to the core (key `member:field`), shown in its row with a spinner for the pencil until it answers. */
   const saving = new Map<string, string>();
   let adding = false;
   let skills: Loaded<MemberSkill[]> = "loading";
-  /** The Team skills packages assigned to this member. */
   let library: LibraryRef[] = [];
   let commands: Loaded<MemberCommand[]> = "loading";
   let toolChoices: Loaded<ToolChoices> = "loading";
@@ -137,12 +105,9 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   let drawn = "";
   let drawnFor: number | null = null;
 
-  // ---------- reading ----------
-
   async function load(): Promise<void> {
     if (el.hidden) return;
     const mine = ++epoch, id = host.member().id;
-    // Each read is its own: one that fails (or a core that has not got it) leaves the others to answer.
     const read = <T>(call: () => Promise<T>): Promise<T> => Promise.resolve().then(call);
     const [skillList, commandList, tools] = await Promise.allSettled([
       read(() => api.membersSkillsList(id)),
@@ -157,10 +122,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     draw();
   }
 
-  // ---------- drawing ----------
-
   const spinner = (): string => `<span class="spin" role="status" aria-label="${esc(t("common.loading"))}"></span>`;
-  // A kind with one section needs no name over it: the column on the left says it.
   const section = (title: string, rows: string, tool = "", key = ""): string =>
     `<section class="ms-section"${key ? ` data-k="${key}"` : ""}>${title || tool ? `<div class="ms-head">${title ? `<h2>${esc(title)}</h2>` : ""}${tool}</div>` : ""}<div class="slist ms-list">${rows}</div></section>`;
   const muted = (text: string): string => `<p class="ms-empty">${esc(text)}</p>`;
@@ -168,20 +130,13 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     `<div class="row ms-row"${key ? ` data-k="${key}"` : ""}><span class="ms-label">${esc(label)}</span>${control}</div>`;
 
   function idHTML(member: Member): string {
-    // Raphael's name and face are fixed: shown, never edited, with no role.
     if (member.id === RAPHAEL_ID) return `<span class="ms-face">${faceHTML(member, 96)}</span><h1 class="ms-name">${esc(member.name)}</h1>`;
-    // A press on the face opens the picker (slimes, 生成) at once, as the panel's does; under the pointer a pencil shows on it.
     const face = `<button type="button" class="btn mb-face-edit ms-face" data-ms="avatar" data-k="ms-face" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, 96)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button>`;
     const name = `<input class="mb-edit ms-name" id="ms-name" data-member="${member.id}" type="text" value="${esc(member.name)}" aria-label="${esc(t("members.name"))}" autocomplete="off" spellcheck="false">`;
     return face + name +
       `<input class="mb-edit ms-role" id="ms-role" data-member="${member.id}" type="text" maxlength="${ROLE_MAX}" value="${esc(member.role)}" placeholder="${esc(t("members.role"))}" aria-label="${esc(t("members.role"))}" autocomplete="off" spellcheck="false">`;
   }
 
-  /**
-   * A long field, the personality or the instructions: a quiet row of its words as they are, as many lines as they take, with a
-   * pencil at its end, or, when nothing is written, one line saying what could stand there. A press turns the row into a field
-   * in place that is as tall as its words, in the row's own place, size and type, so nothing moves under the pointer.
-   */
   function fieldHTML(member: Member, field: Field): string {
     const label = t(field === "personality" ? "members.personality" : "members.instructions");
     const hint = t(field === "personality" ? "members.personalityHint" : "members.instructionsHint");
@@ -212,7 +167,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     return section(title, rows, tool, "ms-skills") + libraryHTML();
   }
 
-  /** This member's assigned packages, with a link to Team skills. */
   function libraryHTML(): string {
     if (!library.length) return "";
     const open = btn(esc(t("skillLib.openLibrary")), "sm", ' data-ms="open-library" data-k="ms-open-library"');
@@ -232,10 +186,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     return section(title, rows, tool, "ms-commands");
   }
 
-  /**
-   * The apps the owner connected, each with its own mark so what the member may use is seen at a glance, and a switch: each
-   * member has its own list. The mail and Slack draft preference comes first.
-   */
   function toolsHTML(member: Member): string {
     let rows: string;
     if (toolChoices === "loading") rows = spinner();
@@ -250,7 +200,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       section("", rows, "", "ms-tools");
   }
 
-  /** What the chosen kind holds. */
   function categoryHTML(member: Member): string {
     switch (category) {
       case "computer":
@@ -266,7 +215,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     }
   }
 
-  /** The kinds in a column on the left, as Settings' own, and the chosen one beside them. */
   function mainHTML(member: Member): string {
     const nav = CATEGORIES.map(item =>
       `<button type="button" class="nav" data-ms="cat" data-cat="${item.id}" data-k="ms-cat:${item.id}" aria-current="${item.id === category ? "page" : "false"}">${ico(item.icon)}<span>${esc(tr(item.label))}</span></button>`).join("");
@@ -274,10 +222,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       `<div class="ms-content" data-cat="${category}">${categoryHTML(member)}</div></div>`;
   }
 
-  /**
-   * The cover: its pattern or picture, and at its lower right the round button that changes it. While a picture is moved
-   * the pointer drags it up and down, and the button gives way to 取消 and 儲存位置.
-   */
   function coverHTML(member: Member): string {
     if (member.cover?.kind !== "image") return iconButton("image", t("memberSettings.cover"), ' data-ms="cover" data-k="ms-cover" aria-haspopup="menu" aria-expanded="false"', "ms-cover-btn");
     const at = reposition ? reposition.at : coverPosition(member);
@@ -287,7 +231,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       actionRow({ cls: "ms-cover-actions", secondary: btn(esc(t("common.cancel")), "sm", ' data-ms="cover-cancel" data-k="ms-cover-cancel"'), primary: { label: esc(t("memberSettings.savePosition")), kind: "sm", attrs: ' data-ms="cover-save" data-k="ms-cover-save"' } });
   }
 
-  /** The picture's overflow below the cover, in pixels, as `object-fit: cover` draws it: how far a drag can move it. */
   function coverOverflow(): number {
     const img = cover.querySelector<HTMLImageElement>(".ms-cover-img");
     if (!img || !img.naturalWidth || !img.naturalHeight) return 0;
@@ -308,7 +251,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     if (save && Math.abs(moved.at - moved.from) >= 0.1) void host.update(member.id, { cover_position: Math.round(moved.at * 10) / 10 });
   }
 
-  // The picture follows the pointer while it is held: dragged down, more of its top shows.
   cover.addEventListener("pointerdown", (event) => {
     const img = (event.target as Element).closest<HTMLImageElement>(".ms-cover-img");
     if (!reposition || !img || event.button !== 0) return;
@@ -328,7 +270,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     img.addEventListener("pointercancel", up);
   });
 
-  /** The cover's choices: its patterns as small covers in the member's colour, a picture from this PC, and taking a picture off. */
   function openCoverMenu(anchor: HTMLElement, member: Member): void {
     const current = coverPattern(member);
     const tint = memberTint(member);
@@ -339,7 +280,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       `<div class="ms-swatches">${swatches}</div>` + action("upload", t("members.fromPc")) +
       (current === "image" ? action("reposition", t("memberSettings.reposition")) + action("remove", t("providers.remove"), "danger") : ""),
       { className: "menu ms-cover-menu", role: "menu", label: t("memberSettings.cover") });
-    // The menu lives outside the page, so it is given the member's colour itself.
     pop.querySelector<HTMLElement>(".ms-swatches")?.style.setProperty("--ms-tint", tint);
     pop.addEventListener("click", (event) => {
       const target = (event.target as Element).closest<HTMLElement>("button");
@@ -347,7 +287,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       const id = member.id;
       if (target.dataset.cover) {
         closeMenu();
-        // The page's own band is no cover at all.
         void host.update(id, { cover: target.dataset.cover === COVER_PATTERNS[0] ? null : `pattern:${target.dataset.cover}` });
       } else if (target.dataset.coverAct === "upload") {
         closeMenu();
@@ -370,7 +309,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     });
   }
 
-  /** A view of its own (a skill, a command): the page's arrow goes back to the page from it, not to the conversation. */
   const subHead = (title: string, more = ""): string => `<div class="ms-subhead"><h2 class="ms-title">${esc(title)}</h2>${more}</div>`;
 
   function skillHTML(id: number): string {
@@ -404,7 +342,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     if (el.hidden) return;
     const member = host.member();
     const sameMember = drawnFor === member.id;
-    // Another member, or the picture taken off, ends a move of the cover that was under way.
     if (reposition && (!sameMember || member.cover?.kind !== "image")) { reposition = null; delete cover.dataset.repositioning; }
     const face = faceHTML(member, 96).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const signature = JSON.stringify([stableMember(member), face, view, category, [...editing], [...saving], adding, skills, library, commands, toolChoices, skillText, skillBusy, command, getLocale(),
@@ -424,7 +361,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const textField = typingIn ? focused as HTMLInputElement | HTMLTextAreaElement : null;
     const selection = textField && typeof textField.selectionStart === "number" ? [textField.selectionStart, textField.selectionEnd!, textField.selectionDirection] as const : null;
     const top = scroll.scrollTop;
-    // The name and the role are drawn afresh for another member, and left alone while they are typed in.
     if (!sameMember || !(typingIn === "ms-name" || typingIn === "ms-role")) patchHTML(idSlot, view.kind === "main" ? idHTML(member) : "");
     else patchHTML(idSlot.querySelector<HTMLElement>(".ms-face")!, faceHTML(member, 96) + `<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span>`);
     for (const [id, value] of [["ms-name", member.name], ["ms-role", member.role]]) {
@@ -446,8 +382,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     } else if (sameMember && focusKey) el.querySelector<HTMLElement>(`[data-k="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
     if (sameMember && scroll.scrollTop !== top) scroll.scrollTop = top;
   }
-
-  // ---------- doing ----------
 
   async function reloadSkills(): Promise<void> {
     const id = host.member().id;
@@ -488,7 +422,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     }
     if (view.kind === "main") {
       if (adding && source) { el.querySelector<HTMLElement>("#ms-skill-source")?.focus(); return; }
-      // Editable profile fields save on blur, including when the back arrow is pressed.
       if (document.activeElement instanceof HTMLElement && el.contains(document.activeElement)) document.activeElement.blur();
       const tab = category;
       rememberLayerBack(host.back, () => { host.reopen?.(); category = tab; draw(); });
@@ -508,7 +441,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     try {
       const answer = await api.membersSkillsRead(memberId, id);
       if (view.kind !== "skill" || view.id !== id || memberId !== host.member().id) return;
-      // The list knows whose the skill is (shared, from the library); the read adds its text and its revision.
       const known = Array.isArray(skills) ? skills.find(item => item.id === id) : undefined;
       skillText = { id, skill: { ...known, ...answer.skill }, text: answer.text, original: answer.text, revision: answer.skill?.revision ?? undefined };
     } catch (error) { toaster.info(describeError(error)); back(); return; }
@@ -557,7 +489,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   async function saveField(input: HTMLInputElement | HTMLTextAreaElement): Promise<void> {
     const member = host.list()?.members.find(item => item.id === Number(input.dataset.member)) ?? (host.member().id === Number(input.dataset.member) ? host.member() : null);
     if (!member) return;
-    // Raphael's name and role are fixed: only its personality and instructions are the owner's to write.
     if (member.id === RAPHAEL_ID && (input.id === "ms-role" || input.id === "ms-name")) return;
     if (input.id === "ms-name") {
       const value = cleanName(input.value);
@@ -577,21 +508,16 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       if (value !== member.role) await host.update(member.id, { role: value });
     } else if (input instanceof HTMLTextAreaElement && (input.dataset.field === "personality" || input.dataset.field === "instructions")) {
       const field = input.dataset.field;
-      // Leaving the field once it is closed (it went out of the page) asks nothing again.
       const key = `${member.id}:${field}`;
       if (saving.has(key)) return;
       const value = input.value.trim();
       editing.delete(field);
       if (value === (member[field] ?? "").trim()) { draw(); return; }
       saving.set(key, value); draw();
-      // Saved without a word, as the name and the role beside it are: the row shows the new words (a spinner for the pencil)
-      // until the core answers, and a refusal is the host's own note.
       try { await host.update(member.id, { [field]: value }); } finally { saving.delete(key); }
       draw();
     }
   }
-
-  // ---------- input ----------
 
   el.addEventListener("click", (event) => {
     const target = event.target as Element;
@@ -603,10 +529,8 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       case "avatar": openMemberAvatarMenu(act, member, host.update); break;
       case "edit": {
         const field = act.dataset.field as Field;
-        // A field still on its way to the core is not opened again: its row shows the words being saved.
         if (saving.has(`${member.id}:${field}`)) break;
         editing.add(field); draw();
-        // The keyboard comes with the caret at the end of the words, where a person goes on writing.
         const box = el.querySelector<HTMLTextAreaElement>(`#ms-${field}`);
         box?.focus({ preventScroll: true });
         box?.setSelectionRange(box.value.length, box.value.length);
@@ -679,11 +603,9 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       event.preventDefault();
       void importSkills();
     } else if (event.key === "Enter" && !event.isComposing && target instanceof HTMLTextAreaElement && target.dataset.field && (event.ctrlKey || event.metaKey || (!event.shiftKey && !target.value.includes("\n")))) {
-      // A value of one line is saved by Enter, and any value by Ctrl+Enter; Shift+Enter, or Enter in words of several lines, starts a new line.
       event.preventDefault();
       target.blur();
     } else if (event.key === "Escape" && field) {
-      // Leaving a field with Escape puts back what it held and keeps the page.
       event.preventDefault();
       event.stopPropagation();
       cancelField(target as HTMLInputElement | HTMLTextAreaElement);
@@ -693,14 +615,12 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const target = event.target as HTMLElement;
     if (target instanceof HTMLInputElement && (target.id === "ms-name" || target.id === "ms-role") || target instanceof HTMLTextAreaElement && target.dataset.field) void saveField(target as HTMLInputElement | HTMLTextAreaElement);
   });
-  // Escape anywhere else steps back: out of a view to the page, out of the page to the conversation.
   document.addEventListener("keydown", (event) => {
     if (el.hidden || !el.isConnected || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
     if (document.querySelector("#app-popover, .mb-scrim:not([hidden]), .modal-scrim:not([hidden])")) return;
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
     if (typing && el.contains(document.activeElement)) return;
     event.preventDefault();
-    // A move of the cover is left first, the picture back where it was.
     if (reposition) endReposition(false);
     else goBack();
   });
@@ -751,7 +671,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       }
       if (made) {
         const found = made[1] === "new" ? null : Array.isArray(commands) ? commands.find(item => item.id === Number(made[1])) : undefined;
-        // A command that is gone (or not read yet) leaves the tab it is in.
         if (found !== undefined) {
           category = next;
           command = found ? { id: found.id, name: found.name, description: found.description, template: found.template } : { id: null, name: "", description: "", template: "" };

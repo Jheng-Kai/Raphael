@@ -1,5 +1,3 @@
-"""Read bounded skill documents and attachment trees without extracting an archive."""
-
 import base64
 import binascii
 import bz2
@@ -52,7 +50,6 @@ class Snapshot:
         self.files = SkillFiles()
         self.links = {}
         self.size = 0
-        # Where this skill's folder is in its source: what an error says of a file inside it names it from there.
         self.prefix = ""
 
     def entry(self, name, directory, size):
@@ -147,7 +144,6 @@ def skill_roots(names):
             roots.add(clean.removesuffix("SKILL.md"))
     if not roots:
         raise no_skill()
-    # A skill owns its whole folder: a SKILL.md inside it (a template, an example) is one of its files, not another skill.
     ordered = []
     for root in sorted(roots):
         if not ordered or not root.startswith(ordered[-1]):
@@ -159,8 +155,6 @@ PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
 
 
 def snapshot_entries(entries, read_entry, *, regular, member=None):
-    """The skills of an archive's entries. `member` is `(describe, fetch)`: what an entry is (a size, `"linked"`, None for a
-    folder) and its bytes, so that what a skill links to elsewhere in the archive comes with it."""
     entries = [(name, info) for name, info in entries if not junk(name.removeprefix("./"))]
     roots = skill_roots(name for name, _ in entries)
     snapshots = {root.casefold(): Snapshot() for root in roots}
@@ -174,7 +168,6 @@ def snapshot_entries(entries, read_entry, *, regular, member=None):
         if (name.removeprefix("./") == PLUGIN_MANIFEST or name.removeprefix("./").endswith("/" + PLUGIN_MANIFEST)) and regular(info)
     }
     sources = {}
-    # An archive made of one folder (`my-skill/...`, `repo-main/...`) is that folder: a link does not climb out of it.
     tops = {name.removeprefix("./").split("/")[0] for name, _ in entries}
     wrapper = next(iter(tops)) + "/" if len(tops) == 1 and all("/" in name.removeprefix("./") for name, _ in entries) else ""
     allocated = count = 0
@@ -190,7 +183,6 @@ def snapshot_entries(entries, read_entry, *, regular, member=None):
                 break
             if root not in roots:
                 raise refused_entry(normalized, "inside a folder spelled in two ways")
-            # Validate the selected entry's full spelling before stripping the prefix.
             try:
                 relative_path(name)
             except MemberError:
@@ -210,14 +202,12 @@ def snapshot_entries(entries, read_entry, *, regular, member=None):
         previous = snapshot.size
         files = snapshot.finish()
         files.folder = root
-        # Classify a whole import without reading or enabling its plugin configuration.
         prefix, plugin = "", None
         for part in root.split("/"):
             if prefix in manifests:
                 files.plugin_manifest = True
                 plugin = prefix
             prefix += part + "/"
-        # What the skill links to elsewhere in its plugin, else in the archive, comes with it.
         base = plugin or (wrapper if root.startswith(wrapper) else "")
         if member is not None and root != base:
             if base not in sources:
@@ -303,8 +293,6 @@ def tar_member(archive):
 
 
 def checked_zip(data):
-    # ZipFile builds every ZipInfo before returning. Count actual directory records
-    # first so even an inconsistent end record cannot cause unbounded allocation.
     stream = io.BytesIO(data)
     end = zipfile._EndRecData(stream)
     if not end:
@@ -327,13 +315,10 @@ def checked_zip(data):
 
 ZIP_NAMES = (".zip", ".skill")
 TAR_NAMES = (".tgz", ".tar.gz", ".tar", ".tar.bz2", ".tbz2", ".tbz", ".tar.xz", ".txz")
-# What the window and a person call an archive: a `.skill` is a ZIP with another name.
 ARCHIVE_NAMES = (*ZIP_NAMES, *TAR_NAMES)
 
 
 def archive_kind(name, data):
-    """`"zip"`, `"tar"` or None: what a file is by its first bytes, and when they say nothing (a ZIP behind other bytes) by its
-    name. A `.skill`, a download renamed and a tarball with no `.tar` in its name all open."""
     if data[:2] == b"PK" and data[2:4] in (b"\x03\x04", b"\x05\x06", b"\x07\x08"):
         return "zip"
     if data[:2] == b"\x1f\x8b" or data[:3] == b"BZh" or data[:6] == b"\xfd7zXZ\x00" or data[257:262] == b"ustar":
@@ -345,7 +330,6 @@ def archive_kind(name, data):
 
 
 def _unpacked(data, limit):
-    """The bytes of a tarball, decompressed up to `limit` (plus one: the sign that it is over)."""
     if data[:2] == b"\x1f\x8b":
         opener = gzip.open
     elif data[:3] == b"BZh":
@@ -359,15 +343,12 @@ def _unpacked(data, limit):
 
 
 def _zip_name(info):
-    r"""An entry's name as a path: a ZIP made on Windows by a tool that writes a backslash (PowerShell's Compress-Archive, older
-    .NET) says `skill\SKILL.md`, which is `skill/SKILL.md`."""
     name = info.orig_filename
     return name.replace("\\", "/") if info.create_system == 0 and "\\" in name else name
 
 
 @contextmanager
 def _open_archive(name, data):
-    """`(entries, read_entry, regular, member)` of a ZIP or tarball, bounded as every import is; None when the file is neither."""
     if len(data) > MAX_PACKAGE_BYTES:
         raise oversized_package(name, len(data), MAX_PACKAGE_BYTES)
     kind = archive_kind(name, data)
@@ -379,7 +360,6 @@ def _open_archive(name, data):
                        lambda info: not info.is_dir() and stat.S_IFMT(info.external_attr >> 16) in (0, stat.S_IFREG),
                        zip_member(archive))
         elif kind == "tar":
-            # Bound decompression even for content outside the selected folders.
             limit = MAX_PACKAGE_BYTES + MAX_ARCHIVE_ENTRIES * 1536 + tarfile.RECORDSIZE
             raw = _unpacked(data, limit)
             if len(raw) > limit:
@@ -414,14 +394,11 @@ def read_archive(name, data):
 
 
 def _wrapper(names):
-    """`top/` when every entry of an archive is inside one folder (`repo-main/...`): that folder is the source."""
     tops = {name.split("/")[0] for name in names}
     return next(iter(tops)) + "/" if len(tops) == 1 and all("/" in name for name in names) else ""
 
 
 def archive_plugin(name, data):
-    """The whole tree of an archive that is a plugin of any kind (skill_layouts.py), `{path: bytes}` from the plugin's own root,
-    or None when it is not one. The names are looked at first: an archive that is no plugin is not read whole."""
     from .skill_layouts import is_plugin
 
     with _open_archive(name, data) as opened:
@@ -446,8 +423,6 @@ def archive_plugin(name, data):
 
 
 def plugin_of_archive(name, data, label=None):
-    """The plugin an archive is (a `PluginTree`), or None when it is none: its whole tree is kept, every file. `label` names a
-    plugin whose manifest does not (the archive's own name by default)."""
     from .skill_layouts import PluginTree, normalized
 
     tree = archive_plugin(name, data)
@@ -457,7 +432,6 @@ def plugin_of_archive(name, data, label=None):
 
 
 def uploaded(file, plugins=False):
-    """The skills of an uploaded file; with `plugins`, a file that is a plugin of any kind is that plugin, whole."""
     data = uploaded_bytes(file)
     if plugins and (found := plugin_of_archive(file["name"], data)) is not None:
         return found, file["name"]
@@ -465,8 +439,6 @@ def uploaded(file, plugins=False):
 
 
 def tree_entries(files):
-    """The files of a folder or several files dropped on the window, `[(path, bytes)]`: each `{path, data}` with the path
-    below the dropped folder and its bytes in base64. What the window sends in all is as large as one file it sends."""
     if not isinstance(files, list) or not files or any(not isinstance(f, dict) or set(f) != {"path", "data"} for f in files):
         raise MemberError("file", "files needs a list of paths with base64 data")
     entries, total = [], 0
@@ -490,8 +462,6 @@ def tree_entries(files):
 
 
 def uploaded_tree(files, plugins=False):
-    """Dropped files as the archive they would have been: the skills in them are read as an archive's are, and with `plugins` a
-    tree that is a plugin of any kind is that plugin, whole."""
     entries = tree_entries(files)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as out:
@@ -510,7 +480,6 @@ def uploaded_bytes(file):
     name, encoded = file["name"], file["data"]
     if not isinstance(name, str) or not name or "\x00" in name or not isinstance(encoded, str):
         raise MemberError("file", "invalid upload name or data")
-    # The name is a label and a kind of file, never a path: a Mac names a file `v1: final.zip` as readily as any other.
     name = re.sub(r"[/\\:]", "_", name)
     if len(encoded) > ((MAX_UPLOAD_BYTES + 2) // 3) * 4:
         size = len(encoded) // 4 * 3
@@ -529,20 +498,14 @@ def local_path(source):
         raise MemberError("source", "choose a file on this computer", reason="path", file=source[6:])
     if not path.is_absolute() or ".." in path.parts:
         raise MemberError("source", f"{path} is not a full path on this computer", reason="path", file=str(path))
-    # A folder the owner names may be reached through a link (a synced Documents folder, a junction): it is read where it
-    # leads. A link inside it is never followed (R-SKILL-18).
     return Path(os.path.realpath(path))
 
 
 _ARCHIVE_HEADS = (b"PK\x03\x04", b"PK\x05\x06", b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd")
-# How far above a skill's folder its plugin or repository is looked for.
 SOURCE_LEVELS = 8
 
 
 def skill_folder_of(path):
-    """The folder of the skill a chosen file belongs to: the folder that holds a SKILL.md, when the file is that SKILL.md or any
-    other file inside that folder (a Windows file dialog cannot pick a folder, so the owner picks the document, or an action
-    file of it). None when the file is an archive or lies in no skill's folder: it is then what it is."""
     try:
         with path.open("rb") as stream:
             head = stream.read(512)
@@ -560,9 +523,6 @@ def skill_folder_of(path):
 
 
 def source_root(folder):
-    """The root of the source a skill's folder was cut from, where its document's links and named folders are looked for: its
-    plugin (the nearest `.claude-plugin/plugin.json` above it), else its repository (the nearest `.git`), else the folder that
-    holds the `skills` folder it is in, else the folder itself."""
     for depth, parent in enumerate(folder.parents):
         if depth >= SOURCE_LEVELS or linked(parent):
             break
@@ -571,16 +531,12 @@ def source_root(folder):
             return parent
         if (parent / ".git").exists():
             return parent
-    # The usual layout of a repository of skills, taken out of its repository: `skills/<name>/SKILL.md` beside the folders it names.
     if folder.parent.name.casefold() == "skills" and not folder.parent.parent.name.startswith(".") and folder.parent.parent != folder.parent:
         return folder.parent.parent
     return folder
 
 
 def local(source, plugins=False):
-    """The skills of a folder or file on this computer; with `plugins`, a folder or archive that is a plugin of any kind
-    (skill_layouts.py) is that plugin, whole, as a `PluginTree`. A chosen file that is a skill's document, or lies in a skill's
-    folder, is that folder."""
     path = local_path(source)
     if path.is_file():
         if path.stat().st_nlink > 1:
@@ -628,8 +584,6 @@ def local_folder(path, plugins):
                                        entry_limit=MAX_PACKAGE_FILES - count,
                                        prefix=folder.relative_to(path).as_posix() + "/" if folder != path else "")
             files = snapshot.finish()
-            # What the skill links to elsewhere in its plugin, else in the folder picked, comes with it.
-            # A folder that is a skill itself (picked, or a chosen file's) has its plugin or repository above it.
             root, top = path, source_root(path) if folder == path else path
             for parent in (folder, *folder.parents):
                 manifest = parent / PLUGIN_MANIFEST
@@ -664,7 +618,6 @@ def _read_files(entries):
             raise invalid()
         with child.open("rb") as stream:
             opened = _file_revision(os.fstat(stream.fileno()))
-            # Windows reports different creation times through stat and fstat.
             if opened[:-1] != revision[:-1]:
                 raise invalid()
             data = stream.read(size + 1)
@@ -674,7 +627,6 @@ def _read_files(entries):
     return files
 
 
-# Keep room for many small skills without retaining an unbounded set of file bodies.
 _PACKAGE_CACHE_BYTES = 64 * 1024 * 1024
 _PACKAGE_CACHE_ENTRIES = 64
 _package_cache = OrderedDict()
@@ -718,12 +670,10 @@ def folder_snapshot(path, *, byte_limit=None, entry_limit=None, depth_limit=None
                 relative = child.relative_to(path).as_posix()
                 if not installed and junk(relative):
                     continue
-                # DirEntry.stat on Windows omits the hard-link count.
                 info = child.stat(follow_symlinks=False)
                 directory = stat.S_ISDIR(info.st_mode)
                 if skill_links and child.is_symlink():
                     target = child.readlink()
-                    # Windows readlink returns an extended-length path for absolute file links.
                     if len(target.drive) == 6 and target.drive.startswith("\\\\?\\") and target.drive.endswith(":"):
                         target = Path(str(target)[4:])
                     if target.is_absolute() and target.is_relative_to(path) and ".." not in target.parts:

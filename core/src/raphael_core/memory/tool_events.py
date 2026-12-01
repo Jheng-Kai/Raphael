@@ -1,5 +1,3 @@
-"""Bounded, redacted private tool transcripts, retrievable only through their turn's scope."""
-
 import asyncio
 import json
 import re
@@ -50,7 +48,6 @@ async def record_async(conn, turn_id, call_id, tool, arguments, result, *, ok, k
     if not _turn_exists(conn, turn_id):
         return
     prepared = await asyncio.to_thread(_prepare, arguments, result)
-    # A clear may have removed the turn while the redaction was running.
     if _turn_exists(conn, turn_id):
         _write(conn, turn_id, call_id, tool, prepared, ok, kind, external)
 

@@ -1,10 +1,7 @@
-// Only the remote RFB transport is synthetic. The production page/bootstrap and
-// real app dialog run unchanged; native acceptance uses the image's RFB module.
 export default class RFB extends EventTarget {
   constructor(target) {
     super();
     window.__desktopConnections = (window.__desktopConnections ?? 0) + 1;
-    // The seat this page was opened for (the look mock puts it in the URL); a scene that marks seats paints its colour.
     const query = new URLSearchParams(location.search);
     window.__desktopSeat = query.get('seat');
     this.mark = query.get('mark') === '1' ? ({ 1: '#c0392b', 2: '#1e8449' }[window.__desktopSeat] ?? '#2980b9') : null;
@@ -12,7 +9,6 @@ export default class RFB extends EventTarget {
     this.awaitPaint = query.get('awaitPaint') === '1';
     target.style.cssText = 'display:flex;align-items:center;justify-content:center;width:100%;height:100%;overflow:hidden;background:rgb(40,40,40)';
     this.canvas = document.createElement('canvas');
-    // A seat of the shared computer: 1280 x 900 (core computer/vm.py `screen_grid`).
     this.canvas.width = 1280; this.canvas.height = 900;
     this.canvas.tabIndex = 0;
     this.canvas.addEventListener('keydown', event => {
@@ -23,7 +19,6 @@ export default class RFB extends EventTarget {
     const hour = new parent.Date().getHours();
     this.wallpaper = new Image();
     this.wallpaper.onload = () => this.draw();
-    // The computer's default picture at the fixture hour, chosen as wallpaper.py chooses it (R-UI-92).
     this.wallpaper.src = `/wallpapers/${hour >= 6 && hour < 18 ? 'day' : 'night'}.jpg`;
     this.canvas.addEventListener('mousemove', () => { if (!this.viewOnly) window.__desktopAcceptedInputs = (window.__desktopAcceptedInputs ?? 0) + 1; });
     for (const [type, name] of [['mousedown', 'mousePressed'], ['mouseup', 'mouseReleased']]) {

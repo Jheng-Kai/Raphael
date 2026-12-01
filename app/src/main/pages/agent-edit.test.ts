@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-// Taking a sent message back into the composer to edit it (R-UI-158): every kind of message crossed with every state the composer can be
-// in when 編輯 is chosen, and every way the edit can end. Whatever the composer held before comes back, nothing the owner wrote is lost,
-// and the thread shows the message exactly once. The real page and member shell run; only the native IPC boundary is faked, and the core's
-// own handling of an edit (the message replaced by the edit, with its id) is played by `core`. Since R-UI-163 the composer takes the owner's
-// last message while its member is still thinking about it and has sent no bubble for it (`asked`); an answered one is edited in its bubble.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent, Member, MembersList } from "../types";
 
@@ -33,10 +28,8 @@ const turn = (id: number, more: Partial<AgentTurn> = {}): AgentTurn => ({
   id, created_at_ms: Date.parse("2026-10-20T10:00:00+08:00") + id * 1000, question: `問題 ${id}`, route: "chat",
   prefix: "答", text: `回答 ${id}`, detail: null, status: "done", source: "app", member_id: 3, session_id: `s${id}`, ...more,
 });
-/** The owner's message its member is still thinking about, with no bubble for it yet: the one 編輯 takes into the composer. */
 const asked = (id: number, more: Partial<AgentTurn> = {}): AgentTurn => turn(id, { status: "running", text: "", ...more });
 
-/** The thread of member 3, newest first, as the core keeps it; an edit writes into it as the core does (the replaced message's id). */
 let rows: AgentTurn[] = [];
 let send: (event: MainEvent) => void = () => {};
 const flush = async (): Promise<void> => { for (let i = 0; i < 30; i++) await Promise.resolve(); await new Promise(resolve => setTimeout(resolve, 0)); for (let i = 0; i < 30; i++) await Promise.resolve(); };
@@ -60,7 +53,6 @@ const addFile = async (name = "mine.png"): Promise<void> => {
 };
 const chips = (): string[] => [...document.querySelectorAll(".composer .cmp-file .cmp-chip")].map(chip => chip.querySelector(".cmp-chip-t")?.textContent ?? chip.querySelector(".cmp-pic")?.getAttribute("aria-label") ?? "");
 const composerNow = () => ({ text: box().value, chips: chips(), replacing: $(".composer").hasAttribute("data-replacing"), quote: document.querySelector(".cmp-quote .quote-text")?.textContent ?? null });
-/** How many owner bubbles of the thread say these words (a message the thread draws twice shows here). */
 const shown = (words: string): number => [...document.querySelectorAll(".thread .owner-message .message-text")].filter(node => node.textContent!.trim() === words).length;
 const lines = (id: number): number => document.querySelectorAll(`.thread .tn[data-id="${id}"]`).length;
 
@@ -109,7 +101,6 @@ beforeEach(() => {
     if (method === "conversations.list") return { conversations: [{ id: 80 + (params?.member_id ?? 0), member_id: params?.member_id ?? 0, is_default: 1, kind: "standard", title: "", created_at_ms: 1, updated_at_ms: 1 }] };
     return { questions: [] };
   });
-  // The core's edit: the replaced message goes and the edit takes its id and its place, written with the request's id.
   api.agentAskText.mockImplementation(async (text: string, files: { name: string; mime: string }[], _member: number, options: { requestId: string; replaceTurnId?: number }) => {
     if (options.replaceTurnId === undefined) { rows = [turn(rows.length ? Math.max(...rows.map(item => item.id)) + 1 : 1, { question: text, session_id: options.requestId, text: "" }), ...rows]; return; }
     rows = rows.map(item => item.id === options.replaceTurnId ? { ...item, question: text, session_id: options.requestId, attachments: files.map(file => ({ name: file.name, mime: file.mime })) } : item);
@@ -129,7 +120,6 @@ async function finish(ending: Ending, target: number, extra: { words: string }):
     rows = [turn(target + 100, { text: "a routine turn", source: "routine", route: "routine", prefix: "", question: "每天" }), ...rows];
     send({ type: "AgentTurn", turn_id: target + 100, member_id: 3 });
     await new Promise(resolve => setTimeout(resolve, 450)); await flush();
-    // The edit is still there after the page drew the new turns; it is then given up the plain way.
     expect(composerNow().replacing).toBe(true);
     expect(lines(target)).toBe(1);
     expect(document.querySelectorAll(`.thread .tn[data-id="${target}"] .owner-message`)).toHaveLength(0);
@@ -172,7 +162,6 @@ describe("every kind of message, edited from an empty composer", () => {
     const agent = mount([original]); await flush(); await pickMember(3);
     const words = kind.turn.question ?? "";
     await editMessage(8);
-    // What the message carried is in the composer, and its bubble is not in the thread.
     expect(composerNow()).toEqual({ text: words, chips: kind.files, replacing: true, quote: kind.quote ?? null });
     expect(document.querySelector('.thread [data-id="8"] .owner-message')).toBeNull();
     expect(lines(8)).toBe(1);
@@ -188,7 +177,6 @@ describe("every kind of message, edited from an empty composer", () => {
       if (words !== "the edit") expect(shown(words)).toBe(0);
     } else {
       expect(api.agentAskText).not.toHaveBeenCalled();
-      // The message is back as it was, once; nothing of it stayed behind in the composer as a second copy.
       if (words) expect(shown(words)).toBe(1);
       expect(document.querySelectorAll('.thread [data-id="8"] .owner-message')).toHaveLength(1);
       expect(original.attachments).toEqual(kind.turn.attachments);
@@ -216,7 +204,6 @@ describe("what the composer held before 編輯 is never lost", () => {
     expect(lines(8)).toBe(1);
     if (ending === "sent") expect(shown("the edit")).toBe(1);
     else expect(shown("message eight")).toBe(1);
-    // The draft is also the conversation's draft: it comes back after leaving and returning, once.
     if (before.kept.text) {
       await pickMember(4); await pickMember(3);
       expect(box().value).toBe(before.kept.text);
@@ -225,7 +212,6 @@ describe("what the composer held before 編輯 is never lost", () => {
   });
 });
 
-// A second edit while one is open can no longer happen (R-UI-163): only the owner's last message has 編輯, so the earlier one offers none.
 describe("only the owner's last message can be edited", () => {
   const menu = (id: number): string[] => {
     $(`[data-id="${id}"] .owner-message [data-act="more-message"]`).click();
@@ -241,7 +227,6 @@ describe("only the owner's last message can be edited", () => {
     expect(menu(8)).toContain("edit");
     typeInto("my own draft");
     await editMessage(8);
-    // While the last one is in the composer, the earlier one is still not editable: nothing takes the composer from the edit.
     expect(menu(7)).not.toContain("edit");
     expect(composerNow()).toEqual({ text: "message eight", chips: [], replacing: true, quote: null });
     box().focus();
@@ -283,7 +268,6 @@ describe("a recording in progress", () => {
     await editMessage(8);
     expect(composerNow()).toEqual({ text: "message eight", chips: [], replacing: true, quote: null });
     expect($(".composer").dataset.taskState).toBe("recording");
-    // The recording's button does not hand an edit over as a new message.
     expect(api.agentVoiceComposed).not.toHaveBeenCalled();
     await finish(ending, 8, { words: "the edit" });
     expect(box().value).toBe("spoken draft");
@@ -294,8 +278,6 @@ describe("a recording in progress", () => {
 });
 
 describe("work that is under way while a message is edited", () => {
-  // Work after the owner's last message that is not a message of theirs: a routine's run (R-UI-163 keeps the edited message the last one),
-  // after a message whose turn ended with no bubble of its member's (still one the composer takes back).
   const running = (): AgentTurn => turn(9, { question: "每天", source: "routine", route: "routine", status: "running", session_id: "run9", text: "" });
   const ended = (): AgentTurn => asked(8, { question: "message eight", status: "done" });
   const press2 = (): void => {
@@ -310,7 +292,6 @@ describe("work that is under way while a message is edited", () => {
     api.agentStop.mockResolvedValue({ returned: [{ session_id: "queued1", text: "queued words", attachments: [] }] });
     press2(); await flush();
     expect(api.agentStop).toHaveBeenCalledWith("run9", 3);
-    // The edit is as it was: its words, still replacing message 8, whose bubble stays away; the returned words wait.
     expect(composerNow()).toEqual({ text: "message eight", chips: [], replacing: true, quote: null });
     expect(shown("message eight")).toBe(0);
     rows = rows.map(item => item.id === 9 ? { ...item, status: "done" } : item);
@@ -357,7 +338,6 @@ describe("work that is under way while a message is edited", () => {
     expect(api.agentRetract).toHaveBeenCalledTimes(1);
     expect(box().value).toBe("my own draft\n\nlater question");
     box().value = ""; box().dispatchEvent(new Event("input", { bubbles: true }));
-    // Message 8 is the owner's last again: it is taken into the composer before another message of theirs comes (from their phone).
     await editMessage(8);
     rows = [turn(10, { question: "another later question", status: "running", session_id: "run10", text: "" }), ...rows];
     send({ type: "AgentTurn", turn_id: 10, member_id: 3 });
@@ -420,8 +400,6 @@ test("an edit of a split owner turn shows one pending bubble in the original mes
 });
 
 describe("the actions of a message stand on the message, whatever it carries", () => {
-  // The place beside the bubble is drawn by look (owner-picture-actions); what the page must give it is one actions block as the message's own
-  // child, and the pictures and the bubble as the siblings the stylesheet anchors to.
   test.each(KINDS.map(kind => [kind.name, kind] as const))("%s", async (_name, kind) => {
     const agent = mount([turn(8, { ...kind.turn, reactions: undefined })]); await flush(); await pickMember(3);
     const message = $('.thread .tn[data-id="8"] .owner-message');

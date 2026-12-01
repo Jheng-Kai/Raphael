@@ -1,9 +1,3 @@
-"""The brain's SQLite database: opening it and keeping its schema current.
-
-One connection is shared by all the stores. sqlite3 lets only the thread that opened a connection
-use it, so open it on the thread that runs the brain's handlers.
-"""
-
 import errno
 import json
 import sqlite3
@@ -25,15 +19,11 @@ logger = logging.getLogger(__name__)
 
 
 def rows_for_turns(conn, table, turn_ids, *, order="rowid"):
-    """Read a projection's rows in bounded batches; identifiers are internal SQL constants."""
     ids = sorted({int(identifier) for identifier in turn_ids if identifier is not None})
     for start in range(0, len(ids), 500):
         chunk = ids[start:start + 500]
         yield from conn.execute(f"SELECT * FROM {table} WHERE turn_id IN ({','.join('?' for _ in chunk)}) ORDER BY {order}", chunk)
 
-# A migration is one transaction that also sets user_version, so a failure cannot leave half a
-# schema behind with the version still saying "empty". One that has to look at the data is a
-# function (v3, v4) instead of a script.
 _MIGRATION_V1 = """
 BEGIN;
 CREATE TABLE history (id INTEGER PRIMARY KEY, created_at_ms INTEGER NOT NULL, kind TEXT NOT NULL,
@@ -53,8 +43,6 @@ PRAGMA user_version = 1;
 COMMIT;
 """
 
-# v2: which speech-to-text heard each dictation (a cloud model's slug or a local engine's name,
-# several joined with "+" when the cloud fell back for part of it); NULL for older rows.
 _MIGRATION_V2 = """
 BEGIN;
 ALTER TABLE history ADD COLUMN stt TEXT;
@@ -64,18 +52,6 @@ COMMIT;
 
 
 def _adopt_learned_evidence(conn: sqlite3.Connection) -> None:
-    """Create `dictionary_evidence` and sort the learned forms into rules and hints.
-
-    A pair learned from a correction used to become a replacement rule at once. Now it is a rule
-    only when its form is distinctive, the two sound alike (`mishearing.may_become_rule`) and the
-    pair has been seen twice; until then the form is a hint. So here the forms of the learned
-    entries (source "learned") that fail that test stop being rules and become hints, pending
-    evidence: they are not deleted, and the word stays. The forms that pass stay rules, and are
-    recorded as learned (status "rule") so that a correction by the user can still undo them. What
-    the user typed (the manual and suggested entries, forms included) is left alone.
-
-    Runs inside the caller's transaction and is safe to run twice.
-    """
     conn.execute(
         "CREATE TABLE IF NOT EXISTS dictionary_evidence (word_key TEXT NOT NULL,"
         " form_key TEXT NOT NULL, form TEXT NOT NULL, count INTEGER NOT NULL, status TEXT NOT NULL,"
@@ -116,10 +92,6 @@ def _adopt_learned_evidence(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_v3(conn: sqlite3.Connection) -> None:
-    """v3: the evidence behind the pairs the brain learns from corrections (see above).
-
-    Like the scripts above, one transaction with the version.
-    """
     conn.execute("BEGIN")
     _adopt_learned_evidence(conn)
     conn.execute("PRAGMA user_version = 3")
@@ -127,12 +99,6 @@ def _migrate_v3(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_v4(conn: sqlite3.Connection) -> None:
-    """v4: make sure the v3 evidence exists, whichever v3 a database went through.
-
-    An unreleased task-runner build also numbered its own schema v3 (`assistant_runs` and
-    `budget_requests`, left in place and unused here). A database that reached v3 that way never
-    got `dictionary_evidence`, so it is made here; for one that did, this changes nothing.
-    """
     conn.execute("BEGIN")
     exists = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dictionary_evidence'"
@@ -143,9 +109,6 @@ def _migrate_v4(conn: sqlite3.Connection) -> None:
     conn.execute("COMMIT")
 
 
-# v5: what the voice assistant was asked and what it answered, one row for each turn
-# (raphael_core.agent.history). `status` is "done", "confirm" (waiting for a yes or a no),
-# "denied", "expired" or "error"; `detail` is the longer text of an answer, if it had one.
 _MIGRATION_V5 = """
 BEGIN;
 CREATE TABLE agent_turns (id INTEGER PRIMARY KEY, created_at_ms INTEGER NOT NULL,
@@ -156,15 +119,12 @@ PRAGMA user_version = 5;
 COMMIT;
 """
 
-# v6: once the table of iCal calendars for a Today card on Home. The feature was removed, and a
-# version number is never reused (a database may already be at 6), so v6 stays and makes nothing.
 _MIGRATION_V6 = """
 BEGIN;
 PRAGMA user_version = 6;
 COMMIT;
 """
 
-# v7: drops the calendars table that v6 once made. A new database never has it, hence IF EXISTS.
 _MIGRATION_V7 = """
 BEGIN;
 DROP TABLE IF EXISTS calendars;
@@ -172,9 +132,6 @@ PRAGMA user_version = 7;
 COMMIT;
 """
 
-# v8: what the plugins' tools were asked to do (raphael_core.integrations.audit), one row for
-# each call: when, which server and tool, at which tier, who approved ("auto", "user" or
-# "none") and how it ended. It holds no arguments and no results.
 _MIGRATION_V8 = """
 BEGIN;
 CREATE TABLE tool_audit (id INTEGER PRIMARY KEY, at_ms INTEGER NOT NULL, server TEXT NOT NULL,
@@ -184,12 +141,6 @@ PRAGMA user_version = 8;
 COMMIT;
 """
 
-# v9: the background worker (raphael_core.background). `worker_tasks` is one row for each task:
-# what was handed over (`text`, which is what the user said, so it is cleared with the assistant's
-# history), how it stands (`state`: queued, running, done, failed, limit, cancelled or
-# interrupted) and the report it ended with. `worker_steps` is one row for each model call and each
-# tool call of a task: which tool, at which tier, how it ended and what it cost; never an
-# argument or a result. `tool_audit.task_id` ties a tool call to the task that made it.
 _MIGRATION_V9 = """
 BEGIN;
 ALTER TABLE tool_audit ADD COLUMN task_id INTEGER;
@@ -207,10 +158,6 @@ PRAGMA user_version = 9;
 COMMIT;
 """
 
-# v10: what opening anything taught Raphael (raphael_core.agent.targets), one row for each name
-# of a web page that opened: the name as it was said (`name_key`, short, in lower case) and the
-# address it opened. Never what was said around it. It is cleared with the assistant's history
-# and pruned by `last_used_ms`.
 _MIGRATION_V10 = """
 BEGIN;
 CREATE TABLE open_targets (name_key TEXT PRIMARY KEY, url TEXT NOT NULL,
@@ -220,13 +167,6 @@ PRAGMA user_version = 10;
 COMMIT;
 """
 
-# v11: what the conversation view shows of a turn. `agent_turns.source` is where the request came
-# from ("voice", or a chat app such as "telegram") and `model` the model that answered, if one did.
-# `agent_steps` is one row for each thing the fast tier did for a turn (a lookup, a plugin's tool, a
-# command for this computer): which tool of which server, how it ended, how long it took and, when
-# it failed, a short classified reason (`agent.steps.REASONS`). `worker_steps.reason` is the same
-# for the background worker. Like the audit, never an argument or a result, nor an error message,
-# which a service may write with what it was given in it.
 _MIGRATION_V11 = """
 BEGIN;
 ALTER TABLE agent_turns ADD COLUMN source TEXT NOT NULL DEFAULT 'voice';
@@ -240,9 +180,6 @@ PRAGMA user_version = 11;
 COMMIT;
 """
 
-# v12: `worker_tasks.announced` is 0 for the report of a task that was interrupted and has not been
-# said yet (it is said once, when the app next says hello), and `rerun_of` the task a rerun started
-# again.
 _MIGRATION_V12 = """
 BEGIN;
 ALTER TABLE worker_tasks ADD COLUMN announced INTEGER NOT NULL DEFAULT 1;
@@ -252,13 +189,6 @@ COMMIT;
 """
 
 def create_turn_search(conn: sqlite3.Connection) -> None:
-    """Create `agent_turns_fts`, the search over the assistant's turns, if it is not there.
-
-    It is an FTS5 table of two columns, `pairs` and `chars`, made in Python from the question and
-    the answer of each turn (`memory.terms.index_terms`), its rowid the turn's id. If this SQLite has
-    no FTS5 it is a plain table of the same columns instead, and the search reads it with LIKE
-    (`AgentHistory.search` tells the two apart by the table's SQL). Python's own SQLite has had FTS5
-    since 3.9; the plain table is for a build that left it out."""
     try:
         conn.execute(
             "CREATE VIRTUAL TABLE IF NOT EXISTS agent_turns_fts USING fts5(pairs, chars,"
@@ -272,19 +202,7 @@ def create_turn_search(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_v13(conn: sqlite3.Connection) -> None:
-    """v13: one continuous conversation with Raphael, and what it is searched by.
-
-    - `agent_summary` is the rolling summary of the conversation (`memory.conversation`): one row,
-      its text and the last turn it covers. The turns after it are the ones the model reads as
-      they were said.
-    - `memory_state` holds the few numbers the memory keeps between runs (the last turn the
-      reflection pass read, when the memory was last consolidated), by name.
-    - `agent_turns_fts` is the search over the turns (`create_turn_search`), filled here with the
-      turns there already are.
-
-    Like the others, one transaction with the version.
-    """
-    from ..memory.terms import index_terms  # the brain must not need the memory to import
+    from ..memory.terms import index_terms
 
     conn.execute("BEGIN")
     conn.execute(
@@ -304,12 +222,6 @@ def _migrate_v13(conn: sqlite3.Connection) -> None:
     conn.execute("COMMIT")
 
 
-# v14: what the tools of the services left in a turn. `agent_turns.attachments` is the files the
-# owner handed Raphael with the request, as JSON (`[{"name", "mime"}]`, so the conversation view can
-# show which), or NULL: never a byte of them, which stay in memory for the turn. `agent_steps.detail`
-# and `worker_steps.detail` say which service a step used (the search engine of a web search, the
-# reader of a page, "image" or "pdf" for a file read), as one word of a fixed list: never what it
-# was given.
 _MIGRATION_V14 = """
 BEGIN;
 ALTER TABLE agent_turns ADD COLUMN attachments TEXT;
@@ -320,30 +232,6 @@ COMMIT;
 """
 
 
-# v15: the members of the owner's team (raphael_core.members), each with a conversation of its own.
-#
-# - `agent_turns.member_id` is whose thread a turn is in: 0 for Raphael (every turn there was until
-#   now), else the id of a row of `members`. `agent_turns.peer_id` is, for an exchange between two
-#   of them (`route` "exchange": one asked the other through `ask_member`), the other one.
-# - `worker_tasks.member_id` is whose task it is (0: Raphael's), and `worker_tasks.routine_id` the
-#   routine that started it, if one did.
-# - `conversation_summaries` is the rolling summary of each conversation, one row a member, Raphael's
-#   as member 0; it takes the place of `agent_summary`, whose one row becomes Raphael's.
-# - `member_groups` are the groups of the member column: a name, a place, and the places their
-#   members look for progress (`sources`, JSON: `[{kind, ref}]`, GitHub or Notion).
-# - `members` are the members themselves. `avatar` is "", "preset:<stem>" or "file:<name>" (a copy
-#   in the app's local folder, never the path it came from); `model` "" is the answer model; `tools`
-#   JSON is the tools and connections it may use, NULL for every one that is on.
-# - `routines` are what a member does on a schedule (`schedule` JSON), with when it last ran and
-#   when it runs next.
-# - `member_unread` holds the members (Raphael too, as 0) whose thread has news the owner has not
-#   seen.
-#
-# The members and the safety rules (v16) were built side by side, and each first took the number 15.
-# A database can therefore be at 15 with either of them, so neither migration assumes what the other
-# made: each part is applied only where it is missing (`_add_members`, `_add_safety`), v15 applies
-# the members, and v16 applies both, which for a database that went through this v15 adds only the
-# safety rules, and for one that took the other v15 adds only the members.
 _MEMBERS_TABLES = (
     "CREATE TABLE IF NOT EXISTS member_groups (id INTEGER PRIMARY KEY AUTOINCREMENT,"
     " name TEXT NOT NULL, position INTEGER NOT NULL, sources TEXT NOT NULL DEFAULT '[]')",
@@ -360,19 +248,6 @@ _MEMBERS_TABLES = (
     "CREATE TABLE IF NOT EXISTS member_unread (member_id INTEGER PRIMARY KEY)",
 )
 
-# v16: the owner's safety rules, and the questions the background waits on.
-#
-# - `safety_rules` is one row for each rule (`agent.safety`): the owner's own words for an action
-#   (one line, at most 80 characters), what Raphael does when an action falls under it (`ask`,
-#   `allow` or `deny`) and its place in the list. `safety_state` says, by the key "seeded", that the
-#   three rules of the first run were put there once (they are not put back when deleted).
-# - `worker_questions` is one row for each question a background task asked the owner
-#   (`background.service`): the task, the member whose thread it shows in (0 is Raphael), its
-#   prefix and its line as the card says it, the tier it was asked at, when it was asked and when it
-#   runs out (24 hours later), the task's time that was left when it paused, and how it ended
-#   (`waiting`, `approved`, `denied`, `expired`, `cancelled`). The line names the service and the
-#   tool and shows the start of what it is given, as a question of the fast tier does in the
-#   history; never the whole of it. The questions go with their tasks.
 _SAFETY_TABLES = (
     "CREATE TABLE IF NOT EXISTS safety_rules (id INTEGER PRIMARY KEY, action TEXT NOT NULL,"
     " verdict TEXT NOT NULL, position INTEGER NOT NULL)",
@@ -386,12 +261,10 @@ _SAFETY_TABLES = (
 
 
 def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
-    """Whether `table` has a column named `column`."""
     return any(row[1] == column for row in conn.execute(f"PRAGMA table_info({table})"))
 
 
 def _has_table(conn: sqlite3.Connection, table: str) -> bool:
-    """Whether a table named `table` exists."""
     row = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
     ).fetchone()
@@ -399,11 +272,6 @@ def _has_table(conn: sqlite3.Connection, table: str) -> bool:
 
 
 def _add_members(conn: sqlite3.Connection) -> None:
-    """Add the members' part of the schema (see v15) where it is missing; safe to run twice.
-
-    Runs inside the caller's transaction. `agent_summary`'s one row becomes Raphael's row of
-    `conversation_summaries` only while `agent_summary` is still there, so a second run moves
-    nothing."""
     for table, column, decl in (
         ("agent_turns", "member_id", "INTEGER NOT NULL DEFAULT 0"),
         ("agent_turns", "peer_id", "INTEGER"),
@@ -429,17 +297,11 @@ def _add_members(conn: sqlite3.Connection) -> None:
 
 
 def _add_safety(conn: sqlite3.Connection) -> None:
-    """Add the safety rules' part of the schema (see v16) where it is missing; safe to run twice.
-
-    Runs inside the caller's transaction."""
     for statement in _SAFETY_TABLES:
         conn.execute(statement)
 
 
 def _migrate_v15(conn: sqlite3.Connection) -> None:
-    """v15: the members of the owner's team (see the notes above `_MEMBERS_TABLES`).
-
-    Like the others, one transaction with the version."""
     conn.execute("BEGIN")
     _add_members(conn)
     conn.execute("PRAGMA user_version = 15")
@@ -447,10 +309,6 @@ def _migrate_v15(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_v16(conn: sqlite3.Connection) -> None:
-    """v16: the owner's safety rules and the background's questions (see `_SAFETY_TABLES`).
-
-    It also applies the members' part where it is missing, for a database that took the safety
-    rules' own v15 before the two were numbered apart. One transaction with the version."""
     conn.execute("BEGIN")
     _add_members(conn)
     _add_safety(conn)
@@ -812,10 +670,6 @@ CREATE TABLE task_stage_owners (
 PRAGMA user_version = 32;
 COMMIT;
 """
-# v33: a member may reply to one message more than once (a second meeting round, several reply
-# intents, a hand-off result), so the first group chat's UNIQUE(reply_to, member_id) goes. The
-# table is rebuilt as v29 made it otherwise; deduplication stays with request_id and the
-# exchange's own state. The sequence is carried over so a deleted message's id is never reused.
 _MIGRATIONS[33] = """
 BEGIN;
 CREATE TABLE room_messages_v33 (
@@ -854,23 +708,18 @@ BEGIN SELECT RAISE(ABORT,'invalid room message scope or reply'); END;
 PRAGMA user_version = 33;
 COMMIT;
 """
-# A room's parts open one meeting: the owner's next message after they are saved, not every message after.
 _MIGRATIONS[34] = """
 BEGIN;
 ALTER TABLE rooms ADD COLUMN meeting_pending INTEGER NOT NULL DEFAULT 0;
 PRAGMA user_version = 34;
 COMMIT;
 """
-# An exchange remembers that it is a meeting: the room keeps its moderator after one, and later work is handed off.
 _MIGRATIONS[35] = """
 BEGIN;
 ALTER TABLE room_exchanges ADD COLUMN meeting INTEGER NOT NULL DEFAULT 0;
 PRAGMA user_version = 35;
 COMMIT;
 """
-# A chat's connector cards (`connectors.cards`): the app a turn's task waits for, how its sign-in
-# stands, and the one resume of that task. `done` holds digests of what the task already did,
-# never arguments.
 _MIGRATIONS[36] = """
 BEGIN;
 CREATE TABLE connect_cards (
@@ -894,10 +743,6 @@ CREATE TABLE connect_cards (
 PRAGMA user_version = 36;
 COMMIT;
 """
-# The two cards that pause a chat's task for the owner and resume it once: a secret the task needs
-# (`connectors.secret_cards`) and the owner's turn at the computer (`computer.handback`). A card names
-# the connection and the secret it declares, and the app of the window; no row ever holds a value
-# the owner typed or anything seen on a screen. `done` holds digests of what the task already did.
 _MIGRATIONS[37] = """
 BEGIN;
 CREATE TABLE secret_cards (
@@ -949,15 +794,6 @@ END;
 PRAGMA user_version = 37;
 COMMIT;
 """
-# The owner's approval and the mail they send from a chat (`agent.permissions`, `agent.drafts`).
-# - A narrow rule of Always (`safety_rules.scope`) covers one tool; the rules in the owner's words keep "".
-# - A permission card is the owner's yes or no to one action in a typed private chat, bound to the
-#   digest of that action (`policy.action_digest`). It names the service and the tool and says the
-#   action in plain words; it keeps no argument beyond that line.
-# - An email draft is an artifact the owner edits in a chat and sends once: its head holds the current
-#   version, `email_draft_versions` every version with the digest that a send is bound to. A draft is
-#   shown on the turn of the chat that holds it (`turn_id`); one handed to a colleague moves there.
-# - `members.draft_first`: the member writes mail as a draft for the owner to send, not as a send.
 _MIGRATIONS[38] = """
 BEGIN;
 ALTER TABLE safety_rules ADD COLUMN scope TEXT NOT NULL DEFAULT '';
@@ -1032,9 +868,6 @@ END;
 PRAGMA user_version = 38;
 COMMIT;
 """
-# The owner's primary contact (`members.set_primary`, `agent.team_context`): the one member whose row carries the flag,
-# and Raphael (member 0, who is no row) while none does. The unique index keeps it to one, and a member that is deleted
-# stops being it with its row.
 _MIGRATIONS[39] = """
 BEGIN;
 ALTER TABLE members ADD COLUMN primary_contact INTEGER NOT NULL DEFAULT 0 CHECK (primary_contact IN (0, 1));
@@ -1134,14 +967,12 @@ END;
 PRAGMA user_version = 46;
 COMMIT;
 """
-# One model answers for every member, chosen in one place: what the composer used to save per member goes.
 _MIGRATIONS[47] = """
 BEGIN;
 UPDATE members SET model = '';
 PRAGMA user_version = 47;
 COMMIT;
 """
-# The app's own calendar (`own_calendar`): a timed event is two instants, an all-day one two local dates, the last included.
 _MIGRATIONS[48] = """
 BEGIN;
 CREATE TABLE calendar_events (
@@ -1210,8 +1041,6 @@ PRAGMA user_version = 50;
 COMMIT;
 """
 
-# Each member answers on its own model again. Those migration 47 cleared keep what they answer on today, so that Raphael's
-# next change moves none of them. Without an explicit answer model they inherit the migrated global choice.
 _MIGRATIONS[51] = """
 BEGIN;
 UPDATE members SET model = COALESCE((SELECT json_extract(value, '$') FROM settings WHERE key = 'agent_model'), '')
@@ -1220,7 +1049,6 @@ PRAGMA user_version = 51;
 COMMIT;
 """
 
-# Login cards keep the existing secret-card flow and preserve all outstanding connection cards.
 _MIGRATIONS[52] = """
 BEGIN;
 DROP TRIGGER clear_secret_cards;
@@ -1454,7 +1282,6 @@ COMMIT;
 """
 
 def _meeting_migration(conn):
-    # Rebuild the CHECK without cascading legacy messages into exchanges or intents.
     foreign_keys = conn.execute('PRAGMA foreign_keys').fetchone()[0]
     conn.execute('PRAGMA foreign_keys=OFF')
     try:
@@ -1587,7 +1414,6 @@ PRAGMA user_version = 67;
 COMMIT;
 """
 
-# Each member keeps one standard conversation; the quick conversation is independent (until schema 102 folds it into Raphael's).
 _MIGRATIONS[68] = """
 BEGIN;
 CREATE TEMP TABLE conversation_fold AS
@@ -1669,7 +1495,6 @@ PRAGMA user_version = 68;
 COMMIT;
 """
 
-# Keep existing reactions and their parent cleanup semantics; validation belongs to set_reaction.
 _MIGRATIONS[69] = """
 BEGIN;
 DROP TRIGGER clear_message_reactions;
@@ -1702,7 +1527,6 @@ PRAGMA user_version = 69;
 COMMIT;
 """
 
-# Conversation cards retain only nonsecret account links and immutable recipe snapshots.
 _MIGRATIONS[70] = """
 BEGIN;
 DROP TRIGGER clear_secret_cards;
@@ -1807,7 +1631,6 @@ PRAGMA user_version = 71;
 COMMIT;
 """
 
-# Gold YES/NO confirmations use the same durable decisions without duplicating the window card.
 _MIGRATIONS[72] = """
 BEGIN;
 ALTER TABLE permission_cards ADD COLUMN context_only INTEGER NOT NULL DEFAULT 0 CHECK(context_only IN (0,1));
@@ -1815,7 +1638,6 @@ PRAGMA user_version = 72;
 COMMIT;
 """
 
-# Private tool transcripts and one persistent recall index.
 _MIGRATIONS[73] = """
 BEGIN;
 CREATE TABLE turn_tool_events (
@@ -1882,7 +1704,6 @@ PRAGMA user_version = 73;
 COMMIT;
 """
 
-# Public turn failure metadata is nullable for all existing rows.
 _MIGRATIONS[74] = """
 BEGIN;
 ALTER TABLE agent_turns ADD COLUMN failure TEXT;
@@ -1890,8 +1711,6 @@ PRAGMA user_version = 74;
 COMMIT;
 """
 
-# A work hand-off's reply to whoever handed it over (background/handback.py), kept apart from the
-# report the owner reads in the worker's own conversation. Existing rows have none.
 _MIGRATIONS[75] = """
 BEGIN;
 ALTER TABLE worker_tasks ADD COLUMN handback TEXT;
@@ -1899,10 +1718,6 @@ PRAGMA user_version = 75;
 COMMIT;
 """
 
-# Every model call's exact usage (brain/meter.py), internal only: what kind of work it was, whether it was billed
-# to an API key or a subscription, the input the provider's cache read and wrote (five-minute and one-hour
-# writes apart), the reasoning part of the output, the cost the provider reported, and the member. Rows written
-# before have zeros and nulls: their split was never known.
 _MIGRATIONS[76] = """
 BEGIN;
 ALTER TABLE spend ADD COLUMN job TEXT;
@@ -1917,7 +1732,6 @@ PRAGMA user_version = 76;
 COMMIT;
 """
 
-# History and member activity must not read every task's large report on each lookup.
 _MIGRATIONS[77] = """
 BEGIN;
 CREATE INDEX worker_tasks_source_handoff ON worker_tasks(source_turn_id) WHERE mode IS NOT NULL;
@@ -1928,7 +1742,6 @@ PRAGMA user_version = 77;
 COMMIT;
 """
 
-# Home counts completion metadata without visiting large task/turn report pages.
 _MIGRATIONS[78] = """
 BEGIN;
 CREATE INDEX routine_runs_turn ON routine_runs(turn_id);
@@ -1939,11 +1752,6 @@ PRAGMA user_version = 78;
 COMMIT;
 """
 
-# One native CLI session for each member and room thread (background/cli.py `RoomCliSessions`): a CLI member that speaks
-# in a room goes on in its own session and is sent only what is new, where each reply used to start a session and read
-# the messages after the member's cursor. `state` is the session's delivery cursor (agent/cli/context.py). The rolling
-# summary of a room thread (members/room_summary.py) is what a renewed session is given of the messages it no longer
-# holds. Both go with their room, their thread and their member.
 _MIGRATIONS[79] = """
 BEGIN;
 CREATE TABLE room_cli_sessions (
@@ -1980,10 +1788,6 @@ PRAGMA user_version = 79;
 COMMIT;
 """
 
-# The computers the app made, by the engine that holds them (`host` is "" for this PC, else the SSH alias) and the
-# target key their names derive from (computer/removals.py). A deleted member's computer is `owed` for removal until its
-# engine can be reached; `attempts` counts the tries that failed. A row never goes with a member: the member is gone
-# before its data is.
 _MIGRATIONS[80] = """
 BEGIN;
 CREATE TABLE computer_data (
@@ -1997,7 +1801,6 @@ PRAGMA user_version = 80;
 COMMIT;
 """
 
-# Seats outlive a member until explicitly released, just like computer_data.
 _MIGRATIONS[81] = """
 BEGIN;
 CREATE TABLE computer_seats (
@@ -2012,9 +1815,6 @@ PRAGMA user_version = 81;
 COMMIT;
 """
 
-# One reaction of the owner's per message: a message that carried several keeps the newest, and
-# the primary key says it, so no writer can store a second. `reaction_asks` remembers the messages whose reaction was
-# already answered with a question, so that a reaction taken back and given again asks nothing twice.
 _MIGRATIONS[82] = """
 BEGIN;
 DROP TRIGGER clear_message_reactions;
@@ -2055,11 +1855,6 @@ PRAGMA user_version = 82;
 COMMIT;
 """
 
-# Every reaction is analysed once per message and emoji: the record of what was analysed names the
-# emoji too, so another emoji on the same message is a new reaction while the same one given again is not. A row of
-# the old rule (a negative emoji that was asked about) has no emoji of its own: it keeps the thumbs down, the one
-# the old rule asked about most. The triggers of 82 name the message only, so they come back as they were (a table
-# cannot be dropped while a trigger names it).
 _MIGRATIONS[83] = """
 BEGIN;
 DROP TRIGGER clear_message_reactions;
@@ -2086,8 +1881,6 @@ PRAGMA user_version = 83;
 COMMIT;
 """
 
-# A routine's precheck (members/events.py `clean_precheck`): a read tool the scheduler calls without a model before a run, the
-# hash of what it returned last time, and when a run was last skipped because it had not changed.
 _MIGRATIONS[84] = """
 BEGIN;
 ALTER TABLE routines ADD COLUMN precheck_json TEXT;
@@ -2097,8 +1890,6 @@ PRAGMA user_version = 84;
 COMMIT;
 """
 
-# A key the owner pasted on a card for a program in a member's computer (`request_secret`, kind `key`): the card
-# and the saved entry both gain the kind. The tables are rebuilt because SQLite cannot widen a CHECK.
 _MIGRATIONS[85] = """
 BEGIN;
 DROP TRIGGER clear_secret_cards;
@@ -2145,9 +1936,6 @@ COMMIT;
 """
 
 
-# Twenty-four slime faces were renamed to say what they look like (`slime_ids.py`). The face a member wears is stored
-# in `members.avatar`, and the one a shared recipe's card was drawn with in `member_template_cards.avatar`: both are
-# rewritten to the new id, and a database that has none of the old ids is left as it was, so running it again changes nothing.
 def _rename_slimes(conn):
     with conn:
         for table in ("members", "member_template_cards"):
@@ -2160,11 +1948,6 @@ def _rename_slimes(conn):
 
 _MIGRATIONS[86] = _rename_slimes
 
-# The owner's message edited after it was answered keeps what came before (`agent/history.py` versions): each earlier version of
-# the message, with the words, files and quote it had and the lines the member answered it with, under the id of the turn
-# whose place every version holds. The turn itself is always the newest version, so nothing that reads the conversation (the
-# model's context, its summaries, the search) ever reads an earlier one; only `agent.history.version` shows one to the owner.
-# A turn that goes takes its versions with it, so a later turn given the same id never shows them.
 _MIGRATIONS[87] = """
 BEGIN;
 CREATE TABLE agent_turn_versions (
@@ -2195,10 +1978,6 @@ COMMIT;
 """
 
 
-# The folders of the owner's computer members may write to are each member's own (R-PC-05). The one list every member
-# shared (`owner_write_folders`, beside the output folder) becomes each member's list, the output folder first, since a
-# member's own folders take the output folder's place: no member loses a folder it could write to. A database with no
-# list keeps none, and running it again changes nothing.
 def _member_folders(conn):
     with conn:
         row = conn.execute("SELECT value FROM settings WHERE key='owner_write_folders'").fetchone()
@@ -2217,8 +1996,6 @@ def _member_folders(conn):
 
 _MIGRATIONS[88] = _member_folders
 
-# A template card shared by a link keeps the link it shows and the key that takes it down (R-SHARE-01); the key never leaves
-# the core. Running it again on a database that has the columns changes nothing.
 def _template_card_links(conn):
     with conn:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(member_template_cards)")}
@@ -2230,8 +2007,6 @@ def _template_card_links(conn):
 
 _MIGRATIONS[89] = _template_card_links
 
-# What the owner did on a page (its fields, what its script kept) stays with the page and goes with it (R-PAGE-14).
-# Running it again on a database that has the table changes nothing.
 _MIGRATIONS[90] = """
 BEGIN;
 CREATE TABLE IF NOT EXISTS page_state (
@@ -2246,7 +2021,6 @@ PRAGMA user_version = 90;
 COMMIT;
 """
 
-# A conversation can ask for the Composio key through the same secret card flow.
 _MIGRATIONS[91] = """
 BEGIN;
 DROP TRIGGER clear_secret_cards;
@@ -2330,8 +2104,6 @@ COMMIT;
 
 
 def _skill_package_migration(conn):
-    """The team skill library's packages (#280). A database that already has them (a test rewinds user_version to replay an
-    earlier step) is only marked: the step's ALTER TABLE cannot run twice."""
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='skill_packages'").fetchone():
         conn.execute("PRAGMA user_version = 92")
         conn.commit()
@@ -2418,7 +2190,6 @@ COMMIT;
 
 
 def _restore_computer_choice(conn):
-    # Some builds already applied the original v96, which discarded both preferences.
     columns = {row[1] for row in conn.execute("PRAGMA table_info(members)")}
     add = ("ALTER TABLE members ADD COLUMN computer_mode TEXT NOT NULL DEFAULT 'host' "
            "CHECK (computer_mode IN ('host', 'docker'));") if "computer_mode" not in columns else ""
@@ -2484,7 +2255,6 @@ def _separate_raphael(conn):
     separate(conn)
 
 
-# Raphael (member 0) is the app's guide alone; what the owner made of it becomes a slime (raphael_split.py).
 _MIGRATIONS[101] = _separate_raphael
 
 
@@ -2494,11 +2264,9 @@ def _fold_raphael_conversations(conn):
     fold(conn)
 
 
-# Raphael keeps one conversation: its quick one is folded into its main one (raphael_one.py).
 _MIGRATIONS[102] = _fold_raphael_conversations
 
 
-# Turns use their ids as history cursors, including across deletion of the newest turn.
 NEXT_AGENT_TURN_ID = "(SELECT last_id + 1 FROM agent_turn_sequence)"
 _MIGRATIONS[103] = """
 BEGIN;
@@ -2692,7 +2460,7 @@ RECOVERY_POINTS_KEPT = 3
 
 
 class NewerDatabaseError(RuntimeError):
-    """The database was migrated by a newer build of Raphael."""
+    pass
 
 
 class DatabaseRecoveryError(RuntimeError):
@@ -2801,10 +2569,6 @@ def _supported_version(conn: sqlite3.Connection) -> int:
 
 
 def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Connection:
-    """Open the database at `path` (":memory:" works) with its schema in place.
-
-    Rows come back as sqlite3.Row. A file database runs in WAL mode.
-    """
     file = Path(path).absolute() if path != ":memory:" else None
     conn = None
     try:
@@ -2829,11 +2593,6 @@ def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Conne
 
 
 def migrate(conn: sqlite3.Connection) -> None:
-    """Bring the schema up to LATEST_VERSION, one migration at a time from `user_version`.
-
-    A database that is already current is left alone, so reopening a file is safe. Each migration
-    is its own transaction: one that fails leaves the database at the version before it.
-    """
     version = _supported_version(conn)
     from ..memory.terms import index_terms
     conn.create_function("raphael_search_pairs", 1, lambda text: index_terms(text or "", "", "").pairs, deterministic=True)

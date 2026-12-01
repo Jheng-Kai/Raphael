@@ -12,7 +12,6 @@ beforeEach(() => {
   input.focus();
 });
 
-/** What the owner's keys do: each letter goes through the editor's own text input (where the typing shortcuts live). */
 function type(words: string): void {
   for (const char of words) {
     const editor = view(), { from, to } = editor.state.selection;
@@ -157,7 +156,6 @@ describe("typing marks", () => {
   test("an equation is one unit; Backspace after it opens its source to edit", () => {
     type("$x$a");
     expect(view().state.doc.firstChild!.child(0).type.name).toBe("mathInline");
-    // The browser deletes the letter itself; the next Backspace is the editor's.
     view().dispatch(view().state.tr.delete(view().state.selection.from - 1, view().state.selection.from));
     press("Backspace");
     expect(input.value).toBe("$x");
@@ -269,8 +267,6 @@ describe("Tab, Shift+Tab and Backspace", () => {
     expect(input.value).toBe("Head");
   });
   test("Backspace under a list goes back into its last item, and never makes an item that the next press takes away again", () => {
-    // The owner's numbered list, the caret on the empty line under it: Backspace once made an empty item 5, the next one lifted it out
-    // to the empty line again, and so on, while 「gg」 was never reached.
     input.value = "1. 真的\n2. 假的\n3. 哈哈\n4. gg";
     const editor = view();
     editor.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)));
@@ -281,8 +277,6 @@ describe("Tab, Shift+Tab and Backspace", () => {
       expect(input.selectionStart).toBe(input.value.length);
       expect(view().state.selection.$from.parent.textContent).toBe("gg");
     }
-    // In the middle of the words, the empty line after a quote goes away and the caret is at the quote's end. (The line the field
-    // keeps under the quote is that empty line once words follow it.)
     input.value = "> quoted";
     const doc = view().state.doc;
     view().dispatch(view().state.tr.insert(doc.content.size, doc.type.schema.nodes.paragraph.create(null, doc.type.schema.text("after"))));

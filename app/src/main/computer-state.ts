@@ -1,7 +1,6 @@
 import { t } from './i18n';
 import type { DesktopState } from './desktop-viewer';
 
-/** The full state sentence lives only inside the screen. */
 export function computerStateText(state: DesktopState | undefined): string {
   if (state?.lifecycle) return t(({waking:'desktop.waking', updating:'desktop.updating', repairing:'desktop.repairing'} as const)[state.lifecycle]);
   if (state?.error === 'docker_stopped') return t('desktop.dockerStopped');
@@ -17,13 +16,10 @@ export function computerStateText(state: DesktopState | undefined): string {
   return t(state?.error === 'build_failed' || state?.error === 'pull_failed' ? 'desktop.buildFailed' : 'desktop.unavailable');
 }
 
-/** R-COMP-UPDATE-01: the line in Computer settings while the computer is made again on a newer image
- *  (the core marks that preparation `update`), with how long it can take. */
 export function computerUpdateLine(state: DesktopState | undefined): string {
   return state?.update === true && ['starting', 'building', 'preparing'].includes(state.state) ? t('desktop.updateLine') : '';
 }
 
-/** The short state shown in Computer settings. */
 export function computerStateLabel(state: DesktopState | undefined): string {
   const phase = state?.lifecycle ?? (state?.error || !state || ['absent', 'unavailable', 'incompatible'].includes(state.state) || state.state === 'missing' && state.image === false ? 'idle'
     : state.state === 'stopped' || state.state === 'missing' ? 'sleeping'

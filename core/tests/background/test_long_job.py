@@ -1,6 +1,3 @@
-"""A long task through the real worker and host: the model's window comes from the catalog, the
-provider's usage comes back with every reply, and the checkpoint is written over the same channel."""
-
 from raphael_core.failures import Failure
 from raphael_core.brain.catalog import LLM, CatalogEntry, ModelPrice
 from raphael_core.brain.openrouter import OpenRouterError
@@ -30,8 +27,6 @@ async def test_a_long_task_is_shrunk_by_the_window_of_its_model_and_a_checkpoint
     rig.service._known_models = lambda: with_window(24_000)
     rig.client.search_text = "## Goal\nLook it up.\n## Completed actions\n1. LOOK the topic — found it"
     await rig.plugins.connect(look="T0")
-    # Real history must exceed the retained tail even when shared prompt text grows.
-    # The fake lookup echoes this detail into its result.
     rig.client.replies = [*(looking(n, 14_500, " detail" * 600) for n in range(6)), report("All looked up.")]
     rig.submit()
     [done] = await rig.wait_for_reports()
@@ -40,7 +35,6 @@ async def test_a_long_task_is_shrunk_by_the_window_of_its_model_and_a_checkpoint
     assert rig.client.text_calls and rig.client.text_calls[0]["model"] == "fake/model"
     last = rig.client.chat_calls[-1]["messages"]
     assert "<context_summary>" in last[1]["content"] and "LOOK the topic" in last[1]["content"]
-    # A checkpoint is no step of the task, and no model call of its limits.
     task = rig.task(done["task_id"])
     assert task.model_calls == 7
 

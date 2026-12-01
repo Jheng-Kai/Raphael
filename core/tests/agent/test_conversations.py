@@ -1,5 +1,3 @@
-"""One main conversation per member, Raphael included: its quick questions are turns of it."""
-
 import json
 import sqlite3
 
@@ -60,7 +58,7 @@ async def test_the_words_typed_are_listed_newest_first_across_conversations_and_
     say("first", source="app")
     say("said aloud", source="voice")
     say("second", source="app", conversation_id=named["id"])
-    say("second", source="app")  # the same words twice in a row are one entry
+    say("second", source="app")
     say("from a phone", source="telegram")
     say("for a draft", source="app", route="draft")
     say("   ", source="app")

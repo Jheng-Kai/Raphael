@@ -1,7 +1,3 @@
-// The landing view holds routines, its bots and its library; the computer is the third tab only. Everything
-// the owner changes about a member lives on the member settings page (member-settings.ts), which the gear opens in the
-// main area where the conversation is.
-
 import { clearLayerForward } from "./nav-history";
 import { noticeHTML } from "./missing";
 import "./messaging.css";
@@ -30,34 +26,25 @@ export type DetailsTab = "details" | "library" | "computer";
 
 export interface DetailsHost {
   app: AppContext;
-  /** The member whose thread is open. */
   member(): Member;
   list(): MembersList | null;
   visible?(): boolean;
-  /** Changes the member and reads the list again; false (with a toast) when the core refused. */
   update(id: number, patch: MemberPatch): Promise<boolean>;
-  /** The × of the panel. */
   close(): void;
-  /** The gear: the member settings page opens (or, when it is open, closes) in the main area. */
   openSettings?(): void;
   openTurn?(member: number, conversation: number | undefined, turn: number): void;
-  /** A page of the Library was pressed: it opens itself, whole, in the area beside the sidebar (R-PAGE-08). */
   openPage?(page: { id: string; title: string; conversation?: number; turn: number }): void;
 }
 
 export interface DetailsPanel {
   readonly el: HTMLElement;
-  /** Draws the panel again (the list changed, or the language). */
   draw(): void;
   overview(): void;
   select(tab: DetailsTab): void;
-  /** Reads the selected member's routines and work, and opens Details. */
   showMember(keepTab?: boolean): void;
   refreshRoutines(): void;
   refreshResources(): void;
-  /** The member stopped working: its bots may have been set up in the conversation, so their rows are read again. */
   refreshChannels(): void;
-  /** Work moved: a task changed state, or a turn of the selected member changed (only files can follow from that). */
   refreshWork(cause: 'task' | 'turn'): void;
 }
 
@@ -65,8 +52,6 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   const el = document.createElement("aside");
   el.className = "mb-det";
   el.innerHTML =
-    // The gear on the left edge and close on the right, apart: the gear opens the member's settings as
-    // a page of its own in the main area. Sharing is done from the conversation's header.
     `<div class="mb-det-head" data-window-drag>${iconButton("gear", t("computer.settings"), ' data-det="gear"', "mb-tool")}<span class="mb-det-fill"></span>${headerCloseButton(t("members.close"), ' data-det="close"')}</div>` +
     `<div class="mb-det-scroll"><div class="mb-who"></div><div class="mb-tabs"></div><div class="mb-tab-body" role="tabpanel" id="member-panel-body"></div></div>`;
   const who = el.querySelector<HTMLElement>(".mb-who")!;
@@ -74,26 +59,21 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   const body = el.querySelector<HTMLElement>(".mb-tab-body")!;
   const closeButton = el.querySelector<HTMLElement>('[data-det="close"]')!;
   const gearButton = el.querySelector<HTMLElement>('[data-det="gear"]')!;
-  // The Library's pictures load as a chat's attachments do, when they scroll into view.
   const libraryMedia = createAttachmentMedia(el.querySelector<HTMLElement>(".mb-det-scroll")!, id => api.core("attachments.get", { id }));
   let drawn = "";
 
   let tab: DetailsTab = "details";
   let work: PanelWork | null = null, workFailed = false, workEpoch = 0;
-  /** Which kind of deliverable the Library shows; back to 全部 for another member. */
   let libraryFilter: LibraryFilter = "all";
   async function loadWork(fromEvent = false): Promise<void> {
     const epoch = ++workEpoch, id = host.member().id, limit = LIBRARY_LIMIT;
     try {
-      // A burst of turns reads the Library once, as the counts below do.
       const result = await (fromEvent ? eventRead(`members.panel:${id}:${limit}`, () => readPanelWork(id, limit), host.app) : readPanelWork(id, limit));
       if (epoch !== workEpoch || id !== host.member().id) return;
       work = {files: result?.files ?? [], has_more: result?.has_more ?? false}; workFailed = false;
     } catch { if (epoch !== workEpoch || id !== host.member().id) return; workFailed = true; }
     draw();
   }
-  // Events carry no owner for a task, so a busy team would read the list on every one: wait for a
-  // quiet 1.5 s, and never longer than 5 s while work keeps moving.
   let workTimer: ReturnType<typeof setTimeout> | undefined, workSince = 0;
   function scheduleWork(): void {
     const now = performance.now();
@@ -111,20 +91,13 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
   let routines: Routine[] | "loading" | "failed" = "loading";
   let routineLoads = 0;
-  /** The member the panel was last drawn for. */
   let drawnFor: number | null = null;
-  // ---------- drawing ----------
 
   function whoHTML(member: Member): string {
-    // Raphael's face and name are fixed: a face and a name, with nothing to change.
     if (member.id === RAPHAEL_ID) return `<span class="mb-panel-identity">${faceHTML(member, 64)}<b>${esc(member.name)}</b></span>`;
-    // A press on the face opens the picker (slimes, 生成) at once; under the pointer a pencil shows on the
-    // face as on the owner's own photo in Settings, no words and no dialog in between.
     return `<span class="mb-panel-identity"><button type="button" class="btn mb-face-edit" data-det="avatar" data-k="det-face-edit" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, 64)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button><b>${esc(member.name)}</b>${member.role ? `<small>${esc(member.role)}</small>` : ''}</span>`;
   }
 
-  // A routine is its title and when it runs, with its own switch on the right
-  // The row opens it to read (routine-view.ts).
   function routineRowHTML(routine: Routine): string {
     return (
       `<div class="mb-routine-row" data-k="routine-row:${routine.id}"><button type="button" class="btn mb-rt${routine.when ? " is-event" : ""}" data-det="routine-open" data-id="${routine.id}" data-routine="${routine.id}" data-k="routine:${routine.id}">` +
@@ -133,20 +106,14 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     );
   }
 
-  // Every section of the panel is one pattern (R-PANEL-12): a small muted label over one rounded card that groups its
-  // rows, whatever the card holds (rows, a waiting spinner, a notice or the one line of an empty list).
   function routinesHTML(): string {
-    // No plus: a routine is made by asking the member in the conversation, as the empty line says.
     const head = `<div class="mb-dh"><span>${esc(t("members.routines"))}</span></div>`;
     if (routines === "loading") return head + `<div class="mb-card mb-card-wait"><span class="spin" role="status" aria-label="${esc(t("common.loading"))}"></span></div>`;
     if (routines === "failed") return head + `<div class="mb-card mb-card-wait">${noticeHTML("routines")}</div>`;
-    // An empty list is one line in its card, with a prompt to set a routine in chat.
     if (!routines.length) return head + `<p class="mb-card mp-empty">${esc(t("members.profile.noRoutines"))}</p>`;
     return head + `<div class="mb-rts mb-card">${routines.map(routineRowHTML).join("")}</div>`;
   }
 
-  // 訊息平台: the member's own Telegram, Slack and Discord bots, Raphael's too (Settings no longer holds them). One that is
-  // not set up is a row with 「設定」, which the member does with the owner in its conversation.
   const KINDS: readonly MessagingKind[] = ["telegram", "slack", "discord"];
   const channelHost = { visible: () => el.isConnected && !el.hidden && tab === "details", redraw: () => draw() };
   let channelsFor = -1;
@@ -163,7 +130,6 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const id = host.member().id;
     return `<div class="mb-dh"><span>${esc(t("settings.paneMessaging"))}</span></div><div class="member-msg mb-card">${chatChannelsHTML(channelViews(id), (intent) => askPending(id, intent))}</div>`;
   }
-  // A press the member is working on draws its button busy; the end of it frees the button (chat-ask.ts).
   onAskPending(() => { if (!el.hidden) draw(); });
 
   function draw(): void {
@@ -173,7 +139,6 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const focused = document.activeElement as HTMLElement | null;
     const face = faceHTML(member, 64).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, work, workFailed, tab, libraryFilter, getLocale(),
-      // The bot cards redraw on their own state.
       tab === "details" ? channelViews(member.id).map(([kind, view]) => [kind, { ...view, token: "" }]) : null,
       (["setup-telegram", "setup-slack", "setup-discord"] as const).map((intent) => askPending(member.id, intent))]);
     if (drawn === signature) return;
@@ -209,8 +174,6 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     if (sameMember && scroll.scrollTop !== scrollTop) scroll.scrollTop = scrollTop;
   }
 
-  // ---------- routines ----------
-
   async function loadRoutines(): Promise<void> {
     if (el.hidden) return;
     const mine = ++routineLoads;
@@ -226,22 +189,17 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     draw();
   }
 
-  // ---------- input ----------
-
   el.addEventListener("click", (e) => {
     const target = e.target as Element;
     const filter = target.closest<HTMLElement>('[data-lib-filter]');
     if (filter) { libraryFilter = filter.dataset.libFilter as LibraryFilter; draw(); return; }
     const fileButton = target.closest<HTMLElement>('[data-panel-file]');
     if (fileButton) {
-      // A deliverable opens as it was handed over: a picture large, a page itself, whole (R-PAGE-08), a link in the
-      // browser, an attachment or a delivered file with the computer's own program.
       const file = work?.files.find(file => file.id === fileButton.dataset.panelFile);
       const unavailable = (): void => { toaster.info(t('agent.fileUnavailable')); };
       const picture = fileButton.querySelector<HTMLImageElement>('img[src]');
       if (!file) return;
       if (file.kind === 'image' && picture) openMediaLightbox(fileButton, picture.src);
-      // A page opens as the page itself (R-PAGE-08): the area beside the sidebar shows it whole.
       else if (file.kind === 'page' && file.turn_id) {
         const page = { id: file.id.replace(/^page:/, ''), title: file.title, conversation: file.conversation_id ?? undefined, turn: file.turn_id };
         if (host.openPage) host.openPage(page);
@@ -269,7 +227,6 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       case "tab":
         if (['details', 'library', 'computer'].includes(act.dataset.tab!)) select(act.dataset.tab as DetailsTab);
         break;
-      // A routine is read here and changed by its member in the conversation.
       case "routine-open": {
         const routine = Array.isArray(routines) ? routines.find(row => row.id === Number(act.dataset.id)) : undefined;
         if (routine) openRoutineView(routine, host.list()?.members ?? [member]);

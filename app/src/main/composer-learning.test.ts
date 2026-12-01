@@ -36,7 +36,6 @@ test("a dictation the shell names before the paste reaches the field still seeds
   input.value = before;
   input.dispatchEvent(new Event("input"));
   expect(learning.take(after)).toEqual(correction);
-  // Waited for only a moment: a paste that never shows seeds nothing later.
   input.value = "";
   input.dispatchEvent(new CustomEvent("dictation-pasted", { detail: before }));
   vi.advanceTimersByTime(PASTE_WAIT_MS + 1);
@@ -96,8 +95,6 @@ test("typing through an input method sends one pair and no intermediate state re
   const heard = "請問珠菜今天有空嗎", final = "請問朱菜今天有空嗎";
   const input = document.createElement("textarea"), learning = bindComposerLearning(input);
   input.value = heard; learning.seed(heard);
-  // The owner selects the wrong word and types it again with an input method: every composition
-  // step fires an input event, the typo 珠蔡 among them.
   const step = (value: string, isComposing: boolean) => {
     input.value = value;
     input.dispatchEvent(Object.assign(new Event("input"), { isComposing }));
@@ -116,12 +113,10 @@ test("typing through an input method sends one pair and no intermediate state re
 test("text that is not sent learns nothing, and a message sent without the dictation too", () => {
   vi.useFakeTimers();
   const input = document.createElement("textarea"), learning = bindComposerLearning(input);
-  // Typed and abandoned: the owner never presses send, and the evidence is gone at its deadline.
   input.value = before; learning.seed(before);
   input.value = after; input.dispatchEvent(new Event("input"));
   vi.advanceTimersByTime(60_000);
   expect(learning.take(after)).toEqual([]);
-  // Cleared by the owner, or the dictated stretch deleted before sending.
   learning.seed(before); input.value = "";
   input.dispatchEvent(new Event("input"));
   expect(learning.take("")).toEqual([]);
@@ -135,13 +130,11 @@ test("input events during composition neither seed nor end the evidence", () => 
     input.value = value;
     input.dispatchEvent(Object.assign(new Event("input"), { isComposing: true }));
   };
-  // A dictation shown only half composed is not found yet.
   input.dispatchEvent(new CustomEvent("dictation-pasted", { detail: before }));
   composing(before + " ㄅ");
   expect(learning.snapshot()).toBeUndefined();
   input.dispatchEvent(new Event("compositionend"));
   expect(learning.snapshot()?.text).toBe(before);
-  // The text around the dictation changes mid-composition: the evidence stays until it settles.
   learning.seed("Hi. " + before, before);
   composing("ㄏ" + before);
   expect(learning.snapshot()).toBeDefined();

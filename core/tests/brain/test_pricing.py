@@ -1,10 +1,3 @@
-"""Tests for OpenRouter's model list as Raphael reads and keeps it: what each model costs, one fetch
-for `models.catalog`, a day-long cache, and the builtin table when the list cannot be had.
-
-No test touches the network: the client is a FakeModelsClient that answers with the recorded
-response in fixtures/openrouter_models.json (a trimmed copy of GET /models?output_modalities=all), or fails as told. The cache lives in an in-memory database.
-"""
-
 import asyncio
 import copy
 import json
@@ -28,8 +21,6 @@ FIXTURE = Path(__file__).parent / "fixtures" / "openrouter_models.json"
 RECORDED: list[dict] = json.loads(FIXTURE.read_text(encoding="utf-8"))["data"]
 NOW_MS = 1_792_300_000_000
 HOUR_MS = 3_600_000
-# The models Raphael calls when nobody chose another: the defaults of the roles, and the fallbacks
-# of the language models. They are the builtin table.
 CALLED = {
     "openai/gpt-6-luna",
     "elevenlabs/scribe-v2",
@@ -38,11 +29,6 @@ CALLED = {
 
 
 class FakeModelsClient:
-    """Stands in for OpenRouterClient: `models()` answers with `reply`, or raises `error`.
-
-    Each call is kept in `calls` (the timeout it was given). A `delay` makes the call wait first.
-    """
-
     def __init__(self):
         self.reply = copy.deepcopy(RECORDED)
         self.error = None
@@ -82,21 +68,16 @@ def service(conn, client, clock):
 
 
 def prices(models) -> dict[str, ModelPrice]:
-    """The price of each model the list has that Raphael could use, by its id."""
     return {entry.id: entry.price for entry in parse_catalog(models)}
 
 
 async def answer(service) -> tuple[dict[str, ModelPrice], int | None, str]:
-    """The prices of the catalog that `service` answers with, the list's time and its source."""
     entries, fetched_at_ms, source = await service.catalog()
     return {entry.id: entry.price for entry in entries}, fetched_at_ms, source
 
 
 def network_down():
     return OpenRouterError(0, "network", "no route to host")
-
-
-# --- reading the prices -------------------------------------------------------------------------
 
 
 def test_language_models_are_priced_per_million_tokens():
@@ -111,7 +92,6 @@ def test_language_models_are_priced_per_million_tokens():
 
 def test_a_model_priced_per_second_of_audio_is_priced_per_minute():
     listed = prices(RECORDED)
-    # The API says 0.00003055555555555 US dollars a second; a minute is 60 of them.
     scribe = listed["elevenlabs/scribe-v2"]
     assert scribe.per_minute == pytest.approx(0.0018333, rel=1e-4)
     assert (scribe.input_per_mtok, scribe.output_per_mtok) == (None, None)
@@ -127,8 +107,6 @@ def test_a_model_priced_per_token_fills_the_token_prices_and_no_minute_price():
 
 
 def test_a_per_second_price_that_cannot_be_one_is_read_per_hour_not_shown_as_six_dollars_a_minute():
-    # The API lists microsoft/mai-transcribe-2 at "0.1" in the same field that holds a price per
-    # second for the others: US$6 a minute. It is Microsoft's US$0.10 per hour of audio.
     mai = prices(RECORDED)["microsoft/mai-transcribe-2"]
     assert mai.per_minute == pytest.approx(0.1 / 60, rel=1e-5)
     assert (mai.input_per_mtok, mai.output_per_mtok) == (None, None)
@@ -136,7 +114,6 @@ def test_a_per_second_price_that_cannot_be_one_is_read_per_hour_not_shown_as_six
 
 @pytest.mark.parametrize(("listed", "per_minute"), [("0.36", 0.006), ("60", 1.0), ("61", None)])
 def test_a_price_read_per_hour_is_still_unknown_when_it_is_too_dear_even_so(listed, per_minute):
-    # MAI-Transcribe 1.5 is "0.36" (US$0.36 an hour). Over US$1 a minute even per hour is no price.
     model = {
         "id": "microsoft/mai-transcribe-2",
         "architecture": {"modality": "audio->transcription"},
@@ -221,14 +198,8 @@ def test_the_builtin_table_names_each_model_as_the_recorded_list_does():
             recorded[entry.id].kind,
             recorded[entry.id].price,
         )
-        # The models Raphael calls were tried live: every role of their kind can use them, and
-        # the language models take tools.
-        # The table says nothing of which of them take a video as it is: only the live list does (a Gemini model's).
         assert entry.capabilities == recorded[entry.id].capabilities - {"video_input"}, entry.id
         assert ("tool_calling" in entry.capabilities) == (entry.kind == "llm")
-
-
-# --- the answer ---------------------------------------------------------------------------------
 
 
 async def test_a_live_answer_is_every_model_of_the_list_in_its_order(service, client):
@@ -257,9 +228,6 @@ async def test_a_model_the_live_list_lacks_is_not_in_the_answer(service, client)
 async def test_the_fetch_is_given_a_five_second_timeout(service, client):
     await service.catalog()
     assert client.calls == [5.0]
-
-
-# --- the cache ----------------------------------------------------------------------------------
 
 
 async def test_a_second_call_within_a_day_uses_the_cache(service, client, clock):
@@ -313,7 +281,6 @@ async def test_a_clock_that_went_back_counts_the_cache_as_stale(service, client,
 
 
 async def test_a_cache_read_the_oldest_way_is_fetched_again(conn, client, clock):
-    # Cached the hour before by a core that left MAI-Transcribe 2 unknown, with no `reading`.
     old = json.dumps(
         {
             "fetched_at_ms": NOW_MS - HOUR_MS,
@@ -354,9 +321,6 @@ async def test_calls_at_the_same_time_share_one_fetch(service, client):
     assert len(client.calls) == 1
     assert [source for _, _, source in results].count("live") >= 1
     assert all(fetched_at_ms == NOW_MS for _, fetched_at_ms, _ in results)
-
-
-# --- when OpenRouter cannot be reached ----------------------------------------------------------
 
 
 async def test_without_a_cache_a_network_failure_gives_the_builtin_prices(service, client):
@@ -449,12 +413,8 @@ async def test_a_cache_that_cannot_be_written_does_not_fail_the_answer(conn, cli
     service = PricingService(conn, client, clock)
     conn.execute("DROP TABLE settings")
     assert (await service.catalog())[2] == "live"
-    # The list is still kept in memory for the day.
     assert (await service.catalog())[2] == "cached"
     assert len(client.calls) == 1
-
-
-# --- as RPC methods -----------------------------------------------------------------------------
 
 
 async def test_the_brain_tells_the_prices_by_models_catalog_alone(conn, client, clock):

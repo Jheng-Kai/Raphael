@@ -1,5 +1,3 @@
-"""The library is one folder: single skills and plugins are stored side by side in it, so one mount shows them all."""
-
 import json
 
 from .test_skill_packages import document
@@ -33,7 +31,7 @@ async def test_a_plugin_kept_in_the_old_folder_moves_into_the_library_once(rig, 
     assert cap.plugin_root(installed["set"]["id"]) == home / "skills" / old.name
     assert (cap.plugin_root(installed["set"]["id"]) / "commands/review.md").is_file()
     assert not (home / "skill-sets").exists()
-    cap.unify_library()  # nothing is left to move
+    cap.unify_library()
     listed = (await rig.call("skills.library.list", {}))["packages"]
     assert [(p["name"], len(p["skills"])) for p in listed] == [("desk", 3)]
     assert json.loads(rig.conn.execute("SELECT metadata FROM skill_sets").fetchone()[0]) is not None

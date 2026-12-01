@@ -7,7 +7,6 @@ from raphael_core import paths
 
 @pytest.fixture(autouse=True)
 def fake_home(tmp_path, monkeypatch):
-    """Point every location paths could fall back to at tmp_path, never at the real profile."""
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.delenv("RAPHAEL_DATA_DIR", raising=False)
@@ -28,7 +27,7 @@ def test_the_override_is_used_and_created_on_first_use(tmp_path, monkeypatch):
     monkeypatch.setenv("RAPHAEL_DATA_DIR", str(target))
     assert paths.data_dir() == target
     assert target.is_dir()
-    assert paths.data_dir() == target  # an existing directory is fine
+    assert paths.data_dir() == target
 
 
 def test_models_and_the_database_live_in_the_data_dir(tmp_path, monkeypatch):
@@ -41,7 +40,7 @@ def test_models_dir_can_name_another_data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path / "data"))
     other = tmp_path / "elsewhere"
     assert paths.models_dir(other) == other / "models"
-    assert not other.exists()  # only a path is made, nothing on disk
+    assert not other.exists()
 
 
 def test_the_database_path_can_name_another_data_dir(tmp_path, monkeypatch):
@@ -51,14 +50,12 @@ def test_the_database_path_can_name_another_data_dir(tmp_path, monkeypatch):
 
 
 def test_the_models_can_live_outside_the_data_dir(tmp_path, monkeypatch):
-    # The end-to-end test runs the core on an empty data dir but with the models that are already
-    # downloaded, which are in the real one.
     monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path / "data"))
     shared = tmp_path / "shared-models"
     monkeypatch.setenv("RAPHAEL_MODELS_DIR", str(shared))
     assert paths.models_dir() == shared
-    assert paths.models_dir(tmp_path / "other") == shared  # the override wins over any base
-    assert paths.db_path() == tmp_path / "data" / "raphael.db"  # the database stays put
+    assert paths.models_dir(tmp_path / "other") == shared
+    assert paths.db_path() == tmp_path / "data" / "raphael.db"
 
 
 def test_an_empty_models_override_is_ignored(tmp_path, monkeypatch):
@@ -97,7 +94,7 @@ def test_windows_models_default_to_the_machine_local_folder(fake_home, monkeypat
     on_platform(monkeypatch, "win32")
     assert paths.local_dir() == fake_home / "AppData" / "Local" / "Raphael"
     assert paths.models_dir() == fake_home / "AppData" / "Local" / "Raphael" / "models"
-    assert not (fake_home / "AppData").exists()  # only a path is made, nothing on disk
+    assert not (fake_home / "AppData").exists()
 
 
 def test_the_database_stays_in_the_roaming_data_dir_on_windows(fake_home, monkeypatch):
@@ -125,16 +122,14 @@ def test_the_data_dir_override_takes_the_models_with_it(fake_home, monkeypatch, 
     on_platform(monkeypatch, "win32")
     monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path / "d"))
     assert paths.models_dir() == tmp_path / "d" / "models"
-    assert not (fake_home / "AppData").exists()  # the real local folder is never named
+    assert not (fake_home / "AppData").exists()
 
 
 def test_the_machine_data_of_a_roaming_data_dir_lives_in_the_local_folder_of_the_same_name(fake_home, tmp_path):
     roaming, local = fake_home / "AppData" / "Roaming", fake_home / "AppData" / "Local"
     assert paths.machine_dir(roaming / "Raphael Dev") == local / "Raphael Dev"
     assert paths.machine_dir(roaming / "Raphael") == local / "Raphael"
-    # The memory goes with it, as it always has.
     assert paths.memory_dir(roaming / "Raphael Dev") == local / "Raphael Dev" / "memory"
-    # A data directory anywhere else (the tests, the end-to-end runs, macOS) keeps its machine data itself.
     assert paths.machine_dir(tmp_path / "run") == tmp_path / "run"
     assert paths.machine_dir(roaming / "Raphael Dev" / "nested") == roaming / "Raphael Dev" / "nested"
-    assert not (fake_home / "AppData").exists()  # only paths: nothing is made
+    assert not (fake_home / "AppData").exists()

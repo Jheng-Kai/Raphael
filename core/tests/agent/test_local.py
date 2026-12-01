@@ -1,6 +1,3 @@
-"""Tests for the local matcher: the fixed commands, found with no model, for when there is no key,
-no budget or no network. It must miss rather than guess."""
-
 import pytest
 
 from raphael_core.agent.commands import COMMANDS
@@ -16,7 +13,6 @@ def decided(text):
 @pytest.mark.parametrize(
     ("text", "command"),
     [
-        # volume
         ("音量調大", "volume_up"),
         ("大聲一點", "volume_up"),
         ("聲音大一點", "volume_up"),
@@ -34,7 +30,6 @@ def decided(text):
         ("mute", "volume_mute"),
         ("Mute the sound", "volume_mute"),
         ("ミュートにして", "volume_mute"),
-        # media
         ("暫停", "media_play_pause"),
         ("暫停播放", "media_play_pause"),
         ("繼續播放", "media_play_pause"),
@@ -49,7 +44,6 @@ def decided(text):
         ("上一首", "media_previous"),
         ("previous song", "media_previous"),
         ("前の曲", "media_previous"),
-        # lock
         ("鎖定螢幕", "lock_screen"),
         ("鎖屏", "lock_screen"),
         ("lock the screen", "lock_screen"),
@@ -66,7 +60,6 @@ def test_a_plain_command_is_found(text, command):
 @pytest.mark.parametrize(
     ("text", "target"),
     [
-        # a site, an app and a settings page are opened the same way: by what follows the verb
         ("打開 YouTube", "youtube"),
         ("幫我開啟油管", "油管"),
         ("open youtube", "youtube"),
@@ -104,7 +97,6 @@ def test_opening_is_found_with_what_is_to_be_opened(text, target):
 
 
 def test_no_site_is_named_in_the_matcher():
-    # Any name is a target: the same decision for a site nobody listed, an app and a typo.
     for text in ("open lobsters", "open Lobsters", "open qwertyuiop"):
         assert decided(text) == "open"
 
@@ -119,28 +111,26 @@ def test_no_site_is_named_in_the_matcher():
         "what is the weather in Taipei",
         "tell me a joke",
         "台北明天會下雨嗎",
-        "我想看 YouTube 上關於音量的影片",  # a site is named, but nothing is opened
+        "我想看 YouTube 上關於音量的影片",
         "youtube 是什麼時候成立的",
-        "play me something by Radiohead",  # "play" within a longer request
-        "what does mute mean in a chat room when the host does it",  # too long to be a command
-        "我今天要去開會，順便把音量調整一下然後再把門鎖上然後去買咖啡",  # long
+        "play me something by Radiohead",
+        "what does mute mean in a chat room when the host does it",
+        "我今天要去開會，順便把音量調整一下然後再把門鎖上然後去買咖啡",
         "pause is a verb that means to stop for a short time",
-        "open youtube and search for cats",  # more than a command: left to the models
+        "open youtube and search for cats",
         "打開 YouTube 搜尋 lofi",
         "open github search lofi",
         "YouTubeで猫を検索して開いて",
-        "youtube",  # a site named, nothing asked
-        "音量",  # the word alone asks nothing
-        "start the timer",  # "start" is not "open"
+        "youtube",
+        "音量",
+        "start the timer",
         "skip the intro of my presentation and start with the summary",
-        "I want to open a bakery",  # open, but nothing to open
-        "打開窗戶",  # open, but not on this computer: no app named... still looks for an app
+        "I want to open a bakery",
+        "打開窗戶",
     ],
 )
 def test_what_is_no_plain_command_is_left_alone(text):
     decision = match_command(text)
-    # "打開窗戶" asks to open something and names nothing known: the matcher may say open, and
-    # finding the target then finds nothing. Everything else must be left to the models.
     if text == "打開窗戶":
         assert decision is None or decision.command == "open"
     else:
@@ -162,7 +152,7 @@ def test_what_is_no_plain_command_is_left_alone(text):
         ("ミュートにしてください", "volume_mute"),
         ("YouTubeを開いてください", "open"),
         ("  MUTE!!  ", "volume_mute"),
-        ("Ｍｕｔｅ", "volume_mute"),  # full-width letters
+        ("Ｍｕｔｅ", "volume_mute"),
     ],
 )
 def test_polite_words_and_punctuation_around_a_command_do_not_hide_it(text, command):
@@ -170,7 +160,6 @@ def test_polite_words_and_punctuation_around_a_command_do_not_hide_it(text, comm
 
 
 def test_a_request_to_copy_is_never_found_here():
-    # Copying changes state: it is asked about, and that needs the router to understand it.
     assert decided("copy that") is None
     assert decided("把答案複製起來") is None
 

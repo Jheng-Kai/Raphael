@@ -1,10 +1,3 @@
-"""Tests for the one gate every tool call goes through: the tier a tool has now, the check that a
-tool at T2 or above has a yes, the call through the hub with the task that makes it, and the audit.
-
-The hub here is a fake that notes how it is called; the audit of the real hub is tested with the
-plugins (tests/integrations) and with the assistant (test_plugins.py).
-"""
-
 import pytest
 
 from raphael_core.agent.commands import COMMANDS
@@ -22,8 +15,6 @@ from raphael_core.integrations.audit import AuditLog
 
 
 class FakeHub:
-    """A hub with the tools it is given the tiers of; it notes each call and each unrun record."""
-
     def __init__(self, **tiers):
         self.tiers = {f"mcp:s/{name}": Tier[tier] for name, tier in tiers.items()}
         self.calls = []
@@ -71,14 +62,14 @@ def test_a_recorded_step_changed_something_unless_it_only_read():
 
     gate = ToolGate(Reading())
     step = lambda tool, server="Notes", kind="tool": Step(kind, tool, server, "ok", 1)  # noqa: E731
-    assert not gate.step_changes(step("look"))  # its server says it only reads
+    assert not gate.step_changes(step("look"))
     assert gate.step_changes(step("note"))
-    assert not gate.step_changes(step("web_search", BUILTIN_SERVER))  # Raphael's own lookups are T0
+    assert not gate.step_changes(step("web_search", BUILTIN_SERVER))
     assert gate.step_changes(step("memory_update", BUILTIN_SERVER))
-    assert not gate.step_changes(step("some_recall", BUILTIN_SERVER))  # no tier: it never passed the door
+    assert not gate.step_changes(step("some_recall", BUILTIN_SERVER))
     assert gate.step_changes(step("open", None, "command"))
     assert gate.step_changes(step("whatever", "Chrome", "computer"))
-    assert ToolGate().step_changes(step("look"))  # no hub that can say: it changes things
+    assert ToolGate().step_changes(step("look"))
 
 
 def test_the_gate_knows_the_commands_and_the_lookups_of_raphael():
@@ -96,9 +87,9 @@ def test_the_tier_of_a_plugins_tool_is_asked_of_the_hub_each_time():
     hub = FakeHub(look="T0")
     gate = ToolGate(hub)
     assert gate.tier_now("mcp:s/look") is Tier.T0
-    hub.tiers["mcp:s/look"] = Tier.T3  # the user raised it
+    hub.tiers["mcp:s/look"] = Tier.T3
     assert gate.tier_now("mcp:s/look") is Tier.T3
-    del hub.tiers["mcp:s/look"]  # ... and then blocked it
+    del hub.tiers["mcp:s/look"]
     assert gate.tier_now("mcp:s/look") is None
     with pytest.raises(UnknownTool):
         gate.tier("mcp:s/look")
@@ -113,11 +104,11 @@ def test_a_tool_at_t2_or_above_does_not_pass_without_a_yes_for_that_very_action(
     with pytest.raises(NotApproved):
         gate.check(action, None)
     with pytest.raises(NotApproved):
-        gate.check(action, approval_for(Action("mcp:s/note", {"text": "x"})))  # another action
+        gate.check(action, approval_for(Action("mcp:s/note", {"text": "x"})))
     approval = approval_for(action)
     gate.check(action, approval)
     with pytest.raises(NotApproved):
-        gate.check(action, approval)  # a yes lets its action run once
+        gate.check(action, approval)
     with pytest.raises(UnknownTool):
         gate.check(Action("mcp:s/gone", {}), None)
 
@@ -128,7 +119,7 @@ async def test_a_call_at_t0_is_made_as_an_automatic_one_and_carries_the_task():
     result = await gate.call_plugin("mcp:s/look", {"topic": "tea"}, task_id=7)
     assert result.ok and hub.calls == [("mcp:s/look", {"topic": "tea"}, "auto", 7)]
     await gate.call_plugin("mcp:s/look", {})
-    assert hub.calls[1][3] is None  # the fast tier has no task
+    assert hub.calls[1][3] is None
 
 
 async def test_a_call_at_t2_without_a_yes_is_made_as_a_refused_one_so_that_it_is_audited():
@@ -146,7 +137,7 @@ async def test_a_call_with_a_yes_is_made_as_the_users_and_a_yes_is_spent_by_the_
     await gate.call_plugin("mcp:s/note", {"text": "x"}, approval=approval, action=action)
     assert hub.calls[-1][2] == "user" and approval.spent
     await gate.call_plugin("mcp:s/note", {"text": "x"}, approval=approval, action=action)
-    assert hub.calls[-1][2] == "none"  # the same yes cannot make a second call
+    assert hub.calls[-1][2] == "none"
 
 
 async def test_a_tool_with_no_tier_now_is_called_as_a_refused_one():
@@ -205,7 +196,7 @@ def test_a_call_that_was_asked_about_and_not_made_is_written_down_with_its_task(
     hub = FakeHub(note="T2")
     ToolGate(hub).record_unrun("mcp:s/note", outcome="denied", task_id=4)
     assert hub.unrun == [("mcp:s/note", "denied", 4)]
-    ToolGate().record_unrun("mcp:s/note", outcome="denied")  # no hub: nothing to write
+    ToolGate().record_unrun("mcp:s/note", outcome="denied")
 
 
 def test_a_lookup_of_raphael_is_audited_as_raphaels_own_with_the_task(conn):
@@ -238,7 +229,6 @@ def test_every_command_for_this_computer_is_for_the_foreground_only():
 
 
 def test_allow_all_does_not_open_the_owners_pc_to_the_worker(conn):
-    # R-PC-01: no permission mode reopens the fixed commands for this PC or the steps on its desktop to a task.
     from raphael_core.brain.settings import SettingsStore
     from raphael_core.computer.tools import GATE_TIERS
     SettingsStore(conn).set("action_mode", "bypass")
@@ -250,8 +240,6 @@ def test_allow_all_does_not_open_the_owners_pc_to_the_worker(conn):
 
 
 def test_allow_all_asks_only_for_what_is_no_permission_to_give(conn):
-    # 全部允許 is the owner's yes to deletions and to writes outside the work folder; reading Raphael's own data and the
-    # cards only the owner can fill stay asked, and every other mode asks for the deletions as before.
     from raphael_core.brain.settings import SettingsStore
     settings = SettingsStore(conn)
     deletions = (("member_delete", {"id": 5}), ("routine_delete", {"id": 1}), ("remove_key", {"key": "K"}), ("management_batch", {}))
@@ -275,9 +263,6 @@ def test_opening_is_refused_to_the_worker_whatever_the_tier():
     gate.check(Action("open", {"target_kind": "url", "target": "https://example.com/"}), None)
     with pytest.raises(NotApproved):
         gate.check(Action("open", {}), None, worker=True)
-
-
-# --- the owner's Always (P08c) ---------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -305,12 +290,12 @@ async def test_always_on_a_tool_waives_its_t2_question_and_no_other_tools(owner_
     with pytest.raises(NotApproved):
         gate.check(note, None)
     assert gate.always_allow("mcp:s/note", "Notes", "note", "en") is True
-    gate.check(note, None)  # the owner said Always to this very tool
+    gate.check(note, None)
     assert gate.waived(note) and not gate.waived(other) and not gate.waived(burn)
     with pytest.raises(NotApproved):
-        gate.check(other, None)  # a narrow rule covers one tool and nothing else
+        gate.check(other, None)
     gate.always_allow("mcp:s/burn", "Notes", "burn", "en")
-    assert not gate.waived(burn)  # nothing that cannot be undone is ever waived
+    assert not gate.waived(burn)
     with pytest.raises(NotApproved):
         gate.check(burn, None)
 
@@ -323,7 +308,7 @@ async def test_a_call_waived_by_always_is_made_as_the_owners_and_one_changed_to_
     assert hub.calls[-1][2] == "user"
     rules.update(rules.scoped("tool:mcp:s/note")[0].id, verdict="ask")
     await gate.call_plugin("mcp:s/note", {"text": "x"})
-    assert hub.calls[-1][2] == "none"  # Ask first has the last word over Always
+    assert hub.calls[-1][2] == "none"
 
 
 async def test_the_global_switch_asks_every_tool_but_the_one_the_owner_said_always_to(owner_rules, conn):
@@ -338,7 +323,7 @@ async def test_the_global_switch_asks_every_tool_but_the_one_the_owner_said_alwa
     for rule in rules.rules():
         rules.delete(rule.id)
     asked = await gate.screen(Proposed("Notes / other", scope=narrow_scope("mcp:s/other")), language="en", ledger=ledger)
-    assert asked.verdict == ASK and asked.switch and asked.rule is None  # only the switch asks
+    assert asked.verdict == ASK and asked.switch and asked.rule is None
     gate.always_allow("mcp:s/note", "Notes", "note", "en")
     waived = await gate.screen(Proposed("Notes / note", scope=narrow_scope("mcp:s/note")), language="en", ledger=ledger)
     assert waived.verdict == RUN and waived.narrow
@@ -369,11 +354,11 @@ async def test_a_rule_that_asks_beats_always_even_under_the_global_switch(owner_
 
 def test_always_makes_nothing_without_rules_and_a_rule_in_the_way_is_not_loosened(owner_rules):
     hub = FakeHub(note="T2")
-    assert ToolGate(hub).always_allow("mcp:s/note", "Notes", "note", "en") is False  # no guard, no rules
+    assert ToolGate(hub).always_allow("mcp:s/note", "Notes", "note", "en") is False
     gate, rules, _ = owner_rules(hub)
     assert gate.always_allow("mcp:s/note", "Notes", "note", "en") is True
     rules.update(rules.scoped("tool:mcp:s/note")[0].id, verdict="deny")
-    assert gate.always_allow("mcp:s/note", "Notes", "note", "en") is False  # the owner's Never stays
+    assert gate.always_allow("mcp:s/note", "Notes", "note", "en") is False
     assert not gate.waived(Action("mcp:s/note", {}))
 
 
@@ -382,6 +367,6 @@ def test_a_yes_for_one_action_does_not_pass_the_same_action_with_other_inputs(ow
     args = {"text": "x"}
     action = Action("mcp:s/note", args)
     approval = approval_for(action)
-    args["text"] = "y"  # changed after the question
+    args["text"] = "y"
     with pytest.raises(NotApproved):
         gate.check(action, approval)

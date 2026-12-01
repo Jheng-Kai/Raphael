@@ -1,5 +1,3 @@
-"""Owner dictation finishing and ask history, with fake cleanup and an in-memory database."""
-
 from dataclasses import replace
 from unittest.mock import AsyncMock
 
@@ -35,9 +33,6 @@ from .test_service import clock, fake_client, finalize, keys, make_brain, router
     ("```\n未關閉。\n", "```\n未關閉。\n"),
     ("執行 `第一行。\n第二行。`。\n完成。", "執行 `第一行。\n第二行。`。\n完成"),
     ("~~~\n未配對 `。\n~~~\n後面。", "~~~\n未配對 `。\n~~~\n後面"),
-    # R-DICT-STOP-01: every script ends the same way, by what its mark is, not by its language. A
-    # full stop that only ever ends a sentence goes; a dot that may close an abbreviation or a
-    # number stays, and the model, which reads the words, leaves out a closing one.
     ("明日の会議は10時からです。", "明日の会議は10時からです"),
     ("完成｡", "完成"),
     ("वह घर गया।", "वह घर गया"),
@@ -62,7 +57,6 @@ def test_only_a_final_sentence_only_full_stop_goes_in_any_language_outside_code(
 
 @pytest.mark.parametrize("mode", ["cleaned", "pieces", "fallback"])
 async def test_finalization_leaves_the_words_to_the_model_and_keeps_raw_history(make_brain, monkeypatch, mode):
-    # No rule of one language edits the words after the model: fillers are the prompt's to remove.
     brain = make_brain()
     raw = "請保留「呃，\n嗯，例子」。再呃檢查。"
     result = CleanupResult(raw, mode != "fallback", None, None, 0, 0)
@@ -77,8 +71,6 @@ async def test_finalization_leaves_the_words_to_the_model_and_keeps_raw_history(
 
 
 async def test_a_latin_full_stop_and_the_words_are_the_models_to_clean(make_brain, monkeypatch):
-    # The same in every language: nothing after the model removes a word, and a dot that may
-    # close an abbreviation ("3 p.m.") is left to the model, which reads the words.
     brain = make_brain()
     brain._settings.set("languages", ["en-US"])
     for raw in ("uh, check the fan.", "Send it at 3 p.m."):
@@ -97,7 +89,6 @@ async def test_finalization_finishes_single_chunked_and_fallback_results(make_br
         result = replace(result, parts=(CleanedPart(cleaned, True),))
     monkeypatch.setattr(brain._cleanup, "clean", AsyncMock(return_value=result))
     reply = await brain._finalize_dictation(dict(raw_text=raw, audio_seconds=1, stt_ms=1))
-    # The model's 嗎 is the model's: no rule after it removes a particle in one language.
     expected = "請幫我確認一下。再顯示結果" if mode == "fallback" else "請幫我確認一下嗎？再顯示結果"
     assert reply["text"] == expected
     assert brain._history.get(reply["id"]).text == reply["text"]

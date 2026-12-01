@@ -1,23 +1,16 @@
-/* Raphael's face (avatar.ts): the emblem picture of the theme, bare, as it is at the bottom right
-   (no halo, no backing, no shadow); or the person's picture cut into a circle. */
 .av { position: relative; display: inline-block; flex: none; width: var(--av); height: var(--av); line-height: 0; }
 .av > img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
 .av .em-d { display: none; }
 :root[data-theme="dark"] .av .em-l { display: none; }
 :root[data-theme="dark"] .av .em-d { display: block; }
-/* The drawn emblem turns as slowly as the corner's ring while it thinks; a transform only, on the compositor. */
 @media (prefers-reduced-motion: no-preference) {
   .av > img.em-turn { animation: av-turn 60s linear infinite; }
   @keyframes av-turn { to { transform: rotate(360deg); } }
 }
-/* The emblem is a circle inside its square: the turning square's corners are clipped, never scrolled. */
 .av:has(> img.em-turn) { overflow: clip; }
 .av.av-custom { overflow: hidden; border-radius: var(--r-pill); }
 .av.av-custom > img { object-fit: cover; }
 
-/* the crop dialog: the whole picture, dimmed outside a square frame with four white corners. The
-   left button drags the picture or, on a corner, the frame's size; the wheel zooms the picture.
-   While the button is held the frame shows its thirds. No slider, no words. */
 .av-crop-scrim { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: var(--sp-4); background: var(--scrim); }
 .av-crop { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-3); width: min(calc(var(--stage, 320px) + 2 * var(--sp-4)), 100%); padding: var(--sp-4) var(--sp-4); border-radius: var(--r-lg); background: var(--dialog); border: 1px solid var(--float-edge); box-shadow: var(--pop); }
 .av-crop h2 { justify-self: start; margin: 0; font: 500 var(--fs-lg)/1.3 var(--display); }
@@ -25,18 +18,14 @@
 .av-crop-view[data-pressed] { cursor: grabbing; }
 :root[data-keys] .av-crop-view:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .av-crop-view img { position: absolute; display: block; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
-/* The corners reach 10 px past the frame: it clips, with room enough for them to paint and take the pointer. */
 .av-crop-frame { position: absolute; overflow: clip; overflow-clip-margin: 14px; }
-/* WebKit (macOS) has no overflow-clip-margin: the corners drawn outside the frame keep their room by a clip path. */
 @supports not (overflow-clip-margin: 1px) { .av-crop-frame { overflow: visible; clip-path: inset(-14px); } }
-/* The circle the picture will show in: what falls outside it is dimmed, the thirds show inside it while held. */
 .av-crop-ring { position: absolute; overflow: hidden; border-radius: var(--r-pill); pointer-events: none; box-shadow: inset 0 0 0 1px var(--photo-edge), 0 0 0 100vmax var(--photo-dim); }
 .av-crop-grid { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 0.12s ease; }
 .av-crop-grid::before, .av-crop-grid::after { content: ""; position: absolute; border: 0 solid var(--photo-grid); }
 .av-crop-grid::before { top: 0; bottom: 0; left: 33.333%; width: 33.333%; border-left-width: 1px; border-right-width: 1px; box-sizing: border-box; }
 .av-crop-grid::after { left: 0; right: 0; top: 33.333%; height: 33.333%; border-top-width: 1px; border-bottom-width: 1px; box-sizing: border-box; }
 .av-crop-view[data-pressed] .av-crop-grid { opacity: 1; }
-/* A corner takes the pointer over a 28 px square; its white bracket sits just outside the frame. */
 .av-crop-corner { position: absolute; width: 28px; height: 28px; }
 .av-crop-corner::before { content: ""; position: absolute; width: 18px; height: 18px; border: 0 solid var(--photo-mark); box-sizing: border-box; }
 .av-crop-corner[data-corner="nw"] { left: -10px; top: -10px; cursor: nwse-resize; }

@@ -1,5 +1,3 @@
-"""Provider contracts exercised through fake HTTP and the public router only."""
-
 import json
 
 import httpx
@@ -159,7 +157,7 @@ async def test_models_catalog_answers_from_the_saved_lists_and_renews_them_after
             await gate.wait()
             return httpx.Response(503)
         asked.append(request.url.path)
-        await gate.wait()  # the provider answers only when the test lets it
+        await gate.wait()
         if status[0] != 200:
             return httpx.Response(status[0])
         return httpx.Response(200, json={"data": [{"id": name, "supported_parameters": ["tools"]} for name in listed]})
@@ -171,7 +169,6 @@ async def test_models_catalog_answers_from_the_saved_lists_and_renews_them_after
         router.set_notifier(lambda method, params: notices.append(method))
         brain.register(router)
         registry.register(router)
-        # With all roles chosen, connecting does not fetch a list to fill empty roles.
         for key in ("agent_model", "quick_model", "cleanup_model", "stt_cloud_model"):
             registry.settings.set(key, "test/chosen")
         pid = (await router.call("providers.add", {"kind": "ollama"}))["provider"]["id"]
@@ -182,19 +179,17 @@ async def test_models_catalog_answers_from_the_saved_lists_and_renews_them_after
         assert "providers.changed" in notices
         gate.clear(); asked.clear(); notices.clear()
 
-        # The list is saved: the answer comes at once, with the provider still holding its reply.
         listed[:] = ["old-model", "new-model"]
         again = await asyncio.wait_for(router.call("models.catalog"), 2)
         assert {e["id"] for e in again["llm"] if e["provider_id"] == pid} == {f"@{pid}:old-model"}
         await asyncio.sleep(0.05)
-        assert asked and notices == []  # renewal is under way, nothing to tell yet
+        assert asked and notices == []
         gate.set()
         await brain._provider_refresh
         assert notices == ["providers.changed"]
         renewed = await router.call("models.catalog")
         assert {e["id"] for e in renewed["llm"] if e["provider_id"] == pid} == {f"@{pid}:old-model", f"@{pid}:new-model"}
 
-        # A renewal that changes nothing says nothing, and one that fails keeps the saved list.
         await brain._provider_refresh
         notices.clear()
         await router.call("models.catalog"); await brain._provider_refresh

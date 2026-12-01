@@ -33,7 +33,6 @@ test("subscription cards show readiness and only their applicable action; login 
   const cards = root.querySelectorAll(".cli-card:not([data-chatgpt-card])");
   expect(cards).toHaveLength(3);
   expect(cards[0].textContent).toContain("已登入 · v2.1.69");
-  // A connected account's one action is the unplugged plug, red as every disconnect is: no ⋯, no trash.
   const unplug = cards[0].querySelector<HTMLElement>('[data-cli-disconnect="claude"]')!;
   expect(unplug.getAttribute("aria-label")).toBe("中斷連線 Claude Code");
   expect(unplug.querySelector("svg path")?.getAttribute("d")).toBe("m19 5 3-3");
@@ -51,7 +50,6 @@ test("the unplug asks in the red dialog, disconnects once on confirmation, and t
   const root = document.createElement("div"); document.body.append(root);
   const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
   await controller.load();
-  // 取消 disconnects nothing.
   let pressed = controller.click(root.querySelector('[data-cli-disconnect="claude"]')!);
   const dialog = document.querySelector<HTMLElement>(".mb-dialog.mb-delete")!;
   expect(dialog.querySelector("h2")!.textContent).toBe("中斷連線 Claude Code？");
@@ -61,7 +59,6 @@ test("the unplug asks in the red dialog, disconnects once on confirmation, and t
   await pressed;
   expect(api.brainsCliDisconnect).not.toHaveBeenCalled();
   expect(document.querySelector("#app-popover")).toBeNull();
-  // Confirming disconnects once.
   api.brainsCli.mockResolvedValue({ clis: CLIS.map(c => c.id === "claude" ? { ...c, available: false, disconnected: true, models: [] } : c) });
   pressed = controller.click(root.querySelector('[data-cli-disconnect="claude"]')!);
   document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();

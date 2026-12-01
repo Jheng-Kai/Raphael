@@ -62,12 +62,10 @@ async def test_each_computer_offers_the_other_one_only_in_a_private_chat(tmp_pat
     assert on_vm.schema == on_chrome.schema and on_vm.tier == on_chrome.tier
     assert tools.tier_of(SUGGEST_COMPUTER_KEY) is not None
 
-    # A task, a background run or a chat that is not the owner's private one only reports the need.
     for kwargs in ({"task_id": 5}, {}):
         refused = await tools.call(SUGGEST_COMPUTER_KEY, {"reason": "The page needs a signed-in site."}, approver="auto", **kwargs)
         assert not refused.ok and refused.kind == "vm_required"
     assert not conn.execute("SELECT 1 FROM computer_suggestions").fetchone()
-    # Nothing is shown without a yes either way: the member can only propose.
     assert tools.computer_mode(member) == "docker"
 
 
@@ -79,7 +77,6 @@ async def test_a_suggestion_names_the_other_computer_and_is_refused_on_the_wrong
     turn = conn.execute("INSERT INTO agent_turns (created_at_ms, session_id, question, route, prefix, text, status, member_id, scope) "
                         "VALUES (1, 's', 'q', 'operate', '', '', 'running', ?, 'private')", (member,)).lastrowid
     suggestions = tools.suggestions
-    # On Raphael Chrome only the VM can be proposed, on the VM only this PC.
     refused = await suggestions.show(turn, member, "Needs my signed-in site.", "en", "host")
     assert not refused.ok and refused.kind == "computer_changed"
     with conn:
@@ -89,7 +86,6 @@ async def test_a_suggestion_names_the_other_computer_and_is_refused_on_the_wrong
     assert not conn.execute("SELECT 1 FROM computer_suggestions").fetchone()
     shown = await suggestions.show(turn, member, "Needs my signed-in site.", "en", "host")
     assert shown.ok and suggestions.views([turn])[turn]["target"] == "host"
-    # A card whose computer the owner has already chosen by hand changes nothing and continues nothing.
     with conn:
         tools.set_computer_mode(member, "host")
     suggestions.resume = None
@@ -247,8 +243,6 @@ async def test_host_files_use_the_same_local_workspace_and_team_as_docker(tmp_pa
 
 @pytest.mark.parametrize("project", [False, True])
 async def test_host_glob_and_grep_read_the_settings_on_the_loop_not_in_the_walk_thread(tmp_path, conn, project):
-    # The walk runs in another thread than the settings store's connection: the folders and the projects it checks each
-    # path against are read before it starts.
     settings = SettingsStore(conn)
     kept = tmp_path / "project"
     kept.mkdir()
@@ -304,22 +298,18 @@ async def test_host_writes_in_a_chosen_project_reach_only_that_project(tmp_path,
     inside = {"path": str(project / "a.txt"), "content": "kept"}
     assert tools.tier_for_call(key, inside) == Tier.T0 and not tools.firm_for_call(key, inside)
     assert (await tools.file_call(1, "write_file", inside, "auto", work)).ok
-    # Its own folder, the team folder and a place that is no project are outside it now.
     own, team = tools.folders(1)
     for folder in (own, team, elsewhere):
         refused = {"path": str(folder / "b.txt"), "content": "no"}
         assert tools.tier_for_call(key, refused) == Tier.T3 and tools.firm_for_call(key, refused), folder
         assert (await tools.file_call(1, "write_file", refused, "auto", work)).kind == "approval_required"
         assert not (folder / "b.txt").exists()
-    # Another remembered project is not the member's: never written, so nothing asks for it (R-FILE-06).
     refused = {"path": str(other / "b.txt"), "content": "no"}
     assert tools.tier_for_call(key, refused) == Tier.T0 and not tools.firm_for_call(key, refused)
     assert (await tools.file_call(1, "write_file", refused, "auto", work)).kind == "forbidden" and not (other / "b.txt").exists()
-    # A relative name is taken from the project, and `..` out of it is outside.
     assert tools.tier_for_call(key, {"path": "c.txt", "content": "x"}) == Tier.T0
     assert tools.tier_for_call(key, {"path": "../elsewhere/c.txt", "content": "x"}) == Tier.T3
     assert tools.tier_for_call(key, {"path": "../other/c.txt", "content": "x"}) == Tier.T0 and not tools.firm_for_call(key, {"path": "../other/c.txt", "content": "x"})
-    # The owner's yes is the way to another place; a member without a project chosen keeps to its own folder and the team's.
     assert (await tools.file_call(1, "write_file", {"path": str(elsewhere / "b.txt"), "content": "yes"}, "user", work)).ok
     assert (elsewhere / "b.txt").read_text() == "yes"
     assert (await tools.file_call(1, "write_file", {"path": str(other / "b.txt"), "content": "yes"}, "user", work)).kind == "forbidden"
@@ -362,7 +352,7 @@ async def test_certificate_handoff_keeps_the_origin_and_tab_for_an_existing_priv
         return {"tab_id": "original"}, []
 
     async def unchanged(shown):
-        assert shown is tab  # Chrome's change to a visible one has its own tests (test_host_certificate.py)
+        assert shown is tab
 
     monkeypatch.setattr(browser, "show_for_owner", unchanged)
     monkeypatch.setattr(browser, "tuck_away", unchanged)
@@ -613,8 +603,6 @@ async def test_first_work_reuses_only_the_marked_chrome_startup_page(tmp_path):
             return {"targetId": "new"}
         if method == "Target.attachToTarget":
             return {"sessionId": params["targetId"]}
-        # A headless Chrome on a Mac also gets the focus and user-agent emulation on each tab (R-COMP-HOST-02), and every
-        # tab hands over its file chooser and sign-in prompt and has the authenticator with no passkey.
         if method in ("Page.enable", "Emulation.setDeviceMetricsOverride", "Emulation.setFocusEmulationEnabled",
                       "Emulation.setUserAgentOverride", "Page.setInterceptFileChooserDialog", "Fetch.enable",
                       "WebAuthn.enable", "WebAuthn.addVirtualAuthenticator", "Target.setAutoAttach"):
@@ -717,7 +705,7 @@ async def serve(reader, writer):
         try:
             request = await reader.readuntil(b"\r\n\r\n")
         except (asyncio.IncompleteReadError, ConnectionError):
-            return  # Chrome's preconnect, closed without a request
+            return
         path = request.split(b" ")[1]
         if path == b"/login":
             content = b'<form><label>Password<input type="password" value="hidden-test-value"></label></form>'
@@ -775,7 +763,6 @@ async def serve(reader, writer):
             await writer.wait_closed()
 
 
-# A hosted runner has Chrome but no desktop session, where it cannot finish starting: this is a native check, run locally.
 @pytest.mark.skipif(chrome_executable() is None or bool(os.environ.get("CI")), reason="Google Chrome is unavailable or this is CI")
 async def test_chrome_has_scoped_tabs_page_input_private_forms_and_downloads(tmp_path):
     server = await asyncio.start_server(serve, "127.0.0.1", 0)
@@ -809,7 +796,6 @@ async def test_chrome_has_scoped_tabs_page_input_private_forms_and_downloads(tmp
             data, images = await host_page.snapshot(browser, one, {"include_screenshot": True})
             assert data["owner_needed"] == "sign_in" and not images
             assert not await host_page.navigate(browser, two, url + "/download")
-            # A download lands in .raphael/downloads, never at the work folder's root (#331), and git ignores it there.
             placed = root / "two" / ".raphael" / "downloads" / "report.txt"
             async with asyncio.timeout(10):
                 while not placed.is_file():
@@ -871,8 +857,6 @@ async def test_native_chrome_coordinates_work_across_turns_on_a_rerendering_page
             assert await value("document.querySelector('output').textContent") == "Typed in turn two!"
             assert await value("window.framesRendered") > 1 and await value("window.buttonPresses") == 1
             await act("double_click", {"x": 220, "y": 36})
-            # The button is replaced every frame, so a press and release that straddle a frame land on different
-            # elements and the browser fires no click for that pair; the double click still reaches the page.
             assert await value("window.previews") >= 2 and await value("window.doubles") >= 1
             await act("scroll", {"x": 500, "y": 600, "direction": "down", "amount": 3})
             async with asyncio.timeout(3):

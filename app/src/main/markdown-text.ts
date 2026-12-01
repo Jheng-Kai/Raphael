@@ -1,6 +1,3 @@
-// The pure text rules the message renderer (message-content.ts) and the composer's Markdown (composer-rich-markdown.ts) share:
-// what an address is, where it ends, where a link's destination and a table's cells are. No DOM, no app state.
-
 export function messageUrl(raw: unknown): string | null {
   if (typeof raw !== "string" || raw.length > 8192 || /[\u0000-\u0020\u007f]/.test(raw)) return null;
   try {
@@ -9,7 +6,6 @@ export function messageUrl(raw: unknown): string | null {
   } catch { return null; }
 }
 
-/** Explicit message links can also open a draft in the system mail app. */
 export function messageLinkUrl(raw: string): string | null {
   if (!/^mailto:/i.test(raw)) return messageUrl(raw);
   if (raw.length > 8192 || /[\s\u0000-\u001f\u007f]|%0[ad]/i.test(raw)) return null;
@@ -19,17 +15,9 @@ export function messageLinkUrl(raw: string): string | null {
   } catch { return null; }
 }
 
-/** Letters of the scripts written without spaces between words. */
 const SPACELESS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u;
-/** What starts a part of an address (a path segment, a query value, a fragment, a handle): a page or a person named in Chinese starts after one. */
 const PART_START = "/=?#&@";
 
-/**
- * Where an address that starts at the beginning of `text` ends. It stops at a space, a quote, CJK punctuation and at
- * Chinese, Japanese or Korean words that follow it directly (`https://example.com看這裡`), unless those words start a part of
- * the address of their own (`https://zh.wikipedia.org/wiki/臺北`). A full stop, comma or closing bracket that ends the
- * sentence around it is not part of it; a bracket the address opened itself is.
- */
 export function bareUrl(text: string): string {
   let raw = /^https?:\/\/[^\s<>"'`\u2018-\u201f\u2026\u3000-\u303f\uff00-\uffef]+/i.exec(text)?.[0] ?? "";
   let at = 0, previous = "", inPart = false;
@@ -50,10 +38,6 @@ export function bareUrl(text: string): string {
   return raw;
 }
 
-/**
- * A markdown link's destination as CommonMark reads it: the <...> around it (how a path with spaces or backslashes is
- * written) is dropped, and so is a title after it ("...", '...' or (...)). Every model writes these forms.
- */
 export function linkDestination(raw: string): string {
   const value = raw.trim();
   const angled = /^<([^<>\n]*)>(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?$/.exec(value);
@@ -61,7 +45,6 @@ export function linkDestination(raw: string): string {
   return value.replace(/\s+(?:"[^"]*"|'[^']*'|\([^()]*\))$/, "");
 }
 
-/** Split only structural pipes; code spans and escaped pipes belong to the cell. */
 export function tableCells(line: string): string[] {
   const cells: string[] = []; let cell = "", ticks = 0;
   const value = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
@@ -79,7 +62,6 @@ export function tableCells(line: string): string[] {
 }
 
 
-/** An inline equation `$…$` starting at `at` (Pandoc's rule: no space inside its edges, no digit straight after it): where it ends, or -1. */
 export function mathEnd(text: string, at: number): number {
   const next = text[at + 1];
   if (!next || /\s/.test(next) || next === "$") return -1;
@@ -105,7 +87,6 @@ const PAIRED_HTML = new Set([...Object.keys(INLINE_HTML), ...BLOCK_HTML, "li", "
 interface HtmlTag { name: string; closing: boolean; selfClosing: boolean; attributes: string; end: number }
 export interface HtmlElement extends HtmlTag { inner: string; complete: boolean }
 
-/** Read a tag's bounds without interpreting its attributes or handing source markup to the browser. */
 export function htmlTagAt(text: string, at: number): HtmlTag | null {
   const tag = /<(\/?)([a-z][\w:-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*?)\s*(\/?)>/iy;
   tag.lastIndex = at;
@@ -124,7 +105,6 @@ export function htmlAttribute(tag: HtmlTag, name: string): string | undefined {
 export const MARKDOWN_FENCE = /^\s*(`{3,}|~{3,})\s*(([^\s`]*)[^`]*)$/;
 export const fenceClose = (marker: string): RegExp => new RegExp(`^\\s*${marker[0]}{${marker.length},}\\s*$`);
 
-/** Skip a Markdown code span or a fenced block while looking for tags. */
 export function markdownCodeEnd(text: string, at: number): number {
   const lineStart = text.lastIndexOf("\n", at - 1) + 1;
   const lineEnd = text.indexOf("\n", at);
@@ -140,7 +120,6 @@ export function markdownCodeEnd(text: string, at: number): number {
   return end > at + marker.length ? end + marker.length : at + marker.length;
 }
 
-/** Find a matching pair while leaving code and quoted attributes opaque. */
 export function htmlElementAt(text: string, open: HtmlTag, streaming = false): HtmlElement | null {
   if (open.closing) return null;
   if (VOID_HTML.has(open.name)) return { ...open, inner: "", complete: true };
@@ -179,7 +158,6 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   pound: "£", yen: "¥", cent: "¢", sect: "§", para: "¶", check: "✓", hearts: "♥", le: "≤", ge: "≥", ne: "≠",
 };
 
-/** An HTML entity (`&amp;`, `&nbsp;`, `&#39;`, `&#x2014;`) that starts at `at`: the character it names and its length, or null. */
 export function entityAt(text: string, at: number): { char: string; length: number } | null {
   const match = /^&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z][a-zA-Z0-9]{1,9}));/.exec(text.slice(at, at + 14));
   if (!match) return null;
@@ -189,7 +167,6 @@ export function entityAt(text: string, at: number): { char: string; length: numb
   return printable ? { char: String.fromCodePoint(code), length: match[0].length } : null;
 }
 
-/** Every entity of `text` as its character: the words of a link's label, which are drawn as written otherwise. */
 export function decodeEntities(text: string): string {
   let out = "";
   for (let at = 0; at < text.length;) {

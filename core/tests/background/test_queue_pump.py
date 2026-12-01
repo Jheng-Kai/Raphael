@@ -1,11 +1,3 @@
-"""A member's own background work is never queued for ever (R-PUMP-01).
-
-Two of the owner's members stayed "working" for hours: each conversation turn that handed work to its own member waited for
-a child that never began. The cause was start-up. The service is built before the event loop runs, and `use_team` puts back
-what the last run left queued: a task carried out then was parked on a loop that never runs, so it never started or ended,
-and held its member's place (and one of the three places) for ever.
-"""
-
 import asyncio
 from dataclasses import replace
 
@@ -19,13 +11,10 @@ from .conftest import NOW_MS, Rig, report, until
 from .test_handoff import args, setup, team_of, unused
 
 HOUR_MS = 60 * 60 * 1000
-# Work done in the words themselves counts as work (`TaskStore.completion_reason`): long enough not to be a promise or a line.
 JOB = "The completed review documents the design, verified behavior and remaining acceptance boundaries. " * 5
 
 
 def own_work(rig, target, *, stage="own-work", asked="Do the long job."):
-    """What the owner's conversation does when a member hands work to itself: a turn that is still running hands it on, then
-    ends answered, and waits as a task for it. The parent waits (`waiting`), the child is queued."""
     history = AgentHistory(rig.conn, rig.wall)
     source = history.get(history.add(session_id=f"turn-{stage}", question=asked, route="answer", prefix="", text="",
                                      status="running", member_id=target.id))
@@ -40,9 +29,8 @@ def own_work(rig, target, *, stage="own-work", asked="Do the long job."):
 
 
 def left_by_the_last_run(conn, plugins, monkeypatch, *, queued_at_ms=NOW_MS, stages=("own-work",)):
-    """The database of an app that ended while a member's own work was queued behind a waiting turn."""
     first = Rig(conn, plugins)
-    monkeypatch.setattr(first.service, "_ensure_pump", lambda: None)  # it was given no place before the app ended
+    monkeypatch.setattr(first.service, "_ensure_pump", lambda: None)
     first.wall.now = queued_at_ms
     target, _ = setup(first, room=False)
     ids = [own_work(first, target, stage=stage) for stage in stages]
@@ -50,8 +38,6 @@ def left_by_the_last_run(conn, plugins, monkeypatch, *, queued_at_ms=NOW_MS, sta
 
 
 def restart(conn, plugins, target):
-    """The next run: the service is built, and `use_team` puts the queued work back, before the loop runs (`__main__.main`).
-    A loop that never runs is what `asyncio.ensure_future` falls back on there."""
     nowhere = asyncio.new_event_loop()
     asyncio.set_event_loop(nowhere)
     try:
@@ -68,7 +54,6 @@ def test_start_up_parks_nothing_on_a_loop_that_never_runs(conn, plugins, monkeyp
     target, [(parent, child)] = left_by_the_last_run(conn, plugins, monkeypatch)
     second, nowhere = restart(conn, plugins, target)
     try:
-        # Nothing was carried out before the loop ran: no place is held, and the child still waits for its turn.
         assert not second.service._active
         assert list(second.service._queue) == [child]
         assert second.task(child).state == "queued"
@@ -81,7 +66,6 @@ def test_start_up_parks_nothing_on_a_loop_that_never_runs(conn, plugins, monkeyp
         second.service.start()
         await until(lambda: second.task(parent).state == "done")
         assert second.task(child).state == "done" and not second.service._active
-        # The member is not held for ever: later work of its own starts and ends as well.
         second.client.replies.extend([report(JOB), report(JOB)])
         again_parent, again_child = own_work_started(second, target, "again")
         await until(lambda: second.task(again_parent).state == "done" and second.task(again_child).state == "done")
@@ -92,7 +76,6 @@ def test_start_up_parks_nothing_on_a_loop_that_never_runs(conn, plugins, monkeyp
 
 
 def test_work_queued_before_the_loop_runs_one_after_the_other_for_one_member(conn, plugins, monkeypatch):
-    """Two stages of one member queue behind each other and both end."""
     target, ids = left_by_the_last_run(conn, plugins, monkeypatch, stages=("one", "two"))
     second, nowhere = restart(conn, plugins, target)
     try:
@@ -113,8 +96,6 @@ def test_work_queued_before_the_loop_runs_one_after_the_other_for_one_member(con
 
 @pytest.mark.parametrize("waited_ms,kept", [(10 * 60 * 1000, True), (3 * HOUR_MS, False)])
 def test_a_hand_off_that_waited_for_hours_ends_with_its_reason_and_wakes_its_parent(conn, plugins, monkeypatch, waited_ms, kept):
-    """What the owner's own stuck rows come to at the next start: a child that never began and is hours old is not started
-    unseen. It ends `stale_queue` without a word, and its waiting parent hears it and answers; a young one is put back."""
     target, [(parent, child)] = left_by_the_last_run(conn, plugins, monkeypatch, queued_at_ms=NOW_MS - waited_ms)
     second, nowhere = restart(conn, plugins, target)
     try:
@@ -132,12 +113,11 @@ def test_a_hand_off_that_waited_for_hours_ends_with_its_reason_and_wakes_its_par
             assert ended.state == "done"
         else:
             assert ended.state == "interrupted" and ended.reason == "stale_queue"
-            # Nobody began it and nobody is told (R-STOP-01): no report, nothing to announce, its turn ends empty.
             assert ended.finished_at_ms is not None and ended.report_text == "" and ended.announced == 1
             turn = second.conn.execute("SELECT status, text FROM agent_turns WHERE id=?", (ended.turn_id,)).fetchone()
             assert (turn[0], turn[1]) == ("cancelled", "")
             assert second.conn.execute("SELECT state FROM task_stage_owners WHERE owner_task_id=?", (child,)).fetchone()[0] == "blocked"
-            assert len(second.client.chat_calls) == 1  # only the parent's answer, no work of the child
+            assert len(second.client.chat_calls) == 1
         await until(lambda: not second.service._active)
         assert not second.service._queue
         await second.close()
@@ -146,8 +126,6 @@ def test_a_hand_off_that_waited_for_hours_ends_with_its_reason_and_wakes_its_par
 
 
 async def test_waiting_turns_hold_no_place_their_children_need(make_rig):
-    """Three members each wait (as a turn) for their own queued work, and a fourth has plain work: every place is free for them,
-    because a task that waits for its children is carried out by no one and counts for nothing."""
     rig = make_rig()
     first, _ = setup(rig, room=False)
     people = [first]
@@ -169,8 +147,6 @@ async def test_waiting_turns_hold_no_place_their_children_need(make_rig):
 
 
 def own_work_started(rig, target, stage=None):
-    """`own_work` with the pump running: the child begins as soon as it has a place, so the parent may already be waiting
-    or woken; the ids are what the test follows."""
     stage = stage or f"own-{target.id}"
     history = AgentHistory(rig.conn, rig.wall)
     source = history.get(history.add(session_id=f"turn-{stage}-{target.id}", question="Long job.", route="answer", prefix="",
@@ -204,9 +180,6 @@ async def test_a_pump_asked_before_any_loop_runs_does_not_start_anything(make_ri
 
 
 async def test_stop_ends_a_queued_task_that_nothing_carries_and_its_parent_hears(make_rig, monkeypatch):
-    """The composer's Stop must always be able to clear what it shows (R-PUMP-02). A task that is queued but is neither in the
-    queue nor carried by anyone can never start, and `worker.cancel` used to answer `cancelled: false` for it and leave it: the
-    member stayed "working" and the owner could not end it. It ends cancelled, and the parent that waits for it goes on."""
     rig = make_rig()
     first, _ = setup(rig, room=False)
     with monkeypatch.context() as held:
@@ -225,9 +198,6 @@ async def test_stop_ends_a_queued_task_that_nothing_carries_and_its_parent_hears
 
 @pytest.mark.parametrize("left", ["running", "waiting for a yes"])
 def test_a_child_the_restart_cut_off_wakes_its_waiting_parent_once(conn, plugins, monkeypatch, left):
-    """The last run ended while a member's own work ran, or waited for the owner's yes (that wait lives in the process): the
-    child ends `interrupted` with its one line, its question closes, and the parent that waited for it is woken once, answers,
-    and holds no place after."""
     target, [(parent, child)] = left_by_the_last_run(conn, plugins, monkeypatch)
     with conn:
         conn.execute("UPDATE worker_tasks SET state=?, started_at_ms=? WHERE id=?",
@@ -252,7 +222,7 @@ def test_a_child_the_restart_cut_off_wakes_its_waiting_parent_once(conn, plugins
         second.service.start()
         await until(lambda: second.task(parent).state == "done")
         await until(lambda: not second.service._active)
-        assert len(second.client.chat_calls) == 1  # the parent's one answer; the child is never started again
+        assert len(second.client.chat_calls) == 1
         assert not second.service._queue and not second.service._store.resume_from_inbox(parent)
         assert conn.execute("SELECT COUNT(*) FROM task_inbox WHERE parent_task_id=? AND consumed_at_ms IS NOT NULL",
                             (parent,)).fetchone()[0] == 1

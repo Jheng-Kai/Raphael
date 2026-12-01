@@ -1,43 +1,3 @@
-"""Connector cards: the card a chat shows in its own conversation when the task in it needs an app
-that is not connected, and the one resume of that task once it is.
-
-A card is a row of `connect_cards`, bound to the turn whose task asked for the app (the model's
-`connect_app`). Its state moves only along `MOVES`:
-
-    pending ── Connect ──> authorizing ──> connected
-       ^                       |  |
-       |                       |  +──> failed (a named cause: `CAUSES`)
-       +── Connect again <─────+─────> cancelled (the owner's Cancel)
-    pending, failed or cancelled ── CARD_WAIT_MS ──> expired
-
-`integrations.card_connect {id, fields?}` answers at once and signs in in the background: through the owner's
-own Google authorization when it is configured (a loopback callback with PKCE and a `state`), else
-through Composio; with neither, the card fails with `needs_composio_key` and no browser opens. The app `google`
-(`OWN_GOOGLE`) is the owner's own Google on purpose: its card walks the Google Cloud steps and takes the Client ID and
-Client secret as `fields` (the secret goes to the vault through `connectors.google.configure`, as the Composio key and
-every other secret does), then signs in in the browser, and says which account connected. An app that
-signs in with the owner's own key or developer app (`needs` "key", "own_app") is given its `fields` by the
-window's form: they go to `connectors.connect` in memory and nowhere else (no row, no event, no log, no
-reply), and the model never sees them. A card that failed for want of something says exactly what and where
-(`needs_composio_key`, `needs_key`, `needs_own_app`, `key_rejected`), to the owner and to the member. Connected
-means the app's read tools can be called now, so a sign-in that granted less (a partial consent) is
-`scope`, never connected. `integrations.card_cancel {id}` ends a sign-in under way.
-A pending, failed or authorizing card can also be closed.
-
-A card that did not connect always says why. Every way an attempt can fail is a cause of `CAUSES`, with a retry flag
-(can pressing again help?) and a `fix` where the owner has to put something right first (`settings`: the Composio key in
-Connections; `form`: what the card asks for). The window words each cause itself; the member is told the same cause as
-data (`cause <name>: <what happened>`), so that it explains rather than says "press again". What the code cannot name is
-`unknown`, with a short technical reason (`detail`, never JSON or a trace) that the card folds under its details. The
-case that used to be bare was an attempt that failed before any request was sent: another sign-in or the connection
-list still held the connector (`busy`), the vault could not be read (`vault`), the browser could not be opened (`browser`).
-
-When every card of a turn is connected, that turn's task resumes, once (`resume`, which the agent
-supplies): the claim is one conditional update, so a replayed callback or a second Connect finds
-nothing to resume. A card holds no authorization URL, code, `state` or token, and none is logged; its public catalog logo is display metadata. The window is
-told of a change by `agent.turn`.
-"""
-
 import asyncio
 import json
 import logging
@@ -59,13 +19,9 @@ from ..failures import Failure, Missing, classify
 
 logger = logging.getLogger(__name__)
 
-# How long a card waits for the owner, as a question of the background does.
 CARD_WAIT_MS = 24 * 3600 * 1000
-# How long a sign-in may take to set its page up before the card says so: the card reads 等你在瀏覽器登入 from the press on, so
-# a page that never opens must end the card, not leave it waiting (one request to the service may take two minutes).
 START_S = 150
 
-# The only moves a card's state makes.
 MOVES: dict[str, tuple[str, ...]] = {
     "pending": ("authorizing", "cancelled", "expired"),
     "failed": ("authorizing", "cancelled", "expired"),
@@ -78,13 +34,11 @@ MOVES: dict[str, tuple[str, ...]] = {
 
 @dataclass(frozen=True)
 class Cause:
-    """Why a card did not connect. `said` is what happened and the one thing to do, in English, for the member (the
-    window has its own words for the owner). `retry`: pressing again can help. `fix`: what the owner puts right first."""
     name: str
     retry: bool
     kind: str
     said: str
-    fix: str = ""  # "settings": the Composio key in Connect apps (sidebar); "form": what the card asks for
+    fix: str = ""
 
 
 COMPOSIO_KEY_STEP = ('Composio\'s API key is missing. Call request_secret with connection: "composio" to show a secure card. '
@@ -93,11 +47,9 @@ COMPOSIO_KEY_STEP = ('Composio\'s API key is missing. Call request_secret with c
 
 
 CAUSES: dict[str, Cause] = {cause.name: cause for cause in (
-    # Nothing was sent: the attempt never left this PC.
     Cause("busy", True, "network", "Another sign-in, or the list of connections, was still working on this PC, so nothing was sent. Wait a moment, then press Connect again."),
     Cause("vault", True, "tool_broken", "Raphael could not read its secure key store on this PC, so nothing was sent. Check that Windows Credential Manager works, then press Connect again."),
     Cause("browser", True, "tool_broken", "Raphael could not open the browser for the sign-in. Open a browser on this PC, then press Connect again."),
-    # This PC and the service.
     Cause("network", True, "network", "This PC could not reach the service (offline, a firewall or a proxy). Check the connection, then press Connect again."),
     Cause("no_answer", True, "timeout", "The service did not answer in time. Try again in a moment."),
     Cause("service_down", True, "server", "The service reported a fault on its own side. Try again later."),
@@ -108,7 +60,6 @@ CAUSES: dict[str, Cause] = {cause.name: cause for cause in (
     Cause("bad_response", True, "tool_broken", "The service answered in a form Raphael cannot read. Try again; if it keeps happening the service may have changed."),
     Cause("address", True, "tool_broken", "The service sent a sign-in address that does not belong to it, so Raphael did not open it. Try again."),
     Cause("not_allowed", False, "permission_denied", "Composio does not allow this app for the owner's project. The owner can allow it in the Composio dashboard."),
-    # The keys and the owner's own setup.
     Cause("needs_composio_key", False, "auth_expired", COMPOSIO_KEY_STEP),
     Cause("key_refused", False, "auth_expired", "Composio refused its API key. The owner checks or replaces it in Connect apps (sidebar).", "settings"),
     Cause("not_configured", False, "auth_expired", "Raphael's own Google sign-in is not set up.", "settings"),
@@ -117,12 +68,10 @@ CAUSES: dict[str, Cause] = {cause.name: cause for cause in (
     Cause("key_rejected", False, "auth_expired", "The app did not accept the key the owner entered. The owner enters it again on the card.", "form"),
     Cause("needs_own_google", False, "auth_expired", "The owner's own Google needs the Client ID and Client secret of a Desktop client from their Google Cloud project, entered on the card.", "form"),
     Cause("client_rejected", False, "auth_expired", "Google did not accept the Client ID or Client secret. The owner checks them in Google Cloud and enters them again on the card.", "form"),
-    # A server of the owner's own (n8n).
     Cause("needs_server_fields", False, "auth_expired", "The server's address and access token are missing; the card asks for both.", "form"),
     Cause("server_address", False, "invalid_request", "The server address is not valid. The owner copies it again from the server's MCP settings.", "form"),
     Cause("server_auth", False, "auth_expired", "The server did not accept the access token. The owner copies a current one from the server's MCP settings.", "form"),
     Cause("server_unreachable", True, "network", "The server could not be reached. Check that it is running and that the address on the card is right."),
-    # The sign-in itself.
     Cause("denied", True, "permission_denied", "The owner declined access in the browser."),
     Cause("timeout", True, "timeout", "The sign-in was not finished in time."),
     Cause("state", True, "auth_expired", "The answer to the sign-in did not match this attempt, so it was ignored. Start the sign-in again."),
@@ -135,10 +84,7 @@ CAUSES: dict[str, Cause] = {cause.name: cause for cause in (
     Cause("interrupted", True, "cli_stopped", "The sign-in was cut off before it finished. Try again."),
     Cause("unknown", True, "unknown", "Raphael could not tell why it did not connect."),
 )}
-# A Mac says its own words for its key store and itself (`system_words`).
 CAUSES = {name: replace(cause, said=for_this_system(cause.said)) for name, cause in CAUSES.items()}
-# What a provider calls a failure, as the cause the owner is told. The few that depend on more than their name (a status,
-# where it happened, a message) are decided in `_cause_of`.
 _RAW = {
     "denied": "denied", "access_denied": "denied", "timeout": "timeout", "expired": "timeout", "state": "state",
     "missing_scopes": "scope", "scope": "scope", "not_configured": "not_configured", "missing_key": "needs_composio_key",
@@ -150,11 +96,9 @@ _RAW = {
     "mcp_unavailable": "mcp_unavailable", "failed": "signin_failed", "inactive": "signin_failed", "revoked": "signin_failed",
     "cancelled": "interrupted", "interrupted": "interrupted", "needs_own_google": "needs_own_google",
 }
-# The failures that are the owner's to put right, each with a place in the window to do it.
 SETUP = frozenset(("needs_composio_key", "key_refused", "needs_key", "needs_own_app", "key_rejected", "needs_own_google", "client_rejected"))
 WHERE = "Connect apps (sidebar)"
 DETAIL_CHARS = 140
-# The steps of the owner's own Google, for the member to explain; the card shows the same in the window's language.
 GOOGLE_STEPS = (
     "Open console.cloud.google.com and create a project, or pick one.",
     "In APIs & Services > Library, turn on the Gmail API and the Google Calendar API.",
@@ -167,20 +111,17 @@ GOOGLE_STEPS = (
 
 
 def short(text: object, limit: int = DETAIL_CHARS) -> str:
-    """A provider's own words for the card: one line, without the marks of what was taken out of it, at most `limit` characters."""
     text = re.sub(r"\[(?:email|url|redacted|credential|profile path)\]", " ", str(text or ""))
     text = " ".join(text.split())
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
 def _technical(raw: str, status) -> str:
-    """The short reason for what could not be named: its word and status, never the provider's text, JSON or a trace."""
     word = " ".join(re.sub(r"[^\w .-]", " ", raw).split())[:60]
     return " · ".join(part for part in (word, f"HTTP {status}" if status else "") if part)
 
 
 def _cause_of(raw: str, *, status=None, stage: str = "", message: str = "", via: str = "") -> tuple[str, str]:
-    """(cause, detail) of a failure the connectors reported as `raw`: a `ConnectorFailure` kind, or the state an account ended in."""
     status = status if type(status) is int else None
     if raw == "auth":
         return ("key_refused" if via == "composio" else "client_rejected"), ""
@@ -196,7 +137,6 @@ def _cause_of(raw: str, *, status=None, stage: str = "", message: str = "", via:
 
 
 def _pack(cause: str, detail: str = "") -> str:
-    """The card's `error` column holds the cause and, after a colon, the short detail that goes with it."""
     return f"{cause}:{detail}" if detail else cause
 
 
@@ -221,7 +161,7 @@ class Card:
     state: str
     error: str
     tool_count: int | None
-    done: tuple[tuple[str, str], ...]  # (tool key, argument digest) of what the task did before it asked
+    done: tuple[tuple[str, str], ...]
     created_at_ms: int
     expires_at_ms: int
     resumed: bool
@@ -235,8 +175,6 @@ class Card:
 
     @property
     def cause(self) -> str:
-        """Why it failed, as a cause of `CAUSES` ('' while it has not failed). A word an old row carries that no cause
-        names is `unknown`, with no reason to show."""
         cause = _unpack(self.error)[0]
         return cause if not cause or cause in CAUSES else "unknown"
 
@@ -245,7 +183,6 @@ class Card:
         return _unpack(self.error)[1] if self.cause else ""
 
     def view(self) -> dict:
-        """The card as the window draws it. One that timed out has nothing left to set up."""
         error = "skipped" if self.error == "skipped" else _shown_error(self.cause, self.app)
         failed = self.state == "failed" and error in CAUSES
         return {"id": self.id, "app": self.app, "name": self.name, "logo": self.app_logo, "state": self.state,
@@ -256,7 +193,6 @@ class Card:
 
 
 def _shown_error(error, app):
-    """`not_configured` is about Raphael's own Google sign-in: any other app waits for the Composio key."""
     google = app in APPS and APPS[app].provider == "google"
     return "needs_composio_key" if error == "not_configured" and not google else error
 
@@ -279,9 +215,6 @@ def _card(row: sqlite3.Row) -> Card:
 
 
 class CardStore:
-    """The cards, in the database. A sign-in that was under way when the core last ended is over:
-    such a card is `failed` with `interrupted`, from which it can be connected again."""
-
     def __init__(self, conn: sqlite3.Connection, now_ms: Callable[[], int] = wall_clock_ms,
                  wait_ms: int = CARD_WAIT_MS) -> None:
         self._conn, self._now_ms, self._wait_ms = conn, now_ms, wait_ms
@@ -291,7 +224,6 @@ class CardStore:
 
     def open(self, *, turn_id: int, member_id: int, conversation_id: int | None, app: str, language: str,
              reconnect: bool, done: Iterable[tuple[str, str]] = (), app_name: str = "", provider: str = "google", app_logo: str = "") -> Card:
-        """The card of `app` for `turn_id`: a new one, or the one the turn has (a task asks once per app)."""
         now = self._now_ms()
         with self._conn:
             self._conn.execute(
@@ -304,7 +236,6 @@ class CardStore:
         return _card(row)
 
     def expire_due(self) -> None:
-        """Cards whose time ran out while they waited for the owner are expired."""
         now = self._now_ms()
         with self._conn:
             self._conn.execute("UPDATE connect_cards SET state='expired', updated_at_ms=?"
@@ -328,7 +259,6 @@ class CardStore:
         return found
 
     def move(self, card_id: str, to: str, *, error: str = "", tool_count: int | None = None) -> Card | None:
-        """Move a card to `to` from a state that may move there; None (and nothing changed) otherwise."""
         sources = [state for state, targets in MOVES.items() if to in targets]
         with self._conn:
             moved = self._conn.execute(
@@ -338,7 +268,6 @@ class CardStore:
         return self.get(card_id) if moved else None
 
     def claim_resume(self, turn_id: int) -> bool:
-        """True once, when every card of the turn is connected and its task has not resumed yet."""
         with self._conn:
             return self._conn.execute(
                 "UPDATE connect_cards SET resumed_at_ms=? WHERE turn_id=? AND resumed_at_ms IS NULL"
@@ -347,8 +276,6 @@ class CardStore:
 
 
 class _Failed(Exception):
-    """An attempt that did not connect, as the cause the card names and the short detail that goes with it."""
-
     def __init__(self, kind: str, detail: str = "") -> None:
         super().__init__(kind)
         self.kind = kind
@@ -356,10 +283,6 @@ class _Failed(Exception):
 
 
 class ConnectorCards:
-    """The cards' flow. `router` calls the connectors' own sign-in methods (their lock and their
-    value-free failures included); `connectors` says which tools can be called now; `resume`, set by
-    the agent, carries on the task of a turn once its cards are connected."""
-
     waiting_states = ("pending", "failed", "authorizing")
 
     def __init__(self, conn: sqlite3.Connection, router, connectors, *,
@@ -379,8 +302,6 @@ class ConnectorCards:
         router.register("integrations.card_connect", self._connect)
         router.register("integrations.card_cancel", self._cancel)
 
-    # --- what the agent asks ----------------------------------------------------------------------
-
     async def resolve(self, ident):
         if not isinstance(ident, str):
             return None
@@ -391,7 +312,7 @@ class ConnectorCards:
         return next((app for app, _ in await catalog_apps(self._connectors) if app.id == ident), None)
 
     def needs_composio_key(self, app: App | None) -> bool:
-        if app is None:  # A store slug whose catalog cannot be read until the key is saved.
+        if app is None:
             return not self._connectors.vault.filled(KEY)
         return app.provider in ("composio", "google") and self._provider(app) is None
 
@@ -407,7 +328,6 @@ class ConnectorCards:
                 name = "composio" if provider and provider[0] == "connectors.connect" else app.provider
                 match = {"id": app.id, "name": app.name, "provider": name, "connected": bool(self.ready_tools(app))}
                 needs = self._needs_of(app)
-                # What adding it asks of the owner, so that the member can say so plainly before showing the card.
                 if needs != SIGN_IN and not match["connected"]:
                     match["needs"] = needs
                 matches.append(match)
@@ -416,8 +336,6 @@ class ConnectorCards:
         return {"apps": matches}
 
     def ready_tools(self, app: App) -> list[str]:
-        """The tools of `app` that can be called now, through either provider; none while its read
-        tools cannot, or when the connections cannot be read (unknown is never connected)."""
         try:
             if app.provider == "own_server":
                 server = self._own_server(app)
@@ -432,7 +350,6 @@ class ConnectorCards:
             google = [name for name in app.google_tools if self._connectors.tool_available(GOOGLE_SERVER, name)]
             if app.reads and set(app.reads) <= set(google):
                 return google
-            # The same test the count of the owner's apps makes (`ConnectorsService.ready_tools_of`).
             entry = self._connectors.store.connectors.get("composio:" + app.composio)
             if entry is not None and (ready := self._connectors.ready_tools_of(entry)):
                 return ready
@@ -441,7 +358,6 @@ class ConnectorCards:
         return []
 
     def _expired(self, app: App) -> bool:
-        """Whether the app was connected and its sign-in has run out."""
         try:
             entries = self._connectors.store.connectors
             return any(entry is not None and entry.status == "EXPIRED"
@@ -450,21 +366,17 @@ class ConnectorCards:
             return False
 
     async def verify(self, app: App) -> None:
-        """Before a card is refused because the app is connected, an app Raphael holds as connected is read at Composio once:
-        what is kept is the last read, and an account removed or ended elsewhere would leave a ready app whose tools all fail.
-        A read that cannot be made (no key, a Mac that was not asked yet, Composio unreachable) leaves what is kept."""
         slug = getattr(app, "composio", "")
         entry = self._connectors.store.connectors.get("composio:" + slug) if slug else None
         if entry is None or entry.status != "ACTIVE":
             return
         try:
             await self._connectors.watch_once()
-        except Exception as exc:  # the class only: nothing of what a failed read said is kept
+        except Exception as exc:
             logger.warning("Could not read an app's accounts: %s", type(exc).__name__)
 
     def show(self, *, turn_id: int, member_id: int, conversation_id: int | None, app: App, language: str,
              done: Iterable[tuple[str, str]] = (), reconnect: bool = False) -> Card | None:
-        """The card a task asks for, or None when the app is connected already."""
         if self.ready_tools(app) and not reconnect:
             return None
         return self.store.open(turn_id=turn_id, member_id=member_id, conversation_id=conversation_id,
@@ -472,7 +384,6 @@ class ConnectorCards:
                                app_name=app.name, provider=app.provider, app_logo=app.logo)
 
     def _needs_of(self, app: App) -> str:
-        """The public setup kind: sign-in, key, developer app or the owner's server."""
         if app.provider in ("own_server", "own_google"):
             return app.provider
         if app.provider != "composio":
@@ -483,7 +394,6 @@ class ConnectorCards:
             return SIGN_IN
 
     def view(self, card: Card) -> dict:
-        """The card as the window draws it: its own state, and what pressing Connect needs to be given."""
         known = APPS.get(card.app)
         app = known if known and known.provider == card.provider else App(card.app, card.name, "", card.app, card.provider)
         needs = self._needs_of(app)
@@ -501,14 +411,10 @@ class ConnectorCards:
 
     @staticmethod
     def _google_fields() -> list[dict]:
-        """Public form metadata only; the window words the labels and submitted values never become card state."""
         return [{"name": "client_id", "label": "Client ID", "required": True, "secret": False},
                 {"name": "client_secret", "label": "Client secret", "required": True, "secret": True}]
 
     def _google_guide(self, card: Card | None = None) -> dict:
-        """What the owner copies into Google Cloud: the return address Raphael uses and the scopes it asks for (the presets
-        of the connection when there is one), and whether a Client ID is kept already so that the card asks only for the
-        sign-in. A client Google refused is asked for again."""
         entry = self._connectors.store.connectors.get("google")
         try:
             kept = self._connectors.vault.filled(PREFIX + "client_id")
@@ -519,13 +425,11 @@ class ConnectorCards:
                 "configured": kept and not refused}
 
     def _google_account(self) -> str:
-        """The address of the Google account that signed in, when Google gave it."""
         entry = self._connectors.store.connectors.get("google")
         return str(entry.accounts[0].get("label") or "") if entry is not None and entry.accounts else ""
 
     @staticmethod
     def _server_fields() -> list[dict]:
-        """Public form metadata only; submitted values never become card state."""
         return [
             {"name": "url", "label": "MCP server address", "required": True, "secret": False,
              "description": "In n8n Settings, enable MCP access and copy the server address into this card. MCP is the connection other apps use to reach the workflows you expose in n8n."},
@@ -534,7 +438,6 @@ class ConnectorCards:
         ]
 
     async def setup_guide(self, app: App) -> dict:
-        """Give the member instructions and field names, never defaults or entered values."""
         if app.provider == "own_server":
             return {"fields": self._server_fields()}
         if app.provider == "own_google":
@@ -548,7 +451,6 @@ class ConnectorCards:
         try:
             plan = await self._connectors.toolkit({"toolkit": app.composio})
         except Exception:
-            # Showing the secure card must still work when its public guide is unavailable.
             return {"note": "The app's setup guide could not be loaded. Explain the card's fields; ask what step the owner needs help with, never for field values."}
         return {**{key: plan.get(key) for key in ("guide_url", "app_url", "redirect_url")},
                 "fields": [{key: field.get(key) for key in ("name", "label", "description", "required", "secret")}
@@ -570,7 +472,6 @@ class ConnectorCards:
         return Failure("auth_expired" if kind == "server_auth" else "network", reason)
 
     async def _connect_server(self, app: App, fields: dict | None) -> None:
-        """Only the owner's card press reaches this existing add/test path."""
         if not fields or set(fields) != {"url", "token"} or not all(value.strip() for value in fields.values()):
             raise _Failed("needs_server_fields")
         from ..integrations.config import checked_url
@@ -595,7 +496,6 @@ class ConnectorCards:
                 raise _Failed("server_auth" if tested.get("error") == "auth" else "server_unreachable")
             if not tested.get("tools"):
                 raise _Failed("scope")
-            # Refresh retains the checked schemas; enabling happens only after both checks succeed.
             refreshed = await self._router.call("integrations.refresh", {"id": identifier})
             if refreshed["server"].get("error"):
                 raise _Failed("server_unreachable")
@@ -603,7 +503,6 @@ class ConnectorCards:
         except _Failed:
             raise
         except Exception:
-            # A provider or vault exception may echo the form; never classify its raw text.
             raise _Failed("server_unreachable") from None
 
     def views(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
@@ -611,8 +510,6 @@ class ConnectorCards:
 
     def cards_of(self, turn_id: int) -> list[Card]:
         return self.store.for_turns([turn_id]).get(turn_id, [])
-
-    # --- the window's methods ---------------------------------------------------------------------
 
     def _card(self, params: dict) -> Card:
         card_id = params.get("id")
@@ -622,9 +519,6 @@ class ConnectorCards:
         return card
 
     async def _connect(self, params: dict) -> dict:
-        """Start the sign-in of a card that waits (a connected or expired card stays as it is). `fields`, for an
-        app that wants the owner's own key or developer app, are what its form asked for: they are handed on and
-        not kept."""
         card = self._card(params)
         fields = params.get("fields")
         if fields is not None and (not isinstance(fields, dict) or len(fields) > 12
@@ -664,7 +558,6 @@ class ConnectorCards:
         return moved
 
     def _provider(self, app: App) -> tuple[str, dict] | None:
-        """The sign-in to use: the owner's own Google authorization first, then Composio."""
         vault = self._connectors.vault
         if app.provider == "own_google":
             return "connectors.google.connect", {}
@@ -678,8 +571,6 @@ class ConnectorCards:
         return None
 
     async def _missing(self, kind: str, app: App) -> Failure:
-        """What a card that could not connect tells the member: exactly what is missing and where the owner adds it
-        (the same words the window shows), so that what the member says is never only "not set up"."""
         name = app.name
         if kind == "needs_own_google":
             return Failure("auth_expired", "The owner's own Google needs a Desktop client from their Google Cloud project: its Client ID and Client secret. The card "
@@ -688,7 +579,6 @@ class ConnectorCards:
         if kind == "client_rejected":
             return Failure("auth_expired", "Google did not accept the Client ID or Client secret entered on the card. The owner opens Google Cloud > Google Auth "
                                            "Platform > Clients, checks the Desktop client and enters both again on the card. Never ask for them in chat.")
-        # A Google app can also be served by the owner's own Google, which needs no Composio key.
         own = (" Or the owner can connect their own Google account instead: connect_app with the id google, which walks them through a Google Cloud client."
                if app.provider == "google" else "")
         if kind == "needs_composio_key":
@@ -702,7 +592,6 @@ class ConnectorCards:
         asks, link = "an API key", ""
         try:
             plan = await self._connectors.toolkit({"toolkit": app.composio})
-            # The labels are the catalog's words; only plain ones go into what the member reads.
             labels = [re.sub(r"[^\w .()/-]", "", field["label"])[:40].strip() for field in plan["fields"] if field["required"]]
             labels = [label for label in labels if label]
             if kind == "needs_own_app":
@@ -720,7 +609,6 @@ class ConnectorCards:
                                        f"card or with Add on {name} in {WHERE}.")
 
     def _refusal(self, method: str, result: dict) -> _Failed:
-        """The cause of a connector call that answered without connecting (`{"ok": False, "error": ...}`, or an account that ended)."""
         failure = result.get("failure")
         message = classify(failure, record=False).reason if isinstance(failure, dict) else ""
         cause, detail = _cause_of(str(result.get("error") or "unknown"), status=result.get("http_status"),
@@ -729,9 +617,6 @@ class ConnectorCards:
         return _Failed(cause, detail)
 
     async def _connect_own_google(self, fields: dict | None) -> None:
-        """The owner's own Google: the Client ID and Client secret the card was given go to the vault (`connectors.google.configure`,
-        which keeps them as it keeps the refresh token), then the browser sign-in runs. With nothing given, the client kept
-        from an earlier try is used, so that a card whose sign-in only needs pressing again asks for nothing."""
         if fields:
             client_id, secret = str(fields.get("client_id", "")).strip(), str(fields.get("client_secret", "")).strip()
             if (set(fields) - {"client_id", "client_secret"} or not client_id or not secret
@@ -742,8 +627,6 @@ class ConnectorCards:
             if result.get("ok") is False:
                 raise self._refusal("connectors.google.configure", result)
         else:
-            # The sign-in uses the Client ID now, so it is read: a store that cannot give it (a refused Keychain) is
-            # named here, before anything is sent.
             try:
                 kept = bool(self._connectors.vault.get(PREFIX + "client_id"))
             except Exception:
@@ -755,11 +638,8 @@ class ConnectorCards:
             raise self._refusal("connectors.google.connect", result)
 
     async def _signed_in(self, method: str, params: dict) -> dict:
-        """The connector's own sign-in (the one Connect apps starts), which waits for the owner in the browser once the page
-        is open. Until it is open nothing is asked of the owner: a sign-in that has not opened it within `START_S` is ended
-        (it gives back what it made) and the card says the service did not answer."""
         if method not in ("connectors.connect", "connectors.google.connect"):
-            return await self._router.call(method, params)  # a service of the store opens its own page, unseen from here
+            return await self._router.call(method, params)
         opened = self._connectors.page_opened
         opened.clear()
         call = asyncio.ensure_future(self._router.call(method, params))
@@ -791,8 +671,6 @@ class ConnectorCards:
                     else:
                         try:
                             provider = self._provider(app)
-                            # Whether a key is kept was answered without reading it; the sign-in uses it now, so it is
-                            # read: a store that cannot give it (a refused Keychain) is named before anything is sent.
                             if provider is not None:
                                 self._connectors.vault.get(KEY if provider[0] == "connectors.connect" else PREFIX + "client_id")
                         except Exception:
@@ -803,8 +681,6 @@ class ConnectorCards:
                         if method == "connectors.connect" and fields:
                             params = {**params, "fields": fields}
                         if method == "connectors.connect":
-                            # A card for an app that has accounts signs in again: the core takes the place of the ones that
-                            # stopped, and of the app's only one even if Composio still reads it as connected (connectors `_replace`).
                             if getattr(self._connectors.store.connectors.get("composio:" + params["toolkit"]), "accounts", None):
                                 params = {**params, "again": True}
                         fields = None
@@ -819,7 +695,6 @@ class ConnectorCards:
             except _Failed as failure:
                 ended = self.store.move(card.id, "failed", error=_pack(failure.kind, failure.detail))
             except Exception as exc:
-                # The class only: what an exception says may hold anything the owner typed.
                 logger.warning("A connection card could not connect: %s", type(exc).__name__)
                 ended = self.store.move(card.id, "failed", error=_pack("unknown", _technical(type(exc).__name__, None)))
             except asyncio.CancelledError:
@@ -844,7 +719,6 @@ class ConnectorCards:
             await self._failed(ended, await self._told(ended, app))
 
     async def _told(self, card: Card, app: App) -> Failure:
-        """What the member is told of a card that did not connect: the same cause the card names, as data to explain."""
         cause, detail = card.cause, card.detail
         if app.provider == "own_server":
             return self._server_failure(cause)
@@ -868,7 +742,6 @@ class ConnectorCards:
             self._notify("agent.turn", {"turn_id": card.turn_id, "member_id": card.member_id})
 
     async def idle(self) -> None:
-        """Wait until no sign-in and no resume is under way (for a test or a scenario that reads back)."""
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
 

@@ -25,7 +25,7 @@ test("while the window starts up, a roster answered a moment ago answers the sam
   await api.membersList("en");
   await api.membersList("en");
   expect(asked("members.list")).toBe(1);
-  await api.membersList("zh-TW");  // another language is another read
+  await api.membersList("zh-TW");
   expect(asked("members.list")).toBe(2);
 });
 
@@ -43,7 +43,6 @@ test("a change made since, or an event heard since the read was asked, makes it 
   await api.membersList();
   expect(asked("members.list")).toBe(3);
 
-  // The microphone's loudness says nothing about the roster: the answer just read still stands.
   handlers[0]!({ type: "Level" });
   await api.membersList();
   expect(asked("members.list")).toBe(3);

@@ -1,16 +1,3 @@
-"""JSON-RPC 2.0 in both directions over lines, for the core and the worker to talk.
-
-`stdio_server.serve` answers requests and ignores responses, because the app never waits for the
-core to ask it something. The core and its worker do ask each other: the core sends `task.run` and
-waits for the report, while the worker, meanwhile, sends `host.chat` and `host.tool` and waits for
-the answers. A `Peer` is one end of that: it sends requests and notifications, answers those it is
-sent, and matches the responses it gets to the requests it made.
-
-It knows nothing of lines on a pipe: `serve` reads from any async iterator of lines, and the
-`write` it is made with takes one compact JSON document and frames it. Never log a message or its
-params here: they carry the task.
-"""
-
 import asyncio
 import contextlib
 import json
@@ -37,19 +24,14 @@ Handler = Callable[[dict], Awaitable[Any]]
 
 
 class PeerClosed(Exception):
-    """The other end is gone (its output ended, or this end was closed), so no answer will come."""
+    pass
 
 
 def encode(message: dict) -> str:
-    """One message as a compact, ASCII-only JSON document (no newline: the sink frames it)."""
     return json.dumps(message, separators=(",", ":"), allow_nan=False)
 
 
 class Peer:
-    """One end of a conversation in JSON-RPC. `write` sends one encoded message; it is called from
-    the event loop only. Handlers are registered by method name; a request is answered with the
-    handler's result, or with its `RpcError`, and a notification is run and never answered."""
-
     def __init__(self, write: Callable[[str], None]) -> None:
         self._write = write
         self._handlers: dict[str, Handler] = {}
@@ -74,7 +56,6 @@ class Peer:
             line = encode(message)
         except (TypeError, ValueError):
             if "id" in message and "method" not in message:
-                # A reply that cannot be encoded must still be answered.
                 line = encode(
                     error_response(message["id"], RpcError(INTERNAL_ERROR, "Reply is not JSON"))
                 )
@@ -82,12 +63,10 @@ class Peer:
                 raise
         try:
             self._write(line)
-        except (OSError, ValueError) as exc:  # a pipe that was closed on us
+        except (OSError, ValueError) as exc:
             raise PeerClosed from exc
 
     async def request(self, method: str, params: dict | None = None) -> Any:
-        """Call `method` on the other end and wait for the answer. RpcError if it answers with an
-        error, PeerClosed if the conversation ends first. Cancelling the wait forgets the request."""
         if self._closed:
             raise PeerClosed
         self._next_id += 1
@@ -101,13 +80,10 @@ class Peer:
             self._pending.pop(request_id, None)
 
     def notify(self, method: str, params: dict) -> None:
-        """Tell the other end something. Nothing comes back; a closed conversation is ignored."""
         with contextlib.suppress(PeerClosed):
             self._send(notification(method, params))
 
     async def serve(self, lines: AsyncIterator[str]) -> None:
-        """Handle what comes in until `lines` ends, then close: everything still waited for fails
-        with PeerClosed and the handlers still running are cancelled."""
         try:
             async for line in lines:
                 if line.strip():
@@ -140,7 +116,7 @@ class Peer:
             return
         future = self._pending.get(msg.get("id"))  # type: ignore[arg-type]
         if future is None or future.done():
-            return  # a late answer to a request nobody waits for any more
+            return
         if "error" in msg and isinstance(msg["error"], dict):
             error = msg["error"]
             code = error.get("code")
@@ -172,7 +148,7 @@ class Peer:
             return
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # the type only: its message could hold the task
+        except Exception as exc:
             logger.warning("The handler of %s failed: %s", method, type(exc).__name__)
             self._reply(msg, error_response(msg.get("id"), RpcError(INTERNAL_ERROR, "Failed")))
             return
@@ -180,6 +156,6 @@ class Peer:
 
     def _reply(self, msg: dict, reply: dict) -> None:
         if "id" not in msg:
-            return  # a notification is never answered
+            return
         with contextlib.suppress(PeerClosed):
             self._send(reply)

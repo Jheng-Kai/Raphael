@@ -1,16 +1,8 @@
-// The tabs of the slime picker (member-dialogs.ts `openAvatarPicker`): one row of the groups across the top, as the app's
-// small pill tabs, and under it only the open group's slimes. The panels stand on one another in one place (slime.ts
-// `slimePickerHTML`), so a press on a tab changes what shows and nothing about the size or the place of the picker.
-
 import { t } from "./i18n";
 import { clearLayerForward } from "./nav-history";
 import { SLIME_GROUPS, slimeGroupName, slimeGroupOf, slimeGroupSwatch, slimePickerHTML as slimePanelsHTML, type SlimeGroup } from "./slime";
 import { esc } from "./ui";
 
-/**
- * The tab row: the colour families as a row of swatches, as a colour row is (R-SLIME-PICK-01), exactly one chosen with a
- * ring. A swatch carries no words: its family's name is its accessible name and its tooltip.
- */
 export function slimeTabsHTML(open: SlimeGroup): string {
   const one = (group: SlimeGroup): string => {
     const on = group === open, name = esc(slimeGroupName(group));
@@ -20,16 +12,11 @@ export function slimeTabsHTML(open: SlimeGroup): string {
   return `<div class="mb-slime-tabs"><div class="mb-slime-tablist" role="tablist" aria-label="${esc(t("settings.avatar"))}">${SLIME_GROUPS.map(one).join("")}</div></div>`;
 }
 
-/**
- * The whole picker, laid out as a colour picker is: the slimes of the open family, then the row of swatches under them, and
- * nothing above (R-SLIME-PICK-01). It opens on the family that holds the face it starts from.
- */
 export function slimePickerHTML(avatar: string | null | undefined, esc: (text: string) => string): string {
   const open = slimeGroupOf(avatar);
   return `<div class="mb-slime-panels">${slimePanelsHTML(avatar, esc, open)}</div>` + slimeTabsHTML(open);
 }
 
-/** Shows `group`: its tab is the chosen one and its panel the open one. Nothing is measured, so nothing moves. */
 export function selectSlimeTab(root: ParentNode, group: string, focus = false): void {
   for (const tab of root.querySelectorAll<HTMLElement>("[data-slime-tab]")) {
     const on = tab.dataset.slimeTab === group;
@@ -43,16 +30,9 @@ export function selectSlimeTab(root: ParentNode, group: string, focus = false): 
     panel.toggleAttribute("inert", !on);
   }
   const panels = root.querySelector<HTMLElement>(".mb-slime-panels");
-  // A group is read from its top; when the place scrolls (the largest group does not fit a short window) that is its own scroll.
   if (panels) panels.scrollTop = 0;
 }
 
-/**
- * The keys of the picker (the popover gives them first): Left and Right move between the swatches and open the one they
- * reach, Home and End go to the first and the last, Up goes into the open family above (to the chosen slime, else its last)
- * and Down to its first. The slimes keep the popover's own keys otherwise (Up and Down step through them and on to the
- * chosen swatch, Escape closes), now over the open family alone.
- */
 export function slimeKeys(root: HTMLElement, event: KeyboardEvent): boolean {
   const target = event.target;
   if (!(target instanceof HTMLElement) || !root.contains(target)) return false;

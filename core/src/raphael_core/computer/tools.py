@@ -1,23 +1,3 @@
-"""The tools of a run on the owner's desktop, as the model is offered them.
-
-Each is a `ToolSpec`: a name, what it is for, the JSON schema of its arguments, and where it may be
-offered. Every one of them `needs_presence`: it acts on the desktop the owner sits at, so it is
-offered only to a run that a request made at this computer started (the fast, foreground lane),
-never to the background worker, a scheduled job or a message from a phone. `PRESENCE_TOOLS` is the
-list the worker's snapshot and the gate check against (`background.snapshot`, `agent.gate`).
-
-- `computer_apps`: the windows of the apps that are open;
-- `computer_open`: open an app of the Start menu by its name;
-- `computer_look`: a snapshot of one window (asks the owner first, for an app not allowed yet);
-- `computer_act`: one step in a window (click, type, keys, scroll, focus), after which the model
-  is shown the window again;
-- `computer_hand_over`: the next step is the owner's (a sign-in, a password, a payment, an
-  administrator's prompt), and the run stops there.
-
-A later phase adds a `computer_see` (a screenshot for a vision model) beside `computer_look`; the
-run's dispatch has the place for it.
-"""
-
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -29,9 +9,6 @@ FAST = "fast"
 
 @dataclass(frozen=True)
 class ToolSpec:
-    """One tool: `name`, `description` and the JSON schema of its `parameters`, and the lanes it
-    may be offered in. `needs_presence`: only while the owner is at this computer."""
-
     name: str
     description: str
     parameters: dict[str, Any]
@@ -39,7 +16,6 @@ class ToolSpec:
     needs_presence: bool = True
 
     def definition(self) -> dict[str, Any]:
-        """The tool in the chat format the model is offered it in."""
         return {
             "type": "function",
             "function": {
@@ -130,10 +106,6 @@ HAND_OVER = ToolSpec(
 TOOLS = (APPS, OPEN, LOOK, ACT, HAND_OVER)
 PRESENCE_TOOLS = frozenset(spec.name for spec in TOOLS if spec.needs_presence)
 
-# The names the gate knows the steps of a run by, and their tiers: reading is T0, a step T1, a
-# step that sends, deletes or buys (`computer_act_final`) and the use of an app not yet allowed
-# (`computer_use_app`) T2, which pass the gate only with the approval of their question. None of
-# them passes for the background worker (`agent.gate.ToolGate.check`).
 USE_APP = "computer_use_app"
 ACT_FINAL = "computer_act_final"
 GATE_TIERS = {
@@ -148,5 +120,4 @@ GATE_TIERS = {
 
 
 def definitions() -> list[dict[str, Any]]:
-    """The tools of a run, in a fixed order, in the chat format."""
     return [spec.definition() for spec in TOOLS]

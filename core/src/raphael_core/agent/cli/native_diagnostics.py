@@ -1,5 +1,3 @@
-"""Redacted diagnostics for opted-in, unpackaged native test runs only."""
-
 import json
 import logging
 import os
@@ -34,7 +32,6 @@ def redact(value, secrets=()):
             value = value.replace(representation, "[redacted]")
     value = scrub(value)
     value = re.sub(r"[A-Za-z0-9_+/=.-]{32,}", "[redacted]", value)
-    # URLs may contain credentials or OAuth state; never retain their contents.
     value = re.sub(r"https?://[^\s\"'<>]+", "[url redacted]", value)
     return value
 

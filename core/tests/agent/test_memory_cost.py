@@ -1,5 +1,3 @@
-"""Synthetic foreground spending guards and native CLI input measurements."""
-
 import json
 from dataclasses import replace
 
@@ -51,7 +49,6 @@ async def test_raising_monthly_cap_allows_the_same_foreground_request(make_rig, 
 
 
 async def test_no_monthly_limit_never_blocks_a_foreground_request(make_rig, client):
-    # 不設上限 (null) is the default of a new install: however much the month cost, the answer goes on.
     rig = make_rig()
     rig.spend.record(purpose="agent", model="synthetic", cost_usd=1000.0, prompt_tokens=1, completion_tokens=1)
     rig.settings.set("monthly_limit_usd", 5)

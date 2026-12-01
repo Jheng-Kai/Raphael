@@ -1,5 +1,3 @@
-"""One isolated Codex subscription image turn; no key, shell or provider fallback."""
-
 import asyncio
 import json
 import logging
@@ -14,14 +12,12 @@ from .drivers import CODEX_ISOLATION, toml_value
 from .models import read_settings
 from .process import Child, PrivateFiles
 
-# The window reserves cli: references for its answer-only CLI catalog.
 REFERENCE = "@codex:gpt-image-2"
 NAME = "Codex (subscription)"
 logger = logging.getLogger(__name__)
 
 
 def environment(source):
-    """Keep the existing CLI login in place; remove alternate credentials and endpoints."""
     return {key: value for key, value in source.items()
             if not any(word in key.upper() for word in (
                 "API_KEY", "ACCESS_TOKEN", "AUTH_TOKEN", "BASE_URL", "API_BASE", "API_KEY_HELPER"))
@@ -49,7 +45,6 @@ class CodexImages:
         return Path(self.brains.environ.get("CODEX_HOME") or self.brains.home / ".codex")
 
     async def refresh(self):
-        """The CLI knows its login mode even when it keeps credentials outside auth.json."""
         async with self._probe_lock:
             status = await self._login_status()
             if self.brains.disconnected("codex"):
@@ -90,7 +85,6 @@ class CodexImages:
             await child.kill()
 
     async def generate(self, prompt, *, square=False, charge=None):
-        # Serialize readiness and this turn; cancellation always owns its own child tree.
         async with self._lock:
             if not await self.refresh():
                 raise ServiceError("auth_expired", service="codex")
@@ -159,7 +153,6 @@ class CodexImages:
                                        else "bad_response", service="codex")
                 if self.brains.disconnected("codex"):
                     raise ServiceError("auth_expired", service="codex")
-                # Never follow model-written paths or scan another session's output.
                 root = self._home() / "generated_images" / thread
                 return await asyncio.to_thread(self._image, root)
             except TimeoutError:

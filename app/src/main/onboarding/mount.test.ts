@@ -35,7 +35,6 @@ const api = vi.hoisted(() => ({
   membersCreate: vi.fn(),
 }));
 vi.mock("../api", () => api);
-// The picker of the window's language answers at once with the language the test names.
 const chosen = vi.hoisted(() => ({ language: "fr" }));
 vi.mock("../language-picker", async (original) => ({
   ...(await original<typeof import("../language-picker")>()),
@@ -82,13 +81,11 @@ const open = async (): Promise<void> => {
   await flush();
 };
 const text = (selector: string): string => root.querySelector(selector)?.textContent ?? "";
-/** The first slime's name, typed as the owner types it (its way on waits for one). */
 const nameFirst = (name: string): void => {
   const field = root.querySelector<HTMLInputElement>("#ob-first-name")!;
   field.value = name;
   field.dispatchEvent(new Event("input", { bubbles: true }));
 };
-/** From the welcome past the first slime, named, to the AI tools. */
 const toTools = async (): Promise<void> => {
   await press('[data-ob="next"]');
   nameFirst("Mochi");
@@ -106,7 +103,6 @@ test.each(navInputs)("%s can retrace guide steps, and back at the first step lea
   expect(root.dataset.step).toBe("slime");
   pressLayer(input);
   pressLayer(input);
-  // One stray press never skips the first-run guide (R-NAV-02).
   expect(root.dataset.step).toBe("welcome");
   expect(done).not.toHaveBeenCalled();
   expect(setDevice).not.toHaveBeenCalledWith({ onboarded: true });
@@ -200,7 +196,6 @@ describe("the guide", () => {
       expect(setDevice).toHaveBeenLastCalledWith({ ui_language: language });
       expect(api.settingsSet).toHaveBeenCalledWith("languages", [spoken]);
     }
-    // A core that cannot take it leaves the default; the window's language is changed all the same.
     chosen.language = "de";
     api.settingsSet.mockRejectedValueOnce(new Error("the core is not running"));
     await press('[data-ob="lang"]');
@@ -236,22 +231,18 @@ describe("the guide", () => {
     await open();
     const foot = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".ob-foot .btn")];
     expect(foot().map((control) => control.dataset.ob)).toEqual(["next"]);
-    // The welcome's row is its one worded pill, not the steps' pair.
     expect(root.querySelector(".ob-foot .ob-actions")!.classList.contains("ob-pair")).toBe(false);
     expect(text('[data-ob="next"]')).toBe("Start");
     for (const step of ["slime", "tools", "services", "abilities"]) {
       if (step === "tools") nameFirst("Mochi");
       await press('[data-ob="next"]');
       expect(root.dataset.step).toBe(step);
-      // Exactly two controls, the way back first and the primary after it (also the tab order), in the row that keeps
-      // them together in the middle.
       const [back, primary, ...more] = foot();
       expect(more).toHaveLength(0);
       expect(root.querySelector(".ob-foot .ob-actions")!.classList.contains("ob-pair")).toBe(true);
       expect(back!.dataset.ob).toBe("back");
       expect(primary!.dataset.ob).toBe("next");
       expect(primary!.classList.contains("pri")).toBe(true);
-      // Neither has words: each is a drawing, named for assistive tech and in its tooltip.
       for (const control of [back!, primary!]) {
         expect(control.classList.contains("icon")).toBe(true);
         expect(control.textContent).toBe("");
@@ -260,7 +251,6 @@ describe("the guide", () => {
       }
       expect(back!.getAttribute("aria-label")).toBe("Back");
       expect(primary!.getAttribute("aria-label")).toBe(step === "abilities" ? "Start using Raphael" : "Next");
-      // Back uses the shared round control and the forward action has its own icon.
       expect(back!.classList.contains("back-button")).toBe(true);
       expect(primary!.classList.contains("ob-tri")).toBe(step !== "abilities");
       expect(back!.querySelector("svg.i")!.innerHTML).not.toBe(primary!.querySelector("svg.i")!.innerHTML);
@@ -277,7 +267,6 @@ describe("the guide", () => {
     expect(root.dataset.step).toBe("tools");
     await press('.ob-foot [data-ob="back"]');
     expect(root.dataset.step).toBe("slime");
-    // What was typed stays when the owner comes back to it.
     expect(root.querySelector<HTMLInputElement>("#ob-first-name")!.value).toBe("Mochi");
     await press('.ob-foot [data-ob="back"]');
     expect(root.dataset.step).toBe("welcome");
@@ -344,7 +333,6 @@ describe("the first slime", () => {
     await flush();
     expect(api.membersCreate).toHaveBeenCalledExactlyOnceWith({ name: "Mochi", avatar: "slime:horns-red" });
     expect(root.dataset.step).toBe("tools");
-    // Back and on again with nothing changed sends nothing again.
     await press('.ob-foot [data-ob="back"]');
     await press('[data-ob="next"]');
     expect(api.membersCreate).toHaveBeenCalledTimes(1);
@@ -365,7 +353,6 @@ describe("the first slime", () => {
     saved({ member: { id: 7 }, routine_offer: null });
     await flush();
     expect(root.dataset.step).toBe("slime");
-    // The name can be changed again once the save is done.
     expect(root.querySelector<HTMLInputElement>("#ob-first-name")!.disabled).toBe(false);
   });
 
@@ -495,7 +482,6 @@ describe("step 2: the services", () => {
   });
 
   test("a catalog that cannot be read offers another try", async () => {
-    // The read that began with the guide and the one that the step makes when it finds that one failed.
     api.integrationsCatalog.mockRejectedValueOnce(new Error("down")).mockRejectedValueOnce(new Error("down"));
     await toServices();
     expect(root.querySelector('[data-ob="conn-reload"]')).not.toBeNull();
@@ -505,7 +491,6 @@ describe("step 2: the services", () => {
 
   test("the store is read from the guide's first page, so the step opens on its apps and never on a lone spinner", async () => {
     await open();
-    // Nothing of the services step is on screen, and its apps are already being read.
     expect(root.dataset.step).toBe("welcome");
     expect(api.integrationsCatalog).toHaveBeenCalledTimes(1);
     expect(api.connectorsStatus).toHaveBeenCalledTimes(1);
@@ -517,7 +502,6 @@ describe("step 2: the services", () => {
     expect(root.dataset.step).toBe("services");
     expect(root.querySelector(".spin")).toBeNull();
     expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion", "github"]);
-    // The step did not read it again.
     expect(api.integrationsCatalog).toHaveBeenCalledTimes(1);
   });
 
@@ -567,7 +551,6 @@ describe("step 2: the services", () => {
       await vi.advanceTimersByTimeAsync(100);
       await opened;
       expect(root.querySelector("#ob-conn .spin")).not.toBeNull();
-      // It waits as long as the core would (SERVICES_WAIT_MS, R-LIMIT-02), then offers another try.
       await vi.advanceTimersByTimeAsync(600_000);
       expect(root.querySelector('[data-ob="conn-reload"]')).not.toBeNull();
       root.querySelector<HTMLElement>('[data-ob="conn-reload"]')!.click();
@@ -678,7 +661,6 @@ describe("step 3: the abilities", () => {
     expect(page.every(([, node]) => node)).toBe(true);
     const same = (): void => { for (const [selector, node] of page) expect(root.querySelector(selector), selector).toBe(node); };
     await press('[data-svc="open"][data-id="vision"]');
-    // As in Settings, the ability's choice of service is a page in the card, in place of the list, with no dimmed layer.
     expect(root.querySelector(".ob-card #svc-dialog[data-tab-page]")).not.toBeNull();
     expect(root.querySelector(".cs-scrim")).toBeNull();
     same();

@@ -1,12 +1,3 @@
-// An email card: when a member writes an email for the owner it is not sent, it is a draft in the owner's private
-// chat: 寄件者 (the app that sends it), 收件者, 副本, 主旨 and the body, all editable, with 傳送 and 捨棄. Only 傳送
-// sends it, once, and the version the card holds is the one that goes (each edit makes a new version with a new
-// digest; the core sends the digest it is given and no other). 捨棄 changes nothing outside the app. A member can
-// offer the draft to a colleague with a choice card (「這封回信可以交給…寄嗎？」); on yes the first chat keeps one
-// centred line and the same version is editable in the colleague's chat. Handing a draft over never sends it.
-// Every state comes from the core (`agent.drafts`). What the owner types lives in the fields only until it is
-// saved as a version (`mail-actions.ts`); a card drawn again takes it from the old field to the new one (`carryMail`).
-
 import { cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML } from "./card";
 import { noticeHTML } from "./missing";
 import { NAME, eventLineHTML } from "./event-line";
@@ -21,7 +12,6 @@ import { btn, esc, ico, sel } from "./ui";
 
 const plain = (key: MessageKey): string => (t as (key: MessageKey) => string)(key);
 
-/** The fields the owner edits, in the order the card shows them. */
 export const MAIL_FIELDS = ["to", "cc", "subject", "body"] as const;
 export type MailField = (typeof MAIL_FIELDS)[number];
 
@@ -34,15 +24,12 @@ const ERRORS: Record<string, MessageKey> = {
   interrupted: "mail.errInterrupted",
 };
 
-/** What the page gives the card besides the draft: the small face of a colleague, where it draws one. */
 export interface MailLook {
   memberFace?: (id: number, size?: number) => string;
 }
 
-/** Whether the owner can still edit it: a draft, or a send of it that failed (an edit makes a new version, which can go). */
 export const mailEditable = (draft: MailDraftCard): boolean => draft.state === "draft" || draft.state === "failed";
 
-/** Why it was not sent, in words; "" when nothing is wrong. */
 export function mailErrorText(draft: MailDraftCard): string {
   if (draft.kind === "slack") {
     if (draft.state === "failed") return t("slack.errFailed");
@@ -55,12 +42,10 @@ export function mailErrorText(draft: MailDraftCard): string {
   return plain(ERRORS[draft.error] ?? "mail.errOther");
 }
 
-/** The mark of the app that sends it: its own, bare, when it is a known one, else an envelope. */
 export function senderMarkHTML(name: string): string {
   return name && (serviceIconOf({ name }) || appLogo(name)) ? connectionMarkHTML(name) : `<span class="mono md" aria-hidden="true">${ico("mail")}</span>`;
 }
 
-/** The recipients as one short line: the first, and how many more. */
 function recipientsLine(to: string): string {
   const all = to.split(/[,;\s]+/u).filter(Boolean);
   return all.length > 1 ? `${all[0]} +${all.length - 1}` : all[0] ?? "";
@@ -84,7 +69,6 @@ function senderRow(draft: MailDraftCard, editable: boolean): string {
   return `<div class="mail-row"><span class="mail-k">${esc(label)}</span>${control}</div>`;
 }
 
-/** The editable card, or while it is sent, the same card with its fields still and a ring. */
 function editableHTML(draft: MailDraftCard): string {
   const editable = mailEditable(draft), sending = draft.state === "sending", failed = draft.state === "failed";
   const uncertain = failed && draft.error === "outcome_unknown";
@@ -105,10 +89,8 @@ function editableHTML(draft: MailDraftCard): string {
   });
 }
 
-/** A draft that is over, in one quiet line: what it was about and what became of it. */
 function settledHTML(draft: MailDraftCard, stopped = false): string {
   const sent = draft.state === "sent";
-  // A draft the owner's Stop discarded is its title alone: nothing of the stop is said (R-CHAT-STOP-02).
   if (stopped && !sent) return cardHTML({ title: draft.kind === "slack" ? t("slack.title") : draft.subject || plain("mail.title"), mark: senderMarkHTML(draft.from.name), status: "ready", hideStatus: true,
     cls: "mail-done", attrs: ` data-mail-card="${esc(draft.id)}" data-mail-state="${esc(draft.state)}"` });
   return cardHTML({ title: draft.kind === "slack" ? t("slack.title") : draft.subject || plain("mail.title"), mark: senderMarkHTML(draft.from.name), status: sent ? "done" : "ready",
@@ -118,7 +100,6 @@ function settledHTML(draft: MailDraftCard, stopped = false): string {
   });
 }
 
-/** The choice card of a draft offered to a colleague: they may send it, or not. Answering it never sends the mail. */
 function offerHTML(draft: MailDraftCard, _look: MailLook): string {
   if (!draft.offer || draft.state !== "draft") return "";
   const on = (act: string): string => ` data-act="${act}" data-mail="${esc(draft.id)}"`;
@@ -134,24 +115,20 @@ export function mailCardHTML(draft: MailDraftCard, look: MailLook = {}, stopped 
   return (over ? settledHTML(draft, stopped) : editableHTML(draft)) + offerHTML(draft, look);
 }
 
-/** The centred line the first chat of a draft handed to a colleague keeps: 「已轉交給 ◎ 焦媽媽」. */
 export function mailHandedLineHTML(draft: MailDraftHanded, face: string): string {
   return `<div class="conversation-event-line" data-mail-handed="${esc(draft.id)}">` +
     eventLineHTML(t("handoff.forwarded", { p0: NAME }), face, draft.holder_name) + `</div>`;
 }
 
-/** The cards a turn shows, below what it said (a draft handed on has none here: its line is outside the reply). */
 export function mailCardsHTML(turn: AgentTurn, look: MailLook = {}): string {
   return (turn.drafts ?? []).filter(draft => turn.scope !== "room" || draft.mode !== "card" || draft.kind !== "slack").map((draft: MailDraft) => (draft.mode === "card" ? mailCardHTML(draft, look, stoppedTurn(turn)) : "")).join("");
 }
 
-/** The centred lines of the drafts this turn handed on, between the question and the reply. */
 export function mailHandedLinesHTML(turn: AgentTurn, look: MailLook = {}): string {
   return (turn.scope === "room" ? [] : turn.drafts ?? []).map((draft: MailDraft) =>
     draft.mode === "handed" ? mailHandedLineHTML(draft, look.memberFace?.(draft.holder_id, 18) ?? "") : "").join("");
 }
 
-/** What the card's fields hold now: the owner's words, saved or not, and the app they chose to send with. */
 export function readMail(card: Element): { to: string; cc: string; subject: string; body: string; via: string } {
   const value = (field: MailField): string =>
     card.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-mail-field="${field}"]`)?.value ?? "";
@@ -159,7 +136,6 @@ export function readMail(card: Element): { to: string; cc: string; subject: stri
   return { to: value("to"), cc: value("cc"), subject: value("subject"), body: value("body"), via };
 }
 
-/** Whether something was typed or chosen in the card that is not in a saved version yet. */
 export function mailDirty(card: Element): boolean {
   for (const field of card.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-mail-field]")) {
     if (field.value !== field.defaultValue) return true;
@@ -168,11 +144,6 @@ export function mailDirty(card: Element): boolean {
   return from !== null && from.dataset.via !== (card as HTMLElement).dataset.from;
 }
 
-/**
- * A card drawn again keeps what the owner was typing: the words of each field that differ from the saved version go from
- * the field of `before` to the field of the same card in `after`, which takes the cursor too if the old field had it.
- * Call the result once `after` is in the page. The words pass from one field to the next and are kept nowhere else.
- */
 export function carryMail(before: Element, after: Element): () => void {
   const focused: { field: HTMLInputElement | HTMLTextAreaElement; start: number | null; end: number | null }[] = [];
   for (const old of before.querySelectorAll<HTMLElement>("[data-mail-card]")) {

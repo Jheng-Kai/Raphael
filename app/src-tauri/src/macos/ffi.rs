@@ -1,7 +1,3 @@
-//! The C functions of the macOS frameworks that the shell calls, declared as their headers declare
-//! them (CoreFoundation, CoreGraphics, ApplicationServices' accessibility API, IOKit's power
-//! management and the HIToolbox keyboard layouts). Only what is used is here.
-
 #![allow(non_upper_case_globals, non_snake_case, dead_code)]
 
 use std::ffi::c_void;
@@ -62,9 +58,7 @@ unsafe extern "C" {
     pub static kCFBooleanFalse: CFBooleanRef;
     pub static kCFRunLoopCommonModes: CFStringRef;
     pub static kCFRunLoopDefaultMode: CFStringRef;
-    /// `CFDictionaryKeyCallBacks`: version and five function pointers.
     pub static kCFTypeDictionaryKeyCallBacks: [usize; 6];
-    /// `CFDictionaryValueCallBacks`: version and four function pointers.
     pub static kCFTypeDictionaryValueCallBacks: [usize; 5];
 
     pub fn CFRetain(cf: CFTypeRef) -> CFTypeRef;
@@ -145,8 +139,6 @@ unsafe extern "C" {
     pub fn CFMachPortInvalidate(port: CFMachPortRef);
 }
 
-// ---------- CoreGraphics ----------
-
 pub type CGEventRef = *mut c_void;
 pub type CGEventSourceRef = *mut c_void;
 pub type CGEventTapProxy = *mut c_void;
@@ -202,8 +194,6 @@ pub const kCGEventFlagMaskNonCoalesced: CGEventFlags = 0x0000_0100;
 
 pub const kCGKeyboardEventAutorepeat: CGEventField = 8;
 pub const kCGKeyboardEventKeycode: CGEventField = 9;
-/// `kCGEventSourceUserData`: a number the poster may put on an event, which Raphael uses to mark
-/// the events it sends itself.
 pub const kCGEventSourceUserData: CGEventField = 42;
 pub const kCGEventSourceUnixProcessID: CGEventField = 41;
 pub const kCGEventTargetUnixProcessID: CGEventField = 40;
@@ -308,12 +298,9 @@ unsafe extern "C" {
     pub fn CGWarpMouseCursorPosition(new_cursor_position: CGPoint) -> i32;
 }
 
-/// `CGEventMaskBit(type)`.
 pub const fn event_mask(event_type: CGEventType) -> CGEventMask {
     1u64 << event_type
 }
-
-// ---------- the accessibility API (ApplicationServices / HIServices) ----------
 
 pub type AXUIElementRef = *const c_void;
 pub type AXValueRef = *const c_void;
@@ -391,12 +378,8 @@ unsafe extern "C" {
     pub fn AXValueGetValue(value: AXValueRef, the_type: u32, value_ptr: *mut c_void) -> bool;
     pub fn AXValueCreate(the_type: u32, value_ptr: *const c_void) -> AXValueRef;
 
-    /// Private, but stable since macOS 10.5 and what every window manager uses: the window
-    /// server's number of an accessibility window.
     pub fn _AXUIElementGetWindow(element: AXUIElementRef, window: *mut CGWindowID) -> AXError;
 }
-
-// ---------- IOKit power management ----------
 
 pub type IOPMAssertionID = u32;
 pub type IOReturn = i32;
@@ -414,8 +397,6 @@ unsafe extern "C" {
     pub fn IOPMAssertionRelease(assertion_id: IOPMAssertionID) -> IOReturn;
 }
 
-// ---------- HIToolbox: keyboard layouts and secure input ----------
-
 pub type TISInputSourceRef = *const c_void;
 pub type UniChar = u16;
 pub type UniCharCount = usize;
@@ -423,9 +404,7 @@ pub type OSStatus = i32;
 
 pub const kUCKeyActionDown: u16 = 0;
 pub const kUCKeyTranslateNoDeadKeysBit: u32 = 0;
-/// `optionKey >> 8`: the Option modifier as `UCKeyTranslate` takes it.
 pub const kUCOptionModifier: u32 = 0x08;
-/// `shiftKey >> 8`.
 pub const kUCShiftModifier: u32 = 0x02;
 
 #[link(name = "Carbon", kind = "framework")]
@@ -451,16 +430,12 @@ unsafe extern "C" {
     pub fn IsSecureEventInputEnabled() -> Boolean;
 }
 
-// ---------- libdispatch and pthread (libSystem) ----------
-
-/// A dispatch queue, opaque.
 #[repr(C)]
 pub struct DispatchQueue {
     _private: [u8; 0],
 }
 
 unsafe extern "C" {
-    /// The main queue (`dispatch_get_main_queue()` is this symbol's address).
     pub static _dispatch_main_q: DispatchQueue;
 
     pub fn dispatch_async_f(
@@ -471,15 +446,11 @@ unsafe extern "C" {
     pub fn pthread_main_np() -> i32;
 }
 
-// ---------- AVFoundation (only its classes are used, through the Objective-C runtime) ----------
-
 #[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
 
 #[link(name = "AppKit", kind = "framework")]
 unsafe extern "C" {}
-
-// ---------- libproc ----------
 
 pub const PROC_PIDPATHINFO_MAXSIZE: usize = 4096;
 
@@ -487,20 +458,13 @@ unsafe extern "C" {
     pub fn proc_pidpath(pid: i32, buffer: *mut c_void, buffersize: u32) -> i32;
 }
 
-// ---------- for operating the desktop (computer/ax.rs, computer/watch.rs) ----------
-
-/// `kCGEventSourceStateID`: which event source state an event came from; `1` is the keyboard and
-/// the mouse themselves (`kCGEventSourceStateHIDSystemState`).
 pub const kCGEventSourceStateID: CGEventField = 45;
-/// `kAXValueTypeAXError`: the placeholder `AXUIElementCopyMultipleAttributeValues` puts for an
-/// attribute that could not be read.
 pub const kAXValueTypeAXError: u32 = 5;
 
 pub type CGDisplayModeRef = *mut c_void;
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
-    /// `CFArrayCallBacks`: version and four function pointers.
     pub static kCFTypeArrayCallBacks: [usize; 5];
 
     pub fn CFArrayCreate(

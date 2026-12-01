@@ -8,7 +8,6 @@ import { failureExcerpt, verifyChecks } from "./verify-checks.mjs";
 
 const app = resolve(import.meta.dirname, "..");
 const execute = promisify(execFile);
-// Shared Windows worktrees can opt into a fresh process check before each boundary.
 async function waitForIdle() {
   if (process.env.RAPHAEL_VERIFY_WAIT_FOR_IDLE !== "1") return;
   if (process.platform !== "win32") throw new Error("RAPHAEL_VERIFY_WAIT_FOR_IDLE requires Windows");
@@ -24,11 +23,7 @@ async function waitForIdle() {
     await new Promise(resolve => setTimeout(resolve, 20000));
   }
 }
-/** The branch a change is measured from: origin/main, or `RAPHAEL_VERIFY_BASE` for work cut from another branch (an
- *  integration branch), so that only that work's own changes are run, not everything the branch under it changed. */
 const verifyBase = (environment = process.env) => environment.RAPHAEL_VERIFY_BASE?.trim() || "origin/main";
-/** The repository paths a change touched: everything that differs from where it left its base (committed or not), and
- *  new files git does not ignore. */
 async function changedFiles() {
   const root = resolve(app, ".."), git = async (...parameters) => (await execute("git", ["-C", root, ...parameters], { windowsHide: true, maxBuffer: 16 << 20 })).stdout;
   const base = (await git("merge-base", "HEAD", verifyBase())).trim();
@@ -75,7 +70,6 @@ if (harnessModels.length > 1 || harnessModels.some(arg => arg === "--harness-mod
   const results = [];
   let activeChild, activeCheck;
   const interrupted = signal => {
-    // Windows process.kill terminates Python without finally; let container acceptance clean itself up.
     if (activeChild && activeCheck?.name === "computer") {
       try { writeFileSync(activeCheck.env.RAPHAEL_COMPUTER_CANCEL_FILE, "cancel\n"); }
       catch (error) { console.error(`Could not notify computer acceptance to clean up: ${error.message}`); }

@@ -1,10 +1,6 @@
-//! Keeping the computer awake for the scheduler.
-
 use super::cf;
 use super::ffi::*;
 
-/// A power assertion that keeps the system from idle sleep while it is held. The display may
-/// still sleep, as with Windows' `ES_SYSTEM_REQUIRED` without `ES_DISPLAY_REQUIRED`.
 #[derive(Debug)]
 pub struct Awake(IOPMAssertionID);
 
@@ -13,7 +9,6 @@ impl Awake {
         let kind = cf::string("PreventUserIdleSystemSleep");
         let name = cf::string(reason);
         let mut id: IOPMAssertionID = 0;
-        // SAFETY: valid strings and an out pointer.
         let status = unsafe {
             IOPMAssertionCreateWithName(
                 kind.as_ptr(),
@@ -34,7 +29,6 @@ impl Awake {
 
 impl Drop for Awake {
     fn drop(&mut self) {
-        // SAFETY: the assertion is ours and released only here.
         unsafe { IOPMAssertionRelease(self.0) };
     }
 }

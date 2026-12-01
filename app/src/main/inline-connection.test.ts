@@ -21,7 +21,6 @@ test("the inline guide names its own save button in every language for keys and 
 });
 
 test("inline field hints stay on one line and the guide heading is not repeated inside its disclosure", async () => {
-  // The catalog's hint is the provider's English: an English window shows it (connection-setup.ts).
   setLocale("en");
   const {readFileSync}=await import("node:fs");
   api.connectorsToolkit.mockResolvedValue({slug:"sample",name:"Sample",needs:"key",fields:[{name:"key",label:"API Key",description:"A long catalog hint for this field",secret:true,required:true}]});
@@ -43,7 +42,6 @@ test("a reader at the latest line stays there when the card's form arrives, and 
     const scroller = document.createElement("div"); scroller.className = "ra-scroll"; document.body.append(scroller);
     const thread = document.createElement("div"); scroller.append(thread);
     thread.innerHTML = connectorCardHTML({ id: "sample", app: "sample", name: "Sample", state: "pending", needs: "key", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false });
-    // The thread grows by the form itself once it arrives.
     Object.defineProperty(scroller, "clientHeight", { configurable: true, get: () => 100 });
     Object.defineProperty(scroller, "scrollHeight", { configurable: true, get: () => thread.querySelector("[data-setup-field]") ? 1300 : 1000 });
     scroller.scrollTop = from;
@@ -71,7 +69,6 @@ test("conversation key setup stays inline and sends secrets only to its own conn
   controller.disconnect();
 });
 
-// A server of the owner's own (n8n) is set up in the conversation, in its card.
 test("an own server's card asks for its address and token from the card itself and sends them only to its connection", async () => {
   const thread = document.createElement("div"); document.body.append(thread);
   thread.innerHTML = connectorCardHTML({ id: "n8n-card", app: "n8n", name: "n8n", state: "pending", needs: "own_server", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false,

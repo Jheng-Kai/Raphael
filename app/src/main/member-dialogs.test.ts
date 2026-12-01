@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The dialogs of the members (member-dialogs.ts): the question before
-// a delete, the routine the core offers, and a group's places.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -39,7 +37,6 @@ test("the delete question is a small box: no ×, Cancel holds the focus, Escape 
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(await escape).toBe(false);
   expect(document.querySelector(".mb-dialog")).toBeNull();
-  // The new look is the destructive question's own: the small 新增角色 style dialogs keep the shared shell and their ×.
   const css = readFileSync(join(__dirname, "members.css"), "utf8");
   expect(css).toContain(".mb-dialog.mb-confirm.mb-delete { width: min(320px, 100%);");
   expect(css).toMatch(/\.mb-confirm\.mb-delete:not\(\.mb-ask\) \.mb-dlg-act \.btn\.pri \{[^}]*background: var\(--close\)[^}]*color: var\(--on-close\)/);

@@ -17,7 +17,7 @@ async def test_call_round_trips_through_json():
     r = Router()
     async def echo(p): return {"got": p}
     r.register("t.echo", echo)
-    assert await r.call("t.echo", {"a": (1, 2)}) == {"got": {"a": [1, 2]}}   # tuple came back as list
+    assert await r.call("t.echo", {"a": (1, 2)}) == {"got": {"a": [1, 2]}}
 
 
 async def test_unknown_method():
@@ -41,9 +41,6 @@ def test_register_twice_fails():
     r.register("a.b", h)
     with pytest.raises(ValueError):
         r.register("a.b", h)
-
-
-# --- edge cases ------------------------------------------------------------------------------
 
 
 def _router_with(name, handler):
@@ -71,7 +68,7 @@ async def test_no_object_is_shared_across_the_boundary():
     r = _router_with("t.mutate", mutate)
     params = {"items": [1, 2]}
     result = await r.call("t.mutate", params)
-    assert params == {"items": [1, 2]}  # the handler changed its own copy
+    assert params == {"items": [1, 2]}
     assert result == shared and result is not shared
 
 
@@ -101,7 +98,7 @@ async def test_internal_error_keeps_the_message_and_logs_the_traceback(caplog):
 
 async def test_internal_error_message_falls_back_to_the_exception_name():
     async def boom(p):
-        raise KeyError()  # str(KeyError()) is ""
+        raise KeyError()
 
     r = _router_with("t.boom", boom)
     with pytest.raises(RpcError) as e:
@@ -124,7 +121,7 @@ async def test_params_that_are_not_json_are_invalid_params(params):
     with pytest.raises(RpcError) as e:
         await r.call("t.h", params)
     assert e.value.code == INVALID_PARAMS
-    assert called == []  # the handler never ran
+    assert called == []
 
 
 @pytest.mark.parametrize("params", [[1, 2], "text", 5], ids=["list", "string", "number"])
@@ -169,8 +166,6 @@ async def test_cancellation_is_not_turned_into_an_rpc_error():
 
 
 async def test_a_sub_task_cancelled_by_someone_else_is_an_internal_error():
-    # E.g. dictation.stop awaiting the pipeline task that dictation.cancel cancels: the call
-    # itself was not cancelled, so it must fail with an answer rather than vanish.
     sub = None
     started = asyncio.Event()
 
@@ -205,7 +200,7 @@ async def test_cancelling_the_call_while_it_awaits_a_sub_task_still_propagates()
     r = _router_with("t.stop", stop)
     task = asyncio.create_task(r.call("t.stop", {}))
     await started.wait()
-    task.cancel()  # the call's own cancellation, which reaches the handler through the sub-task
+    task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
     assert task.cancelled()
@@ -223,7 +218,7 @@ def test_methods_lists_the_registered_names():
 
 
 def test_notify_without_a_notifier_does_nothing():
-    Router().notify("audio.level", {"level": 0.5})  # must not raise
+    Router().notify("audio.level", {"level": 0.5})
 
 
 def test_notify_hands_json_normalised_params_to_the_notifier():
@@ -250,7 +245,7 @@ def test_a_failing_notifier_never_breaks_the_caller(caplog):
     r = Router()
     r.set_notifier(broken)
     with caplog.at_level(logging.ERROR, logger="raphael_core.router"):
-        r.notify("audio.level", {"level": 0.5})  # must not raise
+        r.notify("audio.level", {"level": 0.5})
     assert any(rec.exc_info and rec.exc_info[0] is BrokenPipeError for rec in caplog.records)
 
 
@@ -259,6 +254,6 @@ def test_notification_params_that_are_not_json_are_dropped_not_raised(caplog):
     r = Router()
     r.set_notifier(lambda method, params: seen.append(method))
     with caplog.at_level(logging.ERROR, logger="raphael_core.router"):
-        r.notify("audio.level", {"level": object()})  # must not raise
+        r.notify("audio.level", {"level": object()})
     assert seen == []
     assert any(rec.levelno == logging.ERROR for rec in caplog.records)

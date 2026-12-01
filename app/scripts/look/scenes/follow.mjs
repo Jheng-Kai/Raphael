@@ -1,6 +1,5 @@
 import { scene, member, wait } from "./steps.mjs";
 
-// The owner reads a member's conversation at its bottom while the member answers (R-FOLLOW-01). `follow-probe` samples every painted frame (follow-probe.mjs).
 const now = 1792807200000;
 const topics = ["產品時程", "首頁版面", "客服流程", "行銷活動", "測試名單", "會議紀錄", "預算分配", "招募進度", "合作夥伴", "使用者訪談", "季度目標", "文件整理", "上線檢查", "回饋整理"];
 const turn = (topic, index, extra = {}) => {
@@ -11,7 +10,6 @@ const turn = (topic, index, extra = {}) => {
     messages: [{ seq: 1, kind: "reply", text, at_ms: at + 20000 }], ...extra };
 };
 const thread = topics.map((topic, index) => turn(topic, index));
-// Pictures the core reads back late (`pictureLate`): the reply's sketch, and two large ones in the newest turn of the opening scene.
 const sketch = `${"c".repeat(32)}.png`, strip = `${"d".repeat(32)}.png`, square = { id: `${"e".repeat(32)}.png`, name: "白天的辦公室.png", mime: "image/png", size: 48211 }, wide = { id: `${"f".repeat(32)}.png`, name: "晚上的辦公室.png", mime: "image/png", size: 51630 };
 const drawnPictures = {
   [sketch]: { width: 1200, height: 800, wall: "#e9e4da", window: "#a9c6d9", floor: "#b9a58a", desk: "#6b5a48" },

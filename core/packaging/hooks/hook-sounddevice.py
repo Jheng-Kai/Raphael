@@ -1,5 +1,3 @@
-"""Ship the PortAudio library Raphael uses: the Windows x64 non-ASIO DLL, or the macOS dylib."""
-
 import sys
 from pathlib import Path
 

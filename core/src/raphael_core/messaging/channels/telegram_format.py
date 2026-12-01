@@ -1,11 +1,3 @@
-"""Markdown as the HTML subset Telegram renders, and that HTML cut into messages it accepts.
-
-The assistant writes Markdown (the app renders it). Telegram's `parse_mode=HTML` understands only
-<b> <i> <s> <code> <pre> <a> <blockquote>, so everything else is escaped and a Markdown construct
-without an equivalent (a table, a list) is kept as the text it is. Nothing is summarised or cut:
-the converted text has all the words of the source.
-"""
-
 import re
 from html import unescape
 
@@ -16,7 +8,6 @@ _HEADING = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(.+?)[ \t#]*$")
 _RULE = re.compile(r"^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 _QUOTE = re.compile(r"^[ \t]{0,3}>[ \t]?(.*)$")
 
-# One inline construct per match; the order is the order of preference at one position.
 _INLINE = re.compile(
     "|".join(
         [
@@ -26,7 +17,6 @@ _INLINE = re.compile(
             r"(?<!\w)__(?P<bold2>(?!\s).+?(?<!\s))__(?!\w)",
             r"~~(?P<strike>(?!\s).+?(?<!\s))~~",
             r"(?<![\w*])\*(?P<italic>(?![\s*])[^*\n]+?(?<![\s*]))\*(?![\w*])",
-            # An underscore inside a word (snake_case) is never emphasis.
             r"(?<![\w_])_(?P<italic2>(?![\s_])[^_\n]+?(?<![\s_]))_(?![\w_])",
         ]
     )
@@ -64,7 +54,6 @@ def _is_table_row(line: str) -> bool:
 
 
 def markdown_to_html(text: str) -> str:
-    """`text` (Markdown) as Telegram HTML."""
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     out: list[str] = []
     i = 0
@@ -75,7 +64,7 @@ def markdown_to_html(text: str) -> str:
             close = re.compile(rf"^[ \t]*{re.escape(marker[0])}{{{len(marker)},}}[ \t]*$")
             i += 1
             body: list[str] = []
-            while i < len(lines) and not close.match(lines[i]):  # an unclosed fence runs to the end
+            while i < len(lines) and not close.match(lines[i]):
                 body.append(lines[i])
                 i += 1
             i += 1
@@ -107,15 +96,11 @@ def markdown_to_html(text: str) -> str:
     return "\n".join(out)
 
 
-# --- cutting the HTML into messages ------------------------------------------------------------
-
-# A tag, a character reference that must stay whole, or one character.
 _ATOM = re.compile(r"<[^>]*>|&(?:amp|lt|gt|quot);|.", re.S)
 _TAG_NAME = re.compile(r"</?([A-Za-z][\w-]*)")
 
 
 def _units(text: str) -> int:
-    """Telegram counts the length of a message in UTF-16 code units."""
     return len(text.encode("utf-16-le")) // 2
 
 
@@ -124,7 +109,6 @@ def _closers(stack: list[tuple[str, str]]) -> str:
 
 
 def _advance(stack: list[tuple[str, str]], atom: str) -> list[tuple[str, str]]:
-    """The tags left open once `atom` has been written (`stack` itself is never changed)."""
     if not atom.startswith("<") or (named := _TAG_NAME.match(atom)) is None:
         return stack
     if atom.startswith("</"):
@@ -136,10 +120,6 @@ def _advance(stack: list[tuple[str, str]], atom: str) -> list[tuple[str, str]]:
 
 
 def split_html(html: str, limit: int = MAX_MESSAGE_UNITS) -> list[str]:
-    """`html` in messages of at most `limit` UTF-16 units (counting its tags, which Telegram does
-    not, so a message is never over), cut at a blank line, a line break or a space where one is near.
-    A tag open at a cut is closed there and opened again at the start of the next message, so a
-    <pre> block or a link is whole in each of its pieces."""
     atoms = _ATOM.findall(html)
     messages: list[str] = []
     start = 0
@@ -176,11 +156,8 @@ def split_html(html: str, limit: int = MAX_MESSAGE_UNITS) -> list[str]:
 
 
 def telegram_messages(text: str, limit: int = MAX_MESSAGE_UNITS) -> list[str]:
-    """`text` (Markdown) as the messages of Telegram HTML to send, in order."""
     return split_html(markdown_to_html(text.strip("\n")), limit)
 
 
 def plain_text(html: str) -> str:
-    """The words of a message of Telegram HTML without its tags: what is sent when Telegram
-    refuses the markup."""
     return unescape(re.sub(r"<[^>]*>", "", html))

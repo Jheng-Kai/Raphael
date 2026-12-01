@@ -1,8 +1,3 @@
-"""Tests for asking a model which of the plugins' tools a request needs (`plan_tools`).
-
-Every request goes to an httpx.MockTransport, so no test touches the network.
-"""
-
 import json
 import logging
 
@@ -92,7 +87,6 @@ async def test_the_request_offers_the_tools_and_requires_every_parameter(client_
         {"role": "system", "content": "Choose tools."},
         {"role": "user", "content": "<question>tea?</question>"},
     ]
-    # A provider that cannot take tools is left out, and the text is not kept or trained on.
     assert body["provider"] == {"require_parameters": True, "sort": "latency", "data_collection": "deny"}
     assert body["reasoning"] == {"effort": "none"}
     assert body["max_tokens"] == 400

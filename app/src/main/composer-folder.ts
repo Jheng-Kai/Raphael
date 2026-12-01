@@ -6,7 +6,6 @@ import { chooseProject, editProjectFolders, folderName, rememberProject } from "
 import type { BrainSettings, FolderInfo, MainEvent } from "./types";
 import { closeMenu, closeSubmenus, menuIsOpenFor, openMenu, toaster, type Choice, type MenuAction } from "./ui";
 
-/** The core's own words for a switch it refused or could not finish (`SWITCH_SLOW`, `SWITCH_FILTERS` in folders.py). */
 function switchFailure(message: string): string | null {
   if (message === "Git did not finish switching branches in time") return t("projectFolders.switchSlow");
   if (message === "This repository runs its own Git filters. Switch branches in your own terminal.") return t("projectFolders.switchFilters");
@@ -59,7 +58,7 @@ export function mountComposerFolder(
     try {
       const info = await api.folderInfo(path);
       if (asked === generation && path === selected()) updateDetails(path, info);
-    } catch { /* Retain the last known branch so the owner can try again. */ }
+    } catch { }
   }
 
   function take(next: BrainSettings): void {
@@ -98,7 +97,6 @@ export function mountComposerFolder(
 
   function showBranches(path: string, anchor: HTMLElement, info: FolderInfo): void {
     openMenu(anchor, info.branches.map(name => ({ value: name, label: name, ownerData: true })), info.branch, next => {
-      // One switch at a time per folder, even if the menu is reopened while Git works.
       if (next === info.branch || switching.has(path)) return;
       switching.add(path);
       void api.switchBranch(path, next).then(result => {
@@ -107,7 +105,6 @@ export function mountComposerFolder(
       }).catch(error => {
         const message = (error instanceof Error ? error.message : String(error)).replace(/^\[-?\d+\] /, "");
         toaster.info(switchFailure(message) ?? (/^(error|fatal): /.test(message) ? message : describeError(error)));
-        // Git may have switched before the answer failed.
         if (path === selected()) void refreshProject();
       }).finally(() => switching.delete(path));
     }, undefined, [], { placement: "beside", scroll: true, className: "composer-branch-menu" });

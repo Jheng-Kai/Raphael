@@ -1,5 +1,3 @@
-"""Skills that belong together become one plugin without a question to the owner, and a source stays what it is (#355)."""
-
 import pytest
 
 from .github_fake import FakeGitHub

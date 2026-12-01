@@ -1,7 +1,6 @@
 import { systemMessage, t } from "./index";
 import { zhTW, type MessageKey } from "./zh-TW";
 
-/** Localize known Rust command errors at the UI boundary without changing the Rust contract. */
 const exact = [
   "backend.limit", "backend.retention", "backend.stt", "backend.workerCap", "backend.model",
   "backend.micTimeout", "backend.emptyDictation", "backend.emptyPaste", "backend.duplicateDictation",
@@ -23,7 +22,6 @@ export function backendMessage(text: string): string {
   const groupPrefix = "Invalid params: choose group: ";
   if (text.startsWith(groupPrefix)) return t("members.chooseGroup", { p0: text.slice(groupPrefix.length) });
   if (text === t("mcp.badPair") || text === zhTW["mcp.badPair"]) return t("mcp.badPair");
-  // The shell writes its messages in Traditional Chinese, with the Mac's own words on a Mac (notice_words.rs).
   const said = (key: MessageKey): string[] => [zhTW[key], systemMessage(key, "zh-TW")];
   for (const key of exact) if (said(key).includes(text)) return t(key);
   for (const key of detailed) {

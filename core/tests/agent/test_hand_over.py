@@ -1,7 +1,3 @@
-"""Tests for the assistant handing a task to the background worker: what it answers, what it records,
-and what it leaves to the worker. The worker here is a fake that notes how it is called; the real one
-is tested in tests/background."""
-
 import pytest
 
 from raphael_core.agent.persona import PHRASES, phrase
@@ -30,7 +26,6 @@ async def test_a_task_is_handed_over_and_answered_at_once_with_the_handoff_line(
     assert result["status"] == "done"
     assert (result["prefix"], result["text"]) == (prefix, PHRASES[language].handoff)
     assert background.submitted == [("s1", "查東京和大阪明天的天氣", language, "openai/gpt-6-luna")]
-    # Only the router was asked: no model words the handoff and nothing is looked up.
     assert client.json_calls == [] and client.plan_calls == [] and client.text_calls == []
     assert rig.spent() == [("agent", "typesafe/jev-1.14", 0.00004)]
 
@@ -46,7 +41,6 @@ async def test_the_turn_of_the_history_is_the_handoff_and_the_task_is_tied_to_it
         "do the long thing", "Understood", "Handed to the background.",
     )  # fmt: skip
     assert background.attached == [(1, result["turn_id"])]
-    # The history shows the task with its turn, and the worker's steps after the turn's own.
     assert turn["task"] == {"id": 1, "state": "running", "started_at_ms": 5}
     assert [step["tool"] for step in turn["steps"]] == ["look"]
 
@@ -72,8 +66,8 @@ async def test_the_router_and_the_answer_know_about_the_background_without_anoth
     [answer] = client.json_calls
     assert "<background_tasks>" in answer["user"] and "send the report to Ann" in answer["user"]
     assert "Gmail / send: cut_off (unknown whether it ran)" in answer["user"]
-    assert background.submitted == []  # not handed over again
-    assert len(client.decide_calls) == 1 and client.plan_calls == []  # one router call, one answer
+    assert background.submitted == []
+    assert len(client.decide_calls) == 1 and client.plan_calls == []
 
 
 async def test_nothing_about_the_background_is_added_when_there_are_no_tasks(rig, client, background):
@@ -136,7 +130,7 @@ async def test_esc_does_not_stop_the_background(rig, client, background):
     client.decisions.append(decision("delegate"))
     await rig.ask("do it", language="en", session="s9")
     await rig.call("agent.cancel", {"session_id": "s9"})
-    assert background.submitted and background.attached  # nothing was taken back
+    assert background.submitted and background.attached
 
 
 async def test_the_tasks_go_with_the_history_when_it_is_cleared_and_are_never_pruned(
@@ -146,5 +140,4 @@ async def test_the_tasks_go_with_the_history_when_it_is_cleared_and_are_never_pr
     await rig.ask("do it", language="en")
     assert await rig.call("agent.history.clear") == {"deleted": 1}
     assert background.cleared == 1
-    # The tasks are part of the one conversation, which the retention of the dictations leaves be.
     assert not hasattr(background, "pruned")

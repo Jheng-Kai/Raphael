@@ -1,5 +1,3 @@
-// The order of the sidebar (member-order.ts): what the window draws for a row dropped is what the core will answer.
-// The numbering is the core's (members/store.py `_move`); core/tests/members/test_service.py has the same table.
 import { describe, expect, test } from "vitest";
 import { movedGroup, movedMember, withoutPlaces } from "./member-order";
 import type { Member, MembersList } from "./types";
@@ -7,7 +5,6 @@ import type { Member, MembersList } from "./types";
 const member = (id: number, group_id: number | null, position: number, more: Partial<Member> = {}): Member => ({
   id, name: `成員${id}`, role: "", instructions: "", avatar: "", group_id, model: "", tools: null, position, created: 0, unread: false, waiting: false, preview: "", last_at: null, ...more,
 });
-// Raphael, then folders 1 (members 1-3), 2 (4-5) and none (6), numbered 0..5 as the core numbers them.
 const list = (): MembersList => ({
   members: [member(0, null, -1), member(1, 1, 0), member(2, 1, 1), member(3, 1, 2), member(4, 2, 3), member(5, 2, 4), member(6, null, 5)],
   groups: [{ id: 1, name: "學習", position: 0, sources: [] }, { id: 2, name: "工作", position: 1, sources: [] }],
@@ -67,10 +64,8 @@ describe("a member dropped", () => {
   });
 
   test("before a row lands before that member, the chief's too, and Raphael has no row to land before", () => {
-    // Member 4 is the chief of staff: it leads the column like a member of its folder.
     const withPrimary = (): MembersList => ({ ...list(), team_context: { primary_id: 4 } as MembersList["team_context"] });
     expect(ids(movedMember(withPrimary(), 1, 2, 4)!, 2)).toEqual([1, 4, 5]);
-    // Raphael is no row among the members: nothing stands before it, so the member goes last in its folder.
     expect(ids(movedMember(withPrimary(), 1, 2, 0)!, 2)).toEqual([4, 5, 1]);
     expect(ids(movedMember(list(), 1, 2, 0)!, 2)).toEqual([4, 5, 1]);
   });

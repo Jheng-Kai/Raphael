@@ -1,5 +1,3 @@
-"""Single-model cleanup and reasoning budgets, using fake HTTP only."""
-
 import asyncio
 import json
 import time
@@ -121,7 +119,6 @@ async def test_chosen_model_failure_never_switches_models(failure):
         return response()
 
     async with cleanup_case(handler) as case:
-        # Saved fallback lists do not authorize another HTTP request.
         case.settings.set("cleanup_fallbacks", ["some/third-model"])
         result = await case.svc.clean("Hello world", audio_seconds=1)
         assert not result.cleaned and result.text == "Hello world"
@@ -246,7 +243,6 @@ async def test_cleanup_never_switches_to_a_previously_successful_model():
         proven = (await case.rpc.call("providers.add", {"kind": "ollama"}))["provider"]["id"]
         await case.dispatcher.chat_text(model=f"@{proven}:proven", system="s", user="u", timeout_s=1, max_tokens=20)
         calls.clear()
-        # A fresh registry reads model successes without relying on runtime status/discovery.
         restored = ProviderRegistry(case.conn, case.registry.openrouter, case.keys,
             credential=lambda pid: case.vault.setdefault(pid, MemoryKeyStore()), http=case.http)
         restored_service = CleanupService(ProviderRouter(restored, restored.openrouter),
@@ -270,7 +266,6 @@ async def test_cleanup_never_switches_to_a_previously_successful_model():
     ("openai", "gpt-6-luna", "medium", "medium"),
     ("openai", "gpt-4o", "none", None),
     ("openai_compatible", "gpt-6-luna", "none", None),
-    # Unknown Gemini family support is deliberately omitted, as allowed by the brief.
     ("google", "gemini-test", "none", None),
     ("google", "gemini-2.5-flash", "none", "none"),
     ("google", "gemini-2.5-pro", "none", "low"),

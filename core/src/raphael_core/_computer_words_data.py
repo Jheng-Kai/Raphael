@@ -1,11 +1,3 @@
-"""Fixed UI translations of the lines about a member's computer: that a member woke it (computer/vm_tools.py,
-R-COMP-WAKE-01), and that a member's answer does not count because it never read its last change back (R-COMP-PERF-09).
-
-Each English source maps to its twelve translations, in the order of `ui_words.NEW_LANGUAGES`; the catalogue test in
-tests/agent/test_ui_languages.py holds them to the same format fields as their source. The app keeps no copy of them: the
-line is written into the conversation by the core alone.
-"""
-
 _ORDER = ("zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {
@@ -30,7 +22,6 @@ _ROWS = {
         "{who} ha riattivato il computer per usarlo", "Компьютер разбужен: {who} пользуется им",
         "{who} đã đánh thức máy tính để sử dụng", "{who} ปลุกคอมพิวเตอร์เพื่อใช้งาน",
         "{who} membangunkan komputer untuk menggunakannya", "{who} bilgisayarı kullanmak için uyandırdı"),
-    # A member answered after a change on its screen without reading the result back, once told to (R-COMP-PERF-09).
     "The screen was not checked after the last change; this does not count as done.": (
         "最后一次操作画面后没有再确认结果，这次不算完成。", "화면을 마지막으로 조작한 뒤 결과를 확인하지 않아 완료로 처리할 수 없습니다.",
         "No se comprobó la pantalla tras el último cambio; esto no cuenta como terminado.",

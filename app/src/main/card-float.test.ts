@@ -8,7 +8,6 @@ import { cardFloatInk, memberColor } from "./owner-bubble";
 
 vi.mock("./api", () => ({ core: vi.fn(async () => ({})) }));
 
-/** Plays the scroller's IntersectionObserver: `sight(false)` scrolls what it watches out of view. */
 let watched: Element[] = [];
 let callback: ((entries: { isIntersecting: boolean; target: Element }[]) => void) | null = null;
 class FakeObserver {
@@ -54,7 +53,6 @@ test("a waiting card scrolled out of sight is named by a pill at the top, and a 
   const shown = thread.querySelector<HTMLElement>(".conversation-card")!;
   expect(shown.classList.contains("is-floating")).toBe(true);
   expect(shown.previousElementSibling?.classList.contains("card-float-place")).toBe(true);
-  // It is the same card, still in the thread: its field and buttons keep working where they are bound.
   expect(thread.contains(shown) && shown.querySelector("[data-secret-input]")).toBeTruthy();
   expect(open.getAttribute("aria-expanded")).toBe("true");
   open.click();
@@ -183,7 +181,6 @@ test("an answered card takes its pill away, and a card that waits for nothing ne
   const { pill, thread, float } = mount(card("waiting"));
   sight(false);
   expect(pill.hidden).toBe(false);
-  // The thread draws the answered card again: its status is no longer waiting.
   thread.querySelector(".card-status")!.setAttribute("class", "card-status is-done");
   float.sync();
   await frame();
@@ -208,8 +205,6 @@ test("the floating card stands centred under the pill, as wide as it was, and ne
     pill.querySelector<HTMLElement>(".card-float-open")!.click();
     return [left, width];
   };
-  // The pill's middle is at 750: the card's middle too.
   expect(at(670)).toEqual(["540px", "420px"]);
-  // A pill near the pane's right edge: the card stops 8 px inside it.
   expect(at(1020)).toEqual(["772px", "420px"]);
 });

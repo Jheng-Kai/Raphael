@@ -1,4 +1,3 @@
-"""The real VM adapter and viewer lease, with a deterministic Docker boundary."""
 import asyncio
 import json
 
@@ -73,9 +72,6 @@ async def test_private_takeover_blocks_every_tool_and_resumes_once_after_explici
         before = list(vm.run.calls)
         for ref in list(snapshot.refs.values()):
             if ref.server == "computer":
-                # An unapproved payment is refused before reaching the desktop-control check. A dataset is
-                # offered on a shared computer too; its work is a command in the computer, so a well-formed
-                # call must stop at the owner's hold like every other tool (an ill-formed one never gets there).
                 result = await call(ref.name, {"action": "list", "dataset": "sales"} if ref.name == "dataset" else None)
                 assert result.ok == (ref.name != "fill_card")
                 assert result.kind == ("blocked" if ref.name == "fill_card" else "waiting_for_owner")
@@ -144,7 +140,6 @@ async def test_typed_reason_rejects_secrets_and_non_private_requests(rig, conn):
     assert (await call("request_takeover", {"reason": "sign_in"}, private=False)).kind == "private_conversation_required"
     assert secret not in json.dumps(vm.work.views(1, 11))
     assert secret not in json.dumps([dict(row) for row in conn.execute("SELECT * FROM tool_audit")])
-    # Both API snapshots and the single CLI MCP consume this same typed definition.
     definition = next(d for d in snapshot.definitions if d["function"]["name"] == "computer__request_takeover")
     async with RaphaelMcp(lambda: snapshot.definitions, lambda *args: None) as server:
         listed = await server._dispatch({"method": "tools/list"}, computer=True)

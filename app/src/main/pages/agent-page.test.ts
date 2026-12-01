@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The 拉斐爾 page as a whole, in a page of its own (happy-dom), with the app and the core faked: what
-// it asks the app when keys and events come, and what it shows.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent } from "../types";
 
@@ -47,10 +45,8 @@ function turn(id: number, more: Partial<AgentTurn> = {}): AgentTurn {
   };
 }
 
-/** `count` turns, newest first, the newest with id `top`. */
 const page = (top: number, count: number): AgentTurn[] => Array.from({ length: count }, (_, i) => turn(top - i));
 
-/** A promise and the hands that settle it. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (err: unknown) => void;
@@ -84,7 +80,6 @@ const flush = async (): Promise<void> => {
 };
 
 beforeEach(() => {
-  // The window's one link opener (main.ts installs it at start) opens every link of the page.
   installLinkOpener();
   document.body.innerHTML = "";
   for (const fn of Object.values(api)) fn.mockReset();
@@ -102,7 +97,6 @@ test("a sure page gesture appends a draft and sends nothing until the owner subm
   const input = agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
   input.value = "My existing draft"; input.dispatchEvent(new Event("input", { bubbles: true }));
   const frame = agent.el.querySelector<HTMLIFrameElement>(".pg-frame")!;
-  // The owner opens the page first: one still in its card places nothing (R-CARD-11).
   frame.dispatchEvent(new Event("load"));
   agent.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
   Object.defineProperty(navigator, "userActivation", { value: { isActive: true }, configurable: true });
@@ -151,7 +145,6 @@ test("/usage typed whole is the app's own command: it opens Settings › 用量 
   expect(lastApp.go).toHaveBeenCalledExactlyOnceWith("settings", "usage");
   expect(api.agentAskText).not.toHaveBeenCalled();
   expect(input.value).toBe("");
-  // Words after it make it a message, sent as typed.
   input.value = "/usage please"; input.dispatchEvent(new Event("input", { bubbles: true }));
   form.requestSubmit(); await flush();
   expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith("/usage please", [], 0, expect.any(Object));
@@ -159,7 +152,6 @@ test("/usage typed whole is the app's own command: it opens Settings › 用量 
 });
 
 test("a dictated correction is learned as the message goes, not when its answer ends, and once", async () => {
-  // The page waits for the whole turn; a member's answer can take minutes.
   api.agentHistoryList.mockResolvedValue({ turns: [] });
   let answered!: () => void, failed!: (error: Error) => void;
   api.agentAskText.mockImplementationOnce(() => new Promise<void>(resolve => { answered = resolve; }));
@@ -174,7 +166,6 @@ test("a dictated correction is learned as the message goes, not when its answer 
   expect(learned()).toEqual([["dictionary.correct", { edits: [{ before: dictated, after: "幫我用 herdr 開兩個分頁" }] }]]);
   answered(); await flush();
   expect(learned()).toHaveLength(1);
-  // A send that fails gives the draft back without the evidence: sending it again learns nothing twice.
   api.agentAskText.mockImplementationOnce(() => new Promise<void>((_, reject) => { failed = reject; }));
   input.value = dictated; input.dispatchEvent(new Event("input", { bubbles: true }));
   input.dispatchEvent(new CustomEvent("dictation-pasted", { detail: dictated }));
@@ -275,7 +266,6 @@ test("messages copy plain text, code copies exactly, only the latest reply regen
   document.querySelector<HTMLButtonElement>('.tn[data-id="1"] .ra [data-act="more-message"]')!.click();
   await flush(); expect(document.querySelector('[data-pick="regenerate"]')).toBeNull();
   document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
-  // Copy lives in each message's ⋯ menu (R-UI-104).
   const copyFrom = async (scope: string): Promise<void> => {
     latest.querySelector<HTMLButtonElement>(`${scope} [data-act="more-message"]`)!.click(); await flush();
     document.querySelector<HTMLButtonElement>('#app-popover [data-pick="copy"]')!.click(); await flush();
@@ -307,11 +297,9 @@ describe("the voice button held down with a key", () => {
     button.focus();
     button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(api.agentVoice).toHaveBeenCalledWith("down");
-    // the picture went up and the button lost the focus: the release comes to the page itself
     button.blur();
     document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
     expect(api.agentVoice.mock.calls).toEqual([["down"], ["up"]]);
-    // another key's release, or a second one, sends nothing more
     document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
     expect(api.agentVoice).toHaveBeenCalledTimes(2);
   });
@@ -340,12 +328,11 @@ describe("loading the earlier turns", () => {
     mount();
     await flush();
     expect(shownIds()).toHaveLength(25);
-    await scrollEarlier(); // Expand the already loaded window before asking the core for more.
+    await scrollEarlier();
     expect(shownIds()).toHaveLength(45);
     await scrollEarlier();
     expect(api.agentHistoryList).toHaveBeenCalledTimes(2);
     expect(api.agentHistoryList.mock.calls[1][0]).toEqual({ limit: 50, before_id: 151 });
-    // a turn is written: the newest turns are brought again while the earlier ones are on their way
     send({ type: "AgentTurn", turn_id: 201 });
     await vi.advanceTimersByTimeAsync(200);
     expect(api.agentHistoryList).toHaveBeenCalledTimes(3);
@@ -353,19 +340,16 @@ describe("loading the earlier turns", () => {
     await flush();
     newest.resolve({ turns: page(201, 50) });
     await flush();
-    // the page can page up again: the earlier ones are asked once more
     await scrollEarlier();
     expect(api.agentHistoryList.mock.calls.some((call, i) => i > 2 && call[0]?.before_id !== undefined)).toBe(true);
   });
 });
 
-/** The ids of the turns the thread shows, oldest first. */
 const shownIds = (): number[] => [...document.querySelectorAll<HTMLElement>(".tn[data-id]")].map((line) => Number(line.dataset.id));
 
-/** The reader asks for earlier turns through the window's real wheel/animation-frame path. */
 async function scrollEarlier(): Promise<void> {
   const scroller = document.querySelector<HTMLElement>(".ra-scroll")!;
-  vi.advanceTimersToNextFrame(); // Settle the initial follow-to-bottom frame before the reader scrolls.
+  vi.advanceTimersToNextFrame();
   scroller.scrollTop = 0;
   scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
   vi.advanceTimersToNextFrame();
@@ -375,7 +359,6 @@ async function scrollEarlier(): Promise<void> {
 describe("coming back to the page", () => {
   test("turns written while it was away are paged back to without leaving a gap", async () => {
     vi.useFakeTimers();
-    // A history of `size` turns, ids 1..size, answered a page at a time as the core does.
     let size = 50;
     api.agentHistoryList.mockImplementation(async (q: { limit: number; before_id?: number }) => {
       const top = Math.min(size, (q.before_id ?? Infinity) - 1);
@@ -386,7 +369,7 @@ describe("coming back to the page", () => {
     expect(shownIds()).toEqual(Array.from({ length: 25 }, (_, i) => i + 26));
     expect(document.querySelector<HTMLElement>(".ra-scroll")!.dataset.windowTotal).toBe("50");
     agent.hide();
-    size = 150; // a hundred turns while the page was not shown
+    size = 150;
     agent.show();
     for (let i = 0; i < 10; i++) await flush();
     expect(shownIds()).toEqual(Array.from({ length: 25 }, (_, i) => i + 126));
@@ -401,7 +384,7 @@ describe("coming back to the page", () => {
     expect([...seen].sort((a, b) => a - b)).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
     expect(api.agentHistoryList).toHaveBeenCalledWith({ limit: 50, before_id: 101 });
     expect(api.agentHistoryList).toHaveBeenCalledWith({ limit: 50, before_id: 51 });
-  }, 20_000); // Renders and pages through 150 turns eight times; a loaded machine needs more than the default 5 s.
+  }, 20_000);
 });
 
 describe("the search", () => {
@@ -450,7 +433,6 @@ describe("a question said aloud", () => {
     await flush();
     send({ type: "Dictation", phase: "processing", agent: true });
     expect(document.querySelector('[data-key="hearing"]')).not.toBeNull();
-    // the core crashed: no turn, no last phase, no refresh
     await vi.advanceTimersByTimeAsync(120_000 + 10);
     expect(document.querySelector('[data-key="hearing"]')).toBeNull();
   });
@@ -498,7 +480,6 @@ describe("a continuous typed turn", () => {
     expect(document.querySelector('.tn[data-id="1"] .work-latest, .tn[data-id="1"] .think')).toBeNull();
     live = { ...live, status: "done", text: "今天星期五。", messages: [...live.messages!, { seq: 2, kind: "reply", text: "《答。今天星期五。》", at_ms: 2 }] };
     send({ type: "AgentTurn", turn_id: 1 });
-    // The trailing refresh also respects the shared event reader's 300ms window.
     await vi.advanceTimersByTimeAsync(300);
     expect(document.querySelectorAll('.tn[data-id="1"] .ans')).toHaveLength(1);
     expect(document.querySelector('.tn[data-id="1"] .work-body')?.hasAttribute('hidden')).toBe(true);
@@ -562,11 +543,9 @@ describe("a continuous typed turn", () => {
     mount();
     await flush();
 
-    // The work of a done turn stays closed, with no control that opens it.
     expect(document.querySelector('[data-act="thinking"]')).toBeNull();
     expect(document.querySelector<HTMLElement>(".think-body")!.hidden).toBe(true);
 
-    // Clicking image opens in-app lightbox, Escape closes it
     document.querySelector<HTMLButtonElement>('[data-act="lightbox"]')!.click();
     expect(document.querySelector(".media-lightbox")).not.toBeNull();
     expect(document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")!.src).toBe("https://example.com/photo.png");
@@ -585,20 +564,16 @@ describe("a continuous typed turn", () => {
     expect(document.querySelector(".media-lightbox")).toBeNull();
     expect(document.activeElement).toBe(document.querySelector('[data-act="lightbox"]'));
 
-    // Clicking PDF expand toggles .is-expanded
     const pdfBtn = document.querySelector<HTMLButtonElement>('[data-act="pdf-expand"]')!;
     pdfBtn.click();
     expect(document.querySelector(".media-pdf")?.classList.contains("is-expanded")).toBe(true);
     expect(pdfBtn.getAttribute("aria-expanded")).toBe("true");
 
-    // Clicking the site action passes the complete http(s) address to the safe opener.
     document.querySelector<HTMLButtonElement>('[data-act="open-url"]')!.click();
     expect(api.openExternalUrl).toHaveBeenCalledWith("https://example.com/photo.png");
   });
 });
 
-// A refresh that changes nothing touches nothing. The emblem texture and the owner's picture are read at
-// start-up and end after the first draw; they once cost the reader every line at the next change.
 test("pictures arriving after the first draw leave the drawn lines in place when the next turn comes", async () => {
   vi.useFakeTimers();
   let turns = [turn(2), turn(1)];

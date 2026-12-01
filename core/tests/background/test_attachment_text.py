@@ -1,5 +1,3 @@
-"""Room messages carry readable attachment text through the real background worker."""
-
 import base64
 
 import pytest
@@ -33,7 +31,6 @@ def test_worker_prompt_gives_an_html_file_as_its_source_and_says_where_a_long_on
     files = [checked("small.html", "text/html", page.encode()),
              replace(checked("long.html", "text/html", long.encode()), stored_id=stored)]
     _, user = _prompts("Copy the design", {}, [], RunLimits(), attachments=files, paths={stored: where})
-    # The short file is pasted; the long one is a file to read, with the way to read it and where it is stored.
     assert page in user and "Not pasted" in user and "read_attachment (index 2, offset 1)" in user
     assert where in user and ".a{color:red}\n.a{color:red}" not in user
 

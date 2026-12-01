@@ -1,5 +1,3 @@
-"""Provider wire formats. Only configured endpoints are reached; credentials never enter errors."""
-
 import asyncio
 import base64
 import ipaddress
@@ -17,16 +15,12 @@ from ..openrouter import OpenRouterClient, OpenRouterError, Transcription, _Repl
 from ..streams import MalformedStream
 from .presets import OPTIONAL_KEY_KINDS
 
-# The kinds whose chat completions stream the OpenAI way and take `stream_options`, so that a streamed reply still says
-# what it used. The others are asked for the whole reply: a field a server does not know is refused by some (Mistral's
-# is a 422), and none of them has been tried streaming.
 STREAMING_KINDS = frozenset((
     "openai", "azure_openai", "groq", "deepseek", "xai", "ollama", "lmstudio", "vllm", "sglang", "llamacpp",
     "openai_compatible", "litellm", "bifrost"))
 
 
 def validate_base_url(value: str) -> str:
-    """HTTPS everywhere; HTTP only on loopback, link-local and private LAN addresses."""
     try:
         parts = urlsplit(value)
         host = parts.hostname or ""
@@ -74,7 +68,6 @@ def _refused_error(data):
 
 
 def chosen_efforts(kind, model_id):
-    """The depths a request to this model really carries (`_request` and the Anthropic body); the other kinds drop the field."""
     reasons = (kind == "anthropic" and model_id.startswith("claude")
         or kind in ("openai", "azure_openai") and model_id.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
         or kind == "google" and model_id.startswith(("gemini-2.5-", "gemini-3")))
@@ -100,7 +93,6 @@ def media_eligible(kind, model_id):
 
 
 def model_info(raw: dict, *, kind: str) -> dict:
-    """Discovery metadata. Missing capabilities and prices stay conservative."""
     model_id = raw.get("id", raw.get("name", ""))
     if kind == "google":
         model_id = model_id.removeprefix("models/")
@@ -120,11 +112,8 @@ def model_info(raw: dict, *, kind: str) -> dict:
     outputs = arch.get("output_modalities", raw.get("output_modalities", []))
     outputs = outputs if isinstance(outputs, list) else []
     media = [value for value in ("image", "video") if isinstance(outputs, list) and value in outputs]
-    # OpenRouter's own routers (openrouter/auto, auto-beta, auto-code) list every output a model behind them might give;
-    # they are not drawing models, so they never stand among the models that draw or make video.
     if not media_eligible(kind, model_id):
         media = []
-    # These endpoint families have a published media contract; discovery still supplies the model id.
     if kind in ("openai", "xai") and model_id.startswith(("gpt-image-", "dall-e-", "grok-imagine-image")):
         media = ["image"]
     if kind in ("openai", "xai") and model_id.startswith(("sora-", "grok-imagine-video")):
@@ -158,12 +147,6 @@ def _unit_price(value):
 
 
 class CompatibleProvider(OpenRouterClient):
-    """OpenAI chat/tools/vision/JSON plus the compatible Gemini endpoint and Azure headers.
-
-    The existing parser is shared, but OpenRouter-only routing, plugins and reasoning fields
-    never reach another provider. Fallbacks belong to the resolver, never a remote gateway.
-    """
-
     def __init__(self, kind: str, base_url: str, key_provider: Callable[[], str | None],
                  *, api_version: str = "", http: httpx.AsyncClient | None = None):
         super().__init__(key_provider, http=http)
@@ -173,7 +156,6 @@ class CompatibleProvider(OpenRouterClient):
         self._prices: dict[str, tuple[float | None, float | None]] = {}
 
     def _stored_key(self):
-        # Authentication is built only by _headers, without chaining vault exceptions.
         return None
 
     def _headers(self):
@@ -232,7 +214,6 @@ class CompatibleProvider(OpenRouterClient):
             if _refused_error(decoded):
                 raise OpenRouterError(status, "refusal", "Provider declined the request")
             if stream and isinstance(decoded, dict) and decoded.get("error"):
-                # It failed while it was answering: a try later may not.
                 from ...failures import classify
                 error = OpenRouterError(status, "server", "Provider failed while answering")
                 error.diagnostic = classify({"kind": "server", "message": error.message})
@@ -251,14 +232,11 @@ class CompatibleProvider(OpenRouterClient):
                 raise OpenRouterError(0, "unsupported", "OpenRouter plugins require OpenRouter")
             model = body.get("model", "")
             if self.kind in ("openai", "azure_openai") and model.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
-                # Only the original GPT-5 family advertises minimal effort. Unknown/new
-                # families use low rather than sending an unsupported effort value.
                 minimal = re.fullmatch(r"gpt-5(?:-(?:mini|nano))?(?:-\d{4}-\d{2}-\d{2})?", model)
                 body["reasoning_effort"] = ("minimal" if minimal else "low") if effort in ("none", "minimal") else effort
                 content_budget = body.pop("max_tokens")
                 body["max_completion_tokens"] = max(content_budget, min(content_budget + 2048, 32768))
             if self.kind == "google" and model.startswith(("gemini-2.5-", "gemini-3")):
-                # Only 2.5 Flash permits thinking to be disabled; Pro and 3 require it.
                 disabled = effort == "none" and model.startswith("gemini-2.5-flash")
                 body["reasoning_effort"] = "none" if disabled else "low" if effort in ("none", "minimal") else effort
                 if not disabled:
@@ -274,7 +252,6 @@ class CompatibleProvider(OpenRouterClient):
                 path = f"{prefix}/deployments/{quote(model, safe='')}{path}"
             stream = stream and self.kind in STREAMING_KINDS
             if stream:
-                # The usage of a streamed reply comes only to a client that asks for it.
                 body = {**body, "stream": True, "stream_options": {"include_usage": True}}
         reply = await self._send(method, path, timeout_s, body=body, stream=stream)
         for choice in reply.body.get("choices", []):
@@ -334,7 +311,6 @@ class CompatibleProvider(OpenRouterClient):
     async def models(self, timeout_s=5):
         if self.kind == "google":
             base = self.base_url.removesuffix("/openai")
-            # A separate instance avoids changing configuration during concurrent requests.
             listing = CompatibleProvider("google", base, self._key_provider, http=self._client())
             rows = await listing._pages("/models", "models", timeout_s)
         elif self.kind == "azure_openai" and (urlsplit(self.base_url).path in ("", "/openai") or "/openai/deployments/" in urlsplit(self.base_url).path):
@@ -345,7 +321,6 @@ class CompatibleProvider(OpenRouterClient):
                 api_version=self.api_version, http=self._client())
             rows = await listing._pages("/models", "data", timeout_s)
             if separator:
-                # The URL pins a deployment; don't advertise unrelated resource models for it.
                 deployment = unquote(deployment)
                 metadata = next((row for row in rows if row["id"] == deployment), {})
                 rows = [{**metadata, "id": deployment, "name": deployment, "tools": True}]
@@ -367,7 +342,7 @@ class CompatibleProvider(OpenRouterClient):
                 try:
                     reply = await native._send("POST", "/api/show", timeout_s, body={"model": row["id"]})
                 except OpenRouterError:
-                    return  # Older servers/proxies can expose only the compatible endpoint.
+                    return
                 capabilities = reply.body.get("capabilities")
                 if isinstance(capabilities, list):
                     row["tools"] = "tools" in capabilities
@@ -451,8 +426,6 @@ STOP_REASONS = {"end_turn": "stop", "tool_use": "stop", "stop_sequence": "stop",
 
 
 class AnthropicProvider(CompatibleProvider):
-    """Native Messages API; structured JSON uses a forced tool with the requested schema."""
-
     async def chat_tools(self, *, messages, tools, cache_ttl=None, **kwargs):
         if cache_ttl:
             messages = prompt_cache.mark(messages, tools, cache_ttl)
@@ -557,7 +530,6 @@ class AnthropicProvider(CompatibleProvider):
             "message": {"content": json_content if json_content is not None else "".join(content), "tool_calls": calls}}],
             "usage": {"prompt_tokens": metered.prompt,
                       "completion_tokens": metered.output, "cost": metered.reported_cost,
-                      # What Anthropic's cache read and wrote, in Chat Completions' words (brain/meter.py `chat`).
                       "prompt_tokens_details": {"cached_tokens": metered.cache_read,
                                                 "cache_write_tokens": metered.cache_write,
                                                 "cache_write_long_tokens": metered.cache_write_long}}}

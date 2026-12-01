@@ -1,5 +1,3 @@
-// Fixed native notices authored for the additional interface locales.
-
 pub(super) fn text(source: &str, language: &str) -> Option<&'static str> {
     match source {
         "《Notice. Tidied text copied. Paste it where you want it.》" => match language {

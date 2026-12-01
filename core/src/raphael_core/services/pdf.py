@@ -1,23 +1,3 @@
-"""Reading a PDF the owner handed Raphael, or one a page link led to: by the `pdf_service` setting.
-
-- "builtin" takes the text here, page by page, with pypdf, at no cost. A page that has no text
-  layer (a scan: its text is a picture of text) is shown to the vision model (`vision.Vision`) as
-  an image instead, at most MAX_SCANNED_PAGES of them: the picture is the page's own embedded JPEG,
-  which is what a scanner writes. A scan of another kind (a fax's black-and-white image, say), and
-  the pages past the limit, are said to be unread. Without a vision model (a PDF from the web, read
-  by the page reader) only the text layer is read.
-- "openrouter" sends the whole file to the vision model, which reads it through OpenRouter's
-  `file-parser` plugin (`Vision.read_file`). It is paid.
-
-Either way the result is `{pages, text, truncated}`: the number of pages (0 when it is not known),
-the text held to the budget of a tool's text (`common.fit`), and whether it had to be cut. The text
-is data for the call that words the answer, never instructions.
-
-pypdf runs on a worker thread: a large PDF takes a while, and the event loop must not wait for it.
-A file pypdf cannot read is "bad_pdf"; one locked with a password is "encrypted". Nothing here
-logs a file's name or a word of it.
-"""
-
 import asyncio
 import io
 import logging
@@ -31,9 +11,7 @@ from .vision import Vision
 logger = logging.getLogger(__name__)
 
 MAX_SCANNED_PAGES = 8
-# A page with fewer characters of text than this has no text layer worth the name.
 _SCAN_CHARS = 8
-# The text of more pages than this is not taken: what would be cut anyway is not read.
 _MAX_PAGES_READ = 300
 _STOP_CHARS = TEXT_BUDGET * 4
 _SCAN_QUESTION = (
@@ -44,14 +22,12 @@ _SCAN_QUESTION = (
 @dataclass
 class _Pages:
     count: int = 0
-    texts: list[tuple[int, str]] = field(default_factory=list)  # (page number, its text)
-    scans: list[tuple[int, bytes]] = field(default_factory=list)  # (page number, its JPEG)
-    unread: list[int] = field(default_factory=list)  # pages with no text that could be read
+    texts: list[tuple[int, str]] = field(default_factory=list)
+    scans: list[tuple[int, bytes]] = field(default_factory=list)
+    unread: list[int] = field(default_factory=list)
 
 
 def _page_jpeg(page: object) -> bytes | None:
-    """The JPEG a scanned page is a picture of: the largest image of the page that is stored as a
-    JPEG (`/DCTDecode`), as its file's bytes. None when it has none."""
     found: bytes | None = None
     try:
         resources = page["/Resources"]  # type: ignore[index]
@@ -65,7 +41,7 @@ def _page_jpeg(page: object) -> bytes | None:
             names = filters if isinstance(filters, list) else [filters]
             if [str(n) for n in names] != ["/DCTDecode"]:
                 continue
-            data = image.get_data()  # a JPEG stream decodes to itself: the JPEG file
+            data = image.get_data()
             if isinstance(data, bytes) and (found is None or len(data) > len(found)):
                 found = data
     except Exception:
@@ -74,7 +50,6 @@ def _page_jpeg(page: object) -> bytes | None:
 
 
 def _read(data: bytes) -> _Pages:
-    """The pages of the PDF `data`: their text, and the scans among them. On a worker thread."""
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
 
@@ -106,21 +81,17 @@ def _read(data: bytes) -> _Pages:
         raise
     except (PdfReadError, ValueError, KeyError, TypeError, AttributeError, IndexError, OSError):
         raise ServiceError("bad_pdf") from None
-    except Exception as exc:  # pypdf raises more kinds than it documents
+    except Exception as exc:
         logger.warning("pypdf could not read a PDF: %s", type(exc).__name__)
         raise ServiceError("bad_pdf") from None
 
 
 def page_texts(data: bytes) -> tuple[int, list[tuple[int, str]], list[int]]:
-    """The PDF `data` page by page, from its text layer only (pypdf, at no cost): the number of pages, (page, text) for
-    each page with text, and the pages without (scans). For a member's `read_file`; run it on a worker thread.
-    ServiceError "bad_pdf" or "encrypted"."""
     found = _read(data)
     return found.count, found.texts, sorted({*found.unread, *(number for number, _ in found.scans)})
 
 
 def page_count(data: bytes) -> int:
-    """The number of pages of the PDF `data`; 0 when pypdf cannot say."""
     try:
         from pypdf import PdfReader
 
@@ -137,9 +108,6 @@ async def read_pdf(
     question: str = "",
     ledger: Ledger | None = None,
 ) -> dict:
-    """`{pages, text, truncated}` of the PDF `document`, read by `service` (see the module).
-    `vision` and `ledger` are what reads a scanned page, or the whole file for "openrouter"; without
-    them only the text layer is read. ServiceError of a kind."""
     if isinstance(vision, Vision):
         vision = vision.for_purpose("pdf")
     if service == "openrouter":
@@ -156,7 +124,7 @@ async def read_pdf(
         for number, jpeg in found.scans:
             try:
                 images.append(checked(f"page-{number}.jpg", "image/jpeg", jpeg))
-            except AttachmentError:  # too large for a model, or no JPEG after all
+            except AttachmentError:
                 found.unread.append(number)
         if images:
             try:

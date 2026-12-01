@@ -1,11 +1,3 @@
-"""Read-only, allowlisted card facts for the conversation the model is reading.
-
-Card stores remain the authority. No credentials, pairing codes, raw HTML, tool arguments or
-raw errors are projected. Display strings and owner answers are untrusted data. The one place a
-card carries content is a page the member itself wrote (source html): its title, when it was made
-and the start of its visible text, so that a later turn can say what it made and update it (otherwise a member asked for the title of the page it had made that morning would answer that it has no record).
-"""
-
 import html as html_lib
 import json
 import re
@@ -18,8 +10,6 @@ from ..worker.guards import wrap_untrusted
 
 PLATFORMS = {"telegram": "Telegram", "slack": "Slack", "discord": "Discord"}
 CLOSABLE_TABLES = ("connect_cards", "secret_cards", "handback_cards")
-# These are exactly the persisted card fields on the conversation turn wire, plus the
-# legacy YES/NO confirmation (kept in permission_cards without another window card).
 _FIELDS = {
     "connect_cards": "app, app_name, state, expires_at_ms",
     "secret_cards": "name, kind, state, expires_at_ms",
@@ -31,7 +21,6 @@ _FIELDS = {
     "owner_questions": "kind, payload, result",
     "connection_proposals": "fields, state",
     "member_template_cards": "template, state",
-    # `head` is the start of the page's html (its visible text is read from it), `report` the first bytes of its tool input.
     "pages": "id, title, source, rev, fallback, created_at_ms, updated_at_ms, substr(html, 1, 24000) AS head, "
              "substr(tool_input, 1, 12) AS report",
 }
@@ -49,7 +38,6 @@ CARD_TURNS_SQL = " UNION ".join(f"SELECT turn_id FROM {_source(table)}" for tabl
 
 
 def _split(fields):
-    """The fields of `_FIELDS` as written: a comma inside a call's brackets is not a split."""
     found, depth, start = [], 0, 0
     for at, char in enumerate(fields):
         depth += (char == "(") - (char == ")")
@@ -59,15 +47,12 @@ def _split(fields):
     return [*found, fields[start:]]
 
 
-# What a later turn is told of a page the member wrote: the most of its visible text, in characters.
 PAGE_TEXT_CHARS = 360
 _NOT_TEXT = re.compile(r"<(script|style|head|svg|template)\b.*?(?:</\1\s*>|\Z)|<!--.*?(?:-->|\Z)", re.I | re.S)
 _TAG = re.compile(r"<[^>]*(?:>|\Z)")
 
 
 def page_text(head, fallback, report, limit=PAGE_TEXT_CHARS):
-    """The start of a page's visible text, in one line: the plain rendition of a report, else the text of its html (what a
-    reader sees, without scripts, styles or tags), else the fallback the member gave. Never raw html."""
     text = (fallback or "") if report else ""
     if not text.strip():
         text = html_lib.unescape(_TAG.sub(" ", _NOT_TEXT.sub(" ", head or "")))
@@ -129,7 +114,6 @@ def _fact(table, row, now_ms):
     if table == "owner_questions":
         result = _object(row["result"])
         state = "pending" if row["result"] is None else "cancelled" if result.get("state") == "cancelled" else "answered"
-        # Only ask_owner has a public text answer. Other results can contain credentials.
         text = ""
         if row["kind"] == "ask_owner":
             payload = _object(row["payload"])
@@ -148,17 +132,14 @@ def _fact(table, row, now_ms):
     if table == "member_template_cards":
         state = "draft; pending export/publish" if state == "draft" else state
         return f"Member template export/publish card for {_label(_object(row['template']).get('name', ''))}: {state}."
-    # The id is what update_page takes: a member that cannot read it in a later turn can only show another page.
     made = f", made {_moment(row['created_at_ms'])}" + (f", changed {_moment(row['updated_at_ms'])}" if row["rev"] > 1 else "")
     line = f"Page card for {_label(row['title'])} (page_id={row['id']}): shown ({row['source']}, revision {row['rev']}{made})."
-    # What a plugin's page holds is the plugin's data and stays out; the member's own page is what it wrote.
     text = page_text(row["head"], row["fallback"], row["report"].startswith('{"report"')) if row["source"] == "html" else ""
     return line + (f" It begins: {json.dumps(text, ensure_ascii=False)}" if text else "")
 
 
 def card_outcomes(conn: sqlite3.Connection, turn_ids: Iterable[int], now_ms: int, *,
                   omit_cards: Iterable[str] = ()) -> dict[int, list[str]]:
-    """Project only cards attached to selected turns; never sweep or otherwise mutate stores."""
     ids = sorted({identifier for identifier in turn_ids if identifier is not None})
     omitted = frozenset(omit_cards)
     found = {}
@@ -170,8 +151,6 @@ def card_outcomes(conn: sqlite3.Connection, turn_ids: Iterable[int], now_ms: int
             omit = bool(omitted) and table in CLOSABLE_TABLES
             if omit:
                 selected += ", c.id AS card_id"
-            # The history reader supplies scoped turn IDs. Also reject mismatched ownership
-            # in legacy/corrupt rows; draft views name their author or current holder.
             rows = conn.execute(f"SELECT c.turn_id, t.status AS turn_status, {selected} FROM {_source(table)} c JOIN agent_turns t ON t.id=c.turn_id"
                                 f" WHERE c.turn_id IN ({marks}) AND c.member_id=t.member_id ORDER BY c.rowid", chunk)
             for row in rows:
@@ -189,7 +168,6 @@ def outcomes_text(facts: list[str]) -> str:
 
 
 def skipped_cards_text(cards: dict[str, str]) -> str:
-    """The cards closed by this message, even when their old turns are outside the context window."""
     if not cards:
         return ""
     lines = (f"The card for {_label(name)} was left unfilled and closed when the owner wrote again. "
@@ -198,8 +176,6 @@ def skipped_cards_text(cards: dict[str, str]) -> str:
 
 
 def viewing_text(page) -> str:
-    """The page the owner has open in front of them while they write (the window tells the core as it sends): what
-    "here" and "this" in the message mean, and the id to change it by. A plugin's page cannot be replaced."""
     if not page:
         return ""
     kind = "report" if isinstance(page["tool_input"], dict) and "report" in page["tool_input"] else "page"
@@ -208,8 +184,6 @@ def viewing_text(page) -> str:
             f"It is open beside their message, so \"here\" and \"this\" mean it.{change}")
 
 
-# What a member answering a chat on a phone is told of links (R-MSG-LINK-03): the core sends what it can find, but the
-# member is the one that gives the file.
 PHONE_LINKS = ("Their phone opens public web links only: a path in your computer, a file:// or attachment: link, a page of "
                "the app, and an address of this PC, of your computer or of a private network (localhost included) do not "
                "open there. Give a file as the file: attach it (attach_file). Such a link left in a reply goes as the file "
@@ -217,8 +191,6 @@ PHONE_LINKS = ("Their phone opens public web links only: a path in your computer
 
 
 def source_text(source: str, *, now: bool = True) -> str:
-    """The line that says a turn came over a messaging app; for the turn being answered (`now`), with what the owner's
-    phone can open (PHONE_LINKS). A turn of the conversation so far carries the line alone."""
     platform = PLATFORMS.get(source)
     if not platform:
         return ""
@@ -226,9 +198,6 @@ def source_text(source: str, *, now: bool = True) -> str:
 
 
 def unreachable_note(source: str, said: str) -> str:
-    """For a turn of the conversation so far that went over a messaging app: how many links or paths of what the member
-    said there name a place the owner's phone cannot open (messaging/links.py), so that a later turn knows what the owner
-    could not open; empty when there are none."""
     platform = PLATFORMS.get(source)
     if not platform:
         return ""
@@ -241,7 +210,6 @@ def unreachable_note(source: str, said: str) -> str:
 
 
 def messaging_facts(messaging, member_id: int) -> list[dict]:
-    """Read the service's current state without projecting identities, codes or credentials."""
     if messaging is None:
         return []
     facts = []
@@ -260,7 +228,6 @@ def messaging_facts(messaging, member_id: int) -> list[dict]:
 
 
 def messaging_state(messaging, member_id: int) -> str:
-    """The member's current local messaging snapshot, refreshed for every model turn."""
     if messaging is None:
         return ""
     facts = []

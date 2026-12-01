@@ -1,15 +1,11 @@
-"""Helpers shared by the brain's tests (the database fixture `conn` is the whole suite's)."""
-
 from raphael_core.brain.dictionary import DictionaryStore, Learned
 from raphael_core.brain.history import HistoryItem
 
 
-# Explicit multi-model inputs for testing the OpenRouter wire protocol.
 WIRE_FALLBACKS = ["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite"]
 
 
 def item(**overrides) -> HistoryItem:
-    """A valid HistoryItem; override any field by keyword."""
     fields = {
         "id": None,
         "created_at_ms": 1_000,
@@ -29,6 +25,4 @@ def item(**overrides) -> HistoryItem:
 
 
 def learn(dictionary: DictionaryStore, word: str, misheard: str) -> bool:
-    """Whether learning that the user corrected `misheard` into `word` changed the dictionary or
-    its evidence; `learn_pair` says how."""
     return dictionary.learn_pair(word, misheard) is not Learned.NOTHING

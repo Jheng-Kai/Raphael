@@ -1,8 +1,3 @@
-"""Tests for the OpenRouter client's model list (GET /models, which needs no key).
-
-Every request goes to an httpx.MockTransport, so no test touches the network.
-"""
-
 import httpx
 import pytest
 

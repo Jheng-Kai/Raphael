@@ -1,17 +1,3 @@
-"""Telegram as a channel: a bot that Raphael polls.
-
-The owner makes a bot with BotFather and gives Raphael its token. Raphael polls the Bot API for
-messages (`getUpdates` with a long timeout), so no public address is needed.
-
-Besides text, a message may hold a voice message, a photo (Raphael takes its largest size) or a
-document; an image or a PDF among them is fetched for the switchboard to hand the assistant.
-
-
-What goes in the log: counts and kinds. Never a message, a caption, a name, a file's name or id, a
-token, or the address of a request (it contains the token): this module silences the log lines of
-httpx that would show one.
-"""
-
 import asyncio
 import contextlib
 import logging
@@ -37,26 +23,18 @@ logger = logging.getLogger(__name__)
 
 KIND = "telegram"
 API_ROOT = "https://api.telegram.org"
-# How long Telegram holds a poll open when nothing arrives, and how long the HTTP call may take
-# beyond that.
 POLL_SECONDS = 30
 REQUEST_SLACK_SECONDS = 15
 MAX_MESSAGE_UNITS = 4096
 TYPING_REPEAT_SECONDS = 4.0
 MAX_BACKOFF_SECONDS = 60.0
 _TOKEN_SHAPE = re.compile(r"\d{3,}:[A-Za-z0-9_-]{20,}")
-# Voice messages are Ogg/Opus; an audio file counts as one only when it is.
 _VOICE_MIMES = ("audio/ogg", "audio/opus", "application/ogg")
-# Files of a message that Raphael does not read (they get the reply that says what it reads).
 _OTHER_FILES = ("video", "video_note", "animation")
-# What a photo is called in the history: Telegram sends a photo without a name.
 PHOTO_NAME = "photo.jpg"
 
 
 class _KeepTokensOutOfTheLog(logging.Filter):
-    """httpx logs the address of each request at INFO, and the address of a Bot API call carries
-    the token in its path."""
-
     def filter(self, record: logging.LogRecord) -> bool:
         return "api.telegram.org" not in record.getMessage()
 
@@ -69,12 +47,10 @@ def looks_like_token(value: str) -> bool:
 
 
 def _units(text: str) -> int:
-    """Telegram counts the length of a message in UTF-16 code units."""
     return len(text.encode("utf-16-le")) // 2
 
 
 def split_message(text: str, limit: int = MAX_MESSAGE_UNITS) -> list[str]:
-    """`text` in pieces Telegram accepts, cut at a line break or a space where one is near."""
     pieces: list[str] = []
     rest = text
     while rest:
@@ -95,12 +71,7 @@ def split_message(text: str, limit: int = MAX_MESSAGE_UNITS) -> list[str]:
     return pieces
 
 
-# --- the Bot API -----------------------------------------------------------------------------
-
-
 class TelegramApi:
-    """The few calls of the Bot API that Raphael makes."""
-
     def __init__(self, token: str, http: httpx.AsyncClient) -> None:
         self._token = token
         self._http = http
@@ -113,7 +84,6 @@ class TelegramApi:
                 timeout=httpx.Timeout(60.0 if files else 10.0 + wait, connect=10.0)
             )
         except httpx.HTTPError:
-            # The exception text holds the address, and the address holds the token.
             raise ChannelError("network") from None
         try:
             body = response.json()
@@ -124,7 +94,7 @@ class TelegramApi:
         code = response.status_code
         parameters = body.get("parameters") if isinstance(body, dict) else None
         retry = parameters.get("retry_after") if isinstance(parameters, dict) else None
-        if code in (401, 404):  # 404: a token that is not one
+        if code in (401, 404):
             raise ChannelError("unauthorized")
         if code == 409:
             raise ChannelError("conflict")
@@ -168,7 +138,6 @@ class TelegramApi:
         await self._call("sendChatAction", {"chat_id": chat_id, "action": action})
 
     async def download(self, file_id: str, limit: int) -> bytes:
-        """A file the bot may fetch (up to 20 MB), held in memory. Nothing is written to disk."""
         info = await self._call("getFile", {"file_id": file_id})
         path = info.get("file_path") if isinstance(info, dict) else None
         size = info.get("file_size") if isinstance(info, dict) else None
@@ -189,12 +158,7 @@ class TelegramApi:
         return bytes(data)
 
 
-# --- the channel -----------------------------------------------------------------------------
-
-
 def _incoming(update: dict) -> Incoming | None:
-    """A message of the Bot API as the switchboard sees it, or None for an update that is no
-    message. Bots are left out here; the switchboard drops what is not a private chat."""
     message = update.get("message")
     if not isinstance(message, dict):
         return None
@@ -239,7 +203,6 @@ def _incoming(update: dict) -> Incoming | None:
         chat=str(chat_id),
         user=str(user_id),
         name=name,
-        # A private chat has the same id as its user.
         private=chat.get("type") == "private" and user_id == chat_id,
         text=text if isinstance(text, str) else None,
         attachments=attachments,
@@ -255,9 +218,6 @@ def _size(item: dict) -> int | None:
 
 
 def _largest_photo(sizes: Any) -> Attachment | None:
-    """The largest of the sizes Telegram offers a photo in (it sends a list of them, from a
-    thumbnail up), by its pixels, or by its bytes when the pixels are not given. Telegram makes
-    every photo a JPEG."""
     if not isinstance(sizes, list):
         return None
     offered = [s for s in sizes if isinstance(s, dict) and isinstance(s.get("file_id"), str)]
@@ -274,8 +234,6 @@ def _largest_photo(sizes: Any) -> Attachment | None:
 
 
 def _document(document: dict) -> Attachment:
-    """A file sent as a document: an image or a PDF is one Raphael can read; anything else is
-    "other". Its type is the one the sender's app gave it; the switchboard checks the bytes."""
     mime = document.get("mime_type")
     mime = mime.strip().lower() if isinstance(mime, str) else ""
     if mime == "image/jpg":
@@ -308,10 +266,9 @@ class TelegramChannel:
         self._api = api
         self._sleep = sleep
         self._offset: int | None = None
-        self.error: str | None = None  # why the last poll failed; None while it works
+        self.error: str | None = None
 
     async def run(self, deliver: Deliver) -> None:
-        """Poll until cancelled, or until Telegram says the token is no good."""
         delay = 1.0
         logger.info("Telegram polling started")
         while True:
@@ -340,8 +297,6 @@ class TelegramChannel:
                 if type(update_id) is int:
                     self._offset = update_id + 1
 
-    # The pieces of a text are retried one by one here, so the switchboard must not send the whole
-    # text again when this gives up (it would repeat the pieces that went out).
     retries_rate_limits = True
 
     def pieces(self, text: str) -> list[str]:
@@ -351,7 +306,6 @@ class TelegramChannel:
         await self._send_piece(int(chat), piece)
 
     async def send(self, chat: str, text: str) -> None:
-        """`text` (Markdown) as Telegram HTML, in as many messages as it needs."""
         pieces = self.pieces(text)
         for piece in pieces:
             await self.send_piece(chat, piece)
@@ -366,7 +320,6 @@ class TelegramChannel:
         except ChannelError as error:
             if error.kind != "bad_request":
                 raise
-            # Telegram could not read the markup: the words go without it, none are lost.
             for plain in split_message(plain_text(piece)):
                 async def as_text(plain: str = plain) -> None:
                     await self._api.send_message(chat_id, plain)
@@ -391,14 +344,11 @@ class TelegramChannel:
             try:
                 await self._api.send_chat_action(chat_id)
             except ChannelError:
-                pass  # the indicator is a courtesy
+                pass
             await asyncio.sleep(TYPING_REPEAT_SECONDS)
 
     async def fetch(self, attachment: Attachment, limit: int) -> bytes:
         return await self._api.download(attachment.ref, limit)
-
-
-# --- how the service sets Telegram up ----------------------------------------------------------
 
 
 def _read_secrets(params: dict) -> dict[str, str] | None:

@@ -1,6 +1,4 @@
 /// <reference types="node" />
-// What the webviews may ask Tauri's own API for is written in src-tauri/capabilities/. These tests
-// read those files, so that a grant which nothing uses has to be added on purpose.
 
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";

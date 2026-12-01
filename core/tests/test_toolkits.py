@@ -1,6 +1,3 @@
-"""What a Composio toolkit asks of the owner, read from what Composio says of it (connectors/toolkits.py). Shapes are the
-ones the real catalog has: they were read from it, with no value in them."""
-
 import pytest
 
 from raphael_core.connectors.toolkits import OWN_APP, REDIRECT, SIGN_IN, KEY, check_values, credentials_of, needs_of_row, plan_of, view_of
@@ -47,7 +44,7 @@ def test_basic_asks_for_a_name_and_a_password_and_leaves_optional_ones_out_when_
         "connected_account_initiation": {"required": [field("username"), field("password", secret=True)],
                                          "optional": [{**field("region"), "required": False}]}}}]})
     assert plan["needs"] == KEY and [f["name"] for f in plan["fields"]] == ["username", "password", "region"]
-    assert [f["secret"] for f in plan["fields"]] == [False, True, False]  # a password is secret by its name as well
+    assert [f["secret"] for f in plan["fields"]] == [False, True, False]
     assert credentials_of(plan, {"username": "u", "password": "p", "region": ""}, "account") == {"username": "u", "password": "p"}
     assert check_values(plan, {"username": "u"}) == "missing_fields"
     assert check_values(plan, {"username": "u", "password": "p"}) is None
@@ -59,7 +56,7 @@ def test_an_app_of_the_owners_own_has_its_id_secret_and_the_address_to_register(
                optional_creation=[{**field("oauth_redirect_uri", "Redirect URI", default="https://backend.composio.dev/api/v1/auth-apps/add"), "required": False},
                                   {**field("scopes"), "required": False}])]})
     assert (plan["needs"], plan["scheme"], plan["redirect_url"], plan["guide_url"]) == (OWN_APP, "OAUTH2", "https://backend.composio.dev/api/v1/auth-apps/add", "https://guide.example/x")
-    assert [f["name"] for f in plan["fields"]] == ["client_id", "client_secret", "generic_id", "scopes"]  # the redirect is shown, not asked for
+    assert [f["name"] for f in plan["fields"]] == ["client_id", "client_secret", "generic_id", "scopes"]
     sent = credentials_of(plan, {"client_id": "i", "client_secret": "s", "generic_id": "g"}, "app")
     assert sent == {"client_id": "i", "client_secret": "s", "generic_id": "g", "oauth_redirect_uri": "https://backend.composio.dev/api/v1/auth-apps/add"}
     assert credentials_of(plan, {"client_id": "i"}, "account") == {}

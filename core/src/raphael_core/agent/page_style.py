@@ -1,18 +1,3 @@
-"""The base style of an HTML page a member writes (R-PAGE-06).
-
-A page is model-written HTML in a sandbox, and the app gave it only its theme's colour words, so every page set its own type and
-every page came out different: a table with no lines, a heading as small as the text, a note that was a plain paragraph. This is
-the app's own default for a page, put in front of the page's own style by `pages.document`: readable type, tables, links, code,
-and a few classes a page may use (`.callout`, `.toc`, `.chips`, `.cards`, `.kpis`) named in the tool's words.
-
-Every rule is under `:where()`, which has no specificity, so any rule the page writes for the same thing wins whatever its
-order (a pseudo-element cannot stand in `:where()`, so those few rules keep the lowest specificity a pseudo-element has); and it
-speaks only in the theme's words (agent/pages.py THEME), so it follows the owner's light or dark theme. It names no address (no
-font, picture or `@import`): the page's policy would not load one, and a test holds it to that.
-"""
-
-# The page keeps readable lines on a wide window by narrowing the root (a page that resets its body's margin stays centred), with
-# a gutter at its sides; the body keeps only its own space above and below.
 _PAGE = """
 :where(:root){--pg-max:1120px;--pg-gutter:24px}
 :where(html){max-width:var(--pg-max);margin:0 auto;padding:0 var(--pg-gutter);scroll-padding-top:16px;-webkit-text-size-adjust:100%}
@@ -48,8 +33,6 @@ _TYPE = """
 :where(summary){cursor:pointer;font-weight:600}
 """
 
-# A table reads as a table: a header row and hairlines between the rows; where the page is narrow it scrolls inside itself
-# instead of making the page wider. `.num` right-aligns a column of figures (on its th and td).
 _TABLE = """
 :where(table){width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--line);border-radius:12px;font-size:14px;line-height:1.5}
 :where(th,td){padding:10px 14px;text-align:start;vertical-align:top;border-bottom:1px solid var(--line)}
@@ -64,8 +47,6 @@ _TABLE = """
 @media (max-width:720px){:where(table){display:block;width:auto;max-width:100%;overflow-x:auto}:where(th,td){min-width:5.5em}}
 """
 
-# What a page may use by name. A note in the tone of its content: info, warn or ok, a tint of the theme's own colour, with a mark
-# drawn in CSS. A box that lists the page's sections. A row of choices. Cards and figures in a grid that fills the width.
 _CLASSES = """
 :where(.callout){position:relative;margin:0 0 1em;padding:14px 18px 14px 48px;border-radius:12px;background:var(--surface);color:var(--fg-2);--tone:var(--link)}
 :where(.callout.info){--tone:var(--link)}
@@ -103,7 +84,6 @@ _CLASSES = """
 :where(.muted){color:var(--muted)}
 """
 
-# A control the page draws as it is: the page's own face and the theme's colours (its own rules win).
 _CONTROLS = """
 :where(button,input,select,textarea){font:inherit;color:var(--fg)}
 :where(select,input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea){padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
@@ -113,5 +93,4 @@ _CONTROLS = """
 :where(label){color:var(--fg-2);font-size:13px}
 """
 
-# Every rule has the same (no) specificity, so what stands later wins: the classes a page names come after the plain controls and elements.
 BASE = "\n".join(" ".join(part.split()) for part in (_PAGE, _TYPE, _TABLE, _CONTROLS, _CLASSES))

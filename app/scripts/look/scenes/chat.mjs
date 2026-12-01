@@ -3,16 +3,13 @@ import { scene, click, hover, type, wait, waitGone, member, room, search, check,
 const LONG_LINK = "https://x.com/someone/status/2000000000000000001?ref_src=twsrc%5Etfw%7Ctwcamp%5Etweetembed%7Ctwterm%5E2000000000000000001&ref_url=https%3A%2F%2Fexample.com%2Fsample-project-status-notes";
 const linked = selector => paste(selector, { text: `${LONG_LINK}\n這是用來測試的範例` });
 const twoPictures = [room(1), paste("#room-message", { image: "clipboard.png" }), wait(".au-room-pane .composer .cmp-chip img.cmp-thumb"), dropFile(".au-room-pane .ra-stage", "dropped.png"), wait('.au-room-pane .composer .cmp-chip + .cmp-chip')];
-// 新增角色, opened from the sidebar's + menu; 小綠 lives in the 角色 tab, the colours' tab being where a new dialog opens.
 const makerOpen = [{ action: "member-column", collapsed: false }, click('[data-col="add"]'), click('#app-popover [data-pick="member"]'), wait(".cr-dialog")];
 const makerGoggles = [click('.cr-dialog [data-slime-tab="green"]'), click('.cr-dialog [data-slime-character="goggles-green"]'), type("#mb-new-name", "小綠")];
 
 export const learnedSkill = member_id => ({ id: 31, member_id, name: "research-summary", description: "整理研究摘要並核對來源", enabled: true, source: "learned", provenance: "learned", learned_at: "2026-10-29T10:00:00", updated_at: "2026-10-29T10:00:00", text: "---\nname: research-summary\ndescription: 整理研究摘要並核對來源\n---\n## When to use\nUse for a research summary.\n## Procedure\nCheck and compare sources.\n## Pitfalls\nCheck publication dates.\n## Verification\nReopen each cited source." });
 export const sharedSourceSkill = { id: 32, member_id: -1, name: "來源核對", description: "核對引用資料與發布日期", enabled: true, source: "local:C:/Synthetic/.codex/skills/source-check" };
 const details = [member(1), { action: "open-details" }, check("member-details")];
-// The gear of the panel opens the member settings page where the conversation is; its arrow goes back.
 const gear = [click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) .ms-name')];
-// The member settings page shows one kind at a time, chosen in its left column.
 const msKind = id => [click(`.ms-pane .ms-nav [data-cat="${id}"]`), wait(`.ms-pane .ms-nav [data-cat="${id}"][aria-current="page"]`)];
 const closeSettings = [click('.ms-pane [data-ms="back"]'), wait('.page-agent:not([hidden]) .mb-chat .composer')];
 const msFolders = [member(1), { action: "open-details" }, click('.mb-det [data-det="gear"]'), wait('.ms-pane:not([hidden]) .ms-name'), click('.ms-pane .ms-nav [data-cat="tools"]'), wait('.ms-pane [data-k="ms-draft"]')];
@@ -28,37 +25,26 @@ const branchRow = `${folderMenu} [aria-haspopup="menu"]`;
 const branchDetail = `${branchRow} .menu-action-detail`;
 const branchList = '#app-submenu.composer-branch-menu';
 const branchDraft = `${branchList} [data-value="draft"]`;
-// The + menu of the member's conversation: the member's folder, apps with their marks and skills are all there to be listed.
 const plusOpen = [member(1), wait('.page-agent .composer .cmp-folder:not([hidden])'), click('.page-agent .composer .cmp-attach'), wait('#app-popover.composer-plus')];
-// Two skills of the member's own, and one the team library gives it, which the + menu leaves to the library (R-SKILL-17).
 const ownSkill = { ...learnedSkill(1), id: 33, name: "meeting-notes", description: "把會議逐字稿整理成決議與待辦" };
 const plusFixture = { projectFolders: true, projectSelected: true, appMarks: true, memberSettings: true, skills: [learnedSkill(1), ownSkill, sharedSourceSkill] };
-// What the / menu lists after the words: one command and one skill, grouped as at the start.
 const slashAfterWords = { commands: [{ id: 1, member_id: 0, name: "review", description: "整理研究重點", template: "整理研究重點" }],
   skills: [{ id: 71, member_id: 0, name: "outline", slash_name: "outline", description: "整理文章架構", enabled: true, source: "https://github.com/example/notes/blob/main/SKILL.md" }] };
 const dictationText = { before: "Please use Sample Too", after: "Please use SampleToolX" };
-// A key made up for the scenes: it is typed into a secret card and must reach nothing but `integrations.card_save`.
 const lookKey = "sk-look-4c9f2b7e81d3";
-// And one for the forms that add an app with its own key: it must reach nothing but the one call that adds the app.
 const setupKey = "zk-look-0123456789";
 const secretField = '[data-secret-card="card-notion"] input[type="password"]';
 const pcCard = '[data-computer-card="card-pc"]';
-// The permission card of a step that needs the owner's yes, and the email card a member wrote for them (小晴's draft).
 const permCard = id => `[data-permission-card="${id}"]`;
 const mailCard = '[data-mail-card="mail-1"]';
 const mailField = field => `${mailCard} [data-mail-field="${field}"]`;
-// The owner's chief of staff: the chief's own menu (the first slime's until another is chosen), 換成其他角色, and 選擇主要聯絡對象.
 const primaryMenu = (id = 1) => [{ action: "member-column", collapsed: false }, click(`.mb-col [data-member-more="${id}"]`), click('#app-popover [data-pick="primary"]'), wait(".mb-dialog.mb-primary-picker")];
 const adminDraftEdits = [wait('.draft-panel:not([hidden])'), type('[data-draft-group="group-1"]', "工作室"), click('[data-draft-id="draft-1"] [data-draft-act="more"]'), type('[data-draft-id="draft-1"] [data-draft-field="role"]', "首席營運長"), click('[data-draft-id="draft-3"] [data-draft-act="remove"]'), check("member-draft-edit")];
-// Raphael's one conversation holds the Alt+Space question too: it is already the open one.
 const quickOpen = [wait('.tn[data-id="90"]')];
-// An Alt+Space answer as the core writes it: its public step, then the answer as the turn's text.
 const quickAnswer = { id: 91, session_id: "look-quick-umbrella", member_id: 0, conversation_id: 1, created_at_ms: 1792807188000,
   question: "明天早上要帶傘嗎？", route: "answer", source: "voice", prefix: "答", text: "明天早上降雨機率七成，出門記得帶傘。",
   detail: null, status: "done", cost_usd: 0.0008, model: "openai/gpt-6-luna", steps: [], attachments: [],
   messages: [{ seq: 1, kind: "progress", text: "《告。正在查看明天早上的天氣。》", at_ms: 1792807189000 }] };
-// A member's turn as the core keeps it: the member's own built-in tools (server "Raphael" for all of them), a connected
-// service and a step that is no step to the reader. Nothing in its steps may read as Raphael's doing.
 const memberWork = { id: 502, session_id: "look-member-work", member_id: 1, conversation_id: 11, created_at_ms: 1792807154000,
   question: "把每週報告改到星期五，再看一下筆記。", route: "answer", source: "app", prefix: "", text: "已改到星期五早上九點。",
   detail: null, status: "done", cost_usd: 0, model: "openai/gpt-6-luna", attachments: [],
@@ -75,7 +61,6 @@ const endingTurn = { ...memberWork, id: 503, status: "cancelled", question: "核
     outcome: "blocked", reason, ms: 20, at_ms: 1792807155000 + index * 800 })) };
 const stopSlot = [wait('.composer[data-task-state]:not([data-task-state="idle"]) .cmp-voice svg'), check("composer-stop-slot")];
 const pendingReply = [type('.cmp-input', "請整理這週的研究重點。"), key("Enter"), rosterRefresh, ...stopSlot, check("pending-work")];
-// The key says what it records into Raphael's one conversation, where the processing placeholder stands.
 const voiceReply = [{ action: "main-event", event: { type: "Dictation", phase: "listening", agent: true, member_id: 0 } },
   { action: "main-event", event: { type: "Dictation", phase: "processing", agent: true, member_id: 0 } }, ...quickOpen, rosterRefresh, ...stopSlot, check("pending-work")];
 export default [
@@ -149,8 +134,6 @@ export default [
       wait('[data-connector="card-gmail"][data-card-state="failed"]')],
     { connectorCard: "gmail", connectorMember: 1, cardSignIn: "fail", cardFailureKind: "invalid_request",
       cardFailureText: "Gmail 無法接受連線請求的格式，需要更新連線功能。" }),
-  // R-CONNECT-01: a card that did not connect says why in its own sentence, with a retry only where
-  // pressing again can help. The first is the cause that used to show only 「沒有連上」: nothing had been sent.
   scene("connector-cause-busy", "A sign-in that never left the PC says so, and offers 再試一次",
     [member(1), wait('[data-connector="card-gmail"][data-card-state="failed"]'), check("connector-cause-busy")],
     { connectorCard: "gmail", connectorMember: 1, connectorFailure: { error: "busy", retry: true, fix: null } }),
@@ -161,7 +144,6 @@ export default [
     [wait('[data-connector="card-gmail"][data-card-state="failed"]'), check("connector-cause-unknown"), click('[data-connector="card-gmail"] [data-card-disclosure]'),
       scroll('[data-connector="card-gmail"]'), check("connector-cause-unknown-open")],
     { connectorCard: "gmail", connectorFailure: { error: "unknown", retry: true, detail: "protocol · HTTP 502" } }),
-  // R-CONNECT-02: the owner's own Google in the conversation, at each step.
   scene("connector-google-steps", "The owner's own Google: the card walks the Google Cloud steps and asks for the Client ID and Client secret",
     [wait('[data-connector="card-google"]'), wait('[data-connector="card-google"] [data-setup-field]'), scroll('[data-connector="card-google"]'), check("connector-google-steps")], { connectorCard: "google" }),
   scene("connector-google-filled", "The Client ID is plain and the Client secret masked; nothing is sent before 連接 Google",
@@ -212,7 +194,6 @@ export default [
   scene("connector-failed-continued", "A failed connection returns its reason and a self-check continuation to the same conversation",
     [member(1), wait('[data-connector="card-gmail"]'), click('[data-connector="card-gmail"] [data-act="card-connect"]'),
       wait('[data-connector="card-gmail"][data-card-state="failed"]'), wait('.tn[data-id="121"] .ra .chat-message[data-reply]'),
-      // The sidebar opens last: below 860px it is a drawer over the chat, and the card must be pressed before it covers it.
       { action: "member-column", collapsed: false },
       { action: "wait-text", selector: '.mb-col [data-member="1"] .mb-row-p', text: "要連上 Gmail" },
       check("failure-owner-copy"), check("card-composio-missing")],
@@ -288,7 +269,6 @@ export default [
   scene("composer-branch-slow", "A switch Git made but answered too late shows a toast and the actual branch", [...openFolder, wait(branchDetail),
     hover(branchRow), wait(branchDraft), click(branchDraft), wait(".toast"), click(workFolder),
     { action: "wait-text", selector: branchDetail, text: "draft" }, check("composer-branch-slow")], { projectFolders: true, projectSelected: true, branchSwitchSlow: true }),
-  // The composer's + menu (R-UI-166): files, the folder, slash commands, then apps and skills as submenus of switches that are the member's settings.
   scene("nav-layer-plus", "Back closes the apps submenu and leaves the composer menu open", [
     ...plusOpen, click('#app-popover [data-plus="apps"]'), wait('#app-submenu [data-app]'),
     sideButton("back"), waitGone("#app-submenu"), sideButton("forward"), waitGone("#app-submenu"), wait("#app-popover.composer-plus"), check("composer-plus-menu"),
@@ -329,9 +309,7 @@ export default [
   scene("slash-commands", "Slash command menu follows the slash character", [type(".composer .cmp-input", "/"), wait(".slash-menu"), check("slash-commands")], { commands: [{ id: 1, member_id: 0, name: "review", description: "整理研究重點", template: "整理研究重點" }] }),
   scene("slash-many", "Thirty skills under a / are one list that scrolls, as the @ menu: no 下一頁", [type(".composer .cmp-input", "/"), wait(".slash-menu"), check("slash-many"), check("slash-commands")],
     { skills: Array.from({ length: 30 }, (_, index) => ({ id: 300 + index, member_id: 0, name: `skill-${index}`, slash_name: `skill-${index}`, description: `整理第 ${index + 1} 類資料，寫成可以直接使用的摘要與清單`, enabled: true, source: "owner" })) }),
-  // R-MENU-05: a / opens the menu wherever it begins a word, as an @ does; a / inside a word or an address does not.
   scene("slash-after-words", "Slash menu opens beside a slash typed after other words", [type(".composer .cmp-input", "請幫我整理這份報告"), type(".composer .cmp-input", "請幫我整理這份報告 /"), wait(".slash-menu"), check("slash-after-words")], slashAfterWords),
-  // The app's /usage stands first in the menu (R-SLASH-APP-01): one arrow down reaches the member's /review.
   scene("slash-after-words-pick", "Picking a name after words puts it where the slash was", [type(".composer .cmp-input", "請幫我整理這份報告 /"), wait(".slash-menu"), key("ArrowDown"), key("Tab"), check("slash-after-words-picked")], slashAfterWords),
   scene("slash-inside-word", "A slash inside an address or a word closes the menu and opens none", [type(".composer .cmp-input", "請看 /"), wait(".slash-menu"), type(".composer .cmp-input", "請看 https://example.com/review 或 a/b"), waitGone("#app-popover"), check("slash-inside-word")], slashAfterWords),
   scene("composer-task-stop","Running private task uses the same composer slot", [wait('.composer[data-task-state="running"] .cmp-voice'), check('p04-task-slot')], {running:true}),
@@ -346,9 +324,7 @@ export default [
   scene("admin-approval-batch", "One approval lists eight members and the new group", [wait('.ask-card-host:not([hidden])'), check("admin-approval-batch")], { adminApproval: "batch" }),
   scene("admin-approval-long", "Complete long instructions remain readable in the approval card", [wait('.ask-card-host:not([hidden])'), check("admin-approval-long")], { adminApproval: "long" }),
   scene("admin-delete-approval", "Deleting a member requires explicit approval, in words with no JSON", [wait('.ask-card-host[data-tier="T3"]:not([hidden])'), check("admin-approval")], { adminApproval: "delete" }),
-  // One press of 是 answers it: the scene presses once and the card settles.
   scene("admin-delete-approved", "One press of the yes settles the card of a change that cannot be undone", [wait('.ask-card-host[data-tier="T3"]:not([hidden])'), click('.ask-yes'), wait('.composer:not([hidden])'), check("admin-answered-once")], { adminApproval: "delete" }),
-  // Several changes in one turn are one card with a line each and one yes.
   scene("admin-delete-many", "Three changes that cannot be undone are one card, a line each, in the owner's language", [wait('.ask-card-host[data-tier="T3"]:not([hidden])'), check("admin-delete-many")], { adminApproval: "deleteMany" }),
   scene("admin-delete-many-approved", "One press of the yes answers all three changes once, and the card settles", [wait('.ask-card-host[data-tier="T3"]:not([hidden])'), click('.ask-yes'), wait('.composer:not([hidden])'), check("admin-answered-once")], { adminApproval: "deleteMany" }),
   scene("admin-approved", "Approve creation and select the live member", [wait('.ask-card-host:not([hidden])'), click('.ask-yes'), member(8), { action: "open-details" }, wait('.mb-det:not([hidden])'), check("admin-created")], { adminApproval: "create" }),
@@ -358,7 +334,6 @@ export default [
   scene("member-draft-done", "Confirmed drafts settle into a summary and add members to the column", [wait('.draft-panel:not([hidden])'), click('[data-draft-act="confirm"]'), check('member-draft-submitted'), wait('.draft-done'), click('[data-act="draft-done"]'), wait('.draft-done.is-open'), check("member-draft-done")], { adminApproval: "draft" }),
   scene("empty", "Raphael's conversation without turns is the ordinary layout: an empty thread and the composer docked at the bottom, no start screen", [wait(".ra-dock .composer"), check("conversation-empty")], { turns: [] }),
   scene("member-empty", "A slime's conversation without turns (its greeting did not come) is the same ordinary layout, the composer docked at the bottom", [member(1), wait(".ra-dock .composer"), check("conversation-empty")], { turns: [], greetRefused: true }),
-  // 新增角色 is one small dialog over the dimmed window: the slime, the name, the shared picker, 取消 and 建立.
   scene("member-maker", "新增角色 is a small centred dialog: the large slime, the name under it, the tabbed picker, 取消 and a 建立 that waits for a name", [...makerOpen, check("member-maker")]),
   scene("nav-layer-maker", "Back keeps an unsaved member name, then closes the clean maker. Forward restores its avatar tab", [
     ...makerOpen, type("#mb-new-name", "Robin"), click('.cr-dialog [data-slime-tab="gray"]'),
@@ -374,14 +349,12 @@ export default [
   scene("member-maker-escape", "Escape closes 新增角色 and nothing is made", [...makerOpen, type("#mb-new-name", "小綠"), key("Escape"), waitGone(".cr-dialog"), check("member-maker-closed")]),
   scene("member-maker-x", "The × closes 新增角色 and nothing is made", [...makerOpen, type("#mb-new-name", "小綠"), click('.cr-dialog .mb-dlg-head [data-dlg="close"]'), waitGone(".cr-dialog"), check("member-maker-closed")]),
   scene("member-maker-cancel", "取消 closes 新增角色 and nothing is made", [...makerOpen, type("#mb-new-name", "小綠"), click('.cr-dialog [data-dlg="cancel"]'), waitGone(".cr-dialog"), check("member-maker-closed")]),
-  // Complete workflows exercised through the real page.
   scene("member-delete-ask", "A member without a computer is asked about the same way: its name, one sentence, Cancel and Delete", [
     member(2), { action: "member-column", collapsed: false }, click('.mb-col [data-member-more="2"]'), click('#app-popover [data-pick="delete"]'), wait(".mb-dialog.mb-confirm"),
     check("member-delete-ask"), check("delete-confirmation")]),
   scene("member-delete","A member is deleted from its ⋯ menu after the confirmation: its row leaves and a notice says so", [
     member(2), { action: "member-column", collapsed: false }, click('.mb-col [data-member-more="2"]'), click('#app-popover [data-pick="delete"]'), wait(".mb-dialog"),
     click('.mb-dialog [data-dlg="delete"]'), waitGone('.mb-col [data-member="2"]'), check("member-deleted")]),
-  // The panel's close is one of the window edges' soft round buttons (R-UI-16), so it has a surface.
   scene("details", "Title opens member details", [...details, click('.mb-det-head'), check("details-pointer-focus")]),
   scene("raphael-details", "Title opens Raphael details", [{ action: "open-details" }, check("member-details")]),
   ...[0, 1].map(id => scene(`speaker-draft-${id ? "member" : "chief"}`, "Every speaker can turn the shared draft preference off in details settings", [
@@ -405,7 +378,6 @@ export default [
   scene("composer-engaged", "Pressed into, the empty composer's line brightens while the owner is in it", [member(1), click(".composer .cmp-input"), wait(".composer[data-engaged]"), check("composer-line-engaged")]),
   scene("composer-long-link", "A long link pasted into the composer stands whole in the link colour, and the words around it read normally", [linked(".composer .cmp-input"), wait(".composer .cmp-input .cmp-link"), check("composer-url-chip")]),
   scene("composer-long-link-sent", "The link goes out whole, exactly as it stood in the field (the sent bubble itself is room-long-link's)", [linked(".composer .cmp-input"), wait(".composer .cmp-input .cmp-link"), key("Enter"), waitGone(".composer .cmp-input .cmp-link"), check("composer-link-sent")]),
-  // R-UI-168: a mistyped address is corrected a letter at a time, at its end and inside it.
   scene("composer-link-edit", "Backspace at a link's end takes one letter, and the caret moves into it to take another; it stays a link", [paste(".composer .cmp-input", { text: LONG_LINK }), wait(".composer .cmp-input .cmp-link"), key("Backspace"), key("ArrowLeft"), key("ArrowLeft"), key("Backspace"), check("composer-link-edit")]),
   scene("room-long-link", "A group's composer treats a long link the same", [room(1), linked("#room-message"), wait(".au-room-pane .composer .cmp-input .cmp-link"), check("composer-url-chip"), key("Enter"), wait(".au-room-message .message-link"), check("room-link-sent")]),
   scene("room-composer-files", "An image pasted or dropped into a group comes to its composer with its picture", [...twoPictures, check("room-composer-files")]),
@@ -422,11 +394,9 @@ export default [
   scene("question-reminder", "A question that opens elsewhere is announced in one floating button", [member(1), { action: "main-event", event: { type: "WorkerChanged", task_id: 950, state: "waiting", running: true } }, wait('.toast button[data-question-room]'), check("question-reminder")], { roomQuestion: true, roomQuestionLate: true }),
   scene("member-brain-saved", "In a member's conversation the composer chooses that member's model and finds it there again, moving no one else", [member(1), click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), click('.cb-menu [data-model="cli:codex:gpt-6.1"]'), wait('.cb-now:not([hidden]) .cb-pick'), check("member-brain-saved"), click('.composer .cmp-model .mp-trigger'), waitGone('.cb-menu'), click('.composer .cmp-model .mp-trigger'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), wait('.cb-menu [data-model="cli:codex:gpt-6.1"][aria-checked="true"]'), check("member-brain-saved")]),
   scene("raphael-skills", "Raphael uses the same skills as every member: a name with a switch, and a view of its own with the text, and a delete that asks in the red dialog, which is final", [{ action: "open-details" }, ...gear, click('.ms-pane .ms-nav [data-cat="skills"]'), wait('.ms-pane .ms-nav [data-cat="skills"][aria-current="page"]'), wait('.ms-pane [data-ms="skill-open"][data-id="31"]'), click('.ms-pane [data-ms="skill-open"][data-id="31"]'), wait('.ms-pane #ms-skill-text'), check("growing-skills"), click('.ms-pane [data-ms="skill-more"]'), click('#app-popover [data-pick]'), wait('.mb-delete'), click('.mb-delete [data-dlg="delete"]'), waitGone('.ms-pane [data-ms="skill-open"][data-id="31"]'), check("skill-deleted-final")], { skills: [learnedSkill(0), sharedSourceSkill], memberSettings: true }),
-  // A routine is read, not filled in; its member changes it in the conversation.
   scene("details-routine-view", "A routine opens to read: when it runs, who runs it and its instructions, with nothing to type, save or delete", [...details, wait('.mb-det [data-det="routine-open"]'), click('.mb-det [data-det="routine-open"]'), wait('.mb-dialog.rv-dialog'), check("routine-view")]),
   scene("details-routine-hover", "Under the pointer the whole routine row lights, its switch inside it", [...details, wait('.mb-det [data-det="routine-open"]'), hover('.mb-det [data-det="routine-open"]'), check("routine-row-hover")]),
   scene("details-closed", "Scrim or title closes details after expanding the member column", [{ action: "member-column", collapsed: false }, ...details, { action: "close-details" }, wait('.conversation-trigger[aria-expanded="false"]')]),
-  // Raphael's and every member's settings are one page (member-settings.ts); the old panel tabs are its rows and views.
   ...["routines", "skills", "commands", "notify"].map(tab => scene(`details-${tab}`, `Member ${tab} pane`, [...details, ...(tab === "routines" ? [] : gear), ...(tab === "skills" ? [...msKind('skills'), click('.ms-pane [data-ms="skill-open"][data-id="31"]'), wait('.ms-pane #ms-skill-text'), check("growing-skills")]
     : tab === "commands" ? [...msKind('skills'), click('.ms-pane [data-ms="command-open"]'), wait('.ms-pane #ms-command-name')]
     : tab === "notify" ? [...msKind('notify'), wait('.ms-pane [data-ms="notify"]')] : [])], tab === "skills" ? { skills: [learnedSkill(1), sharedSourceSkill], memberSettings: true } : { memberSettings: true })),
@@ -448,7 +418,6 @@ export default [
     key("Escape"), click('.ra .chat-message[data-reply] [data-act="react-message"]'), { ...click('#app-popover [data-quick="+"]'), measure: { name: "emoji-picker-reopen", budgetMs: 120, maxLongTaskMs: 50, readySelector: "#app-popover.emoji-picker .emoji-cell" } }, wait("#app-popover.emoji-picker .emoji-cell")]),
   scene("emoji-search","Search filters the grid in place to emoji whose names match, with no section labels", [hover(".ra .chat-message[data-reply]"), click('.ra .chat-message[data-reply] [data-act="react-message"]'), click('#app-popover [data-quick="+"]'), wait("#app-popover.emoji-picker .emoji-cell"), type("#app-popover.emoji-picker input", "愛心"), check("emoji-search")]),
   scene("reply", "Quote a reply into the composer", [hover(".ra .chat-message[data-reply]"), click('.ra .chat-message[data-reply] [data-act="reply-message"]')]),
-  // Opening a long conversation from the sidebar, cold and coming back.
   scene("conversation-open-cost", "Opening a long conversation from the sidebar draws its newest turn within the budget, cold and coming back", [member(2), { action: "open-cost", from: 2, to: 1, newest: 300050, rounds: 3,
     limits: { coldMs: 1500, warmMs: 1000 }, first: ["conversations.list", "agent.history.list"], once: ["agent.history.list"], never: ["members.list"] }],
     { heavyThread: { member: 1, count: 50, newest: 300050 } }),
@@ -462,7 +431,6 @@ export default [
     return [scene(`${context}-composer-learn`, `${context} dictated name correction reaches the dictionary`, [...base,
       { action: "dictation-paste", selector: `${form} .cmp-input`, text: dictationText.before },
       type(`${form} .cmp-input`, dictationText.after), check("composer-pair"), click(`${form} .cmp-send`), check("composer-learn"), check("composer-pair")], { dictationText }),
-      // A member's conversation is never empty: the fewest it holds is its own greeting.
       scene(`${context}-composer-empty`, context === "member" ? "member empty composer under its greeting alone" : "room empty composer", [...base, check("composer-pair")], context === "room" ? { messages: [], turns: [] } : { turns: [{ id: 502, member_id: 1, conversation_id: 11, session_id: "greeting-1", created_at_ms: 1792807154000, question: "", route: "greeting", source: "greeting", prefix: "", text: "嗨，我是小晴 👋 想讓我先幫你分擔哪件事？", status: "done", cost_usd: 0, messages: [], steps: [], attachments: [] }] }),
       scene(`${context}-text`, `${context} composer draft`, [...base, type(`${form} .cmp-input`, "請整理今天的研究進度。"), check("composer-pair"), ...(context === "member" ? [check("skill-learned-notice")] : [])], context === "member" ? { turns: [{ id: 501, member_id: 1, conversation_id: 11, session_id: "look-skill", created_at_ms: 1792807154000, question: "整理研究摘要", route: "answer", source: "app", prefix: "", text: "研究摘要已整理完成。", status: "done", cost_usd: 0, messages: [{ seq: 1, kind: "event", text: JSON.stringify({ type: "skill_learned", name: "research-summary" }), at_ms: 1792807155000 }], steps: [], attachments: [] }] } : {}),
       scene(`${context}-composer-hover`, `${context} composer send hover`, [...base, type(`${form} .cmp-input`, "請整理今天的研究進度。"), hover(`${form} .cmp-send`), wait('.message-tooltip:not([hidden])'), check("composer-pair")])];

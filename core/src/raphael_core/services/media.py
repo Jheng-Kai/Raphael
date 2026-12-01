@@ -1,5 +1,3 @@
-"""Public media cards from the existing bounded, public-address-only fetcher."""
-
 import re
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urljoin, urlsplit

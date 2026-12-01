@@ -1,5 +1,3 @@
-"""Any kind of plugin imports whole: its commands, agents, hooks, scripts, binaries and large assets stay, whichever maker wrote it."""
-
 import json
 
 import pytest
@@ -14,8 +12,6 @@ BIG = bytes(i * 7 % 251 for i in range(3 * 1024 * 1024))
 
 
 def claude_plugin():
-    """A Claude Code plugin: a skill whose document is one line and sends the work to other files, commands, an agent, hooks, a
-    script, a binary and a large asset."""
     return {
         ".claude-plugin/plugin.json": json.dumps({"name": "deploy-kit", "version": "2.1.0", "description": "Ship it"}).encode(),
         "skills/ship/SKILL.md": b"---\nname: ship\ndescription: Ship a release. Use when asked to deploy.\n---\nDo `${CLAUDE_PLUGIN_ROOT}/actions/ship.md`.\n",
@@ -76,14 +72,12 @@ def write(root, files):
 
 
 def stored_tree(rig, package):
-    """Every file of a stored plugin, `{path: bytes}`, as the library keeps it."""
     set_id = int(package["key"].removeprefix("set:"))
     root = rig.service.capabilities.plugin_root(set_id)
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob("*") if path.is_file()}
 
 
 def assert_whole(rig, package, files):
-    """The stored plugin holds every file of the source byte for byte (the library adds only the documents it made of commands)."""
     kept = stored_tree(rig, package)
     assert all(kept.get(path) == data for path, data in files.items()), [p for p in files if kept.get(p) != files[p]]
 
@@ -94,7 +88,6 @@ CASES = [("claude", claude_plugin, "deploy-kit", {"ship", "rollback"}), ("market
 
 
 def sources(make, name, tmp_path):
-    """The same plugin as a picked folder, a ZIP, a tar.gz, a dropped tree and a GitHub repository."""
     files = make()
     yield "folder", {"source": f"local:{write(tmp_path / name, files)}"}
     yield "zip", upload(f"{name}.zip", archive([(f"{name}/{path}", data) for path, data in files.items()]))

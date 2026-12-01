@@ -1,4 +1,3 @@
-/** Persistent view controls under test. Navigation owned by the parallel sidebar/Home work is excluded. */
 export const stableControls = '[role="tab"], [role="switch"], button[aria-pressed], [data-pane], [data-usage-tab], [data-filter], [data-au="view"], [data-conn="store-group"]';
 
 export function assertStableClick(before, after, tolerance = 1) {
@@ -15,7 +14,6 @@ export function assertStableClick(before, after, tolerance = 1) {
   return { check: "stable-click", before, after, tolerance };
 }
 
-/** Record the clicked control and persistent layout above it, using locators that survive redraws. */
 export function stableSnapshot(selector, keys) {
   const path = element => {
     if (element.id) return `#${CSS.escape(element.id)}`;

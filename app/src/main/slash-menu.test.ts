@@ -89,14 +89,12 @@ test('picking after words puts the name where the slash was and leaves the rest 
   document.querySelector<HTMLElement>('[data-slash="0"]')!.click();
   expect(input.value).toBe('please /review '); expect(input.selectionStart).toBe(input.value.length);
   expect(document.querySelector('#app-popover')).toBeNull();
-  // The caret is in the middle of the words: what follows it stays, with the caret after the name.
   const text = 'first /re then more words\nand a second line';
   caretAt(input, text, 9); await flush();
   expect(document.querySelector('.slash-menu')).not.toBeNull();
   document.querySelector<HTMLElement>('[data-value="research"]')!.click();
   expect(input.value).toBe('first /research then more words\nand a second line');
   expect(input.selectionStart).toBe('first /research '.length);
-  // A space already follows the slash: one space between the name and the next word, not two.
   caretAt(input, 'a / b', 3); await flush();
   document.querySelector<HTMLElement>('[data-value="review"]')!.click();
   expect(input.value).toBe('a /review b'); expect(input.selectionStart).toBe('a /review '.length);
@@ -214,7 +212,6 @@ test('a member change reads nothing for a closed menu, and the next slash reads 
   const { input, menu } = setup(); type(input, '/'); await flush();
   type(input, ''); input.dispatchEvent(new Event('blur'));
   vi.mocked(membersCommandsList).mockClear(); vi.mocked(membersSkillsList).mockClear();
-  // A busy team announces its members many times a second.
   for (let i = 0; i < 20; i++) menu.invalidate();
   await flush();
   expect(membersCommandsList).not.toHaveBeenCalled(); expect(membersSkillsList).not.toHaveBeenCalled();
@@ -222,7 +219,6 @@ test('a member change reads nothing for a closed menu, and the next slash reads 
   input.focus(); type(input, '/'); await flush();
   expect(membersSkillsList).toHaveBeenCalledTimes(1);
   expect(document.querySelector('.slash-menu')!.textContent).toContain('brand-new');
-  // Read, it is fresh: typing on does not read again.
   type(input, '/b'); await flush();
   expect(membersSkillsList).toHaveBeenCalledTimes(1);
   menu.destroy();

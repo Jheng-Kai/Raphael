@@ -94,7 +94,7 @@ describe("the marks of well-known programs", () => {
     expect(serviceIconOf({ name: "filesystem", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem"] })).toBeNull();
     expect(serviceIconOf({ name: "Notes", command: "npx" })).toBeNull();
     expect(serviceIconOf({ name: "Notionally" })).toBeNull();
-    expect(serviceIconOf({ name: "calendar" })).toBeNull(); // not Google's, as far as it says
+    expect(serviceIconOf({ name: "calendar" })).toBeNull();
     expect(serviceIconOf({ name: "drive", url: "not an address" })).toBeNull();
     expect(serviceIconOf({ name: "筆記" })).toBeNull();
   });
@@ -118,7 +118,6 @@ describe("the marks of well-known programs", () => {
     expect(serviceIconOf({ name: "x", url: "https://mcp.monday.com/mcp" })).toBe("monday");
     expect(serviceIconOf({ name: "x", url: "https://huggingface.co/mcp" })).toBe("huggingface");
     expect(serviceIconOf({ name: "x", url: "https://mcp.webflow.com/mcp" })).toBe("webflow");
-    // The owner's own connector, named by its connector title.
     expect(serviceIconOf({ name: "Mobbin MCP" })).toBe("mobbin");
     expect(hasLogo("mobbin")).toBe(true);
   });
@@ -133,12 +132,10 @@ describe("the marks of well-known programs", () => {
       cloudflare: "#F38020", obsidian: "#7C3AED", netlify: "#00C7B7", neon: "#00E599", postman: "#FF6C37",
       sanity: "#F03E2F", searxng: "#3050FF", todoist: "#E44332", stripe: "#635BFF", zapier: "#FF4F00",
     });
-    // the many-coloured logos carry their colours in their parts, not one brand colour
     for (const id of ["slack", "gmail", "googledrive", "googlecalendar", "figma", "airtable"] as const) {
       expect(COLOURED_MARKS[id], id).toBeDefined();
       expect(BRAND_COLORS[id], id).toBeUndefined();
     }
-    // black in their official form: black on the light theme, their official white on the dark one
     for (const id of ["notion", "github", "openrouter", "posthog"] as const) expect(brandStyle(id)).toBe("");
   });
 
@@ -221,8 +218,6 @@ describe("the marks of well-known programs", () => {
   });
 });
 
-// The colour of every one-colour mark is its owner's: on the white tile of 連結應用程式 and in its chip, as everywhere. The official colours are Simple Icons' hex of each brand (https://simpleicons.org); a mark that is black
-// in its official form takes the tile's near-black. The real browser's computed colours are the look check `icon-colours`.
 const OFFICIAL: Record<string, string> = {
   notion: "black", github: "black", googledrive: "multi", gmail: "multi", googlecalendar: "multi", google: "multi", linear: "#5E6AD2", figma: "multi",
   spotify: "#1ED760", discord: "#5865F2", slack: "multi", todoist: "#E44332", obsidian: "#7C3AED", atlassian: "#0052CC", cloudflare: "#F38020",
@@ -257,12 +252,9 @@ describe("the colour of a mark on a tile", () => {
       const plain = `${host} .mono`, coloured = `${host} .logo-mono[style]`;
       expect(rule(coloured), coloured).toMatch(/color:\s*var\(--brand\)/);
       expect(specificity(coloured), coloured).toBeGreaterThan(specificity(plain));
-      // a near-black one is light-dark(): the tile and the chip are light in both themes
       expect(rule(host), host).toMatch(/color-scheme:\s*light/);
     }
-    // every mark with a brand colour is drawn as `.logo-mono` carrying it, the wrapper the rule reaches
     for (const id of Object.keys(BRAND_COLORS) as (keyof typeof SERVICE_ICONS)[]) {
-      // a brand with a logo file draws that full-colour picture instead (Cloudflare), which no rule recolours
       if (hasLogo(id as never)) { expect(iconHTML(id, id, "md"), id).toContain("logo-art"); continue; }
       const html = iconHTML(id, id, "md");
       expect(html, id).toContain('class="mono md logo-mono"');

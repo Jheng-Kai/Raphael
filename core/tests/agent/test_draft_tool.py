@@ -1,8 +1,3 @@
-"""The member's side of an email draft (P08c): the tool `email_draft`, which writes the mail for the owner to send and cannot
-send it, the draft-first preference, and the chats that are never shown a draft.
-
-The model is a fake and the mail app is a real connection over an in-memory server; no test sends a mail."""
-
 import json
 from dataclasses import replace
 
@@ -71,7 +66,6 @@ async def test_a_member_writes_the_mail_as_a_draft_and_cannot_send_it(office, cl
     assert (card["mode"], card["state"], card["version"]) == ("card", "draft", 1)
     assert (card["to"], card["cc"], card["subject"], card["body"]) == ("a@b.co", "c@d.co", "Re: lunch", "Thursday works.")
     assert card["from"]["name"] == "Mail" and card["digest"]
-    # The model was told what it cannot do and what to say, and was given no way to send.
     told = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"][-1]
     assert "cannot send it" in told and "never say the mail was sent" in told
     assert "email_draft" in [tool["function"]["name"] for tool in client.chat_calls[0]["tools"]]
@@ -81,7 +75,7 @@ async def test_a_member_that_sends_mail_by_itself_is_told_to_write_a_draft(offic
     client.decisions.append(decision("answer"))
     client.chats = [chat("Sending.", use("Mail__send_email", MAIL)), chat("Writing a draft.", ("email_draft", MAIL)), finished()]
     await typed(office.rig)
-    assert SENT == []  # the owner's draft-first preference: not sent, whatever the rules say
+    assert SENT == []
     told = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"][-1]
     assert "Do not send this mail yourself" in told and "email_draft" in told
     [card] = (await office.turn())["drafts"]
@@ -94,7 +88,7 @@ async def test_a_mail_app_that_only_keeps_drafts_is_not_a_way_to_send(office, cl
     client.decisions.append(decision("answer"))
     client.chats = [chat("Keeping it.", use("Mail__create_draft", MAIL)), finished()]
     await typed(office.rig)
-    assert SENT == [] and "drafts" not in await office.turn()  # (a tool that sends nothing is none of the draft-first's)
+    assert SENT == [] and "drafts" not in await office.turn()
 
 
 async def test_without_draft_first_a_direct_send_is_a_call_like_any_other_through_the_gate(office, client, monkeypatch):
@@ -106,7 +100,6 @@ async def test_without_draft_first_a_direct_send_is_a_call_like_any_other_throug
 
 
 async def test_without_draft_first_an_ask_first_of_the_owner_still_asks_and_the_answer_is_a_card(office, client, monkeypatch):
-    """The preference never takes the owner's rules away: Ask first wins, and the question is a permission card."""
     monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
     office.rules.ensure_seeded("en")
     asking = next(rule for rule in office.rules.rules() if rule.action == "Send an email or a message to someone else")
@@ -170,12 +163,12 @@ async def test_a_revision_updates_the_draft_in_the_chat_instead_of_writing_anoth
 @pytest.mark.parametrize(
     ("source", "scope", "quick", "peer"),
     [
-        ("voice", "private", True, None),  # a question spoken at the key
-        ("telegram", "private", False, None),  # a message from a phone
-        ("app", "private", True, None),  # a quick question
-        ("app", "private", False, 1),  # a request one member handed another
+        ("voice", "private", True, None),
+        ("telegram", "private", False, None),
+        ("app", "private", True, None),
+        ("app", "private", False, 1),
         ("member", "exchange", False, 1),
-        ("app", "room", False, None),  # a room
+        ("app", "room", False, None),
     ],
 )
 async def test_a_room_an_exchange_a_quick_question_and_a_phone_are_never_shown_a_draft(office, source, scope, quick, peer):
@@ -185,7 +178,7 @@ async def test_a_room_an_exchange_a_quick_question_and_a_phone_are_never_shown_a
     with pytest.raises(HarnessToolError) as refused:
         office.rig.service._show_draft(ask, MAIL)
     assert str(refused.value) == "private_chat_only"
-    assert office.conn.execute("SELECT COUNT(*) FROM email_drafts").fetchone()[0] == 0  # nothing was made, so nothing is carried
+    assert office.conn.execute("SELECT COUNT(*) FROM email_drafts").fetchone()[0] == 0
     assert office.drafts.views([turn]) == {}
 
 

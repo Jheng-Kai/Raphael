@@ -1,5 +1,3 @@
-"""Activity arbitration, restart semantics and the late-subscriber snapshot."""
-
 import asyncio
 
 import pytest
@@ -38,7 +36,6 @@ async def test_real_loop_with_the_core_side_of_a_tool_classifies_and_releases_it
                 return Turn("Check", [Call("check", "computer__get_window_state", {})])
             return Turn("Checking", [Call("one", name, {})]) if self.calls == 1 else Turn("Finished")
 
-        # The worker is a process of its own with no activity: the core marks a tool where it runs it.
         @tool_step(lambda self, call_id, tool, arguments: tool)
         async def tool(self, call_id, tool, arguments):
             assert activity.state(4) == expected

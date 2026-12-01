@@ -1,4 +1,3 @@
-"""Room isolation, source identity and lossless migration contracts."""
 import json
 import sqlite3
 from types import SimpleNamespace
@@ -56,7 +55,6 @@ async def test_room_creation_retry_is_idempotent_and_owner_can_rename(rig, rooms
 
 async def test_all_room_paths_require_the_chief_and_at_least_two_distinct_members(rig, rooms):
     ids = [(await rig.call("members.create", {"name":f"Peer {i}"}))["member"]["id"] for i in range(6)]
-    # The chief is the first slime made.
     for members in ([ids[0]], ids[1:], [ids[0],ids[1],ids[1]], [False,ids[0]]):
         with pytest.raises(RpcError):
             await rig.call("rooms.create", {"member_ids":members})
