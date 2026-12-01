@@ -1,5 +1,4 @@
 import ast
-from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -78,7 +77,6 @@ def parameters(node):
     return {item.arg for item in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)}
 
 
-@cache
 def sources():
     return {path.relative_to(SRC).as_posix(): ast.parse(path.read_text(encoding="utf-8")) for path in sorted(SRC.rglob("*.py"))}
 
@@ -104,9 +102,9 @@ def own(node):
             stack.extend(ast.iter_child_nodes(child))
 
 
-def production():
+def production(trees):
     found = {}
-    for relative, tree in sources().items():
+    for relative, tree in trees.items():
         if relative.startswith(HARNESSES):
             continue
         for qualname, node, scope in definitions(tree):
@@ -142,10 +140,10 @@ def branches_on(found, name, value):
             and any(isinstance(side, ast.Constant) and side.value == value for side in compare.comparators)}
 
 
-def harness_imports():
+def harness_imports(trees):
     harnesses = {"raphael_core." + harness.rstrip("/") for harness in HARNESSES}
     reached = []
-    for relative, tree in sources().items():
+    for relative, tree in trees.items():
         if relative.startswith(HARNESSES):
             continue
         package = ["raphael_core", *relative.split("/")[:-1]]
@@ -161,7 +159,8 @@ def harness_imports():
 
 
 def test_execution_surface_requires_declared_gate_or_control():
-    found = production()
+    trees = sources()
+    found = production(trees)
     doors = {key for key, site in found.items() for _, call, callee in site.calls
              if callee in DOORS and isinstance(call.func, ast.Attribute) and "gate" in ast.unparse(call.func.value)}
     assert doors == set().union(*GATED.values())
@@ -184,7 +183,7 @@ def test_execution_surface_requires_declared_gate_or_control():
     assert callers(found, "execute", "agent/mcp_server.py") == {("agent/mcp_server.py", "RaphaelMcp._dispatch")}
     assert any(key[0] == "agent/cli/loop.py" and "cli_permission" in site.names for key, site in found.items())
     assert callers(found, "tool_call") == {("agent/pages.py", "Pages.call")} and "pages.tool_call" in OWNER_ONLY
-    assert harness_imports() == []
+    assert harness_imports(trees) == []
 
 
 class Inert:
