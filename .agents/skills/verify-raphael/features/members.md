@@ -742,6 +742,8 @@ or provider excerpts. A failed reflection retains that member's watermark while 
 reflect within the same pass. Consolidation waits for a later pass. A member retries after 15, 30, 60 minutes,
 doubling up to six hours, and its success resets its pause. Clearing its conversation discards late results from
 those turns. `core/tests/memory/test_service.py` covers independent retry timing and the cleared conversation.
+A pass cut off after its edits and before its watermark reads the same turns again; the file refuses the entry it holds,
+so the repeat keeps one copy and then moves the watermark (`test_reflection_crash_before_watermark_is_safe_to_repeat`).
 Claude member and memory turns use empty
 `--setting-sources` and `--disable-slash-commands` (verified with installed CLI help offline).
 

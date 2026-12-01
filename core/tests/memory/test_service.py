@@ -526,6 +526,25 @@ async def test_the_memory_logs_no_memory_and_no_turn(memory, history, model, cap
     assert "秘密" not in caplog.text and SECRET_WORDS not in caplog.text and "烏龍" not in caplog.text
 
 
+async def test_reflection_crash_before_watermark_is_safe_to_repeat(memory, history, model, monkeypatch):
+    for n in range(REFLECT_AFTER_TURNS):
+        add_turn(history, f"q{n}")
+    set_state = memory._set_state
+
+    def stopped(key, value):
+        raise RuntimeError("core stopped")
+
+    monkeypatch.setattr(memory, "_set_state", stopped)
+    model.replies.append(PLAN)
+    with pytest.raises(RuntimeError):
+        await memory.reflect()
+    assert SECRET_WORDS in memory.own(0).read() and memory.reflected_through() == 0
+    monkeypatch.setattr(memory, "_set_state", set_state)
+    model.replies.append(PLAN)
+    await memory.reflect()
+    assert memory.own(0).read().count(SECRET_WORDS) == 1 and memory.reflected_through() > 0
+
+
 @pytest.mark.parametrize("reuse_id", [False, True])
 async def test_reflection_discards_changed_source_turns(memory, history, model, reuse_id):
     add_turn(history, "An earlier turn")

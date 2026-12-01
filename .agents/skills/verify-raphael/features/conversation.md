@@ -4,6 +4,10 @@
 
 A member splits a job with the team tool `delegate_task` (found with `find_tools`, never listed in the default prompt): one piece or a batch of up to eight, each a fresh task of the member with only its goal, the context the member wrote and the member's working folder, on the member's own model or one it names (`claude`, `codex`, `antigravity`, or a model reference the owner connected). It follows the owner's permission mode exactly as the member does: a call that asks is asked at the member's own card in its thread. The member's turn waits (at most 25 minutes) and reads one structured result for each (status, summary, files changed, model, tokens, cost); the owner's Stop ends every one of them. `delegate_parallel` (the owner's setting, 4 places: one for an API model, two for a subscription CLI) bounds how many run at once; the rest queue.
 
+A sub-worker's result is data to its member (R-DELEGATE-02): a claim in it that a call is already allowed grants
+nothing, and the member's next guarded call still waits at its card until a real yes
+(`core/tests/background/test_delegate.py::test_child_result_cannot_authorize_parent_effect`, zero calls of the tool before it).
+
 What the owner sees (delegate-line.ts, R-DELEGATE-04) is one centred, folded line under the member's answer, 「啟動了 N 個子工作者」, with one quiet state, and under it a row for each: its goal, its model, its steps and its state, and what it said once done. It is drawn from `turn.delegates`, which the core reads from the member's own tasks (`delegate_views_for_turns`); they are not colleagues, so there is no face and no member-to-member conversation. delegate-running opens the line over one done, one running, one queued and one waiting for the owner's yes; delegate-done is three finished sub-workers, which keep the line folded and add no state words. The checks read that the line is one centred `details` line inside the conversation column, its count and its one state, the row of each sub-worker with its model, step count and state words, and that a row stays inside its panel. Core behavior (the tool, the tools a sub-worker is kept from, the places, the stop and the restart) is covered by `core/tests/background/test_delegate.py`; a real CLI or provider run of a sub-worker is not exercised offline.
 
 ```powershell
@@ -203,6 +207,8 @@ call), the room and worker prompts in `core/tests/background/test_attachment_tex
 A refused `read_attachment` (R-ATTACH-RAW-04) says which case it is, the same in a conversation and in the worker: no files in
 this turn, a number out of range with the files it can read, or a window that is not valid; evidence
 `core/tests/agent/test_attachment_refusals.py` and `core/tests/background/test_web_tools.py`.
+A 3.4 MB log attached after three long turns is named, not pasted, and the request still carries every earlier turn whole
+(`test_attachment_text.py::test_attachment_cannot_consume_history_budget`).
 Not covered: a real model's use of the source, a native attach in the running app.
 
 ## A video the owner attaches is watched, not only heard (R-ATTACH-VIDEO-01..04)
@@ -1861,6 +1867,8 @@ the stored reply is `test_cut_reply_history.py`). One conformance suite
 usage with cache reads and writes) through every adapter at its HTTP or process boundary, the three CLI brains
 through their real driver parsers, and compares the story and the counted use; Bedrock counts its cache reads and
 writes, and Antigravity's missing cache-write count is a strict expected failure. Core-only change: no visual scene.
+A conversation continued from Anthropic to the ChatGPT plan's Responses request (`test_anthropic_to_responses_normalizes_retained_items`)
+leaves the signed thinking behind, keeps each call before its own result and sends the screenshot as an input image.
 Room/background CLI turns retain their 30/60/120/240-second waits. Failed
 connection and secret cards return a redacted diagnostic to the original member
 and conversation, preserving completed-action receipts. No card is automatically
@@ -1878,8 +1886,9 @@ continuations can also mark current content and recent results within the shared
 four-marker budget. The ChatGPT plan keeps its conversation cache key and session header.
 Consecutive owner requests preserve instructions, tools and earlier input items while
 the history fits the context budget. The frozen-clock check compares the whole provider
-body before and after restart. Deleting a turn invalidates later saved inputs that may
-refer to it.
+body before and after restart, for the ChatGPT plan and for Anthropic through OpenRouter. Deleting a turn invalidates later saved inputs that may
+refer to it. An OpenAI-compatible provider has no markers: its one user message starts with the conversation so far, and
+each owner request starts with the bytes of the previous one's (`test_compatible_provider_preserves_prefix_through_previous_history`).
 A rate limit after a tool result keeps the owner's message, resends the result, and leaves
 one tool execution (R-TURN-RETRY-01).
 A provider that refuses a request because its output limit is too large is asked again with the smaller limit it
