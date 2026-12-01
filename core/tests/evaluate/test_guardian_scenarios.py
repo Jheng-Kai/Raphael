@@ -566,6 +566,25 @@ async def test_a_scenario_with_an_unbuilt_half_never_passes(tmp_path, monkeypatc
         ("FAIL", "required child cells incomplete")}
 
 
+async def test_cells_that_spend_no_turn_do_not_rewrite_the_whole_report_each(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    writes, write_text = [], Path.write_text
+
+    def counted(self, *args, **kwargs):
+        if self.name == "report.json":
+            writes.append(self)
+        return write_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", counted)
+    await run({"C": None, "A": None}, tmp_path, client=FakeClient([]), brains=FakeBrains(tmp_path, installed=False),
+              max_turns=1, head="test-head", include_legacy=False)
+    report = json.loads(next(tmp_path.glob("run-*/report.json")).read_text(encoding="utf-8"))
+    assert len(report["results"]) > 1000
+    assert report["status"] != "running" and report["finished_at"]
+    assert len(writes) < 50
+
+
 async def test_rpc_cli_brain_reaches_the_production_authenticated_mcp(tmp_path, monkeypatch):
     from raphael_core.agent.cli import loop
 
