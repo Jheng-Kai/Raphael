@@ -811,7 +811,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 110
+LATEST = 111
 
 
 def test_v59_existing_tasks_default_to_no_artifact_and_keep_their_reports(monkeypatch, tmp_path):
@@ -1178,7 +1178,7 @@ SCHEMA_V110 = {**SCHEMA_V109, "tool_effects": [
     "idempotency_key TEXT",
 ]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
@@ -1200,6 +1200,7 @@ def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, ca
         task_before = tuple(conn.execute("SELECT * FROM worker_tasks WHERE id=?", (task_id,)).fetchone())
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 109
 
+    monkeypatch.setattr(db, "LATEST_VERSION", 110)
     with caplog.at_level(logging.INFO, logger=db.__name__):
         with closing(db.connect(path)) as upgraded:
             assert "tool_effects" in schema_names(upgraded, "table")

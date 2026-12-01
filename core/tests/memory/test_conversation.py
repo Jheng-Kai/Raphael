@@ -12,6 +12,7 @@ from raphael_core.agent.conversations import Conversations
 from raphael_core.agent.history import AgentHistory, Turn
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.steps import Step
+from raphael_core.brain import db as brain_db
 from raphael_core.brain.db import connect
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.spend import SpendTracker
@@ -401,6 +402,38 @@ async def test_a_crash_before_the_fragment_watermark_keeps_the_committed_source_
     assert "SOURCE_HEAD" in inputs[0] and "SOURCE_HEAD" in inputs[1]
     assert all("SOURCE_HEAD" not in part for part in inputs[2:])
     assert sum("SOURCE_END" in part for part in inputs) == 1
+
+
+@pytest.mark.parametrize("upgrade", [False, True])
+def test_deleting_a_conversation_clears_its_summary_progress(tmp_path, clock, monkeypatch, upgrade):
+    path = tmp_path / "history.sqlite"
+    if upgrade:
+        with monkeypatch.context() as legacy:
+            legacy.setattr(brain_db, "LATEST_VERSION", 110)
+            with closing(connect(path)):
+                pass
+    model = FakeModel({"summary": "Checkpoint"})
+
+    with closing(connect(path)) as conn:
+        conversation_id = Conversations(conn, clock.ms).main()
+        default = Conversation(conn, model, now_ms=clock.ms, clock=clock.mono)
+        named = Conversation(conn, model, now_ms=clock.ms, clock=clock.mono, conversation_id=conversation_id)
+        default._save("Default checkpoint", 2, source_from=1, progress=(3, 120))
+        named._save("Named checkpoint", 2, source_from=1, progress=(3, 120))
+        prefix = f"summary_fragment:0:{conversation_id}"
+        keys = {prefix, f"{prefix}:turn", f"{prefix}:from:0", f"{prefix}:from:{conversation_id}"}
+        unrelated = f"summary_fragment:0:{conversation_id}0:from:{conversation_id}0"
+        with conn:
+            conn.execute("INSERT INTO memory_state (key, value) VALUES (?, 1)", (unrelated,))
+        assert keys <= {row[0] for row in conn.execute("SELECT key FROM memory_state")}
+
+        with conn:
+            conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+
+        remaining = {row[0] for row in conn.execute("SELECT key FROM memory_state")}
+        assert keys.isdisjoint(remaining), keys & remaining
+        assert unrelated in remaining
+        assert named.summary().text == ""
 
 
 async def test_a_fold_shows_each_turn_with_its_own_time(conversation, history, conn, clock):

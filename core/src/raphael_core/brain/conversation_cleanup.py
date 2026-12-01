@@ -54,3 +54,19 @@ BEGIN SELECT RAISE(ABORT,'invalid turn scope'); END;
 PRAGMA user_version=40;
 COMMIT;
 """)
+
+
+def migrate_summary_progress(conn: sqlite3.Connection) -> None:
+    conn.executescript("""
+BEGIN;
+CREATE TRIGGER clear_conversation_summary_progress AFTER DELETE ON conversations BEGIN
+  DELETE FROM memory_state WHERE key IN (
+    'summary_fragment:' || OLD.member_id || ':' || OLD.id,
+    'summary_fragment:' || OLD.member_id || ':' || OLD.id || ':turn',
+    'summary_fragment:' || OLD.member_id || ':' || OLD.id || ':from:0',
+    'summary_fragment:' || OLD.member_id || ':' || OLD.id || ':from:' || OLD.id
+  );
+END;
+PRAGMA user_version=111;
+COMMIT;
+""")

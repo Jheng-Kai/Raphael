@@ -1932,7 +1932,8 @@ roughly half the selected model's context window. Folding summarizes the middle
 on that member's own brain, preserving the opening and recent turns verbatim.
 The saved summary and its source range commit with the fragment watermark. A
 restart resumes from the committed offset and the original turns remain available
-in history (R-CONTEXT-05).
+in history. Deleting a conversation removes its saved summary progress and
+source-range keys (R-CONTEXT-05).
 CLI native sessions remain enabled; the normal context includes the saved summary
 when a native session reopens. Cold context/summary reads never save or notify.
 Auto-recall is permission-scoped FTS5 data before the question (not in system),
