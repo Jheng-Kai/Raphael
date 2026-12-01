@@ -275,8 +275,8 @@ async def test_a_run_remembers_the_tools_of_connected_apps_that_changed_somethin
     """`written` is what the judgement of a routine reads: a write that went through, never a read, and kept across a pause."""
     await rig.plugins.connect(look="T0", note="T0")
     rig.resnap()
-    assert (await rig.tool("Notes__look", {"topic": "tea"}))["ok"] and rig.run.written == set()
     assert (await rig.tool("Notes__note", {"text": "x"}, call_id="c2"))["ok"] and rig.run.written == {"note"}
+    assert (await rig.tool("Notes__look", {"topic": "tea"}))["ok"] and rig.run.written == {"note"}
     state = rig.run.continuation_state()
     rig.run.written.clear()
     rig.run.restore_continuation(state)

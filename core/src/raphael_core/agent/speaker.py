@@ -48,6 +48,10 @@ def plugin_server(key: str) -> str | None:
     return server if sep and server else None
 
 
+def own_server(server: str) -> bool:
+    return server in {"local", "owner_files", "computer", "media"} or server.startswith("computer-")
+
+
 # The connections Raphael manages share one server each, so a member's list names them by connection, not by server: every
 # Composio toolkit (`composio:<toolkit>`) is reached through Composio's router, and the owner's own Google (`google`) through
 # its own server (#350).
@@ -108,7 +112,7 @@ class Speaker:
         with four chosen tools said it would use its own computer and could not). Every member has its computer
         (R-COMP-ACCESS-01); whether one is on offer at all is the computer's own state, never this list's."""
         server = plugin_server(key)
-        if self.tools is None or server is None or server in {"local", "owner_files", "computer", "media"} or server.startswith("computer-"):
+        if self.tools is None or server is None or own_server(server):
             return True
         allowed = {(plugin_server(item) or item).casefold() for item in self.tools}
         names = MANAGED_SERVERS.get(server.casefold())

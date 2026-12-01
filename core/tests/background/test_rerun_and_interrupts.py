@@ -415,6 +415,7 @@ async def test_rerun_checks_its_parameters(make_rig):
 
 async def test_the_second_attempt_is_told_what_was_done_without_any_argument(make_rig, conn, calls):
     rig = make_rig()
+    SettingsStore(conn).set("action_mode", "bypass")
     await rig.plugins.connect(look="T0", slow="T0")
     rig.client.replies = [
         turn("", [use("Notes__look", {"topic": ARGUMENT}, "c1")]),

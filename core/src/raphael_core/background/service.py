@@ -2396,8 +2396,8 @@ class BackgroundService:
             snapshot.refs[name].name if name in snapshot.refs else name, arguments,
             server=snapshot.refs[name].server if name in snapshot.refs else None,
             changed=lambda: self._changed(task.id, RUNNING))
-        if task.routine_id is not None and task.session_id.startswith(f"routine:{task.routine_id}:event:"):
-            run._memory_untrusted = True
+        if chain is not None or (task.routine_id is not None and task.session_id.startswith(f"routine:{task.routine_id}:event:")):
+            run._memory_untrusted = run.outside_request = True
         from ..computer.vm_tools import vm_scope
         run.scope = lambda: vm_scope(("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text), woke=lambda text: self._computer_woke(task, text), language=language)
         if recovered is not None:

@@ -344,6 +344,7 @@ class TaskRun:
             step.tool in ("web_search", "web_read", "read_attachment", "ask_member", "computer")
             or step.server not in (None, "", "Raphael") or step.detail == "external_content"
             for step in store.steps(task_id))
+        self.outside_request = False
         self._diagnostics = diagnostics
         # The team tools (`agent.team`), made for this task's speaker on this task's ledger.
         self._team = team
@@ -1150,9 +1151,11 @@ class TaskRun:
                 tool = next((t for t in pool.by_alias.values() if t.key == ref.key), None)
                 description = "" if tool is None else tool.description
             proposed = Proposed(f"{ref.server} / {ref.name}", description, summarize(arguments), narrow_scope(ref.key))
-        return await self._guarded(
+        screening = await self._guarded(
             self._gate.screen(proposed, language=self.language, ledger=self.ledger, descriptor=descriptor)
         )
+        return self._gate.mark_outside(screening, ref.key, ref.server, ref.name, arguments,
+                                       read=bool(self.attachments) or self.outside_request or self._gate.read_outside(self._store.steps(self.task_id)))
 
     async def _plugin(
         self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None, receipt_id=None
@@ -1192,7 +1195,7 @@ class TaskRun:
                 }
                 self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
                 return reply, "blocked", now.name, None
-            if (descriptor is not None and screening.verdict == ASK) or needs_yes((now >= Tier.T2 or self._gate.mode_asks(ref.key, arguments)) and (not self._gate.full_permission or self._gate.firm_confirmation(ref.key, arguments)),
+            if (descriptor is not None and screening.verdict == ASK) or needs_yes((now >= Tier.T2 or self._gate.mode_asks(ref.key, arguments) or screening.outside) and (not self._gate.full_permission or self._gate.firm_confirmation(ref.key, arguments)),
                          screening, firm=now >= Tier.T3):
                 if self.can_wait:
                     # The task pauses here; the service asks the owner (see the module).
@@ -1203,7 +1206,7 @@ class TaskRun:
                     self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "descriptor_changed", "content": HELD_DESCRIPTOR,
                             "truncated": False}, "blocked", now.name, None
-                if screening.verdict != PASS.verdict:
+                if screening.verdict != PASS.verdict or screening.outside:
                     # A rule asks, and nobody can be asked: the call is not made.
                     self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
                     return _refused(), "blocked", now.name, None

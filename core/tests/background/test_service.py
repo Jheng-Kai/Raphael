@@ -493,6 +493,7 @@ async def test_a_model_that_fails_ends_the_task_with_the_reason_in_a_fixed_line(
 
 async def test_a_task_the_user_stops_ends_at_once_with_what_was_done(make_rig, calls):
     rig = make_rig()
+    SettingsStore(rig.conn).set("action_mode", "bypass")
     await rig.plugins.connect(look="T0", slow="T0")
     rig.client.replies = [
         turn("", [use("Notes__look", {"topic": "a"}, "c1")]),

@@ -38,7 +38,7 @@ Nothing here logs a name, an argument or a result.
 
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -52,8 +52,9 @@ from .harness_tools import REMOVE_KEY, TIERS as HARNESS_TIERS
 from .plugins import PluginHub, PluginResult
 from .ledger import Ledger
 from .policy import Action, Approval, NotApproved, Tier, ToolRegistry, UnknownTool, action_digest
-from .team import TEAM_TIER, TEAM_TOOLS
+from .team import ASK_MEMBER, TEAM_TIER, TEAM_TOOLS
 from .safety import ALLOW, ASK, DENY, PASS, Proposed, SafetyGuard, Screening, narrow_scope
+from .speaker import own_server, plugin_server
 from .steps import Step
 
 if TYPE_CHECKING:
@@ -379,6 +380,20 @@ class ToolGate:
                     else kind_of(server, tool, **extra)) == "read"
         except Exception:
             return False
+
+    def mark_outside(self, screening: Screening, key: str, server: str, tool: str, arguments: Mapping[str, Any],
+                     *, read: bool) -> Screening:
+        connection = plugin_server(key)
+        if (read and screening.verdict == PASS.verdict and not self.full_permission and connection is not None
+                and not own_server(connection) and not self.reads_only(server, tool, arguments)):
+            return replace(screening, outside=True)
+        return screening
+
+    def read_outside(self, steps: Iterable[Step]) -> bool:
+        return any(step.kind == "computer" or step.tool in ("web_search", "web_read", "read_attachment", "computer", ASK_MEMBER)
+                   or step.detail == "external_content"
+                   or (step.kind == "tool" and step.server not in (None, "", BUILTIN_SERVER, "local") and not self.step_changes(step))
+                   for step in steps)
 
     def step_changes(self, step: Step) -> bool:
         """Whether a step kept in the history did something that changes the owner's world, by the
