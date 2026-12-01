@@ -255,6 +255,31 @@ async def test_a_yes_makes_the_call_and_the_task_goes_on_from_where_it_was(make_
     assert await rig.rpc.call("background.answer", answer) == {"status": "approved"}
 
 
+async def test_changed_call_identity_requires_new_approval(make_rig, plugins, calls, clock):
+    rig = make_rig(clock=clock)
+    await plugins.connect(note="T2")
+    rig.client.replies = [
+        turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")]),
+        turn("Once more.", [use("Notes__note", {"text": ARGUMENT}, "c2")]),
+        report("Noted twice."),
+    ]
+    task_id = rig.submit()
+    first = await paused(rig, task_id)
+    yes = {"task_id": task_id, "question_id": first["question_id"], "approved": True}
+    assert await rig.rpc.call("background.answer", yes) == {"status": "approved"}
+    await until(lambda: rig.task(task_id).state == "waiting" and questions(rig)[-1]["question_id"] != first["question_id"])
+    second = questions(rig)[-1]
+    assert calls == ["note"]
+    digest = rig.service._paused[task_id].pending.digest
+    for replay in (yes, {**yes, "digest": digest}):
+        assert await rig.rpc.call("background.answer", replay) == {"status": "approved"}
+    assert rig.task(task_id).state == "waiting" and calls == ["note"]
+    again = {"task_id": task_id, "question_id": second["question_id"], "approved": True}
+    assert await rig.rpc.call("background.answer", again) == {"status": "approved"}
+    [done] = await rig.wait_for_reports()
+    assert done["text"] == "Noted twice." and calls == ["note", "note"]
+
+
 async def test_a_no_leaves_the_call_unmade_and_the_task_reports(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
     await plugins.connect(note="T2")
@@ -614,3 +639,40 @@ async def test_member_contact_preference_pauses_background_until_owner_answer(ma
     await rig.rpc.call("background.answer", {"task_id": task_id, "question_id": asked["question_id"], "approved": approved})
     await until(lambda: rig.task(task_id).state == "done")
     assert team.contacts == ([(3, "ask_member")] if approved else [])
+
+
+async def test_unchanged_denial_cannot_reopen_prompt(make_rig):
+    class Contacting(OneMember):
+        def __init__(self):
+            self.requests = []
+
+        def speaker(self, member_id):
+            return Speaker(id=3, name="Researcher", ask_before_members=True) if member_id == 3 else Speaker()
+
+        async def tool(self, speaker, name, arguments, **kwargs):
+            self.requests.append(arguments["request"])
+            return ToolResult(name, True, {"answer": "Found."})
+
+    rig = make_rig()
+    team = Contacting()
+    rig.service.use_team(team, team.tool)
+    rig.client.replies = [turn(calls=[call("ask_member", {"member": "Raphael", "request": "Find it"}, "c1")]),
+                          turn(calls=[call("ask_member", {"member": "Raphael", "request": "Find it"}, "c2")]),
+                          turn(calls=[call("ask_member", {"member": "Raphael", "request": "Find another"}, "c3")]),
+                          turn(calls=[call("ask_member", {"member": "Raphael", "request": "Find it"}, "c4")]),
+                          turn(json.dumps({"text": "Finished.", "detail": ""}))]
+    task_id = rig.service.submit(session_id="s", text="Research", language="en", model="fake/model", member_id=3)
+    first = await paused(rig, task_id)
+    no = {"task_id": task_id, "question_id": first["question_id"], "approved": False}
+    assert await rig.rpc.call("background.answer", no) == {"status": "denied"}
+    await until(lambda: rig.task(task_id).state == "waiting" and questions(rig)[-1]["question_id"] != first["question_id"])
+    told = [message["content"] for message in rig.client.chat_calls[-1]["messages"] if message["role"] == "tool"]
+    assert len(rig.client.chat_calls) == 3 and OWNER_SAID_NO in told[0] and OWNER_SAID_NO_BEFORE in told[1]
+    second = questions(rig)[-1]
+    yes = {"task_id": task_id, "question_id": second["question_id"], "approved": True}
+    assert await rig.rpc.call("background.answer", yes) == {"status": "approved"}
+    await until(lambda: rig.task(task_id).state == "done")
+    assert team.requests == ["Find another"]
+    assert len({params["question_id"] for params in questions(rig)}) == 2
+    last = [message["content"] for message in rig.client.chat_calls[-1]["messages"] if message["role"] == "tool"]
+    assert OWNER_SAID_NO_BEFORE in last[-1]

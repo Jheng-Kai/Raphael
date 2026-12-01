@@ -177,7 +177,7 @@ def _definition(name: str) -> dict[str, Any]:
                     "roles": {"type": "object", "description": "Always given: {} when the request names no moderator or sides, otherwise every named part. Keys are member id strings from member_ids, e.g. {\"4\": \"moderator\", \"1\": \"pro\", \"5\": \"con\"}.",
                               "additionalProperties": {"type": "string", "enum": ["moderator", "pro", "con", "participant"]}}},
                     # Optional roles were dropped live although the owner named a moderator and sides.
-                    "required": ["agenda", "roles"], "anyOf":[{"required":["room_id"]},{"required":["member_ids"]}]}}
+                    "required": ["agenda", "roles"]}}
     if name == SKILLS_LIST:
         return {"description": "List your own skills, descriptions, provenance and document revision hashes. Read-only.",
                 "parameters": {"type": "object", "properties": {}}}

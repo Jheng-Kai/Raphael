@@ -138,6 +138,14 @@ async def test_a_reply_the_core_says_was_cut_off_is_asked_for_again_with_more_ro
     assert core.chat_requests[1]["room"] == 2
 
 
+async def test_a_reply_the_core_says_was_paused_is_sent_again_as_it_stands(core):
+    blocks = [{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "tea"}}]
+    core.chats = [{"content": "", "calls": [], "finish_reason": "pause", "anthropic_output": blocks}, final("Green tea.")]
+    result = await core.a.request("task.run", spec())
+    assert result["status"] == "done" and json.loads(result["final"])["text"] == "Green tea."
+    assert core.chat_requests[1]["messages"][-1] == {"role": "assistant", "content": None, "anthropic_output": blocks}
+
+
 async def test_the_window_and_the_real_usage_shrink_the_conversation_across_the_worker_boundary(core):
     summaries = []
 

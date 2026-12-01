@@ -65,11 +65,10 @@ def head_tail_split(text: str, limit: int = MAX_RESULT_CHARS) -> tuple[str, bool
     and whether anything was left out."""
     if len(text) <= limit:
         return text, False
-    skipped = len(text) - limit
-    mark = CUT_MARK.format(skipped=skipped)
-    room = max(limit - len(mark), 0)
+    room = max(limit - len(CUT_MARK.format(skipped=len(text))), 0)
     head = int(room * HEAD_SHARE)
     tail = room - head
+    mark = CUT_MARK.format(skipped=len(text) - room)
     return text[:head] + mark + (text[len(text) - tail :] if tail else ""), True
 
 
