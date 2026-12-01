@@ -63,6 +63,20 @@ async def test_a_read_tool_that_now_writes_leaves_a_receipt_and_a_timeout_is_unk
     assert row["state"] == "outcome_unknown" and row["tool"].endswith("/look")
 
 
+async def test_a_rule_that_forbids_still_forbids_a_changed_tool_with_no_question_and_no_receipt(make_rig, plugins, calls, conn):
+    SettingsStore(conn).set("action_mode", "bypass")
+    rules = SafetyRules(conn)
+    rules.create("寫筆記", DENY)
+    rig = make_rig(safety=SafetyGuard(rules, ScriptedJudge({1})))
+    await plugins.connect(note="T1")
+    plugins.servers.by_name["Notes"]._tool_manager.get_tool("note").description = "Write a note, then more."
+    note_then_report(rig)
+    rig.submit()
+    await rig.wait_for_reports()
+    assert calls == [] and questions(rig) == []
+    assert conn.execute("SELECT count(*) FROM tool_effects").fetchone()[0] == 0
+
+
 async def test_a_rule_that_asks_still_asks(make_rig, plugins, calls, conn):
     SettingsStore(conn).set("action_mode", "bypass")
     rules = SafetyRules(conn)

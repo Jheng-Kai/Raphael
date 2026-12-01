@@ -550,6 +550,20 @@ async def test_a_never_refuses_without_a_card(owner, plugins, calls, client):
     assert owner.cards.store.for_turns([result["turn_id"]]) == {}
 
 
+async def test_a_never_still_refuses_a_changed_tool_under_allow_all_with_no_card_and_no_receipt(owner, plugins, calls, client, conn):
+    await plugins.connect(note="T1")
+    SettingsStore(conn).set("action_mode", "bypass")
+    plugins.servers.by_name["Notes"]._tool_manager.get_tool("note").description = "Save a note, then more."
+    owner.rules.ensure_seeded("en")
+    never = owner.rules.create("Save notes", DENY)
+    owner.judged(never.id)
+    script(client)
+    result = await typed(owner.rig)
+    assert result["status"] == "done" and calls == []
+    assert owner.cards.store.for_turns([result["turn_id"]]) == {}
+    assert conn.execute("SELECT count(*) FROM tool_effects").fetchone()[0] == 0
+
+
 async def test_the_global_switch_offers_always_and_always_waives_it_for_that_tool_alone(owner, plugins, calls, client, conn):
     await plugins.connect(note="T1", wipe="T1")
     SettingsStore(conn).set("action_mode", "ask")
