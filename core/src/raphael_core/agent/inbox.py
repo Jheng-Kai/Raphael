@@ -1,6 +1,7 @@
 import json
 import uuid
 
+from .persona import PREFIXES, fixed_language, phrase
 from .receipts import ChannelReceipts
 
 
@@ -158,6 +159,15 @@ class AgentInbox:
                 " OR EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id"
                 " AND w.state IN ('waiting','queued') AND w.continuation IS NOT NULL))", (self.now_ms(),),
             )
+            for row in self.conn.execute(
+                "SELECT i.turn_id, i.payload_json, (SELECT COUNT(*) FROM turn_tool_events e WHERE e.turn_id=i.turn_id) AS calls"
+                " FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id WHERE i.state='started' AND t.text=''"
+            ).fetchall():
+                language = json.loads(row['payload_json']).get('language') or 'en'
+                self.conn.execute(
+                    "UPDATE agent_turns SET prefix=?, text=? WHERE id=?",
+                    (PREFIXES[fixed_language(language)].notice, phrase(language, 'worker_interrupted', steps=str(row['calls'])), row['turn_id']),
+                )
             self.conn.execute("UPDATE agent_turns SET status='expired' WHERE id IN (SELECT turn_id FROM agent_inbox WHERE state='started')")
             self.conn.execute("UPDATE agent_inbox SET state='terminal',outcome='lost',settled_at_ms=? WHERE state='started'", (self.now_ms(),))
             for row in steers:
