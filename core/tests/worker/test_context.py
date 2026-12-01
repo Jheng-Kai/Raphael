@@ -669,7 +669,8 @@ def test_a_long_owner_correction_leaves_room_for_older_write_receipts(window):
     assert len(details) == 6
     assert all(f"saved-{index}" in details[index] for index in range(5))
     assert details[-1].startswith('user: "Use the indigo ledger.')
-    assert details[-1].endswith("[cut]")
+    assert details[-1].endswith('[cut]"')
+    assert json.loads(details[-1].removeprefix("user: ")).endswith("[cut]")
     assert correction not in details[-1]
     block = wrap_untrusted("checkpoint_details", "\n".join(details), ok=True)
     assert context_module._tokens(block) <= budget

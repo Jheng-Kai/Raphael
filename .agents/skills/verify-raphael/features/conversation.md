@@ -1971,7 +1971,8 @@ short errors. An answered owner question keeps up to 240 characters across its
 answer choices or its free-text answer. A colleague's answer stays attributed
 to the colleague and grants no owner approval.
 Retained details use up to 5% of the input limit. Owner corrections have a
-reserved share, divided among corrections that need to be cut. Other details
+reserved share, divided among corrections that need to be cut. Cut corrections
+keep their closing quote. Other details
 use the remaining space, with newer entries first. Tool
 fields stay in untrusted-data wrappers that carry the result's status. The
 checkpoint uses a message's recorded origin to distinguish owner corrections

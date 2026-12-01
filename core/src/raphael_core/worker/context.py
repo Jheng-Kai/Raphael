@@ -546,12 +546,18 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
 
 
 def _cut_task_detail(entry: str, budget: int) -> str:
-    marker = " [cut]"
+    quoted = entry.startswith('user: "')
+    marker = ' [cut]"' if quoted else " [cut]"
     end = bisect_right(
         range(1, len(entry)), budget,
         key=lambda size: _tokens(entry[:size] + marker + "\n"),
     )
-    return entry[:end] + marker if end >= min(16, len(entry)) else ""
+    if end < min(16, len(entry)):
+        return ""
+    excerpt = entry[:end]
+    if quoted and (escape := re.search(r"(?:^|[^\\])(?:\\\\)*(\\(?:u[0-9a-fA-F]{0,3})?)$", excerpt)):
+        excerpt = excerpt[:escape.start(1)]
+    return excerpt + marker
 
 
 def _retain_task_details(
