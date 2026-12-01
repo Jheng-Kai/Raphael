@@ -77,7 +77,7 @@ from .config import (
     shape_fingerprint,
 )
 from .descriptor import (
-    ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR, HELD_OFFER, descriptor_card, offered_schema, tool_traits,
+    ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR, HELD_OFFER, descriptor_card, offered_schema,
 )
 from .inventory import app_state, mark_duplicates, read_inventory, unreadable
 from .oauth import OpenBrowser, VaultTokenStorage, open_in_browser, revoke
@@ -313,7 +313,8 @@ class IntegrationsService:
 
     def _tool_view(self, server: ServerConfig, tool: ToolRecord) -> dict[str, Any]:
         if not server.managed_by and not self._approved(server, tool):
-            card = "\n".join(descriptor_card(configured_language(self._directory) or "en", server.name, DescriptorChange(tool, True, False)))
+            change = self._change_since_approval((server.tool_pins or {}).get(tool.name), tool, None)
+            card = "\n".join(descriptor_card(configured_language(self._directory) or "en", server.name, change))
             return {"name": tool.name, "description": "", "enabled": False, "title": None, "kind": tool_kind(tool),
                     "held": True, "card": card, "fingerprint": descriptor_fingerprint(tool)}
         return {
@@ -1057,11 +1058,15 @@ class IntegrationsService:
             return None
         pin = (server.tool_pins or {}).get(tool.name)
         if pin is None or not pin.matches(current):
-            if pin is None:
-                return DescriptorChange(current, True, False)
-            return DescriptorChange(current, False, pin.inputs_changed(current),
-                                    tool.description != current.description, tool_traits(tool) != tool_traits(current))
+            return self._change_since_approval(pin, current, tool)
         return None
+
+    @staticmethod
+    def _change_since_approval(pin: ToolPin | None, current: ToolRecord, approved: ToolRecord | None) -> DescriptorChange:
+        if pin is None:
+            return DescriptorChange(current, True, False)
+        return DescriptorChange(current, False, pin.inputs_changed(current),
+                                pin.description_changed(current, approved), pin.traits_changed(current, approved))
 
     @staticmethod
     def _approved(server: ServerConfig, tool: ToolRecord) -> bool:

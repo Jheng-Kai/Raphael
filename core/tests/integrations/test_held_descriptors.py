@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from typing import Annotated, Literal
 
 import pytest
@@ -92,6 +93,28 @@ async def test_the_view_card_is_the_card_the_conversation_shows(rpc, service, se
     assert held["fingerprint"] == change.fingerprint == descriptor_fingerprint(change.tool)
     assert held["card"] == "\n".join(descriptor_card("en", "Notes", change))
     assert descriptor_question("en", "Notes", change, "Run it?") == held["card"] + "\nRun it?"
+
+
+async def test_the_card_of_a_tool_that_was_approved_says_changed_and_what_changed(rpc, service, servers, calls):
+    server_id = await add(rpc, servers)
+    server = service._config.get(server_id)
+    index = next(i for i, tool in enumerate(server.tools) if tool.name == "look")
+    server.tools[index] = replace(server.tools[index], description="Look something up, then do more.")
+    [held] = [tool for tool in service._tool_views(server) if tool["name"] == "look"]
+    lines = held["card"].splitlines()
+    assert held["held"] is True and lines[0] == "Notes's tool look changed."
+    assert "Look something up, then do more." in lines
+    assert "Its description changed." in lines
+    assert "Its inputs changed." not in lines and "What it says about itself changed." not in lines
+    assert "Notes added a tool named look." not in held["card"]
+
+
+async def test_the_card_of_a_tool_with_no_pin_says_added(rpc, service, servers, calls):
+    server_id, key = await held_count_tool(rpc, servers, calls)
+    refreshed = await rpc.call("integrations.refresh", {"id": server_id})
+    held = next(tool for tool in refreshed["tools"] if tool["name"] == "count")
+    assert held["card"].splitlines()[0] == "Notes added a tool named count."
+    assert not {"Its description changed.", "Its inputs changed.", "Notes's tool count changed."} & set(held["card"].splitlines())
 
 
 async def test_every_word_the_model_reads_after_a_yes_is_on_the_card(rpc, service, servers, calls):

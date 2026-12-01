@@ -95,11 +95,24 @@ class ToolPin:
     descriptor: str
     inputs: str
     legacy: bool = False
+    words: str = ""
+    traits: str = ""
 
     @classmethod
     def of(cls, tool: ToolRecord, *, legacy: bool = False) -> "ToolPin":
         return cls(descriptor_fingerprint(tool, full=not legacy),
-                   fingerprint("", "", tool.input_schema) if legacy else tool.inputs_fingerprint, legacy)
+                   fingerprint("", "", tool.input_schema) if legacy else tool.inputs_fingerprint, legacy,
+                   _words_fingerprint(tool), _traits_fingerprint(tool))
+
+    def description_changed(self, tool: ToolRecord, approved: ToolRecord | None = None) -> bool:
+        if self.words:
+            return self.words != _words_fingerprint(tool)
+        return approved is not None and approved.description != tool.description
+
+    def traits_changed(self, tool: ToolRecord, approved: ToolRecord | None = None) -> bool:
+        if self.traits:
+            return self.traits != _traits_fingerprint(tool)
+        return approved is not None and _traits_fingerprint(approved) != _traits_fingerprint(tool)
 
     def matches(self, tool: ToolRecord) -> bool:
         return self.descriptor == descriptor_fingerprint(tool, full=not self.legacy)
@@ -164,6 +177,15 @@ def descriptor_fingerprint(tool: ToolRecord, *, full: bool = True) -> str:
     if full:
         fields.update(inputs=tool.inputs_fingerprint, idempotent=tool.idempotent_hint, open_world=tool.open_world_hint)
     return fingerprint(tool.name, tool.description, fields)
+
+
+def _words_fingerprint(tool: ToolRecord) -> str:
+    return fingerprint("", tool.description, "")
+
+
+def _traits_fingerprint(tool: ToolRecord) -> str:
+    return fingerprint("", "", {"ui": tool.ui, "read_only": tool.read_only_hint, "destructive": tool.destructive_hint,
+                                "title": tool.title, "idempotent": tool.idempotent_hint, "open_world": tool.open_world_hint})
 
 
 def shape_fingerprint(tool: ToolRecord) -> str:
@@ -416,7 +438,8 @@ def _server_to_json(server: ServerConfig) -> dict[str, Any]:
         "managed_by": server.managed_by,
         "header_refs": server.header_refs,
         "tool_pins": None if server.tool_pins is None else {
-            name: {"descriptor": pin.descriptor, "inputs": pin.inputs, **({"legacy": True} if pin.legacy else {})}
+            name: {"descriptor": pin.descriptor, "inputs": pin.inputs, **({"legacy": True} if pin.legacy else {}),
+                   **({"words": pin.words} if pin.words else {}), **({"traits": pin.traits} if pin.traits else {})}
             for name, pin in server.tool_pins.items()
         },
         **({"last_used_at": server.last_used_at} if server.last_used_at else {}),
@@ -481,7 +504,9 @@ def _server_from_json(raw: Any) -> ServerConfig | None:
             server.accept_initial_tools(legacy=True)
     elif isinstance(pins := raw["tool_pins"], dict):
         server.tool_pins = {
-            name: ToolPin(pin["descriptor"], pin["inputs"], pin.get("legacy") is True)
+            name: ToolPin(pin["descriptor"], pin["inputs"], pin.get("legacy") is True,
+                          pin["words"] if isinstance(pin.get("words"), str) else "",
+                          pin["traits"] if isinstance(pin.get("traits"), str) else "")
             for name, pin in pins.items()
             if isinstance(pin, dict) and isinstance(pin.get("descriptor"), str) and isinstance(pin.get("inputs"), str)
         }
