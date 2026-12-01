@@ -1,6 +1,3 @@
-"""In 手動 (`action_mode = "ask"`) a task that reads through a connection waits for the owner's yes, and the yes makes the
-call: the door asks for every call above T0 while the switch is on, so the question has to be opened for a read too."""
-
 from raphael_core.agent.owner_questions import OWNER
 from raphael_core.brain.settings import SettingsStore
 from .conftest import call, report, turn, until, use

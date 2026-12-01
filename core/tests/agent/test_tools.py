@@ -1,8 +1,3 @@
-"""Tests for the tools: the weather from Open-Meteo, a web search, and the local time.
-
-Open-Meteo is an httpx.MockTransport and OpenRouter a fake, so no test touches the network.
-"""
-
 import asyncio
 import json
 import logging
@@ -59,7 +54,6 @@ FORECAST = {
         "weather_code": [3, 61, 0],
     },
 }  # fmt: skip
-# What Open-Meteo sends when it has none of the extras: the same forecast as before they were asked for.
 PLAIN_FORECAST = {
     "current": {"time": "2026-10-20T14:00", "temperature_2m": 24.1, "weather_code": 2},
     "daily": {
@@ -73,8 +67,6 @@ PLAIN_FORECAST = {
 
 
 class OpenMeteo:
-    """An httpx client whose server is Open-Meteo, as the test scripts it."""
-
     def __init__(self, geocoding=GEOCODING, forecast=FORECAST):
         self.geocoding = geocoding
         self.forecast = forecast
@@ -107,9 +99,6 @@ def tools(client, meteo):
 NOW = datetime(2026, 10, 20, 14, 5, 9, tzinfo=timezone(timedelta(hours=8)))
 
 
-# --- the weather ---------------------------------------------------------------------------------
-
-
 async def test_the_weather_is_looked_up_by_city_then_by_place(tools, meteo):
     result = await tools.weather("Reykjavik", "zh-TW")
     geocoding, forecast = meteo.requests
@@ -134,7 +123,6 @@ async def test_the_weather_is_looked_up_by_city_then_by_place(tools, meteo):
 
 
 async def test_the_weather_asks_which_city_when_none_is_known_and_looks_nothing_up(tools, meteo):
-    # R-DEFAULT-01: nobody's city is a default. No city is no request to Open-Meteo, and the answer is told to ask.
     for blank in ("", "  \n"):
         result = await tools.weather(blank, "zh-TW")
         assert not result.ok and result.error == "needs_city"
@@ -176,20 +164,19 @@ async def test_the_weather_is_the_place_now_today_and_tomorrow(tools, meteo):
 
 
 async def test_the_weather_hands_the_whole_forecast_form_ready_to_reply_with(tools):
-    """A member that wrote the form itself kept two days and no hours; the tool's card has every part it read (R-FORM-03)."""
     data = (await tools.weather("台中", "zh-TW")).data
     assert data["card_use"] == tools_module.CARD_USE
     card = data["card"]
     assert card.startswith("```forecast\n") and card.endswith("\n```")
     form = json.loads(card.split("\n")[1])
-    assert form["place"] == "台中"  # what the owner called it, not the place the search found
+    assert form["place"] == "台中"
     assert form["units"] == "C"
     assert form["now"] == {"temp": 24.1, "condition": "partly cloudy", "feels": 25.4, "humidity": 74, "wind": "18 km/h"}
     assert form["hours"] == [{"time": "14:00", "condition": "partly cloudy", "temp": 24.1, "rain": 30},
-                             {"time": "15:00", "condition": "slight rain", "temp": 23.5, "rain": 40}]  # an hour with no temperature is left out
+                             {"time": "15:00", "condition": "slight rain", "temp": 23.5, "rain": 40}]
     assert [day["day"] for day in form["days"]] == [day["date"] for day in data["days"]]
     assert (form["source"], form["updated"]) == ("Open-Meteo", "14:00")
-    assert forms_plain_text(card) != card  # the app draws it: the checks every form passes take it
+    assert forms_plain_text(card) != card
 
 
 async def test_a_forecast_with_no_whole_day_has_no_card(tools, meteo):
@@ -205,7 +192,7 @@ async def test_the_weather_adds_feels_like_humidity_wind_hours_days_source_and_t
     assert data["hours"] == [
         {"time": "14:00", "temperature_c": 24.1, "rain_chance_percent": 30, "sky": "partly cloudy"},
         {"time": "15:00", "temperature_c": 23.5, "rain_chance_percent": 40, "sky": "slight rain"},
-        {"time": "16:00", "sky": "overcast"},  # what an hour lacks is left out
+        {"time": "16:00", "sky": "overcast"},
     ]
     assert [day["date"] for day in data["days"]] == ["2026-10-20", "2026-10-21", "2026-10-22"]
     assert data["days"][2] == {"date": "2026-10-22", "low_c": 19.0, "high_c": 25.0, "rain_chance_percent": 10, "sky": "clear sky"}
@@ -225,7 +212,7 @@ async def test_the_hours_and_days_are_capped_and_a_malformed_one_is_left_out(too
     data = (await tools.weather("Taipei", "en")).data
     assert len(data["hours"]) == 12 and data["hours"][0] == {"time": "00:00", "temperature_c": 1}
     assert len(data["days"]) == 7 and data["days"][0] == {"date": "2026-10-20", "high_c": 1}
-    assert "updated" not in data  # a time that is not one is not said
+    assert "updated" not in data
 
 
 @pytest.mark.parametrize("extras", [{"hourly": "soon"}, {"hourly": {"time": 5}}, {"hourly": {}}, {"daily": {"time": "x"}}])
@@ -246,17 +233,17 @@ async def test_the_place_is_named_in_the_language_of_the_user(tools, meteo, lang
 
 async def test_what_the_user_called_the_place_is_kept_when_the_geocoder_names_it_otherwise(tools):
     assert (await tools.weather("台北", "zh-TW")).data["asked_for"] == "台北"
-    assert "asked_for" not in (await tools.weather("taipei ", "en")).data  # the same name
+    assert "asked_for" not in (await tools.weather("taipei ", "en")).data
 
 
 @pytest.mark.parametrize(
     ("city", "english"),
     [
-        ("台北", "Taipei"),  # the default city: the geocoder finds nothing for it as written
+        ("台北", "Taipei"),
         ("  台北 ", "Taipei"),
         ("臺北市", "Taipei"),
-        ("台　北", "Taipei"),  # a full-width space
-        ("高雄", "Kaohsiung"),  # which as written is a place in China
+        ("台　北", "Taipei"),
+        ("高雄", "Kaohsiung"),
         ("台中", "Taichung"),
         ("東京", "Tokyo"),
         ("東京都", "Tokyo"),
@@ -277,7 +264,7 @@ async def test_a_known_city_is_asked_for_by_its_english_name_in_english(
             "count": "1",
             "language": "en",
         }
-        assert len(meteo.requests) == 2  # the place, then the forecast
+        assert len(meteo.requests) == 2
 
 
 async def test_a_chinese_city_not_in_the_table_is_asked_for_as_it_is_then_as_a_city(
@@ -308,11 +295,11 @@ async def test_a_name_that_is_a_place_already_or_not_chinese_is_asked_for_once(c
 
 
 async def test_a_city_that_is_not_found_is_said_so_and_the_forecast_is_not_asked(tools, meteo):
-    meteo.geocoding = {"generationtime_ms": 0.4}  # no "results"
+    meteo.geocoding = {"generationtime_ms": 0.4}
     result = await tools.weather("Atlantis", "en")
     assert (result.ok, result.error, result.data) == (False, "not_found", None)
     assert len(meteo.requests) == 1
-    assert all(r.url.host != "api.open-meteo.com" for r in meteo.requests)  # no forecast
+    assert all(r.url.host != "api.open-meteo.com" for r in meteo.requests)
 
 
 async def test_what_the_forecast_lacks_is_left_out(tools, meteo):
@@ -398,7 +385,6 @@ async def test_a_server_that_does_not_answer_in_time_is_a_timeout(client, meteo,
 
 @pytest.mark.parametrize("which", ["geocoding", "forecast"])
 async def test_a_request_whose_try_timed_out_is_asked_once_more_and_answers(client, meteo, which, caplog):
-    # Five lookups failed after 6.4 s each: one try waited out its five seconds and the eight left no time for another.
     answer = getattr(meteo, which)
     tries = []
 
@@ -473,10 +459,10 @@ async def test_without_an_http_client_of_its_own_one_is_made_and_closed(client):
     own = Tools(client, now=lambda: NOW)
     assert own._http is None
     http = own._http_client()
-    assert own._http_client() is http  # once
+    assert own._http_client() is http
     await own.aclose()
     assert http.is_closed
-    await own.aclose()  # again: nothing to do
+    await own.aclose()
 
 
 async def test_a_client_that_was_given_is_not_closed_with_the_tools(client, meteo):
@@ -521,9 +507,6 @@ def test_every_wmo_code_open_meteo_documents_has_a_sky():
     assert set(SKIES) == documented
 
 
-# --- the web ---------------------------------------------------------------------------------------
-
-
 def found(text="Rain is likely tomorrow in Taipei.", cost=0.012, sources=None):
     return TextCompletion(
         text=text,
@@ -548,7 +531,7 @@ async def test_a_search_asks_the_model_with_the_web_plugin_and_returns_what_it_f
     result = await tools.web_search("明天台北會下雨嗎", "openai/gpt-6-luna", ledger)
     call = client.text_calls[0]
     assert call["model"] == "openai/gpt-6-luna"
-    assert call["user"] == "明天台北會下雨嗎"  # the question, as it was asked
+    assert call["user"] == "明天台北會下雨嗎"
     assert call["plugins"] == SEARCH_PLUGINS == [{"id": "web"}]
     assert call["reasoning_effort"] == "none"
     assert call["timeout_s"] > 0 and call["max_tokens"] > 0
@@ -603,9 +586,6 @@ async def test_a_search_never_logs_the_question_or_the_answer(tools, client, led
     assert "秘密" not in caplog.text
 
 
-# --- the time --------------------------------------------------------------------------------------
-
-
 def test_the_local_time_is_the_date_the_weekday_the_time_and_the_offset(tools):
     result = tools.local_time()
     assert (result.name, result.ok, result.error) == ("local_time", True, None)
@@ -641,9 +621,6 @@ def test_the_default_clock_is_the_local_time(client):
     assert datetime.fromisoformat(data["iso"]).tzinfo is not None
 
 
-# --- the log -----------------------------------------------------------------------------------------
-
-
 def test_the_address_of_an_open_meteo_request_is_kept_out_of_the_log_and_others_are_not(caplog):
     httpx_log = logging.getLogger("httpx")
     with caplog.at_level(logging.INFO, logger="httpx"):
@@ -658,4 +635,4 @@ def test_the_address_of_an_open_meteo_request_is_kept_out_of_the_log_and_others_
 def test_the_web_search_may_correct_a_term_speech_recognition_misheard():
     system = tools_module._SEARCH_SYSTEM
     assert "misheard" in system and "speech" in system
-    assert "say which" in system  # the correction is named, not silent
+    assert "say which" in system

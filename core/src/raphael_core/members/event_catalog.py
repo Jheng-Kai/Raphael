@@ -1,5 +1,3 @@
-"""Event words and read slugs; paths come only from the selected read's reply."""
-
 from raphael_core.ui_words import ui_word, with_ui_words
 import json
 from collections import deque
@@ -11,7 +9,6 @@ from ..connectors.http import ConnectorFailure
 from .events import MAX_ITEMS, MAX_ITEM_CHARS, _PATH, failure_message
 from ..ui_languages import normalize_language
 
-# No result paths belong in this catalogue.
 EVENTS = (
     ("gmail-mail", "gmail", "GMAIL_FETCH_EMAILS", "", ("新郵件", "New mail", "新着メール"), {"max_results": 20, "include_payload": False, "verbose": False}),
     ("calendar-event", "googlecalendar", "GOOGLECALENDAR_EVENTS_LIST", "", ("新行程", "New event", "新しい予定"), {"calendarId": "primary", "maxResults": 50, "singleEvents": True, "orderBy": "updated"}),
@@ -26,7 +23,6 @@ EVENTS = (
 
 
 def connected_apps(connections):
-    # The integrations view reports ACTIVE managed accounts as ready.
     return [c for c in connections if c.get("enabled", True) and c.get("status") == "ready" and not c.get("error")]
 
 
@@ -65,7 +61,6 @@ def _detect(payload, prefix):
 
 
 def detect_items(data):
-    """First object list with a common stable id, in breadth-first order."""
     return _detect(*unwrap_envelope(data))
 
 
@@ -91,7 +86,6 @@ async def pick_event(service, member_id, identifier, value, contains=""):
         if identifier != "slack-message" or not isinstance(contains, str) or not contains.strip() or len(contains) > 300:
             return {"event_error": failure_message(language, name)}
         when["filter"] = {"field": "text", "equals": contains.strip(), "operator": "contains"}
-    # Discovery samples existing events; only subsequent polls move the time window.
     probe = deepcopy(when)
     if identifier == "calendar-event":
         probe["event"]["arguments"]["tools"][0]["arguments"]["maxResults"] = 10

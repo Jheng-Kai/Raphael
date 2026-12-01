@@ -1,14 +1,3 @@
-"""What the importer of Team skills takes in, and what it does not do itself (R-SKILL-26, R-SKILL-28).
-
-The dialog imports directly only what follows the rules, with no model and no agent: a skill (a SKILL.md with front matter), a
-pack of skills or a plugin of a layout the importer recognises, from a file, an archive, a folder, a GitHub address, or a Git
-address fetched by the system's own git (skill_git.py). Whatever else is handed over (text, a web page, a document, a repository
-or an archive or a folder of other material) is not made into a skill here: the window closes and Raphael's own conversation
-takes it up, step by step with the owner. This module says what a pasted string is, which refusals mean "not a skill, a person
-should look at it", and puts the material where Raphael reads it (below its own folder) with the facts the window needs to say it
-in the owner's words.
-"""
-
 import asyncio
 import re
 import secrets
@@ -26,18 +15,13 @@ FOLDER = "skill-sources"
 FILE_BYTES = 32 * 1024 * 1024
 KEPT_DAYS = 14
 _LINK = re.compile(r"(?:https?://\S+|www\.\S+|[\w.-]+/[\w.-]+(?:/[\w.\-~%]+)*/?)")
-# A zip that is a document and not a folder of files: it is the file the owner handed over, never unpacked.
 _DOCUMENTS = (".docx", ".pptx", ".xlsx", ".odt", ".ods", ".odp", ".epub", ".pages", ".numbers", ".key", ".jar", ".apk")
 
-# The refusals of the direct import that mean "this is not in a skill's format" and not "this cannot be read": the document has no
-# front matter, the source holds no SKILL.md, the address is a page and not a skill, the file is another kind of file.
 _FORMAT = {("not_found", "no_skill"), ("source", "host"), ("source", "insecure"), ("source", "file_type"),
            ("source", "not_skill_file"), ("skill", "front_matter"), ("skill", "encoding")}
 
 
 def kind_of(text):
-    """What a pasted string is: `git` (a Git address: SSH, or https of a forge), `link` (a web address, `owner/repo`), `path`
-    (a place on this computer) or `text`. A path or an address is never taken for the other, and neither for text."""
     one = text.strip() if isinstance(text, str) else ""
     if not one or "\n" in one or "\r" in one:
         return "text"
@@ -52,7 +36,6 @@ def kind_of(text):
 
 
 def routed(params):
-    """The request of the one box as the importer reads it: a pasted address or path is a source, any other text is text."""
     text = params.get("text")
     if set(params) - {"text", "access", "name"} or not isinstance(text, str):
         return params
@@ -69,15 +52,10 @@ def routed(params):
 
 
 def needs_agent(error):
-    """Whether a refusal of the direct import says only that the material is no skill, so that Raphael looks at it with the owner."""
     return isinstance(error, MemberError) and (error.kind, error.detail.get("reason")) in _FORMAT
 
 
-# --- where the material is put ---------------------------------------------------------------------------------------------
-
-
 def folder_for(parent):
-    """`parent/skill-sources`, made, with what is older than two weeks swept out of it."""
     root = Path(parent) / FOLDER
     root.mkdir(parents=True, exist_ok=True)
     cutoff = time.time() - KEPT_DAYS * 86400
@@ -102,7 +80,6 @@ def _new_folder(root, label):
 
 
 def _write(folder, entries):
-    """Write `(path, bytes)` entries below `folder`; a path that leaves it, or one that cannot be a name, is left out."""
     written = 0
     for path, data in entries:
         try:
@@ -119,8 +96,6 @@ def _write(folder, entries):
 
 
 def unpacked(name, data):
-    """`[(path, bytes)]` of an archive's files, without its single wrapping folder and without what a system leaves in it;
-    None when it is no archive this importer opens. Each file and the whole are bounded."""
     from . import skill_sources
 
     if name.lower().endswith(_DOCUMENTS):
@@ -149,7 +124,6 @@ def unpacked(name, data):
 
 
 def tree_of(path):
-    """`[(relative path, bytes)]` of the files of a folder on this computer, bounded like an archive."""
     result, total = [], 0
     remaining = [MAX_SCAN_ENTRIES]
     for _, _, files in walk(path, remaining, hidden=True):
@@ -161,15 +135,6 @@ def tree_of(path):
 
 
 async def hand_over(params, parent, *, kept=None):
-    """What the window needs to hand `params` to Raphael, which the direct import turned away: `{"kind", "label", ...}`.
-
-    - `text`: pasted text that is no skill (the window sends it as its message, or as a file when it is long).
-    - `file`: a file that is no archive of files (a PDF, a Word file, a note): the window attaches the file itself.
-    - `link`: a web address; Raphael opens it with its own tools.
-    - `path`: a file or a folder where it is on this computer, that Raphael reads there.
-    - `folder`: material put where Raphael reads it: an archive's files, a dropped tree, a repository fetched by Git
-      (with `address` when it was fetched). `kept` is the folder a Git address was fetched into already.
-    """
     from . import skill_sources
 
     if "text" in params:
@@ -213,7 +178,6 @@ async def hand_over(params, parent, *, kept=None):
     if kept is not None:
         where = skill_git.address(source)
         return {"kind": "folder", "label": where.name, "path": str(kept), "address": where.url}
-    # A GitHub repository that holds no skill is fetched too when git can (a link to a page is something to open, not to read here).
     from .skill_github import parse
 
     try:

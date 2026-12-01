@@ -28,11 +28,10 @@ it("retains failures of the current document and only classifies superseded abor
   page.emit("framenavigated", frame);
   const oldImage = request("/brand/app-emblem-light-128.webp"), broken = request("/broken.js", "net::ERR_FAILED");
   for (const value of [oldImage, broken]) page.emit("request", value);
-  // Chromium can emit failure before the replacement document commits.
   page.emit("requestfailed", oldImage);
   page.emit("requestfailed", broken);
   page.emit("request", request("/reload", undefined, true));
-  expect(failures()[0].superseded).toBe(false); // A failed navigation cannot excuse a broken resource.
+  expect(failures()[0].superseded).toBe(false);
   page.emit("framenavigated", frame);
   const current = request("/current.webp");
   page.emit("request", current);

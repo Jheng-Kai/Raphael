@@ -1,6 +1,3 @@
-"""Tests for a model that stops short: it says what it will do and does not, is cut off by the output limit,
-or goes round and round in its own words."""
-
 import json
 
 import pytest
@@ -14,14 +11,11 @@ from raphael_core.worker.repetition_guard import (
 
 from .test_loop import FakeHost, ask, report, run
 
-LOOP = "I will check that again. " * 800  # 20,000 characters of one sentence
+LOOP = "I will check that again. " * 800
 
 
 def nudges(conversation):
     return [m for m in conversation if m["role"] == "user" and "Continue now" in str(m["content"])]
-
-
-# --- said it would, and did not -------------------------------------------------------------------------
 
 
 async def test_a_reply_that_ends_on_what_it_will_do_next_is_asked_once_more_to_go_on():
@@ -76,9 +70,6 @@ async def test_with_no_tools_to_offer_there_is_nothing_to_go_on_with():
     host = FakeHost([Turn("Let me now check the files.")])
     outcome = await run(host, tools=[])
     assert outcome.status == "done" and outcome.model_calls == 1
-
-
-# --- cut off by the output limit ---------------------------------------------------------------------------
 
 
 async def test_a_text_that_was_cut_off_is_continued_and_the_pieces_are_one_reply():
@@ -157,9 +148,6 @@ async def test_a_limit_or_a_cancel_while_asking_for_more_room_still_ends_the_tas
     cut = Turn("", [Call("c1", "Notes__look", None, '{"topic": "te')], finish_reason="length")
     outcome = await run(FakeHost([cut, Stop("limit_cost")]))
     assert (outcome.status, outcome.kind) == ("stopped", "limit_cost")
-
-
-# --- going round in its own words ---------------------------------------------------------------------------
 
 
 async def test_a_reply_that_loops_on_its_own_words_is_dropped_and_never_goes_back_to_the_model():

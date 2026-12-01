@@ -1,14 +1,9 @@
-"""The work that ended in a period, counted once: the rows behind a member's own work lists (members/team_work.py)."""
-
 MESSAGE_SOURCES = ("telegram", "slack", "discord")
-# A routine run or a turn that went wrong; denied and cancelled are the owner's own decisions, not failures.
 FAILED_TURNS = ("error", "expired")
 FAILED_TASKS = ("failed", "interrupted", "limit")
 
 
 def _ended(conn, start, end, *, ok=True):
-    """Every piece of work that ended in [start, end) once, by its completion time: a routine run, else its task, else
-    its turn. `ok` picks finished work; otherwise the work that failed, was interrupted or hit a limit."""
     turns = ("done",) if ok else FAILED_TURNS
     tasks = ("done",) if ok else FAILED_TASKS
     marks = lambda values: ",".join("?" * len(values))

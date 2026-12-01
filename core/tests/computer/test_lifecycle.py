@@ -1,5 +1,3 @@
-"""Lifecycle contracts use the fake Docker runner and synthetic disk output only."""
-
 import asyncio
 import json
 
@@ -25,7 +23,6 @@ def previous_computer(desktop, request):
     runtime.raw = container(vm, target, runtime)
     runtime.raw['Image'] = 'sha256:previous-image'
     runtime.raw['Config']['Labels'][f'{LABEL}.layer'] = str(layer)
-    # Layer 5 was the first to say its screen count; the two before it had no such entry.
     runtime.raw['Config']['Env'] = ['VNC_PW=private', 'TZ=UTC'] + (['RAPHAEL_SCREENS=1', 'VNC_RESOLUTION=1280x900'] if layer >= 5 else [])
     memory = (2 if layer == 3 else 3) * 1024**3
     runtime.raw['HostConfig'].update(Memory=memory, MemorySwap=memory)
@@ -105,7 +102,6 @@ async def test_missing_screen_setup_repairs_once_after_twenty_polls(desktop, mon
             await vm._start(target)
     expected = [20] if guard in ('allowed', 'fresh', 'persistent') else []
     assert repairs == expected
-    # Waking a stopped computer in the middle of a member's call is recorded as a repair of its own.
     assert vm.repair_revisions.get(target.state_key, 0) == len(expected) + (guard == 'fresh')
     assert all(args == ['restart', '--time', '10', target.name] for args, _ in runtime.calls if args[0] == 'restart')
 
@@ -218,8 +214,6 @@ def disk_runner(vm, runtime, df, du):
 
 
 async def test_the_disk_that_is_full_is_the_one_named_not_the_computers_small_folders(desktop):
-    """The warning 「電腦磁碟快滿了。最大的資料夾：.browser-profiles (326 MiB)…」 once named the wrong disk. The computer's own disk was at 2%;
-    the 94% was C: of this PC, where the workspace is kept, and a few hundred MiB of folders were never the cause."""
     vm, target, runtime = desktop
     disk_runner(vm, runtime, OWNERS_DF,
                 f'334000\t{GUEST}/.browser-profiles\n12288\t{GUEST}/.raphael-checkpoints\n0\t{GUEST}/member-8527a891e2241369\n346300\t{GUEST}\n')
@@ -350,7 +344,6 @@ async def test_self_repair_is_once_in_the_current_turn_and_never_replays_uncerta
             result = await hub.call(key, {'pid': 1, 'window_id': 1}, approver='auto')
         assert result.ok == (phase == 'connect')
         assert Driver.clicks == 1
-        # The repair happened once and said nothing: the owner asked that no line about it reach a member's progress.
         assert list(vm.repair_revisions.values()) == [1]
         assert not any('修復' in line or 'epair' in line for line in lines), lines
         if phase == 'action':

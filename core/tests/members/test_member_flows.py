@@ -1,5 +1,3 @@
-"""Full member turns preserve typed commands, approval cards and skill boundaries."""
-
 import json
 
 import pytest

@@ -1,15 +1,9 @@
-// A card that waits for the owner and has been scrolled out of sight floats. A small pill at the top of the conversation
-// names it; a press opens the card itself over the thread, where its fields and buttons work as they do in place (it stays
-// in the thread and only stands fixed, its place kept by a spacer); the back arrow scrolls to where it was born. Back in sight,
-// or answered, the pill goes away.
-
 import { t } from "./i18n";
 import { releaseRichScroll } from "./message-rich";
 import { bindNavLayer } from "./nav-layers";
 import { cardFloatInk, memberColor } from "./owner-bubble";
 import { ico } from "./ui";
 
-/** A card waits for the owner: its own status pill says so, or it is an owner question still asked. */
 export const waitingCard = (card: HTMLElement): boolean =>
   card.dataset.cardState === "asked" || card.querySelector(".card-head .card-status.is-waiting")?.closest(".conversation-card") === card;
 
@@ -22,7 +16,6 @@ function cardKey(card: HTMLElement): string | undefined {
   if (kind) return `${kind}:${card.dataset[kind]}`;
   const closeId = card.querySelector<HTMLElement>(CLOSE)?.dataset.cardClose;
   if (closeId) return `close:${closeId}`;
-  // Cards without their own ID can still keep their identity across redraws of the same thread line.
   const line = card.closest<HTMLElement>("[data-key]");
   if (line) return `line:${line.dataset.key}:${Array.from(line.querySelectorAll(".conversation-card")).indexOf(card)}`;
 }
@@ -45,7 +38,6 @@ export function mountCardFloat(o: {
   const backButton = pill.querySelector<HTMLButtonElement>(".card-float-back")!;
   const title = pill.querySelector<HTMLElement>(".card-float-title")!;
 
-  /** The newest waiting card, the spacer that keeps its place while it floats, and whether it is out of sight. */
   let card: HTMLElement | null = null;
   let place: HTMLElement | null = null;
   let away = false;
@@ -95,7 +87,6 @@ export function mountCardFloat(o: {
     pop = undefined;
   }
 
-  /** The card goes back to its place in the thread. */
   function land(): void {
     if (place) {
       restoreClose?.();
@@ -112,7 +103,6 @@ export function mountCardFloat(o: {
     openButton.setAttribute("aria-expanded", "false");
   }
 
-  /** The card stands over the thread centred under the pill, as wide as it was, kept inside the conversation. */
   function lift(): void {
     if (!card || place) return;
     finishPop();
@@ -156,7 +146,6 @@ export function mountCardFloat(o: {
     words();
   }
 
-  /** Which card waits now: the newest. A card answered, gone or replaced by a newer one lands and stops being watched. */
   function sync(): void {
     const cards = [...o.thread.querySelectorAll<HTMLElement>(".conversation-card")].filter(waitingCard);
     const next = cards[cards.length - 1] ?? null;
@@ -183,15 +172,12 @@ export function mountCardFloat(o: {
     const target = card;
     land();
     if (!target) return;
-    // The thread may be following its bottom: this is navigation of the owner's own, so nothing pulls it back (message-rich.ts).
     releaseRichScroll(o.scroller);
     target.scrollIntoView({ block: "center" });
     target.classList.add("is-flash");
     setTimeout(() => target.classList.remove("is-flash"), FLASH_MS);
   });
-  // Escape puts a floating card back, as the window's other layers close (nav-layers.ts).
   bindNavLayer(pill, () => { land(); openButton.focus({ preventScroll: true }); }, { active: () => !!place, restore: () => () => openButton.click() });
-  // A window that changes size would leave a floating card where the column was: it lands, and the pill stays.
   window.addEventListener("resize", land);
 
   let queued = false;

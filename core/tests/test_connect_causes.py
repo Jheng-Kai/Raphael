@@ -1,7 +1,3 @@
-"""Why a connection card did not connect: every way an attempt can fail is a named cause, on the card
-and, as the same data, in what the member is told. Each test runs the real card flow (the card
-store, the connector RPCs and the HTTP boundary) against a fake transport; nothing reaches a network."""
-
 import asyncio
 import json
 
@@ -18,8 +14,6 @@ KEY = "ak_test_key_value"
 
 
 class Faulty:
-    """The fake Composio platform, with the requests `fault` picks answered wrongly."""
-
     def __init__(self, fault, statuses=None):
         self.platform, self.fault, self.seen = Platform(statuses), fault, []
 
@@ -62,26 +56,20 @@ def answer(path, response):
 
 
 def assert_told(rig, cause):
-    """The member got the same cause, as data it can explain: the cause's name and what happened, never a bare 'unknown'."""
     assert len(rig.told) == 1
     wire = rig.told[0].wire()
     assert f"cause {cause}:" in wire["reason"]
-    # What the owner puts right is told in the owner's places and words (`_missing`); the rest by the cause's own sentence.
     assert cause in SETUP or CAUSES[cause].said in wire["reason"]
     assert (wire["kind"] == "unknown") == (cause == "unknown")
 
 
-# --- the cause that was hidden: nothing was sent at all -----------------------------------------------------
-
-
 async def test_a_connection_that_waits_for_another_is_named_busy_and_sends_nothing(tmp_path, conn):
     rig, fake = rig_with(tmp_path, conn)
-    async with rig.connectors._lock:  # the Connections page, or an earlier sign-in, still holds the connector
+    async with rig.connectors._lock:
         card, view = await fails(rig)
     assert (card.error, view["error"], view["retry"]) == ("busy", "busy", True)
     assert fake.seen == [] and rig.fixture.opened == 0
     assert_told(rig, "busy")
-    # Once the other work is over, the same card connects: pressing again is right, and the card said why.
     _, card = await rig.connect(card)
     assert card.state == "connected" and rig.resumed == [rig.turn]
 
@@ -96,9 +84,6 @@ async def test_a_vault_that_cannot_be_read_is_named_and_sends_nothing(tmp_path, 
     assert (view["error"], view["retry"]) == ("vault", True) and fake.seen == []
     assert_told(rig, "vault")
     assert KEY not in json.dumps([view, rig.told[0].wire()])
-
-
-# --- the causes of the service and of this PC ------------------------------------------------------------
 
 
 @pytest.mark.parametrize("name,fault,retry", [
@@ -129,7 +114,6 @@ async def test_the_services_own_short_message_is_on_the_card_when_it_refuses(tmp
     assert view["error"] == "refused" and "This project may not add Gmail" in view["detail"]
     assert "owner@example.com" not in view["detail"] and "https://" not in view["detail"]
     assert len(view["detail"]) <= 140
-    # It survives a restart of the window: the card is read back from the database.
     assert rig.cards.views([rig.turn])[rig.turn][0]["detail"] == view["detail"]
     assert "This project may not add Gmail" in rig.told[0].wire()["reason"]
 
@@ -156,7 +140,7 @@ async def test_a_browser_that_cannot_be_opened_is_named(tmp_path, conn):
     card, view = await fails(rig)
     assert (view["error"], view["retry"]) == ("browser", True)
     assert_told(rig, "browser")
-    assert "connect.composio.dev" not in json.dumps([view, rig.told[0].wire()])  # a sign-in link is never shown
+    assert "connect.composio.dev" not in json.dumps([view, rig.told[0].wire()])
 
 
 async def test_a_sign_in_cut_short_by_another_part_of_raphael_is_named_interrupted(tmp_path, conn):
@@ -177,12 +161,7 @@ async def test_a_sign_in_cut_short_by_another_part_of_raphael_is_named_interrupt
     assert (card.state, card.cause) == ("failed", "interrupted")
 
 
-# --- what only this flow can say -----------------------------------------------------------------------
-
-
 class Scripted:
-    """A router whose `connectors.connect` answers what a connector could answer, for the words the real ones rarely say."""
-
     def __init__(self, router, outcome):
         self.router, self.outcome = router, outcome
 
@@ -219,7 +198,6 @@ async def test_a_failure_the_code_cannot_name_says_so_and_keeps_the_short_reason
     rig.cards._router = Scripted(rig.router, {"ok": False, "error": "gremlin: {\"x\": 1}", "http_status": 599})
     card, view = await fails(rig)
     assert (view["error"], view["retry"]) == ("unknown", True)
-    # Short and technical, never JSON, a trace or the provider's text.
     assert view["detail"] == "gremlin x 1 · HTTP 599" and "{" not in view["detail"]
     assert_told(rig, "unknown")
     assert "gremlin" in rig.told[0].wire()["detail"]
@@ -235,13 +213,9 @@ async def test_an_unexpected_exception_is_unknown_with_its_class_only(tmp_path, 
 
 async def test_every_cause_has_a_sentence_for_the_member_and_a_retry_flag():
     assert CAUSES and all(cause.said and isinstance(cause.retry, bool) and cause.name == name for name, cause in CAUSES.items())
-    # The old words keep their names.
     for name in ("denied", "timeout", "scope", "state", "not_configured", "needs_composio_key", "needs_key", "needs_own_app",
                  "key_rejected", "interrupted", "mcp_unavailable", "invalid_request"):
         assert name in CAUSES
-
-
-# --- Google's own sign-in -------------------------------------------------------------------------------
 
 
 async def own_google_rig(tmp_path, conn, **fixture_args):

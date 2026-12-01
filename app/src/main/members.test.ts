@@ -1,5 +1,3 @@
-// The members as data (members.ts): the column's sections and search, a row's preview, how a
-// routine's schedule is said, the places a group looks at, and the faces.
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import {
@@ -70,7 +68,7 @@ describe("the column's sections", () => {
   test("a search keeps the members whose name or role holds the words, and only the sections that keep one", () => {
     expect(memberSections(LIST, "專案").map((s) => [s.group?.name ?? null, s.members.map((m) => m.id)])).toEqual([["專案", [1]]]);
     expect(memberSections(LIST, "老師").map((s) => s.members.map((m) => m.id))).toEqual([[3]]);
-    expect(memberSections(LIST, "ｎ２").map((s) => s.members.map((m) => m.id))).toEqual([[3]]); // width and case folded
+    expect(memberSections(LIST, "ｎ２").map((s) => s.members.map((m) => m.id))).toEqual([[3]]);
     expect(memberSections(LIST, "沒有這個人")).toEqual([]);
     expect(memberMatches(member(9, { name: "A" }), "  ")).toBe(true);
   });
@@ -166,7 +164,6 @@ describe("the faces", () => {
     expect(faceHTML(raphaelOf(dressed), 64)).toContain("#3DB5FF");
     expect(faceHTML(raphaelOf(dressed), 64)).not.toContain("#F23B3B");
     expect(memberColor(raphaelOf(dressed))).toBe(memberColor({ id: 0, avatar: "" }));
-    // A place that knows only the id draws and names it the same way.
     expect(faceHTML({ id: 0, name: "" }, 22)).toContain("#3DB5FF");
     expect(raphaelName()).toBe("拉斐爾");
     expect(raphaelOf(null).name).toBe("拉斐爾");

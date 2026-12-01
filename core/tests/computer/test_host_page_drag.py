@@ -1,7 +1,3 @@
-"""drag on Raphael Chrome (#337): a press, several moves and a release on the member's own tab from a ref or x,y to a
-ref or x,y, so a page sees a real pointer drag (a slider) and, through Chrome's intercepted drag, a real HTML5 drag and
-drop (dragstart, dragenter, dragover, drop). It passes the checks a click passes."""
-
 import asyncio
 import contextlib
 import json
@@ -24,9 +20,6 @@ ITEM = {"items": [{"mimeType": "text/plain", "data": "card"}], "dragOperationsMa
 
 
 def drag_rig(tmp_path, monkeypatch, *, target=None, intercept_at=None, boxes=None):
-    """A tab whose page checks pass and whose CDP commands are recorded. `target` is what the page has under the pointer
-    (a function of the point or one answer), `intercept_at` the number of moves after which Chrome reports an intercepted
-    HTML5 drag, `boxes` the centre each ref's element answers (by backend node id)."""
     browser = HostBrowser(tmp_path)
     tab = Tab("tab", "target", "session", 1, tmp_path)
     browser.tabs[tab.id] = tab
@@ -315,16 +308,13 @@ async def test_native_chrome_drags_a_slider_and_drops_a_card_on_a_drop_zone(tmp_
         state, _ = await HostComputerTools.page_call(browser, tab, "get_browser_state", {}, "user")
         assert {row["name"] for row in state["refs"] if "drag" in row["actions"]} >= {"Volume", "Card", "Done"}
 
-        # A pointer drag: the thumb at the left end to three quarters of the track (x 400 of 100..500).
         slid, _ = await HostComputerTools.page_call(
             browser, tab, "drag", {"from_x": 100, "from_y": 62, "to_x": 400, "to_y": 62, "steps": 6, "duration_ms": 60}, "user")
         assert slid["status"] == "delivered" and slid["drag"] == "pointer"
         assert abs(int(await dataset(browser, tab, "volume")) - 75) <= 2
         assert await dataset(browser, tab, "released") == "yes"
 
-        # An HTML5 drag from a ref to a ref.
         state, _ = await HostComputerTools.page_call(browser, tab, "get_browser_state", {}, "user")
-        # A card with no role of its own is read as the text it holds: dragging that text drags the card.
         refs = {row["name"]: row["ref"] for row in state["refs"] if row["role"] in ("StaticText", "group")}
         dropped, _ = await HostComputerTools.page_call(
             browser, tab, "drag", {"ref": refs["Card"], "destination_ref": refs["Done"]}, "user")

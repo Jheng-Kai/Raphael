@@ -1,7 +1,3 @@
-"""Owner-only demonstrations.
-
-Recordings are data, never executable instructions.
-"""
 import asyncio
 import hashlib
 import json
@@ -47,7 +43,6 @@ def input_event(message, observation):
             return {"kind": "text", "text": chr(value & 0xffffff)}
         return {"kind": "key", "key": value}
     if kind == 6:
-        # Clipboard text cannot be attributed to a field reliably; never retain it.
         return {"kind": "private_input"}
 
 
@@ -66,7 +61,6 @@ class RelayTeaching:
             return '{"full":true}'
         observation = {"safe": False, "screen": "", "images": []}
         try:
-            # This loop owns the subprocess and bridge lock. No VM, database or core lock crosses threads.
             async with CuaBridge(None, None, observation_command=self.command) as bridge:
                 tree = await bridge.request("tools/call", {"name": "get_accessibility_tree", "arguments": {}}, owner_observation=True)
                 if safe_observation(tree)["safe"]:
@@ -75,7 +69,6 @@ class RelayTeaching:
                                                     "isError": result.get("isError")})
         except Exception:
             pass
-        # Only immutable, already privacy-checked data is queued for core-owned persistence.
         return json.dumps({"observation": observation, "event": input_event(message, observation)}, ensure_ascii=False)
 
 
@@ -203,9 +196,6 @@ class Teaching:
             self.fill(recording)
 
     def stored(self, recording):
-        # A recording that cannot be written (a full disk) is over, like one that has grown too large: an event
-        # kept only in memory would be written later with whatever follows it, and a raise here would end the
-        # viewer's monitor or the owner's press.
         try:
             return self.persist(recording)
         except OSError:
@@ -246,7 +236,6 @@ class Teaching:
                     event = input_event(message, observation)
                     if event:
                         self.append(recording, event)
-            # A recording that ended here no longer needs the core before each press.
             if recording.state == "full" and (publish := getattr(self.viewer, "publish_session", None)):
                 publish(token)
 
@@ -266,10 +255,7 @@ class Teaching:
     async def disconnected(self, token):
         recording = self.active(token)
         if recording:
-            # Close holds the viewer control lock; stop holds the recording lock before handback.
-            # Invalidate without yielding so neither lock waits on the other.
             recording.state = "interrupted"
-            # The viewer is closing this session: a write that fails must not stop it from releasing the computer.
             self.stored(recording)
 
     def owned(self, params):
@@ -302,7 +288,6 @@ class Teaching:
                     try:
                         await self.viewer.connection_for(session)
                     except VmError:
-                        # The seat was taken for a recording that cannot begin: it goes back to its member.
                         await self.viewer.control({"session": token, "held": False})
                         raise invalid_params("the computer's view is unavailable") from None
                     self.viewer.session(params)
@@ -342,7 +327,6 @@ class Teaching:
                 if self.items.get(recording.id) is not recording:
                     raise invalid_params("demonstration discarded")
                 recording.state = "stopped"
-                # The draft is made from memory; a write that fails must not keep the computer from the member.
                 self.stored(recording)
                 await self.viewer.control({"session": token, "held": False})
             return await self.draft(recording)

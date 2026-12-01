@@ -1,6 +1,3 @@
-"""Tests for the login in the browser: the storage of the tokens, the listener it ends at, and a whole
-login, a silent refresh and a revocation against a fake service on this computer (`fake_oauth`)."""
-
 import asyncio
 import logging
 
@@ -30,9 +27,6 @@ async def service():
 
 def server_for(fake: FakeService, ident: str = "s1") -> ServerConfig:
     return ServerConfig(id=ident, name="Fake", transport="http", url=fake.url, auth="oauth")
-
-
-# --- what is kept ----------------------------------------------------------------------------
 
 
 async def token_and_client():
@@ -83,9 +77,6 @@ async def test_tokens_that_are_not_what_was_written_read_as_none():
     store_long(vault, "s1:oauth:tokens", "{not json")
     store_long(vault, "s1:oauth:client", "{not json")
     assert await storage.get_tokens() is None and await storage.get_client_info() is None
-
-
-# --- the listener -----------------------------------------------------------------------------
 
 
 async def get(listener: CallbackListener, path: str, host: str | None = None, language: str = "en") -> httpx.Response:
@@ -184,9 +175,6 @@ async def test_a_closed_listener_takes_no_more_connections():
             await http.get(f"http://127.0.0.1:{port}/callback")
 
 
-# --- a whole login ----------------------------------------------------------------------------
-
-
 async def test_a_login_signs_in_and_reads_the_tools(service):
     vault = MemoryVault()
     result = await McpConnector(vault).login(server_for(service), service.browser, timeout_s=10)
@@ -214,7 +202,7 @@ async def test_long_tokens_survive_a_login(service):
     connector = McpConnector(vault)
     await connector.login(server_for(service), service.browser, timeout_s=10)
     assert all(len(vault.get(name) or "") <= MAX_SECRET_CHARS for name in vault.names())
-    tools = await McpConnector(vault).list_tools(server_for(service))  # a later job, from the vault
+    tools = await McpConnector(vault).list_tools(server_for(service))
     assert len(tools) == 3
 
 
@@ -222,9 +210,9 @@ async def test_a_later_job_signs_in_silently_with_the_stored_tokens(service):
     vault = MemoryVault()
     await McpConnector(vault).login(server_for(service), service.browser, timeout_s=10)
     before = (service.registrations, service.authorizations)
-    for _ in range(2):  # each job is a new connection with a new provider
+    for _ in range(2):
         assert len(await McpConnector(vault).list_tools(server_for(service))) == 3
-    assert (service.registrations, service.authorizations) == before  # no browser, no registration
+    assert (service.registrations, service.authorizations) == before
 
 
 async def test_an_access_token_that_ran_out_is_refreshed_without_the_browser(service):
@@ -234,7 +222,6 @@ async def test_an_access_token_that_ran_out_is_refreshed_without_the_browser(ser
     await asyncio.sleep(1.2)
     assert len(await McpConnector(vault).list_tools(server_for(service))) == 3
     assert service.refreshes == 1 and service.authorizations == 1
-    # the new tokens were kept: the next job uses them
     assert len(await McpConnector(vault).list_tools(server_for(service))) == 3
 
 
@@ -247,7 +234,7 @@ async def test_a_refresh_the_server_refuses_fails_as_auth_and_opens_no_browser(s
     with pytest.raises(McpFailure) as failure:
         await McpConnector(vault).list_tools(server_for(service))
     assert failure.value.kind == "auth"
-    assert service.authorizations == 1  # the browser was not asked for again
+    assert service.authorizations == 1
 
 
 async def test_a_server_that_forgot_the_access_token_fails_as_auth_when_no_refresh_is_left(service):
@@ -318,10 +305,7 @@ async def test_a_new_login_starts_from_nothing(service):
     connector = McpConnector(vault)
     await connector.login(server_for(service), service.browser, timeout_s=10)
     await connector.login(server_for(service), service.browser, timeout_s=10)
-    assert service.registrations == 2  # the old registration was forgotten, not reused
-
-
-# --- who is asking ------------------------------------------------------------------------------
+    assert service.registrations == 2
 
 
 def test_the_user_agent_is_ours_and_says_so():
@@ -332,9 +316,8 @@ def test_the_user_agent_is_ours_and_says_so():
 async def test_every_request_to_the_service_says_who_is_asking(service):
     vault = MemoryVault()
     result = await McpConnector(vault).login(server_for(service), service.browser, timeout_s=10)
-    await McpConnector(vault).list_tools(server_for(service))  # a later job, the MCP calls again
+    await McpConnector(vault).list_tools(server_for(service))
     await revoke(VaultTokenStorage(vault, "s1"), result.revocation_url)
-    # discovery, registration, token and MCP calls, and the revocation; the browser's own are the test's
     ours = [agent for agent in service.agents if agent != "Browser/1"]
     assert len(ours) >= 8 and set(ours) == {USER_AGENT}
 
@@ -344,9 +327,6 @@ async def test_a_user_agent_the_user_sets_in_a_header_is_kept(service):
 
     assert with_user_agent({"user-agent": "Mine/1"}) == {"user-agent": "Mine/1"}
     assert with_user_agent({"X-Key": "v"}) == {"X-Key": "v", "User-Agent": USER_AGENT}
-
-
-# --- taking the tokens back ------------------------------------------------------------------
 
 
 async def test_revoking_sends_both_tokens_to_the_server(service):
@@ -364,7 +344,7 @@ async def test_revoking_fails_quietly(service, caplog):
     storage = VaultTokenStorage(vault, "s1")
     assert not await revoke(storage, "")
     assert not await revoke(VaultTokenStorage(vault, "nobody"), result.revocation_url)
-    assert not await revoke(storage, "http://example.com/revoke")  # not https, not this computer
+    assert not await revoke(storage, "http://example.com/revoke")
     await service.close()
     with caplog.at_level(logging.WARNING):
         assert not await revoke(storage, result.revocation_url, timeout_s=2)

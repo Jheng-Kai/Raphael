@@ -79,7 +79,6 @@ async def test_all_six_known_config_paths_are_discovered_without_opening_auth_or
     monkeypatch.setattr(Path, "read_text", tracked)
     preview = await rpc.call("integrations.discover")
     assert len(preview["candidates"]) == 6
-    # The service also reads its own list to omit already configured definitions.
     assert set(opened) == set(locations) | {"integrations.json"}
     assert "private-header" not in json.dumps(preview)
     assert preview["candidates"][3]["headers"] == ["Authorization"]

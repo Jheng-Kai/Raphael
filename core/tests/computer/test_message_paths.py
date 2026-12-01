@@ -1,5 +1,3 @@
-"""Authorization at render time and at the owner's press on an authored path."""
-
 import os
 from types import SimpleNamespace
 

@@ -1,6 +1,3 @@
-"""A run that reaches a sign-in pauses for the owner instead of ending, and carries on, once, when the
-owner gives the computer back. Against a fake shell and a fake model: nothing here reaches a desktop."""
-
 import asyncio
 import json
 
@@ -32,8 +29,6 @@ def signed_in_page():
 
 
 class Desktop:
-    """A browser window whose page asks for a sign-in until the owner has signed in."""
-
     def __init__(self, shell):
         self.signed_in = False
         shell.handlers.update(
@@ -69,10 +64,8 @@ async def test_a_hand_over_pauses_the_run_and_takes_it_off_the_desktop(make_run,
     paused = await event(run)
     assert isinstance(paused, Handback) and (paused.reason, paused.app, paused.note) == ("sign_in", "Google Chrome", "")
     assert run.owner_has_control and not run.done
-    # The run took itself off the desktop: the overlay and the watch on the owner's input are down.
     assert [phase for phase, _ in shell.states][-1] == "end"
     assert shell.states[-1][1] == "《告。這一步需要你親自操作。》"
-    # It waits: no more of the run reaches the shell, and no model call is made.
     ops = list(shell.ops())
     calls = len(model.calls)
     await asyncio.sleep(0.05)
@@ -88,16 +81,13 @@ async def test_while_the_owner_holds_the_computer_nothing_reaches_the_shell_and_
     runs.begin(run)
     assert isinstance(await event(run), Handback)
     ops = list(shell.ops())
-    # The lease is the run's before every request: a request now never leaves the core.
     for op in ("apps", "look", "act", "check", "allow"):
         with pytest.raises(LeaseHeld):
             await run._shell(op, {}, 1.0)
     assert shell.ops() == ops
-    # The owner's own input is what the hand-over is for: it ends nothing, however often it comes.
     runs.interrupt()
     runs.interrupt()
     assert not run.done and run.owner_has_control
-    # A request that is none of the run's business leaves it alone too.
     runs.stop_all("replaced", spare_owner=True)
     assert not run.done
     runs.stop_all("replaced")
@@ -112,7 +102,6 @@ async def test_giving_the_computer_back_carries_on_the_same_run_once_and_repeats
         reply(call("computer_act", window=7, element=7, action="click", final=False)),
         reply(content="已選擇檔案，頁面上的確認碼是 YT-4F2A。"),
     ]))
-    # one step before the pause
     model.turns.insert(2, reply(call("computer_act", window=7, element=2, action="focus", final=False)))
     run = make_run(model, handback=True)
     run.start()
@@ -120,26 +109,22 @@ async def test_giving_the_computer_back_carries_on_the_same_run_once_and_repeats
     acts = shell.ops().count("act")
     assert acts == 1
     desktop.signed_in = True
-    assert run.give_back() and not run.give_back()  # once: a replayed 我完成了 puts nobody in charge
+    assert run.give_back() and not run.give_back()
     final = await event(run)
     assert (final.kind, final.status) == ("done", "done") and "YT-4F2A" in final.text
-    # It looked again before it did anything, then went on from where it was: each step once.
     after = shell.ops()[shell.ops().index("allow") + 1:] if "allow" in shell.ops() else shell.ops()
     assert shell.ops().count("act") == 2
     states = [phase for phase, _ in shell.states]
     assert states[:2] == ["begin", "step"] and states.index("end") < len(states) - 1
-    assert states.count("begin") == 2  # the run is the shell's again once the owner gave the computer back
+    assert states.count("begin") == 2
     told = seen_by_the_model(model)
     assert "says it is done" in told and "上傳頁面" in told and "do not repeat it" in told
-    # The model that asked for the sign-in sees the page as the owner left it, never the password.
     assert "hunter2" not in told
     assert not run.owner_has_control and not run.give_back()
 
 
 async def test_the_run_looks_again_before_it_acts_and_the_ids_of_the_old_look_are_dead(make_run, shell):
     desktop = Desktop(shell)
-    # After the hand-over the model uses an id of the look before (the old Sign in button): the shell
-    # dropped it with the old look, the new page has no such element, and the step is never taken.
     model = FakeModel(*hands_over([
         reply(call("computer_act", window=7, element=4, action="click", final=False)),
         reply(content="好。"),
@@ -163,7 +148,7 @@ async def test_a_look_that_still_shows_the_form_gives_the_computer_back_to_the_o
     run.start()
     first = await event(run)
     assert isinstance(first, Handback) and first.note == ""
-    assert run.give_back()  # too early: the page still asks for the password
+    assert run.give_back()
     again = await event(run)
     assert isinstance(again, Handback) and (again.id, again.note) == (first.id, "still")
     assert run.owner_has_control
@@ -174,7 +159,6 @@ async def test_a_look_that_still_shows_the_form_gives_the_computer_back_to_the_o
     assert run.give_back()
     final = await event(run)
     assert final.kind == "done" and len(model.calls) == calls + 1
-    # No one is trapped: when the second go still shows the form, the run carries on and the model reads it.
     desktop2 = Desktop(shell)
     shell.requests.clear()
     shell.states.clear()
@@ -261,7 +245,6 @@ async def test_a_run_that_may_not_hand_back_ends_with_the_hand_off_line_as_befor
 
 async def test_stop_a_newer_run_the_time_and_closing_end_a_waiting_run_and_never_resume_it(make_run, shell):
     Desktop(shell)
-    # Stop on the card, a newer computer task, the app closing, Esc
     for reason, kind in (("owner", "stopped"), ("replaced", "stopped"), ("closing", "stopped"), ("cancelled", "stopped")):
         run = make_run(FakeModel(*hands_over([reply(content="不應該到這裡。")])), handback=True)
         run.start()
@@ -271,7 +254,6 @@ async def test_stop_a_newer_run_the_time_and_closing_end_a_waiting_run_and_never
         assert (final.kind, final.status) == (kind, "denied")
         assert not run.give_back() and run.final is final
         assert shell.ops().count("allow") == 0
-    # the time the owner may keep the computer runs out
     run = make_run(FakeModel(*hands_over([reply(content="不應該到這裡。")])), limits=RunLimits(handback_s=0.05), handback=True)
     run.start()
     assert isinstance(await event(run), Handback)
@@ -299,7 +281,7 @@ async def test_the_time_the_owner_holds_the_computer_is_not_the_runs(make_run, s
     run = make_run(model, limits=RunLimits(seconds=30.0), clock=clock, handback=True)
     run.start()
     assert isinstance(await event(run), Handback)
-    clock.now += 3600.0  # an hour at the keyboard
+    clock.now += 3600.0
     desktop.signed_in = True
     run.give_back()
     final = await event(run)
@@ -322,7 +304,6 @@ async def test_the_calls_after_the_one_that_handed_over_are_not_made(make_run, s
     last = model.calls[-1]["messages"]
     tool_messages = [m["content"] for m in last if m["role"] == "tool"][-2:]
     assert "says it is done" in tool_messages[0] and "Not made" in tool_messages[1]
-    # the look after the hand-back is the run's own: one, not two
     assert shell.ops().count("look") == looks + 1
 
 

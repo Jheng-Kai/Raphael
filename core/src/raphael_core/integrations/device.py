@@ -1,20 +1,3 @@
-"""Signing in to a plugin with the device flow (RFC 8628), which GitHub's own MCP server needs.
-
-The server takes no dynamic client registration, and a login with a secret would put the secret in
-a program anyone can open. The device flow has none: Raphael asks the service for a short code, the
-user types it once at the service's own page and agrees, and Raphael collects the token meanwhile by
-asking the token endpoint at the interval the service gave.
-
-- `device_login` does the whole of it and answers the access token. `on_code` is told the code as
-  soon as it is issued, for the window to show. A cancellation ends the wait at once.
-- `BearerAuth` is the `auth` of the HTTP client of a job: the stored token as a bearer. It is used
-  instead of the SDK's `OAuthClientProvider`, which would look for a registration endpoint that
-  GitHub does not have. A 401 is the failure `auth` (the token was taken back): the window offers
-  the login again.
-
-Nothing here logs a token, a device code or a user code.
-"""
-
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -31,12 +14,9 @@ from .oauth import VaultTokenStorage
 logger = logging.getLogger(__name__)
 
 GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
-# RFC 8628: the interval is five seconds when the service does not say, and `slow_down` adds five.
 DEFAULT_INTERVAL_S = 5
 SLOW_DOWN_S = 5
 DEFAULT_EXPIRES_S = 900
-# The longest a code is waited for, whatever the service says: the call of the window to the core
-# waits a little longer than this (core_process.rs `timeout_for`), so the core ends the login first.
 MAX_EXPIRES_S = 900
 TOTAL_S = MAX_EXPIRES_S + 30
 REQUEST_TIMEOUT_S = 120.0
@@ -44,13 +24,11 @@ REQUEST_TIMEOUT_S = 120.0
 
 @dataclass(frozen=True)
 class DeviceCode:
-    """What the user needs: the code to type, and the page to type it at."""
-
     user_code: str
     verification_uri: str
     expires_in: int
 
-    def __repr__(self) -> str:  # a stray log line must not carry the code
+    def __repr__(self) -> str:
         return "DeviceCode()"
 
 
@@ -85,9 +63,6 @@ async def device_login(
     transport: httpx2.AsyncBaseTransport | None = None,
     sleep: Sleep = asyncio.sleep,
 ) -> str:
-    """Ask for a code, hand it to `on_code`, wait for the user and answer the access token.
-    McpFailure of a kind: `denied` (the user refused), `timeout` (the code ran out), `auth` (the
-    service turned the app away), `network`, `protocol`."""
     headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
     async with httpx2.AsyncClient(
         headers=headers, timeout=REQUEST_TIMEOUT_S, follow_redirects=False, transport=transport
@@ -97,7 +72,7 @@ async def device_login(
         if not (isinstance(device_code, str) and device_code and isinstance(user_code, str) and user_code):
             raise McpFailure("auth" if "error" in issued else "protocol")
         if not isinstance(uri, str) or urlsplit(uri).scheme != "https":
-            raise McpFailure("protocol")  # the window opens this address: https only
+            raise McpFailure("protocol")
         expires_in = min(_number(issued.get("expires_in"), DEFAULT_EXPIRES_S), MAX_EXPIRES_S)
         interval = _number(issued.get("interval"), DEFAULT_INTERVAL_S)
         await on_code(DeviceCode(user_code, uri, expires_in))
@@ -129,8 +104,6 @@ async def device_login(
 
 
 class BearerAuth(httpx2.Auth):
-    """The stored token as a bearer on every request of a job. A 401 ends the job with `auth`."""
-
     def __init__(self, storage: VaultTokenStorage) -> None:
         self._storage = storage
 

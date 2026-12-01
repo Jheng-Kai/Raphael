@@ -1,5 +1,3 @@
-"""Structured expiry and recall timestamps beside the living memory documents."""
-
 import hashlib
 import re
 import threading
@@ -29,7 +27,6 @@ class EntryMetadata:
         self._lock = threading.Lock()
 
     def _defer(self, method, *args):
-        # File writers may run on worker threads; SQLite belongs to its creating thread.
         if threading.get_ident() != self._owner:
             with self._lock:
                 self._pending.append((method, args))

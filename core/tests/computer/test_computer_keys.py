@@ -1,7 +1,3 @@
-"""A program key stays in the vault and reaches one command through its environment. Keys with six or more characters
-are scrubbed from command output and later reads.
-Every key here is generated for the test; nothing reaches Docker, a network or a model."""
-
 import asyncio
 import json
 import secrets
@@ -56,13 +52,9 @@ def legacy_key(entries, name, scope, value):
 
 
 def everything(conn, *extra):
-    """Every row the app holds, and whatever else the caller passes, as one text."""
     rows = [[list(row) for row in conn.execute(f'SELECT * FROM "{table}"')]
             for (table,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
     return json.dumps([rows, extra], default=str)
-
-
-# --- the saved key -----------------------------------------------------------------------------------------------
 
 
 def test_a_key_is_kept_in_the_vault_and_listed_without_its_value(conn):
@@ -72,14 +64,12 @@ def test_a_key_is_kept_in_the_vault_and_listed_without_its_value(conn):
     assert [(row["kind"], row["label"], row["hint"], row["members"]) for row in entries.entries()] == [
         ("key", "OPENROUTER_API_KEY", "the price script", [3])]
     assert value not in everything(conn, entries.entries(), entries.choices(3))
-    assert value in "".join(vault.values.values())  # only the vault holds it
+    assert value in "".join(vault.values.values())
     assert entries.key_values(3, ["OPENROUTER_API_KEY"]) == ({"OPENROUTER_API_KEY": value}, [])
-    # Saving it again replaces the old one: one entry, one credential.
     again = make_key()
     entries.put_key(3, "OPENROUTER_API_KEY", "the price script", again)
     assert len(entries.entries()) == 1 and len(vault.values) == 1 and identifier not in {row["id"] for row in entries.entries()}
     assert entries.key_values(3, ["OPENROUTER_API_KEY"])[0] == {"OPENROUTER_API_KEY": again}
-    # The owner deletes it where the other saved entries are listed.
     entries.remove(entries.entries()[0]["id"])
     assert entries.entries() == [] and vault.values == {}
     assert entries.key_values(3, ["OPENROUTER_API_KEY"]) == ({}, ["OPENROUTER_API_KEY"])
@@ -242,7 +232,6 @@ async def test_short_secret_absent_from_mock_tool_result(conn, tmp_path):
 
 
 def test_a_value_marked_as_no_secret_may_be_short_and_is_not_withheld_from_output(conn):
-    """A short non-secret value is kept and given to programs without withholding it from output."""
     vault = Vault()
     entries = VaultEntries(vault, conn=conn)
     entries.put_key(0, "JIRA_USERNAME", "the Jira user", "jon", secret=False)
@@ -297,7 +286,6 @@ def test_migration_85_widens_both_kinds_and_keeps_what_was_saved(monkeypatch, tm
         conn.execute("INSERT INTO vault_entries VALUES ('v1','login','Mail','hint','https://mail.example','[0]','computer-entry:v1')")
     with pytest.raises(Exception):
         conn.execute("INSERT INTO vault_entries VALUES ('v2','key','K','','','[0]','c')")
-    # Only this step: a later migration must not decide what this one is seen to do.
     with monkeypatch.context() as step:
         step.setattr(db, "LATEST_VERSION", 85)
         db.migrate(conn)
@@ -308,21 +296,16 @@ def test_migration_85_widens_both_kinds_and_keeps_what_was_saved(monkeypatch, tm
     with conn:
         conn.execute("INSERT INTO vault_entries VALUES ('v2','key','K','','','[0]','c')")
         conn.execute("INSERT INTO secret_cards VALUES ('c2',?,0,NULL,'K','key','key','why','en','pending','',0,'[]',1,1,2,NULL)", (turn,))
-    # The card still goes with its turn.
     with conn:
         conn.execute("DELETE FROM agent_turns WHERE id=?", (turn,))
     assert conn.execute("SELECT COUNT(*) FROM secret_cards").fetchone()[0] == 0
     conn.close()
 
 
-# --- withholding -------------------------------------------------------------------------------------------------
-
-
 def test_redaction_covers_a_value_whole_escaped_and_cut_by_a_limit():
     value = "sk-or-v1-" + "ab12" * 8
     assert redact_values([value], f"a {value} b") == "a [private] b"
     assert redact_values(["quote\"d-secret-value"], 'x {"k": "quote\\"d-secret-value"}') == 'x {"k": "[private]"}'
-    # A limit that cut the value leaves its head at the end, or its tail at the start, of what is read.
     assert redact_values([value], "out: " + value[:20]) == "out: [private]"
     assert redact_values([value], value[-20:] + " more") == "[private] more"
     assert redact_values([value], "nothing here") == "nothing here"
@@ -332,7 +315,7 @@ def test_exec_args_name_the_variables_and_never_carry_a_value():
     target = type("T", (), {"name": "box"})()
     args = exec_args(target, ["sh", "-c", "true"], env=("OPENROUTER_API_KEY", "OTHER_KEY"))
     assert args[args.index("OPENROUTER_API_KEY") - 1] == "-e" and args[args.index("OTHER_KEY") - 1] == "-e"
-    assert args.index("OTHER_KEY") < args.index("box")  # an option of exec, before the container
+    assert args.index("OTHER_KEY") < args.index("box")
     assert not any("=" in arg and arg.startswith(("OPENROUTER", "OTHER")) for arg in args)
 
 
@@ -403,9 +386,6 @@ async def test_a_docker_call_without_keys_leaves_the_environment_alone(monkeypat
     assert (await Docker()(["info"])).stdout == "ok" and "env" not in seen
 
 
-# --- vm_exec -----------------------------------------------------------------------------------------------------
-
-
 async def hub_with(desktop, tmp_path, conn):
     vm, target, runtime = desktop
     entries = VaultEntries(Vault(), conn=conn)
@@ -417,7 +397,6 @@ async def hub_with(desktop, tmp_path, conn):
 
 
 def runs_of(runtime, command):
-    """The docker calls that carry this command (in the foreground or a detached job)."""
     return [(args, kwargs) for args, kwargs in runtime.calls if command in " ".join(map(str, args))]
 
 
@@ -433,9 +412,7 @@ async def test_vm_exec_gives_a_saved_key_to_that_one_command_only(desktop, tmp_p
     assert result.ok and later.ok
     (args, kwargs), = runs_of(runtime, command)
     assert kwargs["env"] == {"OPENROUTER_API_KEY": value}
-    # The name travels on the command line; the value never does, and the command is the model's own text.
     assert args[args.index("OPENROUTER_API_KEY") - 1] == "-e" and value not in " ".join(args)
-    # A command that names no key gets none.
     assert runs_of(runtime, "echo plain") and all("env" not in kwargs for args, kwargs in runs_of(runtime, "echo plain"))
     for call in runtime.calls:
         assert value not in repr(call[0])
@@ -473,7 +450,6 @@ async def test_what_a_command_or_a_later_read_returns_has_the_value_replaced(des
     vm.run = echoing
     with vm_scope(("turn", 0, 7), turn_id=7):
         used = await hub.call(tool.key, {"command": "env", "keys": ["OPENROUTER_API_KEY"]}, approver="auto")
-        # The job log is read later, by a command that is given no key at all.
         later = await hub.call(tool.key, {"command": "cat .raphael-jobs/a.log"}, approver="auto")
     for result in (used, later):
         assert value not in result.text and value[:12] not in result.text and "[private]" in result.text
@@ -504,7 +480,6 @@ async def test_a_key_that_is_not_saved_is_an_error_that_says_to_ask_for_it(deskt
     assert (missing.ok, missing.kind) == (False, "key_not_saved")
     assert "OTHER_API_KEY" in missing.text and "request_secret" in missing.text and "OPENROUTER_API_KEY" not in missing.text
     assert not refused.ok
-    # Nothing ran, and the computer was not woken for it.
     assert not runs_of(runtime, "cd /home/cua/workspace && run")
 
 
@@ -532,9 +507,6 @@ def test_the_keys_parameter_is_short_and_bounded():
     schema = EXEC["parameters"]["properties"]["keys"]
     assert schema["type"] == "array" and schema["maxItems"] <= 8 and "pattern" in schema["items"]
     assert "request_secret" in EXEC["description"] and len(EXEC["description"]) < 1200
-
-
-# --- the card ----------------------------------------------------------------------------------------------------
 
 
 class CardRig:
@@ -577,7 +549,6 @@ async def test_the_owner_pastes_a_key_on_the_card_and_only_the_vault_gets_it(con
     assert result["saved"] is True and card.state == "resumed" and rig.resumed == [rig.turn]
     assert rig.entries.key_values(0, ["OPENROUTER_API_KEY"])[0] == {"OPENROUTER_API_KEY": value}
     assert value not in everything(rig.conn, rig.events, rig.cards.views([rig.turn]), result)
-    # Asked again, it is already saved: no second card.
     assert rig.show() is None
 
 

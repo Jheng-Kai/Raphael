@@ -1,4 +1,3 @@
-// Discovery and completion share the mention menu. The core resolves the selected name at send time.
 import { membersCommandsList, membersSkillsList } from "./api";
 import { eventRead } from './event-read';
 import { RECALL } from "./composer-history";
@@ -10,16 +9,13 @@ import { findsName } from "./find-match";
 import { slashTrigger, type SlashTrigger } from "./completion-trigger";
 import { APP_COMMAND_VALUE, APP_COMMANDS, type AppCommand } from "./app-commands";
 
-/** `appCommand`: the app's own commands are offered first, and choosing one runs it at once (app-commands.ts). */
 export interface SlashMenuOptions { memberId(): number; scope?: object; changed?(): void; appCommand?(command: AppCommand): void }
 export interface SlashMenu {
   refresh(fromEvent?: boolean): Promise<void>;
-  /** The member's skills or commands may have changed: they are read again when the menu is next wanted (at once if it is open). */
   invalidate(): void;
   skills(): readonly MemberSkill[];
   destroy(): void;
 }
-/** The / the caret stands in the name of, wherever it begins a word (the @ menu's rule: the words before the caret decide). */
 const triggerOf = (input: HTMLTextAreaElement | HTMLInputElement): SlashTrigger | undefined => slashTrigger(input.value, input.selectionStart ?? input.value.length);
 export const matchingCommands = (commands: readonly MemberCommand[], text: string): MemberCommand[] => {
   const query = slashTrigger(text)?.query;
@@ -40,20 +36,17 @@ export function mountSlashMenu(input: HTMLTextAreaElement | HTMLInputElement, op
     if (!alive || document.activeElement !== input || loadedFor !== options.memberId() || !trigger) { close(); return; }
     const { query, start } = trigger;
     if (locale !== getLocale()) indexChoices();
-    // As the @ menu: everything on one list that scrolls, and the best eight of what was typed.
     const shown = query ? matchingChoices(choices, query).slice(0, 8) : choices;
     if (!shown.length) { close(); return; }
     const caret = start + 1 + query.length;
     openMenu(input, shown, "", value => {
       if (value.startsWith(APP_COMMAND_VALUE) && options.appCommand) {
-        // An app command runs at once: the word it was typed as leaves the draft, and nothing is sent.
         input.value = input.value.slice(0, start) + input.value.slice(caret).replace(/^\s/u, "");
         input.setSelectionRange(start, start);
         input.dispatchEvent(new Event("input", { bubbles: true }));
         options.appCommand(value.slice(APP_COMMAND_VALUE.length) as AppCommand);
         return;
       }
-      // Only the word under the caret is replaced: what stands before and after it stays as it was.
       const rest = input.value.slice(caret), gap = /^\s/u.test(rest) ? "" : " ", at = start + value.length + 2;
       input.value = `${input.value.slice(0, start)}/${value}${gap}${rest}`;
       input.setSelectionRange(at, at);
@@ -64,7 +57,6 @@ export function mountSlashMenu(input: HTMLTextAreaElement | HTMLInputElement, op
   function indexChoices(): void {
     locale = getLocale();
     const commandGroup = t("completion.commands"), skillGroup = t("completion.skills");
-    // The app's commands come first, and a member's command or skill of the same name gives way to them (R-SLASH-APP-01).
     const app = options.appCommand ? Object.keys(APP_COMMANDS) as AppCommand[] : [];
     const free = (name: string): boolean => !app.includes(name.toLowerCase() as AppCommand);
     choices = [
@@ -108,7 +100,6 @@ export function mountSlashMenu(input: HTMLTextAreaElement | HTMLInputElement, op
     refresh,
     skills: () => loadedFor === options.memberId() ? skills : [],
     invalidate() {
-      // Nothing is read for a menu that is closed: a busy team announces its members many times a second.
       if (alive && menuIsOpenFor(input) && document.querySelector("#app-popover.slash-menu")) void refresh(true);
       else stale = true;
     },

@@ -29,7 +29,6 @@ const click = (selector: string) => document.querySelector<HTMLButtonElement>(se
 test("subscriptions are separate; bare refs show the concrete default and source", () => {
   const html = modelPickerHTML({ role: "answer", current: "cli:claude", catalog: null, clis, label: "Answer" });
   expect(html).toContain("Claude Sonnet 5.5"); expect(html).toContain("Claude Code");
-  // A subscription that is not set up is not offered: it is connected from 連接其他來源 (R-DEFAULT-05).
   mount(); expect([...document.querySelectorAll<HTMLElement>('[data-source^="cli:"]')].map((row) => row.dataset.source)).toEqual(["cli:claude", "cli:codex"]);
   expect(document.querySelector('.mc-row[aria-checked="true"]')?.textContent).toContain("Claude Sonnet 5.5");
   expect(document.querySelector('.mc-default')).toBeNull(); expect(document.querySelector(".mc-tools")).toBeNull();
@@ -65,7 +64,6 @@ describe("ChatGPT in the chooser", () => {
   const open = (chatgpt: object | null, extra: object = {}) => {
     const slot = document.createElement("div"); document.body.append(slot);
     const action = vi.fn();
-    // ChatGPT is listed signed out only while it holds the model chosen: then it signs in again right there.
     picker = mountModelPicker(slot, { role: "answer", catalog: null, clis, current: "@chatgpt:gpt-6-sol", label: "Answer", chatgpt: chatgpt as never, onChoose: vi.fn(), onChatgpt: action, ...extra });
     picker.open(); click('[data-source="chatgpt"]');
     return action;
@@ -163,7 +161,6 @@ test("local speech selection waits for confirmation, including downloads; delete
   click('[data-dlg="use"]'); expect(use).toHaveBeenCalledWith("qwen3-asr");
   click('[data-act="local-menu"][data-name="sensevoice"]'); expect(document.querySelector('#app-popover [data-pick="delete"]')?.textContent).toContain("SenseVoice");
   const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve));
-  // The menu closes and the red dialog asks; Cancel does nothing, and only its confirmation button deletes.
   click('#app-popover [data-pick="delete"]'); expect(document.getElementById("app-popover")).toBeNull();
   expect(document.querySelector(".mb-dialog.mb-delete h2")?.textContent).toContain("SenseVoice");
   expect(document.querySelector(".lm-confirm")).toBeNull();
@@ -250,7 +247,6 @@ test.each(["openai/old", "openai/test?effort=high"])("cleanup omits effort contr
 });
 
 test("a provider that is not connected is never listed, even when it holds the cloud model kept for later", () => {
-  // Speech to text on this computer, a cloud model of OpenRouter kept from before, and OpenRouter not connected (R-DEFAULT-05).
   const slot = document.createElement("div"); document.body.append(slot);
   const kept: CatalogModel = { ...apiModel, id: "microsoft/mai-transcribe-2", name: "MAI-Transcribe 2", per_minute: 0.0017, roles: { stt: { usable: true, reason: null } } } as CatalogModel;
   picker = mountModelPicker(slot, { role: "stt", current: kept.id, label: "Speech", onChoose: vi.fn(), providers: [],

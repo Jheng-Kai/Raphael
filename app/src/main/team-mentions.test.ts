@@ -11,7 +11,6 @@ const list = { members: [{ id: 0, name: "拉斐爾" }, { id: 1, name: "小森" }
 let input: HTMLTextAreaElement, blurred: Mock<(event: FocusEvent) => void>;
 const menu = (): HTMLElement | null => document.querySelector("#app-popover[data-team-mentions]");
 const rows = (): string[] => [...document.querySelectorAll<HTMLElement>("#app-popover [data-value]")].map(row => row.dataset.value!);
-/** What an input method hands the page: composing input with isComposing, then the commit. */
 const compose = (value: string): void => {
   input.value = value; input.setSelectionRange(value.length, value.length);
   input.dispatchEvent(Object.assign(new Event("input", { bubbles: true }), { isComposing: true }));
@@ -23,8 +22,6 @@ beforeEach(() => {
   blurred = vi.fn<(event: FocusEvent) => void>(); input.addEventListener("blur", blurred);
 });
 
-// A Chinese input method that composed the @ typed it twice: the menu opened on the composing input and took the focus, a focus
-// change ends a composition, and the commit that came after found nothing to replace (look scene mention-ime-at, in a real browser).
 test("an input method composing the @ keeps the focus while the menu is drawn, and the commit lands once", () => {
   bindTeamMentions(input, () => ({ list }));
   input.dispatchEvent(new Event("compositionstart"));
@@ -77,11 +74,10 @@ test("a typo or swapped letters still find the app or member, the plain matches 
     expect(rows()[0]).toBe(found);
   }
   input.value = "@no"; input.setSelectionRange(3, 3); input.dispatchEvent(new Event("input", { bubbles: true }));
-  expect(rows()).toEqual(["Notion"]); // two letters are typed right: no near misses
+  expect(rows()).toEqual(["Notion"]);
 });
 
 test("an app in the @ menu wears the mark the connected list draws for it: its own logo, never a plug", () => {
-  // Outlook's logo in the connected list is the one the @ menu draws, never a plug: one source draws both.
   const roster = { ...list, team_context: { apps: [{ id: "composio:outlook", name: "Outlook", state: "ready", logo: "https://logos.composio.dev/api/outlook" }] } } as unknown as MembersList;
   bindTeamMentions(input, () => ({ list: roster }));
   input.value = "@outl"; input.setSelectionRange(5, 5); input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -105,7 +101,6 @@ test("the team is addressed by the names the menu writes and the names the core 
   const named = (text: string, among = targets): string[] => mentionRanges(text, among).map(range => range.target.name);
   expect(named("@Raphael @拉斐爾 @ラファエル")).toEqual(["拉斐爾", "拉斐爾", "拉斐爾"]);
   expect(named("@所有人 @研究組 @Notion ")).toEqual([targets[0].name, "研究組", "Notion"]);
-  // A room offers its own members and the apps, never the groups.
   expect(named("@小森 @小晴 @研究組 @Notion ", mentionTargets(list, [0, 1]))).toEqual(["小森", "Notion"]);
 });
 
@@ -142,7 +137,6 @@ test("the menu lists the other members, then the apps, each with what it is at t
   expect([...menu()!.querySelectorAll('.mt')].map(name => name.textContent)).toEqual(['小晴', '拉斐爾', 'Gmail', 'Notion']);
   expect(menu()!.querySelector('[data-value="Notion"]')!.textContent).toBe('Notion需要登入應用程式');
   expect(menu()!.querySelector('[data-value="小森"]')).toBeNull();
-  // What is typed by hand is still an address: the chip is drawn and the core reads it.
   const targets = mentionTargets(roster);
   expect(mentionRanges('@研究組 @小森', targets).map(range => range.target.kind)).toEqual(['group', 'member']);
 });
@@ -157,7 +151,6 @@ test("an app that is not signed in opens the place to sign it in instead of beco
   expect(connect).toHaveBeenCalledTimes(1);
   expect(input.value).toBe('請用 ');
   expect(menu()).toBeNull();
-  // A signed-in app is an address as before.
   input.value = '請用 @gm'; input.setSelectionRange(6, 6); input.dispatchEvent(new Event('input'));
   document.querySelector<HTMLElement>('#app-popover [data-value="Gmail"]')!.click();
   expect(connect).toHaveBeenCalledTimes(1);

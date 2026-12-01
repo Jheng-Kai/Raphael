@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Settings › 用量 › 概覽: what each subscription has left, one card each.
 import { afterEach, expect, it, vi } from "vitest";
 import { setLocale } from "./i18n";
 import { mountUsageAnalytics, untilText, type UsageAnalyticsApi } from "./usage-analytics";
@@ -51,7 +50,6 @@ it("renders and refreshes all allowance sources with maker marks and honest unkn
   expect(section.textContent).toContain("接近額度上限");
   expect(section.textContent).not.toContain("null%");
   expect(section.querySelectorAll('[role="progressbar"]')).toHaveLength(2);
-  // A window whose reset has passed says 已重置 and keeps no number or status of the run that reported it.
   expect(section.textContent).toContain("此回報的重設時間已過");
   expect(section.textContent).toContain("已重置");
   expect(section.textContent).not.toContain("可使用");
@@ -131,11 +129,9 @@ it("each window is named, says how long until it resets and what is left over it
   expect(codex.querySelector(".run-who")!.textContent).toBe("訂閱");
   const windows = [...codex.querySelectorAll(".run-window")].map((w) => [w.querySelector(".run-window-name")!.textContent, ...[...w.querySelectorAll(".run-window-line > *")].map((n) => n.textContent)]);
   expect(windows).toEqual([["5 小時額度", "4 小時 57 分後重設", "剩 97%"], ["每週額度", "4 天 11 小時後重設", "剩 22%"]]);
-  // ChatGPT names the account it is, and its balance is on its own page.
   const chatgpt = host.querySelector('[data-allowance="chatgpt"]')!;
   expect(chatgpt.querySelector(".run-who")!.textContent).toBe("owner@example.test");
   expect(chatgpt.querySelector(".run-unreadable [data-run-act=\"chatgpt-usage\"]")!.textContent).toBe("管理用量");
-  // The section says what these limits are.
   expect(host.querySelector(".run-allowance > header")!.textContent).toBe("方案額度");
   view.destroy();
 });
@@ -145,7 +141,6 @@ it("the time to a reset reads in minutes, hours and minutes, or days and hours",
   expect(untilText(12 * 60_000)).toBe("12 分");
   expect(untilText((4 * 60 + 57) * 60_000)).toBe("4 小時 57 分");
   expect(untilText((3 * 24 + 2) * 3_600_000)).toBe("3 天 2 小時");
-  // A part that is none is left out.
   expect(untilText(2 * 3_600_000)).toBe("2 小時");
   expect(untilText(24 * 3_600_000)).toBe("1 天");
   setLocale("en");
@@ -159,7 +154,6 @@ it("OpenRouter has its card, from the key's own reading, and says so when that c
   const card = host.querySelector('.run-allowance [data-allowance="openrouter"]')!;
   expect(card.classList.contains("run-subscription")).toBe(true);
   expect(card.querySelector("h4")!.textContent).toBe("OpenRouter"); expect(card.querySelector(".run-who")!.textContent).toBe("API 金鑰");
-  // Its key's limit: what this month used, what the limit is, what is left of it, and the bar of what is left.
   expect(card.querySelector(".run-window-name")!.textContent).toBe("金鑰額度");
   expect(card.querySelector(".run-window-line")!.textContent).toBe("本月已用 US$3.21，上限 US$20.00剩 US$16.79");
   expect(card.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("84");
@@ -167,7 +161,6 @@ it("OpenRouter has its card, from the key's own reading, and says so when that c
   statusGet.mockResolvedValueOnce(key({ daily: null, weekly: null, monthly: null, total: null, limit: null, limit_remaining: null }));
   await view.refresh();
   expect(host.querySelector('[data-allowance="openrouter"]')!.textContent).toContain("無法讀取");
-  // A failed read keeps the card as it was; no key at all removes it.
   statusGet.mockRejectedValueOnce(new Error("offline"));
   await view.refresh();
   expect(host.querySelector('[data-allowance="openrouter"]')!.textContent).toContain("無法讀取");

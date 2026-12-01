@@ -14,7 +14,7 @@ test("elsewhere the composer is sized as the owner types and when the page write
   composer.dispatchEvent(new Event("input", { bubbles: true }));
   expect(composer.style.height).toMatch(/px$/);
   composer.style.height = "";
-  composer.value = "";  // a sent message cleared by the page
+  composer.value = "";
   await Promise.resolve();
   expect(composer.style.height).toMatch(/px$/);
   other.value = "x"; other.dispatchEvent(new Event("input", { bubbles: true }));

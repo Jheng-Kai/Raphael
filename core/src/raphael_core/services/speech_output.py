@@ -1,5 +1,3 @@
-"""Synthesize speech and publish it through the stored attachment protocol."""
-
 import asyncio
 import hashlib
 import io
@@ -36,7 +34,6 @@ def speech_chunks(text, limit=2000):
 
 
 def mp3_stream_frames(audio):
-    """Remove per-request metadata so a joined stream does not announce the first part's duration."""
     if audio.startswith(b"ID3") and len(audio) >= 10:
         size = 0
         for byte in audio[6:10]:
@@ -69,7 +66,6 @@ def failure(error):
         return {"error": error.kind}
     if isinstance(error, (httpx.TransportError, TimeoutError)):
         return {"error": "network"}
-    # Provider exception strings can contain request content or credentials.
     log.warning("Speech output failed: %s", type(error).__name__)
     return {"error": "provider_refused"}
 
@@ -152,8 +148,6 @@ class SpeechOutput:
             return failure(error)
 
     async def list_models(self, params):
-        """The provider's own list of speech models, the documented ones first; the documented list when it has none
-        or cannot be reached, so the page always has models to offer."""
         provider = params.get("provider")
         if not isinstance(provider, str) or provider not in PROVIDERS:
             return {"error": "not_configured"}
@@ -236,7 +230,6 @@ class SpeechOutput:
         audio = bytearray()
         definition = PROVIDERS[provider]
         mime = definition.mime
-        # Edge already chunks escaped UTF-8 for its WebSocket.
         chunks = [part for part in ((text,) if provider == "edge" else speech_chunks(text)) if part.strip()]
         for chunk in chunks:
             data = await self.backends[provider](self.http, chunk, model, voice, key)

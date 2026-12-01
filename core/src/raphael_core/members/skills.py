@@ -1,5 +1,3 @@
-"""Host-owned skill revisions and bounded generated Markdown; guidance grants no execution."""
-
 import json
 import re
 from datetime import datetime, timedelta
@@ -8,7 +6,6 @@ from ..bots.homes import HomeError, digest
 
 
 def skill_plugin(text, source=""):
-    """Packaging is metadata, never a capability or authority."""
     if source.startswith("plugin:"):
         return source[7:].strip()[:100]
     if source.startswith("local:"):
@@ -26,12 +23,10 @@ def slash_part(name):
 
 
 def stored_skill_name(name, plugin):
-    # Keep packaging namespaces inside the existing table's unique member/name identity.
     return f"{plugin}:{name}" if plugin else name
 
 
 def slash_skills(skills, commands):
-    """One stable namespace for discovery and execution, scoped to this member."""
     counts = {}
     for item in [*commands, *[skill for skill in skills if skill["enabled"]]]:
         name = slash_part(item["name"])
@@ -49,15 +44,12 @@ def slash_skills(skills, commands):
     return result
 
 
-# At most this many NEW learned skills a member gets in this window, since a member kept creating them.
-# Changes to an existing skill are not counted.
 NEW_SKILL_CAP = 1
 NEW_SKILL_WINDOW = timedelta(hours=24)
 
 
 class GrowingSkills:
     def new_skills_in_window(self, member_id):
-        """How many skills this member learned (not imported, not the owner's) within `NEW_SKILL_WINDOW`."""
         since = datetime.now() - NEW_SKILL_WINDOW
         count = 0
         for skill in self.owned_skills(member_id):
@@ -70,8 +62,6 @@ class GrowingSkills:
         return count
 
     def check_new_learned_skill(self, member_id, text):
-        """Before a learned skill is created: refuse one near an existing skill (it is a change to that one) and a second
-        new one in a day. The refusal reaches a model as an instruction, so it says what to do instead."""
         from .capabilities import skill_metadata
         from .skill_names import similar_skill
         from ..bots.homes import redact_secrets
@@ -94,7 +84,6 @@ class GrowingSkills:
             except (ValueError, OSError):
                 if not tolerate_missing:
                     raise
-                # Discovery still knows a skill by its saved name when its files cannot be read.
                 result.append(skill)
         return result
 
@@ -137,7 +126,6 @@ class GrowingSkills:
                 "updated_at": updated, **source}
 
     def validate_skill(self, member_id, args):
-        """Bot writes always validate the structure and use optimistic document revisions."""
         self.check(member_id)
         text = args.get("text")
         if not isinstance(text, str) or any(not re.search(rf"^## {section}\s*$", text, re.M)

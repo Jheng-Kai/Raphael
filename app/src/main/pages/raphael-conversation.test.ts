@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Raphael's one conversation: an empty one is the ordinary layout (the thread, empty, and the composer in the dock), begins its
-// guided tour once there is a model to speak with, says so in one line above the composer when there is none, says so when the
-// thread could not be read, and its header has no ⋯: no screen of its own for nothing yet (R-UI-183).
 import { afterEach, expect, test, vi } from "vitest";
 const api = vi.hoisted(() => ({
   statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })), core: vi.fn(), agentHistoryList: vi.fn(),
@@ -39,7 +36,6 @@ function mount(cleared = new Cleared()) {
 const $ = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
 const answered = (id: number): AgentTurn => ({ id, member_id: 0, conversation_id: 1, session_id: `s-${id}`, source: "app", route: "answer", question: `Question ${id}`, text: `Answer ${id}`, prefix: "", status: "done", created_at_ms: id, messages: [] }) as unknown as AgentTurn;
 
-/** An empty conversation is the ordinary layout: no screen of its own, the thread (empty) and the composer where it always is. */
 function expectOrdinaryLayout(): void {
   expect(document.querySelector(".ra-empty, .ra-hero, .ra-hi, .ra-slot, .ra-notice")).toBeNull();
   expect($(".ra-scroll").hidden).toBe(false);
@@ -56,7 +52,6 @@ test("an empty Raphael conversation is the ordinary layout and begins the tour b
   expectOrdinaryLayout();
   expect(document.body.textContent).not.toContain("請下達指示");
   expect(document.querySelector(".model-chips")).toBeNull();
-  // Another look at the same empty page asks no second time.
   page.hide(); page.show(); await flush();
   expect(api.membersGreet).toHaveBeenCalledTimes(1);
   page.hide();
@@ -78,7 +73,6 @@ test("with no answer model Raphael cannot speak: one line above the composer say
   expect(api.membersGreet).not.toHaveBeenCalled();
   expectOrdinaryLayout();
   const line = $<HTMLElement>(".ra-dock > .model-chips");
-  // Just above the composer, in the dock, like the quota and sign-in lines.
   expect(line.compareDocumentPosition($(".composer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect([...$(".ra-dock").children].filter(child => !(child as HTMLElement).hidden && !child.classList.contains("ra-bgq")).map(child => child.className)).toEqual(["model-chips", "composer"]);
   expect(line.textContent).toContain(t("models.missing.answer"));
@@ -88,7 +82,6 @@ test("with no answer model Raphael cannot speak: one line above the composer say
   $(".cmp-model .mp-trigger").addEventListener("click", opened);
   line.querySelector<HTMLButtonElement>("[data-model-missing]")!.click();
   expect(opened).toHaveBeenCalledTimes(1);
-  // A model chosen (Settings or the picker) starts the tour and takes the line away.
   model = "openai/gpt-6-luna";
   emit({ type: "SettingsChanged" } as MainEvent);
   await vi.waitFor(() => expect(document.querySelector(".model-chips")).toBeNull());
@@ -117,7 +110,6 @@ test("a thread that could not be read says so in one quiet line of the thread, w
   expect(line.hidden).toBe(false);
   expect(line.textContent).toContain(t("agent.loadFailed"));
   expectOrdinaryLayout();
-  // Read again, the line goes.
   api.agentHistoryList.mockResolvedValue({ turns: [answered(5)] });
   page.hide(); page.show(); await flush();
   expect($<HTMLElement>(".ra-none").hidden).toBe(true);
@@ -145,20 +137,17 @@ test("messages deleted until the conversation is empty leave the ordinary layout
   page.hide(); page.show(); await flush();
   expect($(".thread").textContent).toContain("Answer 6");
   expect(api.membersGreet).not.toHaveBeenCalled();
-  // One message goes: the other stays, nothing is asked.
   rows = [answered(6)];
   emit({ type: "AgentTurn", turn_id: 5, member_id: 0 } as MainEvent);
   await vi.advanceTimersByTimeAsync(600); await flush();
   expect($(".thread").textContent).not.toContain("Answer 5");
   expect($(".thread").textContent).toContain("Answer 6");
   expect(api.membersGreet).not.toHaveBeenCalled();
-  // The last one goes: the page is the empty ordinary layout, and Raphael starts again instead of leaving a blank page.
   rows = [];
   emit({ type: "AgentTurn", turn_id: 6, member_id: 0 } as MainEvent);
   await vi.advanceTimersByTimeAsync(600); await flush();
   expectOrdinaryLayout();
   expect(api.membersGreet).toHaveBeenCalledExactlyOnceWith(0);
-  // A refresh of the still empty page does not ask again.
   emit({ type: "AgentTurn", turn_id: 0, member_id: 0 } as MainEvent);
   await vi.advanceTimersByTimeAsync(600); await flush();
   expect(api.membersGreet).toHaveBeenCalledTimes(1);

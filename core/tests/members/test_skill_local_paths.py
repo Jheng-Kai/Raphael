@@ -1,5 +1,3 @@
-"""A path on this computer, written as the owner or a member writes it, is a folder to import and never a GitHub source."""
-
 import pytest
 
 from raphael_core.protocol import RpcError
@@ -7,8 +5,6 @@ from .test_skill_import_limits import skill_folder
 from .test_skill_packages import document
 
 WINDOWS_CACHE = r"C:\Users\someone\.claude\plugins\cache\cursor-plugins\pstack\0.15.32"
-# A drive path written with forward slashes, to a folder no machine has: "C:/Users" itself imported whatever the
-# machine's own users folder held (a CI runner's is readable throughout), and refused only where a folder was locked.
 WINDOWS_SLASHES = "C:/Users/nobody-here/skills"
 
 

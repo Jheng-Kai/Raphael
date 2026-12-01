@@ -1,4 +1,3 @@
-// One preview and one in-place expand action for owner messages.
 import { t } from "./i18n";
 import { btn, esc } from "./ui";
 
@@ -7,7 +6,6 @@ export function messageExpandHTML(text: string, expanded: boolean): string {
   return btn(esc(t(expanded ? "chat.showLess" : "chat.showAll")), "sm message-expand", ` data-act="expand-message" aria-expanded="${expanded}"${expanded || likelyLong ? "" : " hidden"}`);
 }
 
-/** A message keeps its height until it is redrawn or the width changes, so each render measures only what it drew. */
 const measured = new WeakSet<HTMLElement>();
 const SHORT_MESSAGE = 100;
 
@@ -17,7 +15,6 @@ export function measureMessagePreviews(root: HTMLElement, { all = false } = {}):
     const text = message.querySelector<HTMLElement>(".message-text");
     const toggle = message.querySelector<HTMLButtonElement>('[data-act="expand-message"]');
     if (!text || !toggle) continue;
-    // A short single line cannot reach the clamp at any width the thread allows, so it needs no layout.
     const words = text.textContent ?? "";
     if (words.length <= SHORT_MESSAGE && !words.includes("\n")) {
       measured.add(message);
@@ -33,7 +30,6 @@ export function measureMessagePreviews(root: HTMLElement, { all = false } = {}):
   }
 }
 
-/** Width and font notifications in one frame share a single full measurement. */
 export function messagePreviewMeasure(root: HTMLElement): () => void {
   let queued = false;
   return () => {

@@ -1,5 +1,3 @@
-"""Recorded team reports on a real migrated database, without model or file reads."""
-
 import json
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -115,7 +113,6 @@ async def test_caps_counts_collapsed_titles_and_newest_first(rig):
         run(rig.conn, rid, started=at, finished=None, status="running")
         media(rig.conn, at=at, name=f"Output {index}.pdf", key=f"{index:032x}.pdf")
     result = member(await report(rig))
-    # Media delivery turns are also real finished work, counted exactly once.
     assert result["finished"]["count"] == 30 and result["failed"]["count"] == 15
     for key in ("finished", "failed"):
         recent = result[key]["recent"]
@@ -245,7 +242,6 @@ async def test_outputs_use_member_deliveries_verified_artifacts_and_pages_never_
     evidence(rig.conn, worker, name="project/unverified.pdf", verdict="rejected")
     evidence(rig.conn, worker, name="project/before.pdf", kind="file_before")
     page(rig.conn, tid, at=NOW_MS - 2000)
-    # Reply links and legacy reply text are stored member deliveries too.
     history.add_message(tid, "reply", "[Linked file](attachment:" + "c" * 32 + ".pdf)")
     turn(rig.conn, text="[Legacy file](attachment:" + "d" * 32 + ".pdf)")
     names = {row["name"]: row["kind"] for row in member(await report(rig))["outputs"]}
@@ -334,7 +330,6 @@ async def test_visible_secrets_are_redacted_in_every_text_source(rig):
 async def test_owner_timezone_and_local_day_window_across_dst(rig):
     rig.service._settings.set("routine_detected_timezone", "Asia/Tokyo")
     assert (await report(rig))["as_of"] == "2026-10-23 09:59"
-    # The owner's own time zone (General) wins over the device's, as it does for routines.
     rig.service._settings.set("routine_timezone", "Europe/London")
     assert (await report(rig))["as_of"] == "2026-10-23 01:59"
     rig.service._settings.set("routine_timezone", "")
@@ -352,8 +347,6 @@ async def test_owner_timezone_and_local_day_window_across_dst(rig):
 
 
 async def test_a_member_reads_the_team_and_shows_it_as_a_report_in_the_owners_chat(setup, client):
-    # Through the production harness: offered in the owner's private chat, passed by the gate without a question,
-    # and its facts are what the report is made of.
     agent_rig, team = setup
     mira = answering_member(team, name="Mira", role="Research")
     report_page = {"sections": [

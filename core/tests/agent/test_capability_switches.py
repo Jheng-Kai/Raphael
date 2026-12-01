@@ -1,8 +1,3 @@
-"""The owner's switches of the capabilities (Settings › 工具 › 服務) in the fast tier: a capability
-that is off is not used at all, whichever service is chosen for it. The search is not made and the
-answer says that Raphael cannot search now; pages are not read; an image or a PDF is refused in one
-line before any model is asked. Fakes for every service: no test reaches the network."""
-
 import pytest
 
 from raphael_core.agent.persona import PHRASES
@@ -23,7 +18,7 @@ async def test_a_search_that_is_off_is_not_made_and_the_answer_is_told_it_cannot
     client.decisions.append(decision("answer", search=0.9))
     client.replies.append(spoken("否", "現在無法搜尋。"))
     await rig.ask("明天台北會下雨嗎")
-    assert web.requests == [] and client.text_calls == []  # neither Brave nor OpenRouter's search
+    assert web.requests == [] and client.text_calls == []
     user = client.json_calls[0]["user"]
     assert "web_search: turned off by the owner; say briefly that you cannot do this now" in user
     (turn,) = await rig.turns()
@@ -36,7 +31,7 @@ async def test_the_openrouter_search_is_switched_off_too(services_rig, client):
     client.decisions.append(decision("answer", search=0.9))
     client.replies.append(spoken("否", "現在無法搜尋。"))
     await services_rig.ask("明天會下雨嗎")
-    assert client.text_calls == []  # the default service is OpenRouter's, and it is not asked
+    assert client.text_calls == []
 
 
 async def test_pages_are_not_read_while_reading_them_is_off(services_rig, client, web):
@@ -66,7 +61,7 @@ async def test_an_image_is_refused_in_one_line_while_reading_images_is_off(
     rig.settings.set("vision_enabled", False)
     result = await ask(rig, "這是什麼", [wire("a.png", "image/png", PNG)], language)
     assert result["text"] == PHRASES[language].vision_off and result["prefix"] != ""
-    assert client.calls == 0  # no model was asked, no image was sent anywhere
+    assert client.calls == 0
     (turn,) = await rig.turns()
     assert turn["text"] == PHRASES[language].vision_off
 
@@ -110,9 +105,9 @@ async def test_the_tools_name_what_the_owner_turned_off(services_rig):
     services_rig.settings.set("web_read_enabled", False)
     assert tools.turned_off() == {"web_search", "web_read"}
     services_rig.settings.set("vision_enabled", False)
-    assert "read_attachment" not in tools.turned_off()  # PDFs can still be read
+    assert "read_attachment" not in tools.turned_off()
     services_rig.settings.set("pdf_enabled", False)
-    assert tools.turned_off() == {"web_search", "web_read"}  # Local text remains readable.
+    assert tools.turned_off() == {"web_search", "web_read"}
 
 
 def test_without_the_services_nothing_is_turned_off_and_the_search_is_openrouters():

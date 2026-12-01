@@ -28,7 +28,6 @@ test("the ground goes along one straight line from start to end, an equal share 
   const points = plan.ground.map(translate);
   expect(points[0]).toEqual([300, -120]);
   expect(points[points.length - 1]).toEqual([0, 0]);
-  // Every place the ground stops at is on the line from the start to the end, never to one side of it.
   for (const [x, y] of points) expect(x * -120 - y * 300).toBeCloseTo(0);
   const stops = [...new Set(points.map(point => point.join()))];
   expect(stops).toEqual(["300,-120", "200,-80", "100,-40", "0,0"]);

@@ -320,7 +320,6 @@ function randomBase62(length) {
   let out = "";
   while (out.length < length) {
     for (const byte of crypto.getRandomValues(new Uint8Array(length * 2))) {
-      // 248 is the largest multiple of 62 that fits in a byte; larger values would favour the first characters.
       if (byte < 248 && out.length < length) out += BASE62[byte % 62];
     }
   }

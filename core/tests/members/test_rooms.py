@@ -1,4 +1,3 @@
-"""Room messages, routing settings, migrations and shared worker dispatch."""
 from dataclasses import replace
 import pytest
 from raphael_core.agent.history import AgentHistory
@@ -70,7 +69,6 @@ async def test_sidebar_room_summary_read_position_and_actions_persist(rig, rooms
     assert before["last_at"] == latest["created"]
     assert (after["preview"], after["last_at"]) == (latest["text"][:300], latest["created"])
     assert rig.conn.execute("SELECT read_message_id FROM rooms WHERE id=?", (room["id"],)).fetchone()[0] > 0
-    # Repeating the acknowledgement must not create a notification/refresh loop.
     count = len(rig.notes)
     await rig.call("rooms.update", {"room_id": room["id"], "read": True})
     assert len(rig.notes) == count
@@ -84,13 +82,13 @@ async def test_a_room_says_what_its_news_is_and_a_finished_meeting_is_done(rig, 
     rooms.turn_arrived(turn_id)
     await rooms.wait_idle()
     listed = (await rig.call("rooms.list", {}))["rooms"][0]
-    assert listed["unread"] and listed["unread_kind"] == "message"  # new words are a message
+    assert listed["unread"] and listed["unread_kind"] == "message"
     origin = rig.conn.execute("SELECT origin_message_id FROM room_exchanges WHERE room_id=?", (room["id"],)).fetchone()[0]
     with rig.conn:
         rig.conn.execute("UPDATE room_exchanges SET meeting=1, state='running' WHERE origin_message_id=?", (origin,))
         rig.conn.execute("INSERT OR IGNORE INTO room_exchange_turns(origin_message_id, turn_id, member_id, round, seen_through, state)"
                          " VALUES (?,?,0,0,?, 'done')", (origin, turn_id, origin))
-    assert (await rig.call("rooms.list", {}))["rooms"][0]["unread_kind"] == "message"  # a meeting that goes on is still words
+    assert (await rig.call("rooms.list", {}))["rooms"][0]["unread_kind"] == "message"
     with rig.conn:
         rig.conn.execute("UPDATE room_exchanges SET state='done' WHERE origin_message_id=?", (origin,))
     assert (await rig.call("rooms.list", {}))["rooms"][0]["unread_kind"] == "done"
@@ -152,20 +150,17 @@ async def test_mentions_use_whole_names_text_order_and_ignore_email_addresses(ri
 
 
 async def test_mentions_are_read_from_the_words_exactly_as_the_composer_draws_its_chips(rig, rooms):
-    # The composer shows an address as a chip by the rule below (app/src/main/mention-text.ts, the same table in
-    # mention-text.test.ts): the name whole after an @ that no letter or digit precedes, the longest name at each @,
-    # nothing inside code or a quotation. The words are sent unchanged; the core alone decides who is addressed.
     ids = {name: (await rig.call("members.create", {"name":name}))["member"]["id"] for name in ("Ops", "Ops Lead", "小森", "小晴")}
     room = await create(rig, [0, *ids.values()])
     cases = [
-        ("@Ops Lead ", ["Ops Lead"]),               # what the menu writes: @Name and a space
+        ("@Ops Lead ", ["Ops Lead"]),
         ("請 @小森 看一下", ["小森"]),
         ("@小森，@小晴。", ["小森", "小晴"]),
-        ("@小森請看一下", []),                       # a letter right after the name: not an address
-        ("請@小森 看", []),                          # a letter right before the @: not an address
-        ("@ops lead", ["Ops Lead"]),                # case is not part of a name
+        ("@小森請看一下", []),
+        ("請@小森 看", []),
+        ("@ops lead", ["Ops Lead"]),
         ("@Ops Lead and @Ops", ["Ops Lead", "Ops"]),
-        ("`@小森` 「@小晴」 \"@Ops\"", []),           # code and quotations are not addresses
+        ("`@小森` 「@小晴」 \"@Ops\"", []),
         ("\n> @小森\n@小晴 ", ["小晴"]),
         ("＠Ops Lead and @Ops", ["Ops Lead", "Ops"]),
         ("請 ＠小森 看一下", ["小森"]),
@@ -193,7 +188,6 @@ async def test_what_the_owner_typed_in_a_room_joins_what_they_typed_for_the_arro
     rig.wall.now += 1000
     rig.conn.execute("INSERT INTO room_messages (room_id, member_id, text, created) VALUES (?, 0, 'a member says', ?)", (room["id"], rig.wall()))
     rig.conn.commit()
-    # Only the owner's own words, newest first, from the room and the private chat alike; a member's are never among them.
     assert history.sent(50) == ["typed in the room", "typed in a private chat"]
     assert history.sent(1) == ["typed in the room"]
 
@@ -296,8 +290,6 @@ async def test_existing_worker_refusal_is_a_visible_error_not_a_lost_message(rig
     await rig.call("rooms.send", {"room_id":room["id"], "request_id":"busy", "text":"Hi"})
     await rooms.wait_idle()
     result = await rig.call("rooms.messages", {"room_id":room["id"]})
-    # The owner's words stay, and each reply that could not start (Raphael's first, then the peer's after it) is the
-    # room's status line, not a bubble.
     assert [m["text"] for m in result["messages"]] == ["Hi"]
     assert [(i["recipient_id"], i["state"]) for i in result["exchange"]["reply_intents"]] == [(room["member_ids"][1], "blocked"), (0, "blocked")]
 
@@ -377,7 +369,6 @@ async def test_room_reply_metadata_defaults_and_persisted_recipient_zero(rig, ro
         rig.conn.execute("UPDATE room_messages SET reply_to_member = 0, kind = 'wrapup' WHERE id = ?", (history[1]["id"],))
     message = (await rig.call("rooms.messages", {"room_id":room["id"]}))["messages"][1]
     assert message["reply_to_member"] == 0 and message["kind"] == "wrapup"
-    # Metadata must never trigger a new member dispatch.
     assert len(rig.background.submitted) == 1
 
 

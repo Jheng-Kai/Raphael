@@ -1,9 +1,3 @@
-// The composer's field: TipTap (ProseMirror) shows the words as they will read (headings, lists, quotes, code, equations, toggles,
-// every format) and the element it is mounted on answers like the plain field it replaces. `value` is the Markdown,
-// `selectionStart`, `setRangeText` and the rest speak in offsets of that text, and every change says `input`: so drafts, history,
-// dictation, the @ and / menus, the attachments and the send all keep working on words, as before (composer-rich-markdown.ts has the
-// map between the two, composer-rich-extensions.ts the formats, composer-rich-behavior.ts the keys, composer-rich-toolbar.ts what
-// floats over a selection).
 import { Editor, Extension } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "prosemirror-model";
 import { AllSelection, EditorState, Plugin, PluginKey, Selection, TextSelection, type Transaction } from "prosemirror-state";
@@ -20,21 +14,15 @@ import { messageUrl } from "./markdown-text";
 import "./composer-rich.css";
 
 const SILENT = "composer-rich:silent";
-/** The key the page keeps for itself: the editor would swallow it as it does Enter, and the page uses it to cancel a task and close a menu. */
 const PAGE_KEY = "Escape";
 const blank = (schema: Schema): PMNode => schema.nodes["paragraph"]!.create();
 const isParagraph = (node: PMNode): boolean => node.type.name === "paragraph";
 
-/** A document, with the empty line after a last block that lets the caret go below it. */
 function documentOf(markdown: string, schema: Schema): PMNode {
   const doc = parseMarkdown(markdown, schema), last = doc.lastChild;
   return last && !isParagraph(last) ? doc.copy(doc.content.addToEnd(blank(schema))) : doc;
 }
 
-/**
- * The empty line the field keeps open under a last block that is not a paragraph (so the caret can go below it), made inside the
- * transaction that needs it, so that undoing an input rule undoes it too; and let go of once the block before it is a paragraph again.
- */
 function keepTail(tr: Transaction, before: PMNode): void {
   const after = tr.doc, last = after.lastChild;
   if (last && !isParagraph(last)) { tr.insert(after.content.size, blank(after.type.schema)); return; }
@@ -49,18 +37,12 @@ function keepTail(tr: Transaction, before: PMNode): void {
   if (!touched) tr.delete(after.content.size - 2, after.content.size);
 }
 
-/** Whether a paste is a lone address over some words: the words become its link. */
 function linkOver(text: string, state: EditorState): Transaction | null {
   const { from, to, empty, $from, $to } = state.selection, address = text.trim();
   if (empty || /\s/.test(address) || !messageUrl(address) || $from.parent !== $to.parent || !$from.parent.inlineContent) return null;
   return state.tr.addMark(from, to, state.schema.marks["link"]!.create({ href: address }));
 }
 
-/**
- * Makes `host` the composer's field. The element keeps its place, class and events; it answers as the textarea it replaces
- * (`value`, `selectionStart`, `setSelectionRange`, `setRangeText`, `placeholder`, `disabled`, `readOnly`), and `richFieldOf`
- * gives what a textarea cannot: where the caret stands on the screen, and the chips drawn over words.
- */
 export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
   let chips: readonly RichChip[] = [], cache: { doc: PMNode; written: Written } | undefined;
   let disabled = false, readOnly = false, inputType = "", placeholder = host.getAttribute("data-placeholder") ?? "";
@@ -71,9 +53,8 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
     if (cache?.doc !== doc) cache = { doc, written: serializeMarkdown(doc) };
     return cache.written;
   };
-  /** What the editor has read of the page so far: a change the browser made a moment ago, a composition just ended. */
   const settle = (): void => {
-    try { (view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush(); } catch { /* A view being replaced has nothing to read. */ }
+    try { (view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush(); } catch { }
   };
   const text = (): string => { settle(); return written().text; };
   const emit = (type: string): void => {
@@ -89,7 +70,6 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
         const from = positionOf(map, chip.start), to = positionOf(map, chip.end);
         if (to <= from) continue;
         if (chip.kind === "mention") {
-          // The @ (unseen: the mark stands over it, and the words keep their metrics) and the name after it.
           found.push(Decoration.inline(from, Math.min(to, from + 1), { class: "mention-at" }, { inclusiveStart: false, inclusiveEnd: false }));
           if (to > from + 1) found.push(Decoration.inline(from + 1, to, { class: "mention-chip", "data-mention": chip.mention ?? "" }, { inclusiveStart: false, inclusiveEnd: false }));
           if (chip.icon) {
@@ -107,11 +87,9 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
     return DecorationSet.create(doc, found);
   };
 
-  /** What the field draws over the words (the placeholder, the chips the page asks for), and the line it keeps open under a last block. */
   const chrome = Extension.create({
     name: "composerChrome",
     addProseMirrorPlugins() { return [new Plugin({ key: new PluginKey("composer-chrome"), props: { decorations } })]; },
-    // TipTap's own dispatch follows (it applies the transaction and says what changed), with the tail kept in the same transaction.
     dispatchTransaction({ transaction, next }) { keepTail(transaction, this.editor.state.doc); next(transaction); },
   });
 
@@ -119,12 +97,10 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
   const editor: Editor = new Editor({
     element: { mount: host },
     extensions: [...composerExtensions(), composerBehavior({ openLink: () => toolbar.openLink() }), chrome, toolbar.extension],
-    // Enter is the page's (it sends), and no word the owner typed is rewritten by a paste rule.
     enableCoreExtensions: { keymap: false, tabindex: false },
     enablePasteRules: false, injectCSS: false,
     editorProps: {
       attributes: { class: "cmp-input", role: "textbox", "aria-multiline": "true", enterkeyhint: "send", autocapitalize: "off" },
-      // Escape is the page's (it cancels a task, closes a menu), and so is Enter, which sends: no extension is asked for either.
       handleDOMEvents: { keydown: (_view, event) => event.key === PAGE_KEY || (event.key === "Enter" && !event.shiftKey) },
       clipboardTextSerializer: slice => fragmentToMarkdown(slice.content),
       clipboardTextParser: (words, _context, plain) => plain || !looksLikeMarkdown(words) ? literalSlice(words, editor.schema) : markdownSlice(words, editor.schema),
@@ -133,7 +109,6 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
         const data = event.clipboardData;
         if (!data) return false;
         const words = data.getData("text/plain");
-        // A code editor's copy is code: its lines are the words, whatever it dresses them in.
         if (data.types?.includes("vscode-editor-data") && words) { editorView.dispatch(editorView.state.tr.replaceSelection(literalSlice(words, editor.schema)).scrollIntoView()); return true; }
         const linked = linkOver(words, editorView.state);
         if (linked) { editorView.dispatch(linked.scrollIntoView()); return true; }
@@ -142,14 +117,12 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
     },
   });
   view = editor.view;
-  // After TipTap has applied a transaction: the field says whether it is empty, and every change of the words says `input`, once.
   editor.on("transaction", ({ transaction, appendedTransactions }) => {
     const doc = editor.state.doc;
     host.toggleAttribute("data-empty", doc.childCount === 1 && isBlankLine(doc.firstChild!));
     if ([transaction, ...appendedTransactions].some(tr => tr.docChanged) && !transaction.getMeta(SILENT)) { const type = inputType || "insertText"; inputType = ""; emit(type); }
   });
   const schema = editor.schema;
-  // The browser's own `input` comes before the editor has read what it changed: the words are announced once, after it has.
   host.addEventListener("input", event => {
     if (!event.isTrusted) return;
     inputType = (event as InputEvent).inputType || inputType;
@@ -157,7 +130,6 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
   });
   host.toggleAttribute("data-empty", true);
 
-  /** A draft starts with the formatting in its Markdown and a fresh undo history and stored marks. */
   const reset = (markdown: string): void => {
     settle();
     const previous = view.state, parsed = documentOf(markdown, schema);
@@ -168,7 +140,6 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
     toolbar.reset();
   };
 
-  /** The words replaced by `markdown`, only where they differ, with the caret at `caret` (offsets in the new words). */
   const replace = (markdown: string, caret: [number, number]): void => {
     const doc = documentOf(markdown, schema);
     const old = view.state.doc, start = old.content.findDiffStart(doc.content);

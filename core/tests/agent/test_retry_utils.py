@@ -1,7 +1,4 @@
-"""The waits between a failed model call and the next: jittered, as long as the provider asks, and told once.
-
-Adapted from third-party code under MIT, with changes; see core/packaging/licenses/NOTICES.md.
-"""
+# Adapted from third-party code under MIT, with changes; see core/packaging/licenses/NOTICES.md.
 
 import threading
 from datetime import UTC, datetime, timedelta
@@ -97,9 +94,7 @@ class TestProviderRetryAfter:
         ("Rate limit reached. Please retry after 20 seconds", 20),
         ("Quota exceeded. quotaResetDelay: 1500ms", 1.5),
         ("{'type': 'usage_limit_reached', 'resets_in_seconds': 30995}", 30995),
-        # A short throttle inside a long window: the explicit short wait is the one asked for.
         ("Retry after 12 seconds; the window resets in 5 hours", 12),
-        # The wordings of Gemini and OpenAI.
         ("Quota exceeded. Please retry in 12.27s.", 12.27),
         ("Rate limit reached for gpt-6 in organization org-x on tokens per min. Please try again in 6s.", 6),
         ("Please try again in 1m30.5s.", 90.5),

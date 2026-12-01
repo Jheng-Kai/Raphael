@@ -24,7 +24,6 @@ describe("labels", () => {
   });
 
   test("the spelling of the default bindings", () => {
-    // the settings file says "AltRight+V", the recorder says "AltRight+KeyV"
     expect(bindingLabels("AltRight+V")).toEqual(["右 Alt", "V"]);
     expect(bindingLabels("AltRight+KeyV")).toEqual(["右 Alt", "V"]);
     expect(bindingLabels("AltRight")).toEqual(["右 Alt"]);
@@ -85,7 +84,6 @@ describe("which recordings are offered (the same rules as the Rust side)", () =>
   );
 });
 
-/** The same words as `validate_binding` in device_settings.rs. */
 const LONE_MODIFIER = "只有右 Alt 可以單獨當快捷鍵；左 Alt、Ctrl、Shift、Win 要搭配其他按鍵";
 
 describe("recording", () => {
@@ -100,7 +98,6 @@ describe("recording", () => {
   test("on a Mac ⌘'s release lets go of the key macOS never releases while ⌘ is down", () => {
     const mac = new KeyRecorder(true);
     mac.keyDown("MetaLeft"); mac.keyDown("KeyK");
-    // No keyup comes for K.
     expect(mac.keyUp("MetaLeft")).toEqual({ type: "done", codes: ["MetaLeft", "KeyK"] });
     const windows = new KeyRecorder(false);
     windows.keyDown("MetaLeft"); windows.keyDown("KeyK");
@@ -132,7 +129,6 @@ describe("recording", () => {
   });
 
   test("a key that was never pressed in the recording is ignored when it comes up", () => {
-    // the Enter that pressed the button was pressed before the recording began
     const r = new KeyRecorder();
     expect(r.keyUp("Enter")).toBeNull();
     r.keyDown("AltRight");
@@ -152,7 +148,6 @@ describe("recording", () => {
     const r = new KeyRecorder();
     r.keyDown("ControlLeft");
     expect(r.keyDown("AltRight", { altGraph: true })).toEqual({ type: "progress", codes: ["AltRight"] });
-    // Windows lets go of the made-up Ctrl as well
     expect(r.keyUp("ControlLeft")).toBeNull();
     expect(r.keyUp("AltRight")).toEqual({ type: "done", codes: ["AltRight"] });
   });

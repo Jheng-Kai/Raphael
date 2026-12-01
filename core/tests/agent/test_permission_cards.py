@@ -1,9 +1,3 @@
-"""The permission card of a typed private chat (P08c): the question the gate asks, said in the thread for
-that exact action, with 允許一次, 一律允許 and 拒絕, bound to its digest, and the owner's rules around it.
-
-The plugins are real ones over in-memory servers and the model is a fake; the card follows the production
-`agent.confirm`. No test spends money or touches the network."""
-
 import json
 from types import SimpleNamespace
 
@@ -40,8 +34,6 @@ async def typed(rig, text="Save an example", member_id=0, session="live"):
 
 
 class Judge(FakeOpenRouter):
-    """Jev, who says no rule falls under an action unless a test has directed it otherwise."""
-
     async def decide(self, **kwargs):
         if self.decisions:
             return await super().decide(**kwargs)
@@ -50,8 +42,6 @@ class Judge(FakeOpenRouter):
 
 
 class Owner:
-    """A rig whose assistant has the permission cards and the owner's rules, with a judge a test directs."""
-
     def __init__(self, conn, plugins, make_rig):
         self.conn, self.plugins = conn, plugins
         self.rules = SafetyRules(conn)
@@ -61,7 +51,6 @@ class Owner:
         self.rig = make_rig(plugins=plugins.hub, gate=self.gate, permissions=self.cards)
 
     def judged(self, *matches):
-        """The judge says the rules `matches` (by id) fall under the next action, and no other."""
         self.judge.decisions.append(lambda **kwargs: Decision(
             answers={key: noul(0.93 if int(key.removeprefix("rule_")) in matches else 0.0) for key in kwargs["questions"]},
             cost_usd=0, latency_ms=1))
@@ -236,9 +225,6 @@ async def test_composio_approval_executes_the_original_envelope_once_and_keeps_t
     assert (await owner.view(asked["turn_id"]))["permissions"][0]["message"] == card["message"]
 
 
-# --- the card of a question ----------------------------------------------------------------------------
-
-
 async def test_a_tool_that_asks_shows_a_card_for_that_exact_action_in_the_chat_that_asked(owner, plugins, calls, client):
     await plugins.connect(note="T2")
     script(client)
@@ -250,7 +236,6 @@ async def test_a_tool_that_asks_shows_a_card_for_that_exact_action_in_the_chat_t
         confirm["id"], "ask", "tool", "Notes", "note", "pending")
     assert card.summary == "Allow Notes to run note (text: 記下牛奶)?" and card.reason == ""
     assert card.digest == confirm["digest"] and len(card.digest) == 64
-    # Nothing the owner wrote asks, so 一律允許 can take effect: the question carries the three answers.
     assert card.always and (confirm["yes"], confirm["no"], confirm["always"]) == ("Allow once", "Deny", "Always allow")
     view = await owner.view(asked["turn_id"])
     assert view["permissions"] == [card.view()] and view["status"] == "confirm"
@@ -290,8 +275,7 @@ async def test_allowing_once_runs_the_call_once_and_the_card_says_so(owner, plug
     answered = await owner.confirm(asked, True, digest=asked["confirm"]["digest"])
     assert answered["text"] == "好了。" and calls == ["note"]
     assert owner.cards_of(asked["turn_id"])[0].state == "allowed"
-    assert [rule for rule in owner.rules.rules() if rule.scope] == []  # a once is a once: no rule was made
-    # A replay of the very same yes runs nothing, and the card stays what it was.
+    assert [rule for rule in owner.rules.rules() if rule.scope] == []
     again = await owner.confirm(asked, True)
     assert again["turn_id"] == 0 and again["text"] != "好了。"
     assert calls == ["note"] and owner.cards_of(asked["turn_id"])[0].state == "allowed"
@@ -495,9 +479,9 @@ async def test_inputs_changed_after_the_question_never_use_the_yes(owner, plugin
     script(client)
     asked = await typed(owner.rig)
     followup = owner.rig.service._followups[asked["confirm"]["id"]]
-    followup.call.arguments["text"] = "something nobody was asked about"  # changed after the question
+    followup.call.arguments["text"] = "something nobody was asked about"
     await owner.confirm(asked, True)
-    assert calls == []  # the call was not made: the yes was for another digest
+    assert calls == []
     assert plugins.audit()[-1][3:] == ("none", "blocked")
 
 
@@ -528,9 +512,6 @@ async def test_a_core_that_started_again_has_no_question_so_the_old_card_is_expi
     assert restarted.store.get(asked["confirm"]["id"]).state == "expired" and calls == []
 
 
-# --- Always ----------------------------------------------------------------------------------------------
-
-
 async def test_always_keeps_a_narrow_rule_for_that_tool_and_the_next_request_asks_nothing(owner, plugins, calls, client):
     server_id = await plugins.connect(note="T2")
     script(client)
@@ -539,7 +520,6 @@ async def test_always_keeps_a_narrow_rule_for_that_tool_and_the_next_request_ask
     assert calls == ["note"] and owner.cards_of(asked["turn_id"])[0].state == "always"
     [rule] = [rule for rule in owner.rules.rules() if rule.scope]
     assert (rule.verdict, rule.scope) == ("allow", narrow_scope(f"mcp:{server_id}/note"))
-    # A new request for the same tool is made at once: no question, no card.
     script(client, "記下雞蛋")
     second = await typed(owner.rig, session="live-2")
     assert second["status"] == "done" and calls == ["note", "note"]
@@ -553,20 +533,19 @@ async def test_always_covers_one_tool_and_the_others_still_ask(owner, plugins, c
     await owner.confirm(asked, True, always=True)
     script(client, tool="Notes__wipe", arguments={})
     other = await typed(owner.rig, "Wipe the notes", session="live-2")
-    assert other["status"] == "confirm" and calls == ["note"]  # a narrow rule is for one tool
+    assert other["status"] == "confirm" and calls == ["note"]
 
 
 async def test_where_a_rule_asks_the_card_offers_no_always_and_makes_none(owner, plugins, calls, client):
     await plugins.connect(note="T1")
     owner.rules.ensure_seeded("en")
-    asking = [rule for rule in owner.rules.rules() if rule.action == SEEDS["en"][2]][0]  # send an email or a message...
+    asking = [rule for rule in owner.rules.rules() if rule.action == SEEDS["en"][2]][0]
     owner.judged(asking.id)
     script(client)
     asked = await typed(owner.rig)
     [card] = owner.cards_of(asked["turn_id"])
     assert card.state == "pending" and not card.always and SEEDS["en"][2] in card.reason
     assert "always" not in asked["confirm"] and asked["confirm"]["yes"] == "Yes"
-    # Pressing Always anyway (a client that was not told it was offered) makes no rule.
     await owner.confirm(asked, True, always=True)
     assert calls == ["note"] and [rule for rule in owner.rules.rules() if rule.scope] == []
     assert owner.cards_of(asked["turn_id"])[0].state == "allowed"
@@ -582,7 +561,7 @@ async def test_an_always_made_earlier_never_beats_an_ask_first_the_owner_wrote_l
     owner.judged(asking.id)
     script(client, "記下雞蛋")
     second = await typed(owner.rig, session="live-2")
-    assert second["status"] == "confirm"  # Ask first has the last word over Always
+    assert second["status"] == "confirm"
     [card] = owner.cards_of(second["turn_id"])
     assert not card.always and "Save notes" in card.reason and calls == ["note"]
 
@@ -621,15 +600,12 @@ async def test_the_global_switch_offers_always_and_always_waives_it_for_that_too
     script(client)
     asked = await typed(owner.rig)
     [card] = owner.cards_of(asked["turn_id"])
-    assert card.always and card.reason == ""  # nothing the owner wrote asks: only the switch
+    assert card.always and card.reason == ""
     await owner.confirm(asked, True, always=True)
     script(client, "again")
-    assert (await typed(owner.rig, session="live-2"))["status"] == "done"  # the switch is waived for that tool
+    assert (await typed(owner.rig, session="live-2"))["status"] == "done"
     script(client, tool="Notes__wipe", arguments={})
-    assert (await typed(owner.rig, "Wipe the notes", session="live-3"))["status"] == "confirm"  # ... and not for another
-
-
-# --- no way round a no -----------------------------------------------------------------------------------
+    assert (await typed(owner.rig, "Wipe the notes", session="live-3"))["status"] == "confirm"
 
 
 async def test_a_no_is_remembered_by_the_request_so_that_no_other_way_to_the_same_end_is_asked_about(owner, plugins, calls, client):
@@ -639,7 +615,6 @@ async def test_a_no_is_remembered_by_the_request_so_that_no_other_way_to_the_sam
     followup = owner.rig.service._followups[asked["confirm"]["id"]]
     await owner.confirm(asked, False)
     assert followup.ask.declined == [(f"mcp:{server_id}/note", None)] and calls == []
-    # What a continuing turn (a CLI brain's) meets next in that request: the tool again, or another one.
     service, ask = owner.rig.service, followup.ask
     same = await service._carry_out(ask, [followup.call], [], ask.ledger)
     assert [(result.ok, result.error) for result in same] == [(False, "declined")] and same[0].instruction
@@ -665,20 +640,17 @@ async def test_unchanged_denial_cannot_reopen_prompt(owner, plugins, calls, clie
     assert len(client.chat_calls) == 3
 
 
-# --- who is shown a card ---------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("source", "quick", "nested", "scope", "shown"),
     [
         ("app", False, False, "private", True),
-        ("connector", False, False, "private", True),  # a task resumed in the same thread
-        ("voice", False, False, "private", True),  # said into the chat the owner is at
-        ("voice", True, False, "private", False),  # a question spoken at the key: the overlay asks
-        ("telegram", False, False, "private", False),  # a message from a phone
-        ("app", True, False, "private", False),  # a quick question
-        ("app", False, True, "private", False),  # a request one member handed another
-        ("app", False, False, "room", False),  # a room
+        ("connector", False, False, "private", True),
+        ("voice", False, False, "private", True),
+        ("voice", True, False, "private", False),
+        ("telegram", False, False, "private", False),
+        ("app", True, False, "private", False),
+        ("app", False, True, "private", False),
+        ("app", False, False, "room", False),
         ("member", False, False, "exchange", False),
     ],
 )
@@ -700,7 +672,6 @@ async def test_a_call_that_cannot_be_undone_keeps_the_gold_card_that_is_held_to_
     await plugins.connect(note="T3")
     script(client)
     asked = await typed(owner.rig)
-    # A click is not enough for what cannot be undone: no card in the thread, no 一律允許, and the overlay's question as before.
     assert asked["status"] == "confirm" and asked["confirm"]["tier"] == "T3"
     assert owner.cards.views([asked["turn_id"]]) == {} and "always" not in asked["confirm"]
     [stored] = owner.cards_of(asked["turn_id"])

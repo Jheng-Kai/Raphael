@@ -1,6 +1,3 @@
-"""The owner's paste into a member's computer, their copy out of it, and files they hand it (R-PASTE-01, R-PASTE-02,
-R-COMP-FILE-01), and the files a member copies into it itself (R-COMP-FILE-02), without Docker: the driver and the upload
-store are stand-ins."""
 import asyncio
 import base64
 import json
@@ -17,12 +14,11 @@ from raphael_core.computer.vm import VmError
 from raphael_core.computer.vm_tools import VmTools
 from raphael_core.protocol import RpcError
 from raphael_core.services.attachment_store import AttachmentStore
-from .test_viewer import viewer  # noqa: F401 (the fixture)
-from .test_vm import CatalogBridge, EmptyHub, desktop  # noqa: F401 (the fixture)
+from .test_viewer import viewer  # noqa: F401
+from .test_vm import CatalogBridge, EmptyHub, desktop  # noqa: F401
 
 
 def driver(answers):
-    """A stand-in for the computer's driver: records each call and answers from `answers` by tool name."""
     calls = []
     async def call(target, name, arguments):
         calls.append((name, arguments))
@@ -73,9 +69,7 @@ async def test_a_copy_brings_the_computers_text_to_the_owners_clipboard_unless_i
     opened = await held(bridge)
     assert await bridge.clipboard({**opened, "action": "take"}) == {"copied": True}
     assert copied == ["from the computer"]
-    # Ctrl+C that copied nothing new (a terminal's interrupt) leaves the owner's clipboard as it is.
     assert await bridge.clipboard({**opened, "action": "take"}) == {"copied": False}
-    # Nor is the owner's own paste, just handed to the computer, copied back to them.
     _, bridge.driver_call = driver({"clipboard_write": {"content": []}, "clipboard_read": {"structuredContent": {"text": "pasted"}}})
     await bridge.clipboard({**opened, "action": "put", "text": "pasted"})
     assert await bridge.clipboard({**opened, "action": "take"}) == {"copied": False}
@@ -142,7 +136,6 @@ async def test_a_held_computer_still_refuses_every_other_call_and_every_call_wit
     opened = await held(bridge)
     target = bridge.vm.target(1)
     async with CuaBridge(bridge.vm, target) as client:
-        # A member's own clipboard call, and any other call with the owner's hands, meet the owner's note, not the driver.
         assert (await client.request("tools/call", {"name": "clipboard_write", "arguments": {"text": "x"}}))["isError"]
         assert (await client.request("tools/call", {"name": "click", "arguments": {"x": 1, "y": 1}}, owner_hands=True))["isError"]
     assert not [packet for packet in sent if packet["method"] == "tools/call"]
@@ -165,7 +158,6 @@ async def test_a_file_goes_into_the_team_folder_under_its_own_name_and_a_taken_n
     bridge.stored_path = lambda key: stored if key == "abc123" else (_ for _ in ()).throw(ValueError("unknown"))
     async def connection(target): return 6080, "synthetic"
     bridge.vm.viewer_connection = connection
-    # Watching is enough: a file goes into a folder, not under anyone's hands.
     opened = await bridge.open({"member_id": 1})
     first = await bridge.put_file({**opened, "stored_id": "abc123", "name": "photo.png"})
     second = await bridge.put_file({**opened, "stored_id": "abc123", "name": "photo.png"})
@@ -201,7 +193,6 @@ async def test_a_file_for_a_computer_on_another_machine_travels_over_the_engine_
     assert placed == "notes (2).txt"
     assert [request["path"] for request in requests] == ["/home/cua/team/notes.txt", "/home/cua/team/notes (2).txt"]
     assert base64.b64decode(requests[-1]["data"]) == b"remote bytes" and requests[-1]["expected"] == "absent"
-    # More than one request may carry is refused before anything is sent.
     requests.clear()
     stored.write_bytes(b"x" * (REMOTE_FILE_MAX + 1))
     with pytest.raises(VmError, match="file_too_large"):
@@ -270,7 +261,6 @@ async def test_a_member_copies_a_file_of_the_owners_computer_into_its_team_folde
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path / "attachments"), bridge=CatalogBridge)
     await hub.prepare()
     tool = copy_tool(hub)
-    # A member's own computer: it asks nothing, as its other commands, and it changes the computer's files.
     assert hub.tier_of(tool.key) == Tier.T0 and hub.kind_of("computer", "copy_from_owner") == "write"
     first = await hub.call(tool.key, {"path": "~/Documents/報告.xlsx"}, approver="auto")
     assert first.ok, first
@@ -305,7 +295,6 @@ async def test_a_member_never_copies_where_keys_are_kept_nor_raphaels_own_data_n
     monkeypatch.setattr(vm_tools, "MAX_FILE_BYTES", 7)
     too_large = await copied("~/big.bin")
     assert too_large.kind == "file_too_large" and "8 bytes" in too_large.text
-    # The team folder's own folders (context, meetings, projects) are all it holds: no file went in.
     assert not [path for path in Path(target.shared).rglob("*") if path.is_file()]
 
 

@@ -142,8 +142,6 @@ json.loads(sys.stdin.readline())
 print(json.dumps({"type":"assistant", "message":{"content":[{"type":"text", "text":"Still checking."}]}}),flush=True)
 print(json.dumps({"type":"result", "subtype":"success", "result":ANSWER}),flush=True)
 '''.replace("ANSWER", repr(answer)))
-    # Words that say English firmly: what a member says while it works is shown in the owner's language (R-LANG-05), and two words
-    # say none, so the member's own Chinese profile would decide and the English narration would be held back.
     result = await typed(rig, "Please inspect this file and tell me what you find", teacher.id, language="en")
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     replies = [message["text"] for message in turn["messages"] if message["kind"] == "reply"]
@@ -152,7 +150,6 @@ print(json.dumps({"type":"result", "subtype":"success", "result":ANSWER}),flush=
     else:
         assert turn["status"] == "error"
         assert result["text"] == "Claude Code stopped before finishing its answer."
-        # The one wrap-up ask runs the fake once more; neither narration is a public reply.
         assert [message["text"] for message in turn["messages"] if message["kind"] == "progress"] == ["Still checking."] * 2
         assert replies == [result["text"]]
 
@@ -196,7 +193,6 @@ print(json.dumps({"type":"result","subtype":"success","result":ANSWER}),flush=Tr
         f"《{prefix}First.", "Second.", "Last.》",
     ]
     assert result["text"] == "First.\n\nSecond.\n\nLast."
-    # A caller that sends the answer on (a messaging chat) gets every message, unframed.
     assert result["messages"] == ["First.", "Second.", "Last."]
 
 
@@ -210,8 +206,6 @@ def fake_brain(rig, tmp_path, script, *, name="claude"):
 
 
 async def test_a_resumed_cli_turn_carries_the_team_as_it_is_now(setup, tmp_path, client):
-    # Live, a resumed Codex thread kept the instructions it began with: a renamed member and a removed
-    # app stayed in its roster answers.
     rig, team = setup
     teacher = member(team, model="cli:codex")
     writer = member(team, name="Writer", role="Writes")
@@ -284,15 +278,12 @@ print(json.dumps({"type":"result", "subtype":"success", "session_id":native, "re
         assert result["text"] == "Finished."
     assert (await typed(rig, "Hello", teacher.id))["text"] == "Finished."
     rows = [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
-    # Claude Code keeps one working directory per member: the fake names its session after
-    # the member's directory, and only the teacher's own conversation resumes it.
     assert [row["resume"] for row in rows] == [None, None, f"native-{teacher.id}", f"native-{teacher.id}"]
     assert rows[0]["workspace"] == rows[2]["workspace"]
     assert len({row["workspace"] for row in rows}) == 2
 
 
 async def test_a_cli_reply_is_one_message_unless_the_model_breaks_it(setup, tmp_path, client):
-    # paragraphs are one message: only the model's own break makes several
     rig, team = setup
     teacher = member(team, model="cli:claude:sonnet")
     fake_brain(rig, tmp_path, """import json, sys
@@ -317,7 +308,6 @@ async def test_missing_cli_is_one_clear_reply_without_api_key(setup, tmp_path):
 
 @pytest.mark.parametrize("decision", ["yes", "no", "always"])
 async def test_cli_native_permission_reuses_inline_cards(setup, tmp_path, decision):
-    # R-PC-02: a command of the CLI's own runs hidden on the owner's PC with the same card as the local commands.
     rig, team = setup
     teacher = member(team, model="cli:codex")
     path = tmp_path / "fake_codex.py"
@@ -484,7 +474,6 @@ async def test_an_expired_sign_in_is_said_as_expired_and_is_not_asked_again(setu
     launches = tmp_path / "launches.txt"
     fake_brain(rig, tmp_path, EXPIRED_SESSION.replace("LAUNCHES", repr(str(launches))))
     result = await typed(rig, "Hello", teacher.id, language=language)
-    # The whole reply is the one sentence: no second cause, no settings path, no raw output, and a button carries the fix.
     assert result["text"] == words
     assert launches.read_text() == "x", "a refused session is not retried with the same session"
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
@@ -615,7 +604,6 @@ async def test_member_cli_recovers_after_an_answered_card_and_write(setup, tmp_p
 
 
 def hanging_mcp(rig, tmp_path, calls):
-    """A CLI that makes `calls` through the MCP server and then says nothing. A second launch answers."""
     launches = tmp_path / "launches.txt"
     fake_brain(rig, tmp_path, '''import json, sys, time, urllib.request
 from pathlib import Path
@@ -645,7 +633,7 @@ async def test_a_private_cli_that_goes_silent_after_a_write_is_not_run_again_and
     monkeypatch.setattr("raphael_core.agent.cli.loop.RATE_LIMIT_WAITS_S", (0.0,))
     launches = hanging_mcp(rig, tmp_path, [("memory_update", {"target": "memory", "operations": [{"action": "add", "content": "Use examples."}]})])
     result = await asyncio.wait_for(typed(rig, "Remember that I prefer examples", teacher.id, language="en"), 60)
-    assert launches.read_text() == "x"  # one launch: the write was made, and nothing runs again after it
+    assert launches.read_text() == "x"
     assert "took too long" in result["text"] and "1 completed or answered" in result["text"]
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     assert turn["status"] == "error"
@@ -710,8 +698,6 @@ async def test_mcp_memory_update_is_autonomous_and_member_scoped(setup, tmp_path
 
 
 async def test_a_resumed_cli_turn_carries_the_memory_as_it_is_now(setup, tmp_path, client):
-    # A resumed Codex thread keeps the instructions it began with: what the file says now must come with the
-    # turn, through the path every brain reads, and what it said before must not stand beside it unmarked.
     rig, team = setup
     teacher = member(team, model="cli:codex")
     inputs = tmp_path / "inputs.jsonl"
@@ -742,7 +728,6 @@ for line in sys.stdin:
     assert "Japanese" in first["user"] and "Korean" not in first["user"]
     assert "Korean" in second["user"] and "The owner studies Japanese" not in second["user"] and "The owner is called Sam" in second["user"]
     assert "/100,000 chars" in second["user"]
-    # The rules are the instructions'; the files themselves are never there, where a resumed thread would keep them.
     assert "memory_update" in start["system"] and "The owner studies" not in start["system"]
 
 
@@ -784,7 +769,6 @@ async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_m
 @pytest.mark.parametrize("stop", [False, True])
 async def test_expiry_cannot_answer_the_next_card_and_an_immediate_stop_still_stops(setup, tmp_path, stop):
     from agent.test_cli_brains import alive
-    # The CLI model is told the fixed words, never the interface's phrase.
     from raphael_core.agent.policy import EXPIRED_NOTE
 
     rig, team = setup
@@ -903,8 +887,6 @@ time.sleep(30)
 
 
 async def test_an_unexpected_error_before_the_cli_starts_still_ends_the_turn(setup, tmp_path):
-    # The turn waited forever when the work raised before its own error handling: the owner would have
-    # seen a reply that never finished.
     rig, team = setup
     teacher = member(team, model="cli:claude")
 

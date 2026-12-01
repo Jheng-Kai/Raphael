@@ -1,5 +1,3 @@
-"""A member's character is persistent, editable and separate from its work instructions."""
-
 import pytest
 
 from raphael_core.brain import db

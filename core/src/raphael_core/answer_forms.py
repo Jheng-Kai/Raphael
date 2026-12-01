@@ -1,5 +1,3 @@
-"""Readable equivalents of bounded answer forms for external messages."""
-
 import json
 import math
 import re
@@ -34,7 +32,6 @@ def _optional(value, key, check):
 
 
 def _forecast(v):
-    """The readable lines of a forecast form, or None when it is not a valid one."""
     if not (_keys(v, ("place", "units", "days"), ("now", "hours", "source", "updated")) and _words(v["place"]) and _words(v["units"]) and _list(v["days"], 7)):
         return None
     if not all(_optional(v, k, _words) for k in ("source", "updated")):
@@ -85,7 +82,6 @@ def _read(kind, source):
 
 
 def forms_plain_text(text: str) -> str:
-    # Consume all fences, so examples nested inside ordinary code never become answer forms.
     lines, out, i = text.replace("\r\n", "\n").replace("\r", "\n").split("\n"), [], 0
     while i < len(lines):
         fence = re.fullmatch(r"[ \t]*(`{3,}|~{3,})[ \t]*([^\s`]*)[^`]*", lines[i])

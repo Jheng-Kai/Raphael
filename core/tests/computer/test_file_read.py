@@ -1,8 +1,3 @@
-"""A member reads the files of its own computer as Claude Code's Read (R-FILE-01).
-
-The fake docker answers the guest's file helper by running it on a folder of this test (`test_file_tools`).
-"""
-
 import base64
 import json
 
@@ -39,7 +34,6 @@ async def test_offset_and_limit_page_by_line_and_say_where_to_go_on(computer):
     middle = await use(hub, "read_file", path="log.txt", offset=10, limit=3)
     assert middle.text.splitlines() == ["    10\tentry 10", "    11\tentry 11", "    12\tentry 12",
                                         "[Lines 10-12 of 5,000 are shown. Read on with read_file (offset 13).]"]
-    # Only the part asked for crosses from the computer, from the line asked for on.
     assert json.loads(helper_calls(runtime, "read")[-1]["input"])["line"] == 10
     past = await use(hub, "read_file", path="log.txt", offset=6000)
     assert past.ok and past.text == "[The file has 5,000 lines; offset 6,000 is past its end.]"
@@ -72,11 +66,10 @@ async def test_a_read_lets_the_same_run_edit_and_write_and_records_what_it_saw(c
     hub, runtime = computer
     workspace(runtime, "plan.md").write_text("draft one\n", encoding="utf-8")
     assert (await use(hub, "edit_file", path="plan.md", old_string="one", new_string="two")).kind == "not_read"
-    assert (await use(hub, "read_file", path="plan.md", limit=1)).ok  # a part of the file is a read of it
+    assert (await use(hub, "read_file", path="plan.md", limit=1)).ok
     assert (await use(hub, "edit_file", path="plan.md", old_string="one", new_string="two")).ok
     assert (await use(hub, "write_file", path="plan.md", content="final\n")).ok
     assert workspace(runtime, "plan.md").read_text(encoding="utf-8") == "final\n"
-    # Another turn has read nothing yet; after another member's edit, a new read is needed.
     assert (await use(hub, "write_file", turn=9, path="plan.md", content="x")).kind == "not_read"
     assert (await use(hub, "read_file", turn=9, path="plan.md")).ok
     workspace(runtime, "plan.md").write_text("a colleague's\n", encoding="utf-8")
@@ -93,7 +86,7 @@ async def test_a_picture_comes_back_as_an_image_for_a_model_that_reads_them(comp
 
 async def test_a_picture_whose_name_does_not_say_so_is_still_read_whole(computer, monkeypatch):
     hub, runtime = computer
-    monkeypatch.setattr(file_tools, "READ_BYTES", 64)  # a text read takes less than the picture is
+    monkeypatch.setattr(file_tools, "READ_BYTES", 64)
     picture = PNG + b"\x00" * 500
     workspace(runtime, "photo").write_bytes(picture)
     result = await use(hub, "read_file", path="photo")
@@ -129,11 +122,11 @@ def test_whether_the_turns_model_reads_pictures_comes_from_its_brain_and_the_cat
     service = SimpleNamespace(_ask_settings=lambda ask: settings, _on_its_service=lambda model: model,
                               _tools=SimpleNamespace(services=SimpleNamespace(reads_images=lambda model: sees["value"])))
     ask = SimpleNamespace(speaker=None, conversation_id=1)
-    assert AgentService._reads_images(service, ask) is True  # a CLI brain reads the picture itself
+    assert AgentService._reads_images(service, ask) is True
     settings.model = "vendor/text-only"
-    assert AgentService._reads_images(service, ask) is False  # the list says it reads none: the vision service
+    assert AgentService._reads_images(service, ask) is False
     sees["value"] = None
-    assert AgentService._reads_images(service, ask) is True  # unknown: sent as a screenshot is
+    assert AgentService._reads_images(service, ask) is True
 
 
 async def test_a_pdf_comes_as_the_text_of_its_pages(computer, monkeypatch):

@@ -1,6 +1,3 @@
-"""Tests for the reflection pass and the consolidation, with a fake model: what it is shown, and how its
-edits are checked before anything is written."""
-
 import time
 
 import pytest
@@ -33,14 +30,10 @@ def ledger(conn, clock):
 
 
 async def reflect(memory, history, model, conn, clock, **options):
-    """One pass of Raphael over all its turns, its edits applied as the service applies them."""
     turns = history.after(0)
     return await Reflector(model).reflect(
         memory.own(0), memory.shared, turns, today=clock.now().date(), model="m", ledger=ledger(conn, clock),
         apply=lambda edits: memory.apply_edits(edits, 0, unattended=True), **options)
-
-
-# --- parsing ----------------------------------------------------------------------------------------
 
 
 def test_the_answer_must_be_a_list_of_actions():
@@ -75,9 +68,6 @@ def test_what_may_reach_the_file_every_member_reads(words, about):
     assert about_the_owner(words) is about
 
 
-# --- what the pass is shown ------------------------------------------------------------------------
-
-
 async def test_a_pass_shows_the_model_both_files_whole_and_the_turns(memory, history, conn, clock):
     assert memory.update_memory(0, {"target": "memory", "operations": [{"action": "add", "content": "Amy 負責設計。"}]}).ok
     assert memory.update_memory(0, {"target": "user", "operations": [{"action": "add", "content": "主人喜歡喝茶"}]}).ok
@@ -98,8 +88,6 @@ async def test_a_pass_shows_the_model_both_files_whole_and_the_turns(memory, his
 
 
 async def test_each_turn_carries_its_own_time_so_a_relative_date_is_read_from_it(memory, history, conn, clock):
-    # 「明天有面試」 was said yesterday: the interview is today, not tomorrow, and only the turn's own
-    # time can tell the model so.
     said = add_turn(history, "明天有面試", "祝你順利。")
     said_at = history.get(said).created_at_ms
     clock.advance(days=1)
@@ -112,7 +100,7 @@ async def test_each_turn_carries_its_own_time_so_a_relative_date_is_read_from_it
     assert yesterday == time.strftime("%Y-%m-%d %a %H:%M", time.localtime(said_at / 1000))
     assert f"[turn {said}, {yesterday}] User: 明天有面試" in user
     assert f"[turn {later}, {turn_time(history.get(later).created_at_ms)}] User: 今天好累" in user
-    assert "own date" in system  # relative dates are read against the turn, not today
+    assert "own date" in system
 
 
 async def test_of_a_turn_that_read_outside_content_only_the_owners_question_is_read(memory, history, conn, clock):
@@ -160,12 +148,8 @@ async def test_an_edit_the_owner_made_while_the_pass_waited_is_kept(memory, hist
         return {"actions": [item("replace", "主人住在台北市大安區。", "主人住在台北市。")]}
 
     applied = await reflect(memory, history, FakeModel(answer), conn, clock)
-    # The edit names text that is gone, so it matches nothing: nothing is written from the old copy.
     assert applied.written == [] and applied.refused == ["no_match"]
     assert memory.own(0).read().strip() == "主人住在高雄市。"
-
-
-# --- the consolidation -----------------------------------------------------------------------------
 
 
 async def test_the_consolidation_merges_what_overlaps_in_one_change(memory, conn, clock):
@@ -193,7 +177,7 @@ async def test_the_tidy_runs_for_each_file_past_its_mark_on_its_own_brain(conn, 
     assert memory.shared.edit_document(filler[:1300], None)["success"]
     assert memory.consolidation_due() is True
     await memory.consolidate()
-    assert len(model.calls) == 2  # the shared file and Raphael's own, each by itself
+    assert len(model.calls) == 2
     assert memory.consolidation_due() is False
     await memory.aclose()
 

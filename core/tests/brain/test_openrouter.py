@@ -1,8 +1,3 @@
-"""Tests for the OpenRouter client.
-
-Every request goes to an httpx.MockTransport, so no test touches the network.
-"""
-
 import asyncio
 import json
 import logging
@@ -49,10 +44,6 @@ async def test_connection_warmup_uses_same_client_without_key_or_paid_request(cl
 
 @pytest.fixture
 async def client_with():
-    """`client_with(handler, key=KEY)` is a client whose HTTP goes to `handler`.
-
-    `key` is the key, or a function that returns it. The httpx clients close when the test ends.
-    """
     opened: list[httpx.AsyncClient] = []
 
     def make(handler, key=KEY, **kwargs):
@@ -77,19 +68,15 @@ def ok_reply(content: dict, cost=0.0002):
 
 
 def chat_reply(content):
-    """A 200 reply whose first choice holds `content`, whatever that is."""
     choice = {"message": {"content": content}, "finish_reason": "stop"}
     return httpx.Response(200, json={"choices": [choice]})
 
 
 def key_reply():
-    """A 200 reply to GET /key."""
     return httpx.Response(200, json={"data": {"label": "Raphael"}})
 
 
 def answering(reply, seen):
-    """A handler that records each request in `seen` and answers with `reply()`."""
-
     def handler(request):
         seen.append(request)
         return reply()
@@ -98,7 +85,6 @@ def answering(reply, seen):
 
 
 async def complete(client, **overrides):
-    """`client.complete_json` with typical arguments; override any of them by keyword."""
     args = {
         "model": "openai/gpt-6-luna",
         "fallbacks": WIRE_FALLBACKS,
@@ -117,7 +103,6 @@ def key_info_of(client):
 
 
 def openrouter_warnings(caplog):
-    """The warnings the client has logged, as text."""
     return [
         r.getMessage()
         for r in caplog.records
@@ -125,13 +110,9 @@ def openrouter_warnings(caplog):
     ]
 
 
-# Both calls need a key and fail in the same ways, so some tests run against each.
 EACH_CALL = pytest.mark.parametrize(
     "call", [complete, key_info_of], ids=["complete_json", "key_info"]
 )
-
-
-# --- the request ------------------------------------------------------------------------------
 
 
 async def test_complete_json_sends_schema_and_fallbacks(client_with):
@@ -170,8 +151,6 @@ async def test_complete_json_sends_schema_and_fallbacks(client_with):
 
 
 async def test_the_request_body_is_exactly_the_documented_one(client_with):
-    # require_parameters drops every model that lacks one of the request's parameters, so an
-    # extra field (temperature, top_p) could leave no model to answer. Nothing else may be sent.
     seen = {}
 
     def handler(req):
@@ -203,8 +182,6 @@ async def test_the_request_body_is_exactly_the_documented_one(client_with):
 
 
 async def test_the_cleanup_request_denies_data_collection_beside_its_routing_options(client_with):
-    # The dictated text goes only to providers that do not keep it, as the audio of a
-    # transcription does; the routing options the request already had stay.
     seen = {}
 
     def handler(req):
@@ -295,9 +272,6 @@ async def test_the_chosen_model_is_not_tried_again_as_a_fallback(
     assert seen.get("models") == sent
 
 
-# --- the key ----------------------------------------------------------------------------------
-
-
 @EACH_CALL
 @pytest.mark.parametrize("key", [None, "", "   "])
 async def test_without_a_key_nothing_is_sent(client_with, call, key):
@@ -313,7 +287,7 @@ async def test_without_a_key_nothing_is_sent(client_with, call, key):
 @pytest.mark.parametrize(
     "key",
     [
-        "sk-or-v1-" + chr(0x200B) + "abc",  # a zero-width space, as copied from a web page
+        "sk-or-v1-" + chr(0x200B) + "abc",
         "sk-or-v1-abc\ndef",
         "sk-or-v1 abc",
         "sk-or-v1-密鑰",
@@ -365,7 +339,6 @@ FAILING_PROVIDERS = {
 async def test_a_key_provider_that_fails_is_an_auth_error_and_nothing_is_sent(
     client_with, call, make_error
 ):
-    # The cleanup service falls back to the raw text on an OpenRouterError, and only on that.
     error = make_error()
 
     def failing():
@@ -419,16 +392,12 @@ async def test_key_info_checks_the_key_it_is_given_not_the_stored_one(client_wit
 
 
 async def test_a_blank_candidate_key_does_not_fall_back_to_the_stored_one(client_with):
-    # Otherwise "is this blank key valid?" would be answered by checking the stored key: yes.
     seen = []
     client = client_with(answering(key_reply, seen), key="sk-or-v1-stored")
     with pytest.raises(OpenRouterError) as e:
         await client.key_info(key="")
     assert e.value.kind == "auth"
     assert seen == []
-
-
-# --- the reply --------------------------------------------------------------------------------
 
 
 async def test_a_completion_reports_the_model_that_answered_with_its_tokens_and_cost(client_with):
@@ -445,7 +414,6 @@ async def test_a_completion_reports_the_model_that_answered_with_its_tokens_and_
 
 
 async def test_the_line_breaks_a_model_writes_as_json_escapes_are_real_line_breaks(client_with):
-    # A list reaches the app as "\n" inside the JSON string the model writes.
     content = r'{"text": "有兩件事：\n\n1. 甲。\n2. 乙。"}'
     c = await complete(client_with(lambda r: chat_reply(content)))
     assert c.data == {"text": "有兩件事：\n\n1. 甲。\n2. 乙。"}
@@ -474,7 +442,7 @@ async def test_missing_usage_counts_as_zero(client_with, caplog, usage):
     reply["usage"] = usage
     c = await complete(client_with(lambda r: httpx.Response(200, json=reply)))
     assert (c.cost_usd, c.prompt_tokens, c.completion_tokens) == (0.0, 0, 0)
-    assert openrouter_warnings(caplog) == []  # a reply need not carry a cost
+    assert openrouter_warnings(caplog) == []
 
 
 async def test_a_normal_reply_logs_nothing(client_with, caplog):
@@ -508,7 +476,6 @@ async def test_a_normal_reply_logs_nothing(client_with, caplog):
 async def test_a_usage_field_that_is_no_number_counts_as_zero_and_is_logged(
     client_with, caplog, field, value
 ):
-    # A cost that silently reads as 0 would keep the monthly limit from ever being reached.
     usage = {"prompt_tokens": 120, "completion_tokens": 30, "cost": 0.0002}
     usage[field] = value
     reply = {
@@ -525,7 +492,7 @@ async def test_a_usage_field_that_is_no_number_counts_as_zero_and_is_logged(
     warned = openrouter_warnings(caplog)
     assert len(warned) == 1
     assert field in warned[0]
-    assert "NOTANUMBER" not in caplog.text  # the field is named, the value is not
+    assert "NOTANUMBER" not in caplog.text
 
 
 async def test_a_reply_without_usage_or_model_still_completes(client_with):
@@ -542,7 +509,6 @@ async def test_latency_is_the_time_the_http_call_took(client_with):
         return ok_reply({"text": "x"})
 
     c = await complete(client_with(slow))
-    # Milliseconds: not seconds (0), not microseconds (100000). The clock can be coarse.
     assert 50 <= c.latency_ms < 5000
 
 
@@ -595,9 +561,6 @@ async def test_a_choice_that_ended_in_error_without_details_is_still_a_server_er
         await complete(client_with(lambda r: httpx.Response(200, json={"choices": [choice]})))
     assert (e.value.status, e.value.kind) == (200, "server")
     assert e.value.message
-
-
-# --- failures ---------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -749,7 +712,7 @@ async def test_a_redirect_is_a_bad_response(client_with):
 )
 async def test_httpx_timeouts_are_timeout_errors(client_with, exc_type):
     def handler(req):
-        raise exc_type("", request=req)  # httpx often gives timeouts no message at all
+        raise exc_type("", request=req)
 
     with pytest.raises(OpenRouterError) as e:
         await complete(client_with(handler))
@@ -789,7 +752,6 @@ async def test_a_body_that_cannot_be_decoded_is_a_bad_response(client_with):
 
 
 async def test_cancelling_a_call_is_not_turned_into_an_error(client_with):
-    # The cleanup service gives up with asyncio.wait_for; the call must let that happen.
     async def never_answers(request):
         await asyncio.sleep(30)
 
@@ -798,8 +760,6 @@ async def test_cancelling_a_call_is_not_turned_into_an_error(client_with):
 
 
 async def test_failures_are_logged_with_status_and_kind_only(client_with, caplog):
-    # The messages echo the key, as a careless server or proxy might. Only the status and the kind
-    # go to the log, so the key stays out of it.
     secret = "sk-or-v1-0123456789abcdef-SECRET"
     caplog.set_level(logging.DEBUG)
 
@@ -821,9 +781,6 @@ async def test_failures_are_logged_with_status_and_kind_only(client_with, caplog
     assert any("network" in line for line in logged)
     assert secret not in caplog.text
     assert "Bearer" not in caplog.text
-
-
-# --- key info ---------------------------------------------------------------------------------
 
 
 async def test_key_info_parses_fields(client_with):
@@ -905,15 +862,7 @@ async def test_a_key_reply_without_data_is_a_bad_response(client_with, reply):
     assert (e.value.status, e.value.kind) == (200, "bad_response")
 
 
-# --- the http client --------------------------------------------------------------------------
-
-
 def patch_default_client(monkeypatch, build_seconds=0.0):
-    """Make the httpx client that OpenRouterClient builds for itself talk to a mock.
-
-    Returns the list of (client, keyword arguments) of each client built so far. `build_seconds`
-    is how long a build takes (a real one loads the CA bundle).
-    """
     built = []
     real_client = httpx.AsyncClient
 
@@ -940,7 +889,7 @@ async def test_the_default_http_client_is_made_on_first_use_and_closed_by_aclose
     assert not http.is_closed
     await client.aclose()
     assert http.is_closed
-    await client.aclose()  # closing twice is fine
+    await client.aclose()
 
 
 async def test_a_call_after_aclose_builds_a_fresh_http_client(monkeypatch):
@@ -959,7 +908,6 @@ async def test_a_call_after_aclose_builds_a_fresh_http_client(monkeypatch):
 
 
 async def test_the_default_http_client_keeps_connections_alive_for_two_minutes(monkeypatch):
-    # So that dictations a minute or two apart reuse the TLS connection instead of opening one.
     built = patch_default_client(monkeypatch)
     client = OpenRouterClient(lambda: KEY)
     try:
@@ -992,15 +940,13 @@ async def test_aclose_without_a_request_does_nothing():
 
 
 async def test_warm_up_makes_the_http_client_ahead_of_the_first_request():
-    # Building an httpx client takes over a second here (it loads the TLS certificates), and the
-    # first dictation should not pay for it. No request is made.
     client = OpenRouterClient(lambda: KEY)
     assert client._own_http is None
     client.warm_up()
     made = client._own_http
     assert made is not None and not made.is_closed
     client.warm_up()
-    assert client._own_http is made  # once
+    assert client._own_http is made
     await client.aclose()
     assert made.is_closed
 
@@ -1033,12 +979,8 @@ async def test_warm_up_leaves_a_client_it_was_given_alone():
         assert client._own_http is None
 
 
-# --- models -----------------------------------------------------------------------------------
-
-
 def test_cleanup_starts_without_a_model():
     assert DEFAULTS["cleanup_model"] == ""
-    # No list of models to offer is kept here: the settings page takes them from OpenRouter.
     assert not hasattr(openrouter, "CLEANUP_MODEL_CHOICES")
 
 
@@ -1064,7 +1006,6 @@ async def test_json_reasoning_follows_the_current_cached_entry(client_with, capa
     assert ("reasoning" in body) == (expected is not None)
     assert body["provider"] == {"require_parameters": True, "sort": "latency", "data_collection": "deny"}
     assert set(body) == {"model", "messages", "response_format", "provider", "max_tokens"} | ({"reasoning"} if expected is not None else set())
-    # A later catalog snapshot is read on the next call, with no model-list request.
     entries[:] = [replace(entry, capabilities=frozenset())]
     await complete(client, model=entry.id, fallbacks=[])
     assert "reasoning" not in json.loads(seen[-1].content)

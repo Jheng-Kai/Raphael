@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// A page drawn inside a Settings tab (`data-tab-page`) joins the shared way back by its two marks alone.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { clearLayerForward, restoreLayerForward } from "../nav-history";
 import { navInputs, pressLayer } from "../test-support/nav-layer-input";
@@ -34,7 +33,6 @@ test.each(navInputs)("%s: a step back is held while a field of the page is being
   pressLayer(input);
   expect(leave).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(field);
-  // once the edit is undone the page can be left again
   field.value = "saved";
   pressLayer(input);
   expect(leave).toHaveBeenCalledTimes(1);
@@ -63,12 +61,6 @@ test("every page of the tab is bound, and a new page needs no code of its own", 
   expect(document.getElementById("b")!.hasAttribute("data-nav-layer")).toBe(true);
 });
 
-// ---------- a step forward after a step back ----------
-
-/**
- * A tab with pages two levels deep, drawn as a tab draws them (anew, then bound): `a` and under it `a:x`. The arrow of a page
- * goes up one level; `open` is a new step to a page; `reopen` is what the tab says a page named by its words is.
- */
 function tab(withReopen = true) {
   const root = document.createElement("div");
   document.body.append(root);

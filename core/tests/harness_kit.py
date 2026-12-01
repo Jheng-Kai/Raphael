@@ -1,5 +1,3 @@
-"""Deterministic doubles at the core's model, clock and HTTP boundaries."""
-
 import asyncio
 import inspect
 import json
@@ -28,8 +26,6 @@ def provider_error(status, kind, message, *, retry_after=None):
 
 
 class Wait:
-    """Pause a scripted request until the test has observed and released it."""
-
     def __init__(self, result):
         self.entered = asyncio.Event()
         self._released = asyncio.Event()
@@ -45,8 +41,6 @@ class Wait:
 
 
 class ScriptedModel:
-    """Queue real provider return values, exceptions or functions per method."""
-
     def __init__(self, *turns, text=(), json_replies=()):
         self.replies = list(turns)
         self.text_replies = list(text)
@@ -78,8 +72,6 @@ class ScriptedModel:
 
 
 class Clock:
-    """A manually advanced callable for the existing clock and now_ms arguments."""
-
     def __init__(self, now=1000.0):
         self.now = now
 
@@ -91,7 +83,7 @@ class Clock:
 
 
 class InjectedCrash(BaseException):
-    """Interrupt a flow before its ordinary exception handlers can recover it."""
+    pass
 
 
 class CrashPoint:
@@ -111,7 +103,6 @@ class CrashPoint:
 
 
 def sse(*packets):
-    """Build a response for the real adapter's SSE parser."""
     parts = [packet if isinstance(packet, str) else json.dumps(packet, separators=(",", ":"))
              for packet in packets]
     return httpx.Response(200, headers={"content-type": "text/event-stream"},
@@ -119,8 +110,6 @@ def sse(*packets):
 
 
 class HttpRecorder:
-    """Keep the request, including its serialized bytes, before serving a response."""
-
     def __init__(self, *responses):
         self.requests = []
         self.responses = deque(responses)

@@ -1,10 +1,3 @@
-"""A member's computer tools are the same list before and after the driver is asked, and each says what it is for.
-
-A CLI brain reads its tool list once and a provider caches it. The list kept with the code used to be older than the
-driver in the image (other parameters, some the driver refuses), so the member's first use of its computer replaced
-all thirty tools, the CLI turn started again and that first call's result was lost.
-"""
-
 from copy import deepcopy
 import json
 
@@ -24,8 +17,6 @@ from .test_vm import Bridge, EmptyHub, desktop, per_bot_desktop  # noqa: F401
 
 
 def listing(change=None):
-    """What the driver in the image answers to tools/list (its own long words for each tool included), with the
-    tools Raphael does not offer."""
     tools = {tool["name"]: {**tool, "description": tool["description"] * 20} for tool in catalog()["tools"]}
     tools["future_driver_admin_tool"] = {"name": "future_driver_admin_tool", "description": "Not offered.",
                                          "inputSchema": {"type": "object"}}
@@ -45,12 +36,10 @@ def driver(change=None):
 
 @pytest.fixture(params=["desktop", "per_bot_desktop"], ids=["shared", "per-bot"])
 def computer(request):
-    # One of the two: both write the kind of computer into the same settings.
     return request.getfixturevalue(request.param)
 
 
 def test_the_kept_list_is_the_capture_the_doubles_check_calls_against():
-    # One capture, two files: what a member is offered and what a double refuses cannot come from different drivers.
     assert KEPT.keys() == DRIVER_TOOLS.keys() == SCHEMAS.keys()
     assert {name: reduce_schema(normalize_schema(schema)) for name, schema in KEPT.items()} == SCHEMAS
     for name, item in offline_catalog().items():
@@ -72,7 +61,6 @@ async def test_asking_the_pinned_driver_changes_nothing_a_member_was_offered(com
     assert target.key in hub.listed and "future_driver_admin_tool" not in {tool.name for tool in hub.offered()}
     assert [tool["name"] for tool in catalog()["tools"]] != list(DRIVER_TOOLS), "the driver lists in its own order"
     assert snapshot.refresh_computer(hub, 0) is False, "a CLI turn starts again when this is true"
-    # To the byte: an API brain's provider caches the list by its text.
     assert json.dumps(snapshot.definitions, ensure_ascii=False) == offered
     assert hub.schemas == checked, "what a call is checked against before the driver is asked is the driver's own"
 
@@ -107,14 +95,7 @@ async def test_every_computer_tool_says_what_it_is_for_first_and_is_read_whole(c
         assert tool.description.endswith(SHARED_CONTRACT) == bool(target.container and name in SHARED_NOTED)
     for name, line in DRIVER_TOOLS.items():
         assert tools[name].description.startswith(line + " " + VM_CONTRACT)
-    # Cut at the length a plugin's description is, every one of these read as the same words (and none said what
-    # it did): the opening of each is its own.
     openings = {description[:DESCRIPTION_CHARS // 8] for description in shown.values()}
     assert len(openings) == len(shown)
-    # Shown whole, their length is the core's to keep: the whole computer, in every request of every member.
-    # Measured: 17.8 thousand characters in all (18.4 at a seat); the longest is the shell's, 1304 at a seat.
-    # The outward-action rule is one sentence on each tool and whole in the shared contract once (R-TOOL-03).
-    # The six member file tools fit within 14.5 thousand characters with a little room; copy_from_owner (R-COMP-FILE-02)
-    # came in at 14.5 after attach_file's line was cut to make room, and the ceiling moved by its one line.
     assert sum(map(len, shown.values())) <= 14_600
     assert max(map(len, shown.values())) <= 1_400

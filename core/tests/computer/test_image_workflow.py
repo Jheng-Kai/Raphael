@@ -1,5 +1,3 @@
-"""How the member computer's image is built, kept and replaced, against a fake engine: no daemon, network or build."""
-
 import asyncio
 import json
 import logging
@@ -18,8 +16,7 @@ from .test_vm import Runtime, container
 
 CONTEXT = Path(vm_module.__file__).parent / "image"
 CURRENT = "sha256:" + "c" * 64
-COMPUTER = "e" * 64  # the container id of the test's own computer
-# The current layer is the core's; NEWER is a layer after it (a build the owner may go back to).
+COMPUTER = "e" * 64
 LAYER = int(IMAGE_LABELS[f"{LABEL}.layer"])
 V9, V11, V12, NEWER = (f"raphael/cua-local-vm:driver-0.37.0-v{layer}" for layer in (9, 11, 12, LAYER + 1))
 ID9, ID11, ID12, ID_NEWER = ("sha256:" + digit * 64 for digit in "9ab4")
@@ -45,9 +42,6 @@ def test_layer_fifteen_restores_runtime_metadata_in_the_flattened_image():
 
 
 class Engine(Runtime):
-    """test_vm's fake engine with images and other containers: `images` maps a tag to (id, labels), `others` maps a
-    container id (running or stopped, anyone's) to the image id it was made from."""
-
     def __init__(self):
         super().__init__()
         self.image_id = CURRENT
@@ -85,7 +79,6 @@ class Engine(Runtime):
             if self.rm_fails or tag not in self.images:
                 return Result(1, "", "synthetic private engine output")
             ident = self.images[tag][0]
-            # The engine itself refuses the last tag of an image a container uses unless forced.
             if ident in self.containers().values() and len(self.tagged(ident)) == 1:
                 return Result(1, "", "conflict: unable to remove repository reference")
             del self.images[tag]
@@ -123,7 +116,6 @@ async def engine_vm(tmp_path, conn):
 
 
 def watch_builds(vm, target, engine):
-    """The preparation's state at each build, as the panel reads it while the build runs."""
     seen = []
 
     async def run(args, **kwargs):
@@ -139,7 +131,6 @@ async def test_an_update_builds_from_the_newest_earlier_image_of_ours_and_says_i
     vm, target, engine = engine_vm
     del engine.images[IMAGE]
     engine.images.update({V9: (ID9, labels(9)), V12: (ID12, labels(12)), V11: (ID11, labels(11)),
-                          # Our label on another repository, and our repository without our label: neither is ours.
                           "someone/else:latest": ("sha256:" + "f" * 64, labels(99)),
                           "raphael/cua-local-vm:handmade": ("sha256:" + "d" * 64, {"maintainer": "someone"})})
     seen = watch_builds(vm, target, engine)
@@ -201,14 +192,13 @@ async def test_once_the_current_layer_runs_only_the_older_images_of_ours_are_rem
     assert (await vm.start(target))["ready"]
     assert await vm.image_tasks[""] == [V12, V9]
     assert engine.commands("image", "rm") == [["image", "rm", V12], ["image", "rm", V9]]
-    # The current image and a newer layer (a build the owner may go back to) stay.
     assert set(engine.images) == {IMAGE, NEWER}
 
 
 async def test_an_older_image_a_stopped_container_still_uses_is_kept(engine_vm):
     vm, target, engine = engine_vm
     engine.images.update({V9: (ID9, labels(9)), V12: (ID12, labels(12))})
-    engine.others = {"1" * 64: ID12}  # stopped or running, ours or anyone's: a container references it
+    engine.others = {"1" * 64: ID12}
     assert await vm.remove_old_images(target) == [V9]
     assert engine.commands("image", "rm") == [["image", "rm", V9]]
     assert V12 in engine.images
@@ -216,7 +206,7 @@ async def test_an_older_image_a_stopped_container_still_uses_is_kept(engine_vm):
 
 async def test_images_of_any_other_repository_or_without_our_label_are_never_touched(engine_vm):
     vm, target, engine = engine_vm
-    engine.ignore_filters = True  # even an engine whose list shows everything
+    engine.ignore_filters = True
     others = {"someone/else:latest": ("sha256:" + "f" * 64, labels(1)),
               "raphael/cua-local-vm-extra:driver-0.37.0-v1": ("sha256:" + "1" * 64, labels(1)),
               "raphael/cua-local-vm:handmade": ("sha256:" + "d" * 64, {"maintainer": "someone"}),
@@ -249,7 +239,7 @@ async def test_nothing_is_removed_while_a_computer_is_being_built_made_or_starte
             lock.release()
         pending.cancel()
     assert not engine.calls
-    assert "" not in vm.images_checked  # looked at again at the next ready start
+    assert "" not in vm.images_checked
 
 
 async def test_a_start_that_begins_during_the_removal_stops_it_before_the_next_image(engine_vm):
@@ -311,7 +301,6 @@ async def test_the_app_looks_once_a_day_for_each_engine_and_an_injected_runner_n
     clock[0] = IMAGE_CLEAN_S
     vm.clean_soon(target)
     assert await vm.image_tasks[""] == [V12]
-    # The acceptance builds its own image under another repository: the owner's images are never its to remove.
     monkeypatch.setattr(vm_module, "IMAGE", "raphael-acceptance/cua-local-vm:synthetic")
     engine.images[V12] = (ID12, labels(12))
     engine.calls.clear()

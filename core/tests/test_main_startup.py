@@ -1,5 +1,3 @@
-"""The speech libraries load beside the application and are joined before stdin is read."""
-
 import ast
 import asyncio
 import io
@@ -38,7 +36,6 @@ def test_speech_libraries_overlap_the_application_import_and_finish_before_stdin
     def libraries():
         events.append("libraries_start")
         in_import.set()
-        # The application import only returns once it has seen the library import under way.
         assert app_started.wait(5), "the application import never started beside the libraries"
         events.append("libraries_done")
 
@@ -59,17 +56,15 @@ def test_speech_libraries_overlap_the_application_import_and_finish_before_stdin
 
     entry.main()
 
-    assert events[0] == "trust"  # before anything can connect
-    assert events.index("claim_stdout") < events.index("libraries_start")  # nothing native before the claim
+    assert events[0] == "trust"
+    assert events.index("claim_stdout") < events.index("libraries_start")
     assert events.index("libraries_start") < events.index("application_done")
-    assert events.index("application_start") < events.index("libraries_done")  # they ran at the same time
-    assert events.index("libraries_done") < events.index("run_stdio")  # numpy is in before stdin is read
+    assert events.index("application_start") < events.index("libraries_done")
+    assert events.index("libraries_done") < events.index("run_stdio")
     assert events.index("libraries_done") < events.index("wait_for_libraries") < events.index("run_stdio")
 
 
 def test_the_application_module_is_imported_by_a_statement_the_frozen_build_can_see():
-    """The packaged core holds only the modules its analysis of import statements finds. A module named in a
-    string for importlib is not one of them: the frozen core then starts without the application module and dies."""
     tree = ast.parse(Path(entry.__file__).read_text(encoding="utf-8"))
     imported = {(node.module, alias.name) for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
     assert ("raphael_core", "app") in imported
@@ -188,8 +183,6 @@ def test_the_core_writes_its_log_in_utf8_whatever_the_system_code_page(tmp_path,
 
 
 def test_tls_is_verified_against_the_systems_store_for_every_client():
-    """A root that security software adds to the system store (Kaspersky's HTTPS scanning) is trusted as in the
-    browser: the contexts `httpx` and a plain `ssl` socket make are truststore's, which asks the operating system."""
     import ssl
 
     import httpx

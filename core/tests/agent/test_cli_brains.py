@@ -1,5 +1,3 @@
-"""Subscription CLI tests never discover or launch the machine's real assistants."""
-
 import os
 import subprocess
 import sys
@@ -188,13 +186,12 @@ for line in sys.stdin:
     overrides = dict(item.split("=", 1) for item in command[3::2])
     assert command[2::2] == ["-c"] * len(overrides)
     for key, value in overrides.items():
-        tomllib.loads(f"value = {value}")  # Codex reads each -c value as TOML
+        tomllib.loads(f"value = {value}")
     assert overrides["mcp_servers.raphael.url"] == '"http://127.0.0.1:1/mcp"'
     assert overrides["mcp_servers.raphael.bearer_token_env_var"] == '"RAPHAEL_MCP_TOKEN"'
     assert overrides["mcp_servers.raphael.omit_tools_from"] == '["deferred", "code_mode"]'
     assert overrides["mcp_servers.raphael.required"] == "true"
     assert overrides["mcp_servers.raphael.startup_readiness"] == '"catalog"'
-    # Codex's default is 60 s: a call of ours that takes longer would be given up while it still runs.
     assert overrides["mcp_servers.raphael.tool_timeout_sec"] == "7200"
     assert overrides["project_doc_max_bytes"] == "0"
     assert overrides["skills.include_instructions"] == "false"
@@ -385,7 +382,6 @@ async def test_antigravity_final_excludes_progress_from_the_turn_result(monkeypa
 
 
 async def test_antigravity_final_keeps_words_only_the_result_carries(monkeypatch):
-    # A finished response step, then a result that adds the real answer: the answer is not dropped for the step alone.
     from raphael_core.agent.cli.drivers import Driver, Event
 
     packets = iter([
@@ -497,7 +493,6 @@ else:
     assert all("PRIVATE-REASONING" not in event.text for event in events)
     assert any(event.kind == "thinking" for event in events) == (name == "codex")
     assert {"tool_start", "tool_end"} <= {event.kind for event in events}
-    # Antigravity's print mode denies every permission but Raphael's own tools: nothing to ask
     assert len(permissions) == (1 if name == "codex" else 0)
 
 
@@ -556,7 +551,6 @@ else:
 @pytest.mark.parametrize("shape,expected", [
     ("notified", ("error", "rate_limit")), ("snake_case", ("error", "rate_limit")),
     ("retried", ("final", "Public answer.")), ("exhausted", ("error", "usage_limit")), ("other", ("error", "unknown")),
-    # Live: "Selected model is at capacity" passes after a wait, like a 429.
     ("overloaded", ("error", "overloaded")), ("overloaded_snake", ("error", "overloaded")),
 ])
 async def test_codex_too_many_requests_is_a_rate_limit_unless_the_plan_is_exhausted(tmp_path, monkeypatch, shape, expected):
@@ -630,7 +624,6 @@ async def test_discovery_reports_changes_without_reading_credentials(tmp_path, m
     script.write_text("print('fake 1.0')", encoding="utf-8")
     changed = []
     brains = CliBrains(home=tmp_path, environ={}, commands={"codex": [sys.executable, str(script)]}, notify=lambda *args: changed.append(args))
-    # Authentication discovery is independent of asynchronous model-catalog notifications.
     monkeypatch.setattr(brains, "_needs_models", lambda _name: False)
     assert (await brains.list())["clis"][1]["logged_in"] is False
     (tmp_path / ".codex").mkdir()
@@ -724,8 +717,6 @@ time.sleep(300)
 
 
 async def test_private_files_are_removed_once_a_dying_child_lets_go(monkeypatch):
-    # One run in fifteen, Windows still held a killed child's file: the cleanup's PermissionError
-    # replaced the cancellation and the private files (with their bearer token) stayed.
     import tempfile
     from pathlib import Path
     from raphael_core.agent.cli.process import PrivateFiles
@@ -743,8 +734,6 @@ async def test_private_files_are_removed_once_a_dying_child_lets_go(monkeypatch)
 
 
 class SignInProcess:
-    """The console a CLI's sign-in runs in: it ends when `finish(code)` says so, or when it is told to stop."""
-
     def __init__(self, code=0, held=True):
         import threading
         self.code, self.ended, self.stopped, self.released = None, threading.Event(), False, False
@@ -821,7 +810,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
     home = tmp_path / "home"
     claude_cred = home / ".claude" / ".credentials.json"
     codex_cred = home / ".codex" / "auth.json"
-    gemini_cred = home / ".gemini" / "GEMINI.md"  # the owner's own Gemini folder, never touched
+    gemini_cred = home / ".gemini" / "GEMINI.md"
     gemini_item = ["stamp"]
     for path, content in ((claude_cred, "user-claude"), (codex_cred, "user-codex"), (gemini_cred, "user-gemini")):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -877,7 +866,6 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
         fake_popen = lambda *args, **kwargs: popen_calls.append((args, kwargs)) or SignInProcess(held=False)  # noqa: E731
 
         events.clear()
-        # Only the sign-in is given a fake console: off Windows asyncio starts its processes with Popen too.
         with monkeypatch.context() as patch:
             patch.setattr(discovery.subprocess, "Popen", fake_popen)
             assert brains.login("claude") == {"started": False, "reconnected": True}
@@ -890,7 +878,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
         assert reconnected["claude"]["available"] is True and reconnected["claude"]["models"]
         assert reconnected["codex"]["available"] is True
 
-        gemini_item[0] = None  # signed out of Antigravity
+        gemini_item[0] = None
         if os.name == "nt":
             monkeypatch.setattr(discovery.subprocess, "Popen", fake_popen)
             assert brains.login("gemini") == {"started": True}
@@ -928,15 +916,11 @@ def test_failed_login_does_not_reconnect_or_launch_an_uninstalled_cli(tmp_path, 
     assert brains.disconnected("codex")
 
 def antigravity_sign_in(tmp_path, monkeypatch, *, signed_in, item, look_s=0.01, delay=0.0, window=None, clock=None):
-    """Brains whose Antigravity sign-in opens a held fake window on either system (a Terminal window on a Mac, a console on
-    Windows), with a fake `agy` that says whether it is `signed_in` (or signed in once a file exists) and the stored item in
-    `item`."""
     from raphael_core.agent.cli import discovery
     from .test_cli_models import fake_agy
 
     made = []
     opened = lambda *args, **kwargs: made.append((window or SignInProcess)()) or made[-1]  # noqa: E731
-    # Only the sign-in's window is faked: off Windows asyncio starts its processes with Popen too.
     if sys.platform == "darwin":
         monkeypatch.setattr(discovery, "TerminalSignIn", opened)
     else:
@@ -962,25 +946,22 @@ WINDOWS_OR_MAC = pytest.mark.skipif(os.name != "nt" and sys.platform != "darwin"
 
 @WINDOWS_OR_MAC
 async def test_antigravitys_sign_in_is_found_in_the_system_store_while_its_window_stays_open(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-08: `agy` signs in on its own screen and stays open on its conversation, so the app never waited the
-    sign-in out. Its item written anew in the Keychain or Credential Manager is the sign-in, the same on both systems: done,
-    the failures it left are cleaned up, and the window is left open to the owner."""
     item, marker = [None], tmp_path / "signed-in"
     brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=marker, item=item)
     try:
         assert brains.login("gemini") == {"started": True}
         row = (await brains.list())["clis"][2]
         assert row["signing_in"] is True and row["login_result"] is None
-        await asyncio.sleep(0.2)  # agy is asked and says it is not signed in yet: still under way
+        await asyncio.sleep(0.2)
         assert brains._signing_in("gemini") and made[0].code is None
-        item[0] = "20261125114948Z"  # the owner signed in: agy wrote its item, and now says so itself
+        item[0] = "20261125114948Z"
         marker.touch()
         assert await _settled(brains) == "done"
         assert made[0].released and not made[0].stopped and made[0].code is None, "the window is the owner's to close"
         assert back == ["gemini"] and brains.logged_in("gemini") is True
         await brains.list()
         if brains._model_refresh:
-            await asyncio.wait_for(brains._model_refresh, 5)  # agy asked again after the sign-in agrees
+            await asyncio.wait_for(brains._model_refresh, 5)
         row = (await brains.list())["clis"][2]
         assert row["signing_in"] is False and row["login_result"] == "done" and row["available"] is True
     finally:
@@ -989,13 +970,10 @@ async def test_antigravitys_sign_in_is_found_in_the_system_store_while_its_windo
 
 @WINDOWS_OR_MAC
 async def test_an_item_already_there_is_no_sign_in_until_it_is_written_anew(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-08: 重新登入 after a refused sign-in opens the window while the old item is still there; only the item
-    written anew (or agy saying it is signed in) finishes it, so the question is not sent again into the same refusal."""
     item = ["20261125090000Z"]
     brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=False, item=item)
     try:
         assert brains.login("gemini", again=True) == {"started": True}
-        # Many looks at the unchanged item, and agy asked: it is not signed in. A fixed pause was too short on a busy PC.
         deadline = asyncio.get_running_loop().time() + 10
         while "gemini" not in brains._verdict:
             assert asyncio.get_running_loop().time() < deadline, "agy was never asked"
@@ -1003,7 +981,7 @@ async def test_an_item_already_there_is_no_sign_in_until_it_is_written_anew(tmp_
         await asyncio.sleep(0.1)
         assert brains._signing_in("gemini") and brains._signed.get("gemini") is None and back == []
         assert brains._verdict["gemini"][0] is False
-        item[0] = "20261125114948Z"  # signed in again: agy rewrote its item
+        item[0] = "20261125114948Z"
         assert await _settled(brains) == "done" and back == ["gemini"]
     finally:
         await brains.aclose()
@@ -1011,8 +989,6 @@ async def test_an_item_already_there_is_no_sign_in_until_it_is_written_anew(tmp_
 
 @WINDOWS_OR_MAC
 async def test_antigravitys_sign_in_kept_where_no_item_says_is_found_by_asking_agy(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-08: a sign-in too large for the system's store is kept in agy's own file, and no item changes; agy
-    itself saying it is signed in finds it."""
     brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=True, item=[None])
     try:
         brains.login("gemini")
@@ -1027,8 +1003,6 @@ async def test_antigravitys_sign_in_kept_where_no_item_says_is_found_by_asking_a
 @pytest.mark.parametrize("code", [0, 1])
 @pytest.mark.parametrize("signed", [True, False])
 async def test_antigravitys_window_closed_is_judged_by_its_sign_in_not_its_exit(tmp_path, monkeypatch, signed, code):
-    """R-CLI-SIGNIN-08: agy's window ends with any code whether or not the owner signed in (closed: a failure code; agy's
-    own /exit: 0): a sign-in that is there is done, none is stopped. While that is asked, the sign-in is still under way."""
     item = [None]
     brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=False, item=item, look_s=60, delay=0.3)
     try:
@@ -1037,7 +1011,7 @@ async def test_antigravitys_window_closed_is_judged_by_its_sign_in_not_its_exit(
             item[0] = "20261125114948Z"
         made[0].finish(code)
         if not signed:
-            await asyncio.sleep(0.1)  # agy is being asked
+            await asyncio.sleep(0.1)
             row = (await brains.list())["clis"][2]
             assert row["signing_in"] is True and row["login_result"] is None
         assert await _settled(brains) == ("done" if signed else "stopped")
@@ -1047,25 +1021,21 @@ async def test_antigravitys_window_closed_is_judged_by_its_sign_in_not_its_exit(
 
 
 class SlowToEnd(SignInProcess):
-    """A window that a terminate does not end at once, as TerminateProcess returns before the process is gone."""
-
     def terminate(self):
         self.stopped = True
 
 
 @WINDOWS_OR_MAC
 async def test_a_window_this_app_ended_is_never_settled_done(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-08: a cancel that the look overtakes leaves the cancelled window alone, and the next window is judged
-    on its own."""
     item = [None]
     brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=False, item=item, window=SlowToEnd)
     try:
         brains.login("gemini")
         brains.cancel_login("gemini")
-        item[0] = "20261125114948Z"  # would be found by the next look
+        item[0] = "20261125114948Z"
         await asyncio.sleep(0.2)
         assert brains._signed.get("gemini") is None and back == []
-        made[0].finish(1)  # the cancelled window is gone now, and its end reaches the core
+        made[0].finish(1)
         deadline = asyncio.get_running_loop().time() + 5
         while "gemini" in brains._signing:
             assert asyncio.get_running_loop().time() < deadline
@@ -1073,7 +1043,7 @@ async def test_a_window_this_app_ended_is_never_settled_done(tmp_path, monkeypat
         assert brains._signed.get("gemini") is None and not brains._cancelled, "a cancel tells no failure and stays its own"
         item[0] = None
         brains.login("gemini")
-        made[1].finish(1)  # closed without signing in
+        made[1].finish(1)
         assert await _settled(brains) == "stopped"
     finally:
         await brains.aclose()
@@ -1081,7 +1051,6 @@ async def test_a_window_this_app_ended_is_never_settled_done(tmp_path, monkeypat
 
 @WINDOWS_OR_MAC
 async def test_a_look_that_fails_after_the_window_closed_still_settles(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-08: whatever goes wrong while the sign-in is looked for, it ends `stopped` and the app is told."""
     told = []
     brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=False, item=[None], look_s=60)
     brains.notify = lambda method, payload: told.append(method)
@@ -1101,8 +1070,6 @@ async def test_a_look_that_fails_after_the_window_closed_still_settles(tmp_path,
 
 @WINDOWS_OR_MAC
 async def test_agy_is_asked_less_often_the_longer_its_window_stays_open(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-08: agy is asked every 10 s after its last answer for the first five minutes, then once a minute, and no
-    more after half an hour; the stored item is still looked at all along."""
     from raphael_core.agent.cli import discovery
 
     now = [0.0]
@@ -1127,19 +1094,17 @@ async def test_agy_is_asked_less_often_the_longer_its_window_stays_open(tmp_path
         await at(discovery.SIGNIN_ASK_S - 1, 1)
         await at(discovery.SIGNIN_ASK_S, 2)
         await at(discovery.SIGNIN_ASK_FAST_FOR_S, 3)
-        await at(discovery.SIGNIN_ASK_FAST_FOR_S + discovery.SIGNIN_ASK_S, 3)  # once a minute now
+        await at(discovery.SIGNIN_ASK_FAST_FOR_S + discovery.SIGNIN_ASK_S, 3)
         await at(discovery.SIGNIN_ASK_FAST_FOR_S + discovery.SIGNIN_ASK_LATER_S, 4)
         await at(discovery.SIGNIN_ASK_UNTIL_S + 1, 4)
-        await at(discovery.SIGNIN_ASK_UNTIL_S + 10 * discovery.SIGNIN_ASK_LATER_S, 4)  # never again
-        item[0] = "20261125114948Z"  # the item is still looked at
+        await at(discovery.SIGNIN_ASK_UNTIL_S + 10 * discovery.SIGNIN_ASK_LATER_S, 4)
+        item[0] = "20261125114948Z"
         assert await _settled(brains) == "done"
     finally:
         await brains.aclose()
 
 
 def test_a_released_mac_window_is_never_ended_by_the_sign_in_time(tmp_path):
-    """R-CLI-SIGNIN-08: once Antigravity's sign-in is found the Terminal window is the owner's, and the time a sign-in may
-    take no longer ends what runs in it; its end is still read, and its folder still goes."""
     import threading
     from raphael_core.agent.cli.terminal_login import TerminalSignIn
     ok = lambda args, **kwargs: subprocess.CompletedProcess(args, 0)  # noqa: E731
@@ -1231,15 +1196,13 @@ def test_a_mac_signs_in_in_a_terminal_window_that_reports_how_the_cli_ended(tmp_
 
 @pytest.mark.skipif(os.name == "nt", reason="a Mac's Terminal window; on Windows os.kill(pid, 0) sends CTRL_C_EVENT to the console")
 def test_a_mac_window_closed_by_its_close_button_ends_hung_up(tmp_path):
-    """R-CLI-SIGNIN-08: closing a Terminal window hangs its shell up before the code is written; the script's HUP trap writes
-    129 then, and a shell that is gone with no code counts as hung up, so a closed window never waits out the sign-in time."""
     from raphael_core.agent.cli.terminal_login import HUNG_UP, TerminalSignIn
     ok = lambda args, **kwargs: subprocess.CompletedProcess(args, 0)  # noqa: E731
     window = TerminalSignIn(["agy"], opener=ok, poll_s=0.01)
     text = (window.folder / "sign-in.command").read_text(encoding="utf-8")
     assert f"; exit {HUNG_UP}' HUP" in text and text.index("trap ") < text.index("\nagy\n")
     (window.folder / "pid").write_text(f"{os.getpid()}\n", encoding="utf-8")
-    assert window.poll() is None  # its shell is still there
+    assert window.poll() is None
     ended = subprocess.Popen([sys.executable, "-c", "pass"])
     ended.wait()
     (window.folder / "pid").write_text(f"{ended.pid}\n", encoding="utf-8")
@@ -1247,8 +1210,6 @@ def test_a_mac_window_closed_by_its_close_button_ends_hung_up(tmp_path):
 
 
 def test_a_terminal_window_is_never_looked_at_through_os_kill_on_windows(tmp_path, monkeypatch):
-    """On Windows signal 0 is CTRL_C_EVENT: `os.kill(pid, 0)` interrupts every process of the console, the core's own
-    included (it stopped a CI run with KeyboardInterrupt). Terminal windows are a Mac's, so Windows never sends it."""
     from raphael_core.agent.cli import terminal_login
     from raphael_core.agent.cli.terminal_login import TerminalSignIn
     ok = lambda args, **kwargs: subprocess.CompletedProcess(args, 0)  # noqa: E731

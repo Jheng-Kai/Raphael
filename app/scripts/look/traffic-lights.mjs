@@ -1,15 +1,8 @@
-// macOS draws its traffic lights (close, minimize, zoom) over the top left of the main window's page
-// (tauri.macos.conf.json: `titleBarStyle: Overlay` and `trafficLightPosition`). Chrome draws none, so on a
-// Mac a scene of the main window draws them where macOS does, and no control may lie under them.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The buttons as macOS 26 lays them out with tao's inset (`inset_traffic_lights`): 14 px across, 23 px
-// from one left edge to the next, and the top 9 px above the configured y (the buttons keep their
-// place in a title bar container that is `y` taller than a button).
 const BUTTON = 14, STEP = 23, TOP_ABOVE_Y = 9;
 
-/** Where the lights are in the main window, from the macOS window config. */
 export function trafficLights(app) {
   const config = JSON.parse(readFileSync(join(app, "src-tauri/tauri.macos.conf.json"), "utf8"));
   const { x, y } = config.app.windows.find(window => window.label === "main").trafficLightPosition;
@@ -17,10 +10,6 @@ export function trafficLights(app) {
   return { left: x, top, right: x + 2 * STEP + BUTTON, bottom: top + BUTTON, step: STEP, size: BUTTON };
 }
 
-/**
- * In the page: the controls, faces and words that are on top under the lights (with 4 px of air), as
- * short descriptions. A dialog's dim over a control hides it, so only what is on top at a point counts.
- */
 export function coveredByTrafficLights(lights) {
   const air = 4, found = new Set();
   const describe = element => `${element.tagName.toLowerCase()}${element.id ? "#" + element.id : ""}${element.classList.length ? "." + [...element.classList].slice(0, 3).join(".") : ""}`;
@@ -41,7 +30,6 @@ export function coveredByTrafficLights(lights) {
   return [...found];
 }
 
-/** In the page: draws the three lights where macOS puts them, for the screenshot. */
 export function drawTrafficLights(lights) {
   const strip = document.createElement("div");
   strip.dataset.lookNative = "traffic-lights";

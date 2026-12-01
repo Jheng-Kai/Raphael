@@ -1,5 +1,3 @@
-"""Decode the single-read Composio envelope and retain its original result path."""
-
 import json
 
 

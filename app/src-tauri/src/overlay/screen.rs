@@ -1,17 +1,3 @@
-//! What happens to the screen while Raphael runs, written to the log as it happens: the display
-//! turning off, dimming and coming back, the session locking and unlocking, the computer going to
-//! sleep and waking up, the display settings, the DPI and the work area changing; and the
-//! webview's own processes failing, its GPU process above all.
-//!
-//! These are the moments after which a transparent window's webview could stop reaching the
-//! screen while its page goes on drawing: after a GPU reset, say, WebView2 starts a new GPU
-//! process by itself, and nothing else would tell. The page sees its frames and its pixels and
-//! the window check (`sight`) sees a window in sight, so an emblem that nobody saw can only be put
-//! next to what happened to the screen before it, and these lines give the time of that.
-//!
-//! Nothing here changes anything: the lines are numbers and fixed words.
-
-// The messages and codes, as Win32 numbers them (WinUser.h, WtsApi32.h).
 const WM_SETTINGCHANGE: u32 = 0x001A;
 const WM_DISPLAYCHANGE: u32 = 0x007E;
 const WM_POWERBROADCAST: u32 = 0x0218;
@@ -29,28 +15,18 @@ const WTS_REMOTE_DISCONNECT: usize = 0x4;
 const WTS_SESSION_LOCK: usize = 0x7;
 const WTS_SESSION_UNLOCK: usize = 0x8;
 
-/// Something that happened to the screen, from a message to the overlay window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ScreenEvent {
-    /// `GUID_CONSOLE_DISPLAY_STATE`: 0 off, 1 on, 2 dimmed.
     Display(u32),
     Suspending,
     Resumed,
-    /// One of the `WTS_*` codes above.
     Session(usize),
-    DisplaySettings {
-        width: u32,
-        height: u32,
-        bits: u32,
-    },
+    DisplaySettings { width: u32, height: u32, bits: u32 },
     Dpi(u32),
     WorkArea,
     Compositor,
 }
 
-/// What the message `message` with `wparam` and `lparam` says about the screen, if anything.
-/// `display` is the display state that a `PBT_POWERSETTINGCHANGE` carried, when it was about the
-/// display (it is behind a pointer, which the caller reads).
 pub(super) fn decode(
     message: u32,
     wparam: usize,
@@ -62,7 +38,6 @@ pub(super) fn decode(
     match message {
         WM_POWERBROADCAST => match wparam {
             PBT_APMSUSPEND => Some(ScreenEvent::Suspending),
-            // Always sent on waking, whether or not someone is at the computer.
             PBT_APMRESUMEAUTOMATIC => Some(ScreenEvent::Resumed),
             PBT_POWERSETTINGCHANGE => display.map(ScreenEvent::Display),
             _ => None,
@@ -88,7 +63,6 @@ pub(super) fn decode(
     }
 }
 
-/// The event in words, for the log.
 pub(super) fn describe(event: ScreenEvent) -> String {
     match event {
         ScreenEvent::Display(0) => "the display is off".into(),
@@ -117,9 +91,6 @@ pub(super) fn describe(event: ScreenEvent) -> String {
     }
 }
 
-/// A failed process of the webview, in words: `kind` is its `COREWEBVIEW2_PROCESS_FAILED_KIND`,
-/// `reason` its `COREWEBVIEW2_PROCESS_FAILED_REASON` and `exit_code` how it ended, each when
-/// WebView2 said.
 pub(super) fn process_failure(
     kind: Option<i32>,
     reason: Option<i32>,
@@ -150,7 +121,6 @@ pub(super) fn process_failure(
         None => "no reason given".to_owned(),
     };
     let ended = exit_code.map_or_else(String::new, |code| format!(", exit code {code}"));
-    // WebView2's documentation: a GPU process that exits is made again by itself.
     let then = if kind == Some(6) {
         "; WebView2 starts a new one"
     } else {
@@ -158,8 +128,6 @@ pub(super) fn process_failure(
     };
     format!("the webview's {what} ({why}{ended}){then}")
 }
-
-// ---------- the window and the webview ----------
 
 #[cfg(windows)]
 pub(super) use native::watch;
@@ -204,15 +172,10 @@ mod native {
     use super::{PBT_POWERSETTINGCHANGE, WM_POWERBROADCAST, decode, describe, process_failure};
     use crate::overlay::hresult;
 
-    /// This subclass's id on the overlay window (wry has one of its own there).
     const SUBCLASS_ID: usize = 0x5241_5048;
 
-    /// Starts writing down what happens to the screen, from the overlay window `hwnd`, and the
-    /// failures of the webview's processes. Call it once, when the window is made.
     pub(in crate::overlay) fn watch(window: &WebviewWindow, hwnd: isize) {
         let installed = window.run_on_main_thread(move || {
-            // SAFETY: `hwnd` is the overlay window, which lives as long as the app, and this runs
-            // on the thread that owns it, which a subclass and these registrations need.
             unsafe { install(HWND(hwnd as *mut c_void)) };
         });
         if let Err(err) = installed {
@@ -221,15 +184,7 @@ mod native {
         watch_webview(window);
     }
 
-    /// Subclasses the window to hear the messages, and asks for the two that are only sent on
-    /// request: the display's power state and the session's changes.
-    ///
-    /// # Safety
-    ///
-    /// `hwnd` must be the overlay window, and the caller its thread.
     unsafe fn install(hwnd: HWND) {
-        // SAFETY: the caller owns `hwnd`; the subclass gets the registration's handle to undo it
-        // when the window goes.
         unsafe {
             let power = match RegisterPowerSettingNotification(
                 HANDLE(hwnd.0),
@@ -261,8 +216,6 @@ mod native {
         }
     }
 
-    /// Writes down what a message to the overlay window says about the screen, and passes the
-    /// message on. `power` is the display state registration, undone with the subclass.
     unsafe extern "system" fn screen_proc(
         hwnd: HWND,
         message: u32,
@@ -272,7 +225,6 @@ mod native {
         power: usize,
     ) -> LRESULT {
         let display = if message == WM_POWERBROADCAST && wparam.0 == PBT_POWERSETTINGCHANGE {
-            // SAFETY: Windows sends a `POWERBROADCAST_SETTING` with `PBT_POWERSETTINGCHANGE`.
             unsafe { display_state(lparam) }
         } else {
             None
@@ -281,8 +233,6 @@ mod native {
             log::info!("overlay: screen: {}", describe(event));
         }
         if message == WM_NCDESTROY {
-            // The window's last message: what was asked for is undone while it still exists.
-            // SAFETY: `hwnd` is still the window, on its thread.
             unsafe {
                 let _ = WTSUnRegisterSessionNotification(hwnd);
                 if power != 0 {
@@ -291,23 +241,14 @@ mod native {
                 let _ = RemoveWindowSubclass(hwnd, Some(screen_proc), SUBCLASS_ID);
             }
         }
-        // SAFETY: the message is the window's, passed on as it came.
         unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
     }
 
-    /// The display state that a `PBT_POWERSETTINGCHANGE` carries, if it is about the display.
-    ///
-    /// # Safety
-    ///
-    /// `lparam` must be the message's: null, or a `POWERBROADCAST_SETTING` followed by its
-    /// `DataLength` bytes of data.
     unsafe fn display_state(lparam: LPARAM) -> Option<u32> {
         let setting = lparam.0 as *const POWERBROADCAST_SETTING;
         if setting.is_null() {
             return None;
         }
-        // SAFETY: the caller's promise. The data is read through the pointer that Windows gave,
-        // which covers all of it, not through the one-byte array the struct declares.
         unsafe {
             if (*setting).PowerSetting != GUID_CONSOLE_DISPLAY_STATE
                 || ((*setting).DataLength as usize) < size_of::<u32>()
@@ -318,8 +259,6 @@ mod native {
         }
     }
 
-    /// Writes down each failure of one of the webview's processes. The overlay and the main
-    /// window share one WebView2 browser, so its GPU process is theirs too.
     fn watch_webview(window: &WebviewWindow) {
         let watched = window.with_webview(|webview| {
             let handler = ProcessFailedEventHandler::create(Box::new(|_, args| {
@@ -329,8 +268,6 @@ mod native {
                 Ok(())
             }));
             let mut token: i64 = 0;
-            // SAFETY: this runs on the main thread, which owns the webview; the token is a valid
-            // place for the answer.
             let added = unsafe { webview.controller().CoreWebView2() }
                 .and_then(|core| unsafe { core.add_ProcessFailed(&handler, &mut token) });
             match added {
@@ -346,26 +283,20 @@ mod native {
         }
     }
 
-    /// What failed, from the event's arguments: numbers only, never the process's description
-    /// or the path of a module.
     fn failure(args: &ICoreWebView2ProcessFailedEventArgs) -> String {
         let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
-        // SAFETY: the arguments are valid while the event is handled; each out-parameter is a
-        // valid place.
         let kind = unsafe { args.ProcessFailedKind(&mut kind) }
             .ok()
             .map(|()| kind.0);
         let details = args.cast::<ICoreWebView2ProcessFailedEventArgs2>().ok();
         let reason = details.as_ref().and_then(|details| {
             let mut reason = COREWEBVIEW2_PROCESS_FAILED_REASON::default();
-            // SAFETY: as above.
             unsafe { details.Reason(&mut reason) }
                 .ok()
                 .map(|()| reason.0)
         });
         let exit_code = details.as_ref().and_then(|details| {
             let mut code = 0;
-            // SAFETY: as above.
             unsafe { details.ExitCode(&mut code) }.ok().map(|()| code)
         });
         process_failure(kind, reason, exit_code)
@@ -386,7 +317,6 @@ mod tests {
             decode(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC, 0, None),
             Some(ScreenEvent::Resumed)
         );
-        // the second wake-up message, sent when someone is at the computer, says nothing new
         assert_eq!(decode(WM_POWERBROADCAST, 0x7, 0, None), None);
         for state in [0, 1, 2] {
             assert_eq!(
@@ -394,7 +324,6 @@ mod tests {
                 Some(ScreenEvent::Display(state))
             );
         }
-        // a power setting that is not the display's
         assert_eq!(
             decode(WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE, 0, None),
             None
@@ -407,7 +336,6 @@ mod tests {
             decode(WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK, 0, None),
             Some(ScreenEvent::Session(WTS_SESSION_UNLOCK))
         );
-        // logon, logoff and the like are not about the screen
         assert_eq!(decode(WM_WTSSESSION_CHANGE, 0x5, 0, None), None);
         assert_eq!(
             decode(WM_DISPLAYCHANGE, 32, (1080 << 16) | 1920, None),
@@ -425,13 +353,11 @@ mod tests {
             decode(WM_SETTINGCHANGE, SPI_SETWORKAREA, 0, None),
             Some(ScreenEvent::WorkArea)
         );
-        // the other settings that change, many times a day, are not
         assert_eq!(decode(WM_SETTINGCHANGE, 0, 0, None), None);
         assert_eq!(
             decode(WM_DWMCOMPOSITIONCHANGED, 0, 0, None),
             Some(ScreenEvent::Compositor)
         );
-        // and the window's everyday messages pass by
         for message in [0x000F, 0x0200, 0x0113, 0x0003, 0x0005] {
             assert_eq!(decode(message, 0, 0, None), None, "{message:#x}");
         }
@@ -487,8 +413,6 @@ mod tests {
 
     #[test]
     fn only_numbers_of_a_failed_process_are_read() {
-        // The description of a failed process and the path of the module that failed can name
-        // the user (a path in their profile) and are not needed: keep them out of the log.
         let source = include_str!("screen.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         for call in [

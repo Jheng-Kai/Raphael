@@ -1,15 +1,4 @@
-"""Small, pinned desktop surface; unlisted and future driver tools stay unavailable.
-
-Selection follows Cua's bundled get_guide topics and published tool descriptions:
-https://cua.ai/docs/cua-driver/reference/mcp-tools
-https://cua.ai/docs/cua-driver/reference/mcp-tools/pointer-cursor-and-browser
-Browser tools support Linux CDP; this is a capability contract, not image smoke proof.
-Raphael owns lifecycle/control and uses vm_exec/attach_file.
-Each line below is all a model is told a tool is for (its parameters carry the driver's own words): the driver's
-description is not offered, so a tool reads the same before and after the driver is asked.
-
-Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
-"""
+# Adapted from third-party code under Apache-2.0, with changes; see core/packaging/licenses/NOTICES.md.
 
 DRIVER_TOOLS = {
     "get_guide": "Read the driver's bundled guidance for exact targeting and recovery.",
@@ -45,19 +34,13 @@ DRIVER_TOOLS = {
 }
 
 PAGE_TOOLS = ("browser_", "get_browser_state")
-# What the driver calls a window of the computer's own browser: Google's Chrome (on every architecture since image
-# layer 14), or Chromium (the members' browser on arm64 before it, and one a member starts by its own path).
 BROWSER_APPS = frozenset({"google-chrome", "chromium-browser"})
 
-# Each call can move the physical pointer, focus or clipboard, including browser launch.
 NATIVE_INPUT_TOOLS = frozenset({
     "click", "double_click", "right_click", "type_text", "press_key", "hotkey", "scroll", "drag",
     "move_cursor", "bring_to_front", "launch_app", "clipboard_write", "browser_prepare",
 })
 
-# Reviewed against the measured 0.37.0 tools/list. Unknown arguments fail closed in shared mode.
-# Each parameter has exactly one disposition: pass, check, translate or refuse.
-# Dotted paths classify nested properties; [] denotes an object in an array.
 SHARED_ARGUMENTS = {
     "get_guide": {"pass": "session topic"},
     "get_desktop_state": {"check": "max_image_dimension session", "refuse": "screenshot_out_file"},
@@ -110,21 +93,10 @@ def shared_argument_paths(arguments, prefix=""):
 
 
 def shared_native_input(name, arguments):
-    """Foreground posture always takes the unit lock, including explicit DOM routes and dialog inspect.
-
-    Background page routes (trusted or DOM), dialog inspect/resolve and CDP typing do not activate X focus.
-    Native tools retain their lock regardless of delivery mode; prepare can launch/move a window.
-    """
     return name in NATIVE_INPUT_TOOLS or arguments.get("delivery_mode") == "foreground"
 
-# Answers that report how things stand and are not a tool failing: a model told one decides what to do, and
-# nothing it did is evidence of work.
 NOTICES = ("computer_busy", "screen_changed", "waiting_for_owner")
 
-# Everything else is excluded: updates/installs/configuration, recording/replay,
-# escalation, lifecycle, cosmetic cursor settings and redundant primitives. In
-# particular page/run_script are never forwarded. Raphael's run_steps composite
-# recursively uses the ordinary gate instead of forwarding the driver's batch tool.
 READS = frozenset({
     "get_guide", "get_desktop_state", "get_window_state", "get_cursor_position",
     "list_apps", "list_windows", "clipboard_read", "verify_state", "get_browser_state",
@@ -135,27 +107,19 @@ FRESH_READS = frozenset({"get_desktop_state", "get_window_state", "get_browser_s
 
 
 def definition(name, schema, original=None):
-    """What a member is offered of one tool a driver lists: Raphael's own line on what it is for, the parameters a
-    model reads and the ones a call is checked against. The list kept with the code and the list a running driver
-    gives are both read here, so for the same driver the two are the same offer."""
     return {"description": DRIVER_TOOLS[name], "parameters": without_session(schema),
             "validation": without_session(schema if original is None else original)}
 
 
 def offline_catalog():
-    """The offer before any driver has been asked: the pinned driver's own list (driver_schemas.json), put through
-    the bridge's reading as a running driver's list is. A member's tool list is read once by a CLI brain and cached
-    by a provider, so the first use of the computer must not change it: a list that differed from the driver's
-    started the turn again and lost that first call's result."""
     import json
     from pathlib import Path
-    from .vm_bridge import normalize_schema  # the bridge imports this module
+    from .vm_bridge import normalize_schema
     listed = json.loads(Path(__file__).with_name("driver_schemas.json").read_text(encoding="utf-8"))["tools"]
     return {name: definition(name, normalize_schema(listed[name]), listed[name]) for name in DRIVER_TOOLS}
 
 
 def without_session(schema):
-    """Driver sessions belong to Raphael; a model cannot select an ended session."""
     if not isinstance(schema, dict):
         return schema
     result = {}

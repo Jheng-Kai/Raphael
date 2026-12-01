@@ -1,7 +1,3 @@
-"""A connector's arguments sent in a wrong shape are answered with the shape that fits, and are not sent again and again
-(a routine on a ChatGPT brain once sent a query tool's arguments in shapes it refused five times, then ran 143 steps until
-the connector's query allowance was spent, with no card changed). That tool's own one argument is `data`: its schema had
-run over the kept length and it was offered as "an object", so the model guessed. Nothing here reaches a real connector."""
 import json
 
 import pytest
@@ -36,7 +32,6 @@ def test_arguments_wrapped_in_another_object_are_said_to_belong_at_the_top_level
     assert "inside `data`" in said and "belong at the top level" in said
     assert "never inside another object" in said and "data_source_id (string, required)" in said
     assert "PRIVATE-VALUE" not in said
-    # Nothing missing, or nothing known of the tool's schema: nothing is said, and the call is made.
     assert shape_problem("t", QUERY, {"data_source_id": "x"}) is None
     assert shape_problem("t", {"type": "object"}, {"anything": 1}) is None
     assert shape_problem("t", {"properties": {"a": {}}}, {}) is None
@@ -47,13 +42,11 @@ def test_a_servers_refusal_of_arguments_is_answered_with_what_it_said_and_the_sh
     assert said.startswith("look refused these arguments. It said: Error executing tool look: 1 validation error")
     assert "never inside another object" in said and "The top-level arguments of look are: data_source_id (string, required)" in said
     assert shape_advice("look", QUERY, "Rate limit exceeded: 3 requests per second") is None
-    assert shape_advice("look", {"type": "object"}, "validation error") is None  # no shape to tell
+    assert shape_advice("look", {"type": "object"}, "validation error") is None
     long = shape_advice("look", QUERY, "Invalid arguments " + "x" * 2000)
     assert len(long) < 1500 and long.count("x") <= 300
 
 
-# A query tool whose one argument, `data`, is one of three shapes told apart by `mode`; the sql shape's address is shared
-# through a `$ref`, as schema generators write a part used twice.
 UNION = {"type": "object", "required": ["data"], "properties": {"data": {"anyOf": [
     {"type": "object", "required": ["mode", "data_source_urls", "query"], "properties": {
         "mode": {"const": "sql"}, "data_source_urls": {"type": "array", "items": {"type": "string"}},
@@ -74,7 +67,6 @@ def test_a_tool_whose_own_argument_is_data_is_never_told_to_unwrap_it_and_is_tol
     assert ('`data` takes one of these shapes: {mode ("sql", required); data_source_urls (array of string, required); '
             'query (string, required); params (array)} | {mode ("view", required); view_url (string, required); '
             'page_size (integer)} | {mode ("rows", required); data_source_url (string, required)}.') in said
-    # A missing `data` is still caught before the call, without the advice to unwrap it.
     missing = shape_problem("query-data-sources", UNION, {"mode": "sql", "query": "x"})
     assert "needs data at the top level" in missing and "never inside another object" not in missing
     assert '`data` takes one of these shapes: {mode ("sql", required)' in missing
@@ -91,7 +83,6 @@ def test_a_value_of_the_wrong_type_or_outside_its_choices_is_named_at_any_depth_
     assert "`filter` needs property" in said and "`filter.limit` must be integer" in said
     assert "`filter` takes this shape: {property (string, required); limit (integer)}." in said
     assert "PRIVATE" not in said and "never inside another object" not in said
-    # An optional value left empty is dropped before the call, as it is sent; a union is left to the server.
     assert shape_problem("look", nested, {"data_source_id": "x", "page_size": None, "format": ""}) is None
     assert shape_problem("query-data-sources", UNION, {"data": {"mode": "sql"}}) is None
 
@@ -114,7 +105,6 @@ def test_only_an_argument_the_server_names_and_that_holds_more_than_a_value_is_o
     assert inner_shape(QUERY, "data_source_id") == "" and inner_shape(QUERY, "nothing") == ""
     said = shape_advice("look", QUERY, "1 validation error for lookArguments data_source_id Field required")
     assert "takes" not in said.split("are: ")[-1], "a plain value has nothing inside to tell"
-    # The tool's own name holds `data` and is not taken for the argument.
     assert "`data` takes" not in shape_advice("query-data-sources", UNION, "Invalid arguments for tool query-data-sources")
 
 
@@ -141,7 +131,6 @@ async def test_a_wrapped_call_is_not_sent_and_the_model_is_told_the_shape_whole(
     assert rig.steps()[0].reason == "bad_arguments"
     shown = result_text("Notes__look", ToolOutcome(False, reply["kind"], reply["content"], instruction=reply["instruction"]))
     assert "topic (string, required)" in shown and "never inside another object" in shown
-    # The same call, right, is made.
     good = await rig.tool("Notes__look", {"topic": "tea"}, call_id="c2")
     assert good["ok"] and fake_server.CALLS == ["look"]
 
@@ -170,7 +159,6 @@ async def test_a_server_that_refuses_the_arguments_is_told_to_the_model_with_the
 
 
 async def test_the_same_call_that_failed_twice_with_the_same_error_is_not_made_again_and_the_run_goes_on(rig):  # noqa: F811
-    """R-TOOL-02: it is told why, what shape fits and to find another way; nothing ends the run but its own budget."""
     await rig.plugins.connect(look="T0", broken="T0")
     rig.resnap()
     fake_server.CALLS.clear()
@@ -184,11 +172,9 @@ async def test_the_same_call_that_failed_twice_with_the_same_error_is_not_made_a
     assert "It said: " in third["instruction"], "what it said is told"
     shown = result_text("Notes__broken", ToolOutcome(False, third["kind"], third["content"], instruction=third["instruction"]))
     assert "different way" in shown
-    # The same tool with other arguments, or another tool, is made; so is a call that goes well, and nothing was ended.
     assert (await rig.tool("Notes__look", {"topic": "tea"}, call_id="c4"))["ok"]
     again = await rig.tool("Notes__broken", {}, call_id="c5")
     assert again["kind"] == "repeat_failed", "a call that went well elsewhere does not make the failed one new"
-    # A refused repeat is a call like any other for the budget, and is no refusal that fails the routine.
     assert rig.run.tool_calls == 5 and rig.run.last_refused is None
 
 

@@ -1,6 +1,3 @@
-"""The app's own calendar is every member's tool: asked to add to 今天的行程, a fake model really calls it
-and the event lands in the store and on Home, whichever brain answered."""
-
 import json
 from datetime import datetime, timezone
 
@@ -20,7 +17,6 @@ TODAY = "2026-10-21"
 def home(setup):
     rig, team = setup
     rig.wall.now = int(datetime.fromisoformat(TODAY).replace(tzinfo=timezone.utc).timestamp() * 1000)
-    # Create routines on the same day and in the same zone that the calendar is reading.
     team.members._now_ms = team.members.store._now_ms = rig.wall
     team.members._tz = timezone.utc
 
@@ -47,20 +43,18 @@ async def own_items(rig):
 
 
 async def test_a_list_longer_than_the_limit_is_cut_and_says_from_which_date_to_which(setup, home):
-    """R-CAL-09: `bad_range` for a period over 62 days failed six times in the owner's use; the limit stood only in that error."""
     from raphael_core.agent.harness_tools import DEFINITIONS
     from raphael_core.own_calendar import LIST_MAX_DAYS, CalendarError
 
     rig, _ = setup
     calendar = rig.service._calendar
     assert LIST_MAX_DAYS == 62 and f"At most {LIST_MAX_DAYS} days; longer is cut" in DEFINITIONS["calendar_list"]["description"]
-    whole = await calendar.listing({"start": "2026-10-21", "end": "2026-12-21"})  # 62 days, both ends in
+    whole = await calendar.listing({"start": "2026-10-21", "end": "2026-12-21"})
     assert (whole["start"], whole["end"]) == ("2026-10-21", "2026-12-21") and "cut" not in whole
     cut = await calendar.listing({"start": "2026-10-21", "end": "2027-03-01"})
     assert (cut["start"], cut["end"]) == ("2026-10-21", "2026-12-21")
     assert cut["cut"]["asked_end"] == "2027-03-01" and cut["cut"]["read"] == "2026-10-21 to 2026-12-21"
     assert "from 2026-12-22" in cut["cut"]["note"] and "62 days" in cut["cut"]["note"]
-    # An end before the start is still a refusal, with its words.
     with pytest.raises(CalendarError) as refused:
         await calendar.listing({"start": "2026-10-21", "end": "2026-10-01"})
     assert refused.value.kind == "bad_range"
@@ -84,7 +78,6 @@ async def test_a_request_to_add_to_todays_schedule_lands_in_the_store_and_on_hom
     assert [row["title"] for row in value["calendar_items"]] == ["牙醫"]
     assert value["calendar_counts"] == {TODAY: 1} and TODAY in value["calendar_days"]
     assert [row["title"] for row in value["calendar"]] == ["牙醫"]
-    # Today's agenda includes calendar events as well as work waiting for the owner.
     assert [row["title"] for row in value["today"]] == ["牙醫"]
     assert value["counts"]["today"] == 1
     [turn] = (await rig.call("agent.history.list", {"member_id": secretary.id}))["turns"]
@@ -138,7 +131,6 @@ async def test_calendar_list_answers_from_everything_the_calendar_shows(setup, c
     assert own["added_by"] == "owner" and type(own["id"]) is int
     routine = next(item for item in listed["items"] if item["source"] == "routine")
     assert routine["member"] == "秘書長" and "id" not in routine
-    # The list changes nothing, so nothing asks about it.
     [turn] = (await rig.call("agent.history.list", {"member_id": secretary.id}))["turns"]
     assert [step["tool"] for step in turn["steps"]] == ["calendar_list"]
     assert not [m for m in turn["messages"] if m["kind"] == "event" and not is_action(m["text"])]
@@ -211,9 +203,6 @@ async def test_a_change_of_a_removed_event_says_it_is_gone(setup, client, home):
     assert "no such event" in seen["content"] and "calendar_list" in seen["content"]
 
 
-# --- the window's own calls --------------------------------------------------------------------------
-
-
 async def test_the_owner_adds_changes_and_removes_through_the_window_and_home_hears_of_it(setup, home):
     rig, team = setup
     notes = []
@@ -270,12 +259,7 @@ async def test_an_unrepresentable_end_is_refused_before_any_event_is_saved(setup
     assert rig.conn.execute("SELECT COUNT(*) FROM calendar_events").fetchone()[0] == 0
 
 
-# --- Google: never taken for an empty calendar ---------------------------------------------------------
-
-
 class Connected:
-    """The connection as `ConnectedCalendar` reads it, with a provider that answers or fails."""
-
     def __init__(self, connectors, fails=False):
         self.connectors, self.fails = connectors, fails
 
@@ -409,9 +393,6 @@ async def test_a_connection_error_is_unreadable_too(setup, home):
     assert value["calendar_google"] == "unreadable" and [item["title"] for item in value["calendar_events"]] == ["牙醫"]
 
 
-# --- "calendar" means ours ------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("words", ["行程", "行事曆", "日曆", "calendar", "schedule", "add an event", "カレンダー", "予定", "スケジュール"])
 def test_find_tools_finds_the_calendar_by_the_plain_words_the_owner_would_use(words):
     from raphael_core.agent.plugins import PluginTool
@@ -533,7 +514,6 @@ async def test_connect_app_reads_an_app_held_as_connected_at_composio_before_it_
     client.chats = [chat("", ("connect_app", {"app": "gmail"})), live_said("它已連接。")]
     await typed(rig, "看我的信", secretary.id)
     assert order == [("read", "gmail"), ("show", False)]
-    # A card the member asks for to sign in again is not held back by a read: the owner is asked either way.
     order.clear()
     client.chats = [chat("", ("connect_app", {"app": "gmail", "reconnect": True})), live_said("請重新登入。")]
     await typed(rig, "重新連 Gmail", secretary.id)

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Words the system keeps for itself are not a member's reply (R-TEXT-08): the line that a member's own tool woke the sleeping
-// computer is a quiet line of the conversation, drawn as a rename is, and no message of the member's.
 import { describe, expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import { emptyTimelineState, turnHTML, type TurnLook } from "./timeline";
@@ -21,7 +19,6 @@ describe("the line that a member woke the computer", () => {
     expect(text).toContain('<p class="bot-renamed" role="status" data-computer-woke>小晴為了開網頁喚醒了電腦</p>');
     expect(text).toContain("conversation-event-line");
     expect(text.indexOf("data-computer-woke")).toBeLessThan(text.indexOf('data-seq="2"'));
-    // Only the reply is a message: the line has no bubble of its own.
     expect(text.match(/data-seq="/g)).toHaveLength(1);
     expect(text.split("喚醒了電腦")).toHaveLength(2);
   });

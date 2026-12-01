@@ -1,9 +1,3 @@
-"""Claude stream-json, Codex app-server and Antigravity stream-json, normalized at one boundary.
-
-Only public text and explicit reasoning summaries are forwarded. Raw diagnostics,
-reasoning blocks, command output and provider credentials never become UI messages.
-"""
-
 import asyncio
 import base64
 import hashlib
@@ -28,26 +22,16 @@ from ...clock import wall_clock_ms
 logger = logging.getLogger(__name__)
 
 CODEX_SESSION_PREFIX = "raphael-codex-v1:"
-# The longest the child may say nothing at all before a read gives up on it. A loop with a watchdog of its own (`CliLoop`
-# stall_s) decides far sooner; this is for the rest, so that no read waits for ever. It is above the longest window the
-# loops give a call in flight (`CLI_TOOL_S`), since a CLI waiting for a tool of ours says nothing meanwhile.
 READ_LIMIT_S = 3 * 3600.0
-# How long a vendor CLI waits for one call to Raphael's MCP tools: the window the loops give a call in flight
-# (`loop.CLI_TOOL_S`). The vendors' own default is 60 s, and a picture that took 62 s was made and shown while Claude Code
-# had already told the member the tool timed out, so the member said it had failed and drew it by hand.
 MCP_TOOL_S = 7200
 
 
 def toml_value(value) -> str:
-    """`value` as Codex's `-c key=value` reads it: TOML. A JSON object is not TOML, and Codex then
-    takes the whole value as one string (`skills.config` failed with "expected a sequence")."""
     if isinstance(value, dict):
         return "{" + ", ".join(f"{json.dumps(str(key))} = {toml_value(item)}" for key, item in value.items()) + "}"
     if isinstance(value, (list, tuple)):
         return "[" + ", ".join(toml_value(item) for item in value) + "]"
-    # Booleans, numbers and strings share one spelling in JSON and TOML (ASCII escapes included).
     return json.dumps(value)
-# Verified against the installed Codex 0.159.3 config types and strict-config parser.
 CODEX_ISOLATION = {
     "project_doc_max_bytes": 0,
     "skills.include_instructions": False,
@@ -65,7 +49,6 @@ CODEX_ISOLATION = {
     "web_search": "disabled",
     "history.persistence": "none",
     "cli_auth_credentials_store": "file",
-    # Deferral feature flags are removed in this release; use the supported exposure surfaces.
     "mcp_servers.raphael.omit_tools_from": ["deferred", "code_mode"],
     "mcp_servers.raphael.required": True,
     "mcp_servers.raphael.startup_readiness": "catalog",
@@ -81,7 +64,6 @@ class Event:
 
 
 def assistant_error(packet):
-    """Provider-generated assistant placeholders are diagnostics, never authored speech."""
     message = packet.get("message") or packet
     if (packet.get("isApiErrorMessage") or message.get("isApiErrorMessage")
             or message.get("model") == "<synthetic>" or packet.get("model") == "<synthetic>"
@@ -91,9 +73,6 @@ def assistant_error(packet):
 
 
 def _antigravity_final(response: str, responses: list[str], answer: list[str], text: str) -> str:
-    """The final reply of an Antigravity turn: what was said after the last tool, plus anything the result adds beyond the
-    response steps already seen. The result joins every step of the turn, so taking it whole would replay the progress
-    said between tools; taking only the last step would lose words the result alone carries."""
     known = "\n".join(responses)
     extra = ""
     if not known:
@@ -126,7 +105,6 @@ def _stage_skills(plugin, skills):
             continue
         for relative, data in snapshot.items():
             if relative == "SKILL.md":
-                # Keep native command substitutions behind the existing approval path.
                 data = data.replace(b"!`", b"\\!`")
                 if skill.get("plugin_root"):
                     data = data.replace(b"${CLAUDE_PLUGIN_ROOT}", skill["plugin_root"].replace("\\", "/").encode())
@@ -146,7 +124,7 @@ class Driver:
         self.environ = environ
         self.home = home
         self.child = None
-        self.work_cwd = None  # the project a Codex thread is told it works in (it runs in its private workspace)
+        self.work_cwd = None
         self.session = None
         self.turn = None
         self.quota = quota
@@ -155,7 +133,6 @@ class Driver:
         self._diagnostic_secrets = []
         self._steers = {}
         self._last_tool_error = None
-        # A Codex thread's token total before this turn's first call (brain/meter.py).
         self._turn_base = None
 
     async def steer(self, text):
@@ -201,9 +178,6 @@ class Driver:
                 detail += "\n\nstderr:\n" + "\n".join(redact(line, secrets=self._diagnostic_secrets, limit=160) for line in tail.decode("utf-8", errors="replace").splitlines()[-12:])
             if self._last_tool_error:
                 detail += '\n\ntool:\n' + redact(self._last_tool_error, secrets=self._diagnostic_secrets, limit=1000)
-            # The stderr tail stays in the turn's private detail; the log only gets the classified kind
-            # (private diagnostics reach the log only with the native opt-in, `native_diagnostic`).
-            # A refused sign-in is told from a missing one by what the CLI said (the stderr tail too: Claude Code prints "Not logged in" there).
             cause = sign_in_cause(failure.kind, failure.reason, original, tail.decode("utf-8", errors="replace") if tail else "")
             failure = classify({**failure.wire(), "detail": detail[:4000], **({"cause": cause} if cause else {})}, secrets=self._diagnostic_secrets, record=False)
             if self.exhausted and failure.kind not in ("credits", "auth_expired", "refused"):
@@ -243,10 +217,7 @@ class Driver:
             command = list(self.command)
             environ = dict(os.environ if self.environ is None else self.environ)
             child_cwd = cwd or str(files.path)
-            # The member's chosen project, when it has one: the folder the CLI is started in, so it names it as its own working
-            # directory (Claude Code does this for the folder it is given). `cwd` stays the private place its own state is kept.
             work = project or None
-            # Only Raphael's enabled packages enter native discovery. No plugin hooks/config are copied.
             loaded_skills = []
             skill_paths = []
             if skills and structured is None:
@@ -285,8 +256,6 @@ class Driver:
                 if self.effort:
                     command += ["--effort", self.effort]
             elif self.name == "codex":
-                # The thread's `config` is not applied to MCP servers: they are set when the server
-                # starts, the token passed through the environment, never on the command line.
                 home, environ, auth = await codex_home(child_cwd, environ, owner=self.home)
                 if auth:
                     self._diagnostic_secrets.extend(auth.get("tokens", {}).values())
@@ -297,7 +266,6 @@ class Driver:
                         json.dump(auth, stream)
                 child_cwd = str(home / "workspace")
                 self.work_cwd = work
-                # Only sessions issued by the isolated driver may cross this boundary.
                 if session and not session.startswith(CODEX_SESSION_PREFIX) and fresh_context is not None:
                     user = fresh_context()
                     yield Event("context_reset")
@@ -317,12 +285,6 @@ class Driver:
                 for key, value in overrides.items():
                     command += ["-c", f"{key}={toml_value(value)}"]
             elif self.name == "gemini":
-                # Google's Antigravity CLI (`agy`; Gemini CLI was retired). It reads MCP servers and
-                # rules only from its Gemini folder, so it runs with a private one inside the member's
-                # workspace (`--gemini_dir`): Raphael's server and the persona are there, and the owner's
-                # own agy settings are never touched. Its home stays the owner's: agy reads its sign-in
-                # from the system's store through it (a Mac's login Keychain is found under $HOME), so a
-                # private home signed every run out (R-CLI-SIGNIN-07).
                 home = antigravity_home(cwd or str(files.path), endpoint, token, system, computer_endpoint=computer_endpoint)
                 command += [f"--gemini_dir={home / '.gemini'}",
                             "--input-format", "stream-json", "--output-format", "stream-json", "-p="]
@@ -365,7 +327,6 @@ class Driver:
             else:
                 image_paths, image_labels = [], []
                 for number, image in enumerate(images):
-                    # Copy only this turn's validated bytes; owner-supplied names are never paths.
                     suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}[image.mime]
                     path = files.path / f"image-{number}{suffix}"
                     path.write_bytes(image.data)
@@ -395,7 +356,6 @@ class Driver:
                     forget_antigravity_server(cwd or str(files.path))
 
     async def _read(self):
-        # TimeoutError ends the run as a failed read (`run`), classified as a timeout.
         line = await asyncio.wait_for(self.child.process.stdout.readline(), READ_LIMIT_S)
         if not line:
             raise EOFError("cli_exited")
@@ -487,12 +447,10 @@ class Driver:
                            if isinstance(value, dict) and type(value.get("contextWindow")) is int]
                 if windows:
                     usage["context_window"] = min(windows)
-                # Every model's running total for the session, subagents' included (brain/meter.py `claude_code_rows`).
                 if isinstance(packet.get("modelUsage"), dict):
                     usage["model_usage"] = packet["modelUsage"]
                 yield Event("usage", data=usage)
                 if packet.get("is_error") or packet.get("subtype") != "success":
-                    # api_error_status is the HTTP status of the API error that ended the turn.
                     yield self._event("error", {"error": packet.get("result") or packet.get("errors") or "CLI failed",
                                                 "status": packet.get("api_error_status")})
                 else:
@@ -501,8 +459,6 @@ class Driver:
                 return
 
     async def _antigravity(self):
-        # `responses` holds every finished response step in order; `answer` only those since the last tool, which are the
-        # answer (the earlier ones were progress, already shown as such).
         text = ""
         responses, answer = [], []
         while True:
@@ -550,7 +506,6 @@ class Driver:
                 return
 
     async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=()):
-        """Codex app-server: JSON-RPC over stdio."""
         pending = {}
         sequence = 0
 
@@ -579,7 +534,6 @@ class Driver:
                 label = pending.pop(packet["id"])
                 if "error" in packet:
                     if label == "session" and session:
-                        # A removed private home must not send us looking in the owner's sessions.
                         session = None
                         if fresh_context is not None:
                             user = fresh_context()
@@ -618,9 +572,6 @@ class Driver:
                     inputs = [{"type": "text", "text": user}] + [
                         item for path, label in zip(image_paths, labels)
                         for item in ([{"type": "text", "text": label}] if label else []) + [{"type": "localImage", "path": path}]]
-                    # No `skill` input: that is the owner calling a skill (an explicit mention in Codex), and every turn named
-                    # every skill. Codex knows them from skills.config and reads the one it needs, as in Codex itself; a skill
-                    # the owner calls with / comes in the words (capabilities.py).
                     await request("turn/start", {"threadId": self.session, "input": inputs,
                                   **({"effort": self.effort} if self.effort else {})}, "turn")
                 elif label == "turn":
@@ -633,13 +584,9 @@ class Driver:
                     decision = await permission({"method": method, **params})
                     await response(packet["id"], {"decision": {"once": "accept", "always": "acceptForSession"}.get(decision, "decline")})
                 elif method == "mcpServer/elicitation/request":
-                    # Codex asks before it calls an MCP tool. Raphael's own server screens every call
-                    # through the safety gate (and asks the owner when the rules say so), so a call to
-                    # it is accepted here; any other server is declined.
                     await response(packet["id"], {"action": "accept", "content": {}} if params.get("serverName") == "raphael" or (params.get("serverName") == "computer" and getattr(self, "computer_endpoint", None))
                                    else {"action": "decline"})
                 else:
-                    # No filesystem, terminal or arbitrary client-side RPC outside our gate.
                     await response(packet["id"], error={"code": -32601, "message": "Unsupported client capability"})
             elif method == "item/agentMessage/delta":
                 yield Event("text_delta", params.get("delta", ""))
@@ -654,7 +601,6 @@ class Driver:
                     if method == "item/started":
                         final_text = ""
                     else:
-                        # Phase-less legacy messages are answers only after the most recent tool.
                         final_text = "" if item.get("phase") == "commentary" else item.get("text", "")
                         yield Event("message", item.get("text", ""), data={"id": item.get("id"), "final": item.get("phase") == "final_answer"})
                 if item.get("type") in ("commandExecution", "fileChange", "mcpToolCall", "webSearch"):
@@ -669,11 +615,8 @@ class Driver:
             elif method == "thread/tokenUsage/updated":
                 usage = params.get("tokenUsage") or {}
                 total, last = codex_usage(usage.get("total")), codex_usage(usage.get("last"))
-                # The thread's total adds up every turn it ever had; what it held before this turn's first call
-                # is the base the turn's usage is counted from (brain/meter.py).
                 if self._turn_base is None:
                     self._turn_base = usage_delta(total, last)
-                # Native context accounting, including history, is separate from ledger's last call.
                 yield Event("usage", data={**usage.get("last", {}),
                     "context_tokens": (usage.get("last") or {}).get("totalTokens", 0),
                     "context_window": usage.get("modelContextWindow"),
@@ -691,17 +634,12 @@ class Driver:
                 return
             elif method == "error":
                 if params.get("willRetry") is True:
-                    continue  # Codex retries the turn itself; its outcome still comes as turn/completed
+                    continue
                 yield self._event("error", params.get("error") or "CLI error")
                 return
 
 
 async def codex_home(workspace, environ, *, owner=None):
-    """Private persistent state outside the workspace; borrow login without refresh authority.
-
-    Never copy the owner's config, instructions, skills, history or refresh token. An expired
-    access token requires the owner's Codex to refresh its login before the next Raphael turn.
-    """
     owner = Path(owner or environ.get("USERPROFILE") or environ.get("HOME") or Path.home())
     source = Path(environ.get("CODEX_HOME") or owner / ".codex") / "auth.json"
     identity = hashlib.sha256(os.path.normcase(str(Path(workspace).resolve())).encode()).hexdigest()[:24]
@@ -735,9 +673,6 @@ async def codex_home(workspace, environ, *, owner=None):
 
 
 def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=None):
-    """The folder holding the private Gemini folder Antigravity runs with (`--gemini_dir`), inside the
-    member's private workspace: Raphael's MCP server (its tools allowed and nothing else, since print
-    mode denies every other permission), and the persona as the folder's global rules."""
     home = Path(workspace) / "home"
     gemini = home / ".gemini"
     (gemini / "config").mkdir(parents=True, exist_ok=True)
@@ -755,7 +690,6 @@ def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=No
 
 
 def forget_antigravity_server(workspace):
-    """The run's bearer token does not stay on disk after the run."""
     try:
         path = Path(workspace) / "home" / ".gemini" / "config" / "mcp_config.json"
         if path.exists():

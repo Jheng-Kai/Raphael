@@ -1,5 +1,3 @@
-"""Synthetic cards and fixed clocks; capture the actual next-turn model prompt."""
-
 import json
 import time
 from types import SimpleNamespace
@@ -200,7 +198,6 @@ def test_every_window_card_has_a_safe_projection_and_owner_answers_are_untrusted
                    "Owner question", "Connection setup", "template export/publish", "Page card", "Synthetic answer", "handoff declined"):
         assert phrase in text
     assert "PRIVATE" not in text and "SYNTHETIC-PAIRING-CODE" not in text
-    # A page's card names its id, which is what update_page takes, and when it was made; a plugin's html and tool data stay out.
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(NOW_MS / 1000))
     assert f'Page card for "Synthetic page" (page_id=page): shown (mcp, revision 2, made {when}, changed {when}).' in text
     assert text.count("</tool_result>") == 1 and "<question>" not in text
@@ -317,7 +314,6 @@ def test_source_visible_in_current_and_historical_context(conn, source):
     assert source.title() in source_text(source)
     assert f"Message source: {source.title()}" in turn_text(read, detail=False)
     assert read.id == identifier
-    # What the owner's phone opens is told to the turn being answered, not again with every turn before it.
     assert PHONE_LINKS in source_text(source) and PHONE_LINKS not in turn_text(read, detail=False)
     assert source_text("app") == source_text("app", now=False) == ""
 

@@ -18,7 +18,6 @@ describe("look browser interaction contracts", () => {
     page.keyboard.press = async () => { throw new Error("press failed"); };
     await expect(perform(page, { action: "key", key: "n", ctrl: true })).rejects.toThrow("press failed");
     expect(calls).toEqual(["down:Control", "up:Control"]);
-    // A page that runs as on a Mac takes ⌘ for the window's command key.
     calls.length = 0; mac = true;
     page.keyboard.press = async key => { calls.push(`press:${key}`); };
     await perform(page, { action: "key", key: "n", ctrl: true });

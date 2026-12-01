@@ -16,8 +16,6 @@ QUEUED_ANSWER_S = 10
 
 
 async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex"):
-    # Its fake driver has no `steer`, so a message said meanwhile waits its own turn (Claude Code and Antigravity take it at
-    # their next step instead: test_cli_steering.py).
     started, release = asyncio.Event(), asyncio.Event()
     calls = []
     active = 0
@@ -112,7 +110,6 @@ async def test_stop_returns_all_queued_payloads_in_order_and_does_not_drain(make
         await asyncio.wait_for(rig.call("agent.ask", {"session_id": "with-file", "source": "app", "text": "Third request", "ui_language": "en", "attachments": [attachment]}), QUEUED_ANSWER_S)
         running = next(t for t in await rig.turns() if t["status"] == "running")
         stopped = await rig.call("agent.history.stop", {"session_id": running["session_id"]})
-        # The request being worked on had no answer yet, so it comes back too, first, as it was said first.
         assert [item["text"] for item in stopped["returned"]] == ["Request A", "Second request", "Third request"]
         assert stopped["returned"][2]["attachments"][0]["name"] == "example.txt"
         release.set()
@@ -245,7 +242,6 @@ async def test_a_message_while_background_work_runs_in_its_conversation_joins_th
     assert answer["steered"] is True
     assert [text for *_, text in joined] == ["Also check the second file"]
     if not quick:
-        # The work holds the typed message until its model reads it (R-QUEUE-10); then it is settled, once.
         assert rig.service._inbox.get(answer["turn_id"])["state"] == "steering"
         held.discard(answer["turn_id"])
         origin = rig.history.add(session_id="work", question="Check the files", route="delegate",
@@ -271,7 +267,6 @@ async def test_a_message_the_background_work_turns_down_waits_for_its_own_turn(m
 
 
 async def test_stop_takes_back_the_request_nothing_answered_yet_instead_of_leaving_it_cancelled(make_rig, monkeypatch, tmp_path):
-    # A Stop before any answer wrote 已取消 under the message, and an answered message cannot be taken back (R-CHAT-STOP-01).
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:
         running = next(t for t in await rig.turns() if t["status"] == "running")
@@ -286,8 +281,6 @@ async def test_stop_takes_back_the_request_nothing_answered_yet_instead_of_leavi
 
 @pytest.mark.parametrize("answer", ["reply", "progress", "thinking", "event", "step", "card"])
 async def test_stop_keeps_a_request_that_was_answered_or_acted_on(make_rig, monkeypatch, tmp_path, answer):
-    # Once anything of the reply was shown (a line, a thinking line, a step, a card), Stop only stops: the message stays, what
-    # was shown stays, and nothing is written under it, no 已取消 (R-CHAT-STOP-01, R-CHAT-STOP-02).
     from raphael_core.agent.steps import Step
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     try:
@@ -305,7 +298,6 @@ async def test_stop_keeps_a_request_that_was_answered_or_acted_on(make_rig, monk
         assert ended["status"] == "cancelled"
         assert ended["question"] == "Request A"
         assert ended["messages"] == before["messages"]
-        # It keeps the words it had said and adds none: a reply stays the turn's words, anything else leaves it empty.
         assert ended["text"] == ("Looking at it now." if answer == "reply" else "") and not ended["prefix"]
         assert "cancel" not in json.dumps([ended["messages"], ended["text"], ended["prefix"]]).lower()
         assert "已取消" not in json.dumps(ended, ensure_ascii=False)

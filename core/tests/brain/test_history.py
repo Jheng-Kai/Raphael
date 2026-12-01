@@ -68,7 +68,6 @@ def test_list_pages_with_limit_and_before_ms(conn):
     for ms in (1000, 2000, 3000, 4000, 5000):
         h.add(item(created_at_ms=ms))
     assert [i.created_at_ms for i in h.list(limit=2)] == [5000, 4000]
-    # before_ms is exclusive: the next page starts under the last item of the previous one.
     assert [i.created_at_ms for i in h.list(limit=2, before_ms=4000)] == [3000, 2000]
     assert [i.created_at_ms for i in h.list(query="你好", limit=1, before_ms=3000)] == [2000]
 
@@ -77,11 +76,9 @@ def test_list_keeps_a_stretch_with_after_ms_and_before_ms(conn):
     h = HistoryStore(conn)
     for ms in (1000, 2000, 3000, 4000, 5000):
         h.add(item(created_at_ms=ms))
-    # after_ms is inclusive and before_ms exclusive: a day is [midnight, next midnight)
     assert [i.created_at_ms for i in h.list(after_ms=2000)] == [5000, 4000, 3000, 2000]
     assert [i.created_at_ms for i in h.list(after_ms=2000, before_ms=4000)] == [3000, 2000]
     assert [i.created_at_ms for i in h.list(after_ms=2000, before_ms=4000, limit=1)] == [3000]
-    # paging inside the stretch: the cursor lowers before_ms, the start stays
     assert [i.created_at_ms for i in h.list(after_ms=2000, before_ms=3000)] == [2000]
     assert h.list(after_ms=6000) == []
     assert h.list(after_ms=4000, before_ms=4000) == []

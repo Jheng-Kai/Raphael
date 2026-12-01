@@ -1,5 +1,3 @@
-"""Offline contracts for owner-authored language and the interface fallback."""
-
 import inspect
 
 import pytest
@@ -13,7 +11,6 @@ from raphael_core.conversation_language import chat_language, detect_language
 
 from .test_answers import NOW, completion, ledger, spoken  # noqa: F401
 
-# What told a model the interface language before, in every form it had.
 INTERFACE_HINTS = ("configured reply language", "Interface locale", "This selects fixed UI labels only")
 
 
@@ -35,7 +32,6 @@ INTERFACE_HINTS = ("configured reply language", "Interface locale", "This select
     ("Tolong bantu saya dengan ini", "id"),
     ("Xin chào, bạn có khỏe không?", "vi"),
     ("Merhaba, nasılsın? Lütfen yardım et", "tr"),
-    # What a person quotes is the matter: the request is in the language around it.
     ("幫我翻譯 'Hello world, how are you'", "zh-TW"),
     ("幫我翻譯「Good morning, everyone」", "zh-TW"),
     ("Translate 你好 to English please", "en"),
@@ -83,7 +79,6 @@ def test_the_reply_kinds_are_one_fixed_set_and_read_as_the_windows_prefix():
 
 @pytest.mark.parametrize("source", ["app", "telegram", "slack", "discord", "connector", "member"])
 async def test_a_reply_to_chinese_words_on_a_japanese_interface_names_no_language(client, ledger, source):
-    # The quick reply's model is asked the same whatever the interface; only the prefix the app shows follows it.
     calls = {}
     for interface in ("ja", "zh-TW", "en"):
         client.replies.append(completion(spoken("answer", "今天的重點有三則。")))
@@ -92,7 +87,7 @@ async def test_a_reply_to_chinese_words_on_a_japanese_interface_names_no_languag
             context=[], tools=[], moment=NOW, ledger=ledger, source=source)
         call = client.json_calls[-1]
         calls[interface] = (call["system"], call["user"], call["schema"])
-        assert result.prefix == persona.PREFIXES[interface].answer  # the window's own label
+        assert result.prefix == persona.PREFIXES[interface].answer
         for hint in INTERFACE_HINTS:
             assert hint not in call["system"] and hint not in call["user"]
         assert "幫我整理今天的新聞重點" in call["user"]
@@ -101,7 +96,6 @@ async def test_a_reply_to_chinese_words_on_a_japanese_interface_names_no_languag
 
 @pytest.mark.parametrize("interface", ["en", "ja", "zh-TW"])
 def test_raphaels_replayed_lines_lose_the_windows_frame(interface):
-    # Its lines are kept as the app shows them, 《prefix。…》 in the interface language; the model reads its words alone.
     from raphael_core.agent.history import Turn
     from raphael_core.memory.conversation import turn_text
     from raphael_core.messaging.words import compose
@@ -115,14 +109,13 @@ def test_raphaels_replayed_lines_lose_the_windows_frame(interface):
 
 
 def test_the_memory_host_marks_an_entry_in_the_language_it_is_written_in():
-    # The files are what every model reads: the interface language never picks the mark or the name told to.
     from raphael_core.memory.service import MemoryService
     from raphael_core.memory.store import UNCONFIRMED
     written_in = MemoryService._written_in
     assert written_in("", "主人下週去東京出差") == "zh-TW"
     assert written_in("", "来週は東京に出張します") == "ja"
     assert written_in("", "The owner flies to Tokyo next week") == "en"
-    assert written_in("我下週去東京", "The owner flies to Tokyo next week") == "zh-TW"  # the owner's words first
+    assert written_in("我下週去東京", "The owner flies to Tokyo next week") == "zh-TW"
     assert written_in("", "") == "zh-TW"
     host = object()
     assert MemoryService._mark(host, "ja") == UNCONFIRMED["ja"]

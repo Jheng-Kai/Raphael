@@ -1,10 +1,3 @@
-"""Who a work hand-off speaks to.
-
-The worker speaks to the owner in its own conversation; only its <handback> block, written to the member who
-asked, reaches the asker's side, the member-to-member view and a parent task. A member's own background work
-(handed to itself, as a room speaker starts tool work) is not a colleague's request.
-"""
-
 import json
 from types import SimpleNamespace
 
@@ -25,10 +18,8 @@ HANDBACK = "Raphael, the source is checked and the report is ready; the whole of
 def test_split_takes_the_last_block_out_and_keeps_the_owner_words():
     owner, words = split("Alex, the report is done.\n\n<handback>first</handback>\n\nMore for Alex.\n<handback>  second\n line </handback>")
     assert owner == "Alex, the report is done.\n\n\n\nMore for Alex." and words == "second line"
-    # A block the model did not close still ends the reply.
     assert split("Done for you.\n<handback>Raphael, done.") == ("Done for you.", "Raphael, done.")
     assert split("No block here.") == ("No block here.", "")
-    # A tag left from a block closed in a later reply is not shown either.
     assert split("the rest.</handback>") == ("the rest.", "")
 
 
@@ -45,7 +36,6 @@ def test_a_report_without_a_handback_loses_its_greeting_to_the_owner():
     assert fallback("Alex，比對做完了，結果貼在房間 17。其餘細節。", "Alex") == "比對做完了，結果貼在房間 17。"
     assert fallback("主人：已經完成。", "") == "已經完成。"
     assert fallback("The review is complete.", "Alex") == "The review is complete."
-    # A hand-back the model opened with the owner's name is shown without it too.
     assert unaddressed("Alex, Raphael asked and it is done.", "Alex") == "Raphael asked and it is done."
     assert unaddressed("Raphael, done.", "Alex") == "Raphael, done."
 
@@ -101,7 +91,6 @@ async def test_own_background_work_is_not_a_colleagues_request(make_rig, monkeyp
     rig.service.use_cli(object())
     await rig.plugins.connect(look="T1")
     history = AgentHistory(rig.conn, rig.wall)
-    # The member's own meeting turn: a room speaker starts tool work by handing it to itself.
     source = history.get(history.add(session_id="meeting", question="", route="room", source="room", scope="room",
                                      room_id=source.room_id, thread_id=source.thread_id, member_id=target.id,
                                      prefix="", text="", status="running"))
@@ -123,7 +112,6 @@ async def test_own_background_work_is_not_a_colleagues_request(make_rig, monkeyp
     assert "handed to you by your colleague" not in brief
     [view] = rig.service.handoff_views(source_turn_id=source.id)
     assert view["own_work"] is True and view["result"] == "The comparison is done; the result is in my conversation."
-    # The group chat reads the words written for it, not the report written to the owner.
     await until(lambda: rig.conn.execute("SELECT 1 FROM room_messages WHERE kind='report'").fetchone() is not None)
     [room_report] = rig.conn.execute("SELECT text FROM room_messages WHERE kind='report'").fetchall()
     assert room_report[0] == "The comparison is done; the result is in my conversation."

@@ -9,8 +9,6 @@ import pytest
 from raphael_core.brain import textnorm
 from raphael_core.brain.textnorm import apply_replacements, to_taiwan_traditional
 
-# --- to_taiwan_traditional ---
-
 
 def test_converts_simplified_chinese_with_taiwan_phrases():
     assert to_taiwan_traditional("这个软件很好用。") == "這個軟體很好用。"
@@ -50,8 +48,6 @@ def test_japanese_kanji_that_opencc_would_turn_traditional_stay_as_they_are(sent
 
 @pytest.mark.parametrize("delimiter", ["。", "！", "？", "!", "?", "\n"])
 def test_each_sentence_is_judged_on_its_own(delimiter):
-    # Chinese, Japanese, Chinese. The three together are 25 % hiragana, so the Chinese parts only
-    # come out Traditional when the text is split at the delimiter.
     text = f"这个软件很好用{delimiter}会社に来ました{delimiter}后来"
     expected = f"這個軟體很好用{delimiter}会社に来ました{delimiter}後來"
     assert to_taiwan_traditional(text) == expected
@@ -65,9 +61,7 @@ def test_chinese_sentences_with_every_kind_of_delimiter():
 @pytest.mark.parametrize(
     "text, expected",
     [
-        # Spaces, blank lines and Windows line breaks come back exactly as they were.
         ("这个软件\n\n  很好用。 \r\n第二点  ", "這個軟體\n\n  很好用。 \r\n第二點  "),
-        # Delimiters at the start, repeated, and at the end.
         ("\n。这个软件！！\n", "\n。這個軟體！！\n"),
         ("。！？!?\n", "。！？!?\n"),
         ("", ""),
@@ -78,30 +72,24 @@ def test_delimiters_spaces_and_line_breaks_are_kept_exactly(text, expected):
 
 
 def test_a_sentence_with_at_least_ten_percent_hiragana_is_japanese():
-    # Three hiragana among 30 CJK characters are exactly 10 %: Japanese, so left alone.
     assert to_taiwan_traditional("软" * 27 + "ののの") == "软" * 27 + "ののの"
-    # Among 31 it is under 10 %: Chinese, so converted.
     assert to_taiwan_traditional("软" * 28 + "ののの") == "軟" * 28 + "ののの"
 
 
 @pytest.mark.parametrize("kana", ["の", "のは", "ラファエル", "のラファエル"])
 def test_a_stray_kana_or_two_in_chinese_does_not_make_it_japanese(kana):
-    # One or two hiragana in a short Chinese sentence are over 10 %, and no Japanese: the Chinese
-    # is converted all the same (R-DICT-KANA-01).
     assert to_taiwan_traditional("我想用这个" + kana + "功能") == "我想用這個" + kana + "功能"
 
 
 @pytest.mark.parametrize(
     "katakana",
     [
-        "\u30a2",  # ア, Katakana block
-        "\u31f0",  # ㇰ, Katakana Phonetic Extensions
-        "\uff71",  # ｱ, halfwidth
+        "\u30a2",
+        "\u31f0",
+        "\uff71",
     ],
 )
 def test_katakana_counts_as_a_cjk_character_but_not_as_hiragana(katakana):
-    # 31 CJK characters, three of them hiragana: under 10 %. Were the katakana not counted, the
-    # sentence would be 3 in 30 and count as Japanese.
     sentence = "软" * 27 + "ののの" + katakana
     assert to_taiwan_traditional(sentence) == "軟" * 27 + "ののの" + katakana
 
@@ -109,35 +97,24 @@ def test_katakana_counts_as_a_cjk_character_but_not_as_hiragana(katakana):
 @pytest.mark.parametrize(
     "han",
     [
-        "\u3400",  # Extension A
-        "\u4e00",  # the main block
-        "\uf900",  # Compatibility Ideographs
+        "\u3400",
+        "\u4e00",
+        "\uf900",
     ],
 )
 def test_han_characters_of_every_block_count_as_cjk_characters(han):
-    # 31 CJK characters, three of them hiragana: Chinese. Were the Han characters not counted, only
-    # 软 and ののの would remain and the sentence would count as Japanese.
     assert to_taiwan_traditional("软" + han * 27 + "ののの").startswith("軟")
 
 
 def test_a_sentence_without_hiragana_is_never_japanese():
-    # U+2003E is a Han character of Extension B, which is not counted, so this sentence has no CJK
-    # characters at all. That is no reason to leave it alone: it goes through OpenCC like any other.
     assert to_taiwan_traditional("\U0002003e") == "\U0002005e"
 
 
-# --- replacement_key ---
-
-
 def test_replacement_key_lowercases_ascii_letters_only():
-    # The same equivalence as the rules' matching: é does not match É, nor the Kelvin sign k.
     assert textnorm.replacement_key("OpenRouter GPT-4") == "openrouter gpt-4"
     assert textnorm.replacement_key("Éclair") == "Éclair"
     assert textnorm.replacement_key("K") == "K"
     assert textnorm.replacement_key("拉斐爾") == "拉斐爾"
-
-
-# --- apply_replacements ---
 
 
 def test_replacements():
@@ -152,11 +129,8 @@ def test_ascii_letters_match_in_any_case_and_every_match_is_replaced():
 
 
 def test_everything_but_ascii_letters_matches_exactly():
-    # In a rule with ASCII letters, only the ASCII letters ignore case.
     assert apply_replacements("CAFé CAFÉ", [("Café", "X")]) == "X CAFÉ"
-    # A rule without ASCII letters is exact.
     assert apply_replacements("é É", [("É", "E")]) == "é E"
-    # Unicode folds the Kelvin sign (U+212A) together with k; here it must not match.
     assert apply_replacements("\u212a", [("k", "x")]) == "\u212a"
 
 
@@ -164,24 +138,20 @@ def test_rules_apply_in_the_given_order():
     text = "Lafia 先生と Lafia"
     longest_first = [("Lafia 先生", "ラファエル先生"), ("Lafia", "ラファ")]
     assert apply_replacements(text, longest_first) == "ラファエル先生と ラファ"
-    # With the shorter rule first, the longer one no longer finds its text.
     assert apply_replacements(text, longest_first[::-1]) == "ラファ 先生と ラファ"
 
 
 def test_a_rule_with_empty_misheard_text_is_skipped():
-    # str.replace("", "X") would put an X between all characters.
     assert apply_replacements("abc", [("", "X")]) == "abc"
 
 
-@pytest.mark.parametrize("misheard", ["c drive", "磁碟"])  # with and without ASCII letters
+@pytest.mark.parametrize("misheard", ["c drive", "磁碟"])
 def test_the_word_is_inserted_as_it_is(misheard):
-    # In a regular expression replacement, \U would be an error and \1 and \g<0> group references.
     word = r"C:\Users\1 \g<0>"
     assert apply_replacements(f"open {misheard} now", [(misheard, word)]) == f"open {word} now"
 
 
 def test_a_rule_matches_its_text_literally():
-    # "." and "+" are not regular expression syntax here.
     rules = [("a.b", "X"), ("c++", "Y")]
     assert apply_replacements("axb a.b c++ C+", rules) == "axb X Y C+"
 
@@ -190,16 +160,13 @@ def test_no_rules_leave_the_text_alone():
     assert apply_replacements("你好", []) == "你好"
 
 
-# --- apply_replacements: word boundaries ---
-
-
 @pytest.mark.parametrize(
     "text",
     [
-        "iCloud",  # a letter before the match
-        "clouds",  # a letter after it
-        "9cloud",  # a digit before it
-        "cloud9",  # a digit after it
+        "iCloud",
+        "clouds",
+        "9cloud",
+        "cloud9",
     ],
 )
 def test_an_ascii_rule_does_not_match_inside_a_longer_run_of_letters_and_digits(text):
@@ -213,9 +180,7 @@ def test_an_ascii_rule_matches_next_to_anything_that_is_not_a_letter_or_digit():
 
 
 def test_only_the_ends_of_a_rule_that_are_letters_or_digits_are_checked():
-    # "c++" starts with a letter but ends with a plus: "abc++" does not match, "c++x" does.
     assert apply_replacements("c++x abc++ c++", [("c++", "Cpp")]) == "Cppx abc++ Cpp"
-    # ".net" starts with a dot but ends with a letter: "asp.net" matches, ".nets" does not.
     assert apply_replacements("asp.net .nets", [(".net", ".NET")]) == "asp.NET .nets"
 
 
@@ -226,12 +191,8 @@ def test_chinese_and_japanese_characters_next_to_a_match_do_not_block_it():
 
 
 def test_non_ascii_rules_still_match_as_plain_substrings():
-    # The accent of é is no ASCII letter either, so "é" is found in the middle of "café".
     rules = [("拉菲爾", "拉斐爾"), ("é", "e")]
     assert apply_replacements("我拉菲爾你 café", rules) == "我拉斐爾你 cafe"
-
-
-# --- apply_replacements: a word that contains its misheard text ---
 
 
 @pytest.mark.parametrize(
@@ -247,7 +208,6 @@ def test_non_ascii_rules_still_match_as_plain_substrings():
         (("code", "VS Code"), "open code and VS Code", "open VS Code and VS Code"),
         (("Lafia", "Lafia 先生"), "Lafia 先生，Lafia", "Lafia 先生，Lafia 先生"),
         (("拉菲爾", "拉菲爾先生"), "拉菲爾先生和拉菲爾", "拉菲爾先生和拉菲爾先生"),
-        # The word in other letter case is the word too: it is written right, not added to.
         (("Claude", "Claude Code"), "claude Code", "Claude Code"),
         (("Claude", "Claude Code"), "Claude code", "Claude Code"),
         (("Claude", "Claude Code"), "I use Claude code today", "I use Claude Code today"),
@@ -257,14 +217,12 @@ def test_non_ascii_rules_still_match_as_plain_substrings():
     ],
 )
 def test_a_word_that_contains_its_misheard_text_is_not_added_twice(rule, text, expected):
-    # The brain applies the rules twice: to the speech-to-text result and to the cleaned text.
     once = apply_replacements(text, [rule])
     assert once == expected
     assert apply_replacements(once, [rule]) == expected
 
 
 def test_the_word_in_other_case_is_left_alone_when_no_match_touches_it():
-    # Only a mishearing, and the word it is part of, is written as the word.
     assert apply_replacements("CLAUDE and cloud", [("cloud", "Claude")]) == "CLAUDE and Claude"
 
 
@@ -277,14 +235,11 @@ def test_a_rule_that_hands_its_word_to_the_next_rule_does_not_add_it_twice():
 
 
 def test_a_word_inside_the_misheard_text_does_not_stop_the_rule():
-    # Every match of "Claude Code" holds the word "Claude", and the rule must still replace it.
     rules = [("Claude Code", "Claude")]
     assert apply_replacements("use Claude Code now", rules) == "use Claude now"
 
 
 def test_a_match_that_overlaps_the_word_is_left_alone_too():
-    # After "go--" has become "go-go-", "go-" is found again: the end of the word and the "-" that
-    # followed the first match. That is no mishearing either.
     rules = [("go-", "go-go")]
     once = apply_replacements("go--", rules)
     assert once == "go-go-"
@@ -319,10 +274,6 @@ def test_a_second_pass_over_the_result_changes_nothing(rules):
 
 
 def test_a_rule_applied_to_its_own_result_changes_nothing_for_every_short_text():
-    # Every text of up to six characters from a small alphabet, against rules shaped like the ones
-    # that go wrong: the word holds the misheard text and adds to it on one side or the other, in
-    # the same or the other case ("A" in "a A"), with and without ASCII letters or digits at the
-    # ends. A word that overlaps itself in another case ("a A a") is the hardest.
     alphabet = "aA- "
     texts = [
         "".join(chars)
@@ -347,11 +298,7 @@ def test_a_rule_applied_to_its_own_result_changes_nothing_for_every_short_text()
             assert apply_replacements(once, [rule]) == once, (rule, text)
 
 
-# --- the converter ---
-
-
 def test_importing_the_module_does_not_load_the_converters():
-    # Loading the dictionaries takes about 100 ms; that waits until the first conversion.
     code = (
         "from raphael_core.brain import textnorm\n"
         "print(textnorm._converter.cache_info().currsize,"
@@ -362,9 +309,6 @@ def test_importing_the_module_does_not_load_the_converters():
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "0 0"
-
-
-# --- normalize_transcript and finish_cleaned_text ---
 
 
 def test_normalize_transcript_converts_then_applies_the_replacements():
@@ -398,23 +342,15 @@ def test_finish_cleaned_text_converts_and_applies_the_replacements():
 
 
 def test_finish_cleaned_text_leaves_a_text_with_hiragana_to_the_replacements_only():
-    # OpenCC would turn 学校 into 學校 (and 会 into 會): a text with kana is Japanese.
     rules = [("ラファエロ", "ラファエル")]
     text = "ラファエロさんと学校で会います。"
     assert textnorm.finish_cleaned_text(text, rules) == "ラファエルさんと学校で会います。"
 
 
 def test_finish_cleaned_text_gates_on_hiragana_in_the_whole_text():
-    # A Chinese sentence next to a Japanese one: to_taiwan_traditional alone would convert the
-    # Chinese part, but the service has never converted a cleaned text that has hiragana.
     text = "这个软件很好用。今日は学校に行きます。"
     assert textnorm.finish_cleaned_text(text, []) == text
     assert textnorm.normalize_transcript(text, []) == "這個軟體很好用。今日は学校に行きます。"
-
-
-# OpenCC s2twp reads its input as Simplified Chinese. Run over text that is Traditional already, it
-# gets some characters wrong: 就是只要 becomes 就是隻要, 干擾 becomes 幹擾. The cleanup model writes
-# Traditional Chinese, so its reply is only converted where it still has Simplified characters.
 
 
 @pytest.mark.parametrize(
@@ -438,7 +374,6 @@ def test_finish_cleaned_text_leaves_traditional_chinese_alone(text):
 
 
 def test_opencc_alone_would_corrupt_that_traditional_chinese():
-    # Why the test above matters: these are the errors it guards against.
     assert to_taiwan_traditional("就是只要按 Alt 就可以。") == "就是隻要按 Alt 就可以。"
     assert to_taiwan_traditional("不要干擾他。") == "不要幹擾他。"
 
@@ -475,13 +410,10 @@ def test_finish_cleaned_text_judges_each_sentence_on_its_own():
 
 
 def test_a_conversion_that_changes_the_length_is_taken_whole():
-    # s2twp writes some words with more or fewer characters; the whole word is taken.
     assert textnorm.finish_cleaned_text("這個U盘給你。", []) == "這個隨身碟給你。"
 
 
 def test_the_shared_characters_are_those_of_the_installed_opencc(tmp_path):
-    """_SHARED_CHARACTERS lists the keys of OpenCC's STCharacters that are among their own
-    Traditional forms (只 is 只 or 隻). It was generated from OpenCC 1.4.2; this regenerates it."""
     tool = Path(opencc.__file__).parent / "clib" / "bin" / "opencc_dict.exe"
     table = Path(opencc.__file__).parent / "clib" / "share" / "opencc" / "STCharacters.ocd2"
     if not tool.exists() or not table.exists():
@@ -517,19 +449,12 @@ def test_the_converter_is_created_once(monkeypatch):
     assert len(created) == 1
 
 
-# --- the Chinese variants ---
-# The script and usage follow the Chinese written form the user chose: Taiwan (s2twp, as above),
-# Hong Kong and Cantonese (s2hk), Mainland (t2s), or none at all (no conversion).
-
-
 def test_the_opencc_configurations_the_variants_use_are_installed():
     for config in ("s2twp.json", "s2hk.json", "t2s.json", "tw2sp.json"):
-        opencc.OpenCC(config)  # raises when the configuration is missing
+        opencc.OpenCC(config)
 
 
 def test_to_simplified_converts_characters_and_to_mainland_converts_words_too():
-    # Two ways to one script, to compare texts: by characters (資料 is 资料, the documents) and by
-    # Mainland wording (軟體 is 软件, but 資料 is 数据).
     assert textnorm.to_simplified("這個軟體的資料") == "这个软体的资料"
     assert textnorm.to_mainland("這個軟體的資料") == "这个软件的数据"
     assert textnorm.to_simplified("这个软件") == textnorm.to_mainland("这个软件") == "这个软件"
@@ -611,13 +536,9 @@ def test_an_unknown_variant_is_refused():
         textnorm.normalize_transcript("x", [], chinese="zh-SG")
 
 
-# --- remove_stutters ---
-
-
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        # A Latin word repeated after a comma.
         ("Helion，Helion agent", "Helion agent"),
         ("之後會有 Helion，Helion agents 可以幫我", "之後會有 Helion agents 可以幫我"),
         ("Helion, Helion agent can help", "Helion agent can help"),
@@ -626,21 +547,19 @@ def test_an_unknown_variant_is_refused():
         ("I, I think so", "I think so"),
         ("add a, a retry", "add a retry"),
         ("the API, API key", "the API key"),
-        ("Helion, helion agent", "helion agent"),  # the later spelling stays
-        ("the, the, the config", "the config"),  # a chain
+        ("Helion, helion agent", "helion agent"),
+        ("the, the, the config", "the config"),
         ("don't, don't do it", "don't do it"),
-        # A CJK run of two to four characters repeated after a comma.
         ("任何，任何事情", "任何事情"),
         ("基本上是任何，任何事情它都可以做", "基本上是任何事情它都可以做"),
         ("我覺得這個，這個方案需要再改一下", "我覺得這個方案需要再改一下"),
-        ("我想先把，我想先把這個做完", "我想先把這個做完"),  # four characters
+        ("我想先把，我想先把這個做完", "我想先把這個做完"),
         ("我們現在開始，現在開始吧", "我們現在開始吧"),
         ("任何、任何事情", "任何事情"),
         ("任何, 任何事情", "任何事情"),
         ("任何 ， 任何事情", "任何事情"),
         ("任何，任何，任何事情", "任何事情"),
         ("明日の、明日の会議は三時から", "明日の会議は三時から"),
-        # The text around it is not touched, line breaks included.
         ("第一行\nHelion，Helion agent\n第三行", "第一行\nHelion agent\n第三行"),
         ("任何，任何事情。另外，另外一件事。", "任何事情。另外一件事。"),
     ],
@@ -654,33 +573,27 @@ def test_remove_stutters_drops_the_first_of_an_immediate_repeat_after_a_comma(te
     [
         "",
         "你好。",
-        # A repeat with no comma between is no stutter to this rule.
         "很好很好",
         "謝謝謝謝",
         "Helion Helion agent",
         "任何任何事情",
-        # A comma that is part of a list, not of a stutter.
         "red, green, blue",
         "蘋果、橘子、香蕉",
         "C, C++, Rust",
         "1, 1, 2",
         "x, x",
-        # A partial restart: the second part is not the first part again.
         "我想要，我想先把這個功能做完",
         "the, theory is right",
         "Helion, Helionian",
         "Helion agent, Helion agents",
         "他說要，他說先付訂金",
-        # A single character is no run, and five or more are not touched.
         "好，好",
         "我，我想",
         "我們現在開始，我們現在開始吧",
-        # The words that are said twice on purpose.
         "very, very good",
         "no, no, no",
         "Yes, yes, I know",
         "bye, bye",
-        # Not at the same place of the line: another line is another sentence.
         "Helion,\nHelion agent",
         "任何，\n任何事情",
     ],
@@ -709,10 +622,6 @@ def test_public_progress_never_exposes_a_reply_envelope(text, expected):
     assert textnorm.public_line(text, "zh-TW") == expected
 
 
-# --- respell_dictionary_words ------------------------------------------------------------------
-# A dictionary and what a dictation pasted: speech-to-text heard 「pine bot」 as "Pinebot.", a piece of
-# its own that it capitalized.
-
 OWNER_WORDS = ["pinebot", "GitHub", "computer use", "OpenRouter", "Space", "claude", "kelvr", "Telegram"]
 
 
@@ -729,12 +638,10 @@ OWNER_WORDS = ["pinebot", "GitHub", "computer use", "OpenRouter", "Space", "clau
         ("用 Kelvr 開兩個分頁", "用 kelvr 開兩個分頁"),
         ("「Telegram」傳給我", "「Telegram」傳給我"),
         ("（tele gram）傳給我", "（Telegram）傳給我"),
-        # Misspelt the way speech-to-text writes a name it does not know (their history).
         ("我記得 Pinebat 是可以自己喚醒自己的", "我記得 pinebot 是可以自己喚醒自己的"),
         ("你這邊的話就是跟Pine Bus一樣，設計是滑鼠滾輪往下", "你這邊的話就是跟pinebot一樣，設計是滑鼠滾輪往下"),
         ("你可以看一下Pinebox是怎麼做的", "你可以看一下pinebot是怎麼做的"),
         ("幫我用 Kelver 開兩個分頁", "幫我用 kelvr 開兩個分頁"),
-        # A plural keeps its ending (R-DICT-SPELL-02).
         ("像是Pinebots這樣子", "像是pinebots這樣子"),
         ("跟 Pine Bots 一樣", "跟 pinebots 一樣"),
         ("接上 OpenRouters 就好", "接上 OpenRouters 就好"),
@@ -748,27 +655,17 @@ def test_a_dictionary_word_inside_chinese_is_written_as_the_dictionary_spells_it
 @pytest.mark.parametrize(
     "text",
     [
-        # English text keeps the case of its sentence.
         "Leave some space for the title",
         "Pinebot is what we are building",
-        # A word next to other Latin words is part of a phrase or an address.
         "上傳到 github.com 就好",
         "用 Claude Code 寫",
         "打開 Space key 的設定",
-        # Not the word: letters of a longer word, a word too far from any.
         "我的iCloud空間", "我記得 Pine 是可以的", "上傳到 Drive 就好",
-        # A longer word that holds a dictionary word, or is held by one, is right as it stands
-        # (R-DICT-SPELL-02): SpaceX is no misspelling of Space.
         "我看了 SpaceX 的發射", "那個 Spacer 很好用", "跟 Spaced 一樣",
-        # A word in lower case is ordinary English the speaker said.
         "幫我用 kelver 開兩個分頁", "跟 grabbot 一樣",
-        # A word of the dictionary is never another one's misspelling.
         "接上 Telegram 跟 Space 就好",
-        # Short dictionary words have too many real words a letter away.
         "設定 Crop 的時間",
-        # A split is joined only from words that are no function words.
         "我想要 type less",
-        # Already as the dictionary spells it.
         "看一下 pinebot 是怎麼做的",
     ],
 )
@@ -781,10 +678,6 @@ def test_the_first_word_of_the_dictionary_wins_two_that_spell_alike():
     assert textnorm.respell_dictionary_words("用 Claude 寫", ["CLAUDE", "claude"]) == "用 CLAUDE 寫"
     assert textnorm.respell_dictionary_words("用 Claude 寫", []) == "用 Claude 寫"
     assert textnorm.respell_dictionary_words("用 拉菲爾 寫", ["拉斐爾"]) == "用 拉菲爾 寫"
-
-
-# R-DICT-SPELL-02: a real word is a misspelling of a dictionary word only where the dictionary
-# records it. "Cloud" is Claude for the owner who corrected it, and a cloud for everybody else.
 
 
 def test_a_real_word_is_respelled_only_where_it_is_on_record():
@@ -800,22 +693,15 @@ def test_a_real_word_is_respelled_only_where_it_is_on_record():
 @pytest.mark.parametrize(
     ("text", "words", "forms"),
     [
-        # English text keeps its words.
         ("Move it to the Cloud for a while", ["claude"], [("Cloud", "claude")]),
-        # A form needs four letters, to sound or look like its word, and to be no dictionary word.
         ("那個 box 很大", ["bot"], [("box", "bot")]),
         ("用 Apple 打開", ["claude"], [("Apple", "claude")]),
         ("接上 Cloud 就好", ["claude", "Cloud"], [("Cloud", "claude")]),
-        # A part of a longer word is not the form.
         ("我的iCloud空間", ["claude"], [("Cloud", "claude")]),
     ],
 )
 def test_a_recorded_form_is_taken_only_as_evidence_that_holds(text, words, forms):
     assert textnorm.respell_dictionary_words(text, words, forms) == text
-
-
-# R-DICT-KANA-01: the cleanup model gave a Chinese dictation back unchanged, in Simplified
-# characters, and a kana in it kept the whole text from the conversion.
 
 
 @pytest.mark.parametrize("chinese", ["zh-TW", "zh-HK", "yue-HK"])

@@ -1,4 +1,3 @@
-/** Preview only server metadata; secret values never return from the core. */
 import * as api from "./api";
 import { t } from "./i18n";
 import { describeError } from "./format";

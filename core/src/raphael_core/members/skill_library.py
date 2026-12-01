@@ -1,8 +1,3 @@
-"""Local skill packages and the shared view of the existing capability store.
-
-Import is a bounded file copy. It never loads plugin configuration or runs code.
-"""
-
 import asyncio
 import hashlib
 import json
@@ -17,26 +12,19 @@ from .skill_errors import oversized_package, too_many_files
 from .store import MemberError
 
 SHARED = -1
-# What an import may hold is bounded only by what would keep the app busy for good: an ordinary skill or plugin, assets and
-# all, is far below each of these. Whatever crosses one is refused with the file, its size and the limit (skill_errors.py).
-MAX_PACKAGE_BYTES = 256 * 1024 * 1024  # the files one import holds in memory
-MAX_PACKAGE_FILES = 100_000  # the files one import holds
-MAX_ARCHIVE_ENTRIES = 200_000  # the entries an archive may list, however few of them are taken
-MAX_UPLOAD_BYTES = 128 * 1024 * 1024  # a file the window reads and sends (base64 in one message); the folder has none
-MAX_SCAN_ENTRIES = 2_000_000  # what the walk of a picked folder looks at to find skills
-MAX_DISCOVERY_DEPTH = 64  # folders below the one picked
-# What the automatic list of installed skills and plugins scans (the owner picks nothing there).
+MAX_PACKAGE_BYTES = 256 * 1024 * 1024
+MAX_PACKAGE_FILES = 100_000
+MAX_ARCHIVE_ENTRIES = 200_000
+MAX_UPLOAD_BYTES = 128 * 1024 * 1024
+MAX_SCAN_ENTRIES = 2_000_000
+MAX_DISCOVERY_DEPTH = 64
 MAX_DISCOVERY_ENTRIES = 20000
-# Never part of a skill: what a tool, a run or an operating system leaves in a folder.
-# What macOS leaves beside every file it archives or indexes is among it: Finder's `__MACOSX` folder and the `._name` files
-# (AppleDouble, binary) of a ZIP or a tar made on a Mac, `.DS_Store`, and the folders of a volume.
 JUNK_FOLDERS = frozenset({"node_modules", "__pycache__", "__macosx", ".git", ".appledouble", ".spotlight-v100", ".trashes",
                           ".fseventsd", ".temporaryitems"})
 JUNK_FILES = frozenset({".ds_store", "thumbs.db", "desktop.ini", ".localized"})
 
 
 def junk(path):
-    """Whether a path (a name, or a `/` path) is such a leftover and so no part of a skill."""
     parts = path.replace("\\", "/").split("/")
     last = parts[-1].casefold()
     return (any(part.casefold() in JUNK_FOLDERS for part in parts[:-1]) or last in JUNK_FILES or last in JUNK_FOLDERS
@@ -49,7 +37,6 @@ class SkillHomes(BotHomes):
 
 
 async def stage_files(write, *args, discard):
-    """A cancelled caller cannot publish staged files, even if the writer is still running."""
     worker = asyncio.create_task(asyncio.to_thread(write, *args))
     try:
         return await asyncio.shield(worker)
@@ -70,7 +57,6 @@ def linked(path):
 
 
 def package(folder, *, installed=False, cached=False):
-    """Take one bounded snapshot, copying only verified files and in-folder file aliases."""
     from .skill_sources import folder_snapshot
 
     try:
@@ -81,8 +67,6 @@ def package(folder, *, installed=False, cached=False):
 
 
 def walk(folder, remaining, *, strict=False, hidden=False):
-    """Bound directory enumeration and let discovery prune an entire skill subtree. A folder the owner picked is searched
-    through its hidden folders too (`.claude/skills`), never through what `junk` names."""
     pending = [(folder, 0)]
     while pending:
         directory, depth = pending.pop()
@@ -118,7 +102,6 @@ def walk(folder, remaining, *, strict=False, hidden=False):
 
 
 def fingerprint(folder, remaining=None):
-    """Fingerprint visible package metadata without opening any file bodies."""
     digest = hashlib.sha256()
     files, size = [], 0
     for _, _, entries in walk(folder, remaining if remaining is not None else [MAX_DISCOVERY_ENTRIES], strict=True):
@@ -160,7 +143,6 @@ def identity(folder, root):
 
 
 def version_key(version):
-    """SemVer precedence, accepting installed caches' legacy major.minor folders too."""
     match = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([\da-zA-Z.-]+))?(?:\+[\da-zA-Z.-]+)?", version)
     if not match:
         return (0, 0, 0, 0, False, ())
@@ -177,7 +159,6 @@ def rank(folder, root):
 
 
 def newest(folder, root):
-    """Resolve this skill across sibling versions, never scan another plugin's files."""
     relative = folder.relative_to(root).parts
     if root.name != "cache" or len(relative) < 3:
         return folder

@@ -1,5 +1,3 @@
-"""Owner-local member covers use the same checked uploads as avatars."""
-
 import asyncio
 import base64
 import json

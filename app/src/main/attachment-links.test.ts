@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// A model writes a markdown link to a file it delivered, by stored id: `[words](attachment:<id>)` (R-MSG-LINK-01).
 import { expect, test } from "vitest";
 import { t } from "./i18n";
 import { attachmentTarget, messageHTML, replyContentHTML } from "./message-content";
@@ -82,7 +81,6 @@ test("a routine's message links the file it delivered in the same turn", () => {
   expect(chip.dataset.id).toBe(ID);
   expect(chip.textContent).toBe("已查核的部分紀錄");
   expect(root.querySelector("[data-message='2']")!.textContent).not.toContain("attachment:");
-  // The file's own card stays where it was.
   expect(root.querySelector(`.attachment-file[data-id="${ID}"]`)).not.toBeNull();
 });
 
@@ -95,7 +93,6 @@ test("a file of an earlier turn of the conversation opens from a later reply, an
   expect([...root.querySelectorAll<HTMLElement>("button[data-attachment-link]")].map(chip => chip.dataset.id)).toEqual([ID]);
   expect(root.textContent).toContain("another");
   expect(root.innerHTML).not.toContain("attachment:");
-  // Without the conversation's files the same turn shows no chip.
   expect(dom(turnHTML(later, emptyTimelineState(), false, look)).querySelector("button[data-attachment-link]")).toBeNull();
 });
 
@@ -106,7 +103,6 @@ test("what the owner attached with a message is known too, a malformed id is not
   expect(knownFiles([badMedia]).size).toBe(0);
 });
 
-// A picture a model links by its stored id, `![words](attachment:<id>)` (R-MSG-LINK-02).
 const PICTURE = "5b6f0c2d9e8a4b71a3c2d1e0f9a8b7c6.png", OTHER_PICTURE = "fedcba9876543210fedcba9876543210.png";
 const pictures = new Map([[PICTURE, { name: "pyramid.png" }]]);
 
@@ -129,7 +125,6 @@ test("a picture the conversation does not have says so in words, with no button 
     expect(root.innerHTML, target).not.toContain("attachment");
   }
   expect(dom(messageHTML(`![](attachment:${OTHER_PICTURE})`, "", true, [], pictures)).textContent).toBe(t("chat.pictureMissingBare"));
-  // A renderer given no files (a group, search, copy) has only the words.
   const bare = dom(messageHTML(`![截圖](attachment:${PICTURE})`, "", true));
   expect(bare.textContent).toBe("截圖");
   expect(bare.querySelector("button")).toBeNull();
@@ -141,7 +136,6 @@ test("a picture link still arriving shows its words, never the part of its targe
 });
 
 test("a reply that links the picture its turn just delivered shows the picture once and the link as its chip", () => {
-  // A real turn's shape: the picture as a media message, then the reply whose last line links it as an image.
   const sent = { seq: 1, kind: "media" as const, at_ms: 1000, text: JSON.stringify({ attachment: { id: PICTURE, name: "pyramid.png", mime: "image/png", size: 82_845 } }) };
   const delivered = turn({ messages: [sent, reply(`找到那一段了。\n\n![影片中的截圖](attachment:${PICTURE})`)] });
   const state = emptyTimelineState();

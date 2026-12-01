@@ -1,5 +1,3 @@
-"""Bounded HTTP transport shared by the work-chat adapters; no response diagnostics escape."""
-
 import asyncio
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
@@ -71,7 +69,6 @@ async def quiet_busy():
 
 
 class PairedHistory:
-    """Keep replay boundaries with the pairing, so removing a pairing also removes its history."""
     config = None
 
     def track(self, config, save):
@@ -79,8 +76,6 @@ class PairedHistory:
         for user in config.allowed:
             if not user.position:
                 user.position = self.started
-                # New pairings already have a position. Only older Slack accounts need
-                # to locate their last outgoing reply before ordinary polling starts.
                 user.find_last_reply = self.kind == "slack" and bool(config.bot_id)
                 save()
 

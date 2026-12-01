@@ -1,5 +1,3 @@
-"""Read only public subscription windows; never create a CLI conversation."""
-
 import asyncio
 import json
 
@@ -16,13 +14,11 @@ async def _local_login(brains, name):
 
 
 async def cached_allowances(brains, quotas):
-    """Use stored windows and local login metadata without starting any CLI process."""
     rows = []
     for name, label in (("codex", "Codex"), ("claude", "Claude"), ("gemini", "Antigravity")):
         command, disconnected, signed_in = await _local_login(brains, name)
         windows = quotas.allowances(name)
         if cli_available(command, signed_in, disconnected) or command and not disconnected and signed_in is None and windows:
-            # The credits last read with the windows: a spent window with credits to draw is not a spent subscription.
             credits = quotas.credits.get(name) if isinstance(getattr(quotas, "credits", None), dict) else None
             rows.append({"id": name, "name": label, "windows": windows, "source": "reported" if windows else "unavailable",
                          **({"credits": credits} if isinstance(credits, dict) else {})})
@@ -44,7 +40,6 @@ async def read_allowances(brains):
 
 
 async def _claude_signed_in(command, environ):
-    """Let the CLI check its OS credential store; retain only the login boolean."""
     child = Child([*command, "auth", "status", "--json"], environ=environ)
     try:
         async with asyncio.timeout(3):

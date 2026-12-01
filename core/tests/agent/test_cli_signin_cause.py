@@ -1,8 +1,3 @@
-"""A subscription CLI that cannot take a turn is told by its true cause, not by one sentence for every cause.
-
-The outputs below are the shapes the three CLIs print when a session ran out, when none was ever made and when an
-unrelated thing failed. Nothing here starts a real CLI, reads a credential or signs in.
-"""
 import asyncio
 import json
 import sys
@@ -18,18 +13,15 @@ from raphael_core.failures import CAUSES, Failure, classify, sign_in_cause
 from raphael_core.ui_languages import LANGUAGES
 
 EXPIRED = [
-    # Claude Code: the OAuth session cannot be renewed, so the API answers 401 and the result packet says so.
     ("claude", {"error": 'Failed to authenticate. API Error: 401 {"type":"error","error":{"type":"authentication_error",'
                          '"message":"OAuth token has expired. Please obtain a new token or refresh your existing token."}} · Please run /login',
                 "status": 401}),
     ("claude", {"error": "Invalid API key · Please run /login"}),
     ("claude", {"error": "API Error: 401 Invalid authentication credentials", "status": 401}),
-    # Codex: its refresh token was used elsewhere, revoked or has run out.
     ("codex", {"message": "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.",
                "codexErrorInfo": "unauthorized"}),
     ("codex", "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header"),
     ("codex", {"message": "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again."}),
-    # Antigravity.
     ("gemini", "Authentication failed: your session has expired. Please sign in again."),
     ("gemini", "Authentication expired. Please log back in."),
 ]
@@ -38,7 +30,6 @@ SIGNED_OUT = [
     ("claude", "Not logged in"),
     ("codex", "Not logged in. Run `codex login` to sign in."),
     ("gemini", "You are not signed in."),
-    # What agy 1.5 says when it finds no sign-in where it keeps one (live, a Mac run with a private home).
     ("gemini", "error getting token source: You are not logged into Antigravity."),
 ]
 OTHER = [
@@ -93,7 +84,6 @@ def test_the_sentence_names_the_tool_and_one_cause_in_every_language():
     for language in LANGUAGES:
         for cause in CAUSES:
             text = Failure("auth_expired", "x", cause=cause).sentence("Claude Code", language)
-            # R-TEXT-01..04: no code, no raw output, no setup path spelled out where a button stands.
             assert "auth_expired" not in text and "/login" not in text and "›" not in text and ">" not in text, text
 
 
@@ -110,7 +100,6 @@ def test_a_cause_reaches_the_turn_only_from_a_subscription_cli_and_without_the_r
     assert turn_failure("auth_expired", "cli:claude:sonnet", failure) == {
         "kind": "auth_expired", "provider": "cli:claude", "resets_at": None, "cause": "expired"}
     assert turn_failure("auth_expired", "cli:claude", Failure("unknown", "x", cause="not_installed"))["cause"] == "not_installed"
-    # An API brain's turn never carries it, and a stored value with nothing known about it loses it.
     assert "cause" not in turn_failure("auth_expired", "openai/gpt-6-luna", failure)
     assert "cause" not in turn_failure("auth_expired", "cli:claude", Failure("auth_expired", "x"))
     assert public_failure({"kind": "auth_expired", "provider": "cli:codex", "resets_at": None, "cause": "other"}) == {
@@ -137,13 +126,11 @@ async def test_a_real_claude_start_with_an_expired_session_ends_in_the_expired_c
 
 
 async def test_a_signed_in_login_that_the_owner_finishes_is_noticed_from_the_process(tmp_path, monkeypatch):
-    """The sign-in is the CLI's own console; Raphael learns that it ended, and how, from the process alone."""
     from raphael_core.agent.cli import discovery
     from .test_cli_brains import SignInProcess
 
     if discovery.os.name != "nt":
         pytest.skip("Windows visible console contract")
-    # A login file exists, as it does after a sign-in that ran out: the plain call only connects it again.
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude" / ".credentials.json").write_text("{}", encoding="utf-8")
     started, events, made = [], [], []
@@ -175,21 +162,18 @@ async def test_a_console_the_owner_closes_is_a_stopped_sign_in_and_a_cancel_is_n
     monkeypatch.setattr(discovery.subprocess, "Popen", lambda *args, **kwargs: made.append(SignInProcess()) or made[-1])
     brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["codex.exe"]})
     brains.login("codex", again=True)
-    made[0].finish(1)  # the window was closed before the sign-in finished
+    made[0].finish(1)
     await _until(lambda: brains._signed.get("codex"))
     assert brains._signed["codex"] == "stopped" and not brains._signing_in("codex")
-    # The next press starts a new one and forgets the last result.
     brains.login("codex", again=True)
     assert brains._signed.get("codex") is None and brains._signing_in("codex")
     assert brains.cancel_login("codex") == {"cancelled": True} and made[1].stopped
     await _until(lambda: "codex" not in brains._signing)
     assert brains._signed.get("codex") is None, "a cancel is no failure to tell"
-    # Cancelling when nothing runs is harmless.
     assert brains.cancel_login("codex") == {"cancelled": True}
 
 
 def test_a_refused_sign_in_is_remembered_until_something_says_it_is_back(tmp_path):
-    """R-CLI-SIGNIN-03: what a routine that starts next is told; nothing here reads what a credential file holds."""
     now = [100.0]
     folder = tmp_path / ".claude"
     folder.mkdir()
@@ -199,20 +183,20 @@ def test_a_refused_sign_in_is_remembered_until_something_says_it_is_back(tmp_pat
     assert brains.sign_in_missing("claude") is None
     brains.sign_in_lost("claude", "expired")
     assert brains.sign_in_missing("claude") == "expired" and brains.sign_in_missing("codex") is None
-    brains.sign_in_lost("claude", "other")  # only the two causes of a sign-in are kept
+    brains.sign_in_lost("claude", "other")
     assert brains.sign_in_missing("claude") == "expired"
-    brains.sign_in_back("claude")  # a run was answered, or a sign-in finished
+    brains.sign_in_back("claude")
     assert brains.sign_in_missing("claude") is None
     brains.sign_in_lost("claude", "signed_out")
     assert brains.sign_in_missing("claude") == "signed_out"
     stamp = credentials.stat().st_mtime_ns
     import os
-    os.utime(credentials, ns=(stamp, stamp + 1_000_000_000))  # signed in anywhere else
+    os.utime(credentials, ns=(stamp, stamp + 1_000_000_000))
     assert brains.sign_in_missing("claude") is None
     brains.sign_in_lost("claude", "expired")
     now[0] += discovery_module.SIGNIN_LOST_S - 1
     assert brains.sign_in_missing("claude") == "expired"
-    now[0] += 2  # after half an hour the CLI is asked itself again
+    now[0] += 2
     assert brains.sign_in_missing("claude") is None
 
 
@@ -227,7 +211,7 @@ async def test_a_sign_in_that_finished_in_the_apps_own_console_clears_the_refusa
     brains = CliBrains(home=tmp_path, environ={}, commands={"claude": ["claude.exe"]})
     brains.sign_in_lost("claude", "expired")
     brains.login("claude", again=True)
-    made[0].finish(1)  # closed before it finished: still refused
+    made[0].finish(1)
     await _until(lambda: brains._signed.get("claude"))
     assert brains.sign_in_missing("claude") == "expired"
     brains.login("claude", again=True)
@@ -264,7 +248,6 @@ async def _claude_row(brains):
 
 
 async def test_the_row_says_which_sign_in_is_lost_until_something_says_it_is_back(tmp_path):
-    """R-CLI-SIGNIN-06: the notice stays after the routine gate's half hour, and a sign-in done anywhere ends it."""
     now = [100.0]
     credentials = _claude_credentials(tmp_path)
     brains = CliBrains(home=tmp_path, environ={}, commands={}, clock=lambda: now[0])
@@ -278,7 +261,7 @@ async def test_the_row_says_which_sign_in_is_lost_until_something_says_it_is_bac
         assert brains.sign_in_missing("claude") is None, "the gate asks the CLI itself again"
         row = await _claude_row(brains)
         assert row["sign_in_lost"] == "signed_out" and next(i for i in (await brains.list())["clis"] if i["id"] == "codex")["sign_in_lost"] is None
-        brains.sign_in_lost("claude", "expired")  # refused again: refreshed
+        brains.sign_in_lost("claude", "expired")
         assert (await _claude_row(brains))["sign_in_lost"] == "expired"
         _signed_in_elsewhere(credentials)
         await brains.check_lost()
@@ -306,14 +289,14 @@ def test_the_app_is_told_when_a_sign_in_becomes_lost_and_when_it_is_back_and_not
     events, back = [], []
     brains = CliBrains(home=tmp_path, environ={}, commands={}, notify=lambda *event: events.append(event))
     brains.on_back.append(back.append)
-    brains.sign_in_back("claude")  # an answered run of a CLI that was never lost says nothing
+    brains.sign_in_back("claude")
     assert events == [] and back == []
     brains.sign_in_lost("claude", "expired")
     assert events == [("brains.changed", {})]
-    brains.sign_in_lost("claude", "expired")  # refused again: refreshed, not told again
+    brains.sign_in_lost("claude", "expired")
     brains.sign_in_lost("claude", "other")
     assert events == [("brains.changed", {})]
-    brains.sign_in_lost("claude", "signed_out")  # another cause is another row
+    brains.sign_in_lost("claude", "signed_out")
     assert len(events) == 2
     brains.sign_in_back("claude")
     assert len(events) == 3 and back == ["claude"]
@@ -336,7 +319,6 @@ def test_a_callback_that_fails_never_reaches_the_cli_path(tmp_path):
 
 
 async def test_nothing_looks_at_the_credentials_while_no_sign_in_is_lost(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-06: about every 10 s off the loop while one is lost; no look at all otherwise."""
     import threading
     monkeypatch.setattr(discovery_module, "SIGNIN_WATCH_S", 0.01)
     credentials = _claude_credentials(tmp_path)
@@ -351,7 +333,7 @@ async def test_nothing_looks_at_the_credentials_while_no_sign_in_is_lost(tmp_pat
         assert looks == [] and brains._lost_watch is None
         brains.sign_in_lost("claude", "expired")
         assert brains._lost_watch is not None
-        looks.clear()  # the one look that records the refusal's own stamp
+        looks.clear()
         await asyncio.sleep(0.1)
         assert looks and {name for name, _ in looks} == {"claude"} and all(thread != main for _, thread in looks), "off the event loop"
         _signed_in_elsewhere(credentials)
@@ -365,8 +347,6 @@ async def test_nothing_looks_at_the_credentials_while_no_sign_in_is_lost(tmp_pat
 
 
 async def test_a_sign_in_done_outside_the_app_shows_within_seconds_while_the_app_is_used(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-09: while the app is used, a CLI that is installed but not signed in has its credentials looked at every
-    few seconds off the loop, so a sign-in in the owner's own terminal shows at once; a signed-in CLI is not looked at."""
     import threading
     monkeypatch.setattr(discovery_module, "SIGNED_OUT_WATCH_S", 0.01)
     events = []
@@ -395,9 +375,6 @@ async def test_a_sign_in_done_outside_the_app_shows_within_seconds_while_the_app
 
 
 async def test_a_read_that_finds_a_cli_newly_signed_out_wakes_the_watch_at_once(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-09: with every CLI signed in the watch waits a minute; a read that then finds one signed out (the
-    owner signed out in a terminal and opened Settings) has it looked at every few seconds from then on, not after that
-    minute (Codex review of #348)."""
     monkeypatch.setattr(discovery_module, "SIGNED_OUT_WATCH_S", 0.01)
     (tmp_path / ".codex").mkdir()
     auth = tmp_path / ".codex" / "auth.json"
@@ -407,7 +384,7 @@ async def test_a_read_that_finds_a_cli_newly_signed_out_wakes_the_watch_at_once(
                        notify=lambda *event: events.append(event))
     try:
         await brains.list()
-        await asyncio.sleep(0.05)  # the watch now waits its minute
+        await asyncio.sleep(0.05)
         auth.unlink()
         listed = await brains.list()
         assert next(item for item in listed["clis"] if item["id"] == "codex")["logged_in"] is False
@@ -420,9 +397,6 @@ async def test_a_read_that_finds_a_cli_newly_signed_out_wakes_the_watch_at_once(
 
 
 async def test_a_sign_in_finished_while_the_clis_are_read_is_still_seen(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-09: a read asks whether the CLI is signed in, then its version. A sign-in finished in between is not in
-    what the read says, and the watch compares with the stamp from before that question, so it is still a change
-    (Codex review of #348)."""
     monkeypatch.setattr(discovery_module, "SIGNED_OUT_WATCH_S", 0.01)
     events = []
     brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["codex.exe"]},
@@ -431,7 +405,7 @@ async def test_a_sign_in_finished_while_the_clis_are_read_is_still_seen(tmp_path
     async def version(name, command):
         if not (tmp_path / ".codex").exists():
             (tmp_path / ".codex").mkdir()
-            (tmp_path / ".codex" / "auth.json").write_text("{}")  # signed in while the read went on
+            (tmp_path / ".codex" / "auth.json").write_text("{}")
         return {"version": "codex 1"}
 
     brains._read_version = version
@@ -451,7 +425,7 @@ async def test_a_cli_not_signed_in_is_no_longer_looked_at_once_the_app_is_left(t
     try:
         await brains.list()
         assert brains._watcher is not None
-        brains._last_used -= 600  # left for longer than the minute's read is kept up
+        brains._last_used -= 600
         await _until(lambda: brains._watcher is None)
     finally:
         await brains.aclose()
@@ -469,10 +443,10 @@ async def test_a_sign_in_that_finished_in_the_apps_console_cleans_up_even_with_n
     brains.on_back.append(back.append)
     try:
         brains.login("claude", again=True)
-        made[0].finish(1)  # closed before it finished: nothing is back
+        made[0].finish(1)
         await _until(lambda: brains._signed.get("claude") == "stopped")
         assert back == []
-        brains.login("claude", again=True)  # a restart forgot the refusal: no record is held
+        brains.login("claude", again=True)
         made[1].finish(0)
         await _until(lambda: brains._signed.get("claude") == "done")
         assert back == ["claude"] and brains.sign_in_cause("claude") is None
@@ -481,8 +455,6 @@ async def test_a_sign_in_that_finished_in_the_apps_console_cleans_up_even_with_n
 
 
 def test_claude_codes_sign_in_in_the_mac_keychain_is_a_sign_in(tmp_path):
-    """R-CLI-SIGNIN-04: on a Mac Claude Code keeps its sign-in in the Keychain, not in a file; whether the item is there
-    is all that is asked, and a look stands for KEYCHAIN_TTL_S."""
     now = [100.0]
     item = ["mdat 1"]
     looks = []
@@ -491,17 +463,15 @@ def test_claude_codes_sign_in_in_the_mac_keychain_is_a_sign_in(tmp_path):
         return item[0]
     brains = CliBrains(home=tmp_path, environ={}, commands={"claude": ["claude"]}, clock=lambda: now[0], keychain=keychain)
     assert brains.logged_in("claude") is True and brains.available("claude")
-    assert brains.logged_in("claude") is True and len(looks) == 1  # the look stands
-    item[0] = None  # `claude auth logout` removed it
+    assert brains.logged_in("claude") is True and len(looks) == 1
+    item[0] = None
     now[0] += discovery_module.KEYCHAIN_TTL_S
     assert brains.logged_in("claude") is None and not brains.available("claude")
-    # The Keychain is Claude Code's alone: the other CLIs keep files.
     item[0] = "mdat 2"
     assert brains.logged_in("codex") is False
 
 
 def test_a_sign_in_done_anywhere_on_a_mac_moves_the_keychain_stamp(tmp_path):
-    """R-CLI-SIGNIN-03 on a Mac: the refusal ends when Claude Code's Keychain item changes (its date, never its secret)."""
     item = ["mdat 1"]
     brains = CliBrains(home=tmp_path, environ={}, commands={"claude": ["claude"]}, keychain=lambda: item[0])
     brains.sign_in_lost("claude", "expired")
@@ -537,9 +507,6 @@ def test_the_keychain_is_asked_for_attributes_alone(monkeypatch):
 @pytest.mark.parametrize("stamp", ['"mdat"<timedate>=0x3230  "20261125114948Z\\000"', 133_000_000],
                          ids=["mac-keychain", "windows-credential-manager"])
 def test_antigravitys_sign_in_in_the_systems_store_is_a_sign_in(tmp_path, stamp):
-    """R-CLI-SIGNIN-05 (#283): Antigravity CLI 1.5 keeps its Google sign-in in the system's store, the Keychain on a Mac and
-    Credential Manager on Windows, never in ~/.gemini; the item being there is the sign-in, a look stands for KEYCHAIN_TTL_S,
-    and its date moves the credential stamp. The same on both: a signed-in agy reads 未登入 on neither."""
     now = [100.0]
     item = [stamp]
     looks = []
@@ -548,35 +515,31 @@ def test_antigravitys_sign_in_in_the_systems_store_is_a_sign_in(tmp_path, stamp)
         return item[0]
     brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": ["agy"]}, clock=lambda: now[0], credentials=credentials)
     assert brains.logged_in("gemini") is True and brains.available("gemini")
-    assert brains.logged_in("gemini") is True and len(looks) == 1  # the look stands
+    assert brains.logged_in("gemini") is True and len(looks) == 1
     brains.sign_in_lost("gemini", "expired")
     assert brains.sign_in_missing("gemini") == "expired"
-    item[0] = f"{stamp} again"  # signed in again in a terminal
+    item[0] = f"{stamp} again"
     assert brains.sign_in_missing("gemini") is None
-    item[0] = None  # signed out
+    item[0] = None
     now[0] += discovery_module.KEYCHAIN_TTL_S
     assert brains.logged_in("gemini") is False and not brains.available("gemini")
-    # The store holds Antigravity's sign-in alone here: the other CLIs keep files.
     item[0] = stamp
     assert brains.logged_in("codex") is False
 
 
 def test_only_the_owners_own_home_asks_the_systems_store_for_antigravity(tmp_path, monkeypatch):
-    """R-CLI-SIGNIN-05: the Keychain on a Mac, Credential Manager on Windows, and nothing for a home that is not the owner's."""
     monkeypatch.setattr(discovery_module.sys, "platform", "win32")
     assert discovery_module.owners_credentials(tmp_path) is None
     assert discovery_module.owners_credentials(None) is discovery_module.credential_stamp
     monkeypatch.setattr(discovery_module.sys, "platform", "darwin")
     assert discovery_module.owners_credentials(tmp_path) is None
     assert discovery_module.owners_credentials(None) is discovery_module.antigravity_keychain_stamp
-    assert discovery_module.credential_stamp() is None  # Credential Manager is asked only on Windows
+    assert discovery_module.credential_stamp() is None
     monkeypatch.setattr(discovery_module.sys, "platform", "linux")
     assert discovery_module.owners_credentials(None) is None
 
 
 def test_the_keychain_is_asked_for_antigravitys_item_by_its_service_and_account_alone(monkeypatch):
-    """R-CLI-SIGNIN-05: agy's item is the password item of service `gemini` and account `antigravity`; its attributes alone
-    are asked for, never its secret (no `-g` or `-w`)."""
     calls = []
     class Found:
         returncode = 0
@@ -589,11 +552,9 @@ def test_the_keychain_is_asked_for_antigravitys_item_by_its_service_and_account_
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the Keychain is a Mac's")
 def test_the_keychain_without_the_item_says_none():
-    """Asking for an item nobody wrote finds nothing; only attributes are ever asked for, never a secret."""
     assert discovery_module.keychain_stamp("raphael-test-no-such-item", "nobody") is None
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Credential Manager is Windows'")
 def test_credential_manager_without_the_item_says_none():
-    """Asking for a target nobody wrote lists nothing; only attributes are ever listed, never a secret."""
     assert discovery_module.credential_stamp("raphael-test-no-such-credential*") is None

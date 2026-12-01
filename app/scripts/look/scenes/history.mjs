@@ -2,7 +2,6 @@ import { scene, type, wait, room, check, key, ime } from "./steps.mjs";
 
 const field = ".composer .cmp-input";
 const focus = selector => ({ action: "focus", selector });
-// What the owner typed, newest first, as the core lists it (agent.history.sent): one with an address, so that a recalled line shows its chip.
 const typedHistory = ["請 @小森 看一下這份報告", "整理這週的研究重點", "明天早上要帶傘嗎？"];
 const draft = "還沒寫完的草稿";
 

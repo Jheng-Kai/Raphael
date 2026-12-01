@@ -1,5 +1,3 @@
-"""Own-server cards use the owner's form and the real hub, with in-process MCP only."""
-
 import json
 
 import pytest
@@ -42,7 +40,7 @@ async def test_n8n_conversation_card_keeps_fields_out_of_the_model_and_retries(
     view = cards.view(card)
     assert view["needs"] == "own_server"
     assert [(f["name"], f["secret"], f["required"]) for f in view["fields"]] == [("url", False, True), ("token", True, True)]
-    assert not hub._config.servers()  # A model call only shows a card.
+    assert not hub._config.servers()
     calls = []
     real_call = router.call
     async def record(method, params=None):
@@ -51,7 +49,7 @@ async def test_n8n_conversation_card_keeps_fields_out_of_the_model_and_retries(
     router.call = record
     client.chats = [chat("Could not connect to n8n. Check the address and token in the card, then try again.")]
     await router.call("integrations.card_connect", {"id": card.id, "fields": {"url": ADDRESS, "token": TOKEN}})
-    await cards.idle()  # No fake server yet: a real list-tools failure.
+    await cards.idle()
     failed_card = cards.store.get(card.id)
     assert failed_card.state == "failed"
     assert "Try again" in cards.view(failed_card)["error_message"]

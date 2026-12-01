@@ -1,9 +1,3 @@
-"""Direct media endpoints behind Generation's existing gate, ledger and store.
-
-The model reference must be set explicitly (``@service:provider/model``).
-No default model, live discovery, subscription borrowing or provider fallback.
-"""
-
 import asyncio
 import re
 from urllib.parse import urlsplit
@@ -58,7 +52,7 @@ async def _cancel(http, service, method, url, headers):
         async with asyncio.timeout(5):
             await request(http, service, method, url, headers=headers, timeout=5)
     except Exception:
-        pass  # Local cancellation is authoritative even when the remote job has finished.
+        pass
 
 
 async def generate(kind, service, model, prompt, *, http, key, asset, raw_asset, charge, progress=None, poll_seconds=1, square=False):
@@ -131,7 +125,6 @@ async def generate(kind, service, model, prompt, *, http, key, asset, raw_asset,
             return await asset(result["url"], kind)
         except (KeyError, IndexError, TypeError, ValueError, StopIteration):
             raise ServiceError("bad_response", service=service) from None
-    # DeepInfra's OpenAI multipart API and OpenRouter's JSON API share job states.
     data = await json_request(http, service, "POST", base + "/videos", headers=headers,
         **({"json": {"model": model, "prompt": prompt}} if service == "openrouter" else
            {"files": {"model": (None, model), "prompt": (None, prompt)}}))

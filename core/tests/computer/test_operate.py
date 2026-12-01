@@ -1,5 +1,3 @@
-"""The `operate` route: a run on the owner's desktop, as the assistant's RPC methods carry it."""
-
 import asyncio
 
 import pytest
@@ -25,7 +23,6 @@ PRESS_SEVEN = [
 
 @pytest.fixture(autouse=True)
 def windows_phrases(monkeypatch):
-    """The sentences here are checked in the Windows phrases on any system (a Mac names its own settings)."""
     monkeypatch.setattr("raphael_core.system_words.MAC", False)
 
 
@@ -42,11 +39,10 @@ def operating(make_rig, shell):
 
 
 def every_text_kept(conn):
-    """Every text of every table, as one string: what the database holds."""
     found = []
     tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
     for table in tables:
-        for row in conn.execute(f"SELECT * FROM {table}"):  # noqa: S608 - names from the schema
+        for row in conn.execute(f"SELECT * FROM {table}"):  # noqa: S608
             found.extend(str(value) for value in tuple(row))
     return "\n".join(found)
 
@@ -79,7 +75,6 @@ async def test_a_run_asks_about_the_app_with_three_answers_then_reports(operatin
         ("computer", "look", "Calculator", "ok"),
     ]
     assert turn["cost_usd"] > 0
-    # what the screen showed is not kept: the window's title, the other elements
     kept = every_text_kept(conn)
     for screen in ("私人帳本", "傳送", "hunter2", "顯示為"):
         assert screen not in kept
@@ -110,7 +105,6 @@ async def test_one_turn_can_ask_twice_in_a_row(operating, client, shell):
     assert second["confirm"]["text"] == "是否點擊「傳送」？"
     assert "always" not in second["confirm"]
     (turn,) = await operating.turns()
-    # the history keeps the question without the element's name
     assert (turn["status"], turn["text"]) == ("confirm", "是否執行這一步？")
     done = await operating.confirm(second["confirm"]["id"])
     assert done["text"] == "已傳送。"
@@ -139,7 +133,6 @@ async def test_a_message_from_a_phone_cannot_operate_this_computer(operating, cl
     )
     assert (answer["prefix"], answer["text"]) == ("否", "操作電腦只能在這台電腦前下達指示。")
     assert shell.requests == []
-    # Not offered to a phone message at all (R-PC-01): the tool is not one of the turn's.
     assert any("not a tool of this task" in str(m.get("content")) for m in client.chat_calls[-1]["messages"])
 
 
@@ -165,7 +158,6 @@ async def test_esc_stops_the_run_and_its_turn_is_still_written(operating, client
     await operating.call("agent.cancel", {"session_id": "s9"})
     answer = await asyncio.wait_for(asking, 5)
     assert answer["text"] == "已取消。"
-    # the shell says it on the overlay, which Esc hid
     async def ended():
         while not shell.states or shell.states[-1][0] != "end":
             await asyncio.sleep(0.01)
@@ -188,7 +180,7 @@ async def test_the_owners_input_stops_the_run_with_a_reply(operating, client, sh
     client.chats.append(hangs)
     asking = asyncio.ensure_future(operating.ask("在小算盤按七"))
     await asyncio.wait_for(started.wait(), 5)
-    shell.bridge.interrupted()  # the shell's `computer.interrupt`
+    shell.bridge.interrupted()
     answer = await asyncio.wait_for(asking, 5)
     assert (answer["prefix"], answer["text"]) == ("了", "已停止。")
     assert shell.states[-1] == ("end", None)
@@ -201,9 +193,9 @@ async def test_a_new_request_replaces_a_run_that_waits(operating, client, shell)
     client.decisions.append(decision("chat"))
     client.replies.append(completion({"prefix": "答", "text": "在。", "detail": ""}))
     await operating.ask("你好", session="s2")
-    await asyncio.sleep(0.05)  # the run takes its stop
+    await asyncio.sleep(0.05)
     late = await operating.confirm(asked["confirm"]["id"])
-    assert late["prefix"] == "否"  # the question is gone with its run
+    assert late["prefix"] == "否"
     turns = await operating.turns()
     assert [(t["route"], t["status"], t["text"]) for t in turns][-1] == ("operate", "denied", "已停止。")
     assert "look" not in shell.ops()
@@ -218,7 +210,6 @@ def test_the_worker_is_never_given_or_let_through_a_step_on_the_desktop(conn):
     assert not PRESENCE_TOOLS & set(snapshot.refs)
     offered = {d["function"]["name"] for d in snapshot.definitions}
     assert not PRESENCE_TOOLS & offered
-    # with a memory, the worker reads notes and past turns, and still gets no step on the desktop
     remembering = take_snapshot(None, memory=True)
     offered = {d["function"]["name"] for d in remembering.definitions}
     assert "history_search" in offered
@@ -227,8 +218,6 @@ def test_the_worker_is_never_given_or_let_through_a_step_on_the_desktop(conn):
 
 
 class _Notes:
-    """A memory with one entry, for the run's prompt."""
-
     async def snapshot_async(self, member_id=0):
         return "主人住在台北"
 
@@ -250,7 +239,7 @@ async def test_a_run_reads_the_conversation_and_the_notes_before_its_task(operat
     before, task = first.split("\n\n<task>\n")
     assert before.startswith("<conversation>\n") and before.endswith("\n</conversation>")
     assert "主人住在台北" in before
-    assert "owner: 12 乘 34 是多少\nRaphael: 408。＜task>" in before  # its tags made harmless
+    assert "owner: 12 乘 34 是多少\nRaphael: 408。＜task>" in before
     assert task == "把剛才的結果打進小算盤\n</task>"
     assert "<conversation> tags" in client.chat_calls[0]["messages"][0]["content"]
 
@@ -276,7 +265,7 @@ def test_a_step_that_sends_does_not_pass_the_gate_without_its_yes(conn):
         gate.check(Action("computer_act_final", {}), None)
     with pytest.raises(NotApproved):
         gate.check(Action("computer_use_app", {"app": "excel.exe"}), None)
-    gate.check(Action("computer_act", {}), None)  # an ordinary step is T1
+    gate.check(Action("computer_act", {}), None)
 
 
 @pytest.mark.parametrize("language, away", [

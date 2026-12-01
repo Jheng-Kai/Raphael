@@ -1,8 +1,3 @@
-"""A loop-owned inbox; admission and its final drain share one event-loop boundary.
-
-"""
-
-
 def harness_message(content):
     return {"role": "user", "content": content, "harness_note": True}
 
@@ -56,9 +51,6 @@ class OwnerInput:
         return [ticket for ticket in self._tickets if ticket is not None]
 
     def set_aside(self):
-        """Close without reading, as a turn that hands its work off ends: the words that came with no ticket are given back
-        to be kept with the turn, and those with one stay unread, for their conversation's inbox to take back as a turn of
-        their own."""
         self.closed = True
         untracked = [message for message, ticket in zip(self.pending, self._tickets) if ticket is None]
         kept = [(message, ticket) for message, ticket in zip(self.pending, self._tickets) if ticket is not None]
@@ -67,7 +59,6 @@ class OwnerInput:
         return untracked
 
     def withdraw(self, ticket):
-        """Take the words of `ticket` back before the model reads them. Whether they were still here, unread."""
         kept = [(message, key) for message, key in zip(self.pending, self._tickets) if key != ticket]
         withdrawn = len(kept) != len(self.pending)
         self.pending = [message for message, _ in kept]

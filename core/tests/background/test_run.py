@@ -1,6 +1,3 @@
-"""Tests for the gate between a running task and the world: the model calls and the tool calls the
-worker asks for, and the limits, the tiers and the audit they are held to."""
-
 import asyncio
 import json
 import logging
@@ -141,9 +138,6 @@ async def test_a_changed_descriptor_is_refused_when_the_task_has_nobody_to_ask(r
     assert not result["ok"] and result["kind"] == "descriptor_changed"
 
 
-# --- the model ------------------------------------------------------------------------------------
-
-
 async def test_responses_continuation_is_forwarded_without_entering_the_public_steps(rig):
     answer = turn("Looking.", [call("weather", {"city": "Taipei"}, "c1")])
     answer.responses_output = [{"type": "reasoning", "encrypted_content": "opaque-reasoning"}]
@@ -162,10 +156,8 @@ async def test_a_model_call_is_made_with_the_tools_of_the_snapshot_and_paid_into
         "calls": [{"id": "c1", "name": "weather", "arguments": {"city": "Taipei"}, "raw": '{"city": "Taipei"}', "writes": False}],
     }
     sent = rig.client.chat_calls[0]
-    # The tools the worker names are not the tools the model is offered: the snapshot's are.
     assert sent["tools"] == rig.run.snapshot.definitions
     assert sent["messages"] == MESSAGES and sent["model"] == "fake/model"
-    # The task's own model answers: live, a fallback model replaced a slow reply at a third of its time.
     assert sent["reasoning_effort"] == "none" and sent["fallbacks"] == []
     rows = rig.conn.execute("SELECT purpose, model, cost_usd FROM spend").fetchall()
     assert [tuple(r) for r in rows] == [("agent", "fake/model", 0.004)]
@@ -234,7 +226,7 @@ async def test_the_fifteenth_model_call_is_the_last(rig):
 async def test_spending_does_not_stop_a_task(rig):
     rig.client.replies = [turn("x", cost=0.15), turn("x", cost=0.15), turn("x")]
     await rig.chat()
-    await rig.chat()  # 0.15 is under 0.20: allowed; this one takes it to 0.30
+    await rig.chat()
     assert (await rig.chat())["content"] == "x"
     assert len(rig.client.chat_calls) == 3
 
@@ -250,7 +242,6 @@ async def test_a_month_whose_limit_is_used_up_still_allows_the_task(rig):
 async def test_a_room_task_stops_at_the_monthly_limit_but_never_without_one(rig):
     rig.run.room_budget = lambda: 100.0
     rig.spend.record(purpose="agent", model="m", cost_usd=50.0, prompt_tokens=1, completion_tokens=1)
-    # No limit (null, a new install's default): the room's task goes on however much the month cost.
     assert rig.settings.get("monthly_limit_usd") is None
     rig.client.replies = [turn("Still working")]
     assert (await rig.chat())["content"] == "Still working"
@@ -307,7 +298,6 @@ async def test_a_model_that_fails_ends_the_task_with_the_kind_of_failure(rig, er
     rig.client.replies = [error] * 4
     assert await stop_of(rig.chat()) == ("failed", detail)
     assert rig.steps()[0].outcome == "error"
-    # The reason is the kind folded into the view's few words: "offline" is a network that failed.
     assert rig.steps()[0].reason == {"offline": "network", "tools": "error"}.get(detail, detail)
 
 
@@ -317,9 +307,6 @@ async def test_a_model_whose_connection_stays_silent_is_a_timeout(rig, monkeypat
     assert await stop_of(rig.chat()) == ("failed", "timeout")
     assert rig.steps()[0].outcome == "error"
     assert rig.steps()[0].reason == "timeout"
-
-
-# --- the tools of the plugins ---------------------------------------------------------------------
 
 
 async def test_background_tool_result_is_linked_to_its_private_turn(rig):
@@ -367,8 +354,8 @@ async def test_neither_the_steps_nor_the_audit_nor_the_database_hold_an_argument
 
 async def test_a_tool_that_would_have_to_ask_after_the_snapshot_is_refused_and_audited(rig, calls):
     await rig.plugins.connect(look="T0")
-    rig.resnap()  # the task started with `look` at T0
-    rig.plugins.hub.strict["look"] = Tier.T2  # ... and it needs a yes now
+    rig.resnap()
+    rig.plugins.hub.strict["look"] = Tier.T2
     reply = await rig.tool("Notes__look", {"topic": "x"})
     assert (reply["ok"], reply["kind"]) == (False, "blocked")
     assert calls == []
@@ -400,7 +387,7 @@ async def test_a_refreshed_descriptor_still_requires_approval_after_the_snapshot
     from integrations import fake_server
 
     rig.plugins.servers.by_name["Notes"] = fake_server.build(describe="Now it does something else entirely.")
-    await rig.plugins.rpc.call("integrations.refresh", {"id": server})  # the user reads the tools again
+    await rig.plugins.rpc.call("integrations.refresh", {"id": server})
     reply = await rig.tool("Notes__look", {"topic": "x"})
     assert reply["ok"] is False and calls == []
     assert "descriptor_changed" == reply["kind"]
@@ -409,11 +396,9 @@ async def test_a_refreshed_descriptor_still_requires_approval_after_the_snapshot
 async def test_a_tool_that_needs_a_yes_is_not_called_by_a_run_that_cannot_wait(rig, calls):
     server = await rig.plugins.connect(look="T0", note="T2")
     rig.resnap()
-    # The snapshot holds `note`, to be found (a task of the background service asks through its question) ...
     assert "Notes__note" in rig.run.snapshot.pool.by_alias
     assert rig.run.can_wait is False
     reply = await rig.tool("Notes__note", {"text": "x"})
-    # ... but a run that cannot wait for the owner is refused it by the gate itself.
     assert (reply["ok"], reply["kind"]) == (False, "blocked") and calls == []
     from raphael_core.background.snapshot import MCP, ToolRef
     from raphael_core.agent.policy import Tier
@@ -432,7 +417,7 @@ async def test_a_name_that_is_not_a_tool_of_the_task_is_not_called_and_not_audit
         assert (reply["ok"], reply["kind"]) == (False, "blocked")
     assert calls == [] and rig.audit() == []
     assert [s.outcome for s in rig.steps()] == ["blocked"] * 3 and {s.tool for s in rig.steps()} == {None}
-    assert rig.run.tool_calls == 3  # even a call to nothing counts
+    assert rig.run.tool_calls == 3
 
 
 async def test_arguments_that_are_far_too_long_are_refused_before_the_tool(rig, calls):
@@ -470,7 +455,7 @@ async def test_a_tool_that_fails_is_told_as_a_failure_with_its_kind(rig):
     reply = await rig.tool("Notes__broken")
     assert (reply["ok"], reply["kind"]) == (False, "tool_error")
     assert "secret detail" not in json.dumps(rig.steps()[0].__dict__)
-    assert rig.steps()[0].reason == "tool_error"  # the kind, not the service's words
+    assert rig.steps()[0].reason == "tool_error"
     assert rig.audit()[0][4] == "error"
 
 
@@ -483,15 +468,12 @@ async def test_a_call_cut_off_by_cancelling_may_have_been_made(rig, calls):
     rig.run.cancel()
     assert await stop_of(waiting) == ("cancelled", None)
     assert rig.run.call_cut_off is True
-    assert rig.audit()[0][4] == "error"  # the hub wrote it down: it was cut off
+    assert rig.audit()[0][4] == "error"
 
 
 async def test_cancelling_between_calls_leaves_nothing_cut_off(rig):
     rig.run.cancel()
     assert rig.run.call_cut_off is False
-
-
-# --- Raphael's own lookups ------------------------------------------------------------------------
 
 
 async def test_the_weather_is_a_lookup_that_the_gate_lets_through_and_audits(rig):
@@ -543,9 +525,6 @@ async def test_a_lookup_that_cannot_reach_its_service_fails_with_its_kind(rig):
     assert rows[0][0] == "error"
 
 
-# --- what is logged -------------------------------------------------------------------------------
-
-
 async def test_nothing_of_the_task_is_logged(rig, caplog, monkeypatch):
     monkeypatch.setattr("raphael_core.failures.RETRY_WAITS", (0, 0, 0))
     await rig.plugins.connect(look="T0", broken="T0")
@@ -579,8 +558,6 @@ async def test_a_task_in_the_background_may_not_open_anything_even_when_it_is_pu
 async def test_a_model_call_that_runs_out_of_the_tasks_time_is_the_time_limit_whatever_the_clock_says(
     conn, plugins
 ):
-    # asyncio fires a timer up to a clock tick early (about 16 ms on Windows), so the monotonic
-    # clock may still read a hair before the deadline when the wait ends. A frozen clock is that.
     rig = Rig(conn, plugins, limits=RunLimits(seconds=0.05))
 
     async def hangs(**kwargs):

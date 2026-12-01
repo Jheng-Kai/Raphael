@@ -108,7 +108,6 @@ describe("focused-window hotkeys", () => {
   test("AltRight+T tidies once, swallows its release and repeats, and the Right Alt still lets go", () => {
     const withTidy = { ...defaults, tidy_keys: ["AltRight+T"] };
     const alt = reduceHotkey(emptyHotkeyState(), key("AltRight"), withTidy);
-    // the Right Alt goes down first and starts a dictation, which the app drops, as for Right Alt+V
     expect(alt.actions).toEqual(["dictation_down"]);
     const tidy = reduceHotkey(alt.state, key("KeyT"), withTidy);
     expect(tidy.actions).toEqual(["tidy"]);
@@ -120,7 +119,6 @@ describe("focused-window hotkeys", () => {
     expect(up.actions).toEqual([]);
     expect(up.preventDefault).toBe(true);
     expect(reduceHotkey(up.state, key("AltRight", "keyup"), withTidy).actions).toEqual(["dictation_up"]);
-    // a bare T types; and without the key set (or in an app that does not know it) Right Alt+T is nothing
     expect(reduceHotkey(emptyHotkeyState(), key("KeyT"), withTidy).actions).toEqual([]);
     expect(reduceHotkey(alt.state, key("KeyT"), defaults).actions).toEqual([]);
     expect(reduceHotkey(alt.state, key("KeyT"), { ...defaults, tidy_keys: [] }).actions).toEqual([]);
@@ -184,7 +182,6 @@ describe("focused-window hotkeys", () => {
     const space = reduceHotkey(alt.state, key("Space"), withAgent);
     expect(space.actions).toEqual(["agent_down"]);
     expect(space.preventDefault).toBe(true);
-    // the key repeats and the release of Space are swallowed; the release of either key ends the question
     expect(reduceHotkey(space.state, key("Space", "keydown", true), withAgent).actions).toEqual([]);
     const spaceUp = reduceHotkey(space.state, key("Space", "keyup"), withAgent);
     expect(spaceUp.actions).toEqual(["agent_up"]);
@@ -210,7 +207,6 @@ describe("focused-window hotkeys", () => {
     const alt = reduceHotkey(space.state, key("AltRight"), withAgent);
     expect(alt.actions).toEqual(["dictation_prefix_down", "agent_down"]);
     expect(alt.preventDefault).toBe(true);
-    // the page saw the Space go down, so it sees it come up; that release ends the question
     const spaceUp = reduceHotkey(alt.state, key("Space", "keyup"), withAgent);
     expect(spaceUp.actions).toEqual(["agent_up"]);
     expect(spaceUp.preventDefault).toBe(false);

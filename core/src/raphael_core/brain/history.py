@@ -1,7 +1,3 @@
-"""Dictation history: what was said, what was pasted, how long it took and what it cost."""
-
-# Postponed annotations: HistoryStore has a method called `list`, which would otherwise hide the
-# builtin in the `list[...]` annotations of the methods defined after it.
 from __future__ import annotations
 
 import sqlite3
@@ -15,18 +11,18 @@ from .stats import record_dictation
 class HistoryItem:
     id: int | None
     created_at_ms: int
-    kind: str  # "dictation" or "ask" (speech sent to a member)
-    raw_text: str  # the speech-to-text result, before cleanup
-    text: str  # the final text: cleaned, or the raw text when cleanup fell back
+    kind: str
+    raw_text: str
+    text: str
     cleaned: bool
     fallback_reason: str | None
     target_app: str | None
     audio_seconds: float
     stt_ms: int
     llm_ms: int
-    model: str | None  # the cleanup model
+    model: str | None
     cost_usd: float
-    stt: str | None = None  # the speech-to-text that heard it (cloud model or local engine)
+    stt: str | None = None
 
 
 _COLUMNS = (
@@ -43,7 +39,6 @@ def _to_item(row: sqlite3.Row) -> HistoryItem:
 
 
 def _contains_pattern(query: str) -> str:
-    """A LIKE pattern for "contains `query`", with the wildcards inside `query` as plain text."""
     escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
 
@@ -54,7 +49,6 @@ class HistoryStore:
         self._tz = tz
 
     def add(self, item: HistoryItem) -> int:
-        """Store history and lasting dictation counts atomically; return the new history id."""
         values = {**asdict(item), "cleaned": int(item.cleaned)}
         with self._conn:
             cursor = self._conn.execute(
@@ -85,13 +79,6 @@ class HistoryStore:
         after_ms: int | None = None,
         before_id: int | None = None,
     ) -> list[HistoryItem]:
-        """Newest first.
-
-        `query` keeps the items whose text or raw text contains it. `before_ms` keeps the ones
-        created strictly before that time, which is the cursor for the next page. `after_ms` keeps
-        the ones created at or after that time: with `before_ms` it names a stretch, such as a day
-        (the page works out the day's midnights in its own zone).
-        """
         conditions: list[str] = []
         params: list[object] = []
         if query:
@@ -123,7 +110,6 @@ class HistoryStore:
         return cursor.rowcount > 0
 
     def clear(self) -> int:
-        """Delete every item; return how many went. Lasting statistics and spend are kept."""
         with self._conn:
             cursor = self._conn.execute("DELETE FROM history")
         return cursor.rowcount
@@ -136,7 +122,6 @@ class HistoryStore:
         return None if row is None else _to_item(row)
 
     def prune(self, older_than_ms: int) -> int:
-        """Delete the items created before `older_than_ms`; return how many went."""
         with self._conn:
             cursor = self._conn.execute(
                 "DELETE FROM history WHERE created_at_ms < ?", (older_than_ms,)

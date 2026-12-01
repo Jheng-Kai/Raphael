@@ -1,5 +1,3 @@
-"""Carry contracts use only temporary synthetic homes and injected container operations."""
-
 import asyncio
 import json
 from copy import deepcopy
@@ -50,15 +48,12 @@ def test_linux_copy_carries_profile_files_and_datasets_with_exclusions_and_sourc
     assert result['profile'] == 'carried' and result['files'] == 'carried'
     assert (destination / carry_runtime.PROFILE / 'Default/Cookies').read_bytes() == b'persistent test cookie'
     assert not list((destination / carry_runtime.PROFILE).glob('Singleton*'))
-    # Caches are most of a used profile and hold no sign-in: the browser rebuilds them.
     assert not [path for path in (destination / carry_runtime.PROFILE).rglob('*') if path.name in carry_runtime.PROFILE_LEFT]
     assert (destination / 'Ada/report.txt').read_text() == 'owner test files'
     assert not any((destination / 'Ada' / name).exists() for name in carry.EXCLUDE)
     assert (destination / '.raphael-data/members' / ('a' * 16) / 'sales.duckdb').read_bytes() == b'test dataset'
     assert not list(destination.rglob('venv'))
     assert all((uid, gid) == (1000, 1000) for _, uid, gid in owners)
-    # Files and the profile are handed over while still staged (in the helper's own root-only folder), so
-    # nothing a member could prepare is ever walked; folders made on the way are handed over one by one.
     owned = {path for path, _, _ in owners}
     assert {destination / '.raphael-data', destination / '.raphael-data/members',
             destination / '.raphael-data/members' / ('a' * 16),
@@ -70,7 +65,6 @@ def test_linux_copy_carries_profile_files_and_datasets_with_exclusions_and_sourc
                 or path.is_relative_to(destination / carry_runtime.PROFILE)]
     assert before == {str(p.relative_to(source)): p.read_bytes() for p in source.rglob('*') if p.is_file()}
     assert not (destination / carry.RECORD).exists()
-    # A core retry after a later operation failed recognizes its own already published folder.
     assert carry_runtime.execute(arguments(), source, destination)['profile'] == 'kept_existing'
 
 
@@ -80,9 +74,6 @@ def identity(path):
 
 
 def test_everything_a_carry_creates_ends_handed_over_to_the_computers_user(homes, monkeypatch):
-    # The helper is root; a file it leaves root's is one the member cannot change. Every folder and file that was not
-    # there before the carry (the copied files, the profile, the datasets, the folders made on the way) was handed
-    # over: compared by identity, since staged names are renamed to their final ones.
     source, destination = homes
     before = {identity(path) for path in destination.rglob('*')}
     handed = []
@@ -107,8 +98,6 @@ def test_staging_is_handed_over_when_it_is_made_and_the_leftovers_of_a_killed_he
     copytree = carry_runtime.shutil.copytree
 
     def watched(src, dst, *args, **kwargs):
-        # The profile's staging folder was handed over before the long copy into it began, not after (copytree calls
-        # itself for each folder: only the first call is the copy's start).
         if not staged_first:
             staged_first.append(Path(dst).parent in owners)
         return copytree(src, dst, *args, **kwargs)
@@ -117,7 +106,6 @@ def test_staging_is_handed_over_when_it_is_made_and_the_leftovers_of_a_killed_he
     assert staged_first == [True]
     assert {dead.parent.parent, dead.parent, dead, dead / 'x', dead_profile, dead_profile / 'y',
             destination / '.browser-profiles/driver/.carry-profile-dead'} <= set(owners)
-    # They were only handed over, not removed: the member decides.
     assert (dead / 'x').exists() and (dead_profile / 'y').exists()
 
 
@@ -140,7 +128,6 @@ def test_large_home_keeps_only_its_files_in_place_and_an_unknown_folder_is_never
     source, destination = homes
     monkeypatch.setattr(carry_runtime, 'LIMIT', 1)
     result = carry_runtime.execute(arguments(), source, destination)
-    # No part of the files, but the member's sign-ins and datasets are what a shared computer is for.
     assert result['files'] == 'left_in_place' and not (destination / 'Ada').exists()
     assert not [path for path in destination.iterdir() if path.name.startswith('.raphael-carry-')]
     assert result['profile'] == 'carried' and (destination / carry_runtime.PROFILE / 'Default/Cookies').is_file()
@@ -153,8 +140,6 @@ def test_large_home_keeps_only_its_files_in_place_and_an_unknown_folder_is_never
 
 
 def test_a_copy_without_a_profile_hands_over_nothing_a_member_prepared(homes, monkeypatch):
-    # Review D-02: os.walk follows a link given as its starting point, and the helper is root. A member's
-    # .browser-profiles (a link to anywhere) was walked and handed over even when no profile was copied.
     source, destination = homes
     prepared = destination / '.browser-profiles'
     (prepared / 'elsewhere').mkdir(parents=True)
@@ -169,8 +154,6 @@ def test_a_copy_without_a_profile_hands_over_nothing_a_member_prepared(homes, mo
 
 
 def test_folders_made_on_the_way_are_handed_over_before_a_copy_that_may_fail(homes, monkeypatch):
-    # Second review, D2-06: the helper is root. A profile copy that failed, or was still running when the browser
-    # could wait no longer, left .browser-profiles/driver root-owned: the launcher's own mkdir then fails.
     source, destination = homes
     owners = []
     monkeypatch.setattr(carry_runtime.os, 'chown', lambda path, uid, gid, **kwargs: owners.append(Path(path)))
@@ -195,7 +178,6 @@ def test_folders_made_on_the_way_are_handed_over_before_a_copy_that_may_fail(hom
 
 
 def test_a_profile_the_browser_made_meanwhile_is_kept(homes, monkeypatch):
-    # The carry goes on behind a browser that could not wait: its own new profile wins, the copy is dropped.
     source, destination = homes
     target = destination / carry_runtime.PROFILE
     original = Path.rename
@@ -253,7 +235,6 @@ def test_helper_exact_linux_form_uses_readonly_source_and_same_image(tmp_path, r
     source, target = machine.target_for(remote, 'a' * 16), machine.shared_target(remote, 1, 1)
     args = carry.helper_args(source, target, arguments())
     assert args[:6] == ['run', '--rm', '--network', 'none', '--user', '0']
-    # Named, and not with the computers' prefix: a helper that is given up is killed by this name.
     assert args[6:8] == ['--name', f'raphael-carry-{machine.owner}-' + 'a' * 16] and carry.helper_name(source) == args[7]
     assert not args[7].startswith('raphael-computer-')
     assert args[8:10] == ['-v', str(source.workspace) + ':/from:ro']
@@ -303,7 +284,6 @@ async def test_core_stops_idle_skips_busy_selects_newest_and_retries_failures_on
     assert state[sources[0].key]['status'] == 'deferred'
     assert state[sources[1].key]['status'] == 'failed' and state[sources[1].key]['attempts'] == 1
     assert state[sources[2].key]['status'] == 'done'
-    # The largest home has the newest sign-ins: its files stay, its profile is carried, and it goes first.
     assert state[sources[3].key] == {'status': 'done', 'profile': 'carried', 'files': 'left_in_place'}
     assert sources[0].key not in scans
     assert [(key, args['profile']) for key, args in copies] == [
@@ -357,8 +337,6 @@ async def test_a_copy_that_keeps_failing_is_paid_for_three_times_and_then_left_i
 
 
 async def test_the_browser_waits_only_its_budget_and_a_slow_copy_keeps_the_old_homes_guard(tmp_path, monkeypatch):
-    # Review D-03: cutting the carry short at the budget released the old home while its copy container, which
-    # outlives its Docker CLI, was still reading it. The browser stops waiting; the carry and its guard do not.
     finish = asyncio.Event()
     async def copy():
         await finish.wait()
@@ -366,10 +344,8 @@ async def test_the_browser_waits_only_its_budget_and_a_slow_copy_keeps_the_old_h
     machine, target, source, state, copies = await carry_rig(tmp_path, monkeypatch, copy)
     monkeypatch.setattr(carry, 'BUDGET_SECONDS', .05)
     await asyncio.wait_for(carry.before_browser(machine, target), 2)
-    # The copy was announced before it began, so a later start knows its folder and counts the attempt.
     assert state[source.key] == {'status': 'failed', 'folder': 'Ada', 'attempts': 1}
     assert machine.maintenance and machine.locks[source.state_key].locked()
-    # Another browser of this start, and the next start's first, begin no second carry while this one runs.
     await carry.before_browser(machine, target)
     machine.carry_attempted.clear()
     await carry.before_browser(machine, target)
@@ -413,8 +389,6 @@ SCAN = {'operation': 'scan', 'excluded': carry.EXCLUDE}
 
 
 async def test_a_hung_helper_is_killed_by_name_before_its_error_is_raised(tmp_path, monkeypatch):
-    # Measured: ending the Docker CLI leaves the container running. A helper out of time is hung, and nothing
-    # else will ever end it; its home's guard is released only after the kill has answered.
     async def answer(args, count):
         if args[0] == 'run':
             raise TimeoutError
@@ -426,7 +400,6 @@ async def test_a_hung_helper_is_killed_by_name_before_its_error_is_raised(tmp_pa
 
 
 async def test_a_closing_core_leaves_its_copy_to_finish_but_sees_a_kill_through(tmp_path, monkeypatch):
-    # A killed copy leaves its staging folder in the workspace for good; a core that closes kills nothing.
     running = asyncio.Event()
     async def answer(args, count):
         running.set()
@@ -438,8 +411,6 @@ async def test_a_closing_core_leaves_its_copy_to_finish_but_sees_a_kill_through(
     with pytest.raises(asyncio.CancelledError):
         await work
     assert [command[0] for command in commands] == ['run']
-    # Second review, D2-02: a cancellation that arrives while a hung helper is being killed must not release the
-    # home before the kill has answered.
     killing, killed, order = asyncio.Event(), asyncio.Event(), []
     async def slow_kill(args, count):
         if args[0] == 'run':
@@ -463,8 +434,6 @@ async def test_a_closing_core_leaves_its_copy_to_finish_but_sees_a_kill_through(
 
 
 async def test_a_helper_an_earlier_core_left_running_is_waited_for_and_then_asked_once_more(tmp_path, monkeypatch):
-    # Second review, D2-02: after a core died its copy may still be reading the old home under the same name.
-    # The new core keeps that home's guard until it has ended; its folder is then found by its mark.
     async def answer(args, count):
         if args[0] == 'run':
             return vm.Result(125, '', 'name already in use') if count == 1 else vm.Result(0, '{"profile": "kept_existing"}')
@@ -499,9 +468,6 @@ async def test_a_helper_that_failed_is_not_retried_unless_another_was_seen_to_en
     (TimeoutError(), TimeoutError(), True),
     (ConnectionError('engine'), vm.Result(1, '', 'error during connect'), True)])
 async def test_a_hung_helper_that_cannot_be_seen_to_end_keeps_its_home_closed_to_its_old_computer(tmp_path, monkeypatch, kill, seen, lost):
-    # Third check, D3-01: a kill that failed was taken for an ended helper and its home was released while a
-    # reader could still be there. The home's lock is released (nothing may wait on it for ever); its old
-    # computer is refused as busy for as long as this core lives.
     async def copy():
         raise AssertionError('The copy is not reached')
     machine, target, source, state, copies = await carry_rig(tmp_path, monkeypatch, copy)
@@ -519,7 +485,6 @@ async def test_a_hung_helper_that_cannot_be_seen_to_end_keeps_its_home_closed_to
             raise answer
         return answer
     monkeypatch.setattr(machine, 'run_for', run_for)
-    # As in the product, the carry is a task of its own: the guard it leaves names that task, not its caller.
     await asyncio.create_task(carry.carry(machine, target))
     assert commands == (['run', 'kill'] if seen is None else ['run', 'kill', 'inspect'])
     assert not machine.locks[source.state_key].locked()
@@ -546,8 +511,6 @@ async def test_a_closing_core_does_not_sit_out_another_cores_copy(tmp_path, monk
 
 
 async def test_every_browser_of_a_computer_waits_until_the_same_moment_and_another_computer_does_not_queue(tmp_path, monkeypatch):
-    # Second review, D2-05: the lock was held for the whole wait, so a browser of another computer queued behind
-    # it and then began a full budget of its own, past what browser_open allows.
     finish = asyncio.Event()
     async def copy():
         await finish.wait()
@@ -559,12 +522,10 @@ async def test_every_browser_of_a_computer_waits_until_the_same_moment_and_anoth
     first = asyncio.create_task(carry.before_browser(machine, target))
     await asyncio.sleep(.15)
     assert not machine.carry_lock.locked()
-    # A second seat's browser waits for what is left of the same budget, not for a budget of its own.
     await carry.before_browser(machine, machine.shared_target('', 2, 2))
     waited = loop.time() - began
     await first
     assert .25 < waited < .6 and len(copies) == 1
-    # Once the moment has passed nobody waits, though the carry still runs.
     began = loop.time()
     await carry.before_browser(machine, target)
     assert loop.time() - began < .1 and not machine.carry_tasks[target.physical][0].done()

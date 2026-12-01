@@ -1,5 +1,3 @@
-"""A page read without a browser says so, so a member with a computer opens a page whose text stops short."""
-
 from raphael_core.agent.tools import READ_NEEDS_BROWSER, READ_WITHOUT_BROWSER, Tools
 from raphael_core.agent.plugins import PluginResult
 

@@ -1,19 +1,3 @@
-"""A site that requires a client certificate, for a real Chrome on a Mac or on Windows (R-COMP-CERT-02). Not a test: a
-workflow runs it in the background and then the tests of `test_host_certificate.py` that read its answer.
-
-It makes a throwaway certificate authority, a server certificate for 127.0.0.1 and a client certificate that Chrome finds
-with no prompt (a keychain of its own on a Mac, put first in the user's search list with `set-key-partition-list`; the
-current user's personal store on Windows), and serves two sites on loopback:
-
-- `site`: requires a client certificate from the authority, and answers `CLIENT-CN=<the certificate's common name>`;
-- `other`: requires one from a second authority that has no certificate here, so Chrome has nothing to choose.
-
-It writes the two addresses to the file named by `--out` and serves until it is stopped, then removes what it added.
-It changes the machine's trust and certificate stores, so it refuses to run anywhere but a throwaway machine: GitHub's
-runner (`GITHUB_ACTIONS`), or a machine whose owner says so with `RAPHAEL_MTLS_THROWAWAY=1`. Never run it on a PC that
-matters.
-"""
-
 import argparse
 import http.server
 import json
@@ -49,7 +33,6 @@ def run(*argv, check=True, environment=None):
 
 
 def authority(folder, name):
-    """A certificate authority named `name`: its key and certificate."""
     config = folder / f"{name}.cnf"
     config.write_text(f"[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=v3_ca\n[dn]\nCN={name}\nO=Raphael test\n"
                       "[v3_ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n"
@@ -70,7 +53,6 @@ def issue(folder, authority_name, name, common_name, extensions):
 
 
 def serve(folder, trusted, label):
-    """A TLS site on loopback that requires a client certificate issued by `trusted`; its address."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(str(folder / "server.pem"), str(folder / "server.key"))
     context.verify_mode = ssl.CERT_REQUIRED
@@ -102,7 +84,7 @@ def serve(folder, trusted, label):
             return context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), address
 
         def handle_error(self, request, client_address):
-            pass  # a client that has no certificate to offer ends the handshake
+            pass
 
     server = Server(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -115,7 +97,6 @@ def thumbprint(pem):
 
 
 def powershell(script):
-    # Windows PowerShell with its own modules: a PowerShell 7 parent leaves a module path it cannot load them from.
     system = os.environ.get("SystemRoot", r"C:\Windows")
     home = Path(system) / "System32" / "WindowsPowerShell" / "v1.0"
     return run(home / "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script,
@@ -137,13 +118,11 @@ def main():
           "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n"
           "keyUsage=digitalSignature,keyEncipherment\n")
     issue(folder, "Raphael Test CA", "client", NAME, "extendedKeyUsage=clientAuth\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature\n")
-    # Windows reads the older PKCS#12 encryption everywhere; a Mac's openssl writes it already.
     old = ["-keypbe", "PBE-SHA1-3DES", "-certpbe", "PBE-SHA1-3DES", "-macalg", "sha1"] if WINDOWS else []
     run(openssl(), "pkcs12", "-export", *old, "-inkey", folder / "client.key", "-in", folder / "client.pem",
         "-certfile", folder / "Raphael Test CA.pem", "-out", folder / "client.p12", "-passout", f"pass:{PASSWORD}", "-name", NAME)
     if WINDOWS:
         authority_thumbprint, client_thumbprint = thumbprint(folder / "Raphael Test CA.pem"), thumbprint(folder / "client.pem")
-        # The server's own authority is trusted for the machine, as the owner's company's is.
         run("certutil", "-addstore", "-f", "Root", folder / "Raphael Test CA.pem")
         powershell(f"Import-PfxCertificate -FilePath '{folder / 'client.p12'}' -CertStoreLocation Cert:\\CurrentUser\\My "
                    f"-Password (ConvertTo-SecureString -String '{PASSWORD}' -AsPlainText -Force) | Out-Null")
@@ -158,12 +137,10 @@ def main():
         run("security", "list-keychains", "-d", "user", "-s", keychain, *before)
     try:
         if not WINDOWS:
-            # -A: any application may use the key with no prompt; the partition list lets Chrome (Google's team id) sign with it.
             run("security", "import", folder / "client.p12", "-k", keychain, "-P", PASSWORD, "-f", "pkcs12", "-A")
             run("security", "set-key-partition-list", "-S", "apple-tool:,apple:,teamid:EQHXZ8M8AV", "-s", "-k", PASSWORD, keychain)
             run("sudo", "security", "add-trusted-cert", "-d", "-r", "trustRoot", "-k", "/Library/Keychains/System.keychain",
                 folder / "Raphael Test CA.pem", check=False)
-        # `other` has the same server certificate: only the client authority differs.
         site = serve(folder, "Raphael Test CA", "site")
         other = serve(folder, "Raphael Other CA", "other")
         Path(arguments.out).write_text(json.dumps({"site": site, "other": other, "keychain": keychain, "common_name": NAME}))

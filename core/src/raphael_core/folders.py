@@ -1,5 +1,3 @@
-"""Remembered work folders and the owner's Git controls."""
-
 import asyncio
 import hashlib
 import os
@@ -13,21 +11,14 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from .protocol import RpcError, INTERNAL_ERROR, INVALID_PARAMS, invalid_params
 
 GIT_SECONDS = 5
-# A checkout writes every file that differs and may fetch large files (LFS), so it gets far longer than a read. A switch
-# cut short by a read's limit had often already happened, and the owner was told it failed.
 SWITCH_SECONDS = 120
 SWITCH_SLOW = "Git did not finish switching branches in time"
 SWITCH_FILTERS = "This repository runs its own Git filters. Switch branches in your own terminal."
-# One switch at a time per repository: a second one started meanwhile would meet the first one's index lock. Per
-# repository, because on Windows a Git killed at its limit can leave a child holding its pipes, and the thread waiting on
-# them keeps its lock: that may hold up the same repository (whose index Git may still hold) but never another one.
 _switching: dict[str, threading.Lock] = {}
 _switching_guard = threading.Lock()
 
 
 def _switch_lock(path):
-    # The real folder decides the lock, so two spellings of one repository (`Repo`, `Repo\sub\..`, a junction to it)
-    # share it.
     try:
         key = path_key(os.path.realpath(path))
     except (OSError, ValueError):
@@ -106,7 +97,6 @@ def writable_folders(settings, member, folders=default_folders):
 
 
 def project_names(projects, saved=None):
-    """Reserve existing names before naming new projects, even for folders that are offline."""
     paths = project_paths(projects)
     aliases = {key: name for key, name in (saved or {}).items() if key in paths}
     used = set(aliases.values())
@@ -136,7 +126,6 @@ def project_mounts(projects, names=None):
     names = project_names(paths.values()) if names is None else names
     mounts = []
     for key, folder in paths.items():
-        # Docker Desktop cannot bind Windows network shares. Avoid probing them here.
         if folder.startswith("\\\\"):
             continue
         source = Path(folder)
@@ -184,16 +173,12 @@ def info(path, deadline):
     executable = shutil.which("git")
     if not executable:
         return {**result, "branch": head_branch(folder)}
-    # One Git call lists the branches and marks the current one: `%(HEAD)` is `*` there and a space elsewhere (neither
-    # can start a branch name). Starting Git can take a second on a busy PC, so every call saved counts.
     local = _git(executable, folder, deadline, "for-each-ref", "--format=%(HEAD)%(refname:short)", "refs/heads")
     if local.returncode:
         return {**result, "branch": head_branch(folder)}
-    # Git ends each ref with a newline; a branch name may hold other line breaks (U+2028), so split on "\n" alone.
     lines = [line.removesuffix("\r") for line in local.stdout.split("\n")]
     lines = [line for line in lines if len(line) > 1]
     current = next((line[1:] for line in lines if line.startswith("*")), "")
-    # A detached HEAD and a branch with no commit yet are marked nowhere; HEAD itself names the second.
     return {**result, "branch": current or head_branch(folder), "branches": [line[1:] for line in lines]}
 
 
@@ -215,14 +200,11 @@ def _switch(path, branch, deadline):
     try:
         return info(path, deadline)
     except (TimeoutError, subprocess.TimeoutExpired):
-        # The switch already succeeded. Preserve its result even if listing refs takes too long.
         return {"name": Path(path).name or path, "path": path, "exists": True, "git": True,
                 "branch": head_branch(path), "branches": []}
 
 
 async def _in_thread(call, *args, seconds=None, slow="Git did not respond within five seconds", grace=0):
-    # `grace` lets the thread's own deadline end a call first, so that the answer says what Git did rather than
-    # leaving it running unseen.
     seconds = GIT_SECONDS if seconds is None else seconds
     try:
         return await asyncio.wait_for(asyncio.to_thread(call, *args, time.monotonic() + seconds), seconds + grace)
@@ -250,7 +232,6 @@ async def switch_branch(settings, params):
     branch = params.get("branch")
     if not isinstance(branch, str) or not branch or len(branch) > 1000 or any(ord(char) < 32 for char in branch):
         raise invalid_params("Choose a local branch")
-    # Require a local branch, avoiding Git's remote guessing and special previous-branch syntax.
     return await _in_thread(_switch_local, path, branch, seconds=SWITCH_SECONDS, slow=SWITCH_SLOW, grace=5)
 
 

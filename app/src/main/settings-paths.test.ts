@@ -1,8 +1,4 @@
 /// <reference types="node" />
-// R-COPY-01: a message that sends the user to 「設定 › …」 names a place Settings has today. The tabs are those of
-// PANES, and what is inside each is what the page draws (settings-view.ts); a path that is not there (「設定 › 連接 › 商店」,
-// 「設定 › 拉斐爾 › 服務」) sends people to a place that does not exist. The same words are checked in every catalogue,
-// in the core (failures.py, persona.py, the tables of _ui_words_data.py ...) and in the shell's notices (notices.rs).
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -15,12 +11,8 @@ type Messages = Record<string, string>;
 
 const messagesOf = (locale: Locale): Messages => catalogs[locale] as unknown as Messages;
 
-/** The name of Settings is one word per language; these were written once for it and must not come back. */
 const OLD_WORDS: Partial<Record<Locale, string[]>> = { es: ["Ajustes"], fr: ["Paramètres"], th: ["ตั้งค่า"] };
-/** Composio's own page, which is in English: 「Settings › Project Settings › API Keys」 is a place on its site. */
 const EXTERNAL = /^Project Settings/;
-/** macOS's own System Settings (「系統設定 › 隱私權與安全性 › 輔助使用」, "System Settings > Privacy & Security"), which a Mac's
- *  words send people to for a permission: a place of the system, not of Raphael's Settings. */
 const SYSTEM = String.raw`(?<!System |系統|系统|システム|시스템 )`;
 const OTHER_APP = String.raw`(?<!ChatGPT |ChatGPT「|ChatGPT の「)`;
 const SEPARATOR = /^\s*(?:›|>|→)\s*/;
@@ -28,20 +20,17 @@ const SEPARATOR = /^\s*(?:›|>|→)\s*/;
 const branch = (...names: string[]): Branch => new Map(names.map((name) => [name, new Map()]));
 const under = (...pairs: [string, Branch][]): Branch => new Map(pairs);
 
-/** Every place of Settings a message may name, in `locale`'s words: the tab, then a section, then a row. */
 export function settingsTree(locale: Locale): Branch {
   const m = messagesOf(locale);
   const media = [m["settings.quickModel"], m["settings.035"], m["settings.031"], m["media.image"], m["media.video"]];
   return under(
     [m["settings.paneGeneral"], branch(m["settings.ownerSection"], m["skin.title"], m["settings.067"], m["settings.059"], m["agent.title"], m["zone.title"], m["output.folder"])],
-    // 模型 holds the models in use, the subscription accounts and the providers; a model row is named from 模型 too.
     [m["providers.title"], under(
       [m["models.used"], branch(...media)],
       [m["brains.accounts"], branch("ChatGPT", "Claude Code", "Codex")],
       [m["models.providers"], branch()],
       ...media.map((name): [string, Branch] => [name, branch()]),
     )],
-    // 用量 has its two views: 概覽 (this month and the allowances) and 分析.
     [m["models.usage"], branch(m["usage.overview"], m["usage.analysis"])],
     [m["settings.paneTools"], under([m["services.title"], under(
       [m["services.search"], branch("SearXNG")], [m["services.read"], branch()], [m["services.vision"], branch()], [m["services.pdf"], branch()],
@@ -64,13 +53,10 @@ const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\
 const CJK_LOCALES: readonly Locale[] = ["zh-TW", "zh-CN", "ja", "ko", "th"];
 
 interface Reading {
-  /** Where the path starts in the text. */
   index: number;
-  /** What is wrong with it, or null when it is a place of Settings. */
   problem: string | null;
 }
 
-/** Every path into Settings in `text`, read in `locale`'s words. A path ends where no known place follows. */
 function readPlaces(locale: Locale, text: string): Reading[] {
   const canonicalWord = messagesOf(locale)["nav.settings"];
   const readings: Reading[] = [];
@@ -79,7 +65,6 @@ function readPlaces(locale: Locale, text: string): Reading[] {
     const opening = new RegExp(String.raw`${start}(?<!Project )${SYSTEM}${OTHER_APP}${escape(word)}\s*(?:›|>|→)\s*`, "gu");
     const canonical = word === canonicalWord ? [] : [...text.matchAll(new RegExp(escape(canonicalWord), "gu"))].map((m) => [m.index, m.index + m[0].length]);
     for (const hit of text.matchAll(opening)) {
-      // The old word may be the end of the name now in use (ตั้งค่า in การตั้งค่า).
       if (canonical.some(([from, to]) => hit.index >= from && hit.index < to)) continue;
       let rest = text.slice(hit.index + hit[0].length);
       if (EXTERNAL.test(rest)) continue;
@@ -109,15 +94,10 @@ function readPlaces(locale: Locale, text: string): Reading[] {
   return readings;
 }
 
-/** The paths of `text` that are no place of Settings in `locale`. */
 export function missingPlaces(locale: Locale, text: string): string[] {
   return readPlaces(locale, text).flatMap((reading) => (reading.problem === null ? [] : [reading.problem]));
 }
 
-/**
- * The paths of a source that mixes languages (a core table, a notice with its translations). Two languages may call
- * Settings by the same word (設定 in Chinese and Japanese): a path is wrong when it is wrong in every one of them.
- */
 export function missingPlacesInSource(locales: readonly Locale[], text: string): string[] {
   const at = new Map<number, (string | null)[]>();
   for (const locale of locales) for (const reading of readPlaces(locale, text)) at.set(reading.index, [...(at.get(reading.index) ?? []), reading.problem]);
@@ -175,7 +155,6 @@ describe("a path into Settings names a place Settings has", () => {
     expect(sources.length).toBeGreaterThan(50);
     const wrong: string[] = [];
     for (const file of sources) {
-      // A comment is not a message; the code around a message is not a path (`Settings>` of a generic is no 「設定 ›」).
       const code = readFileSync(file, "utf8").split(/\r?\n/).filter((line) => !/^\s*(?:#|\/\/)/.test(line)).join("\n");
       for (const place of missingPlacesInSource(LOCALES.map((locale) => locale.id), code)) wrong.push(`${path.relative(root, file)}: ${place}`);
     }

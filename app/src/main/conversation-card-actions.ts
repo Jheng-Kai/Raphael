@@ -7,14 +7,12 @@ import { mountMailActions } from "./mail-actions";
 import { toaster } from "./ui";
 
 
-/** Room cards use the same services and forms as private conversations. */
 export function mountConversationCardActions(thread: HTMLElement, _manageConnections: () => void): void {
   mountInlineConnectionSetup(thread, async (id, fields) => {
     const result = await api.cardConnect(id, fields);
     return { connected: result.started || !["pending", "failed", "cancelled"].includes(result.card.state) };
   });
   mountMailActions(thread, error => toaster.info(describeError(error)), text => toaster.info(text));
-  // Save waits for every field; a key of any length saves (R-LIMIT-01).
   const fieldsChanged = (event: Event): void => {
     const input = (event.target as Element).closest<HTMLInputElement>("input[data-secret-input], input[data-login-user]");
     const card = input?.closest(".secret-card");

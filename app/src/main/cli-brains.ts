@@ -1,5 +1,4 @@
 import { visibilityGate } from "./window-visibility";
-// Subscription metadata only; authentication is handled by each CLI's own terminal.
 import { knownClis, rememberClis } from "./brain-lists";
 import * as api from "./api";
 import { getLocale, t } from "./i18n";
@@ -19,13 +18,11 @@ export interface CliBrainsView {
   busy: CliBrainId | null;
   error: boolean;
   chatgpt: ChatGptStatus | null;
-  /** What stopped the last sign-in, in the owner's words: empty when nothing did. */
   chatgptError: string;
 }
 export const emptyCliBrainsView = (): CliBrainsView => ({ clis: [], state: "loading", busy: null, error: false, chatgpt: null, chatgptError: "" });
 export const CHATGPT_USAGE_URL = "https://chatgpt.com/settings/usage";
 
-/** The core's reason for a sign-in that stopped, as something to do about it. Its messages are its own and carry no one's words. */
 const SIGN_IN_FAILURES = [
   [/declined/i, "brains.failDeclined"],
   [/timed out/i, "brains.failTimeout"],
@@ -54,12 +51,7 @@ export function cliModels(clis: readonly CliBrain[], availableOnly = true): Cata
     }));
   });
 }
-/**
- * A connected account's one action, at its card's right: the unplugged plug, never a ⋯ and never a trash, since disconnecting
- * deletes nothing (the CLI keeps its own login; ChatGPT signs in again). It is red, as every disconnect is (R-UI-184), and asks first.
- */
 const disconnectButton = (name: string, attrs: string): string => iconButton("unplug", `${t("brains.disconnect")} ${name}`, attrs, "cli-disconnect", { danger: true });
-/** Asks before disconnecting an account and resolves true on confirmation. */
 const askDisconnect = (name: string): Promise<boolean> =>
   confirmDelete(name, { words: { title: t("confirm.disconnectTitle", { p0: name }), hint: t("brains.disconnectHint", { p0: name }), action: t("brains.disconnect") } });
 const accountRow = (mark: string, name: string, status: string, action: string, directory: boolean, attrs = ""): string =>
@@ -83,11 +75,8 @@ export function cliBrainsHTML(v: CliBrainsView): string {
   return `<section class="sgroup cli-accounts"><h2>${esc(t("brains.accounts"))}</h2><div class="slist">` + cliCardsHTML(v) + `</div>${v.error ? `<p class="note" role="alert">${esc(t("missing.cli"))}</p>` : ""}${v.chatgptError ? `<p class="note" role="alert">${esc(v.chatgptError)}</p>` : ""}</section>`;
 }
 
-/** Which subscriptions can serve a feature: ChatGPT's plan tidies text, Codex draws; none hears speech or makes video. */
 const ROLE_SUBSCRIPTIONS: Record<string, readonly string[]> = { cleanup: ["chatgpt"], image: ["codex"], stt: [], video: [] };
 
-/** The subscriptions at the head of the providers to connect: the same cards, with keys of their own (`k`), only those
- *  that can serve the feature the directory is for (`role`). */
 export function cliDirectoryHTML(v: CliBrainsView, role = ""): string {
   const only = ROLE_SUBSCRIPTIONS[role];
   const cards = cliCardsHTML(v, "dir:", only);
@@ -137,7 +126,6 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
     value = { ...value, chatgpt: { signed_in: false, ...value.chatgpt, signing_in: true }, chatgptError: "" }; host.redraw();
     try {
       const status = await api.chatgptSignIn(getLocale());
-      // The plan's models join the picker as soon as the owner is signed in.
       await api.chatgptModels().catch(() => undefined);
       void api.mainWindowForward().catch(() => undefined);
       if (status?.first_sign_in) welcome();
@@ -147,7 +135,6 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
     }
     await load();
   }
-  /** OpenAI's own requirement: said once, the first time. */
   function welcome(): void {
     const dialog = openDialog({
       title: t("brains.welcomeTitle"), cls: "mb-confirm", blockNavigation: true,
@@ -172,7 +159,6 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
     }
   }
   return {
-    // Before its own first read, what another reader was told: a model is never shown by its bare id for a moment.
     view: () => (value.state === "ready" ? value : { ...value, clis: knownClis() }),
     load,
     start() {

@@ -1,6 +1,3 @@
-"""Local command consent through the real worker loop and background questions: a task, a routine and an event run use the
-hidden commands on the owner's PC with the card (R-PC-02), and never open anything on its screen (R-PC-06)."""
-
 from unittest.mock import AsyncMock
 
 import pytest
@@ -74,7 +71,7 @@ async def test_routine_command_waits_thirty_minutes_and_resumes_only_from_app(ma
     assert "Get-Process" in question["permission"]["summary"]
     assert "Get-Process" not in question["text"]
     if brain == "cli":
-        assert rig.service._cli_loops[task_id].approval_wait_s == 1800 + 60  # the question's own end (30 minutes) comes first
+        assert rig.service._cli_loops[task_id].approval_wait_s == 1800 + 60
     host.execute.assert_not_awaited()
     with pytest.raises(RpcError):
         rig.service.answer(task_id, question["id"], True, source="telegram", answerer=OWNER)
@@ -89,7 +86,6 @@ async def test_routine_command_waits_thirty_minutes_and_resumes_only_from_app(ma
 
 @pytest.mark.parametrize("mode", ["ask", "always", "never", "bypass"])
 async def test_a_task_that_would_open_something_on_the_owners_screen_is_sent_to_its_own_computer(make_rig, plugins, conn, mode):
-    # R-PC-06: whatever the mode, 全部允許 included, nothing asks for it and nothing runs.
     host = with_local_tools(plugins, conn)
     plugins.hub.settings.set("local_commands_seen", True)
     if mode == "bypass":
@@ -111,7 +107,6 @@ async def test_a_task_that_would_open_something_on_the_owners_screen_is_sent_to_
 
 
 async def test_a_cli_tasks_own_command_that_would_open_something_is_refused_under_allow_all(rig):
-    # The CLI's own shell under 全部允許 runs without Raphael's tool gate, but never to show something on the owner's screen.
     from raphael_core.background.cli import member_loop
     rig.settings.set("action_mode", "bypass")
     task = rig.store.get(rig.task_id)

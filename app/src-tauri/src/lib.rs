@@ -1,6 +1,3 @@
-//! Raphael's desktop shell: a tray app with a hidden main window that starts with Windows and
-//! allows only one running copy.
-
 mod agent;
 mod avatar;
 mod background;
@@ -40,24 +37,13 @@ use tauri::{AppHandle, Manager, Runtime, WindowEvent, plugin::TauriPlugin};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 use tauri_plugin_window_state::StateFlags;
 
-/// Label of the main window, declared in `tauri.conf.json`.
 const MAIN_WINDOW: &str = "main";
-/// Label of the overlay window. It is created in Rust, never by the config.
 const OVERLAY_WINDOW: &str = "overlay";
 
-/// Nothing is restored: every launch opens at the designed 1280x800, centred, even
-/// after the window was maximized last time. Launch policy and the native frame stay under app control.
 fn main_window_state_flags() -> StateFlags {
     StateFlags::empty()
 }
 
-/// Writes a panic to the log. The release build aborts on a panic (`panic = "abort"`) and has no
-/// console, so without this a crash would leave no trace.
-///
-/// Only the thread and the place are logged, never the message: it can quote the text being
-/// handled (a string-slice panic embeds up to 256 characters of its string), and that may be a
-/// field the user was dictating into. For the same reason the release build does not hand the
-/// panic to the default hook, which would print the message to stderr.
 fn log_panics() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -69,13 +55,11 @@ fn log_panics() {
     }));
 }
 
-/// What the log says about the panic that `info` describes.
 fn report_panic(info: &std::panic::PanicHookInfo<'_>) -> String {
     let thread = std::thread::current();
     panic_report(thread.name(), info.location())
 }
 
-/// What the log says about a panic: where it happened, and nothing it carried.
 fn panic_report(thread: Option<&str>, location: Option<&std::panic::Location<'_>>) -> String {
     let thread = thread.unwrap_or("unnamed");
     match location {
@@ -92,8 +76,6 @@ fn panic_report(thread: Option<&str>, location: Option<&std::panic::Location<'_>
 pub fn run() {
     let launched_at = Instant::now();
     log_panics();
-    // A restricted runner can terminate its spawn handle without enumerating processes. Keep
-    // every native-test descendant in the same kill-on-close Job before any webview is created.
     #[cfg(windows)]
     let _native_job = if native_journey() {
         let job = core_process::job::Job::new().expect("native journey Job Object");
@@ -104,13 +86,8 @@ pub fn run() {
         None
     };
     let identity = identity::current();
-    // Read before `use_own_data` sets it for a development build: only a folder the caller chose
-    // keeps the local files (Raphael's picture) away from this build's own local folder.
     let caller_data_dir = std::env::var_os("RAPHAEL_DATA_DIR");
-    // SAFETY: no other thread runs yet.
     unsafe { identity::use_own_data(identity) };
-    // An app opened from Finder has launchd's PATH; the core runs the CLIs from the shell's.
-    // SAFETY: no other thread runs yet.
     #[cfg(target_os = "macos")]
     unsafe {
         macos::shell_path::adopt_login_path()
@@ -139,7 +116,6 @@ pub fn run() {
         tauri::Builder::default(),
         |app, args| {
             log::info!("another launch handed over");
-            // A template file double-clicked while the app runs: the window shows its import review.
             let template = template_file::offer(&args);
             if template {
                 log::info!("a member template file was handed over");
@@ -160,8 +136,6 @@ pub fn run() {
                 .app_name(identity.autostart_name)
                 .build(),
         )
-        // After the data layout: it reads the window position from the folder the migration
-        // moves it to.
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_denylist(&[OVERLAY_WINDOW])
@@ -169,13 +143,10 @@ pub fn run() {
                 .build(),
         )
         .plugin(log_plugin())
-        // The file dialog of 頭像 (avatar.rs). Used from Rust only: no page may open it.
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
-            // The app lives in the tray, so closing the main window only hides it.
-            // "Quit" in the tray menu is the way out.
             if window.label() == MAIN_WINDOW
                 && (!native_journey()
                     || std::env::var_os("RAPHAEL_TEST_NATIVE_WINDOW_LIFECYCLE")
@@ -210,8 +181,6 @@ pub fn run() {
                 webview_power::main_active(&webview, active);
             }
         })
-        // Tauri keeps only the last `invoke_handler` call, so every command of the app goes into
-        // this one list.
         .register_asynchronous_uri_scheme_protocol(media_protocol::SCHEME, media_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::floating_controls,
@@ -274,28 +243,16 @@ pub fn run() {
             avatar::avatar_clear,
         ])
         .setup(move |app| {
-            // A menu bar extra until the main window opens (`dock_icon`).
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             if let Err(error) = schedule_awake::get() {
                 log::warn!("could not restore scheduler awake setting: {error}");
             }
-            // Tauri keeps only the last `setup` call, so each part of the app starts in its own
-            // section of this one closure, in dependency order: a part that needs another part's
-            // handle comes after it.
 
-            // ---- Data folders ----
-            // What the move of files from earlier builds did (it ran before the log existed), and
-            // the copy of the speech models when they could not be renamed.
             let migration = take_migration(app.handle());
 
-            // ---- Python core ----
-            // Start before creating any webviews so that Python initializes alongside them.
-            // The app does not need it to run (tray, settings), so a core that cannot be started
-            // is logged and the app carries on without dictation.
             match core_process::resolve_app_core_command(app.handle())
                 .map(|mut command| {
-                    // Models that could not be moved yet stay usable where they are.
                     if let Some(dir) = &migration.models_dir {
                         command
                             .env
@@ -322,14 +279,8 @@ pub fn run() {
                 spawn_models_copy(job);
             }
 
-            // ---- Device settings, read ----
-            // `device.json` is in the app state before the main window exists, so that the page's
-            // first read finds it (a first run that read nothing skipped the guide).
             let device = commands::load_device_settings(app.handle());
 
-            // ---- Main window ----
-            // Created here rather than from the config so that it gets the webview data folder
-            // like the overlay does, after the migration has put the old data there.
             create_main_window(app.handle(), &device)?;
             log::info!(
                 "start-up: main window created {} ms after launch",
@@ -343,25 +294,14 @@ pub fn run() {
                 }
             }
 
-            // ---- Raphael's picture ----
-            // Kept in this build's own local data folder, which only Windows has (avatar.rs,
-            // `Identity::local_dir`): a development build never changes the release's picture.
             if let Some(local) = &local_dir {
                 app.manage(std::sync::Arc::new(avatar::AvatarStore::new(local)));
             }
 
-            // ---- Tray ----
-            // Its menu starts in the default language with no microphones: it names the one in
-            // use and speaks the interface language, which the device settings (below) know.
             if !native_journey() {
                 tray::build(app.handle())?;
             }
 
-            // ---- Overlay ----
-            // Raphael's emblem in the bottom-right corner, 150 px with subtitles in Traditional
-            // Chinese until the settings say otherwise (`Overlay::apply_settings`). The dictation
-            // controller takes it from the app state as `Arc<Overlay>`. Without the overlay the
-            // app still works, so a failure is only logged.
             if !native_journey() {
                 match overlay::Overlay::create(app.handle(), 150, "on", "zh-TW") {
                     Ok(overlay) => {
@@ -375,21 +315,12 @@ pub fn run() {
                 }
             }
 
-            // ---- Learned corrections ----
-            // Learned corrections have their own passive window, including isolated native tests.
             if let Err(err) = learned::start(app.handle()) {
                 log::error!("could not create the learned word window: {err}");
             }
 
-            // ---- Hotkeys ----
-            // The hotkey service reports key events on this channel; the dictation controller
-            // (below) takes the receiving end. The service sits in the app state as an `Arc` so
-            // the controller can hold it too. If the keyboard hook cannot start, the app runs on
-            // without hotkeys.
             let (hotkey_events, hotkey_event_rx) = tokio::sync::mpsc::unbounded_channel();
             let dictation_mode = dictation::ModeCell::default();
-            // End-to-end runs press the keys with SendInput, which the hook ignores otherwise.
-            // Development builds only.
             #[cfg(debug_assertions)]
             if std::env::var_os("RAPHAEL_TEST_INJECTED_KEYS").is_some_and(|value| value == "1") {
                 log::warn!("hotkeys: injected key presses count (RAPHAEL_TEST_INJECTED_KEYS=1)");
@@ -416,9 +347,6 @@ pub fn run() {
                 }
             };
 
-            // ---- Dictation controller ----
-            // Ties the hotkeys, the core, the overlay and pasting together. It takes whatever of
-            // them started; without the core, dictation is off.
             #[cfg(any(windows, target_os = "macos"))]
             dictation::spawn(app.handle(), hotkey_event_rx, dictation_mode);
             #[cfg(not(any(windows, target_os = "macos")))]
@@ -427,33 +355,18 @@ pub fn run() {
                 drop(hotkey_event_rx);
             }
 
-            // ---- Operating the desktop ----
-            // The shell's half of a run on the owner's desktop: the core's requests answered with
-            // UI Automation, the 「操作中」 overlay, the watch on the owner's own input. It takes
-            // the core and the overlay from the app state; without the core there is no run.
             #[cfg(any(windows, target_os = "macos"))]
             if !native_journey() {
                 computer::spawn(app.handle());
             }
 
-            // ---- Device settings, in force ----
-            // Puts them in force (hotkeys, overlay size and subtitles, theme, autostart) and keeps
-            // the core told which microphone to use. It takes the overlay, the core and the
-            // hotkeys from the app state, so it comes after them.
             commands::start(app.handle(), device);
             updates::start(app.handle());
 
-            // A member's desktop notices follow the core even while the main window is hidden.
             member_notifications::spawn(app.handle());
 
-            // ---- A template file the app was opened with ----
-            // Double-clicked in the file manager (the installer's file association): the window takes
-            // its text when it has loaded (`member_template_pending`) and shows the import review.
             template_file::offer(&std::env::args().collect::<Vec<_>>());
 
-            // ---- First run ----
-            // Until the first-run guide has been gone through, the main window opens by itself.
-            // It reads the device settings, so it comes after them.
             if native_journey() && !startup_journey() {
                 show_main_window(app.handle());
             } else {
@@ -465,8 +378,6 @@ pub fn run() {
         .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
-            // Finder hands a double-clicked template file to the app with an event, not on the
-            // command line as Windows does: the running app shows its import review the same way.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &event {
                 let mut args = vec![String::new()];
@@ -481,9 +392,6 @@ pub fn run() {
                     show_main_window(app);
                 }
             }
-            // Opening the app again from Finder, Launchpad or Spotlight while it runs does not
-            // start a second copy on macOS: the running one is told to reopen, and shows its main
-            // window, as a second launch does on Windows.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = &event {
                 show_main_window(app);
@@ -493,20 +401,15 @@ pub fn run() {
         });
 }
 
-/// Whether the main window has the keyboard focus, as its focus events last said. Read without
-/// waiting for the main thread (the dictation controller asks while it holds its state).
 static MAIN_FOCUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Whether the main window has the keyboard focus (see [`MAIN_FOCUSED`]).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn main_window_focused() -> bool {
     MAIN_FOCUSED.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-/// What the data migration did, from its plugin to `setup`, which logs it and starts the copy.
 struct Migration(std::sync::Mutex<Option<data_layout::Outcome>>);
 
-/// Isolated debug instances never claim the owner's single-instance lock or desktop hooks.
 pub(crate) fn native_journey() -> bool {
     cfg!(debug_assertions)
         && std::env::var_os("RAPHAEL_TEST_NATIVE").is_some_and(|value| value == "1")
@@ -517,15 +420,6 @@ pub(crate) fn startup_journey() -> bool {
         && std::env::var_os("RAPHAEL_TEST_NATIVE_STARTUP").is_some_and(|value| value == "1")
 }
 
-/// The first plugins, which decide whether this launch runs at all and prepare what everything
-/// else opens. Plugins start in the order they are added, all of them before `setup`.
-///
-/// - Single instance: a second launch (from the Start menu, a shortcut, or Windows at sign-in
-///   with `--autostart`) hands its arguments to the running copy, which calls `on_second_launch`,
-///   and exits there: it makes no window, core, keyboard hook or tray icon, and migrates nothing.
-/// - Data layout: `migrate` moves the files of earlier builds before any window, the window
-///   position or the core opens them, and only in the copy that keeps running, since a running
-///   app's webview and core hold those folders open.
 fn startup_plugins<R: Runtime>(
     builder: tauri::Builder<R>,
     on_second_launch: impl Fn(&AppHandle<R>, Vec<String>) + Send + Sync + 'static,
@@ -551,8 +445,6 @@ fn startup_plugins<R: Runtime>(
     )
 }
 
-/// [`startup_plugins`] with `on_migrate` in place of the data migration, for the tests that
-/// launch the app twice (`tests/second_launch.rs`). Not part of the app.
 #[doc(hidden)]
 pub fn startup_plugins_for_tests<R: Runtime>(
     builder: tauri::Builder<R>,
@@ -565,28 +457,20 @@ pub fn startup_plugins_for_tests<R: Runtime>(
     })
 }
 
-/// The state a page may ask for from its first moment, managed on the builder before any window
-/// exists. A page that asks before `setup` has managed a state panics in `state()`, and the
-/// release build aborts: the sidebar's update notice asks `update_control` as soon as it loads,
-/// which on a warm webview (the second start, after an upgrade) came before `setup` reached
-/// `updates::start`. The device settings had the same race once (`load_device_settings`).
 fn early_state<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
         .manage(overlay::mouse::Windows::default())
         .manage(learned::State::default())
-        // A stored attachment under a stable, cacheable URL for the main window (media_protocol.rs).
         .manage(media_protocol::MediaGrants::default())
         .manage(updates::Updates::default())
 }
 
-/// Takes what the data migration did; a later call gets nothing to do.
 fn take_migration<R: Runtime>(app: &AppHandle<R>) -> data_layout::Outcome {
     app.try_state::<Migration>()
         .and_then(|migration| migration.0.lock().ok()?.take())
         .unwrap_or_default()
 }
 
-/// The webview's data folder for every window: `WebView2` in Raphael's local folder.
 pub(crate) fn webview_data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     Ok(app
         .path()
@@ -594,18 +478,12 @@ pub(crate) fn webview_data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
         .join(data_layout::WEBVIEW_DIR))
 }
 
-/// The first run's window is the guide's card (guide-window.ts: its width and height under the 32 px control strip), so the
-/// guide never resizes the window it opened in, and the app keeps those bounds when the guide ends: a step from the guide to the
-/// app is a step into a page, not a new window.
 const GUIDE_WINDOW: (f64, f64) = (1080.0, 720.0 + 32.0);
 
-/// The size the main window opens at: the guide's while the guide is still to come, else the config's designed one.
 fn opening_size(onboarded: bool) -> Option<(f64, f64)> {
     (!onboarded).then_some(GUIDE_WINDOW)
 }
 
-/// What shows behind the page, in the colours of the app's own `--side`: a webview paints white until its page has,
-/// and a window that is shown or resized shows that white at its edge. It follows the theme the window wears.
 fn backdrop(theme: tauri::Theme) -> tauri::window::Color {
     match theme {
         tauri::Theme::Light => tauri::window::Color(247, 247, 247, 255),
@@ -613,7 +491,6 @@ fn backdrop(theme: tauri::Theme) -> tauri::window::Color {
     }
 }
 
-/// Paints the window's backdrop for the theme it wears now (dark when that cannot be read).
 pub(crate) fn paint_backdrop<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     let theme = window.theme().unwrap_or(tauri::Theme::Dark);
     if let Err(err) = window.set_background_color(Some(backdrop(theme))) {
@@ -621,7 +498,6 @@ pub(crate) fn paint_backdrop<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     }
 }
 
-/// Builds the main window from its entry in the config, with the shared webview data folder.
 fn create_main_window(
     app: &AppHandle,
     device: &device_settings::DeviceSettings,
@@ -636,7 +512,6 @@ fn create_main_window(
         log::error!("the config has no main window");
         return Ok(());
     };
-    // Dark until the window says which theme it wears (a light one is painted just below, before the window is shown).
     let first_paint = match device.appearance {
         device_settings::Appearance::Light => tauri::Theme::Light,
         _ => tauri::Theme::Dark,
@@ -656,7 +531,6 @@ fn create_main_window(
     Ok(())
 }
 
-/// Copies the speech models to their new folder without holding anything up.
 fn spawn_models_copy(job: data_layout::CopyJob) {
     let spawned = std::thread::Builder::new()
         .name("raphael-models-copy".into())
@@ -672,7 +546,6 @@ fn spawn_models_copy(job: data_layout::CopyJob) {
     }
 }
 
-/// Shows the main window, restores it if it was minimized, and gives it focus.
 fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         log::warn!("the main window does not exist");
@@ -692,8 +565,6 @@ fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Whether Raphael shows in the Dock and the app switcher: only while its main window is open, as
-/// it shows on the taskbar of Windows only then. The rest of the time it is a menu bar extra.
 fn dock_icon<R: Runtime>(app: &AppHandle<R>, shown: bool) {
     #[cfg(target_os = "macos")]
     {
@@ -710,10 +581,6 @@ fn dock_icon<R: Runtime>(app: &AppHandle<R>, shown: bool) {
     let _ = (app, shown);
 }
 
-/// Logging to stdout (visible in `tauri dev`) and to `raphael.log` in the app log directory
-/// (`%LOCALAPPDATA%\Raphael\logs`), with local timestamps. The file rotates at 1 MB
-/// and the three newest rotated files are kept. `RAPHAEL_LOG=debug` (or `trace`) logs more, for
-/// tracking a problem down.
 fn log_plugin<R: Runtime>() -> TauriPlugin<R> {
     let level = std::env::var("RAPHAEL_LOG")
         .ok()
@@ -727,13 +594,10 @@ fn log_plugin<R: Runtime>() -> TauriPlugin<R> {
             }),
         ])
         .level(level)
-        // Other crates (the webview, the HTTP stack) stay at Info even when Raphael logs more.
         .level_for("tao", log::LevelFilter::Info)
         .level_for("wry", log::LevelFilter::Info)
-        // Suppress per-modifier hook diagnostics; keep actual Raphael hotkey events visible.
         .level_for("handy_keys", log::LevelFilter::Info)
         .level_for("app_lib::hotkey", log::LevelFilter::Debug)
-        // Keep overlay event delivery and page diagnostics visible during normal dictations.
         .level_for("app_lib::overlay", log::LevelFilter::Debug)
         .max_file_size(1_000_000)
         .rotation_strategy(RotationStrategy::KeepSome(3))
@@ -745,7 +609,6 @@ fn log_plugin<R: Runtime>() -> TauriPlugin<R> {
 mod early_state_tests {
     use super::*;
 
-    /// A page may ask for these before `setup` has run: they are there as soon as the app is built.
     #[test]
     fn a_page_finds_the_update_state_before_setup_runs() {
         let app = early_state(tauri::test::mock_builder())
@@ -788,19 +651,15 @@ mod panic_report_tests {
 
     #[test]
     fn a_hook_built_from_the_report_never_sees_the_message() {
-        // The report is built from the thread name and the location alone: whatever the panic
-        // carried, including a quoted slice of dictated text, has no way in.
         let secret = "text the user dictated";
         let reports = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = reports.clone();
         let previous = std::panic::take_hook();
-        // The report is built by the same function the real hook logs.
         std::panic::set_hook(Box::new(move |info| {
             seen.lock().unwrap().push(report_panic(info));
         }));
         let outcome = std::panic::catch_unwind(|| {
             let text = String::from(secret);
-            // A slice error quotes the string it sliced in its message.
             let _ = &text[..1_000];
         });
         std::panic::set_hook(previous);
@@ -819,7 +678,6 @@ mod window_state_tests {
 
     #[test]
     fn every_launch_opens_at_the_designed_size_not_the_last_maximized_window() {
-        // A maximized last session reopened full screen; the owner expects the designed small window.
         let flags = main_window_state_flags();
         assert!(!flags.intersects(
             StateFlags::SIZE
@@ -832,7 +690,6 @@ mod window_state_tests {
 
     #[test]
     fn the_first_run_opens_at_the_guides_size_and_a_later_launch_at_the_designed_one() {
-        // The guide's card under its control strip (guide-window.ts); the app that follows keeps it, so nothing resizes.
         assert_eq!(opening_size(false), Some((1080.0, 752.0)));
         assert_eq!(opening_size(true), None);
     }
@@ -854,8 +711,6 @@ mod window_state_tests {
 
     #[test]
     fn ctrl_plus_and_minus_zoom_the_main_window_within_three_steps() {
-        // Ctrl + plus / minus supports three zoom steps either way: the app's
-        // window-zoom.ts handles the keys, so WebView2's own 25%-500% zoom keys stay off.
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let main = config["app"]["windows"]

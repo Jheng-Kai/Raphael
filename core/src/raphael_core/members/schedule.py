@@ -1,22 +1,3 @@
-"""When a routine runs: its schedule, and the next moment it is due.
-
-A schedule is one of six, as JSON (the routine's `schedule`, and the RPC's):
-
-- `{"kind": "daily", "time": "HH:MM"}`: every day at that local time;
-- `{"kind": "once", "start_date": "YYYY-MM-DD", "time": "HH:MM"}`: one local moment;
-- `{"kind": "weekdays", "time": "HH:MM"}`: Monday through Friday;
-- `{"kind": "weekly", "days": [0-6, ...], "time": "HH:MM"}`: on those days of the week at that local
-  time. The days count as JavaScript's `Date.getDay` does, the app's own: 0 is Sunday, 1 Monday, up
-  to 6, Saturday;
-- `{"kind": "monthly", "day": 1-31, "time": "HH:MM"}`: that date, clamped to each month's last day;
-- `{"kind": "every", "hours": 1-24}` or `minutes` 5, 10, 15, 30: counted from when it was last due (from
-  when the routine was made or switched on, for the first time).
-
-`next_run` is the first moment strictly after a given one at which the schedule is due, in
-milliseconds since the epoch. Saved IANA zones keep wall times stable when the owner travels.
-Legacy schedules use the PC's local time until the window reports its zone.
-"""
-
 import re
 from calendar import monthrange
 from dataclasses import dataclass
@@ -31,15 +12,15 @@ MAX_HOURS = 24
 
 
 class ScheduleError(ValueError):
-    """An unknown schedule or one with a value out of range."""
+    pass
 
 
 @dataclass(frozen=True)
 class Schedule:
     kind: str
-    time: str = ""  # "HH:MM" for daily and weekly
-    days: tuple[int, ...] = ()  # weekly: 0 Sunday ... 6 Saturday, sorted, each once
-    hours: int = 0  # every
+    time: str = ""
+    days: tuple[int, ...] = ()
+    hours: int = 0
     start_date: str = ""
     max_runs: int | None = None
     until: str = ""
@@ -120,7 +101,6 @@ def parse_schedule(value: Any) -> Schedule:
 
 
 def _parse_kind(value: Any) -> Schedule:
-    """The schedule `value` stands for, or ScheduleError."""
     if not isinstance(value, dict):
         raise ScheduleError("a schedule is an object")
     kind = value.get("kind")
@@ -159,7 +139,6 @@ def _parse_kind(value: Any) -> Schedule:
 
 
 def _local(ms: int, tz: tzinfo | None) -> datetime:
-    """The moment `ms` as a local time: naive in this PC's own time zone, or aware in `tz`."""
     if tz is None:
         return datetime.fromtimestamp(ms / 1000)
     return datetime.fromtimestamp(ms / 1000, tz)
@@ -170,17 +149,14 @@ def _ms(moment: datetime) -> int:
 
 
 def _exists(moment: datetime) -> bool:
-    """Skip DST gaps; ambiguous wall times use fold=0 once, consistently with the calendar."""
     return moment.tzinfo is None or datetime.fromtimestamp(moment.timestamp(), moment.tzinfo).replace(tzinfo=None) == moment.replace(tzinfo=None)
 
 
 def _js_day(moment: datetime) -> int:
-    """The day of the week as `Date.getDay` counts it: 0 Sunday ... 6 Saturday."""
     return (moment.weekday() + 1) % 7
 
 
 def next_run(schedule: Schedule, after_ms: int, *, tz: tzinfo | None = None) -> int | None:
-    """The next occurrence, including the end date's whole local day; None after the end."""
     if schedule.timezone:
         tz = ZoneInfo(schedule.timezone)
     due = _next(schedule, after_ms, tz=tz)
@@ -190,11 +166,9 @@ def next_run(schedule: Schedule, after_ms: int, *, tz: tzinfo | None = None) -> 
 
 
 def first_eligible_slot(schedule: Schedule, pending_ms: int, cutoff_ms: int, *, tz: tzinfo | None = None) -> int | None:
-    """Find the first pending occurrence at or after the inclusive catch-up cutoff."""
     if pending_ms >= cutoff_ms:
         return pending_ms
     if schedule.kind == "every" and not schedule.from_time and not schedule.start_date:
-        # A rolling interval has no calendar anchor. Keep the phase of its saved slot.
         step = schedule.interval_minutes * 60_000
         gaps = (cutoff_ms - pending_ms - 1) // step
         return next_run(schedule, pending_ms + gaps * step, tz=tz)
@@ -202,7 +176,6 @@ def first_eligible_slot(schedule: Schedule, pending_ms: int, cutoff_ms: int, *, 
 
 
 def _next(schedule: Schedule, after_ms: int, *, tz: tzinfo | None = None) -> int | None:
-    """The first moment strictly after `after_ms` at which `schedule` is due, in ms."""
     if schedule.kind == "every" and schedule.from_time:
         start = _local(after_ms, tz)
         if schedule.start_date:
@@ -245,7 +218,7 @@ def _next(schedule: Schedule, after_ms: int, *, tz: tzinfo | None = None) -> int
             if _exists(day) and _ms(day) > after_ms and (anchor is None or day >= anchor):
                 return _ms(day)
         raise AssertionError("a monthly schedule is due within two months")
-    for offset in range(15):  # A DST gap can skip one weekly occurrence.
+    for offset in range(15):
         day = (start + timedelta(days=offset)).replace(
             hour=hour, minute=minute, second=0, microsecond=0
         )

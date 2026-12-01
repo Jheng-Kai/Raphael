@@ -15,28 +15,18 @@ import { saveReport } from "./report.mjs";
 import { navigationRequests, warmupEntries } from "./navigation.mjs";
 import { coveredByTrafficLights, drawTrafficLights, trafficLights } from "./traffic-lights.mjs";
 
-/** Product, model, unit, key names and external menu paths that stay in Latin letters in every language. */
-// Integrated model and service names, and bundled license attributions, stay in Latin letters.
-/** Where the installed packages really are: a worktree's `node_modules` may be a junction to another checkout's, and the dev server serves a package's own files (KaTeX's fonts) from there. */
 const modulesRoot = app => { try { return realpathSync(join(app, "node_modules")); } catch { return app; } };
 
 export const LATIN_NAMES = ["Raphael", "Docker", "Docker Desktop", "Google", "Gmail", "Calendar", "Composio", "OpenRouter", "OpenAI", "ChatGPT", "Anthropic", "Claude", "Codex", "Gemini", "GPT", "Telegram", "Slack", "Discord", "Notion", "GitHub", "Mobbin", "MCP", "API", "URL", "CLI", "SSH", "STT", "PDF", "WAV", "CSV", "JSON", "US", "KB", "MB", "GB", "GMT", "AM", "PM", "Alt", "AltGr", "Ctrl", "Shift", "Space", "Esc", "Enter", "Tab", "Win", "Windows", "Fn", "Edge", "Chrome", "macOS", "Whisper", "Tailscale", "Funnel", "Cloudflare", "Tunnel", "ngrok", "Webhook", "HMAC", "SHA", "Signature", "Simple", "Icons", "Bearer", "mcpServers", "Ollama", "Linear", "BotFather", "newbot", "English", "MIT", "JPG", "WebP", "GIF", "UTF", "Big", "txt", "px", "token", "Claude Code", "Opus", "Sonnet", "Antigravity", "KEY=value", "Settings → Project Settings → API Keys"];
 
 LATIN_NAMES.push("1Password");
-// A project's branches are Git's, named as Git names itself (the branch card's notices).
 LATIN_NAMES.push("Git");
-// A local model of the provider editor's scenes is named as its maker names it.
 LATIN_NAMES.push("Gemma");
-// The shell a host repair is pasted into on Windows is named as Windows names it.
 LATIN_NAMES.push("PowerShell");
-// The app's own slash commands (app-commands.ts) are typed as they are in every language, as Claude Code's are.
 LATIN_NAMES.push("usage");
-// The keys as a Mac names them (keys.ts on macOS): 右 Option, Control, Command, Return; and the Mac itself.
 LATIN_NAMES.push("Option", "Control", "Command", "Return", "Mac");
-// The services of Settings > Tools are named as their makers name them in every language.
 LATIN_NAMES.push("Brave", "Tavily", "Exa", "SearXNG", "Jina", "Firecrawl", "ElevenLabs", "Fish", "Audio", "TTS");
 
-/** Typed owner values are synthetic data, just like the initial fixture's values. */
 export function sceneLatinNames(scene, locale, fixture) {
   if (locale !== "zh-TW") return null;
   const words = value => typeof value === "string" ? value.match(/[A-Za-z]{2,}/g) ?? [] : Array.isArray(value) ? value.flatMap(words) : value && typeof value === "object" ? Object.values(value).flatMap(words) : [];
@@ -44,37 +34,23 @@ export function sceneLatinNames(scene, locale, fixture) {
   return [...new Set([...words(fixture), ...words(scene.fixture), ...words(typed), ...LATIN_NAMES].map(word => word.toLowerCase()))];
 }
 
-// Agents run inside their own sandbox, where the browser cannot start a second one; the page is our
-// own app on loopback only.
 export const BROWSER_ARGS = ["--no-sandbox", "--disable-gpu", "--disable-crash-reporter", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update"];
 
 const app = resolve(import.meta.dirname, "../..");
 const requireFromApp = createRequire(join(app, "package.json"));
-// The version package.json pins, read from it: an update of the dependency cannot leave this name behind (it said 25.13.0
-// while 25.16.0 was installed).
 export const REQUIRED_PUPPETEER = `puppeteer-core@${requireFromApp("./package.json").devDependencies["puppeteer-core"]}`;
 
-/**
- * What the core serves of an HTML page that writes no style of its own, for each theme (core agent/pages.py `document`, R-PAGE-06): the
- * page with the app's base style in front of it. The core makes it, so a scene sees the style the owner's page gets, never a copy.
- */
-/** The core's development interpreter: `Scripts/python.exe` of its venv on Windows, `bin/python` elsewhere. */
 export function corePython() {
   return process.env.RAPHAEL_CORE_PYTHON || join(app, "../core/.venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 }
 
 export async function pageBaseDocuments(html, python = corePython(), state = null) {
-  // `state`: what the owner left on the page (R-PAGE-14), which the core serves back with it.
   const code = "import json,sys; from raphael_core.agent.pages import document; page={'title':'page','html':sys.argv[1],'source':'html'}; state=json.loads(sys.argv[2]); print(json.dumps({theme: document(page, theme, state) for theme in ('light', 'dark')}))";
   const { stdout } = await promisify(execFile)(python, ["-c", code, html, JSON.stringify(state)], { windowsHide: true, maxBuffer: 16 * 1024 * 1024,
     env: { ...process.env, PYTHONPATH: join(app, "../core/src"), PYTHONDONTWRITEBYTECODE: "1", PYTHONIOENCODING: "utf-8" } });
   return JSON.parse(stdout);
 }
 
-/**
- * What the core itself sends for the member Library (`members.library`) of a synthetic database (core_fixtures.py, R-PANEL-10):
- * a scene shows the list the core's rules make, never a copy of them.
- */
 export async function coreFixtures(now = Date.now(), python = corePython()) {
   const { stdout } = await promisify(execFile)(python, [join(import.meta.dirname, "core_fixtures.py"), String(now)], { windowsHide: true, maxBuffer: 16 * 1024 * 1024,
     env: { ...process.env, PYTHONPATH: join(app, "../core/src"), PYTHONDONTWRITEBYTECODE: "1", PYTHONIOENCODING: "utf-8" } });
@@ -107,7 +83,6 @@ export async function run(options) {
   const cpuSlowdown = Number(process.env.LOOK_CPU_SLOWDOWN ?? 1);
   if (!Number.isFinite(cpuSlowdown) || cpuSlowdown < 1) throw new Error("LOOK_CPU_SLOWDOWN must be a finite number >= 1");
   await mkdir(options.out, { recursive: true });
-  // Keep each invocation separate: a blocked run must never inherit old green screenshots.
   const directory = await mkdtemp(join(options.out, "run-"));
   const report = { status: "running", startedAt: new Date().toISOString(), options: { scenes: options.selected.map(scene => scene.name), themes: options.themes, widths: options.widths, heights: options.heights, scale: options.scale ?? 1, locale: options.locale }, results: [], contactSheets: [], errors: [] };
   report.cpuSlowdown = cpuSlowdown;
@@ -127,7 +102,6 @@ export async function run(options) {
     const fixture = JSON.parse(await readFile(join(import.meta.dirname, "fixture.json"), "utf8"));
     let desktopResponses = {}, hostFeed, hostFixture, hostImages;
     if (needsDesktopFixture(options.selected)) {
-      // Render the production bridge shell/bootstrap, replacing only remote RFB.
       const python = corePython();
       const source = join(import.meta.dirname, "fixtures/desktop-upstream.html.txt");
       const { stdout } = await promisify(execFile)(python, ["-c", "import json,sys; from pathlib import Path; from raphael_core.computer.viewer import embedded_page,BOOTSTRAP,HOST_PAGE,HOST_SCRIPT; print(json.dumps({'page':embedded_page(Path(sys.argv[1]).read_text(encoding='utf-8')).decode(),'bootstrap':BOOTSTRAP.decode(),'host':HOST_PAGE.decode(),'host_script':HOST_SCRIPT.decode()}))", source], { windowsHide: true, env: { ...process.env, PYTHONPATH: join(app, "../core/src"), PYTHONDONTWRITEBYTECODE: "1" } });
@@ -142,27 +116,19 @@ export async function run(options) {
         [base + "core/rfb.js"]: { contentType: "text/javascript", body: await readFile(join(import.meta.dirname, "fixtures/desktop-rfb.js"), "utf8") },
       };
     }
-    // LOOK_PAGE_FILE shows any page (one a member wrote, read from elsewhere) in the base page's place, wrapped by the real
-    // core, to see it in the app's frame at every width and theme; a page of the owner's never becomes a fixture.
     if (options.selected.some(scene => scene.fixture?.pageBase)) fixture.pageBaseDocs = await pageBaseDocuments(process.env.LOOK_PAGE_FILE ? await readFile(process.env.LOOK_PAGE_FILE, "utf8") : fixture.pageBaseHtml);
     if (options.selected.some(scene => scene.fixture?.pageWindow)) fixture.pageWindowDocs = await pageBaseDocuments(fixture.pageWindowHtml);
-    // A two-column page whose rail is one window tall and sticky, its buttons at the rail's foot (R-PAGE-10).
     if (options.selected.some(scene => scene.fixture?.pageRail)) fixture.pageRailDocs = await pageBaseDocuments(fixture.pageRailHtml);
-    // A tall reading page with a light theme of its own, painted on its root: the page R-PAGE-10 and R-PAGE-11 are checked with (no band of the window's own colour).
     if (options.selected.some(scene => scene.fixture?.pageReading)) fixture.pageReadingDocs = await pageBaseDocuments(fixture.pageReadingHtml);
-    // A checklist page as the core serves it, with nothing left on it and with what the owner left on it (R-PAGE-14).
     if (options.selected.some(scene => scene.fixture?.pageState)) {
       const { html, saved } = JSON.parse(await readFile(join(import.meta.dirname, "fixtures/page-state.json"), "utf8"));
       fixture.pageStateDocs = { fresh: await pageBaseDocuments(html), saved: await pageBaseDocuments(html, undefined, saved) };
     }
     if (options.selected.some(scene => scene.fixture?.coreFixtures)) Object.assign(fixture, await coreFixtures());
-    // Match avatar_get's data URL contract using the full-resolution public fixture artwork.
     if (fixture.avatar?.url?.startsWith('/brand/')) fixture.avatar.url = `data:image/png;base64,${(await readFile(join(app, 'public', fixture.avatar.url))).toString('base64')}`;
-    // Recorded public artwork keeps catalog URLs realistic while the look run stays offline.
     const imageResponses = Object.fromEntries(await Promise.all(Object.entries(fixture.imageResponses ?? {}).map(async ([url, file]) =>
       [url, await readFile(join(import.meta.dirname, file))])));
     const translations = await readFile(join(app, "src/main/i18n/zh-TW.ts"), "utf8");
-    // Words a Chinese window may show in Latin letters: the synthetic data's own, and names of products and keys.
     const latinFor = (scene, locale) => sceneLatinNames(scene, locale, fixture);
     const namespaces = [...new Set([...translations.matchAll(/"([a-z][A-Za-z0-9]*)\.[^"\n]+"\s*:/g)].map(match => match[1]))];
     if (options.selected.some(scene => scene.fixture?.desktop?.transport === "host")) {
@@ -171,7 +137,6 @@ export async function run(options) {
       hostFeed = { name: "look-host-frames", configureServer(server) {
         server.middlewares.use("/scripts/look/fixtures/host-frames", (_request, response) => {
           response.writeHead(200, { "Content-Type": "application/x-ndjson" });
-          // The real canvas keeps reading until its viewer closes.
           const current = hostFixture;
           current.responses.add(response);
           response.on("close", () => current.responses.delete(response));
@@ -184,8 +149,6 @@ export async function run(options) {
     await warmupEntries(server, options.selected.map(scene => scene.entry || "index.html"), entry => readFile(join(app, entry), "utf8"));
     const address = server.httpServer.address();
     const origin = `http://127.0.0.1:${address.port}`;
-    // Another pixel ratio is the browser's own, as a screen at 125% gives it: an emulated one places pictures on whole CSS
-    // pixels and resamples them in between, which a real one does not (measured), so it would show blur the app does not have.
     const scaled = (options.scale ?? 1) !== 1;
     browser = await puppeteer.launch({ executablePath, headless: true, userDataDir: join(directory, "browser-profile"), args: scaled ? [...BROWSER_ARGS, `--force-device-scale-factor=${options.scale}`] : BROWSER_ARGS, timeout: 60000 });
     report.browser = await browser.version();
@@ -196,13 +159,10 @@ export async function run(options) {
         model: { shown: hostTabs === "popup" ? "popup" : "library", back: hostTabs === "popup", forward: false,
           tabs: fixture.hostBrowserTabs.filter(tab => hostTabs === "many" ? tab.id !== "popup" : tab.id === "library" ||
             tab.id === "agenda" || hostTabs === "popup" && tab.id === "popup"),
-          // A page's JavaScript dialog, which a headless Chrome never draws (#336).
           ...(scene.fixture?.hostDialog ? { dialog: { dialog_id: "look-dialog", type: scene.fixture.hostDialog,
             ...(scene.fixture.hostDialog === "prompt" ? { message: "請輸入寄到手機的 6 位數驗證碼，完成後頁面會繼續。", default_prompt: "" }
-              // Past 2000 characters the core keeps the first and last thousand and says how many are left out.
               : { message: `${"以下是這筆訂單的條款與退貨說明，請閱讀後再繼續。".repeat(50).slice(0, 1000)}\n…\n${
                 (("退貨須在七天內提出申請，運費由買方負擔。").repeat(60) + "確定要付款 NT$1,200 嗎？").slice(-1000)}`, omitted: 1712 }) } } : {}),
-          // The site's sign-in prompt and the page's file chooser, which Chrome hands over instead of drawing them.
           ...(scene.fixture?.hostAuth ? { auth: { auth_id: "look-auth", origin: "https://intranet.example.invalid", realm: "員工入口網站", scheme: "basic" } } : {}),
           ...(scene.fixture?.hostChooser ? { chooser: { chooser_id: "look-chooser", mode: scene.fixture.hostChooser } } : {}) },
         responses: new Set(),
@@ -220,13 +180,9 @@ export async function run(options) {
       try {
         await page.setViewport({ width, height: options.heights[width] ?? 900, deviceScaleFactor: scaled ? 0 : 1 });
         await page.emulateTimezone("Asia/Taipei");
-        // A scene about a Mac (`mac`) runs as on one whatever the host: the page tells its platform from the user agent.
         if (scene.fixture?.mac) await page.setUserAgent((await browser.userAgent()).replace(/\([^)]*\)/, "(Macintosh; Intel Mac OS X 10_15_7)"));
-        // Still frames by default; a scene about something that moves turns motion on and holds it with `freeze-motion`.
         await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: scene.motion ? "no-preference" : "reduce" }, { name: "prefers-color-scheme", value: theme }]);
         await page.setRequestInterception(true);
-        // The window's own media protocol (media_protocol.rs): a stored id the shell granted, answered with the bytes the mock holds
-        // and the native headers (a year-long immutable cache lifetime, the id as ETag, byte ranges). Each request is counted.
         if (scene.fixture?.browserCache) await page.setCacheEnabled(true);
         page.on("request", request => {
           const url = request.url();
@@ -293,14 +249,10 @@ export async function run(options) {
           };
           window.addEventListener("unhandledrejection", event => { window.__look.errors.push(`Unhandled rejection: ${String(event.reason)}`); });
         }, scene.fixture?.desktopHour === undefined ? fixture.now : Date.UTC(2026, 10, 3, scene.fixture.desktopHour - 8));
-        // One browser profile serves the whole run: a scene starts from the storage its own steps make, never from
-        // what an earlier scene left there (a collapsed member column hid the rooms of the scene after it).
         const storage = await page.createCDPSession();
         await storage.send("Storage.clearDataForOrigin", { origin, storageTypes: "local_storage,session_storage" });
         if (cpuSlowdown > 1) await storage.send("Emulation.setCPUThrottlingRate", { rate: cpuSlowdown });
-        // Keep the emulation session attached until page.close() ends the stress run.
         if (cpuSlowdown === 1) await storage.detach();
-        // A scene that measures a pane's resize counts every ResizeObserver callback of the page (`window.__resizeRuns`, resize-probe.mjs).
         if (scene.steps.some(step => step.action === "resize-probe")) {
           await page.evaluateOnNewDocument(() => {
             const Real = window.ResizeObserver;
@@ -323,13 +275,8 @@ export async function run(options) {
             await profiler.send("Profiler.start");
           }
         }
-        // App readiness and decoded images gate capture. Network-idle also waits
-        // for unrelated polling and reloads, which do not establish readiness.
         await page.goto(`${origin}/${scene.entry ?? ""}`, { waitUntil: "domcontentloaded", timeout: 20000 });
         await page.waitForSelector(scene.ready ?? (scene.entry === "overlay.html" ? "#progress:not([hidden])" : scene.fixture.onboarding ? '#ob:not([hidden]) [data-ob="next"]' : '.page-agent:not([hidden]) .conversation-trigger'), { visible: true, timeout: 10000 });
-        // The app opens on its chief of staff's conversation (Raphael's own when no slime exists yet). Scenes begin in Raphael's
-        // space, where the fixture's conversation and its quick questions are, reached as the owner reaches it: the account menu's
-        // entry. A scene that must see the app's own start says `start: "app"` in its fixture.
         if (!scene.entry && !scene.fixture.onboarding && scene.fixture.start !== "app") {
           await perform(page, { action: "account-menu", item: "raphael" }, directory);
           await page.waitForFunction(() => !document.querySelector('.mb-col [aria-current="true"]'), { timeout: 10000 });
@@ -379,14 +326,10 @@ export async function run(options) {
         });
         const actualLocale = await page.evaluate(() => document.documentElement.lang || "zh-TW");
         result.locale = actualLocale;
-        // A scene marked `file` ends on a file the app saved, opened on its own (the `saved-file` step): none of the
-        // app's own checks reach into it, and its boundary was read before it was left.
         const englishUI = actualLocale === "zh-TW" && !scene.name.startsWith("overlay-") && !scene.file ? await page.evaluate(async () => {
           const [{ en }, { zhTW }] = await Promise.all([import('/src/main/i18n/en.ts'), import('/src/main/i18n/zh-TW.ts')]);
-          // Brand/key names and deliberately shared CTA decisions have identical values.
           return [...new Set(Object.entries(en).filter(([key, value]) => typeof value === 'string' && /[A-Za-z]/.test(value) && !/[<{}]/.test(value) && /[\u3400-\u9fff]/.test(zhTW[key] ?? '') && value !== zhTW[key]).map(([, value]) => value.trim()))];
         }) : [];
-        // The ⋯ buttons that no row of the app's own table (context-menu.ts) reaches with a right click: R-UI-44.
         const unreached = scene.entry || scene.file ? [] : await page.evaluate(async () => {
           const { uncoveredOverflows } = await import('/src/main/context-menu.ts');
           return uncoveredOverflows(document).map(button => ({ tag: "button", id: button.id, class: button.className, text: button.getAttribute("aria-label") ?? "" }));
@@ -399,8 +342,6 @@ export async function run(options) {
             catch (value) { error("layout", value.message); }
           }
         }
-        // On a Mac the main window's page lies under macOS's own traffic lights: they are drawn where macOS puts them,
-        // and a control, face or word under them fails the scene (traffic-lights.mjs).
         if (!scene.entry && !scene.file && await page.evaluate(() => document.documentElement.dataset.platform === "macos")) {
           const lights = trafficLights(app);
           const covered = await page.evaluate(coveredByTrafficLights, lights);
@@ -439,7 +380,6 @@ export async function run(options) {
         const failures = requestFailures();
         result.navigationAborts = failures.filter(failure => failure.superseded);
         for (const failure of failures) {
-          // Closing a watched Chrome tab cancels its open frame response.
           const viewerClosed = failure.url === origin + "/scripts/look/fixtures/host-frames" && failure.message.endsWith("net::ERR_ABORTED");
           if (!failure.superseded && !favicon(failure.url) && !viewerClosed) error("request", failure.message);
         }

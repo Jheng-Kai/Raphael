@@ -5,7 +5,6 @@ const tr = (done: number, total: number, audioSeconds = 5): ProgressReport => ({
 const cleaning = (audioSeconds = 5): ProgressReport => ({ stage: "cleaning", done: 1, total: 1, audioSeconds });
 const DONE: ProgressReport = { stage: "done", done: 0, total: 0, audioSeconds: 0 };
 
-/** Runs the arc for `seconds` at 60 frames a second. */
 function run(arc: ProgressArc, seconds: number): void {
   for (let t = 0; t < seconds - 1e-9; t += 1 / 60) arc.advance(1 / 60);
 }
@@ -89,12 +88,11 @@ test("cleaning eases from 60 % towards 95 % and never reaches 100 % before the r
   const arc = new ProgressArc();
   arc.report(tr(2, 2));
   run(arc, 1);
-  arc.report(cleaning(25)); // expected 2 s
+  arc.report(cleaning(25));
   run(arc, 0.1);
   expect(arc.fraction).toBeGreaterThanOrEqual(0.6);
   expect(arc.fraction).toBeLessThan(0.65);
   run(arc, 1.9);
-  // 90 % of the cleaning part at the expected time, less the arc's small lag
   expect(arc.fraction).toBeGreaterThan(0.6 + 0.35 * 0.8);
   expect(arc.fraction).toBeLessThan(0.6 + 0.35 * 0.9 + 1e-9);
   run(arc, 60);

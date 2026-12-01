@@ -1,28 +1,3 @@
-"""Capturing sound: the microphone, or a WAV file standing in for it.
-
-A recorder hands 1-D float32 frames at 16 kHz mono, the format the speech models take, to the
-function it is given. `MicRecorder` records from a microphone. `WavRecorder` plays a file back the
-same way; the app uses it in place of the microphone when RAPHAEL_FAKE_AUDIO names a file, which is
-how the end-to-end runs speak without anyone speaking.
-
-The frames reach `on_frames` on PortAudio's callback thread, and a thread of its own for a file. `on_frames` must be quick
-and must not call `stop()` (PortAudio waits for the callback to return before it stops a stream, so
-a callback that stops its own stream waits for itself).
-
-Which microphone: the device list is that of PortAudio's default host API, MME on Windows. MME
-resamples through Windows, so a microphone opens at 16 kHz whatever rate it works at; WASAPI shared
-mode would not, and lists every microphone once per host API besides.
-
-PortAudio keeps the list of devices, and which of them is the default, as they were when it started.
-So a recorder sees a headset plugged in since, or one taken away, only by having PortAudio read the
-devices again (`_read_devices_again`), which takes about 35 ms and
-is possible only while none of our streams is open.
-
-Automatic (no name given) does not follow the Windows default: mic_choice.py orders the microphones
-(an attached one before a built-in array, never a loopback such as Stereo Mix) and keeps the choice
-still, so the one a person wears does not change between two recordings, nor within one.
-"""
-
 import logging
 import math
 import threading
@@ -48,24 +23,18 @@ BLOCK_SAMPLES = round(SAMPLE_RATE * BLOCK_SECONDS)
 
 OnFrames = Callable[[np.ndarray], None]
 
-# The entry Windows adds ahead of the real devices: "whichever device is the default". The list of
-# microphones leaves it out, since the default microphone is already in it under its own name.
 _SOUND_MAPPER = "Microsoft Sound Mapper"
 
-# A sleeping wireless headset can keep its default-device slot while returning digital silence.
-# Real microphones have a noticeably higher noise floor, even before anyone begins speaking.
 _SILENT_RMS = 2e-4
 _automatic_device: str | None = None
-# Which microphone automatic is on, which have been heard and which gave nothing: see mic_choice.py.
 _automatic = AutomaticMicrophone()
 
-# The sound level that rms_level maps to 0 and to 1 (dB relative to full scale).
 _QUIET_DB = -56.0
 _LOUD_DB = -16.0
 
 
 class NoMicrophoneError(Exception):
-    """There is no microphone to record from, or it cannot be opened, or it went away."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -76,13 +45,6 @@ class InputDevice:
 
 
 class Recorder(Protocol):
-    """Something that delivers frames to a function until it is stopped.
-
-    `error` is None until the recorder fails on its own, after it has started (the microphone is
-    unplugged, say, or `on_frames` raised); `start()` clears it. `start()` raises NoMicrophoneError
-    when the recording cannot begin. `stop()` is safe to call at any time and any number of times.
-    """
-
     error: Exception | None
 
     def start(self) -> None: ...
@@ -91,18 +53,12 @@ class Recorder(Protocol):
 
 
 def rms(frames: np.ndarray) -> float:
-    """The root-mean-square amplitude of `frames` (1.0 is full scale); 0 for no samples."""
     if frames.size == 0:
         return 0.0
     return float(np.sqrt(np.mean(np.square(frames, dtype=np.float64))))
 
 
 def rms_level(frames: np.ndarray) -> float:
-    """How loud `frames` are, from 0 (quiet) to 1 (loud), for the ring that shows the level.
-
-    The root-mean-square level in dB (relative to full scale), -56 dB or less being 0 and -16 dB or
-    more being 1, in a straight line between.
-    """
     if frames.size == 0:
         return 0.0
     level = (20 * math.log10(rms(frames) + 1e-8) - _QUIET_DB) / (_LOUD_DB - _QUIET_DB)
@@ -112,17 +68,11 @@ def rms_level(frames: np.ndarray) -> float:
 def resample_block(
     stream: soxr.ResampleStream, block: np.ndarray, last: bool = False
 ) -> np.ndarray:
-    """The next piece of a recording in the stream's new rate, as 1-D float32.
-
-    Give `last=True` with the final (possibly empty) block to get the samples the resampler still
-    holds back; about 20 ms of them.
-    """
     out = stream.resample_chunk(np.ascontiguousarray(block, dtype=np.float32), last=last)
     return np.asarray(out, dtype=np.float32).reshape(-1)
 
 
 def _input_infos() -> tuple[list[dict], int]:
-    """sounddevice's descriptions of the default host API's inputs, and the index of its default."""
     try:
         api = sd.query_hostapis(sd.default.hostapi)
         infos = [sd.query_devices(index) for index in api["devices"]]
@@ -134,17 +84,11 @@ def _input_infos() -> tuple[list[dict], int]:
 
 
 def list_input_devices() -> list[InputDevice]:
-    """The microphones of the default host API, each once; MicRecorder takes their names.
-
-    The devices are read again first, so a headset plugged in since shows up; not while a stream
-    is open (see `_read_devices_again`), when the list is the one PortAudio has.
-    """
     _read_devices_again()
     return current_input_devices()
 
 
 def current_input_devices() -> list[InputDevice]:
-    """Read the current list without restarting PortAudio or disturbing a live microphone."""
     infos, default = _input_infos()
     return [
         InputDevice(index=info["index"], name=info["name"], is_default=info["index"] == default)
@@ -154,7 +98,6 @@ def current_input_devices() -> list[InputDevice]:
 
 
 def automatic_device_name() -> str | None:
-    """The automatic microphone most recently opened, or the one automatic would open first."""
     ranked = _automatic_order(*_input_infos())
     if any(info["name"] == _automatic_device for info in ranked):
         return _automatic_device
@@ -162,17 +105,10 @@ def automatic_device_name() -> str | None:
 
 
 def _has_device(name: str) -> bool:
-    """Whether PortAudio's list has a microphone called `name`."""
     return any(info["name"] == name for info in _input_infos()[0])
 
 
 def _automatic_order(infos: list[dict], default: int) -> list[dict]:
-    """The descriptions of the microphones automatic may use, the one it uses first, first.
-
-    Never the "Sound Mapper" entry Windows adds, which stands for whichever device Windows calls
-    the default at the moment and so moves under us; never a loopback such as Stereo Mix
-    (mic_choice.py).
-    """
     devices = [
         InputDevice(index=info["index"], name=info["name"], is_default=info["index"] == default)
         for info in infos
@@ -183,8 +119,6 @@ def _automatic_order(infos: list[dict], default: int) -> list[dict]:
 
 
 def _pick_device(name: str | None) -> tuple[dict, bool]:
-    """The description of the microphone called `name`, or of the one automatic picks for None,
-    and whether it is the one called `name`. A name that is not there gives the automatic one."""
     infos, default = _input_infos()
     if name is not None:
         for info in infos:
@@ -197,21 +131,13 @@ def _pick_device(name: str | None) -> tuple[dict, bool]:
     raise NoMicrophoneError("There is no microphone: none that can record is plugged in")
 
 
-# PortAudio reads the list of devices once, when sounddevice is imported. A microphone plugged in
-# since, or a new default microphone, shows only after it is read again, which closes every open
-# stream. So a recorder reads it again before it opens, and the list of microphones does, but only
-# when none of our input or output streams is open.
 _active = 0
 _active_lock = threading.Lock()
-# Held while a stream is being opened and while the devices are read again, so that neither pulls
-# the ground from under the other: a stream that is still opening is not yet counted in `_active`.
-# Taken before `_active_lock`, never the other way round.
 _devices_lock = threading.Lock()
 
 
 @contextmanager
 def output_stream_lifetime():
-    """Keep device refresh from terminating PortAudio during output, including open/close."""
     global _active
     with _devices_lock, _active_lock:
         _active += 1
@@ -223,7 +149,6 @@ def output_stream_lifetime():
 
 
 def _read_devices_again() -> bool:
-    """Make PortAudio list the devices anew. False if a stream is open (so it was left alone)."""
     with _devices_lock, _active_lock:
         if _active:
             return False
@@ -233,8 +158,7 @@ def _read_devices_again() -> bool:
         except Exception:
             logger.warning("PortAudio could not be restarted", exc_info=True)
             if getattr(sd, "_initialized", 1) != 0:
-                return False  # it was never stopped, so nothing was lost
-            # Stopped, and not started again: no recorder could ever open a stream. Try once more.
+                return False
             try:
                 sd._initialize()
             except Exception:
@@ -244,8 +168,6 @@ def _read_devices_again() -> bool:
 
 
 class _Capture:
-    """One microphone stream and its resampler, and for automatic how loud the recording got."""
-
     def __init__(self, resampler: soxr.ResampleStream | None, info: dict, rate: int, automatic: bool) -> None:
         self.resampler = resampler
         self.stream: sd.InputStream | None = None
@@ -258,37 +180,19 @@ class _Capture:
 
 
 class MicRecorder:
-    """Records from a microphone: `device` is its name (list_input_devices), None the default.
-
-    A name that is not there falls back to the default microphone, with a warning in the log; the
-    microphone someone chose last month may well be unplugged today.
-
-    Automatic opens the first microphone of mic_choice's order (an attached one before a built-in
-    array, a loopback never, the same one while it stays plugged in) and stays on it for the whole
-    recording, whatever it hears at the start. What the recording was, sound or digital silence, is
-    told to mic_choice once it ends: a microphone that gave nothing in two whole recordings in a row
-    is tried after the others next time (automatic leaving a quiet headset at
-    the start of every recording made it jump between the headset and the laptop's array). Device
-    refreshes are skipped while another stream is open.
-    """
-
     def __init__(self, on_frames: OnFrames, device: str | None = None) -> None:
         self.error: Exception | None = None
         self._on_frames = on_frames
         self._device = device
         self._capture: _Capture | None = None
-        self._lock = threading.Lock()  # start() and stop(); the audio callback never takes it
+        self._lock = threading.Lock()
 
     def start(self) -> None:
-        """Open the microphone and begin delivering frames. NoMicrophoneError if that fails.
-
-        Does nothing if it is already recording.
-        """
         with self._lock:
             if self._capture is not None:
                 return
             self.error = None
-            read = False  # whether this start has had the devices read again already
+            read = False
             if self._device is None or not _has_device(self._device):
                 _read_devices_again()
                 read = True
@@ -301,7 +205,6 @@ class MicRecorder:
             self._capture = capture
 
     def stop(self) -> None:
-        """Stop recording. The last frames reach `on_frames` before this returns."""
         with self._lock:
             capture, self._capture = self._capture, None
         if capture is None:
@@ -328,7 +231,6 @@ class MicRecorder:
             logger.warning("The microphone stream did not close cleanly", exc_info=True)
         with _active_lock:
             _active -= 1
-        # A stream that would not stop may still be in its callback, which uses the resampler.
         if flush and stopped and self.error is None and capture.resampler is not None:
             try:
                 tail = resample_block(capture.resampler, np.zeros(0, np.float32), last=True)
@@ -366,7 +268,7 @@ class MicRecorder:
                 channels=1,
                 dtype="float32",
                 device=index,
-                blocksize=rate // 50,  # 20 ms, so the level meter moves 50 times a second
+                blocksize=rate // 50,
                 latency="low",
                 callback=lambda indata, frames, time_info, status: self._deliver(
                     capture, indata, status
@@ -392,13 +294,12 @@ class MicRecorder:
         return capture
 
     def _deliver(self, capture: _Capture, indata: np.ndarray, status) -> None:
-        """PortAudio's callback: copy, resample, pass on. It must not wait for anything."""
         if status:
-            logger.debug("PortAudio reported: %s", status)  # an overflow means lost sound
+            logger.debug("PortAudio reported: %s", status)
         if capture.stopping:
             return
         try:
-            block = indata[:, 0].copy()  # PortAudio reuses its buffer once this returns
+            block = indata[:, 0].copy()
             if capture.automatic:
                 capture.samples += block.size
                 capture.loudest = max(capture.loudest, rms(block))
@@ -413,19 +314,11 @@ class MicRecorder:
             raise sd.CallbackAbort from exc
 
     def _finished(self, capture: _Capture) -> None:
-        """PortAudio's call when the stream ends: unplugged unless stop() ended it."""
         if not capture.stopping and self.error is None:
             self.error = NoMicrophoneError("The microphone stopped: was it unplugged?")
 
 
 class WavRecorder:
-    """Plays a 16-bit mono WAV file back as if it were being recorded, in blocks of 20 ms.
-
-    With `realtime` the blocks arrive at the pace of speech, from a thread of their own, and
-    `stop()` cuts the playback short; the recorder says nothing more once the file is done. Without
-    it the whole file is delivered inside `start()` at once, for tests.
-    """
-
     def __init__(self, on_frames: OnFrames, path: Path, realtime: bool = True) -> None:
         self.error: Exception | None = None
         self._on_frames = on_frames
@@ -433,11 +326,9 @@ class WavRecorder:
         self._realtime = realtime
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
-        self._lock = threading.RLock()  # on_frames may stop() the playback it is called from
+        self._lock = threading.RLock()
 
     def start(self) -> None:
-        """Begin delivering the file. NoMicrophoneError if it cannot be read. Does nothing if
-        playback is already under way."""
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return
@@ -461,7 +352,6 @@ class WavRecorder:
             self._thread.start()
 
     def stop(self) -> None:
-        """End the playback; nothing is delivered after this returns."""
         with self._lock:
             thread, self._thread = self._thread, None
         self._stop_event.set()

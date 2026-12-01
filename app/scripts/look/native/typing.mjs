@@ -1,7 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-/** Event Timing omits events below 16ms. Keep that censoring explicit, never report missing events as zero. */
 export function typingSummary(lag, profile) {
   const keys = lag.events.filter(event => event.name === "keydown" && /cmp-input/.test(event.target));
   const durations = keys.map(event => event.duration).sort((a, b) => a - b);
@@ -29,14 +28,13 @@ export function typingSummary(lag, profile) {
       worstFrame > 100 && `Long animation frame ${worstFrame.toFixed(1)}ms > 100ms`].filter(Boolean) };
 }
 
-/** Shared native workflow, real entry, native IPC and persisted history; no page modules or UI are mocked. */
 export async function typingJourney({ page, result, capture, snapshot, artifacts, typingBaseline = false }) {
   await page.evaluate(() => {
     const probe = window.__raphaelConversationProbe = { richScroll: [], ipc: [], phase: "opening" };
     const fetch = window.fetch.bind(window), decoder = new TextDecoder(), encoder = new TextEncoder();
     window.fetch = async (...args) => {
       let request;
-      try { const body = args[1]?.body; request = JSON.parse(typeof body === "string" ? body : decoder.decode(body)); } catch { /* Non-IPC fetch. */ }
+      try { const body = args[1]?.body; request = JSON.parse(typeof body === "string" ? body : decoder.decode(body)); } catch { }
       const method = request?.method;
       const response = await fetch(...args);
       if (method === "agent.history.list" || method === "rooms.messages") {
@@ -67,7 +65,6 @@ export async function typingJourney({ page, result, capture, snapshot, artifacts
     probe.observer.observe(thread, { childList: true });
   });
   if (typingBaseline) {
-    // Exercise the old reader after paging through its real history, then return to the composer.
     for (let count = opened; count < persisted;) {
       await page.$eval('.ra-scroll', scroll => { scroll.scrollTop = 0; scroll.dispatchEvent(new Event("scroll")); });
       await page.waitForFunction(before => document.querySelectorAll('.tn[data-id]').length > before, { timeout: 15000 }, count);
@@ -130,7 +127,6 @@ export async function typingJourney({ page, result, capture, snapshot, artifacts
   await session.send("Profiler.start");
   let profile, lag;
   try {
-    // Repeated authored reply bursts use the app's ordinary pacing while seven other fake brains work.
     const conversation = data.conversations.find(row => row.member_id === member.id && row.is_default);
     for (let i = 0; i < 200; i++) {
       if (i % 50 === 0) pending.push(start({ session_id: `typing-stream-${i}`, text: "[native-typing:stream]", member_id: member.id, conversation_id: conversation.id, source: "app", language: "en" }));

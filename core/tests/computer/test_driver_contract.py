@@ -1,5 +1,3 @@
-"""A driver upgrade must be reviewed in the single shared-argument table."""
-
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -74,7 +72,6 @@ def test_input_posture_includes_foreground_page_routes_and_dialog_resolution(nam
 ])
 def test_full_measured_schema_and_fixture_both_refuse_invalid_constraints(name, args):
     import json
-    # The fixture must still reject these calls even on a checkout without the research source.
     with pytest.raises(pytest.fail.Exception, match="Real driver would refuse"):
         validate_call("tools/call", dict(name=name, arguments=args))
     root = Path(__file__).resolve().parents[3]

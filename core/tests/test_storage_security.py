@@ -1,5 +1,3 @@
-"""Storage permissions and retention only touch temporary folders."""
-
 import asyncio
 import os
 
@@ -79,8 +77,8 @@ async def test_real_temporary_directory_has_a_protected_single_owner_grant(tmp_p
     assert advapi.GetFileSecurityW(str(root), 4, descriptor, size, c.byref(size))
     control, revision = w.WORD(), w.DWORD()
     assert advapi.GetSecurityDescriptorControl(descriptor, c.byref(control), c.byref(revision))
-    assert control.value & 0x1000  # SE_DACL_PROTECTED
+    assert control.value & 0x1000
     present, defaulted, acl = w.BOOL(), w.BOOL(), c.c_void_p()
     assert advapi.GetSecurityDescriptorDacl(descriptor, c.byref(present), c.byref(acl), c.byref(defaulted))
     assert present.value and acl.value
-    assert c.c_ushort.from_address(acl.value + 4).value == 1  # ACL.AceCount
+    assert c.c_ushort.from_address(acl.value + 4).value == 1

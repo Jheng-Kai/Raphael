@@ -1,9 +1,3 @@
-"""Where the OpenRouter key is kept: Windows Credential Manager or the macOS Keychain, through `keychain`.
-
-The key lives nowhere else: not in a config file, not in the database, not in a log. Never log or
-print a key from this module or from anything that handles one.
-"""
-
 import contextlib
 from typing import Protocol
 
@@ -14,41 +8,22 @@ from .. import keychain
 
 class KeyStore(Protocol):
     def get(self) -> str | None:
-        """The stored key, or None when there is none."""
         ...
 
     def set(self, key: str) -> None:
-        """Store the key, replacing any earlier one."""
         ...
 
     def clear(self) -> None:
-        """Remove the key. Does nothing when there is none."""
         ...
 
     def peek(self) -> "str | None | keychain._Unread":
-        """The key when it can be had without asking the owner, None without one, or `keychain.UNREAD`."""
         ...
 
     def filled(self) -> bool:
-        """Whether a key is kept, without asking the owner (`keychain.filled`)."""
         ...
 
 
 class CredentialKeyStore:
-    """The key as a generic credential in Windows Credential Manager (the user's vault), or a generic password of the
-    macOS Keychain.
-
-    `service` and `username` name the credential. keyring reports "nothing to delete" as
-    PasswordDeleteError, which `clear` swallows; any other failure reaches the caller, because
-    pretending a key is gone when it is not would be worse than failing.
-
-    `set` removes the stored key before it writes the new one. The Windows backend of keyring
-    25.7.0 keeps the value that an overwrite replaces in a second credential, named
-    "<username>@<service>", so overwriting alone would leave the previous key in the vault. The
-    two steps are not atomic: if the write fails, the old key is already gone, and the user
-    enters the key again.
-    """
-
     def __init__(self, service: str = "Raphael", username: str = "openrouter", *, door=None) -> None:
         self._service = service
         self._username = username
@@ -73,8 +48,6 @@ class CredentialKeyStore:
 
 
 class MemoryKeyStore:
-    """A key kept in this object only: for tests and for running without a vault."""
-
     def __init__(self) -> None:
         self._key: str | None = None
 

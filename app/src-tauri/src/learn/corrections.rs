@@ -1,28 +1,13 @@
-//! What the user changed in a pasted dictation.
-//!
-//! [`Tracker`] anchors the pasted dictation inside the field and follows scalar-character origins
-//! across snapshots, including selection, deletion and later retyping. Only the dictated span is
-//! reported: neighboring typing never becomes dictionary evidence.
-//!
-//! [`Tracker::revision`] gives the dictated span as it was pasted and as it is now. Which of its
-//! changes teach the dictionary is judged by the core (`dictionary.learn`), with the model, in
-//! whatever language was spoken: no rule of spelling or script decides it here.
-
 use std::ops::Range;
 
-/// The dictated span of a field as it was pasted (`pasted`) and as the user left it (`sent`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Revision {
     pub pasted: String,
     pub sent: String,
 }
 
-/// Below this share of the pasted text still in the field, the field was cleared (the message
-/// was sent) or replaced.
 pub const MIN_KEPT_SHARE: f64 = 0.5;
 
-/// A field's text as the tracker compares it: line breaks as `\n` (edit controls report `\r\n`,
-/// Word reports `\r`).
 fn chars_of(text: &str) -> Vec<char> {
     let mut out = Vec::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -39,7 +24,6 @@ fn chars_of(text: &str) -> Vec<char> {
     out
 }
 
-/// Where `needle` is in `hay`, the last occurrence (a dictation is mostly pasted at the end).
 fn rfind(hay: &[char], needle: &[char]) -> Option<usize> {
     if needle.is_empty() || needle.len() > hay.len() {
         return None;
@@ -49,9 +33,6 @@ fn rfind(hay: &[char], needle: &[char]) -> Option<usize> {
         .find(|&at| hay[at..at + needle.len()] == *needle)
 }
 
-/// Where `needle` is in `hay` when whitespace is left out of both (rich text editors turn line
-/// breaks into paragraphs, and some report them as nothing at all): the span from the first to
-/// the last character matched.
 fn rfind_ignoring_whitespace(hay: &[char], needle: &[char]) -> Option<Range<usize>> {
     let (squeezed, at): (Vec<char>, Vec<usize>) = hay
         .iter()
@@ -68,22 +49,14 @@ fn rfind_ignoring_whitespace(hay: &[char], needle: &[char]) -> Option<Range<usiz
     Some(at[start]..at[start + needle.len() - 1] + 1)
 }
 
-/// Follows a text field from right after the paste to the user's last edit.
 #[derive(Clone, Debug)]
 pub struct Tracker {
-    /// The field's text right after the paste.
     before: Vec<char>,
-    /// Where the pasted text is in `before`.
     span: Range<usize>,
-    /// The field's text now.
     current: Vec<char>,
-    /// For each character of `current`: the index in `before` of the character it still is, or
-    /// `None` if it was typed since. The indexes only go up.
     origin: Vec<Option<usize>>,
 }
 
-/// One edit between `before` and `current`: `old` (indexes into `before`) became `new` (indexes
-/// into `current`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Edit {
     old: Range<usize>,
@@ -91,8 +64,6 @@ struct Edit {
 }
 
 impl Tracker {
-    /// Starts from the field's text right after the paste. `None` if the pasted text (without its
-    /// leading and trailing whitespace) is not in it.
     pub fn new(field: &str, pasted: &str) -> Option<Self> {
         let before = chars_of(field);
         let pasted = chars_of(pasted.trim());
@@ -108,10 +79,6 @@ impl Tracker {
         })
     }
 
-    /// Starts from the field's text when the caller already knows where the pasted text is, as
-    /// `span` in characters of `field` (line breaks counted as `\n`). `None` if the span is empty
-    /// or reaches past the text. [`Tracker::new`] would take the last occurrence, which is not
-    /// always the one that was found.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(super) fn with_span(field: &str, span: Range<usize>) -> Option<Self> {
         let before = chars_of(field);
@@ -126,7 +93,6 @@ impl Tracker {
         })
     }
 
-    /// The tracker after the field changed to `text`.
     pub fn advanced(&self, text: &str) -> Self {
         let next = chars_of(text);
         let prefix = self
@@ -156,7 +122,6 @@ impl Tracker {
         }
     }
 
-    /// The share of the pasted text that is still in the field, unchanged.
     pub fn kept(&self) -> f64 {
         let kept = self
             .origin
@@ -167,17 +132,13 @@ impl Tracker {
         kept as f64 / self.span.len().max(1) as f64
     }
 
-    /// Whether anything inside the pasted text was changed since the paste: not what stands
-    /// before or after it, and not the typing of more text after its last character.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(super) fn edited(&self) -> bool {
         !self.edits_in_span().is_empty()
     }
 
-    /// Every stretch where `before` and `current` differ, in order.
     fn edits(&self) -> Vec<Edit> {
         let mut edits = Vec::new();
-        // Just past the last character that is still the original one, in both texts.
         let (mut old_at, mut new_at) = (0, 0);
         for (pos, origin) in self.origin.iter().enumerate() {
             let Some(i) = *origin else { continue };
@@ -198,9 +159,6 @@ impl Tracker {
         edits
     }
 
-    /// The edits inside the pasted text: those whose original part lies in it (an insertion
-    /// counts when it is strictly inside). Any other edit (typing after the dictation, before it,
-    /// or across its ends) is not about the dictation.
     fn edits_in_span(&self) -> Vec<Edit> {
         self.edits()
             .into_iter()
@@ -214,9 +172,6 @@ impl Tracker {
             .collect()
     }
 
-    /// The dictated span as pasted and as it is now; `None` when it is unchanged, or when an
-    /// edit reaches across either of its edges (that edit cannot be told apart from typing
-    /// around the dictation).
     pub fn revision(&self) -> Option<Revision> {
         let edits = self.edits();
         if edits.iter().any(|edit| {
@@ -244,20 +199,16 @@ impl Tracker {
     }
 }
 
-/// Kanji, kana and hangul: scripts written without spaces between words.
 pub fn is_cjk(c: char) -> bool {
     matches!(c,
-        '\u{3040}'..='\u{30FF}'   // hiragana, katakana
-        | '\u{3400}'..='\u{4DBF}' // CJK extension A
-        | '\u{4E00}'..='\u{9FFF}' // CJK unified ideographs
-        | '\u{AC00}'..='\u{D7AF}' // hangul syllables
-        | '\u{F900}'..='\u{FAFF}' // CJK compatibility ideographs
+        '\u{3040}'..='\u{30FF}'
+        | '\u{3400}'..='\u{4DBF}'
+        | '\u{4E00}'..='\u{9FFF}'
+        | '\u{AC00}'..='\u{D7AF}'
+        | '\u{F900}'..='\u{FAFF}'
         | '\u{20000}'..='\u{2FFFF}')
 }
 
-/// For tests of where a revision comes from: the stretches that differ between its two texts, as
-/// `(pasted, sent)`, with Latin words whole and every other character on its own, whitespace
-/// left out of the comparison. Only stretches that replace something with something count.
 #[cfg(test)]
 pub(crate) fn changed_words(revision: &Revision) -> Vec<(String, String)> {
     fn tokens(text: &str) -> Vec<(usize, usize)> {
@@ -331,8 +282,6 @@ pub(crate) fn changed_words(revision: &Revision) -> Vec<(String, String)> {
 mod tests {
     use super::*;
 
-    /// The revision from the field right after the paste, through each later snapshot, as
-    /// `(pasted, sent)`.
     fn learned(pasted: &str, snapshots: &[&str]) -> Option<(String, String)> {
         let mut tracker = Tracker::new(snapshots[0], pasted).expect("the pasted text is found");
         for text in &snapshots[1..] {
@@ -341,7 +290,6 @@ mod tests {
         tracker.revision().map(|r| (r.pasted, r.sent))
     }
 
-    /// The revision when `pasted` is edited with each `(from, to)` in turn, one snapshot each.
     fn learned_after(pasted: &str, replacements: &[(&str, &str)]) -> Option<(String, String)> {
         let mut snapshots = vec![pasted.to_owned()];
         for (from, to) in replacements {
@@ -360,8 +308,6 @@ mod tests {
     const NONE: Option<(String, String)> = None;
 
     const PASTED: &str = "我昨天買了一支新的首機，拍照很漂亮，電池也很耐用，整體來說我很滿意";
-
-    // ---------- finding the pasted text ----------
 
     #[test]
     fn the_pasted_text_is_found_after_what_was_there() {
@@ -391,7 +337,6 @@ mod tests {
     #[test]
     fn a_known_span_is_followed_even_when_the_text_occurs_again_after_it() {
         let field = "Wornote is here and Wornote again";
-        // `new` takes the last occurrence; the caller knows it is the first.
         assert_eq!(Tracker::new(field, "Wornote").unwrap().span, 20..27);
         let tracker = Tracker::with_span(field, 0..7).unwrap();
         let tracker = tracker.advanced("Wordnote is here and Wornote again");
@@ -406,7 +351,6 @@ mod tests {
         let field = format!("PS> {pasted} and more");
         let tracker = Tracker::new(&field, pasted).unwrap();
         assert!(!tracker.edited());
-        // The prompt, and the text after the paste, are not the paste.
         assert!(
             !tracker
                 .advanced("PS2> Use Wornote for this and more")
@@ -417,7 +361,6 @@ mod tests {
                 .advanced("PS> Use Wornote for this and more more")
                 .edited()
         );
-        // A letter typed inside it, a word deleted from it, and a replaced word are.
         assert!(
             tracker
                 .advanced("PS> Use Wordnote for this and more")
@@ -450,8 +393,6 @@ mod tests {
         assert!(Tracker::new("", PASTED).is_none());
         assert!(Tracker::new("什麼", "   ").is_none());
     }
-
-    // ---------- the revision ----------
 
     #[test]
     fn no_edit_is_no_revision() {
@@ -489,7 +430,6 @@ mod tests {
 
     #[test]
     fn deletions_and_insertions_are_revisions_too() {
-        // Which of them teach a word is the core's judgement, not the tracker's.
         assert!(learned_after(PASTED, &[("新的首機", "新的")]).is_some());
         assert!(learned_after(PASTED, &[("拍照", "拍照和錄影")]).is_some());
     }

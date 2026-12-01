@@ -1,6 +1,3 @@
-"""Tests for the 「連接」 tab's side of the plugins: how tools are grouped, the store, and the login
-that adds a service from it (against the fake service of `fake_oauth`)."""
-
 import asyncio
 import json
 import re
@@ -37,25 +34,22 @@ def by_id(groups):
     return {group["id"]: group for group in groups}
 
 
-# --- read or write ----------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("hints", "name", "kind"),
     [
-        ((True, None), "anything", "read"),  # the server says it only reads
-        ((False, None), "get_page", "write"),  # ... says it does not
-        ((True, True), "get_page", "write"),  # a destructive tool is a write whatever else it says
+        ((True, None), "anything", "read"),
+        ((False, None), "get_page", "write"),
+        ((True, True), "get_page", "write"),
         ((None, True), "get_page", "write"),
-        ((None, False), "get_page", "read"),  # no word on reading: the name is asked
+        ((None, False), "get_page", "read"),
         ((None, None), "get_page", "read"),
         ((None, None), "search", "read"),
         ((None, None), "listProjects", "read"),
         ((None, None), "list-issues", "read"),
-        ((None, None), "notion.fetch", "write"),  # only the first word counts: "notion" is no verb
+        ((None, None), "notion.fetch", "write"),
         ((None, None), "create_page", "write"),
         ((None, None), "delete_page", "write"),
-        ((None, None), "frobnicate", "write"),  # unknown: counted with the ones to look at twice
+        ((None, None), "frobnicate", "write"),
         ((None, None), "Get_Thing", "read"),
     ],
 )
@@ -65,9 +59,6 @@ def test_tools_are_grouped_by_their_hints_and_then_their_names(hints, name, kind
 
 
 def test_the_conversation_reads_the_names_with_the_same_words():
-    """The conversation words a service's step as 「Notion：讀取」 or 「Notion：修改」 by the same guess
-    from the name (`toolAccess` of the app's `timeline.ts`): its list of reading verbs and its way
-    of splitting a name are this module's."""
     source = (Path(__file__).resolve().parents[3] / "app" / "src" / "main" / "timeline.ts").read_text(
         encoding="utf-8"
     )
@@ -78,24 +69,18 @@ def test_the_conversation_reads_the_names_with_the_same_words():
     assert split is not None and split.group(1) == toolsets._WORD.pattern
 
 
-# --- the groups --------------------------------------------------------------------------------
-
-
 async def test_the_groups_are_the_plugins_only(rpc, servers):
-    assert (await rpc.call("toolsets.list"))["groups"] == []  # Raphael's own tools are not shown
+    assert (await rpc.call("toolsets.list"))["groups"] == []
     server_id = await add(rpc, servers)
     groups = (await rpc.call("toolsets.list"))["groups"]
     assert [g["id"] for g in groups] == [server_id]
     group = groups[0]
     assert (group["name"], group["status"], group["enabled"], group["auth"]) == ("Notes", "ready", True, "none")
     assert {tool["name"] for tool in group["tools"]} >= {"look", "note", "wipe"}
-    assert all(tool["enabled"] for tool in group["tools"])  # on, with nothing to decide
+    assert all(tool["enabled"] for tool in group["tools"])
     assert {tool["kind"] for tool in group["tools"]} == {"read", "write"}
     assert group["enabled_count"] == group["tool_count"]
     assert group["env"] == ["API_KEY"] and SECRET not in json.dumps(groups)
-
-
-# --- the store ---------------------------------------------------------------------------------
 
 
 async def test_the_store_lists_every_service_and_which_are_added(rpc):
@@ -104,9 +89,6 @@ async def test_the_store_lists_every_service_and_which_are_added(rpc):
     assert all(s["server_id"] is None for s in listed)
     notion = by_id(listed)["notion"]
     assert set(notion["examples"]) == set(catalog.LANGUAGES) and notion["url"].startswith("https://")
-
-
-# --- a login from the store ---------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -119,7 +101,6 @@ async def fake():
 
 @pytest.fixture
 def store(conn, tmp_path, fake, monkeypatch):
-    """A service that signs in to the fake service whatever the store entry says."""
     vault = MemoryVault()
     monkeypatch.setattr(
         catalog,
@@ -149,7 +130,6 @@ async def test_a_service_of_the_store_is_added_with_every_tool_on(store, fake):
     assert server["enabled_count"] == server["tool_count"] == 3 and server["enabled"] is True
     assert (server["write_count"], server["read_count"]) == (2, 1)
     assert {t["name"]: t["enabled"] for t in done["tools"]} == {"search": True, "create_page": True, "delete_page": True}
-    # it is a plugin like the others, and its tools are offered to the assistant
     assert {t.name for t in store.offered()} == {"search", "create_page", "delete_page"}
     assert [s["server_id"] for s in (await store.router.call("integrations.catalog"))["services"] if s["id"] == "notion"] == [
         server["id"]
@@ -159,7 +139,7 @@ async def test_a_service_of_the_store_is_added_with_every_tool_on(store, fake):
 async def test_what_the_login_gave_is_in_the_vault_and_nowhere_else(store, fake, tmp_path, conn):
     await store.router.call("integrations.connect", {"catalog_id": "notion"})
     kept = "".join(store.vault.get(name) or "" for name in store.vault.names())
-    assert "at-" in kept and "rt-" in kept  # they are in the vault
+    assert "at-" in kept and "rt-" in kept
     everything = (tmp_path / "integrations.json").read_text(encoding="utf-8")
     everything += json.dumps([dict(r) for r in conn.execute("SELECT * FROM tool_audit")])
     everything += json.dumps(await store.router.call("toolsets.list"))
@@ -214,7 +194,7 @@ async def test_a_login_can_be_cancelled(store, fake):
     assert await store.router.call("integrations.connect_cancel") == {"cancelled": True}
     assert await asyncio.wait_for(login, 10) == {"connected": False, "error": "cancelled"}
     assert (await store.router.call("toolsets.list"))["groups"] == [] and store.vault.names() == []
-    assert await store.router.call("integrations.connect_cancel") == {"cancelled": False}  # nothing left to cancel
+    assert await store.router.call("integrations.connect_cancel") == {"cancelled": False}
 
 
 async def test_only_one_login_runs_at_a_time(store, fake):
@@ -242,13 +222,13 @@ async def test_a_service_whose_login_ran_out_asks_for_a_new_one_and_keeps_its_se
     fake.refresh.clear()
     refreshed = await store.router.call("integrations.refresh", {"id": server_id})
     assert (refreshed["server"]["status"], refreshed["server"]["error"]) == ("error", "auth")
-    assert fake.authorizations == 1  # the refresh did not open the browser
+    assert fake.authorizations == 1
 
     again = await store.router.call("integrations.connect", {"id": server_id})
     assert again["connected"] is True and again["server"]["id"] == server_id
     assert (again["server"]["status"], again["server"]["error"]) == ("ready", None)
     tools = {t["name"]: t["enabled"] for t in again["tools"]}
-    assert tools == {"search": True, "create_page": True, "delete_page": False}  # the user's choice stays
+    assert tools == {"search": True, "create_page": True, "delete_page": False}
     assert len((await store.router.call("toolsets.list"))["groups"]) == 1
 
 
@@ -301,9 +281,6 @@ async def test_a_login_for_a_server_that_has_none_is_refused(store, servers):
     assert refused.value.code == INVALID_PARAMS
 
 
-# --- a service that needs no login ---------------------------------------------------------------
-
-
 def public_entry(monkeypatch):
     entry = catalog.Service(
         **{**catalog._BY_ID["notion"].__dict__, "id": "openbook", "name": "Openbook", "auth": "none"}
@@ -324,14 +301,14 @@ async def test_a_public_service_is_added_at_once_with_no_browser(rpc, servers, m
         "ready",
     )
     assert server["tool_count"] > 0 and server["enabled_count"] == server["tool_count"]
-    assert vault.names() == []  # nothing to keep: there is no login
-    with pytest.raises(RpcError) as refused:  # added already
+    assert vault.names() == []
+    with pytest.raises(RpcError) as refused:
         await rpc.call("integrations.connect", {"catalog_id": "openbook"})
     assert refused.value.code == INVALID_PARAMS
 
 
 async def test_a_public_service_that_cannot_be_reached_adds_nothing(rpc, servers, monkeypatch):
     public_entry(monkeypatch)
-    done = await rpc.call("integrations.connect", {"catalog_id": "openbook"})  # no server of that name
+    done = await rpc.call("integrations.connect", {"catalog_id": "openbook"})
     assert done["connected"] is False
     assert (await rpc.call("toolsets.list"))["groups"] == []

@@ -1,14 +1,3 @@
-// The figures and charts of a report page (core agent/report_page.py `_stats`, `_chart`), drawn in the app's own design.
-// A daily overview (weather, schedule, investments, projects by status and owner, members, every
-// kind of chart) is one report: tiles of figures with a little line of their recent values, lines
-// and areas over time, columns side by side or stacked with their totals, bars across, and parts of one whole.
-//
-// Each is drawn from its values alone, at any width: the plot is laid out in percentages and its lines are a stretched SVG
-// whose strokes keep their width (`vector-effect`), so the same markup serves the app at every size, both themes, and the
-// file a report is shared as, where nothing runs (report-page.ts `reportFile`; the core takes only its elements). Series
-// take the chart colours in a fixed order (--chart-1 to --chart-8, styles.css, checked for colour-blind readers in both
-// themes), or their member's own colour; words keep the text colours, never a series'. Pointing at a chart in the app
-// shows its values (`mountChartHover`): a line under the pointer with each series' value, or the column, bar or part.
 import { t } from "./i18n";
 import type { ReportChart, ReportSeries, ReportStats, ReportStatus, ReportTile } from "./types";
 import { esc } from "./ui";
@@ -16,30 +5,22 @@ import { esc } from "./ui";
 export interface ChartPeople { colorOf(id: number): string }
 type StatusWord = (status: ReportStatus, label?: string) => string;
 
-/** The chart colours, in their order: a ninth series never gets a colour of its own (the core allows eight). */
 export const SLOTS = 8;
-/** The stretched drawing of lines: its own units, never pixels. */
 const VIEW_W = 1000, VIEW_H = 300;
-/** The room a line keeps at its ends, of the plot's width, so its first and last points are not cut. */
 const INSET = 0.02;
-/** Labels along the bottom, at most: every second or third is left out on a longer series, as evenly as it goes. */
 const X_LABELS = { half: 5, full: 9 } as const;
-/** A pie shows its first seven parts and folds the rest into one, so no part repeats a colour. */
 const PIE_PARTS = 7;
 
 const lang = (): string | undefined => document.documentElement.lang || undefined;
 
-/** A value as the window's language writes it; on an axis, a large one in its short form (1.2萬, 12K). */
 export function figure(value: number, compact = false): string {
   const options: Intl.NumberFormatOptions = compact && Math.abs(value) >= 10_000
     ? { notation: "compact", maximumFractionDigits: 1 } : { maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1 };
   return new Intl.NumberFormat(lang(), options).format(value);
 }
 
-/** Round steps for an axis from `low` to `high` (1, 2, 2.5 or 5 of a power of ten), about `count` of them. */
 export function ticks(low: number, high: number, most = 5): number[] {
   if (!(high > low)) high = low + (Math.abs(low) || 1);
-  // The smallest round step that needs no more than `most` of them: the axis ends as near the data as a round number allows.
   const power = 10 ** Math.floor(Math.log10((high - low) / most));
   const steps = [1, 2, 2.5, 5, 10, 20].map(factor => factor * power);
   const count = (size: number): number => Math.ceil(high / size - 1e-9) - Math.floor(low / size + 1e-9);
@@ -49,9 +30,6 @@ export function ticks(low: number, high: number, most = 5): number[] {
 }
 
 const slotOf = (index: number): number => (index % SLOTS) + 1;
-/** Paints a chart's series by its slot (`data-s`, so a shared file declares the colour too) or, when every series is a member,
- *  in each member's own colour: one member's colour among the chart colours could pass for one of them (Raphael's blue and
- *  the first). `style` is the mark's own place, kept in the same attribute. */
 type Painter = (series: ReportSeries, index: number, style?: string) => string;
 function painter(chart: ReportChart, people: ChartPeople): Painter {
   const members = chart.series.every(series => series.member_id !== undefined);
@@ -63,7 +41,6 @@ function painter(chart: ReportChart, people: ChartPeople): Painter {
 const nameOf = (chart: ReportChart, series: ReportSeries): string => series.name ?? chart.title ?? "";
 const withUnit = (value: number, unit?: string): string => `${figure(value)}${unit ? ` ${unit}` : ""}`;
 
-/** What a reader who cannot see the chart is told: its name, then each label with its values. */
 export function chartLabel(chart: ReportChart): string {
   const several = chart.series.length > 1;
   const said = chart.labels.map((label, index) => `${label} ${chart.series.flatMap(series => {
@@ -74,28 +51,22 @@ export function chartLabel(chart: ReportChart): string {
   return text.length > 600 ? `${text.slice(0, 599)}…` : text;
 }
 
-/** The labels to write along the bottom: all of a short series, and evenly spaced ones of a long one, the last always. */
 export function shownLabels(count: number, room: number): Set<number> {
   if (count <= room) return new Set(Array.from({ length: count }, (_, index) => index));
   const every = Math.ceil((count - 1) / (room - 1));
   const shown = new Set<number>();
   for (let index = 0; index < count; index += every) shown.add(index);
-  // The last label is the newest; the one before it goes when they would stand too close.
   const before = Math.max(...shown);
   if (before !== count - 1) { if (count - 1 - before < every / 2) shown.delete(before); shown.add(count - 1); }
   return shown;
 }
 
-// ---------- tiles ----------
-
-/** Which way a change goes, by its sign: "+1.35%" and "▲2" up, "-0.4" and "▼1" down, anything else level. */
 export function direction(delta: string): "up" | "down" | "flat" {
   const first = delta.trim()[0] ?? "";
   return "+▲↑".includes(first) ? "up" : "-−▼↓".includes(first) ? "down" : "flat";
 }
 
 
-/** A little line of a tile's recent values, its last one marked. */
 function sparkHTML(trend: number[]): string {
   const low = Math.min(...trend), high = Math.max(...trend), span = high - low || 1;
   const y = (value: number): number => 2 + (1 - (value - low) / span) * 20;
@@ -108,7 +79,6 @@ function sparkHTML(trend: number[]): string {
 
 function tileHTML(tile: ReportTile, status: StatusWord): string {
   const way = tile.delta ? direction(tile.delta) : "flat";
-  // The arrow is a small filled triangle of the stylesheet's (report-page.css), before the change's own words.
   const delta = tile.delta ? `<span class="rs-delta" data-dir="${way}">${esc(tile.delta)}</span>` : "";
   return `<div class="rs-tile"><span class="rs-name"><span>${esc(tile.name)}</span>${tile.status ? status(tile.status, tile.label) : ""}</span>` +
     `<span class="rs-value"><b>${esc(tile.value)}</b>${tile.unit ? `<small>${esc(tile.unit)}</small>` : ""}</span>` +
@@ -116,21 +86,15 @@ function tileHTML(tile: ReportTile, status: StatusWord): string {
     (tile.trend && tile.trend.length > 1 ? sparkHTML(tile.trend) : "") + `</div>`;
 }
 
-/** Figures as tiles, as many to a row as the page's width holds. */
 export function statsHTML(section: ReportStats, status: StatusWord, half = false): string {
-  // Rows of equal length: up to four tiles in one row, five or six in two rows of three; two to a row in a half section and
-  // on a narrow page (report-page.css).
   const count = section.tiles.length, columns = Math.min(half ? 2 : 4, count <= 4 ? count : Math.ceil(count / 2));
   return `<div class="rs-tiles" data-cols="${columns}" style="--rs-cols:${columns}">${section.tiles.map(tile => tileHTML(tile, status)).join("")}</div>`;
 }
-
-// ---------- charts ----------
 
 const round = (value: number): number => Math.round(value * 10) / 10;
 const pct = (value: number): string => `${round(value * 100)}%`;
 
 interface Scale { low: number; high: number; steps: number[]; at(value: number): number }
-/** `headroom`: a value is written above the highest point (a column's total, a line's last value), so the axis goes a little higher. */
 function scale(values: number[], fromZero: boolean, headroom = false): Scale {
   let low = Math.min(...values), high = Math.max(...values);
   if (fromZero) { low = Math.min(0, low); high = Math.max(0, high); }
@@ -140,18 +104,13 @@ function scale(values: number[], fromZero: boolean, headroom = false): Scale {
   return { low: first, high: last, steps, at: value => (value - first) / (last - first || 1) };
 }
 
-/** Column `index` of `count`'s middle along a line's width, as a share of the plot. */
 const lineX = (index: number, count: number): number => (count === 1 ? 0.5 : INSET + (index / (count - 1)) * (1 - 2 * INSET));
 
-/** The value axis: its round steps, as hairlines across the plot and their numbers beside it. */
 function axisHTML(axis: Scale): { y: string; grid: string; width: string } {
-  // A large step in its short form (1萬, 2萬); written whole when the short forms would repeat (22,900 to 23,500 all read
-  // 2.3萬 on a live overview).
   const short = axis.steps.map(step => figure(step, true));
   const labels = new Set(short).size === short.length ? short : axis.steps.map(step => figure(step));
   const grid = axis.steps.map(step => `<span class="rc-grid${step === 0 ? " is-zero" : ""}" style="bottom:${pct(axis.at(step))}"></span>`).join("");
   const y = axis.steps.map((step, index) => `<span class="rc-tick" style="bottom:${pct(axis.at(step))}">${esc(labels[index]!)}</span>`).join("");
-  // As wide as its longest number: a Chinese character takes two widths of a digit.
   const width = Math.max(...labels.map(label => [...label].reduce((sum, char) => sum + (/[⺀-￿]/.test(char) ? 2 : 1), 0)));
   return { y, grid, width: `${width + 0.5}ch` };
 }
@@ -160,7 +119,6 @@ function xLabelsHTML(chart: ReportChart, at: (index: number) => number, room: nu
   const shown = shownLabels(chart.labels.length, room);
   return chart.labels.map((label, index) => {
     if (!shown.has(index)) return "";
-    // On a line the first and last stand inside the plot's ends rather than past them.
     const edge = !edges ? "" : chart.labels.length > 1 && index === 0 ? " is-first" : chart.labels.length > 1 && index === chart.labels.length - 1 ? " is-last" : "";
     return `<span class="rc-xl${edge}" style="left:${pct(at(index))}">${esc(label)}</span>`;
   }).join("");
@@ -173,7 +131,6 @@ function legendHTML(chart: ReportChart, people: ChartPeople): string {
     `<span class="rc-li"><span class="rc-key"${paint(series, index)}></span>${esc(nameOf(chart, series))}</span>`).join("")}</span>`;
 }
 
-/** The plot of a line or an area: each series a stretched path, its last point a dot, and one series its last value. */
 function linesHTML(chart: ReportChart, people: ChartPeople): { plot: string; axis: Scale } {
   const count = chart.labels.length;
   const values = chart.series.flatMap(series => series.values.filter((value): value is number => value !== null));
@@ -182,7 +139,6 @@ function linesHTML(chart: ReportChart, people: ChartPeople): { plot: string; axi
   const base = y(Math.max(axis.low, Math.min(0, axis.high)));
   const paths: string[] = [], marks: string[] = [], paint = painter(chart, people);
   chart.series.forEach((series, index) => {
-    // A gap (null) ends a stretch; the line goes on from the next value.
     const runs: [number, number][][] = [[]];
     series.values.forEach((value, at) => {
       if (value === null) { if (runs[runs.length - 1]!.length) runs.push([]); return; }
@@ -204,12 +160,10 @@ function linesHTML(chart: ReportChart, people: ChartPeople): { plot: string; axi
   return { axis, plot: `<svg class="rc-svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="none" aria-hidden="true">${paths.join("")}</svg>${marks.join("")}` };
 }
 
-/** The plot of columns: side by side for several series, one on another when they add up, each label's total on its top. */
 function columnsHTML(chart: ReportChart, people: ChartPeople): { plot: string; axis: Scale; labelled: boolean } {
   const stacked = chart.type === "stacked", count = chart.labels.length;
   const numbers = (series: ReportSeries): number[] => series.values.map(value => value ?? 0);
   const totals = chart.labels.map((_, index) => chart.series.reduce((sum, series) => sum + (series.values[index] ?? 0), 0));
-  // Every value is written on its column when there is one series and nothing below zero: no axis is needed then.
   const labelled = chart.series.length === 1 && totals.every(total => total >= 0);
   const axis = scale(stacked ? totals : chart.series.flatMap(numbers), true, stacked || labelled);
   const zero = axis.at(0), size = (value: number): number => Math.abs(value) / (axis.high - axis.low || 1), paint = painter(chart, people);
@@ -237,7 +191,6 @@ function columnsHTML(chart: ReportChart, people: ChartPeople): { plot: string; a
   return { axis, labelled, plot: `<span class="rc-base" style="bottom:${pct(zero)}"></span>${bands}` };
 }
 
-/** Bars across, one row a label: its name, its bar (the series one after another along it) and its total. */
 function rowsHTML(chart: ReportChart, people: ChartPeople): string {
   const totals = chart.labels.map((_, index) => chart.series.reduce((sum, series) => sum + (series.values[index] ?? 0), 0));
   const most = Math.max(...totals) || 1, paint = painter(chart, people);
@@ -249,7 +202,6 @@ function rowsHTML(chart: ReportChart, people: ChartPeople): string {
   }).join("")}</div>`;
 }
 
-/** The parts of a pie: its first seven, then the rest as one. */
 export function pieParts(chart: ReportChart): { label: string; value: number; slot: number; at: number[] }[] {
   const values = chart.series[0]!.values.map(value => value ?? 0);
   const parts = chart.labels.map((label, index) => ({ label, value: values[index]!, slot: slotOf(index), at: [index] }));
@@ -258,7 +210,6 @@ export function pieParts(chart: ReportChart): { label: string; value: number; sl
   return [...parts.slice(0, PIE_PARTS), { label: t("page.chart.other"), value: rest.reduce((sum, part) => sum + part.value, 0), slot: SLOTS, at: rest.flatMap(part => part.at) }];
 }
 
-/** A pie, or a ring with the whole in its middle, and beside it each part's name, value and share. */
 function pieHTML(chart: ReportChart): string {
   const parts = pieParts(chart), whole = parts.reduce((sum, part) => sum + part.value, 0);
   const inner = chart.type === "donut" ? 31 : 0, outer = 48;
@@ -267,8 +218,6 @@ function pieHTML(chart: ReportChart): string {
   const slices = parts.map((part, index) => {
     if (!part.value) return "";
     const share = part.value / whole, to = from + share;
-    // Clockwise (sweep 1) the arc ends at `b`, back the other way at `a`. A whole circle is two halves: an arc cannot
-    // begin and end at one point.
     const arc = (radius: number, a: number, b: number, sweep: 0 | 1): string => {
       const end = point(radius, sweep ? b : a);
       if (b - a > 0.9999) return `A${radius} ${radius} 0 0 ${sweep} ${point(radius, (a + b) / 2)} A${radius} ${radius} 0 0 ${sweep} ${end}`;
@@ -286,13 +235,8 @@ function pieHTML(chart: ReportChart): string {
   return `<div class="rc-pie"><span class="rc-disc"><svg viewBox="0 0 100 100" aria-hidden="true">${slices}</svg>${middle}</span><ul class="rc-parts">${legend}</ul></div>`;
 }
 
-/**
- * A chart of a report. `index` is its section's, which the pointer's values are read from in the app; `file` draws it
- * for a shared file: the same drawing, with nothing to focus. `half`: it stands beside another (report-page.ts `halves`).
- */
 export function chartHTML(chart: ReportChart, index: number, people: ChartPeople, file = false, half = chart.span === "half"): string {
   const room = half ? X_LABELS.half : X_LABELS.full;
-  // The plot is what a reader reaches: its name says the chart's values; in the app it takes the focus, for the arrow keys.
   const focus = ` role="img" aria-label="${esc(chartLabel(chart))}"` + (file ? "" : ' tabindex="0"');
   const unit = chart.unit && chart.type !== "pie" && chart.type !== "donut" ? `<span class="rc-unit">${esc(chart.unit)}</span>` : "";
   const legend = chart.type === "pie" || chart.type === "donut" ? "" : legendHTML(chart, people);
@@ -314,9 +258,6 @@ export function chartHTML(chart: ReportChart, index: number, people: ChartPeople
   return `<div class="rc" data-type="${chart.type}" data-report-chart="${index}">${head}${body}${note}</div>`;
 }
 
-// ---------- pointing at a chart ----------
-
-/** The values under the pointer, in a floating box: the label, then each series' value with its colour, then the total. */
 function tipHTML(chart: ReportChart, index: number, people: ChartPeople): string {
   if (chart.type === "pie" || chart.type === "donut") {
     const part = pieParts(chart)[index];
@@ -335,11 +276,6 @@ function tipHTML(chart: ReportChart, index: number, people: ChartPeople): string
   return `<b class="rc-tt">${esc(chart.labels[index] ?? "")}</b>${rows}${total}`;
 }
 
-/**
- * Pointing at, or moving with the arrow keys through, a chart in `root` shows its values: on a line the label nearest the
- * pointer, a hairline down the plot and each series' point there; on columns and bars the one under it; on a pie its part.
- * `chartOf(index)` gives the chart of a section.
- */
 export function mountChartHover(root: HTMLElement, chartOf: (index: number) => ReportChart | null, people: () => ChartPeople): void {
   let tip: HTMLElement | null = null;
   const hide = (figureEl?: Element | null): void => {
@@ -356,7 +292,6 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
     if (chart.type === "line" || chart.type === "area") {
       const left = pct(lineX(index, chart.labels.length));
       plot.insertAdjacentHTML("beforeend", `<span class="rc-cross" style="left:${left}"></span>`);
-      // Each series' point at that label, where its stretched path passes.
       const values = chart.series.flatMap(series => series.values.filter((value): value is number => value !== null));
       const axis = scale(values, chart.type === "area", chart.series.length === 1);
       chart.series.forEach((series, at) => {
@@ -383,7 +318,6 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
     tip.style.top = `${top}px`;
   }
 
-  /** The label under a point of the plot. */
   function indexAt(box: HTMLElement, chart: ReportChart, target: Element, clientX: number): number | null {
     if (chart.type === "pie" || chart.type === "donut" || chart.type === "hbar") {
       const hit = target.closest<HTMLElement>("[data-i]");
@@ -404,8 +338,6 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
   };
   const current = new WeakMap<HTMLElement, number>();
 
-  // A pointer moves many times a frame: the newest position is read once a frame, and a move that stays on the label already shown
-  // only moves its tip (nothing is rebuilt and no layout is read).
   let moved: { target: Element; x: number; y: number } | null = null, frame = 0, shownAt: { box: HTMLElement; index: number } | null = null, tipSize = { w: 0, h: 0, box: { left: 0, top: 0, width: 0 } };
   const follow = (): void => {
     frame = 0;

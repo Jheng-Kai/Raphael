@@ -1,5 +1,3 @@
-"""Every GitHub form imports from the files of one commit, never from a whole repository, and each failure says its cause (#355)."""
-
 import httpx
 import pytest
 
@@ -33,7 +31,6 @@ async def imported(rig, source, **params):
 
 
 async def test_a_repository_is_one_package_of_its_skills_with_only_their_files_downloaded(rig, github):
-    # The repository holds 900 MB nobody asked for: it is never downloaded, and its size is no limit.
     github.add("owner/skills", repository(**{"data/archive.bin": b"x"}), sizes={"data/archive.bin": 900 * 1024 * 1024})
     made = await imported(rig, "owner/skills")
     package = made["package"]

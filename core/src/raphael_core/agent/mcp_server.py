@@ -1,9 +1,3 @@
-"""Per-turn, authenticated, stateless Streamable HTTP MCP (JSON response mode).
-
-POST supports the MCP lifecycle and tools; an optional GET SSE stream is deliberately
-not offered. No browser origins, remote bindings, credentials in URLs or access logs.
-"""
-
 import asyncio
 import hmac
 import json
@@ -19,9 +13,6 @@ class RaphaelMcp:
     def __init__(self, definitions, execute):
         self.definitions, self.execute = definitions, execute
         self.token = secrets.token_urlsafe(32)
-        # A request's id is only its endpoint's own count, and /mcp and /computer both count from 1 (as does a CLI that
-        # started again in the same turn, `new_run`): a call is recorded under this server's run's, the endpoint's and the
-        # request's ids, or one tool's record replaced another's (in one run a picture's result replaced a command's).
         self._calls = secrets.token_hex(4)
         self.server = None
         self.url = ""
@@ -30,8 +21,6 @@ class RaphaelMcp:
         self._tasks = set()
 
     def new_run(self):
-        """A CLI started again in the same turn (the completion check, a changed tool list, a recovery) counts its requests
-        from 1 again on this same server: its calls are named apart from the earlier run's."""
         self._calls = secrets.token_hex(4)
 
     async def __aenter__(self):
@@ -45,8 +34,6 @@ class RaphaelMcp:
     async def __aexit__(self, *exc):
         self.closed = True
         self.server.close()
-        # A call waiting at an owner's question is cancelled first: since Python 3.12 wait_closed() waits for every open
-        # connection, so a call left waiting would hold the end of the turn for as long as the question was allowed to live.
         for task in list(self._tasks):
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
@@ -105,7 +92,6 @@ class RaphaelMcp:
             if "id" not in packet:
                 await self._respond(writer, 202, None)
                 return
-            # A tool may pause at an owner approval card. The run itself bounds its lifetime.
             result = await self._dispatch(packet, computer=path == "/computer")
             await self._respond(writer, 200, {"jsonrpc": "2.0", "id": packet["id"], **result})
         except (ValueError, UnicodeError, asyncio.IncompleteReadError, OSError, TimeoutError):

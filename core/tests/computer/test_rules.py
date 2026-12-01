@@ -1,7 +1,3 @@
-"""The owner's safety rules in a run on the desktop: each step is judged after the built-in checks,
-which the rules never loosen. Against a fake shell, a fake model and a judge that answers from a
-script."""
-
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.safety import ALLOW, ASK, DENY, SafetyGuard, SafetyRules
@@ -14,9 +10,6 @@ from .test_run import answering
 
 
 class ScriptedJudge:
-    """Says that the rules in `matches` match every step (None: it failed), and keeps what it was
-    shown."""
-
     def __init__(self, matches):
         self.matches = matches
         self.shown = []
@@ -78,7 +71,6 @@ async def test_a_step_a_rule_asks_about_waits_for_the_yes_and_is_not_confirmed(c
     asked, final = await drive(run, [(True, False)])
     assert [q.text for q in asked] == ["此操作符合安全規則「按計算機」。是否點擊「七」？"]
     act = dict(shell.requests)["act"]
-    # A yes a rule asked for is not the yes to a step that sends: the shell is not told it is one.
     assert act == {"window": 7, "element": 3, "action": "click"}
     assert judge.shown[0].tool == "computer_act" and '"element":"七"' in judge.shown[0].summary
     assert final.status == "done"
@@ -120,7 +112,7 @@ async def test_allow_never_waives_the_question_of_a_step_that_sends(conn, shell)
     rules.create("按計算機", ALLOW)
     run = a_run(conn, shell, press_seven(final=True), rules, ScriptedJudge({1}))
     asked, final = await drive(run, [(True, False)])
-    assert [q.text for q in asked] == ["是否點擊「七」？"]  # the built-in question, still asked
+    assert [q.text for q in asked] == ["是否點擊「七」？"]
     assert dict(shell.requests)["act"]["confirmed"] is True
     assert final.status == "done"
 

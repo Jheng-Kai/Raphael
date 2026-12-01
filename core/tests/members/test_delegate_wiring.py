@@ -1,8 +1,6 @@
-"""The assistant hands `delegate_task` to the background for the member that called it (R-DELEGATE-01)."""
-
 from raphael_core.agent.tools import ToolResult
 
-from .test_answering import client, member, setup  # noqa: F401  (fixtures)
+from .test_answering import client, member, setup  # noqa: F401
 
 
 async def test_the_assistant_hands_the_tool_to_the_background_for_the_speaker_its_turn_and_its_language(setup):

@@ -1,8 +1,5 @@
-/* The calendar's one chip and its one line about Google, on the Calendar page. A neutral tint for the owner's
-   events, a member's slime colour for a routine, an outline and Google's mark for what is read from Google. */
 .cal-chip.btn { --chip: var(--text-3); position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 2px 6px; border: 0; border-radius: var(--r-sm); font-size: var(--fs-2xs); line-height: 1.3; text-align: left; white-space: normal; overflow: hidden; cursor: pointer; }
 .cal-chip-copy { display: block; min-width: 0; overflow: hidden; }
-/* Side by side two or three chips of the hours are each a few words wide: a time that does not fit is not drawn half ("11:("), and the title keeps the room; the tooltip holds the time (R-UI-142). */
 .cal-chip.btn:not(.is-line, .is-rhythm) > .cal-chip-copy { container: cal-chip / inline-size; }
 .cal-chip time { display: block; min-height: 16px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
 @container cal-chip (max-width: 50px) { .cal-chip time { display: none; } }
@@ -21,13 +18,9 @@
 .cal-chip.is-event.btn:active:not(:disabled) { background: var(--pressed); border-color: transparent; }
 .cal-chip.is-event time { color: var(--text-2); }
 
-/* A chip too small for two lines, and every chip of a month: one line, time then title. */
 .cal-chip.is-line.btn { flex-direction: row; align-items: center; gap: var(--sp-1); }
-/* A one-line chip (a month's day, a short hour) with its time, a mark and no room for two letters of the title shows a cut glyph where the
-   title should be: the mark gives its place up (R-UI-143). */
 .cal-chip.is-line.btn { container: cal-line / inline-size; }
 @container cal-line (max-width: 96px) { .cal-chip.is-line > .cal-mark { display: none; } }
-/* Narrower still (two events side by side in one hour), the time gives its place up as well: a title left a glyph and a half shows a cut glyph; the tooltip holds the time. */
 @container cal-line (max-width: 64px) { .cal-chip.is-line time { display: none; } }
 .cal-chip.is-line .cal-chip-copy { display: flex; align-items: baseline; gap: var(--sp-1); flex: 1; }
 .cal-chip.is-line time { flex: none; min-height: 0; line-height: inherit; }
@@ -38,23 +31,15 @@
 .cal-chip.is-rhythm small { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; visibility: hidden; white-space: nowrap; font-size: var(--fs-2xs); color: var(--text-2); }
 .cal-run-mark { display: inline-flex; flex: none; color: var(--warn); }
 .cal-run-mark[data-status="error"] { color: var(--danger); }
-/* The marks of the last run (the icon of a failed or waiting run, then the dot of any run) are one group at the chip's end. They cost the
-   title no width and change nothing of the chip's text: its time row, first line and width are those of a chip without marks (R-CAL-10).
-   A chip that draws its time, has no face and is wide enough for the marks beside it has them at the right end of the time row, centred on
-   the time. Every other chip of the hours has them in a foot row at its bottom right, and the title has the chip's whole width and the
-   whole lines that fit above the row (the room is the chip's content less the time row where it is drawn, 16px, and the row, 16px with
-   an icon, 6px without). A chip too short for one line and the row has them beside its single line. */
 .cal-chip-end { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
 .cal-chip.btn:not(.is-line):has(> .cal-chip-end) { container: cal-foot / size; gap: 0; }
 .cal-chip:not(.is-line) > .cal-chip-end { margin-top: auto; }
 @container cal-foot (min-width: 51px) { .au-event.is-tight .cal-chip > .cal-chip-end.is-dot { position: absolute; top: 2px; right: 6px; height: 16px; margin: 0; } }
 @container cal-foot (min-width: 63px) { .au-event.is-tight .cal-chip > .cal-chip-end { position: absolute; top: 2px; right: 6px; height: 16px; margin: 0; } }
-/* A chip with a face (its time is always drawn) keeps one line: the time row, the line and the foot row take its hour. */
 .au-event:not(.is-tight) .cal-chip:has(> .cal-chip-end) b { -webkit-line-clamp: 1; }
 @container cal-foot (max-width: 50px) and (max-height: 45px) { .au-event.is-tight .cal-chip:has(> .cal-chip-end:not(.is-dot)) b { -webkit-line-clamp: 1; } }
 @container cal-foot (max-width: 50px) and (max-height: 35px) { .au-event.is-tight .cal-chip:has(> .cal-chip-end.is-dot) b { -webkit-line-clamp: 1; } }
 @container cal-foot (min-width: 51px) and (max-width: 62px) { .au-event.is-tight .cal-chip:has(> .cal-chip-end:not(.is-dot)) b { -webkit-line-clamp: 1; } }
-/* Too short for one line and the row: the marks stand beside the single line, which gives up their width (icon 16px, gap, dot 6px). */
 @container cal-foot (max-width: 50px) and (max-height: 30px) { .au-event.is-tight .cal-chip > .cal-chip-end:not(.is-dot) { position: absolute; top: 50%; margin: 0; transform: translateY(-50%); right: 6px; } .au-event.is-tight .cal-chip:has(> .cal-chip-end:not(.is-dot)) > .cal-chip-copy { padding-right: calc(26px + var(--sp-1)); } }
 @container cal-foot (max-width: 50px) and (max-height: 20px) { .au-event.is-tight .cal-chip > .cal-chip-end.is-dot { position: absolute; top: 50%; margin: 0; transform: translateY(-50%); right: 6px; } .au-event.is-tight .cal-chip:has(> .cal-chip-end.is-dot) > .cal-chip-copy { padding-right: calc(6px + var(--sp-1)); } }
 @container cal-foot (min-width: 51px) and (max-width: 62px) and (max-height: 46px) { .au-event.is-tight .cal-chip > .cal-chip-end:not(.is-dot) { position: absolute; top: 50%; margin: 0; transform: translateY(-50%); right: 6px; } .au-event.is-tight .cal-chip:has(> .cal-chip-end:not(.is-dot)) > .cal-chip-copy { padding-right: calc(26px + var(--sp-1)); } }
@@ -69,7 +54,6 @@
 .cal-chip > .cal-mark { position: absolute; top: 3px; right: 3px; }
 .cal-chip.is-line > .cal-mark { position: static; }
 
-/* The one line about Google. Quiet, in the place the source list or the block's header leaves for it. */
 .cal-notice { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-xs); color: var(--text-2); }
 .cal-notice-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cal-notice .btn { flex: none; }

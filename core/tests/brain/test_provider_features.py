@@ -1,5 +1,3 @@
-"""What each provider kind can do (R-DEFAULT-05): one table for the window and for the speech and media paths."""
-
 from raphael_core.brain.providers.clients import is_transcription
 from raphael_core.brain.providers.presets import IMAGE_KINDS, KINDS, SPEECH_KINDS, VIDEO_KINDS
 

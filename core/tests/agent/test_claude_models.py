@@ -1,8 +1,3 @@
-"""Claude Code's models: the CLI's answer, the older models its own program file still runs, and the saved aliases.
-
-Nothing here starts the real CLI, reads the real program or spends anything: the answer is what the installed CLI
-(2.1.323) gave `initialize`, and the program is a trimmed copy of its two tables (fixtures/)."""
-
 import json
 import os
 import sys
@@ -20,7 +15,6 @@ BUNDLE = Path(__file__).parent / "fixtures" / "claude_code_bundle.js"
 TODAY = date(2026, 11, 14)
 
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
-# What the installed CLI (2.1.323) answered `initialize` with: the models it offers, by alias.
 INITIALIZE = [
     {"value": "default", "resolvedModel": "claude-opus-5-5", "displayName": "Default (recommended)",
      "description": "Use the default model (currently Opus 5.5) \u00b7 $4/$20 per Mtok", "supportsEffort": True, "supportedEffortLevels": EFFORTS},
@@ -52,7 +46,6 @@ def listed(models):
 
 def test_the_registry_table_gives_each_model_its_id_version_and_depths(bundle):
     by_id = {model["id"]: model for model in parse_models(bundle)}
-    # Entries without a first-party id cannot be run and the lookalike object before the table is no entry.
     assert list(by_id) == ["claude-3-5-haiku", "claude-haiku-5-5", "claude-sonnet-4-5", "claude-sonnet-5-5", "claude-opus-4-1",
                            "claude-opus-4-5", "claude-opus-5-5", "claude-fable-5-2", "claude-mythos-5"]
     assert by_id["claude-opus-4-1"]["model"] == "claude-opus-4-1-20250805" and by_id["claude-opus-4-1"]["name"] == "Opus 4.1"
@@ -87,7 +80,6 @@ def test_the_program_is_read_from_its_file_and_a_file_that_cannot_be_read_gives_
     kept = claude_registry([str(BUNDLE)], TODAY)
     assert [model["id"] for model in kept] == ["claude-haiku-5-5", "claude-sonnet-4-5", "claude-sonnet-5-5", "claude-opus-4-5",
                                                "claude-opus-5-5", "claude-fable-5-2", "claude-mythos-5"]
-    # The same file again is not read again.
     assert claude_registry([str(BUNDLE)], TODAY) == kept and len(registry._READ) == 1
     (tmp_path / "empty.js").write_bytes(b"")
     (tmp_path / "other.js").write_bytes(b"console.log('nothing of models here')")
@@ -108,9 +100,7 @@ def test_the_list_gives_every_model_its_version_in_its_name_and_the_id_it_runs(b
     assert listed(models) == [
         ("claude-opus-5-5", "Claude Opus 5.5"), ("claude-fable-5-2", "Claude Fable 5.2"),
         ("claude-sonnet-5-5", "Claude Sonnet 5.5"), ("claude-haiku-5-5", "Claude Haiku 5.5"),
-        # then what the CLI's own program still runs of those families, a family at a time, newest first
         ("claude-opus-4-5-20251101", "Claude Opus 4.5"), ("claude-sonnet-4-5-20250929", "Claude Sonnet 4.5")]
-    # The id of a row is what `claude --model` is given: the driver's argument is the id after `cli:claude:`.
     for model in models:
         assert brain_ref(model["id"]) == ("claude", model["id"].removeprefix("cli:claude:"))
     assert all(model["name"].startswith("Claude ") and any(char.isdigit() for char in model["name"]) for model in models)
@@ -130,7 +120,6 @@ def test_each_model_has_its_own_depths(bundle):
 
 
 def test_a_model_the_cli_does_not_offer_this_account_is_not_listed(bundle):
-    # Mythos is in the registry but no row of the CLI's answer is of its family.
     ids = [model["id"] for model in claude_rows(INITIALIZE, {}, running(parse_models(bundle), parse_retirements(bundle), TODAY))]
     assert not any("mythos" in identifier for identifier in ids)
 
@@ -153,7 +142,6 @@ def test_a_version_is_read_from_the_id_when_the_cli_names_none():
 def test_a_saved_alias_is_found_and_its_model_named():
     models = claude_rows(INITIALIZE, {})
     assert find_model(models, "cli:claude:opus")["id"] == "cli:claude:claude-opus-5-5"
-    # Fable's own value for the CLI carries a `[1m]` that is no id: the family's alias still finds it.
     assert find_model(models, "cli:claude:fable")["name"] == "Claude Fable 5.2"
     assert find_model(models, "cli:claude:claude-sonnet-5-5")["name"] == "Claude Sonnet 5.5"
     assert find_model(models, "cli:claude:unknown") is None
@@ -167,7 +155,6 @@ def test_a_member_saved_with_an_alias_keeps_it_and_is_shown_the_model_it_is_on(t
     assert brains.model_name("cli:claude:haiku?effort=low") == "Claude Haiku 5.5"
     assert brains.model_name("cli:claude:claude-fable-5-2") == "Claude Fable 5.2"
     assert brains.model_name("cli:claude:unknown") == "Claude Code"
-    # The depth is chosen from the model's own, and the reference stays the member's: nothing is saved under another id.
     assert brains.with_effort("cli:claude:opus", "max") == "cli:claude:opus?effort=max"
     assert brain_ref("cli:claude:opus?effort=max") == ("claude", "opus") and brain_effort("cli:claude:opus?effort=max") == "max"
 

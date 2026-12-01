@@ -1,4 +1,3 @@
-// Shared local-date picker. Its buttons and dismissal layer follow the app's menu conventions.
 import { getLocale, t } from "./i18n";
 import { dayName } from "./members";
 import { btn, closeMenu, esc, iconButton, openPopover, placeMenu } from "./ui";

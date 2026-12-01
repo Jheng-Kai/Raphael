@@ -1,6 +1,3 @@
-// What the tour draws: a dim over the window with one cut-out, Raphael's slime, and its bubble. The controller (tour.ts)
-// says what to show; this measures, places and moves. Nothing here knows what a step means.
-
 import { RAPHAEL_ID, faceHTML } from "../members";
 import { bindNavLayer } from "../nav-layers";
 import { btn, esc, headerCloseButton, reducedMotion, replay } from "../ui";
@@ -15,67 +12,51 @@ export type Pressed = ButtonId | "close" | "dismiss";
 export const CAPTION_CONTROLS = ".window-chrome .window-controls";
 
 export interface ViewModel {
-  /** `offer`: the question at the bottom left; `step`: the dim, the cut-out and the walk; `bye`: the last line, nothing dimmed. */
   mode: "offer" | "step" | "bye";
   step?: string;
   title?: string;
   closeLabel?: string;
   text: string;
-  /** The caps drawn under the line (the keys that ask Raphael), as the window names them, and which of them is held down. */
   keys?: string[];
   keysDown?: boolean[];
   progress?: { current: number; total: number; label: string };
   buttons: { id: ButtonId; label: string; primary?: boolean }[];
   controls?: () => HTMLElement[];
   celebrate?: boolean;
-  /** What the dialog is called for a reader. */
   label: string;
-  /** What is pointed at, measured again whenever the window or the layout moves; `dim: false` only stands beside it. */
   locate: () => (Spot & { dim: boolean }) | null;
-  /** What the dim leaves lit, when it is more than the framed target (the whole menu a step works inside, or what a step opened). */
   lit?: () => Spot | null;
-  /** The opened thing is being looked at: it is lit and framed, and nothing under the dim takes a press. */
   seeing?: boolean;
-  /** While looking, the lit thing still scrolls under the wheel (a long model list). */
   lookArea?: () => HTMLElement | null;
   layer?: () => HTMLElement | null;
-  /** An independent anchor when Raphael stands beside a different surface from the cut-out. */
   anchor?: () => Box | null;
   prefer: readonly Side[];
   align: "center" | "start";
   keepControlsClear?: () => readonly Box[];
   slimeFirst?: boolean;
-  /** Where Raphael comes from while it has no place yet. */
   origin: () => Box | null;
 }
 
 export interface TourView {
   render(model: ViewModel, options: { hop: boolean }): number;
   hideOffer(): void;
-  /** The instruction is done with: its words fade out where they stand, and the bubble stays empty until the next words land. */
   hush(): void;
-  /** Lights each key cap that is held down. */
   pressKeys(down: boolean[]): void;
-  /** Measures the target and places the group again, without a hop. */
   reflow(): void;
   contains(node: Node | null): boolean;
   tab(controls: HTMLElement[], backward: boolean): void;
   keepFocus(controls: HTMLElement[]): void;
   setConfirmation(scrim: HTMLElement | null): void;
   focusButton(id: "skip" | "close"): void;
-  /** Fades the group out and then removes it (at once when nothing may move). */
   leave(done: () => void): void;
   destroy(): void;
 }
 
 const SLIME = 64;
 const GROUND_INSET = 16;
-/** The narrowest the bubble gets to stand beside an open layer, and its widest (tour.css `.tour-bubble`). */
 const MIN_BUBBLE = 200;
 const MAX_BUBBLE = 300;
-/** How long the words being left fade out in place (tour.css `tour-words-out`, with a little room). */
 const GHOST_MS = 220;
-// The 64 px portrait has padding around its drawing. Anchor the pose and light at the drawn foot.
 const FOOT = 52;
 const BODY_HEIGHT = 40;
 
@@ -97,7 +78,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
 
   let model: ViewModel | null = null;
   let confirmation: HTMLElement | null = null;
-  // The walk owns layer navigation and consumes both directions until Finish.
   bindNavLayer(bubble, () => {}, { active: () => model?.mode === "step", step: () => true });
   let placed: Box | null = null;
   let leaving: ReturnType<typeof setTimeout> | undefined;
@@ -112,19 +92,15 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
 
   function play(plan: HopPlan, facing?: "left" | "right"): void {
     root.classList.remove("is-idle");
-    // In the air Raphael looks where it is going, turned to its side; it faces the person again once it lands.
     if (facing) root.dataset.facing = facing; else delete root.dataset.facing;
     playing = playHops(rig, plan, () => {
       playing = null;
       delete root.dataset.facing;
       root.classList.add("is-idle");
-      // Landed: if the place moved on meanwhile, the next hops start from here, again on a straight line.
       if (model) apply(model, false);
     });
   }
 
-  // Catch presses before the document's outside-press dismissals. The clip supplies pointer hit-testing;
-  // this guard also keeps the look-only openings and the margin around a control from taking input.
   const own = (event: Event): void => {
     if (root.inert || !(event.target instanceof Element)) return;
     const target = event.target;
@@ -162,7 +138,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
   for (const type of owned) window.addEventListener(type, own, { capture: true, passive: false });
 
   function content(next: ViewModel): string {
-    // Large keyboard keys, as a keyboard draws them: each lights up while it is held.
     const caps = next.keys?.length ? `<div class="tour-keys" aria-hidden="false">${next.keys.map((label, index) =>
       `<kbd class="tour-key"${next.keysDown?.[index] ? " data-down" : ""}>${esc(label)}</kbd>`).join('<span class="tour-plus">+</span>')}</div>` : "";
     const title = next.title ? `<h2 class="tour-title">${esc(next.title)}</h2>` : "";
@@ -176,7 +151,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
       (count || buttons ? `<div class="tour-foot">${count}<div class="tour-buttons">${buttons}</div></div>` : "");
   }
 
-  /** Beside a layer with a strip too narrow for the words at their width: the bubble narrows to the strip (not below 200 px) and tries again. */
   function besideNarrowed(input: PlaceInput, box: Box, header?: Box): Placement | null {
     const leftStrip = box.left - SPOT_GAP - EDGE, rightStrip = input.view.width - EDGE - (box.left + box.width + SPOT_GAP);
     const strip = Math.max(leftStrip, rightStrip);
@@ -186,7 +160,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
       const placed = placeAroundLayer({ ...input, bubble: { width: bubble.offsetWidth, height: bubble.offsetHeight } }, box, header);
       if (placed) return placed;
     }
-    // Too narrow for Raphael beside its words: it stands on top of the bubble, which fills the strip next to the layer.
     const fill = Math.min(MAX_BUBBLE, Math.floor(strip) - 2);
     if (fill < MIN_BUBBLE) { bubble.style.removeProperty("max-width"); return null; }
     bubble.style.maxWidth = `${fill}px`;
@@ -198,7 +171,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
     return stacked;
   }
 
-  // The window's own layers never move for the tour: Raphael stands beside what is open, or, when that fills the window, on it.
   function place(next: ViewModel, anchor: Box | null, clear: readonly Box[], controls: readonly Box[], layer: HTMLElement | null): Placement {
     bubble.style.removeProperty("max-width");
     const input: PlaceInput = {
@@ -226,7 +198,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
     const box = boxOf(layer), head = header?.getBoundingClientRect();
     const beside = placeAroundLayer(input, box, head) ?? besideNarrowed(input, box, head);
     if (beside) return beside;
-    // Only something looked at may be stood on, and only where its title stays clear: nothing there takes a press.
     return next.seeing ? placeInside(input, box) : placeGroup(input);
   }
 
@@ -237,19 +208,15 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
     const clear = anchor && spot ? [spot.box] : [];
     const controls = next.keepControlsClear?.() ?? [];
     const placement = place(next, anchor ?? spot?.box ?? null, clear, controls, layer);
-    // Hops under way keep their course, one straight line from start to end: a move the layout forces meanwhile waits for the
-    // landing (`play` looks again then). Only a new step turns Raphael from where it is.
     const holdCourse = !hop && !!playing && !!placed;
     const to = holdCourse ? placed! : placement.slime;
     const moved = placed?.left !== to.left || placed.top !== to.top;
     const canMove = !reducedMotion() && typeof slime.animate === "function";
     let plan: HopPlan | undefined;
     let facing: "left" | "right" | undefined;
-    // Raphael never appears somewhere else at once: a step hops there, and so does a move the layout forces (a resize, a layer that opened).
     const journey = !!placed && Math.hypot(placed.left - to.left, placed.top - to.top) > NUDGE_PX;
     if (canMove && (hop ? moved || next.mode === "step" : journey)) {
       if (placed) {
-        // Read where the ground and the body are before cancelling or moving their common anchor.
         const offset = groundOffset(rig);
         const from = { ...placed, left: placed.left + offset.x, top: placed.top + offset.y };
         facing = facingOf(from.left - to.left);
@@ -260,10 +227,8 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
       }
     }
     if (canMove && celebrate) plan = cheerPlan(plan);
-    // A nudge of the layout mid-hop only shifts where the hops land; stopping them would show Raphael at the end at once.
     if (!canMove || plan) cancelMotion();
     const ring = next.mode === "step" && spot?.dim ? spot : null;
-    // The dim's opening is what is lit; the pulsing frame stays on what is to be pressed (or, while looking, round the lit thing).
     const cut = next.mode === "step" ? next.lit?.() ?? ring : null;
     root.dataset.dim = next.mode !== "step" ? "none" : cut ? "spot" : "all";
     if (next.mode === "step") root.dataset.state = next.seeing ? "see" : "do"; else delete root.dataset.state;
@@ -289,7 +254,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
 
   const buttons = () => [...bubble.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
 
-  /** A copy of the words on screen fades out in place, so moving on never makes them vanish at once. */
   function fadeWords(): void {
     if (reducedMotion() || bubble.classList.contains("is-hushed") || !bubble.childElementCount) return;
     const ghost = bubble.cloneNode(true) as HTMLElement;
@@ -329,7 +293,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
         (again ?? bubble.querySelector<HTMLElement>(".tour-buttons button:last-child") ?? bubble).focus({ preventScroll: true });
       }
       const delay = apply(next, hop, celebrate);
-      // The words come once Raphael has landed.
       if (hop || first) { bubble.style.setProperty("--tour-in-delay", `${delay}ms`); replay(bubble, "is-arriving"); }
       return delay;
     },
@@ -340,7 +303,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
     hush() {
       fadeWords();
       bubble.classList.add("is-hushed");
-      // The frame goes with the words: what was pressed is done with, and the next frame comes with the next words.
       spotEl.hidden = true;
     },
     pressKeys(down) {

@@ -1,5 +1,3 @@
-"""Linux-only carry helper. The source is always a read-only mount; the core owns the journal."""
-
 import json
 import os
 from pathlib import Path
@@ -10,7 +8,6 @@ import tempfile
 
 LIMIT = 1024 ** 3
 PROFILE = '.browser-profiles/driver/main'
-# Sign-ins live outside these; the browser rebuilds them, and they are most of a used profile's size.
 PROFILE_LEFT = ('Singleton*', 'Cache', 'Code Cache', 'GPUCache', 'GrShaderCache', 'ShaderCache',
                 'DawnGraphiteCache', 'DawnWebGPUCache', 'GraphiteDawnCache')
 
@@ -28,10 +25,6 @@ def safe(root, relative):
 
 
 def own_tree(tree):
-    """Hand a tree to the computer's user. Only ever a tree this run staged inside its own temporary folder: a walk that
-    starts at a path the members prepared (a link named .browser-profiles) would hand out whatever it points to. A member
-    that swaps the staging folder's own name while this runs can still turn the walk, but only inside this throwaway
-    container: its one writable mount is the workspace every member owns, /from is read-only."""
     for parent, dirs, names in os.walk(tree, followlinks=False):
         os.chown(parent, 1000, 1000, follow_symlinks=False)
         for name in dirs + names:
@@ -39,17 +32,12 @@ def own_tree(tree):
 
 
 def stage(prefix, parent):
-    """A staging folder, handed over at once: this helper is root, and a copy that is cut short (its container killed)
-    leaves the folder behind; a member could not remove what stayed root's."""
     folder = tempfile.TemporaryDirectory(prefix=prefix, dir=parent)
     os.chown(folder.name, 1000, 1000, follow_symlinks=False)
     return folder
 
 
 def hand_over_leftovers(destination):
-    """The staging folders of a helper that was killed mid-copy, and everything it had written in them, become the
-    computer's user's own, so the member can remove them. Looked for only where staging folders are made, never through
-    a link."""
     for relative, prefix in (('.', '.raphael-carry-'), ('.browser-profiles/driver', '.carry-profile-')):
         try:
             base = safe(destination, relative)
@@ -103,20 +91,17 @@ def execute(args, source=Path('/from'), destination=Path('/to')):
     own = own_tree
 
     def own_folders(*relatives):
-        # Folders this run may have made on the way, one by one and checked again; never their contents.
         for relative in relatives:
             if os.path.lexists(destination / relative):
                 os.chown(safe(destination, relative), 1000, 1000, follow_symlinks=False)
 
     hand_over_leftovers(destination)
-    # Sign-ins first: they are what can no longer be carried once the browser has started on an empty profile.
     if args['profile']:
         target = safe(destination, PROFILE)
         if os.path.lexists(target):
             result['profile'] = 'kept_existing'
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
-            # Before the long copy: the browser that could not wait must be able to make its own profile here.
             own_folders('.browser-profiles', '.browser-profiles/driver')
             with stage('.carry-profile-', target.parent) as temporary:
                 staged = Path(temporary) / 'main'
@@ -127,14 +112,10 @@ def execute(args, source=Path('/from'), destination=Path('/to')):
                     staged.rename(target)
                     result['profile'] = 'carried'
                 except OSError:
-                    # The browser started meanwhile and wrote its own profile: that one stays. (A folder its
-                    # launcher has only just made, still empty, is no profile: rename puts the carried one there.)
                     if not os.path.lexists(target):
                         raise
                     result['profile'] = 'kept_existing'
-    # Above the limit only the files stay where they are: the home's sign-ins and datasets are still carried.
     if size <= LIMIT and not existing:
-        # Publish a complete folder once, so failure before rename cannot expose a partial file set.
         with stage('.raphael-carry-', destination) as temporary:
             staged = Path(temporary) / 'files'
             staged.mkdir()
@@ -151,7 +132,6 @@ def execute(args, source=Path('/from'), destination=Path('/to')):
             if database.is_symlink() or not database.is_file():
                 continue
             data.mkdir(parents=True, exist_ok=True)
-            # At once, not after the copies: a copy that fails must not leave the member a folder it cannot use.
             own_folders('.raphael-data', '.raphael-data/members', '.raphael-data/members/' + args['key'])
             target = safe(data, database.name)
             if target.exists():

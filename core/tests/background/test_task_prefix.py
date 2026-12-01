@@ -1,5 +1,3 @@
-"""A member's tasks begin with the same rules, so the provider reads them from its cache."""
-
 import json
 from datetime import timezone
 
@@ -13,8 +11,6 @@ from .conftest import turn, until
 
 
 async def test_a_members_tasks_keep_one_system_prompt_while_the_team_changes(make_rig, conn, tmp_path):
-    """Live, a meeting's state changed from one reply to the next, and with the team in the system prompt
-    each reply had the provider read the member's whole prefix again at full price."""
     rig = make_rig()
     memory = MemoryService(conn, tmp_path / "memory", QuietModel(), MemoryKeyStore(), quiet_s=3600, start_delay_s=3600)
     members = MembersService(conn, tmp_path, background=rig.service, memory=memory, now_ms=rig.wall, tz=timezone.utc)
@@ -37,10 +33,9 @@ async def test_a_members_tasks_keep_one_system_prompt_while_the_team_changes(mak
             systems.append(system)
             tasks.append(task)
             if number == 1:
-                members.store.create_member(name="Newcomer", role="Running")  # the team changes between the two tasks
+                members.store.create_member(name="Newcomer", role="Running")
         assert systems[0] == systems[1]
         assert "<team_roster>" not in systems[0] and "Newcomer" not in systems[1]
-        # The team as it is when the task starts comes with the task itself, after what was asked.
         assert "<team_roster>" in tasks[0] and "Newcomer" not in tasks[0] and "Newcomer" in tasks[1]
         assert tasks[1].index("<task>") < tasks[1].index("<team_roster>")
     finally:

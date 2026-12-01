@@ -1,12 +1,3 @@
-"""R-COMP-FIRST-01: the first call after a wake waits for the computer to be ready.
-
-A member's first action at its computer once failed nine times with `docker_stopped`,
-`driver_configuration_failed` or `task_stopped` and 「再試一次」 made it work with nothing changed. A computer on its way up
-(the engine not answering, the container not healthy, the driver not configured, a call that was cut short) is waited for
-inside the one tool call, a bounded number of times; a real failure is still reported at once and never tried again. Docker
-and the driver are fakes.
-"""
-
 import asyncio
 
 import pytest
@@ -16,7 +7,6 @@ from raphael_core.computer.vm_tools import TRANSIENT_CONNECT, TRANSIENT_START, V
 from raphael_core.services.attachment_store import AttachmentStore
 from .test_vm import Bridge, EmptyHub, container, per_bot_desktop as desktop  # noqa: F401
 
-# Answers a member must hear as they are: nothing is wrong with waiting, so there is nothing to wait for.
 PERMANENT = ["absent", "image_missing", "docker_start_failed", "docker_start_timeout", "incompatible", "local_capacity",
              "outside_workspace", "busy"]
 
@@ -38,7 +28,6 @@ async def member_hub(desktop, tmp_path, bridge=Bridge):
 
 
 def failing_start(vm, kinds):
-    """`vm.start` that refuses with each of `kinds` in turn and then does what it always did."""
     real, seen = vm.start, []
 
     async def start(target):
@@ -53,9 +42,6 @@ def failing_start(vm, kinds):
 async def read_screen(hub):
     with vm_scope(("turn", 1, 1), language="en"):
         return await hub.call(named(hub, "get_desktop_state").key, {}, approver="auto")
-
-
-# --- the engine and the container --------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("kind", TRANSIENT_START)
@@ -79,7 +65,7 @@ async def test_a_computer_that_never_comes_up_is_given_up_on_after_a_bounded_num
     seen = failing_start(vm, ["docker_stopped"] * 20)
     result = await read_screen(hub)
     assert (result.ok, result.kind) == (False, "docker_stopped")
-    assert "Docker Desktop is not running" in result.text  # still told plainly
+    assert "Docker Desktop is not running" in result.text
     assert len(seen) == hub.start_attempts
 
 
@@ -101,11 +87,7 @@ async def test_a_real_failure_is_reported_at_once_and_never_tried_again(desktop,
     assert seen == [1]
 
 
-# --- the driver ---------------------------------------------------------------------------------------------------
-
-
 class FussyDriver(Bridge):
-    """A driver that refuses its first set-up calls, as one that is still starting does."""
     refusals = 0
     configured = 0
 
@@ -138,15 +120,10 @@ async def test_a_driver_that_is_never_configured_is_reported_after_a_bounded_num
     hub.connect_attempts = 2
     result = await read_screen(hub)
     assert not result.ok and result.kind in ("driver_configuration_failed", "unavailable", "repair_failed", "busy", "error")
-    assert driver.refusals > 900  # a handful of tries, not a loop
-
-
-# --- a call that was cut short -------------------------------------------------------------------------------------
+    assert driver.refusals > 900
 
 
 async def test_a_first_call_that_was_cut_short_does_not_stop_the_rest_of_its_turn(desktop, tmp_path):
-    # The first call of a turn waited for a sleeping computer and was cancelled by its caller; the call after it, in the
-    # same turn, used to be refused as `task_stopped` for the rest of the turn.
     vm, hub, _, _ = await member_hub(desktop, tmp_path)
     first = asyncio.ensure_future(asyncio.sleep(60))
     with vm_scope(("turn", 1, 1), turn_id=7, private=True, task=first, language="en"):
@@ -165,7 +142,7 @@ async def test_a_stop_the_owner_said_is_still_a_stop(desktop, tmp_path):
     with vm_scope(("turn", 1, 1), turn_id=7, private=True, language="en"):
         assert (await hub.call(named(hub, "get_desktop_state").key, {}, approver="auto")).ok
         (work,) = vm.work.items.values()
-        work.state = "stopped"  # as `request` leaves it when the owner presses Stop while it waits for them
+        work.state = "stopped"
         stopped = await hub.call(named(hub, "get_desktop_state").key, {}, approver="auto")
         work.state = "expired"
         expired = await hub.call(named(hub, "get_desktop_state").key, {}, approver="auto")

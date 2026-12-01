@@ -1,7 +1,3 @@
-//! Desktop notices for opted-in members, delivered directly from the core even when the main
-//! window is hidden. Only the member's display name and a local status line leave the app: a
-//! task's answer, question and tool arguments never become a Windows notification or a log.
-
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::{NotificationExt, PermissionState};
@@ -43,8 +39,6 @@ fn notice_from(event: &Notification, language: &str) -> Option<MemberNotice> {
     })
 }
 
-/// Kept behind a small seam so tests exercise the actual event listener without contacting the
-/// OS. Errors carry no strings: an OS error can quote the notification's title.
 trait Notifier {
     fn permitted(&self) -> Result<bool, ()>;
     fn show(&self, notice: MemberNotice) -> Result<(), ()>;
@@ -89,7 +83,6 @@ async fn listen<N: Notifier>(mut events: Notifications, notifier: N, language: L
                     Err(()) => log::warn!("could not check desktop notification permission"),
                 }
             }
-            // Never reconstruct a lost notice from private task contents or replay old notices.
             Err(RecvError::Lagged(missed)) => {
                 log::warn!("member notices: missed {missed} core events")
             }
@@ -98,8 +91,6 @@ async fn listen<N: Notifier>(mut events: Notifications, notifier: N, language: L
     }
 }
 
-/// Called after the device settings have loaded. There is no webview command that sends a
-/// notification: the subscriber belongs to the shell and accepts only the core's event stream.
 pub fn spawn(app: &AppHandle) {
     let Some(core) = app.try_state::<Arc<CoreProcess>>() else {
         return;

@@ -12,12 +12,6 @@ import { resizeProbe } from "./resize-probe.mjs";
 import { followProbe } from "./follow-probe.mjs";
 import { animationAudit, motionCost, motionDetails } from "./motion-cost.mjs";
 
-/**
- * Opening a conversation as the owner does, by its row in the sidebar: the
- * time until its newest turn is drawn and painted, and the main thread's long tasks meanwhile, `rounds` times
- * (the first open is cold, the others come back to it). `limits` fails the step past `coldMs`, `warmMs` or
- * `longTaskMs`.
- */
 async function openCost(page, { from, to, newest, rounds = 3, limits = {}, first = [], once = [], never = [] }) {
   const samples = [];
   for (let round = 0; round < rounds; round++) {
@@ -33,7 +27,6 @@ async function openCost(page, { from, to, newest, rounds = 3, limits = {}, first
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const ms = performance.now() - started;
       watch.disconnect();
-      // The core requests the open made, in order: each is a round trip to a core that may be busy.
       const calls = window.__look.calls.slice(before).map(call => (call.method ?? call.command) + (call.from ? ` [${call.from}]` : "")).filter(Boolean);
       return { ms: Math.round(ms), longTaskMs: Math.round(long.reduce((sum, value) => sum + value, 0)), turns: document.querySelectorAll(".page-agent:not([hidden]) .tn").length, calls };
     }, { to, newest }));
@@ -43,8 +36,6 @@ async function openCost(page, { from, to, newest, rounds = 3, limits = {}, first
   for (const [key, limit] of Object.entries(limits)) {
     if (result[key] > limit) throw Object.assign(new Error(`Opening a conversation: ${key} ${result[key]} ms is over ${limit} ms`), { assertion: result });
   }
-  // The core answers in order: the thread is asked for first (its conversations on a first open), once, and nothing
-  // the open does not need is asked for at all.
   for (const [round, sample] of samples.entries()) {
     const methods = sample.calls.map(call => call.split(" [")[0]);
     const problem = first.length && !first.includes(methods[0]) ? `the first request is ${methods[0]}, not ${first.join(" or ")}`
@@ -55,13 +46,6 @@ async function openCost(page, { from, to, newest, rounds = 3, limits = {}, first
   return result;
 }
 
-/**
- * Start-up asks for the first view before anything optional.
- * The core answers on one loop, so a model-catalog read that arrives with the Home overview slows the overview
- * several times over. Waits until every `heavy` read has been asked for (the window reads them ahead on its own), then
- * fails if one of them began before the `firstView` reads that began earlier were answered, if the heavy reads
- * overlapped, or if a first-view read is missing. `calls` come from the mock core, which stamps start (`t0`) and answer (`t1`).
- */
 export function startupOrderProblem(calls, { firstView, heavy }) {
   const core = calls.filter(call => call.command === "core_call");
   const of = names => core.filter(call => names.includes(call.method));
@@ -89,12 +73,9 @@ async function startupOrder(page, step) {
 
 export function finiteMotionSettled() {
   return document.getAnimations().every(animation => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity ||
-    // This is the notification's lifetime, not its entrance; capture the success while it is visible.
     (animation.animationName === "toast-count" && animation.effect?.target?.matches(".toast-bar")));
 }
 
-/** Wait for real entrance transitions without changing their paint measurements or infinite activity indicators. */
-/** A hand reaches a page's button from outside the frame: the app hears the pointer up to its edge, and nothing after that. */
 export async function pressInFrame(page, element) {
   await element.scrollIntoView();
   const box = await element.boundingBox(), owner = await page.$(".pg-frame");
@@ -148,11 +129,8 @@ export function findVisibleElement(selector) {
   };
   const found = [...document.querySelectorAll(selector)].find(shown);
   if (found) return found;
-  // A row draws no ⋯ (styles.css): a step that waits for one, or hovers it, has the row it sits in. A
-  // message's work is in its ⋯ menu (timeline.ts): a step that waits for the work control has that ⋯.
   for (const element of document.querySelectorAll(selector)) {
     if (element.matches("[data-overflow]") && getComputedStyle(element).display === "none") {
-      // A wrapper that held only the ⋯ has no size now: the row is the first box out from it, unless that row is hidden.
       let row = element.parentElement;
       while (row && !(row.getBoundingClientRect().width > 0 && row.getBoundingClientRect().height > 0) && getComputedStyle(row).display !== "none" && !row.hidden) row = row.parentElement;
       if (row && shown(row)) return row;
@@ -163,24 +141,18 @@ export function findVisibleElement(selector) {
   return null;
 }
 
-/** The window's command key as the page counts it: "Meta" (⌘) where it runs as on a Mac, "Control" elsewhere. */
 async function primaryKey(page) {
   return await page.evaluate(() => document.documentElement.dataset.platform === "macos") ? "Meta" : "Control";
 }
 
 export async function perform(page, step, evidenceDirectory) {
-  // A step marked `wide` is for the full list: on a window narrower than 860 px the list is the rail of faces, which has
-  // no folder headings, no ⋯ and no edge to drag, so the step is left out there (its check returns at once the same way).
   if (step.wide && await page.evaluate(() => matchMedia("(max-width: 859px)").matches)) return { action: step.action, skipped: "narrow" };
   let stableAssertion;
-  // A collapsed work section can precede the visible reply with the same selector.
   const visible = async (selector, timeout = 6000) => {
     try { return (await page.waitForFunction(findVisibleElement, { timeout }, selector)).asElement(); }
     catch (error) { throw new Error(`No visible match: ${selector}`, { cause: error }); }
   };
   const click = async selector => {
-    // Rows keep their ⋯ out of sight: a step that names one presses it the way the
-    // owner does, with a right click on its row (context-menu.ts), which presses the very same button.
     const row = await page.evaluate(selector => {
       const button = document.querySelector(selector);
       if (!button?.matches("[data-overflow]") || button.getClientRects().length) return null;
@@ -197,7 +169,6 @@ export async function perform(page, step, evidenceDirectory) {
       await page.evaluate(at => { if (window.__look) window.__look.pointer = at; }, row);
       return;
     }
-    // A message's work opens from its ⋯ menu; only react, reply and ⋯ beside the bubble.
     const work = await page.evaluate(selector => {
       const control = [...document.querySelectorAll(selector)].find(node => node.matches('[data-act="thinking"][hidden]') && node.closest(".chat-message")?.getClientRects().length);
       if (!control) return null;
@@ -217,8 +188,6 @@ export async function perform(page, step, evidenceDirectory) {
       const element = await visible(selector);
       try { await element.click(); return; }
       catch (error) {
-        // A production redraw can replace a menu between lookup and pointer dispatch.
-        // Retry only pre-dispatch stale/unclickable handles; never replay app errors.
         if (attempt >= 2 || !/Node is detached|Node is either not clickable or not an Element/.test(error.message)) throw error;
       } finally { await element.dispose(); }
     }
@@ -241,7 +210,6 @@ export async function perform(page, step, evidenceDirectory) {
     }
     throw new Error(`Field was replaced before input: ${selector}`);
   };
-  // Measure the real event through its next painted frame, excluding automation transport time.
   if (step.measure) await page.evaluate(({ selector, action, measure }) => {
     window.__raphaelPaint = new Promise(resolve => {
       document.addEventListener(action === "type" ? "input" : "click", function capture(event) {
@@ -360,13 +328,10 @@ export async function perform(page, step, evidenceDirectory) {
       await page.waitForSelector('.page-agent:not([hidden]) .conversation-trigger',{visible:true,timeout:10000});
       break;
     case "saved-file": {
-      // The file a report was saved as (report_save), opened as a browser opens it: on its own, with nothing of the app.
-      // The scene is marked `file`: the boundary's errors are read here, before the app's page is gone.
       const { html, errors } = await page.evaluate(() => ({ html: window.__look.calls.findLast(call => call.command === "report_save")?.html ?? null, errors: window.__look.errors }));
       if (errors.length) throw new Error(`Before the file: ${errors.join("; ")}`);
       if (!html) throw new Error("Nothing was saved as a file");
       if (evidenceDirectory) await writeFile(`${evidenceDirectory}/saved-report.html`, html);
-      // A blank page, not a data: address: a top frame may not go to one, so the file's own contents links would not move.
       await page.goto("about:blank", { timeout: 20000 });
       await page.setContent(html, { waitUntil: "load", timeout: 20000 });
       break;
@@ -379,7 +344,6 @@ export async function perform(page, step, evidenceDirectory) {
         if (!await page.$eval(selector, el => { const r=el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)); })) throw new Error('caption is covered');
         await click(selector);
       }
-      // The caption's own strip (index.html) stands above every dialog. The sidebar's top row is a second drag area, which a modal dialog rightly covers.
       if (!await page.$eval('.window-chrome [data-window-drag]', el => { const r=el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)); })) throw new Error('caption drag area is covered');
       await click('.window-chrome [data-window-drag]');
       await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
@@ -427,7 +391,6 @@ export async function perform(page, step, evidenceDirectory) {
       if (JSON.stringify(before)!==JSON.stringify(after)) throw new Error('search controls moved as the count changed');
       await page.keyboard.press('Escape');
       if (await page.evaluate(() => !!document.querySelector('.ra-find:not([hidden])') || !!document.querySelector('mark[data-find-match]'))) throw new Error('Escape left search highlights');
-      // The bar has no button in the top row: Ctrl+F (⌘F) opens it.
       const findKey = async () => { const primary = await primaryKey(page); await page.keyboard.down(primary); try { await page.keyboard.press('f'); } finally { await page.keyboard.up(primary); } };
       await findKey();
       await field.focus(); await page.keyboard.type('needle'); await expectCount(`${step.total}/${step.total}`);
@@ -444,8 +407,6 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "viewport": {
-      // `scale` emulates another pixel ratio (0 keeps the browser's own); `physical`: the window moved to a screen of another scale
-      // keeps its device pixels, so its CSS size changes with the ratio.
       const { width, height, deviceScaleFactor = 1 } = page.viewport(), ratio = await page.evaluate(() => devicePixelRatio);
       const scale = step.scale ?? deviceScaleFactor, keep = step.physical && step.scale ? ratio / step.scale : 1;
       await page.setViewport({ width: step.width ?? Math.round(width * keep), height: step.height ?? Math.round(height * keep), deviceScaleFactor: scale });
@@ -476,7 +437,6 @@ export async function perform(page, step, evidenceDirectory) {
       await element.hover();
       await new Promise(resolve => setTimeout(resolve, 160));
       const hovered = await measure();
-      // The caption buttons are Windows cells: the token surface fills the square cell (R-UI-16).
       if (hovered.background !== (step.control === 'close' ? hovered.close : hovered.hover) || hovered.radius !== 0) throw new Error('Caption hover needs its token surface on a square cell');
       if (Math.abs(hovered.centerX - hovered.x) > .5 || Math.abs(hovered.centerY - hovered.y) > .5 || Math.abs(rest.x - hovered.x) > .5 || Math.abs(rest.y - hovered.y) > .5) throw new Error('Caption glyph moved or is not centered');
       if (hovered.marginTop > .5 || hovered.marginBottom > .5) throw new Error("A caption cell fills the strip from top to bottom, like a native Windows caption cell");
@@ -492,15 +452,11 @@ export async function perform(page, step, evidenceDirectory) {
         await element.dispose();
         return { check: "window-control", control: step.control, hovered, modal: true };
       }
-      // Release away from the caption so this assertion never minimizes or closes the page.
       await page.mouse.down();
       let pressed;
       try { await new Promise(resolve => setTimeout(resolve, 160)); pressed = await measure(); }
       finally { await page.mouse.move(0, 100); await page.mouse.up(); }
       if (pressed.background !== (step.control === 'close' ? pressed.close : pressed.pressed)) throw new Error('Caption press needs the pressed token');
-      // A ring is drawn only in a window that has the system's focus, and the browser window of a look run may not have
-      // it (another window was in front, or Tab left the page from its last control): one capture in fifteen failed here
-      // with the control focused and no ring. The page is told it has the focus for as long as the ring is read.
       const client = await page.createCDPSession();
       let focus;
       try {
@@ -517,7 +473,6 @@ export async function perform(page, step, evidenceDirectory) {
     }
     case "frame-wait":
     case "frame-click": {
-      // A page in the conversation runs in its own origin, so reaching it needs the frame, and a press must be a real one.
       const frame = await waitForPageFrame(page);
       const element = await frame.waitForSelector(step.selector, { visible: true, timeout: 10000 });
       if (step.action === "frame-click") {
@@ -527,10 +482,7 @@ export async function perform(page, step, evidenceDirectory) {
       await element.dispose();
       break;
     }
-    // The page's own scroll, which the app cannot read (its frame is another origin): the wheel over it, then what it shows. A report
-    // open in the same place (`.rp-scroll`) is turned by the same wheel.
     case "frame-scroll": {
-      // The middle of the page's window (an HTML page scrolls in its own frame, R-PAGE-10) or of the report's area, which scrolls as a whole.
       const at = await page.evaluate(() => { const box = (document.querySelector(".pgv-frame-box") ?? document.querySelector(".pgv:not([hidden]) .rp-scroll"))?.getBoundingClientRect(); return box && { x: box.x + box.width / 2, y: box.y + Math.min(box.height, innerHeight - box.y) / 2 }; });
       if (!at) throw new Error("No page in the conversation's place to scroll");
       await page.mouse.move(at.x, at.y);
@@ -538,20 +490,14 @@ export async function perform(page, step, evidenceDirectory) {
       await new Promise(resolve => setTimeout(resolve, 500));
       break;
     }
-    // What the frame itself shows, which the app cannot read: a check of checks.mjs `checkFrame` runs inside it (a page's own style, R-PAGE-06).
     case "frame-check": return (await waitForPageFrame(page)).evaluate(checkFrame, step.name);
-    // What the screen shows around a page's content (R-PAGE-10, R-PAGE-11): no band of the window's own colour above it (`where: "top"`) or below it
-    // (`"end"`, the page read to its end), the page's last line clear of the composer, and the page's colour down to the window's foot.
     case "page-band": return pageBand(page, await waitForPageFrame(page), step.where, checkFrame, step.side);
-    // Nothing the page offers to press stands under the composer or the header's buttons (R-PAGE-16), read in the frame against their places.
     case "page-covered": return pageCovered(page, await waitForPageFrame(page), step.where, checkFrame);
     case "frame-expect": {
       const deadline = Date.now() + 8000;
       for (;;) {
         const frames = page.frames().filter(item => item !== page.mainFrame() && item.url().startsWith("data:text/html"));
-        // The page scrolls in its own window (R-PAGE-10): where it is read is how far the page has scrolled in its frame.
         const seen = frames.length === 1 ? await frames[0].evaluate(() => ({ text: document.body.innerText, y: Math.round(scrollY), room: Math.max(0, document.documentElement.scrollHeight - innerHeight) })).catch(() => null) : null;
-        // A page that fits its place cannot be read lower down: it is asked to be only as far down as it can be (a pixel short is the rounding of a fraction).
         const least = seen && step.scrollAtLeast !== undefined ? Math.min(step.scrollAtLeast, seen.room) : 0;
         const problem = !seen ? `${frames.length} page frames, not one` : step.text && !seen.text.includes(step.text) ? `the page does not show 「${step.text}」` : seen.y < least - 1 ? `the page is at ${seen.y}, not at ${least} or lower down` : "";
         if (!problem) return { action: "frame-expect", scrolled: seen.y };
@@ -567,7 +513,6 @@ export async function perform(page, step, evidenceDirectory) {
         try {
           const snapshot = () => element.evaluate(button => {
             const box = button.getBoundingClientRect();
-            // A control may answer on a drawn pseudo-element (a pill's ::before surface), which the owner sees as the control's own colour.
             const colorsOf = (node, pseudo) => { const style = getComputedStyle(node, pseudo); return [style.color, style.backgroundColor, style.borderColor, style.opacity]; };
             return { active: button.matches(':active'), bounds: [box.x, box.y, box.width, box.height], colors: [button.parentElement, button, ...button.querySelectorAll('*')].flatMap(node =>
               [colorsOf(node), ...['::before', '::after'].filter(pseudo => !['none', 'normal'].includes(getComputedStyle(node, pseudo).content)).map(pseudo => colorsOf(node, pseudo))]) };
@@ -592,9 +537,6 @@ export async function perform(page, step, evidenceDirectory) {
       }
       return { check: "press-feedback", evidence };
     }
-    // A slime of the guide pressed with the real mouse: its surface is pushed down while the button is held and springs back when it
-    // is let go (slime.css, the sidebar's own squish), and the press reaches it (nothing lies over it). With `still` the window
-    // asks for reduced motion and the slime stays as it was. The page stays on the step it was on.
     case "slime-press": {
       const evidence = [];
       const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -635,7 +577,6 @@ export async function perform(page, step, evidenceDirectory) {
       }
       return { check: "slime-press", evidence };
     }
-    // Waits until nothing that has an end is still moving (a row coming in, a dialog growing), so that what follows is the page at rest.
     case "wait-still": {
       await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity), { timeout: 6000 });
       break;
@@ -673,7 +614,6 @@ export async function perform(page, step, evidenceDirectory) {
       return evidence;
     }
     case "main-event": {
-      // Replay only the existing native event boundary; navigation and cards remain real.
       await page.evaluate(event => window.__look.emit(event), step.event);
       break;
     }
@@ -684,7 +624,6 @@ export async function perform(page, step, evidenceDirectory) {
     case "dictation-paste": {
       await page.focus(step.selector);
       await page.keyboard.type(step.text);
-      // Only the existing native event boundary is synthetic; the composer is real.
       await page.evaluate(text => window.__look.emit({ type: "DictationPasted", text }), step.text);
       break;
     }
@@ -693,21 +632,15 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "calendar-date": {
-      // The rail's month where it stands; at a narrow width it is in the drawer, which a date closes again.
       if (await page.evaluate(() => document.querySelector('[data-au="tools"]').getBoundingClientRect().width > 0)) await click('[data-au="tools"]');
       await click(`[data-mini-date="${step.date}"]`);
       break;
     }
     case "account-menu": {
-      // The owner's face at the sidebar's foot opens the account menu (R-SIDE-01); `item` then presses one of its rows. The face is the
-      // same button in the list and on the rail.
       await click('#nav .sidebar-account');
       await visible('#app-popover.account-menu');
       if (step.item) {
         await click(`#app-popover.account-menu [data-account="${step.item}"]`);
-        // The pressed row is gone with the menu, but the pointer stays where it was: on a 720 window that is over the composer's
-        // permission button, which then wore its hover fill in every capture after (and the judge read it as a fill at rest).
-        // The pointer leaves for the middle of the window's top edge, above the header, over nothing that wears a hover.
         const viewport = page.viewport();
         await page.mouse.move(Math.round((viewport?.width ?? 1120) / 2), 1);
       }
@@ -715,14 +648,12 @@ export async function perform(page, step, evidenceDirectory) {
     }
     case "member-column": {
       if (step.collapsed) throw new Error("Icon strips were removed; use the sidebar scenes");
-      // The list is always on screen: the rail of faces on a narrow window, the full list from 860 px.
       break;
     }
     case "settle-motion":
       await settleMotion(page);
       break;
     case "freeze-motion":
-      // Every animation held `at` ms in, also on elements drawn again later, so a moving frame is the same each run.
       await page.addStyleTag({ content: `*, *::before, *::after { animation-delay: -${Number(step.at)}ms !important; animation-play-state: paused !important; }` });
       break;
     case "slime-board": {
@@ -735,17 +666,10 @@ export async function perform(page, step, evidenceDirectory) {
       return await slimeSharp(page, undefined, evidenceDirectory && `${evidenceDirectory}/sharp-${revision ?? "current"}-${await page.evaluate(() => document.documentElement.dataset.theme)}-${page.viewport().width}`, revision);
     }
     case "slime-pointer": return await slimePointer(page, step.selector);
-    // The composer's idle emblem as the screen shows it, at the run's pixel ratio, kept beside the run, and compared pixel for
-    // pixel with its own bitmap laid on the composer's ground: any resampling on the way to the screen shows as a difference (R-UI-161).
     case "emblem-picture": {
-      // The screen is read two device pixels wider on every side and the bitmap laid at each whole-pixel offset in it: a paint
-      // snapped to the pixel grid matches at one offset, a resampled one at none. The whole viewport is read: a clip is rounded
-      // to whole CSS pixels (puppeteer), which at 125% starts the capture a fraction of a device pixel in and resamples the
-      // capture itself.
       const MARGIN = 2;
       const place = await page.evaluate(margin => {
         const img = [...document.querySelectorAll('.composer .cmp-voice .av > img')].find(element => element.checkVisibility()), rect = img.getBoundingClientRect(), ratio = devicePixelRatio;
-        // Under a panel's scrim (a window under 1120 px) the screen shows the emblem dimmed: nothing to compare.
         const covered = !img.closest('.cmp-voice').contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
         return { covered, device: [rect.left * ratio, rect.top * ratio], from: [Math.round(rect.left * ratio) - margin, Math.round(rect.top * ratio) - margin], ground: getComputedStyle(img.closest('.composer')).backgroundColor };
       }, MARGIN);
@@ -773,7 +697,6 @@ export async function perform(page, step, evidenceDirectory) {
       }, shot, place.ground, MARGIN, place.from);
       const { width } = page.viewport(), { theme, ratio } = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, ratio: devicePixelRatio }));
       const file = `emblem-${theme}-${width}-x${ratio}.png`;
-      // The emblem's own pixels as the screen showed them, where they matched best: the picture to look at, enlarged, for sharpness.
       if (evidenceDirectory) {
         const crop = await page.evaluate(async (shot, offset, margin, size, from) => {
           const image = new Image(); image.src = `data:image/png;base64,${shot}`; await image.decode();
@@ -784,7 +707,6 @@ export async function perform(page, step, evidenceDirectory) {
         await writeFile(`${evidenceDirectory}/${file}`, Buffer.from(crop, "base64"));
       }
       const result = { check: "emblem-picture", file, ratio, device: place.device.map(value => Math.round(value * 1000) / 1000), ...comparison };
-      // A resampled picture differs by about ten on average; one painted pixel for pixel by a hundredth.
       if (comparison.mean > 1 || comparison.off > comparison.bitmap[0] * comparison.bitmap[1] / 100) throw Object.assign(new Error(`The emblem on the screen is not its own bitmap: something resampled it (R-UI-161): ${JSON.stringify(result)}`), { assertion: result });
       return result;
     }
@@ -796,7 +718,6 @@ export async function perform(page, step, evidenceDirectory) {
       if(result.failures.length) throw Object.assign(new Error(`Non-compositable endless motion: ${JSON.stringify(result)}`),{assertion:result});
       return result;
     }
-    // Slimes move in two places only (R-SLIME-01): the member list's rows and the thinking line; everywhere else they are pictures.
     case "slime-places": {
       const result = await page.evaluate(slimePlaces), problems = placesProblems(result, step.expect);
       if (problems.length) throw Object.assign(new Error(`Slimes move in the wrong places: ${problems.join("; ")} | ${JSON.stringify(result)}`), { assertion: result });
@@ -805,24 +726,18 @@ export async function perform(page, step, evidenceDirectory) {
     case "event-storm": return await eventStorm(page, step);
     case "open-cost": return await openCost(page, step);
     case "startup-order": return await startupOrder(page, step);
-    // The composer's voice button pressed and held, as the owner starts speaking to Raphael.
     case "press-voice":
       await page.evaluate(() => { const button = document.querySelector(".page-agent:not([hidden]) .composer .cmp-voice"); button?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 })); });
       await new Promise(resolve => setTimeout(resolve, 200));
       return { action: "press-voice" };
-    // The core's events, as the window hears them (a recording that started, its loudness).
     case "emit":
       await page.evaluate(events => { for (const event of events) window.__look.emit(event); }, step.events);
       await new Promise(resolve => setTimeout(resolve, step.wait ?? 300));
       return { action: "emit", events: step.events.map(event => event.type) };
-    // What the core does on its own while the scene waits, as the mock names it (`window.__look[name]`): a member changes
-    // a page (`updatePage(id)`), or says its reply to a message written under an open page (`answerPageAsk(text)`).
     case "look-call":
       await page.evaluate(({ name, args }) => { window.__look[name](...args); }, { name: step.name, args: step.args ?? [] });
       await new Promise(resolve => setTimeout(resolve, step.wait ?? 500));
       return { action: "look-call", name: step.name };
-    // The mouse's side button (back or forward), pressed and let go as a mouse does, over the window's top bar where
-    // nothing is a control: the step comes from the window's own history (nav-input.ts), never from the browser's.
     case "side-button": {
       const at = await page.evaluate(() => ({ x: Math.round(window.innerWidth / 2), y: 6 }));
       await page.mouse.move(at.x, at.y);
@@ -831,11 +746,8 @@ export async function perform(page, step, evidenceDirectory) {
       await new Promise(resolve => setTimeout(resolve, step.wait ?? 450));
       return { action: "side-button", button: step.button };
     }
-    // The models of the CLI held back by the mock (`codexLate`) arrive now.
     case "codex-arrives": await page.evaluate(() => { window.__look.codexArrives(); }); break;
-    // The sign-in console of a CLI ended (cli-signin.ts): `done`, or `stopped` as when its window was closed first.
     case "cli-signin-ends": await page.evaluate((id, outcome) => { window.__look.cliSigninEnds(id, outcome); }, step.cli, step.outcome); break;
-    // From now on the roster answers after `ms` (the mock's rosterDelay): the thread is asked for first and the roster comes late.
     case "late-roster": await page.evaluate(ms => { window.__look.rosterDelay = ms; }, step.ms); break;
     case "send-probe": return await sendProbe(page, step);
     case "typing-probe": return await typingProbe(page);
@@ -843,7 +755,6 @@ export async function perform(page, step, evidenceDirectory) {
     case "resize-probe": return await resizeProbe(page, step, evidenceDirectory);
     case "follow-probe": return await followProbe(page, step);
     case "advance-time":
-      // Advance the shared fixed clock, then let production timers observe it.
       await page.evaluate(ms => { window.__look.now = Date.now() + ms; }, step.ms);
       await new Promise(resolve => setTimeout(resolve, 100));
       break;
@@ -865,7 +776,6 @@ export async function perform(page, step, evidenceDirectory) {
           active = await state();
         } finally { await page.mouse.move(0, 0); await page.mouse.up(); }
         if ([hover, active].some(value => value.background !== "rgba(0, 0, 0, 0)")) throw new Error("Icon hover/active must remain transparent");
-        // R-UI-88: a press changes colour from the hover, without a surface (R-UI-16).
         if (active.color === hover.color) throw new Error("A pressed icon must change colour from its hover");
         await page.keyboard.press("Tab");
         await element.focus();
@@ -876,21 +786,17 @@ export async function perform(page, step, evidenceDirectory) {
     }
     case "open-details":
       await visible(".conversation-trigger");
-      // Exercise the title from a closed state at every width, including the default wide panel.
       if (await page.$('.conversation-trigger[aria-expanded="true"]')) await click('.mb-det [data-det="close"]');
       await click(".conversation-trigger");
       await visible('.mb-det:not([hidden])');
       break;
     case "open-computer":
-      // The panel as the owner left it, or opened on the third tab if it was closed (a window too narrow to keep it open).
       await visible(".conversation-trigger");
       if (!await page.$('.conversation-trigger[aria-expanded="true"]')) await click(".conversation-trigger");
       await visible('.mb-det:not([hidden])');
-      // Pressing the tab of the page already shown would show it again, which is not what an owner who stayed does.
       if (!await page.$('.mb-tabs [data-tab="computer"][aria-selected="true"]')) await click('.mb-tabs [data-tab="computer"]');
       break;
     case "close-details-if-open":
-      // The settings page closes a panel that would cover it (a narrow window), so only an open one is closed.
       if (await page.$('.mb-det:not([hidden]) [data-det="close"]')) { await click('.mb-det [data-det="close"]'); await page.waitForSelector('.conversation-trigger[aria-expanded="false"]'); }
       break;
     case "close-details": {
@@ -903,7 +809,6 @@ export async function perform(page, step, evidenceDirectory) {
     }
     case "check": return page.evaluate(checkRendered, step.name);
     case "slider-stop": {
-      // A real press along the track, where the browser puts the thumb's centre for that stop.
       const element = await visible(step.selector);
       const { at, stops } = await element.evaluate((range, level) => {
         const levels = range.dataset.levels.split(",");
@@ -921,15 +826,12 @@ export async function perform(page, step, evidenceDirectory) {
         const box = await element.boundingBox();
         await page.mouse.click(box.x + box.width * step.x, box.y + box.height * step.y);
         const destination = await visible(step.expect);
-        // `contains`: the page that opened must be the one of what was pressed (its name stands in it), not just some page.
         const words = step.contains ? await destination.evaluate(node => node.textContent) : "";
         await destination.dispose();
         if (step.contains && !words.includes(step.contains)) throw new Error(`A press on ${step.selector} opened ${JSON.stringify(words.trim())}, not ${JSON.stringify(step.contains)}`);
         return { check: "surface-navigation", selector: step.selector, x: step.x, y: step.y, destination: step.expect };
       } finally { await element.dispose(); }
     }
-    // A press that events straddle (the core says something changed between the button going down and coming up): a page that draws
-    // itself again from under the press loses it, as the owner's pointer would (a tool call of any member says the connections changed).
     case "press-through": {
       const element = await visible(step.selector);
       try {
@@ -972,7 +874,6 @@ export async function perform(page, step, evidenceDirectory) {
         let pressed;
         try { await new Promise(resolve => setTimeout(resolve, 180)); pressed = await measure(); }
         finally { await page.mouse.move(0, 100); await page.mouse.up(); }
-        // R-UI-88: an enabled control changes colour on press without moving; the block's target layer stays transparent.
         if (pressed.background === normal.background || pressed.layer !== 'rgba(0, 0, 0, 0)') throw new Error(`A whole block press changes its surface colour with a transparent target (${step.selector}: ${normal.background} -> ${pressed.background}, target ${pressed.layer})`);
         if (pressed.visual.some((node, index) => node.slice(0, 4).some((value, edge) => Math.abs(value - hovered.visual[index][edge]) > .5))) throw new Error('A whole block press moves nothing inside it');
         await element.focus();
@@ -987,7 +888,6 @@ export async function perform(page, step, evidenceDirectory) {
     }
     case "stable-click":
     case "click": {
-      // A choice in a shared popover (the narrow calendar tools' dates) closes it once made; tabs there stay checked.
       const enabled = step.action === "stable-click" || await page.evaluate(({ selector, selectors }) => [...document.querySelectorAll(selector)].some(node => node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0 && node.matches(selectors) && !node.closest('#nav, .page-home') && !(node.closest('#app-popover') && node.matches('button[aria-pressed]'))), { selector: step.selector, selectors: stableControls });
       if (!enabled) { await click(step.selector); break; }
       const target = await visible(step.selector);
@@ -1013,8 +913,6 @@ export async function perform(page, step, evidenceDirectory) {
     case "clipboard-paste": case "file-drop": {
       if (step.action === "clipboard-paste") await page.focus(step.selector);
       await page.$eval(step.selector, (element, { action, name, image, text, html, hold, mime, size, fill, label }) => {
-        // One opaque pixel, a real picture for the composer to show and the look to load. `fill` (and `label`) draw a picture of that
-        // colour with its number on it instead, so that pictures in a row can be told apart where it scrolls.
         let picture = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
         if (fill) {
           const canvas = document.createElement("canvas"); canvas.width = 160; canvas.height = 120;
@@ -1026,17 +924,14 @@ export async function perform(page, step, evidenceDirectory) {
         const transfer = new DataTransfer(), file = image ?? name;
         if (file) {
           const input = new File([bytes], file, { type: mime ?? "image/png" });
-          // Synthetic oversize metadata exercises pre-read refusals without allocating a gigabyte.
           if (size !== undefined) Object.defineProperty(input, "size", { value: size });
           transfer.items.add(input);
         }
         if (text) transfer.setData("text/plain", text);
-        // Rich words, as a page, a document or a message copies them: HTML beside the plain text.
         if (html) transfer.setData("text/html", html);
         if (action === "clipboard-paste") {
           const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer });
           element.dispatchEvent(event);
-          // A synthetic paste does nothing by itself: the browser's own default, which writes the words in, is done here when no page code took the paste.
           if (!event.defaultPrevented && text && !file && !html) document.execCommand("insertText", false, text);
           return;
         }
@@ -1045,9 +940,6 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "type": await fill(step.selector, step.text); break;
-    // The owner's own keys: each part is typed letter by letter through the real keyboard, or, as `{Shift+Enter}`, `{Tab}`,
-    // `{Backspace}`, pressed (with the modifiers named before the last `+`). What the field turns typed words into (a list, a heading,
-    // an equation) happens only to keys typed this way, never to a value written into it.
     case "typing": {
       await page.focus(step.selector);
       for (const part of step.parts) {
@@ -1060,8 +952,6 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "hover": { const element = await visible(step.selector); await element.hover(); await element.dispose(); break; }
-    // A press held past a control's long-press threshold, then let go there (the member voice button records on hold).
-    // `release: false` keeps the button down through the still frame (the crop frame's thirds show only while held).
     case "hold": {
       const element = await visible(step.selector), box = await element.boundingBox(); await element.dispose();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
@@ -1069,13 +959,10 @@ export async function perform(page, step, evidenceDirectory) {
       try { await new Promise(resolve => setTimeout(resolve, step.ms ?? 500)); } finally { await page.mouse.up(); }
       break;
     }
-    // A press moved across in small steps and let go: a pane's edge resizes it as the owner's pointer would.
     case "drag": {
       const element = await visible(step.selector), box = await element.boundingBox(); await element.dispose();
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
       await page.mouse.move(x, y); await page.mouse.down();
-      // With `sample`, each frame of the press records where the conversation's column, its composer and the pane stand
-      // (`window.__dragSamples`, read by the check `drag-column-edge`), and the pointer goes across a frame at a time.
       if (step.sample) await page.evaluate(() => {
         const samples = window.__dragSamples = [];
         const tick = () => {
@@ -1117,7 +1004,6 @@ export async function perform(page, step, evidenceDirectory) {
       return { check: 'desktop-refresh-still', mutations: writes.length };
     }
     case 'desktop-drop-file': {
-      // A file dragged from the PC onto the computer's screen: the browser's own drop, with a real File in it.
       await page.evaluate(() => {
         const transfer = new DataTransfer();
         transfer.items.add(new File(['meeting notes'], 'notes.txt', { type: 'text/plain' }));
@@ -1155,7 +1041,6 @@ export async function perform(page, step, evidenceDirectory) {
     }
     case 'desktop-owner-typing': {
       await page.waitForFunction(() => document.querySelector('.desktop-panel')?.dataset.interactive === 'true');
-      // The stream the owner holds: the larger view a card's 接手 opens (R-PANEL-09), or the card's own screen.
       const handle = await page.$('.desktop-panel .desktop-screen iframe:not([hidden]), [data-card-desktop-screen] iframe');
       const frame = await handle.contentFrame();
       await frame.click('canvas');
@@ -1192,8 +1077,6 @@ export async function perform(page, step, evidenceDirectory) {
       return {check:'desktop-boot-connect',before,after,fade};
     }
     case "wait": { const element = await visible(step.selector, step.timeout); await element.dispose(); break; }
-    // A call the window makes on its own, after a debounce or from a frame (a page's state): waited for, never slept for.
-    // `method` is a core method (`members.list`) or a native command (`device_settings_set`).
     case "wait-call":
       try {
         await page.waitForFunction(({ method, holding }) => window.__look.calls.some(call => (call.method === method || call.command === method) && (!holding || JSON.stringify(call.params ?? call.patch ?? null).includes(holding))),
@@ -1208,7 +1091,6 @@ export async function perform(page, step, evidenceDirectory) {
       } catch (error) { throw new Error(`Text did not appear: ${step.selector}: ${step.text}`, { cause: error }); }
       break;
     case "wait-gone":
-      // A result that is an absence (an uninstalled app's row, a closed dialog): the selector no longer matches anything.
       try { await page.waitForFunction(selector => !document.querySelector(selector), { timeout: 6000 }, step.selector); }
       catch (error) { throw new Error(`Still present: ${step.selector}`, { cause: error }); }
       break;
@@ -1225,7 +1107,6 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "key": {
-      // `ctrl` is the window's command key: Ctrl on Windows, ⌘ where the page runs as on a Mac (shared/platform.ts `primaryKey`).
       const primary = step.ctrl ? await primaryKey(page) : null;
       if (primary) await page.keyboard.down(primary);
       if (step.shift) await page.keyboard.down("Shift");
@@ -1286,7 +1167,6 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "right-click": {
-      // A real press of the right button in the middle of the element; the page's own `contextmenu` follows it. Where it was is kept for the check.
       const element = await visible(step.selector);
       try {
         await element.scrollIntoView();
@@ -1298,8 +1178,6 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "watch-opens": {
-      // R-UI-124: how many times a thing opened, counted as it happens (the end state alone cannot tell a close from a close and a reopen).
-      // A node of `selector` that is drawn, a `hidden` taken off one, or `attribute` appearing on one (a window that opens by a flag on the root) is an opening.
       await page.evaluate(({ selector, gone, attribute, over }) => {
         const watch = window.__look.watch = { selector, gone, over, opens: 0 };
         const hit = node => node instanceof Element && (node.matches(selector) || !!node.querySelector(selector));
@@ -1314,8 +1192,6 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "press-opener": {
-      // The second press on the control that opened the thing, made with the real mouse at a point of that control that the pointer
-      // reaches: on the control itself, or on the scrim that lies over it. A control the layout hides (a drawer that closed) is reported, not pressed.
       const point = await page.evaluate(selector => {
         const scrims = ".modal-scrim, .mb-scrim, .cs-scrim, .mb-det-scrim";
         const control = [...document.querySelectorAll(selector)].find(node => node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
@@ -1337,9 +1213,6 @@ export async function perform(page, step, evidenceDirectory) {
     }
     case "focus": await page.focus(step.selector); break;
     case "ime": {
-      // The browser's own input-method path (the one WebView2 uses): it makes compositionstart/update and the composing `input`
-      // events from a composition, and `insertText` commits it. A commit that arrives after the field lost its composition (a focus
-      // change finishes one) inserts its text again, which is how an input method that is not waited for types a character twice.
       const element = await visible(step.selector), client = await page.createCDPSession();
       try {
         await element.focus();
@@ -1379,18 +1252,15 @@ export async function perform(page, step, evidenceDirectory) {
       finally { await element.dispose(); }
       break;
     }
-    // Raphael (member 0) is no row of the sidebar: its space is the account menu's own entry.
     case "member":
       if (step.id === 0) { await click('#nav .sidebar-account'); await visible('#app-popover.account-menu'); await click('#app-popover.account-menu [data-account="raphael"]'); }
       else await click(`.mb-col [data-member="${step.id}"]`);
       break;
     case "room": await click(`[data-room="${step.id}"]`); break;
     case "new-room": await click('[data-col="add"]'); await click('#app-popover [data-pick="group-chat"]'); break;
-    // A room's row draws no ⋯ (R-UI-44): its menu opens the way the owner opens it, with a right click on the row.
     case "room-row-menu": await click(`[data-room-more="${step.id}"]`); break;
     case "rooms-menu": await visible(".mb-col [data-room]"); break;
     case "search":
-      // On the rail there is no search button: the card opens by Ctrl+Shift+F, as it does for the owner.
       if (!(await page.$("#app-popover .side-search-input"))) {
         if (await page.$eval('[data-col="search"]', el => el.getClientRects().length > 0)) await click('[data-col="search"]');
         else { await page.keyboard.down("Control"); await page.keyboard.down("Shift"); await page.keyboard.press("KeyF"); await page.keyboard.up("Shift"); await page.keyboard.up("Control"); }
@@ -1401,7 +1271,6 @@ export async function perform(page, step, evidenceDirectory) {
       await element.evaluate((element, options) => {
         const transfer = new DataTransfer();
         transfer.setData("application/x-raphael-member", String(options.memberId ?? element.dataset.memberItem));
-        // `edge: "top"` puts the pointer on the row's upper half, where a dragged row lands before it (member-column.ts landingAt).
         const box = element.getBoundingClientRect(), clientY = options.edge === "top" ? box.top + 3 : options.edge === "bottom" ? box.bottom - 3 : box.top + box.height / 2;
         element.dispatchEvent(new DragEvent(options.action === "drop" ? "drop" : options.action === "drag-over" ? "dragover" : "dragstart", { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: box.left + box.width / 2, clientY }));
       }, step);
@@ -1409,7 +1278,6 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     default: throw new Error(`Unknown scene action: ${step.action}`);
   }
-  // Let event handlers, microtasks and popover positioning finish between declarative actions.
   await new Promise(resolve => setTimeout(resolve, 100));
   if (step.measure) {
     const measured = await page.evaluate(() => window.__raphaelPaint);

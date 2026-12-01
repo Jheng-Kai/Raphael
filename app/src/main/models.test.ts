@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import { ModelDownload, type ModelPhase, type ModelsApi, downloadPhase, formatProgress, resumeModels } from "./models";
 import type { MainEvent, ModelsStatus } from "./types";
 
-/** The expected download sizes: the bar does not jump when the second model starts. */
 const SILERO = 2_313_101;
 const QWEN = 878_702_423;
 
@@ -21,7 +20,6 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-/** A core that lists `models` and lets the test decide when `ensure` ends. */
 function fakeApi(models: ModelsStatus["models"]) {
   const ensures: { names: string[]; end: ReturnType<typeof deferred<{ ok: boolean }>> }[] = [];
   let statusCalls = 0;
@@ -44,7 +42,6 @@ const missing = [
   { name: "qwen3-asr", ready: false },
 ];
 
-/** Lets the pending promises of the download run. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("downloadPhase", () => {
@@ -141,7 +138,6 @@ describe("ModelDownload", () => {
     await done;
     expect(download.phase).toEqual({ kind: "ready" });
 
-    // changes are reported once each, and installing is a state of its own
     expect(seen[0]).toBe("checking");
     expect(seen).toContain("downloading");
     expect(seen.indexOf("installing")).toBeGreaterThan(seen.lastIndexOf("downloading"));

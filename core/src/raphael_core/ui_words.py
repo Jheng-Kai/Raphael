@@ -1,5 +1,3 @@
-"""Complete fixed UI copy for the additional interface locales."""
-
 from dataclasses import fields, is_dataclass, replace
 
 from .ui_languages import LANGUAGES, normalize_language
@@ -14,7 +12,6 @@ NEW_LANGUAGES = tuple(language for language in LANGUAGES if language not in ("zh
 
 
 def ui_word(source: str, language: str) -> str:
-    """Unknown locales use English; supported new locales require an actual translation."""
     language = normalize_language(language)
     return WORDS[source][language] if language in NEW_LANGUAGES else source
 
@@ -34,7 +31,6 @@ def _translated(value, language):
 
 
 def with_ui_words(table, render=None):
-    """Extend a legacy table while leaving its original three entries unchanged."""
     return {
         **table,
         **{language: render(language) if render else _translated(table["en"], language) for language in NEW_LANGUAGES},

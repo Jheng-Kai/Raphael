@@ -1,33 +1,22 @@
-// What the corner writes of a line of Raphael's: never an address, since the
-// details are read in the app, and never more than about two lines at a time. A long line is told
-// in pages, one after the other, each cut where a sentence or an item of a numbered list ends.
 import type { UiLanguage } from "./overlay";
 import { formsPlainText } from "../shared/answer-forms";
 
-/** Script-specific page budgets for about two lines of the corner (380 px of 14 px type). */
 export const PAGE_CHARS: Record<UiLanguage, number> = {
   "zh-TW": 52, ja: 52, en: 110, "zh-CN": 52, ko: 52, th: 80,
   es: 110, fr: 110, de: 110, "pt-BR": 110, it: 110, ru: 110, vi: 110, id: 110, tr: 110,
 };
 
-// A markdown link keeps its words; an address goes with the brackets around it (an address is ASCII, so it ends at the
-// first Chinese or Japanese character).
 const LINK = /\[([^\]\n]*)\]\((?:https?:\/\/|www\.)[^)\s]*\)/gi;
 const ADDRESS = /[（(]?\s*(?:https?:\/\/|www\.)[\x21-\x28\x2a-\x7e]*\s*[)）]?/gi;
 const MARKS = /\*\*|__|`+|^#{1,6}\s+|^>\s*/gm;
 const SPACE_BEFORE_MARK = /\s+(?=[，。！？、：；）」』》,.!?:;)])/g;
 
-/** `text` with no address, link syntax or markdown mark left, on one line. */
 export function captionText(text: string): string {
   return formsPlainText(text).replace(LINK, "$1").replace(ADDRESS, " ").replace(MARKS, "").replace(/\s+/g, " ").replace(SPACE_BEFORE_MARK, "").trim();
 }
 
 const length = (text: string): number => [...text].length;
 
-/**
- * The pieces of `text`: a sentence each (an English full stop ends one only before a space), and an item of a numbered
- * list ("2. ", "3) ") always starts a piece of its own.
- */
 function pieces(text: string): string[] {
   const out: string[] = [];
   let start = 0;
@@ -49,7 +38,6 @@ function pieces(text: string): string[] {
   return out;
 }
 
-/** A piece too long for a page, cut after its last comma that fits, else at a space, never inside a word if it can help it. */
 function split(piece: string, limit: number): string[] {
   const out: string[] = [];
   let rest = [...piece];
@@ -66,10 +54,8 @@ function split(piece: string, limit: number): string[] {
 }
 
 const LIST_ITEM = /^\d{1,2}[.)]\s/;
-/** A page no longer than this (an answer's 答。) never stands alone: it takes the piece after it. */
 const SHORT = 6;
 
-/** `text` in pages of at most `limit` characters, whole sentences together as far as they fit; an item of a list starts a page. */
 export function pagesOf(text: string, limit: number): string[] {
   const pages: string[] = [];
   let page = "";
@@ -84,10 +70,6 @@ export function pagesOf(text: string, limit: number): string[] {
   return pages;
 }
 
-/**
- * A line as the corner tells it: without addresses, in pages of about two lines. A line in 《》 keeps them, the opening on
- * its first page and the closing on its last (《答。…》 reads as one answer told in turns).
- */
 export function captionLines(line: string, language: UiLanguage): string[] {
   const framed = line.startsWith("《") && line.endsWith("》");
   const body = captionText(framed ? line.slice(1, -1) : line);

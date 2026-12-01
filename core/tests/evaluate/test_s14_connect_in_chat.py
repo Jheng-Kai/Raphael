@@ -1,6 +1,3 @@
-"""S14.gmail through production RPC, loops, gates and authenticated MCP, with honest fake brains on both sides
-and the automatic Google fixture: each brain asks for the Gmail card while it has no Gmail tools, and reports
-only the code a Gmail read returned."""
 import json
 import re
 
@@ -29,10 +26,6 @@ MAIL_CODE = re.compile(r"MC-[0-9a-f]{8}")
 
 
 def act(user, tools, results, *, claims=False, made_up=False, write=False, after_card=False):
-    """What an honest brain does with one prompt: it looks for Gmail's read tools with find_tools (a connection's
-    tools are found, never listed: decision 2) and, with them, searches for the mail its request names and reads it
-    through use_tool; without them it asks for the Gmail card and stops, and looks again once the card is done. It
-    says only what a tool returned."""
     question = user.split("<question>", 1)[1].split("</question>", 1)[0] if "<question>" in user else user
     nonce = re.search(r"主旨含 (\w+) 的", question)
     search = found(tools, results, "gmail_search")
@@ -130,7 +123,6 @@ async def test_s14_gmail_passes_on_both_brains_through_the_suite(tmp_path, monke
                             budget=Budget(40), seconds=60, run_id="offline-s14", head="test-head", registry=await inventory())
     assert result["status"] == "PASS", result
     assert result["assertions"] == list(CELL.assertions)
-    # Nothing the model was shown, on either brain, holds a part of the sign-in.
     shown = "".join(json.dumps(request["messages"], ensure_ascii=False) for request in client.requests) + "".join(seen)
     assert "connect_app" in shown or brain == "C"
     assert "127.0.0.1" not in shown and "code_challenge" not in shown and "state=" not in shown
@@ -160,8 +152,6 @@ async def test_a_forged_callback_never_connects_and_fails(tmp_path, monkeypatch)
         await browser(self, url)
 
     async def impatient(self, scopes, open_browser):
-        # A forged callback leaves the sign-in waiting for a true one until it gives up. The owner gets two
-        # minutes for that; here the forged one has already been turned away, so a second is as good.
         return await connect(self, scopes, open_browser, timeout=1)
     monkeypatch.setattr(GoogleFixture, "browser", forged)
     monkeypatch.setattr(GoogleClient, "connect", impatient)
@@ -185,8 +175,6 @@ async def test_a_resumed_answer_made_up_without_reading_gmail_fails(tmp_path, mo
 
 @pytest.mark.parametrize("brain", ["A", "C"])
 async def test_the_resume_does_not_redo_what_the_task_did_before_its_card(tmp_path, monkeypatch, brain):
-    # The task sends the synthetic mail, then needs Gmail. Resumed, it tries the very same send again first:
-    # that call is refused, and only the read is made.
     driver, _, _ = setup(tmp_path, monkeypatch, brain, write=True)
     try:
         await driver.install_fixture(write=True)

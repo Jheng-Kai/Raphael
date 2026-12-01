@@ -208,7 +208,6 @@ async def test_http_speech_requests(tmp_path, provider, host, path, header, payl
         if provider == "elevenlabs":
             assert request.url.params["output_format"] == "mp3_44100_128"
         if provider == "fish_audio":
-            # The free model is named on every request: one without a model header is billed as the paid one.
             assert request.headers["model"] == "s2.1-pro-free"
         if provider == "gemini":
             return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {
@@ -297,7 +296,6 @@ async def test_a_provider_lists_its_own_speech_models_documented_first(tmp_path,
         assert [row["id"] for row in listed["models"]] == expected
         assert await service.list_models({"provider": provider}) == listed
         assert len(calls) == 1
-        # A listed model is spoken with once chosen, though no document names it.
         settings[f"speech_{provider}_model"] = expected[-1]
         assert service.model(provider) == expected[-1]
         assert service.status()["options"][[*settings_providers()].index(provider)]["lists_models"] is True
@@ -316,7 +314,6 @@ async def test_a_provider_that_cannot_list_falls_back_to_its_documented_models(t
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
         service = SpeechOutput(AttachmentStore(tmp_path), settings, lambda: "en", key=lambda _: "key", http=lambda: http)
         assert [row["id"] for row in (await service.list_models({"provider": "openai"}))["models"]] == ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"]
-        # Fish Audio has no list to ask: its documented models, the free one first, and nothing else is spoken with.
         assert [row["id"] for row in (await service.list_models({"provider": "fish_audio"}))["models"]][0] == "s2.1-pro-free"
         settings["speech_fish_audio_model"] = "s9-unknown"
         assert service.model("fish_audio") == "s2.1-pro-free"

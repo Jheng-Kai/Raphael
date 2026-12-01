@@ -1,5 +1,3 @@
-"""Host and resource policy through fake processes and the existing Docker runtime."""
-
 import csv
 import asyncio
 from types import SimpleNamespace
@@ -14,8 +12,6 @@ from raphael_core.computer.ssh_tunnel import tunnel_args
 
 @pytest.fixture(autouse=True)
 def a_computer_per_member(conn):
-    # This file's subject is the owner's stored choice of a computer per member: how many run on this PC, which is
-    # stopped first, what a remote host is spared. One computer for every member is test_seat_wiring.py's.
     SettingsStore(conn).set("computer_vm_mode", "per-bot")
 
 
@@ -164,7 +160,6 @@ def test_default_member_computers_share_only_team_files(tmp_path, conn):
     assert one.name != two.name and one.workspace != two.workspace
     assert one.shared == two.shared
     mounts = [next(csv.reader([args])) for args in run_args(one, vm.owner, "private") if args.startswith("type=")]
-    # The workspace, the team folder and the skill library, which the computer only reads.
     assert [mount[2] for mount in mounts] == ["target=/home/cua/workspace", "target=/home/cua/team", "target=/home/cua/skills"]
     assert mounts[2][-1] == "readonly" and "readonly" not in mounts[0] + mounts[1]
     args = run_args(one, vm.owner, "private")

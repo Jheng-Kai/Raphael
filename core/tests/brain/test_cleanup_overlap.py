@@ -1,14 +1,8 @@
-"""Tests for the content-overlap rule: a reply that shares too little with the dictation is no
-cleanup of it. The tables are the cleanups the eval cases ask for, written out, and the answers a
-model gives when it takes the dictation for a question."""
-
 import pytest
 
 from raphael_core.brain import cleanup
 from raphael_core.brain.cleanup import MIN_OVERLAP, content_overlap, suspicion
 
-# (what was heard, the cleanup that is wanted). Every kind the rule must let through: fillers,
-# self-corrections, restarts, lists, canonical names, mishearings, scripts, spaces and numbers.
 LEGITIMATE = [
     ("明天 不對 後天下午三點開會", "後天下午三點開會。"),
     ("嗯 那個 就是 我覺得 然後 這個 呃 這個設計 其實 就是 還蠻 還蠻好看的啦 對", "我覺得這個設計還蠻好看的啦。"),
@@ -62,7 +56,6 @@ LEGITIMATE = [
     ("隻有這個版本可以用，隻要按一下就好。", "只有這個版本可以用，只要按一下就好。"),
 ]
 
-# (what was heard, what a model that answers it says instead of cleaning it).
 ANSWERS = [
     ("what is the capital of France", "Paris."),
     ("台灣的首都是哪裡", "台北。"),
@@ -95,15 +88,12 @@ def test_the_threshold_sits_between_the_cleanups_and_the_answers():
     cleanups = [content_overlap(heard, reply) for heard, reply in LEGITIMATE]
     answers = [content_overlap(heard, reply) for heard, reply in ANSWERS]
     assert None not in cleanups + answers
-    # The least a legitimate cleanup shares (a dictation made of names that all had to be fixed)
-    # stays above the threshold with room to spare, and so does the most that an answer shares.
     assert min(cleanups) >= MIN_OVERLAP + 0.03
     assert max(answers) <= MIN_OVERLAP - 0.03
     assert MIN_OVERLAP == 0.4
 
 
 def test_the_overlap_is_the_share_of_the_replys_character_pairs_in_the_dictation():
-    # "abcd" has the pairs ab, bc, cd; the dictation "abxcd" has ab, bx, xc, cd.
     assert content_overlap("abxcdefg", "abcd") == pytest.approx(2 / 3)
     assert content_overlap("abxcdefg", "abxcdefg") == 1.0
     assert content_overlap("abxcdefg", "ba") == 0.0
@@ -112,7 +102,7 @@ def test_the_overlap_is_the_share_of_the_replys_character_pairs_in_the_dictation
 
 
 def test_a_dictation_of_fewer_than_eight_letters_is_not_judged():
-    assert content_overlap("一加一等於多少", "2") is None  # 一 is a numeral, not a letter here
+    assert content_overlap("一加一等於多少", "2") is None
     assert content_overlap("你好嗎", "Paris.") is None
     assert content_overlap("abcdefg", "xyz") is None
     assert content_overlap("abcdefgh", "xyz") == 0.0
@@ -121,13 +111,11 @@ def test_a_dictation_of_fewer_than_eight_letters_is_not_judged():
 def test_spaces_punctuation_digits_and_list_markers_are_ignored():
     heard = "first update the schema second run the migration"
     assert content_overlap(heard, "1. Update the schema.\n2. Run the migration.") == 1.0
-    # Only the pair that the comma hides ("schemarun") is not in the dictation.
     assert content_overlap(heard, "Update the schema, run the migration!!!") >= 0.95
     assert content_overlap("三十秒的 timeout 設定", "30 秒的 timeout 設定") == 1.0
 
 
 def test_a_list_does_not_make_pairs_across_its_lines():
-    # The end of one item and the start of the next are no words the dictation had.
     heard = "模型 語音 介面 設定 歷史 字典 統計 說明"
     reply = "1. 模型\n2. 語音\n3. 介面\n4. 設定\n5. 歷史\n6. 字典\n7. 統計\n8. 說明"
     assert content_overlap(heard, reply) == 1.0
@@ -140,21 +128,15 @@ def test_letter_case_spacing_and_the_script_of_the_chinese_do_not_matter():
 
 
 def test_mainland_wording_in_the_dictation_and_taiwan_wording_in_the_cleanup_still_match():
-    # The prompt asks for Taiwan wording: 软件 and 内存 become 軟體 and 記憶體. The share is the
-    # better of two conversions, so a dictation full of such words is not taken for an answer.
     heard = "这个视频的内存占用太高了，鼠标也很卡，软件需要升级"
     assert content_overlap(heard, "這個影片的記憶體占用太高了，滑鼠也很卡，軟體需要升級。") == 1.0
-    # 资料 (documents) is the same word in Taiwan, and 数据 is not a word to turn it into.
     assert content_overlap("这份申请资料包含推荐信", "這份申請資料包含推薦信。") == 1.0
-    # Both kinds in one sentence: no one conversion matches them all, and most pairs still do.
     assert content_overlap("这个软件的资料我明天再发给你", "這個軟體的資料，我明天再發給你。") >= 0.8
 
 
 def test_a_dictation_of_numbers_alone_cannot_be_judged_and_so_is_never_rejected():
-    # Chinese numerals are letters, and the model may write them as digits (no letters at all).
     assert content_overlap("零九一二三四五六七八", "0912345678") is None
     assert suspicion("零九一二三四五六七八", "0912345678") is None
-    # But a dictation with words in it is judged, numbers or not.
     heard = "請你記下我的電話號碼是零九一二三四五六七八謝謝"
     assert content_overlap(heard, "請你記下我的電話號碼是 0912345678，謝謝。") >= 0.9
     assert suspicion(heard, "好的，已經記下了。") == "unrelated"

@@ -1,10 +1,3 @@
-"""Tests for `stats.summary` and the word count behind it.
-
-The clock and the time zone are injected, the way test_spend.py does, so no test depends on the
-machine's zone or on today. Zone for the dates: Taipei (UTC+8). The stores are real ones on an
-in-memory database.
-"""
-
 import logging
 import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
@@ -26,12 +19,10 @@ DAY = timedelta(days=1)
 
 
 def at(y, m, d, h=12, minute=0, second=0):
-    """The time in Taipei, in ms since the epoch."""
     return int(datetime(y, m, d, h, minute, second, tzinfo=TPE).timestamp() * 1000)
 
 
 def say(conn, when_ms, text, *, audio=2.0, stt_ms=0, llm_ms=0, kind="dictation", tz=TPE):
-    """A dictation of `text` in the history."""
     return HistoryStore(conn, tz=tz).add(
         item(
             created_at_ms=when_ms,
@@ -68,57 +59,45 @@ def approx_period(p):
     return {k: pytest.approx(v) for k, v in p.items()}
 
 
-# --- counting words -----------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
         ("", 0),
         ("   \n\t ", 0),
-        # Chinese: one word for each character.
         ("你好", 2),
         ("今天天氣很好", 6),
         ("你好\n\n世界\t好", 5),
-        # English: one word for each run of letters.
         ("Hello world", 2),
         ("  Hello   world  ", 2),
         ("café au lait", 3),
-        # Mixed.
         ("我用 iPhone 15 Pro 打電話", 8),
         ("iPhone手機", 3),
         ("用React寫網頁", 5),
-        # Japanese kana and kanji.
         ("こんにちは", 5),
         ("コーヒーを飲む", 7),
         ("ｺﾋﾟｰ", 3),
         ("コ・ヒ", 2),
-        # Korean.
         ("안녕하세요", 5),
         ("ㅋㅋㅋ", 3),
-        # Numbers.
         ("2026年10月18日", 6),
         ("42", 1),
         ("3.14", 1),
         ("1,000 dollars", 2),
         ("三百五十", 4),
-        # Punctuation and symbols are not words.
         ("你好，世界！Hello, world... ??? ——（）「」『』《》、。", 6),
         ("!?.,;:-—…·~`@#$%^&*()[]{}<>/\\|", 0),
         ("好👍", 1),
         ("👍👍👍", 0),
-        # A contraction is one word; a hyphen or an underscore splits.
         ("don't stop", 2),
         ("it’s", 1),
         ("'quoted'", 1),
         ("well-known", 2),
         ("snake_case", 2),
         ("end.Next", 2),
-        # Full-width letters and digits, other scripts.
         ("ＡＢＣ１２３", 1),
         ("привет мир", 2),
-        (chr(0x20000), 1),  # a Han character outside the basic block
-        (chr(0x3005) + chr(0x3007), 2),  # the iteration mark and the ideographic zero
+        (chr(0x20000), 1),
+        (chr(0x3005) + chr(0x3007), 2),
     ],
 )
 def test_count_words(text, expected):
@@ -129,18 +108,15 @@ def test_a_long_text_is_counted_without_trouble():
     assert count_words("你好 hello " * 20_000) == 60_000
 
 
-# --- the periods --------------------------------------------------------------------------------
-
-# Now: Wednesday 14 October 2026, 12:00 in Taipei. The week began on Monday the 12th.
 NOW = at(2026, 10, 14)
 
 
 def test_periods_count_the_local_day_the_iso_week_from_monday_and_the_calendar_month(conn):
-    say(conn, at(2026, 9, 30, 23, 59), "你好", audio=1.0)  # last month
-    say(conn, at(2026, 10, 11, 12), "Hello world", audio=2.0)  # the Sunday before the week
-    say(conn, at(2026, 10, 12, 0, 0), "你好嗎", audio=3.0)  # Monday 00:00: the week begins
+    say(conn, at(2026, 9, 30, 23, 59), "你好", audio=1.0)
+    say(conn, at(2026, 10, 11, 12), "Hello world", audio=2.0)
+    say(conn, at(2026, 10, 12, 0, 0), "你好嗎", audio=3.0)
     say(conn, at(2026, 10, 13, 12), "one two", audio=4.0)
-    say(conn, at(2026, 10, 14, 0, 0), "a b c", audio=5.0)  # today 00:00
+    say(conn, at(2026, 10, 14, 0, 0), "a b c", audio=5.0)
     say(conn, at(2026, 10, 14, 11, 59), "你好", audio=6.0)
     pay(conn, at(2026, 9, 30, 23, 59), 1.0)
     pay(conn, at(2026, 10, 11, 12), 0.01)
@@ -170,7 +146,7 @@ def test_an_empty_history_is_all_zeros(conn):
 
 def test_the_week_is_the_one_that_began_on_the_latest_monday_even_on_a_sunday(conn):
     sunday = at(2026, 10, 18, 9)
-    say(conn, at(2026, 10, 11, 23, 59), "before")  # the Sunday of the week before
+    say(conn, at(2026, 10, 11, 23, 59), "before")
     say(conn, at(2026, 10, 12, 0, 0), "monday")
     say(conn, at(2026, 10, 18, 8), "sunday")
     summary = store_at(conn, sunday).summary()
@@ -186,7 +162,6 @@ def test_a_monday_morning_starts_a_new_week(conn):
 
 
 def test_the_month_begins_at_local_midnight_not_utc_midnight(conn):
-    # 01:00 on 1 November in Taipei is still 31 October in UTC.
     now = at(2026, 11, 1, 1, 0)
     say(conn, at(2026, 10, 31, 23, 59), "old month")
     say(conn, at(2026, 11, 1, 0, 0), "new month")
@@ -201,7 +176,7 @@ def test_the_month_ends_where_the_next_begins(conn):
     now = at(2026, 12, 31, 12)
     say(conn, at(2026, 12, 1, 0, 0), "first")
     say(conn, at(2026, 12, 31, 23, 59), "last")
-    say(conn, at(2027, 1, 1, 0, 0), "after")  # a clock that ran ahead: not this month
+    say(conn, at(2027, 1, 1, 0, 0), "after")
     say(conn, at(2026, 11, 30, 23, 59), "before")
     summary = store_at(conn, now).summary()
     assert summary["month"]["dictations"] == 2
@@ -225,7 +200,6 @@ def test_the_cost_counts_every_paid_call_whatever_its_purpose(conn):
 
 
 def test_spend_without_a_dictation_still_counts_as_cost(conn):
-    # The spend table is not pruned with the history: the cost is what was really spent.
     pay(conn, NOW, 0.5)
     summary = store_at(conn, NOW).summary()
     assert summary["today"] == approx_period(period(0, 0, 0.0, 0.5))
@@ -250,7 +224,6 @@ def test_the_words_are_counted_in_the_pasted_text_not_the_raw_text(conn):
 
 @pytest.mark.parametrize("zone", [TPE, timezone(timedelta(hours=-4))])
 def test_the_capture_zone_decides_a_dictations_permanent_local_day(conn, zone):
-    # 20:00 UTC on the 13th is 04:00 on the 14th in Taipei, 16:00 on the 13th in New York (UTC-4).
     moment = int(datetime(2026, 10, 13, 20, tzinfo=UTC).timestamp() * 1000)
     say(conn, moment, "你好", tz=zone)
     now = moment + 3_600_000
@@ -264,9 +237,6 @@ def test_without_a_zone_the_machines_zone_is_used(conn):
     say(conn, NOW, "你好")
     summary = StatsStore(conn, now_ms=lambda: NOW).summary()
     assert summary["all"]["dictations"] == 1
-
-
-# --- the streak ---------------------------------------------------------------------------------
 
 
 def streak(conn, now=NOW):
@@ -290,7 +260,6 @@ def test_today_alone_is_a_streak_of_one(conn):
 
 
 def test_the_streak_is_kept_alive_until_the_end_of_today(conn):
-    # Nothing yet today: yesterday's streak still stands.
     say_on(conn, 1, 2, 3)
     assert streak(conn) == 3
 
@@ -316,7 +285,6 @@ def test_a_streak_can_be_longer_than_the_chart(conn):
 
 
 def test_the_streak_follows_local_days(conn):
-    # 00:30 on the 14th in Taipei is 16:30 UTC on the 13th; 23:30 on the 13th is the 13th.
     say(conn, at(2026, 10, 14, 0, 30), "你好")
     say(conn, at(2026, 10, 13, 23, 30), "你好")
     say(conn, at(2026, 10, 12, 0, 30), "你好")
@@ -326,9 +294,6 @@ def test_the_streak_follows_local_days(conn):
 def test_only_dictations_make_a_streak(conn):
     say(conn, NOW, "其他", kind="something-else")
     assert streak(conn) == 0
-
-
-# --- by day -------------------------------------------------------------------------------------
 
 
 def test_by_day_lists_the_last_fourteen_days_oldest_first_with_zeros_for_quiet_days(conn):
@@ -356,7 +321,7 @@ def test_by_day_crosses_a_month_and_a_year(conn):
 
 
 def test_by_day_includes_the_day_thirteen_days_ago_and_not_the_one_before(conn):
-    say(conn, at(2026, 10, 1, 0, 0), "first")  # 13 days before the 14th: the oldest day shown
+    say(conn, at(2026, 10, 1, 0, 0), "first")
     say(conn, at(2026, 9, 30, 23, 59), "too old")
     by_day = store_at(conn, NOW).summary()["by_day"]
     assert by_day[0] == {"date": "2026-10-01", "dictations": 1, "words": 1}
@@ -397,9 +362,6 @@ def test_the_other_numbers_do_not_depend_on_the_days_asked_for(conn):
         assert short[key] == long[key]
 
 
-# --- active days and the longest streak -------------------------------------------------------
-
-
 def test_active_days_counts_each_day_with_a_dictation_once(conn):
     say_on(conn, 0, 0, 1, 5, 40)
     say(conn, NOW, "其他", kind="something-else")
@@ -423,7 +385,6 @@ async def test_stats_summary_takes_the_days_of_by_day(conn):
     router = brain_with(conn, NOW, tz=TPE)
     assert len((await router.call("stats.summary", {"days": 182}))["by_day"]) == 182
     assert len((await router.call("stats.summary", {}))["by_day"]) == 14
-    # A param that may be left out may also be null.
     assert len((await router.call("stats.summary", {"days": None}))["by_day"]) == 14
 
 
@@ -434,17 +395,12 @@ async def test_stats_summary_refuses_days_that_are_no_whole_number(conn, days, c
         await router.call("stats.summary", {"days": days})
     assert refused.value.code == INVALID_PARAMS
     assert "days" in refused.value.message
-    # Refused before anything ran: no handler failed, so no error was logged.
     assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
 
 
-# --- speed and time saved -----------------------------------------------------------------------
-
-
 def test_speed_is_all_time_words_per_speaking_minute(conn):
-    say(conn, at(2026, 9, 1), "你好世界", audio=2.0)  # 4 words
-    say(conn, NOW, "Hello there friend", audio=1.0)  # 3 words
-    # 7 words in 3 seconds of speech.
+    say(conn, at(2026, 9, 1), "你好世界", audio=2.0)
+    say(conn, NOW, "Hello there friend", audio=1.0)
     assert store_at(conn, NOW).summary()["speed_wpm"] == pytest.approx(140.0)
 
 
@@ -455,10 +411,8 @@ def test_speed_is_unknown_without_any_audio(conn):
 
 def test_time_saved_is_typing_time_minus_speaking_and_processing_time(conn):
     assert TYPING_WPM == 40
-    # 80 words would take 120 s to type at 40 a minute.
     say(conn, NOW, "字" * 50, audio=12.0, stt_ms=3000, llm_ms=1000)
     say(conn, NOW, "word " * 30, audio=8.0, stt_ms=0, llm_ms=1000)
-    # 120 - (12 + 8) - (3 + 1 + 0 + 1) = 95
     assert store_at(conn, NOW).summary()["time_saved_seconds"] == pytest.approx(95.0)
 
 
@@ -468,15 +422,12 @@ def test_time_saved_is_never_negative(conn):
 
 
 def test_time_saved_counts_everything_in_the_history_not_only_this_month(conn):
-    say(conn, at(2026, 1, 5), "字" * 40, audio=0.0)  # 60 s of typing
+    say(conn, at(2026, 1, 5), "字" * 40, audio=0.0)
     assert store_at(conn, NOW).summary()["time_saved_seconds"] == pytest.approx(60.0)
 
 
-# --- through the router -------------------------------------------------------------------------
-
-
 class NoClient:
-    """The stats never call out."""
+    pass
 
 
 def brain_with(conn, now_ms, **kwargs):
@@ -514,7 +465,6 @@ async def test_stats_summary_is_a_method_of_the_brain(conn):
 
 
 async def test_stats_summary_survives_startup_history_retention(conn):
-    # Retention is 30 days by default: the Brain prunes older rows when it starts.
     say(conn, NOW - 40 * 86_400_000, "老的一句話")
     say(conn, NOW - 1 * 86_400_000, "新的")
     summary = await brain_with(conn, NOW, tz=TPE).call("stats.summary", {})

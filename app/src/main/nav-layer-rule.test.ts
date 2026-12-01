@@ -1,8 +1,6 @@
 import { expect, test } from "vitest";
 import ts from "typescript-6";
 
-// Check the function that builds the layer. Render-only functions have an explicit link to the
-// selector registered by their controller. A second builder in the same file needs its own link.
 const renderOwners: Record<string, [string, string]> = {
   "providers.ts:directoryHTML": ["pv-dialog", "registerDismissal"],
   "providers.ts:dialogHTML": ["pv-dialog", "registerDismissal"],
@@ -10,18 +8,13 @@ const renderOwners: Record<string, [string, string]> = {
 };
 
 const registration = /\b(?:registerDismissal|bindNavLayer|openPopover|openDialog)\s*\(/;
-// Escape also occurs in key decoding, history observation, focus routing and recording. These
-// functions do not create a dismissible layer. Full-page navigation uses the named page view.
 const keyOwners: Record<string, RegExp> = {
   "window-hotkeys.ts:handle": /voiceCapture/,
-  // The walk traps Tab and swallows Escape. Escape still dismisses the offer and the farewell.
   "tour/tour.ts:walkKey": /view\?\.tab\(allowed, event.shiftKey\)/,
   "tour/tour.ts:quietKey": /if \(phase === "offer" \|\| phase === "bye"\) close\(\)/,
   "safety-rules.ts:key": /cancelEdit\(\)/,
-  // The address field's Escape puts the page's own address back, as a browser's does: a field edit, not a layer.
   "host-browser-toolbar.ts:mountHostBrowserToolbar": /address\.value = shownUrl\(\)/,
   "ui.ts:listenForMenuEvents": /registerDismissal\(el, dismiss/,
-  // The formatting bar over a selection is no layer of the page's: Escape in it goes back to the words, and in the words closes the bar before it is the page's.
   "composer-rich-toolbar.ts:composerToolbar": /backToWords\(\)/,
 };
 
@@ -53,8 +46,6 @@ function uncovered(file: string, source: string): string[] {
       const link = renderOwners[id];
       const linked = link && value.includes(link[0]) && source.includes(link[1] + "(") && source.includes("#" + link[0]);
       let scope: ts.Node | undefined = owner;
-      // A local Escape handler belongs to its enclosing controller. Independent top-level
-      // functions must own their own registration, even in a file with another registered dialog.
       while (scope && !registration.test(scope.getText(tree))) {
         if (builder || ts.isSourceFile(scope.parent)) { scope = undefined; break; }
         scope = scope.parent;
@@ -74,7 +65,6 @@ test("every layer builder and Escape dismissal has a navigation owner", () => {
   const sources = import.meta.glob<string>(["./**/*.ts", "!./**/*.test.ts", "!./i18n/**"], { eager: true, query: "?raw", import: "default" });
   expect(Object.keys(sources).length).toBeGreaterThan(100);
   expect(Object.entries(sources).flatMap(([path, source]) => uncovered(path.slice(2), source))).toEqual([]);
-  // It parses every source file: on a busy runner that takes longer than the default five seconds.
 }, 60_000);
 
 test("an unrelated registered panel cannot cover a new unregistered dialog or Escape handler", () => {

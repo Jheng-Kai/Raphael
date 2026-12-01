@@ -52,7 +52,7 @@ describe("a clear of 資料 is heard by the pages that show it", () => {
     const agent = source("pages/agent.ts");
     const listener = /app\.cleared\.on\("conversation", \(\) => \{([\s\S]*?)\n  \}\);/.exec(agent)![1];
     expect(listener).toContain("forgetTurns()");
-    expect(listener).toContain("loads++"); // a load that started before the clear brings nothing back
+    expect(listener).toContain("loads++");
     expect(agent).not.toContain("function clearAll");
   });
 });

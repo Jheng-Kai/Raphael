@@ -1,13 +1,3 @@
-"""The computers the app made, and what a deleted member's leaves behind.
-
-Deleting a member never asks about its computer and never waits for it. The member goes first; if it had a computer,
-that is written down as owed, and removed afterwards in the background, as soon as its engine can be reached and no
-sooner: an engine is never started to delete data, and a failure is neither shown nor allowed to touch the deletion.
-
-`computer_data` (migration 80) keeps, by host ("" is this PC, else the SSH alias) and target key, the computers this
-app made, and which of them are owed. The table has no tie to the members: it outlives them by design.
-"""
-
 import asyncio
 import logging
 import os
@@ -16,22 +6,17 @@ from .vm import VmError
 
 logger = logging.getLogger(__name__)
 
-# How many failed tries a removal gets from the timer before only an engine coming back retries it.
 RETRY_LIMIT = 6
-# The least time between two tries at a host that does not answer.
 RETRY_AFTER_S = 600.0
-# The longest the engine may take to say whether it is there, and one computer to be removed. Every Docker call in
-# the pass has its own limit besides; these bound the whole step, the tunnel to a host included.
 PROBE_S = 20.0
 ERASE_S = 120.0
-# A removal that did not fail, only had to wait (the computer is in use, the engine went away): not a failed try.
 WAITS = ("busy", "unavailable")
 
 
 class ComputerData:
     def __init__(self, vm, conn=None):
         self.vm, self.conn = vm, conn
-        self.rows: dict[tuple[str, str], list[int]] = {}  # (host, key) -> [owed, attempts]
+        self.rows: dict[tuple[str, str], list[int]] = {}
         if conn is not None:
             for host, key, owed, attempts in conn.execute("SELECT host, key, owed, attempts FROM computer_data"):
                 self.rows[(host, key)] = [owed, attempts]
@@ -41,10 +26,7 @@ class ComputerData:
         self.tried: dict[str, float] = {}
         self.answering: set[str] = set()
 
-    # --- the record ---------------------------------------------------------------------------------
-
     def made(self, target) -> None:
-        """A computer is about to exist on `target.remote`. The shared one is never recorded: no member's deletion owes it."""
         ident = (target.remote or "", target.key)
         if target.container == "shared" or target.unit == "shared" or ident in self.rows:
             return
@@ -52,8 +34,6 @@ class ComputerData:
         self._write(ident, commit=True)
 
     def claim(self, member_id: int) -> list[tuple[str, str]]:
-        """The computers `member_id` has (this PC's folder, or a host the app made one on), read before the member goes.
-        Nothing is contacted: a member with none yields nothing, and nothing is owed."""
         vm = self.vm
         found = []
         for host in sorted({"", vm.remote or "", *(host for host, _ in self.rows)}):
@@ -63,7 +43,6 @@ class ComputerData:
         return found
 
     def owe(self, claims) -> None:
-        """Write the claims as owed. It does not commit: the caller's transaction deletes the member in the same one."""
         for ident in claims:
             self.rows[ident] = [1, 0]
             self._write(ident, commit=False)
@@ -95,16 +74,12 @@ class ComputerData:
             return
         row[1] += 1
         self._write(ident, commit=True)
-        # A VmError names a fixed public kind; nothing else is logged of the failure.
         logger.warning("A deleted member's computer data could not be removed yet (%s, try %d)",
                        error if isinstance(error, str) else str(error) if isinstance(error, VmError) else type(error).__name__, row[1])
         if row[1] == RETRY_LIMIT:
             logger.warning("A deleted member's computer data is left for when its engine comes back")
 
-    # --- the removal --------------------------------------------------------------------------------
-
     def settle_soon(self, up: str | None = None) -> None:
-        """Start a pass in the background if something is owed. Never waits, never raises."""
         if self.settling:
             self.again = True
             return
@@ -116,7 +91,6 @@ class ComputerData:
             return
 
     def engine_up(self, host: str | None) -> None:
-        """An engine has answered. The first answer after it was away gets what it is owed, whatever failed before."""
         host = host or ""
         if host in self.answering:
             return
@@ -128,7 +102,6 @@ class ComputerData:
         self.answering.discard(host or "")
 
     async def settle(self, up: str | None = None) -> None:
-        """One pass over everything owed. A host whose engine does not answer is skipped and tried again later."""
         if self.settling:
             self.again = True
             return
@@ -144,7 +117,7 @@ class ComputerData:
                     break
         except asyncio.CancelledError:
             raise
-        except Exception as error:  # the deletion is long done; nothing here may surface
+        except Exception as error:
             logger.warning("Removing a deleted member's computer data stopped (%s)", type(error).__name__)
         finally:
             self.settling = False
@@ -169,8 +142,7 @@ class ComputerData:
                     self._failed((host, key), "host_unreachable")
                 return
             if await vm.local_installed():
-                return  # Docker Desktop is there but not running: wait for it, and never start it for this
-            # Not installed: no container can exist, so only the folder remains.
+                return
         for key in keys:
             ident = (host, key)
             try:

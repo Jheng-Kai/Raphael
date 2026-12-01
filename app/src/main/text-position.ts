@@ -1,7 +1,6 @@
 import { richFieldOf } from "./composer-rich-handle";
 const anchors = new WeakMap<HTMLInputElement | HTMLTextAreaElement, { prefix: string; rect: () => DOMRect }>();
 
-/** A completion stays at the token's start while its query changes. Scroll and resize can still move it. */
 export function completionAnchor(input: HTMLInputElement | HTMLTextAreaElement, position: number): () => DOMRect {
   const prefix = input.value.slice(0, position + 1), last = anchors.get(input);
   if (last?.prefix === prefix) return last.rect;
@@ -10,7 +9,6 @@ export function completionAnchor(input: HTMLInputElement | HTMLTextAreaElement, 
   return rect;
 }
 
-/** Measure a text position using the field's font, wrapping, padding and scroll offset. */
 export function textPositionRect(input: HTMLTextAreaElement | HTMLInputElement, position: number, parent: Element = document.body): DOMRect {
   const rich = richFieldOf(input);
   if (rich) return rich.caretRect(position);
@@ -24,7 +22,6 @@ export function textPositionRect(input: HTMLTextAreaElement | HTMLInputElement, 
   const properties = ["boxSizing", "fontFamily", "fontSize", "fontWeight", "fontStyle", "fontVariant", "fontStretch", "lineHeight", "letterSpacing", "wordSpacing", "textIndent", "textTransform", "textAlign", "direction", "tabSize", "wordBreak", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] as const;
   for (const property of properties) mirror.style[property] = style[property];
   Object.assign(mirror.style, { position: "fixed", left: "0", top: "0", contain: "strict", visibility: "hidden", pointerEvents: "none", borderStyle: "solid", width: style.width && style.width !== "auto" ? style.width : `${bounds.width}px`, height: style.height && style.height !== "auto" ? style.height : `${bounds.height}px`, overflow: "hidden", whiteSpace: input instanceof HTMLTextAreaElement && input.wrap !== "off" ? "pre-wrap" : "pre", overflowWrap: style.overflowWrap || "break-word" });
-  // Reserve a textarea's vertical scrollbar width so soft wraps occur at the same character.
   if (input.clientWidth && input.offsetWidth - input.clientWidth > parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth) + 1) mirror.style.overflowY = "scroll";
   const at = Math.max(0, Math.min(position, input.value.length));
   mirror.textContent = input.value.slice(0, at);

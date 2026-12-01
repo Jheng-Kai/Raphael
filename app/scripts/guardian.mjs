@@ -20,7 +20,6 @@ export function coreCheck(kind, args = []) {
   };
   const module = modules[kind];
   const options = kind === "live" && process.env.RAPHAEL_LIVE_CONFIG ? ["--config", process.env.RAPHAEL_LIVE_CONFIG] : [];
-  // Fail closed even if an editable venv points at another checkout's older API-only judge.
   if (kind === "judge" && !args.some(arg => arg === "--brain" || arg.startsWith("--brain="))) options.push("--brain", "claude");
   const env = coreEnvironment();
   if (kind === "judge" && process.env.RAPHAEL_JUDGE_REFERENCES) {

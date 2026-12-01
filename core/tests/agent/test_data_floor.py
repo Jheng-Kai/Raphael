@@ -1,5 +1,3 @@
-"""Protected app data cannot be changed through an untrusted command or file tool."""
-
 import subprocess
 import sys
 from collections import Counter
@@ -162,7 +160,6 @@ def test_a_searchs_pattern_says_what_it_looks_for_not_where(floor, tool, argumen
 @pytest.mark.parametrize("tool,arguments", [
     ("mcp:owner_files/grep", {"pattern": "token", "path": r"%APPDATA%\Raphael"}),
     ("mcp:owner_files/glob", {"pattern": "*", "path": r"C:\Users\Owner\.raphael"}),
-    # A glob that starts at a folder of its own names that folder.
     ("mcp:owner_files/glob", {"pattern": r"C:\Users\Owner\AppData\Roaming\Raphael\**", "path": r"D:\Reports"}),
     ("cli_permission", {"tool_name": "Grep", "tool_input": {"pattern": "token", "path": r"C:\elsewhere\raphael.db"}}),
 ])
@@ -236,7 +233,6 @@ _ATTACHED = _DATA + r"\attachments\0123456789abcdef0123456789abcdef.html"
     "Get-Process | Where-Object {$_.MainWindowTitle -match 'NHK'} | Select-Object Id,ProcessName",
 ])
 def test_a_member_reads_the_files_the_owner_attached_in_its_conversation(floor, command):
-    """A member's own attachments were refused as protected_data 5 times."""
     assert floor.access("local__local_exec", {"command": command}) is None
     assert floor.access("read_file", {"path": _ATTACHED}) is None
 

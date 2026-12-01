@@ -1,5 +1,3 @@
-"""Tests for the names of web pages that opened: what is kept, and that it can be cleared."""
-
 import pytest
 
 from raphael_core.agent.targets import MAX_TARGETS, OpenTargets
@@ -48,7 +46,6 @@ def test_an_address_that_may_not_be_opened_is_not_learned(targets):
 
 
 def test_an_address_that_may_not_be_opened_is_not_given_back_either(targets, conn):
-    # A row put there by some other means: the door is checked on the way out as well.
     conn.execute("INSERT INTO open_targets VALUES ('bank', 'https://192.168.0.1/', 1, 5)")
     assert targets.get("bank") is None
 
@@ -61,7 +58,6 @@ def test_a_name_that_is_empty_or_too_long_is_not_learned(targets, conn, name):
 
 
 def test_a_page_with_a_search_or_a_fragment_is_not_learned(targets):
-    # What was searched for is what was said: only the page itself is kept.
     targets.learn("lofi", "https://www.youtube.com/results?search_query=lofi")
     targets.learn("part", "https://example.com/page#section")
     assert targets.get("lofi") is None and targets.get("part") is None
@@ -72,7 +68,7 @@ def test_the_names_that_are_kept_are_few(targets, conn, clock):
         clock.now = 1000 + index
         targets.learn(f"site{index}", f"https://site{index}.example.com/")
     assert conn.execute("SELECT count(*) FROM open_targets").fetchone()[0] == MAX_TARGETS
-    assert targets.get("site0") is None  # the one used longest ago went
+    assert targets.get("site0") is None
     assert targets.get(f"site{MAX_TARGETS + 4}") is not None
 
 

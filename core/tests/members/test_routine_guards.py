@@ -1,4 +1,3 @@
-"""Admission is shared by scheduled, event and webhook runs, without model calls."""
 import pytest
 
 from raphael_core.brain.settings import SettingsStore

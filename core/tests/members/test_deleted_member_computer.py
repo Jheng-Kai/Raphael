@@ -1,8 +1,4 @@
-﻿"""Deleting a member removes its computer too, by itself (no question is asked, and nothing is shown when the
-computer was never started). The deletion never waits for an engine and never fails for one: the computer is owed,
-and paid when its engine can be reached. A fake engine stands in for Docker; nothing here starts or contacts a real one."""
-
-import asyncio
+﻿import asyncio
 import json
 import os
 from types import SimpleNamespace
@@ -18,9 +14,6 @@ from agent.test_narration import chat, use
 
 
 class Engine:
-    """Docker as the VM asks it: containers and volumes by name. `up` false is an engine that cannot be reached now;
-    `gate` set to an Event is one that never answers until it is released."""
-
     def __init__(self):
         self.up, self.gate = True, None
         self.containers, self.volumes, self.calls, self.hosts = {}, set(), [], []
@@ -64,8 +57,6 @@ def new_vm(conn, engine, folder):
     clock = [0.0]
     settings = SettingsStore(conn)
     if not settings.chosen("computer_vm_mode"):
-        # The computer a deleted member leaves behind is its own: the stored choice of a computer per member. The
-        # two tests of a shared computer's seats choose that mode themselves.
         settings.set("computer_vm_mode", "per-bot")
     fresh = LocalVm(folder, settings=settings, runner=engine, conn=conn, clock=lambda: clock[0])
     fresh.now = clock
@@ -85,7 +76,6 @@ async def made(rig, name="A"):
 
 
 def has_computer(vm, engine, member_id, *, host="", files=True):
-    """The member has a computer the app made: a container, and a folder here or a volume on `host`."""
     if host:
         vm.settings.set("computer_ssh_alias", host)
     target = vm.target(member_id)
@@ -125,7 +115,6 @@ async def test_the_computer_goes_after_the_answer_and_the_owner_is_asked_nothing
     one = await made(rig)
     target = has_computer(vm, engine, one.id)
     assert await delete(rig, one.id) == {"deleted": True}
-    # The member is gone and the answer is out; the computer is owed and still there.
     assert rig.service.store.member(one.id) is None
     assert owed(vm) == {("", target.key): (1, 0)} and target.name in engine.containers and target.workspace.exists()
     await vm.data.task
@@ -140,15 +129,12 @@ async def test_an_engine_that_cannot_be_reached_owes_the_removal_until_it_is(rig
     engine.up = False
     assert await delete(rig, one.id) == {"deleted": True}
     await vm.data.task
-    # Nothing was touched, nothing counts against it, and nothing was started.
     assert owed(vm) == {("", target.key): (1, 0)} and target.workspace.exists()
     assert set(engine.verbs) == {"info"} and vm.data.settling is False
-    # Every later look at it from the monitor costs a probe and no more.
     engine.calls.clear()
     vm.data.settle_soon()
     await vm.data.task
     assert set(engine.verbs) == {"info"} and owed(vm) == {("", target.key): (1, 0)}
-    # It comes back: whoever learns that, the first time, pays what is owed.
     engine.up = True
     assert await vm.available() is True
     await vm.data.task
@@ -163,7 +149,6 @@ async def test_an_engine_that_never_answers_never_holds_the_deletion(rig, vm, en
     await asyncio.sleep(0)
     await asyncio.sleep(0)
     assert not vm.data.task.done() and owed(vm) == {("", target.key): (1, 0)}
-    # The core ends while it still waits: the removal is still owed and nothing hangs.
     await vm.aclose(stop=False)
     assert vm.data.task is None and owed(vm) == {("", target.key): (1, 0)}
     engine.gate.set()
@@ -174,8 +159,6 @@ async def test_an_engine_that_never_answers_never_holds_the_deletion(rig, vm, en
 
 
 async def test_a_computer_still_starting_for_the_deleted_member_does_not_hold_the_deletion(rig, vm, engine):
-    # What the old dialog's tick hung on: the member's computer was being prepared (Docker Desktop waited for, an image
-    # built), and the removal queued for the same lock before anything was deleted.
     one = await made(rig)
     target = has_computer(vm, engine, one.id)
     lock = vm.locks.setdefault(target.key, asyncio.Lock())
@@ -236,8 +219,7 @@ async def test_a_removal_that_fails_is_retried_a_bounded_number_of_times_then_wa
     engine.calls.clear()
     vm.data.settle_soon()
     await vm.data.task
-    assert engine.calls == []  # the timer leaves it alone now
-    # The engine going away and coming back is news, and gets one more try, which now succeeds.
+    assert engine.calls == []
     engine.refuse_rm = False
     engine.up = False
     await vm.available()
@@ -267,7 +249,7 @@ async def test_a_remote_host_that_does_not_answer_is_tried_again_only_later_and_
     engine.calls.clear()
     vm.data.settle_soon()
     await vm.data.task
-    assert engine.calls == []  # too soon for another SSH try
+    assert engine.calls == []
     vm.now[0] += removals.RETRY_AFTER_S
     vm.data.settle_soon()
     await vm.data.task
@@ -287,7 +269,6 @@ async def test_the_shared_computer_is_never_owed_to_a_deleted_member(rig, vm, en
     shared.workspace.mkdir(parents=True)
     assert await delete(rig, one.id) == {"deleted": True}
     assert vm.data.task is None and owed(vm) == {} and shared.workspace.exists()
-    # The unit does not exist, so allocation and deletion establish that without a window-list shell.
     assert all(args[:2] == ['container', 'inspect'] or args[:1] == ['info'] for args in engine.calls)
     assert engine.verbs.count('container') == 2
     assert vm.seats.seat("", one.id) is None
@@ -319,7 +300,6 @@ async def test_the_owed_removal_survives_the_core_ending_and_is_paid_at_its_star
     assert await delete(rig, one.id) == {"deleted": True}
     await vm.data.task
     await vm.aclose(stop=False)
-    # A new core on the same database and folder.
     engine.up = True
     again = new_vm(rig.conn, engine, tmp_path / "data")
     assert again.data.has_owed()
@@ -357,7 +337,7 @@ async def test_the_primary_members_deletion_through_its_tools_removes_the_comput
     asked = await typed(rig, "Delete COO", 0, language="en")
     assert asked["status"] == "confirm" and asked["confirm"]["tier"] == "T3"
     assert "computer" not in asked["confirm"]["text"].lower()
-    assert target.name in engine.containers  # nothing is removed before the yes
+    assert target.name in engine.containers
     await rig.confirm(asked["confirm"]["id"], True)
     assert team.members.speaker(one.id) is None
     await vm.data.task
@@ -372,9 +352,6 @@ async def test_the_database_keeps_the_record_of_computers_the_app_made(conn):
 
 
 async def test_a_deleted_member_leaves_no_folder_in_the_shared_computers_workspace(rig, vm, engine):
-    """#314: the card says the member and all its data are deleted for good; its own folder in the shared computer's
-    workspace goes too. Only that folder: others' folders stay, and so does anything else in the workspace, a hash-named
-    folder that belongs to no member included."""
     one, two = await made(rig, "A"), await made(rig, "B")
     gone, kept = vm.shared_member_folder(one.id), vm.shared_member_folder(two.id)
     hex_named = vm.shared_members_folder() / "0123456789abcdef"

@@ -6,20 +6,16 @@ const turn = {id: 502, session_id: "look-missing", member_id: 1, conversation_id
   detail: null, status: "error", cost_usd: 0, model: "openai/gpt-6-luna", attachments: [],
   messages: [{seq: 1, kind: "reply", text: "搜尋尚未完成，請先補齊服務設定。", at_ms: 1792807160000}],
   steps: [{kind: "tool", tool: "web_search", server: "Raphael", outcome: "error", reason: "not_configured", detail: "searxng", ms: 20, at_ms: 1792807155000, missing: prerequisite}]};
-// What a step was missing stands in sight with its repair: the work it was part of is never opened.
 const search = [member(1), wait('.page-agent:not([hidden]) .turn-prerequisites .missing-note')];
 const cause = (reason, detail, missing, outcome = "error") => ({...turn, steps: [{kind: missing.requirement === "provider" ? "model" : "tool", tool: missing.resource === "openrouter" ? "provider" : "read_attachment", server: "Raphael", reason, detail, outcome, missing, ms: 20}]});
 const provider = {resource: "openrouter", requirement: "provider", state: "broken", repair: "models"};
 const keychainRefused = [member(1), {action: "main-event", event: {type: "KeychainRefused"}}, {action: "main-event", event: {type: "KeychainRefused"}},
   wait(".toast .keychain-refused"), check("keychain-refused"), check("toast-clearance")];
 export default [
-  // The owner chose Deny on the macOS Keychain (R-PRIV-KEYCHAIN-01): one toast above the composer says so with 再問一次,
-  // which asks the core to ask again and takes the toast away. Only the shell's event is synthetic.
   scene("keychain-refused", "A refused Keychain, told twice, is said in one toast above the composer with 再問一次", keychainRefused),
   scene("keychain-asked", "再問一次 asks the core once, takes the toast away and says nothing more",
     [...keychainRefused, click("[data-keychain-ask-again]"), waitGone(".toast"), check("keychain-asked")]),
   scene("missing-card", "The shared connection card names the exact Composio form in visible words", [member(1), wait('.connector-card .missing-note'), check("missing-card")], {composioConfigured: false, turns: [{...turn, steps: [], connectors: [{id: "missing-gmail", app: "gmail", name: "Gmail", state: "failed", error: "needs_composio_key", reconnect: false, tool_count: 0, missing: {resource: "composio", requirement: "composio_key", state: "missing", repair: "store"}}]}]}),
-  // #320: Composio refused the saved key while a member connected an app: the card's button opens the vault's form for that key.
   scene("card-key-refused-repair", "A card whose Composio key was refused opens the form in Settings › 安全 › 保管箱 that replaces the saved key", [member(1), wait('.connector-card [data-act="card-settings"]'),
     click('.connector-card [data-act="card-settings"]'), wait('[data-vault-system="composio"] #vault-value-value'), check("vault-composio-edit")],
     {composioConfigured: true, composioKeyRefused: true, turns: [{...turn, steps: [], connectors: [{id: "refused-calendar", app: "googlecalendar", name: "Google Calendar", state: "failed", error: "key_refused", fix: "settings", retry: false, reconnect: false, tool_count: 0}]}]}),

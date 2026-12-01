@@ -1,5 +1,3 @@
-"""External replies with owner words follow those words. Fixed notices use the interface locale."""
-
 import pytest
 
 from raphael_core.agent.cli import loop as cli
@@ -29,7 +27,7 @@ async def test_the_interface_language_stays_the_windows_after_an_english_turn(ma
     rig = make_rig(owner_language=lambda: "zh-TW")
     client.chats = [chat("English answer.")]
     await rig.call("agent.ask", {"session_id": "english", "text": "Answer in English", "ui_language": "en", "source": "app"})
-    assert rig.service.language == "zh-TW"  # the app's notices of an external chat
+    assert rig.service.language == "zh-TW"
     def reply(**kwargs):
         prompt = str(kwargs["messages"])
         assert "configured reply language" not in prompt and "zh-TW" not in prompt

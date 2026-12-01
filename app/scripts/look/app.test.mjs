@@ -9,8 +9,6 @@ const fixture = JSON.parse(readFileSync(resolve(import.meta.dirname, "fixture.js
 describe("real app entry with the shared look fixture", () => {
   let state;
   afterAll(() => window.happyDOM.abort());
-  // Cold TypeScript transforms share this setup hang guard. The UI readiness
-  // assertion keeps its own deadline after the entry has been imported.
   beforeAll(async () => {
     document.documentElement.innerHTML = readFileSync(resolve(import.meta.dirname, "../../index.html"), "utf8").replace(/<script[\s\S]*?<\/script>/g, "");
     HTMLElement.prototype.scrollTo = () => {};
@@ -19,20 +17,17 @@ describe("real app entry with the shared look fixture", () => {
     await import("../../src/main/main.ts");
     await vi.waitFor(() => expect(document.querySelector('.page-agent:not([hidden]) .conversation-trigger')).not.toBeNull());
   }, 30000);
-  // The owner's face at the sidebar's foot opens the account menu; its rows are the ways to dictation, the calendar and the settings.
   const viaAccountMenu = async item => {
     document.querySelector('#nav .sidebar-account').click();
     await vi.waitFor(() => expect(document.querySelector('#app-popover.account-menu')).not.toBeNull());
     document.querySelector(`#app-popover.account-menu [data-account="${item}"]`).click();
   };
   it("boots and navigates all primary destinations and settings without unmocked calls", async () => {
-    // The app opens on Raphael's conversation: no Home, no page button in the sidebar's foot.
     expect(document.querySelector('.page-home, #nav [data-go]')).toBeNull();
     expect(document.querySelector('.mb-chief[aria-current="true"]')).not.toBeNull();
     document.querySelector('.mb-chief').click();
     await vi.waitFor(() => expect(document.querySelector(".page-agent:not([hidden]) .conversation-trigger")).not.toBeNull());
     await vi.waitFor(() => expect(document.querySelector(".conversation-caption")).toBeNull());
-    // A reply wait must not select the earlier, collapsed work messages.
     await vi.waitFor(() => {
       const reply = document.querySelector(scenes.find(scene => scene.name === "chat").steps[0].selector);
       expect(reply?.querySelector(".message-text")?.textContent).toContain("這週的研究有三個重點");
@@ -45,12 +40,9 @@ describe("real app entry with the shared look fixture", () => {
     expect(document.querySelector('#nav .nav[data-go="automations"]')).toBeNull();
     await viaAccountMenu("calendar");
     await vi.waitFor(() => expect(document.querySelector('.au-page:not([hidden]) .au-calendar-scroll')).not.toBeNull());
-    // Away from the conversation no sidebar row is selected.
     expect(document.querySelector('#nav [aria-current="page"], #nav .nav[aria-current="true"]')).toBeNull();
     await viaAccountMenu("settings");
     await vi.waitFor(() => expect(document.querySelector('.modal-scrim [data-pane="general"]')).not.toBeNull());
-    // 連結應用程式 is no tab: the sidebar opens it as a dialog of its own (R-UI-111).
-    // Appearance is a section of 一般; 用量 is a tab of its own after 模型.
     const panes = ["general", "models", "usage", "tools", "skills", "dictation", "safety", "about"];
     expect([...document.querySelectorAll('.modal-scrim [data-pane]')].map(tab => tab.dataset.pane)).toEqual(panes);
     for (const pane of panes) {

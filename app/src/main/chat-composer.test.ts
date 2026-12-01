@@ -141,11 +141,9 @@ test("voice shows Send while recording and its next press delivers the combined 
  vi.unstubAllGlobals();
 });
 test("the permission's word shows exactly while the row holds it beside the model's first letters, and does not flicker at the edge (R-UI-160)", () => {
-  // The + and the voice button (64), three gaps (12), the permission with its word (90), the model at its first letters (118).
   const row = { fixed: 64, gaps: 12, modeWide: 90, modelNeed: 118 };
   expect(permissionWordFits({ ...row, room: 284, shown: true })).toBe(true);
   expect(permissionWordFits({ ...row, room: 283, shown: true })).toBe(false);
-  // Half a pixel short keeps a shown word, and a hidden one waits for a pixel to spare.
   expect(permissionWordFits({ ...row, room: 283.6, shown: true })).toBe(true);
   expect(permissionWordFits({ ...row, room: 284.5, shown: false })).toBe(false);
   expect(permissionWordFits({ ...row, room: 285, shown: false })).toBe(true);
@@ -284,10 +282,8 @@ test("an image pasted into the composer is attached with its picture, and its wo
  const {view,send}=mount();const event=paste(view.input,[png()],"caption");expect(event.defaultPrevented).toBe(true);await flush();await new Promise(resolve=>setTimeout(resolve));await flush();
  expect(view.input.value).toBe("caption");
  expect(view.el.querySelector<HTMLImageElement>(".cmp-chip img.cmp-thumb")!.src).toContain("data:image/png;base64,");
- // Only the picture: its name is for screen readers, never printed beside it.
  expect(view.el.querySelector(".cmp-chip .cmp-pic")!.getAttribute("aria-label")).toBe("shot.png");
  expect(view.el.querySelector(".cmp-chip")!.textContent!.trim()).toBe("");
- // The composer keeps its clicks, so its own picture opens large from inside it.
  view.el.querySelector<HTMLButtonElement>(".cmp-chip .cmp-pic")!.click();
  expect(document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")!.src).toContain("data:image/png;base64,");
  document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="close"]')!.click();
@@ -348,7 +344,6 @@ test("the composer is marked while the owner is in it, never by a focus the app 
  expect(view.el.hasAttribute("data-engaged")).toBe(false);
  view.input.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));view.input.focus();
  expect(view.el.hasAttribute("data-engaged")).toBe(true);
- // Moving between the composer's own controls keeps it.
  view.el.querySelector<HTMLElement>(".cmp-attach")!.focus();
  expect(view.el.hasAttribute("data-engaged")).toBe(true);
 });

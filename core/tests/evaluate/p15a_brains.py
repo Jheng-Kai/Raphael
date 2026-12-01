@@ -1,11 +1,3 @@
-"""One production App with a brain whose every turn is watched, for the cells of apps and skills (P15a): what the
-brain was offered, what it was told, and a moment in the middle of a turn at which the owner can do something.
-
-`A` is the API loop; `C` is a CLI whose child speaks MCP to Raphael's one authenticated server. Both
-are driven by the same `act(user, tools, results)`: it sees the owner's words, the names of the tools it was
-offered and what the tools returned so far, and answers with a final text and the calls it makes. A call is made
-whether or not the name was offered (a brain remembers a tool from earlier in the conversation), and a call that
-no tool answers comes back as an error text, as a real brain sees it."""
 import httpx
 
 from raphael_core.agent.cli.drivers import Event
@@ -20,8 +12,8 @@ JUDGE_YES = ("Send the synthetic test mail",)
 class Stage:
     def __init__(self, tmp_path, monkeypatch, brain, act):
         self.brain, self.act = brain, act
-        self.offered, self.prompts = [], []  # per round of the model: the tools it was offered, and what it was told
-        self.hook = None  # runs once, while the model is thinking, before its first answer of a turn
+        self.offered, self.prompts = [], []
+        self.hook = None
         stage = self
 
         class Api(Brain):
@@ -80,8 +72,6 @@ class Stage:
         monkeypatch.setattr("raphael_core.agent.cli.loop.Driver", Driver)
 
     def after_listing(self, work):
-        """`work` (an async function: the owner's click) happens once, after the brain was told what it may use and before
-        it uses any of it."""
         self.hook = work
 
     async def aclose(self):

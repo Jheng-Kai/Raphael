@@ -1,14 +1,7 @@
-"""The causes of a refused skill import, each in the library's own words with what the window needs to say it.
-
-A refusal is a `MemberError` whose kind leads the message and whose `detail` (`reason` first) the window reads to say the
-cause in the owner's language: which file, how large, which limit, which line. Nothing here is a limit itself.
-"""
-
 from .store import MemberError
 
 
 def size_text(number):
-    """A byte count as a person reads it: `3.2 MB`."""
     value = float(number)
     for unit in ("B", "KB", "MB", "GB"):
         if value < 1024 or unit == "GB":
@@ -22,7 +15,6 @@ def oversized_file(path, size, limit):
 
 
 def oversized_package(path, size, limit):
-    """What one import holds in memory is the only size that is bounded; `path` is the file that crossed the limit."""
     return MemberError("size", f"the files of this import come to more than {size_text(limit)} (at {path}, {size_text(size)}): "
                        "import a smaller folder", reason="package", file=path, size=size, limit=limit)
 

@@ -1,6 +1,3 @@
-"""Every reaction of the owner's to a member's reply is analysed at once by that member, on its own model, and the member
-decides whether to say something or nothing. The analysis is a turn of the member's
-own: never approval, never the owner's words, and nothing of it is left when no words are needed."""
 import asyncio
 import json
 
@@ -13,7 +10,6 @@ from .test_exchanges import exchange, team, send, finish, history  # noqa: F401
 
 
 def held(gate, answer):
-    """A model that keeps its answer until the test lets it go: the analysis is under way meanwhile."""
     async def reply(**_):
         await gate.wait()
         return answer
@@ -21,7 +17,6 @@ def held(gate, answer):
 
 
 def words(text):
-    """What a member says on a reaction, in the envelope the reaction prompt asks for."""
     return f'<reply>{text}</reply>'
 
 
@@ -53,11 +48,7 @@ def records(rig):
 
 
 def said_nothing(rig, who):
-    """What the member's thread holds: the owner's questions and its replies, and nothing that was made of a reaction."""
     return [turn.source for turn in rig.history.list(member_id=who)]
-
-
-# --- every reaction is analysed at once ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize('emoji', ['👍', '❤️', '😂', '🎉', '🙏', '✓', '?', '👎', '😡', '🤔'])
@@ -68,7 +59,6 @@ async def test_every_reaction_starts_the_members_own_analysis_at_once(setup, cli
     calls, gate = len(client.chat_calls), asyncio.Event()
     client.chats.append(held(gate, live_said('(pass)')))
     await react(rig, turn_id, emoji, who=one.id)
-    # No wait: the turn is there, running, before the model has been heard from (it shows as the member's usual presence).
     [ask] = asks(rig)
     assert (ask.status, ask.member_id, ask.question, ask.text, ask.scope) == ('running', one.id, '', '', 'private')
     assert ask.conversation_id == rig.history.get(turn_id).conversation_id
@@ -130,7 +120,6 @@ async def test_a_negative_reaction_gets_words_in_the_members_own_voice_and_model
 
 
 async def test_only_the_words_in_the_envelope_reach_the_owner_and_a_reply_with_none_says_nothing(setup, client):
-    # A model read the instruction back and wrote a note to itself before its question (#292).
     rig, team_ = setup
     one = member(team_)
     turn_id = await reply_of(rig, client, one.id)
@@ -142,7 +131,6 @@ async def test_only_the_words_in_the_envelope_reach_the_owner_and_a_reply_with_n
     [ask] = asks(rig)
     assert ask.text == '這份回報哪裡不對？告訴我是哪一段，我照你說的修正。'
     assert 'ask what was wrong' not in json.dumps(rig.history.messages([ask.id]), ensure_ascii=False)
-    # Words with no envelope are never shown: the reaction ends as a pass would.
     client.chats.append(live_said(leaked + '這份回報哪裡不對？'))
     await react(rig, turn_id, '😕', who=one.id)
     await until(lambda: len(client.chat_calls) == 3)
@@ -152,7 +140,6 @@ async def test_only_the_words_in_the_envelope_reach_the_owner_and_a_reply_with_n
 
 @pytest.mark.parametrize('window,named', [('zh-TW', 'Traditional Chinese as written in Taiwan'), ('en', 'English'), ('ja', 'Japanese')])
 async def test_the_question_about_a_reaction_is_in_the_owners_language_whatever_the_member_teaches(setup, client, window, named):
-    # A Japanese teacher asked what was wrong in Japanese because its conversation is full of it.
     rig, team_ = setup
     one = member(team_, name='小葵', role='日本語の先生', instructions='日本語を教える。例文と練習問題は日本語で。')
     client.chats.append(live_said('日本語の例文です。'))
@@ -163,21 +150,17 @@ async def test_the_question_about_a_reaction_is_in_the_owners_language_whatever_
     await react(rig, turn_id, '👎', who=one.id)
     await until(lambda: len(client.chat_calls) == calls + 1)
     system = client.chat_calls[-1]['messages'][0]['content']
-    # The instruction to follow the owner's words comes after the persona.
     assert named not in system
     assert "the language the owner writes to you in" in system and "whatever language you teach or your persona uses" in system
     assert system.index('日本語を教える') < system.index('whatever language you teach')
-    # The rule that lets a persona choose its language is not part of this prompt; it would hand the question back to Japanese.
     from raphael_core.agent.persona import REPLY_LANGUAGE
     assert REPLY_LANGUAGE not in system
 
 
 def test_an_ordinary_reply_is_in_the_language_of_the_owners_message_not_of_the_lesson():
     from raphael_core.agent.persona import REPLY_LANGUAGE
-    # The old rule followed "the owner's message or established conversation", and a conversation full of Japanese lessons won.
     assert "established conversation" not in REPLY_LANGUAGE
     assert "answer in the language of the owner's latest message, not a lesson's" in REPLY_LANGUAGE
-    # An explicit preference takes priority, then the owner's message, then the interface fallback.
     assert REPLY_LANGUAGE.startswith("Use the language specified in your own persona or the owner's instructions")
     assert "Without one, use the interface language." in REPLY_LANGUAGE
 
@@ -215,9 +198,6 @@ async def test_the_member_reads_the_emoji_in_its_place_with_the_conversation_aro
     assert note.index('先前的回覆。') > note.index('這次的回覆。')
 
 
-# --- a reaction taken back, or changed, ends the analysis and leaves nothing -------------------------------------
-
-
 async def test_a_reaction_taken_back_while_it_is_analysed_ends_the_turn_and_leaves_nothing(setup, client):
     rig, team_ = setup
     one = member(team_)
@@ -232,7 +212,6 @@ async def test_a_reaction_taken_back_while_it_is_analysed_ends_the_turn_and_leav
     gate.set()
     await settle()
     assert not asks(rig) and said_nothing(rig, one.id) == ['app'] and records(rig) == []
-    # It was never analysed: the same emoji given again is.
     client.chats.append(live_said(words('哪裡不對？')))
     await react(rig, turn_id, '👎', who=one.id)
     await until(lambda: asks(rig) and asks(rig)[0].status == 'done')
@@ -250,7 +229,6 @@ async def test_a_reaction_changed_while_it_is_analysed_ends_that_turn_and_starts
     [first] = asks(rig)
     client.chats.append(live_said(words('哪裡不對？')))
     await react(rig, turn_id, '👎', who=one.id)
-    # The first is gone at once, and one for the new emoji is under way in its place.
     [ask] = asks(rig)
     assert ask.session_id != first.session_id and ask.status == 'running'
     await until(lambda: asks(rig) and asks(rig)[0].status == 'done')
@@ -279,9 +257,6 @@ async def test_the_owner_writing_ends_an_analysis_that_is_under_way_and_is_answe
     assert not asks(rig)
 
 
-# --- once per message and emoji ----------------------------------------------------------------------------------
-
-
 async def test_a_reaction_is_analysed_once_per_message_and_emoji(setup, client):
     rig, team_ = setup
     one = member(team_)
@@ -295,7 +270,6 @@ async def test_a_reaction_is_analysed_once_per_message_and_emoji(setup, client):
         await react(rig, turn_id, '👍', who=one.id)
     await settle()
     assert len(client.chat_calls) == calls and not asks(rig)
-    # Another emoji is another reaction, and is analysed; the first one still is not analysed again.
     await react(rig, turn_id, '👎', who=one.id)
     await until(lambda: asks(rig) and asks(rig)[0].status == 'done')
     calls = len(client.chat_calls)
@@ -319,8 +293,6 @@ async def test_each_message_of_the_member_is_analysed_on_its_own(setup, client):
 
 
 async def test_a_reaction_to_a_picture_the_member_sent_is_read_as_that_picture(setup, client):
-    # A picture a member sends is a message of its own (R-UI-156): the member is told the owner reacted to
-    # the file it sent, by its name and type, never to the words of its reply.
     rig, team_ = setup
     one = member(team_)
     turn_id = await reply_of(rig, client, one.id, '兩張辦公室的圖。')
@@ -333,9 +305,6 @@ async def test_a_reaction_to_a_picture_the_member_sent_is_read_as_that_picture(s
     assert '❤️' in note and 'to this file you sent' in note and 'to this reply of yours' not in note
     assert 'The file you sent, which they reacted to' in note and 'office.png (image/png)' in note and 'Your reply they reacted to' not in note
     assert records(rig) == [('turn', f'{turn_id}:{seq}', '❤️')]
-
-
-# --- who is never analysed, and when --------------------------------------------------------------------------------
 
 
 async def test_only_a_members_own_reply_is_analysed_never_the_owners_message_or_the_analysis_itself(setup, client):
@@ -402,14 +371,10 @@ async def test_analyses_of_reactions_do_not_hold_each_other_up(setup, client):
     await react(rig, first, '👍', who=one.id)
     await until(lambda: len(client.chat_calls) == 3)
     await react(rig, second, '👎', who=one.id)
-    # Both are thought about at once, in the order they came: the second waits its turn, showing as at work.
     assert [ask.status for ask in asks(rig)] == ['running', 'running']
     gate.set()
     await until(lambda: not asks(rig))
     assert len(client.chat_calls) == 4
-
-
-# --- failures, guards and what a reaction never is --------------------------------------------------------------------
 
 
 async def test_a_failed_analysis_leaves_no_card_asks_no_other_model_and_is_made_when_given_again(setup, client):
@@ -459,9 +424,6 @@ async def test_a_pass_changes_no_memory_and_asks_nothing_of_the_owner(setup, cli
     assert not rig.conn.execute("SELECT 1 FROM agent_turns WHERE status IN ('confirm','running')").fetchone()
 
 
-# --- a group room: only the author of the reacted message -------------------------------------------------------------
-
-
 def react_room(rig, room, message, emoji, active=True):
     return rig.call('rooms.react', {'room_id': room['id'], 'message_id': message['id'], 'emoji': emoji, 'active': active})
 
@@ -471,7 +433,6 @@ async def settled_room(rig, exchange):
 
 
 async def finish_latest(rig, exchange, text):
-    """The newest turn handed to the background worker is done with `text` (the older ones may be gone with their reaction)."""
     task_id, turn = rig.background.attached[-1]
     AgentHistory(rig.conn).resolve(turn, prefix='', text=text, status='done', cost_usd=.001)
     rig.background.store.finish(task_id, 'done', prefix='', text=text, detail=None, reason=None)
@@ -507,7 +468,6 @@ async def test_a_room_reaction_is_analysed_at_once_by_its_author_only_and_a_pass
     asked = rig.background.submitted[-1]
     assert asked['member_id'] == ids[0] and '👍' in asked['text'] and 'Ready by Friday' in asked['text'] and 'never approval' in asked['text']
     assert '(pass)' in asked['text']
-    # While it thinks the room shows the member at work, as for any message (a running message of its author).
     thinking = (await history(rig, room))['messages'][-1]
     assert thinking['member_id'] == ids[0] and thinking['status'] == 'running'
     await finish_latest(rig, exchange, '(pass)')

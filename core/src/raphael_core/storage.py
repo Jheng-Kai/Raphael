@@ -1,5 +1,3 @@
-"""Owner-only local storage, shared by persistent data and private SSH endpoints."""
-
 import os
 from pathlib import Path
 
@@ -37,7 +35,6 @@ def owner_only_directory(path):
         if not advapi.ConvertSidToStringSidW(sid, c.byref(identity)):
             raise OSError("private_directory")
         try:
-            # A protected DACL replaces inherited and explicit grants; children inherit only this SID.
             descriptor = c.c_void_p()
             if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
                     f"D:P(A;OICI;FA;;;{identity.value})", 1, c.byref(descriptor), None):

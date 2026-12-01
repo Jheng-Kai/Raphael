@@ -1,13 +1,3 @@
-"""Git addresses as sources of skills, fetched by the computer's own Git (R-SKILL-33).
-
-An address that is not GitHub's own (an SSH address `git@host:group/repo.git`, `ssh://...`, or an https address of GitLab,
-Bitbucket, a company's own Git host) is cloned shallowly by the system's `git`, signing in as the owner does in a terminal: the
-keys and the agent of this account, the credential helper of this computer. Nothing is asked in the process (no prompt, no
-password dialog): a sign-in that needs one fails with the words that tell the owner what to do. The repository is data: no hook,
-no submodule and no program of it runs, and no transport but ssh and https is allowed. Its folder is read as a folder of this
-computer is (skill_sources.local), then removed unless the material is handed to Raphael.
-"""
-
 import asyncio
 import os
 import re
@@ -23,22 +13,16 @@ from .store import MemberError
 
 CLONE_SECONDS = 600
 SSH_CONNECT_SECONDS = 20
-# `git@host:group/repo.git`, with the space a person may leave after the colon and the `.git` they may leave out.
 _SCP = re.compile(r"(?P<user>[A-Za-z0-9_][\w.-]*)@(?P<host>[A-Za-z0-9][A-Za-z0-9.-]*):[ \t]*(?P<path>[\w.~+%/-]+)")
 _SSH = re.compile(r"ssh://(?:(?P<user>[A-Za-z0-9_][\w.-]*)@)?(?P<host>[A-Za-z0-9][A-Za-z0-9.-]*)(?::(?P<port>\d{1,5}))?/(?P<path>[\w.~+%/-]+)")
-# An https address is a repository when it says so (`.git`) or when its host is a forge: the first label of a company's own
-# (`gitlab.example.com`, `git.example.com`) or a well known host.
 _FORGE_LABELS = frozenset({"gitlab", "git", "gitea", "forgejo", "bitbucket", "codeberg", "bitbucket-server"})
 _FORGE_HOSTS = frozenset({"gitlab.com", "bitbucket.org", "codeberg.org", "git.sr.ht", "dev.azure.com", "ssh.dev.azure.com"})
-# What is GitHub's own is read through its API as one commit's files (skill_github.py), whatever it is called.
 _GITHUB_HOSTS = frozenset({"github.com", "www.github.com", "skills.sh", "www.skills.sh", "raw.githubusercontent.com"})
 _CREDENTIALS = re.compile(r"(?<=://)[^/@\s]+:[^/@\s]*@")
 
 
 @dataclass(frozen=True)
 class Address:
-    """A Git address: what `git clone` is given, the host it names and what the repository is called."""
-
     url: str
     host: str
     name: str
@@ -59,9 +43,6 @@ def _bad_path(path):
 
 
 def address(source):
-    """The `Address` a text names, or None when it is no Git address (a path, a GitHub or skills.sh link, a page, text). The
-    text of one line only, as a person wrote it: quotes and a space after the colon are forgiven. An https address that holds a
-    password is refused before anything runs (`git_credentials`)."""
     if not isinstance(source, str):
         return None
     text = source.strip()
@@ -87,7 +68,6 @@ def address(source):
             return None
         if url.password:
             raise MemberError("source", "leave the password or token out of the address", reason="git_credentials", host=host)
-        # A forge's own web address names the repository before its `/-/` (GitLab's `/-/tree/main`).
         path = unquote(url.path.split("/-/", 1)[0]).strip("/")
         parts = [part for part in path.split("/") if part]
         forge = host in _FORGE_HOSTS or host.split(".")[0] in _FORGE_LABELS
@@ -108,8 +88,6 @@ def is_address(source):
         return True
 
 
-# --- the clone ---------------------------------------------------------------------------------------------------------
-
 _SIGN_IN = ("permission denied", "authentication failed", "could not read username", "could not read password",
             "terminal prompts disabled", "repository not found", "access denied", "http basic", "returned error: 401",
             "returned error: 403", "returned error: 404", "not found or you don't have permission", "don't have permission",
@@ -123,17 +101,14 @@ _NETWORK = ("could not resolve", "name or service not known", "temporary failure
 
 
 def _clean(text, limit=300):
-    """The last line git said, without an address's credentials."""
     lines = [line.strip() for line in _CREDENTIALS.sub("", text or "").splitlines() if line.strip()]
     useful = [line for line in lines if not line.lower().startswith(("hint:", "warning:"))] or lines
     return (useful[-1] if useful else "")[:limit]
 
 
 def failure(stderr, where):
-    """What git's error means, as the library's own refusal: who to sign in to, which host key, which host could not be reached."""
     low = (stderr or "").lower()
     host = where.host
-    # The host key is checked before the sign-in: its refusal ends with "could not read from remote repository" too.
     if any(sign in low for sign in _HOST_KEY):
         return MemberError("source", f"{host} is not a host this computer's SSH trusts yet", reason="git_host_key", host=host)
     if any(sign in low for sign in _NETWORK) and "permission denied" not in low:
@@ -144,7 +119,6 @@ def failure(stderr, where):
 
 
 def _kill(process):
-    """End git and the programs it started (the transport of an address is one of them), on any system."""
     try:
         if os.name == "nt":
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], stdin=subprocess.DEVNULL, capture_output=True,
@@ -160,8 +134,6 @@ def _kill(process):
 
 
 def _run(args, env, timeout):
-    """One run of git with no input and no window; a seam the tests replace. The import's own token (skill_progress.py) ends it:
-    git is killed with what it started, and nothing is left running behind the owner's cancel."""
     from . import skill_progress
 
     held = skill_progress.token()
@@ -188,8 +160,6 @@ def _run(args, env, timeout):
 
 
 def _ssh_command(git, env):
-    """The ssh git is told to use: the owner's own when set (the environment or git's config), else the system's ssh that
-    never asks (BatchMode: a passphrase or a host key to accept is a failure that is said, not a prompt nobody sees)."""
     if env.get("GIT_SSH_COMMAND") or env.get("GIT_SSH"):
         return None
     try:
@@ -200,7 +170,6 @@ def _ssh_command(git, env):
 
 
 def clone(where, folder, *, seconds=CLONE_SECONDS):
-    """Clone `where` (an `Address`) shallowly into the empty `folder` with the system's git. A refusal says its cause."""
     git = shutil.which("git")
     if not git:
         raise MemberError("source", "git is not installed on this computer", reason="git_missing")
@@ -226,7 +195,6 @@ def clone(where, folder, *, seconds=CLONE_SECONDS):
 
 
 async def fetch(where, parent, *, seconds=CLONE_SECONDS):
-    """The folder `where` was cloned into, below `parent` (made if needed); nothing is left behind when it fails."""
     parent = Path(parent)
     parent.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix=where.name[:40] + "-", dir=parent))
@@ -242,7 +210,6 @@ async def fetch(where, parent, *, seconds=CLONE_SECONDS):
 
 
 async def fetch_plugin(source, parent):
-    """The whole tree of a Git address that is a plugin, as `(files, identity)` (what a refresh of a plugin set reads again)."""
     from .skill_layouts import folder_is_plugin, normalized
     from .skill_plugins import local_files
 

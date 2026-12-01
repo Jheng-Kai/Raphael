@@ -1,10 +1,3 @@
-"""A member's tool list stays the same, byte for byte, through a conversation.
-
-The list is the first block of every prompt: a list that followed the request's words, the tools
-find_tools showed or a connection that came or went started the cache again. The tools a member uses
-in most turns are listed, sorted by name; any other is found with find_tools and called with use_tool,
-so finding one never changes the list."""
-
 import json
 
 import httpx
@@ -16,7 +9,6 @@ from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.management import MANAGEMENT_TOOLS
 from .test_answering import client, setup, typed, live_said  # noqa: F401
 
-# Requests whose words used to choose different tools: none, the folders, the group chats.
 QUESTIONS = ("What is on my calendar today?", "Delete the folder Reports", "Rename the group chat Review")
 
 
@@ -79,7 +71,6 @@ async def test_a_tool_outside_the_list_is_found_and_called_while_the_list_stays(
         def create(**kwargs):
             lists.append(json.dumps(kwargs["tools"], ensure_ascii=False))
             found = kwargs["messages"][-1]["content"]
-            # The search returns what a direct call needs: the name and the whole input schema.
             assert "group_create" in found and '"parameters"' in found
             return chat("Create it.", ("use_tool", {"name": "group_create", "arguments": {"name": "Discovered"}}))
 

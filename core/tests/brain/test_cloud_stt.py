@@ -1,10 +1,3 @@
-"""Tests for `stt.transcribe`, the brain's cloud speech-to-text, called through a Router.
-
-The OpenRouter client is a fake (the last test uses the real client on an httpx.MockTransport),
-the key store is a MemoryKeyStore and the stores are real ones on an in-memory database. No test
-touches the network or a real key.
-"""
-
 import asyncio
 import base64
 import io
@@ -45,14 +38,12 @@ def wav_b64(seconds: float = 2.0, rate: int = 16_000) -> str:
 
 
 class FakeClient:
-    """Stands in for OpenRouterClient's transcribe; `delay` makes it slow."""
-
     def __init__(self):
         self.calls = []
         self.error = None
         self.delay = 0.0
         self.result = self.heard("你好世界")
-        self.later = []  # what the calls after the first hear: each a result or an error
+        self.later = []
 
     @staticmethod
     def heard(text):
@@ -140,9 +131,6 @@ def spend_rows(conn):
     ]
 
 
-# --- what is asked and what comes back --------------------------------------------------------
-
-
 async def test_the_audio_the_hints_and_the_model_of_the_settings_go_to_the_client(
     router, fake_client
 ):
@@ -153,7 +141,7 @@ async def test_the_audio_the_hints_and_the_model_of_the_settings_go_to_the_clien
     assert call["model"] == "elevenlabs/scribe-v2"
     assert call["audio_b64"] == audio
     assert call["hints"] == ["拉斐爾", "Tauri"]
-    assert call["language"] is None  # automatic
+    assert call["language"] is None
 
 
 @pytest.mark.parametrize(
@@ -166,7 +154,6 @@ async def test_a_chosen_language_goes_as_its_iso_code(router, fake_client, langu
 
 
 async def test_cantonese_goes_to_the_cloud_as_chinese(router, fake_client):
-    # OpenRouter documents ISO 639-1 codes only, and Cantonese has none.
     await transcribe(router, language="yue")
     assert fake_client.calls[0]["language"] == "zh"
 
@@ -205,9 +192,6 @@ async def test_what_it_cost_is_recorded_in_the_spend(router, conn):
     assert status["spend"]["month_usd"] == pytest.approx(0.00015)
 
 
-# --- a transcript in a script the user does not write ------------------------------------------
-
-
 async def test_an_automatic_transcript_in_a_foreign_script_is_heard_again_in_the_first_language(
     router, fake_client, conn
 ):
@@ -217,9 +201,9 @@ async def test_an_automatic_transcript_in_a_foreign_script_is_heard_again_in_the
     assert result["text"] == "開啟 GitHub"
     first, second = fake_client.calls
     assert first["language"] is None
-    assert (second["language"], second["languages"]) == ("zh", [])  # the first of the languages
+    assert (second["language"], second["languages"]) == ("zh", [])
     assert second["audio_b64"] == first["audio_b64"] and second["hints"] == first["hints"]
-    assert len(spend_rows(conn)) == 2  # both calls were paid for
+    assert len(spend_rows(conn)) == 2
 
 
 @pytest.mark.parametrize(
@@ -282,9 +266,6 @@ async def test_when_the_second_hearing_fails_the_first_transcript_stands(
         result = await transcribe(router)
     assert result["text"] == "ใครใช้ GitHub"
     assert "ใคร" not in caplog.text and "GitHub" not in caplog.text
-
-
-# --- refusals ---------------------------------------------------------------------------------
 
 
 async def test_no_key_is_not_configured_and_asks_nobody(router, fake_client, keys, conn):
@@ -350,13 +331,7 @@ async def test_nothing_of_the_audio_the_text_or_the_key_is_logged(router, fake_c
     assert KEY not in caplog.text and "秘密詞" not in caplog.text
 
 
-# --- with the real client ---------------------------------------------------------------------
-
-
 def choose_gpt_transcribe(conn) -> None:
-    """Make gpt-transcribe the speech model, as a choice from OpenRouter's list would. These tests
-    have no list to choose from (test_model_choice.py has the choosing), so the id is saved as the
-    store keeps it."""
     SettingsStore(conn).set("stt_cloud_model", "openai/gpt-transcribe")
 
 
@@ -430,7 +405,7 @@ async def test_gpt_transcribe_gets_every_chosen_language_when_automatic(conn):
         await transcribe(router, language="auto")
     assert seen[0]["provider"]["options"]["openai"]["languages"] == ["zh", "en", "ja"]
     assert "language" not in seen[0]
-    assert "language" not in seen[1]  # the others detect it themselves
+    assert "language" not in seen[1]
 
 
 async def test_no_speech_model_refuses_before_contacting_a_source(router, conn, fake_client):

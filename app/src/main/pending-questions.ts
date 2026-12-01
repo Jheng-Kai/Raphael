@@ -25,7 +25,6 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
     }
     const mounted = [...thread.querySelectorAll<HTMLElement>('[data-owner-kind="ask_owner"]')];
     const asked = mounted.filter(card => card.dataset.cardState === "asked");
-    // Ordinary reply mutations need no layout when there is no mounted question.
     const viewport = asked.length ? scroller.getBoundingClientRect() : undefined;
     cards = asked.filter(card => {
       const bounds = card.getBoundingClientRect();
@@ -52,7 +51,6 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
     const id = question.id;
     try {
       const result = await ownerQuestionBring(id);
-      // A navigation while the call was in flight must not pull the new conversation down.
       if (!current()) return;
       brought = { id, turn: result.turn_id };
       await changed();

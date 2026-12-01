@@ -1,5 +1,3 @@
-"""Edited-file evidence, one terminal recovery and bounded worker diagnostics."""
-
 import hashlib
 import os
 

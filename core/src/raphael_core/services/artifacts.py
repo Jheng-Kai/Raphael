@@ -1,5 +1,3 @@
-"""Only tool receipts backed by the attachment store become deliverable files."""
-
 import json
 
 from ..protocol import RpcError
@@ -23,8 +21,6 @@ def artifact_payload(content, store):
 
 
 def delivered_payloads(content, store):
-    """The file cards of a computer tool's result that names the files it delivered, such as the downloads a page made (#347):
-    only a file the attachment store holds is one."""
     if store is None:
         return
     try:

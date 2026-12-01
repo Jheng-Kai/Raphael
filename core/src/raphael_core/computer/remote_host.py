@@ -1,5 +1,3 @@
-"""Owned SSH Docker/socket and SOCKS forwards; no remote lifecycle commands."""
-
 import asyncio
 import re
 import sys
@@ -24,8 +22,6 @@ def ssh_args(alias):
 
 
 async def _ssh_config(alias, run):
-    """The user name and host name ssh uses for `alias`, read locally from `ssh -G` (no connection). An IP
-    without a config entry logs in as this computer's user, often not the host's account."""
     try:
         code, out, _ = await run(["ssh", "-G", checked_alias(alias)])
     except (OSError, TimeoutError):
@@ -41,15 +37,10 @@ async def _ssh_config(alias, run):
             hostname if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,252}", hostname) else "")
 
 
-# What a macOS non-interactive shell needs to find Docker Desktop's command. No `$` so no local shell expands it.
 MAC_PATH = "/usr/local/bin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 
 def repair_command(kind, alias, *, os_name="", user="", hostname=""):
-    """The one line (or config snippet) that fixes a failed check, or "" when only the owner at the host can (Docker
-    Desktop on a Mac cannot be installed over ssh). Every line is pasted into a terminal on this
-    computer and reaches the host through `ssh <alias>`: nothing is built from this app's sources, and no `$` or double
-    quote inside a quoted part keeps one meaning in PowerShell, cmd and sh."""
     from .vm import IMAGE
 
     def remote(line, tty=False):
@@ -75,13 +66,11 @@ def repair_command(kind, alias, *, os_name="", user="", hostname=""):
     if kind == "docker_access":
         return remote(f"sudo usermod -aG docker {user}", tty=True) if os_name == "linux" and user else ""
     if kind == "architecture":
-        # The next start prepares an image for this host's architecture; only the stale copy has to go.
         return remote(f"docker image rm {IMAGE}")
     return ""
 
 
 async def host_health(alias, *, run=None):
-    """Read-only noninteractive checks. Return classifications, never raw SSH diagnostics."""
     checked_alias(alias)
 
     async def execute(args):
@@ -103,9 +92,6 @@ async def host_health(alias, *, run=None):
         return {"kind": kind, "ok": False, **({"user": user} if user and kind == "ssh_key" else {}), **({"command": command} if command else {})}
 
     try:
-        # The first line says which system answers (Linux or Darwin), so the repair is the one that host needs. Only the
-        # two architectures are read after it: Docker Desktop's whole `docker info` JSON and the image's
-        # passed the 16 KiB read together, the image line was cut, and a matching arm64 host read as unsupported.
         code, out, err = await run([*ssh_args(alias), "uname -s; command -v docker >/dev/null 2>&1 || { test -x /usr/local/bin/docker -o -x /opt/homebrew/bin/docker -o -x /Applications/Docker.app/Contents/Resources/bin/docker && exit 42; exit 43; }; "
             "docker info --format '{{.Architecture}}' || exit 44; " + f"docker image inspect {IMAGE} --format '{{{{.Architecture}}}}' || exit 45"])
     except (OSError, TimeoutError):
@@ -143,7 +129,6 @@ async def host_health(alias, *, run=None):
             image = normalize(lines[1]) if len(lines) > 1 else ""
             shown = architecture if architecture in ("amd64", "arm64") else "unknown"
             if code == 45:
-                # A first start pulls and builds the image on this host by itself (vm.py `build`): not a failure.
                 checks.append({"kind": "image_pending", "ok": True})
             elif architecture and architecture == image:
                 checks.append({"kind": "architecture", "ok": True, "architecture": shown})
@@ -200,7 +185,6 @@ class RemoteSession:
         return self.directory / "docker.sock"
 
     async def _probe(self, endpoint):
-        # This also checks Docker CLI support; unsupported Windows AF_UNIX clients fail closed.
         from .vm import docker_cli
         async with asyncio.timeout(5):
             while not Path(endpoint.removeprefix("unix://")).exists():
@@ -237,7 +221,6 @@ class RemoteSession:
         self.process = None
         self.socket_endpoint = None
         if self.directory:
-            # Only remove our one socket and empty temporary directory, never a recursive tree.
             (self.directory / "docker.sock").unlink(missing_ok=True)
             self.directory.rmdir()
             self.directory = None

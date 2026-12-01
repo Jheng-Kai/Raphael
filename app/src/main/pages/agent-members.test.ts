@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-// The 拉斐爾 page with members (pages/agent.ts and members-shell.ts): picking a member loads its own
-// thread, asks it and searches it alone; its answers are plain, its composer says 「傳訊息給 <name>」
-// and has the emblem voice button; the gold card shows in the thread that asked; Raphael's thread is as it
-// was; a turn of another thread does not touch the open one; the slot of the background questions
-// sits above the composer; the details panel closes and comes back from the pill.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent, Member, MembersList, Routine } from "../types";
 
@@ -69,7 +64,6 @@ const LIST: MembersList = {
   ],
   groups: [],
 };
-/** The same roster with a chief of staff, who is a slime (Raphael is member 0 and never one), as the core lists it. */
 const withChief = (primary: number | null): MembersList => ({
   ...structuredClone(LIST),
   members: LIST.members.map(m => ({ ...m, ...(m.id === 0 ? { raphael: true as const } : {}), chief: m.id === primary })),
@@ -114,10 +108,8 @@ function mount(mode: "hold" | "toggle" = "hold", history?: PlaceHistory) {
   return agent;
 }
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
-/** Edit and Cancel live in a message's ⋯ menu (agent.ts messageMenu), not beside it. */
 const pickMessage = (scope: string, pick: "edit" | "cancel"): void => { $(`${scope} [data-act="more-message"]`).click(); $(`#app-popover [data-pick="${pick}"]`).click(); };
 let opened: ReturnType<typeof createAgent> | undefined;
-/** Opens a conversation: a slime's from the sidebar, Raphael's by the account menu's route (it is no row of the sidebar). */
 const pick = async (id: number) => {
   if (id === 0) opened!.show("raphael"); else $(`.mb-col [data-member="${id}"]`).click();
   await flush();
@@ -149,7 +141,6 @@ test.each(["owner", "watching"])("outside presses in the conversation, sidebar a
       signal("interactive", true);
     }
     const closeCount = api.desktopClose.mock.calls.length;
-    // In the floating layout the scrim receives a press over the conversation.
     for (const selector of [".mb-det-scrim", ".composer", ".mb-col", ".conversation-trigger"]) {
       const target = $(selector);
       target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
@@ -296,7 +287,7 @@ test.each(["member", "page", "room"])("the first unseen turn has its own stable 
 test("share sits in a member's conversation header, opposite the status light, and asks the member to write its template there", async () => {
   resetAsks(); api.agentAskText.mockResolvedValue({});
   const agent = mount(); await flush();
-  expect($('[data-act="share-member"]').hidden).toBe(true); // Raphael is the app's own
+  expect($('[data-act="share-member"]').hidden).toBe(true);
   await pick(3);
   const share = $('.mb-head .ra-tools [data-act="share-member"]');
   expect(share.hidden).toBe(false);
@@ -354,7 +345,6 @@ test("a delayed initial roster still opens at news before the newest history pag
 });
 
 test("a thread whose boundary is still on its way is drawn but not shown, then shown at its place once", async () => {
-  // The first place is the last: a thread seen at the bottom and then moved to the line jumped up.
   let deliver!: (list: MembersList) => void;
   const roster = structuredClone(LIST);
   Object.assign(roster.members[0], { unread: true, unread_from: 2 });
@@ -373,7 +363,6 @@ test("a page shown again takes its boundary from the roster it has, so a late ro
   api.membersList.mockImplementation(async () => structuredClone(roster));
   const agent = mount(); await flush();
   agent.hide();
-  // News came while the page was away; the roster that carries it is read again late when the page is shown.
   Object.assign(roster.members[0], { unread: true, unread_from: 2 });
   send({ type: "MembersChanged" } as MainEvent);
   await new Promise(resolve => setTimeout(resolve, 400)); await flush();
@@ -389,7 +378,6 @@ test("a page shown again takes its boundary from the roster it has, so a late ro
 });
 
 test.each([false, true])("opening unread content follows its length (long: %s)", async long => {
-  // Without an end observer the reading anchor decides following from the real scroll position.
   vi.stubGlobal("IntersectionObserver", undefined);
   const roster = structuredClone(LIST);
   Object.assign(roster.members.find(m => m.id === 3)!, { unread: true, unread_from: 31 });
@@ -402,7 +390,6 @@ test.each([false, true])("opening unread content follows its length (long: %s)",
   });
   await pick(3);
   expect(scroller.scrollTop).toBe(long ? 176 : 1500);
-  // A later draw keeps a long run at its line; a short run keeps following the bottom.
   api.agentHistoryList.mockResolvedValue({ turns: [turn(32, { member_id: 3 }), ...THREADS[3]] });
   send({ type: "AgentTurn", turn_id: 32, member_id: 3 });
   await new Promise(resolve => setTimeout(resolve, 800)); await flush();
@@ -656,7 +643,6 @@ test("the settings page folds the details panel away at any width, and leaving i
   expect($('.ms-nav [data-cat="computer"]').getAttribute("aria-current")).toBe("page");
   agent.show(); await flush();
   await vi.waitFor(() => expect(panel.hidden).toBe(false));
-  // A panel that was closed stays closed after the page.
   $('[data-det="close"]').click(); await flush();
   await vi.waitFor(() => expect(panel.hidden).toBe(true));
   agent.show("member-settings:3"); await flush();
@@ -685,11 +671,9 @@ test("a closed details panel reads nothing while work runs, and the settings pag
   const read = (): string[] => api.core.mock.calls.map(([method]) => method as string);
   expect(read()).not.toContain("memory.get");
   expect(api.membersSkillsList).not.toHaveBeenCalled(); expect(api.membersCommandsList).not.toHaveBeenCalled();
-  // The panel no longer counts skills or commands: those are the settings page's.
   await openDetails();
   expect(read()).not.toContain("memory.get"); expect(api.membersSkillsList).not.toHaveBeenCalled();
   agent.show("member-settings:3"); await flush();
-  // The page holds no memory to read, only what the member has.
   expect(read()).not.toContain("memory.get");
   expect(api.membersSkillsList).toHaveBeenCalledWith(3); expect(api.membersCommandsList).toHaveBeenCalledWith(3);
   agent.hide();
@@ -702,7 +686,6 @@ test("a restarted core receives the current viewing even with an unchanged roste
   send({ type: "CoreReady" } as unknown as MainEvent); await flush();
   expect(api.membersList).toHaveBeenCalledTimes(1);
   expect(api.membersViewing).toHaveBeenCalledExactlyOnceWith(3);
-  // The open settings page reads what the member has again for the restarted core.
   agent.show("member-settings:3"); await flush();
   api.membersSkillsList.mockClear();
   send({ type: "CoreReady" } as unknown as MainEvent); await flush();
@@ -778,7 +761,6 @@ test("an unconfigured Raphael is immediately usable, and so is an empty member",
     await pick(id);
     expect(document.querySelector('.first-bot')).toBeNull();
     expect($('.composer').hidden).toBe(false);
-    // An empty conversation is the ordinary layout: the thread (empty) and the composer in the dock, no empty page.
     expect(document.querySelector('.ra-empty')).toBeNull();
     expect($('.ra-dock .composer')).toBe($('.composer'));
     expect($('.ra-scroll').hidden).toBe(false);
@@ -920,12 +902,10 @@ const typeInto = (field: HTMLTextAreaElement, words: string): void => { field.va
 
 describe("a sent message is taken back into the composer to be edited", () => {
   const SHOT = `${"c".repeat(32)}.png`, QUOTE = { text: "Saved passage", author: "You" };
-  // The composer takes the owner's last message while its member is still thinking about it, with no bubble for it yet (R-UI-163).
   beforeEach(() => {
     api.agentHistoryList.mockImplementation(async (q: { member_id?: number; limit?: number }) => ({ turns: (q.member_id === 3
       ? [turn(31, { member_id: 3, status: "running", text: "" }), THREADS[3][1]!] : THREADS[q.member_id ?? 0]).slice(0, q.limit) }));
   });
-  /** A member's thread whose newest message carries a picture and a quote, as stored (the core hands its bytes back by id). */
   const withPicture = (): AgentTurn => {
     const original = turn(8, { member_id: 3, session_id: "saved", status: "running", text: "", attachments: [{ id: SHOT, name: "shot.png", mime: "image/png", size: 6 }], quote: QUOTE });
     api.agentHistoryList.mockImplementation(async ({ member_id }: { member_id?: number }) => ({ turns: member_id === 3 ? [original] : [] }));
@@ -947,11 +927,9 @@ describe("a sent message is taken back into the composer to be edited", () => {
     expect($(".cmp-quote .quote-text").textContent).toBe("Saved passage");
     expect($(".composer").hasAttribute("data-replacing")).toBe(true);
     expect($<HTMLButtonElement>(".cmp-send").disabled).toBe(false);
-    // The original bubble, its picture and its quote are gone from the thread at once; the member still thinking about it stays.
     expect(document.querySelector('[data-id="8"] .owner-message')).toBeNull();
     expect(document.querySelector('[data-id="8"] .me-files')).toBeNull();
     expect(document.querySelector('[data-id="8"] .live-presence')).not.toBeNull();
-    // Nothing was sent or taken back from the core, and the stored message is untouched.
     expect(api.agentAskText).not.toHaveBeenCalled();
     expect(api.agentRetract).not.toHaveBeenCalled();
     expect(original.attachments).toEqual([{ id: SHOT, name: "shot.png", mime: "image/png", size: 6 }]);
@@ -973,14 +951,12 @@ describe("a sent message is taken back into the composer to be edited", () => {
     const agent = mount(); await flush(); await pick(3);
     pickMessage('[data-id="8"]', 'edit'); await flush();
     typeInto(box(), "corrected");
-    // Shift+Enter is the editor's (the next line), not a send.
     press(box(), "Enter", { shiftKey: true });
     expect(api.agentAskText).not.toHaveBeenCalled();
     expect(press(box(), "Enter").defaultPrevented).toBe(true); await flush();
     expect(api.agentAskText).toHaveBeenCalledTimes(1);
     expect(api.agentAskText).toHaveBeenCalledWith("corrected", [{ name: "shot.png", mime: "image/png", data: btoa("pixels") }], 3, expect.objectContaining({ replaceTurnId: 8, quote: QUOTE }));
     expect(api.agentRetract).not.toHaveBeenCalled();
-    // On its way the edit stands in the message's place, once; the composer is empty and no longer marks a replacement.
     expect(document.querySelector('[data-id="8"]')).toBeNull();
     expect(document.querySelectorAll(".is-pending").length).toBe(1);
     expect($(".is-pending .message-text").textContent).toBe("corrected");
@@ -1094,7 +1070,6 @@ describe("a sent message is taken back into the composer to be edited", () => {
     expect(box().value).toBe("");
     expect($(".composer").hasAttribute("data-replacing")).toBe(false);
     expect($('[data-id="31"] .owner-message .bubble').textContent).toContain("問題 31");
-    // The words emptied before leaving give it up in the same way.
     pickMessage('[data-id="31"]', 'edit'); await flush();
     typeInto(box(), "");
     await pick(4); await pick(3);
@@ -1142,7 +1117,6 @@ test("Escape twice is Stop and a turn that showed a reply stays, the core takes 
   expect(api.agentStop).not.toHaveBeenCalled();
   expect($(".cmp-voice").dataset.cancelArmed).toBe("true");
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await flush();
-  // It only stops: never the message's own take-back (`agentRetract` removed a message its member had answered), and nothing is put in the composer.
   expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0);
   expect(api.agentRetract).not.toHaveBeenCalled();
   expect(input.value).toBe("");
@@ -1183,17 +1157,14 @@ test("editing a legacy attachment without a stored copy requires reattachment, w
 test.each(["edit", "cancel", "regenerate"])("%s after reload retrieves stored files and preserves the quote in its member thread", async action => {
   const id = `${"a".repeat(32)}.csv`;
   const quote = { text: "Saved passage", author: "You" };
-  // 編輯 takes a message its member is still thinking about into the composer (R-UI-163); 重新產生 is a finished reply's.
   const original = turn(8, { member_id: 3, session_id: "saved", status: action === "regenerate" ? "done" : "running", ...(action === "edit" ? { text: "" } : {}),
     attachments: [{ id, name: "report.csv", mime: "text/csv", size: 6 }], quote });
   api.agentHistoryList.mockImplementation(async ({ member_id }: { member_id?: number }) => ({ turns: member_id === 3 ? [original] : [] }));
   api.core.mockImplementation(async (method: string) => method === "attachments.get" ? { mime: "text/csv", data: btoa("report") }
     : method === "attachments.info" ? { mime: "text/csv", size: 6 } : { questions: [] });
   const agent = mount(); await flush(); await pick(3);
-  // Edit, Cancel and Regenerate all live in the message's ⋯ menu.
   $(`[data-id="8"] ${action === "regenerate" ? ".ra" : ".me"} [data-act="more-message"]`).click(); await flush();
   $(`[data-pick="${action}"]`).click(); await flush();
-  // 重新產生 sends the message's files as the stored copies they are, in the message's own place, never their bytes again.
   if (action === "regenerate") {
     expect(api.core).toHaveBeenCalledWith("attachments.info", { id });
     expect(api.core).not.toHaveBeenCalledWith("attachments.get", expect.anything());
@@ -1247,7 +1218,6 @@ test("a selected member reply travels separately, renders on the pending bubble,
   const message = $('[data-id="31"] .ra .message-text');
   const range = document.createRange(); range.selectNodeContents(message);
   range.getClientRects = () => [{ left: 100, right: 200, top: 100, bottom: 120, width: 100, height: 20 }] as unknown as DOMRectList;
-  // Selecting words in a message takes the focus out of the field (the composer stays in the dock, so nothing else moves it).
   (document.activeElement as HTMLElement | null)?.blur();
   const selection = document.getSelection()!; selection.removeAllRanges(); selection.addRange(range);
   document.dispatchEvent(new Event("selectionchange"));
@@ -1455,10 +1425,8 @@ test("a roster that moves only a last line, a step or an unread mark starts no L
   }
   expect(library()).toBe(0);
   expect(api.membersSkillsList).not.toHaveBeenCalled(); expect(api.membersCommandsList).not.toHaveBeenCalled();
-  // Only the words of the face's tooltip follow the step, on the face where it stands.
   expect(touched.map(record => record.target.nodeName + ":" + record.attributeName)).toEqual(Array(5).fill("SPAN:data-tooltip"));
   expect($('.mb-col [data-member="3"]').textContent).toContain("Checking 5");
-  // What the panel shows moved: it is drawn and the Library is read once.
   api.membersList.mockResolvedValue({ ...LIST, members: LIST.members.map(m => m.id === 3 ? { ...m, name: "Renamed" } : m) });
   send({ type: "MembersChanged" }); await vi.advanceTimersByTimeAsync(400); await flush();
   expect($(".mb-who b").textContent).toBe("Renamed");
@@ -1486,7 +1454,6 @@ describe("Raphael's thread", () => {
     await flush();
     expect([...document.querySelectorAll(".mb-col .mb-list .mb-row b")].map((b) => b.textContent)).toEqual(["日文老師", "行程管家"]);
     expect($('.mb-col [data-member="3"] .mb-row-p').textContent).toBe("今天的單字");
-    // no thread but the open one is read
     expect(api.agentHistoryList.mock.calls.every(([q]) => q.member_id === undefined)).toBe(true);
   });
 });
@@ -1518,7 +1485,6 @@ describe("a member's thread", () => {
     expect(thread.textContent).not.toContain("《");
     expect(thread.querySelector(".tn .ans")!.textContent).toBe("10 題已送出");
     expect(thread.querySelector(".chat-message .routine-origin")!.textContent).toBe("例行任務 · 每天的單字");
-    // a routine's prompt is no bubble of the owner's
     expect(thread.querySelector('[data-id="30"] .bubble')).toBeNull();
     expect($('.mb-col [data-member="3"]').getAttribute("aria-current")).toBe("true");
   });
@@ -1546,7 +1512,6 @@ describe("a member's thread", () => {
     button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(api.agentVoice).toHaveBeenLastCalledWith("down", 3);
     send({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
-    // Releasing after changing threads must keep the original press's target.
     await pick(4);
     document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
     expect(api.agentVoice).toHaveBeenLastCalledWith("up", 3);
@@ -1607,7 +1572,6 @@ describe("a member's thread", () => {
     const button=$(".cmp-voice");
     send({type:"Dictation",phase:"listening",agent:true,member_id:3});
     expect(button.classList.contains("vm-away")).toBe(false);
-    // Speaking: the one button is the send glyph, labelled 送出; pressing it sends what was said.
     expect(button.getAttribute("aria-label")).toBe("送出");expect(button.querySelector(".cmp-plane")).not.toBeNull();expect(button.querySelector(".av")).toBeNull();expect($(".composer").dataset.taskState).toBe("recording");
     expect(button.tagName).toBe("BUTTON");expect((button as HTMLButtonElement).disabled).toBe(false);
     send({type:"Hotkey",kind:"cancel_key"});
@@ -1692,7 +1656,6 @@ describe("a member's thread", () => {
     await flush();
     send({ type: "AgentQuestion", id: "c-1", prefix: "問", text: "寄出這封信？", tier: "T2", timeout_ms: 60_000 });
     expect($(".ask-card-host").hidden).toBe(false);
-    // a member asks in plain words
     expect($(".ask-q").textContent).toBe("寄出這封信？");
     await pick(4);
     expect($(".ask-card-host").hidden).toBe(true);
@@ -1713,7 +1676,6 @@ describe("a member's thread", () => {
     await pick(0);
     expect($(".ask-card-host").hidden).toBe(false);
     expect($(".ask-q").textContent).toBe("要關燈嗎");
-    // what is typed in a member's thread later does not take Raphael's question along
     api.agentAskText.mockImplementation(() => new Promise<void>(() => {}));
     await pick(3);
     $<HTMLTextAreaElement>(".cmp-input").value = "考我";
@@ -1818,7 +1780,6 @@ describe("a member's thread", () => {
     await pick(4);
     const line = $<HTMLElement>('.exchange-event[data-exchange="42"]');
     expect(line.textContent!.replace(/\s+/g, " ").trim()).toBe("與 拉斐爾 的 2 則訊息");
-    // Neither the owner's bubble nor the answer stands in the thread: both are read in the conversation view.
     expect(document.querySelector('.tn[data-id="42"] .me')).toBeNull();
     expect(document.querySelector('.tn[data-id="42"]')!.textContent).not.toContain("下午兩點以後");
     line.querySelector<HTMLElement>(".event-count")!.click();
@@ -2212,10 +2173,6 @@ test("a metadata-only reply update does not force latest again", async () => {
   agent.hide();
 });
 
-/**
- * The core as an edit meets it: it removes the message it replaces and writes the edit with that message's id and time
- * (`place`), or, as a core that does not keep places does, at the end with the next id. The call lasts until the answer.
- */
 function editingCore(initial: AgentTurn[], where: "in place" | "at the end") {
   let rows = [...initial], newest = Math.max(...rows.map(item => item.id)), release!: () => void;
   api.agentHistoryList.mockImplementation(async (q: { member_id?: number; limit?: number; after_id?: number; turn_ids?: number[] }) => {
@@ -2238,14 +2195,9 @@ function editingCore(initial: AgentTurn[], where: "in place" | "at the end") {
   return { answer: () => release() };
 }
 const routineTurn = (id: number, question: string): AgentTurn => turn(id, { member_id: 3, source: "routine", route: "routine", prefix: "", question, text: `${question} done` });
-/** The lines of the thread, in order: a turn by its id, a message on its way as "pending". */
 const lineIds = (): string[] => [...document.querySelectorAll<HTMLElement>(".thread > .tn:not(.tn-presence)")].map(line => line.classList.contains("is-pending") ? "pending" : line.dataset.id ?? "?");
 const settle = async (): Promise<void> => { await new Promise(resolve => setTimeout(resolve, 600)); await flush(); };
 
-/**
- * The owner's message 31 as each editor takes it (R-UI-163): one its member is still thinking about goes into the composer, one it
- * answered is edited in its own bubble. Both send the same edit, which stands where the message stood.
- */
 type Flow = "composer" | "bubble";
 const FLOWS: Flow[] = ["composer", "bubble"];
 const message31 = (flow: Flow): AgentTurn => flow === "composer" ? turn(31, { member_id: 3, status: "running", text: "" }) : turn(31, { member_id: 3, text: "ans 31" });
@@ -2264,11 +2216,9 @@ describe("an edited message stands where its message stood", () => {
     const agent = mount(); await flush(); await pick(3);
     expect(lineIds()).toEqual(["30", "31", "32", "33"]);
     await editAndSend(31, "corrected", flow);
-    // On its way: the edit stands where the message stood, with the routine turns after it, and nothing is waiting at the end.
     expect(lineIds()).toEqual(["30", "pending", "32", "33"]);
     expect($(".tn.is-pending .message-text").textContent).toBe("corrected");
     await settle();
-    // The core has written it: the edit's own turn, where the message stood (a core that appends writes it at the end).
     expect(lineIds()).toEqual(where === "in place" ? ["30", "31", "32", "33"] : ["30", "32", "33", "34"]);
     expect(document.querySelectorAll(".is-pending").length).toBe(0);
     expect([...document.querySelectorAll(".thread .owner-message .message-text")].filter(node => node.textContent === "corrected")).toHaveLength(1);
@@ -2284,7 +2234,6 @@ describe("an edited message stands where its message stood", () => {
     const agent = mount(); await flush(); await pick(3);
     await editAndSend(31, "corrected", flow);
     await settle();
-    // The member is answering: the message is on screen, once, with the new words.
     expect(lineIds()).toEqual(["30", "31"]);
     expect($('[data-id="31"] .owner-message .message-text').textContent).toBe("corrected");
     core.answer(); await flush(); await settle();
@@ -2303,8 +2252,6 @@ describe("an edited message stands where its message stood", () => {
   });
 });
 
-// ---------- reordering the sidebar (R-SIDE-03) ----------
-
 describe("a row or a folder dropped on the sidebar", () => {
   const FOLDERS: MembersList = {
     members: [member(0, { name: "拉斐爾" }), member(3, { group_id: 1, position: 0 }), member(4, { group_id: 1, position: 1 }), member(5, { group_id: 1, position: 2 }), member(6, { group_id: 2, position: 2 }), member(7, { position: 4 })],
@@ -2313,7 +2260,6 @@ describe("a row or a folder dropped on the sidebar", () => {
   let core: MembersList;
   const order = (folder: number): number[] => [...document.querySelectorAll<HTMLElement>(`.mb-col .mb-sec[data-group="${folder}"] [data-member-item]`)].map(row => Number(row.dataset.memberItem));
   const folders = (): string[] => [...document.querySelectorAll<HTMLElement>('.mb-col .mb-sec[data-group]:not([data-group="none"]):not([data-group="hidden"])')].map(section => section.dataset.group!);
-  /** What the core does to a place: members/store.py `_move`. */
   const move = <T extends { id: number; position: number }>(items: T[], id: number, position: number): void => {
     const rest = items.filter(item => item.id !== id).sort((a, b) => a.position - b.position || a.id - b.id);
     rest.splice(Math.min(position, rest.length), 0, items.find(item => item.id === id)!);
@@ -2322,7 +2268,6 @@ describe("a row or a folder dropped on the sidebar", () => {
   const place = (element: Element, top: number, height: number): void => {
     (element as HTMLElement).getBoundingClientRect = () => ({ top, bottom: top + height, height, left: 0, right: 240, width: 240, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
   };
-  /** The rows and folders where the window would draw them: a heading 30 px high, then each row 40 px under the one before. */
   const lay = (): Map<Element, number> => {
     const tops = new Map<Element, number>();
     let top = 100;
@@ -2335,7 +2280,6 @@ describe("a row or a folder dropped on the sidebar", () => {
     }
     return tops;
   };
-  /** The pointer takes `source` and lets go over the upper half of `destination`. */
   const drop = (source: string, destination: string): void => {
     const tops = lay(), target = $(destination);
     $(source).dispatchEvent(new Event("dragstart", { bubbles: true, cancelable: true }));
@@ -2371,13 +2315,11 @@ describe("a row or a folder dropped on the sidebar", () => {
     const faces = Object.fromEntries([3, 4, 5].map(id => [id, $(`.mb-col [data-member-item="${id}"] svg.slime`)]));
     const listReads = api.membersList.mock.calls.length, libraryReads = asked("members.library");
     drop('.mb-col [data-member-item="3"]', '.mb-col [data-group="1"] [data-member-item="5"]');
-    // Before the core has heard anything.
     expect(order(1)).toEqual([4, 3, 5]);
     await flush();
     expect(api.membersUpdate).toHaveBeenCalledTimes(1);
     expect(api.membersUpdate).toHaveBeenCalledWith(3, { position: 1 });
     for (const id of [4, 5]) expect($(`.mb-col [data-member-item="${id}"]`)).toBe(rows[id]);
-    // The core's own change event arrives before its answer: it is not read over the move.
     send({ type: "MembersChanged" }); await flush();
     expect(api.membersList.mock.calls.length).toBe(listReads);
     expect(order(1)).toEqual([4, 3, 5]);
@@ -2387,7 +2329,6 @@ describe("a row or a folder dropped on the sidebar", () => {
     expect(order(1)).toEqual([4, 3, 5]);
     for (const id of [3, 4, 5, 6]) expect($(`.mb-col [data-member-item="${id}"]`)).toBe(rows[id]);
     for (const id of [3, 4, 5]) expect($(`.mb-col [data-member-item="${id}"] svg.slime`)).toBe(faces[id]);
-    // The panel's Library was not read again, and the one request is all the core was asked to save.
     expect(asked("members.library")).toBe(libraryReads);
     expect(api.membersUpdate).toHaveBeenCalledTimes(1);
     agent.hide();
@@ -2541,7 +2482,6 @@ describe("Raphael apart from the slimes", () => {
     api.membersList.mockResolvedValue(roster(3, [3]));
     send({ type: "MembersChanged" } as MainEvent); await flush(); await flush();
     expect(pillName()).toBe("日文老師");
-    // The core's events are read at most once in 300 ms.
     await new Promise(resolve => setTimeout(resolve, 350));
     api.membersList.mockResolvedValue(roster(null, []));
     send({ type: "MembersChanged" } as MainEvent); await flush(); await flush();

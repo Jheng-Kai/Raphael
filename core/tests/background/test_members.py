@@ -1,7 +1,3 @@
-"""Tests for the tasks of the members of the owner's team in the background: a member's task runs in
-its persona, with only the tools it was given and the team tool to ask Raphael; its report stays in
-its thread, plain, and is never said on the overlay; a routine's run likewise."""
-
 import json
 import pytest
 
@@ -16,9 +12,6 @@ MEMBER = Speaker(id=5, name="小研究", role="查資料", instructions="PRIVATE
 
 
 class Team:
-    """The team as the worker sees it: who a member is, and the team tools, which note what they
-    were asked."""
-
     def __init__(self):
         self.asked = []
 
@@ -92,12 +85,10 @@ async def test_a_members_task_runs_as_the_member_and_asks_raphael_with_the_team_
     system = first["messages"][0]["content"]
     assert "You are 小研究" in system and "PRIVATE-INSTRUCTIONS" in system
     assert "background worker" not in system
-    # Stored member tool lists no longer limit capabilities.
     offered = {t["function"]["name"] for t in first["tools"]}
     assert {"weather", "web_search", "web_read", "local_time", "ask_member"} <= offered
     assert "create_member" not in offered
     assert team.asked == [(MEMBER.id, "ask_member", {"member": "拉斐爾", "request": "主人住哪裡？"}, "zh-TW", "s1")]
-    # Its report is in its thread, plain, and never said on the overlay.
     assert rig.reports() == []
     resolved = AgentHistory(conn).get(turn_id)
     assert (resolved.prefix, resolved.text, resolved.member_id) == ("", "資料都整理好了。\n共三筆。", MEMBER.id)
@@ -111,7 +102,7 @@ async def test_a_routines_run_of_raphaels_is_quiet_too(make_rig, conn):
     )
     task = await ended(rig, task_id)
     assert (task.state, task.routine_id, task.report_prefix) == ("done", 1, "告")
-    assert rig.reports() == []  # in its thread only
+    assert rig.reports() == []
     await until(lambda: not rig.service.activity.running)
     activity = [data['state'] for method, data in rig.notifications if method == 'member.activity']
     assert activity == ['waiting', 'thinking', 'done', 'idle']
@@ -155,7 +146,6 @@ async def test_a_request_handed_over_from_an_exchange_asks_no_further_than_it_co
     team = Team()
     rig.service.use_team(team, team.tool)
     rig.client.replies.append(plain_report())
-    # Asked by Raphael, who was asked by another: at the end of the chain, it may ask nobody.
     asked = MEMBER.asked_by(Speaker(id=7, depth=1, chain=frozenset({0})))
     task_id = rig.service.submit(
         session_id="s", text="x", language="zh-TW", model="m", member_id=MEMBER.id, asked_by=asked
@@ -180,7 +170,6 @@ async def test_room_speech_and_retry_keep_only_coordination_tools(make_rig, conn
     rig.client.replies.append(plain_report())
     await ended(rig, task_id)
     assert {t["function"]["name"] for t in rig.client.chat_calls[0]["tools"]} == {"handoff", "room_post", "ask_member", "work_status"}
-    # A restart or retry must retain the room boundary without an in-memory chain.
     conn.execute("UPDATE worker_tasks SET state = 'failed' WHERE id = ?", (task_id,))
     rig.client.replies.append(plain_report())
     retry = await rig.service._rerun({"task_id": task_id})

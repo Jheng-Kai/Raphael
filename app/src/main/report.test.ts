@@ -7,7 +7,6 @@ const now = Date.parse("2026-10-17T21:42:00+08:00");
 
 afterEach(() => setLocale("zh-TW"));
 
-/** A `status.get` result: how OpenRouter is, what this month cost and the monthly limit. */
 function status(openrouter: Partial<Status["openrouter"]>, month: number, limit: number): Status {
   return {
     openrouter: {
@@ -117,7 +116,6 @@ describe("the budget", () => {
   });
 
   test("the predicted day can be in the next month", () => {
-    // 29.5 of 30 on the 31st: US$0.95 a day, 0.5 left, so the next day
     const lateOctober = Date.parse("2026-10-31T21:42:00+08:00");
     expect(buildReport(status({ state: "ok" }, 29.5, 30), lateOctober).text).toContain("11 月 1 日會用完");
   });

@@ -1,9 +1,3 @@
-"""Ephemeral member activity. Only this module chooses and publishes a state.
-
-Scopes follow the real work, including child tasks, and discard all their steps on
-exit. No database state or provider content is retained across core restarts.
-"""
-
 import asyncio
 import sqlite3
 from contextlib import contextmanager
@@ -11,8 +5,6 @@ from contextvars import ContextVar
 from functools import wraps
 
 
-# First match wins. Unknown service/CLI tools do ordinary work; never infer a
-# computer action merely because a tool runs on the owner's host.
 TOOL_STATES = (
     ("computer", ("computer__", "mcp:computer-", "mcp__computer__"), ("computer",)),
     ("searching", (), ("web_search", "web_read", "read_attachment",
@@ -24,7 +16,6 @@ _CURRENT = ContextVar("member_activity", default=None)
 
 
 def tool_state(name):
-    # CLI MCP stream names include their server prefix.
     name = str(name)
     short = name.rsplit("__", 1)[-1].rsplit("/", 1)[-1]
     for state, prefixes, names in TOOL_STATES:
@@ -172,7 +163,6 @@ def step(name, run=None):
 
 
 class StreamSteps:
-    """Pair CLI stream steps by call ID, including duplicate Claude start packets."""
     def __init__(self, scope):
         self.scope = scope
         self.steps = {}
@@ -205,7 +195,6 @@ class StreamSteps:
 
 
 def tool_step(name, *, scope=None):
-    """Observe an existing async tool boundary without duplicating exit handling."""
     def decorate(function):
         @wraps(function)
         async def observed(*args, **kwargs):
@@ -216,7 +205,6 @@ def tool_step(name, *, scope=None):
 
 
 def member_turn(member, *, status=None, waiting=None):
-    """Observe a service boundary; its existing result/history remains authoritative."""
     def decorate(function):
         @wraps(function)
         async def observed(self, *args, **kwargs):
@@ -229,7 +217,7 @@ def member_turn(member, *, status=None, waiting=None):
                     try:
                         turn = self._history.get(result["turn_id"]) if result.get("turn_id") else None
                     except sqlite3.Error:
-                        turn = None  # Activity must not break a reply whose history could not be written.
+                        turn = None
                     if turn:
                         ending = turn.status
                 else:

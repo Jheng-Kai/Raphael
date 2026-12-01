@@ -1,23 +1,3 @@
-"""The router: what kind of request was spoken, and what it needs.
-
-Jev (`typesafe/jev-1.14`, OpenRouter's decisions endpoint) classifies in about half a second for a
-fraction of a cent. One request asks everything at once: the `route` (command, answer, operate,
-delegate, discuss, chat or unclear), which fixed `command` it is if it is one, and whether answering needs
-the weather, a web search or the time. The language model (the `agent_model` setting) answers the
-same questions as JSON when Jev fails or is unsure. Jev is always asked first: there is no setting
-to skip it, since the language model alone is slower and costs more for the same decision.
-
-- Jev gets about 2.5 s in all. A timeout or a server error is asked once more in what is left of
-  that; anything else (no key, no credit, a rate limit, no network, a bad request) is not, since
-  asking again would not change it.
-- A route Jev is less than CONFIDENCE_FLOOR sure of is not taken, nor a command, when the route is
-  a command; the language model decides instead. A key or a balance Jev cannot use fails the
-  request at once: the language model would fail the same way.
-- Every call that was answered is paid for, and written to the ledger, whether it was taken or not.
-
-Nothing here logs what the user said, or Jev's or the model's answers.
-"""
-
 import asyncio
 import copy
 import logging
@@ -36,27 +16,17 @@ from .ledger import Ledger
 logger = logging.getLogger(__name__)
 
 JEV_MODEL = "typesafe/jev-1.14"
-# A route (and a command) Jev is less sure of than this is not taken.
 CONFIDENCE_FLOOR = 0.55
 JEV_TOTAL_S = 2.5
 JEV_FIRST_ATTEMPT_S = 1.6
-# A second try is not made with less time than this left: it could not answer.
 JEV_MIN_RETRY_S = 0.1
-# The language model classifying, in all.
 LUNA_ROUTE_S = 6.0
 _LUNA_ROUTE_MAX_TOKENS = 160
-# A `noul` answer is a number: from this up it means true.
 _NOUL_TRUE = 0.5
-# The kinds of OpenRouterError that are asked again: no answer in time, or a 5xx.
 _RETRIED = ("timeout", "server")
-# The failures Jev and the language model share: a second try with the model would fail alike.
 _SHARED_FAILURES = ("auth", "credits")
 
 ROUTES = ("command", "answer", "operate", "delegate", "discuss", "chat", "unclear")
-# What each route means, as it was worded for Jev and verified live (zh and ja requests route right
-# with these). `operate` came later, with the run on the owner's desktop (`raphael_core.computer`),
-# and has not been checked against Jev live yet: a request Jev is unsure of goes to the language
-# model, which reads the same words.
 ROUTE_CRITERIA = {
     "command": "A one-step action on this computer that a fixed command covers: open any "
     "website, app or Windows settings page (or search on a site), change the volume, pause or "
@@ -109,7 +79,6 @@ _FLAG_NAMES = tuple(_FLAGS)
 
 
 def build_questions() -> dict[str, dict]:
-    """The questions Jev is asked about every request. A copy each time."""
     questions: dict[str, dict] = {
         "route": {
             "type": "choice",
@@ -138,8 +107,6 @@ def build_questions() -> dict[str, dict]:
 
 
 def build_state(text: str, background: str | None = None, context: str = "") -> dict:
-    """The state Jev's questions are about: the request and, when there are tasks in the
-    background, one short line about them (`background.brief.background_line`)."""
     state = {"utterance": text}
     if background:
         state["background"] = background
@@ -150,16 +117,14 @@ def build_state(text: str, background: str | None = None, context: str = "") -> 
 
 @dataclass(frozen=True)
 class RouteDecision:
-    route: str  # one of ROUTES
-    command: str = NONE  # a name of COMMANDS, or NONE; only a command route has one
+    route: str
+    command: str = NONE
     needs_weather: bool = False
     needs_search: bool = False
     needs_time: bool = False
-    # What the speaker asked to open (a site, an app, a settings page), as it was heard; only a
-    # command `open` has one.
     target: str | None = None
-    source: str = "jev"  # "jev", "luna", or "local" (no model at all)
-    confidence: float | None = None  # of the route, when Jev gave one
+    source: str = "jev"
+    confidence: float | None = None
 
 
 def _is_number(value: Any) -> bool:
@@ -167,8 +132,6 @@ def _is_number(value: Any) -> bool:
 
 
 def _choice(answer: Any, options: tuple[str, ...]) -> tuple[str, float] | None:
-    """`(option, confidence)` of a `choice` answer. The answer's `type` is checked when it has one,
-    but not required: the keys say what it is."""
     if not isinstance(answer, Mapping) or answer.get("type", "choice") != "choice":
         return None
     picked, confidence = answer.get("choice"), answer.get("confidence")
@@ -178,8 +141,6 @@ def _choice(answer: Any, options: tuple[str, ...]) -> tuple[str, float] | None:
 
 
 def _flag(answer: Any) -> bool | None:
-    """Whether a `noul` answer is true: its number is from one half up (a plain true or false is
-    taken as it is). The answer's `type` is checked when it has one."""
     if not isinstance(answer, Mapping) or answer.get("type", "noul") != "noul":
         return None
     value = answer.get("noul")
@@ -189,8 +150,6 @@ def _flag(answer: Any) -> bool | None:
 
 
 def parse_answers(answers: Any, floor: float) -> RouteDecision | None:
-    """Jev's answers as a decision, or None when they are not the answers that were asked for or
-    when the route (or the command, for a command) is one Jev is less than `floor` sure of."""
     if not isinstance(answers, Mapping):
         return None
     route = _choice(answers.get("route"), ROUTES)
@@ -216,12 +175,8 @@ def parse_answers(answers: Any, floor: float) -> RouteDecision | None:
 @dataclass
 class JevOutcome:
     decision: RouteDecision | None
-    # Why there is no decision: an OpenRouterError kind ("timeout", "server", "auth", ...),
-    # "unsure" (answered, but not sure enough) or "bad_response".
     failure: str | None = None
 
-
-# --- the language model as the router -----------------------------------------------------------
 
 CLASSIFY_SCHEMA = {
     "type": "object",
@@ -312,11 +267,9 @@ _OPEN_SYSTEM_PROMPT = for_this_system(_OPEN_SYSTEM_PROMPT)
 
 @dataclass(frozen=True)
 class OpenAnswer:
-    """What the language model made of a request to open something."""
-
-    kind: str  # one of OPEN_KINDS
-    name: str  # the app, copied from the list, or the site's name
-    url: str  # the address of a site or a search; empty for an app
+    kind: str
+    name: str
+    url: str
 
 
 def _text_or_none(value: Any) -> str | None:
@@ -324,7 +277,6 @@ def _text_or_none(value: Any) -> str | None:
 
 
 def parse_classification(data: Any) -> RouteDecision | None:
-    """The language model's JSON as a decision, or None when it names no route."""
     if not isinstance(data, Mapping) or data.get("route") not in ROUTES:
         return None
     route = data["route"]
@@ -342,12 +294,6 @@ def parse_classification(data: Any) -> RouteDecision | None:
 
 
 class Router:
-    """Decides what a request is. `client` is the OpenRouter client.
-
-    `jev_total_s`, `jev_first_s` and `luna_s` are the time Jev gets in all, the most its first try
-    may take, and the time the language model gets; `clock` is a monotonic clock in seconds.
-    """
-
     def __init__(
         self,
         client: OpenRouterClient,
@@ -368,13 +314,9 @@ class Router:
     async def classify(
         self, text: str, model: str, ledger: Ledger, background: str | None = None, *, context: str = ""
     ) -> RouteDecision:
-        """What `text` is: Jev's decision if Jev is sure, else the language model's `model`.
-        `background` is one line about the tasks in the background, if there are any. AgentFailure
-        (of a kind) when nothing decides."""
         if isinstance(self._client, ProviderRouter) and self._client.registry.settings.get("router_model"):
             return await self.ask_luna(text, model, ledger, background, context=context)
         if model.startswith("@"):
-            # Jev is an OpenRouter-only alpha API. Other providers need no OpenRouter key.
             return await self.ask_luna(text, model, ledger, background, context=context)
         outcome = await self.ask_jev(text, ledger, background, context=context)
         if outcome.decision is not None:
@@ -387,8 +329,6 @@ class Router:
     async def ask_jev(
         self, text: str, ledger: Ledger, background: str | None = None, *, context: str = ""
     ) -> JevOutcome:
-        """Put the questions to Jev: once, and once more after a timeout or a server error if
-        there is time. Never raises for a failure of the call; the outcome says why."""
         deadline = self._clock() + self._jev_total_s
         failure = "timeout"
         for attempt in (1, 2):
@@ -415,15 +355,13 @@ class Router:
                 if error.kind in _RETRIED:
                     continue
                 return JevOutcome(None, failure)
-            except Exception as exc:  # whatever else the client lets out
+            except Exception as exc:
                 logger.warning("Jev failed unexpectedly: %s", type(exc).__name__)
                 return JevOutcome(None, "bad_response")
             ledger.add(model=self._jev_model, cost_usd=decision.cost_usd, ms=decision.latency_ms)
             taken = parse_answers(decision.answers, CONFIDENCE_FLOOR)
             if taken is not None:
                 return JevOutcome(taken)
-            # Answered, but not sure enough, or not what was asked: told apart by reading again
-            # without a floor.
             valid = parse_answers(decision.answers, 0.0) is not None
             return JevOutcome(None, "unsure" if valid else "bad_response")
         return JevOutcome(None, failure)
@@ -431,10 +369,6 @@ class Router:
     async def resolve_open(
         self, text: str, names: list[str], model: str, ledger: Ledger
     ) -> OpenAnswer | None:
-        """What the language model makes of the request `text` to open something, shown the
-        `names` of the apps of the Start menu; None if it makes nothing of it (or nothing it
-        answered can be read). AgentFailure if the model fails. The address it gives is not yet
-        to be trusted: `opening.validate_url` decides."""
         listed = "\n".join(names)
         completion = await self._complete(
             model,
@@ -458,8 +392,6 @@ class Router:
     async def ask_luna(
         self, text: str, model: str, ledger: Ledger, background: str | None = None, *, context: str = ""
     ) -> RouteDecision:
-        """The language model's answers to the same questions. AgentFailure if it fails or names
-        no route."""
         completion = await self._complete(
             model,
             _classify_system_prompt(),
@@ -477,8 +409,6 @@ class Router:
     async def _complete(
         self, model: str, system: str, user: str, schema: dict, name: str, ledger: Ledger
     ) -> Completion:
-        """One quick JSON question to the language model, with no reasoning: the answer, paid for
-        and written to the ledger. AgentFailure if it fails."""
         try:
             completion = await asyncio.wait_for(
                 self._client.complete_json(

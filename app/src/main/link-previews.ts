@@ -2,9 +2,6 @@ import { bindNavLayer } from "./nav-layers";
 import { isLocalAddress, messageUrl, urlLabel } from "./message-content";
 import { esc } from "./ui";
 
-// The links of a reply are chips in its words. This reads, for the chips near the reader, the page behind a bare
-// address, so the chip can say the page's own title, and shows the page's preview under the pointer.
-
 export interface LinkPreview {
   url: string;
   site: string;
@@ -13,8 +10,6 @@ export interface LinkPreview {
   thumbnail: string | null;
 }
 
-/** What the preview under the pointer shows: the picture (bounded raster data from the core only, never a remote
- * image), the site, the title and a line of description; a page with nothing to show is its address, once. */
 export function previewHTML(url: string, preview: LinkPreview | null = null): string {
   const thumbnail = preview?.thumbnail;
   const image = typeof thumbnail === "string" && /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/.test(thumbnail)
@@ -24,8 +19,6 @@ export function previewHTML(url: string, preview: LinkPreview | null = null): st
     (preview?.title && preview.description ? `<span class="preview-description">${esc(preview.description)}</span>` : "") + `</span>`;
 }
 
-/** A link that needs its owner's account (a mail, a drive) lands on a sign-in page, the same for every such link:
- * its chip keeps its own site instead of that page's title. */
 function signInDetour(url: string, preview: LinkPreview): boolean {
   try {
     const from = new URL(url), to = new URL(preview.url || url);
@@ -33,16 +26,13 @@ function signInDetour(url: string, preview: LinkPreview): boolean {
   } catch { return false; }
 }
 
-/** What a read gave that is worth showing: a title or a picture, from the page itself rather than a sign-in page. */
 const usable = (url: string, result: LinkPreview | null): LinkPreview | null =>
   result && (result.title || result.thumbnail) && !signInDetour(url, result) ? result : null;
 
-/** Links that differ only after `#` are one page to its server, so they share one read. */
 const pageOf = (url: string): string => url.split("#")[0]!;
 
 const HOVER_MS = 350;
 
-/** Reads only the chips near the reader, sharing in-flight and cached results across thread draws. */
 export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Promise<LinkPreview | null>) {
   const cache = new Map<string, { until: number; result?: LinkPreview | null; promise: Promise<LinkPreview | null> }>();
   let active = false;
@@ -55,12 +45,10 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
       cache.set(key, entry);
       const current = entry;
       void promise.then(result => { current.result = result; if (!result) current.until = Date.now() + 300_000; });
-      // Keep the cache small even when searching through a long history.
       if (cache.size > 128) cache.delete(cache.keys().next().value!);
     }
     return entry;
   };
-  /** A bare address says its page's title once it is read; one with nothing usable keeps its site. */
   const title = (chip: HTMLElement): void => {
     const url = messageUrl(chip.dataset.linkUrl);
     if (!url || chip.dataset.linkLoaded) return;
@@ -88,7 +76,6 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
     }
   };
 
-  // ---------- the preview under the pointer ----------
   let hover: HTMLElement | null = null, timer = 0, over: HTMLElement | null = null;
   const hide = (): void => { clearTimeout(timer); over = null; hover?.remove(); hover = null; };
   const place = (chip: HTMLElement, card: HTMLElement): void => {
@@ -132,7 +119,6 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
   root.addEventListener("pointerout", leave);
   root.addEventListener("focusin", enter);
   root.addEventListener("focusout", leave);
-  // A press on a chip itself never reaches the thread (the link opener takes it first), so the preview goes as it starts.
   root.addEventListener("pointerdown", hide);
   root.addEventListener("click", hide);
   root.addEventListener("scroll", () => { hide(); fallback(); }, { passive: true });
@@ -143,7 +129,6 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
       active = true;
       observer?.disconnect();
       for (const chip of root.querySelectorAll<HTMLElement>("[data-link-title]:not([data-link-loaded])")) {
-        // A page read before paints before the frame: the markup never carries what a read found (R-UI-71).
         const entry = cache.get(pageOf(chip.dataset.linkUrl ?? ""));
         if (entry && entry.until > Date.now() && entry.result !== undefined) title(chip);
         else observer?.observe(chip);

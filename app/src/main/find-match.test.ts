@@ -3,30 +3,30 @@ import { findsName, foldName, nameScore } from "./find-match";
 
 describe("finding a thing by its name forgives typing", () => {
   test.each([
-    ["gamil", "Gmail"], // two letters swapped
+    ["gamil", "Gmail"],
     ["gmial", "Gmail"],
-    ["gmal", "Gmail"], // a letter missing
-    ["gmaail", "Gmail"], // a letter too many
+    ["gmal", "Gmail"],
+    ["gmaail", "Gmail"],
     ["notoin", "Notion"],
     ["slakc", "Slack"],
-    ["calender", "Google Calendar"], // a wrong letter in a later word
+    ["calender", "Google Calendar"],
     ["goolge calendar", "Google Calendar"],
-    ["googlecal", "Google Calendar"], // the words run together
-    ["gml", "Gmail"], // its letters in order
+    ["googlecal", "Google Calendar"],
+    ["gml", "Gmail"],
     ["telgram", "Telegram"],
     ["spotfy", "Spotify"],
-    ["ＧＭＡＩＬ", "Gmail"], // full width
+    ["ＧＭＡＩＬ", "Gmail"],
     ["linar", "Linear"],
-    ["行事歷", "Google 行事曆"], // one wrong character of three
+    ["行事歷", "Google 行事曆"],
   ])("「%s」 finds 「%s」", (query, name) => {
     expect(findsName([name], query)).toBe(true);
   });
 
   test.each([
-    ["360", "Acme Ledger 350"], // numbers are typed right
-    ["gm", "Game"], // too short to forgive anything
-    ["rev", "research"], // three letters are typed right
-    ["行事", "行程"], // two characters are typed right
+    ["360", "Acme Ledger 350"],
+    ["gm", "Game"],
+    ["rev", "research"],
+    ["行事", "行程"],
     ["zzzz", "Gmail"],
     ["no-such-catalog-app-xyz", "Notion"],
   ])("「%s」 does not find 「%s」", (query, name) => {

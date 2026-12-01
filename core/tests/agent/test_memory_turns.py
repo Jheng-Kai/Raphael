@@ -1,8 +1,3 @@
-"""Tests for the assistant with a memory: the notes it writes in a turn when the owner asks, what it
-reads (the index, the summary, a note in full, a search of the past turns), and what it refuses to
-write. The memory's own model is a separate fake, so its background pass never takes a reply that
-the assistant's test queued."""
-
 import json
 
 import pytest
@@ -17,8 +12,6 @@ from .test_service import found, make_rig  # noqa: F401
 
 
 class QuietModel:
-    """The memory's own model: it is never meant to be asked here."""
-
     def __init__(self):
         self.calls = []
 
@@ -63,8 +56,6 @@ async def steps_of(rig):
     return [(s["tool"], s["outcome"]) for s in (await rig.turns())[0]["steps"]]
 
 
-# --- writing in the turn ---------------------------------------------------------------------------
-
 async def test_ask_first_confirms_each_memory_change_before_it_is_written(rig, client, memory):
     rig.settings.set("action_mode", "ask")
     client.decisions.append(decision("chat"))
@@ -87,12 +78,10 @@ async def test_a_request_to_remember_is_written_at_once_and_said_so(rig, client,
     client.replies.append(reply(memory=[note()]))
     result = await rig.ask("記住我住台北", language=language)
     assert (result["prefix"], result["text"]) == line
-    assert "notice" not in result  # the line itself says it
+    assert "notice" not in result
     assert memory.own(0).read().strip() == "主人住在台北市。"
     assert await steps_of(rig) == [("memory_update", "ok")]
     call = client.json_calls[0]
-    # Both files, the shared one first, each in its tags and with how full it is: with the message, so that
-    # the system prompt is the same after the files change (tests/agent/test_cache_sessions.py).
     assert (
         '<shared_memory file="USER.md" usage="0% — 0/100,000 chars">\n(empty)\n</shared_memory>\n'
         '<own_memory file="MEMORY.md" usage="0% — 0/100,000 chars">\n(empty)\n</own_memory>'
@@ -136,7 +125,6 @@ async def test_a_request_to_remember_the_router_misplaced_is_answered_where_note
     client.decisions.append(decision(route))
     client.replies.append(reply(memory=[note("主人 2026-10-31 去東京")]))
     if route == "unclear":
-        # Unclear routing uses the narrated tool protocol rather than legacy reply.memory.
         client.replies.pop()
         client.chats.extend([
             chat("I will save the dated plan.", ("memory_update", {"target": "memory", "operations": [
@@ -189,9 +177,6 @@ async def test_what_one_member_learns_of_the_owner_the_next_turn_of_raphael_read
     assert "主人的名字是 Sam" in client.json_calls[-1]["user"]
 
 
-# --- reading ------------------------------------------------------------------------------------------
-
-
 async def test_the_files_come_with_the_message_and_the_system_prompt_is_the_same_whatever_they_hold(rig, client, memory):
     assert memory.update_memory(0, {"target": "memory", "operations": [{"action": "add", "content": "主人住在台北。"}]}).ok
     for _ in range(2):
@@ -206,7 +191,6 @@ async def test_the_files_come_with_the_message_and_the_system_prompt_is_the_same
 
 
 async def test_a_turn_that_asks_twice_reads_one_snapshot(rig, client, memory):
-    # The second word of a turn (after a lookup) reads what the first did, whatever was written between.
     assert memory.update_memory(0, {"target": "memory", "operations": [{"action": "add", "content": "主人住在台北。"}]}).ok
     rig.seed("上次的會議在哪裡", "在三樓的會議室。")
     client.decisions.append(decision("chat"))
@@ -248,7 +232,6 @@ async def test_a_reply_that_asks_for_a_search_is_given_the_past_turns_and_asked_
     assert result["text"] == "在三樓的會議室。"
     first, second = client.json_calls
     assert "history_search" not in first["user"]
-    # The turn is in the context already, so the search does not give it again.
     assert "history_search:" in second["user"] and f'"turn": {old}' not in second["user"]
     assert "The lookups you asked for are done" in second["user"]
     assert await steps_of(rig) == [("history_search", "ok")]

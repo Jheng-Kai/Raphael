@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
-// R-FLOAT-01: everything that floats stands on one surface with one edge.
 const read = (file: string): string => readFileSync(join(__dirname, file), "utf8").replace(/\r\n/g, "\n");
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const styles = strip(read("styles.css"));
@@ -18,7 +17,6 @@ const light = block(styles, /^:root\s*\{/m);
 const dark = block(styles, /^:root\[data-theme="dark"\]\s*\{/m);
 const token = (body: string, name: string): string | undefined => new RegExp(`--${name}:\\s*([^;]+);`).exec(body)?.[1]?.trim();
 
-/** The floating surfaces, the file and selector whose rule draws each one, and its layer: a dialog is the middle layer (--dialog); a menu, a popover, a floating card and a tooltip the card layer (--float). */
 const SURFACES: [file: string, selector: string, scope: string, layer: "dialog" | "float"][] = [
   ["styles.css", ".menu", ".menu", "float"],
   ["styles.css", ".modal", ".modal", "dialog"],
@@ -43,7 +41,6 @@ const ruleOf = (file: string, selector: string): string => {
 
 describe("everything that floats", () => {
   test("the tokens are fixed greys in the dark theme and a white surface in the light one", () => {
-    // Settings in the dark theme: the dialog and its nav #121212, the cards on it #1f1f1f with a #2b2b2b edge.
     expect(token(dark, "dialog")).toBe("#121212");
     expect(token(dark, "float")).toBe("#1f1f1f");
     expect(token(dark, "float-edge")).toBe("#2b2b2b");
@@ -56,10 +53,8 @@ describe("everything that floats", () => {
     expect(token(light, "float-edge")).toBe("#e5e5e5");
     expect(token(light, "float-sel")).toBe("#0a0a0a");
     expect(token(light, "float-on-sel")).toBe("#ffffff");
-    // The old menu surface is the floating one, so a menu nobody remembered follows the rule.
     expect(token(light, "menu")).toBe("var(--float)");
     expect(token(dark, "menu")).toBe("var(--float)");
-    // Both themes say every token of the rule.
     for (const name of ["dialog", "float", "float-edge", "float-ctl", "float-ctl-hover", "float-hover", "float-pressed", "float-sel", "float-on-sel"]) {
       expect(token(light, name), `light --${name}`).toBeTruthy();
       expect(token(dark, name), `dark --${name}`).toBeTruthy();
@@ -72,20 +67,17 @@ describe("everything that floats", () => {
     expect(scope, "the shared scope of the floating surfaces").toBeDefined();
     const listed = scope![1]!.split(",").map((part) => part.trim());
     const body = scope![2]!;
-    // Inside a floating surface the ordinary tokens point at the floating ones.
     for (const pair of ["--btn: var(--float-ctl)", "--hover: var(--float-hover)", "--edge: var(--float-edge)", "--line: var(--float-edge)", "--panel: var(--float)", "--field: var(--float-ctl)"]) expect(body).toContain(pair);
     for (const [file, selector, name, layer] of SURFACES) {
       expect(listed, `${selector} is in the scope`).toContain(name);
       const rule = ruleOf(file, selector);
       expect(rule, `${file}: ${selector} background`).toMatch(new RegExp(`background:\\s*var\\(--${layer}\\)`));
       expect(rule, `${file}: ${selector} must not draw its own surface`).not.toMatch(/background:\s*var\(--(?:panel|content|menu|side|surface-2)\)/);
-      // A tooltip may go without an edge (the home chart's has a shadow) but never with another colour of it.
       expect(rule, `${file}: ${selector} edge`).not.toMatch(/border(?:-color)?:[^;]*var\(--(?:edge|line|btn-edge|edge-rim)\)/);
     }
   });
 
   test("no later rule gives a dialog another surface: in every stylesheet a dialog is on --dialog", () => {
-    // A later duplicate rule wins, so every rule of every stylesheet whose last compound is a dialog says --dialog (or nothing, or transparent).
     const dialogs = /\.(?:modal|mb-dialog|cs-dialog|av-crop)(?![\w-])|\.menu\.side-search(?![\w-])/;
     const seen: string[] = [];
     for (const file of readdirSync(__dirname).filter((name) => name.endsWith(".css"))) {
@@ -106,13 +98,10 @@ describe("everything that floats", () => {
     const css = strip(read("connections.css"));
     expect(css).toMatch(/\.cs-chip\[aria-pressed="true"\][^{]*\{[^}]*color:\s*var\(--float-on-sel\)[^}]*background:\s*var\(--float-sel\)/);
     expect(css).toMatch(/\.cs-tile\s*\{[^}]*background:\s*var\(--tile\)/);
-    // A button's hover and press come from the surface it stands on.
     expect(styles).toMatch(/\.btn:hover:not\(:disabled\)\s*\{\s*background:\s*var\(--btn-hover, var\(--hover\)\)/);
   });
 });
 
-// R-FLOAT-02: inside a floating surface an inner card is the surface itself with a 1 px hairline and its radius,
-// a control is filled with the control colour, and nothing wears a light outline but a focus ring.
 describe("inner cards on a floating surface", () => {
   const rule = (file: string, selector: string): string => ruleOf(file, selector);
 

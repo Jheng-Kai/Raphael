@@ -1,5 +1,3 @@
-"""The model API shared by providers; Jev decisions remain OpenRouter-only."""
-
 from typing import Any, Protocol
 
 from ..openrouter import ChatTurn, Completion, KeyInfo, TextCompletion, ToolPlan, Transcription

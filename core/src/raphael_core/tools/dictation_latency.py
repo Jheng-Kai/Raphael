@@ -29,8 +29,6 @@ from raphael_core.tools.dictation_timings import percentile
 
 
 class FakeProvider:
-    """Cloud = 4 seconds, cleanup = 2 seconds, scaled down to keep the harness fast."""
-
     def __init__(self, text: str, scale: float):
         self.text, self.scale = text, scale
         self.cleanup_calls = 0
@@ -48,8 +46,6 @@ class FakeProvider:
 
 
 class TailRecorder:
-    """One short utterance delivered by stop(), with no device or model access."""
-
     error = None
 
     def __init__(self, callback):
@@ -121,7 +117,6 @@ async def measure(*, legacy: bool, local: bool = False, scale: float = .02,
     service.register(rpc)
     try:
         if legacy:
-            # Explicitly model the old sequential path with the same cloud and cleanup fakes.
             cleanup = CleanupService(provider, settings, DictionaryStore(conn),
                                      SpendTracker(conn), has_key=lambda: True)
             started = time.perf_counter()
@@ -134,7 +129,6 @@ async def measure(*, legacy: bool, local: bool = False, scale: float = .02,
             result = await rpc.call("dictation.stop", {"session_id": "harness"})
             assert result["text"] == text
         wall = (time.perf_counter() - started) * 1000
-        # Let the paid-equivalent losing fake cloud call finish before closing its stores.
         await asyncio.sleep(4 * scale)
         return Measurement(wall, provider.cleanup_calls, provider.cloud_calls, stages)
     finally:
@@ -146,7 +140,6 @@ async def measure(*, legacy: bool, local: bool = False, scale: float = .02,
 async def run(trials: int, scale: float) -> None:
     print(f"Fake-provider wall times; scale={scale}. Cloud=4s, cleanup=2s, local=0.5s before scaling.")
     for name, options in (
-        # Every dictation is cleaned, a short clear sentence too (cleanup.py, above `timeout_for`).
         ("modeled legacy sequential", {"legacy": True}),
         ("short sentence, cloud only", {"legacy": False}),
         ("short sentence, local race", {"legacy": False, "local": True}),

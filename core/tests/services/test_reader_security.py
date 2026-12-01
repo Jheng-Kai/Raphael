@@ -1,5 +1,3 @@
-"""Bound expansion before allocating text from hostile Office files."""
-
 import pytest
 
 from raphael_core.services import file_reader

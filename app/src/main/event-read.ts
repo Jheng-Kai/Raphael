@@ -19,7 +19,6 @@ function schedule(slot: Reading): void {
   });
 }
 
-/** Event invalidations coalesce globally by read identity; in-flight invalidations retain a trailing read. */
 export function eventRead<T>(key: string, read: () => Promise<T>, scope: object = globalThis): Promise<T> {
   let readings = scopes.get(scope);
   if (!readings) { readings = new Map(); scopes.set(scope,readings); }

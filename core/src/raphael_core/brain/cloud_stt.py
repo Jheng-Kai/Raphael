@@ -1,20 +1,3 @@
-"""Cloud speech-to-text: `stt.transcribe`, a stretch of speech sent to the selected model.
-
-The device side records and cuts the speech; when the settings say "cloud" it sends each stretch
-here as a WAV file in base64 and falls back to the engine on this computer when this refuses or
-fails. So this never falls back itself: it answers with the text, or raises an RpcError whose
-`data.kind` says why not (the device side logs that kind, once):
-
-- no_model (NOT_CONFIGURED): no speech model is selected
-- no_key (NOT_CONFIGURED): the selected source is disconnected
-- key_store (INTERNAL_ERROR): the key store failed
-- the kind of the OpenRouterError (INTERNAL_ERROR): network, timeout, server, auth, credits, ...
-
-What a transcription costs is recorded in the spend, purpose "stt", like a cleanup. Nothing here
-logs the audio, the text, the hints or the key. The status of OpenRouter that the app shows follows
-the cleanup and the key checks only: a cloud failure here is followed by a cleanup call anyway.
-"""
-
 import asyncio
 import base64
 import binascii
@@ -36,11 +19,7 @@ from .spend import SpendTracker
 
 logger = logging.getLogger(__name__)
 
-# OpenRouter takes base64 JSON up to 25 MB for most providers.
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
-# The `language` param: "auto" or a code of raphael_core.languages, and the code sent for it.
-# OpenRouter documents ISO 639-1 codes only, and Cantonese ("yue") has none: it goes as Chinese,
-# and the cleanup writes it as Cantonese.
 LANGUAGES: dict[str, str | None] = {
     "auto": None,
     **{code: ("zh" if code == "yue" else code) for code in STT_CODES},
@@ -48,8 +27,6 @@ LANGUAGES: dict[str, str | None] = {
 
 
 def timeout_for(audio_seconds: float) -> float:
-    """Seconds to wait for the transcription of `audio_seconds` of speech: 5 plus the length of
-    the audio, 30 at most (OpenRouter's own limit per request is 60)."""
     return min(30.0, 5.0 + audio_seconds)
 
 
@@ -59,7 +36,6 @@ def _refusal(code: int, kind: str, message: str) -> RpcError:
 
 
 def _audio_seconds(params: dict) -> tuple[str, float]:
-    """The base64 audio of `params` and how long it is, or INVALID_PARAMS."""
     audio = params.get("audio")
     if not isinstance(audio, str) or not audio:
         raise invalid_params("audio must be a WAV file in base64")
@@ -92,8 +68,6 @@ def _language(params: dict) -> str | None:
     return LANGUAGES[language]
 
 
-# The scripts a language is written in, by the first word of the Unicode names of its letters.
-# Latin is always let through: English words, names and terms turn up in speech in any language.
 _SCRIPTS = {
     "zh": {"CJK", "BOPOMOFO"},
     "yue": {"CJK", "BOPOMOFO"},
@@ -101,13 +75,10 @@ _SCRIPTS = {
     "ko": {"HANGUL", "CJK"},
     "th": {"THAI"},
 }
-# A transcript is foreign when this share of its letters (or more) is in a script of no language
-# the user speaks.
 _FOREIGN_SHARE = 1 / 3
 
 
 def _foreign(text: str, spoken: list[str]) -> bool:
-    """Whether `text` is mostly in scripts that none of the `spoken` codes is written in."""
     allowed = {"LATIN"}
     for code in spoken:
         allowed |= _SCRIPTS.get(code, set())
@@ -126,16 +97,6 @@ def _foreign(text: str, spoken: list[str]) -> bool:
 
 
 class CloudTranscriber:
-    """`stt.transcribe {audio, hints, language}` -> `{text, model, cost_usd}`.
-
-    `has_key` says whether a key is stored (and raises if the key store fails); the model is the
-    `stt_cloud_model` setting, read for each call. `language` is "auto" or one language's code;
-    the device side always sends "auto", regardless of the selected variants. With "auto", all
-    codes of the `languages` setting still go along for models that accept multiple language hints.
-    A transcript from "auto" that is mostly in a script none of those languages is written in is
-    heard once more as the first of them.
-    """
-
     def __init__(
         self,
         client: ModelProvider,
@@ -184,9 +145,6 @@ class CloudTranscriber:
                 raise RpcError(error.code, phrase(locale, "stt_auth"), error.data) from None
             raise
         if language is None and _foreign(result.text, spoken):
-            # Automatic detection heard a language the user does not speak (seen: Thai for a
-            # Chinese speaker). The same speech is heard once more as the first of their languages;
-            # if that fails, the first transcript stands.
             try:
                 result = await self._hear(model, audio, hints, LANGUAGES[spoken[0]], [], seconds)
             except RpcError:
@@ -210,7 +168,6 @@ class CloudTranscriber:
         self, model: str, audio: str, hints: list[str], language: str | None,
         candidates: list[str], seconds: float,
     ) -> Any:
-        """One transcription by the client, written to the spend; an RpcError when it fails."""
         timeout = timeout_for(seconds)
         try:
             result = await asyncio.wait_for(
@@ -237,7 +194,7 @@ class CloudTranscriber:
             if type(error.retry_after) in (int, float) and math.isfinite(error.retry_after) and error.retry_after > 0:
                 refusal.data["retry_after"] = error.retry_after
             raise refusal from None
-        except Exception as exc:  # anything else the client lets out; its message may hold a key
+        except Exception as exc:
             logger.warning("Cloud speech-to-text failed unexpectedly: %s", type(exc).__name__)
             raise _refusal(INTERNAL_ERROR, "unexpected", "Cloud speech-to-text failed") from None
         try:
@@ -248,6 +205,6 @@ class CloudTranscriber:
                 prompt_tokens=result.input_tokens,
                 completion_tokens=result.output_tokens,
             )
-        except Exception as exc:  # a cost it refuses, or a database that fails
+        except Exception as exc:
             logger.warning("Could not record what a transcription cost: %s", type(exc).__name__)
         return result

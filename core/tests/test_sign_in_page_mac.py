@@ -1,5 +1,3 @@
-"""The ChatGPT sign-in page names the macOS Keychain on a Mac, in every language, where Windows names Credential Manager."""
-
 import pytest
 
 from raphael_core import sign_in_page

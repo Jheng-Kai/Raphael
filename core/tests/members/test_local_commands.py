@@ -1,6 +1,3 @@
-"""A named member uses the owner-PC command boundary on both brain paths: a hidden command with the card (R-PC-02), never
-the owner's desktop."""
-
 import pytest
 
 from agent.conftest import client, actions  # noqa: F401

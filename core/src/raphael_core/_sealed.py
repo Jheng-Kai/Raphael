@@ -1,5 +1,3 @@
-"""The authenticated secrets.bin document used by the macOS credential door."""
-
 import base64
 import json
 import os
@@ -21,7 +19,7 @@ except ImportError:
 
 
 class SealedStoreError(KeyringError):
-    """An existing store or its key could not be read safely."""
+    pass
 
 
 Index = dict[str, list[str]]
@@ -132,7 +130,6 @@ class SealedFile:
         try:
             with target:
                 target.write(raw)
-                # On disk before the rename, so a crash or a power cut never leaves an empty secrets.bin.
                 target.flush()
                 os.fsync(target.fileno())
             stat = temp.stat()

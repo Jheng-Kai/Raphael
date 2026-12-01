@@ -1,5 +1,3 @@
-"""Shell-free children, private run files and bounded process-tree cleanup."""
-
 import asyncio
 import logging
 import os
@@ -14,7 +12,6 @@ from ...storage import owner_only_directory
 logger = logging.getLogger(__name__)
 
 API_KEYS = frozenset({"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"})
-# What a run's private folder in the system's temporary folder is named with (agent.cli.records knows its records by it).
 PRIVATE_PREFIX = "raphael-cli-"
 
 
@@ -39,9 +36,6 @@ class PrivateFiles:
         return str(path)
 
     async def aclose(self):
-        """Remove the run's private files. Windows keeps a killed child's files open for a moment, so this
-        tries again briefly rather than let that error replace how the run ended (live, a PermissionError
-        replaced a cancellation one run in fifteen and the files stayed)."""
         for _ in range(40):
             try:
                 await asyncio.to_thread(self._directory.cleanup)
@@ -57,8 +51,6 @@ async def secure_directory(path):
 
 
 class _WindowsJob:
-    """Kill descendants even when the leader exits before cancellation or teardown."""
-
     def __init__(self, pid):
         import ctypes as c
         from ctypes import wintypes as w
@@ -96,11 +88,10 @@ class _WindowsJob:
     def _kill_on_close(self, enabled):
         import ctypes as c
 
-        self._limits.basic.flags = 0x2000 if enabled else 0  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        self._limits.basic.flags = 0x2000 if enabled else 0
         return self.kernel.SetInformationJobObject(self.handle, 9, c.byref(self._limits), c.sizeof(self._limits))
 
     def release(self):
-        """Close the job handle and let the remaining processes continue."""
         if not self._kill_on_close(False):
             raise OSError("job_release")
         self.close()
@@ -158,9 +149,7 @@ class Child:
             try:
                 self._job = _WindowsJob(self.process.pid)
             except OSError:
-                # Older hosts that disallow nested jobs still have taskkill /T below.
                 pass
-        # Keep a bounded tail for failure details; native diagnostic logging remains opt-in.
         self._stderr = asyncio.create_task(self._drain())
         return self
 
@@ -202,7 +191,6 @@ class Child:
             try:
                 os.killpg(self.process.pid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
-                # A group with nothing left in it but processes that have ended: Linux says ESRCH, macOS EPERM.
                 pass
         if self.process.returncode is None:
             self.process.kill()

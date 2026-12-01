@@ -1,9 +1,3 @@
-"""A background task whose member answers again without reading its screen back keeps its words (R-COMP-PERF-09).
-
-When the completion check does not count an answer, the task ends failed on why, and the answer stays in its thread, on a
-CLI brain and an API model alike. Before, the task ended interrupted with no word of it.
-"""
-
 from unittest.mock import AsyncMock
 
 from raphael_core.agent.cli.drivers import Event
@@ -33,7 +27,7 @@ async def test_a_background_cli_task_keeps_the_answer_the_completion_check_does_
 
     async def run(driver, **kwargs):
         loop = rig.service._cli_loops[task]
-        loop.execute = computer  # the member's computer answers every call
+        loop.execute = computer
         runs.append(kwargs)
         yield Event("session", "native-1")
         if len(runs) == 1:

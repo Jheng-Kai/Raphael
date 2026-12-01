@@ -1,5 +1,3 @@
-"""A quick question is one more turn of Raphael's one conversation, answered the quick way, on the ordinary turn stream."""
-
 import json
 import asyncio
 import sqlite3
@@ -103,7 +101,6 @@ async def test_model_and_effort_follow_the_quick_flag_not_the_conversation(make_
             continue
         assert client.chat_calls[-1]["model"] == expected
         assert client.chat_calls[-1]["reasoning_effort"] == "medium"
-    # the same conversation, asked without the flag, is answered by the answer model at its own effort
     client.chats.append(chat('{"text":"Hello","prefix":"Answer"}'))
     await rig.call("agent.ask", {"session_id": "typed", "text": "Hello", "ui_language": "en",
         "source": "app", "conversation_id": main})
@@ -199,7 +196,6 @@ async def test_cli_turns_record_the_model_that_answered_and_keep_separate_sessio
 
         async def run(self, *, session, **kwargs):
             runs.append((self.model, self.effort, session))
-            # The CLI's thread names the model that really answers, which need not be the one asked for.
             yield Event("model", {"fast": "fast-2026"}.get(self.model, self.model))
             yield Event("session", session or f"thread-{len(runs)}")
             yield Event("final", "Answer.")
@@ -224,13 +220,11 @@ async def test_cli_turns_record_the_model_that_answered_and_keep_separate_sessio
     turns = rig.history.list(conversation_id=main)
     assert {turn.model for turn in turns if turn.session_id.startswith("quick")} == {"cli:codex:fast-2026?effort=low"}
     assert {turn.model for turn in turns if turn.session_id.startswith("formal")} == {"cli:codex:deep?effort=high"}
-    # one conversation, one thread per model
     assert rig.service._cli_sessions.get(0, "cli:codex:fast?effort=low", main) == "thread-1"
     assert rig.service._cli_sessions.get(0, "cli:codex:deep?effort=high", main) == "thread-2"
 
 
 def answered(text):
-    """A model's reply that names the model it was, as a provider's response does."""
     return lambda **kwargs: ChatTurn(json.dumps({"prefix": "Answer", "text": text}), [], kwargs["model"], .001, 10, 10, 1)
 
 
@@ -286,7 +280,7 @@ async def test_a_quick_and_a_typed_request_in_turn_are_each_answered_by_their_ow
         formal_reply["turn_id"], "FORMAL_NONCE", "Formal answer", "openai/formal")
     quick_call, formal_call = client.chat_calls
     assert quick_call["model"] == "openai/quick" and "FORMAL_NONCE" not in json.dumps(quick_call)
-    assert formal_call["model"] == "openai/formal" and "QUICK_NONCE" in json.dumps(formal_call)  # it reads what was said before
+    assert formal_call["model"] == "openai/formal" and "QUICK_NONCE" in json.dumps(formal_call)
 
 
 @pytest.fixture
@@ -298,8 +292,6 @@ def copying_asks_first(monkeypatch):
 
 @pytest.mark.usefixtures("copying_asks_first")
 async def test_a_message_typed_in_the_conversation_replaces_the_question_a_quick_ask_left_waiting(make_rig, client, actions):
-    # A fixed command for this PC is a quick question's alone (R-PC-01). Its question waits in Raphael's one conversation,
-    # so what is typed there next replaces it, as in any conversation.
     rig = make_rig()
     main = rig.service.conversations.main()
     rig.seed("Weather", "24 degrees.", conversation_id=main)

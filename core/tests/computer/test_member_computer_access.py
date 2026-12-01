@@ -1,4 +1,3 @@
-"""A member uses its computer when its work needs it: no grant, no question, over the real adapter and a fake Docker boundary."""
 from unittest.mock import AsyncMock, Mock
 from types import SimpleNamespace
 
@@ -36,7 +35,6 @@ async def test_every_member_is_offered_the_computer_without_a_question_and_nothi
     assert "get_desktop_state" in names and "vm_exec" in names and "request_computer" not in names
     assert hub.has_own_computer(member)
     assert conn.execute("SELECT COUNT(*) FROM computer_grants").fetchone()[0] == 0
-    # Per-bot offers ask nothing; a new shared seat first proves its screen empty without starting it.
     vm.start.assert_not_awaited()
     vm.launch.assert_not_called()
     if mode == 'per-bot':
@@ -113,7 +111,6 @@ async def test_every_permission_mode_keeps_the_gate_of_the_computers_tools(tmp_p
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
     await hub.prepare(7)
     tools = {tool.name: tool for tool in hub.offered_for(7)}
-    # The same tools in every mode, and the same tiers: a gesture is T0, a card number is T3 and always asked.
     assert "request_computer" not in tools and tools["vm_exec"].tier == Tier.T0 and tools["click"].tier == Tier.T0
     assert tools["fill_card"].tier == Tier.T3
     gate = ToolGate(hub, conn=conn)
@@ -135,7 +132,6 @@ async def test_a_routine_of_a_never_asked_member_runs_a_gesture_and_stops_at_the
     task = TaskStore(conn).create(session_id="routine", language="en", text="Look at the screen", member_id=7)
     reply = await gate.call_plugin(tools["get_desktop_state"].key, {}, task_id=task)
     assert reply.ok
-    # The card entry needs the owner's yes, which nobody away can give.
     refused = await gate.call_plugin(tools["fill_card"].key, {}, task_id=task)
     assert not refused.ok and refused.kind == "blocked"
     assert conn.execute("SELECT COUNT(*) FROM computer_grants").fetchone()[0] == 0
@@ -194,7 +190,6 @@ async def test_the_maintenance_rpc_needs_no_grant(tmp_path, conn, monkeypatch):
 
 
 def test_the_unused_grant_table_survives_an_upgrade_untouched(tmp_path):
-    """No migration: a v44 database upgrades with computer_grants kept (and unread) beside the rest."""
     import sqlite3
     from raphael_core.brain import db
     path = tmp_path / "grants.db"
@@ -207,10 +202,6 @@ def test_the_unused_grant_table_survives_an_upgrade_untouched(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM computer_grants").fetchone()[0] == 0
     conn.close()
 
-
-# --- the computer is not a connection ----------------------------------------------------------
-# A member whose owner chose four tools and a connection (members.tools is a list) said it would use its own computer and
-# could not: the list of connections names no computer, and the gate read a computer's key as a connection left out.
 
 CHOSEN = frozenset({"web_search", "web_read", "weather", "local_time", "50a816b0b31c"})
 
@@ -225,7 +216,6 @@ async def test_a_member_with_a_list_of_chosen_tools_keeps_its_own_computer(tmp_p
     for chosen in (CHOSEN, frozenset(), None):
         member = Speaker(id=7, name="小葵", tools=chosen)
         assert all(member.uses_plugin(tool.key) for tool in offered)
-    # Still a list of connections for connections: one that is not chosen is not offered.
     assert not Speaker(id=7, tools=CHOSEN).uses_plugin("mcp:connectors_other/send")
     assert Speaker(id=7, tools=CHOSEN).uses_plugin("mcp:50a816b0b31c/search")
 
@@ -241,8 +231,7 @@ async def test_the_tools_a_member_with_a_list_sees_are_the_tools_it_can_call(tmp
         snapshot = take_snapshot(hub, speaker=member, interactive=True, max_tier=Tier.T3)
         listed = {item["function"]["name"] for item in snapshot.definitions}
         assert {"computer__vm_exec", "computer__get_desktop_state"} <= listed
-        assert "computer" not in set(snapshot.refs) | set(snapshot.work)  # not the owner's desktop beside it
-        # Every one of them is callable: the gate the call passes later reads the same list.
+        assert "computer" not in set(snapshot.refs) | set(snapshot.work)
         assert all(snapshot.tool_allowed(tool.key) for tool in hub.offered_for(7))
 
 
@@ -256,5 +245,4 @@ async def test_a_member_without_a_computer_is_offered_none_and_told_not_to_promi
     await hub.prepare(7)
     snapshot = take_snapshot(hub, speaker=Speaker(id=7, tools=CHOSEN), interactive=True, max_tier=Tier.T3)
     assert not any(item["function"]["name"].startswith("computer__") for item in snapshot.definitions)
-    # What the model reads says a computer is a tool of the list, so that none in the list is none to promise.
     assert "With no computer tool listed, say so plainly; promise none." in _SHARED_CONTRACT

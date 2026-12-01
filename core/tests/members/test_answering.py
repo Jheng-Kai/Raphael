@@ -1,7 +1,3 @@
-"""Tests for the members of the team in the assistant: a member answers in its own thread as itself,
-with its own tools and memory, never on the desktop; Raphael asks a member, or adds one, with the
-team tools; and what one assistant was told stays in its thread."""
-
 import json
 
 import pytest
@@ -54,7 +50,6 @@ async def setup(conn, tmp_path, client):
 
 
 def member(team, name="小行程", **fields):
-    # every member answers with Raphael's model: a test that needs a brain sets that one
     if model := fields.pop("model", None):
         SettingsStore(team.conn).set("agent_model", model)
     return team.members.store.create_member(
@@ -64,7 +59,6 @@ def member(team, name="小行程", **fields):
 
 
 async def typed(rig, text, member_id, *, source="app", language="zh-TW"):
-    # Raphael's voice key asks a quick question; a member's goes to its own thread.
     quick = {"destination": "quick"} if source == "voice" and not member_id else {}
     return await rig.call(
         "agent.ask",
@@ -88,9 +82,6 @@ def raphael_said(text, prefix="答"):
 
 def live_said(text, **fields):
     return chat(json.dumps({"text": text, "detail": "", "memory": [], **fields}))
-
-
-# --- a member in its own thread ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("as_member", [False, True])
@@ -151,7 +142,6 @@ async def test_a_teacher_keeps_each_reply_and_replays_the_whole_lesson(setup, cl
 
 
 async def test_a_member_answers_with_its_selected_model(setup, client):
-    # The member brain overrides the global setting.
     rig, team = setup
     one = team.members.store.create_member(name="舊的", role="r", instructions="i", model="own/model")
     client.decisions.append(decision("chat"))
@@ -184,7 +174,6 @@ async def test_requests_and_history_reject_an_unknown_member(setup):
 
 
 async def test_a_member_has_no_tool_for_the_owners_desktop(setup, client):
-    # R-PC-01: the owner's screen is a quick question's alone, so a member's conversation neither lists nor finds its desktop.
     rig, team = setup
     one = member(team)
     client.chats += [chat("先找工具。", ("find_tools", {"query": "operate the computer"})), live_said("我沒有可以操作電腦的工具。")]
@@ -203,8 +192,8 @@ async def test_an_old_member_tool_list_does_not_limit_the_harness(setup, client)
     client.chats.append(live_said("我可以幫你查。"))
     assert (await typed(rig, "今天台北天氣和新聞", one.id))["text"] == "我可以幫你查。"
     assert {"weather", "web_search"} <= {t["function"]["name"] for t in client.chat_calls[0]["tools"]}
-    assert client.text_calls == []  # no web search
-    assert rig.meteo.requests == []  # no weather
+    assert client.text_calls == []
+    assert rig.meteo.requests == []
 
 
 async def test_a_member_task_stays_in_the_live_conversation(setup, client):
@@ -218,15 +207,12 @@ async def test_a_member_task_stays_in_the_live_conversation(setup, client):
     assert result["text"] == "整理好了，接著看哪一天？"
 
 
-# --- the team tools in Raphael's answers ------------------------------------------------------------
-
-
 async def test_raphael_asks_a_member_and_exchange_is_audit_only(setup, client, conn):
     rig, team = setup
     one = member(team)
-    client.decisions.append(decision("answer"))  # Raphael's request
+    client.decisions.append(decision("answer"))
     client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "主人明天有什麼行程？"})))
-    client.decisions.append(decision("answer"))  # the member's flags
+    client.decisions.append(decision("answer"))
     client.chats.append(live_said("明天九點開會。"))
     client.replies.append(raphael_said("小行程說明天九點開會。"))
     result = await rig.ask("問小行程我明天有什麼行程")
@@ -235,11 +221,10 @@ async def test_raphael_asks_a_member_and_exchange_is_audit_only(setup, client, c
     assert "Raphael__ask_member" in {t["function"]["name"] for t in plan["tools"]}
     [raphael_call] = client.json_calls
     assert "You are 小行程" in client.chat_calls[0]["messages"][0]["content"]
-    assert "明天九點開會" in raphael_call["user"]  # the answer came back as data
+    assert "明天九點開會" in raphael_call["user"]
     history = AgentHistory(conn)
     assert history.list(member_id=one.id) == []
     (theirs,) = [history.get(r[0]) for r in conn.execute("SELECT id FROM agent_turns WHERE member_id=? AND scope='exchange'", (one.id,))]
-    # The record keeps the plain words for the exchange's line; the asker's model gets them attributed.
     assert (theirs.route, theirs.source, theirs.peer_id, theirs.question, theirs.text) == (
         "exchange", "member", 0, "主人明天有什麼行程？", "明天九點開會。",
     )  # fmt: skip
@@ -296,7 +281,6 @@ async def test_member_exchange_returns_to_the_main_conversation_that_asked(setup
     assert AgentHistory(conn).list(member_id=one.id) == []
     [theirs] = [AgentHistory(conn).get(r[0]) for r in conn.execute("SELECT id FROM agent_turns WHERE member_id=? AND scope='exchange'", (one.id,))]
     assert theirs.conversation_id == rig.service.conversations.main(one.id)
-    # Both sides keep the exchange: the asked member's page holds the question it was asked.
     [listed] = (await rig.call("agent.history.list", {"member_id": one.id, "conversation_id": theirs.conversation_id}))["turns"]
     assert (listed["id"], listed["scope"], listed["peer_id"]) == (theirs.id, "exchange", 0)
     assert theirs.source_turn_id == selected[0]['id']
@@ -355,7 +339,6 @@ async def test_a_cli_member_stuck_repeating_a_step_tells_the_member_that_asked_n
 
 
 async def test_a_colleague_that_is_still_answering_is_waited_for(setup, client, monkeypatch):
-    # Live, a member that took longer than 45 seconds to answer had its question given up on.
     import asyncio
 
     import raphael_core.agent.service as service
@@ -400,13 +383,13 @@ async def test_a_question_about_something_else_offers_no_team_tool(setup, client
     client.decisions.append(decision("answer"))
     client.replies.append(raphael_said("現在是下午兩點。"))
     await rig.ask("現在幾點")
-    assert client.plan_calls == []  # nothing to pick: no team tool was offered
+    assert client.plan_calls == []
 
 
 async def test_raphael_adds_a_member_when_the_owner_asks(setup, client):
     rig, team = setup
     rig.settings.set("action_mode", "ask")
-    client.decisions.append(decision("command"))  # the router took it for a command it has not
+    client.decisions.append(decision("command"))
     client.plans.append(
         tool_plan(("Raphael__create_member", {"name": "小行程", "role": "管行程", "instructions": "每天早上提醒我", "group": "生活"}))
     )
@@ -416,7 +399,7 @@ async def test_raphael_adds_a_member_when_the_owner_asks(setup, client):
     assert result["text"] == "已建立 小行程"
     made = team.members.store.by_name("小行程")
     assert made.role == "管行程" and team.members.store.group(made.group_id).name == "生活"
-    assert client.json_calls == []  # nothing more to word
+    assert client.json_calls == []
 
 
 async def test_in_automatic_mode_raphael_adds_a_member_at_once(setup, client):
@@ -439,7 +422,6 @@ async def test_voice_picked_members_share_one_proposal(setup, client):
     asked = await rig.ask("幫我新增三位研究成員")
     assert len(asked["confirm"]["drafts"]) == 3
     assert not team.members.store.members()
-    # The overlay confirms the complete proposal without sending edited drafts.
     await rig.confirm(asked["confirm"]["id"])
     assert len(team.members.store.members()) == 3
 
@@ -448,9 +430,9 @@ async def test_a_member_asks_raphael_who_answers_as_itself(setup, client, conn):
     rig, team = setup
     one = member(team)
     member(team, name="小研究")
-    client.decisions.append(decision("answer"))  # the member's request
+    client.decisions.append(decision("answer"))
     client.chats.append(chat("先確認你住的地方。", ("ask_member", {"member": "拉斐爾", "request": "主人住哪裡？"})))
-    client.decisions.append(decision("answer"))  # Raphael's flags, asked
+    client.decisions.append(decision("answer"))
     client.chats.append(live_said("台北。", prefix="答"))
     client.chats.append(live_said("主人住在台北。"))
     result = await typed(rig, "問拉斐爾主人住哪裡", one.id)
@@ -469,9 +451,9 @@ async def test_a_member_asks_another_and_only_those_two_threads_hold_it(setup, c
     a = member(team, name="小財務")
     b = member(team, name="小研究")
     c = member(team, name="小行程")
-    client.decisions.append(decision("answer"))  # A's request
+    client.decisions.append(decision("answer"))
     client.chats.append(chat("我先確認上季的數字。", ("ask_member", {"member": "小研究", "request": "PRIVATE-REQUEST 上季的數字"})))
-    client.decisions.append(decision("answer"))  # B's flags
+    client.decisions.append(decision("answer"))
     client.chats.append(live_said("PRIVATE-ANSWER 上季營收兩百萬。"))
     client.chats.append(live_said("小研究說上季營收兩百萬。"))
     result = await typed(rig, "問小研究上季的數字", a.id)
@@ -483,7 +465,6 @@ async def test_a_member_asks_another_and_only_those_two_threads_hold_it(setup, c
     (bs,) = [history.get(r[0]) for r in conn.execute("SELECT id FROM agent_turns WHERE member_id=? AND scope='exchange'", (b.id,))]
     assert (bs.route, bs.peer_id, bs.question) == ("exchange", a.id, "PRIVATE-REQUEST 上季的數字")
     assert {(t.route, t.peer_id) for t in history.list(member_id=a.id)} == {("answer", None)}
-    # A third member, and Raphael, see nothing of it.
     assert history.list(member_id=c.id) == [] and history.list(member_id=0) == []
     assert team.memory.search("上季", member_id=c.id).data["turns"] == []
     assert (await rig.call("agent.history.search", {"query": "上季", "member_id": c.id}))["turns"] == []
@@ -496,22 +477,19 @@ async def test_a_consultation_is_kept_on_the_respondents_page_and_in_its_search(
     client.decisions.append(decision("chat"))
     client.chats.append(live_said("記下了。"))
     await typed(rig, "記一下：上季營收兩百萬", b.id)
-    client.decisions.append(decision("answer"))  # A's request
+    client.decisions.append(decision("answer"))
     client.chats.append(chat("我先問小研究。", ("ask_member", {"member": "小研究", "request": "上季的數字是多少？"})))
-    client.decisions.append(decision("answer"))  # B's flags
+    client.decisions.append(decision("answer"))
     client.chats.append(live_said("上季營收兩百萬。"))
     client.chats.append(live_said("小研究說上季營收兩百萬。"))
     await typed(rig, "問小研究上季的數字", a.id)
-    # B's page holds what the owner said to B and, newest first, the colleague's question it answered.
     received, own = (await rig.call("agent.history.list", {"member_id": b.id}))["turns"]
     assert own["scope"] == "private" and own["question"] == "記一下：上季營收兩百萬"
     assert received["scope"] == "exchange" and received["peer_id"] == a.id and received["question"] == "上季的數字是多少？"
-    # A's turn names what it asked and what came back, with no task behind a quick question.
     [mine] = (await rig.call("agent.history.list", {"member_id": a.id}))["turns"]
     [asked] = mine["handoffs"]
     assert (asked["mode"], asked["member_id"], asked["state"], asked["request"], asked["result"], asked["task_id"]) == (
         "consult", b.id, "done", "上季的數字是多少？", "上季營收兩百萬。", None)
-    # The sidebar preview stays what the owner said; recall includes only B's own exchange.
     main = rig.service.conversations.main(b.id)
     assert (await rig.call("agent.history.list", {"member_id": b.id, "conversation_id": main}))["turns"] == [received, own]
     assert AgentHistory(conn).latest_by_member()[b.id].scope == "private"
@@ -557,34 +535,34 @@ async def test_a_chain_is_at_most_two_deep_and_never_comes_back(setup):
                 assert 'already in this consultation chain' in result.instruction
         return result.error
 
-    b_asked = b.asked_by(a)  # A asked B: B may ask one more
+    b_asked = b.asked_by(a)
     assert b_asked.depth == 1 and b_asked.may_ask
-    c_asked = c.asked_by(b_asked)  # B asked C: C asks nobody
+    c_asked = c.asked_by(b_asked)
     assert c_asked.depth == 2 and not c_asked.may_ask
     assert await asks(c_asked, "拉斐爾") == "blocked"
-    assert await asks(b_asked, "小財務") == "blocked"  # A is in the chain: no cycle
-    assert await asks(b_asked, "小研究") == "blocked"  # nobody asks itself
+    assert await asks(b_asked, "小財務") == "blocked"
+    assert await asks(b_asked, "小研究") == "blocked"
     assert await asks(a, "小財務") == "blocked"
     assert await asks(a, "nobody") == "not_found"
     refused = await rig.service.team_tool(
         b_asked, "create_member", {"name": "x", "role": "", "instructions": ""},
         language="zh-TW", ledger=None, session_id="s",
     )  # fmt: skip
-    assert not refused.ok and refused.error == "blocked"  # what another member asked adds nobody
+    assert not refused.ok and refused.error == "blocked"
     assert team.members.find("x") is None
     created = await rig.service.team_tool(
         a, "create_member", {"name": "x", "role": "", "instructions": ""},
         language="zh-TW", ledger=None, session_id="s",
     )  # fmt: skip
-    assert not created.ok and team.members.find("x") is None  # creation still requires a trusted interactive owner turn
+    assert not created.ok and team.members.find("x") is None
 
 
 async def test_the_fast_tier_separates_durable_handoffs_from_bounded_consultation(setup):
     rig, team = setup
     a, b = (member(team, name=n).speaker() for n in ("小財務", "小研究"))
     assert team_tools_for(team.members, a, "問小研究") == ["handoff", "ask_member"]
-    assert team_tools_for(team.members, a, "問小財務") == []  # itself
-    assert team_tools_for(team.members, b.asked_by(a), "問小財務") == ["handoff"]  # a work graph has its own durable bound
+    assert team_tools_for(team.members, a, "問小財務") == []
+    assert team_tools_for(team.members, b.asked_by(a), "問小財務") == ["handoff"]
     assert team_tools_for(team.members, a, "今天天氣") == []
     assert team_tools_for(team.members, a, always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "delegate_task", "answer_work", "room_list", "room_post", "ask_member", "create_member", "room_meeting"]
     assert team_tools_for(team.members, b.asked_by(a), always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "answer_work", "room_list", "room_post", "ask_member"]
@@ -612,14 +590,10 @@ async def test_raphael_asked_for_the_desktop_says_the_owner_must_ask_it(setup, c
     assert rig.actions.calls == []
 
 
-# --- what one assistant was told stays in its thread ------------------------------------------------
-
-
 async def test_a_decision_in_one_members_thread_never_reaches_another(setup, client, conn):
     rig, team = setup
     a = member(team, name="小財務")
     b = member(team, name="小研究")
-    # The model proposes shared storage, but this thread's decision must stay with A.
     client.decisions.append(decision("chat"))
     client.chats.extend([
         chat("I will save the decision.", ("memory_update", {"target": "user", "operations": [
@@ -628,12 +602,11 @@ async def test_a_decision_in_one_members_thread_never_reaches_another(setup, cli
     ])
     result = await typed(rig, "記住，我們決定預算是三萬", a.id)
     assert result["status"] == "done"
-    assert team.memory.shared.read() == ""  # a decision is not macro knowledge: it stayed with A
+    assert team.memory.shared.read() == ""
     assert "三萬" in team.memory.own(a.id).read()
     assert team.memory.own(b.id).read() == ""
     assert any(step.tool == "memory_update" and step.outcome == "ok"
                for step in AgentHistory(conn).steps([result["turn_id"]])[result["turn_id"]])
-    # B is asked, and looks back in its past: none of it is there.
     client.decisions.append(decision("discuss"))
     client.chats.append(chat("先找找之前的決定。", ("history_search", {"query": "預算"})))
     client.chats.append(live_said("我沒有關於預算的紀錄。"))
@@ -642,12 +615,10 @@ async def test_a_decision_in_one_members_thread_never_reaches_another(setup, cli
     for call in (first, again):
         assert "三萬" not in json.dumps(call["messages"], ensure_ascii=False)
     assert "三萬" not in str(team.memory.snapshot(b.id))
-    # B's search finds B's own question, never A's turn.
     searched = team.memory.search("預算", member_id=b.id).data["turns"]
     assert searched and not any("三萬" in t["question"] + t["answer"] for t in searched)
     assert team.memory.conversation_for(b.id).summary().text == ""
     found = await rig.call("agent.history.search", {"query": "預算", "member_id": b.id})
     assert {t["member_id"] for t in found["turns"]} == {b.id}
     assert not any("三萬" in t["question"] for t in found["turns"])
-    # A's own search finds it, in A's thread only.
     assert team.memory.search("預算", member_id=a.id).data["turns"]

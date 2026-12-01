@@ -1,6 +1,3 @@
-// Stored media of one mounted thread: pictures load near the viewport, videos and sounds get our players (media-player.ts).
-// What a stored id points at never changes, so its URL and the decoded picture belong to the app, not to this thread
-// (media-cache.ts): a conversation opened again draws its pictures at once and asks the shell for nothing it already asked.
 import { bindPlayers } from "./media-player";
 import { isKept, keepDecoded, knownMediaUrl, mediaUrl, STORED_ID, type ReadStored } from "./media-cache";
 
@@ -13,7 +10,6 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       if (node.getAttribute("src") !== url) node.src = url;
     }
   };
-  /** A picture that has loaded is kept decoded for the next conversation that shows it. */
   const watch = (image: HTMLImageElement, id: string): void => {
     if (watched.has(image)) return;
     watched.add(image);
@@ -21,11 +17,10 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
     if (image.complete && image.naturalWidth) keep();
     else image.addEventListener("load", keep);
   };
-  /** Kept as soon as it is decoded: a line drawn again before the thread's own picture reports its load still has it at once. */
   const decoded = (id: string, url: string): Promise<void> => {
     const image = new Image();
     image.src = url;
-    return image.decode().then(() => keepDecoded(id, image), () => { /* A picture that cannot be decoded is shown as the browser shows it. */ });
+    return image.decode().then(() => keepDecoded(id, image), () => { });
   };
   const load = (node: Element): void => {
     const id = (node as HTMLElement).dataset.attachment;
@@ -35,11 +30,8 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
     if (known && !picture) { apply(id, known); return; }
     const generation = epoch;
     mediaUrl(id, read)
-      // A picture is decoded before it is shown, so it goes from its name to itself in one frame and never stands empty
-      // between them: what stands above it in the thread does not move down and up (R-FOLLOW-01).
       .then(async url => { if (picture) await decoded(id, url); return url; })
       .then(url => { if (generation === epoch) apply(id, url); })
-      // A missing stored copy leaves its name visible, without exposing backend details.
       .catch(() => {});
   };
   const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
@@ -57,12 +49,9 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       for (const node of root.querySelectorAll<HTMLElement>("img[data-attachment],video[data-attachment],audio[data-attachment]")) {
         const id = node.dataset.attachment ?? "";
         if (node instanceof HTMLImageElement) watch(node, id);
-        // A picture this session still holds decoded is set now, in the same frame as the thread: nothing loads again and
-        // nothing jumps. Everything else waits until it is near the viewport (its URL, once known, is not asked again).
         const known = knownMediaUrl(id);
         if (known && node.getAttribute("src") === known) continue;
         if (known && node instanceof HTMLImageElement && isKept(id)) { node.src = known; continue; }
-        // Our audio player hides the element; watch its visible row instead.
         if (observer) observer.observe(node.closest(".attachment-audio") ?? node);
         else load(node);
       }
@@ -71,7 +60,6 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       const id = button.dataset.attachment;
       if (id) return knownMediaUrl(id);
       const src = button.querySelector("img")?.getAttribute("src");
-      // A draft's thumbnail was set from its own bytes or its stored copy (agent.ts, chat-composer.ts).
       if (src && button.classList.contains("cmp-pic")) return src;
       return src && /^data:image\/(png|jpeg|webp|gif|avif|bmp);base64,/.test(src) ? src : undefined;
     },

@@ -384,7 +384,6 @@ def test_message_preview_migration_preserves_existing_permission_rows(monkeypatc
     assert conn.execute("SELECT COUNT(*) FROM permission_cards").fetchone()[0] == 1
     conn.close()
 
-# Schema v1 as it was made: every column with its type, NOT NULL, DEFAULT and primary key.
 SCHEMA_V1 = {
     "history": [
         "id INTEGER PK",
@@ -420,9 +419,7 @@ SCHEMA_V1 = {
     ],
     "settings": ["key TEXT PK", "value TEXT NOT NULL"],
 }
-# Schema v2 adds the speech-to-text that heard each dictation to the history.
 SCHEMA_V2 = {**SCHEMA_V1, "history": [*SCHEMA_V1["history"], "stt TEXT"]}
-# Schema v3 adds the evidence behind the pairs the brain learns from corrections.
 SCHEMA_V3 = {
     **SCHEMA_V2,
     "dictionary_evidence": [
@@ -434,8 +431,6 @@ SCHEMA_V3 = {
         "updated_at_ms INTEGER NOT NULL",
     ],
 }
-# Schema v4 adds no table: it makes sure v3's evidence exists.
-# Schema v5 adds the voice assistant's turns.
 SCHEMA_V5 = {
     **SCHEMA_V3,
     "agent_turns": [
@@ -451,8 +446,6 @@ SCHEMA_V5 = {
         "cost_usd REAL NOT NULL DEFAULT 0",
     ],
 }
-# Schemas v6 and v7 add no table: v6 was the removed iCal feature's calendars table, which v7 drops.
-# Schema v8 adds the audit of the plugins' tool calls.
 SCHEMA_V8 = {
     **SCHEMA_V5,
     "tool_audit": [
@@ -465,7 +458,6 @@ SCHEMA_V8 = {
         "outcome TEXT NOT NULL",
     ],
 }
-# Schema v9 adds the background worker's tasks and steps, and ties the audit to the task.
 SCHEMA_V9 = {
     **{**SCHEMA_V8, "tool_audit": [*SCHEMA_V8["tool_audit"], "task_id INTEGER"]},
     "worker_tasks": [
@@ -500,7 +492,6 @@ SCHEMA_V9 = {
         "ms INTEGER NOT NULL DEFAULT 0",
     ],
 }
-# Schema v10 adds what opening taught Raphael: the names of web pages and the address each opened.
 SCHEMA_V10 = {
     **SCHEMA_V9,
     "open_targets": [
@@ -510,8 +501,6 @@ SCHEMA_V10 = {
         "last_used_ms INTEGER NOT NULL",
     ],
 }
-# Schema v11 adds what the conversation view shows: where a turn came from, the model that
-# answered, the fast tier's steps of a turn and why a step of the worker failed.
 SCHEMA_V11 = {
     **SCHEMA_V10,
     "agent_turns": [
@@ -533,8 +522,6 @@ SCHEMA_V11 = {
         "reason TEXT",
     ],
 }
-# Schema v12 adds what a rerun and an interrupted task's report need: whether the report was
-# said yet and the task a rerun came from.
 SCHEMA_V12 = {
     **SCHEMA_V11,
     "worker_tasks": [
@@ -543,8 +530,6 @@ SCHEMA_V12 = {
         "rerun_of INTEGER",
     ],
 }
-# Schema v13 adds one continuous conversation: its rolling summary, the numbers the memory keeps,
-# and the search over the turns (an FTS5 table, which SQLite keeps in shadow tables of its own).
 SCHEMA_V13 = {
     **SCHEMA_V12,
     "agent_summary": [
@@ -554,19 +539,14 @@ SCHEMA_V13 = {
         "updated_at_ms INTEGER NOT NULL",
     ],
     "memory_state": ["key TEXT PK", "value INTEGER NOT NULL"],
-    "agent_turns_fts": [" ", " "],  # a virtual table: its columns have no type
+    "agent_turns_fts": [" ", " "],
 }
-# Schema v14 adds what the tools of the services leave: the names and types of the files handed with
-# a turn, and the service a step used.
 SCHEMA_V14 = {
     **SCHEMA_V13,
     "agent_turns": [*SCHEMA_V13["agent_turns"], "attachments TEXT"],
     "agent_steps": [*SCHEMA_V13["agent_steps"], "detail TEXT"],
     "worker_steps": [*SCHEMA_V13["worker_steps"], "detail TEXT"],
 }
-# Schema v15 adds the members of the owner's team: whose thread a turn is in and whose a task is, a
-# summary for each conversation in place of the one, the groups, the members, their routines and
-# which threads have news.
 SCHEMA_V15 = {
     **{name: columns for name, columns in SCHEMA_V14.items() if name != "agent_summary"},
     "agent_turns": [
@@ -616,10 +596,7 @@ SCHEMA_V15 = {
     ],
     "member_unread": ["member_id INTEGER PK"],
 }
-# Where SQLite keeps the counters of the tables with AUTOINCREMENT.
 SEQUENCE = {"sqlite_sequence"}
-# Schema v16 adds the owner's safety rules (and whether the first run's were put there), and the
-# questions the background tasks wait on.
 SCHEMA_V16 = {
     **SCHEMA_V15,
     "safety_rules": [
@@ -806,20 +783,15 @@ SCHEMA_V32 = {
     'task_stage_owners': ['scope_key TEXT PK NOT NULL', 'stage_id TEXT PK NOT NULL',
         'owner_task_id INTEGER NOT NULL', "state TEXT NOT NULL DEFAULT 'queued'", "reason TEXT NOT NULL DEFAULT ''"],
 }
-# Schema v33 rebuilds room_messages with the same columns, without the one-reply-per-member key.
 SCHEMA_V33 = SCHEMA_V32
-# Schema v34: a room remembers that its saved parts open the owner's next message as a meeting.
 SCHEMA_V34 = {**SCHEMA_V33, "rooms": [*SCHEMA_V33["rooms"], "meeting_pending INTEGER NOT NULL DEFAULT 0"]}
-# Schema v35: an exchange remembers that it is a meeting.
 SCHEMA_V35 = {**SCHEMA_V34, "room_exchanges": [*SCHEMA_V34["room_exchanges"], "meeting INTEGER NOT NULL DEFAULT 0"]}
-# Schema v36: a chat's connector cards and the one resume of their task.
 SCHEMA_V36 = {**SCHEMA_V35, "connect_cards": [
     "id TEXT PK", "turn_id INTEGER NOT NULL", "member_id INTEGER NOT NULL", "conversation_id INTEGER",
     "app TEXT NOT NULL", "language TEXT NOT NULL", "reconnect INTEGER NOT NULL DEFAULT 0", "state TEXT NOT NULL",
     "error TEXT NOT NULL DEFAULT ''", "tool_count INTEGER", "done TEXT NOT NULL DEFAULT '[]'",
     "created_at_ms INTEGER NOT NULL", "updated_at_ms INTEGER NOT NULL", "expires_at_ms INTEGER NOT NULL",
     "resumed_at_ms INTEGER"]}
-# Schema v37: the secret card and the owner's turn at the computer, each with the one resume of its task.
 SCHEMA_V37 = {**SCHEMA_V36, "secret_cards": [
     "id TEXT PK", "turn_id INTEGER NOT NULL", "member_id INTEGER NOT NULL", "conversation_id INTEGER",
     "server_id TEXT NOT NULL", "kind TEXT NOT NULL", "secret TEXT NOT NULL", "name TEXT NOT NULL",
@@ -833,8 +805,6 @@ SCHEMA_V37 = {**SCHEMA_V36, "secret_cards": [
     "language TEXT NOT NULL", "state TEXT NOT NULL", "error TEXT NOT NULL DEFAULT ''",
     "note TEXT NOT NULL DEFAULT ''", "done TEXT NOT NULL DEFAULT '[]'", "created_at_ms INTEGER NOT NULL",
     "updated_at_ms INTEGER NOT NULL", "expires_at_ms INTEGER NOT NULL", "returned_at_ms INTEGER"]}
-# Schema v38: a narrow rule's scope, a member's draft-first preference, the permission card of a chat and its
-# email drafts with their versions.
 SCHEMA_V38 = {**SCHEMA_V37,
     "safety_rules": [*SCHEMA_V37["safety_rules"], "scope TEXT NOT NULL DEFAULT ''"],
     "members": [*SCHEMA_V37["members"], "draft_first INTEGER NOT NULL DEFAULT 1"],
@@ -857,18 +827,14 @@ SCHEMA_V38 = {**SCHEMA_V37,
     "to_addr TEXT NOT NULL DEFAULT ''", "cc_addr TEXT NOT NULL DEFAULT ''", "subject TEXT NOT NULL DEFAULT ''",
     "body TEXT NOT NULL DEFAULT ''", "by_owner INTEGER NOT NULL DEFAULT 0", "at_ms INTEGER NOT NULL"]}
 
-# Schema v39: the member that is the owner's primary contact carries a flag, and at most one does.
 SCHEMA_V39 = {**SCHEMA_V38, "members": [*SCHEMA_V38["members"], "primary_contact INTEGER NOT NULL DEFAULT 0"]}
-# Schema v40 cleans conversation rows without adding columns; v41 updates the chief guard; v42 persists catalog card metadata.
 SCHEMA_V42 = {**SCHEMA_V39, "connect_cards": [*SCHEMA_V39["connect_cards"],
     "app_name TEXT NOT NULL DEFAULT ''", "provider TEXT NOT NULL DEFAULT 'google'"]}
 SCHEMA_V43 = {**SCHEMA_V42, "connect_cards": [*SCHEMA_V42["connect_cards"], "app_logo TEXT NOT NULL DEFAULT ''"]}
 SCHEMA_V44 = {**SCHEMA_V43, "rooms": [*SCHEMA_V43["rooms"], "read_message_id INTEGER NOT NULL DEFAULT 0", "pinned INTEGER NOT NULL DEFAULT 0", "hidden INTEGER NOT NULL DEFAULT 0"]}
-# Schema v45 persists the owner's member-specific computer permission and revocation.
 SCHEMA_V45 = {**SCHEMA_V44, "computer_grants": [
     "member_id INTEGER PK", "granted INTEGER NOT NULL", "updated_at_ms INTEGER NOT NULL"]}
 
-# Schema v46 keeps conversation pages and at most ten revisions of each.
 SCHEMA_V46 = {**SCHEMA_V45, "pages": [
     "id TEXT PK", "turn_id INTEGER NOT NULL", "member_id INTEGER NOT NULL", "conversation_id INTEGER",
     "title TEXT NOT NULL", "html TEXT NOT NULL", "fallback TEXT NOT NULL", "height INTEGER NOT NULL",
@@ -1010,16 +976,16 @@ SCHEMA_V83 = {**SCHEMA_V82,
     "reaction_asks": ["kind TEXT PK NOT NULL", "ref TEXT PK NOT NULL", "emoji TEXT PK NOT NULL"]}
 SCHEMA_V84 = {**SCHEMA_V83,
     "routines": [*SCHEMA_V83["routines"], "precheck_json TEXT", "precheck_hash TEXT", "last_skipped_ms INTEGER"]}
-SCHEMA_V85 = SCHEMA_V84  # the CHECKs of secret_cards.kind and vault_entries.kind widened; no column changed
-SCHEMA_V86 = SCHEMA_V85  # renamed slime ids only; no column changed
-SCHEMA_V87 = {**SCHEMA_V86, "agent_turn_versions": [  # the earlier versions of an edited message
+SCHEMA_V85 = SCHEMA_V84
+SCHEMA_V86 = SCHEMA_V85
+SCHEMA_V87 = {**SCHEMA_V86, "agent_turn_versions": [
     "turn_id INTEGER PK NOT NULL", "version INTEGER PK NOT NULL", "created_at_ms INTEGER NOT NULL", "replaced_at_ms INTEGER NOT NULL",
     "session_id TEXT NOT NULL", "question TEXT NOT NULL", "attachments TEXT", "quote TEXT", "source TEXT NOT NULL", "route TEXT NOT NULL",
     "prefix TEXT NOT NULL", "text TEXT NOT NULL", "detail TEXT", "status TEXT NOT NULL", "model TEXT", "failure TEXT",
     "messages TEXT NOT NULL DEFAULT '[]'"]}
-SCHEMA_V88 = SCHEMA_V87  # the members' folders moved within settings; no column changed
+SCHEMA_V88 = SCHEMA_V87
 SCHEMA_V89 = {**SCHEMA_V88, "member_template_cards": [*SCHEMA_V88["member_template_cards"], "link TEXT", "link_token TEXT"]}
-SCHEMA_V90 = {**SCHEMA_V89, "page_state": ["page_id TEXT PK", "state TEXT NOT NULL", "updated_at_ms INTEGER NOT NULL"]}  # what the owner left on a page
+SCHEMA_V90 = {**SCHEMA_V89, "page_state": ["page_id TEXT PK", "state TEXT NOT NULL", "updated_at_ms INTEGER NOT NULL"]}
 
 SCHEMA_V92 = {k: v for k, v in SCHEMA_V90.items() if k != "member_skill_grants"}
 SCHEMA_V92["member_skills"] = [*SCHEMA_V90["member_skills"], "package_key TEXT"]
@@ -1372,7 +1338,6 @@ def schema_names(conn, kind):
 
 
 def describe_columns(conn, table):
-    """The columns of `table` written the way SCHEMA_V1 spells them."""
     columns = []
     for col in conn.execute(f"PRAGMA table_info({table})"):
         text = f"{col['name']} {col['type']}"
@@ -1471,7 +1436,7 @@ def test_a_v1_database_is_migrated_to_v2_and_keeps_its_rows(tmp_path):
 def test_a_failed_v2_migration_leaves_the_database_at_v1():
     raw = sqlite3.connect(":memory:")
     raw.executescript(db._MIGRATION_V1)
-    raw.execute("ALTER TABLE history ADD COLUMN stt TEXT")  # in the way of the v2 migration
+    raw.execute("ALTER TABLE history ADD COLUMN stt TEXT")
     raw.commit()
     with pytest.raises(sqlite3.OperationalError):
         db.migrate(raw)
@@ -1481,8 +1446,6 @@ def test_a_failed_v2_migration_leaves_the_database_at_v1():
 
 
 def v2_database(path, entries):
-    """A database as the version before the evidence left it, with these dictionary entries:
-    (word, misheard forms, source)."""
     raw = sqlite3.connect(path)
     raw.executescript(db._MIGRATION_V1)
     raw.executescript(db._MIGRATION_V2)
@@ -1500,11 +1463,11 @@ def test_the_v3_migration_turns_learned_rules_that_fail_the_test_into_hints(tmp_
     v2_database(
         path,
         [
-            ("手機", ["首機"], "learned"),  # two CJK characters: too short for a rule
-            ("Claude", ["cloud", "to"], "learned"),  # one fit form, one that is not
+            ("手機", ["首機"], "learned"),
+            ("Claude", ["cloud", "to"], "learned"),
             ("Typepad", ["type pad"], "learned"),
-            ("meeting", ["workshop"], "learned"),  # not alike
-            ("拉斐爾", ["拉菲爾", "拉非爾"], "manual"),  # typed by the user: left alone
+            ("meeting", ["workshop"], "learned"),
+            ("拉斐爾", ["拉菲爾", "拉非爾"], "manual"),
             ("Tailscale", ["tail"], "suggested"),
         ],
     )
@@ -1527,7 +1490,6 @@ def test_the_v3_migration_turns_learned_rules_that_fail_the_test_into_hints(tmp_
         ("拉非爾", "拉斐爾"),
         ("tail", "Tailscale"),
     }
-    # Nothing was deleted: the words stay, and the forms that stopped being rules are hints.
     assert set(store.hint_forms()) - set(store.replacements()) == {
         ("首機", "手機"),
         ("to", "Claude"),
@@ -1549,7 +1511,7 @@ def test_the_v3_migration_leaves_a_current_database_alone(tmp_path):
     v2_database(path, [("手機", ["首機"], "learned")])
     first = db.connect(path)
     first.close()
-    second = db.connect(path)  # must not run the migration again
+    second = db.connect(path)
     assert [e.misheard for e in DictionaryStore(second).list()] == [[]]
     assert second.execute("SELECT count(*) FROM dictionary_evidence").fetchone()[0] == 1
     second.close()
@@ -1564,7 +1526,7 @@ def test_the_v3_migration_skips_a_row_whose_forms_it_cannot_read(tmp_path, mishe
         misheard
     )
     claude = conn.execute("SELECT misheard FROM dictionary WHERE word = 'Claude'").fetchone()[0]
-    assert json.loads(claude) == ["cloud"]  # the rows it can read are migrated all the same
+    assert json.loads(claude) == ["cloud"]
     conn.close()
 
 
@@ -1574,7 +1536,7 @@ def test_a_failed_v3_migration_leaves_the_database_at_v2():
     raw.executescript(db._MIGRATION_V2)
     raw.execute("INSERT INTO dictionary (word, misheard, source, created_at_ms)"
                 " VALUES ('手機', '[\"首機\"]', 'learned', 1)")
-    raw.execute("CREATE TABLE dictionary_evidence (x)")  # in the way of the v3 migration
+    raw.execute("CREATE TABLE dictionary_evidence (x)")
     raw.commit()
     with pytest.raises(sqlite3.OperationalError):
         db.migrate(raw)
@@ -1585,7 +1547,6 @@ def test_a_failed_v3_migration_leaves_the_database_at_v2():
 
 
 def test_a_v3_database_from_the_task_runner_build_gets_the_evidence_at_v4(tmp_path):
-    # An unreleased build numbered its own schema v3 without dictionary_evidence.
     path = tmp_path / "other-v3.db"
     v2_database(path, [("手機", ["首機"], "learned"), ("Claude", ["cloud"], "learned")])
     raw = sqlite3.connect(path)
@@ -1601,7 +1562,6 @@ def test_a_v3_database_from_the_task_runner_build_gets_the_evidence_at_v4(tmp_pa
     assert {entry.word: entry.misheard for entry in store.list()} == {"手機": [], "Claude": ["cloud"]}
     rows = conn.execute("SELECT word_key, form_key, status FROM dictionary_evidence")
     assert {tuple(row) for row in rows} == {("手機", "首機", "pending"), ("claude", "cloud", "rule")}
-    # The other build's tables are left as they were.
     assert {"assistant_runs", "budget_requests"} <= schema_names(conn, "table")
     conn.close()
 
@@ -1611,7 +1571,7 @@ def test_the_v4_migration_leaves_a_v3_evidence_table_alone(tmp_path):
     v2_database(path, [("手機", ["首機"], "learned")])
     raw = sqlite3.connect(path)
     db._migrate_v3(raw)
-    raw.execute("UPDATE dictionary_evidence SET count = 2")  # evidence gathered since v3
+    raw.execute("UPDATE dictionary_evidence SET count = 2")
     raw.commit()
     raw.close()
 
@@ -1622,7 +1582,6 @@ def test_the_v4_migration_leaves_a_v3_evidence_table_alone(tmp_path):
 
 
 def v4_database(path):
-    """A database as the version before the voice assistant left it, with a dictation and a word."""
     raw = sqlite3.connect(path)
     raw.executescript(db._MIGRATION_V1)
     raw.executescript(db._MIGRATION_V2)
@@ -1651,7 +1610,6 @@ def test_a_v4_database_gets_the_turns_table_at_v5_and_keeps_its_rows(tmp_path):
 
 
 def v5_database(path):
-    """A database as the version before the iCal calendars left it, with a dictation, a word and a turn."""
     v4_database(path)
     raw = sqlite3.connect(path)
     raw.executescript(db._MIGRATION_V5)
@@ -1686,7 +1644,7 @@ def test_a_v6_database_with_the_removed_calendars_table_loses_it_and_keeps_its_r
     path = tmp_path / "v6.db"
     v5_database(path)
     raw = sqlite3.connect(path)
-    raw.executescript(  # what the iCal feature's v6 made, before the feature was removed
+    raw.executescript(
         "BEGIN; CREATE TABLE calendars (id INTEGER PRIMARY KEY, label TEXT NOT NULL,"
         " created_at_ms INTEGER NOT NULL); PRAGMA user_version = 6; COMMIT;"
     )
@@ -1700,8 +1658,6 @@ def test_a_v6_database_with_the_removed_calendars_table_loses_it_and_keeps_its_r
 
 
 def v7_database(path):
-    """A database as the version before the plugins' audit left it: at v7, with a dictation, a word and
-    a turn."""
     v5_database(path)
     raw = sqlite3.connect(path)
     raw.executescript(db._MIGRATION_V6)
@@ -1721,8 +1677,6 @@ def test_a_v7_database_gets_the_audit_table_at_v8_and_keeps_its_rows(tmp_path, c
 
 
 def v8_database(path):
-    """A database as the version before the background worker left it: at v8, with the audit of a
-    plugin's tool call in it."""
     v7_database(path)
     raw = sqlite3.connect(path)
     raw.executescript(db._MIGRATION_V8)
@@ -1741,7 +1695,7 @@ def test_a_v8_database_gets_the_worker_tables_at_v9_and_keeps_its_audit(tmp_path
     migrated = db.connect(path)
     assert_has_the_latest_schema(migrated, conn)
     kept = migrated.execute("SELECT server, tool, outcome, task_id FROM tool_audit").fetchall()
-    assert [tuple(row) for row in kept] == [("Notes", "look", "ok", None)]  # the fast tier's
+    assert [tuple(row) for row in kept] == [("Notes", "look", "ok", None)]
     assert migrated.execute("SELECT count(*) FROM worker_tasks").fetchone()[0] == 0
     assert migrated.execute("SELECT count(*) FROM worker_steps").fetchone()[0] == 0
     migrated.close()
@@ -1751,7 +1705,7 @@ def test_a_failed_v9_migration_leaves_the_database_at_v8(tmp_path):
     path = tmp_path / "v8.db"
     v8_database(path)
     raw = sqlite3.connect(path)
-    raw.execute("CREATE TABLE worker_tasks (x)")  # in the way of the v9 migration
+    raw.execute("CREATE TABLE worker_tasks (x)")
     raw.commit()
     with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
@@ -1763,8 +1717,6 @@ def test_a_failed_v9_migration_leaves_the_database_at_v8(tmp_path):
 
 
 def v9_database(path):
-    """A database as the version before opening anything left it: at v9, with a task of the
-    worker in it."""
     v8_database(path)
     raw = sqlite3.connect(path)
     raw.executescript(db._MIGRATION_V9)
@@ -1791,7 +1743,7 @@ def test_a_failed_v10_migration_leaves_the_database_at_v9(tmp_path):
     path = tmp_path / "v9.db"
     v9_database(path)
     raw = sqlite3.connect(path)
-    raw.execute("CREATE TABLE open_targets (x)")  # in the way of the v10 migration
+    raw.execute("CREATE TABLE open_targets (x)")
     raw.commit()
     with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
@@ -1802,8 +1754,6 @@ def test_a_failed_v10_migration_leaves_the_database_at_v9(tmp_path):
 
 
 def v10_database(path):
-    """A database as the version before the conversation view left it: at v10, with a step of the
-    worker in it."""
     v9_database(path)
     raw = sqlite3.connect(path)
     raw.executescript(db._MIGRATION_V10)
@@ -1821,7 +1771,7 @@ def test_a_v10_database_gets_the_steps_at_v11_and_its_turns_are_voice(tmp_path, 
     migrated = db.connect(path)
     assert_has_the_latest_schema(migrated, conn)
     turn = migrated.execute("SELECT source, model FROM agent_turns").fetchone()
-    assert (turn["source"], turn["model"]) == ("voice", None)  # every turn so far was spoken
+    assert (turn["source"], turn["model"]) == ("voice", None)
     assert migrated.execute("SELECT reason FROM worker_steps").fetchone()[0] is None
     assert migrated.execute("SELECT count(*) FROM agent_steps").fetchone()[0] == 0
     migrated.close()
@@ -1831,7 +1781,7 @@ def test_a_failed_v11_migration_leaves_the_database_at_v10(tmp_path):
     path = tmp_path / "v10.db"
     v10_database(path)
     raw = sqlite3.connect(path)
-    raw.execute("CREATE TABLE agent_steps (x)")  # in the way of the v11 migration
+    raw.execute("CREATE TABLE agent_steps (x)")
     raw.commit()
     with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
@@ -1846,7 +1796,7 @@ def test_a_failed_v8_migration_leaves_the_database_at_v7(tmp_path):
     path = tmp_path / "v7.db"
     v7_database(path)
     raw = sqlite3.connect(path)
-    raw.execute("CREATE TABLE tool_audit (x)")  # in the way of the v8 migration
+    raw.execute("CREATE TABLE tool_audit (x)")
     raw.commit()
     with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
@@ -1867,7 +1817,7 @@ def test_a_database_that_is_at_the_latest_version_is_left_alone(tmp_path):
     first.commit()
     first.close()
 
-    second = db.connect(path)  # must not try to create the table again
+    second = db.connect(path)
     assert second.execute("SELECT question, cost_usd FROM agent_turns").fetchone()[:] == ("q", 0)
     second.close()
 
@@ -1876,7 +1826,7 @@ def test_a_failed_v5_migration_leaves_the_database_at_v4(tmp_path):
     path = tmp_path / "v4.db"
     v4_database(path)
     raw = sqlite3.connect(path)
-    raw.execute("CREATE TABLE agent_turns (x)")  # in the way of the v5 migration
+    raw.execute("CREATE TABLE agent_turns (x)")
     raw.commit()
     with pytest.raises(db.DatabaseRecoveryError) as failure:
         db.migrate(raw)
@@ -1904,15 +1854,13 @@ def test_a_file_database_uses_wal_and_keeps_its_data_when_reopened(tmp_path):
     SettingsStore(first).set("languages", ["ja-JP"])
     first.close()
 
-    second = db.connect(str(path))  # must not try to create the tables again
+    second = db.connect(str(path))
     assert SettingsStore(second).get("languages") == ["ja-JP"]
     assert second.execute("PRAGMA user_version").fetchone()[0] == LATEST
     second.close()
 
 
 def test_every_write_the_stores_make_is_committed(tmp_path):
-    # A second connection sees only what the first has committed. Each write is checked right
-    # away, because the next write on the same connection would commit the one before it.
     path = tmp_path / "raphael.db"
     writer, reader = db.connect(path), db.connect(path)
     history, dictionary, settings = (
@@ -1938,27 +1886,23 @@ def test_every_write_the_stores_make_is_committed(tmp_path):
 
     dictionary.add("拉斐爾", ["拉菲爾"])
     assert dictionary_words() == [("拉斐爾", ["拉菲爾"])]
-    dictionary.add("拉斐爾", ["拉非爾"])  # merging is an UPDATE
+    dictionary.add("拉斐爾", ["拉非爾"])
     assert dictionary_words() == [("拉斐爾", ["拉菲爾", "拉非爾"])]
     extra = dictionary.add("甲")
     assert [word for word, _ in dictionary_words()] == ["甲", "拉斐爾"]
     dictionary.delete(extra.id)
     assert [word for word, _ in dictionary_words()] == ["拉斐爾"]
-    dictionary.delete(dictionary.add("Tailscale", source="learned").id)  # dismissed with it
+    dictionary.delete(dictionary.add("Tailscale", source="learned").id)
     assert DictionaryStore(reader).dismissed() == {"Tailscale"}
 
     seen = DictionaryStore(reader)
-    # A hint, with its evidence.
     assert dictionary.learn_pair("Claude", "cloud") is Learned.TERM
     assert ("cloud", "Claude") in seen.hint_forms()
     assert ("cloud", "Claude") not in seen.replacements()
-    # The second sighting: a rule.
     assert dictionary.learn_pair("Claude", "cloud") is Learned.RULE
     assert ("cloud", "Claude") in seen.replacements()
-    # The user changed it back: the rule is withdrawn.
     assert dictionary.learn_pair("cloud", "Claude") is Learned.REVERTED
     assert ("cloud", "Claude") not in seen.hint_forms()
-    # And the pair is blocked; the word is not.
     assert dictionary.learn_pair("Claude", "cloud") is Learned.NOTHING
     assert "Claude" in seen.hint_words()
 
@@ -1971,7 +1915,7 @@ def test_every_write_the_stores_make_is_committed(tmp_path):
 
 def test_a_failed_migration_leaves_no_partial_schema():
     raw = sqlite3.connect(":memory:")
-    raw.execute("CREATE TABLE settings (x)")  # in the way of the last table of the schema
+    raw.execute("CREATE TABLE settings (x)")
     raw.commit()
 
     with pytest.raises(sqlite3.OperationalError):
@@ -1993,13 +1937,11 @@ def test_connect_closes_the_connection_when_setting_it_up_fails(monkeypatch):
     monkeypatch.setattr(db, "migrate", failing_migrate)
     with pytest.raises(RuntimeError):
         db.connect(":memory:")
-    with pytest.raises(sqlite3.ProgrammingError):  # "Cannot operate on a closed database."
+    with pytest.raises(sqlite3.ProgrammingError):
         opened[0].execute("SELECT 1")
 
 
 def v14_database(path):
-    """A database as the version before the members left it: at v14, with a turn, its summary and a
-    task."""
     raw = sqlite3.connect(path)
     for version in range(1, 15):
         step = db._MIGRATIONS[version]
@@ -2059,9 +2001,6 @@ def test_a_failed_v15_migration_leaves_the_database_at_v14(tmp_path, monkeypatch
     raw.close()
 
 
-# What the safety rules' branch made as its own v15, before the members took that number and the
-# rules moved to v16. A database the branch's build opened is at 15 with these tables and none of
-# the members'.
 SAFETY_BRANCH_V15 = """
 BEGIN;
 CREATE TABLE safety_rules (id INTEGER PRIMARY KEY, action TEXT NOT NULL, verdict TEXT NOT NULL,
@@ -2132,7 +2071,6 @@ def test_the_v15_and_v16_migrations_can_run_again_on_a_current_database(conn):
     db._migrate_v15(conn)
     db._migrate_v16(conn)
     db._migrate_v16(conn)
-    # Historical migrations set their own version; compare their schema additions at today's version.
     conn.execute(f"PRAGMA user_version = {LATEST}")
     fresh = db.connect(":memory:")
     assert_same_schema(conn, fresh)

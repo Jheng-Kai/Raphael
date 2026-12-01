@@ -3,20 +3,16 @@ import { NAV_LIMIT, clearLayerForward, rememberLayerBack, rememberLayerForward, 
 export interface LayerNavigation {
   back?: () => void;
   discard?: () => void;
-  /** Owns special cases such as a guide, confirmation or dirty editor. */
   step?: (direction: NavStep) => boolean;
-  /** Captures the current destination before Back closes it. */
   restore?: () => (() => void) | undefined;
 }
 
-/** Close one level, recording what Forward can restore after it. */
 export function closeLayerBack(close: () => void, navigation: LayerNavigation): void {
   const restore = navigation.restore?.();
   if (restore) rememberLayerBack(close, restore, navigation.discard);
   else close();
 }
 
-/** A small history owned by one open panel, including its initial view. */
 export class LayerViews<T> {
   private views: T[];
   private at = 0;
@@ -52,13 +48,10 @@ interface InlineLayer extends LayerNavigation {
 const inline = new WeakMap<HTMLElement, InlineLayer>();
 let order = 0;
 
-/** An inline surface that owns navigation but keeps its existing outside-click policy. */
 export function bindNavLayer(el: HTMLElement, back: () => void, options: LayerNavigation & { active?: () => boolean } = {}): void {
   el.dataset.navLayer = "";
   inline.set(el, { ...options, order: ++order, back, active: options.active ?? (() => true) });
 }
-
-// ---------- pages drawn inside a tab ----------
 
 interface TabPageHistory {
   keys: string[];
@@ -68,7 +61,6 @@ interface TabPageHistory {
 
 const tabPageHistories = new WeakMap<ParentNode, TabPageHistory>();
 
-/** Remember a tab page when its Back click redraws the tab without that page. */
 export function bindPageForward(root: ParentNode, reopen?: (key: string) => void): void {
   const keys = Array.from(root.querySelectorAll<HTMLElement>("[data-tab-page][data-page-forward]"), page => page.dataset.pageForward!);
   const history = tabPageHistories.get(root);
@@ -100,7 +92,6 @@ export function bindPageForward(root: ParentNode, reopen?: (key: string) => void
   }, true);
 }
 
-/** Keep unsaved input in its editor until the owner uses the editor's own save or cancel control. */
 export function keepEditedField(root: ParentNode, selector = "input, textarea, select"): boolean {
   for (const field of root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(selector)) {
     if (field.disabled || field.closest("[hidden], [inert]")) continue;
@@ -113,7 +104,6 @@ export function keepEditedField(root: ParentNode, selector = "input, textarea, s
   return false;
 }
 
-/** Focus a changed inline editor so the owner can save or cancel it. */
 export function bindLayerCancels(root: HTMLElement, selector: string): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>(selector)) {
     const editor = button.closest<HTMLElement>("section, form, .ob-tile, .cs-form") ?? root;
@@ -124,11 +114,6 @@ export function bindLayerCancels(root: HTMLElement, selector: string): void {
   }
 }
 
-/**
- * Only surfaces inside the top dialog are eligible. A child takes precedence over its parent, whatever the order they were
- * bound in; among the rest the one bound last is on top. Parents are left out before the order is compared, so the answer
- * never depends on where an unrelated layer stands in the document.
- */
 function topInline(scope: ParentNode): InlineLayer | undefined {
   const nodes = [...scope.querySelectorAll<HTMLElement>("[data-nav-layer]")];
   if (scope instanceof HTMLElement && inline.has(scope)) nodes.unshift(scope);
@@ -142,8 +127,6 @@ function topInline(scope: ParentNode): InlineLayer | undefined {
   return top && inline.get(top);
 }
 
-// Only the focused frame can act, and only on its own topmost layer. A frame cannot
-// request an action on another dialog or navigate the page beneath its viewer.
 const frameOwners = new WeakMap<HTMLIFrameElement, HTMLElement>();
 
 export function bindNavFrame(frame: HTMLIFrameElement, owner: HTMLElement): void { frameOwners.set(frame, owner); }

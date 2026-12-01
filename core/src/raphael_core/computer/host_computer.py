@@ -1,5 +1,3 @@
-"""The host computer's tool catalog and dispatch. Docker keeps its own catalog."""
-
 import asyncio
 import json
 import mimetypes
@@ -118,9 +116,9 @@ WORDS = {
 class HostComputerTools:
     def __init__(self, vm, conn, open_definition, attachments=None):
         self.vm = vm
-        self.attachments = attachments  # where a download is also kept, for its card in the conversation (#347)
+        self.attachments = attachments
         self.browser = HostBrowser(vm.machine / "browser")
-        self.browser.download_to = self.download_folder  # a download goes where the member works when it completes
+        self.browser.download_to = self.download_folder
         self.cards = None
         self.catalog, self.routes = {}, {}
         self.active = Counter()
@@ -222,8 +220,6 @@ class HostComputerTools:
         return (work / path).resolve() if not path.is_absolute() and not raw.startswith("~") else Path(place(raw))
 
     def inside_work(self, path, member, *, folders=None, projects=None, guard=None):
-        """Whether `path` is in the member's own folder or team's, or in a remembered project that is not Raphael's own data.
-        A walk in another thread passes what the settings hold (`folders`, `projects`, `guard`), read in the loop's thread."""
         folders = self.folders(member) if folders is None else folders
         if any(path.is_relative_to(folder) and folder.resolve() == folder for folder in folders):
             return True
@@ -242,14 +238,9 @@ class HostComputerTools:
         return False
 
     def write_reach(self, path, member):
-        """Where a write at the resolved `path` lands (`work_area.reach`): "inside" the member's work folder (the chosen
-        project alone, else its own folder and the team's), in a remembered "project" that is not its own (never written),
-        or "outside" it, where only the owner's yes on a card lets it be made (R-FILE-06)."""
         return work_area.reach(self.vm.settings, member, str(path), self.vm.local_folders)
 
     def attach_downloads(self, placed):
-        """What the member is told of the downloads placed for it (#347): each file's name, type and size and the ID it is
-        attached to the conversation by, where the owner opens it from its card. The place it was put at stays Raphael's own."""
         told = []
         for path in placed:
             try:
@@ -263,8 +254,6 @@ class HostComputerTools:
         return told
 
     def download_folder(self, member):
-        """The work folder whose `.raphael/downloads` takes a page's download: the chosen project, else the member's own
-        folder."""
         if self.vm.settings is None:
             return self.folders(member)[0]
         from ..folders import work_folder
@@ -294,9 +283,6 @@ class HostComputerTools:
         if tool.name in WRITES:
             try:
                 path = self.path(member, arguments.get("path", ""))
-                # Inside the work folder nothing asks; outside it is T3 and firm (`firm_for_call`): a yes in every mode but 全部允許.
-                # A private place, a place of keys or a project that is not the member's is refused by `file_call` whatever is
-                # said, so nothing asks for it.
                 if (self.private_path(path, member) or kept_place(str(path))
                         or self.write_reach(path, member) in (work_area.INSIDE, work_area.PROJECT)):
                     return Tier.T0
@@ -306,8 +292,6 @@ class HostComputerTools:
         return tool.tier
 
     def refused_for_call(self, key, arguments):
-        """The words a write is refused in whatever is said (`ToolGate.refused_for_call`): its path is in a project that is not
-        the member's chosen one. A private place or a place of keys is refused in its own words by `file_call`."""
         route = self.routes.get(key)
         if route is None or route[1].name not in WRITES or not isinstance(arguments, dict):
             return None
@@ -329,7 +313,6 @@ class HostComputerTools:
         path = self.path(member, arguments.get("path", "."))
         args = {**arguments, "path": str(path)}
         inside = self.inside_work(path, member)
-        # The mounted folder's own Chrome data, recovery files and guest internals remain private.
         if self.private_path(path, member) or not inside and self.files.guard()(str(path)):
             return PluginResult(False, "protected_data", WRITE_REFUSAL)
         if kept_place(str(path)):
@@ -342,7 +325,6 @@ class HostComputerTools:
                 return PluginResult(False, "approval_required", "This write requires the owner's approval.")
         if name in ("glob", "grep"):
             from .owner_files import glob_files, grep_files
-            # The walk runs in another thread than the settings' connection: what it asks of them is read here.
             guard = self.files.guard()
             folders = self.folders(member)
             projects = list(self.vm.settings.get("project_folders") or ()) if self.vm.settings else []
@@ -385,13 +367,9 @@ class HostComputerTools:
                 try:
                     detail = data.get("detail", "")
                     if reason == "certificate":
-                        # Chrome chooses the certificate by itself first, in the background, with no window (R-COMP-CERT-02).
                         why = await browser.sign_in_with_certificate(tab)
                         signed_in = why is None
                         if not signed_in:
-                            # What it could not do is said on the card, whose words then say a Chrome window opened. A page that
-                            # asks for one still has Chrome's own chooser, which needs a window (#345): Chrome is shown to the
-                            # owner for this step.
                             detail = why or detail
                             await browser.show_for_owner(tab)
                     if signed_in:
@@ -410,7 +388,6 @@ class HostComputerTools:
                     if browser.handback.get(member) is tab:
                         browser.handback.pop(member)
                     if reason == "certificate" and not signed_in:
-                        # The choice stays valid only in this Chrome, so it keeps running; its window steps aside.
                         with suppress(BrowserError, OSError, TimeoutError, KeyError):
                             await browser.tuck_away(tab)
                 if data.get("owner_needed"):
@@ -505,7 +482,6 @@ class HostComputerTools:
                 data, blocks = await self.page_call(browser, tab, name, arguments, approver)
             if name == "browser_open":
                 browser.owner_closed_current.pop(member, None)
-            # Reading a private page describes the owner step without asking for control.
             reason = data.get("owner_needed") if name in INPUT_ACTIONS | {"request_takeover"} else None
             if reason:
                 if not can_hand_back:
@@ -518,22 +494,15 @@ class HostComputerTools:
 
     @staticmethod
     async def page_call(browser, tab, name, arguments, approver):
-        """One page tool on the tab, which stops waiting for Chrome once a JavaScript dialog blocks the page (#336)."""
         if name == "browser_dialog":
             return await host_page.dialog_action(browser, tab, arguments, approver), []
         if name in ("browser_open", "browser_navigate") and tab.auth is not None:
-            # Going elsewhere leaves the sign-in prompt the page asked for, as cancelling it would; a prompt the new
-            # page asks for is then reported afresh.
             with suppress(BrowserError):
                 await browser.answer_auth(tab, tab.auth, None)
         return await HostComputerTools.guarded(tab, lambda: HostComputerTools.page_work(browser, tab, name, arguments, approver))
 
     @staticmethod
     async def guarded(tab, start):
-        """Run the page work `start()` makes, unless a JavaScript dialog blocks the tab or opens meanwhile: Chrome answers
-        no script or input of a page until its dialog is answered, so the dialog is reported instead (#336). A sign-in
-        prompt that opens meanwhile (HTTP authentication) is reported as well, rather than waited out: the navigation
-        that asked for it waits for the owner. A result also names a sign-in prompt or file chooser left open."""
         if tab.dialog is not None:
             return host_page.dialog_blocked(tab, opened_now=False), []
         work = asyncio.ensure_future(start())
@@ -543,7 +512,6 @@ class HostComputerTools:
         try:
             await asyncio.wait({work, *events}, return_when=asyncio.FIRST_COMPLETED)
             if tab.dialog is None and tab.auth is not None and not work.done():
-                # Work on the page shown meanwhile (it stays until the new one loads) still ends; a navigation does not.
                 await asyncio.wait({work}, timeout=0.5)
         except BaseException:
             work.cancel()
@@ -557,7 +525,6 @@ class HostComputerTools:
                     data, blocks = work.result()
                     return {**data, "dialog": tab.dialog}, blocks
             else:
-                # The page answers Chrome's pending commands only once the dialog closes; their replies are then dropped.
                 work.cancel()
             return host_page.dialog_blocked(tab, opened_now=True), []
         if not work.done():
@@ -569,9 +536,6 @@ class HostComputerTools:
         return {**data, **prompts}, blocks
 
     async def upload(self, member, browser, tab, arguments, approver):
-        """browser_upload: files of the member's work folder for the page's open file chooser. Each is a regular file in
-        the work folder, never a private place, a place of keys or a link out of it. Files leave for the site, so the
-        owner's yes for this very call is needed, as for an outward click, whatever lets other page input run (T2)."""
         if approver != "user":
             raise BrowserError("browser_owner_approval_required")
         chooser = tab.chooser
@@ -591,9 +555,6 @@ class HostComputerTools:
             if not allowed(path) or not path.is_file() or path.stat().st_size > UPLOAD_MAX_BYTES:
                 raise BrowserError("browser_upload_path")
             paths.append(path)
-        # Chrome is given copies read through the files opened here, never through a link: a file or folder swapped for
-        # a link to a private one after the checks above is never what the site gets. An upload that fails before Chrome
-        # is given them keeps none; once given, they stay for the page to send (until Chrome starts again).
         files = []
         try:
             for path in paths:

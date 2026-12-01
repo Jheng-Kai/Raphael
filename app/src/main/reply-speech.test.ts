@@ -12,7 +12,6 @@ vi.mock("./api", async original => ({
   attachmentSource: vi.fn(),
 }));
 
-/** A player that plays until the test says it has ended, as a real one ends when its sound is over. */
 class AudioStub extends EventTarget {
   static all: AudioStub[] = [];
   static pause = vi.fn();
@@ -25,7 +24,6 @@ class AudioStub extends EventTarget {
 }
 
 const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-/** The player the reply is on once the part before it is made. */
 const audioAt = async (index: number): Promise<AudioStub> => {
   await vi.waitFor(() => expect(AudioStub.all.length).toBeGreaterThan(index));
   return AudioStub.all[index]!;
@@ -66,11 +64,9 @@ describe("read aloud", () => {
     expect(one.src).toBe("http://raphael-media.localhost/Hello.mp3");
     expect(first.getAttribute("aria-label")).toBe("Stop reading");
     expect(first.hasAttribute("aria-busy")).toBe(false);
-    // the second part is already being made while the first one is heard
     await settle();
     expect(speechSay).toHaveBeenNthCalledWith(2, "Read this.", "en");
     expect(AudioStub.all).toHaveLength(1);
-    // and it plays only when the first one has ended
     one.end();
     const two = await audioAt(1);
     expect(two.src).toBe("http://raphael-media.localhost/Read this..mp3");
@@ -92,7 +88,6 @@ describe("read aloud", () => {
     expect(AudioStub.pause).toHaveBeenCalledTimes(1);
     expect(first.getAttribute("aria-label")).toBe("Read aloud");
     expect(second.getAttribute("aria-label")).toBe("Stop reading");
-    // a sound that ends after its reply was left does nothing to the button
     one.end();
     await settle();
     expect(first.getAttribute("aria-label")).toBe("Read aloud");
@@ -139,7 +134,6 @@ describe("a failure to read aloud is quiet", () => {
     return document.querySelector("button")!;
   };
   const untouched = (): void => {
-    // nothing is written into the conversation: no failure text, no alert, only the reply as it was
     expect(document.querySelector("[role=alert], .alert, .error")).toBeNull();
     expect(document.querySelector(".chat-message")!.textContent).toBe("Reply words");
   };
@@ -206,7 +200,6 @@ describe("speechParts", () => {
     const head = `${"a".repeat(20)},`;
     const rest = `${"b".repeat(30)}.`;
     expect(speechParts(`${head} ${rest}`, 20)).toEqual([head, rest]);
-    // with no comma to cut at, it is kept whole
     const whole = `${"c".repeat(60)}.`;
     expect(speechParts(whole, 20)).toEqual([whole]);
   });
@@ -217,7 +210,6 @@ describe("speechParts", () => {
     expect(parts[0]).toBe(sentences[0]);
     for (const part of parts.slice(1)) expect(part.length).toBeLessThanOrEqual(60);
     expect(parts.slice(1).length).toBeGreaterThan(1);
-    // a single sentence longer than the size is its own part, never cut
     const long = `${"word ".repeat(70).trim()}.`;
     expect(speechParts(`Short one. ${long} Tail.`, 80, 60).includes(long)).toBe(true);
   });

@@ -20,7 +20,6 @@ const apps = '.modal-scrim[data-standalone="connections"]:not([hidden]):not(.lea
 const GOT_IT = '.tour [data-tour="gotIt"]';
 const ACCOUNT_MENU = "#app-popover.account-menu";
 const row = id => click(`${ACCOUNT_MENU} [data-account="${id}"]`);
-// [id, what the person does, the actions, whether what it opens is then lit and explained, what must hold once the tour moves on]
 const panel = ".page-agent:not([hidden]) .mb-det:not([hidden])";
 const maker = ".mb-scrim:not(.leaving) > .cr-dialog";
 const steps = [
@@ -33,7 +32,6 @@ const steps = [
   ["model", "Open the model menu", [click(agent + " .cmp-model .mp-trigger"), wait(".cb-menu .cb-now")], false],
   ["model-list", "Open the model list inside the model menu", [click('.cb-menu [data-cb-act="models"]'), wait('.cb-menu .cb-body[data-view="models"]')], true, [waitGone(".cb-menu")]],
   ["account", "Open the account menu", [click("#nav .sidebar-account"), wait(ACCOUNT_MENU)], false],
-  // Each page is looked at, and 好的 brings the conversation back with the account menu open again for the next row.
   ["dictation", "Press 聽寫 in the account menu", [row("dictation"), wait("#main > .page-dictation:not([hidden])")], true,
     [wait(".page-agent:not([hidden]) .composer"), wait(ACCOUNT_MENU)]],
   ["calendar", "Press 行事曆 in the account menu", [row("calendar"), wait("#main > .au-page:not([hidden])")], true,
@@ -50,9 +48,7 @@ const step = (index, timeout) => wait('.tour[data-step="' + steps[index][0] + '"
 const seeing = index => wait('.tour[data-step="' + steps[index][0] + '"][data-state="see"]', 3500);
 const inspect = index => check("tour-step-" + (index + 1));
 const begin = [wait(OFFER), click(START), SAVE, step(0)];
-/** The action, and then either what it opened lit and explained, or the next step. */
 const act = index => [...steps[index][2], ...(steps[index][3] ? [seeing(index)] : steps[index + 1] ? [step(index + 1, 3500)] : [])];
-/** 懂了 after a step that explains what it opened, then the next step and what must hold once the opened thing is put away. */
 const gotIt = index => steps[index][3] ? [click(GOT_IT), ...(steps[index + 1] ? [step(index + 1, 4000)] : []), ...(steps[index][4] ?? [])] : [];
 const to = index => [...begin, ...steps.slice(0, index).flatMap((_, i) => [...act(i), ...gotIt(i)])];
 const goodbye = [wait(BYE), check("tour-bye")];
@@ -77,7 +73,6 @@ export default [
       [...to(index), inspect(index), ...([0, 4].includes(index) ? [check("page-unshifted")] : [])], returning),
     afterCapture: act(index),
   })),
-  // What a step opened, lit and explained, waiting for 好的.
   ...steps.flatMap(([, description, , seen], index) => seen ? [{
     ...scene("tour-step-" + (index + 1) + "-seen", description + ": what it opened is lit and explained until 好的",
       [...to(index), ...act(index), check("tour-step-" + (index + 1) + "-seen"), check("page-unshifted")], returning),

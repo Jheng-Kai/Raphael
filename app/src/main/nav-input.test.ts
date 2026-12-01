@@ -16,16 +16,13 @@ describe("the side buttons of the mouse", () => {
   });
 });
 
-/** A key as the window hears it; `altKey` is set by the helpers below when an Alt is down. */
 const key = (code: string, init: Partial<NavKeyInput> = {}): NavKeyInput => ({
   code, type: "keydown", repeat: false, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false, handled: false, ...init,
 });
 const altDown = (code: "AltLeft" | "AltRight"): NavKeyInput => key(code, { altKey: true });
 const altUp = (code: "AltLeft" | "AltRight", stillAlt = false): NavKeyInput => key(code, { type: "keyup", altKey: stillAlt });
-/** An arrow key pressed while an Alt is down. */
 const arrow = (code: "ArrowLeft" | "ArrowRight", init: Partial<NavKeyInput> = {}): NavKeyInput => key(code, { altKey: true, ...init });
 
-/** Plays the keys one after another, and notes what each one asked for. */
 function play(...events: NavKeyInput[]): { step: string | null; preventDefault: boolean }[] {
   let state = emptyNavKeyState();
   return events.map((event) => {
@@ -59,7 +56,6 @@ describe("Alt and the arrow keys", () => {
   test("with both Alt keys down, the right one is in use: no step", () => {
     const result = play(altDown("AltLeft"), altDown("AltRight"), arrow("ArrowLeft"));
     expect(result[2]).toEqual({ step: null, preventDefault: false });
-    // the right Alt let go, the left one is still down
     const after = play(altDown("AltLeft"), altDown("AltRight"), altUp("AltRight", true), arrow("ArrowLeft"));
     expect(after[3].step).toBe("back");
   });
@@ -109,7 +105,6 @@ describe("Alt and the arrow keys", () => {
   });
 
   test("an Alt release the window never heard is put right by the next key", () => {
-    // the left Alt is believed down, but the key says no Alt is
     const { state, step, preventDefault } = reduceNavKey({ altLeft: true, altRight: false, swallowAltUp: false }, key("ArrowLeft"));
     expect(step).toBeNull();
     expect(preventDefault).toBe(false);
@@ -117,7 +112,6 @@ describe("Alt and the arrow keys", () => {
   });
 });
 
-/** A target the listeners are installed on, and the steps that were asked for. */
 function setup() {
   const target = new EventTarget();
   const steps: string[] = [];
@@ -125,7 +119,6 @@ function setup() {
   return { target, steps, stop };
 }
 
-/** Sends an event the way the browser would; the init fields become properties of the event. */
 function fire(target: EventTarget, type: string, init: Record<string, unknown> = {}): Event {
   const event = new Event(type, { cancelable: true });
   Object.assign(event, init);
@@ -186,7 +179,6 @@ describe("the keys on the window", () => {
     fire(target, "keyup", keyInit("ArrowLeft", { altKey: true }));
     expect(fire(target, "keydown", keyInit("ArrowRight", { altKey: true })).defaultPrevented).toBe(true);
     expect(steps).toEqual(["back", "forward"]);
-    // the Alt that comes up after the steps does not count as a tap of Alt alone
     expect(fire(target, "keyup", keyInit("AltLeft")).defaultPrevented).toBe(true);
     expect(fire(target, "keydown", keyInit("AltLeft", { altKey: true })).defaultPrevented).toBe(false);
     expect(fire(target, "keyup", keyInit("AltLeft")).defaultPrevented).toBe(false);
@@ -220,7 +212,7 @@ describe("the keys on the window", () => {
   test("a key that a listener before it took is not a step", () => {
     const target = new EventTarget();
     const steps: string[] = [];
-    target.addEventListener("keydown", (event) => event.preventDefault()); // a menu, say
+    target.addEventListener("keydown", (event) => event.preventDefault());
     installNavInput(target, (step) => steps.push(step));
     fire(target, "keydown", keyInit("AltLeft", { altKey: true }));
     fire(target, "keydown", keyInit("ArrowLeft", { altKey: true }));
@@ -265,7 +257,6 @@ test("beside the window's hotkeys, the right Alt still starts and ends a dictati
   const press = (type: string, code: string, altKey: boolean) =>
     fire(target, type, { ...keyInit(code, { altKey }), getModifierState: () => false });
 
-  // the dictation key is swallowed by the hotkeys, and the navigation neither steps nor lets go of it
   expect(press("keydown", "AltRight", true).defaultPrevented).toBe(true);
   expect(press("keydown", "ArrowLeft", true).defaultPrevented).toBe(false);
   expect(press("keyup", "ArrowLeft", true).defaultPrevented).toBe(false);
@@ -274,7 +265,6 @@ test("beside the window's hotkeys, the right Alt still starts and ends a dictati
   expect(sent.mock.calls).toEqual([["dictation_down"], ["dictation_up"]]);
   expect(steps).toEqual([]);
 
-  // the left Alt is not the dictation key: its chord steps, and no hotkey is sent
   press("keydown", "AltLeft", true);
   expect(press("keydown", "ArrowLeft", true).defaultPrevented).toBe(true);
   press("keyup", "AltLeft", false);

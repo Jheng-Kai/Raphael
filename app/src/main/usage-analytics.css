@@ -1,8 +1,5 @@
-/* What each subscription has left, one card each (usage-analytics.ts): the service and its account at the top, then each
-   window's name, when it resets and what is left over a bar in Raphael's blue. */
 .run-allowance { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
 .run-allowance > header { display: grid; grid-template-columns: minmax(0, 1fr); }
-/* The same small heading as every settings group, so the cards and this month's card read as one page. */
 .run-allowance > header h2 { margin: 0; font: 500 var(--fs-xs)/1.4 var(--ui); color: var(--text-2); }
 .run-subscription { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-lg); padding: var(--sp-4); background: var(--panel); }
 .run-subscription > header { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
@@ -11,7 +8,6 @@
 .run-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-2); }
 .run-allowance-unavailable, .run-quota small { font-size: var(--fs-2xs); color: var(--text-3); }
 .run-allowance-unavailable { margin: 0; }
-/* What is left of the credits a spent window draws (R-QUOTA-02): a quiet line under the windows. */
 .run-credits { margin: 0; font-size: var(--fs-2xs); color: var(--text-2); }
 .run-unreadable { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
 .run-quota { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin: 0; font-size: var(--fs-2xs); }
@@ -22,8 +18,6 @@
 .run-window small { color: var(--text-3); font-size: var(--fs-2xs); }
 .run-bar-track { margin-top: var(--sp-1); background: var(--hover); height: 7px; border-radius: var(--r-sm); overflow: hidden; }
 .run-bar-track i { display: block; background: var(--meter); height: 100%; border-radius: var(--r-sm); }
-/* What the app spent this month, in a card: its name, the amount large, one quiet line with where the month ends at this pace
-   and the limit, and the share of the limit as a bar in Raphael's blue (settings-view.ts `spendCardHTML`). */
 .spend-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-lg); background: var(--panel); }
 .spend-value { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0; }
 .spend-value strong { font: 500 var(--fs-h1)/1.2 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }

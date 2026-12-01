@@ -1,90 +1,45 @@
-//! Follows a pasted dictation in the text a terminal shows.
-//!
-//! A terminal's UI Automation text is the screen and the history above it: prompts, old
-//! commands, program output and, for a full-screen program (an editor or an interactive CLI), a frame
-//! that is redrawn around the input with a status line below it. The pasted text can therefore
-//! be anywhere in it, not only in its last row.
-//!
-//! A *place* is the run of rows that shows the pasted words. It is found by searching the whole
-//! text for them (blanks and the box-drawing frame some programs draw around their input do not
-//! count), found again on every read near where it was, and judged by [`Tracker`] alone: only
-//! changes inside the pasted words can become corrections, whatever else the program redraws.
-//! The watch ends when the place cannot be found any more or has been cleared. A keyboard
-//! observer should call [`TerminalTracker::submitted`] before reading a post-Enter screen: screen
-//! text alone cannot tell every program output from an edit.
-//!
-//! The pasted words may be on screen more than once (the same text sent earlier, an echo of the
-//! input). Every copy is followed until exactly one of them is edited: that one is the input. Two
-//! edited in one read cannot be told apart, and the watch ends without learning anything.
-
 use std::ops::Range;
 
 use super::corrections::{MIN_KEPT_SHARE, Revision, Tracker, is_cjk};
 
 mod panes;
 
-/// Bound both initial matching and later relocation, including when a provider returns history.
 const MAX_TAIL_CHARS: usize = 20_000;
-/// The most rows the pasted words may take up.
 const MAX_REGION_ROWS: usize = 16;
-/// How far, in rows, a place may move between two reads: a scroll, a redraw, a frame that grew.
 const MAX_SHIFT: usize = 48;
-/// The most copies followed while it is unclear which one is the input.
 const MAX_PLACES: usize = 4;
-/// How much of its text from the last read the rows of a place must still show to be that place.
 const SAME_PLACE: f64 = 0.7;
-/// Rows this much like the place, where it was, are taken to be it without looking further. A
-/// weaker likeness may be another row that scrolled onto the old place, so a clearly better match
-/// nearby wins over it.
 const UNMOVED: f64 = 0.85;
-/// How much better a match elsewhere must be to win over a weak one where the place was.
 const CLEARLY_BETTER: f64 = 0.1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TerminalDecision {
-    /// The pasted rows are still being followed.
     Continue,
-    /// Submission, or a cleared input line, ended the command's editable lifetime.
     Sent,
-    /// The pasted rows cannot be found again conservatively.
     Lost,
 }
 
-/// The rows that show the pasted words.
 #[derive(Clone, Debug)]
 struct Place {
     tracker: Tracker,
-    /// The rows, tidied (see [`tidy_row`]).
     rows: Vec<String>,
-    /// `rows` joined (see [`join_rows`]): the text `tracker` follows.
     text: String,
-    /// The index of `rows[0]` on the latest screen.
     start: usize,
-    /// What stands before the pasted words in the first row (`PS C:\work>`, `>`). When they are
-    /// gone, it still marks the input line.
     anchor: String,
 }
 
 #[derive(Clone, Debug)]
 pub struct TerminalTracker {
-    /// One unambiguous column of the original layout. A resize can move its borders; a pane
-    /// appearing/disappearing cannot prove identity and ends the watch rather than switching panes.
     pane: usize,
     pane_count: usize,
     width: usize,
-    /// The pasted words without blanks, for finding copies that appear later.
     needle: Vec<char>,
-    /// The copies being followed, top to bottom; one once it is clear which is the input.
     places: Vec<Place>,
-    /// Whether the input was told from the other copies (by being the one that was edited).
     resolved: bool,
     decision: TerminalDecision,
 }
 
 impl TerminalTracker {
-    /// Finds the pasted words anywhere in `buffer`, ignoring blank rows, CRLF differences, blanks
-    /// and frame characters. They may take up several rows, including physical wraps. If they
-    /// are on screen more than once, the copies are followed until one of them is edited.
     pub fn new(buffer: &str, pasted: &str) -> Option<Self> {
         let columns = screen_columns(buffer);
         let needle = needle_of(pasted);
@@ -96,7 +51,6 @@ impl TerminalTracker {
             (!places.is_empty()).then_some((pane, places))
         });
         let (pane, mut places) = matches.next()?;
-        // Identical text in different panes cannot identify the paste's input field.
         if matches.next().is_some() {
             return None;
         }
@@ -119,16 +73,10 @@ impl TerminalTracker {
         self.places.len() == 1
     }
 
-    /// Follows the pasted rows to where the new screen has them. End decisions are sticky and
-    /// keep the last valid snapshot. A row that grew or shrank by a wrap is followed; rows that
-    /// the program adds above or below are not part of the region. The UIA caller may supply a
-    /// caret-bounded active buffer instead of the whole text.
     pub fn observe(&mut self, buffer: &str) -> TerminalDecision {
         self.observe_input(buffer, false)
     }
 
-    /// A physical edit was observed in this exact vetted field. This permits a temporary
-    /// deletion/replacement in the same anchored row, without adopting a different row or pane.
     pub fn observe_input(&mut self, buffer: &str, edited: bool) -> TerminalDecision {
         if self.decision != TerminalDecision::Continue {
             return self.decision;
@@ -172,8 +120,6 @@ impl TerminalTracker {
             };
             match relocated {
                 Relocation::Moved(next) => {
-                    // Only the pasted words count: a marker, a prompt or a status on the same
-                    // rows changes without the user having edited anything.
                     let edited = next.tracker.edited();
                     moved.push((next, edited));
                 }
@@ -204,7 +150,6 @@ impl TerminalTracker {
 
         let mut places: Vec<Place> = moved.into_iter().map(|(place, _)| place).collect();
         if !self.resolved {
-            // The paste may have been drawn only now, below an older copy.
             for found in find_places(lines, &self.needle) {
                 if places.iter().all(|place| !place.rows_overlap(&found.rows))
                     && let Some(place) = Place::new(lines, &found)
@@ -220,7 +165,6 @@ impl TerminalTracker {
         TerminalDecision::Continue
     }
 
-    /// Freezes the last snapshot before Enter can turn it into history or program output.
     pub fn submitted(&mut self) -> TerminalDecision {
         if self.decision == TerminalDecision::Continue {
             self.end(TerminalDecision::Sent)
@@ -229,23 +173,19 @@ impl TerminalTracker {
         }
     }
 
-    /// Whether the input was sent (Enter, or its rows cleared), as opposed to lost or still open.
     pub fn is_sent(&self) -> bool {
         self.decision == TerminalDecision::Sent
     }
 
-    /// Unsafe input or lost field identity cannot retain a draft correction.
     pub fn invalidate(&mut self) {
         self.places.clear();
         self.decision = TerminalDecision::Lost;
     }
 
-    /// The rows of the lowest copy, which is the input once that is known.
     pub fn region(&self) -> &str {
         self.places.last().map_or("", |place| place.text.as_str())
     }
 
-    /// What the user changed in the input. Nothing while several copies are still unedited.
     pub fn revision(&self) -> Option<Revision> {
         match self.places.as_slice() {
             [only] => only.tracker.revision(),
@@ -284,13 +224,11 @@ impl Place {
     }
 }
 
-/// Keeps the lowest copies of a list ordered from the top.
 fn keep_lowest(places: &mut Vec<Place>) {
     let excess = places.len().saturating_sub(MAX_PLACES);
     places.drain(..excess);
 }
 
-/// Whether two of the places are on the same rows.
 fn overlap<'a>(places: impl Iterator<Item = &'a Place>) -> bool {
     let places: Vec<&Place> = places.collect();
     places.iter().enumerate().any(|(at, place)| {
@@ -301,12 +239,6 @@ fn overlap<'a>(places: impl Iterator<Item = &'a Place>) -> bool {
     })
 }
 
-// ---------- the screen ----------
-
-/// Whether a break between two rows stands for a blank. Programs wrap at blanks and `tidy_row`
-/// trimmed the blank that stood at the end of the row, so it almost always does; between two
-/// characters of a script written without blanks the row was simply cut, and it stands for
-/// nothing.
 fn break_is_a_blank(above: &str, below: &str) -> bool {
     let spaceless =
         |c: char| is_cjk(c) || matches!(c, '\u{3000}'..='\u{303F}' | '\u{FF00}'..='\u{FFEF}');
@@ -314,9 +246,6 @@ fn break_is_a_blank(above: &str, below: &str) -> bool {
         && below.chars().next().is_some_and(spaceless))
 }
 
-/// The text of some rows. A wrap that moves a word to the next row must not look like an edit to
-/// [`Tracker`], which compares text with the text before: with line feeds every later wrap would
-/// differ, and one letter typed could rewrite the whole paragraph.
 fn join_rows(rows: &[String]) -> String {
     let mut text = String::new();
     for (at, row) in rows.iter().enumerate() {
@@ -337,21 +266,16 @@ fn normalize(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// The box-drawing and block characters some programs draw their input frame (and a fake cursor)
-/// with. They are not text.
 fn is_frame(c: char) -> bool {
     matches!(c, '\u{2500}'..='\u{259F}')
 }
 
-/// A screen row as the tracker sees it: without frame characters and without the blanks that pad
-/// the row out to its border. Typing then moves only the words, not the padding after them.
 fn tidy_row(line: &str) -> String {
     let bare: String = line.chars().filter(|&c| !is_frame(c)).collect();
     bare.trim().to_owned()
 }
 
 fn without_prompt(row: &str) -> &str {
-    // TUI prompts may be repeated on continuation rows; they are decoration, not pasted text.
     let row = row
         .strip_prefix(['>', '›', '❯'])
         .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
@@ -359,9 +283,7 @@ fn without_prompt(row: &str) -> &str {
     row.trim()
 }
 
-/// The last [`MAX_TAIL_CHARS`] characters of the text, from the start of a row.
 fn bounded_tail(buffer: &str) -> &str {
-    // Never begin matching in a partial history row cut by our own tail bound.
     match buffer.char_indices().rev().nth(MAX_TAIL_CHARS - 1) {
         Some((at, _)) if at > 0 => {
             let Some(tail) = buffer.get(at..) else {
@@ -389,8 +311,6 @@ fn screen_columns(buffer: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// A collapsed paste exposes no message text. Count only the known numeric placeholder syntax;
-/// never treat it, nearby output, or a later post-Enter echo as the pasted region.
 pub(super) fn collapsed_pastes(buffer: &str) -> usize {
     buffer
         .match_indices("[Pasted text #")
@@ -415,7 +335,6 @@ pub(super) fn collapsed_pastes(buffer: &str) -> usize {
         .count()
 }
 
-/// The pasted words without blanks and frame characters, which a screen does not keep as pasted.
 fn needle_of(pasted: &str) -> Vec<char> {
     normalize(pasted)
         .chars()
@@ -423,17 +342,11 @@ fn needle_of(pasted: &str) -> Vec<char> {
         .collect()
 }
 
-/// Where the pasted words are on the screen.
 struct Found {
-    /// The rows that hold them, first to last.
     rows: Range<usize>,
-    /// From the first word to the last, in characters of the text of `rows`.
     span: Range<usize>,
 }
 
-/// Every place the pasted words are on the screen, top to bottom. Blanks (a physical wrap, the
-/// padding of a frame) do not matter. The spans are in the text [`join_rows`] makes. Copies that share rows are one place, and the later one is
-/// kept, as the last occurrence is the one a paste lands in.
 fn find_places(lines: &[String], needle: &[char]) -> Vec<Found> {
     if needle.is_empty() {
         return Vec::new();
@@ -490,19 +403,12 @@ fn find_places(lines: &[String], needle: &[char]) -> Vec<Found> {
     found
 }
 
-// ---------- following a place ----------
-
 enum Relocation {
-    /// The place, as it is on the new screen.
     Moved(Place),
-    /// The input line is still there but the pasted words are not: sent, or deleted.
     Cleared,
-    /// Nothing on the screen looks like it.
     Gone,
 }
 
-/// How much of `old` is still in `new` when only one stretch changed: the characters they share
-/// at the start and at the end, as a share of the longer one.
 fn likeness(old: &[char], new: &str) -> f64 {
     let new: Vec<char> = new.chars().collect();
     let longest = old.len().max(new.len());
@@ -521,13 +427,9 @@ fn likeness(old: &[char], new: &str) -> f64 {
     (prefix + suffix) as f64 / longest as f64
 }
 
-/// Finds the rows of `place` on the new screen: where they were if they still look the same,
-/// otherwise the closest rows that do. A wrap may have added a row or taken one away. Rows that
-/// look equally like it at the same distance above and below cannot be told apart.
 fn relocate(place: &Place, lines: &[String], rewrapped: bool) -> Relocation {
     let old: Vec<char> = place.text.chars().collect();
     let height = place.rows.len();
-    // The best row count from `start` on, and how much the rows look like the place.
     let best_at = |start: usize| -> Option<(usize, f64)> {
         let mut best: Option<(usize, f64)> = None;
         let heights = if rewrapped {
@@ -554,14 +456,10 @@ fn relocate(place: &Place, lines: &[String], rewrapped: bool) -> Relocation {
 
     let from = place.start.saturating_sub(MAX_SHIFT);
     let to = (place.start + MAX_SHIFT).min(lines.len().saturating_sub(1));
-    // Where it was: taken at once when it looks the same, and otherwise only if nothing nearby
-    // looks clearly more like it.
     let here = best_at(place.start);
     let chosen = match here {
         Some((len, like)) if like >= UNMOVED => Some((place.start, len)),
         _ => {
-            // The most alike rows elsewhere, the nearest if several are equally alike; `tie` when
-            // two at the same distance, above and below, are.
             let mut best: Option<(usize, usize, f64)> = None;
             let mut tie = false;
             for start in (from..=to).filter(|&start| start != place.start) {
@@ -588,7 +486,6 @@ fn relocate(place: &Place, lines: &[String], rewrapped: bool) -> Relocation {
                 (Some((_, here_like)), Some((start, len, like)))
                     if like > here_like + CLEARLY_BETTER =>
                 {
-                    // Rows elsewhere are the place, and where it was now shows something else.
                     if tie {
                         return Relocation::Gone;
                     }
@@ -668,7 +565,6 @@ mod tests {
 
     #[test]
     fn committed_chinese_and_japanese_text_is_read_from_the_same_terminal_field() {
-        // The pure rule has identical boundaries on every supported platform.
         for (old, new) in [("拉菲爾", "拉斐爾"), ("ラファエル", "ラフィエル")] {
             let pasted = format!("今天請用{old}來整理昨天的會議紀錄並且寄給大家確認。");
             let fixed = pasted.replace(old, new);
@@ -705,7 +601,6 @@ mod tests {
         ("Wornote".to_owned(), "Wordnote".to_owned())
     }
 
-    /// A full-screen coding assistant: the conversation, an input in a frame, a status line.
     fn frame(above: &[&str], input: &str, status: &str) -> String {
         let mut rows: Vec<String> = above.iter().map(|row| (*row).to_owned()).collect();
         rows.push(format!("╭{}╮", "─".repeat(78)));
@@ -716,8 +611,6 @@ mod tests {
     }
 
     const CONVERSATION: [&str; 4] = ["● Sure, I can help with that.", "", "> run the tests", ""];
-
-    // ---------- a shell prompt ----------
 
     #[test]
     fn a_wrapped_paste_is_found_in_the_middle_pane_without_neighbor_text() {
@@ -891,8 +784,6 @@ mod tests {
 
     #[test]
     fn output_after_the_command_is_not_part_of_the_region() {
-        // The keyboard observer ends the watch at Enter. Rows below the command are just rows
-        // below it: a status line looks the same as output until Enter says which it is.
         let mut tracker = TerminalTracker::new(&command(PASTED), PASTED).unwrap();
         tracker.observe(&command(FIRST));
         assert_eq!(tracker.observe(&command(FIXED)), TerminalDecision::Continue);
@@ -947,7 +838,6 @@ mod tests {
         let pasted = "Use Wornote for this command today\nthen use Open Router for the next step";
         let mut tracker =
             TerminalTracker::new(&format!("history\r\nPS> {pasted}\r\n\r\n"), pasted).unwrap();
-        // The rows of one paste are one text; a break between them stands for a blank.
         assert_eq!(
             tracker.region(),
             "PS> Use Wornote for this command today then use Open Router for the next step"
@@ -978,7 +868,6 @@ mod tests {
     fn a_command_that_is_re_wrapped_is_followed_and_the_wrap_is_not_learned() {
         let mut tracker = TerminalTracker::new(&command(PASTED), PASTED).unwrap();
         tracker.observe(&command(FIRST));
-        // The window got narrower: the same words, one row more.
         assert_eq!(
             tracker
                 .observe("PS C:\\work> Use Wordnote and Open Router\n for the local command today"),
@@ -986,7 +875,6 @@ mod tests {
         );
         assert_eq!(tracker.region(), command(FIRST));
         assert_eq!(pairs(&tracker), [sample_word()]);
-        // Wider again, and one more word fixed.
         assert_eq!(tracker.observe(&command(FIXED)), TerminalDecision::Continue);
         assert_eq!(pairs(&tracker).len(), 2);
     }
@@ -1052,8 +940,6 @@ mod tests {
         assert_eq!(pairs(&tracker), [sample_word()]);
     }
 
-    // ---------- a full-screen program ----------
-
     #[test]
     fn tui_input_above_a_status_line_can_be_corrected() {
         let mut tracker = TerminalTracker::new(
@@ -1078,9 +964,7 @@ mod tests {
     fn the_padding_up_to_a_frame_border_does_not_turn_an_edit_into_a_larger_one() {
         let mut tracker =
             TerminalTracker::new(&frame(&CONVERSATION, PASTED, "ready"), PASTED).unwrap();
-        // One letter longer: the padding before the border is one blank shorter.
         tracker.observe(&frame(&CONVERSATION, FIRST, "ready"));
-        // One letter shorter: one blank longer.
         tracker.observe(&frame(&CONVERSATION, FIXED, "ready"));
         assert_eq!(
             pairs(&tracker),
@@ -1166,7 +1050,6 @@ mod tests {
         let mut tracker =
             TerminalTracker::new(&rows("Use Wornote and Open Router"), PASTED).unwrap();
         assert_eq!(tracker.region(), format!("> {PASTED}"));
-        // The watch compares the region with the pasted text by itself, wraps and all.
         assert!(Tracker::new(tracker.region(), PASTED).is_some());
         assert_eq!(
             tracker.observe(&rows("Use Wordnote and Open Router")),
@@ -1207,8 +1090,6 @@ mod tests {
         assert!(TerminalTracker::new(&pasted, &pasted).is_none());
     }
 
-    // ---------- the same words more than once ----------
-
     #[test]
     fn the_copy_in_the_history_is_not_the_input() {
         let echo = format!("> {PASTED}");
@@ -1216,7 +1097,6 @@ mod tests {
         let mut tracker =
             TerminalTracker::new(&frame(&conversation, PASTED, "ready"), PASTED).unwrap();
         assert_eq!(tracker.places.len(), 2);
-        // Unedited copies teach nothing.
         assert!(pairs(&tracker).is_empty());
         assert_eq!(tracker.region(), format!("> {PASTED}"));
         assert_eq!(
@@ -1258,7 +1138,6 @@ mod tests {
     #[test]
     fn a_paste_drawn_after_the_first_read_is_found_below_an_older_copy() {
         let screen = |input: &str| format!("> {PASTED}\n● Done.\n\n> {input}\nready");
-        // The program has not drawn the paste yet: the older copy is all there is.
         let mut tracker = TerminalTracker::new(&screen(""), PASTED).unwrap();
         assert_eq!(tracker.places.len(), 1);
         assert_eq!(tracker.observe(&screen(PASTED)), TerminalDecision::Continue);
@@ -1289,7 +1168,6 @@ mod tests {
             PASTED,
         )
         .unwrap();
-        // The input is gone from where it was, and two copies are as close to that place.
         let moved = screen(["a", "b", "c", &line, "e", "x", "g", &line, "i"]);
         assert_eq!(tracker.observe(&moved), TerminalDecision::Lost);
         assert!(pairs(&tracker).is_empty());
@@ -1300,16 +1178,13 @@ mod tests {
         let line = format!("> {PASTED}");
         let first = format!("{line}\nsame\nstuff\nhere\n{line}\nready");
         let mut tracker = TerminalTracker::new(&first, PASTED).unwrap();
-        // Edit the lower one; the upper stays.
         let second = format!("{line}\nsame\nstuff\nhere\n> {FIRST}\nready");
         assert_eq!(tracker.observe(&second), TerminalDecision::Continue);
-        // A further edit still finds it at its row.
         let third = format!("{line}\nsame\nstuff\nhere\n> {FIXED}\nready");
         assert_eq!(tracker.observe(&third), TerminalDecision::Continue);
         assert_eq!(pairs(&tracker).len(), 2);
     }
 
-    /// A full-screen program's input, word-wrapped to `width` characters inside a frame.
     fn wrapped_frame(input: &str, width: usize) -> String {
         let mut rows: Vec<String> = Vec::new();
         let mut row = String::new();
@@ -1338,7 +1213,6 @@ mod tests {
     fn an_edit_that_moves_words_across_the_wraps_of_several_rows_is_one_edit() {
         let pasted = "Use Wornote and Open Router for the local command today please";
         let fixed = pasted.replace("Wornote", "Wordnote");
-        // 27 characters wide: the longer word pushes "Router" down, and with it every wrap after.
         let mut tracker = TerminalTracker::new(&wrapped_frame(pasted, 27), pasted).unwrap();
         assert_eq!(
             tracker.observe(&wrapped_frame(&fixed, 27)),
@@ -1352,7 +1226,6 @@ mod tests {
     fn chinese_text_cut_into_rows_without_blanks_is_followed_through_a_longer_edit() {
         let pasted = "我昨天買了一支新的首機拍照很漂亮電池也很耐用整體來說我很滿意";
         let fixed = pasted.replacen("首機", "手提電話", 1);
-        // Ten characters to a row, cut wherever the row ends.
         let screen = |text: &str| {
             let chars: Vec<char> = text.chars().collect();
             let mut rows: Vec<String> = chars
@@ -1395,13 +1268,11 @@ mod tests {
             |marker: &str, input: &str| format!("{marker} {PASTED}\n● Done.\n\n> {input}\nready");
         let mut tracker = TerminalTracker::new(&screen("●", PASTED), PASTED).unwrap();
         assert_eq!(tracker.places.len(), 2);
-        // The bullet in front of the older copy is redrawn; nobody edited anything.
         assert_eq!(
             tracker.observe(&screen("○", PASTED)),
             TerminalDecision::Continue
         );
         assert_eq!(tracker.places.len(), 2);
-        // Now the input is edited.
         assert_eq!(
             tracker.observe(&screen("○", FIRST)),
             TerminalDecision::Continue
@@ -1415,7 +1286,6 @@ mod tests {
     fn a_lookalike_row_that_scrolls_onto_the_old_place_does_not_capture_it() {
         let input = format!("> {PASTED}");
         let lookalike = "> Use Wornote and Open Router for the other tools today";
-        // Not close enough to be taken for the place without a look around.
         let like = likeness(&input.chars().collect::<Vec<_>>(), lookalike);
         assert!((SAME_PLACE..UNMOVED).contains(&like), "{like}");
 
@@ -1424,7 +1294,6 @@ mod tests {
             PASTED,
         )
         .unwrap();
-        // Three rows were added above the input, and an older, similar line took its old place.
         let moved = [
             "f", "g", "h", "i", "j", lookalike, "k", "l", &input, "ready",
         ]
@@ -1446,7 +1315,6 @@ mod tests {
         assert_eq!(tracker.region(), rewritten);
     }
 
-    /// A tiny deterministic generator (xorshift): the point is to meet odd boundaries, not luck.
     struct Rng(u64);
 
     impl Rng {
@@ -1457,7 +1325,6 @@ mod tests {
             self.0
         }
 
-        /// A string of 0 to `longest` characters of `alphabet`.
         fn text(&mut self, alphabet: &[char], longest: u64) -> String {
             let length = self.next() % (longest + 1);
             (0..length)
@@ -1468,7 +1335,6 @@ mod tests {
 
     #[test]
     fn odd_screens_never_panic() {
-        // Multi-byte letters, emoji, frame characters, blanks of every kind and both line breaks.
         let alphabet: Vec<char> =
             "ab Cd\n\r\t\u{a0}\u{2502}\u{256d}\u{2500}\u{2588}\u{6f22}\u{5b57}\u{e9}\u{1f4a1}.>$"
                 .chars()
@@ -1512,7 +1378,6 @@ mod tests {
             let mut history: Vec<String> = (0..rng.next() % 4)
                 .map(|n| format!("history row {n} {}", pick(&mut rng)))
                 .collect();
-            // Half of the time the same words are already in the conversation.
             if rng.next() & 1 == 0 {
                 history.insert(0, format!("> {pasted}"));
             }
@@ -1529,12 +1394,10 @@ mod tests {
             };
             for _ in 0..6 {
                 match rng.next() % 4 {
-                    // One word of the input is replaced by another.
                     0 | 1 => {
                         let at = (rng.next() % input.len() as u64) as usize;
                         input[at] = pick(&mut rng);
                     }
-                    // The conversation grows or scrolls.
                     2 => {
                         if rng.next() & 1 == 0 || history.is_empty() {
                             history.push(format!("output {}", pick(&mut rng)));

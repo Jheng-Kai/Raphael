@@ -1,5 +1,3 @@
-"""Tests for the audit of the plugins' tool calls."""
-
 import sqlite3
 
 import pytest
@@ -37,7 +35,7 @@ def test_the_newest_come_first_and_the_list_is_limited(conn):
     entries = log.recent(50)
     assert [e.tool for e in entries][:3] == ["t69", "t68", "t67"]
     assert len(entries) == 50
-    assert len(log.recent(1000)) == 70  # a limit is clamped, not obeyed to the letter
+    assert len(log.recent(1000)) == 70
     assert len(log.recent(0)) == 1
 
 

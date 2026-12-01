@@ -1,18 +1,3 @@
-"""OpenRouter's model list, with what each model costs, fetched for `models.catalog` and kept.
-
-The list is OpenRouter's public one (GET /models, no key needed); brain/catalog.py reads it and
-says what its prices mean.
-
-The list is kept for 24 hours, in memory and in the `settings` table under a key that is no
-setting (so it survives a restart and is not offered by `settings.get`). It is fetched only when
-`models.catalog` is called, never during a dictation, with a 5 second deadline. If that fails, the
-answer is the latest list kept, however old, else the builtin table below: the models Raphael
-calls when nobody chose another, at the prices they had when this table was written, so the page always has something to
-show. `source` says which of the
-three it was: "live" (just fetched), "cached" or "builtin". Choosing a model reads what is kept
-(`known`), and never fetches.
-"""
-
 import asyncio
 import json
 import logging
@@ -36,25 +21,15 @@ logger = logging.getLogger(__name__)
 
 PRICING_TTL_MS = 24 * 60 * 60 * 1000
 FETCH_TIMEOUT_S = 5.0
-# The settings table's row for the cache. It is no setting: SettingsStore knows no such key.
 CACHE_KEY = "cache.pricing"
-# How the cached list was read. A cache of another reading is no cache: raise this whenever
-# `parse_catalog` reads a model differently, or the cache holds something else (2: the MAI models
-# per hour, not unknown; 3: every model Raphael could use, not only the prices of its own; 4: the
-# batch variants left out; 5: whether a language model takes tools, as a capability; 6: the kind
-# of a model whose modalities are not listed, from its `modality`; 7: whether a language model
-# reads images and files, as capabilities).
 CACHE_READING = 7
 
-# Offline catalogue and price snapshot for explicit choices before the first refresh.
 BUILTIN_PRICES: dict[str, ModelPrice] = {
     "openai/gpt-6-luna": ModelPrice(input_per_mtok=0.1, output_per_mtok=0.5),
     "anthropic/claude-haiku-5.5": ModelPrice(input_per_mtok=0.1, output_per_mtok=0.5),
     "google/gemini-3.1-flash-lite": ModelPrice(input_per_mtok=0.25, output_per_mtok=1.5),
     "elevenlabs/scribe-v2": ModelPrice(per_minute=0.00183333),
 }
-# The maker and the name of each of those models, as the same list gives them ("OpenAI: GPT-6
-# Luna"), for the catalog without the list.
 BUILTIN_LISTING: dict[str, tuple[str, str]] = {
     "openai/gpt-6-luna": ("OpenAI", "GPT-6 Luna"),
     "anthropic/claude-haiku-5.5": ("Anthropic", "Claude Haiku 5.5"),
@@ -64,13 +39,10 @@ BUILTIN_LISTING: dict[str, tuple[str, str]] = {
 
 
 def builtin_kinds() -> dict[str, str]:
-    """Kinds in the offline price snapshot, independent of feature settings."""
     return {key: "stt" if price.per_minute is not None else LLM for key, price in BUILTIN_PRICES.items()}
 
 
 def builtin_catalog() -> list[CatalogEntry]:
-    """The builtin table as a catalog: what `models.catalog` answers when OpenRouter's list cannot
-    be had. Its models were all tried live, so every role of their kind can use them."""
     kinds = builtin_kinds()
     entries = []
     for model_id, price in BUILTIN_PRICES.items():
@@ -78,7 +50,6 @@ def builtin_catalog() -> list[CatalogEntry]:
         capabilities = set(CAPABILITIES[kind])
         if model_id not in STT_MODELS_WITH_HINTS:
             capabilities.discard("dictionary_hints")
-        # The builtin table does not say what a model reads; a video is never assumed to be one of them.
         capabilities.discard("video_input")
         provider, name = BUILTIN_LISTING[model_id]
         entries.append(
@@ -95,9 +66,6 @@ def builtin_catalog() -> list[CatalogEntry]:
             )
         )
     return entries
-
-
-# --- the cache ----------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -117,8 +85,6 @@ def _encode(snapshot: _Snapshot) -> str:
 
 
 def _decode(text: str) -> _Snapshot | None:
-    """The snapshot saved as `text`, or None if it is not one (the cache is only a cache), or if
-    it was read from the list by an older `parse_catalog` (another `reading`)."""
     try:
         data = json.loads(text)
     except ValueError:
@@ -133,18 +99,7 @@ def _decode(text: str) -> _Snapshot | None:
     return _Snapshot(fetched_at_ms, entries) if entries else None
 
 
-# --- the service --------------------------------------------------------------------------------
-
-
 class PricingService:
-    """OpenRouter's model list, with the prices, from OpenRouter, a day-long cache or the builtin
-    table: what `models.catalog` answers with.
-
-    `conn` is the brain's database (the cache is a row of its settings table), `client` has the
-    `models(timeout_s=...)` coroutine of OpenRouterClient and `now_ms` is the clock. The fetch
-    gives up after `fetch_timeout_s` in all. Use it on the thread that owns `conn`.
-    """
-
     def __init__(
         self,
         conn: sqlite3.Connection,
@@ -158,12 +113,10 @@ class PricingService:
         self._now_ms = now_ms
         self._fetch_timeout_s = fetch_timeout_s
         self._snapshot: _Snapshot | None = None
-        self._loaded = False  # whether the database has been read for a snapshot
-        self._lock = asyncio.Lock()  # callers at the same time share one fetch
+        self._loaded = False
+        self._lock = asyncio.Lock()
 
     async def catalog(self) -> tuple[list[CatalogEntry], int | None, str]:
-        """Every model of the list, when the list was fetched (None for the builtin table), and
-        where it came from: the parts of the answer of `models.catalog`."""
         snapshot, source = await self._latest()
         if snapshot is None:
             return builtin_catalog(), None, "builtin"
@@ -176,8 +129,6 @@ class PricingService:
         return list(self._snapshot.entries), self._snapshot.fetched_at_ms, "cached"
 
     def known(self) -> list[CatalogEntry] | None:
-        """The models of the list OpenRouter gave last, however old, without fetching it; None if it
-        never gave one. For what has to be quick: `settings.set` checks a model against it."""
         self._load_once()
         return None if self._snapshot is None else list(self._snapshot.entries)
 
@@ -187,12 +138,10 @@ class PricingService:
             self._snapshot = self._load()
 
     async def _latest(self) -> tuple[_Snapshot | None, str]:
-        """The list to answer with and where it came from; (None, "builtin") without one."""
         async with self._lock:
             self._load_once()
             known = self._snapshot
             now = self._now_ms()
-            # A clock that went back (the user changed it) counts the cache as stale.
             if known is not None and 0 <= now - known.fetched_at_ms < PRICING_TTL_MS:
                 return known, "cached"
             fresh = await self._fetch(now)
@@ -205,8 +154,6 @@ class PricingService:
             return None, "builtin"
 
     async def _fetch(self, now_ms: int) -> _Snapshot | None:
-        """The models OpenRouter lists now, or None if it cannot be reached or lists none that
-        Raphael could use."""
         try:
             models = await asyncio.wait_for(
                 self._client.models(timeout_s=self._fetch_timeout_s), self._fetch_timeout_s
@@ -220,7 +167,6 @@ class PricingService:
             logger.info("No model list from OpenRouter: no answer in time")
             return None
         except Exception as exc:
-            # The message could hold anything; the type says enough.
             logger.warning("No model list from OpenRouter: %s", type(exc).__name__)
             return None
         entries = parse_catalog(models)

@@ -1,16 +1,3 @@
-// The questions of the background: a task that needs the owner's yes pauses and waits, at most a day,
-// for an answer here (the core's `background/service.py`). The shared permission card names the
-// member and action in plain words, with Allow once first and Deny beside it.
-// It is answered here only, never from a chat app (`background.answer`, which the core refuses from
-// anywhere else).
-//
-// The cards are one self-contained element for one member's thread (`memberId`, 0 is Raphael): the
-// page that has the thread puts `element` where the thread ends. It reads the questions that wait
-// (`background.questions.list {member_id}`) when it is shown and whenever a background task moves
-// on (`WorkerChanged`: the core tells it when a question opens and when it is answered).
-// `backgroundQuestionHTML` draws one card from a question (pure, so it can be tested without a
-// browser). Nothing here logs a question.
-
 import { cardHTML, cardFailure, waitingCloseHTML } from "./card";
 import { core } from "./api";
 import { onAvatarChange } from "./avatar";
@@ -22,7 +9,6 @@ import { permissionCardHTML } from "./permission-card";
 import { esc, toaster } from "./ui";
 import { raphaelName } from "./raphael";
 
-/** A question that waits, as `background.questions.list` gives it. */
 export interface BackgroundQuestion {
   id: string;
   task_id: number;
@@ -35,19 +21,13 @@ export interface BackgroundQuestion {
   permission?: PermissionCard;
 }
 
-/** What `background.answer` says became of an answer. */
 export type AnswerStatus = "approved" | "denied" | "expired" | "cancelled" | "unknown" | string;
 
-/**
- * Who asks in a thread: `name` is null for Raphael (its bare emblem), and a
- * member's name otherwise, with `face` that member's face (members.ts `faceHTML`, 22 px).
- */
 export interface Asker {
   face: string;
   name: string | null;
 }
 
-/** Raphael's own: its face (the first blue slime, or the owner's picture), bare, and no name. */
 const RAPHAEL: Asker = {
   get face() {
     return faceHTML({ id: RAPHAEL_ID, name: "" }, 22, { cls: "bgq-face" });
@@ -55,7 +35,6 @@ const RAPHAEL: Asker = {
   name: null,
 };
 
-/** One shared card, scoped to its originating member, with controls disabled during the answer. */
 export function backgroundQuestionHTML(q: BackgroundQuestion, busy = false, asker: Asker = RAPHAEL): string {
   if (q.permission) return `<div data-bgq-card="${esc(q.id)}" data-task="${q.task_id}">${permissionCardHTML(q.permission, !busy, asker.name || raphaelName())}</div>`;
   const off = busy ? " disabled" : "";
@@ -68,33 +47,22 @@ export function backgroundQuestionHTML(q: BackgroundQuestion, busy = false, aske
 }
 
 export interface BackgroundQuestionsHost {
-  /** The member whose thread this is (0 is Raphael). */
   memberId(): number;
-  /** The room whose questions these are, when they wait in a room rather than a member's thread. */
   roomId?(): number | undefined;
   threadId?(): number | undefined;
-  /** Who asks in this thread (absent: Raphael). Read each time a card is drawn. */
   asker?(question?: BackgroundQuestion): Asker;
-  /** The cards changed (one came or went): the page may keep its thread at the bottom. */
   changed?(): void;
 }
 
 export interface BackgroundQuestions {
-  /** The cards, to be put where the thread ends. Empty (and hidden) while nothing waits. */
   element: HTMLElement;
-  /** Read the questions that wait in this thread again. */
   load(): Promise<void>;
-  /** The thread is another member's now: the cards of the last one go before this one's are read. */
   reset(): void;
-  /** The cards are drawn again (the asker's name or face changed). */
   redraw(): void;
-  /** An event of the window: a task that moved on may have asked, or been answered. */
   follow(event: MainEvent): void;
-  /** The questions shown now, oldest first. */
   questions(): readonly BackgroundQuestion[];
 }
 
-/** Events that come together (a question and the move of its task) read the questions once. */
 const REFRESH_DELAY_MS = 120;
 
 export function createBackgroundQuestions(host: BackgroundQuestionsHost): BackgroundQuestions {
@@ -105,10 +73,8 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
   const answering = new Set<string>();
   let loads = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  /** The HTML each card was drawn from. */
   const drawn = new WeakMap<Element, string>();
 
-  /** The cards that changed are drawn again; one that is the same is left alone (its movement is not replayed). */
   function draw(): void {
     const before = new Map<string, Element>();
     for (const card of [...element.children]) before.set((card as HTMLElement).dataset.bgqCard ?? "", card);
@@ -129,7 +95,7 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
   }
 
   function reset(): void {
-    loads++; // a read still on its way belongs to the last thread
+    loads++;
     shown = [];
     answering.clear();
     draw();
@@ -143,7 +109,7 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
       if (mine !== loads) return;
       shown = next?.questions ?? [];
     } catch {
-      if (mine !== loads) return; // the cards that were there stay until the core answers again
+      if (mine !== loads) return;
     }
     draw();
   }

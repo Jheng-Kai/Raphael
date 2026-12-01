@@ -1,5 +1,3 @@
-"""Portable member recipes: explicit public fields only, never grants or private state."""
-
 import asyncio
 import json
 import re
@@ -15,7 +13,6 @@ FIELDS = ("name", "role", "personality", "instructions", "reply_style")
 
 
 def findings(value):
-    """Return locations and warning classes, never matched credential values."""
     result = []
     def walk(item, path):
         if isinstance(item, str):
@@ -86,7 +83,6 @@ def checked(value, *, review=False):
         clean_when(routine["when"]) if routine["when"] is not None else clean_schedule(routine["schedule"])
     if any(not isinstance(c, str) or not c.strip() or len(c) > 100 for c in value["connections"]):
         raise invalid_params("Invalid template connection")
-    # Public instructions may themselves contain copied credentials; refuse them too.
     if not review and any(f["kind"] == "secret" for f in findings(value)):
         raise invalid_params("Remove private credentials from the member recipe first")
     return value
@@ -108,11 +104,9 @@ def export(service, member_id, *, review=False):
 
 
 def used_connections(service, member, recipe):
-    """An explicit grant list wins; otherwise infer only this member's app evidence."""
     connections = service._connections()
     if member.tools is not None:
         return list(dict.fromkeys(c["name"] for c in connections if c["id"] in member.tools))
-    # Include declarations and packaged references as well as the skill body. No private memory.
     documents = [json.dumps(recipe["skills"], ensure_ascii=False), json.dumps(recipe["routines"], ensure_ascii=False)]
     calls = list(service._conn.execute(
         "SELECT s.server,s.tool FROM agent_steps s JOIN agent_turns t ON t.id=s.turn_id"
@@ -126,7 +120,6 @@ def used_connections(service, member, recipe):
                "huggingface": ("Hugging Face",), "github": ("GitHub",)}
 
     def mentions(text, token):
-        # Spaces, hyphens and underscores in toolkit slugs are equivalent, but word substrings are not.
         words = re.findall(r"[^\W_]+", token.casefold())
         if not words:
             return False
@@ -139,7 +132,6 @@ def used_connections(service, member, recipe):
         for token in list(tokens):
             slug = re.sub(r"[^a-z0-9]", "", token.casefold().removeprefix("composio:"))
             tokens.extend(aliases.get(slug, ()))
-        # Per-member receipts supply both server ids and connector tool slugs. Global last-used is not evidence.
         evidence = documents + [f"{row['server'] or ''} {row['tool'] or ''}" for row in calls]
         if any(mentions(text, token) for text in evidence for token in tokens):
             if name not in result:
@@ -180,7 +172,6 @@ async def handle(service, params):
         return {"template": value, "findings": findings(value)}
     if action != "import":
         raise invalid_params("Invalid template action")
-    # Nothing is installed or granted during preview. Imports get no connection tools.
     made = await service._create({**{key: value[key] for key in FIELDS},
                                   **({"blurb": value["description"]} if "description" in value else {}),
                                   "name": params.get("name", value["name"]), "tools": [],
@@ -198,7 +189,6 @@ async def handle(service, params):
         for routine in value["routines"]:
             service.store.create_routine(member_id=identifier, **routine, enabled=False, next_run_ms=None)
     except (Exception, asyncio.CancelledError):
-        # Never leave a partly imported recipe presented as complete.
         await service._delete({"id": identifier})
         raise
     service._changed()

@@ -1,21 +1,3 @@
-"""Which of a service's tools a request is shown, when there are more than fit.
-
-A service can have far more tools than a model should be handed (one has 65). Cutting the list
-by name would drop whichever sort late, and with them the one the request needs (the search), so
-the choice is made by what the request is about:
-
-1. a short catalogue (one line per tool: its name and the start of what it does, no schemas) goes
-   to the model in one cheap call, and it names the few tools the request needs;
-2. the real call, or the background task, is then given the full schemas of those tools only.
-
-If that call fails or names nothing usable, the tools that share the most words with the request
-are used instead, so the choice never fails the request. Each service's search and fetch tools are
-always added to what was chosen: a request to find something needs them, and a model that was
-shown only list tools invents the arguments (a cursor, an id) to make them work.
-
-Nothing here logs a request, a catalogue or a tool's arguments.
-"""
-
 import asyncio
 import logging
 import re
@@ -28,14 +10,10 @@ from .plugins import Offer, PluginTool, build_plan_message
 
 logger = logging.getLogger(__name__)
 
-# The most tools a request is shown after the choice, not counting each service's search and fetch.
 PICK_MAX = 12
-# The most lookup tools (search, fetch) added to the choice, and per service.
 LOOKUPS_MAX = 4
 LOOKUPS_PER_SERVER = 2
-# The most lines of the catalogue; past that the tools sharing the most words with the request go.
 CATALOGUE_MAX = 150
-# How much of a tool's description the catalogue keeps, in characters.
 CATALOGUE_CHARS = 110
 PICK_TIMEOUT_S = 8.0
 PICK_MAX_TOKENS = 300
@@ -54,7 +32,6 @@ tools the request may need, at most {limit}.
 fetch or get tool.
 - Choose only names that are in the catalogue."""
 
-# Words that say nothing about which tool is meant.
 _STOP = frozenset(
     "the and for with you your can what that this from are was were have has not but any all out "
     "into about me my i".split()
@@ -67,15 +44,12 @@ _SENTENCE_END = re.compile(r"(?<=[.!?。！？])\s")
 
 
 def first_sentence(text: str, limit: int = CATALOGUE_CHARS) -> str:
-    """The start of a description: its first sentence, on one line, cut to `limit`."""
     flat = " ".join(text.split())
     flat = _SENTENCE_END.split(flat, maxsplit=1)[0]
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 
 def words(text: str) -> set[str]:
-    """The words of `text` for comparing a request with a tool: lower-case latin words, and every
-    pair of neighbouring Chinese or Japanese characters (those scripts have no spaces)."""
     lowered = text.lower()
     found = {w for w in _WORD.findall(lowered) if len(w) > 2 and w not in _STOP}
     chars = [c for c in lowered if _CJK.match(c)]
@@ -89,8 +63,6 @@ def _tool_words(tool: PluginTool) -> tuple[set[str], set[str]]:
 
 
 def scored(tools: Sequence[PluginTool], text: str) -> list[tuple[int, PluginTool]]:
-    """`tools` with how many words each shares with `text` (a word of its name counts three), the
-    best first. Ties go to the tool that only reads, then to the safer tier, then to the name."""
     asked = words(text)
 
     def score(tool: PluginTool) -> int:
@@ -107,7 +79,6 @@ def rank(tools: Sequence[PluginTool], text: str) -> list[PluginTool]:
 
 
 def lookups(chosen: Sequence[PluginTool], pool: Sequence[PluginTool]) -> list[PluginTool]:
-    """The search and fetch tools of the services `chosen` comes from, that `chosen` lacks."""
     have = {tool.key for tool in chosen}
     servers = {tool.server for tool in chosen}
     per_server: dict[str, int] = {}
@@ -125,7 +96,6 @@ def lookups(chosen: Sequence[PluginTool], pool: Sequence[PluginTool]) -> list[Pl
 
 
 def catalogue(offer: Offer) -> str:
-    """One line per tool of `offer`: the name a model calls it by, then the start of what it does."""
     lines = []
     for alias, tool in offer.by_alias.items():
         about = first_sentence(tool.description)
@@ -134,13 +104,11 @@ def catalogue(offer: Offer) -> str:
 
 
 def shortlist(offer: Offer, text: str, limit: int) -> list[str]:
-    """The aliases of the `limit` tools of `offer` that share the most words with `text`."""
     alias_of = {id(tool): alias for alias, tool in offer.by_alias.items()}
     return [alias_of[id(tool)] for tool in rank(list(offer.by_alias.values()), text)[:limit]]
 
 
 def widen(offer: Offer, aliases: list[str]) -> list[str]:
-    """`aliases` and the search and fetch tools of their services, without repeats."""
     alias_of = {id(tool): alias for alias, tool in offer.by_alias.items()}
     chosen = [offer.by_alias[a] for a in aliases]
     extra = lookups(chosen, list(offer.by_alias.values()))
@@ -148,8 +116,6 @@ def widen(offer: Offer, aliases: list[str]) -> list[str]:
 
 
 class ToolPicker:
-    """Chooses, with one cheap call to the language model, the tools of an offer a request needs."""
-
     def __init__(self, client: ModelProvider, *, timeout_s: float = PICK_TIMEOUT_S) -> None:
         self._client = client
         self._timeout_s = timeout_s
@@ -163,9 +129,6 @@ class ToolPicker:
         model: str,
         ledger: Ledger,
     ) -> list[str]:
-        """The aliases to show for `question`: at most PICK_MAX chosen, and the lookup tools of
-        their services. Never raises for a failure of the model: the tools sharing the most words
-        with the question are the answer then."""
         pool = offer
         if len(pool.by_alias) > CATALOGUE_MAX:
             pool = offer.only(shortlist(offer, question, CATALOGUE_MAX))
@@ -210,7 +173,7 @@ class ToolPicker:
                 ),
                 self._timeout_s,
             )
-        except Exception as exc:  # the choice is a convenience: a keyword choice takes its place
+        except Exception as exc:
             logger.warning("Choosing tools failed: %s", type(exc).__name__)
             return []
         ledger.add(
