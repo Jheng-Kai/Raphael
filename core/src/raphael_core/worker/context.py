@@ -634,7 +634,6 @@ def shorten_results(messages: Sequence[dict[str, Any]], kept_from: int) -> None:
             message["content"] = _short_result(name, text, fields, ok, footer)
 
 
-
 def _drop_older_native_output(messages: Sequence[dict[str, Any]]) -> None:
     newest = True
     for message in reversed(messages):
