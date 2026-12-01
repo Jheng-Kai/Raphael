@@ -2675,6 +2675,18 @@ COMMIT;
 _MIGRATIONS[113] = migrate_summary_progress
 
 
+_MIGRATIONS[114] = """
+BEGIN;
+ALTER TABLE spend ADD COLUMN stop_reason TEXT;
+ALTER TABLE spend ADD COLUMN duration_ms INTEGER;
+ALTER TABLE spend ADD COLUMN retry_of TEXT;
+UPDATE pending_spend SET estimate = json_insert(estimate, '$[#]', NULL, '$[#]', NULL, '$[#]', NULL),
+    receipt = json_insert(receipt, '$[#]', NULL, '$[#]', NULL, '$[#]', NULL);
+PRAGMA user_version = 114;
+COMMIT;
+"""
+
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 
