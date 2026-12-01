@@ -4,10 +4,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = Path(__file__).with_name("fault_points.json")
+OUTSIDE_CORE = ("app/src-tauri/src/core_process.rs",)
 
 
 def exists(test):
     path, _, name = test.partition("::")
+    if not path.startswith("core/") and path not in OUTSIDE_CORE:
+        return False
     source = ROOT / path
     pattern = rf"^\s*(?:async )?(?:def|fn) {re.escape(name.rpartition('::')[2])}\("
     return source.is_file() and re.search(pattern, source.read_text(encoding="utf-8"), re.M) is not None
