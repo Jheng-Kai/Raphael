@@ -88,12 +88,14 @@ from ..agent.policy import (
 )
 from ..agent.steps import Step, reason_of
 from ..background.run import estimate_cost
+from ..brain.catalog import context_window
 from ..brain.openrouter import ChatTurn, OpenRouterError
+from ..brain.pricing import builtin_catalog
 from ..brain.prompt_cache import ONE_HOUR, cache_options
 from ..brain.providers.base import ModelProvider
 from ..clock import wall_clock_ms
 from ..memory.conversation import turn_text
-from ..worker.context import shorten_old_rounds
+from ..worker.context import ContextKeeper, shorten_old_rounds
 from ..worker.guards import MAX_ARGUMENT_CHARS, canonical, neutralize, wrap_untrusted
 from ..system_words import for_this_system
 from . import safety, tools, words
@@ -349,10 +351,19 @@ def conversation_block(summary: str, turns: Sequence[Turn], index: str = "") -> 
     return "<conversation>\n" + neutralize("\n\n".join(parts)) + "\n</conversation>"
 
 
+def listed_window(model: str) -> int | None:
+    try:
+        return context_window(builtin_catalog(), model)
+    except Exception:
+        return None
+
+
 def _assistant_message(turn: ChatTurn) -> dict[str, Any]:
     message: dict[str, Any] = {"role": "assistant", "content": turn.content or None}
     if getattr(turn, "responses_output", None):
         message["responses_output"] = turn.responses_output
+    if getattr(turn, "anthropic_output", None):
+        message["anthropic_output"] = turn.anthropic_output
     if turn.calls:
         message["tool_calls"] = [
             {
@@ -593,8 +604,10 @@ class ComputerRun:
         if self.background:
             messages[1]["content"] = f"{self.background}\n\n{messages[1]['content']}"
         definitions = tools.definitions()
+        keeper = ContextKeeper(window=listed_window(self.model))
         while True:
             turn = await self._chat(messages, definitions)
+            keeper.saw(turn.prompt_tokens, messages, definitions)
             messages.append(_assistant_message(turn))
             if not turn.calls:
                 return self._report(turn.content)
@@ -612,7 +625,8 @@ class ComputerRun:
                         content, made_a_step, handed_back = await self._hand_back(pause), False, True
                 acted = acted or made_a_step
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
-            shorten_old_rounds(messages, KEEP_ROUNDS)
+            if keeper.used(messages, definitions) >= keeper.trigger:
+                shorten_old_rounds(messages, KEEP_ROUNDS)
 
     def _report(self, content: str) -> Final:
         line, rest = fit_text(content or "", self.language)

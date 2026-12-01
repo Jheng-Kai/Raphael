@@ -94,7 +94,7 @@ from ..retry_utils import MODEL_SILENCE_S, Outage
 from ..services.attachments import Attachment
 from ..services.file_reader import index_refusal, read_window, window_refusal
 from ..services.urls import SeenUrls
-from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, smaller_output
+from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, result_text
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from ..members.activity import current, tool_step
@@ -324,6 +324,7 @@ class TaskRun:
         attachment_store=None,
         artifact=lambda payload: None,
         reply=None,
+        context_window: int | None = None,
     ) -> None:
         self._attachment_store, self._artifact = attachment_store, artifact
         self.activity = current()
@@ -371,6 +372,7 @@ class TaskRun:
         self.model = model
         self.limits = limits
         self.snapshot = snapshot
+        self.context_window = context_window
         self.ledger = ledger
         self._max_tokens = CHAT_MAX_TOKENS
         self.model_calls = 0
@@ -589,6 +591,9 @@ class TaskRun:
         room = params.get("room", 1)
         if type(room) is not int or not 1 <= room <= MORE_ROOM:
             raise invalid_params("room must be a small whole number")
+        max_tokens = params.get("max_tokens")
+        if max_tokens is not None and (type(max_tokens) is not int or max_tokens <= 0):
+            raise invalid_params("max_tokens must be a positive whole number")
         # Desktop images have a separate byte budget; they must not consume the
         # text cap or be estimated as millions of text tokens.
         request_chars = 0
@@ -606,12 +611,12 @@ class TaskRun:
                 request_chars += len(json.dumps(message, ensure_ascii=False))
         async with self._turn:
             if messages[-1].get("role") == "user" and messages[-1].get("content") in (WRAP_UP, FINAL_REPORT):
-                return await self._wrap_up(messages, request_chars)
+                return await self._wrap_up(messages, request_chars, max_tokens=max_tokens)
             # A conversation's length is the worker's to keep to the window (`worker.context`), and the provider's
             # to refuse: it is no reason to stop a job. Screenshots have no window to answer to.
             if image_chars > 14_000_000:
                 raise stopped("limit_model")
-            return await self._chat(messages, request_chars, room)
+            return await self._chat(messages, request_chars, room, max_tokens=max_tokens)
 
     async def summarize(self, params: dict) -> dict:
         """A long task's checkpoint, on the task's ledger. It is the run's upkeep: no model call of
@@ -626,7 +631,7 @@ class TaskRun:
             self.touch()
             return {"text": reply.text}
 
-    async def _wrap_up(self, messages: list[dict], request_chars: int) -> dict:
+    async def _wrap_up(self, messages: list[dict], request_chars: int, *, max_tokens: int | None = None) -> dict:
         """The one model call after a ceiling: no tools, held to nothing but the owner's stop. A task
         that was stalled gets a fresh stall time for it."""
         self._check(final=True)
@@ -637,9 +642,10 @@ class TaskRun:
             raise stopped("limit_time")
         self._wrapped_up = True
         self.touch()
-        return await self._chat(messages, request_chars, wrap_up=True)
+        return await self._chat(messages, request_chars, wrap_up=True, max_tokens=max_tokens)
 
-    async def _chat(self, messages: list[dict], request_chars: int, room: int = 1, *, wrap_up: bool = False) -> dict:
+    async def _chat(self, messages: list[dict], request_chars: int, room: int = 1, *,
+                    wrap_up: bool = False, max_tokens: int | None = None) -> dict:
         self._check(model=True, paid=True, final=wrap_up)
         previous_tools = list(self.snapshot.definitions)
         self.model_calls += 1
@@ -654,9 +660,18 @@ class TaskRun:
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.acted and not self.room_speech)
             while True:
                 remaining = self._remaining_s()
+                cap = reply_reserve(self.context_window) if self.context_window else self._max_tokens
+                output = min(self._max_tokens, cap) * room
                 try:
                     task = self._store.get(self.task_id)
                     self.snapshot.refresh_plugins(self._gate.plugins, task.member_id if task else 0)
+                    tools = [] if wrap_up else self.snapshot.definitions
+                    if max_tokens is None:
+                        output = request_output_limit(self.context_window, output, messages, tools)
+                    else:
+                        output = min(output, max_tokens + tool_tokens(previous_tools if not wrap_up else ()) - tool_tokens(tools))
+                    if output <= 0:
+                        raise stopped("failed", CONTEXT_OVERFLOW)
                     request = self.ledger.request(self.model, estimate_cost(self.model, request_chars))
                     request.sent()
                     turn = await self._guarded(asyncio.wait_for(self._client.chat_tools(
@@ -666,9 +681,9 @@ class TaskRun:
                         fallbacks=[],
                         messages=messages,
                         # The snapshot's tools, whatever the worker sent; none for the last word of a stopped task.
-                        tools=[] if wrap_up else self.snapshot.definitions,
+                        tools=tools,
                         timeout_s=min(MODEL_SILENCE_S, remaining),
-                        max_tokens=self._max_tokens * room,
+                        max_tokens=output,
                         reasoning_effort="none",
                         # Work that calls every few seconds and is done: one place, five minutes (decisions 1, 4).
                         **cache_options(task_cache_session(task), "5m"),
@@ -681,7 +696,7 @@ class TaskRun:
                     if failure.kind != "timeout" and request is not None:
                         request.refused()
                         request = None
-                    if (smaller := smaller_output(error, self._max_tokens * room)) is not None:
+                    if (smaller := smaller_output(error, getattr(error, "attempted_output", output))) is not None:
                         self._max_tokens, room = smaller, 1
                         continue
                     if is_context_overflow(error):
@@ -703,7 +718,10 @@ class TaskRun:
                         self.touch()
         except OpenRouterError as error:
             if is_context_overflow(error):  # refused unread: no cost and no failed step, as the worker sends it again
-                raise stopped("failed", CONTEXT_OVERFLOW, window=provider_window(error)) from None
+                window = provider_window(error)
+                if window is not None and (self.context_window is None or window < self.context_window):
+                    self.context_window = window
+                raise stopped("failed", CONTEXT_OVERFLOW, window=window) from None
             logger.warning(
                 "The task's model failed: kind=%s status=%s", error.kind, error.status
             )
@@ -780,6 +798,7 @@ class TaskRun:
             "content": turn.content,
             **({"tools": list(self.snapshot.definitions)} if not wrap_up and previous_tools != self.snapshot.definitions else {}),
             **({"responses_output": turn.responses_output} if getattr(turn, "responses_output", None) else {}),
+            **({"anthropic_output": turn.anthropic_output} if getattr(turn, "anthropic_output", None) else {}),
             # Only a reply the output limit cut off is reported as such.
             **({"finish_reason": "length"} if getattr(turn, "finish_reason", "") == "length" else {}),
             **({"prompt_tokens": turn.prompt_tokens} if turn.prompt_tokens else {}),

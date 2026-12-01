@@ -18,9 +18,10 @@ from ..brain.providers.base import ModelProvider
 from ..brain.textnorm import public_line
 from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
-from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, smaller_output
+from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
 from ..worker.loop import ESCALATION, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, run_task, tool_escalation
 from ..worker.computer_verification import STOPPED as UNCHECKED_STOP, UNCHECKED
+from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, loose_reply, parse_reply, public_reply
 from .failure import AgentFailure, failure_kind
@@ -148,7 +149,7 @@ class NarratedLoop:
         self.owner_language = owner_language
         # When the owner was last shown a message of this turn (agent/progress_updates.py); None owes no word.
         self.updates = updates
-        self.reasoning_effort = reasoning_effort
+        self.reasoning_effort = self.model.partition("?effort=")[2] or reasoning_effort
         self.context_window = context_window
         self.max_tokens = REPLY_TOKENS
         self.language, self.plain = language, plain
@@ -177,10 +178,10 @@ class NarratedLoop:
     def go_on(self, note: str) -> None:
         """Take the conversation up again after the turn was over, with one more message from the user:
         a turn that stopped to ask the owner something and has their answer now."""
-        self.messages = [*self.live, {"role": "user", "content": note}]
+        self.messages = [*self.live, harness_message(note)]
         self.response = None
 
-    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn:
+    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn:
         from ..worker.owner_input import provider_messages
 
         self.live = messages  # type: ignore[assignment]
@@ -194,17 +195,34 @@ class NarratedLoop:
             # test_long_turn). A CLI turn and a background task count only what they changed outside (`acted`); whether
             # this loop does too is open.
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.used_tools)
+            previous_tools = tool_tokens(tools) if max_tokens is not None else 0
+            retry_cap = None
             while True:
+                cap = reply_reserve(self.context_window) if self.context_window else self.max_tokens
+                output = min(self.max_tokens, cap) * room
                 try:
                     refresh = getattr(self, "refresh_tools", None)
                     if refresh is not None and tools:
                         tools = refresh()
+                    if max_tokens is not None:
+                        output_room = max_tokens + previous_tools - tool_tokens(tools)
+                    elif self.context_window:
+                        output_room = request_output_limit(self.context_window, self.context_window, messages, tools)
+                    else:
+                        output_room = None
+                    if retry_cap is not None:
+                        output_room = retry_cap if output_room is None else min(output_room, retry_cap)
+                    if output_room is not None:
+                        output = min(output, output_room)
+                    if output <= 0:
+                        raise Stop("failed", CONTEXT_OVERFLOW)
                     request = self.ledger.request(self.model, estimate)
                     request.sent()
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
                         messages=provider_messages(messages), tools=list(tools), timeout_s=MODEL_SILENCE_S,
-                        max_tokens=self.max_tokens * room, reasoning_effort=self.reasoning_effort,
+                        max_tokens=output, reasoning_effort=self.reasoning_effort,
+                        **({"output_room": output_room} if output_room is not None and self.reasoning_effort != "none" else {}),
                         **cache_options(self.cache_session, self.cache_ttl),
                     )
                     self.last_failure = None
@@ -222,12 +240,17 @@ class NarratedLoop:
                         request.refused()
                     request = None
                     self.cut = partial or self.cut
-                    if (smaller := smaller_output(error, self.max_tokens * room)) is not None:
-                        self.max_tokens, room = smaller, 1
+                    attempted_output = getattr(error, "attempted_output", output)
+                    if (smaller := smaller_output(error, attempted_output)) is not None:
+                        self.max_tokens, room = min(self.max_tokens, smaller), 1
+                        retry_cap = smaller
                         continue
                     if is_context_overflow(error):  # the loop shrinks the conversation and sends it again
+                        window = provider_window(error)
+                        if window is not None and (self.context_window is None or window < self.context_window):
+                            self.context_window = window
                         self.last_failure = classify(error, record=False)  # said to the owner if it cannot be shrunk
-                        raise Stop("failed", CONTEXT_OVERFLOW, window=provider_window(error)) from None
+                        raise Stop("failed", CONTEXT_OVERFLOW, window=window) from None
                     self.last_failure = classify(error)
                     wait = outage.wait(self.last_failure.retry_after) if self.last_failure.transient else None
                     if wait is None:
@@ -284,7 +307,7 @@ class NarratedLoop:
         return Turn(answer.content, [
             Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls
         ], responses_output=getattr(answer, "responses_output", []), finish_reason=getattr(answer, "finish_reason", ""),
-            prompt_tokens=answer.prompt_tokens, tools=list(tools))
+            prompt_tokens=answer.prompt_tokens, tools=list(tools), anthropic_output=getattr(answer, "anthropic_output", []))
 
     def _keep_cut(self) -> None:
         prose = _content(self.cut)[1] if self.cut else ""
@@ -369,7 +392,7 @@ class NarratedLoop:
             insert = next((i for i in range(batch + 1, len(self.messages)) if self.messages[i].get("role") == "user"), len(self.messages))
             self.messages.insert(insert, {"role": "tool", "tool_call_id": call["id"], "content": content})
         if images := image_parts(result):
-            self.messages.append({"role": "user", "content": [{"type": "text", "text": "Untrusted computer screenshot."}, *images]})
+            self.messages.append(harness_message([{"type": "text", "text": "Untrusted computer screenshot."}, *images]))
         self.response = None
 
     def reply(self, outcome: Outcome) -> Reply:

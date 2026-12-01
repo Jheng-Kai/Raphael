@@ -262,6 +262,9 @@ class Summary:
     text: str
     through_turn_id: int  # the last turn it covers; 0 when there is none
     updated_at_ms: int
+    source_from_turn_id: int = 0
+    fragment_turn_id: int = 0
+    fragment_offset: int = 0
 
 
 @dataclass(frozen=True)
@@ -366,43 +369,43 @@ class Conversation:
 
     def summary(self) -> Summary:
         if self.conversation_id is not None:
-            row = self._conn.execute(
-                "SELECT text, through_turn_id, updated_at_ms FROM conversation_context_summaries WHERE conversation_id = ?",
-                (self.conversation_id,),
-            ).fetchone()
-            return Summary("", 0, 0) if row is None else Summary(row[0], int(row[1]), int(row[2]))
+            table, column, scope = "conversation_context_summaries", "conversation_id", self.conversation_id
+        else:
+            table, column, scope = "conversation_summaries", "member_id", self.member_id
+        fragment = self._fragment_key()
         row = self._conn.execute(
-            "SELECT text, through_turn_id, updated_at_ms FROM conversation_summaries"
-            " WHERE member_id = ?",
-            (self.member_id,),
+            f"SELECT summary.text, summary.through_turn_id, summary.updated_at_ms,"
+            " COALESCE(source.value, 0), COALESCE(turn.value, 0), COALESCE(offset.value, 0)"
+            f" FROM {table} AS summary"
+            " LEFT JOIN memory_state AS source ON source.key = ?"
+            " LEFT JOIN memory_state AS turn ON turn.key = ?"
+            " LEFT JOIN memory_state AS offset ON offset.key = ?"
+            f" WHERE summary.{column} = ?",
+            (self._source_key(fragment), fragment + ":turn", fragment, scope),
         ).fetchone()
-        if row is None:
-            return Summary("", 0, 0)
-        return Summary(row[0], int(row[1]), int(row[2]))
+        return Summary(*row) if row is not None else Summary("", 0, 0)
 
-    def _save(self, text: str, through_turn_id: int) -> None:
-        if self.conversation_id is not None:
-            # A deleted conversation must never be resurrected by an in-flight fold.
-            with self._conn:
-                self._conn.execute(
+    def _save(self, text: str, through_turn_id: int, *, source_from: int = 0, progress: tuple[int, int] = (0, 0)) -> None:
+        with self._conn:
+            if self.conversation_id is not None:
+                cursor = self._conn.execute(
                     "INSERT INTO conversation_context_summaries (conversation_id, text, through_turn_id, updated_at_ms)"
                     " SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM conversations WHERE id = ?)"
                     " ON CONFLICT(conversation_id) DO UPDATE SET text = excluded.text,"
                     " through_turn_id = excluded.through_turn_id, updated_at_ms = excluded.updated_at_ms",
                     (self.conversation_id, text, through_turn_id, self._now_ms(), self.conversation_id),
                 )
-            if self._on_change is not None:
-                self._on_change()
-            return
-        with self._conn:
-            self._conn.execute(
-                "INSERT INTO conversation_summaries (member_id, text, through_turn_id,"
-                " updated_at_ms) VALUES (?, ?, ?, ?) ON CONFLICT(member_id) DO UPDATE SET"
-                " text = excluded.text, through_turn_id = excluded.through_turn_id,"
-                " updated_at_ms = excluded.updated_at_ms",
-                (self.member_id, text, through_turn_id, self._now_ms()),
-            )
-
+                if cursor.rowcount == 0:
+                    return
+            else:
+                self._conn.execute(
+                    "INSERT INTO conversation_summaries (member_id, text, through_turn_id,"
+                    " updated_at_ms) VALUES (?, ?, ?, ?) ON CONFLICT(member_id) DO UPDATE SET"
+                    " text = excluded.text, through_turn_id = excluded.through_turn_id,"
+                    " updated_at_ms = excluded.updated_at_ms",
+                    (self.member_id, text, through_turn_id, self._now_ms()),
+                )
+            self._save_fragment(*progress, source_from=source_from)
         if self._on_change is not None:
             self._on_change()
 
@@ -410,12 +413,13 @@ class Conversation:
         """Forget the summary; whether there was one. The turns stay, and are read again from the
         start within the limits. A fold that waits for the model meanwhile will write nothing."""
         self._clears += 1
-        self._save_fragment(0, 0)
         if self.conversation_id is not None:
             with self._conn:
+                self._save_fragment(0, 0, source_from=0)
                 cursor = self._conn.execute("DELETE FROM conversation_context_summaries WHERE conversation_id = ?", (self.conversation_id,))
             return cursor.rowcount > 0
         with self._conn:
+            self._save_fragment(0, 0, source_from=0)
             cursor = self._conn.execute(
                 "DELETE FROM conversation_summaries WHERE member_id = ?", (self.member_id,)
             )
@@ -478,15 +482,23 @@ class Conversation:
     def _fragment_key(self):
         return f'summary_fragment:{self.member_id}:{self._conversation_id() or 0}'
 
+    def _source_key(self, fragment: str) -> str:
+        return f"{fragment}:from:{self.conversation_id or 0}"
+
     def _fragment(self):
         rows = dict(self._conn.execute('SELECT key,value FROM memory_state WHERE key IN (?,?)',
                                       (self._fragment_key(), self._fragment_key() + ':turn')))
         return rows.get(self._fragment_key() + ':turn', 0), rows.get(self._fragment_key(), 0)
 
-    def _save_fragment(self, turn_id, offset):
-        with self._conn:
-            self._conn.executemany('INSERT INTO memory_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-                                   [(self._fragment_key(), offset), (self._fragment_key() + ':turn', turn_id)])
+    def _save_fragment(self, turn_id, offset, *, source_from=None):
+        fragment = self._fragment_key()
+        positions = [(fragment, offset), (fragment + ":turn", turn_id)]
+        if source_from is not None:
+            positions.append((self._source_key(fragment), source_from))
+        self._conn.executemany(
+            "INSERT INTO memory_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            positions,
+        )
 
     def protected(self, turns: Sequence[Turn]) -> set[int]:
         """The ids of `turns` that may not be folded yet (see the module)."""
@@ -521,12 +533,17 @@ class Conversation:
 
     def fold_due(self) -> tuple[list[Turn], int] | None:
         """What a fold now would fold (see `plan_fold`), or None."""
-        summary = self.summary()
+        return self._fold_plan(self.summary())[0]
+
+    def _fold_plan(self, summary: Summary) -> tuple[tuple[list[Turn], int] | None, int]:
         all_turns = self._read()
-        turns = self._worked([turn for turn in all_turns[KEEP_START_TURNS:] if (turn.id or 0) > summary.through_turn_id])
-        return plan_fold(turns, self.protected(turns), context_window=self.context_window,
-                         max_output=self.max_output_tokens, threshold_cap=self.threshold_cap,
-                         summary_tokens=estimate_tokens(summary.text) + sum(_turn_tokens(turn) for turn in all_turns[:KEEP_START_TURNS] if is_readable(turn)))
+        foldable = all_turns[KEEP_START_TURNS:]
+        turns = self._worked([turn for turn in foldable if (turn.id or 0) > summary.through_turn_id])
+        due = plan_fold(turns, self.protected(turns), context_window=self.context_window,
+                        max_output=self.max_output_tokens, threshold_cap=self.threshold_cap,
+                        summary_tokens=estimate_tokens(summary.text) + sum(_turn_tokens(turn) for turn in all_turns[:KEEP_START_TURNS] if is_readable(turn)))
+        source_from = summary.source_from_turn_id or (foldable[0].id if foldable else 0)
+        return due, source_from or 0
 
     def schedule_fold(self, model: str, ledger_for: Callable[[], Ledger]) -> None:
         """Fold in the background if it is time and no fold runs or waits out a pause. Needs the
@@ -562,14 +579,14 @@ class Conversation:
             self._folding.cancel()
             await asyncio.gather(self._folding, return_exceptions=True)
 
-    def _batch(self, folded: list[Turn], input_budget: int):
+    def _batch(self, folded: list[Turn], input_budget: int, summary: Summary):
         """The oldest contiguous run of `folded` that fits `input_budget` tokens, as (turns, their text, tokens, the
         progress into a giant turn). A giant turn advances a durable character offset but is not marked covered until
         its final fragment has actually been summarised."""
         kept: list[Turn] = []
         tokens = 0
         rendered = []
-        fragment_turn, fragment_offset = self._fragment()
+        fragment_turn, fragment_offset = summary.fragment_turn_id, summary.fragment_offset
         progress = (0, 0)
         from .tool_events import placeholders
         for turn in folded:
@@ -591,7 +608,7 @@ class Conversation:
             tokens += cost
         return kept, rendered, tokens, progress
 
-    def _fall_back(self, summary: Summary, folded: list[Turn], through: int, why: str) -> bool:
+    def _fall_back(self, summary: Summary, folded: list[Turn], through: int, why: str, source_from: int) -> bool:
         """Cover the turns due without a model: the summary stays as it was, with one line that says earlier turns were
         left out of it, and its progress moves past them. The conversation goes on from the bounded recent window; the
         turns stay in the history and the search finds them."""
@@ -599,8 +616,7 @@ class Conversation:
         until = turn_time(left_out[-1].created_at_ms) if left_out else ""
         kept = [line for line in summary.text.splitlines() if not line.startswith(LEFT_OUT)]
         note = LEFT_OUT + (f" (up to {until})" if until else "") + "; they remain in the conversation history and can be searched."
-        self._save("\n".join([note, *kept]).strip(), through)
-        self._save_fragment(0, 0)
+        self._save("\n".join([note, *kept]).strip(), through, source_from=source_from)
         self._failures = 0
         self._paused_until = 0.0
         logger.warning("The conversation was folded without a model (%s): %d turns were left out of the summary", why, len(left_out))
@@ -611,14 +627,14 @@ class Conversation:
         too long for the model's window is made again with less of it; a failure keeps the summary as it was and pauses
         the next try, and after `FOLD_FALLBACK_AFTER` of them in a row (at once when even the least input is too long) the
         turns due are covered without a model, so that a failed call never blocks the conversation."""
-        due = self.fold_due()
+        summary = self.summary()
+        due, source_from = self._fold_plan(summary)
         if due is None:
             return False
         all_due, through = due
-        summary = self.summary()
         clears = self._clears
         if not all_due:  # only turns that say nothing: the summary covers them as it is
-            self._save(summary.text, through)
+            self._save(summary.text, through, source_from=source_from)
             return True
         moment = time.strftime("%Y-%m-%d (%A)", time.localtime(self._now_ms() / 1000))
         selected_model = self.summary_model(model)
@@ -631,7 +647,7 @@ class Conversation:
         completion = None
         error: BaseException | None = None
         for share in (1, *OVERFLOW_SHARES):
-            folded, rendered, tokens, progress = self._batch(all_due, max(1, int(input_budget * share)))
+            folded, rendered, tokens, progress = self._batch(all_due, max(1, int(input_budget * share)), summary)
             completed = folded[:-1] if progress[0] else folded
             batch_through = min(through, completed[-1].id) if completed else summary.through_turn_id
             budget = summary_budget(tokens)
@@ -692,19 +708,18 @@ class Conversation:
             assert error is not None
             if is_context_overflow(error):
                 # No input is short enough, so asking again cannot help: the turns are left out of the summary.
-                return self._fall_back(summary, all_due, through, "context_overflow")
+                return self._fall_back(summary, all_due, through, "context_overflow", source_from)
             self._failed(getattr(error, "kind", None) or type(error).__name__,
                          seconds=time.monotonic() - began, tokens=tokens)
             if self._failures >= FOLD_FALLBACK_AFTER:
-                return self._fall_back(summary, all_due, through, f"failed {self._failures} times")
+                return self._fall_back(summary, all_due, through, f"failed {self._failures} times", source_from)
             return False
         data = completion.data
         text = data.get("summary") if isinstance(data, dict) else None
         if not isinstance(text, str) or not text.strip():
             self._failed("empty")
             return False
-        self._save(cap_summary(text, budget), batch_through)
-        self._save_fragment(*progress)
+        self._save(cap_summary(text, budget), batch_through, source_from=source_from, progress=progress)
         self._failures = 0
         # How long a fold takes is what its time limit is set by: it is written down for every one.
         logger.info("The conversation was folded: %d turns in %.1f s", len(folded), time.monotonic() - began)

@@ -148,12 +148,23 @@ async def test_the_window_and_the_real_usage_shrink_the_conversation_across_the_
     core.a.register("host.summarize", summarize)
     answer = {"ok": True, "content": "tea " * 3000}
     core.tools = [dict(answer) for _ in range(12)]
-    core.chats = [{**calling(id=f"c{n}", arguments={"topic": f"t{n}"}), "prompt_tokens": 2000 + n * 3000} for n in range(12)] + [final()]
+    core.chats = [{**calling(id=f"c{n}", arguments={"topic": f"t{n}"}), "prompt_tokens": min(13_500, 2000 + n * 3000)}
+                  for n in range(12)] + [final()]
     result = await core.a.request("task.run", spec(context_window=20_000))
     assert result["status"] == "done"
     assert summaries and summaries[0]["task_id"] == 7 and summaries[0]["max_tokens"] >= 2000
     last = core.chat_requests[-1]["messages"]
     assert last[1]["role"] == "user" and last[1]["content"].startswith("USER") and "READ tea" in last[1]["content"]
+
+
+async def test_the_worker_passes_the_remaining_reply_budget_to_the_host(core):
+    core.tools = [{"ok": True, "content": "A short receipt."}]
+    core.chats = [{**calling(), "prompt_tokens": 19_000}, final()]
+
+    result = await core.a.request("task.run", spec(context_window=20_000))
+
+    assert result["status"] == "done"
+    assert 0 < core.chat_requests[1]["max_tokens"] < 1_000
 
 
 async def test_an_overflow_told_by_the_core_is_shrunk_and_sent_again(core):

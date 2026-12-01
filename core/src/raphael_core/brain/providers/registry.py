@@ -775,6 +775,8 @@ class ProviderRouter:
             kwargs["reasoning_effort"] = effort
         if "fallbacks" in kwargs:
             kwargs["fallbacks"] = []
+        if not isinstance(client, AnthropicProvider):
+            kwargs.pop("output_room", None)
         try:
             result = await getattr(client, method)(**kwargs)
         except OpenRouterError as error:

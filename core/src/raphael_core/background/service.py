@@ -121,6 +121,7 @@ from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S
 from ..agent.effects import Effect, EffectReceipts, replay_arguments
 from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, Outcome, Pending, Tier
 from ..worker.loop import ToolOutcome, result_text
+from ..worker.owner_input import harness_message
 from ..worker.tool_results import ResultClass
 from ..agent.safety import PASS, asked_with
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
@@ -738,7 +739,7 @@ class BackgroundService:
             self._history.add_message(task.turn_id, "media", json.dumps(payload, ensure_ascii=False))
             self._changed(task.id, RUNNING)
 
-    async def steer(self, member_id, conversation_id, text, ticket=None):
+    async def steer(self, member_id, conversation_id, text, ticket=None, *, harness_note=False):
         """Hand the owner's words to a task of `member_id` under way in `conversation_id`; whether one took them. With a
         `ticket` (their message's turn id) the task holds them until its model reads them, and gives them back unread if it
         stops running first (`words_held`, `_owner_read`, `_give_back`)."""
@@ -749,11 +750,12 @@ class BackgroundService:
                 continue
             if origin is None or origin.conversation_id != conversation_id:
                 continue
-            if await self._steer_run(run, text, ticket):
+            if await self._steer_run(run, text, ticket, harness_note=harness_note):
                 return True
         return False
 
-    async def _steer_run(self, run, text, ticket=None):
+    async def _steer_run(self, run, text, ticket=None, *, harness_note=False):
+        options = {"harness_note": True} if harness_note else {}
         if ticket is not None:
             # Held before they are sent: a model may read them before the answer that it took them comes back.
             self._handed[ticket] = (run, text)
@@ -766,10 +768,10 @@ class BackgroundService:
             if loop is not None:
                 loop.owner_input.on_read = lambda read, task_id=run.task_id: self._owner_read(task_id, read)
                 loop.steer_refused = lambda refused, task_id=run.task_id: self._steer_refused(task_id, refused)
-                accepted = await loop.steer(text, ticket=ticket)
+                accepted = await loop.steer(text, ticket=ticket, **options)
             else:
                 steer = getattr(self._host, "steer", None)
-                accepted = bool(steer is not None and await steer(run, text, ticket=ticket))
+                accepted = bool(steer is not None and await steer(run, text, ticket=ticket, **options))
         finally:
             if not accepted and ticket is not None and self._handed.get(ticket, (None,))[0] is run:
                 del self._handed[ticket]
@@ -2244,7 +2246,7 @@ class BackgroundService:
             self._store.start(task.id)
             run.reopen()
             results = self._child_results(task.id)
-            messages = [*messages,{'role':'user','content':_results_message(results)}]
+            messages = [*messages,harness_message(_results_message(results))]
             if run.model.startswith('cli:'):
                 from .cli import member_loop
                 spec = {**spec,'user':spec['user']+'\n'+HANDOFF_RESULTS_NOTE+'\n'+json.dumps(results,ensure_ascii=False)}
@@ -2347,6 +2349,7 @@ class BackgroundService:
             task_id=task.id,
             language=language,
             model=model,
+            context_window=self._context_window(model),
             limits=limits,
             snapshot=snapshot,
             client=self._client,
@@ -2512,7 +2515,7 @@ class BackgroundService:
                 # the worker keeps only its own net under them.
                 **({} if task.scope == 'room' else {"seconds": limits.seconds}),
             },
-            "context_window": self._context_window(model),
+            "context_window": run.context_window,
         }
         if room_cli and task.scope == "room" and (given := self._room_context.pop(task.id, None)):
             # A resumed session is sent this turn's message, so that message must carry what a first one does besides the
@@ -2569,7 +2572,7 @@ class BackgroundService:
                         spec["tool_conversation"] = steers
             else:
                 spec = {**recovered['spec'],'messages':[*self._restore_steers(task.turn_id, recovered['messages']),
-                    {'role':'user','content':_results_message(results)}]}
+                    harness_message(_results_message(results))]}
                 if room_cli:
                     spec['user'] += '\n'+HANDOFF_RESULTS_NOTE+'\n'+json.dumps(results,ensure_ascii=False)
                     spec["tool_conversation"] = [message for message in spec["messages"] if "owner_ticket" in message]
@@ -2705,7 +2708,7 @@ class BackgroundService:
                 "tool_calls": max(limits.tool_calls - run.tool_calls, 1),
                 "seconds": limits.seconds,
             },
-            "context_window": self._context_window(run.model),
+            "context_window": run.context_window,
         }
 
         async def prepare() -> list[dict]:

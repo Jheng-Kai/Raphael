@@ -165,6 +165,7 @@ class ChatTurn:
     # Reasoning the model wrote in the channel of its answer (a <think> block, an analysis channel): it is taken out of
     # `content` and belongs to the turn's thinking part, never to the reply (brain/reasoning.py).
     reasoning: str = ""
+    anthropic_output: list[dict] = field(default_factory=list, repr=False)
 
 
 @dataclass
@@ -231,6 +232,7 @@ class _Reply:
     status: int
     body: Any  # the decoded JSON
     latency_ms: int
+    anthropic_output: list[dict] = field(default_factory=list, repr=False)
 
 
 def _failure(
@@ -639,6 +641,7 @@ def _to_chat_turn(reply: _Reply, requested_model: str) -> ChatTurn:
     return ChatTurn(
         content=content,
         reasoning=reasoning,
+        anthropic_output=reply.anthropic_output,
         calls=calls,
         model=answered_by if isinstance(answered_by, str) and answered_by else requested_model,
         cost_usd=_usage_cost(usage),
@@ -953,6 +956,8 @@ class OpenRouterClient:
         reasoning_effort: str = "none",
         session: str | None = None,
         cache_ttl: str | None = None,
+        _native_anthropic: bool = False,
+        output_room: int | None = None,
     ) -> ChatTurn:
         """One turn of a conversation in which `model` may call `tools` (the chat format, as for
         plan_tools).
@@ -976,6 +981,8 @@ class OpenRouterClient:
         provider: dict[str, Any] = {"require_parameters": True, "data_collection": "deny"}
         if session is None:
             provider["sort"] = "latency"
+        excluded = {"responses_output"} if _native_anthropic else {"responses_output", "anthropic_output"}
+        messages = [{key: value for key, value in message.items() if key not in excluded} for message in messages]
         body: dict[str, Any] = {
             "model": model,
             "messages": mark_cache(messages, tools, cache_ttl) if cache_ttl and model.startswith("anthropic/") else list(messages),
@@ -983,6 +990,8 @@ class OpenRouterClient:
             "reasoning": {"effort": reasoning_effort},
             "max_tokens": max_tokens,
         }
+        if _native_anthropic and output_room is not None:
+            body["_output_room"] = output_room
         if tools:
             body["tools"] = list(tools)
             body["tool_choice"] = "auto"

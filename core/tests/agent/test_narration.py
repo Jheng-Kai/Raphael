@@ -106,6 +106,7 @@ async def test_a_viewer_note_and_cancelled_handoff_add_no_chat_messages(make_rig
         assert not await rig.service.computer_view_problem(member, conversation + 1, "host", "show the screen")
         assert await rig.service.computer_view_problem(member, conversation, "host", "show the screen")
         [note] = loop.owner_input.drain()
+        assert note.get("harness_note") is True
         assert "Internal note from the app" in note["content"] and "reopen it" in note["content"]
         cards.store.move(card.id, "cancelled")
         await rig.call("agent.cancel", {"session_id": "live"})

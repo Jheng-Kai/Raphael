@@ -1930,6 +1930,11 @@ The scenes details/details-closed/raphael-details/details-routines assert a visi
 Quick and ordinary private routes retain the full answered conversation until
 roughly half the selected model's context window. Folding summarizes the middle
 on that member's own brain, preserving the opening and recent turns verbatim.
+The saved summary and its source range commit with the fragment watermark. A
+restart resumes from the committed offset and the original turns remain available
+in history. Deleting a conversation removes its saved summary progress and
+source-range keys. Reapplying the cleanup migration leaves exactly one trigger
+(R-CONTEXT-05).
 CLI native sessions remain enabled; the normal context includes the saved summary
 when a native session reopens. Cold context/summary reads never save or notify.
 Auto-recall is permission-scoped FTS5 data before the question (not in system),
@@ -1947,14 +1952,53 @@ wiring and recall order in `core/tests/agent/test_memory_turns.py`.
 ## A long job's context, inside one run
 
 API brains only: a turn and a background task keep every tool result while the
-provider's real usage stays under the trigger (75% of the window, 50% from 512K;
-unknown window: 32K). Then old results become one-liners that mark failed and refused
-calls, and if that is not enough a checkpoint replaces the older rounds, inside the
-owner's request message. A failed summary falls back to a static checkpoint; a
-provider's "too long" shrinks and sends again, at most three times. Contracts:
-`core/tests/worker/test_context.py`, `core/tests/background/test_long_job.py`, and for
-the ChatGPT plan's Responses items `core/tests/brain/test_chatgpt.py`. No fake here
-proves what the real Responses API accepts: run one real long round on a sign-in.
+provider's real usage stays under the trigger (at most 75% of the window, 50%
+from 512K, with room for a reply and the next ordinary tool result).
+With a known window, the worker checks each request, caps its reply to the space
+left, and reports the context limit when the input cannot fit. Dense JSON uses
+2.5 characters per token and 2% of the window covers remaining estimate error.
+Opaque native reasoning payloads count at six characters a token, the rate of
+encrypted text, since a continuation replays them as input. Continuations calculate
+reply room from provider usage and the estimated change since that request.
+With an unknown window, 32K guides compaction and the provider gets the usual
+reply budget (R-CONTEXT-01).
+Old read-only results can be shortened or deduplicated even when they contain
+structured task fields. The shortened result retains those fields and still
+marks failed and refused calls. On overflow, an unread read-only result keeps
+its head, tail and structured task fields. A checkpoint can replace older
+rounds inside the task's first user message. It retains recent owner corrections
+and structured task fields for questions, cards, plan items, receipts, paths and
+short errors. An answered owner question keeps up to 240 characters across its
+answer choices or its free-text answer. A colleague's answer stays attributed
+to the colleague and grants no owner approval.
+Retained details use up to 5% of the input limit. Owner corrections have a
+reserved share, divided among corrections that need to be cut. Cut corrections
+keep their closing quote. Other details
+use the remaining space, with newer entries first. Tool
+fields stay in untrusted-data wrappers that carry the result's status, and are
+read back only from a result the app shortened itself (its wrapper says
+`fields="retained"`), so a page that starts with the same words supplies none. The
+checkpoint uses a message's recorded origin to distinguish owner corrections
+from internal notes; a message saved before origins were recorded counts as a
+note only in one of the app's exact note forms. Provider requests omit the internal flag. Free-form failure
+output stays in its tool result (R-CONTEXT-02).
+A failed summary falls back to a static checkpoint.
+Compaction installs only smaller checkpoints. The request still goes through
+when it fits, including during the summarizer's pause. Above the input limit,
+a tool continuation can use a shorter reply if there is room (R-CONTEXT-03).
+A provider's "too long" shrinks and sends again, at most three times. Contracts:
+`core/tests/worker/test_context.py` and
+`core/tests/background/test_long_job.py`.
+The assistant round being continued replays Anthropic signed and redacted
+thinking or Responses reasoning and native call items verbatim. Ordinary API
+continuations preserve the preceding prompt bytes through the last tool result
+(R-CACHE-03). When a checkpoint rewrites the history, older surviving rounds
+keep ordinary calls and results without native reasoning. Desktop runs carry
+both forms of native output and shorten earlier rounds only under context
+pressure, against the model's listed window (32K when unlisted). Anthropic budgets thinking in addition to its reply
+within the available window (R-CONTEXT-04). The ChatGPT plan's stream contracts
+are in `core/tests/brain/test_chatgpt.py`. Provider acceptance requires a real
+long round.
 
 ## The one conversation and scroll fade
 

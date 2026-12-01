@@ -70,9 +70,10 @@ class CoreHost:
                            window=window if type(window) is int else None, not_sent=data.get("not_sent") is True) from None
             raise
 
-    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1) -> Turn:
+    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn:
         reply = await self._ask(
-            "host.chat", {"messages": list(messages), "tools": list(tools), **({"room": room} if room > 1 else {})}
+            "host.chat", {"messages": list(messages), "tools": list(tools), **({"room": room} if room > 1 else {}),
+                          **({"max_tokens": max_tokens} if max_tokens is not None else {})},
         )
         calls = [
             Call(
@@ -88,6 +89,7 @@ class CoreHost:
         content, prompt_tokens = reply.get("content"), reply.get("prompt_tokens")
         return Turn(content if isinstance(content, str) else "", calls,
                     responses_output=reply.get("responses_output", []),
+                    anthropic_output=reply.get("anthropic_output", []),
                     finish_reason=LENGTH if reply.get("finish_reason") == LENGTH else "",
                     prompt_tokens=prompt_tokens if type(prompt_tokens) is int else 0,
                     tools=[item for item in reply["tools"] if _is_tool(item)] if isinstance(reply.get("tools"), list) else None)
@@ -231,7 +233,7 @@ class Worker:
         if type(task_id) is not int or not _owner_words(text) or (ticket is not None and type(ticket) is not int):
             raise invalid_params("invalid owner input")
         inbox = self._owner_inputs.get(task_id)
-        return {"accepted": bool(inbox and inbox.add(text, ticket=ticket))}
+        return {"accepted": bool(inbox and inbox.add(text, ticket=ticket, harness_note=params.get("harness_note") is True))}
 
     async def _withdraw(self, params: dict) -> dict:
         task_id, ticket = params.get("task_id"), params.get("ticket")

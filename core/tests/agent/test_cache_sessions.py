@@ -3,12 +3,20 @@
 import json
 from types import SimpleNamespace
 
+import httpx
+
 from raphael_core.agent import persona
 from raphael_core.agent import service as agent_module
+from raphael_core.agent.ledger import Ledger
+from raphael_core.agent.narration import NarratedLoop
 from raphael_core.background.run import task_cache_session
+from raphael_core.brain.providers.clients import AnthropicProvider
+from raphael_core.brain.spend import SpendTracker
 from raphael_core.memory.store import MemorySnapshot
+from raphael_core.worker.loop import ToolOutcome
 
 from .test_cli_recovery import recovery_rig
+from .test_harness_invariants import anthropic_blocks, through_marker, wire, without_markers
 from .test_memory_turns import memory  # noqa: F401
 from .test_narration import chat, typed
 from .test_plugins import calls, plugins  # noqa: F401
@@ -26,6 +34,47 @@ async def test_a_private_conversation_names_itself_and_keeps_its_cache_for_an_ho
     assert done["text"] == "Done."
     call = client.chat_calls[0]
     assert call["session"].startswith("raphael-0-") and call["cache_ttl"] == "1h"
+
+
+async def test_consecutive_tool_continuations_preserve_the_full_prompt_prefix(conn):
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        number = len(requests)
+        if number <= 2:
+            blocks = [
+                {"type": "thinking", "thinking": f"Check file {number}", "signature": f"signature-{number}"},
+                {"type": "redacted_thinking", "data": f"redacted-{number}"},
+                {"type": "tool_use", "id": f"call-{number}", "name": "read_file", "input": {"path": f"file-{number}"}},
+            ]
+        else:
+            blocks = [{"type": "text", "text": '{"text":"Done."}'}]
+        return httpx.Response(200, json={"content": blocks, "usage": {"input_tokens": 1_200}})
+
+    async def execute(*_):
+        return ToolOutcome(True, content="Read the file.")
+
+    tools = [{"type": "function", "function": {"name": "read_file", "parameters": {"type": "object"}}}]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        client = AnthropicProvider("anthropic", "https://example.com", lambda: "fixture", http=http)
+        loop = NarratedLoop(
+            client=client, model="claude-sonnet-4-5", ledger=Ledger(SpendTracker(conn)),
+            language="en", plain=True, system="Instructions", user="Read two files.", tools=tools,
+            progress=lambda _: None, execute=execute, context_window=32_000, reasoning_effort="low",
+        )
+        loop.cache_session, loop.cache_ttl = "synthetic-conversation", "1h"
+        assert (await loop.run()).status == "done"
+
+    _, previous, current = requests
+    prefix = without_markers(anthropic_blocks(previous))
+    extended = without_markers(anthropic_blocks(current))
+    assert through_marker(previous) == len(prefix)
+    assert wire(extended[:len(prefix)]) == wire(prefix)
+    assert len(extended) > len(prefix)
+    assert [part["signature"] for _, part in extended if part.get("type") == "thinking"] == [
+        "signature-1", "signature-2",
+    ]
 
 
 def test_background_work_names_the_group_thread_or_the_task_it_belongs_to():

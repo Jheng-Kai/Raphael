@@ -14,6 +14,7 @@ from dataclasses import replace
 
 from ...worker.loop import Call, Outcome, Stop, ToolOutcome, WAITING, FINAL_REPORT, NOT_MADE, OWNER_DENIED, called, result_text
 from ...worker.loop import ESCALATION, tool_escalation
+from ...worker.owner_input import harness_message
 from ...worker.tool_results import CHECK_EXISTING_EFFECT
 from ...members.activity import StreamSteps, current, tool_step
 from ...worker.guards import wrap_untrusted
@@ -721,25 +722,25 @@ class CliLoop:
         if self.task and not self.task.cancelling():
             self.task.cancel()
 
-    async def steer(self, text, ticket=None):
+    async def steer(self, text, ticket=None, *, harness_note=False):
         if self.owner_input.closed:
             return False
         if brain_ref(self.model)[0] != "codex":
             # Claude Code and Antigravity take no input once started: the words wait for the turn's next call to Raphael's
             # server (`_tool`), and a turn that makes none ends with them unread, so they start their own turn.
-            return not self.no_tools and self.owner_input.add(text, ticket=ticket)
+            return not self.no_tools and self.owner_input.add(text, ticket=ticket, harness_note=harness_note)
         if not self.driver:
             return False
         send = getattr(self.driver, "steer", None)
         if send is None:
             return False
         if self._open_calls or self._steering or (self._steer_flush is not None and not self._steer_flush.done()):
-            return self.owner_input.add(text, ticket=ticket)
-        accepted = await self._send_steer(send, text, ticket)
+            return self.owner_input.add(text, ticket=ticket, harness_note=harness_note)
+        accepted = await self._send_steer(send, text, ticket, harness_note=harness_note)
         self._schedule_native_steers()
         return accepted
 
-    async def _send_steer(self, send, text, ticket):
+    async def _send_steer(self, send, text, ticket, *, harness_note=False):
         settled = asyncio.get_running_loop().create_future()
         self._steering[settled] = ticket
         try:
@@ -756,7 +757,7 @@ class CliLoop:
             if not accepted:
                 return False
             self.owner_input.mark_consumed(ticket, settled=True)
-            message = {"role": "user", "content": text}
+            message = harness_message(text) if harness_note else {"role": "user", "content": text}
             if ticket is not None:
                 message["owner_ticket"] = ticket
             self.tool_messages.append(message)
@@ -769,7 +770,7 @@ class CliLoop:
     async def _flush_steers(self, send):
         while not self._open_calls and not self.owner_input.closed and self.owner_input.pending:
             message, ticket = self.owner_input.take()
-            await self._send_steer(send, message["content"], ticket)
+            await self._send_steer(send, message["content"], ticket, harness_note=message.get("harness_note") is True)
 
     def _schedule_native_steers(self):
         send = getattr(self.driver, "steer", None)

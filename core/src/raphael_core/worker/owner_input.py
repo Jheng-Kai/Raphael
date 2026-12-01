@@ -3,6 +3,10 @@
 """
 
 
+def harness_message(content):
+    return {"role": "user", "content": content, "harness_note": True}
+
+
 class OwnerInput:
     def __init__(self, *, record_tickets=False):
         self.pending = []
@@ -12,10 +16,10 @@ class OwnerInput:
         self._consumed = set()
         self.on_read = None
 
-    def add(self, text, ticket=None):
+    def add(self, text, ticket=None, *, harness_note=False):
         if self.closed:
             return False
-        message = {"role": "user", "content": text}
+        message = harness_message(text) if harness_note else {"role": "user", "content": text}
         if self.record_tickets and ticket is not None:
             message["owner_ticket"] = ticket
         self.pending.append(message)
@@ -72,5 +76,6 @@ class OwnerInput:
 
 
 def provider_messages(messages):
-    return [{key: value for key, value in message.items() if key != "owner_ticket"}
-            if "owner_ticket" in message else message for message in messages]
+    internal = ("owner_ticket", "harness_note")
+    return [{key: value for key, value in message.items() if key not in internal}
+            if any(key in message for key in internal) else message for message in messages]

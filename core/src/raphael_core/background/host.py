@@ -510,15 +510,18 @@ class WorkerHost:
             raise WorkerUnavailable
         return reply
 
-    async def steer(self, run: TaskRun, text: str, ticket: int | None = None) -> bool:
+    async def steer(self, run: TaskRun, text: str, ticket: int | None = None, *, harness_note: bool = False) -> bool:
         """Give the owner's words to the task for its model's next step; whether it took them. With a `ticket`, the worker
         tells when the model reads them (`host.read`, `TaskRun.owner_read`)."""
         link = self._link
         if link is None or self._current.get(run.task_id) is not run:
             return False
         try:
-            reply = await link.peer.request("task.steer", {"task_id": run.task_id, "text": text,
-                                                           **({"ticket": ticket} if ticket is not None else {})})
+            reply = await link.peer.request("task.steer", {
+                "task_id": run.task_id, "text": text,
+                **({"ticket": ticket} if ticket is not None else {}),
+                **({"harness_note": True} if harness_note else {}),
+            })
             return isinstance(reply, dict) and reply.get("accepted") is True
         except (PeerClosed, RpcError):
             return False

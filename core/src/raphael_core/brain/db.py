@@ -1044,7 +1044,7 @@ CREATE UNIQUE INDEX one_primary_contact ON members(primary_contact) WHERE primar
 PRAGMA user_version = 39;
 COMMIT;
 """
-from .conversation_cleanup import migrate as _conversation_cleanup
+from .conversation_cleanup import migrate as _conversation_cleanup, migrate_summary_progress
 
 _MIGRATIONS[40] = _conversation_cleanup
 _MIGRATIONS[41] = """
@@ -2672,6 +2672,9 @@ ALTER TABLE permission_cards ADD COLUMN descriptor_change INTEGER NOT NULL DEFAU
 PRAGMA user_version = 112;
 COMMIT;
 """
+
+
+_MIGRATIONS[113] = migrate_summary_progress
 
 
 LATEST_VERSION = max(_MIGRATIONS)

@@ -27,15 +27,16 @@ def looking(n, prompt_tokens, detail=""):
 
 async def test_a_long_task_is_shrunk_by_the_window_of_its_model_and_a_checkpoint_from_the_core(make_rig, plugins, calls):
     rig = make_rig()
-    rig.service._known_models = lambda: with_window(8_000)
+    rig.service._known_models = lambda: with_window(24_000)
     rig.client.search_text = "## Goal\nLook it up.\n## Completed actions\n1. LOOK the topic — found it"
     await rig.plugins.connect(look="T0")
     # Real history must exceed the retained tail even when shared prompt text grows.
     # The fake lookup echoes this detail into its result.
-    rig.client.replies = [*(looking(n, 7_000, " detail" * 600) for n in range(6)), report("All looked up.")]
+    rig.client.replies = [*(looking(n, 14_500, " detail" * 600) for n in range(6)), report("All looked up.")]
     rig.submit()
     [done] = await rig.wait_for_reports()
-    assert done["state"] == "done"
+    assert done["state"] == "done", (done, len(rig.client.chat_calls), len(rig.client.text_calls))
+    assert rig.client.chat_calls[0]["max_tokens"] == 6_000
     assert rig.client.text_calls and rig.client.text_calls[0]["model"] == "fake/model"
     last = rig.client.chat_calls[-1]["messages"]
     assert "<context_summary>" in last[1]["content"] and "LOOK the topic" in last[1]["content"]
