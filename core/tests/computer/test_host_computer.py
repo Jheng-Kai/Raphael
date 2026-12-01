@@ -12,7 +12,7 @@ import pytest
 from raphael_core.agent.data_floor import DataFloor
 from raphael_core.agent.policy import Tier
 from raphael_core.computer.host_browser import BrowserError, HostBrowser, Tab, chrome_executable
-from raphael_core.computer import host_page
+from raphael_core.computer import host_browser, host_page
 from raphael_core.computer.host_computer import HostComputerTools
 from raphael_core.computer.vm import LocalVm
 from raphael_core.computer.vm_tools import BROWSER_OPEN, COMPUTER_STATUS_KEY, VmTools, vm_scope
@@ -453,7 +453,9 @@ async def test_showing_a_sign_in_page_does_not_request_control(tmp_path, conn, m
     assert not browser.handback
 
 
-async def test_tab_close_waits_for_chrome_and_keeps_other_targets(tmp_path):
+@pytest.mark.parametrize("outcome", ["closes", "stays", "confirms", "alerts"])
+async def test_tab_close_waits_for_chrome_and_keeps_other_targets(tmp_path, monkeypatch, outcome):
+    monkeypatch.setattr(host_browser, "PAGE_CLOSE_GRACE", 0.12)
     browser = HostBrowser(tmp_path)
     first = add_tab(browser, "first", 1, tmp_path, shown=False)
     second = add_tab(browser, "second", 1, tmp_path)
@@ -461,25 +463,140 @@ async def test_tab_close_waits_for_chrome_and_keeps_other_targets(tmp_path):
     targets = {first.target, second.target, other.target, "owner"}
     closing = {}
     polls = 0
+    sent = []
+    answered = asyncio.Event()
 
-    async def call(method, params=None):
+    async def call(method, params=None, *, session=None):
         nonlocal polls
+        if method == "Page.close":
+            assert session == second.session
+            sent.append(method)
+            if outcome == "closes":
+                closing[second.target] = polls + 1
+            if outcome in ("confirms", "alerts"):
+                kind = "beforeunload" if outcome == "confirms" else "alert"
+                browser._event("Page.javascriptDialogOpening", {"type": kind, "message": "Leave this page?"}, session)
+                await answered.wait()
+        elif method == "Page.handleJavaScriptDialog":
+            assert session == second.session and params == {"accept": True}
+            sent.append(method)
+            targets.remove(second.target)
+            answered.set()
         if method == "Target.closeTarget":
+            sent.append(method)
             target = params["targetId"]
             assert target not in closing
             closing[target] = polls + 1
             return {"success": True}
+        if method.startswith("Page."):
+            return {}
         assert method == "Target.getTargets"
         polls += 1
         targets.difference_update(target for target, deadline in closing.items() if deadline < polls)
         return {"targetInfos": [{"targetId": target} for target in targets]}
 
     browser.cdp = SimpleNamespace(call=call, reader=asyncio.get_running_loop().create_future())
-    await browser.close_tab(second)
-    assert set(closing) == {second.target} and polls == 2
+    async with asyncio.timeout(2):
+        await browser.close_tab(second)
+    assert sent == ["Page.close", *{
+        "closes": [], "stays": ["Target.closeTarget"], "confirms": ["Page.handleJavaScriptDialog"],
+        "alerts": ["Target.closeTarget"],
+    }[outcome]]
     assert targets == {first.target, other.target, "owner"}
     assert browser.owned_targets == {first.target: 1, other.target: 2}
     assert browser.tab(1) is first and browser.tab(2) is other
+
+
+async def test_tab_close_clears_owned_targets_after_the_connection_ends(tmp_path):
+    browser = HostBrowser(tmp_path)
+    tab = add_tab(browser, "closing", 1, tmp_path)
+    add_tab(browser, "another", 2, tmp_path)
+    reader = asyncio.get_running_loop().create_future()
+    reader.set_result(None)
+
+    async def call(*args, **kwargs):
+        pytest.fail("The Chrome connection has ended")
+
+    browser.cdp = SimpleNamespace(call=call, reader=reader)
+    await browser.close_tab(tab)
+    assert not browser.owned_targets
+    assert tab.id not in browser.tabs and tab.closed.is_set()
+
+
+async def test_tab_close_falls_back_immediately_if_page_close_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(host_browser, "PAGE_CLOSE_GRACE", 10)
+    browser = HostBrowser(tmp_path)
+    tab = add_tab(browser, "closing", 1, tmp_path)
+    sent = []
+
+    async def call(method, params=None, *, session=None):
+        if method == "Page.close":
+            sent.append(method)
+            raise BrowserError("chrome_command_failed")
+        if method == "Target.closeTarget":
+            sent.append(method)
+            assert params == {"targetId": tab.target}
+            return {"success": True}
+        assert method == "Target.getTargets"
+        return {"targetInfos": [] if "Target.closeTarget" in sent else [{"targetId": tab.target}]}
+
+    browser.cdp = SimpleNamespace(call=call, reader=asyncio.get_running_loop().create_future())
+    async with asyncio.timeout(0.5):
+        await browser.close_tab(tab)
+    assert sent == ["Page.close", "Target.closeTarget"]
+    assert not browser.closing_sessions and tab.closed.is_set()
+
+
+async def test_beforeunload_is_reported_as_a_dialog_on_a_tab_that_is_not_closing(tmp_path):
+    browser = HostBrowser(tmp_path)
+    tab = add_tab(browser, "open", 1, tmp_path)
+    browser._event("Page.javascriptDialogOpening", {"type": "beforeunload", "message": "Leave this page?"}, tab.session)
+
+    async def snapshot():
+        pytest.fail("A dialog blocks the read")
+
+    state, blocks = await HostComputerTools.guarded(tab, snapshot)
+    assert state["status"] == "dialog_open" and blocks == []
+    assert state["dialog"]["type"] == "beforeunload"
+    assert state["dialog"]["message"] == "Leave this page?"
+
+
+async def test_concurrent_closes_of_one_tab_share_a_single_page_close(tmp_path, monkeypatch):
+    monkeypatch.setattr(host_browser, "PAGE_CLOSE_GRACE", 0.12)
+    browser = HostBrowser(tmp_path)
+    tab = add_tab(browser, "closing", 1, tmp_path)
+    page_close = asyncio.Event()
+    second_close = asyncio.Event()
+    answered = asyncio.Event()
+    sent = []
+
+    async def call(method, params=None, *, session=None):
+        if method == "Page.close":
+            sent.append(method)
+            page_close.set()
+            await second_close.wait()
+            browser._event("Page.javascriptDialogOpening", {"type": "beforeunload", "message": "Leave this page?"}, session)
+            await answered.wait()
+            return {}
+        if method == "Page.handleJavaScriptDialog":
+            sent.append(method)
+            assert params == {"accept": True} and session == tab.session
+            answered.set()
+            return {}
+        assert method == "Target.getTargets"
+        return {"targetInfos": [] if answered.is_set() else [{"targetId": tab.target}]}
+
+    async def close_again():
+        await page_close.wait()
+        second_close.set()
+        await browser.close_tab(tab, by_owner=True)
+
+    browser.cdp = SimpleNamespace(call=call, reader=asyncio.get_running_loop().create_future())
+    async with asyncio.timeout(1):
+        await asyncio.gather(browser.close_tab(tab), close_again())
+    assert sent == ["Page.close", "Page.handleJavaScriptDialog"]
+    assert not browser.closing_sessions and tab.closed.is_set()
+    assert browser.owner_closed_current == {tab.member: tab.id}
 
 
 async def test_first_work_reuses_only_the_marked_chrome_startup_page(tmp_path):
@@ -500,7 +617,7 @@ async def test_first_work_reuses_only_the_marked_chrome_startup_page(tmp_path):
         # tab hands over its file chooser and sign-in prompt and has the authenticator with no passkey.
         if method in ("Page.enable", "Emulation.setDeviceMetricsOverride", "Emulation.setFocusEmulationEnabled",
                       "Emulation.setUserAgentOverride", "Page.setInterceptFileChooserDialog", "Fetch.enable",
-                      "WebAuthn.enable", "WebAuthn.addVirtualAuthenticator"):
+                      "WebAuthn.enable", "WebAuthn.addVirtualAuthenticator", "Target.setAutoAttach"):
             return {}
         assert method == "Page.getFrameTree"
         return {"frameTree": {"frame": {"id": session}}}

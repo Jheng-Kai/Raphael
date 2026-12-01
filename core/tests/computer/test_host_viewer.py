@@ -42,6 +42,9 @@ class Cdp:
             return {"targetId": f"new-{len(self.calls)}"}
         elif method == "Target.closeTarget":
             self.browser._event("Target.targetDestroyed", {"targetId": params["targetId"]}, None)
+        elif method == "Page.close":
+            target = next(tab.target for tab in self.browser.tabs.values() if tab.session == session)
+            self.browser._event("Target.targetDestroyed", {"targetId": target}, None)
         elif method == "Page.getFrameTree":
             return {"frameTree": {"frame": {"id": session, "url": "about:blank"}}}
         elif method == "Page.navigate":
@@ -512,6 +515,7 @@ async def test_host_browser_toolbar_follows_popups_without_replacing_the_lease(t
             assert ("Page.reload", None, popup.session) in cdp.calls
             assert (await action("close", other)).status_code == 403
             assert (await action("close", popup)).status_code == 204
+            assert ("Page.close", None, popup.session) in cdp.calls
             await frame_for(lines, opener)
             assert browser.tab(opener.member) is opener and (await viewer.renew(first))["control"] == "owner"
             assert (await action("new", opener)).status_code == 204
@@ -539,6 +543,12 @@ async def test_host_browser_toolbar_follows_popups_without_replacing_the_lease(t
             watched = browser.selected(opener.member)
             assert watched is not opener and not browser.held
             await frame_for(lines, watched)
+            tool_view, _, _, _ = await HostComputerTools.browser_call(
+                SimpleNamespace(browser=browser), "browser_tabs", {"close": watched.id}, "auto", 1,
+                (("task", 7), 43), 10, None)
+            assert tool_view["tabs"] == [{"tab_id": opener.id, "title": opener.title, "url": opener.url, "shown": True}]
+            assert ("Page.close", None, watched.session) in cdp.calls
+            assert not any(method == "Target.closeTarget" for method, _, _ in cdp.calls)
     finally:
         await viewer.aclose()
         await browser.aclose()

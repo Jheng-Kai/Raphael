@@ -174,6 +174,14 @@ the Library row as their reference. The panel has no lifecycle footer.
 R-COMP-HOST-07 and R-UI-180. The Computer panel and enlarged view share an
 editable address field and the same tab, close, new, back, forward and reload
 controls. They act on the member's Chrome while watching and during takeover.
+The member's `browser_tabs` close, the toolbar's close and cleanup of old pages
+use `Page.close` so a page can release its own resources in `beforeunload`. An
+explicit close accepts its `beforeunload` confirmation. Chrome receives
+`Target.closeTarget` immediately if `Page.close` fails, or after 600 ms if the
+page stays open. Concurrent closes of the same tab share the close sequence.
+An ended connection clears the owned targets. A `beforeunload` confirmation
+outside an explicit close stays visible in the usual dialog.
+Offline CDP coverage is in `core/tests/computer/test_host_computer.py`.
 The member recovers to a current tab or opens a new one and reads it before
 retrying an action aimed at a closed tab. The member's Chrome viewport stays
 at 1280×900 during watch, takeover and handback. The page
@@ -186,8 +194,26 @@ close. The same viewer lease stays in place. Input names the tab whose frame it 
 from. An active handback remains answerable after an OAuth popup closes if its work
 still has a live opener. The member can use stable refs or the 1280×900 page PNG
 with coordinate click, double-click and scroll, and type or press keys in the
-focused control. A stale ref is refreshed once and retried only for a unique role
-and name. Sign-in, verification and payment still use the owner's takeover.
+focused control. `get_browser_state` includes nodes and marked text from reachable
+iframes, including frames with their own attached CDP sessions. Each frame has
+its own ID in the refs. All frames share the 200-ref and 12,000-character limits,
+and the query matches across frames. A read inspects at most 20 child frames
+within one two-second budget, including discovery and privacy checks, and stops
+when refs fill. Unreadable-frame notes share 2,000 characters so the main text
+stays visible. Each note shows a validated HTTP or HTTPS scheme, host and port
+within 268 characters, or says another site. The main document's navigation
+invalidates a read in progress. Child frame changes leave the main page readable.
+A requested screenshot is taken even when the frame scan stopped at its bounds,
+and is withheld only when the privacy recheck of the frames read cannot finish
+within two seconds. Ref actions resolve in the frame that
+owns the node. A drag uses the top-level viewport and checks each frame ref for
+private forms. A stale click ref is retried once on a unique role and name in its
+original frame, when that frame is the main page or the scan covered every frame.
+Sign-in, verification and payment still use the owner's takeover. Offline
+coverage is in `core/tests/computer/test_host_page_frames.py`; a real Chrome case
+(a same-origin and a cross-site frame, a select in each, a close that runs the
+page's `beforeunload`) is in `core/tests/computer/test_host_native_frames.py`,
+which runs where Chrome is installed and never in CI.
 A page's JavaScript dialog, which a headless Chrome never draws, shows over the page in
 the view; a watching owner reads it and is asked to take control, and the owner holding
 the tab answers it there (OK, Cancel and a prompt's answer), Enter and Escape included:
