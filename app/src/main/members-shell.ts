@@ -461,7 +461,7 @@ export function createMembers(host: MembersHost): MembersShell {
     });
   }
 
-  function setDetails(next: boolean, overview = false, owned = true): void {
+  function setDetails(next: boolean, overview = false, owned = true, instant = false): void {
     if (next) panelOwned = owned;
     if (next === open) { if (next && overview) details.overview(); return; }
     open = next;
@@ -482,11 +482,13 @@ export function createMembers(host: MembersHost): MembersShell {
       if (document.documentElement.hasAttribute("data-keys")) details.el.querySelector<HTMLElement>('[data-det="close"]')?.focus({ preventScroll: true });
     } else {
       details.el.classList.remove("is-in");
-      stopLeaving = leave(details.el, 160, () => {
+      const fold = (): void => {
         details.el.hidden = true;
         page?.removeAttribute("data-det");
         stopLeaving = null;
-      });
+      };
+      if (instant) fold();
+      else stopLeaving = leave(details.el, 160, fold);
       if (host.focusHeader) host.focusHeader();
       else picker.focus({ preventScroll: true });
     }
@@ -703,7 +705,7 @@ export function createMembers(host: MembersHost): MembersShell {
     },
     foldForPage() {
       panelBeforePage ??= { open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details' };
-      setDetails(false);
+      setDetails(false, false, true, true);
     },
     unfoldAfterPage() {
       const was = panelBeforePage;

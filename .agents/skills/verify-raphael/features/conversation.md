@@ -3208,7 +3208,7 @@ was put away: the member's reply ends the thread and nothing opens again (the ju
 A page open in the conversation's place (R-PAGE-03: shown inside the conversation like an inner display, with the way back at the top left), replacing the dialog a page
 had until then ("a page made larger"; the judge's earlier notes on that dialog, its three-quarter height, its doubled title and the × outside its corner, no longer apply): pressing a page's card, an HTML page's or a report's, in a member's conversation or a room, puts the page where the
 thread was (`.ra-stage.is-page`, `page-view.ts`, `page-view.css`). The thread stays laid out under it, `visibility: hidden`, so its place is kept; the composer
-stays below. In R-PAGE-08 the page is the whole area beside the sidebar (the details panel folds while it stands and comes back with it): the header's centre
+stays below. In R-PAGE-08 the page is the whole area beside the sidebar (the details panel folds at once, with no fade, while it stands and comes back with it; before, its 160 ms fade left the page in the conversation's column first and then widened it to the window's edge): the header's centre
 is the page's own pill (its mark and title; a room keeps its heading) in place of the member's pill, and its tools hold the one Share button on a report and on an HTML page (the member's share waits). The way back is the round arrow at the
 header's top left (`.mb-head-l`, or a room's `.room-picker`): the window edge's soft round 36 px button named 返回, no word, standing where the status light stood
 (the status light and the search bar wait while a page is open). Escape goes back too unless a menu, a dialog, a task's Stop (R-UI-46) or a recording
