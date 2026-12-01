@@ -8,14 +8,19 @@ from .process import Child
 from ..quota import credit_state
 
 
-def cached_allowances(brains, quotas):
+async def _local_login(brains, name):
+    command = await asyncio.to_thread(brains.command, name)
+    disconnected = brains.disconnected(name) if hasattr(brains, "disconnected") else False
+    signed_in = await asyncio.to_thread(brains.logged_in, name) if command and not disconnected else False
+    return command, disconnected, signed_in
+
+
+async def cached_allowances(brains, quotas):
     """Use stored windows and local login metadata without starting any CLI process."""
     rows = []
     for name, label in (("codex", "Codex"), ("claude", "Claude"), ("gemini", "Antigravity")):
-        command = brains.command(name)
-        disconnected = brains.disconnected(name) if hasattr(brains, "disconnected") else False
+        command, disconnected, signed_in = await _local_login(brains, name)
         windows = quotas.allowances(name)
-        signed_in = brains.logged_in(name) if command and not disconnected else False
         if cli_available(command, signed_in, disconnected) or command and not disconnected and signed_in is None and windows:
             # The credits last read with the windows: a spent window with credits to draw is not a spent subscription.
             credits = quotas.credits.get(name) if isinstance(getattr(quotas, "credits", None), dict) else None
@@ -27,9 +32,7 @@ def cached_allowances(brains, quotas):
 async def read_allowances(brains):
     rows = []
     for name, label in (("codex", "Codex"), ("claude", "Claude"), ("gemini", "Antigravity")):
-        command = brains.command(name)
-        disconnected = brains.disconnected(name) if hasattr(brains, "disconnected") else False
-        signed_in = brains.logged_in(name) if command and not disconnected else False
+        command, disconnected, signed_in = await _local_login(brains, name)
         if name == "claude" and command and not disconnected and signed_in is None:
             signed_in = await _claude_signed_in(command, brains.environ)
         if cli_available(command, signed_in, disconnected):
@@ -56,7 +59,7 @@ async def _claude_signed_in(command, environ):
 
 
 async def _codex_windows(brains):
-    command = brains.command("codex")
+    command = await asyncio.to_thread(brains.command, "codex")
     child = Child([*command, "app-server"], environ=brains.environ)
 
     async def request(number, method, params):

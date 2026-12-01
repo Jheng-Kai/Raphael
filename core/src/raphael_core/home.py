@@ -93,8 +93,8 @@ def _overlaps(item, start, end):
 class ConnectedCalendar:
     """Read the private Google calendar through its existing connector policy."""
 
-    def __init__(self, router, connectors, *, now_ms=wall_clock_ms, notify=None):
-        self.router, self.connectors = router, connectors
+    def __init__(self, connectors, *, now_ms=wall_clock_ms, notify=None):
+        self.connectors = connectors
         self.failed = False  # the last read of a connected calendar did not come back
         self.held = False
         self.now_ms, self.notify = now_ms, notify
@@ -108,8 +108,8 @@ class ConnectedCalendar:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _connectors(self) -> dict[str, dict]:
-        return {c["id"]: c for c in (await self.router.call("connectors.status", {"refresh": False})).get("connectors", [])}
+    def _connectors(self) -> dict[str, dict]:
+        return {c["id"]: c for c in self.connectors.views()}
 
     @staticmethod
     def _readable(connectors: dict[str, dict]) -> bool:
@@ -128,7 +128,7 @@ class ConnectedCalendar:
 
     async def state(self) -> str:
         """What the owner is told of Google beside the calendar. Reads no provider."""
-        connectors = await self._connectors()
+        connectors = self._connectors()
         toolkit = connectors.get("composio:googlecalendar")
         if self._readable(connectors) or self._composio_readable(connectors):
             return GOOGLE_UNREADABLE if self.failed else GOOGLE_CONNECTED
@@ -138,7 +138,7 @@ class ConnectedCalendar:
 
     async def __call__(self, start_ms: int, end_ms: int) -> list[HomeItem]:
         key = (start_ms, end_ms)
-        connections = await self._connectors()
+        connections = self._connectors()
         if not (self._readable(connections) or self._composio_readable(connections)):
             self._cache.clear()
             self._attempts.clear()
@@ -186,7 +186,7 @@ class ConnectedCalendar:
         before = (self._cache.get(key, []), self.failed)
         try:
             async with asyncio.timeout(CALENDAR_READ_TIMEOUT):
-                connections = await self._connectors()
+                connections = self._connectors()
                 direct = self._readable(connections)
                 if not (direct or self._composio_readable(connections)):
                     return []
@@ -197,7 +197,7 @@ class ConnectedCalendar:
                     "timeMax": datetime.fromtimestamp(end_ms / 1000, UTC).isoformat(),
                 }
                 response = await self.connectors.call_google("calendar_list_events", args) if direct else await self.connectors.call_calendar(args)
-                current = await self._connectors()
+                current = self._connectors()
                 if not (self._readable(current) if direct else self._composio_readable(current)):
                     self._cache.clear()
                     return
