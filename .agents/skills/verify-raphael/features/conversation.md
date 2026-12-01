@@ -1904,8 +1904,9 @@ one tool execution (R-TURN-RETRY-01).
 A provider that refuses a request because its output limit is too large is asked again with the smaller limit it
 names (`smaller_output`), at most three times (`OUTPUT_HINT_RETRIES` in `agent/narration.py`); the fourth refusal ends
 the turn with the invalid-request failure (R-TURN-RETRY-02, `test_long_turn.py`, which also checks the words shown).
-A background task's model call (`background/run.py` `_chat`) still follows every such refusal down to the smallest
-useful reply, with no cap of its own yet.
+A background task's model call (`background/run.py` `_chat`) has the same bound, with the same `OUTPUT_HINT_RETRIES`:
+the fourth refusal writes a model step with the reason `invalid_request` and ends the task as failed with that reason and
+the same words (`test_hardening.py::test_successive_lower_output_hints_are_bounded_in_a_background_task`, four requests).
 
 Every interactive and background brain receives the T0 `self_check` and
 `raphael_help` tools plus the shared diagnosis doctrine and About Raphael index.

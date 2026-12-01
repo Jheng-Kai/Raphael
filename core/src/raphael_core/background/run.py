@@ -656,6 +656,8 @@ class TaskRun:
         request = None
         try:
             from ..failures import PATIENT_WAITS, RETRY_WAITS, classify
+            from ..agent.narration import OUTPUT_HINT_RETRIES
+            output_hints = 0
             # Asking again repeats nothing, since the tools run only after a reply: a task that has done something outside
             # rides a failed call out for as long as its time lasts. Before that, and after reads alone, it fails in
             # seconds, as a question does.
@@ -699,6 +701,11 @@ class TaskRun:
                         request.refused()
                         request = None
                     if (smaller := smaller_output(error, getattr(error, "attempted_output", output))) is not None:
+                        if output_hints == OUTPUT_HINT_RETRIES:
+                            self.model_failure = dataclasses.replace(classify(error), kind="invalid_request")
+                            self._step(kind="model", outcome="error", ms=_ms(began), reason="invalid_request")
+                            raise stopped("failed", "invalid_request") from None
+                        output_hints += 1
                         self._max_tokens, room = smaller, 1
                         continue
                     if is_context_overflow(error):
