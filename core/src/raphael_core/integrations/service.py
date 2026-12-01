@@ -1178,6 +1178,10 @@ class IntegrationsService:
         # A pool is passed on only when there is one: a connector of a test may not know it.
         from ..agent.effects import CURRENT_EFFECT_KEY, UNCERTAIN_KINDS
 
+        if self._inputs_trusted(server, tool) and (
+            problem := shape_problem(tool.name, offered_schema(tool.input_schema), arguments)
+        ) is not None:
+            return end("error", PluginResult(False, "bad_arguments", problem))
         kept = {} if pool is None else {"pool": pool}
         if effect_key := CURRENT_EFFECT_KEY.get():
             kept["idempotency_key"] = effect_key

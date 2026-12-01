@@ -2160,7 +2160,8 @@ class BackgroundService:
     def _over(self, task_id: int) -> None:
         active = self._active.pop(task_id, None)
         task = self._store.get(task_id)
-        if active and task and (task.state == RUNNING or task.state == QUEUED and task_id not in self._queue) and not self._closing:
+        if (active and task and (task.state == RUNNING or task.state == QUEUED and task_id not in self._queue)
+                and not self._closing and task_id not in self._paused):
             future = active[0]
             if not future.cancelled():
                 future.exception()
