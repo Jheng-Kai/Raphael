@@ -1014,6 +1014,35 @@ test('taking a host tab with a dialog open leaves the keys in the dialog, even o
   expect(document.activeElement).toBe(answer());
 });
 
+test('a drop-down on a held host page opens as a menu over it and sends the choice back to the page', async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({...running, transport:'host'});
+  mounted.show(); await flush();
+  message('connected');
+  api.desktopControl.mockResolvedValueOnce({...running, transport:'host', control:'owner'});
+  await takeOver();
+  const post = vi.fn();
+  Object.defineProperty(frame(), 'contentWindow', {configurable:true, value:{postMessage:post}});
+  dispatchMessage('interactive', {held:true});
+  const drop = {selected:0, box:{left:40, top:60, width:120, height:24}, options:[
+    {label:'This month', group:'', disabled:false}, {label:'Last month', group:'', disabled:false}, {label:'Next year', group:'Later', disabled:true}]};
+  const rows = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('.menu .menu-choice')];
+  dispatchMessage('select', {...drop, options:'Last month'});
+  dispatchMessage('select', {...drop, box:{left:'40'}});
+  expect(rows()).toEqual([]);
+  dispatchMessage('select', drop);
+  expect(rows().map(row => [row.textContent, row.getAttribute('aria-checked')])).toEqual([['This month', 'true'], ['Last month', 'false']]);
+  dispatchMessage('pressed');
+  expect(rows()).toEqual([]);
+  dispatchMessage('select', drop);
+  rows()[1].click();
+  expect(post).toHaveBeenCalledWith({type:'raphael-desktop-select', index:1}, 'http://127.0.0.1:5000');
+  expect(rows()).toEqual([]);
+  dispatchMessage('interactive', {held:false});
+  dispatchMessage('select', drop);
+  expect(rows()).toEqual([]);
+});
+
 test.each(['button', 'escape', ...navInputs] as const)('%s folds a held screen and releases its input lease', async input => {
   panelOpen = true; mounted.show(); await flush(); message('connected');
   api.desktopControl.mockResolvedValueOnce({...running, control:'owner'}).mockResolvedValueOnce(running);

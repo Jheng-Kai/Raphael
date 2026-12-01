@@ -4,7 +4,7 @@ import { visibilityGate, windowVisible } from "./window-visibility";
 import { noticeHTML } from "./missing";
 import * as api from "./api";
 import { getLocale, onLocaleChange, t } from "./i18n";
-import { esc, ico, backButton as roundBackButton, iconButton, btn, patchHTML, sel, closeMenu, openMenu, openMenuOnArrow } from "./ui";
+import { esc, ico, backButton as roundBackButton, iconButton, btn, patchHTML, sel, closeMenu, openMenu, openMenuOnArrow, menuIsOpenFor, type Choice } from "./ui";
 import { openActions } from "./member-column";
 import { FILE_MAX_BYTES, fileMime, storeUpload } from "./attachments";
 import "./desktop-viewer.css";
@@ -674,6 +674,14 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       browserToolbar.result(event.data.id, event.data.ok === true);
       return;
     }
+    if (event.data.state === "select") {
+      if (state?.transport === "host" && interactive && state.control === "owner") offerChoice(event.data);
+      return;
+    }
+    if (event.data.state === "pressed") {
+      if (menuIsOpenFor(frame)) closeMenu();
+      return;
+    }
     if (event.data.state === 'frame') {
       if (state?.control === 'owner' || pending() && state?.transport !== 'host') return;
       if (typeof event.data.image === 'string' && event.data.image.startsWith('data:image/jpeg;base64,') && streamMember !== undefined && lastFrames.get(streamMember) !== event.data.image) { lastFrames.set(streamMember, event.data.image); draw(); }
@@ -681,6 +689,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     }
     if (event.data.state === 'interactive') {
       interactive = panel.hasAttribute('data-expanded') && !watching && event.data.held === true && state?.control === 'owner';
+      if (!interactive && menuIsOpenFor(frame)) closeMenu();
       // The page focuses its own input once the lease is confirmed: an open dialog takes the keys back.
       if (interactive) { clearTakeTimer(); browserToolbar.focusDialog(); }
       if (interactive && clickedAt) panel.dataset.controlLatencyMs = String(performance.now() - clickedAt);
@@ -710,6 +719,27 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     if (connected && takeOnConnect) { takeOnConnect = false; void control(true); }
   }
   window.addEventListener('message', message);
+  function offerChoice(data: { options?: unknown; selected?: unknown; box?: unknown }): void {
+    const held = session, box = data.box as Record<string, unknown> | null | undefined;
+    const sides = box && typeof box === 'object' ? (['left', 'top', 'width', 'height'] as const).map(side => box[side]) : [];
+    if (!held || !Array.isArray(data.options) || sides.length !== 4 || !sides.every(side => typeof side === 'number' && Number.isFinite(side))) return;
+    const [left, top, width, height] = sides as number[];
+    const choices = data.options.slice(0, 500).flatMap((option: unknown, index): Choice[] => {
+      const { label, group, disabled } = (option ?? {}) as { label?: unknown; group?: unknown; disabled?: unknown };
+      if (typeof label !== 'string' || disabled === true) return [];
+      return [{ value: String(index), label: label.slice(0, 200), ...(typeof group === 'string' && group ? { group: group.slice(0, 200) } : {}) }];
+    });
+    if (!choices.length) return;
+    const screen = frame;
+    openMenu(screen, choices, String(data.selected), value => {
+      if (session !== held || screen !== frame || !interactive) return;
+      screen.focus();
+      screen.contentWindow?.postMessage({ type: 'raphael-desktop-select', index: Number(value) }, new URL(held.url).origin);
+    }, undefined, [], { placement: 'below', anchorRect: () => {
+      const outer = screen.getBoundingClientRect();
+      return new DOMRect(outer.left + left, outer.top + top, width, height);
+    } });
+  }
   async function openStream(): Promise<void> {
     if (session || keptForPlace() || opening || suspended || stalled && (!visibleTarget() || Date.now() < retryAt)
       || maintenance?.member === member() || !active()) return;
