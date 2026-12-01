@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// What a picture a member sent is as a message (R-UI-156): which media are pictures, how a reply quotes one and shows the
-// quote, and the clipboard write that copies the picture itself.
 import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("./api", () => ({ core: vi.fn(), copyAttachment: vi.fn(async () => {}) }));
@@ -18,7 +16,6 @@ afterEach(() => { vi.unstubAllGlobals(); });
 test("only a stored picture the window draws is a picture message", () => {
   expect(mediaPicture(sent({ id: ID, name: "office.png", mime: "image/png", size: 10 }))).toEqual({ id: ID, name: "office.png", mime: "image/png", size: 10 });
   expect(mediaPicture(sent({ id: `${"b".repeat(32)}.jpg`, name: "night.jpg", mime: "image/jpeg" }))?.name).toBe("night.jpg");
-  // An SVG is a document, a PDF a file, a path or a malformed id nothing the window opens, an older URL payload no stored file.
   for (const text of [sent({ id: `${"b".repeat(32)}.svg`, name: "chart.svg", mime: "image/svg+xml" }), sent({ id: `${"b".repeat(32)}.pdf`, name: "r.pdf", mime: "application/pdf" }),
     sent({ id: "C:/office.png", name: "office.png", mime: "image/png" }), JSON.stringify({ type: "image", url: "https://example.test/a.png" }), "not json"]) {
     expect(mediaPicture(text)).toBeNull();
@@ -62,7 +59,6 @@ test("copying a picture hands the clipboard one PNG item at once, and fails plai
   vi.stubGlobal("navigator", { clipboard: { write } });
   let release!: (file: { mime: string; data: string }) => void;
   const copied = copyPicture(() => new Promise(resolve => { release = resolve; }));
-  // The item is written before the picture has been read: the press that asked for it is the gesture the clipboard sees.
   await Promise.resolve();
   expect(write).toHaveBeenCalledOnce();
   release({ mime: "image/png", data: btoa("png bytes") });

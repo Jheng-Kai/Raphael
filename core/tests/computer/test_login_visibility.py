@@ -1,5 +1,3 @@
-"""A saved login must not take away ordinary tools or their visual results."""
-
 import json
 
 import pytest
@@ -174,14 +172,12 @@ async def test_another_tab_read_or_rebind_never_lifts_the_visible_private_tab(de
     tools = {t.name: t.key for t in hub.offered()}
     with vm_scope(('turn', 0, 31), turn_id=31):
         refs = {name: member_ref(hub, target, 'own', name) for name in ('username', 'password')}
-        # Rebinding yields new IDs without invalidating the old target/tab or its refs.
         await bind_page(hub, target)
         assert (target.key, 'own-bind1', 'private-tab-bind1') in hub.page_refs
         typed = await hub.call(tools['browser_type'], {'target_id': 'own', 'tab_id': 'private-tab', 'ref': refs['username'], 'text': 'first'}, approver='auto')
         assert typed.ok
         delivery = json.loads(typed.text.splitlines()[-1])
         assert delivery.get('effect') != 'refused' and delivery['delivery']['delivered_count'] == len('first')
-        # Select the original tab through a member read, then fill it.
         await hub.call(tools['get_browser_state'], {'target_id': 'own', 'tab_id': 'private-tab'}, approver='auto')
         result = await hub.call(tools['fill_login'], dict(reference=reference, site='https://example.com', target_id='own',
             username_ref=member_ref(hub, target, 'own', 'username'), password_ref=member_ref(hub, target, 'own', 'password')), approver='auto')
@@ -191,8 +187,6 @@ async def test_another_tab_read_or_rebind_never_lifts_the_visible_private_tab(de
         assert hub.page_tabs[target.key, 'own'] == 'other-tab'
         shown = json.loads(other.text.splitlines()[0])
         shown_refs = {row['name']: row['ref'] for row in shown['refs']}
-        # The privacy response actually showed A's latest tree while the current tab remains B.
-        # Those member-visible refs must still resolve to A, never B.
         assert shown['tab_id'] == 'private-tab'
         again = await hub.call(tools['fill_login'], dict(reference=reference, site='https://example.com', target_id='own',
             username_ref=shown_refs['username'], password_ref=shown_refs['password']), approver='auto')
@@ -206,10 +200,8 @@ async def test_another_tab_read_or_rebind_never_lifts_the_visible_private_tab(de
         assert (target.key, 'own', 'private-tab') in hub.private_pages
         Tabs.left = clearance == 'origin'
         Tabs.gone = clearance == 'fields'
-        # Only the marked tab's own complete read can lift its protection, and only once it shows another origin.
         await hub.call(tools['get_browser_state'], {'target_id': 'own', 'tab_id': 'private-tab'}, approver='auto')
         if clearance == 'fields':
-            # Losing the fields on the same origin lifts nothing: the next page of a site may show what was filled.
             assert (target.key, 'own', 'private-tab') in hub.private_pages
             assert not (await hub.call(tools['get_window_state'], {'pid': 1, 'window_id': 1, 'include_screenshot': True}, approver='auto')).blocks
             assert (target.key, 'own', 'private-tab') in hub.private_pages
@@ -245,7 +237,6 @@ async def test_only_the_measured_closed_tab_error_retires_a_mark(desktop, tmp_pa
     await hub.aclose()
 
 
-# A browser the driver launched itself (per-bot) says a closed tab differently, and not as an error (measured).
 LAUNCHED_CLOSED = "cannot attach to tab target 466C6BF323FF4A3659CC45B8A2FE2C35: CDP Target.attachToTarget failed (-32602): No target with given id found"
 
 
@@ -269,7 +260,6 @@ async def test_a_launched_browsers_closed_tab_retires_a_mark_only_as_measured(de
     monkeypatch.setattr(hub, "_driver_call", AsyncMock(return_value=reply))
     assert await hub._private_picture(target, {}) is (failure != "closed")
     assert bool(hub.private_pages) is (failure != "closed")
-    # A refusal is never kept as the page's tree for the member, error flag or not.
     assert (target.key in hub.private_tree) is (failure == "not-refused")
     await hub.aclose()
 
@@ -289,7 +279,6 @@ async def test_private_marks_follow_windows_on_the_same_shared_computer(desktop,
     hub._protect_page(first, "marked", "https://example.com", ["secret-ref"], tab_id="private")
     mark = hub.private_pages[first.key, "marked", "private"]
     assert mark["window"] == 10
-    # Disconnect/rebinding cannot erase the recorded native window.
     hub.page_windows.pop((first.key, "marked"))
     if placement == "other-computer":
         mark["computer"] = ("another-host", "another-computer")
@@ -300,7 +289,6 @@ async def test_private_marks_follow_windows_on_the_same_shared_computer(desktop,
         listing.side_effect = OSError("list failed")
     monkeypatch.setattr(vm, "window_bounds", listing)
     key = tool_key(f"computer-{second.key}", "get_window_state")
-    # Exercise the public picture boundary with S's own result, independently of PNG generation.
     async def result(*args, **kwargs):
         if timing == "before":
             listing.side_effect = None

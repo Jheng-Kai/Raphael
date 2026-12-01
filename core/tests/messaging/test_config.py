@@ -1,5 +1,3 @@
-"""messaging.json."""
-
 import json
 
 from raphael_core.messaging.config import AllowedUser, ChannelConfig, MessagingConfig, MessagingStore
@@ -29,7 +27,6 @@ def test_a_saved_file_is_read_with_its_ids_as_text(tmp_path):
     write(tmp_path, SAVED)
     telegram = MessagingStore(tmp_path).load().channel("telegram")
     assert (telegram.enabled, telegram.bot_id, telegram.bot_username) == (True, "999", "raph_bot")
-    # A user with no chat of their own is written to at their user id.
     assert [(u.user_id, u.name, u.chat) for u in telegram.allowed] == [("111", "Ann", "111"), ("222", "", "222")]
     assert telegram.is_allowed("111") and not telegram.is_allowed("333")
     assert telegram.chat_allowed("222")

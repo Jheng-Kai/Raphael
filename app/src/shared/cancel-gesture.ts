@@ -1,4 +1,3 @@
-/** Answers use a target-bound two-press gesture; recording targets cancel immediately. */
 export const CANCEL_WINDOW_MS = 1500;
 export interface CancelTarget {
   immediate?: boolean;
@@ -46,7 +45,6 @@ export class CancelGesture {
     }
     return null;
   }
-  /** Whether an Escape would arm or press something now (a task's Stop, a recording): it is that target's, not another view's. */
   hasTarget(): boolean {
     return this.current() !== null;
   }
@@ -57,7 +55,6 @@ export class CancelGesture {
   press(): boolean {
     return this.pressTarget(this.current());
   }
-  /** Apply the same two-press policy to an editor selected by layer navigation instead of focus. */
   pressTarget(target: CancelTarget | null): boolean {
     if (!target) { this.clear(); return false; }
     if (target.immediate) { this.clear(); target.cancel(); return true; }

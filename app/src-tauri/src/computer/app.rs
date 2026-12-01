@@ -1,30 +1,3 @@
-//! The shell's half of a run in the app: the core's requests answered, its states shown, the
-//! owner's input watched.
-//!
-//! [`spawn`] starts the desktop's thread (`uia` on Windows, `ax` on macOS) and a task that
-//! listens to the core's notifications:
-//!
-//! - `computer.request`: checked ([`super::parse_request`]) and given its [`Ticket`] at once, in
-//!   the order the core's notifications come in, then done on a blocking thread (the desktop's
-//!   calls wait for UI Automation), and answered with `computer.reply`. `allow` adds the app to
-//!   the always-allowed list of the device settings (`commands::allow_computer_app`).
-//! - `computer.state`: `begin` makes its run the shell's ([`Runs`]), puts the watch's hooks in and
-//!   arms them, and the overlay shows 「操作中」 with the step (when the hooks do not go in, the
-//!   run is refused at once instead: nothing of it reaches the desktop, every request of it fails
-//!   with `watch`, and the core ends it with that reason); `step` changes the step on the
-//!   overlay (and arms the watch again after a question); `pause` disarms the watch for the
-//!   question on screen; `end` revokes the run before anything else (no job of it does anything
-//!   more on the desktop), takes the hooks out, drops the elements the looks kept and, when the
-//!   core sends a line (the run was stopped by Esc, which hid the overlay), says it as a notice.
-//!   A state of a run that is not the shell's (the late `end` of a run a newer one replaced)
-//!   changes nothing.
-//! - the core going away ends a run that was under way, as `end` would: the run is revoked the
-//!   moment the core's output ends (`CoreProcess::on_exit`, on the thread that reads it), and
-//!   `core.gone` then takes the watch and the 「操作中」 look down, before any restart.
-//!
-//! When the watch sees the owner's own input, the run is revoked there and then, on the hook's
-//! thread, and the core is told with `computer.interrupt`.
-
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -41,9 +14,6 @@ use crate::overlay::{Overlay, OverlayApi};
 
 type DesktopService = Service<SystemDesktop>;
 
-/// Starts the shell's half of a run, if the core is running. Without a UI Automation client (on
-/// macOS, without the desktop's thread) the requests are answered with a failure, and the core
-/// says it cannot operate the computer.
 pub fn spawn(app: &AppHandle) {
     let Some(core) = app
         .try_state::<Arc<CoreProcess>>()
@@ -59,14 +29,11 @@ pub fn spawn(app: &AppHandle) {
     let notifications = core.subscribe();
     let app = app.clone();
     let runs = Arc::new(Runs::new());
-    // The moment the core's output ends, on the thread that reads it: a job of a run still queued
-    // for the desktop does nothing more, long before the core is restarted (or given up).
     let revoked = runs.clone();
     core.on_exit(move || revoked.revoke());
     tauri::async_runtime::spawn(run(app, core, service, overlay, runs, notifications));
 }
 
-/// The watch while a run is under way, and whether a question has it disarmed.
 struct Running {
     watch: Option<Watch>,
     paused: bool,
@@ -91,8 +58,6 @@ async fn run(
                             log::warn!("computer: a request that cannot be read");
                             continue;
                         };
-                        // Here, in the order of the notifications: a request the core sent
-                        // before the run's `end` is of the run, and dies with it.
                         let ticket = runs.ticket(request.run.as_deref());
                         let (app, core, service) = (app.clone(), core.clone(), service.clone());
                         tauri::async_runtime::spawn(async move {
@@ -116,7 +81,6 @@ async fn run(
                         log::info!("computer: the core went away during a run: it is over");
                         runs.revoke();
                         finish(&mut running, None, None, service.as_ref());
-                        // the 「操作中」 look goes too: no core is left to end the run
                         if let Some(overlay) = overlay.as_deref() {
                             overlay.hide();
                         }
@@ -141,7 +105,6 @@ async fn run(
     }
 }
 
-/// What a state of a run reaches.
 struct Shown<'a> {
     interrupts: &'a mpsc::UnboundedSender<()>,
     overlay: Option<&'a Overlay>,
@@ -157,8 +120,6 @@ fn on_state(phase: Phase, run: &str, running: &mut Option<Running>, shown: &Show
         runs,
     } = *shown;
     if matches!(phase, Phase::Step(_) | Phase::Pause) && !runs.is_active(run) {
-        // A step of a run revoked by the owner's own input, sent before the core heard of it:
-        // the watch is not armed again for it.
         log::info!("computer: a state of a run that is not the shell's");
         return;
     }
@@ -169,15 +130,11 @@ fn on_state(phase: Phase, run: &str, running: &mut Option<Running>, shown: &Show
             let revoked = runs.clone();
             let watch = running.take().and_then(|old| old.watch).or_else(|| {
                 Watch::start(Box::new(move || {
-                    // Nothing more of the run reaches the desktop from now, whatever the core
-                    // is doing when it hears of it.
                     revoked.revoke();
                     let _ = told.send(());
                 }))
             });
             let Some(watch) = watch else {
-                // The owner could not stop a run by touching the mouse or the keys: none is
-                // operated. Every request of it fails with `watch`, and the core ends it.
                 log::warn!("computer: the watch on the owner's input did not start: no run");
                 runs.refuse(run);
                 *running = None;
@@ -215,8 +172,6 @@ fn on_state(phase: Phase, run: &str, running: &mut Option<Running>, shown: &Show
             }
         }
         Phase::End(line) => {
-            // Revoked first, at once: a step still queued for the desktop, or under way there,
-            // does nothing more.
             if !runs.end(run) {
                 log::info!("computer: the end of a run that a newer one replaced");
                 return;
@@ -226,8 +181,6 @@ fn on_state(phase: Phase, run: &str, running: &mut Option<Running>, shown: &Show
     }
 }
 
-/// The run is over (revoked already): the watch's hooks out, the elements the looks kept dropped,
-/// and the line the core sent said.
 fn finish(
     running: &mut Option<Running>,
     line: Option<String>,
@@ -250,7 +203,6 @@ fn finish(
     }
 }
 
-/// Does one request of the core's, for the run of `ticket`, and sends the reply.
 async fn answer(
     app: &AppHandle,
     core: &CoreProcess,

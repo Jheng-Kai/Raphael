@@ -1,18 +1,7 @@
-"""Slime faces that were renamed, and the one function that carries a stored or arriving id to its current name.
-
-A member's face is `slime:<id>` (`slime:<id>:<tail>` in the first builds, where the tail is ignored); a catalogue entry
-names its face by the bare `<id>`. Twenty-four faces were renamed to say what they look like. The old ids are kept
-here only as SHA-256 digests, so nothing in the repository spells them: a stored id is hashed and looked up. The app has
-its own copy of the table (`app/src/main/slime-ids.ts`); a test holds the two equal.
-
-Every place an id can arrive from outside goes through `current_avatar` or `current_id`: a member written by the
-chat's tools or a client, a catalogue entry (cached ones too), and the database migration that rewrote the stored ones.
-"""
 from __future__ import annotations
 
 import hashlib
 
-# sha256(retired id) -> the id the face has now.
 RETIRED: dict[str, str] = {
     "ef8e0d4de84e5a576c88f69049af41c93c27a59455089b2b69e9c4c3767ec00a": "blue-plain",
     "dd2d8c67929c0f9ff86e7cdd37a65efe4cf07bbf94f2b2703efb47340dc00cd8": "horn-lavender",
@@ -40,22 +29,16 @@ RETIRED: dict[str, str] = {
     "bc7f3b64af0ed4bbea4497ae5823c2216a973e46f5b43d5fc68b85c3bdf793a6": "wings-yellow",
 }
 
-# Costumes of the first builds that later became characters. They are plain words, so they are kept as they are.
 LEGACY: dict[str, str] = {"oni": "horn-lavender", "demon": "streaks-charcoal"}
 
 
 def current_id(slime_id: str) -> str:
-    """The id a face has now: a retired id (or an old costume name) is renamed, any other comes back as it was."""
     if slime_id in LEGACY:
         return LEGACY[slime_id]
     return RETIRED.get(hashlib.sha256(slime_id.encode()).hexdigest(), slime_id)
 
 
 def current_avatar(avatar: str) -> str:
-    """`avatar` with its slime id renamed when it is a retired one; a picture, a plain colour or an unknown id is left alone.
-
-    The id is the part after `slime:` up to the next colon, as the app reads it; the tail stays as it was.
-    """
     if not isinstance(avatar, str) or not avatar.startswith("slime:"):
         return avatar
     first, colon, tail = avatar[6:].partition(":")

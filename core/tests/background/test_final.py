@@ -1,4 +1,3 @@
-"""Terminal envelopes cannot be replaced by narration; an address that would not be served is written as plain text."""
 import pytest
 from raphael_core.background.final import validate_terminal
 
@@ -27,7 +26,6 @@ SHAPES=['Done @','Done @ Bob','@','@ @','@@Bob','x@','@'+chr(10),'Done @'+chr(10
 @pytest.mark.parametrize('names',[None,[],['Bob']])
 @pytest.mark.parametrize('text',SHAPES)
 def test_no_shape_of_a_stray_address_ends_in_a_reason_but_an_empty_reply(text,names,wrapup):
-    """The reason a dangling address once gave is gone: the only reason a final text can carry is that it is empty."""
     terminal=validate_terminal(text,names=names,wrapup=wrapup)
     assert terminal.reason in (None,'missing_terminal')
     assert (terminal.reason is None)==bool(terminal.text.strip())

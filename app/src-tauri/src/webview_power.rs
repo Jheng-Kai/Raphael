@@ -1,5 +1,3 @@
-//! WebView2 resource policy follows native window activity, independently of page timers.
-
 use tauri::{Runtime, WebviewWindow};
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,7 +5,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static MAIN_ACTIVE: AtomicBool = AtomicBool::new(true);
 static MAIN_SHOWN: AtomicBool = AtomicBool::new(false);
 
-/// Debug native journeys only: refuse one named step the way WebView2 can (0x8007139F).
 #[cfg(windows)]
 fn refused(step: &str) -> bool {
     crate::native_journey()
@@ -54,7 +51,6 @@ pub(crate) fn main_active<R: Runtime>(window: &WebviewWindow<R>, active: bool) {
         let posted = window.with_webview(move |webview| {
             use webview2_com::{Microsoft::Web::WebView2::Win32::*, TrySuspendCompletedHandler};
             use windows_core::Interface;
-            // SAFETY: with_webview runs on the controller's owning thread.
             let result = unsafe {
                 (|| -> windows_core::Result<()> {
                     let controller = webview.controller();
@@ -62,8 +58,6 @@ pub(crate) fn main_active<R: Runtime>(window: &WebviewWindow<R>, active: bool) {
                     let suspend: ICoreWebView2_3 = core.cast()?;
                     let memory: ICoreWebView2_19 = core.cast()?;
                     let active = MAIN_ACTIVE.load(Ordering::SeqCst);
-                    // Each step stands alone. WebView2 can refuse one (0x8007139F while a suspension
-                    // is still settling); aborting the rest left a returning window hidden and frozen.
                     let step = |name: &str, result: windows_core::Result<()>| {
                         if let Err(error) = result {
                             log::warn!("main webview {name} failed: {error}");
@@ -107,7 +101,6 @@ pub(crate) fn main_active<R: Runtime>(window: &WebviewWindow<R>, active: bool) {
                                     log::warn!("main webview suspension failed: {error}");
                                     return Ok(());
                                 }
-                                // Showing can race asynchronous suspension. A late completion must not freeze a visible page.
                                 startup_trace(if suspended {
                                     "suspend_completed"
                                 } else {
@@ -145,7 +138,6 @@ pub(crate) fn low_memory<R: Runtime>(window: &WebviewWindow<R>, low: bool) {
         let posted = window.with_webview(move |webview| {
             use webview2_com::Microsoft::Web::WebView2::Win32::*;
             use windows_core::Interface;
-            // SAFETY: this closure owns the controller thread; passive windows are never suspended.
             let result = unsafe {
                 (|| -> windows_core::Result<()> {
                     let memory: ICoreWebView2_19 = webview.controller().CoreWebView2()?.cast()?;

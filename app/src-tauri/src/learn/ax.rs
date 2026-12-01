@@ -1,20 +1,3 @@
-//! The field a dictation went into, read through the accessibility API of macOS: the
-//! counterpart of the UI Automation probe on Windows.
-//!
-//! Only the element with the keyboard focus in the target's window is read, and only while it
-//! keeps the focus: a password field (a secure text field) is never read, an element of another
-//! window or app is not the field, and a field longer than [`MAX_CHARS`] is left alone. Chromium
-//! browsers and Electron apps build their accessibility tree when a client first asks for it, so
-//! they are asked to (`AXManualAccessibility`), and the focused element is looked for again a few
-//! times within [`DISCOVERY_WINDOW`] while the tree stands up.
-//!
-//! A terminal's text is its whole screen and scrollback, which says nothing reliable about a
-//! command line that was corrected or sent, so a terminal is not watched on macOS. A code editor
-//! whose accessibility support is off shows an empty text area; the main window is told once, as
-//! on Windows.
-//!
-//! Nothing here logs text: only stages and counts.
-
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,20 +6,15 @@ use super::{FieldProbe, LimitReason, Snapshot, WatchScope, WatchedField, report_
 use crate::macos::{ax, workspace};
 use crate::paste::Target;
 
-/// The longest field that is watched, in characters.
 const MAX_CHARS: usize = 20_000;
-/// How long the focused element may take to be found after the paste.
 const DISCOVERY_WINDOW: Duration = Duration::from_secs(1);
-/// The pauses before the second, third and fourth attempt.
 const DISCOVERY_PAUSES: [Duration; 3] = [
     Duration::from_millis(150),
     Duration::from_millis(250),
     Duration::from_millis(350),
 ];
-/// The roles of the elements that hold editable text.
 const TEXT_ROLES: [&str; 4] = ["AXTextArea", "AXTextField", "AXComboBox", "AXSearchField"];
 
-/// The [`FieldProbe`] for macOS.
 pub struct AxProbe;
 
 impl FieldProbe for AxProbe {
@@ -57,7 +35,6 @@ impl FieldProbe for AxProbe {
     }
 }
 
-/// Why a discovery gave up, for the log.
 fn stop<T>(stage: &'static str) -> Option<T> {
     log::info!("learn: no field to watch (stage: {stage})");
     None
@@ -74,7 +51,6 @@ fn discover(target: &Target, scope: Option<&WatchScope>) -> Option<AxField> {
     let pid = target.pid as i32;
     let app = ax::Element::application(pid)?;
     if matches!(kind, AppKind::Chromium | AppKind::CodeEditor) {
-        // Electron and Chromium build their tree for an assistive client that asks for it.
         let _ = app.set_bool("AXManualAccessibility", true);
     }
     let started = Instant::now();
@@ -112,9 +88,7 @@ fn discover(target: &Target, scope: Option<&WatchScope>) -> Option<AxField> {
 }
 
 enum Attempt {
-    /// Never tried again: a password field, another window, a field too long.
     Refused(&'static str),
-    /// The tree may not stand yet.
     NotYet(&'static str),
 }
 
@@ -152,7 +126,6 @@ fn attempt(app: &ax::Element, target: &Target) -> Result<AxField, Attempt> {
     })
 }
 
-/// The watched field: the element, in its app.
 struct AxField {
     app: ax::Element,
     element: ax::Element,
@@ -164,7 +137,6 @@ impl WatchedField for AxField {
         if workspace::frontmost_pid() != Some(self.pid) {
             return Snapshot::Left;
         }
-        // The field must still have the focus: an element of the same text elsewhere is not it.
         let focused = self.app.element("AXFocusedUIElement");
         if focused.as_ref() != Some(&self.element) {
             return Snapshot::Left;

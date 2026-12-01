@@ -1,33 +1,3 @@
-"""The background tasks and their steps, in the database.
-
-`worker_tasks` is one row for each task: what was handed over, how it stands and the report it ended
-with. `worker_steps` is one row for each model call and each tool call: which tool, at which tier,
-how it ended and what it cost. A step holds no argument and no result. The text of a task is what the
-user said, so tasks go with the assistant's history when it is cleared; like the conversation they
-are part of, they are not pruned by age.
-
-`state` is one of:
-
-- "queued" and "running": not over;
-- "waiting": not over either: the task waits for delegated children, or paused for the owner's yes to one of its calls, which is a
-  row of `worker_questions` (the question as the card shows it). It goes on when the owner answers
-  in the app, and ends when nobody has after 24 hours;
-- "done": the model reported;
-- "failed": the model failed (no network, no credit, no key) or the worker could not start;
-- "limit": a limit stopped it (model calls, tool calls, time, the cost of one task, the month's);
-- "cancelled": the user stopped it;
-- "interrupted": the worker died, or the core was closed or restarted while it ran. It is never
-  started again by itself.
-
-A task is someone's (`member_id`: 0 for Raphael, else a member of the owner's team, whose persona,
-tools and memory it runs with), and a routine's run says which routine started it (`routine_id`).
-Such a task is `quiet`: its report stays in its thread and is never said on the overlay.
-`worker_questions` is one row for each question a task asked (see `Question`): it goes with its
-task.
-
-Use it on the thread that owns `conn` (the event loop). Nothing here logs a task.
-"""
-
 import sqlite3
 import hashlib
 import json
@@ -68,19 +38,15 @@ _STALE_MANUAL_ROUTINE_SQL = """EXISTS (
         unixepoch(json_extract(r.trigger_json,'$.schedule.to')) -
         unixepoch(json_extract(r.trigger_json,'$.schedule.from'))), 86400000)
 )"""
-# File names narrow the scan only after the caller explicitly requires an artifact.
 FILE_NAMES = re.compile(r'(?i)(?<![\w/])([\w.-]+\.(?:html?|xlsx?|pdf|csv|tsv|txt|jsonl?|ndjson|md|docx?|pptx?|rtf|odt|ods|odp|epub|ipynb|'
                         r'ya?ml|toml|ini|xml|log|sql|diff|patch|png|jpe?g|gif|svg|webp|bmp|tiff?|heic|mp4|mov|webm|mkv|avi|mp3|wav|m4a|flac|ogg|'
                         r'zip|7z|rar|tar|tgz|gz))(?!\w)')
-# What a condition says of a file it only reads: a verb of reading before the name, within the same part of the sentence.
 _PART_START = re.compile(r"[.;。,，；]|\band\b|\bthen\b|並|并|然後|然后|再")
 _READ_BEFORE = re.compile(r"(?:\b(?:read|reads|open|use|using|parse|analy[sz]e|review|check|inspect|look at|based on|from|given|using)\b|"
                           r"讀取?|读取?|閱讀|阅读|打開|打开|開啟|使用|根據|根据|依據|依据|分析|參考|参考|檢查|检查|查看|來自|来自)[^\n]{0,40}$", re.I)
 
 
 def deliverable_names(text: str) -> list[str]:
-    """The files a condition names for the work to leave: the names in it, less the ones it only reads ("read server.log and
-    write up what failed") and so cannot ask the work to make."""
     names = []
     for found in FILE_NAMES.finditer(text):
         before = _PART_START.split(text[max(0, found.start() - 60):found.start()])[-1]
@@ -89,16 +55,11 @@ def deliverable_names(text: str) -> list[str]:
     return names
 
 
-# A design, a plan or a review is work done in the words themselves, on a brain that used no tool for it. So few words
-# are a promise or a line, not that.
 WRITTEN_WORK_CHARS = 200
-# Chinese, Japanese and Korean say in one character what English says in two or three: a character of theirs counts twice, so that
-# a hundred of them (a paragraph) is as much work in the words as two hundred letters.
 _WIDE = re.compile(r"[⺀-鿿가-힯豈-﫿＀-￯]")
 
 
 def written_length(said: str) -> int:
-    """How much work a reply holds in its words, in letters; a character of Chinese, Japanese or Korean counts for two."""
     said = said.strip()
     return len(said) + len(_WIDE.findall(said))
 MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
@@ -119,18 +80,11 @@ def _asker_key(turn_id: int) -> str:
     return hashlib.sha256(json.dumps(["asker", turn_id]).encode()).hexdigest()
 
 
-# The most work one reply in a room may hand off (a room holds six, and a reply gives each colleague one piece), and the
-# most that starts in one room thread between two messages of the owner's: the bound a single task already has on its own
-# fan-out (`background.service.MAX_HANDOFFS`). Live, one member ran about 87 background tasks in a meeting nobody had asked
-# for them in.
 MAX_TURN_HANDOFFS = 6
 MAX_THREAD_HANDOFFS = 24
 
 
 class Refused(Exception):
-    """A task cannot be taken. `kind` names the phrase that says why (`persona.Phrases`):
-    "worker_disabled" (the worker crashed too often). A long queue is no reason: work waits its turn."""
-
     def __init__(self, kind: str) -> None:
         super().__init__(kind)
         self.kind = kind
@@ -144,21 +98,20 @@ class Task:
     finished_at_ms: int | None
     state: str
     session_id: str
-    turn_id: int | None  # the turn of the assistant's history that handed the task over
+    turn_id: int | None
     language: str
-    text: str  # what was handed over: what the user said
+    text: str
     report_prefix: str | None
     report_text: str | None
     report_detail: str | None
-    reason: str | None  # why it did not finish: a kind, never a message
+    reason: str | None
     model_calls: int
     tool_calls: int
     cost_usd: float
-    # 0 for the report of an interrupted task that has not been said yet; 1 otherwise.
     announced: int = 1
-    rerun_of: int | None = None  # the task this one runs again
-    member_id: int = 0  # whose task it is: 0 for Raphael's, else a member of the team's
-    routine_id: int | None = None  # the routine that started it, if one did
+    rerun_of: int | None = None
+    member_id: int = 0
+    routine_id: int | None = None
     scope: str = "private"
     room_id: int | None = None
     thread_id: int | None = None
@@ -179,12 +132,10 @@ class Task:
     requires_artifact: bool = False
     report_room_id: int | None = None
     report_thread_id: int | None = None
-    # A work hand-off's words to whoever handed it over (background/handback.py); None before it ends.
     handback: str | None = None
 
     @property
     def full_report(self) -> str:
-        """Read complete new reports and legacy rows that kept the full answer in detail."""
         text, detail = self.report_text or "", self.report_detail or ""
         prefix = " ".join(text.rstrip("…").split())
         if prefix and len(detail) > len(text) and " ".join(detail.split()).startswith(prefix):
@@ -193,9 +144,6 @@ class Task:
 
     @property
     def quiet(self) -> bool:
-        """Whether its report stays in its thread: a member's task, or a routine's run, is never
-        said on the overlay (the owner reads it in the app)."""
-        # A delegated sub-worker answers the member that started it.
         return (self.member_id != 0 or self.routine_id is not None or self.scope != "private" or self.report_room_id is not None
                 or self.mode in ("work", "delegate"))
 
@@ -204,24 +152,19 @@ class Task:
 class Step:
     n: int
     at_ms: int
-    kind: str  # "model" or "tool"
+    kind: str
     tool: str | None
     server: str | None
     tier: str | None
-    outcome: str  # "ok", "error", "timeout", "blocked", "cancelled" ...
+    outcome: str
     cost_usd: float
     ms: int
-    reason: str | None = None  # why it failed, one word of agent.steps.REASONS; never a message
-    # The service the step used (agent.steps.Step.detail): "brave", "builtin", "pdf"...; or None.
+    reason: str | None = None
     detail: str | None = None
 
 
 @dataclass
 class Question:
-    """A question a task asked the owner. `member_id` is the member whose thread shows it (0 is
-    Raphael); `prefix` and `text` are what the card says; `remaining_s` is the task's own time that
-    was left when it paused; `state` is "waiting", "approved", "denied", "expired" or "cancelled"."""
-
     id: str
     task_id: int
     member_id: int
@@ -251,8 +194,6 @@ _STEP_COLUMNS = "n, at_ms, kind, tool, server, tier, outcome, cost_usd, ms, reas
 
 
 class TaskStore:
-    """The `worker_tasks` and `worker_steps` tables."""
-
     def __init__(
         self, conn: sqlite3.Connection, now_ms: Callable[[], int] = wall_clock_ms
     ) -> None:
@@ -321,7 +262,6 @@ class TaskStore:
 
     def accept_handoff(self, *, source, parent, assignee, model, request, stage, mode, done_when, language, requires_artifact=False,
                        ask_parent=None):
-        """Commit the receipt, isolated work turn and queued event together; source dates never defer work."""
         key = hashlib.sha256(json.dumps([source.id, stage], ensure_ascii=False).encode()).hexdigest()
         existing = self._conn.execute("SELECT id,member_id,text,mode,done_when,requires_artifact FROM worker_tasks WHERE idempotency_key=?", (key,)).fetchone()
         if existing:
@@ -339,9 +279,6 @@ class TaskStore:
             if owner and (parent is None or owner[0] != parent.id or mode == 'consult'):
                 raise Refused('stage_conflict')
             if scope_key.startswith('room:'):
-                # The same work for the same colleague under another stage_id is the same work: a refusal is not mended by a
-                # new code (live, eight refused hand-offs were sent again that way).
-                # Since the owner last wrote in the thread: a request they make again is new work.
                 _, room_id, thread_id = scope_key.split(':')
                 since = self._conn.execute("SELECT COALESCE(MAX(created),0) FROM room_messages WHERE room_id=? AND thread_id IS ? AND member_id IS NULL",
                                            (int(room_id), None if thread_id == 'None' else int(thread_id))).fetchone()[0]
@@ -401,10 +338,6 @@ class TaskStore:
         return task_id, False
 
     def accept_delegates(self, *, source, parent, member_id, language, pieces):
-        """Write down the sub-workers a member started (`delegate_task`, agent/delegate.py), queued, together: one task for each
-        of `pieces` (goal, context, model). A sub-worker belongs to the member (`member_id`, which is whose folder, tools,
-        cards and permission it has) and to the turn that started it (`source_turn_id`, where the conversation shows it), with
-        no turn of its own, and below the task that started it when one did. Its `done_when` is the context the member wrote."""
         now = self._now_ms()
         ids = []
         with self._conn:
@@ -422,13 +355,10 @@ class TaskStore:
         return ids
 
     def delegated_from(self, source_turn_id):
-        """How many sub-workers the turn `source_turn_id` has started, of any end."""
         return self._conn.execute("SELECT COUNT(*) FROM worker_tasks WHERE mode='delegate' AND source_turn_id=?",
                                   (source_turn_id,)).fetchone()[0]
 
     def room_handoffs_used(self, source, parent):
-        """Whether the work handed off from a reply in a room is at its bound: this reply's own
-        (`MAX_TURN_HANDOFFS`), or the room thread's since the owner last wrote in it (`MAX_THREAD_HANDOFFS`)."""
         room = source.room_id if source.scope == 'room' else parent.report_room_id if parent else None
         thread = source.thread_id if source.scope == 'room' else parent.report_thread_id if parent else None
         if room is None:
@@ -443,7 +373,6 @@ class TaskStore:
             (room, thread, since)).fetchone()[0] >= MAX_THREAD_HANDOFFS
 
     def _work_exchange(self, task_id, source, assignee, request, model, conversation, now):
-        """A separate audit of the brief, inserted before the owner's work turn."""
         cursor = self._conn.execute("INSERT INTO agent_turns(id,created_at_ms,session_id,question,route,prefix,text,status,"
             "source,member_id,peer_id,scope,source_turn_id,model,conversation_id) "
             f"VALUES ({NEXT_AGENT_TURN_ID},?,?,?,'exchange','','','running','member',?,?,'exchange',?,?,?)",
@@ -459,10 +388,6 @@ class TaskStore:
         return row[0] if row else None
 
     def asker_in_admission(self, source, *, model, language):
-        """The task a conversation turn that consults colleagues waits as, made once for the turn.
-        It is the parent of the questions the turn sends; it runs while the turn does and is tied
-        to the turn only when the turn ends (`BackgroundService.settle_asker`), to answer the
-        owner there once every answer is in."""
         key = _asker_key(source.id)
         now = self._now_ms()
         self._conn.execute(
@@ -476,7 +401,6 @@ class TaskStore:
         return None if row is None else self.get(row[0])
 
     def asking(self, turn_id):
-        """The asker task of a conversation turn that is still under way, if the turn consulted."""
         row = self._conn.execute("SELECT id FROM worker_tasks WHERE idempotency_key=? AND state='running'"
                                  " AND continuation IS NULL", (_asker_key(turn_id),)).fetchone()
         return None if row is None else self.get(row[0])
@@ -496,7 +420,6 @@ class TaskStore:
                                (self._now_ms(),task_id))
 
     def resume_from_inbox(self, parent_id):
-        """Consume each result once and wake one waiting parent only after every child is terminal."""
         task = self.get(parent_id)
         if task and task.continuation and json.loads(task.continuation).get("owner_wait"):
             return False
@@ -520,7 +443,6 @@ class TaskStore:
                 (call_id,kind,uri,digest,mime,self._now_ms(),task_id))
 
     def artifact_path(self, task_id: int, evidence_id: int) -> Path | None:
-        """Resolve only a recorded artifact whose current bytes still match its receipt."""
         item = next((item for item in self.evidence(task_id) if item['id'] == evidence_id
                      and item['kind'] == 'artifact' and item['verdict'] == 'verified'), None)
         if not item or not item.get('workspace') or not item.get('uri'):
@@ -535,7 +457,6 @@ class TaskStore:
             return None
 
     def verify_artifact(self,task_id,call_id,path,*,workspace,mime):
-        """Trusted executors verify actual bytes inside their authorized workspace, never stdout claims."""
         root = local_storage_root(workspace)
         artifact = Path(path).resolve(strict=True)
         if not artifact.is_file() or not artifact.is_relative_to(root) or artifact.stat().st_size > MAX_ARTIFACT_BYTES:
@@ -548,21 +469,18 @@ class TaskStore:
         return digest
 
     def capture_file(self, task_id, path):
-        """Persist the hand-off baseline; it is not evidence that work happened."""
         path = path.resolve(strict=True)
         if not path.is_file() or path.stat().st_size > MAX_ARTIFACT_BYTES:
             raise ValueError('artifact_size')
         self.record_evidence(task_id, 'file_before', kind='file_before', uri=str(path), digest=_artifact_digest(path), mime="application/octet-stream")
 
     def note_unreadable(self, task_id, path):
-        """Write down that `path`, a file the task was to leave, is there but cannot be read: it is no artifact, and no missing file either."""
         with self._conn:
             self._conn.execute("INSERT OR IGNORE INTO task_evidence(task_id,tool_call_id,kind,uri,digest,mime,scope,verified_at_ms,verdict) "
                 "SELECT id,'artifact_unreadable','artifact_unreadable',?,'','text/plain',scope,?,'unreadable' FROM worker_tasks WHERE id=?",
                 (str(path), self._now_ms(), task_id))
 
     def forget_unreadable(self, task_id):
-        """Each look for the files of a task starts with what it finds now: a file that was locked a moment ago may be free."""
         with self._conn:
             self._conn.execute("DELETE FROM task_evidence WHERE task_id=? AND kind='artifact_unreadable'", (task_id,))
 
@@ -572,7 +490,6 @@ class TaskStore:
                 and _artifact_digest(path) != item['digest'])
 
     def completion_reason(self, task, *, verifiable=True, said=""):
-        """Validate receipts and explicit file requirements, even without a member workspace."""
         receipts = self.evidence(task.id)
         evidence = [item for item in receipts if item['kind'] not in ('file_before', 'artifact_note', 'artifact_unreadable')]
         before = {item['uri']: item for item in receipts if item['kind'] == 'file_before'}
@@ -598,13 +515,10 @@ class TaskStore:
             except (FileNotFoundError, NotADirectoryError, TypeError, ValueError):
                 return 'missing_artifact'
             except OSError:
-                # The file is there (the system said so, not that it is gone) and cannot be read.
                 return 'artifact_unreadable'
         names = [Path(item['uri']).name.lower() for item in artifacts]
 
         def is_named(name, found):
-            # A filename extracted from prose can be the last word of a named path containing spaces.
-            # Chinese and Japanese have no spaces, so a name can stand against the words around it: it is that name alone.
             return found == name.lower() or (found in task.done_when.lower() and found.endswith(' ' + name.lower())) or file_named_in(name, found)
 
         lacking = [name for name in expected if not any(is_named(name, found) for found in names)]
@@ -613,7 +527,6 @@ class TaskStore:
         return None
 
     def invalidate_tree(self, task_id):
-        """Invalidate before cancelling transports so late results cannot dispatch more work."""
         rows = self._conn.execute("WITH RECURSIVE tree(id) AS (SELECT id FROM worker_tasks WHERE id=? UNION ALL "
             "SELECT t.id FROM worker_tasks t JOIN tree ON t.parent_task_id=tree.id) SELECT id FROM tree", (task_id,)).fetchall()
         with self._conn:
@@ -630,15 +543,12 @@ class TaskStore:
                 " WHERE id IN (SELECT id FROM tree) AND state IN ('queued','running','waiting')", (session_id,))
 
     def set_state(self, task_id: int, state: str) -> None:
-        """Move a task that is not over to another state that is not over: it pauses
-        ("waiting"), waits to go on ("queued") or goes on ("running")."""
         if state not in (QUEUED, RUNNING, WAITING):
             raise ValueError(f"{state!r} is not a state of a task that is not over")
         with self._conn:
             self._conn.execute("UPDATE worker_tasks SET state = ? WHERE id = ?", (state, task_id))
 
     def progress(self, task_id: int, *, model_calls: int, tool_calls: int, cost_usd: float) -> None:
-        """What a running task has used so far."""
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_tasks SET model_calls = ?, tool_calls = ?, cost_usd = ?"
@@ -697,8 +607,6 @@ class TaskStore:
         reason: str | None = None,
         detail: str | None = None,
     ) -> int:
-        """Write a step; its id. A step with the outcome "in_progress" is a call that was sent and
-        has not come back; `update_step` ends it, and `settle_in_progress` does when nobody can."""
         with self._conn:
             cursor = self._conn.execute(
                 "INSERT INTO worker_steps (task_id, n, at_ms, kind, tool, server, tier, outcome,"
@@ -734,7 +642,6 @@ class TaskStore:
         detail: str | None = None,
         cost_usd: float | None = None,
     ) -> None:
-        """End a step that was written as "in_progress"."""
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_steps SET outcome = ?, tier = ?, ms = ?, reason = ?,"
@@ -748,7 +655,6 @@ class TaskStore:
                 self._sync_routine_steps(row[0], step_id)
 
     def _sync_routine_steps(self, task_id: int, step_id: int | None = None) -> None:
-        """Keep routine history auditable even while a run waits or the process is interrupted."""
         with self._conn:
             rows = self._conn.execute(
                 "SELECT t.turn_id,s.n,s.at_ms,s.kind,COALESCE(s.tool,''),s.server,s.outcome,s.ms,s.reason,s.detail "
@@ -764,7 +670,6 @@ class TaskStore:
                                        "VALUES(?,?,?,?,?,?,?,?,?,?)", tuple(row))
 
     def settle_in_progress(self, task_id: int, *, stopped: bool = False) -> None:
-        """A call still "in_progress" when its task is over was cut off: it may have been made."""
         with self._conn:
             self._settle(task_id, stopped)
             self._sync_routine_steps(task_id)
@@ -786,8 +691,6 @@ class TaskStore:
 
 
     def for_turns(self, turn_ids: Iterable[int]) -> dict[int, Task]:
-        """The task each of `turn_ids` handed over, if it handed one over (the newest, should
-        there be more)."""
         ids = sorted({int(turn_id) for turn_id in turn_ids})
         found: dict[int, Task] = {}
         for start in range(0, len(ids), 500):
@@ -817,15 +720,6 @@ class TaskStore:
         reason: str = "restart",
         stale_before_ms: int | None = None,
     ) -> list[Task]:
-        """Mark the tasks that were queued, running or waiting as interrupted: the worker they ran
-        in is gone (and the conversation a waiting one would go on with), and a task is never
-        started again by itself. Safe queued handoffs and persisted waiting continuations remain
-        recoverable; uncertain running effects are never replayed. Their questions are cancelled. With `report` (the task's language and
-        the tool calls it made, to a prefix and a line) each gets that report, to be said once
-        (`announced` 0). A hand-off that never began and has waited since before `stale_before_ms` is not put back either: it
-        ends as `stale_queue`, without a report (nothing was done, nothing is said: R-STOP-01), so that work the owner has long
-        since done another way is not started unseen hours later and a parent that waits for it is woken (R-PUMP-01). Returns
-        the tasks as they are now."""
         with self._conn:
             if reason == "restart":
                 resumable = self._conn.execute(
@@ -880,8 +774,6 @@ class TaskStore:
                         (state, self._now_ms(), ended, row["id"]),
                     )
                     continue
-                # A hand-off nobody began says nothing when it ends: no report, and nothing to announce (R-STOP-01).
-                # A sub-worker's end is told to the member that waited for it, never to the owner.
                 quiet = row["stale"] or row["silent"] or skipped
                 prefix, text = ("", "") if quiet else report(row["language"], self.tool_steps(row["id"]))
                 self._conn.execute(
@@ -912,8 +804,6 @@ class TaskStore:
         )
 
     def for_brief(self, since_ms: int, limit: int, *, member_id: int = 0) -> list[Task]:
-        """The tasks that run, then the newest of those that are queued or ended at `since_ms` or
-        later, with something said (a cleared task keeps nothing)."""
         rows = self._conn.execute(
             f"SELECT {_TASK_COLUMNS} FROM worker_tasks WHERE text != '' AND member_id = ? AND mode IS NOT 'delegate'"
             " AND scope='private'"
@@ -925,7 +815,6 @@ class TaskStore:
         return [Task(**dict(row)) for row in rows]
 
     def unannounced(self) -> list[Task]:
-        """The interrupted tasks whose report has not been said, newest first."""
         rows = self._conn.execute(
             f"SELECT {_TASK_COLUMNS} FROM worker_tasks WHERE announced = 0 ORDER BY id DESC"
         )
@@ -936,9 +825,6 @@ class TaskStore:
             self._conn.execute("UPDATE worker_tasks SET announced = 1 WHERE announced = 0")
 
     def finish_interrupted(self, task_id: int, *, prefix: str, text: str, reason: str) -> None:
-        """End a task that was interrupted while it ran, with a report nobody has heard yet. A hand-off's result is written
-        with it, as with every other end, and is delivered at the next start: closed the ordinary way, a room never heard of
-        the work again."""
         self.settle_in_progress(task_id)
         with self._conn:
             self._conn.execute(
@@ -952,13 +838,11 @@ class TaskStore:
                 "FROM worker_tasks WHERE id=? AND source_turn_id IS NOT NULL", (self._now_ms(), task_id))
 
     def tool_steps(self, task_id: int) -> int:
-        """How many tool calls the task made."""
         return self._conn.execute(
             "SELECT count(*) FROM worker_steps WHERE task_id = ? AND kind = 'tool'", (task_id,)
         ).fetchone()[0]
 
     def delete(self, task_id: int) -> None:
-        """Delete a task, its steps and its questions, whatever state it is in."""
         with self._conn:
             self._delete_handoff_records(task_id)
             self._conn.execute("DELETE FROM worker_steps WHERE task_id = ?", (task_id,))
@@ -966,7 +850,6 @@ class TaskStore:
             self._conn.execute("DELETE FROM worker_tasks WHERE id = ?", (task_id,))
 
     def _delete_handoff_records(self, task_id: int) -> None:
-        # Connections do not enable SQLite foreign keys; cleanup must be explicit.
         self._conn.execute("DELETE FROM task_inbox WHERE parent_task_id=? OR event_id IN "
                            "(SELECT event_id FROM task_outbox WHERE task_id=?)", (task_id,task_id))
         self._conn.execute('DELETE FROM task_stage_owners WHERE owner_task_id=?', (task_id,))
@@ -974,7 +857,6 @@ class TaskStore:
             self._conn.execute(f"DELETE FROM {table} WHERE task_id=?", (task_id,))
 
     def scrub(self, task_id: int) -> None:
-        """Take what the user said, and anything reported, out of a task's row."""
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_tasks SET text = '', report_prefix = NULL, report_text = NULL,"
@@ -983,7 +865,6 @@ class TaskStore:
             )
 
     def of_member(self, member_id: int) -> list[Task]:
-        """The tasks of `member_id`, whatever their state, oldest first."""
         rows = self._conn.execute(
             f"SELECT {_TASK_COLUMNS} FROM worker_tasks WHERE member_id = ? ORDER BY id",
             (member_id,),
@@ -991,8 +872,6 @@ class TaskStore:
         return [Task(**dict(row)) for row in rows]
 
     def clear(self) -> int:
-        """Delete every task that is not queued or running, with its steps and its questions (a
-        task that waits for the owner goes too); one that is queued or running stays."""
         with self._conn:
             for row in self._conn.execute("SELECT id FROM worker_tasks WHERE state NOT IN ('queued','running')").fetchall():
                 self._delete_handoff_records(row[0])
@@ -1008,8 +887,6 @@ class TaskStore:
                 "DELETE FROM worker_tasks WHERE state NOT IN ('queued', 'running')"
             )
         return cursor.rowcount
-
-    # --- the questions -------------------------------------------------------------------------
 
     def add_question(self, question: Question) -> None:
         with self._conn:
@@ -1032,7 +909,6 @@ class TaskStore:
             )
 
     def close_question(self, question_id: str, state: str) -> None:
-        """End a question that waited: "approved", "denied", "expired" or "cancelled"."""
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_questions SET state = ?, answered_at_ms = ? WHERE id = ?"
@@ -1068,7 +944,6 @@ class TaskStore:
         return None if row is None else Question(**dict(row))
 
     def waiting_questions(self, member_id: int | None = None) -> list[Question]:
-        """The questions that wait for the owner, the oldest first; of one member, or of all."""
         sql = f"SELECT {_QUESTION_COLUMNS} FROM worker_questions WHERE state = 'waiting'"
         args: tuple = ()
         if member_id is not None:

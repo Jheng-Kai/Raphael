@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { AP, Emblem, PICTURE_RING_REST, VA, pictureRect, pictureRingAlpha, pictureScale, pictureStyle } from "./emblem";
 import { pictureOf } from "./overlay";
 
-/** A 2D context that only records the names of what is drawn. */
 function recording() {
   const calls: string[] = [];
   const ctx = new Proxy({} as Record<string, unknown>, {
@@ -28,11 +27,10 @@ describe("a picture that may move, in the overlay", () => {
     e.setPicture(IMAGE, CROP, layer as unknown as HTMLElement);
     e.draw();
     expect(calls).not.toContain("drawImage");
-    expect(calls).toContain("stroke"); // the thin ring
+    expect(calls).toContain("stroke");
     expect(layer.hidden).toBe(false);
     expect(layer.style.transform).toBe("scale(1)");
     expect(layer.style.opacity).toBe("1");
-    // it grows in and shrinks away with the circle the canvas would have drawn
     e.vanish();
     e.step(VA.dur / 2);
     e.draw();
@@ -41,7 +39,6 @@ describe("a picture that may move, in the overlay", () => {
     e.draw();
     expect(e.phase).toBe("hidden");
     expect(layer.hidden).toBe(true);
-    // the emblem again: the picture goes
     const again = layerBox();
     e.appear();
     e.setPicture(IMAGE, CROP, again as unknown as HTMLElement);
@@ -73,11 +70,8 @@ describe("a picture that may move, in the overlay", () => {
 
 describe("the person's picture in the emblem's place", () => {
   test("it is cut as the main window cuts it: covering the circle, enlarged about the chosen point", () => {
-    // a wide picture, at the middle, not enlarged: its height fills the circle, its sides hang out evenly
     expect(pictureRect(200, 100, 100, { x: 0.5, y: 0.5, zoom: 1 })).toEqual({ x: -50, y: 0, w: 200, h: 100 });
-    // at its left edge
     expect(pictureRect(200, 100, 100, { x: 0, y: 0.5, zoom: 1 })).toEqual({ x: 0, y: 0, w: 200, h: 100 });
-    // enlarged twice about its middle
     expect(pictureRect(100, 100, 100, { x: 0.5, y: 0.5, zoom: 2 })).toEqual({ x: -50, y: -50, w: 200, h: 200 });
   });
 

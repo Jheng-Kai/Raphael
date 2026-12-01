@@ -1,5 +1,3 @@
-"""Showing a browser page exercises the production tool and viewer selection."""
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -295,7 +293,6 @@ async def test_a_member_on_the_vm_suggests_this_pc_and_waits_for_the_owner(tmp_p
         assert [(trace["name"], trace["outcome"]) for trace in driver.traces] == [("mcp:computer/suggest_computer", "ok")]
         assert app.vm_tools.suggestions.views([turn_id])[turn_id] == {
             "reason": reason, "installed": True, "state": "pending", "target": "host"}
-        # The card alone proposes: the member stays on the VM until the owner chooses.
         assert not app.vm_tools.suggestions.tasks
         result = await app.call("agent.computer_suggestion", {"turn_id": turn_id, "action": action})
         assert result == {}

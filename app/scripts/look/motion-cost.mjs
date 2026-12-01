@@ -14,7 +14,6 @@ export function animationAudit() {
   return { failures, exceptions };
 }
 
-/** Repeat the same synthetic eight-working/two-sleeping load in the real entry. */
 export async function motionCost(page, revision) {
   if(revision)await baseline(page,revision);
   try {
@@ -22,21 +21,17 @@ export async function motionCost(page, revision) {
   const load = await page.evaluate(async () => {
     const current = await import('/src/main/slime.ts');
     const { handOver, slimeSVG } = window.__slimeBaseline ?? current;
-    // Only the slimes that move (R-SLIME-01); a picture has no clock to hand over.
     const svgs = [...document.querySelectorAll('.slime-surface:not([data-slime-still]) svg.slime')];
     const saved = svgs.map(svg => svg.dataset.state);
     const visible = svgs.filter(svg => {
       const surface=svg.closest('.slime-surface'), rect=surface.getBoundingClientRect();
       return rect.width>0 && rect.width<=72 && rect.height>0 && rect.top<innerHeight && rect.bottom>0 && rect.left<innerWidth && rect.right>0 && getComputedStyle(surface).visibility!=='hidden';
     }).slice(0,10);
-    // The ordinary fixture may have fewer than ten members; use the shared board's avatar host.
     const reserve = document.createElement('div'); reserve.id = 'look-motion-reserve';
     reserve.style.cssText = 'position:fixed;bottom:8px;left:8px;display:flex;pointer-events:none';
     for (let index = visible.length; index < 10; index++) reserve.insertAdjacentHTML('beforeend', `<span class="av mb-av mb-av-slime" style="--av:40px">${slimeSVG({ color: 'sky' }, { moving: true })}</span>`);
     document.body.append(reserve);
     const avatars=[...visible,...reserve.querySelectorAll('svg.slime')];
-    // Each avatar changes directly to its measured state, as a real event does.
-    // An intermediate idle strip would create an artificial second handover.
     svgs.filter(svg=>!avatars.includes(svg)).forEach(svg=>handOver(svg,'idle'));
     avatars.forEach((svg,index)=>handOver(svg,index<8?'working':'sleeping'));
     return {saved,working:avatars.filter(svg=>svg.dataset.state==='working').length,sleeping:avatars.filter(svg=>svg.dataset.state==='sleeping').length,
@@ -44,7 +39,6 @@ export async function motionCost(page, revision) {
       sizes:avatars.map(svg=>svg.closest('.slime-surface').getBoundingClientRect().width)};
   });
   if(load.working!==8 || load.sleeping!==2 || load.sizes.some(size=>size<=0 || size>72))throw new Error(`Invalid visible motion load: ${JSON.stringify(load)}`);
-  // Allow settling and deferred browser housekeeping before measuring steady motion.
   await new Promise(resolve => setTimeout(resolve, 6500));
   const client = await page.createCDPSession(); await client.send('Performance.enable');
   const read = async () => Object.fromEntries((await client.send('Performance.getMetrics')).metrics.map(({name,value}) => [name,value]));
@@ -73,7 +67,6 @@ export async function motionCost(page, revision) {
   } finally {if(revision)await page.evaluate(()=>window.__slimeRestore());}
 }
 
-/** Isolate the unmeasured emblem decoder and the explicitly allowed single large vector. */
 export async function motionDetails(page) {
   await page.evaluate(() => {
     window.__motionPaused = document.getAnimations().filter(animation => animation.playState === 'running');

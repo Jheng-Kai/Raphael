@@ -73,7 +73,6 @@ describe("shared look IPC boundary", () => {
     const before = await checkTimes();
     const question = before.flatMap(message => message.turn?.owner_questions ?? [])[0];
     const moved = await invoke("owner_questions.bring", {id:question.id});
-    // The room draws its messages by `created`, so the card the core brings stands newest in time, not only by id.
     const after = await checkTimes();
     expect(after.reduce((newest, message) => message.created > newest.created ? message : newest).turn_id).toBe(moved.turn_id);
     expect(state.errors).toEqual([]);
@@ -171,7 +170,6 @@ describe("shared look IPC boundary", () => {
     const target = {}, state = installMock(fixture, {}, target);
     const url = 'https://example.com/research';
     const preview = await target.__TAURI_INTERNALS__.invoke('core_call', { method: 'links.preview', params: { url } });
-    // example.com stands for a page that has a title, so a bare link's chip can say it (link-chips).
     expect(preview).toEqual({ url, site: 'example.com', title: '範例網頁標題', description: '這一頁的摘要很長：從產品的來歷、每一種尺寸與顏色、材質與保養方式，一路說到配送、退換貨與保固的每一條細節，沒有人會在預覽裡讀完它。', thumbnail: null });
     const other = await target.__TAURI_INTERNALS__.invoke('core_call', { method: 'links.preview', params: { url: 'https://x.com/a' } });
     expect(other).toEqual({ url: 'https://x.com/a', site: 'x.com', title: '', description: '', thumbnail: null });
@@ -237,7 +235,6 @@ describe("shared look IPC boundary", () => {
     expect(roster.members.filter(member => member.id)).toHaveLength(15);
     expect(roster.groups.map(group => group.id)).toEqual([1, 2, 3]);
     expect([1, 2, 3, null].map(group => roster.members.filter(member => member.id && member.group_id === group).length)).toEqual([5, 5, 3, 2]);
-    // One member into the second place among all of them: the others are numbered again from 0, Raphael is none of them.
     await call('members.update', { id: 5, position: 1 });
     const moved = await call('members.list');
     expect(moved.members.map(member => member.id).slice(0, 5)).toEqual([0, 1, 5, 2, 3]);
@@ -251,7 +248,6 @@ describe("shared look IPC boundary", () => {
     const call = (method, params = {}) => target.__TAURI_INTERNALS__.invoke("core_call", { method, params });
     expect((await call("usage.allowances")).brains.length).toBeGreaterThan(0);
     expect((await call("status.get")).spend.month_usd).toBeCloseTo(1.24);
-    // 用量 › 分析: a week or a month of local days ending on the fixture's day, the shape the core answers.
     const week = await call("usage.analytics", { range: "7d" }), month = await call("usage.analytics", { range: "30d" });
     expect([week.days.length, month.days.length, week.days.at(-1), month.members.length]).toEqual([7, 30, "2026-10-24", 6]);
     expect(week.cost_by.purpose.series.map(series => series.key)).toEqual(["agent", "memory", "cleanup", "stt", "image", "__other__"]);
@@ -290,7 +286,7 @@ describe("shared look IPC boundary", () => {
     expect((await history(1)).turns.find(turn => turn.id === 90).status).toBe("running");
     expect(await invoke("core_call", { method: "agent.history.stop", params: { session_id: "look-quick", member_id: 0 } })).toEqual({ stopped: true });
     const stopped = (await history(1)).turns.find(turn => turn.id === 90);
-    expect([stopped.status, stopped.text, stopped.messages.some(message => message.kind === "reply")]).toEqual(["cancelled", "", false]); // closed with no word of the stop (R-CHAT-STOP-02)
+    expect([stopped.status, stopped.text, stopped.messages.some(message => message.kind === "reply")]).toEqual(["cancelled", "", false]);
     target.__look.emit({ type: "AgentTurn", turn_id: 91, member_id: 0 });
     expect((await history(1)).turns.map(turn => turn.id)).toContain(91);
     expect((await history(1)).turns.find(turn => turn.id === 1)).toEqual(typed);
@@ -347,12 +343,10 @@ describe("shared look IPC boundary", () => {
     const target = {};
     installMock(fixture, { fixture: {} }, target);
     const home = await target.__TAURI_INTERNALS__.invoke("core_call", { method: "home.overview" });
-    // Today is every item of the day (questions, routine runs, calendar and own events), never a report.
     expect(home.today.every(item => ["question", "routine", "event", "own"].includes(item.kind))).toBe(true);
     expect(home.today.some(item => home.reports.some(report => report.id === item.id))).toBe(false);
     expect(home.counts.today).toBe(home.today.length);
     expect(home.today.map(item => item.at_ms)).toEqual([...home.today.map(item => item.at_ms)].sort((a, b) => a - b));
-    // What only Home read is not sent any more.
     expect(Object.keys(home).filter(key => ["usage", "dictation", "report", "today_plan", "health", "activity"].includes(key))).toEqual([]);
   });
   it("keeps an empty overview empty and the sidebar status consistent", async () => {
@@ -458,7 +452,6 @@ describe("the apps and the private skills at the IPC boundary", () => {
     const inventory = await ask(target, "integrations.inventory");
     const { team_context } = await ask(target, "members.list");
     expect([team_context.inventory_state, team_context.connected, team_context.apps]).toEqual(["complete", inventory.count, inventory.apps]);
-    // and it moves as the core moves it: an uninstall, a tool switched off, an app switched off
     await ask(target, "connectors.disconnect", { id: "composio:notion" });
     expect((await ask(target, "integrations.inventory")).count).toBe(inventory.count - 1);
     await ask(target, "connectors.set_tools", { id: "google", enabled: false });
@@ -480,7 +473,7 @@ describe("the apps and the private skills at the IPC boundary", () => {
     const skill = (id, name, over = {}) => ({ id, member_id: 1, name, description: `Use for ${name}`, enabled: true, source: "owner/repo", ...over });
     const state = installMock(fixture, { fixture: { skills: [skill(7, "summary"), skill(8, "notes", { text: "---\nname: notes\ndescription: Use for notes\n---\nBody" })] } }, target);
     const list = async () => (await ask(target, "members.skills.list", { member_id: 1 })).skills;
-    expect((await list()).map(item => Object.keys(item).includes("text"))).toEqual([false, false]); // the list holds no document
+    expect((await list()).map(item => Object.keys(item).includes("text"))).toEqual([false, false]);
     const read = await ask(target, "members.skills.read", { member_id: 1, id: 7 });
     expect(read.text).toBe("---\nname: summary\ndescription: Use for summary\n---\n");
     expect(read.skill).toMatchObject({ id: 7, name: "summary" });
@@ -491,7 +484,7 @@ describe("the apps and the private skills at the IPC boundary", () => {
     for (const [text, message] of [["no frontmatter", "name must not be empty"], ["---\nname: x\n---\n", "description must not be empty"],
       ["---\nname: Notes\ndescription: Use\n---\n", "a skill with that name already exists"]])
       await expect(ask(target, "members.skills.update", { member_id: 1, id: 7, text })).rejects.toThrow(message);
-    expect((await ask(target, "members.skills.read", { member_id: 1, id: 7 })).text).toBe(edited); // refused: nothing changed
+    expect((await ask(target, "members.skills.read", { member_id: 1, id: 7 })).text).toBe(edited);
     expect((await ask(target, "members.skills.update", { member_id: 1, id: 8, enabled: false })).skill.enabled).toBe(false);
     await expect(ask(target, "members.skills.read", { member_id: 2, id: 7 })).rejects.toThrow("no such member skill");
     expect(await ask(target, "members.skills.delete", { member_id: 1, id: 7 })).toEqual({ deleted: true });
@@ -501,7 +494,6 @@ describe("the apps and the private skills at the IPC boundary", () => {
 });
 
 describe("the window's commands", () => {
-  // A command added to the shell and api.ts without its answer here fails every scene that reaches it ("Unmocked IPC").
   it("every command api.ts invokes is answered by the look's mock", () => {
     const api = readFileSync(new URL("../../src/main/api.ts", import.meta.url), "utf8");
     const mock = readFileSync(new URL("./mock-ipc.js", import.meta.url), "utf8");

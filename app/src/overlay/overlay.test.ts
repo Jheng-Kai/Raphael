@@ -22,13 +22,9 @@ test("a refusal is a 否 or Negative line, in any interface language; a report i
   expect(isRefusal("我否認這件事")).toBe(false);
 });
 
-// ---- how long a notice stays ----
-
 test("notice duration", () => {
   expect(noticeDurationMs("《了。》")).toBe(1500 + 150 * 4);
 });
-
-// ---- more about the duration ----
 
 test("the duration counts characters, not UTF-16 units", () => {
   expect(noticeDurationMs("𠮷")).toBe(1500 + 150);
@@ -42,9 +38,6 @@ test("a long line stays 12 s at most", () => {
   expect(noticeDurationMs("字".repeat(69))).toBe(1500 + 150 * 69);
 });
 
-// ---- the controller: what the page does with each event ----
-
-// An emblem that keeps the real one's times (appear 833 ms, vanish 467 ms) on the fake clock.
 class FakeEmblem implements EmblemControl {
   level = 0;
   mood: Mood = "calm";
@@ -99,7 +92,6 @@ class FakeView implements OverlayView {
     this.percentages.push(percent);
     this.checkOnePlace();
   }
-  /** The waiting line in the caption now, and every change of it (null: hidden), kept apart from `log`. */
   waiting: string | null = null;
   readonly waitings: Array<string | null> = [];
   readonly waitingLanguages: UiLanguage[] = [];
@@ -112,12 +104,7 @@ class FakeView implements OverlayView {
   readonly log: string[] = [];
   readonly languages: UiLanguage[] = [];
   readonly asked: AskButtons[] = [];
-  /** The subtitle line on screen now, if any. */
   private line: string | null = null;
-  /**
-   * The caption and the subtitle line stand in one place (overlay.css), so they must never be on
-   * screen together: each time they were, what was on screen.
-   */
   readonly overlaps: string[] = [];
   private checkOnePlace(): void {
     const caption = this.waiting ?? (this.percent === null ? null : String(this.percent));
@@ -166,11 +153,9 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  // Whatever the test did, the caption and a line never stood in their one place together.
   expect(view.overlaps).toEqual([]);
 });
 
-// The notice for a window that refuses the paste (ELEVATED in notices.rs).
 const ZH = "《告。此視窗權限較高，無法貼上。文字已複製，請按 Ctrl+V。》";
 const JA = "《告。権限の高いウィンドウには貼り付けできません。コピー済みです。Ctrl+V で貼り付けてください。》";
 const EN = "《Notice. This window has higher privileges and refuses the paste. The text is copied. Press Ctrl+V.》";
@@ -210,7 +195,7 @@ test("the fake page notices a caption and a line that stand in their one place t
   view.showProgress(42);
   view.showWaiting("《告。解析中……》", "zh-TW");
   expect(view.overlaps).toEqual(["42 / 《答。好的》", "《告。解析中……》 / 《答。好的》"]);
-  view.overlaps.splice(0); // seen; the check after each test is for the controller
+  view.overlaps.splice(0);
 });
 
 test("learned words use the notice lifecycle", () => {
@@ -241,7 +226,7 @@ test("learned words that arrive during a dictation leave it alone and appear aft
   expect(lines()).toEqual([]);
   vi.advanceTimersByTime(COMPLETION_MS);
   expect(view.percent).toBeNull();
-  vi.advanceTimersByTime(1); // the words follow in a timer of their own
+  vi.advanceTimersByTime(1);
   expect(lines()).toEqual(["line:learned"]);
   expect(emblem.log).not.toContain("vanish");
   vi.advanceTimersByTime(noticeDurationMs("learned"));
@@ -266,7 +251,7 @@ test("a dictation that starts while learned words wait does not drop them", () =
   send({ type: "learned", text: "learned" });
   send({ type: "complete" });
   vi.advanceTimersByTime(100);
-  send({ type: "show", mode: "listening" }); // the next dictation takes the emblem back
+  send({ type: "show", mode: "listening" });
   vi.advanceTimersByTime(COMPLETION_MS * 3);
   expect(lines()).toEqual([]);
   send({ type: "complete" });
@@ -360,7 +345,6 @@ test("a question is greeted beside the listening emblem until Raphael has heard 
   vi.advanceTimersByTime(833);
   expect(lines()).toEqual([`line:${GREETING}`]);
   expect(view.languages).toEqual(["zh-TW"]);
-  // the ring still follows the microphone: Raphael does not speak the greeting
   expect(emblem.log).toEqual(["appear", "set:listening"]);
   vi.advanceTimersByTime(60_000);
   expect(view.last).toBe(`line:${GREETING}`);
@@ -390,7 +374,6 @@ test("a muted microphone's line stands beside the listening emblem and goes once
   vi.advanceTimersByTime(10);
   expect(view.last).toBe(`line:${QUIET}`);
   send({ type: "level", value: 0.4 });
-  // the shell shows the emblem again without a line once the microphone gives sound
   send({ type: "show", mode: "listening" });
   expect(view.last).toBe("clear");
   expect(emblem.log.filter((entry) => entry === "appear")).toHaveLength(1);
@@ -518,7 +501,7 @@ test("a notice on a hidden emblem: appear, the words after the animation, vanish
   expect(view.log).toEqual([]);
 
   vi.advanceTimersByTime(832);
-  expect(view.log).toEqual([]); // the anime appear animation still plays (0.833 s)
+  expect(view.log).toEqual([]);
 
   vi.advanceTimersByTime(1);
   const duration = noticeDurationMs(ZH);
@@ -526,7 +509,7 @@ test("a notice on a hidden emblem: appear, the words after the animation, vanish
   expect(emblem.last).toBe(`speak:${(duration / 1000).toFixed(3)}`);
 
   vi.advanceTimersByTime(duration - 1);
-  expect(view.log).toEqual([`line:${ZH}`]); // the words stay for the whole duration
+  expect(view.log).toEqual([`line:${ZH}`]);
   expect(emblem.log).not.toContain("vanish");
   vi.advanceTimersByTime(1);
   expect(view.last).toBe("clear");
@@ -543,10 +526,10 @@ test("a notice on a visible emblem shows its words at once", () => {
 
 test("a notice that arrives while the emblem is appearing waits for the animation to end", () => {
   send({ type: "show", mode: "listening" });
-  vi.advanceTimersByTime(333); // half a second of the appear animation is left
+  vi.advanceTimersByTime(333);
   view.log.length = 0;
   send({ type: "notice", text: ZH });
-  expect(emblem.log).toEqual(["appear", "set:listening", "set:steady"]); // no second appear
+  expect(emblem.log).toEqual(["appear", "set:listening", "set:steady"]);
   vi.advanceTimersByTime(495);
   expect(view.log).toEqual([]);
   vi.advanceTimersByTime(10);
@@ -562,13 +545,13 @@ test("a notice that arrives while another is showing waits its turn", () => {
 
   send({ type: "notice", ...second });
   vi.advanceTimersByTime(noticeDurationMs(first.text) - 1);
-  expect(view.log).toEqual(["line:《了。》"]); // still the first one
+  expect(view.log).toEqual(["line:《了。》"]);
   expect(emblem.log.filter((l) => l === "vanish")).toEqual([]);
 
-  vi.advanceTimersByTime(1); // the first one is over...
+  vi.advanceTimersByTime(1);
   expect(view.last).toBe("clear");
-  expect(emblem.log.filter((l) => l === "vanish")).toEqual([]); // ...but the emblem stays for the next
-  vi.advanceTimersByTime(1); // (a timer made inside a timer waits at least 1 ms on the fake clock)
+  expect(emblem.log.filter((l) => l === "vanish")).toEqual([]);
+  vi.advanceTimersByTime(1);
   expect(view.last).toBe("line:《否。》");
 
   vi.advanceTimersByTime(noticeDurationMs(second.text));
@@ -583,7 +566,6 @@ test("three notices are shown one after the other, in order", () => {
   expect(emblem.log.filter((l) => l === "vanish")).toHaveLength(1);
 });
 
-// A synthetic numbered answer exercises caption paging and link removal.
 const LONG = "1. 建立範例帳號並登入測試控制台。 2. 若範例設定需要金鑰，前往「Settings → Project Settings → API Keys」複製。" +
   "[範例指南](https://example.test/setup) 3. 將測試金鑰填入範例欄位，再回到連結卡查看測試結果。" +
   "此處僅使用虛構資料，請勿填入任何真實帳號或金鑰。";
@@ -610,7 +592,7 @@ test("hide during a notice cancels it and the notices that wait", () => {
 
   const before = [...view.log];
   vi.advanceTimersByTime(60_000);
-  expect(view.log).toEqual(before); // nothing comes back
+  expect(view.log).toEqual(before);
 });
 
 test("show during a notice cancels it: dictation wins", () => {
@@ -621,12 +603,10 @@ test("show during a notice cancels it: dictation wins", () => {
 
   send({ type: "show", mode: "listening" });
   expect(view.last).toBe("clear");
-  expect(emblem.log).toEqual(["set:listening"]); // already visible
+  expect(emblem.log).toEqual(["set:listening"]);
   vi.advanceTimersByTime(60_000);
-  expect(emblem.log).toEqual(["set:listening"]); // the notice does not end with a vanish
+  expect(emblem.log).toEqual(["set:listening"]);
 });
-
-// ---- the settings ----
 
 test("settings resize the emblem and move the subtitles with it", () => {
   send(settings("on", "zh-TW", 194));
@@ -672,8 +652,6 @@ test("the line is written in the language of the settings, and an unknown langua
   vi.advanceTimersByTime(60_000);
   expect(view.languages).toEqual(["ja", "ja", "en"]);
 });
-
-// ---- Raphael speaks ----
 
 test("say writes 《prefix。text》 after the appear animation, for as long as a notice of that length", () => {
   send({ type: "say", prefix: "答", text: "台北現在 24 度，多雲。" });
@@ -756,7 +734,7 @@ test("a dictation takes the emblem from an answer", () => {
 });
 
 test("events without words show nothing, and do not wedge the page", () => {
-  send({ type: "notice" } as unknown as OverlayEvent); // the older pair of lines, or nothing
+  send({ type: "notice" } as unknown as OverlayEvent);
   send({ type: "notice", zh: ZH, ja: JA } as unknown as OverlayEvent);
   send({ type: "learned", text: "" });
   send({ type: "say", prefix: "", text: "" });
@@ -765,7 +743,7 @@ test("events without words show nothing, and do not wedge the page", () => {
   expect(view.log).toEqual([]);
   expect(emblem.log).toEqual([]);
   expect(controller.expectsPaint).toBe(false);
-  send({ type: "notice", text: ZH }); // the next one still shows
+  send({ type: "notice", text: ZH });
   vi.advanceTimersByTime(833);
   expect(lines()).toEqual([`line:${ZH}`]);
 });
@@ -775,8 +753,6 @@ test("an answer with a prefix and no text is still told: 《了。》 is a whole
   vi.advanceTimersByTime(833);
   expect(lines()).toEqual(["line:《了。》"]);
 });
-
-// ---- a question ----
 
 const QUESTION = "《問。要把這段文字複製到剪貼簿嗎？》";
 type Ask = Extract<OverlayEvent, { type: "ask" }>;
@@ -791,7 +767,6 @@ const ask = (more: Partial<Ask> = {}): OverlayEvent => ({
   timeout_ms: 30_000,
   ...more,
 });
-/** A question with its buttons on screen, and the logs emptied. */
 const asked = (more: Partial<Ask> = {}) => {
   send(ask(more));
   vi.advanceTimersByTime(833);
@@ -802,7 +777,7 @@ const asked = (more: Partial<Ask> = {}) => {
 test("a question shows its line and its two buttons once the emblem has appeared", () => {
   send(ask());
   expect(emblem.log).toEqual(["appear", "set:steady"]);
-  expect(view.log).toEqual(["clear"]); // whatever was on screen goes
+  expect(view.log).toEqual(["clear"]);
   expect(controller.expectsPaint).toBe(true);
   vi.advanceTimersByTime(832);
   expect(view.log).toEqual(["clear"]);
@@ -868,8 +843,6 @@ test("NO is a click too, and it is the same for T3", () => {
   expect(view.log).toEqual(["choice:no", "ask-hide", "clear"]);
 });
 
-// The YES of a question that cannot be undone was a press
-// held for 0.6 s with a line filling under it; one press answers it now, as every other.
 test("YES of a T3 question is one click too, answered once, with no hold in between", () => {
   asked({ tier: "T3" });
   controller.clickAsk("yes");
@@ -882,7 +855,7 @@ test("YES of a T3 question is one click too, answered once, with no hold in betw
 
 test("the controller has no hold left: no timer waits after a question is asked, and no hold method exists", () => {
   asked({ tier: "T3" });
-  expect(vi.getTimerCount()).toBeGreaterThan(0); // the question's own time limit
+  expect(vi.getTimerCount()).toBeGreaterThan(0);
   const before = vi.getTimerCount();
   controller.clickAsk("yes");
   expect(vi.getTimerCount()).toBeLessThanOrEqual(before);
@@ -1018,7 +991,7 @@ test("the answer to a question comes before the learned words that waited", () =
 });
 
 test("a question nobody replaced is let go when its time and a little more are up", () => {
-  asked({ timeout_ms: 5000 }); // 833 ms went by while the emblem appeared
+  asked({ timeout_ms: 5000 });
   vi.advanceTimersByTime(5000 + 1500 - 833 - 1);
   expect(view.log).toEqual([]);
   vi.advanceTimersByTime(1);
@@ -1059,7 +1032,7 @@ test("the timer of a question that was replaced does not let go of the one that 
   asked({ timeout_ms: 1000 });
   send(ask({ id: "c2", timeout_ms: 60_000 }));
   vi.advanceTimersByTime(5000);
-  expect(view.log.filter((entry) => entry === "ask-hide")).toEqual(["ask-hide"]); // only the replaced one
+  expect(view.log.filter((entry) => entry === "ask-hide")).toEqual(["ask-hide"]);
   expect(view.log.filter((entry) => entry.startsWith("ask:"))).toEqual(["ask:是|否|T2"]);
 });
 
@@ -1075,9 +1048,6 @@ test("other events leave a question alone", () => {
   expect(confirm).toHaveBeenCalledExactlyOnceWith("c1", true);
 });
 
-// ---- the waiting lines: a question being thought about ----
-
-// The app sends the phrase book of the interface language with the quiet thought; the page only rotates it.
 const BOOKS: Record<"zh-TW" | "en" | "ja", string[]> = {
   "zh-TW": ["《告。解析中……》", "《告。並列演算中……》", "《告。檢索最適解……》", "《告。思考加速中……》", "《告。整理情報中……》"],
   ja: ["《告。解析を実行中……》", "《告。並列演算を実行中……》", "《告。最適解を検索中……》", "《告。思考を加速中……》"],
@@ -1085,16 +1055,13 @@ const BOOKS: Record<"zh-TW" | "en" | "ja", string[]> = {
 };
 const BOOK = BOOKS["zh-TW"];
 
-/** A question that was heard: greeted, then released into quiet thinking with the phrase book. */
 const thinkQuietly = (...rest: [lines?: unknown]) => {
-  const lines = rest.length > 0 ? rest[0] : BOOK; // `undefined` is a book too: the app sent none
+  const lines = rest.length > 0 ? rest[0] : BOOK;
   send({ type: "show", mode: "listening", line: GREETING });
   vi.advanceTimersByTime(833);
   send({ type: "mode", mode: "thinking", quiet: true, lines } as OverlayEvent);
 };
-/** The lines shown so far, hiding included. */
 const shown = (): string[] => view.waitings.filter((text): text is string => text !== null);
-/** A `random` that walks through 0 to 1 by a step that is no divisor of a phrase book. */
 const walking = (): (() => number) => {
   let n = 0;
   return () => (n++ * 0.137) % 1;
@@ -1106,7 +1073,6 @@ test("quiet thinking drops the greeting and starts a line at once, in the captio
   expect(shown()).toHaveLength(1);
   expect(BOOK).toContain(view.waiting);
   expect(view.waitingLanguages).toEqual(["zh-TW"]);
-  // a waiting line is no subtitle and no percentage, and the emblem does not speak it
   expect(lines()).toEqual([`line:${GREETING}`]);
   expect(view.percentages.filter((percent) => percent !== null)).toEqual([]);
   expect(emblem.log).not.toContainEqual(expect.stringMatching(/^speak:/));
@@ -1124,7 +1090,6 @@ test("the line changes every 1.5 s, never to the one it was", () => {
   const all = shown();
   expect(all).toHaveLength(102);
   all.slice(1).forEach((text, i) => expect(text).not.toBe(all[i]));
-  // a `random` that always says the same still never repeats a line
   expect(new Set(all).size).toBe(2);
 });
 
@@ -1198,7 +1163,6 @@ test.each([
 test("what in the book is not a line is left out", () => {
   thinkQuietly(["", 5, "《告。解析中……》", null]);
   vi.advanceTimersByTime(WAITING_LINE_MS * 5);
-  // a book of one line has no other line to change to
   expect(shown()).toEqual(Array(6).fill("《告。解析中……》"));
 });
 
@@ -1289,8 +1253,6 @@ test("levels and settings leave the lines going", () => {
   expect(shown()).toHaveLength(3);
 });
 
-// ---- a question with a third answer ----
-
 test("a question with the third answer shows three buttons", () => {
   send(ask({ tier: "T3", yes: "允許一次", no: "不要", always: "一律允許" }));
   vi.advanceTimersByTime(833);
@@ -1340,8 +1302,6 @@ test("a third answer that could not be sent can be given again", async () => {
   expect(confirm).toHaveBeenCalledTimes(2);
 });
 
-// ---- Raphael operates an app ----
-
 const OPERATE = "《告。操作中：點擊「七」》";
 
 test("operate shows the emblem in the operating mode with the line in the caption's place", () => {
@@ -1350,7 +1310,6 @@ test("operate shows the emblem in the operating mode with the line in the captio
   expect(view.waiting).toBe(OPERATE);
   expect(view.waitingLanguages).toEqual(["zh-TW"]);
   expect(controller.expectsPaint).toBe(true);
-  // static: the line does not rotate, and nothing else is written
   vi.advanceTimersByTime(WAITING_LINE_MS * 5);
   expect(view.waitings).toEqual([OPERATE]);
   expect(view.overlaps).toEqual([]);

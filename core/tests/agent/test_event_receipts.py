@@ -1,4 +1,3 @@
-"""Routine confirmations describe the schedule the owner actually saved."""
 import pytest
 
 from raphael_core.agent.public_events import event_record, event_text

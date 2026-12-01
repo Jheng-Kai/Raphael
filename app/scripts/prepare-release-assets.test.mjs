@@ -15,7 +15,6 @@ const env = {
   GITHUB_REPOSITORY: "Jheng-Kai/Raphael", GITHUB_WORKFLOW: "Build Windows release", GITHUB_RUN_ID: "4242",
   GITHUB_RUN_ATTEMPT: "2", GITHUB_SERVER_URL: "https://github.com", ImageOS: "win25", ImageVersion: "20260901.1",
 };
-// Fixed tools, so that no test starts npm, rustc, cargo or uv: a busy runner took 26 s to start them.
 const tools = { node: "v22.17.0", npm: "10.9.2", "tauri cli": "2.12.3", nsis: "v3.13" };
 const workflow = readFileSync(join(scripts, "..", "..", ".github", "workflows", "release.yml"), "utf8").replace(/\r\n/g, "\n");
 const workflowStep = name => workflow.split(`      - name: ${name}\n`)[1]?.split(/\n(?:      (?:- name:|#)|  (?:[a-z][\w-]*:|#))/)[0];
@@ -39,7 +38,6 @@ function inputs() {
 
 const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
 
-// These tests start Windows PowerShell and the Tauri signer; a cold CI runner needs more than 5 s.
 describe("release assets", { timeout: 30_000 }, () => {
   it("publishes from the built commit and refuses an existing tag pointing elsewhere", () => {
     const step = workflowStep("Publish verified release assets");
@@ -256,7 +254,6 @@ ${workflowRun("Prepare release assets and checksums")}
     const calls = result.stdout.split(/\r?\n/).filter(line => line.startsWith("CALL:")).map(line => JSON.parse(line.slice(5)));
     const signed = mode === "signed";
     expect(calls).toHaveLength(signed ? 3 : 2);
-    // PowerShell consumes the standalone -- for a function; the native command retains it.
     const pubkeyConfig = join(root, "updater-pubkey.conf.json");
     expect(calls[0].argv).toEqual(["scripts/tauri.mjs", "build", "--config", "src-tauri/tauri.release.conf.json", "--config", signed ? pubkeyConfig : "src-tauri/tauri.release-no-updater.conf.json", "--bundles", "nsis", "--ci", "--locked"]);
     if (signed) expect(JSON.parse(readFileSync(pubkeyConfig, "utf8"))).toEqual({ plugins: { updater: { pubkey: publicKey } } });
@@ -288,7 +285,6 @@ ${workflowRun("Prepare release assets and checksums")}
     const bytes = readFileSync(join(output, "SHA256SUMS.txt"));
     const text = bytes.toString("utf8");
 
-    // With CRLF, `sha256sum -c` looks for "file\r" and fails.
     expect(bytes.includes(0x0d)).toBe(false);
     expect(text.endsWith("\n")).toBe(true);
     const lines = text.trimEnd().split("\n");
@@ -343,7 +339,6 @@ tools:
   });
 
   it("collects tool versions without failing when a tool is missing", () => {
-    // spawnSync as the tools would answer it: a version on the first line, an exit code, or no such program.
     const started = [];
     const run = (command, args, options = {}) => {
       started.push([command, ...args, ...(options.shell ? ["(in a shell)"] : [])].join(" "));
@@ -360,7 +355,6 @@ tools:
     expect(found).toMatchObject({
       node: process.version, npm: "10.9.2", rustc: "rustc 1.98.0 (88d9e12ae 2026-08-18)", cargo: "unavailable", uv: "unavailable", nsis: "unavailable",
     });
-    // npm is npm.cmd on Windows, which only a shell starts; NSIS is asked only when Tauri downloaded it.
     expect(started).toEqual(["npm --version (in a shell)", "rustc --version", "cargo --version", "uv --version"]);
 
     const { root } = inputs();
@@ -374,7 +368,6 @@ tools:
   it("works from the command line and rejects unknown or missing arguments", () => {
     const { installer, notices, output } = inputs();
 
-    // One real start of the script: a bad argument fails before any tool is asked for its version.
     const bad = spawnSync(process.execPath, [join(scripts, "prepare-release-assets.mjs"), "--installer", installer, "--bogus", "x"], { encoding: "utf8" });
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain("Usage:");

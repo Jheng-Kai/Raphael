@@ -1,23 +1,3 @@
-"""Dictation cleanup: a language model tidies what speech-to-text heard.
-
-The model only cleans. It fixes words that speech-to-text misheard, removes fillers, keeps the
-final version of a self-correction, adds punctuation, paragraphs and numbered lists, and sets the
-tone for the app the text goes to. Failures retain recovery text and an explicit reason.
-When the selected model is missing, dictation delivers that text and notifies the window.
-
-A dictation may be as long as the user speaks. One that is longer than CLEANUP_CHUNK_CHARS is cut
-at the ends of its sentences into pieces (`split_for_cleanup`), which are cleaned side by side and
-joined again in order, each followed by the spaces or line breaks it was cut at (`join_parts`), so
-no reply has to be longer than a model can write and no paragraph runs into the next. A piece whose
-cleanup fails makes the whole result unsuccessful, so partially raw text is never marked cleaned.
-Each request sees bounded neighboring context to resolve corrections across a cut.
-
-Nothing here logs the dictated text, the model's reply, the dictionary or a key. A failure is
-logged by its model, kind and status (only model and kind for truncated output), or its type,
-never with its message, its cause or a traceback: those could hold anything, the text of the key
-store included.
-"""
-
 import asyncio
 import functools
 import json
@@ -49,44 +29,14 @@ CLEANUP_SCHEMA = {
 }
 
 
-# Every dictation is cleaned by the model, however short. Which word is a filler or a correction
-# cue depends on the language spoken, so nothing short of the model can tell that a sentence is
-# already clean: a test of length and marks pasted "Um I think so." as it was heard, and a list of
-# words would be a rule of one language.
-
-
 def timeout_for(audio_seconds: float) -> float:
-    """Seconds to wait for the cleanup of `audio_seconds` of speech: 10, plus 1 for every 3 of
-    audio, with no ceiling.
-
-    Every dictation is meant to be cleaned, however long: the limit is only there for a model that
-    hangs. The reply grows with what was said, and a slow provider writes a few dozen tokens a
-    second, so a long dictation needs many seconds; a tight limit (3 s, plus 1 for every 20 s of
-    audio) would paste long dictations raw, and so would a ceiling (it was 90 s, which a dictation
-    of a few minutes outgrows). dictation.stop leaves room for this in the shell's wait, which
-    grows with the recording the same way (core_process.rs `dictation_stop_timeout`)."""
     return 10.0 + audio_seconds / 3.0
 
 
-# The longest piece of a dictation that one cleanup call is given; a longer dictation is cut into
-# pieces of at most this many characters, which are cleaned side by side and joined again. A
-# reply may be 1.5 times what it cleans and 20 characters more (`reply_length_limit`), and the call
-# allows twice the characters in tokens (`max_tokens_for`): 3064 tokens for 1500 characters, where
-# a character of Chinese is about one token and one of English a quarter of one. That is inside
-# a 4096-token output window. The pieces are also cleaned side by side, so an hour of speech does not wait for one
-# reply of tens of thousands of tokens. A piece is still long enough for the model to see what it
-# is about: five minutes of Chinese, or ten of English. A dictation up to that length is one piece,
-# cleaned in one call as it always was.
 CLEANUP_CHUNK_CHARS = 1500
-# How many pieces of one dictation are cleaned at a time: an hour of speech is a dozen or more, and
-# OpenRouter should not get them all at once from one user.
 CLEANUP_CONCURRENCY = 4
-# Context is input only; it never increases the piece's output allowance.
 CLEANUP_CONTEXT_CHARS = 600
 
-# Where a dictation may be cut, best first: after the end of a sentence (and a closing quote or
-# bracket), after a clause, at a space. A piece that none of them cuts short enough is cut at the
-# limit itself. Whatever follows a cut (the spaces after a full stop) stays with the piece before.
 _CUTS = (
     re.compile(r"(?:[。！？!?…\n]+|\.(?=\s))[」』）)\"'”’]*\s*"),
     re.compile(r"[，、,;；：:]\s*"),
@@ -95,7 +45,6 @@ _CUTS = (
 
 
 def _cut_after(text: str, pattern: re.Pattern[str]) -> list[str]:
-    """`text` cut after each match of `pattern`; nothing is lost."""
     parts: list[str] = []
     start = 0
     for match in pattern.finditer(text):
@@ -108,7 +57,6 @@ def _cut_after(text: str, pattern: re.Pattern[str]) -> list[str]:
 
 
 def _pieces(text: str, limit: int, level: int = 0) -> list[str]:
-    """`text` as pieces of at most `limit` characters, cut at the best place there is (`_CUTS`)."""
     if len(text) <= limit:
         return [text]
     if level == len(_CUTS):
@@ -120,14 +68,6 @@ def _pieces(text: str, limit: int, level: int = 0) -> list[str]:
 
 
 def split_for_cleanup(text: str, limit: int = CLEANUP_CHUNK_CHARS) -> list[str]:
-    """`text` as the pieces the cleanup is given, in order: sentences put together into pieces of
-    at most `limit` characters each (see CLEANUP_CHUNK_CHARS), besides the spaces and line breaks
-    a piece ends with. A text within the limit is one piece, itself.
-
-    Nothing is lost: joined, the pieces are `text` again. What a piece was cut at (the space after
-    a full stop, the break between two paragraphs) stays at its end, so that the pieces can be
-    joined as they were after they are cleaned (`join_parts`). No piece starts with a space or is
-    nothing but spaces."""
     if len(text) <= limit:
         return [text]
     chunks: list[str] = []
@@ -139,12 +79,12 @@ def split_for_cleanup(text: str, limit: int = CLEANUP_CHUNK_CHARS) -> list[str]:
         current += piece
     chunks.append(current)
     pieces: list[str] = []
-    lead = ""  # the spaces the text starts with, until its first words
+    lead = ""
     for chunk in chunks:
         words = chunk.lstrip()
         space = chunk[: len(chunk) - len(words)]
         if pieces:
-            pieces[-1] += space  # spaces at the start of a piece end the one before
+            pieces[-1] += space
         else:
             lead += space
         if words:
@@ -153,60 +93,31 @@ def split_for_cleanup(text: str, limit: int = CLEANUP_CHUNK_CHARS) -> list[str]:
 
 
 def separator_after(piece: str) -> str:
-    """The spaces and line breaks `piece` ends with: what it was cut at."""
     return piece[len(piece.rstrip()) :]
 
 
 def build_user_message(raw: str) -> str:
-    """The user message of a cleanup call: the dictated text, marked as a transcript to clean."""
     return f"<transcript>\n{raw}\n</transcript>"
 
 
 def max_tokens_for(raw: str) -> int:
-    """The most tokens a cleanup of `raw` may take: twice its length, and room for the JSON."""
     return max(256, 2 * len(raw) + 64)
 
 
 def reply_length_limit(raw: str) -> float:
-    """The longest reply, in characters, that counts as a cleanup of `raw`.
-
-    A cleanup adds punctuation and the numbers of a list, so it may run longer than what was said.
-    """
     return 1.5 * len(raw) + 20
 
 
 def reply_length(text: str) -> int:
-    """The length of a reply as the length rule counts it: the characters of `text` without the
-    spaces around it and without line breaks. A list or paragraphs put things on lines of their
-    own, and those breaks are structure, not words of the model's own."""
     return len(text.strip().replace("\r", "").replace("\n", ""))
 
 
-# The length rule cannot catch a short answer to a short question ("Paris." for "what is the
-# capital of France"), so a reply is also compared with the dictation for what they have in common.
-# A cleanup keeps the words that were said: it drops fillers and restarts, adds punctuation and
-# numbers, and fixes some spellings, so most of its character pairs (two letters side by side) were
-# in the dictation. An answer, a translation or a refusal has hardly any. Only letters count: both
-# texts are made Simplified Chinese in lower case, without punctuation, digits, spaces or list
-# markers, and no pair runs across a line break of the reply. The dictation is often Mainland
-# wording in Simplified characters and the cleanup Taiwan wording in Traditional ones (the prompt
-# asks for it: 软件 and 内存 become 軟體 and 記憶體), so the share is the better of two conversions
-# to Simplified, one by characters (資料 is 资料) and one by words (軟體 is 软件). A dictation of
-# fewer than OVERLAP_MIN_LETTERS letters has too few pairs to say anything, and is not compared. The
-# letters of a number written in Chinese do not count for that: the model may write 零九一二三 as
-# digits, and a reply without letters would then look unrelated.
 OVERLAP_MIN_LETTERS = 8
-# A reply must have at least this share of its pairs in the dictation. Set from the cleanups the
-# eval cases ask for and the answers they are meant to catch (tests/brain/test_cleanup_overlap.py):
-# a good cleanup shares 0.44 at the least, for a dictation of three product names that all had to
-# be fixed, and 0.59 for one full of mishearings; the answers share 0.36 at the most, and the short
-# ones the length rule misses, 0.33.
 MIN_OVERLAP = 0.4
 _CHINESE_NUMERALS = frozenset("〇零一二三四五六七八九十百千萬万億亿兩两")
 
 
 def _letters(text: str, convert: Callable[[str], str]) -> str:
-    """The letters of `text`, converted by `convert` and in lower case."""
     return "".join(char for char in convert(text).casefold() if char.isalpha())
 
 
@@ -215,8 +126,6 @@ def _pairs(letters: str) -> list[str]:
 
 
 def _share(heard: str, reply: str, convert: Callable[[str], str]) -> float:
-    """The share of the pairs of `reply`, line by line, that `heard` has too, both converted by
-    `convert`; 0 for a reply without a pair."""
     heard_pairs = set(_pairs(_letters(heard, convert)))
     reply_pairs = [pair for line in reply.splitlines() for pair in _pairs(_letters(line, convert))]
     if not reply_pairs:
@@ -225,10 +134,6 @@ def _share(heard: str, reply: str, convert: Callable[[str], str]) -> float:
 
 
 def content_overlap(heard: str, reply: str) -> float | None:
-    """The share of the character pairs of `reply` that `heard` has too, from 0 to 1, by the
-    better of the two conversions to Simplified; None when `heard` has fewer than
-    OVERLAP_MIN_LETTERS letters that are no Chinese numerals, so that there is nothing to compare.
-    A reply without a pair has no share: 0."""
     dictated = _letters(heard, to_simplified)
     if sum(char not in _CHINESE_NUMERALS for char in dictated) < OVERLAP_MIN_LETTERS:
         return None
@@ -236,14 +141,6 @@ def content_overlap(heard: str, reply: str) -> float | None:
 
 
 def suspicion(raw: str, text: str) -> str | None:
-    """Why `text`, the model's reply to the cleanup of `raw`, is no cleanup; None if it passes.
-
-    "empty": nothing at all. "too_long": longer than `reply_length_limit(raw)` as `reply_length`
-    counts it, which means the model wrote something of its own. "unrelated": with a share of
-    character pairs in `raw` under MIN_OVERLAP (`content_overlap`), which means the reply says
-    something else than the dictation did, most likely an answer to it. The reply is judged as the
-    model wrote it, before the normalization that follows.
-    """
     if not text.strip():
         return "empty"
     if reply_length(text) > reply_length_limit(raw):
@@ -253,7 +150,6 @@ def suspicion(raw: str, text: str) -> str | None:
 
 
 def is_suspicious_reply(raw: str, text: str) -> bool:
-    """Whether `text`, the model's reply to the cleanup of `raw`, is no cleanup (`suspicion`)."""
     return suspicion(raw, text) is not None
 
 
@@ -267,12 +163,9 @@ def _prompt_template() -> str:
 
 
 def _one_line(text: str) -> str:
-    """`text` with each line break turned into a space, so that it stays on one line."""
     return " ".join(text.splitlines()).strip()
 
 
-# The kind of app each process is, by its name in lower case, so that the model can set the tone: a Windows process
-# name, or on a Mac the app's bundle identifier (the shell lowercases it, paste/macos.rs).
 _APP_KINDS = {
     "chat": (
         "jp.naver.line.mac",
@@ -312,7 +205,7 @@ _APP_KINDS = {
         "com.apple.notes",
         "com.apple.iwork.pages",
         "outlook.exe",
-        "olk.exe",  # the new Outlook
+        "olk.exe",
         "winword.exe",
         "thunderbird.exe",
         "onenote.exe",
@@ -322,7 +215,7 @@ _APP_KINDS = {
     "code editor or terminal": (
         "com.microsoft.vscode",
         "com.microsoft.vscodeinsiders",
-        "com.todesktop.230313mzl4w4u92",  # Cursor
+        "com.todesktop.230313mzl4w4u92",
         "com.exafunction.windsurf",
         "dev.zed.zed",
         "com.apple.dt.xcode",
@@ -351,13 +244,10 @@ _APP_KINDS = {
     ),
 }
 _KIND_OF_APP = {name: kind for kind, names in _APP_KINDS.items() for name in names}
-# A process name is short; anything longer is cut, so that it stays a label.
 _TARGET_APP_MAX = 80
 
 
 def describe_target_app(target_app: str | None) -> str:
-    """The target app as the prompt names it: the process name on one line, at most 80
-    characters, and its kind when it is a known one ("LINE.exe (chat)"); "unknown" without one."""
     name = _one_line(target_app or "")[:_TARGET_APP_MAX].strip()
     if not name:
         return "unknown"
@@ -365,8 +255,6 @@ def describe_target_app(target_app: str | None) -> str:
     return f"{name} ({kind})" if kind else name
 
 
-# How each language's text is written, for the languages whose variants differ in script, usage or
-# spelling. One sentence each, put after the prompt's rule on names, in the order of the languages.
 _SCRIPT_RULES = {
     "zh-TW": (
         "Write Chinese in Traditional characters with Taiwan usage (軟體, 程式, 資料, 視窗),"
@@ -396,48 +284,26 @@ _SCRIPT_RULES = {
 
 
 def describe_languages(languages: Sequence[str]) -> str:
-    """The user's languages as the prompt names them, in their order:
-    "繁體中文（台灣）, English (United States)"."""
     return ", ".join(display_name(language) for language in languages)
 
 
 def script_rules(languages: Sequence[str]) -> str:
-    """The sentences that say how the chosen variants are written, each after a space, put after the
-    prompt's rule on names and spelling; empty when no chosen language has such a rule."""
     return "".join(f" {_SCRIPT_RULES[item]}" for item in languages if item in _SCRIPT_RULES)
 
 
-# Worked examples in the speaker's own languages. The template itself is in no one language; a
-# small model still learns what a filler or a list looks like in a language best from that
-# language's own examples, so each chosen language adds its file, cleanup_examples.<subtag>.md.
-# They are data: a language is supported by adding its file, never by a rule in code. Every
-# language the settings offer has one, and a missing one is an error (`_examples_for`), as a
-# missing prompt is. Mainland Chinese takes the Chinese examples in Simplified characters,
-# character by character, so those examples use words both regions write alike.
 _EXAMPLES_FILE = "cleanup_examples.{}.md"
 _SETTINGS_SUBTAGS = frozenset(code.split("-", 1)[0].lower() for code in LANGUAGE_IDS)
-# How many of the chosen languages bring their examples, in the order of the setting, which is the
-# order of priority. A language past them still has its name and how it is written in the prompt.
-# With this, the prompt before the dictionary stays under PROMPT_MAX_BASE_CHARS for every choice the
-# settings allow (up to five languages).
 EXAMPLE_LANGUAGES = 3
-# The template grew for long dictation (paragraphs, sentences cut at pauses, typed phrasing): the
-# worst choice is about 8,500 characters, so the bound is 9,000.
 PROMPT_MAX_BASE_CHARS = 9_000
 
 
 @functools.cache
 def _examples_for(subtag: str) -> str:
-    """The example lines of one language subtag ("zh", "en", "ja"). FileNotFoundError when its file
-    is missing: a cleanup without the examples it was written with fails, and says why."""
     path = resources.files("raphael_core.brain.prompts").joinpath(_EXAMPLES_FILE.format(subtag))
     return path.read_text(encoding="utf-8").strip()
 
 
 def language_examples(languages: Sequence[str]) -> str:
-    """The example lines for the first EXAMPLE_LANGUAGES of the chosen languages, in their order,
-    each language once. A code the settings do not offer (a comparison case may name one) has
-    none."""
     blocks: list[str] = []
     seen: set[str] = set()
     for code in languages:
@@ -454,19 +320,12 @@ def language_examples(languages: Sequence[str]) -> str:
 
 _PLACEHOLDER = re.compile(r"\{(dictionary|target_app|languages|script_rules|language_examples)\}")
 
-# The dictionary in the prompt is cut off, so that a dictionary of hundreds of words (learned ones
-# pile up, up to three a dictation) cannot make each cleanup slower and dearer, or bury the rules
-# of the prompt. It is cut off at the end of the order the caller gives, which puts the words the
-# user chose first (`DictionaryStore.hint_words`): at most this many words, each with at most this
-# many of the forms it is heard as, and at most this many characters in all. A word that would
-# take the block past the characters is left out, and the later ones are still tried.
 PROMPT_MAX_WORDS = 100
 PROMPT_MAX_FORMS = 5
 PROMPT_MAX_CHARS = 4_000
 
 
 def _forms_by_word(replacements: Sequence[tuple[str, str]]) -> dict[str, list[str]]:
-    """The `(misheard, word)` pairs as each word's forms, on one line each, in their order."""
     forms: dict[str, list[str]] = {}
     for misheard, word in replacements:
         form = _one_line(misheard)
@@ -478,10 +337,6 @@ def _forms_by_word(replacements: Sequence[tuple[str, str]]) -> dict[str, list[st
 def dictionary_spans(
     words: Sequence[str], replacements: Sequence[tuple[str, str]], heard: str
 ) -> dict[str, list[str]]:
-    """The dictionary words that `heard` may hold misheard, each with those parts of it
-    (`mishearing.misheard_spans`), in the order of `words`. `words` and `replacements` are what
-    `DictionaryStore.hint_words()` and `hint_forms()` return. Empty when the transcript writes every
-    word of the dictionary as the dictionary does: then the cleanup has nothing to correct for it."""
     forms = _forms_by_word(replacements)
     lines = [_one_line(word) for word in words]
     found: dict[str, list[str]] = {}
@@ -504,41 +359,10 @@ def build_system_prompt(
     heard: str | None = None,
     template: str | None = None,
 ) -> str:
-    """The system prompt with the user's languages, dictionary and the target app filled in.
-
-    `languages` is the `languages` setting: the prompt names them in that order and says how the
-    chosen Chinese and English variants are written (`script_rules`). The same arguments always
-    give the same prompt.
-
-    `template` lets offline comparisons use a candidate with the same field rendering;
-    omitted, the app continues to use the packaged cleanup_system.md.
-
-    `target_app` is the process name of the window the text goes to, written as
-    `describe_target_app` does. It is in the system prompt, never inside the transcript, so it
-    cannot pass for something the speaker said.
-
-    `words` are the dictionary's words and `replacements` its `(misheard, word)` pairs, as
-    `DictionaryStore.hint_words()` and `hint_forms()` return them: the replacement rules, and the
-    forms the brain has only seen in corrections so far, which the model reads in context. There
-    is one line per word, in the order of `words`, and a word that speech-to-text tends to get
-    wrong also lists how it comes out, in the order of `replacements`. An empty dictionary is
-    written as (empty). A line break inside a word becomes a space, and a blank word or form is left
-    out. The block is cut off at the end of `words` (PROMPT_MAX_WORDS, PROMPT_MAX_FORMS and
-    PROMPT_MAX_CHARS above).
-
-    `heard` is the transcript the prompt is for. Given, the block leaves out the words it cannot
-    hold (`mishearing.may_be_heard_in`): a Latin word with nothing like it in a Chinese or Japanese
-    transcript only invites the model to translate what was said into it. Those words do not count
-    towards the cut-off. A word that the transcript may hold misheard (`dictionary_spans`) also
-    names those parts of the transcript ("maybe misheard here as").
-
-    The labels of the block are plain English and ASCII punctuation, the language of the rules,
-    so that the block reads the same whichever languages the user speaks.
-    """
     misheard_forms = _forms_by_word(replacements)
     spans = {} if heard is None else dictionary_spans(words, replacements, heard)
     lines: list[str] = []
-    size = 0  # the characters of the lines, a line break after each
+    size = 0
     for word in map(_one_line, words):
         if not word:
             continue
@@ -566,26 +390,17 @@ def build_system_prompt(
         "script_rules": script_rules(languages),
         "language_examples": language_examples(languages),
     }
-    # One pass of re.sub, not str.format or one str.replace after another: the prompt has braces
-    # of its own (the JSON of the reply), and a word or an app name may look like a placeholder.
     return _PLACEHOLDER.sub(lambda match: values[match.group(1)], _prompt_template() if template is None else template)
 
 
 @dataclass(frozen=True)
 class CleanedPart:
-    """One piece of a dictation that was cleaned in pieces."""
-
-    text: str  # the piece as the model cleaned it
+    text: str
     cleaned: bool
-    # The spaces or line breaks that followed the piece in the dictation, where it was cut: the
-    # joined text keeps them (`join_parts`). Empty after the last piece.
     after: str = ""
 
 
 def join_parts(parts: Sequence[CleanedPart]) -> str:
-    """The parts of a dictation as one text: each followed by what it was cut at, so that a
-    paragraph break, or the space between two sentences, is where it was. A list continuing
-    across a cut keeps separate item lines and consecutive numbering."""
     joined = ""
     after = ""
     for part in parts:
@@ -615,22 +430,16 @@ def join_parts(parts: Sequence[CleanedPart]) -> str:
 
 @dataclass
 class CleanupResult:
-    text: str  # cleaned delivery text, or recovery text when cleanup failed
-    cleaned: bool  # true only when every piece was cleaned
-    # None on success; otherwise the first failure, including a failed piece of a long dictation.
+    text: str
+    cleaned: bool
     fallback_reason: str | None
-    model: str | None  # the model that answered; None when none did
-    cost_usd: float  # always a number the history can store: 0 or more, and finite; all calls
-    llm_ms: int  # how long the model was waited for; 0 when it was not asked
-    # Every cleaned piece, in order (`text` is them joined). Empty on failure or for one piece.
+    model: str | None
+    cost_usd: float
+    llm_ms: int
     parts: tuple[CleanedPart, ...] = ()
 
 
 def _bodies(chunks: Sequence[tuple[str, str]]) -> list[tuple[str, str, str]]:
-    """The pieces of a long dictation as (raw, heard, after): the raw and heard text without the
-    spaces around them, which is what the model is given and what a fallback keeps, and what the
-    piece was cut at (`separator_after` of the raw text), which the join puts back. A piece with
-    nothing to clean is left out; when it is only spaces, they go to the piece before."""
     bodies: list[tuple[str, str, str]] = []
     for raw, heard in chunks:
         if raw.strip() and heard.strip():
@@ -638,7 +447,7 @@ def _bodies(chunks: Sequence[tuple[str, str]]) -> list[tuple[str, str, str]]:
         elif bodies and not raw.strip():
             last_raw, last_heard, after = bodies[-1]
             bodies[-1] = (last_raw, last_heard, after + raw)
-    if bodies:  # the end of the dictation is the end of the text, not a separator
+    if bodies:
         last_raw, last_heard, _ = bodies[-1]
         bodies[-1] = (last_raw, last_heard, "")
     return bodies
@@ -647,7 +456,6 @@ def _bodies(chunks: Sequence[tuple[str, str]]) -> list[tuple[str, str, str]]:
 def _fallback(
     raw: str, reason: str, *, model: str | None = None, cost_usd: float = 0.0, llm_ms: int = 0
 ) -> CleanupResult:
-    """The result that hands back the raw text, for `reason`."""
     return CleanupResult(
         text=raw,
         cleaned=False,
@@ -659,7 +467,6 @@ def _fallback(
 
 
 def _unexpected(raw: str, exc: Exception, llm_ms: int = 0) -> CleanupResult:
-    """The fallback for a failure nobody planned for. Only the type of `exc` is logged."""
     logger.warning("Cleanup failed unexpectedly, using the raw text: %s", type(exc).__name__)
     return _fallback(raw, "error:unexpected", llm_ms=llm_ms)
 
@@ -669,22 +476,10 @@ def _elapsed_ms(started: float) -> int:
 
 
 def _usable_cost(cost: float) -> float:
-    """`cost`, or 0.0 when it cannot be one. SpendTracker refuses a cost that is negative or not
-    finite, and the history table cannot store a nan."""
     return cost if math.isfinite(cost) and cost >= 0 else 0.0
 
 
 class CleanupService:
-    """Cleans dictated text with the model chosen in the settings.
-
-    `has_key` says whether an OpenRouter key is stored. `timeout_fn` gives the seconds to wait for
-    the cleanup of so many seconds of speech. `on_result` hears how each call to the model went,
-    so that the status of OpenRouter can follow: None when the model answered (even if what it
-    said was no cleanup), the OpenRouterError when the call failed, and an OpenRouterError of kind
-    "timeout" (status 0) when no answer came in time. It hears nothing when the model was not
-    asked, nor of an unexpected error, and a failure of its own changes nothing.
-    """
-
     def __init__(
         self,
         client: ModelProvider,
@@ -716,35 +511,6 @@ class CleanupService:
         is_cancelled: Callable[[], bool] | None = None,
         system_suffix: str = "",
     ) -> CleanupResult:
-        """Cleaned text, or unsuccessful recovery text with its failure reason.
-
-        `raw` is retained for recovery when cleanup fails. `heard` is what the model reads: the
-        speech-to-text result before OpenCC, so that the model is not fed conversion errors such
-        as 隻要 for 只要; it is `raw` unless given. `target_app` is the process name of the window
-        the text goes to, named in the system prompt so that the tone can follow it.
-
-        A long dictation comes as `chunks`: the (raw, heard) of each of its pieces, in order, as
-        `split_for_cleanup` cut it, each with what it was cut at at its end. Each piece is a call
-        of its own, CLEANUP_CONCURRENCY at a time, judged and paid for by itself; the model is
-        given it without the spaces around it, and the pieces are joined again in order, each
-        followed by what it was cut at (`join_parts`).
-        Any failed piece makes the entire result unsuccessful, with the whole raw text retained
-        for recovery and the first failure reason. Without caller-supplied chunks, long `heard`
-        text is split here too, so direct callers cannot exceed the per-request output budget.
-
-        Blank text is "empty", an unselected model is "no_model", and a disconnected source is
-        "no_key". Then the model is asked, and the raw text
-        stays when it does not answer in time ("timeout"), when the call fails (f"error:{kind}"),
-        or when its answer is no cleanup of the text: nothing, longer than 1.5 times what it read
-        plus 20 characters (line breaks not counted), or with too few character pairs in common
-        with it (`suspicion`); that is "suspicious". Anything else that goes wrong is
-        "error:unexpected".
-
-        Each piece uses the selected model and its full timeout.
-
-        `system_suffix` is put after the system prompt of every call. The tidy key uses it to say
-        that the text was typed, not spoken (`tidy.TIDY_ADDENDUM`); a dictation gives none.
-        """
         if not raw.strip():
             return _fallback(raw, "empty")
         try:
@@ -754,7 +520,6 @@ class CleanupService:
                 raw, source, audio_seconds, target_app, pieces, is_cancelled, system_suffix
             )
         except Exception as exc:
-            # Preserve recovery text, but never claim an unexpected failure was cleaned.
             return _unexpected(raw, exc)
 
     async def _clean(
@@ -797,8 +562,6 @@ class CleanupService:
         model: str,
         audio_seconds: float,
     ) -> CleanupResult:
-        """A long dictation, piece by piece (see `clean`). Each piece is waited for as long as its
-        share of the speech would be on its own."""
         total = sum(len(heard) for _, heard, _ in pieces)
         gate = asyncio.Semaphore(CLEANUP_CONCURRENCY)
 
@@ -887,11 +650,10 @@ class CleanupService:
             self._notify(error, model=model)
             reason = "missing" if error.status in (404, 410) else error.kind
             return _fallback(raw, f"error:{reason}", llm_ms=_elapsed_ms(started))
-        except Exception as exc:  # anything else the client lets out
+        except Exception as exc:
             return _unexpected(raw, exc, _elapsed_ms(started))
         llm_ms = _elapsed_ms(started)
 
-        # Before anything looks at the reply: the money is spent whatever it holds.
         if not model.startswith("cli:"):
             self._record_spend(completion)
         self._notify(None, model=completion.model)
@@ -899,9 +661,6 @@ class CleanupService:
         cost_usd = _usable_cost(completion.cost_usd)
         text = completion.data.get("text")
         text = text.strip() if isinstance(text, str) else ""
-        # Assess only the content Brain will retain, so an edge note does not cause a valid
-        # cleanup to fail the whole-reply length/overlap rules. Return the original paragraphs
-        # for Brain to guard exactly once; otherwise an original middle could become an edge.
         retained = guard_cleanup_text(raw, text, dictionary_words=self._dictionary.hint_words())
         if not retained.strip() or is_suspicious_reply(heard, retained):
             logger.warning(
@@ -931,7 +690,7 @@ class CleanupService:
                 prompt_tokens=completion.prompt_tokens,
                 completion_tokens=completion.completion_tokens,
             )
-        except Exception as exc:  # a cost it refuses, or a database that fails
+        except Exception as exc:
             logger.warning("Could not record what a cleanup cost: %s", type(exc).__name__)
 
     def _notify(self, result: Exception | None, *, model: str) -> None:
@@ -940,5 +699,5 @@ class CleanupService:
                 self._on_result(result)
             if self._on_model_result is not None:
                 self._on_model_result(model, result)
-        except Exception as exc:  # the status is a side matter: the text does not depend on it
+        except Exception as exc:
             logger.warning("The cleanup status callback failed: %s", type(exc).__name__)

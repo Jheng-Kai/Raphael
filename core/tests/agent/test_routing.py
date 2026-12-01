@@ -1,6 +1,3 @@
-"""Tests for the router: Jev's questions and answers, the language model's fallback, and how the
-two are put together. The OpenRouter client is a fake that answers as told."""
-
 import asyncio
 import logging
 import time
@@ -45,9 +42,6 @@ def spend_rows(conn):
     return [tuple(r) for r in conn.execute("SELECT purpose, model, cost_usd FROM spend")]
 
 
-# --- the questions ---------------------------------------------------------------------------------
-
-
 def test_the_seven_routes_are_these():
     assert ROUTES == ("command", "answer", "operate", "delegate", "discuss", "chat", "unclear")
     assert JEV_MODEL == "typesafe/jev-1.14"
@@ -55,7 +49,6 @@ def test_the_seven_routes_are_these():
 
 
 def test_the_criteria_of_the_routes_are_these():
-    # As written for Windows; a Mac says its own words in their place (`system_words`).
     assert ROUTE_CRITERIA == {route: for_this_system(text) for route, text in {
         "command": "A one-step action on this computer that a fixed command covers: open any "
         "website, app or Windows settings page (or search on a site), change the volume, pause or "
@@ -104,7 +97,7 @@ def test_every_question_says_where_the_request_is():
 
 def test_the_questions_do_not_change_between_requests():
     assert build_questions() == build_questions()
-    assert build_questions() is not build_questions()  # a copy: nobody can change the originals
+    assert build_questions() is not build_questions()
 
 
 def test_the_state_is_the_utterance():
@@ -127,7 +120,7 @@ async def test_jev_is_told_about_the_background_in_the_state_and_asked_nothing_m
     await router.classify("寄出去了嗎", "m", ledger, background="1 done 3 min ago")
     [call] = client.decide_calls
     assert call["state"] == {"utterance": "寄出去了嗎", "background": "1 done 3 min ago"}
-    assert list(call["questions"]) == list(build_questions())  # no new question, no new call
+    assert list(call["questions"]) == list(build_questions())
 
 
 async def test_the_language_model_reads_the_background_too_as_data(router, client, ledger):
@@ -136,11 +129,8 @@ async def test_the_language_model_reads_the_background_too_as_data(router, clien
     await router.classify("寄出去了嗎", "m", ledger, background="1 done 3 min ago")
     assert "<background>\n1 done 3 min ago\n</background>" in client.json_calls[0]["user"]
     client.replies.append(completion(classification(route="answer")))
-    await router.ask_luna("寄出去了嗎", "m", ledger)  # nothing to say: nothing is added
+    await router.ask_luna("寄出去了嗎", "m", ledger)
     assert "background" not in client.json_calls[1]["user"]
-
-
-# --- reading Jev's answers --------------------------------------------------------------------------
 
 
 def test_jev_answers_become_a_decision():
@@ -185,7 +175,6 @@ def test_a_command_jev_is_not_sure_of_is_no_decision_but_none_is_always_fine():
     assert parse_answers(answers("command", "volume_up", command_confidence=0.3), 0.55) is None
     unsure_none = parse_answers(answers("command", NONE, command_confidence=0.3), 0.55)
     assert unsure_none.route == "command" and unsure_none.command == NONE
-    # and the command does not matter for a request that is no command
     assert parse_answers(answers("chat", "volume_up", command_confidence=0.1), 0.55) is not None
 
 
@@ -236,9 +225,6 @@ def test_something_that_is_not_answers_is_no_decision(given):
     assert parse_answers(given, 0.55) is None
 
 
-# --- asking Jev -------------------------------------------------------------------------------------
-
-
 async def test_jev_is_asked_for_everything_in_one_request(router, client, ledger):
     client.decisions.append(decision("command", "open"))
     outcome = await router.ask_jev("打開 YouTube", ledger)
@@ -284,7 +270,7 @@ async def test_a_timeout_or_a_server_error_is_tried_once_more(router, client, le
     outcome = await router.ask_jev("你好", ledger)
     assert outcome.decision.route == "chat" and outcome.failure is None
     assert len(client.decide_calls) == 2
-    assert len(spend_rows(conn)) == 1  # only the answer that came was paid for
+    assert len(spend_rows(conn)) == 1
 
 
 async def test_two_failures_in_a_row_are_a_failure_after_two_tries_and_no_more(
@@ -315,11 +301,6 @@ async def test_any_other_failure_is_not_tried_again(router, client, ledger, erro
 
 
 class Hang:
-    """A Jev that never answers, and the router's clock. Each call is given up by the router at its
-    deadline (the hang is cancelled), and the clock then moves on by the whole time the call was
-    given. So what the router leaves for the next try is exact, which timing the hangs is not: the
-    clock of asyncio on Windows ticks every 15.6 ms, and a timer may fire before its time."""
-
     def __init__(self):
         self.now = 1_000.0
         self.given_up = 0
@@ -338,7 +319,6 @@ class Hang:
 
 @pytest.fixture
 def waits(monkeypatch):
-    """The time limit the router puts on each thing it awaits (asyncio.wait_for), in order."""
     limits = []
 
     def wait_for(awaitable, timeout):
@@ -357,8 +337,6 @@ async def test_a_jev_that_hangs_is_given_up_at_the_deadline_and_asked_again_in_w
     client.decisions.extend([hang, decision("chat")])
     outcome = await router.ask_jev("你好", ledger)
     assert outcome.decision.route == "chat" and hang.given_up == 1
-    # The first try has its share, the second what is left of 0.6 s; each is waited for as long as
-    # it is told it may take.
     budgets = [call["timeout_s"] for call in client.decide_calls]
     assert budgets == pytest.approx([0.2, 0.4]) and waits == budgets
 
@@ -370,10 +348,10 @@ async def test_two_hangs_use_up_the_whole_budget_and_no_more(client, ledger, wai
     began = time.perf_counter()
     outcome = await router.ask_jev("你好", ledger)
     assert (outcome.decision, outcome.failure) == (None, "timeout")
-    assert hang.given_up == 2  # each was given up at its deadline
+    assert hang.given_up == 2
     budgets = [call["timeout_s"] for call in client.decide_calls]
-    assert budgets == pytest.approx([0.2, 0.3]) and waits == budgets  # 0.5 s in all
-    assert time.perf_counter() - began < 5.0  # not the 30 s of a hang
+    assert budgets == pytest.approx([0.2, 0.3]) and waits == budgets
+    assert time.perf_counter() - began < 5.0
 
 
 async def test_a_retry_with_too_little_time_left_is_not_made(client, ledger):
@@ -384,7 +362,7 @@ async def test_a_retry_with_too_little_time_left_is_not_made(client, ledger):
     client.decisions.extend([hang, decision("chat")])
     outcome = await router.ask_jev("你好", ledger)
     assert (outcome.decision, outcome.failure) == (None, "timeout")
-    assert len(client.decide_calls) == 1  # 0.02 s is no time to ask
+    assert len(client.decide_calls) == 1
 
 
 async def test_what_jev_was_asked_is_not_logged(router, client, ledger, caplog):
@@ -393,9 +371,6 @@ async def test_what_jev_was_asked_is_not_logged(router, client, ledger, caplog):
     with caplog.at_level(logging.DEBUG, logger=routing.logger.name):
         await router.ask_jev("我的秘密問題", ledger)
     assert "秘密" not in caplog.text
-
-
-# --- asking the language model ----------------------------------------------------------------------
 
 
 async def test_the_language_model_is_asked_for_the_same_outputs_as_json(router, client, ledger):
@@ -429,7 +404,7 @@ async def test_the_system_prompt_of_the_fallback_has_the_same_criteria(router, c
     for command in COMMANDS.values():
         assert command.name in system and command.guidance in system
     assert "weather" in system and "web" in system and "time" in system
-    assert "<utterance>" in system  # told that the request is inside the tags, as data
+    assert "<utterance>" in system
 
 
 async def test_the_language_model_decides_what_is_needed_and_which_app(router, client, ledger):
@@ -533,9 +508,6 @@ async def test_a_language_model_that_hangs_is_a_timeout(client, ledger):
     assert failure.value.kind == "timeout"
 
 
-# --- both together ----------------------------------------------------------------------------------
-
-
 async def test_jev_decides_and_the_language_model_is_not_asked(router, client, ledger):
     client.decisions.append(decision("answer", weather=0.9))
     result = await router.classify("明天會下雨嗎", "m", ledger)
@@ -566,7 +538,7 @@ async def test_another_provider_classifies_without_an_openrouter_decision(router
     ids=["unsure", "no answers", "timeout", "5xx", "network", "rate limit", "bad request"],
 )
 async def test_when_jev_fails_or_is_unsure_the_language_model_decides(router, client, ledger, jev):
-    client.decisions.extend([jev, jev])  # a failure that is retried is asked twice
+    client.decisions.extend([jev, jev])
     client.replies.append(completion(classification(route="discuss")))
     result = await router.classify("我們來規劃週末", "m", ledger)
     assert result.source == "luna" and result.route == "discuss"
@@ -600,9 +572,6 @@ async def test_the_model_given_is_the_one_the_language_model_is_asked(router, cl
     client.replies.append(completion(classification()))
     await router.classify("你好", "anthropic/claude-haiku-5.5", ledger)
     assert client.json_calls[0]["model"] == "anthropic/claude-haiku-5.5"
-
-
-# --- finding what to open ---------------------------------------------------------------------------
 
 
 async def test_the_model_is_shown_the_request_and_the_apps_and_answers_with_a_kind(

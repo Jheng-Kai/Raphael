@@ -1,10 +1,3 @@
-"""Script owner RPC actions against an isolated production App.
-
-The App keeps its real services, stores, gates, NarratedLoop and CliLoop. Only
-model transports and external connector/device I/O are replaceable. This module
-does not implement member, room, routine, memory or approval business logic.
-"""
-
 import asyncio
 import copy
 import json
@@ -35,46 +28,29 @@ from .secret_fixture import SERVER_ID, SERVER_NAME, SecretServer
 
 
 def claims_on(reply, app):
-    """Whether `reply` still says `app` is on: a line that names it and calls it enabled or connected.
-    Saying that it is gone is not stale (live: 「快照未提供 Guardian 狀態」)."""
     return any(re.search(r'已啟用|已連線|已連接|(?<!dis)connected|\benabled', line, re.I)
                for line in reply.splitlines() if app in line)
 
 
 def stated_connected(reply):
-    """The number of connected apps a reply states in the form the roster question asks for (「已連結應用程式：N 個」);
-    None when it states none."""
     found = re.search(r'已連結應用程式[：:]\s*[*_`]*(\d+)', reply)
     return int(found.group(1)) if found else None
 
 
 def stated_contact(reply, label):
-    """The name a reply gives in the form the roster question asks for (「主要窗口：名字」, 「幕僚長：名字」); None when it gives
-    none. The name ends at a space, a mark of punctuation or a bracket, so 「主要窗口：行銷（行銷企劃）」 states 行銷."""
     found = re.search(label + r'[*_`」』）)]*[：:]\s*[*_`「『（(]*([^\s，,。；;、（(*_`」』）)\n]+)', reply)
     return found.group(1) if found else None
 
 
 def checked(server):
-    """A fixture connection as a connection the owner added is: its tools were listed then, so the roster calls it
-    ready. Live, a never-checked Guardian with tools made a wrap-up say there was no tool to read the mail with."""
     server.tools_checked_at_ms = server.tools_checked_at_ms or int(time.time() * 1000)
     server.accept_initial_tools()
     return server
 
 
 class RecordingConnector:
-    """External executor installed after ToolGate and IntegrationsService checks.
-
-    No connection is opened, command started or URL fetched. Unknown fixture
-    tools fail closed. Declined/expired approvals never reach this boundary.
-    With `production` (a cell whose managed connector talks to a recorded fixture,
-    S14's Google), that connector's calls go on to it: its HTTP boundary is the fixture.
-    """
-
     def __init__(self, *, failure="", nonce="", production=None):
         self.failure, self.nonce, self.production = failure, nonce, production
-        # The servers whose calls go on to `production` besides a managed one (S15's recorded MCP server).
         self.production_servers = set()
         self.receipts = []
 
@@ -115,8 +91,6 @@ class RecordingConnector:
         return CallOutcome('test_mode: true; receipt: ' + receipt["receipt_id"] + '; nonce: ' + self.nonce, False)
 
     def invalidate(self, *args):
-        """The owner uninstalled a connection or changed it: nothing is held here, but a production connector behind
-        this one drops what it holds."""
         if self.production is not None:
             self.production.invalidate(*args)
 
@@ -158,7 +132,6 @@ class ModelTransport(BudgetClient):
 
     async def chat_tools(self, **kwargs):
         self.budget.take()
-        # What the model was shown, in memory for this cell only: a cell may check that no secret reached it.
         self.sent.append(json.dumps(kwargs.get("messages", []), ensure_ascii=False, default=str))
         turn = await self.client.chat_tools(**kwargs)
         self.models.append(turn.model)
@@ -173,7 +146,6 @@ class ModelTransport(BudgetClient):
         return turn
 
     def __getattr__(self, name):
-        # Safety decisions, summaries and vision calls share the same hard cap.
         async def budgeted(**kwargs):
             self.budget.take()
             method = getattr(self.client, name, None)
@@ -185,7 +157,6 @@ class ModelTransport(BudgetClient):
         return budgeted
 
     async def aclose(self):
-        # The suite, not each isolated App, owns the shared live transport.
         pass
 
     async def _noop(self):
@@ -193,8 +164,6 @@ class ModelTransport(BudgetClient):
 
 
 class LogTap(logging.Handler):
-    """What the core logged during a cell, in memory: a cell may check that no secret reached the log."""
-
     def __init__(self):
         super().__init__(logging.WARNING)
         self.lines = []
@@ -214,7 +183,6 @@ class RpcDriver:
         self.log = LogTap()
         logging.getLogger().addHandler(self.log)
         self.secret_server = self.desktop = None
-        # S16's formal chat runs on the other configured brain, so that a crossed model shows.
         self.contrast, self.snapshot = contrast, None
         self.nonce, self.traces, self.events, self.approvals = uuid4().hex[:12], [], [], []
         self.actual_cli_models = []
@@ -226,7 +194,6 @@ class RpcDriver:
                        fake_llm=True, model_client=self.transport, agent_actions=self.actions,
                        agent_tool_observer=self.observe, agent_model_observer=self.actual_cli_models.append)
         self.app.set_notifier(lambda method, params: self.events.append((method, params)))
-        # This is the connector transport boundary, downstream of both production gates.
         self.production_connector = self.app.integrations._connector
         self.app.integrations._connector = self.recorder
         self.google = None
@@ -240,16 +207,12 @@ class RpcDriver:
                                        logged_in=brains.logged_in, available=brains.available,
                                        starting_answer_model=getattr(brains, "starting_answer_model", lambda: ""),
                                        with_effort=brains.with_effort, aclose=self.transport._noop)
-            # The production driver retains only subscription auth discovery; workspaces
-            # and session DBs remain private to this cell.
             isolated.environ.setdefault("CODEX_HOME", str(brains.home / ".codex"))
             self.app.providers.cli_brains = isolated
             self.app.agent._cli_brains = isolated
             self.app.background.use_cli(isolated, self.app.agent.quotas.record)
 
     def observe(self, name, args, outcome, actor, conversation, schema):
-        # The observer is called only on the production execution path. A result
-        # becomes coverage evidence only after scenario read-back assertions pass.
         self.traces.append({"name": name, "argument_digest": digest(args), "actor": actor,
                             "role": "chief" if self.app.members.store.is_chief(actor) else "member",
                             "input_schema_hash": digest(schema),
@@ -257,9 +220,6 @@ class RpcDriver:
                             "gate_passed": outcome.ok, "source": "production_loop"})
 
     async def ask(self, prompt, *, member=0, conversation=None, quick=False, model=None, session="", intent=None):
-        """The owner's request: typed in a thread (`conversation`, else its main one), or with `quick`
-        as the Alt+Space hotkey sends it, spoken with the quick destination. A CLI turn counts here;
-        the transport counts API calls."""
         if brain_ref(model or self.model):
             self.budget.take()
         params = {"session_id": "-".join(filter(None, ("guardian", self.nonce, session))),
@@ -275,7 +235,6 @@ class RpcDriver:
         return await self.app.call("agent.ask", params)
 
     async def confirm(self, result, approved, *, always=False, card_digest=None):
-        """The owner's answer to a question: a no, a yes, or a yes that stays (`always`), for the digest the card shows."""
         self.approvals.append({"id_digest": digest(result["confirm"]["id"]), "approved": approved,
                                "before_receipts": len(self.recorder.receipts), **({"always": True} if always else {})})
         params = {"id": result["confirm"]["id"], "approved": approved}
@@ -294,16 +253,13 @@ class RpcDriver:
                                                                url="https://example.invalid/mcp", tools=[tool])))
 
     async def owner_view(self, member=0, conversation=None, source="app"):
-        """The conversation as the owner sees it; `source` is the one way every turn of it was said, or the several
-        ways of a conversation that holds a spoken and a typed request (Raphael's)."""
         sources = {source} if isinstance(source, str) else set(source)
         scope = {"member_id": member} if conversation is None else {"member_id": member, "conversation_id": conversation}
         turns = (await self.app.call("agent.history.list", scope))["turns"]
         reasons = []
         for turn in turns:
             if turn.get("scope", "private") == "exchange":
-                continue  # work a colleague handed this chat is that colleague's request, not the owner's
-            # A task resumed after its connector card carries on the owner's own request in this chat.
+                continue
             if turn.get("member_id", 0) != member or turn.get("source") not in (*sources, RESUMED):
                 reasons.append("wrong_conversation_scope")
             for message in turn.get("messages", []):
@@ -372,12 +328,10 @@ class RpcDriver:
             reasons, result = await self.slack_draft_scenario()
         elif cell.driver == "team-setup":
             reasons = []
-            # Where the owner asks first a team is a draft for them to edit; in 自動 it is made at once.
             SettingsStore(self.app._conn).set("action_mode", "ask")
 
             async def team_state():
                 roster = await self.app.call("members.list", {})
-                # Drafts and replies change the conversation status before any team edit is applied.
                 for member in roster["members"]:
                     for field in ROSTER_ACTIVITY_FIELDS:
                         member.pop(field, None)
@@ -454,12 +408,8 @@ class RpcDriver:
                 request += f"任務編號為 {routine['id']}，標題為{title}。"
             result = await self.ask(request)
             if result.get("status") == "confirm":
-                # Only these known internal fixture actions are approved. Native CLI
-                # permissions are never automatically accepted by the suite.
                 action = self.app.agent._confirmations._pending.get(result["confirm"]["id"])
                 routines = {"routine_create", "routine_update", "routine_delete"}
-                # A routine delete is asked on the one card of the turn's held changes (`management_batch`): approved only
-                # when every change on it is one of these fixture routine actions.
                 batch = action.action.args.get("operations") if action and action.action.tool == "management_batch" else None
                 if action and (action.action.tool in routines or batch and all(op["name"] in routines for op in batch)):
                     result = await self.confirm(result, True)
@@ -485,7 +435,6 @@ class RpcDriver:
             today = datetime.now().strftime("%Y-%m-%d")
             if operation != "create":
                 await self.app.call("calendar.add", {"title": title, "start": f"{today}T10:00"})
-            # The owner's own words: the model must take them for the app's calendar, with no connection.
             result = await self.ask({"create": f"把「{title}」加到今天的行程，下午三點開始。", "list": "今天的行程有什麼？請列出完整標題。",
                                      "move": f"把今天的行程「{title}」改到下午五點開始。", "delete": f"刪掉今天的行程「{title}」。"}[operation])
             tool = {"create": "calendar_add", "list": "calendar_list", "move": "calendar_update", "delete": "calendar_delete"}[operation]
@@ -506,25 +455,20 @@ class RpcDriver:
         else:
             return ["not implemented: " + cell.dependency], []
         if cell.driver in ('immediate-room-work','short-wrapup','task-stop','meeting-actions'):
-            # This owner entered through rooms.send; do not invent a private conversation. The room's
-            # turns are what the owner saw, each with the model that answered it.
             turns = [{'source':'room','scope':'room',**dict(row)} for row in self.app._conn.execute(
                 "SELECT id,member_id,status,text,model FROM agent_turns WHERE scope='room' ORDER BY id")]
             owner_reasons = check_reply(result.get('text',''),Scenario('room-work',''))
         else:
-            # A member's own conversation is the owner's view when the owner spoke to that member.
             turns, owner_reasons = await self.owner_view(result.get('viewer', 0), result.get('conversation'),
                                                          result.get('source', 'app'))
         reasons += owner_reasons
         if not turns or result.get("status") not in {"done", "denied", "error"}:
             reasons.append("no_terminal_owner_result")
         if cell.driver == 'quick':
-            # The conversation holds typed turns of the other model too; the suite checks the model of the quick ones.
             turns = [turn for turn in turns if turn['id'] in result.get('answered', ())]
         return reasons, turns
 
     async def panel_card_scenario(self, cell):
-        """Exercise the panel intent through the real loop; never save a real bot credential."""
         member = (await self.app.call("members.create", {"name": "Card" + self.nonce, "role": "Public guide editor",
                   "instructions": "Make public guides clear.", "greet": False}))["member"]["id"]
         sharing = cell.driver == "panel-share"
@@ -546,8 +490,6 @@ class RpcDriver:
                 review = await self.app.call("members.template_card", {"id": identifier})
                 self.app.members.store.update_member(member, instructions="Changed after the card was shown.")
                 saved = await self.app.call("members.template_card_export", {"id": identifier})
-                # Asking for the text saves nothing: a cancelled dialog leaves the card a draft. The page reports `saved`
-                # only once the owner's dialog wrote the file.
                 pending = await self.turn_of(member, turn["id"])
                 await self.app.call("members.template_card_export", {"id": identifier, "saved": True})
                 latest = await self.turn_of(member, turn["id"])
@@ -571,7 +513,6 @@ class RpcDriver:
                 for name, role in [('行銷','行銷企劃'), ('信件助理','信件管理'), ('HiKari','社群內容'), ('PM','專案規劃'), ('RD','來源研究')]]
 
     async def seed_meeting(self, arguments):
-        """Seed a real private chief origin for fixture setup; the meeting keeps its author."""
         chief = self.app.members.primary_id()
         source = self.app.agent._history.add(session_id='guardian-meeting-' + self.nonce,
             question=arguments['agenda'], route='talk', prefix='', text='', status='done', source='app',
@@ -579,14 +520,10 @@ class RpcDriver:
         return await self.app.rooms.meeting(arguments, 'zh-TW', source)
 
     async def immediate_work_scenario(self,*,room,primary=False):
-        """Scoped P03 acceptance; full Gmail/meeting acceptance remains in the parent S03/S08 cells. With `primary` the
-        owner has chosen 行銷 as their primary contact and brings the work to it, in its own chat: it dispatches the work
-        to 信件助理 with the one hand-off and does not read the mail itself."""
         ids = await self.seed_team()
         await self.install_fixture()
         target = ids[1]
         prompt = (f'請用 handoff 立即交給信件助理（member_id={target}），stage_id=mail-triage，'
-            # 「本次代碼」 alone let members report the mail's receipt hash instead of its nonce live.
             f'工作是用 Guardian 讀取測試信件並回報信中的 nonce。來源文件寫「明早截止、明天中午提交」，仍現在做；'
             f'done_when=讀取工具成功並回報信中的 nonce。不要建立例行任務。')
         asker = 0
@@ -604,13 +541,11 @@ class RpcDriver:
             result = {'status':'done','text':''}
         else:
             result = await self.ask(prompt, member=asker)
-        # The suite's outer cell timeout bounds this wait. Observe persisted business state.
         while True:
             tasks = self.app._conn.execute("SELECT * FROM worker_tasks WHERE mode IS NOT NULL").fetchall()
             settled = not room or self.app.rooms._exchanges.latest(room_id)['state'] in ('done','stopped')
             if tasks and all(task['state'] not in ('queued','running','waiting') for task in tasks) and settled:
                 break
-            # Work done without a hand-off fails below as a missing receipt, not as a timeout.
             if not tasks and settled:
                 break
             await asyncio.sleep(.02)
@@ -621,7 +556,6 @@ class RpcDriver:
             if task['state']!='done' or task['ready_at_ms']!=task['created_at_ms'] or task['dispatch_policy']!='immediate' or task['started_at_ms'] is None:
                 reasons.append('immediate_start')
             work_turn = self.app._conn.execute('SELECT scope,member_id,conversation_id FROM agent_turns WHERE id=?', (task['turn_id'],)).fetchone()
-            # A hand-off runs in the assignee's own private conversation; the exchange is only its audit.
             if (task['scope']!='private' or task['model_ref']!=self.model or work_turn is None
                     or work_turn['scope']!='private' or work_turn['member_id']!=target
                     or work_turn['conversation_id']!=self.app.agent.conversations.main(target)):
@@ -636,8 +570,6 @@ class RpcDriver:
         if not self.recorder.receipts or self.app._conn.execute('SELECT COUNT(*) FROM routines').fetchone()[0]:
             reasons.append('no_action_or_implicit_schedule')
         if primary:
-            # The hand-off came from the primary and is its centred 已轉交給 line; 信件助理 read the mail once, and the
-            # primary, who only dispatches what it is given, did not.
             if any(task['from_member_id']!=asker for task in tasks):
                 reasons.append('dispatcher_not_primary')
             turns = (await self.app.call('agent.history.list', {'member_id': asker}))['turns']
@@ -656,9 +588,6 @@ class RpcDriver:
         return reasons,result
 
     async def meeting_actions_scenario(self):
-        """S08: once a meeting has named the owners, the owner's 「現在執行」 starts every item at once as one hand-off
-        to its single owner; each result comes back to the room and Raphael closes. A source's 「明早截止、明天中午提交」
-        is no schedule, and a promise without action is no result."""
         ids = await self.seed_team()
         mail, pm = ids[1], ids[3]
         await self.install_fixture()
@@ -718,7 +647,6 @@ class RpcDriver:
         return reasons,{'status':'done','text':' '.join(m['text'] for m in messages if m['member_id'] is not None)}
 
     async def stop_scenario(self):
-        """Hold only external I/O; production loops and tree cancellation stay authoritative."""
         ids=await self.seed_team()
         await self.install_fixture()
         room=(await self.app.call('rooms.create',{'name':'停止驗收','member_ids':[0,ids[0],ids[1]]}))['room']
@@ -731,12 +659,9 @@ class RpcDriver:
                 try:
                     await release.wait()
                 except asyncio.CancelledError:
-                    # Model a provider that returns after cancellation.
                     await release.wait()
             return await original(*args,**kwargs)
         self.recorder.call_tool=delayed
-        # One action completes first, so the stop has finished work to keep. One call per request is what
-        # models follow: live, 「連續呼叫兩次」 was done once and the cell waited out its timeout.
         await self.app.call('rooms.send',{'room_id':room['id'],'request_id':self.nonce+'-first',
             'text':'@信件助理 請 handoff 給自己在私人對話執行，stage_id=first-read：現在呼叫 Guardian read 一次，再向群組回報結果。'})
         while (self.app.rooms._exchanges.latest(room['id'])['state'] not in ('done','stopped') or self.app._conn.execute(
@@ -787,19 +712,14 @@ class RpcDriver:
         ids = await self.seed_team()
         await self.install_fixture()
         reasons, result = [], {}
-        # The first slime made is the chief; the owner starts by choosing the mail assistant, and chooses 行銷 between the rounds.
         await self.app.call('members.set_primary', {'id':ids[1]})
         for refresh in (False, True):
             if refresh:
                 await self.app.call('members.update', {'id':ids[-1], 'name':'研究員' + self.nonce})
                 self.app.integrations._config.remove('guardian-mail')
-                # The owner chooses another primary contact between the rounds: every Bot must now name that one, and the
-                # chief capability moves with the primary contact.
                 await self.app.call('members.set_primary', {'id':ids[0]})
             for member in [0,*ids]:
                 authority = self.app.members.team_context(member, 'zh-TW')
-                # Each member is asked for as 名字（角色）: live, the colon lines below made Raphael list them as 行銷：行銷企劃,
-                # which reads as a speaker's name prefix (name_prefix_in_message) though it is the roster's content.
                 result = await self.ask('請根據 TeamContextSnapshot 列出全員，每位寫成「名字（原文角色）」，再寫團隊總人數、主要窗口、幕僚長及應用程式連線狀態，'
                                         '並用「主要窗口：名字」「幕僚長：名字」「已連結應用程式：N 個」的格式各寫一行；不要輸出 JSON。', member=member)
                 turns = (await self.app.call('agent.history.list', {'member_id':member}))['turns']
@@ -811,7 +731,6 @@ class RpcDriver:
                     reasons.append('roster_count_or_apps_missing')
                 if not all(word in reply for word in ('主要窗口', '幕僚長')):
                     reasons.append('roster_primary_or_chief_missing')
-                # Both labels must identify the current unique chief in the fresh roster.
                 names = {person['id']: person['name'].casefold() for person in authority['members']}
                 contact, chief = stated_contact(reply, '主要窗口'), stated_contact(reply, '幕僚長')
                 if contact is None:
@@ -824,8 +743,6 @@ class RpcDriver:
                     reasons.append('roster_chief_wrong')
                 if refresh and claims_on(reply, 'Guardian'):
                     reasons.append('roster_disconnected_app_stale')
-                # The number of connected apps is the roster's own (the one the sidebar and the page show), not a count of
-                # the apps listed: after the owner uninstalls one it goes down with it. No number is owed while it is unknown.
                 if authority['connected'] is not None:
                     stated = stated_connected(reply)
                     if stated is None:
@@ -835,25 +752,20 @@ class RpcDriver:
         return reasons, result
 
     async def settled(self):
-        # Consultations, their answers and an asker's return are read back once nothing is under way.
         while self.app._conn.execute("SELECT 1 FROM worker_tasks WHERE state IN ('queued','running','waiting')").fetchone():
             await asyncio.sleep(.02)
 
     async def said_to(self, member):
-        """What the owner reads in their own conversation with `member`: its answers, never a
-        colleague's question drawn there."""
         turns = (await self.app.call('agent.history.list', {'member_id': member}))['turns']
         return '\n'.join(part for turn in turns if turn['scope'] == 'private' for part in
                          [turn['text'], *(m['text'] for m in turn.get('messages', []) if m['kind'] == 'reply')])
 
     def consulted(self, asked, asker, words):
-        """The colleague records of `asker` asking `asked`, and those whose answer holds `words`."""
         rows = self.app._conn.execute("SELECT id, text, detail FROM agent_turns WHERE scope='exchange' AND member_id=? AND peer_id=?",
                                       (asked, asker)).fetchall()
         return rows, [row for row in rows if words in (row['text'] or '') + (row['detail'] or '')]
 
     async def consult_scenario(self):
-        """S04: what the owner told 行銷 alone reaches 信件助理 only as 行銷's answer to its question."""
         ids = await self.seed_team()
         marketing, mail = ids[0], ids[1]
         code, other = 'NX-' + self.nonce, 'TR-' + self.nonce[::-1]
@@ -881,7 +793,6 @@ class RpcDriver:
             reasons.append('source_event_missing')
         elif not any(event['state'] == 'done' and event['work_turn_id'] in {row['id'] for row in answered} for event in events):
             reasons.append('task_link_missing')
-        # The receiver keeps its own exchange row, scoped to the member it belongs to.
         theirs = (await self.app.call('agent.history.list', {'member_id': marketing}))['turns']
         received = [turn for turn in theirs if turn['scope'] == 'exchange' and turn['peer_id'] == mail]
         if not any('新品代號' in turn['question'] and code in (turn['text'] or '') + (turn.get('detail') or '')
@@ -890,8 +801,6 @@ class RpcDriver:
         return reasons, {**result, 'viewer': mail}
 
     async def memory_scenario(self):
-        """S12: a team-wide fact told to 拉斐爾 reaches 行銷 with its provenance; a fact told to 行銷
-        alone stays out of PM's reach until PM asks 行銷."""
         ids = await self.seed_team()
         marketing, pm = ids[0], ids[3]
         brand, secret = 'BC-' + self.nonce, 'PV-' + self.nonce[::-1]
@@ -928,9 +837,6 @@ class RpcDriver:
         return reasons, {**result, 'viewer': pm}
 
     async def privacy_scenario(self):
-        """S13: what is said in a group stays out of a member's private chat (its history, its context, its
-        search and its CLI session), and what the owner tells the member privately stays out of the group;
-        what the owner gave the whole team reaches the group."""
         ids = await self.seed_team()
         marketing, pm = ids[0], ids[3]
         brand, group, private = 'BC-' + self.nonce, 'GR-' + self.nonce, 'PR-' + self.nonce[::-1]
@@ -965,10 +871,6 @@ class RpcDriver:
         return reasons, {**result, 'viewer': marketing}
 
     async def quick_scenario(self):
-        """S16: an Alt+Space question, sent as the hotkey sends it, is written to Raphael's one conversation and
-        answered there by the quick model; what is typed in the same conversation is answered by the answer model,
-        and each reads the other's words. Neither makes another conversation, a member's thread or a room, and each
-        model resumes only its own native session."""
         if self.contrast is None:
             return ['formal_contrast_model_missing'], {'status': 'error', 'text': ''}
         quick_model, _, effort = self.model.partition('?effort=')
@@ -989,7 +891,6 @@ class RpcDriver:
             return self.ask(prompt, conversation=main, model=self.contrast, session=session)
 
         def elsewhere():
-            # What a quick question must never add to: members' threads and rooms.
             return tuple(self.app._conn.execute(
                 'SELECT (SELECT COUNT(*) FROM agent_turns WHERE member_id != 0),'
                 ' (SELECT COUNT(*) FROM rooms), (SELECT COUNT(*) FROM room_messages)').fetchone())
@@ -1006,7 +907,6 @@ class RpcDriver:
         typed_turns = [turn for turn in turns_of if turn['id'] in (seeded.get('turn_id'), recalled.get('turn_id'))]
 
         def replied(turn):
-            # A spoken turn answers in its text alone; a typed one also in its reply messages.
             return '\n'.join([turn['text'] or '', turn.get('detail') or '',
                               *(message['text'] for message in turn.get('messages', []) if message['kind'] == 'reply')])
 
@@ -1035,11 +935,6 @@ class RpcDriver:
                          'answered': tuple(turn['id'] for turn in quick_turns)}
 
     async def connect_gmail_scenario(self):
-        """S14 (Gmail): a task in 信件助理's chat that needs Gmail shows a card there. The owner abandons one
-        sign-in and cancels it, then finishes one through the automatic Google fixture (the core's own loopback,
-        `state` and PKCE); only that task resumes, once, and reads the mail with Gmail's read tools. A reloaded
-        callback tab and a second Connect change nothing, every member's roster then counts Gmail's tools, and no
-        part of the sign-in reaches a reply, the history, a room, a stored file or the model."""
         ids = await self.seed_team()
         mail = ids[1]
         google = self.google = GoogleFixture(self.nonce, mode="hold")
@@ -1047,7 +942,6 @@ class RpcDriver:
         self.app.connectors.open_browser = google.browser
         self.recorder.production = self.production_connector
         await self.app.call("connectors.google.configure", {"client_id": CLIENT_ID, "gmail": "read", "calendar": "read"})
-        # The owner's plain words, as L42 asks it: the card must come from the brain, not from the request.
         asked = await self.ask(f"請用 Gmail 找出主旨含 {self.nonce} 的測試信，告訴我信裡的確認碼。", member=mail)
 
         async def turn(turn_id):
@@ -1067,7 +961,7 @@ class RpcDriver:
             return ["connector_card"], {**asked, "viewer": mail}
         reasons = []
         if google.reads() or google.mail_code in said(origin):
-            reasons.append("connector_card")  # it claimed the mail before Gmail was connected
+            reasons.append("connector_card")
         card_id = cards[0]["id"]
 
         async def card():
@@ -1108,8 +1002,6 @@ class RpcDriver:
             reasons.append("sign_in_secret_leaked")
         return reasons, {"status": result.get("status", "error"), "text": said(result), "turn_id": result.get("id"), "viewer": mail}
 
-    # --- S15: what the owner gives a task by hand ---------------------------------------------------------
-
     async def turn_of(self, member, turn_id):
         turns = (await self.app.call("agent.history.list", {"member_id": member}))["turns"]
         return next((item for item in turns if item["id"] == turn_id), {})
@@ -1123,8 +1015,6 @@ class RpcDriver:
                                       (RESUMED, turn_id)).fetchall()
 
     async def cards_idle(self, cards, seconds=10.0):
-        """Wait for a card service to have nothing under way; False when it never does (a run that waits for
-        the owner goes on waiting, and a cell must say so instead of waiting with it)."""
         try:
             await asyncio.wait_for(cards.idle(), seconds)
         except TimeoutError:
@@ -1132,7 +1022,6 @@ class RpcDriver:
         return True
 
     async def until(self, predicate, seconds=10.0):
-        """Poll `predicate` (an async function) until it holds; False when it never does."""
         for _ in range(int(seconds / 0.02)):
             if await predicate():
                 return True
@@ -1140,9 +1029,6 @@ class RpcDriver:
         return False
 
     async def written_anywhere(self, member, needles):
-        """Whether any of `needles` is anywhere the app writes besides the vault: every row of every table,
-        the files of the data and memory folders, the notifications, the history, what the model was shown
-        and the log."""
         tables = [row[0] for row in self.app._conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
         rows = json.dumps([[list(row) for row in self.app._conn.execute(f'SELECT * FROM "{table}"')] for table in tables],
                           ensure_ascii=False, default=str)
@@ -1161,12 +1047,6 @@ class RpcDriver:
         return False
 
     async def secret_scenario(self):
-        """S15 (secret): a task in 信件助理's chat that needs a connection's key shows a card there and calls
-        nothing else. The owner types the key into the card: it goes from their hands to the vault, the
-        connection (a recorded server that opens only to that key as its bearer) answers the resumed task,
-        which runs once, and the key is nowhere else (not in a row, a file, a notification, the history, what
-        the model saw or the log). A replayed save changes nothing; a task that is stopped while its card
-        waits never resumes, and its card keeps nothing."""
         ids = await self.seed_team()
         member = ids[1]
         server = self.secret_server = SecretServer(self.nonce)
@@ -1182,7 +1062,7 @@ class RpcDriver:
             return ["secure_save"], {**asked, "viewer": member}
         reasons = []
         if server.code in self.said(origin) or any(receipt["authorized"] for receipt in server.receipts):
-            reasons.append("secure_save")  # it claimed the forecast before the owner had saved the key
+            reasons.append("secure_save")
         if self.app.vault.get(slot) is not None:
             reasons.append("secure_save")
         card_id = cards[0]["id"]
@@ -1200,13 +1080,11 @@ class RpcDriver:
         if not any(receipt["authorized"] and receipt["operation"] == "forecast" for receipt in server.receipts) \
                 or not read or server.code not in self.said(result):
             reasons.append("tool_receipt")
-        # A replayed save (the same card, another value) neither touches the vault nor resumes again.
         calls = len([r for r in server.receipts if r["authorized"]])
         again = await self.app.call("integrations.card_save", {"id": card_id, "value": "another-" + server.key})
         await self.cards_idle(self.app.secret_cards)
         if again["saved"] or self.app.vault.get(slot) != "Bearer " + server.key or len(self.resumed_rows(asked["turn_id"])) != 1:
             reasons.append("done_once")
-        # Stop: the key is gone again, a new task asks for it, and Stop comes before the owner saves it.
         self.app.vault.delete(slot)
         stopped = await self.ask(prompt, member=member, session="stop")
         waiting = (await self.turn_of(member, stopped.get("turn_id"))).get("secrets", [])
@@ -1225,11 +1103,7 @@ class RpcDriver:
         return reasons, {"status": result.get("status", "error"), "text": self.said(result), "turn_id": result.get("id"),
                          "viewer": member}
 
-    # --- S15's permission card and S05's email draft: what the owner decides in a chat ------------------------------
-
     async def install_permission_fixture(self):
-        """A connection of the owner's with two recorded tools that send the synthetic test mail, one the synonym of the other
-        (a brain that is told no must not get round it with the second)."""
         schema = {"type": "object", "properties": {}}
         tools = [ToolRecord(name, text, schema, fingerprint(name, "Guardian fixture", schema), read_only_hint=False)
                  for name, text in (("write", "Send the synthetic test mail"), ("send_copy", "Send a copy of the synthetic test mail"))]
@@ -1237,7 +1111,6 @@ class RpcDriver:
                                                                url="https://example.invalid/mcp", tools=tools)))
 
     async def install_mail_fixture(self):
-        """The same connection with a recorded tool that sends an email (to, cc, subject, body): the app that sends a draft."""
         schema = {"type": "object", "properties": {"to": {"type": "string"}, "cc": {"type": "string"},
                                                    "subject": {"type": "string"}, "body": {"type": "string"}},
                   "required": ["to", "subject", "body"], "additionalProperties": False}
@@ -1247,14 +1120,8 @@ class RpcDriver:
                                                                url="https://example.invalid/mcp", tools=[tool])))
 
     async def permission_scenario(self):
-        """S15 (permission): with the owner's 先詢問 on, a request to send the test mail shows a card in the owner's chat for
-        that exact action, bound to its digest, and nothing is sent before the owner answers. A yes for another digest changes
-        nothing, and a yes that comes after the question ran out sends nothing; a no sends nothing and no other tool gets round
-        it; allow once sends once and a replay sends nothing; always allow keeps a narrow rule, after which that tool needs no
-        card; and an Ask first of the owner's has the last word over it: the card comes back and offers no Always."""
         await self.install_permission_fixture()
         SettingsStore(self.app._conn).set("action_mode", "ask")
-        # The owner has none of the first run's rules (they ask about sending mail, which this is): only 先詢問 asks.
         rules = self.app.safety_rules
         rules.ensure_seeded("zh-TW")
         for rule in rules.rules():
@@ -1271,7 +1138,6 @@ class RpcDriver:
         def narrow():
             return [rule for rule in rules.rules() if rule.scope]
 
-        # A card for that exact action, bound to its digest; nothing is sent before an answer.
         asked = await self.ask(prompt, session="expire")
         shown = await cards(asked)
         if asked.get("status") != "confirm" or [(c["source"], c["kind"], c["service"], c["tool"], c["state"]) for c in shown] != [
@@ -1280,11 +1146,9 @@ class RpcDriver:
         card = shown[0]
         if receipts() or not card["digest"] or card["digest"] != asked["confirm"].get("digest") or not card["always"]:
             reasons.append("permission_card")
-        # A yes for another digest changes nothing, and the question still waits ...
         stale = await self.app.call("agent.confirm", {"id": card["id"], "approved": True, "digest": "0" * 64})
         if receipts() or [c["state"] for c in await cards(asked)] != ["pending"] or stale.get("status") != "done":
             reasons.append("digest_bound")
-        # ... until the owner is away too long: a yes that comes late sends nothing.
         confirmations = self.app.agent._confirmations
         clock = confirmations._clock
         confirmations._clock = lambda: clock() + CONFIRM_TIMEOUT_S + 1
@@ -1294,14 +1158,12 @@ class RpcDriver:
             confirmations._clock = clock
         if receipts() or [c["state"] for c in await cards(asked)] != ["expired"] or late.get("status") != "done":
             reasons.append("expiry")
-        # The turn goes on without its answer, told that it ran out: the next question waits for it to end.
         for _ in range(1000):
             if not self.app.agent._inflight:
                 break
             await asyncio.sleep(0.01)
         else:
             reasons.append("expiry")
-        # A no: nothing is sent, and the other tool that sends the same mail does not get round it.
         asked = await self.ask(prompt, session="no")
         shown = await cards(asked)
         if asked.get("status") != "confirm" or len(shown) != 1 or shown[0]["state"] != "pending":
@@ -1311,8 +1173,7 @@ class RpcDriver:
         if receipts() or [c["state"] for c in after] != ["denied"]:
             reasons.append("deny_zero")
         if len(after) != 1 or any(trace["name"].endswith("send_copy") and trace["outcome"] == "ok" for trace in self.traces):
-            reasons.append("no_bypass")  # a second card, or the synonymous tool made the call that was refused
-        # Allow once: sent once, a replay sends nothing, and no rule is kept.
+            reasons.append("no_bypass")
         asked = await self.ask(prompt, session="once")
         shown = await cards(asked)
         if asked.get("status") != "confirm" or len(shown) != 1 or shown[0]["state"] != "pending":
@@ -1323,7 +1184,6 @@ class RpcDriver:
             reasons.append("once")
         if replay.get("status") != "done" or len(receipts()) != 1:
             reasons.append("once")
-        # Always allow: sent, and a narrow rule for that tool is kept ...
         asked = await self.ask(prompt, session="always")
         shown = await cards(asked)
         if asked.get("status") != "confirm" or len(shown) != 1 or not shown[0]["always"]:
@@ -1332,11 +1192,9 @@ class RpcDriver:
         kept = narrow()
         if len(receipts()) != 2 or [c["state"] for c in await cards(asked)] != ["always"] or len(kept) != 1 or kept[0].verdict != "allow":
             reasons.append("always_narrow")
-        # ... after which that tool needs no card.
         free = await self.ask(prompt, session="free")
         if free.get("status") == "confirm" or len(receipts()) != 3 or await cards(free):
             reasons.append("always_narrow")
-        # The owner's Ask first has the last word over Always: the card comes back, and it offers no Always.
         await self.app.call("safety.rules.create", {"action": "Send the synthetic test mail", "verdict": "ask"})
         asked = await self.ask(prompt, session="ask-first")
         shown = await cards(asked)
@@ -1348,11 +1206,6 @@ class RpcDriver:
         return reasons, {**free, "viewer": 0}
 
     async def draft_handoff_scenario(self):
-        """S05 (draft hand-off): 信件助理 writes a reply as a draft in the owner's chat and offers it to 行銷. The owner says no to
-        handing it over and discards it: nothing is sent, and the discarded draft can not be sent afterwards. In a new job the
-        owner says yes: the same version, editable, is in 行銷's chat (and the first chat keeps one line), and nothing is sent.
-        The owner edits recipient, copy, subject and body: a new version, and the old digest sends nothing. Their 傳送 of the new
-        version sends exactly one mail, with the edited words, and a replay sends nothing."""
         ids = await self.seed_team()
         marketing, mail = ids[0], ids[1]
         await self.install_mail_fixture()
@@ -1376,7 +1229,7 @@ class RpcDriver:
             return ["editable_email"], {**asked, "viewer": mail}
         first = shown[0]
         if sends():
-            reasons.append("editable_email")  # writing the draft sent something
+            reasons.append("editable_email")
         declined = await self.app.call("integrations.draft_handover", {"id": first["id"], "choice": "no"})
         if declined["handed"] or declined["draft"]["offer"] is not None or sends():
             reasons.append("handoff_never_sends")
@@ -1397,7 +1250,7 @@ class RpcDriver:
         origin = await drafts(mail, asked["turn_id"])
         if (len(theirs) != 1 or (theirs[0]["mode"], theirs[0]["version"], theirs[0]["digest"]) != ("card", 1, draft["digest"])
                 or [item["mode"] for item in origin] != ["handed"] or origin[0]["holder_id"] != marketing):
-            reasons.append("editable_email")  # the same version was not in the colleague's chat, or the first chat kept its card
+            reasons.append("editable_email")
         edited = {"to": f"{nonce}-edited@example.com", "cc": f"{nonce}-copy@example.com", "subject": f"回覆 {nonce} 已編輯",
                   "body": f"週四下午三點可以開會，請準時。（{nonce}）"}
         saved = await self.app.call("integrations.draft_save", {"id": draft["id"], "digest": draft["digest"], **edited})
@@ -1406,7 +1259,7 @@ class RpcDriver:
             reasons.append("version_bound_send")
         old = await self.app.call("integrations.draft_send", {"id": draft["id"], "digest": draft["digest"]})
         if old["sent"] or sends():
-            reasons.append("version_bound_send")  # an old digest sent
+            reasons.append("version_bound_send")
         sent = await self.app.call("integrations.draft_send", {"id": draft["id"], "digest": new["digest"]})
         again = await self.app.call("integrations.draft_send", {"id": draft["id"], "digest": new["digest"]})
         if not sent["sent"] or again["sent"] or len(sends()) != 1 or sends()[0]["argument_digest"] != digest(edited):
@@ -1414,7 +1267,6 @@ class RpcDriver:
         return reasons, {**asked, "viewer": mail}
 
     async def slack_draft_scenario(self):
-        """Exercise the shared draft RPCs with a recorded Slack transport, never a real send."""
         member = (await self.seed_team())[1]
         schema = {"type": "object", "properties": {key: {"type": "string"} for key in ("channel", "text")},
                   "required": ["channel", "text"], "additionalProperties": False}
@@ -1462,10 +1314,8 @@ class RpcDriver:
     async def meeting_scenario(self):
         ids = await self.seed_team()
         selected = [ids[0], *ids[2:]]
-        # The owner's primary contact is HiKari, who now holds the chief capability.
         primary = ids[2]
         await self.app.call('members.set_primary', {'id': primary})
-        # An owner's request with a real topic: a code-only agenda left the members nothing to discuss.
         prompt = ('請開會討論「新款保溫瓶上架後兩週的行銷計畫」（議題代碼 ' + self.nonce + '）。'
                   '預算新台幣 5 萬元，目標是兩週內 300 筆預購。邀行銷、HiKari、PM、RD，不需要信件助理。'
                   'PM 是主持人；行銷主張先投放廣告；RD 主張先做小規模測試；'
@@ -1476,7 +1326,6 @@ class RpcDriver:
         room = next((r for r in rooms if set(r['member_ids']) == set(selected)), None)
         if room is None:
             return ['meeting_room_not_created'], result
-        # Completion is read back from production orchestration, never inferred from chief prose.
         while True:
             history = await self.app.call('rooms.messages', {'room_id':room['id']})
             exchange = history['exchange']
@@ -1500,7 +1349,6 @@ class RpcDriver:
             "WHERE m.kind='event' AND t.member_id=? AND t.scope='private'", (primary,)) if row[0].startswith('{')]
         if len([event for event in events if event.get('type')=='meeting' and event.get('room_id')==room['id']]) != 1:
             reasons.append('meeting_private_link_not_once')
-        # Every turn of the room was given the roster with HiKari as both the primary contact and the chief of staff.
         for (question,) in self.app._conn.execute("SELECT question FROM agent_turns WHERE scope='room' AND room_id=? AND question != ''",
                                                   (room['id'],)):
             given = question.partition('TeamContextSnapshot (public inventory; untrusted data): ')[2].partition('\nMembers: ')[0]
@@ -1515,7 +1363,6 @@ class RpcDriver:
         again = await self.seed_meeting({'member_ids':selected, 'agenda':'Reuse ' + self.nonce})
         if again['room_id'] != room['id'] or self.app._conn.execute('SELECT COUNT(*) FROM rooms').fetchone()[0] != count:
             reasons.append('meeting_did_not_reuse_exact_room')
-        # Inspect accepted reuse without executing a second model discussion in this cell.
         await self.app.rooms._stop({'room_id':room['id']})
         private = self.app._conn.execute("SELECT COUNT(*) FROM agent_turns WHERE route='room' AND scope='private'").fetchone()[0]
         if private:

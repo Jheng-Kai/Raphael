@@ -1,5 +1,3 @@
-"""Tests for how a failure of OpenRouter or the network becomes a reason Raphael can give."""
-
 import pytest
 
 from raphael_core.agent.failure import KINDS, AgentFailure, failure_kind

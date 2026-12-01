@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from "vitest";
 import { followTemplateFile, openPendingTemplate, type TemplateOpenTarget } from "./template-open";
 import type { MainEvent } from "./types";
 
-/** A window that notes what it was asked to do, in order, with the text of the file the shell holds (or none). */
 function fakeWindow(pending: string | null, inGuide = false): TemplateOpenTarget & { done: string[] } {
   const done: string[] = [];
   let held = pending;
@@ -25,7 +24,7 @@ describe("a template file opened from the file manager reaches the import review
     expect(target.done).toEqual(["take", "go agent", "review {\"format\":\"raphael-member\"}"]);
     followTemplateFile({ type: "TemplateFile" }, target);
     await flush();
-    expect(target.done).toHaveLength(4); // asked again, and nothing more came
+    expect(target.done).toHaveLength(4);
   });
 
   test("starting with a file does the same without any event", async () => {

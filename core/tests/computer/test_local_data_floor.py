@@ -1,5 +1,3 @@
-"""Allow-all and local-command Always never waive the app-data boundary."""
-
 import pytest
 
 from raphael_core.agent.policy import Action, Confirmations, Tier

@@ -1,20 +1,7 @@
-"""Finding a city for the weather: Open-Meteo's geocoder, and the names it does not know.
-
-Open-Meteo looks a place up by name, and it is poor at Chinese and Japanese ones: checked live, "台北" finds nothing (in any language it is asked in), "台北市" finds Taipei only when
-asked in Chinese or Japanese, "高雄" finds a place in China and "東京" finds nothing in Japanese
-(only "東京都" does), while "Taipei" and "Kaohsiung" are found in every language. So the cities a
-user is likely to have in the settings are mapped to the English name the geocoder knows, and any
-other Chinese or Japanese name is tried as it is and then with 市 (city) added, the way it is
-written in the geocoder's data.
-"""
-
 import re
 import unicodedata
 
-# The English names of the cities that are written in Chinese or Japanese: the keys are the
-# spellings (Traditional and Simplified Chinese, Japanese kanji and kana) as `city_key` makes them.
 _ALIASES = {
-    # Taiwan
     "台北, 臺北, 台北市, 臺北市, 台北市區": "Taipei",
     "新北, 新北市": "New Taipei",
     "桃園, 桃園市, 桃园": "Taoyuan",
@@ -27,7 +14,6 @@ _ALIASES = {
     "花蓮, 花莲, 花蓮市": "Hualien",
     "宜蘭, 宜兰": "Yilan",
     "台東, 臺東, 台东": "Taitung",
-    # Japan
     "東京, 東京都, 东京, とうきょう, トウキョウ": "Tokyo",
     "大阪, 大阪市, おおさか, オオサカ": "Osaka",
     "京都, 京都市, きょうと, キョウト": "Kyoto",
@@ -40,7 +26,6 @@ _ALIASES = {
     "廣島, 広島, 广岛, ひろしま, ヒロシマ": "Hiroshima",
     "奈良, 奈良市, なら, ナラ": "Nara",
     "那霸, 那覇, 那覇市, なは, ナハ": "Naha",
-    # Elsewhere in Asia
     "首爾, 首尔, 서울, ソウル": "Seoul",
     "北京, 北京市, ペキン": "Beijing",
     "上海, 上海市, シャンハイ": "Shanghai",
@@ -54,7 +39,6 @@ _ALIASES = {
     "馬尼拉, 马尼拉, マニラ": "Manila",
     "雅加達, 雅加达, ジャカルタ": "Jakarta",
     "杜拜, 迪拜, ドバイ": "Dubai",
-    # The rest of the world
     "紐約, 纽约, ニューヨーク": "New York",
     "倫敦, 伦敦, ロンドン": "London",
     "巴黎, パリ": "Paris",
@@ -70,14 +54,10 @@ _ALIASES = {
     "阿姆斯特丹, アムステルダム": "Amsterdam",
 }
 
-# The suffixes that already make a Chinese or Japanese name a place of its own: a city, a county,
-# a prefecture, a ward, a province.
 _PLACE_SUFFIXES = ("市", "縣", "县", "県", "都", "府", "區", "区", "省")
 
 
 def city_key(name: str) -> str:
-    """`name` as the cities are looked up: compatibility-folded, in lower case, with the spaces
-    taken out."""
     return "".join(unicodedata.normalize("NFKC", name).casefold().split())
 
 
@@ -95,28 +75,21 @@ def _has_cjk(text: str) -> bool:
     )
 
 
-# A city's English name counts only as a word of its own: "Rome" is not the end of "Chrome".
 _ENGLISH_NAMES = sorted(set(ALIASES.values()), key=len, reverse=True)
 
 
-# How many cities one question is looked up for: a comparison, not a tour.
 MAX_CITIES = 4
 
 
 def cities_in(text: str) -> list[str]:
-    """The cities of the table that `text` names, in the order they are named, each once, at most
-    `MAX_CITIES`, each written as the table spells it (an English name only as a word of its own).
-    The longest name wins and a name inside a longer one is not a second city (新北 in 新北市); of
-    two as long, the one the table lists first (台北 in 台北京站)."""
     folded = unicodedata.normalize("NFKC", text)
-    # The text as the table is looked up in (`city_key`), each character with where it stood.
     key, where = "", []
     for index, char in enumerate(folded):
         for folded_char in char.casefold():
             if not folded_char.isspace():
                 key += folded_char
                 where.append(index)
-    found: list[tuple[int, int, int, str, int]] = []  # length, start, end, the city, its rank
+    found: list[tuple[int, int, int, str, int]] = []
     for rank, spelling in enumerate(ALIASES):
         start = key.find(spelling)
         while start != -1:
@@ -142,13 +115,6 @@ def cities_in(text: str) -> list[str]:
 
 
 def geocoding_queries(city: str, language_code: str) -> list[tuple[str, str]]:
-    """The `(name, language)` pairs to ask the geocoder for `city`, in order, until one finds it.
-
-    A city of the table is asked for by its English name, in English: the geocoder names the place
-    right in English, whatever it does in another language. Another name is asked for as it is, in
-    `language_code`; and, when it is Chinese or Japanese and does not end in a place suffix, once
-    more with 市 added.
-    """
     name = city.strip()
     english = ALIASES.get(city_key(name))
     if english is not None:

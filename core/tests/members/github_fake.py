@@ -1,7 +1,3 @@
-"""A GitHub that answers from a dictionary: the API's commit and tree listings and the raw files, by commit.
-
-Nothing here touches the network. `requests` lists every URL asked, so a test can say what was and was not downloaded."""
-
 import hashlib
 import posixpath
 from urllib.parse import unquote
@@ -17,13 +13,11 @@ class FakeGitHub:
     def __init__(self, monkeypatch):
         self.repos = {}
         self.requests = []
-        # url fragment -> a response (or an exception to raise) for any request whose URL holds it
         self.fail = {}
         original = httpx.AsyncClient
         monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original(transport=httpx.MockTransport(self.handle), **kwargs))
 
     def add(self, repo, files, *, branch="main", refs=(), sizes=None, truncate_root=False, modes=None):
-        """`files` is {path: bytes}; `sizes` overrides the size a listing declares (a file nobody downloads)."""
         sha = hashlib.sha1(repr((repo, sorted(files.items()))).encode()).hexdigest()
         self.repos[repo] = {"files": dict(files), "sha": sha, "refs": {"HEAD": sha, branch: sha, **{ref: sha for ref in refs}},
                             "branch": branch, "sizes": sizes or {}, "truncate_root": truncate_root, "modes": modes or {}}

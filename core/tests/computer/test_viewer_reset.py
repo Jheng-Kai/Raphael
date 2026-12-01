@@ -1,5 +1,3 @@
-"""A reset during a Proactor close still releases the relay socket and detaches it from the server."""
-
 import logging
 import socket
 from types import SimpleNamespace

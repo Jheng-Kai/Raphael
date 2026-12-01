@@ -26,7 +26,6 @@ const status = (over: Partial<TelegramStatus> = {}): TelegramStatus => ({
 });
 const view = (over: Partial<MessagingView> = {}): MessagingView => ({ ...emptyMessagingView(), status: status({ connected: false, bot: null }), ...over });
 
-/** What a sighted reader sees: the text outside the tags, without what only a screen reader hears. */
 const visible = (html: string): string =>
   html.replace(/<span class="sr">.*?<\/span>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
@@ -51,7 +50,7 @@ describe("the setup", () => {
 
   test("never writes the typed token back into the page as text", () => {
     const html = messagingHTML(view({ token: "123456:uniquemarkeruniquemarker" }));
-    expect(html).toContain('value="123456:uniquemarkeruniquemarker"'); // the field's own value, nothing else
+    expect(html).toContain('value="123456:uniquemarkeruniquemarker"');
     expect(html.split("123456:uniquemarker").length - 1).toBe(1);
   });
 
@@ -216,7 +215,7 @@ describe("the controller", () => {
     click(c, "disconnect");
     expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("Telegram", { words: { title: "中斷連線 Telegram？", hint: t("msg.tg.disconnectHint"), action: "中斷連線" } });
     await new Promise(resolve => setTimeout(resolve));
-    expect(api.telegramDisconnect).not.toHaveBeenCalled(); // Cancel, Escape and the scrim do nothing
+    expect(api.telegramDisconnect).not.toHaveBeenCalled();
     api.telegramDisconnect.mockResolvedValue(status({ connected: false, bot: null }));
     click(c, "disconnect");
     await vi.waitFor(() => expect(c.view().status).toMatchObject({ connected: false }));

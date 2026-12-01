@@ -1,9 +1,3 @@
-"""Tests for the device side's cloud speech-to-text engine.
-
-The brain is a fake `call` (what the app wires to `router.call` from the worker thread), the local
-engine a fake that says what it heard. No network, no key, no model.
-"""
-
 import base64
 import concurrent.futures
 import io
@@ -35,8 +29,6 @@ def speech(seconds: float = 1.0) -> np.ndarray:
 
 
 class Brain:
-    """A fake `call(method, params, timeout)`: answers with `reply`, or raises `error`."""
-
     def __init__(self, reply=None, error=None):
         self.reply = (
             reply
@@ -78,8 +70,6 @@ def engine(brain, local=None, warned=None, slept=None):
 
 
 class Refusals(Brain):
-    """A brain that raises each of `errors` in turn, then answers."""
-
     def __init__(self, *errors):
         super().__init__()
         self.errors = list(errors)
@@ -186,9 +176,6 @@ assert engine.transcribe_tail(np.ones(16000, dtype=np.float32)) == 'cloud'
     assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
 
 
-# --- the WAV ----------------------------------------------------------------------------------
-
-
 def test_the_wav_is_16_bit_mono_16_khz_and_round_trips():
     samples = speech(0.5)
     data = encode_wav(samples)
@@ -207,9 +194,6 @@ def test_samples_beyond_full_scale_are_clipped_not_wrapped():
     assert list(values) == [32767, -32768, 32767, -32768]
 
 
-# --- the request ------------------------------------------------------------------------------
-
-
 def test_a_segment_goes_to_stt_transcribe_as_base64_wav_with_hints_and_language():
     brain = Brain()
     cloud, local = engine(brain)
@@ -226,7 +210,7 @@ def test_a_segment_goes_to_stt_transcribe_as_base64_wav_with_hints_and_language(
 
 
 def test_the_wait_covers_the_brains_own_timeout():
-    assert cloud_stt.wait_for(2.0) > 7.0  # the brain waits min(30, 5 + s)
+    assert cloud_stt.wait_for(2.0) > 7.0
     assert cloud_stt.wait_for(100.0) > 30.0
 
 
@@ -236,9 +220,6 @@ def test_silence_asks_nobody():
     assert cloud.transcribe(np.zeros(RATE, dtype=np.float32)) == ""
     assert cloud.transcribe(np.zeros(0, dtype=np.float32)) == ""
     assert brain.calls == [] and local.calls == []
-
-
-# --- falling back to the local engine ---------------------------------------------------------
 
 
 FAILURES = [
@@ -277,7 +258,7 @@ def test_after_a_failure_the_rest_of_the_dictation_stays_local():
 
 def test_each_kind_of_failure_is_warned_about_once(caplog):
     warned: set[str] = set()
-    for _ in range(3):  # three dictations, each with its own engine
+    for _ in range(3):
         cloud, _ = engine(
             Brain(error=RpcError(NOT_CONFIGURED, "No key", {"kind": "no_key"})), warned=warned
         )
@@ -290,10 +271,8 @@ def test_a_long_segment_is_cut_for_the_local_engine():
     cloud, local = engine(Brain(error=RpcError(NOT_CONFIGURED, "No key", {"kind": "no_key"})))
     text = cloud.transcribe(speech(30.0))
     assert [round(c["seconds"], 3) for c in local.calls] == [15.0, 15.0]
-    assert text == "本機聽到的本機聽到的"  # Chinese is joined without a space
+    assert text == "本機聽到的本機聽到的"
 
-
-# --- refusals that pass, and no local engine --------------------------------------------------
 
 RATE_LIMIT = RpcError(INTERNAL_ERROR, "busy", {"kind": "rate_limit"})
 
@@ -305,7 +284,7 @@ def test_a_refusal_that_passes_is_tried_again_after_a_wait(kind):
     cloud, local = engine(brain, slept=slept)
     assert cloud.transcribe(speech()) == "雲端聽到的"
     assert len(brain.calls) == 2 and slept == [1.0] and local.calls == []
-    assert cloud.transcribe(speech()) == "雲端聽到的"  # the dictation stays in the cloud
+    assert cloud.transcribe(speech()) == "雲端聽到的"
     assert len(brain.calls) == 3
 
 

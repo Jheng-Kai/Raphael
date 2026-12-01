@@ -1,5 +1,3 @@
-// The sidebar shows downloaded or available updates. Only a press requests an
-// installation. While members finish, the same button lets the owner cancel.
 import * as api from "./api";
 import { onLocaleChange, t } from "./i18n";
 import { esc, ico, patchHTML } from "./ui";
@@ -26,8 +24,6 @@ export function mountUpdateNotice(slot: HTMLElement): () => void {
   const draw = (): void => {
     const html = updateNoticeHTML(view, busy);
     slot.hidden = !html;
-    // Read again whenever the window returns to the front: the button on screen is patched, never swapped for an equal one
-    // (an innerHTML compare never matched, since the browser writes the markup back differently).
     patchHTML(slot, html);
   };
   let revision = 0;
@@ -39,7 +35,7 @@ export function mountUpdateNotice(slot: HTMLElement): () => void {
       if (mine !== revision) return;
       view = next;
       draw();
-    } catch { /* Keep the last known state until native services answer again. */ }
+    } catch { }
   };
   slot.addEventListener("click", (event) => {
     if (busy || !(event.target as Element).closest("[data-update-now]")) return;

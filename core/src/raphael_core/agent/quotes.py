@@ -1,5 +1,3 @@
-"""Quoted passages are bounded data, separate from the owner's instructions."""
-
 import json
 
 from ..protocol import invalid_params

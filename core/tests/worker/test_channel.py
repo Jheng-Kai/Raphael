@@ -1,5 +1,3 @@
-"""Tests for the channel the core and its worker talk over: JSON-RPC in both directions."""
-
 import asyncio
 import json
 import logging
@@ -16,8 +14,6 @@ async def lines(queue: asyncio.Queue):
 
 
 class Wire:
-    """Two peers joined by two queues, each serving what the other writes."""
-
     def __init__(self):
         self.to_b: asyncio.Queue = asyncio.Queue()
         self.to_a: asyncio.Queue = asyncio.Queue()
@@ -71,8 +67,6 @@ async def test_a_method_nobody_registered_is_not_found(wire):
 
 
 async def feed(peer: Peer, *incoming: str) -> None:
-    """Have `peer` handle the lines, give the handlers a moment, and then see its input end (the
-    handlers still running by then are cancelled, as when the other process is gone)."""
     queue: asyncio.Queue = asyncio.Queue()
     for line in incoming:
         queue.put_nowait(line)
@@ -105,7 +99,7 @@ async def test_a_handler_that_breaks_is_answered_without_its_message(wire, caplo
     assert error.value.code == INTERNAL_ERROR
     assert "secret" not in error.value.message
     assert "secret" not in " ".join(r.getMessage() for r in caplog.records)
-    assert "ValueError" in " ".join(r.getMessage() for r in caplog.records)  # the type only
+    assert "ValueError" in " ".join(r.getMessage() for r in caplog.records)
 
 
 async def test_a_notification_is_run_and_never_answered(wire):
@@ -124,12 +118,11 @@ async def test_a_notification_is_run_and_never_answered(wire):
     wire.a.notify("unknown", {})
     await asyncio.sleep(0.05)
     assert seen == [{"n": 1}]
-    assert wire.to_a.empty()  # nothing came back, not even an error
+    assert wire.to_a.empty()
 
 
 async def test_each_side_can_ask_the_other_at_the_same_time(wire):
     async def ping(params):
-        # While a's request waits, b asks a something in turn.
         inner = await wire.b.request("pong", {"n": params["n"]})
         return {"inner": inner["n"] + 1}
 
@@ -160,7 +153,7 @@ async def test_a_message_of_a_megabyte_goes_through(wire):
     wire.b.register("echo", echo)
     big = {"text": "字" * 1_000_000}
     assert await wire.a.request("echo", big) == big
-    assert all(line.isascii() for line in wire.written_by_a)  # the sink never depends on a codec
+    assert all(line.isascii() for line in wire.written_by_a)
 
 
 async def test_the_end_of_the_conversation_fails_the_requests_that_wait():
@@ -172,13 +165,13 @@ async def test_the_end_of_the_conversation_fails_the_requests_that_wait():
     wire.b.register("never", never)
     waiting = asyncio.ensure_future(wire.a.request("never", {}))
     await asyncio.sleep(0.02)
-    wire.to_a.put_nowait(None)  # b's output ends: a hears nothing more
+    wire.to_a.put_nowait(None)
     with pytest.raises(PeerClosed):
         await asyncio.wait_for(waiting, 2)
     with pytest.raises(PeerClosed):
         await wire.a.request("never", {})
     assert wire.a.closed
-    wire.a.notify("never", {})  # a closed conversation is ignored
+    wire.a.notify("never", {})
     await wire.end()
 
 
@@ -234,7 +227,7 @@ async def test_a_handler_registered_twice_is_a_mistake(wire):
 
 async def test_a_reply_that_is_not_json_is_still_answered(wire):
     async def odd(params):
-        return {"value": {1, 2}}  # a set is not JSON
+        return {"value": {1, 2}}
 
     wire.b.register("odd", odd)
     with pytest.raises(RpcError) as error:

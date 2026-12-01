@@ -4,7 +4,6 @@ import path from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { ownsSettingsKey, repaintKeepingFocus } from "./settings";
 
-// The tests run without a page: the panel, the controls and the body are stand-ins.
 const node = (): Node => ({}) as Node;
 const holder = (...inside: Node[]): Node => ({ contains: (other: Node | null) => other !== null && inside.includes(other) }) as Node;
 
@@ -32,7 +31,6 @@ describe("keys while the settings are open", () => {
 });
 
 describe("the tab list drawn again", () => {
-  /** A list of tab buttons whose drawing replaces every button, as `innerHTML` does. */
   function tabList(panes: string[]) {
     let buttons: { pane: string; el: HTMLElement; focus: ReturnType<typeof vi.fn> }[] = [];
     const draw = (): void => {
@@ -53,7 +51,7 @@ describe("the tab list drawn again", () => {
     const tabs = tabList(["general", "data"]);
     const before = tabs.button("data");
     repaintKeepingFocus(tabs.list, before.el, tabs.draw);
-    expect(tabs.button("data")).not.toBe(before); // drawn anew
+    expect(tabs.button("data")).not.toBe(before);
     expect(tabs.button("data").focus).toHaveBeenCalledOnce();
     expect(tabs.button("general").focus).not.toHaveBeenCalled();
   });
@@ -68,7 +66,6 @@ describe("the tab list drawn again", () => {
   });
 
   test("the settings repaint their list this way and listen for keys that fell to the body", () => {
-    // what the panel itself does, read from its source: it cannot be run without a page
     const settings = readFileSync(path.resolve(import.meta.dirname, "settings.ts"), "utf8");
     const paint = /function paintNav\(\): void \{([\s\S]*?)\n  \}/.exec(settings)![1];
     expect(paint).toContain("repaintKeepingFocus(navList");

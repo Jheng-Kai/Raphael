@@ -10,7 +10,6 @@ const PNG = "data:image/png;base64,iVBORw0KGgo=";
 
 afterEach(() => setAvatar(null));
 
-/** The open dialog's picture, as if a `w` × `h` file had loaded. */
 function loaded(w: number, h: number): HTMLElement {
   const img = document.querySelector<HTMLImageElement>(".av-crop-view img")!;
   Object.defineProperty(img, "naturalWidth", { value: w, configurable: true });
@@ -43,7 +42,6 @@ describe("Raphael's face", () => {
     expect(small).toContain('<img class="em-d" src="/brand/app-emblem-dark-64.webp"');
     expect(small).toContain('aria-hidden="true"');
     expect(avatarHTML({ size: 132 })).toContain("app-emblem-light-128.webp");
-    // while it thinks or listens, and on the empty page, the turning loop
     expect(avatarHTML({ size: 26, loop: true })).toContain('src="/brand/app-emblem-dark-loop.webp"');
   });
 
@@ -64,7 +62,6 @@ describe("Raphael's face", () => {
     expect(html).toContain(`src="${PNG}"`);
     expect(html).toContain('style="object-position:25% 50%;transform-origin:25% 50%;transform:scale(2)"');
     expect(html).not.toContain("emblem");
-    // a page may ask for the emblem whatever is in force
     expect(avatarHTML({ size: 34, avatar: null })).toContain("app-emblem");
   });
 
@@ -107,7 +104,6 @@ describe("Raphael's face", () => {
 });
 
 describe("the crop dialog", () => {
-  // A wide picture, 400 × 200, fitted in the 320 px stage with 16 px of air: 288 × 144 at (16, 88).
   const W = 400, H = 200;
 
   test("it opens on the whole picture with the frame over its middle square, which is the uncut picture", () => {
@@ -133,7 +129,6 @@ describe("the crop dialog", () => {
     expect(moveCrop(view, -30, 0, W, H).ox).toBeCloseTo(-14);
     expect(frameCrop(moveCrop(view, -5000, 0, W, H), W, H).x).toBe(1);
     expect(frameCrop(moveCrop(view, 5000, 0, W, H), W, H).x).toBe(0);
-    // the frame covers the picture's full height, so it cannot move up or down
     expect(moveCrop(view, 0, 40, W, H).oy).toBe(88);
   });
 
@@ -153,7 +148,6 @@ describe("the crop dialog", () => {
     expect(nw.fx + nw.f).toBe(232);
     expect(nw.fy + nw.f).toBe(232);
     expect(nw.f).toBe(92);
-    // outward it stops at the picture's edge, inward at 64 px
     expect(resizeCrop(view, "se", 400, 400, W, H).f).toBe(144);
     expect(resizeCrop(view, "se", 90, 90, W, H).f).toBe(64);
   });
@@ -206,7 +200,6 @@ describe("the crop dialog", () => {
     const scrim = document.querySelector(".av-crop-scrim")!;
     press(document.querySelector(".av-crop h2")!, scrim);
     expect(document.querySelector(".av-crop")).not.toBeNull();
-    // The crop's scrim hides the dialog under it, so the press is spent on the crop alone.
     press(scrim); expect(await done).toBeNull();
     expect(under.el.isConnected).toBe(true); expect(document.activeElement).toBe(under.el.querySelector("input"));
     under.close();
@@ -218,13 +211,12 @@ test("a wheel's notch zooms 1.08 times, and a trackpad's small deltas add up to 
   expect(wheelZoom(100, 0)).toBeCloseTo(1 / 1.08, 5);
   const swipe = Array.from({ length: 25 }, () => wheelZoom(-4, 0)).reduce((zoom, step) => zoom * step, 1);
   expect(swipe).toBeCloseTo(1.08, 5);
-  expect(wheelZoom(-3, 1)).toBeCloseTo(1.08, 5); // three lines are a notch too
-  expect(wheelZoom(-5000, 0)).toBe(1.08); // never more than a notch at once
+  expect(wheelZoom(-3, 1)).toBeCloseTo(1.08, 5);
+  expect(wheelZoom(-5000, 0)).toBe(1.08);
 });
 
 test("a still has its box's device pixels, also at a pixel ratio a hair off its value (R-UI-161)", () => {
   expect([1, 1.25, 1.5, 2].map(ratio => stillSide(32, ratio))).toEqual([32, 40, 48, 64]);
-  // 125% times an emulated or zoomed 120%, as the browser reports it: a 48 px box, never a 49 px bitmap.
   expect(stillSide(32, 1.5000000596046448)).toBe(48);
   expect(stillSide(32, 1.2499999)).toBe(40);
 });

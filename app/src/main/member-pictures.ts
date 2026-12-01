@@ -1,9 +1,3 @@
-/**
- * The pictures of the members, kept by revision. The roster names a picture by `avatar_rev` / `cover.rev` and does
- * not carry it: with the pictures inline `members.list` was ten megabytes and was read several times at start-up
- *. A picture is read once through
- * `members.picture`; the same revision is then shown from here, and a new one (the owner chose another) is read again.
- */
 import type { Member } from "./types";
 import { pictureStore, type PictureStore } from "./picture-store";
 
@@ -13,7 +7,6 @@ type Find = (kind: Kind, id: number, rev: string) => Promise<string | null>;
 
 const shown = new Map<string, string>();
 const reading = new Map<string, Promise<string | null>>();
-/** The newest revision seen for each picture, so the one it replaced is let go. */
 const latest = new Map<string, string>();
 let store: PictureStore | null = pictureStore();
 
@@ -55,12 +48,11 @@ async function pictureOf(read: Read, kind: Kind, id: number, rev: string): Promi
       if (kept !== null) return kept;
       const answer = await read("members.picture", { id, kind }) as { rev: string | null; url: string | null };
       if (!answer?.url || !answer.rev) return null;
-      // The picture may have changed since the roster was read: it is kept under the revision it really has.
       keep(kind, id, answer.rev, answer.url);
       void store?.put(slot(kind, id), { rev: answer.rev, url: answer.url }).catch(() => undefined);
       return answer.url;
     } catch {
-      return null; // the face stays the silhouette; the next roster asks again
+      return null;
     } finally {
       reading.delete(key);
     }
@@ -88,10 +80,6 @@ async function fillWith(find: Find, answer: unknown): Promise<void> {
   await Promise.all(work);
 }
 
-/**
- * Puts each member's picture (`avatar_url`, `cover.url`) where the pages read it, from the cache or from the core.
- * `answer` is whatever a members call returned: a roster (`members`), one member (`member`) or neither.
- */
 export function fillPictures(read: Read, answer: unknown): Promise<void> {
   return fillWith((kind, id, rev) => pictureOf(read, kind, id, rev), answer);
 }
@@ -100,7 +88,6 @@ export function fillPicturesFromStore(answer: unknown): Promise<void> {
   return fillWith(stored, answer);
 }
 
-/** For tests: forget everything kept. */
 export function forgetPictures(): void {
   shown.clear(); reading.clear(); latest.clear();
 }

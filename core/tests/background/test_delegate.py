@@ -1,10 +1,3 @@
-"""A member starts fresh sub-workers for the parts of a job (`delegate_task`) and has each result back in its own turn.
-
-The children are background tasks of the member, run by the one runner: the worker is a real `Worker` joined to the host by
-two queues, the plugins are real ones, the model is a fake (an API model, or a CLI loop whose work is played). No test
-spends money or touches the network.
-"""
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -36,7 +29,6 @@ BLOCKED_FOR_A_CHILD = {*TEAM_TOOLS, *OWNER_CARDS, "update_page", "find_app", *RO
 
 
 def member_turn(rig, *, model="fake/model"):
-    """The member Writer, and a turn of its own conversation that is under way: where it calls the tool from."""
     member, _ = setup(rig, model=model, room=False)
     history = AgentHistory(rig.conn, rig.wall)
     source = history.get(history.add(session_id="own", question="Please split this big job up.", route="answer", source="app",
@@ -53,7 +45,6 @@ def children(rig):
 
 
 def said_by_goal(**words):
-    """A model reply that says what the child's own goal says: the children run side by side, in no fixed order."""
     def reply(**kwargs):
         text = json.dumps(kwargs["messages"], ensure_ascii=False)
         for goal, said in words.items():
@@ -64,8 +55,6 @@ def said_by_goal(**words):
 
 
 class Gate:
-    """Holds a child at its model call, counting how many are held at once."""
-
     def __init__(self):
         self.active = self.most = 0
         self.release = asyncio.Event()
@@ -80,15 +69,11 @@ class Gate:
         return report("Part done and written up in full.")
 
     def only(self, goal, otherwise):
-        """Holds the child whose goal names `goal`; every other child answers as `otherwise` says."""
         async def reply(**kwargs):
             if goal in json.dumps(kwargs["messages"], ensure_ascii=False):
                 return await self.hold(**kwargs)
             return otherwise(**kwargs)
         return reply
-
-
-# --- one call, one structured result for each child ----------------------------------------------------------------
 
 
 async def test_a_batch_runs_every_child_and_returns_one_structured_result_each(make_rig):
@@ -106,9 +91,7 @@ async def test_a_batch_runs_every_child_and_returns_one_structured_result_each(m
         assert item["tokens"] == 110 and item["model_calls"] == 1 and item["duration_ms"] >= 0
         assert item["cost_usd"] == pytest.approx(0.001)
     assert result.data["counts"] == {"completed": 2}
-    # The system's own numbers for its work are never in what the model reads.
     assert "task_id" not in json.dumps(result.data) and "turn_id" not in json.dumps(result.data)
-    # The children are tasks of the member, from its turn, that nobody reads as a conversation of their own.
     rows = children(rig)
     assert [row["member_id"] for row in rows] == [member.id] * 2
     assert {row["source_turn_id"] for row in rows} == {source.id} and {row["turn_id"] for row in rows} == {None}
@@ -136,9 +119,6 @@ async def test_a_call_that_names_its_work_wrongly_is_refused_before_any_task_exi
     assert children(rig) == []
 
 
-# --- what a child is, and may not be --------------------------------------------------------------------------------
-
-
 async def test_a_child_gets_only_its_goal_the_context_and_the_working_folder(make_rig):
     rig = make_rig()
     member, source = member_turn(rig)
@@ -147,9 +127,7 @@ async def test_a_child_gets_only_its_goal_the_context_and_the_working_folder(mak
     system, user = (message["content"] for message in rig.client.chat_calls[0]["messages"][:2])
     assert "Summarise alpha" in user and "CONTEXT-FROM-THE-MEMBER" in user
     assert "sub-worker started by Writer" in system and "<owner_context>" in system
-    # Not the conversation the member is in, and none of its notes.
     assert "split this big job up" not in system + user and "Source says" not in system + user
-    # The member's tools go with it, found or listed, but none of the ones a child must not have.
     offered = {item["function"]["name"] for item in rig.client.chat_calls[0]["tools"]}
     assert {"find_tools", "use_tool", "web_search"} <= offered
     assert not offered & BLOCKED_FOR_A_CHILD
@@ -162,7 +140,6 @@ def test_a_child_is_given_no_tool_to_talk_to_the_owner_write_memory_manage_membe
     assert not reachable & BLOCKED_FOR_A_CHILD
     for name in sorted(BLOCKED_FOR_A_CHILD):
         assert snapshot.reveal(name) is None and snapshot.ref(name) is None
-    # Not even found with find_tools.
     for query in ("delegate work to a sub-worker", "ask the owner a question", "remember this in memory", "create a member"):
         assert not {item["function"]["name"] for item in snapshot.find(query)[0]} & BLOCKED_FOR_A_CHILD
 
@@ -209,9 +186,6 @@ async def test_one_turn_may_start_only_so_many_children(make_rig, monkeypatch):
     refused = await delegate(rig, member, source, tasks=[{"goal": "three"}, {"goal": "four"}])
     assert not refused.ok and refused.error == "delegate_limit" and refused.instruction
     assert len(children(rig)) == 2
-
-
-# --- the places the PC has --------------------------------------------------------------------------------------------
 
 
 async def test_children_run_side_by_side_up_to_the_owners_limit(make_rig):
@@ -278,9 +252,6 @@ def test_the_limit_is_a_setting_with_a_default_and_a_range(conn):
     assert settings.get("delegate_parallel") == 6
 
 
-# --- the model of a child ---------------------------------------------------------------------------------------------
-
-
 async def test_a_child_runs_on_the_model_the_member_names_or_on_its_own(make_rig):
     rig = make_rig()
     member, source = member_turn(rig)
@@ -339,9 +310,6 @@ async def test_a_model_the_owner_has_no_provider_for_is_refused(make_rig):
     assert (await delegate(rig, member, source, goal="x", model="vendor/other")).ok
 
 
-# --- the owner's permission mode, exactly as the member would -----------------------------------------------------
-
-
 async def test_a_child_asks_the_owner_through_the_members_own_card_and_goes_on_after_the_yes(make_rig, plugins, calls):
     rig = make_rig()
     member, source = member_turn(rig)
@@ -350,7 +318,6 @@ async def test_a_child_asks_the_owner_through_the_members_own_card_and_goes_on_a
     running = asyncio.ensure_future(delegate(rig, member, source, goal="Write the note"))
     await until(lambda: questions(rig))
     asked = questions(rig)[-1]
-    # The card is the member's: in its thread, never the overlay's, with the same words any task of it asks with.
     assert asked["member_id"] == member.id and asked["state"] == "waiting" and asked["text"].startswith("Allow Notes to run note (")
     assert calls == [] and not running.done()
     child = rig.task(asked["task_id"])
@@ -419,9 +386,6 @@ async def test_in_plan_mode_a_child_is_told_to_change_nothing_and_every_change_s
     assert (await running).ok
 
 
-# --- a background task as the parent --------------------------------------------------------------------------------
-
-
 async def test_a_background_task_delegates_and_its_model_reads_the_results_in_the_same_run(make_rig):
     rig = make_rig()
     member, _ = member_turn(rig)
@@ -446,7 +410,6 @@ async def test_a_background_task_delegates_and_its_model_reads_the_results_in_th
     assert child["parent_task_id"] == task_id and child["source_turn_id"] == turn_id and child["state"] == "done"
     read = [message["content"] for message in rig.client.chat_calls[2]["messages"] if message.get("role") == "tool"]
     assert any("Part one is written up and checked." in content for content in read)
-    # What the child said is data to the parent, and never a report to the owner.
     assert rig.reports() == []
 
 
@@ -513,9 +476,6 @@ async def test_child_cost_consumes_parent_budget(make_rig, conn, ending, spent):
     assert rig.conn.execute("SELECT SUM(cost_usd) FROM spend").fetchone()[0] == pytest.approx(0.02 + spent)
 
 
-# --- the files a child changed ---------------------------------------------------------------------------------------
-
-
 def files_server():
     server = MCPServer("files")
 
@@ -549,9 +509,6 @@ async def test_the_files_a_child_wrote_with_the_file_tools_are_in_its_result(mak
     item = result.data["results"][0]
     assert item["status"] == "completed" and item["files_changed"] == ["/work/a.md", "/work/b.md"]
     assert item["tool_calls"] == 3
-
-
-# --- failure, timeout, stop ---------------------------------------------------------------------------------------------
 
 
 async def test_a_child_that_fails_is_a_result_and_the_others_still_come_back(make_rig):
@@ -712,9 +669,6 @@ async def test_children_left_over_by_a_restart_are_interrupted_and_never_started
     assert rig.task(ids[0]).state == "queued"
     tasks = rig.service._store.interrupt_unfinished(None, "restart")
     assert [(task.id, task.state) for task in tasks] == [(ids[0], "interrupted")]
-
-
-# --- the tool, in the team's tools -------------------------------------------------------------------------------------
 
 
 def test_the_find_tool_names_sub_workers_so_a_member_that_wants_to_split_a_job_looks_for_them():

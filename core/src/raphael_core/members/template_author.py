@@ -1,5 +1,3 @@
-"""A member writes a public recipe on its own tool-less brain before review."""
-
 import asyncio
 import json
 import re
@@ -54,8 +52,6 @@ Do not read or include memories. Return only the full template matching the sche
 Never copy a private recipe verbatim or hide secrets in other fields. A gate will review your result.
 """ + "For each skill, " + SKILL_NAME_RULE + ".\n"
 
-# Reuse the existing secret gate and its wire format. Personal identifiers block the
-# same immutable card as credentials, without returning matched values to the UI.
 PRIVATE = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:[A-Za-z]:\\|\\\\)[^\s]+|"
                      r"https?://(?:[^/\s]+@|localhost\b|127\.|10\.|192\.168\.)[^\s]*|"
                      r"\b(?:account[_ -]?id|owner[_ -]?name|address)\s*[:=]\s*\S+", re.I)
@@ -81,7 +77,6 @@ async def write(service, member_id, hint, *, ledger=None, current=lambda: None):
     memory = service._memory
     if memory is None:
         raise ValueError("Member brain is unavailable")
-    # Export only the recipe's allowlisted fields; no conversation or memory reads.
     source = export(service, member_id, review=True)
     source_text = redact_secrets(json.dumps({"recipe": source, "description_hint": hint}, ensure_ascii=False))
     model = memory._model(member_id)
@@ -101,7 +96,6 @@ async def write(service, member_id, hint, *, ledger=None, current=lambda: None):
             jsonschema.validate(value, SCHEMA)
         except jsonschema.ValidationError:
             raise ValueError("Member brain returned an invalid public template") from None
-        # A public template cannot invent connection grants or account-specific names.
         if any(name not in source["connections"] for name in value["connections"]):
             raise ValueError("Template connections must be supplied app names")
         warnings = public_findings(value)

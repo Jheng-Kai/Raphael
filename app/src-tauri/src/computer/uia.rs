@@ -1,52 +1,3 @@
-//! The desktop on Windows: UI Automation to read windows and act on their elements, `SendInput`
-//! where an element has no pattern for what is wanted.
-//!
-//! Every UI Automation object lives on one thread of its own ([`UiaDesktop`]), in the
-//! multithreaded apartment like the learning module's client (`learn/uia.rs`), with its calls
-//! bounded (a busy app makes UI Automation wait up to 20 s otherwise). The rest of the app hands it
-//! jobs and waits for each, for a bounded time.
-//!
-//! - The listing (`EnumWindows`) keeps the visible, uncloaked, titled windows that are not tool
-//!   windows. A UWP app's window belongs to `ApplicationFrameHost.exe`: the app is the process of
-//!   its `CoreWindow` child, and a frame without one (a suspended app) is left out. An app goes by
-//!   its executable's file description (`Microsoft Excel`), or its file name.
-//! - A look builds one cache request for the properties and patterns a snapshot needs, and walks
-//!   the control view one element at a time (the control view's tree walker, its
-//!   `...BuildCache` calls), within
-//!   the caps and four seconds ([`tree::build`]). The elements are kept until the next look at the
-//!   window, or the end of the run.
-//! - A step checks the element again first (a password field is refused, whatever the look said,
-//!   and so is a click on or text for an element now called like a sign-in, a payment field or a
-//!   code; a click on one now called like Send, Delete or Buy, renamed since the look, goes only
-//!   with the owner's yes, `unconfirmed` otherwise; one that closes a window, a tab or the app, by
-//!   its name, its automation id `Close` or its place in a title bar, never, `closes`), brings the
-//!   window to the front, and uses UI
-//!   Automation's patterns; a click at the
-//!   element's centre only when there is none, and only when the point is the window's (nothing,
-//!   the overlay least of all, covers it). Typing into an edit field sets its value; elsewhere the
-//!   text is typed at the caret, as Unicode, in batches, each after the element with the focus is
-//!   read once more (it must be in the window, and neither a password field nor a sign-in, a
-//!   payment field or a code); a line break is Enter, typed only in a step the owner said yes to.
-//!   Keys go the same way. Keys or typed text for an element named go only once that element has
-//!   taken the focus and the live focus is it (or the edit field of the combo box named): one
-//!   that cannot take it (a text, a pane, a disabled button) fails with `focus`, and nothing goes
-//!   to whatever had the focus before. Without the owner's yes (`unconfirmed`), nothing that
-//!   sends or deletes is judged anew on the live focus and refused: Enter or Space on an element
-//!   called like Send, Delete or Buy, Enter in a message box, the chords that send, a typed line
-//!   break, and Delete, Backspace or Ctrl+D anywhere but in a text field (on a file or a mail they
-//!   delete it) ([`policy::may_reach`]). Every input it sends carries Raphael's marker
-//!   (`handy_keys::RAPHAEL_INPUT_MARKER`) and is injected, so the watch on the owner's input and
-//!   the hotkeys never take it for the owner's.
-//! - The window is in front only when the window Windows has in front is the step's own, or one
-//!   it owns (a dialog of its): another window of the same process (a second Chrome window) is
-//!   not, and the step brings its own to the front first.
-//! - Every job is for a run ([`Ticket`]): one whose run is over by the time it comes up does
-//!   nothing, and one under way checks again just before each change it makes (the window
-//!   brought to the front, a pattern called, a value set, each batch of input sent), so that once
-//!   the run is stopped nothing more reaches the desktop.
-//!
-//! Nothing here logs a title, a name, a value or what is typed.
-
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::{Mutex, mpsc};
@@ -101,38 +52,27 @@ use super::policy::{self, Press, Reach};
 use super::tree::{self, Caps, Entry, Props, UiNode};
 use super::{Action, Desktop, Direction, Failure, Step, Ticket, WindowInfo, breaks_lines};
 
-/// How long one job of the desktop's thread may take before its caller gives up on it.
 const JOB_TIMEOUT: Duration = Duration::from_secs(60);
-/// How long a look may walk the tree.
 const LOOK_BUDGET: Duration = Duration::from_secs(4);
-/// UI Automation's own bounds on one call into an app.
 const CALL_TIMEOUT_MS: u32 = 2_000;
-/// The most windows a listing gives.
 const MAX_WINDOWS: usize = 40;
-/// How long a window is given to come to the front, and an app to take a step in.
 const SETTLE: Duration = Duration::from_millis(120);
-/// The most ancestors looked through for one that scrolls.
 const SCROLL_ANCESTORS: usize = 6;
-/// The most ancestors of the element with the focus looked through for the combo box or spinner
-/// the step named, which gives its focus to a part of it (its edit field, its list).
 const FOCUS_HOLDER_ANCESTORS: usize = 3;
 
 type Job = Box<dyn FnOnce(&mut State) + Send>;
 
-/// The desktop's thread, reached through jobs.
 pub struct UiaDesktop {
     jobs: Mutex<mpsc::Sender<Job>>,
 }
 
 impl UiaDesktop {
-    /// Starts the thread with its UI Automation client. None if there is none to be had.
     pub fn start() -> Option<Self> {
         let (jobs, inbox) = mpsc::channel::<Job>();
         let (ready, started) = mpsc::channel();
         std::thread::Builder::new()
             .name("raphael-computer".into())
             .spawn(move || {
-                // SAFETY: this thread joins the multithreaded apartment once and leaves it last.
                 let joined = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
                 let state = State::new();
                 let _ = ready.send(state.is_some());
@@ -143,7 +83,6 @@ impl UiaDesktop {
                     drop(state);
                 }
                 if joined {
-                    // SAFETY: balances the CoInitializeEx above, after every object is gone.
                     unsafe { CoUninitialize() };
                 }
             })
@@ -158,7 +97,6 @@ impl UiaDesktop {
         }
     }
 
-    /// Runs `work` on the desktop's thread and waits for what it returns, for a bounded time.
     fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut State) -> T + Send + 'static,
@@ -215,21 +153,16 @@ impl Desktop for UiaDesktop {
     }
 }
 
-/// What the desktop's thread holds.
 struct State {
     automation: IUIAutomation,
     cache: IUIAutomationCacheRequest,
-    /// The control view's walker: one child, then its next sibling, read one at a time.
     tree: IUIAutomationTreeWalker,
-    /// The elements of the latest look at each window, in the order of their ids.
     looks: HashMap<i64, Vec<IUIAutomationElement>>,
-    /// Each process's app: executable, name, elevated.
     apps: HashMap<u32, (String, String, bool)>,
 }
 
 impl State {
     fn new() -> Option<Self> {
-        // SAFETY: the thread is in an apartment; the objects stay on it.
         unsafe {
             let automation: IUIAutomation =
                 CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).ok()?;
@@ -277,7 +210,6 @@ impl State {
 
     fn hwnd(&self, id: i64) -> Result<HWND, Failure> {
         let hwnd = HWND(id as isize as *mut c_void);
-        // SAFETY: a plain query; any value may be asked about.
         if unsafe { IsWindow(Some(hwnd)) }.as_bool() {
             Ok(hwnd)
         } else {
@@ -287,7 +219,6 @@ impl State {
 
     fn windows(&mut self) -> Vec<WindowInfo> {
         let mut found: Vec<HWND> = Vec::new();
-        // SAFETY: the callback only pushes to `found`, which outlives the call.
         unsafe {
             let _ = EnumWindows(Some(collect_window), LPARAM((&raw mut found) as isize));
         }
@@ -303,14 +234,11 @@ impl State {
 
     fn window(&mut self, id: i64) -> Option<WindowInfo> {
         let hwnd = self.hwnd(id).ok()?;
-        // SAFETY: a plain query.
         let foreground = unsafe { GetForegroundWindow() };
         self.describe(hwnd, foreground)
     }
 
-    /// A window as the listing gives it, if it is one an app shows.
     fn describe(&mut self, hwnd: HWND, foreground: HWND) -> Option<WindowInfo> {
-        // SAFETY: plain queries of a window handle.
         unsafe {
             if !IsWindowVisible(hwnd).as_bool() || cloaked(hwnd) {
                 return None;
@@ -325,7 +253,6 @@ impl State {
         }
         let class = class_name(hwnd);
         let mut pid = 0u32;
-        // SAFETY: a plain query.
         unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
         if class == "ApplicationFrameWindow" {
             pid = hosted_app(hwnd, pid)?;
@@ -364,7 +291,6 @@ impl State {
 
     fn look(&mut self, id: i64, ticket: &Ticket) -> Result<(Vec<Entry>, bool), Failure> {
         let hwnd = self.hwnd(id)?;
-        // SAFETY: COM calls on this thread's objects.
         let root = unsafe {
             self.automation
                 .ElementFromHandleBuildCache(hwnd, &self.cache)
@@ -381,11 +307,8 @@ impl State {
                 walker: &walker,
             },
             Caps::default(),
-            // out of time, or the run is over: the walk stops where it is, between two elements
             || began.elapsed() > LOOK_BUDGET || !ticket.is_live(),
         );
-        // A run that ended while the look walked the tree keeps nothing: its elements were
-        // forgotten, and must stay so.
         ticket.check()?;
         let elements = shot.nodes.into_iter().map(|node| node.element).collect();
         self.looks.insert(id, elements);
@@ -407,16 +330,11 @@ impl State {
             .get(index.wrapping_sub(1))
             .ok_or(Failure::Stale)?
             .clone();
-        // Asked again, now: the look may be old, and the element gone or changed.
-        // SAFETY: COM calls on this thread's objects.
         match unsafe { element.CurrentIsPassword() } {
             Ok(password) if password.as_bool() => return Err(Failure::Password),
             Ok(_) => {}
             Err(_) => return Err(Failure::Stale),
         }
-        // A click on it or text for it: the element is the step's target. Keys are checked on
-        // the element with the focus, which they reach, and which must then be this one
-        // (`check_focus`).
         if matches!(step.action, Action::Click | Action::Type(_)) && handoff(&element) {
             return Err(Failure::Handoff);
         }
@@ -424,17 +342,13 @@ impl State {
     }
 
     fn act(&mut self, step: &Step, ticket: &Ticket) -> Result<&'static str, Failure> {
-        // A job that waited behind another (a slow look) for a run that ended meanwhile.
         ticket.check()?;
         let hwnd = self.hwnd(step.window)?;
         let element = self.element(step)?;
         bring_to_front(hwnd, ticket)?;
-        // SAFETY: COM calls on this thread's objects, and input sent with SendInput.
         unsafe {
             match (&step.action, element) {
                 (Action::Click, Some(element)) => {
-                    // The element now, not the look's: a page may have renamed the same button
-                    // (Next became Delete) since, and the look says nothing of a title bar.
                     let (name, automation_id) = (
                         text_of(element.CurrentName()),
                         text_of(element.CurrentAutomationId()),
@@ -470,10 +384,6 @@ impl State {
         }
     }
 
-    /// What keys or typed text would reach, read live, just before they are sent: the window in
-    /// front must be the step's, and the element with the focus must be the one the step named
-    /// (`target`, if it named one), and may be what [`policy::may_reach`] lets `press` go to. An
-    /// element with the focus that cannot be read is no element the keys may go to.
     fn check_focus(
         &self,
         hwnd: HWND,
@@ -484,7 +394,6 @@ impl State {
         if !in_front(hwnd) {
             return Err(Failure::Failed);
         }
-        // SAFETY: COM calls on this thread's objects.
         let reach = unsafe {
             let focused = self
                 .automation
@@ -494,7 +403,6 @@ impl State {
                 .CurrentIsPassword()
                 .map_err(|_| Failure::Failed)?
                 .as_bool();
-            // A name that cannot be read is no name: the other checks still hold.
             let name = text_of(focused.CurrentName());
             let automation_id = text_of(focused.CurrentAutomationId());
             let role = focused.CurrentControlType().map(|c| c.0).unwrap_or(0);
@@ -512,15 +420,12 @@ impl State {
         policy::may_reach(reach, press, confirmed)
     }
 
-    /// What tells whether the live `element` closes a window, a tab or the app: its `name` and
-    /// `automation_id` (read already), and whether its parent is a title bar.
     fn closer<'a>(
         &self,
         element: &IUIAutomationElement,
         name: &'a str,
         automation_id: &'a str,
     ) -> policy::Closer<'a> {
-        // SAFETY: COM calls on this thread's objects, which this runs on.
         let in_title_bar = unsafe {
             self.automation
                 .RawViewWalker()
@@ -535,12 +440,7 @@ impl State {
         }
     }
 
-    /// Whether `focused`, the element with the focus, is `target`, or a part of a combo box or a
-    /// spinner `target` is (which give their focus to their edit field). Any other element that
-    /// holds the focus inside `target` is not it: a pane named while its Send button has the
-    /// focus would let Enter press Send. An element that cannot be compared is not it.
     fn holds_focus(&self, target: &IUIAutomationElement, focused: &IUIAutomationElement) -> bool {
-        // SAFETY: COM calls on this thread's objects, which this runs on.
         unsafe {
             let same = |a: &IUIAutomationElement, b: &IUIAutomationElement| -> bool {
                 self.automation
@@ -577,12 +477,9 @@ impl State {
         hwnd: HWND,
         ticket: &Ticket,
     ) -> Result<&'static str, Failure> {
-        // SAFETY: COM calls on this thread's objects.
         unsafe {
             if let Some(element) = element {
                 let role = element.CurrentControlType().map(|c| c.0).unwrap_or(0);
-                // An edit field takes the text as its value (a line break in it is no Enter); a
-                // document gets it at the caret.
                 if (role == UIA_EditControlTypeId.0 || role == UIA_ComboBoxControlTypeId.0)
                     && let Ok(value) =
                         element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
@@ -594,9 +491,6 @@ impl State {
                     }
                 }
             }
-            // Typed keys press Enter for a line break, which may send a message or a form: only
-            // in a step the owner said yes to (refused here before the focus moves, and by
-            // `may_reach` before every batch).
             if breaks_lines(text) && !confirmed {
                 return Err(Failure::Unconfirmed);
             }
@@ -634,7 +528,6 @@ impl State {
             Direction::Left => (ScrollAmount_LargeDecrement, ScrollAmount_NoAmount),
             Direction::Right => (ScrollAmount_LargeIncrement, ScrollAmount_NoAmount),
         };
-        // SAFETY: COM calls on this thread's objects.
         unsafe {
             if let Ok(walker) = self.automation.RawViewWalker() {
                 let mut current = Some(element.clone());
@@ -669,7 +562,6 @@ impl State {
     }
 }
 
-/// The cached view of an element, for [`tree::build`].
 struct Walker<'a> {
     cache: &'a IUIAutomationCacheRequest,
     tree: &'a IUIAutomationTreeWalker,
@@ -683,7 +575,6 @@ struct Node<'a> {
 impl UiNode for Node<'_> {
     fn props(&self) -> Props {
         let e = &self.element;
-        // SAFETY: cached reads of an element of this thread.
         unsafe {
             let flag = |value: windows::core::Result<BOOL>| value.is_ok_and(|v| v.as_bool());
             let password = flag(e.CachedIsPassword());
@@ -738,7 +629,6 @@ impl UiNode for Node<'_> {
                 if !flag(pattern.CachedIsReadOnly()) {
                     actions.push("value");
                 }
-                // A password field's value is never read.
                 if !password {
                     value = pattern.CachedValue().ok().map(|v| v.to_string());
                 }
@@ -767,12 +657,8 @@ impl UiNode for Node<'_> {
         }
     }
 
-    /// One child at a time, each with its cache, so that a list of a hundred thousand items costs
-    /// no more than the room left: the walk asks for the next sibling only while there is room
-    /// and time (a single call for all the children would read every one of them first).
     fn children(&self, room: usize, stop: &dyn Fn() -> bool) -> (Vec<Self>, bool) {
         let mut found = Vec::new();
-        // SAFETY: COM calls on this thread's objects.
         unsafe {
             let tree = self.walker.tree;
             let mut next = tree
@@ -795,20 +681,15 @@ impl UiNode for Node<'_> {
     }
 }
 
-/// A click: the element's pattern for it if it has one, else the mouse at its centre. The run's
-/// ticket is checked before each pattern is called.
 unsafe fn click(
     element: &IUIAutomationElement,
     hwnd: HWND,
     ticket: &Ticket,
 ) -> Result<&'static str, Failure> {
-    // A pattern call that ran into UI Automation's time bound was made: the app is busy with it
-    // (a button that opens a modal dialog does not return until the dialog closes).
     let made = |result: windows::core::Result<()>| match result {
         Ok(()) => true,
         Err(error) => error.code().0 as u32 == UIA_E_TIMEOUT,
     };
-    // SAFETY: COM calls on this thread's objects.
     unsafe {
         if let Ok(invoke) =
             element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
@@ -866,9 +747,7 @@ unsafe fn click(
     }
 }
 
-/// The centre of an element on the screen.
 unsafe fn centre(element: &IUIAutomationElement) -> Result<POINT, Failure> {
-    // SAFETY: a COM call on this thread's object.
     let rect: RECT = unsafe { element.CurrentBoundingRectangle() }.map_err(|_| Failure::Stale)?;
     if rect.right <= rect.left || rect.bottom <= rect.top {
         return Err(Failure::Failed);
@@ -879,27 +758,18 @@ unsafe fn centre(element: &IUIAutomationElement) -> Result<POINT, Failure> {
     })
 }
 
-/// Whether a click at `point` lands in the window `hwnd`: no other window (the overlay least of
-/// all) is over it there.
 fn point_is_windows(point: POINT, hwnd: HWND) -> bool {
-    // SAFETY: plain queries.
     unsafe {
         let there = WindowFromPoint(point);
         !there.is_invalid() && GetAncestor(there, GA_ROOT) == GetAncestor(hwnd, GA_ROOT)
     }
 }
 
-/// Whether the window in front is `target` itself or one it owns (a dialog of its), from the
-/// window in front, its top-level ancestor and the owner at the root of its owners (handles as
-/// numbers, 0 for none). Another top-level window of the same process (a second Chrome window)
-/// is not the target's, whatever process it is of.
 fn fronts(front: isize, front_root: isize, front_root_owner: isize, target: isize) -> bool {
     front != 0 && target != 0 && [front, front_root, front_root_owner].contains(&target)
 }
 
-/// Whether the window in front is `hwnd` (or one it owns, a dialog).
 fn in_front(hwnd: HWND) -> bool {
-    // SAFETY: plain queries.
     unsafe {
         let front = GetForegroundWindow();
         if front.is_invalid() {
@@ -915,13 +785,7 @@ fn in_front(hwnd: HWND) -> bool {
     }
 }
 
-/// Brings `hwnd` to the front, restored if it was minimized. Windows lets a process do that only
-/// when it made the last input, so a press of a key that no app takes (0xE8, which pasting
-/// already sends for the same kind of reason) comes first. Windows may refuse all the same; the
-/// step then finds out (`in_front`), and a pattern needs no front anyway. `Stopped`, with nothing
-/// done, once the run is over.
 fn bring_to_front(hwnd: HWND, ticket: &Ticket) -> Result<(), Failure> {
-    /// A virtual key no app answers to.
     const UNASSIGNED: u16 = 0xE8;
     if in_front(hwnd) {
         return Ok(());
@@ -937,7 +801,6 @@ fn bring_to_front(hwnd: HWND, ticket: &Ticket) -> Result<(), Failure> {
         return pressed;
     }
     ticket.check()?;
-    // SAFETY: plain window calls.
     unsafe {
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
@@ -948,10 +811,8 @@ fn bring_to_front(hwnd: HWND, ticket: &Ticket) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Sends `inputs` at once, if the run of `ticket` is still under way.
 fn inject(ticket: &Ticket, inputs: &[INPUT]) -> Result<(), Failure> {
     ticket.check()?;
-    // SAFETY: `inputs` are initialized inputs of the size given.
     let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
     if sent as usize == inputs.len() {
         Ok(())
@@ -960,35 +821,24 @@ fn inject(ticket: &Ticket, inputs: &[INPUT]) -> Result<(), Failure> {
     }
 }
 
-/// Sends `inputs`, if the run of `ticket` is still under way, and gives the app a moment.
 fn send(ticket: &Ticket, inputs: &[INPUT]) -> Result<(), Failure> {
     inject(ticket, inputs)?;
     std::thread::sleep(SETTLE);
     Ok(())
 }
 
-/// A string UI Automation gave, or none when it could not be read.
 fn text_of(value: windows::core::Result<BSTR>) -> String {
     value.map(|text| text.to_string()).unwrap_or_default()
 }
 
-/// Gives `element` the keyboard focus for keys or typed text, and the app a moment to move it
-/// there. `Focus` when the element cannot take it (a text, a pane, a disabled button): nothing is
-/// then sent, since the keys would reach whatever had the focus before.
 fn give_focus(element: &IUIAutomationElement, ticket: &Ticket) -> Result<(), Failure> {
     ticket.check()?;
-    // SAFETY: a COM call on an object of the desktop's thread, which this runs on.
     unsafe { element.SetFocus() }.map_err(|_| Failure::Focus)?;
     std::thread::sleep(SETTLE);
     Ok(())
 }
 
-/// Whether the live element is a field whose text Delete and Backspace only edit: an Edit or a
-/// Document with a Value pattern that is not read only (the core's `safety.edits_text`, on what
-/// the look said). A document that cannot be edited (a mail's reading pane, a web page) is not,
-/// and neither is one whose pattern cannot be read.
 fn edits_text(element: &IUIAutomationElement) -> bool {
-    // SAFETY: COM calls on an object of the desktop's thread, which this runs on.
     unsafe {
         let role = element.CurrentControlType().map(|c| c.0).unwrap_or(0);
         (role == UIA_EditControlTypeId.0 || role == UIA_DocumentControlTypeId.0)
@@ -998,10 +848,7 @@ fn edits_text(element: &IUIAutomationElement) -> bool {
     }
 }
 
-/// Whether the live element is called like a sign-in, a payment field or a code. A name that
-/// cannot be read is no such name: the element's other checks still hold.
 fn handoff(element: &IUIAutomationElement) -> bool {
-    // SAFETY: a COM call on an object of the desktop's thread, which this runs on.
     unsafe { element.CurrentName() }.is_ok_and(|name| policy::is_handoff_name(&name.to_string()))
 }
 
@@ -1036,9 +883,7 @@ fn mouse(flags: MOUSE_EVENT_FLAGS, data: u32, dx: i32, dy: i32) -> INPUT {
     }
 }
 
-/// The mouse moved to `point`, in the coordinates of the whole virtual screen.
 fn mouse_move(point: POINT) -> INPUT {
-    // SAFETY: plain queries.
     let (left, top, width, height) = unsafe {
         (
             GetSystemMetrics(SM_XVIRTUALSCREEN),
@@ -1058,7 +903,6 @@ fn mouse_move(point: POINT) -> INPUT {
     )
 }
 
-/// A chord as key presses: the modifiers down, the key down and up, the modifiers up.
 fn chord_inputs(chord: Chord) -> Vec<INPUT> {
     const CONTROL: u16 = 0x11;
     const SHIFT: u16 = 0x10;
@@ -1087,7 +931,6 @@ fn chord_inputs(chord: Chord) -> Vec<INPUT> {
     inputs
 }
 
-/// UTF-16 units as Unicode key presses, each pressed and released.
 fn unit_inputs(units: &[u16]) -> Vec<INPUT> {
     units
         .iter()
@@ -1100,7 +943,6 @@ fn unit_inputs(units: &[u16]) -> Vec<INPUT> {
         .collect()
 }
 
-/// Enter, pressed and released: a line break of typed text.
 fn enter_inputs() -> [INPUT; 2] {
     [
         key(0x0D, 0, KEYBD_EVENT_FLAGS::default()),
@@ -1109,24 +951,19 @@ fn enter_inputs() -> [INPUT; 2] {
 }
 
 unsafe extern "system" fn collect_window(hwnd: HWND, found: LPARAM) -> BOOL {
-    // SAFETY: `found` is the `Vec<HWND>` that `State::windows` passed, alive for the call.
     let found = unsafe { &mut *(found.0 as *mut Vec<HWND>) };
     found.push(hwnd);
     BOOL::from(found.len() < 1024)
 }
 
-/// The process of a UWP app's `CoreWindow` in its frame `frame` (whose own process is
-/// `frame_pid`), or None for a frame without one.
 fn hosted_app(frame: HWND, frame_pid: u32) -> Option<u32> {
     struct Search {
         frame_pid: u32,
         found: u32,
     }
     unsafe extern "system" fn child(hwnd: HWND, search: LPARAM) -> BOOL {
-        // SAFETY: `search` is the `Search` below, alive for the call.
         let search = unsafe { &mut *(search.0 as *mut Search) };
         let mut pid = 0u32;
-        // SAFETY: a plain query.
         unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
         if pid != 0 && pid != search.frame_pid {
             search.found = pid;
@@ -1138,17 +975,14 @@ fn hosted_app(frame: HWND, frame_pid: u32) -> Option<u32> {
         frame_pid,
         found: 0,
     };
-    // SAFETY: the callback only writes to `search`, which outlives the call.
     unsafe {
         let _ = EnumChildWindows(Some(frame), Some(child), LPARAM((&raw mut search) as isize));
     }
     (search.found != 0).then_some(search.found)
 }
 
-/// Whether DWM hides the window (on another virtual desktop, a suspended app).
 fn cloaked(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
-    // SAFETY: the attribute is a DWORD, and `cloaked` has room for one.
     unsafe {
         DwmGetWindowAttribute(
             hwnd,
@@ -1163,21 +997,17 @@ fn cloaked(hwnd: HWND) -> bool {
 
 fn window_text(hwnd: HWND) -> String {
     let mut text = [0u16; 512];
-    // SAFETY: `text` has room for the length given.
     let len = unsafe { GetWindowTextW(hwnd, &mut text) };
     String::from_utf16_lossy(&text[..usize::try_from(len).unwrap_or(0).min(text.len())])
 }
 
 fn class_name(hwnd: HWND) -> String {
     let mut name = [0u16; 256];
-    // SAFETY: `name` has room for the length given.
     let len = unsafe { GetClassNameW(hwnd, &mut name) };
     String::from_utf16_lossy(&name[..usize::try_from(len).unwrap_or(0).min(name.len())])
 }
 
-/// The full path of a process's executable.
 fn image_path(pid: u32) -> Option<String> {
-    // SAFETY: `Owned` closes the handle; `path` has room for `len` units.
     unsafe {
         let process = windows::core::Owned::new(
             OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?,
@@ -1195,15 +1025,12 @@ fn image_path(pid: u32) -> Option<String> {
     }
 }
 
-/// The file description of an executable (`Microsoft Excel`), from its version resource.
 fn file_description(path: &str) -> Option<String> {
     if path.is_empty() {
         return None;
     }
     let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
     let file = PCWSTR(wide.as_ptr());
-    // SAFETY: `data` has the size the first call gave; the pointers VerQueryValueW returns point
-    // into `data`, which outlives them, and say how long they are.
     unsafe {
         let size = GetFileVersionInfoSizeW(file, None);
         if size == 0 {
@@ -1249,7 +1076,6 @@ mod tests {
     use crate::computer::keys::parse_chord;
 
     fn vk(input: &INPUT) -> (u16, bool) {
-        // SAFETY: the inputs below are keyboard inputs.
         let ki = unsafe { input.Anonymous.ki };
         (ki.wVk.0, ki.dwFlags.0 & KEYEVENTF_KEYUP.0 != 0)
     }
@@ -1270,7 +1096,6 @@ mod tests {
             ]
         );
         for input in &inputs {
-            // SAFETY: keyboard inputs.
             assert_eq!(
                 unsafe { input.Anonymous.ki.dwExtraInfo },
                 handy_keys::RAPHAEL_INPUT_MARKER
@@ -1283,7 +1108,6 @@ mod tests {
         let units: Vec<u16> = "七".encode_utf16().collect();
         let inputs = unit_inputs(&units);
         assert_eq!(inputs.len(), 2);
-        // SAFETY: keyboard inputs.
         let first = unsafe { inputs[0].Anonymous.ki };
         assert_eq!(first.wScan, '七' as u16);
         assert_ne!(first.dwFlags.0 & KEYEVENTF_UNICODE.0, 0);
@@ -1293,7 +1117,6 @@ mod tests {
             [vk(&enter[0]), vk(&enter[1])],
             [(0x0D, false), (0x0D, true)]
         );
-        // a character beyond the basic plane is two units, each pressed and released
         let units: Vec<u16> = "𠮷".encode_utf16().collect();
         assert_eq!(unit_inputs(&units).len(), 4);
     }
@@ -1301,14 +1124,10 @@ mod tests {
     #[test]
     fn another_window_of_the_same_process_in_front_is_not_the_steps() {
         let (target, other_chrome, dialog) = (0x100, 0x200, 0x300);
-        // the step's own window in front, or a dialog it owns
         assert!(fronts(target, target, target, target));
         assert!(fronts(dialog, dialog, target, target));
-        // a second window of the same browser in front: a window of its own, owned by none
         assert!(!fronts(other_chrome, other_chrome, other_chrome, target));
-        // a dialog of that other window
         assert!(!fronts(dialog, dialog, other_chrome, target));
-        // nothing in front, or no target
         assert!(!fronts(0, 0, 0, target));
         assert!(!fronts(0, 0, 0, 0));
     }

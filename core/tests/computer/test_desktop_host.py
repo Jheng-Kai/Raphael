@@ -1,5 +1,3 @@
-"""Host startup uses fake processes only; never launch Docker Desktop."""
-
 import asyncio
 import subprocess
 from pathlib import Path
@@ -108,7 +106,6 @@ async def test_macos_owner_launch_uses_installed_docker_app(host, monkeypatch):
 
 @pytest.fixture
 def docker_config(tmp_path, monkeypatch):
-    """A Windows PC whose docker CLI uses Docker Desktop's own context; the pipe list is a fake."""
     (tmp_path / "config.json").write_text('{"currentContext": "desktop-linux"}', encoding="utf-8")
     monkeypatch.setattr(desktop_host.sys, "platform", "win32")
     monkeypatch.setenv("DOCKER_CONFIG", str(tmp_path))
@@ -146,7 +143,7 @@ def test_any_doubt_leaves_the_decision_to_docker_info(docker_config, monkeypatch
 
 async def test_the_engine_check_skips_the_docker_call_when_the_pipe_is_missing(tmp_path, monkeypatch):
     from raphael_core.computer.vm import LocalVm
-    vm = LocalVm(tmp_path)  # No injected runner: the real transport, whose Docker call must not be made.
+    vm = LocalVm(tmp_path)
     called = []
     async def run(args, **kwargs):
         called.append(args)

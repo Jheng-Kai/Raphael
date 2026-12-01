@@ -1,9 +1,5 @@
-//! Manual launches reveal the existing main window; explicit autostart launches stay in the tray.
-//! Window-state restores remembered bounds independently of this visibility decision.
-
 use tauri::AppHandle;
 
-/// Used by initial setup and single-instance handover, regardless of onboarding state.
 pub fn opens_at_start(args: &[String]) -> bool {
     !args.iter().any(|arg| arg == "--autostart")
 }
@@ -13,7 +9,6 @@ pub fn start(app: &AppHandle) {
         return;
     }
     let app = app.clone();
-    // Wait for the event loop; the main window and its restored bounds already exist.
     tauri::async_runtime::spawn(async move {
         crate::show_main_window(&app);
     });

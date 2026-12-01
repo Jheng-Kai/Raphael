@@ -11,13 +11,10 @@ const entry = [member(1),wait('[data-card-desktop-screen] iframe:not([hidden])')
 const hostCard = {computerCard: 'signin', browserHandback: true,
   desktop:{transport:'host',target:'chrome-tab',state:'running',ready:true,control:'member',
     host_request:{id:'card-pc',request_id:'card-pc',turn_id:140,state:'waiting_control',tool:'get_browser_state',reason:'sign_in',detail:'請登入範例帳戶。'}}};
-// A page that asks for a client certificate: Chrome opens its own window for the owner (#345); the words carry no model detail.
 const certificateCard = {...hostCard, computerReason: 'certificate', desktop: {...hostCard.desktop,
   host_request: {...hostCard.desktop.host_request, reason: 'certificate', detail: ''}}};
-// Why Chrome could not choose the certificate by itself (R-COMP-CERT-02): the core says a code and the window says it in words.
 const certificateWhy = code => ({...certificateCard, desktop: {...certificateCard.desktop,
   host_request: {...certificateCard.desktop.host_request, detail: code}}});
-// Chrome is choosing the certificate itself, with no window: nothing waits for the owner, and the Computer view says what happens.
 const certificateAuto = keychain => ({running:"fresh",runningMember:1, desktop:{transport:"host",target:"chrome-tab",state:"running",ready:true,control:"member",
   signing_in:{host:"intranet.example.test",keychain},
   works:[{id:"chrome-tab",turn_id:2,transport:"host",state:"running",tool:"browser_open",reason:""}]}});
@@ -36,7 +33,6 @@ export default [
   }).map(([name, original]) => { const found=alias(name,original); if(!found.steps) throw new Error(`Missing card scene ${original}`); return found; }),
   ...['once','always','deny'].map(choice=>scene(`card-permission-${choice}`,`The ${choice} answer settles the original permission`,[wait('[data-permission-card]'),click(`[data-act="perm-${choice}"]`),wait('[data-permission-card]:not([data-card-state=pending])'),check('card-permission-settled')],{permissionCard:'tool'})),
   ...[['expired','已逾時'],['cancelled','已取消']].map(([state,words])=>scene(`card-connect-${state}`,`A ${state} connection card names how it ended`,[wait(`[data-connector="card-slack"][data-card-state="${state}"]`),check(`card-connect-ended:${words}`)],{connectorCard:'slack',connectorState:state})),
-  // R-LINK-01: a long address in brackets in a card's words is a link inside the card's width; pressed, it opens and nothing of the card is answered.
   scene('urls-card','The address in the words of a card is a link that wraps inside the card and opens in the browser', [wait('[data-permission-card] .card-body .message-link'),click('[data-permission-card] .card-body .message-link'),check('urls-are-links')],{permissionCard:'tool',linkedReason:true}),
   scene('card-login','Login credentials stay masked in the card',[member(1),wait('[data-login-user]'),type('[data-login-user]','reader@example.invalid'),type('[data-secret-input]','synthetic-password'),check('card-shell')],{loginCard:true}),
   scene('card-question-key','A focused question takes B, while typing A stays in the answer field', [member(1),wait('[data-owner-question="owner-choice"]'),type('[data-owner-answer-input]','A'),check('card-question-typing'),click('[data-owner-question="owner-choice"] .card-title'),key('b'),wait('[data-card-state="answered"]'),check('card-question-key')],{ownerQuestion:'asked'}),
@@ -79,8 +75,6 @@ export default [
     [member(1), wait('[data-computer-card="card-pc"]'), click('[data-computer-card="card-pc"] [data-act="card-stop"]'),
       waitGone('[data-computer-card="card-pc"]'), {action:'open-computer'}, wait('.desktop-panel:not([hidden])[data-desktop-state="idle"]'),
       check('computer-panel-quiet'), check('host-handoff-skipped')], hostCard),
-  // R-PANEL-09: a sign-in is no work for a small picture. The card's screen and its 接手 carry the same stream into the larger view,
-  // where the owner's input reaches it and the pill's 我完成了 gives the request back once.
   scene('card-computer-takeover','A click on the card screen takes the same stream into the larger view under the owner hands without reconnecting', [...entry,click('[data-card-desktop-screen] button'),wait('.desktop-panel[data-expanded][data-interactive="true"] .desktop-screen iframe'),{action:'desktop-owner-typing'},check('computer-takeover-owner')],computer),
   scene('card-computer-handback','Done in the larger view pill hands back the same nonce once and removes the card', [...entry,click('[data-card-desktop="take"].pri'),wait('.desktop-panel[data-expanded][data-interactive="true"]'),click('[data-desktop="return"]'),waitGone('.computer-card'),check('computer-takeover-done')],computer),
   scene('card-send-failed','A failed message returns to the composer with a local retry', [member(1),type('.cmp-input','Please review the project note.'),click('.cmp-send'),wait('.composer-failure [data-card-retry]'),check('card-send-failed')],{cardSendFailure:true}),

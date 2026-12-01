@@ -1,9 +1,3 @@
-// History: a filter and search, then the dictations grouped by day, each row its time, the cleaned
-// text and the target program. Hover for copy and the deletion menu; a click shows what recognition
-// heard. A day of the activity grid on Home opens the page at that day (`setDay`): a chip says so
-// and takes the filter off, and the page shows all days again the next time it is opened. How long
-// the history is kept, and clearing it all, are in Settings › 資料.
-
 import { onLocaleChange, t } from "../i18n";
 
 import * as api from "../api";
@@ -16,12 +10,9 @@ import type { AppContext, HistoryItem, Page } from "../types";
 import { Deletions, debounce } from "../undo";
 import { closeMenu, copyButton, esc, fieldHTML, ico, iconBtn, openMenuOnArrow, swapHTML, tabs, toaster } from "../ui";
 
-/** The search waits this long after the last key. */
 const SEARCH_DELAY_MS = 200;
-/** How many items one load brings. */
 const PAGE_SIZE = 50;
 
-/** Apps a Mac names by their bundle identifier (which the shell lowercases), as people know them. */
 const MAC_APPS: Record<string, string> = {
   "com.apple.mail": "Mail", "com.apple.notes": "Notes", "com.apple.mobilesms": "Messages", "com.apple.safari": "Safari",
   "com.apple.terminal": "Terminal", "com.apple.textedit": "TextEdit", "com.apple.iwork.pages": "Pages", "com.apple.dt.xcode": "Xcode",
@@ -33,16 +24,10 @@ const MAC_APPS: Record<string, string> = {
   "dev.warp.warp-stable": "Warp", "com.mitchellh.ghostty": "Ghostty", "com.openai.chat": "ChatGPT", "com.anthropic.claudefordesktop": "Claude",
 };
 
-/** `notepad.exe` is shown as `notepad`; a Mac's `com.apple.mail` as Mail, and an identifier it does not know by its last part. */
 export const programName = (app: string): string =>
   /\.exe$/i.test(app) ? app.slice(0, -4)
     : MAC_APPS[app] ?? (/^[a-z0-9-]+(\.[a-z0-9-]+){2,}$/.test(app) ? app.slice(app.lastIndexOf(".") + 1) : app);
 
-/**
- * What a load asks the core for: the search text, the one day if there is one (from its midnight to
- * the next) and, when more is wanted, the time of the last item shown as the cursor, which lies
- * inside the day and so takes the place of its end.
- */
 export function historyQuery(query: string, day: string | null, cursor: number | null): api.HistoryQuery {
   const params: api.HistoryQuery = { limit: PAGE_SIZE };
   if (query) params.query = query;
@@ -59,7 +44,6 @@ const FILTERS: { id: Filter; name: string }[] = [
 ];
 
 export function itemHTML(item: HistoryItem, expanded: boolean): string {
-  // Speech to a member is kept too (kind "ask"); its target is who it went to, not a program.
   const where = item.kind === "ask" ? t("history.sentTo", { p0: item.target_app || t("agent.title") }) : item.target_app ? programName(item.target_app) : "";
   const meta = [where, item.cleaned ? "" : t("history.002")]
     .filter(Boolean)
@@ -74,11 +58,8 @@ export function itemHTML(item: HistoryItem, expanded: boolean): string {
   );
 }
 
-/** The history page, which can also be opened at one day. */
 export interface HistoryPage extends Page {
-  /** Shows only the dictations of the day `YYYY-MM-DD` (or all days, with null) from the next time the page is shown. */
   setDay(date: string | null): void;
-  /** The day the page shows, or will show when it is shown next; null for all of them. */
   day(): string | null;
 }
 
@@ -94,7 +75,6 @@ export function createHistory(app: AppContext): HistoryPage {
     `${fieldHTML(t("history.007"), "", { icon: "search", get label() { return t("history.008"); }, id: "hist-q" })}</div>` +
     `<div class="day-row" hidden></div>` +
     `<div class="days"></div>` +
-    // No 「顯示更多」 anywhere: the next page loads by itself as the end of the list comes near.
     `<div class="more" hidden aria-hidden="true"></div>` +
     `<div class="empty" hidden></div>`;
   const search = el.querySelector<HTMLInputElement>("#hist-q")!;
@@ -107,11 +87,8 @@ export function createHistory(app: AppContext): HistoryPage {
     : null;
   nextPage?.observe(more);
 
-  /** What is loaded, newest first. */
   let items: HistoryItem[] = [];
-  /** Deleted, but not yet for the core (the toast is still there): left out of the list. */
   const deleting = new Set<number>();
-  /** Deleted for good: a load that started before the delete must not bring the item back. */
   const deletions = new Deletions();
   const expanded = new Set<number>();
   let query = "";
@@ -120,10 +97,8 @@ export function createHistory(app: AppContext): HistoryPage {
   let loads = 0;
   let filter: Filter = "all";
   let pending = false;
-  /** The one day shown, `YYYY-MM-DD`; null for all of them. */
   let day: string | null = null;
 
-  /** The chip that names the day shown and takes the filter off. */
   function paintDay(): void {
     dayRow.hidden = day === null;
     if (day === null) return;
@@ -152,8 +127,6 @@ export function createHistory(app: AppContext): HistoryPage {
       if (last?.label === label) last.items.push(item);
       else groups.push({ label, items: [item] });
     }
-    // The days come in one after another when the list is new (a load, a search, a filter); drawn
-    // again after a delete or with more of it, they stand still (ui.ts `swapHTML`).
     swapHTML(
       days,
       `<div data-stagger="${esc(`${query}|${filter}|${day ?? ""}`)}">` +
@@ -185,7 +158,6 @@ export function createHistory(app: AppContext): HistoryPage {
     }
   }
 
-  /** Loads the newest items (or, with `append`, the ones after what is loaded). */
   async function load(append: boolean): Promise<void> {
     const mine = ++loads;
     pending = true;
@@ -209,7 +181,6 @@ export function createHistory(app: AppContext): HistoryPage {
     render();
   }
 
-  // Settings › 資料 emptied the history: what is loaded goes, and a load already under way brings nothing back.
   app.cleared.on("dictation", () => {
     loads++;
     items = [];

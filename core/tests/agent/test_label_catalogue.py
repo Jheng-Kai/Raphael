@@ -1,9 +1,3 @@
-"""Every sentence the app writes into a conversation is in every interface language (R-COPY-07).
-
-A label that exists in three languages and falls back to English for the other twelve reads as a fault to a Korean
-or a Spanish owner, and a lookup that raises ends a turn. Three guards, each one walking what the code can produce:
-the action labels, the lines of the conversation the core writes on its own, and a scan for tables of words that were
-written for some of the interface languages and never went through the catalogue."""
 import ast
 from collections import Counter
 from pathlib import Path
@@ -16,8 +10,6 @@ from raphael_core.messaging.words import question_text
 from raphael_core.ui_languages import LANGUAGES
 from raphael_core.ui_words import NEW_LANGUAGES
 
-# One call of every kind of action label (`_WORDS` keys): the table is checked against the labels, so a new kind of label
-# cannot be added without a call here, and with it every language.
 CALLS = {
     "read": ("read_file", {"path": "a/note.md"}, None),
     "write": ("write_file", {"path": "a/note.md"}, None),
@@ -78,17 +70,14 @@ def test_a_question_card_written_for_a_chat_is_not_english_in_another_language(l
     assert question_text(language, {**card, "multiple": False}).splitlines()[5] != question_text("en", {**card, "multiple": False}).splitlines()[5]
 
 
-# Tables of words keyed by interface language that are written for some of them and are not the catalogue's: each is not
-# a sentence the owner reads (a model's example, a script's letters, a length) or has the catalogue behind it another way.
-# A table written for the owner and left out of the catalogue falls back to English in the other languages.
 NOT_OWNER_COPY = {
-    "agent/persona.py": 4,  # the Mac's own phrases (the catalogue's follow for the rest), the tone line shown to a model, line lengths
-    "brain/raphael_split.py": 1,  # the name schema 101 gives a slime made from a member 0 that had none: data written once, never shown as a message
-    "brain/cleanup.py": 1, "brain/cloud_stt.py": 1, "device/stt.py": 1,  # language codes of speech services
-    "computer/vm_tools.py": 3,  # the wake lines: the catalogue's `with_ui_words` is applied to them by a comprehension
-    "conversation_language.py": 1,  # script families
-    "management_words.py": 1,  # the closing question of a card: the catalogue takes the other twelve
-    "sign_in_page.py": 1,  # the sign-in page's own catalogue of fifteen
+    "agent/persona.py": 4,
+    "brain/raphael_split.py": 1,
+    "brain/cleanup.py": 1, "brain/cloud_stt.py": 1, "device/stt.py": 1,
+    "computer/vm_tools.py": 3,
+    "conversation_language.py": 1,
+    "management_words.py": 1,
+    "sign_in_page.py": 1,
 }
 
 

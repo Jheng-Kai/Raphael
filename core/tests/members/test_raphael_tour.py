@@ -1,6 +1,3 @@
-"""An empty conversation of Raphael's begins its guided tour: its own welcome and one question card, and the owner's
-answer goes on with the tour in a turn of its own. Fake brains only, as the new member's set-up chain is tested
-(test_setup_chain.py)."""
 import json
 
 import pytest
@@ -97,9 +94,8 @@ async def test_the_owners_pick_goes_on_with_the_tour_in_a_turn_of_raphaels_own(c
     follow = next(item for item in turns if item["session_id"].startswith("setup-"))
     assert (follow["source"], follow["question"], follow["conversation_id"]) == ("app", "Make my first slime", turn["conversation_id"])
     assert follow["text"].startswith("The first slime")
-    # The turn that goes on reads the tour's words, never a new member's set-up (a job to save), and Raphael still has no job to save.
     prompt = json.dumps(client.chat_calls[-1]["messages"], ensure_ascii=False)
     assert "<tour>" in prompt and TOUR_ANSWER.split("{question}")[0].strip() in prompt
     assert CARD["question"] in prompt
     assert "<new_member_setup>" not in prompt and "set_my_job" not in prompt
-    assert follow.get("setup") is True  # the answer is the card's, not a message
+    assert follow.get("setup") is True

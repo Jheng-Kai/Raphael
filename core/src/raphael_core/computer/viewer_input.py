@@ -1,5 +1,3 @@
-"""Tell the iframe's navigation handler when Back should fold the computer."""
-
 FRAME_PRESENTATION = b"""
 let desktopExpanded = false;
 window.raphaelFoldsInput = () => desktopExpanded;

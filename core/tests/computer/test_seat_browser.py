@@ -161,7 +161,6 @@ def test_browser_wait_accepts_a_live_browser_or_a_successful_warm_handoff(guest,
     script = script.replace("marker=raphael-seat-$(cat /proc/sys/kernel/random/uuid)", "marker=raphael-seat-test")
     script = script.replace('  mkdir -p "$profile"\n  ended_cleanly\n', "")
     script = script.replace("raphael-browser-tabs", "browser_tabs")
-    # Windows tests the FIFO reader separately; native Python cannot open the POSIX pipe from Git's shell.
     if sys.platform == "win32":
         start = script.index('mkfifo "$log/stderr"')
         end = script.index("browser_error() {", start)

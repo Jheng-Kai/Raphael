@@ -10,7 +10,6 @@ describe("the sidebar's pages", () => {
   test("a new language names 拉斐爾 again and leaves its face where it is, the person's picture too", () => {
     const nav = document.createElement("nav");
     nav.innerHTML = navItemHTML("agent", "拉斐爾", avatarHTML({ size: 18, cls: "nav-face" })) + navItemHTML("dictation", "聽寫", "<svg></svg>");
-    // the picture is loaded: it takes the emblem's place
     setAvatar({ url: "data:image/png;base64,iVBORw0KGgo=", crop: { x: 0.5, y: 0.5, zoom: 1 } });
     const item = nav.querySelector<HTMLElement>('[data-go="agent"]')!;
     item.querySelector(".av")!.replaceWith(document.createRange().createContextualFragment(avatarHTML({ size: 18, cls: "nav-face" })));

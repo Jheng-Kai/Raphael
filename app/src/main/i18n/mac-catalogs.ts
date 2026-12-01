@@ -1,24 +1,12 @@
-// The words that differ on macOS: the keys (Option, Command, Control instead of Alt, Win, Ctrl),
-// the place secrets are kept (the Keychain, not Windows Credential Manager), the privacy settings
-// and the terminal. Every other message is the same on both systems. Each entry keeps the slots of
-// the message it replaces.
-
 import type { MessageKey } from "./zh-TW";
 import type { UiLocale } from "./index";
 
 type MacCatalog = Partial<Record<MessageKey, string>>;
 
-/** A word a message changes on a Mac, in every language that writes it. */
 type Rename = readonly [RegExp, string];
 const PC: readonly Rename[] = [[/\bPC\b/g, "Mac"]];
 const RETURN: readonly Rename[] = [[/\bEnter’a\b/g, "Return’e"], [/\bEnter\b/g, "Return"]];
 
-/**
- * Messages that differ on a Mac by a word alone: the owner's computer is a Mac, not a PC (この PC, este PC, dieser PC),
- * and the key that sends is Return. The word is changed where the message is read (`systemMessage` in index.ts), so each
- * language keeps its own sentence; a language that names neither (電腦, компьютер) is left as it is. An entry of
- * `macCatalogs` wins over these.
- */
 export const macRenames: Partial<Record<MessageKey, readonly Rename[]>> = {
   "agent.thisPc": PC,
   "agent.cmd.other": PC,

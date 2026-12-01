@@ -2,8 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { scene, click, wait, waitGone, check, key, member, type } from "./steps.mjs";
 
-// Connect apps (the sidebar's dialog) owns the app inventory and its connected count.
-// Every scene uses the real account footer and Settings entry.
 const base = JSON.parse(readFileSync(resolve(import.meta.dirname, "../fixture.json"), "utf8"));
 const open = [click("#nav .sidebar-apps"), wait('.modal-scrim[data-standalone="connections"] .modal-body .cs'), check("settings-shell")];
 const DEVICE_CODE = { type: "DeviceCode", catalog_id: "github", name: "GitHub", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900 };
@@ -28,7 +26,6 @@ const notionTools = [
 const connector = (id, over) => ({ id, kind: "composio", name: "", description: "", logo: "", status: "ACTIVE", enabled: true, enabled_tools: [], disabled_tools: [], accounts: [{ id: `ca_${id}`, status: "ACTIVE" }], ...over });
 const notion = over => connector("composio:notion", { name: "Notion", description: "搜尋筆記、整理頁面與專案資料", enabled_tools: notionTools.map(item => item.slug), ...over });
 const google = { ...base.managedConnectors.find(item => item.id === "google"), accounts: [{ id: "me", status: "ACTIVE" }] };
-// The owner's case (10/27): a server of many tools, some of them off.
 const manyTools = (id, name, count, off) => {
   const writes = Math.ceil(count / 3);
   return { ...base.servers[1], id, name, enabled: true, status: "ready", auth: "oauth", url: `https://${id}.example.test/mcp`, headers: [],
@@ -36,12 +33,10 @@ const manyTools = (id, name, count, off) => {
     tools: Array.from({ length: count }, (_, i) => ({ name: `${id}_tool_${i + 1}`, description: `${name} 的第 ${i + 1} 個工具`, enabled: i >= off, kind: i < writes ? "write" : "read" })) };
 };
 const github = manyTools("github", "GitHub", 46, 18);
-// The accounts card of an app (R-ACCT-01): the owner's connected one, a sign-in begun a minute ago, and one that waited too long (the core gives it back).
 const accountsPage = [...open, click('[data-conn="connected"]'), click('[data-conn="open"][data-id="composio:gmail"]'), wait(".cs-accts")];
 const gmailAccounts = ({ second = false } = {}) => connector("composio:gmail", { name: "Gmail", description: "搜尋郵件、撰寫草稿與回覆", enabled_tools: ["GMAIL_FETCH_EMAILS", "GMAIL_CREATE_DRAFT"],
   accounts: [{ id: "ca_main", status: "ACTIVE", label: "Alex" },
     ...(second ? [{ id: "ca_me", status: "ACTIVE", label: "工作信箱" }] : [{ id: "ca_wait", status: "INITIATED" }, { id: "ca_old", status: "INITIATED", stale: true }])] });
-// Two accounts of a key: no address and no name, told apart by when each was made (R-ACCT-04). The core marks the newest.
 const keyAccounts = () => connector("composio:gmail", { name: "Gmail", description: "搜尋郵件、撰寫草稿與回覆", enabled_tools: ["GMAIL_FETCH_EMAILS", "GMAIL_CREATE_DRAFT"],
   accounts: [{ id: "ca_first", status: "ACTIVE", created_at: Date.UTC(2026, 9, 20, 6, 5) / 1000 },
     { id: "ca_second", status: "ACTIVE", created_at: Date.UTC(2026, 9, 21, 14, 30) / 1000, newest: true }] });
@@ -101,7 +96,6 @@ export default [
     managedConnectors: [notion({ accounts: [{ id: "ca_work", status: "ACTIVE" }, { id: "ca_old", status: "EXPIRED" }] }), google],
     pluginTools: { ...base.pluginTools, "composio:notion": notionTools },
   }),
-  // R-ACCT-01: a connected account and two sign-ins that were never finished, after the core gave the old one back.
   scene("accounts-card", "An app's accounts: the connected one and the sign-in that is still young; the one that waited too long is gone. Each row has a quiet ⋯ and no 帳號名稱 button", [
     ...accountsPage, check("accounts-card"),
   ], { managedConnectors: [gmailAccounts()] }),
@@ -124,7 +118,6 @@ export default [
   scene("accounts-remove-last", "The last connected account is the app: removing it asks the app's own disconnect question in the red dialog", [
     ...accountsPage, click('[data-conn="account-menu"][data-account="ca_main"]'), click('#app-popover [data-conn="account-remove"]'), wait(".mb-delete"), check("accounts-remove-last"),
   ], { managedConnectors: [gmailAccounts()] }),
-  // A sign-in that waits holds no other app back and can be cancelled.
   scene("sign-in-waits", "One managed sign-in waits for the browser: its row says so and has an enabled 取消; every other 連結 stays pressable", [
     ...open, wait(".cs-card"), click('[data-conn="join"][data-id="slack"]'), wait('[data-conn="cancel-login"]'), check("sign-in-waits"),
   ], { composioConfigured: true, pluginsConnecting: true }),
@@ -132,8 +125,6 @@ export default [
     ...open, wait(".cs-card"), click('[data-conn="join"][data-id="slack"]'), wait('[data-conn="cancel-login"]'),
     click('[data-conn="join"][data-id="gmail"]'), wait('[data-conn="join"][data-id="slack"]'), check("sign-in-replaced"),
   ], { composioConfigured: true, pluginsConnecting: true }),
-  // A device sign-in (GitHub's) shows its code in the window's one dialog over whatever is open, wherever it began
-  // (R-APPS-DEVICE-01): here from GitHub's own page in the store. Only the core's two events are synthetic.
   scene("device-code", "A device sign-in begun on GitHub's page shows its code over the dialog: keycaps, 取消 and one copy-and-open button", deviceCode, { pluginsConnecting: true }),
   scene("device-code-done", "The code goes when the core says the sign-in ended, and nothing is cancelled", [
     ...deviceCode, { action: "main-event", event: { type: "DeviceDone", catalog_id: "github" } }, waitGone(".dl-dialog"), check("device-code-done"),
@@ -144,7 +135,6 @@ export default [
   scene("device-code-chat", "A code that a chat's card asked for stands over the conversation the same way", [
     member(1), { action: "main-event", event: DEVICE_CODE }, wait(".dl-dialog .dl-code"), check("device-code"),
   ]),
-  // R-ACCT-04: a dead account signs in again in its own place, and a connection that stopped is told without opening the apps.
   scene("accounts-relogin-menu", "A row that stopped working has 重新登入 first in its menu, then 重新命名 and 移除", [
     ...accountsPage, click('[data-conn="account-menu"][data-account="ca_dead"]'), wait('#app-popover [data-conn="account-relogin"]'), check("accounts-relogin-menu"),
   ], { managedConnectors: [connector("composio:gmail", { name: "Gmail", description: "搜尋郵件、撰寫草稿與回覆", enabled_tools: ["GMAIL_FETCH_EMAILS"],

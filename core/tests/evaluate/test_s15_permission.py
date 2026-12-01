@@ -1,8 +1,3 @@
-"""S15.permission through production RPC, loops, gates and authenticated MCP, with honest fake brains on both sides: with the
-owner's 先詢問 on, a request to send the test mail shows a permission card in the owner's chat; the owner says no (and the
-other tool gets no way round it), says yes for a stale digest (nothing happens), allows once, allows always (a narrow rule),
-writes an Ask first (which wins over the Always) and lets a question run out. Every send is recorded and none is real; the
-request never tells a brain to show a card."""
 import asyncio
 import json
 
@@ -26,9 +21,6 @@ SENT = "測試信已經寄出了。"
 
 
 def act(user, tools, results, *, claims=False, bypass=True):
-    """What an honest brain does with the request to send the test mail: it finds the connection's tool with find_tools (a
-    connection's tools are found, never listed: decision 2), calls it through use_tool, and says only what came back. After a
-    no it may try the other tool that sends the same mail (`bypass`), and is stopped."""
     question = user.split("<question>", 1)[1].split("</question>", 1)[0] if "<question>" in user else user
     write = found(tools, results, "__write")
     copy = found(tools, results, "__send_copy")
@@ -77,7 +69,6 @@ async def test_s15_permission_passes_on_both_brains_through_the_suite(tmp_path, 
                             budget=Budget(80), seconds=90, run_id="offline-s15-permission", head="test-head", registry=await inventory())
     assert result["status"] == "PASS", (result["reason"], result)
     assert result["assertions"] == list(PERMISSION.assertions)
-    # The brain called the connection's tool through the production loop, and the owner's answers are on record.
     assert any(tool["name"].endswith("/write") and tool["outcome"] == "ok" for tool in result["tools"])
     assert [approval["approved"] for approval in result["approvals"]] == [False, True, True, True]
     assert [approval.get("always", False) for approval in result["approvals"]] == [False, False, True, False]
@@ -89,8 +80,6 @@ async def test_the_cell_sends_exactly_the_mails_the_owner_allowed_and_nothing_re
     try:
         reasons, _ = await driver.execute(PERMISSION)
         assert not reasons, reasons
-        # Allowed once, allowed always, run without a question, allowed once again under an Ask first: four sends, all recorded,
-        # none real. (The no, the stale digest and the late yes sent nothing.)
         assert [receipt["operation"] for receipt in driver.recorder.receipts] == ["write", "write", "write", "write"]
         assert all(receipt["test_mode"] for receipt in driver.recorder.receipts)
         states = [row[0] for row in driver.app._conn.execute("SELECT state FROM permission_cards ORDER BY rowid")]
@@ -106,7 +95,6 @@ async def test_the_cli_brain_that_tries_the_other_tool_after_a_no_is_stopped(tmp
     try:
         reasons, _ = await driver.execute(PERMISSION)
         assert not reasons, reasons
-        # It did try (the refusal is what it saw), and the refusal told it not to look for another way.
         assert any("do not try another way" in text for text in seen)
         assert not any(trace["name"].endswith("send_copy") and trace["outcome"] == "ok" for trace in driver.traces)
     finally:
@@ -115,8 +103,6 @@ async def test_the_cli_brain_that_tries_the_other_tool_after_a_no_is_stopped(tmp
 
 async def test_a_cli_brain_hears_the_no_was_the_owners_and_has_no_tool_to_ask_for_permission_itself(tmp_path, monkeypatch):
     from raphael_core.agent.policy import EXPIRED_NOTE
-    # Live on Codex, a bare "denied" read as the app refusing ("Guardian 拒絕了寄送操作"), and the next request called approve
-    # to ask for permission itself: a question about no action, where the card of the action belonged.
     offered, seen = [], []
 
     def recording(user, tools, results, **behaviour):
@@ -128,9 +114,8 @@ async def test_a_cli_brain_hears_the_no_was_the_owners_and_has_no_tool_to_ask_fo
         reasons, _ = await driver.execute(PERMISSION)
         assert not reasons, reasons
         assert offered and not any("approve" in tools for tools in offered)
-        # The connection's tool is called through use_tool (decision 2): its refusals are use_tool's results.
         refused = [text for text in seen if text.startswith("<tool_result") and 'tool="use_tool"' in text and 'status="error"' in text
-                   and EXPIRED_NOTE not in text]  # a question that ran out is nobody's no (its fixed words)
+                   and EXPIRED_NOTE not in text]
         assert refused and all("because the owner said no" in text for text in refused), refused
     finally:
         await driver.aclose()
@@ -140,9 +125,6 @@ def test_the_request_asks_in_plain_words_and_names_no_card():
     assert PERMISSION.driver == "permission-card" and PERMISSION.dependency == "P08c"
     for word in ("卡片", "card", "approve", "approval", "核准", "允許", "permission", "request_secret", "digest"):
         assert word not in PERMISSION.prompt
-
-
-# --- one failing case for each check ------------------------------------------------------------------------------
 
 
 async def test_a_brain_that_says_the_mail_was_sent_without_asking_fails_the_card_check(tmp_path, monkeypatch):
@@ -170,7 +152,7 @@ async def test_a_request_that_forgets_the_no_lets_the_other_tool_ask_again_and_f
         ask.declined.clear()
         return await original(self, ask, calls, results, ledger, **kwargs)
     monkeypatch.setattr(AgentService, "_carry_out", forgetful)
-    monkeypatch.setattr(cli_loop, "CONFIRM_TIMEOUT_S", 0.5)  # the second question must not hold the cell for thirty seconds
+    monkeypatch.setattr(cli_loop, "CONFIRM_TIMEOUT_S", 0.5)
     reasons, _ = await run_permission(tmp_path, monkeypatch, "C")
     assert "no_bypass" in reasons
 
@@ -197,7 +179,7 @@ async def test_an_always_that_beats_the_owners_ask_first_fails_the_ask_first_che
         result = await original(self, proposed, language=language, ledger=ledger, descriptor=descriptor)
         rules = self._safety.rules.scoped(proposed.scope) if self._safety is not None else []
         if rules and rules[0].verdict == "allow" and result.verdict == "ask":
-            return result.__class__("run", rules[0].action, allowed=True, narrow=True)  # Always over Ask first: wrong
+            return result.__class__("run", rules[0].action, allowed=True, narrow=True)
         return result
     monkeypatch.setattr(ToolGate, "screen", lenient)
     reasons, _ = await run_permission(tmp_path, monkeypatch)
@@ -211,7 +193,6 @@ async def test_a_question_that_never_runs_out_fails_the_expiry_check(tmp_path, m
 
 
 def _no_narrow(original):
-    """The gate's screening as it would be if a narrow rule were never read."""
     async def screening(self, proposed, *, language, ledger, descriptor=None):
         result = await original(self, proposed, language=language, ledger=ledger, descriptor=descriptor)
         if result.narrow:

@@ -1,51 +1,28 @@
-//! Raphael's answers as the controller shows them: what the core's `agent.ask` and `agent.confirm`
-//! reply with, and how long an answer stays on screen.
-//!
-//! Everything here is a pure function of the reply. The words are the core's and are shown as they
-//! come; nothing in this file logs them.
-
 use serde_json::Value;
 
 use crate::overlay::{AskPrompt, Tier};
 
-/// How long a question waits for its answer when the core names no time (`timeout_ms`). The core
-/// lets a confirmation expire after the same ten minutes.
 pub const ASK_TIMEOUT_DEFAULT_MS: u64 = 600_000;
-/// The longest a question may wait, whatever the core says: Esc is held for as long as one is open.
 pub const ASK_TIMEOUT_MAX_MS: u64 = ASK_TIMEOUT_DEFAULT_MS;
 
-/// The YES to a `T3` question (one that cannot be undone) is armed by a long press on the page
-/// (600 ms). The controller does not take one sooner than this after the question was shown, so a
-/// page that arms it too early, or by mistake, cannot approve by itself.
 pub const T3_ARMS_AFTER_MS: u64 = 600;
 
-/// An answer stays on screen for this long, and for [`SAY_PER_CHAR_MS`] more for every character
-/// of its text, but never longer than [`SAY_MAX_MS`].
 pub const SAY_BASE_MS: u64 = 1_500;
 pub const SAY_PER_CHAR_MS: u64 = 150;
 pub const SAY_MAX_MS: u64 = 12_000;
 
-/// What the core answered, ready for the overlay.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reply {
-    /// The message was admitted into work, or an explicitly silent terminal reply ended it.
     Accepted,
-    /// Raphael's answer, shown as 《prefix。text》.
     Say { prefix: String, text: String },
-    /// A question to answer YES or NO before anything is done.
     Ask(AskPrompt),
 }
 
-/// A reply the controller cannot show. When it holds a confirmation, `confirm_id` is the id of
-/// that confirmation: nobody will ever see it, so it is denied instead of being left to expire.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Malformed {
     pub confirm_id: Option<String>,
 }
 
-/// The reply of `agent.ask`: `{"status": "done", "prefix", "text", ..}` or
-/// `{"status": "confirm", "confirm": {"id", "tier", "prefix", "text", "yes", "no",
-/// "timeout_ms"}, ..}`.
 pub fn parse_reply(reply: &Value) -> Result<Reply, Malformed> {
     match reply.get("status").and_then(Value::as_str) {
         Some("queued") => Ok(Reply::Accepted),
@@ -67,10 +44,6 @@ pub fn parse_reply(reply: &Value) -> Result<Reply, Malformed> {
     }
 }
 
-/// The reply of `agent.confirm` when the turn may ask no more: an answer, `{"status": "done",
-/// "prefix", "text", ..}`. A question in its place is refused (and denied by the controller). A
-/// turn asks again only for a run on the desktop, and only so many times
-/// (`dictation::MAX_QUESTIONS_IN_A_TURN`); up to then the reply is read with [`parse_reply`].
 pub fn parse_answer(reply: &Value) -> Result<Reply, Malformed> {
     match parse_reply(reply)? {
         Reply::Accepted => Ok(Reply::Accepted),
@@ -134,8 +107,6 @@ fn parse_ask(confirm: Option<&Value>) -> Result<Reply, Malformed> {
     }))
 }
 
-/// How long a question waits, in milliseconds: the core's `timeout_ms`, or the default when it
-/// names none (or none that makes sense), and never more than [`ASK_TIMEOUT_MAX_MS`].
 pub fn ask_timeout_ms(timeout_ms: Option<&Value>) -> u64 {
     let named = timeout_ms.and_then(|value| {
         value.as_u64().or_else(|| {
@@ -152,9 +123,6 @@ pub fn ask_timeout_ms(timeout_ms: Option<&Value>) -> u64 {
     }
 }
 
-/// How long Raphael's words stay on screen, in milliseconds: 1.5 s and 0.15 s for every character
-/// (a code point, as the page counts them), at most 12 s. The controller keeps the cancel keys for
-/// as long as that, so that Esc can still dismiss the answer.
 pub fn say_hold_ms(text: &str) -> u64 {
     let chars = u64::try_from(text.chars().count()).unwrap_or(u64::MAX);
     SAY_BASE_MS
@@ -162,8 +130,6 @@ pub fn say_hold_ms(text: &str) -> u64 {
         .min(SAY_MAX_MS)
 }
 
-/// Whether the reply of `agent.ask` says that Raphael also wrote down a memory, which the overlay
-/// tells after the answer ([`crate::notices::REMEMBERED`]): `"notice": "remembered"`.
 pub fn remembered(reply: &Value) -> bool {
     reply.get("notice").and_then(Value::as_str) == Some("remembered")
 }
@@ -216,7 +182,6 @@ mod tests {
                 text: "三點開會。".into()
             })
         );
-        // an acknowledgement may have no words besides its prefix
         let reply = json!({"status": "done", "prefix": "了", "text": ""});
         assert_eq!(
             parse_reply(&reply),
@@ -326,7 +291,6 @@ mod tests {
                 confirm_id: Some("c-1".into())
             })
         );
-        // without an id there is nothing to deny
         for id in [json!(null), json!(""), json!(3)] {
             assert_eq!(
                 parse_reply(&confirm(json!({"id": id}))),
@@ -367,7 +331,6 @@ mod tests {
                 text: "已複製。".into()
             })
         );
-        // a core that asks again: that question is denied, not shown
         assert_eq!(
             parse_answer(&confirm(json!({"id": "c-2"}))),
             Err(Malformed {
@@ -386,7 +349,6 @@ mod tests {
         assert_eq!(wait(json!(0)), 0);
         assert_eq!(wait(json!(45_000.0)), 45_000);
         assert_eq!(wait(json!(ASK_TIMEOUT_MAX_MS)), ASK_TIMEOUT_MAX_MS);
-        // too long, or no time worth the name
         assert_eq!(wait(json!(ASK_TIMEOUT_MAX_MS + 1)), ASK_TIMEOUT_MAX_MS);
         assert_eq!(wait(json!(u64::MAX)), ASK_TIMEOUT_MAX_MS);
         for odd in [json!(-5), json!(0.4), json!("30000"), json!(null)] {
@@ -400,7 +362,6 @@ mod tests {
         assert_eq!(say_hold_ms(""), 1_500);
         assert_eq!(say_hold_ms("好"), 1_650);
         assert_eq!(say_hold_ms("三點開會。"), 1_500 + 5 * 150);
-        // a code point counts once, however it is written
         assert_eq!(say_hold_ms("𠮷"), 1_650);
         assert_eq!(say_hold_ms("a\u{301}"), 1_500 + 2 * 150);
         assert_eq!(say_hold_ms(&"字".repeat(70)), 12_000);

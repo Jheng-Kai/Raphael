@@ -1,5 +1,3 @@
-"""Durable public failure metadata never contains provider diagnostics or credentials."""
-
 import json
 import time
 
@@ -64,7 +62,6 @@ async def test_cli_usage_limit_keeps_its_provider_and_reset(make_rig, tmp_path, 
     await typed(rig, "Summarize a synthetic project")
     [turn] = await rig.turns()
     assert turn["status"] == "error"
-    # The reset passes through the clock once more on its way to the turn: equal to the millisecond is not the point.
     assert turn["failure"] == {"kind": "usage_limit", "provider": f"cli:{brain}", "resets_at": pytest.approx(reset, abs=1)}
     assert "PRIVATE" not in json.dumps(turn["failure"])
     terminal = [data for method, data in notes if method == "agent.turn" and not data.get("activity_only")][-1]
@@ -148,8 +145,6 @@ async def test_a_failed_room_turn_keeps_the_same_public_failure_view_but_is_no_b
             rig.conn.execute("INSERT INTO room_messages(room_id,thread_id,member_id,turn_id,text,created) VALUES(?,?,0,?,'Failed',1)",
                              (room["id"], thread, turn_id))
         messages = (await rooms._messages({"room_id": room["id"]}))["messages"]
-        # A reply that failed is no bubble in the room (its blocked intent is its status line); the turn keeps the same
-        # public failure view for its private record.
         assert not [message for message in messages if message.get("turn_id") == turn_id]
         assert rooms.turn_view(rig.history.get(turn_id))["failure"] == failure
         rig.history.resolve(turn_id, prefix="", text="Recovered", status="done")

@@ -1,42 +1,25 @@
-//! Whether Windows lets desktop apps use the microphone.
-//!
-//! The privacy settings keep their answers in the registry, under `CapabilityAccessManager\
-//! ConsentStore\microphone`: a `Value` of `Allow` or `Deny` for the device (HKLM) and for the
-//! person (HKCU), and the same under `NonPackaged` for desktop apps such as Raphael. With the
-//! switch off the microphone still opens, but it delivers silence, so the first-run guide asks
-//! here before it blames the hardware. A missing value means the default, which is allowed.
-//!
-//! The reading goes through [`ConsentReader`], so that the rules can be tested without a registry.
-
 use serde::Serialize;
 
-/// Which switch of the privacy settings is off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Blocker {
-    /// 「Microphone access」 for the whole device.
     System,
-    /// 「Microphone access」 for this person's apps.
     User,
-    /// 「Let desktop apps access your microphone」.
     DesktopApps,
 }
 
-/// What `mic_access` answers: `blocked_by` names the first switch that is off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct MicAccess {
     pub allowed: bool,
     pub blocked_by: Option<Blocker>,
 }
 
-/// Where a value is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hive {
     LocalMachine,
     CurrentUser,
 }
 
-/// The `Value` under `subkey` of the hive, or `None` when there is none.
 pub trait ConsentReader {
     fn value(&self, hive: Hive, subkey: &str) -> Option<String>;
 }
@@ -51,8 +34,6 @@ fn denied(reader: &dyn ConsentReader, hive: Hive, subkey: &str) -> bool {
         .is_some_and(|value| value.trim().eq_ignore_ascii_case("deny"))
 }
 
-/// Reads the privacy switches: the device's, then the person's, then the one for desktop apps
-/// (either hive).
 pub fn microphone_access(reader: &dyn ConsentReader) -> MicAccess {
     let blocked_by = if denied(reader, Hive::LocalMachine, STORE) {
         Some(Blocker::System)
@@ -71,7 +52,6 @@ pub fn microphone_access(reader: &dyn ConsentReader) -> MicAccess {
     }
 }
 
-/// The registry of this computer.
 #[cfg(windows)]
 pub struct WindowsConsent;
 
@@ -89,10 +69,8 @@ impl ConsentReader for WindowsConsent {
             Hive::CurrentUser => HKEY_CURRENT_USER,
         };
         let subkey = HSTRING::from(subkey);
-        // "Allow" and "Deny" are short; anything longer than this is not one of them.
         let mut buffer = [0u16; 64];
         let mut bytes = u32::try_from(std::mem::size_of_val(&buffer)).ok()?;
-        // SAFETY: `buffer` and `bytes` outlive the call, and `bytes` is the size of `buffer`.
         let status = unsafe {
             RegGetValueW(
                 root,
@@ -118,7 +96,6 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    /// A registry in a map: `(hive, subkey)` to the value.
     #[derive(Default)]
     struct Fake(HashMap<(bool, &'static str), &'static str>);
 

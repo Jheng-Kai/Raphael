@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { TEMPLATE_VERSION, TemplateFileError, parseTemplateFile, templateErrorText } from "./template-file";
 import { t } from "./i18n";
 
-// Notepad saves a template as UTF-8 with this mark in front of it.
 const BOM = String.fromCharCode(0xfeff);
 const recipe = { format: "raphael-member", version: 1, name: "編輯", role: "", personality: "", instructions: "", reply_style: "full", skills: [], routines: [], connections: [] };
 

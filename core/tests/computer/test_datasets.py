@@ -1,5 +1,3 @@
-"""Named data work runs only through the member's existing VM boundary."""
-
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

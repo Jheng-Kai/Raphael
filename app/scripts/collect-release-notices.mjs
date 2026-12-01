@@ -8,8 +8,6 @@ import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(import.meta.url);
 const defaultAppDirectory = resolve(dirname(script), "..");
-// The platform whose release is described: Windows x64 unless RAPHAEL_RELEASE_PLATFORM names
-// macOS on Apple silicon (the macOS release job does).
 const RELEASE_TARGETS = {
   "windows-x64": { rust: "x86_64-pc-windows-msvc", os: "win32", cpu: "x64", label: "Windows x64" },
   "macos-arm64": { rust: "aarch64-apple-darwin", os: "darwin", cpu: "arm64", label: "macOS arm64" },
@@ -17,9 +15,6 @@ const RELEASE_TARGETS = {
 const RELEASE_TARGET = RELEASE_TARGETS[process.env.RAPHAEL_RELEASE_PLATFORM || "windows-x64"];
 if (!RELEASE_TARGET) throw new Error(`Unknown RAPHAEL_RELEASE_PLATFORM: ${process.env.RAPHAEL_RELEASE_PLATFORM}`);
 const RUST_TARGET = RELEASE_TARGET.rust;
-// Build-time npm packages whose code is emitted into the shipped bundle, so their notices ship too.
-// Vite 8.3.4 writes its modulepreload polyfill (a port of Vite's own, injected by Rolldown) into
-// dist/assets/*.js; no other Vite or Rolldown code is in the output. Check any addition against a real build.
 const SHIPPED_BUILD_PACKAGES = new Set(["vite"]);
 const licenseName = /^(?:licen[cs]e|copying)/i;
 const noticeName = /^(?:licen[cs]e|copying|notice|authors|third[-_ ]?party.*(?:licen[cs]e|notice))/i;
@@ -83,7 +78,6 @@ function readmeLicense(text) {
       end++;
     }
     const section = normalizeText(lines.slice(start, end).join("\n"));
-    // A README pointing at a license or naming an SPDX ID is not the license text.
     if (section.length > 200 && /Permission (?:is hereby granted|to use, copy)|Redistribution and use in source|TERMS AND CONDITIONS FOR USE|Mozilla Public License Version 2\.0|GNU (?:LESSER |AFFERO )?GENERAL PUBLIC LICENSE/i.test(section)) {
       return section;
     }
@@ -155,7 +149,6 @@ function supplementalTexts(pkg, directory) {
   return pinnedTexts(directory, entry.files);
 }
 
-// License texts the manifest pins by SHA-256 and by the https URL they were taken from.
 function pinnedTexts(directory, files) {
   return files.map((file) => {
     const path = resolve(directory, file.file);
@@ -172,9 +165,6 @@ function pinnedTexts(directory, files) {
   });
 }
 
-// Shipped code that is neither a crate nor an npm package: binary libraries a crate links in, and
-// source adapted into this repository. A component bound to a crate is listed only while that crate
-// ships and fails closed if the crate's version moved, because the pinned text describes one version.
 function componentRecords(directory, crates, gaps) {
   const indexPath = join(directory, "manifest.json");
   if (!existsSync(indexPath)) return [];
@@ -216,15 +206,12 @@ export function readCargoMetadata(appDirectory) {
   return JSON.parse(result.stdout);
 }
 
-/** The cfg set of the release target, as `rustc --print cfg` prints it: `windows`, `target_os="windows"`. */
 export function readRustTargetCfg() {
   const result = spawnSync("rustc", ["--print", "cfg", "--target", RUST_TARGET], { encoding: "utf8" });
   if (result.error || result.status !== 0) throw new Error(`rustc --print cfg failed (exit ${result.status ?? "unavailable"})`);
   return result.stdout.split(/\r?\n/).filter(Boolean);
 }
 
-// Parses the cfg(...) part of a Cargo `[target.'cfg(...)'.dependencies]` key: all(), any(), not(),
-// bare names and key = "value" pairs. Anything else is refused instead of guessed.
 function parseCfg(text) {
   const tokens = text.match(/"[^"]*"|[A-Za-z_][A-Za-z0-9_]*|[(),=]|\S/g) ?? [];
   let position = 0;
@@ -275,15 +262,11 @@ function cfgHolds(node, cfg) {
   return cfg.has(node.value === undefined ? node.name : `${node.name}="${node.value}"`);
 }
 
-// A dependency edge's `target` is null (always), a target triple or a cfg() expression.
 function targetApplies(target, cfg) {
   if (target === null || target === undefined) return true;
   return target.trim().startsWith("cfg(") ? cfgHolds(parseCfg(target.trim()), cfg) : target.trim() === RUST_TARGET;
 }
 
-// Follow only the edges that put code into the release binary: normal dependencies (not build or
-// dev) that apply to the release target. `--filter-platform` keeps an edge when any of its kinds
-// matches, so each kind is checked on its own: a build-script-only or Linux-only crate is not shipped.
 function rustPackages(metadata, targetCfg) {
   const root = metadata.resolve?.root;
   if (!root) throw new Error("Cargo metadata must have a root package");
@@ -319,8 +302,6 @@ function nodeLicense(pkg, locked) {
 }
 
 function companionLicenseTexts(pkg, spdx, candidates) {
-  // Native optional packages can omit licenses shipped in their same-version JS wrapper.
-  // Require the exact optional dependency edge and matching upstream identity before reuse.
   for (const candidate of candidates) {
     const parent = candidate.pkg;
     if (parent.optionalDependencies?.[pkg.name] !== pkg.version || parent.version !== pkg.version) continue;
@@ -380,7 +361,6 @@ export function collectDependencyNotices({
       gaps.push("Frontend lockfile contains an unsupported package location");
       continue;
     }
-    // Packages only the build and tests need are not distributed, so they need no notice and no installed copy.
     const name = location.replace(/^(?:.*\/)?node_modules\//, "");
     if ((entry.dev || entry.devOptional) && !SHIPPED_BUILD_PACKAGES.has(name)) continue;
     const directory = resolve(appDirectory, location);

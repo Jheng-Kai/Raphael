@@ -1,12 +1,3 @@
-"""A skill of any structure comes whole and is read in steps (R-SKILL-37): the Agent Skills standard is a SKILL.md and any
-folders its document points to, read on demand. The owner's Lazy Mode is such a skill: its SKILL.md is an overview that names
-nine actions, and each action's details are Markdown files of an `actions/` folder that the model is told to read.
-
-Every layout the folder can have (beside the document, or at the repository or plugin root, linked by a relative path or only
-named in words) is imported from every way a skill arrives (a folder, a ZIP, a tar.gz, a GitHub repository, folder or file link,
-a Git address, a chosen SKILL.md, pasted text), and each time the files are in the skill's folder, `skill_read` names them and
-`skill_read` with `reference` reads them."""
-
 import pytest
 
 from raphael_core.members import skill_git, skill_sources
@@ -21,18 +12,16 @@ ACTIONS = ("how", "plan", "ship", "review", "undo", "status", "sync", "clean", "
 
 
 def overview(how):
-    """The document of Lazy Mode: nine actions, each in a file of `actions/`, told in the way `how` says."""
     head = document("lazy-mode") + "\n# Lazy mode\nDo the least that works. Nine actions:\n"
     if how == "links":
         return head + "".join(f"- [{name}](actions/{name}.md)\n" for name in ACTIONS)
     if how == "dotdot":
         return head + "".join(f"- [{name}](../../actions/{name}.md)\n" for name in ACTIONS)
     if how == "plain":
-        # Written from the root of the plugin, the way a plugin's documents name each other.
         return head + "".join(f"- [{name}](actions/{name}.md)\n" for name in ACTIONS) + "\nRead the action's file before you act.\n"
     if how == "template":
         return head + "Read the file of the action in `actions/<name>.md` before you act: " + ", ".join(ACTIONS) + ".\n"
-    return head + "Read the files in the actions folder before you act: " + ", ".join(ACTIONS) + ".\n"  # words only
+    return head + "Read the files in the actions folder before you act: " + ", ".join(ACTIONS) + ".\n"
 
 
 def actions(prefix=""):
@@ -40,7 +29,6 @@ def actions(prefix=""):
 
 
 def layout(kind, how):
-    """`(files, skill_folder)`: the files of a source and the folder of the skill in it."""
     if kind == "beside":
         return {"SKILL.md": overview(how).encode(), "references/own.md": b"own", **actions()}, ""
     if kind == "in_folder":
@@ -52,8 +40,6 @@ def layout(kind, how):
             **actions(), "docs/unrelated.md": b"never asked for"}, "skills/lazy-mode"
 
 
-# The layouts and the ways to write the document that make the actions reachable from the skill (the folder of the skill is
-# where `skill_read` and `reference` look).
 CASES = [("beside", "links"), ("beside", "template"), ("beside", "words"), ("in_folder", "links"), ("in_folder", "words"),
          ("repository", "dotdot"), ("repository", "plain"), ("repository", "template"), ("repository", "words"),
          ("plugin", "dotdot"), ("plugin", "plain"), ("plugin", "template"), ("plugin", "words")]
@@ -68,7 +54,6 @@ def write(root, files):
 
 
 async def arrive(rig, tmp_path, monkeypatch, way, files, folder):
-    """Import `files` the way `way` says and return the package. The source's top is the repository; `folder` is the skill's."""
     leaf = folder.rsplit("/", 1)[-1] if folder else "lazy-mode"
     if way == "folder":
         return (await rig.call("skills.library.import", {"source": f"local:{write(tmp_path / 'src', files)}", "plugin": False}))["package"]
@@ -86,7 +71,6 @@ async def arrive(rig, tmp_path, monkeypatch, way, files, folder):
         return (await rig.call("skills.library.import", {"source": "git@gitlab.example.com:group/repo.git", "plugin": False}))["package"]
     if way == "chosen":
         write(tmp_path / "src", files)
-        # The Windows picker names the document: what it holds is the folder that holds it, in the repository it was cut from.
         document_path = tmp_path / "src" / folder / "SKILL.md" if folder else tmp_path / "src" / "SKILL.md"
         return (await rig.call("skills.library.import", {"source": f"local:{document_path}", "plugin": False}))["package"]
     raise AssertionError(way)
@@ -100,7 +84,6 @@ def lazy(package):
 
 
 def reached(files):
-    """Where each action's file is among the files of the stored skill."""
     return {name: next((path for path in files if path.endswith(f"actions/{name}.md")), None) for name in ACTIONS}
 
 
@@ -115,7 +98,6 @@ async def test_the_actions_of_a_skill_come_with_it_from_every_source(rig, tmp_pa
     held = await stored(rig, {"skills": [skill]})
     where = reached(held)
     assert all(where.values()), {name: path for name, path in where.items() if not path}
-    # `skill_read` names every file, and `reference` reads each of them, by the path the listing gives.
     await rig.call("skills.library.update", {"key": package["key"], "access": "all"})
     text = rig.service.skill_read(0, "lazy-mode")
     for name, path in where.items():
@@ -145,10 +127,8 @@ async def test_a_plugin_kept_whole_names_the_files_its_skill_sends_the_model_to(
     for name in ACTIONS:
         if how != "dotdot":
             assert f"- actions/{name}.md " in text, text
-        # The path the document gives is read, as it is and as the plugin lays it out.
         assert rig.service.skill_file(0, "lazy-mode", f"plugin:actions/{name}.md").startswith(f"# {name}")
         assert rig.service.skill_file(0, "lazy-mode", f"actions/{name}.md").startswith(f"# {name}")
-    # What the document does not point to is a count, never a list.
     assert "unrelated" not in text and "docs/: 1 file" in text
 
 
@@ -160,7 +140,7 @@ async def test_a_slash_call_names_the_actions_of_a_skill_that_came_with_them(rig
     assert loaded
     for name in ACTIONS:
         assert f"actions/{name}.md" in request
-    assert "# how" not in request  # named, never carried (R-SKILL-31)
+    assert "# how" not in request
 
 
 async def test_text_that_names_other_files_asks_for_the_folder_and_imports_nothing(rig):
@@ -169,9 +149,7 @@ async def test_text_that_names_other_files_asks_for_the_folder_and_imports_nothi
         await rig.call("skills.library.import", {"text": text})
     assert "needs_files" in str(caught.value) and "actions/how.md" in str(caught.value)
     assert (await rig.call("skills.library.list"))["packages"] == []
-    # The owner who knows it needs nothing else keeps it as it is, and text with no such file is a skill at once.
     assert (await rig.call("skills.library.import", {"text": text, "alone": True}))["package"]["skills"]
-    # A document dropped alone has no folder either: it says so the same way.
     with pytest.raises(Exception, match="needs_files"):
         await rig.call("skills.library.import", upload("SKILL.md", text.encode()))
     plain = document("quiet") + "\nWrite `reports/summary.csv`, see https://example.com/a/b.md and `a/b` and read/write.\n```\nsrc/app.md\n```\n"
@@ -192,12 +170,10 @@ async def test_a_file_chosen_in_a_repository_of_any_shape_reaches_the_folders_it
     files, _ = layout("repository", "plain")
     write(tmp_path / "repo", {f"packs/{name}": data for name, data in files.items()})
     skill = tmp_path / "repo" / "packs" / "skills" / "lazy-mode" / "SKILL.md"
-    # With no `.git` and no manifest, only the folder of a `skills` folder's parent is the source: `packs/` holds the actions.
     first = (await rig.call("skills.library.import", {"source": f"local:{skill}"}))["package"]
     held = await stored(rig, {"skills": [lazy(first)]})
     assert all(f"actions/{name}.md" in held for name in ACTIONS)
     await rig.call("skills.library.delete", {"key": first["key"]})
-    # Under a `.git`, the repository is the source however deep the skill is in it.
     deep = tmp_path / "git"
     write(deep, {f"a/b/c/{name}": data for name, data in layout("beside", "plain")[0].items()})
     (deep / "a" / "b" / "c" / "SKILL.md").write_bytes(overview("plain").encode().replace(b"](actions/", b"](../../../actions/"))
@@ -209,7 +185,6 @@ async def test_a_file_chosen_in_a_repository_of_any_shape_reaches_the_folders_it
 
 
 async def test_a_chosen_archive_or_lone_document_is_what_it_is(rig, tmp_path):
-    # An archive is opened, a Markdown file that lies in no skill's folder is one skill's document.
     lone = tmp_path / "lone" / "my-skill.md"
     lone.parent.mkdir()
     lone.write_text(document("lone-skill"), encoding="utf-8")
@@ -229,7 +204,7 @@ async def test_the_files_a_document_names_are_looked_for_in_its_source_only(rig,
     (tmp_path / "outside.md").write_bytes(b"outside the source")
     package = (await rig.call("skills.library.import", {"source": f"local:{tmp_path / 'src'}", "plugin": False}))["package"]
     held = await stored(rig, {"skills": [lazy(package)]})
-    assert "docs/unrelated.md" in held and "secrets/key.md" in held  # named by path: in the source, so they come
+    assert "docs/unrelated.md" in held and "secrets/key.md" in held
     assert not any("outside" in name for name in held)
 
 
@@ -240,7 +215,6 @@ async def test_a_listing_that_cuts_short_says_by_folder_where_the_rest_is(rig, t
     await rig.call("skills.library.update", {"key": package["key"], "access": "all"})
     text = rig.service.skill_read(0, "lazy-mode")
     assert "and more:" in text and " in actions/" in text
-    # Any file is read by its path, listed or not.
     assert rig.service.skill_file(0, "lazy-mode", "actions/extra/089.md") == "more"
     with pytest.raises(MemberError):
         rig.service.skill_file(0, "lazy-mode", "../outside")

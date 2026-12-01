@@ -1,5 +1,3 @@
-"""R-PROV-TEST-01: a provider's connection is tested on the values typed in its form, saved or not."""
-
 import json
 import logging
 
@@ -57,7 +55,6 @@ async def test_an_unsaved_form_is_tested_on_its_typed_fields_and_nothing_is_stor
         assert result["ok"] is True and result["models"] == 2
         assert [m["id"] for m in result["found"]] == ["qwen3:8b", "llama3.1:8b"]
         assert h.requests[-1].headers["Authorization"] == f"Bearer {TYPED}"
-        # Nothing: no provider, no list of models, no status, no secret, no notice.
         assert h.stored() == before
         assert (await h.router.call("providers.list"))["providers"] == []
         assert all(store.get() is None for store in h.vault.values())
@@ -91,10 +88,8 @@ async def test_a_saved_provider_is_tested_on_the_typed_values_over_the_saved_one
     async with Harness(models) as h:
         pid = (await h.router.call("providers.add", {"kind": "openai", "key": SAVED}))["provider"]["id"]
         before, notices = h.stored(), list(h.notices)
-        # A changed name alone is tested with the saved key.
         await h.router.call("providers.test", {"id": pid, "name": "Renamed"})
         assert h.requests[-1].headers["Authorization"] == f"Bearer {SAVED}"
-        # A typed replacement key is the one tested, and the saved one is not touched.
         await h.router.call("providers.test", {"id": pid, "key": TYPED})
         assert h.requests[-1].headers["Authorization"] == f"Bearer {TYPED}"
         assert h.credential(pid).get() == SAVED

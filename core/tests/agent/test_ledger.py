@@ -1,5 +1,3 @@
-"""Tests for the ledger: every paid call of a request, written to the spend and added up."""
-
 import asyncio
 import logging
 import subprocess
@@ -75,8 +73,8 @@ def test_a_database_that_fails_does_not_lose_the_request(conn, spend, caplog):
     conn.close()
     ledger = Ledger(spend)
     with caplog.at_level(logging.WARNING, logger=ledger_module.logger.name):
-        ledger.add(model="m", cost_usd=0.5)  # not raised
-    assert ledger.total == 0.5  # it was paid for all the same
+        ledger.add(model="m", cost_usd=0.5)
+    assert ledger.total == 0.5
     assert "ProgrammingError" in caplog.text
 
 

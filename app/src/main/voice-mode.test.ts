@@ -67,7 +67,6 @@ describe("the voice button while the picture is up", () => {
     expect(button.style.visibility).toBe("");
     expect(button.classList.contains("vm-away")).toBe(true);
     expect(document.activeElement).toBe(button);
-    // the stylesheet hides what is inside it, whatever picture is drawn there meanwhile
     const css = readFileSync(path.resolve(import.meta.dirname, "agent.css"), "utf8");
     expect(css).toContain(".vm-away > * { visibility: hidden; }");
     voice.down();
@@ -77,7 +76,6 @@ describe("the voice button while the picture is up", () => {
 });
 
 describe("the flyer in front of a page", () => {
-  /** A stage with a composer and a voice button, the way the conversation has them; `page` puts a page in the thread's place. */
   function setup(page: boolean) {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
     const stage = document.createElement("div"), composer = document.createElement("form"), button = document.createElement("button");
@@ -92,14 +90,11 @@ describe("the flyer in front of a page", () => {
   test("the page's stylesheet puts away every child of the stage but the thread, the page, the composer and the flyer", () => {
     const rules = css("page-view.css");
     expect(rules).toContain(".ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock, .ra-flyer) { display: none; }");
-    // the page scrolls and its buttons work under the flyer
     expect(rules).toMatch(/\.ra-stage\.is-page > \.ra-flyer \{[^}]*pointer-events: none/);
-    // nothing makes a page or the composer stand over it
     expect(css("agent.css")).toMatch(/\.ra-flyer \{[^}]*z-index: 5/);
   });
 
   test("with a page open the flyer stands in front of it while the owner speaks and goes back when the recording ends", () => {
-    // After the send it must not stay over the page. It goes back as it does without a page.
     for (const page of [true, false]) {
       const { stage, button, voice } = setup(page);
       try {

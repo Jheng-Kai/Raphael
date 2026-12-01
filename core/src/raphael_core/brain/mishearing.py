@@ -1,77 +1,29 @@
-"""Whether a correction can be a replacement rule: a distinctive form that sounds like its word.
-
-A replacement rule rewrites its misheard form wherever it appears, whatever the sentence means.
-The brain learns pairs from corrections the user made by hand, and a correction is often not a
-recognition error at all: a synonym ("meeting" for "workshop"), a different word of the same shape
-("轉入" for "轉錄"), a word the user simply changed their mind about. So a learned pair may become a
-rule only when both of these hold:
-
-- The misheard form is distinctive (`is_distinctive`). Not a function word (to, the, 的, 了, の), not
-  a Latin form of two letters or fewer, not a single CJK character, and never a CJK form of two
-  characters: those are too often real words, and a rule for them would rewrite correct text. A
-  form that fails stays a hint for the speech-to-text engine and the cleanup model, which can judge
-  the sentence around it.
-- The pair is plausible as a recognition error (`is_plausible`): the two are spelled or sound
-  alike, so that the engine could plausibly have written one for the other.
-
-  Latin text (letters and digits, compared without case, spaces and punctuation) is alike when any
-  of these holds: the two are the same (a split compound: "tail scale" for "Tailscale"); their edit
-  distance is at most 40 % of the longer; they share a stem (a prefix of at least four letters and
-  two thirds of the shorter, or one holds the other); or their American Soundex codes are equal
-  ("cloud" and "Claude" are both C430).
-
-  CJK text (Han, kana, Hangul) is alike when it has the same length and shares a character in at
-  least one position ("拉菲爾" for "拉斐爾").
-
-  A pair that mixes scripts is not plausible by these tests.
-
-The tests are heuristics with no dictionary behind them (the core has no phonetic library and takes
-no new dependency), so they only decide what may become a rule. A pair also needs a second
-observation, and must not break the replacements the user already has
-(`DictionaryStore.learn_pair`).
-
-The same tests decide which words of the dictionary the cleanup prompt shows for a transcript
-(`may_be_heard_in`). A Latin word with nothing spelled or sounding like it in the transcript cannot
-be a recognition error there: shown to the model, it only invites a translation (提交 written as
-Commit because Commit is in the dictionary). A word with CJK characters is shown in such a
-transcript only when a form it is known to be heard as is in it: 唯讀 and 本機端 listed bare turned
-the speaker's 讀寫 and 本地端 into them.
-"""
-
 import functools
 import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-# What a form must have to be distinctive: more than two Latin letters, or at least three CJK
-# characters.
 _MIN_LATIN_LETTERS = 3
 _MIN_CJK_CHARACTERS = 3
-# The Latin pairs that are alike by spelling: the edit distance over the longer text, at most.
 _MAX_EDIT_RATIO = 0.4
-# A shared stem: this many letters, and two thirds of the shorter text.
 _MIN_STEM_LETTERS = 4
 
-# Han, kana and Hangul as (first, last) code points.
 _CJK_RANGES = (
-    (0x3400, 0x4DBF),  # Han, extension A
-    (0x4E00, 0x9FFF),  # Han
-    (0xF900, 0xFAFF),  # Han, compatibility ideographs
-    (0x20000, 0x2FA1F),  # Han, extension B onwards
-    (0x3040, 0x309F),  # Hiragana
-    (0x30A0, 0x30FF),  # Katakana
-    (0x31F0, 0x31FF),  # Katakana phonetic extensions
-    (0xFF66, 0xFF9F),  # halfwidth Katakana
-    (0x1100, 0x11FF),  # Hangul Jamo
-    (0x3130, 0x318F),  # Hangul compatibility Jamo
-    (0xAC00, 0xD7AF),  # Hangul syllables
+    (0x3400, 0x4DBF),
+    (0x4E00, 0x9FFF),
+    (0xF900, 0xFAFF),
+    (0x20000, 0x2FA1F),
+    (0x3040, 0x309F),
+    (0x30A0, 0x30FF),
+    (0x31F0, 0x31FF),
+    (0xFF66, 0xFF9F),
+    (0x1100, 0x11FF),
+    (0x3130, 0x318F),
+    (0xAC00, 0xD7AF),
 )
-# Letters up to here are Latin: Basic Latin, Latin-1 and Latin Extended-A and -B.
 _LAST_LATIN = 0x024F
 
-# Words that carry little meaning of their own and turn up in every sentence. A rule for one of
-# them would rewrite text that is right.
 _LATIN_FUNCTION_WORDS = frozenset(
     """
     a an the this that these those some any each every all both either neither such another other
@@ -90,7 +42,6 @@ _LATIN_FUNCTION_WORDS = frozenset(
     thanks please sorry
     """.split()
 )
-# Chinese (Traditional and Simplified) and Japanese: the particles, pronouns and conjunctions.
 _CJK_FUNCTION_WORDS = frozenset(
     """
     的 了 是 在 這 这 那 我 你 他 她 它 們 们 個 个 有 不 沒 没 和 與 与 就 也 都 還 还 要 會 会 可 能 以
@@ -106,13 +57,10 @@ _CJK_FUNCTION_WORDS = frozenset(
     """.split()
 )
 
-# Offline fallback vocabulary: the application ships no word-frequency corpus.
-# Keep common correction targets here for both learning and rule distinctiveness.
 _CJK_FUNCTION_WORDS |= frozenset("步驟 步骤 一些 一样 一樣 一直 一起 不会 不再 不是 不會 不能 不要 为什么 什么 什麼 今天 今年 他们 他們 但是 你们 你們 只是 可以 可是 可能 因为 因為 她们 她們 如何 如果 就是 已是 已經 已经 应该 怎么 怎麼 感到 感覺 感觉 應該 我们 我們 所以 明天 明年 昨天 沒有 没有 為什麼 能够 能夠 自己 虽然 覺得 觉得 記得 记得 还是 这个 这些 這些 這個 還是 那个 那些 那個 雖然 需要".split())
 
 
 def _is_cjk(char: str) -> bool:
-    """Whether `char` is a Han, kana or Hangul letter (punctuation of those blocks is not)."""
     if not char.isalpha():
         return False
     code = ord(char)
@@ -124,36 +72,26 @@ def _is_latin_letter(char: str) -> bool:
 
 
 def _phrase(text: str) -> str:
-    """`text` for a look-up: the spaces around and inside it collapsed to one, in lower case."""
     return " ".join(text.split()).casefold()
 
 
 def _compact(text: str) -> str:
-    """The letters and digits of `text` in lower case: spaces, hyphens and other marks are gone."""
     return "".join(char for char in text.casefold() if char.isalnum())
 
 
 def is_distinctive(form: str) -> bool:
-    """Whether `form`, a misheard text, is distinctive enough for a replacement rule.
-
-    It is not when it is a function word, or made of function words only ("in a"), or when it
-    has fewer than three Latin letters ("to", "py", "O S") and fewer than three CJK characters
-    ("我", "轉入"). Digits and punctuation count for nothing: "x86" has one letter.
-    """
     phrase = _phrase(form)
     if not phrase or phrase in _CJK_FUNCTION_WORDS:
         return False
     latin = sum(_is_latin_letter(char) for char in phrase)
     cjk = sum(_is_cjk(char) for char in phrase)
-    words = re.findall(r"[^\W\d_]+", phrase)  # the runs of letters
+    words = re.findall(r"[^\W\d_]+", phrase)
     if cjk == 0 and all(word in _LATIN_FUNCTION_WORDS for word in words):
         return False
     return latin >= _MIN_LATIN_LETTERS or cjk >= _MIN_CJK_CHARACTERS
 
 
 def _edit_distance(first: str, second: str) -> int:
-    """The Levenshtein distance: the fewest insertions, deletions and substitutions of one
-    character between the two."""
     previous = list(range(len(second) + 1))
     for i, a in enumerate(first, 1):
         current = [i]
@@ -174,10 +112,6 @@ _SOUNDEX_DIGITS = {
 
 
 def _soundex(text: str) -> str:
-    """The American Soundex code of the Latin letters in `text` ("" without any): the first
-    letter and three digits for the consonants that follow, which sound alike in groups (b f p v,
-    c g j k q s x z, d t, l, m n, r). Vowels, h, w and y are skipped; a letter next to another of
-    its group counts once, unless a vowel stands between them."""
     letters = "".join(
         char
         for char in unicodedata.normalize("NFKD", text.casefold())
@@ -191,13 +125,12 @@ def _soundex(text: str) -> str:
         digit = _SOUNDEX_DIGITS.get(char, "")
         if digit and digit != previous:
             code += digit
-        if char not in "hw":  # h and w do not separate two letters of one group
+        if char not in "hw":
             previous = digit
     return code[:4].ljust(4, "0")
 
 
 def _within_edits(first: str, second: str, limit: int) -> bool:
-    """Whether `_edit_distance(first, second) <= limit`, stopping as soon as it cannot be."""
     if abs(len(first) - len(second)) > limit:
         return False
     previous = list(range(len(second) + 1))
@@ -213,8 +146,6 @@ def _within_edits(first: str, second: str, limit: int) -> bool:
 
 @functools.lru_cache(maxsize=65_536)
 def _alike_in_spelling(first: str, second: str) -> bool:
-    """`_alike_in_latin` for two compact texts, without the Soundex test. Cached: the cleanup prompt
-    asks it about the same dictionary and the speaker's own words dictation after dictation."""
     if first == second:
         return True
     longer, shorter = max(len(first), len(second)), min(len(first), len(second))
@@ -244,9 +175,6 @@ def _alike_in_cjk(word: str, form: str) -> bool:
 
 
 def is_plausible(word: str, form: str) -> bool:
-    """Whether the engine could plausibly have written `form` where the speaker said `word`: the
-    two are spelled or sound alike (see the module's docstring). A pair of different scripts, or
-    one with a text that has no letters, is not."""
     first, second = _compact(word), _compact(form)
     if not first or not second:
         return False
@@ -259,28 +187,18 @@ def is_plausible(word: str, form: str) -> bool:
 
 
 def may_become_rule(word: str, form: str) -> bool:
-    """Whether the pair (`form` misheard for `word`) may become a replacement rule: its form is
-    distinctive and the pair is plausible as a recognition error."""
     return is_distinctive(form) and is_plausible(word, form)
 
 
-# A Latin run of letters and digits in a transcript, and a phrase of such runs with only spaces or
-# marks between them (no CJK text, which ends a phrase).
 _LATIN_RUN = re.compile(r"[0-9A-Za-zÀ-ɏ]+")
 _LATIN_PHRASE = re.compile(r"[0-9A-Za-zÀ-ɏ]+(?:[\s\-_.'’]+[0-9A-Za-zÀ-ɏ]+)*")
-# The most runs of a transcript put together to compare with a word: speech-to-text splits words
-# ("tele gram") and a dictionary word can have several ("Cedar Agent").
 _MAX_WINDOW_RUNS = 3
 
 
 @dataclass(frozen=True)
 class _Windows:
-    """The Latin text of a transcript, indexed for `may_be_heard_in`: the compact text of every
-    run of up to _MAX_WINDOW_RUNS Latin words, by length and by first letters, and their Soundex
-    codes."""
-
     has_cjk: bool
-    joined: str  # all the Latin runs, compact, one after another
+    joined: str
     texts: frozenset[str]
     by_length: dict[int, list[str]]
     by_stem: dict[str, list[str]]
@@ -289,8 +207,6 @@ class _Windows:
 
 @functools.lru_cache(maxsize=4)
 def _windows(text: str) -> _Windows:
-    """The cleanup prompt asks about every word of the dictionary for the same transcript, so its
-    index is built once."""
     texts: set[str] = set()
     for phrase in _LATIN_PHRASE.findall(text):
         runs = [_compact(run) for run in _LATIN_RUN.findall(phrase)]
@@ -316,18 +232,15 @@ def _windows(text: str) -> _Windows:
 
 
 def _heard_like(part: str, windows: _Windows) -> bool:
-    """Whether a run of the transcript is alike to `part`, a compact Latin text, as
-    `_alike_in_latin` judges. The index picks the runs that could be; `_alike_in_spelling` decides.
-    """
     if part in windows.texts or _soundex(part) in windows.codes:
         return True
     if len(part) >= _MIN_STEM_LETTERS and part in windows.joined:
-        return True  # a run that holds it
+        return True
     candidates = {
         part[start:end]
         for start in range(len(part))
         for end in range(start + _MIN_STEM_LETTERS, len(part) + 1)
-    } & windows.texts  # runs it holds
+    } & windows.texts
     candidates.update(windows.by_stem.get(part[:_MIN_STEM_LETTERS], ()))
     for length, texts in windows.by_length.items():
         if abs(length - len(part)) <= _MAX_EDIT_RATIO * max(length, len(part)):
@@ -335,19 +248,13 @@ def _heard_like(part: str, windows: _Windows) -> bool:
     return any(_alike_in_spelling(part, window) for window in candidates)
 
 
-# A near spelling of a dictionary word in a transcript (`misheard_spans`): the edits allowed, by the
-# length of the longer of the two compact texts. Looser than `_MAX_EDIT_RATIO`, which judges a pair
-# the user corrected; this one judges any run of any transcript, where "page" must not be "Space"
-# and "Drive" must not be "Brave".
 _SPAN_MIN_LETTERS = 4
-_SPAN_EDITS_SHORT = 1  # six letters or fewer
+_SPAN_EDITS_SHORT = 1
 _SPAN_EDITS_LONG = 2
 _SPAN_SHORT_LETTERS = 6
 
 
 def _latin_windows(text: str) -> list[tuple[str, int]]:
-    """Every run of up to _MAX_WINDOW_RUNS Latin words of `text`, as written, with how many runs it
-    has, in the order of the text."""
     windows: list[tuple[str, int]] = []
     for phrase in _LATIN_PHRASE.finditer(text):
         runs = list(_LATIN_RUN.finditer(phrase.group()))
@@ -359,29 +266,19 @@ def _latin_windows(text: str) -> list[tuple[str, int]]:
 
 
 def _inflected(first: str, second: str) -> bool:
-    """Whether one compact text is the other with a plural ending: "projects" is no mishearing of
-    "project", and the speaker may have meant it."""
     return any(longer == shorter + end for longer, shorter in ((first, second), (second, first))
                for end in ("s", "es"))
 
 
 def _near_spelling(word: str, span: str, runs: int) -> bool:
-    """Whether `span`, `runs` Latin words of a transcript, may be the dictionary's Latin `word`
-    as speech-to-text misspelled it (see `misheard_spans`). Not when the one is the other with
-    letters added at either end: a longer word is not a mishearing of a shorter one, nor the
-    reverse."""
     target, found = _compact(word), _compact(span)
     if len(target) < _SPAN_MIN_LETTERS or len(found) < _SPAN_MIN_LETTERS:
         return False
     if found == target:
-        # The same letters: only a split ("pine bot") is a misspelling; a difference of letter
-        # case alone is left as speech-to-text wrote it.
         return runs > 1 and len(word.split()) < runs
     if found[0] != target[0] or _inflected(found, target):
         return False
     if found.startswith(target) or target.startswith(found) or found.endswith(target) or target.endswith(found):
-        # One is the other with letters added at an end ("SpaceX" and "Space", "Spacer", "Pinebotz"):
-        # a longer word that is right as it stands, never a misspelling of the shorter one.
         return False
     longer = max(len(found), len(target))
     limit = _SPAN_EDITS_SHORT if longer <= _SPAN_SHORT_LETTERS else _SPAN_EDITS_LONG
@@ -389,8 +286,6 @@ def _near_spelling(word: str, span: str, runs: int) -> bool:
 
 
 def _holds(text: str, form: str) -> bool:
-    """Whether `text` has `form` in it: a Latin form as a word of its own in any letter case, any
-    other form as it is."""
     if not form:
         return False
     if not _LATIN_RUN.search(form[0] + form[-1]):
@@ -402,18 +297,6 @@ def _holds(text: str, form: str) -> bool:
 def misheard_spans(
     word: str, text: str, forms: Sequence[str] = (), others: Sequence[str] = ()
 ) -> list[str]:
-    """The parts of `text`, a transcript, that may be the dictionary's `word` misheard, as written
-    in the text, each once: for the cleanup prompt to name ("maybe misheard here as"), so the model
-    corrects them in context.
-
-    A known misheard form of the word (`forms`, a rule or a hint) counts wherever the text has it.
-    A Latin word of four letters or more also counts a run of up to three Latin words of the text
-    that is spelled almost like it: the same first letter and at most one edit (two for a word
-    longer than six letters) between the compact texts ("Pine Bus", "Pinebox" and "Pinbot" for
-    "pinebot"), or the same letters split apart ("pine bot"). Not a plural of it ("projects"), not
-    a difference of letter case alone, and not a run that is itself one of the `others`, the other
-    words of the dictionary.
-    """
     spans = [form for form in forms if _holds(text, form)]
     if not any(_is_cjk(char) for char in word):
         taken = {_compact(other) for other in others} | {_compact(word)}
@@ -430,16 +313,6 @@ def misheard_spans(
 
 
 def may_be_heard_in(word: str, text: str, forms: Sequence[str] = ()) -> bool:
-    """Whether `text`, a transcript, may hold the dictionary's `word`, said right or misheard.
-
-    Every word may when the transcript has no CJK text to be translated from. In a Chinese or
-    Japanese transcript a word with CJK characters may only when one of its known misheard `forms`
-    is in the text: a word of another spelling is a word the speaker said, and a bare hint of a
-    word one character away (本機端 for 本地端, 唯讀 for 讀寫) makes the model swap it. A Latin word
-    may when one of its known forms is in the text, or when a run of up to _MAX_WINDOW_RUNS of the
-    text's Latin words is alike to it or to one of its words of three letters or more, as
-    `is_plausible` judges Latin text.
-    """
     windows = _windows(text)
     if not windows.has_cjk:
         return True

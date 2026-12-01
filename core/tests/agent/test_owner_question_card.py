@@ -1,4 +1,3 @@
-"""The question card's shape: sub-line, described choices, several choices, skip, and what an ordinary message does to it."""
 import pytest
 
 from raphael_core.agent.harness_tools import ASK_OWNER, DEFINITIONS
@@ -19,7 +18,6 @@ def test_every_new_field_is_accepted_and_kept_for_all_readers():
         "question": "What first?", "options": ["Mail", "Calendar", "Notes"], "free_text": True,
         "subtitle": "Pick the one that matters most.", "descriptions": ["", "Today and this week", ""],
         "multiple": True, "skip": True}
-    # A card without the new fields is stored as it always was.
     assert question_input({"question": "Which day?", "options": ["Monday"]}) == {"question": "Which day?", "options": ["Monday"], "free_text": True}
 
 
@@ -147,7 +145,6 @@ async def test_an_ordinary_message_closes_the_waiting_card_and_the_member_is_tol
     assert "unanswered" in told["content"] and "When is lunch?" in told["content"]
     page = await agent.rpc.call("agent.history.list", {"limit": 5})
     assert page["pending_questions"] == []
-    # The message itself was answered as an ordinary message, in a turn of its own.
     assert any(item["question"] == "When is lunch?" and "Lunch is at noon." in item["text"] for item in await agent.turns())
     assert turn["id"] in [item["id"] for item in await agent.turns()]
 

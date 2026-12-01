@@ -11,7 +11,6 @@ vi.mock("./api", () => ({ ownerQuestionAnswer: vi.fn(async () => ({ status: "ans
 const question: OwnerQuestion = { id: "q1", task_id: 7, turn_id: 2, member_id: 1, kind: "ask_owner", card_id: "",
   question: "想先處理哪一塊？", options: ["郵件", "行事曆", "筆記"], free_text: true, state: "asked", result: null };
 
-// One form of choices for set-up and for everyday work.
 describe("the question card's shape", () => {
   beforeEach(() => { vi.clearAllMocks(); document.body.innerHTML = ""; });
 

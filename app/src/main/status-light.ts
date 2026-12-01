@@ -1,16 +1,10 @@
-// The status list at the left of a conversation's top row: one icon, and a press lists who waits for the owner, who
-// finished work the owner has not seen yet and who works, each with a coloured dot. Picking one opens its conversation.
-// The icon takes the colour of the most urgent news whose conversation has yet to be opened.
-
 import { t } from "./i18n";
 import type { Member } from "./types";
 import { liveStates } from "./slime";
 import { esc, openMenu } from "./ui";
 
-/** The live states that are work under way; `blocked` is a member waiting for the owner. */
 const WORKING = new Set(["thinking", "working", "searching", "computer", "waiting"]);
 
-/** What a row says, in the order the list shows them: waiting for the owner (or failed), finished, working. */
 export type StatusKind = "needs" | "failed" | "busy" | "done";
 export type StatusLevel = "idle" | "busy" | "done" | "needs";
 
@@ -78,7 +72,6 @@ export function mountStatusLight(button: HTMLElement, o: {
     const busy = distinct(people.filter(entry => entry.kind === "busy"));
     const done = distinct(people.filter(entry => entry.kind === "done"));
     const level: StatusLevel = needs.length ? "needs" : busy.length ? "busy" : done.length ? "done" : "idle";
-    // The label says who: one name, or the first and how many more, never a word for them all.
     const say = (list: Shown[], one: "status.needsOne" | "status.busyOne" | "status.doneOne",
                  many: "status.needsMany" | "status.busyMany" | "status.doneMany"): string =>
       list.length === 1 ? t(one, { p0: list[0]!.member.name }) : t(many, { p0: list[0]!.member.name, p1: list.length - 1 });
@@ -89,7 +82,6 @@ export function mountStatusLight(button: HTMLElement, o: {
   }
 
   let queued = false;
-  /** The roster is read after the states it brings are told, so the list is drawn once both are in. */
   const later = (): void => {
     if (queued) return;
     queued = true;

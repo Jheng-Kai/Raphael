@@ -1,16 +1,3 @@
-//! `raphael-media://`: the window's way to a stored attachment (a picture, a video, a sound).
-//!
-//! A stored copy is written once under an opaque id and never rewritten, so the id alone names its
-//! bytes for good. The protocol serves it under that one stable URL (`/<id>`) with a year-long
-//! `immutable` cache lifetime and an ETag, instead of a disk path through Tauri's asset protocol
-//! (no cache headers, a different URL per machine) or base64 over IPC on every open. Video and
-//! audio get byte ranges, so a player seeks without the whole file.
-//!
-//! The core stays the authority over what a stored id is. `attachment_source` asks it for the
-//! file, and only then records a grant here: one exact file and one servable type per id. The
-//! protocol never reads a path the core did not hand to the main window in this run, and only the
-//! main window may ask.
-
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -24,19 +11,12 @@ use tauri::http::header::{
 use tauri::http::{Method, Request, Response, StatusCode};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 
-/// The URI scheme the window loads attachments from (`convertFileSrc(id, "raphael-media")`).
 pub const SCHEME: &str = "raphael-media";
 
-/// The most bytes one response carries. A player asks for the rest with its next range request, so
-/// a long video is never held in memory whole.
 const MAX_BODY: u64 = 2 * 1024 * 1024;
-/// The most grants kept. A conversation shows far fewer attachments than this at once; past it the
-/// oldest grant is dropped, and the window asks `attachment_source` again for what it still shows.
 const MAX_GRANTS: usize = 4096;
-/// A stored copy never changes, so a year is as good as forever.
 const CACHE: &str = "private, max-age=31536000, immutable";
 
-/// What one id may serve: the exact file the core named for it and its checked type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
     path: PathBuf,
@@ -46,20 +26,15 @@ pub struct Grant {
 #[derive(Default)]
 struct Granted {
     by_id: HashMap<String, Grant>,
-    /// Oldest first, so a full table drops the grant that was recorded longest ago.
     order: VecDeque<String>,
 }
 
-/// The attachments the main window may load in this run. Managed state of the app.
 #[derive(Default)]
 pub struct MediaGrants {
     inner: Mutex<Granted>,
 }
 
 impl MediaGrants {
-    /// Records `path` for `id` when the id and the type are servable; returns whether it did. The
-    /// type is the core's own when it gave one, else the file extension's. Nothing that a webview
-    /// would run (SVG, HTML) or hand to a plug-in (PDF) is ever granted.
     pub fn allow(&self, id: &str, path: &str, mime: Option<&str>) -> bool {
         if !valid_id(id) || path.is_empty() {
             return false;
@@ -93,7 +68,6 @@ impl MediaGrants {
     }
 }
 
-/// `<32 lowercase hex>.<1 to 12 of a-z0-9>`: the shape of a stored attachment id.
 fn valid_id(id: &str) -> bool {
     let Some((stem, extension)) = id.split_once('.') else {
         return false;
@@ -106,7 +80,6 @@ fn valid_id(id: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'z'))
 }
 
-/// A bare lowercase `type/subtype` without parameters, or nothing when it is not one.
 fn normalize_mime(mime: &str) -> Option<String> {
     let bare = mime.split(';').next()?.trim().to_ascii_lowercase();
     let (kind, subtype) = bare.split_once('/')?;
@@ -119,7 +92,6 @@ fn normalize_mime(mime: &str) -> Option<String> {
     (token(kind) && token(subtype)).then_some(bare)
 }
 
-/// Pictures a window draws, and any video or audio. Not SVG (it runs script), HTML or PDF.
 fn servable(mime: &str) -> bool {
     matches!(
         mime,
@@ -128,7 +100,6 @@ fn servable(mime: &str) -> bool {
         || mime.starts_with("audio/")
 }
 
-/// The type of a stored file by its extension, for a core that names none.
 fn mime_for_path(path: &str) -> Option<&'static str> {
     let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
     Some(match extension.as_str() {
@@ -154,8 +125,6 @@ fn mime_for_path(path: &str) -> Option<&'static str> {
     })
 }
 
-/// The handler of [`SCHEME`]. Only the main window's webview is answered; the file work runs off
-/// the UI thread and the answer goes back through the responder.
 pub fn handle<R: Runtime>(
     ctx: UriSchemeContext<'_, R>,
     request: Request<Vec<u8>>,
@@ -179,7 +148,6 @@ pub fn handle<R: Runtime>(
     });
 }
 
-/// One request to an answer. Blocking file IO, and no Tauri runtime, so it is tested alone.
 fn serve(
     grants: &MediaGrants,
     method: &Method,
@@ -233,7 +201,6 @@ fn serve(
             }
         }
     };
-    // What is sent is what was read: a file that shrank under the read must not promise more.
     let sent = if head { count } else { body.len() as u64 };
     let mut builder = cached(status, &grant.mime, id).header(CONTENT_LENGTH, sent);
     if status == StatusCode::PARTIAL_CONTENT {
@@ -245,7 +212,6 @@ fn serve(
     builder.body(body).unwrap_or_default()
 }
 
-/// 416 with the length the client may ask inside.
 fn unsatisfiable(len: u64) -> Response<Vec<u8>> {
     let mut answer = refusal(StatusCode::RANGE_NOT_SATISFIABLE);
     if let Ok(value) = HeaderValue::from_str(&format!("bytes */{len}")) {
@@ -254,7 +220,6 @@ fn unsatisfiable(len: u64) -> Response<Vec<u8>> {
     answer
 }
 
-/// A response with the headers every answer about a stored copy carries.
 fn cached(status: StatusCode, mime: &str, id: &str) -> tauri::http::response::Builder {
     Response::builder()
         .status(status)
@@ -265,8 +230,6 @@ fn cached(status: StatusCode, mime: &str, id: &str) -> tauri::http::response::Bu
         .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
 }
 
-/// An empty refusal. Never cached, so an id that is granted a moment later is not remembered as
-/// missing, and never says where a file is.
 fn refusal(status: StatusCode) -> Response<Vec<u8>> {
     Response::builder()
         .status(status)
@@ -276,7 +239,6 @@ fn refusal(status: StatusCode) -> Response<Vec<u8>> {
         .unwrap_or_default()
 }
 
-/// Whether the browser already holds this copy: its `If-None-Match` names the id's ETag, or `*`.
 fn etag_matches(headers: &HeaderMap, id: &str) -> bool {
     let Some(raw) = headers.get(IF_NONE_MATCH).and_then(|v| v.to_str().ok()) else {
         return false;
@@ -287,8 +249,6 @@ fn etag_matches(headers: &HeaderMap, id: &str) -> bool {
     })
 }
 
-/// The first byte range of a `Range` header as inclusive `(start, end)` inside a file of `len`
-/// bytes, the end cut to what one response carries. `None` when it cannot be satisfied.
 fn range(raw: &str, len: u64) -> Option<(u64, u64)> {
     let spec = raw.trim().strip_prefix("bytes=")?.split(',').next()?.trim();
     let (first, last) = spec.split_once('-')?;
@@ -299,7 +259,6 @@ fn range(raw: &str, len: u64) -> Option<(u64, u64)> {
             .flatten()
     };
     let (start, end) = if first.is_empty() {
-        // `-n`: the last n bytes.
         let n = digits(last)?;
         if n == 0 || len == 0 {
             return None;
@@ -336,7 +295,6 @@ mod tests {
     const ID: &str = "0123456789abcdef0123456789abcdef.png";
     const OTHER: &str = "fedcba9876543210fedcba9876543210.mp4";
 
-    /// A temp file removed when the test ends.
     struct Temp(PathBuf);
 
     impl Temp {
@@ -618,7 +576,6 @@ mod tests {
         ] {
             assert!(grants.allow(ID, "C:\\a\\b.bin", Some(mime)), "{mime}");
         }
-        // Whatever the extension says, a type the core named and that is not servable wins.
         assert!(!grants.allow(ID, "C:\\a\\b.png", Some("text/html")));
         assert!(!grants.allow("not-an-id", "C:\\a\\b.png", Some("image/png")));
         assert!(!grants.allow(ID, "", Some("image/png")));
@@ -676,7 +633,6 @@ mod tests {
         assert!(grants.get(&id(0)).is_none());
         assert!(grants.get(&id(1)).is_some());
         assert!(grants.get(&id(MAX_GRANTS)).is_some());
-        // A grant recorded again counts as the newest.
         assert!(grants.allow(&id(1), "C:\\a.png", None));
         assert!(grants.allow(&id(MAX_GRANTS + 1), "C:\\a.png", None));
         assert!(grants.get(&id(1)).is_some());

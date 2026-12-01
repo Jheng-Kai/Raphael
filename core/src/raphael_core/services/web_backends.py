@@ -1,10 +1,3 @@
-"""Explicit web routes with bounded provider protocols.
-
-
-Public routes have separate ids; an authentication or quota failure never changes
-the route. Calls use web's shared throttle, response bound and turn deadline.
-"""
-
 import json
 import re
 from html.parser import HTMLParser
@@ -199,7 +192,6 @@ async def read(service, address, *, key, call, firecrawl_url=""):
 
 
 async def x_search(query, *, key, call, web=False, model=""):
-    """One explicitly selected xAI Responses search, including bounded citations."""
     from .web import _results, _plain
     data = _object(await call("POST", "https://api.x.ai/v1/responses", headers={"Authorization": f"Bearer {need_key('xai', key)}"},
         json={"model": model or ("grok-build-0.1" if web else "grok-4.5"), "input": query, "tools": [{"type": "web_search" if web else "x_search"}]}), "xai")

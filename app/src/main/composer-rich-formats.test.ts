@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Every format of the composer, by its de-facto shortcut and by its typing rule, and its Markdown both ways (R-COMPOSER-RICH-07).
 import { beforeEach, describe, expect, test } from "vitest";
 import { mountRichField, richFieldOf } from "./composer-rich-field";
 import { parseMarkdown, serializeMarkdown } from "./composer-rich-markdown";
@@ -20,14 +19,12 @@ function type(words: string): void {
     if (!editor.someProp("handleTextInput", handle => handle(editor, from, to, char, () => editor.state.tr.insertText(char, from, to)))) editor.dispatch(editor.state.tr.insertText(char, from, to));
   }
 }
-/** A key as a browser sends it: with Shift a letter is its capital, and every key has its code (ProseMirror's keymap reads both). */
 const press = (key: string, more: KeyboardEventInit = {}): KeyboardEvent => {
   const code = key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0;
   const event = new KeyboardEvent("keydown", { key: more.shiftKey && /^[a-z]$/.test(key) ? key.toUpperCase() : key, keyCode: code, bubbles: true, cancelable: true, ...more });
   host.dispatchEvent(event);
   return event;
 };
-/** Selects the first `of` in the words, as the owner drags over it. */
 const select = (of: string): void => { const at = input.value.indexOf(of); input.setSelectionRange(at, at + of.length); };
 const write = (markdown: string): string => serializeMarkdown(parseMarkdown(markdown)).text;
 
@@ -186,7 +183,6 @@ describe("Enter is the page's, in every block", () => {
 });
 
 describe("the owner's bubble and a reply draw what the composer writes", () => {
-  // Each format is typed or set in the field, written as Markdown, and read by the renderer both ways.
   const tags: [string, string, string][] = [
     ["**word**", "strong", "word"], ["*word*", "em", "word"], ["<u>word</u>", "u", "word"], ["~~word~~", "del", "word"], ["==word==", "mark.message-mark", "word"],
     ["`word`", "code", "word"], ["[word](https://example.com/x)", "a", "word"], ["# word", "h1", "word"], ["> word", "blockquote", "word"], ["- word", "ul > li", "word"], ["1. word", "ol > li", "word"],

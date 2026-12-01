@@ -1,4 +1,3 @@
-"""Migration 82 keeps the newest of the several emoji a message carried, and the primary key allows one."""
 import sqlite3
 
 import pytest

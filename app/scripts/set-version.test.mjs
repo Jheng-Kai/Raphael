@@ -21,7 +21,7 @@ describe("set-version", () => {
       for (const line of changed) expect(line).toContain(to);
       lines += changed.length;
     }
-    expect(lines).toBe(9);  // the same nine lines a version pull request changed by hand
+    expect(lines).toBe(9);
   });
 
   it("refuses a version that is not three numbers, and a file whose version is not the app's", () => {
@@ -29,6 +29,6 @@ describe("set-version", () => {
     const written = [];
     const stale = path => path === "core/uv.lock" ? read(path).replace(/(name = "raphael-core"\r?\nversion = ")[^"]+/, "$10.0.1") : read(path);
     expect(() => setVersion("9.9.9", { read: stale, write: path => written.push(path) })).toThrow(/expected version/);
-    expect(written).toEqual([]);  // nothing is half written
+    expect(written).toEqual([]);
   });
 });

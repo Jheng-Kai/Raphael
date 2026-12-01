@@ -1,19 +1,12 @@
-// The shell opens a link in the system browser or mail app. The window itself never follows a link.
 import * as api from "./api";
 import { describeError } from "./format";
 import { messageLinkUrl } from "./markdown-text";
 import { toaster } from "./ui";
 
-/** A link of the words (`linkedText`, a message's link chip) or a button that opens an address. */
 const LINK = '[data-act="open-url"]';
 
 let installed = false;
 
-/**
- * Listens on the whole document, before any row, card or panel under the link hears the press: a link inside something
- * that opens on a press opens only the link. A click, a Ctrl or Shift click and a middle click all open it the same way;
- * a right click is left to the app's own menu.
- */
 export function installLinkOpener(): void {
   if (installed) return;
   installed = true;

@@ -1,10 +1,5 @@
 import { placesProblems, slimePlaces } from "./slime-places.mjs";
 
-/**
- * What a calm screen is while the core talks (R-SLIME-02):
- * no element of the member list, the header, the thread or the panel is replaced (a text node may be), no text that was
- * there is ever empty at a frame, no scroller moves, and no slime outside the two places that may move is moving.
- */
 export function calmProblems(result) {
   const problems = [];
   const list = (name, items) => { if (items?.length) problems.push(`${name}: ${[...new Set(items)].slice(0, 6).join(" | ")}`); };
@@ -16,14 +11,12 @@ export function calmProblems(result) {
   return problems;
 }
 
-/** Nearest-rank P90 gates sustained input latency; retain every sample and the worst frame. */
 export function keyLatency(samples) {
   const sorted = [...samples].sort((a, b) => a - b);
   return { keyP90Ms: sorted[Math.max(0, Math.ceil(sorted.length * 0.9) - 1)] ?? 0,
     keySlowestMs: Math.round(Math.max(0, ...samples)), keySamples: samples.length };
 }
 
-/** Drive the real wheel and keyboard while the fake core publishes team work. */
 export async function eventStorm(page, options) {
   const { selector, seconds = 4, every = 200, wheelEvery = 100, wheelBy = 720, type = null,
     quiet = false, compareQuiet = false, position = "top", progress = false, liveText = false, arrival = false, hover = false, home = false, roster = false, calm = false, limits = {} } = options;
@@ -47,8 +40,6 @@ export async function eventStorm(page, options) {
       cachedMisses: 0, changedKeys: [], calls: window.__look.calls.length, top: scroller.scrollTop, clock: Date.now(), startedMs: performance.now(), typed: "",
       hovered: hover ? scroller.querySelector('[data-id="200000"] a.link-chip') : null };
     if (roster) {
-      // Idle and sleeping faces intentionally have no loops; visible working faces must have them.
-      // A face off screen, as in the closed narrow drawer, pauses its loops to save the main thread.
       const onScreen = svg => {
         const box = svg.getBoundingClientRect();
         return box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
@@ -64,7 +55,6 @@ export async function eventStorm(page, options) {
       seen.rosterPreview = window.__look.data.members.find(member => member.id === 1)?.preview ?? '';
     }
     if (calm) {
-      // The main areas, watched for anything a calm screen does not do: replace an element, empty a text, move a scroller.
       const areas = [".mb-list", ".mb-head", selector, ".mb-det"].map(css => document.querySelector(css)).filter(Boolean);
       const moving = node => !!(node.nodeType === 1 ? node : node.parentElement)?.closest(".slime-surface:not([data-slime-still])");
       const named = node => `${node.nodeName.toLowerCase()}${node.className && typeof node.className === "string" ? "." + node.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}`;
@@ -115,7 +105,6 @@ export async function eventStorm(page, options) {
     seen.longTasks = [];
     seen.performance = new PerformanceObserver(list => { for (const entry of list.getEntries()) { seen.longTaskMs += entry.duration; seen.longTasks.push({ atMs: Math.round(entry.startTime - seen.startedMs), ms: Math.round(entry.duration) }); } });
     seen.performance.observe({ entryTypes: ["longtask"] });
-    // Time the real input event through paint, excluding automation transport and scheduling.
     seen.keydown = event => {
       if (!type || !event.target.matches(type)) return;
       const start = performance.now(), index = seen.keyMs.length;
@@ -141,7 +130,6 @@ export async function eventStorm(page, options) {
       if (!quiet) await page.evaluate(({ elapsed, progress, liveText, arrival, home, roster, calm }) => {
         const seen = window.__storm, data = window.__look.data;
         if (calm && Math.floor(elapsed / 500) !== seen.calmStep) {
-          // A member's step and the words for it, as the core says them: the state, then the roster that carries the label.
           seen.calmStep = Math.floor(elapsed / 500);
           const state = ["thinking", "working", "searching"][seen.calmStep % 3], label = `Checking ${seen.calmStep}`;
           Object.assign(data.members.find(member => member.id === 1), { activity: state, activity_label: label });

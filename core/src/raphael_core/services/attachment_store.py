@@ -1,5 +1,3 @@
-"""Opaque IDs for stored copies. Never use an owner-supplied name as a path."""
-
 import asyncio
 import base64
 import json
@@ -18,8 +16,6 @@ from ..paths import local_storage_root
 from .attachments import Attachment, AttachmentError, MAX_NAME_CHARS, MAX_VIDEO_BYTES, checked, file_limit
 
 ID = re.compile(r"[a-f0-9]{32}\.[a-z0-9]{1,12}")
-# Native opening invokes the owner's file association. Unknown extensions must not
-# acquire execution permission merely because they are missing from a denylist.
 OPENABLE = frozenset("""
     txt md markdown csv tsv json jsonl xml yaml yml toml ini cfg conf log
     html htm pdf rtf doc docx xls xlsx ppt pptx odt ods odp
@@ -28,12 +24,10 @@ OPENABLE = frozenset("""
     mp4 webm mov m4v mkv avi wmv ogv
     zip 7z rar tar gz bz2 xz
 """.split())
-# A name Windows will not take as a file name, whatever its extension.
 RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?", re.IGNORECASE)
 
 
 def clipboard_name(*names):
-    """The first of `names` that makes a plain file name, made safe as one component; None when none does."""
     for name in names:
         if not isinstance(name, str):
             continue
@@ -85,8 +79,6 @@ class AttachmentStore:
         router.register("attachments.info", self.info)
 
     def resolve(self, item):
-        """Map a validated stored copy; readers slice their existing bounded excerpts. A copy saved with a message keeps only its
-        type, so a message sent again by its stored copies (重新產生) names each file as the request names it."""
         try:
             path = self.path(item.get("stored_id"))
             meta = json.loads(path.with_name(path.name + ".json").read_text(encoding="utf-8"))
@@ -106,7 +98,6 @@ class AttachmentStore:
         return {**meta, "size": path.stat().st_size, "stored_id": path.name}
 
     async def upload(self, params):
-        """Sequential 1 MiB chunks, a bounded transfer table, and atomic publication."""
         self.checked_root()
         action, token = params.get("action"), params.get("token")
         now = time.monotonic()
@@ -176,11 +167,6 @@ class AttachmentStore:
         return await asyncio.to_thread(read)
 
     async def copy_path(self, params):
-        """A copy of the stored file under the name it was sent with, for the clipboard: pasted into a folder, it is that
-        file. Copying runs nothing, so any type may be copied (opening keeps its own list). Only the latest copy is kept: the
-        clipboard holds one of ours at a time, and the one before it stays until the next copy, as it may still be being
-        pasted (or the clipboard still holds it when this copy fails). The name is the stored one, else the one shown
-        (`name`), never a path."""
         path = self.path(params.get("id"))
         try:
             stored = json.loads(path.with_name(path.name + ".json").read_text(encoding="utf-8")).get("name")
@@ -206,8 +192,6 @@ class AttachmentStore:
         return {"path": await asyncio.to_thread(make)}
 
     async def open_path(self, params):
-        """The stored file's path and the type it was stored as: the shell serves a picture, a video or a sound by its id
-        with that type (`media_protocol.rs`) and opens anything else with the owner's own program."""
         path = self.path(params.get("id"))
         if path.suffix.lstrip(".").lower() not in OPENABLE:
             raise invalid_params("unreviewed attachment types cannot be opened")

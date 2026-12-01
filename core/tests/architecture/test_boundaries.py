@@ -1,5 +1,3 @@
-"""Repository boundaries run on every contributor's checkout, without local hooks."""
-
 import ast
 import re
 from pathlib import Path
@@ -27,7 +25,6 @@ def test_members_and_rooms_do_not_create_brain_loops():
 
 
 def test_every_owner_private_speaker_has_the_same_management_and_work_tools():
-    """Owner-private management and work tools retain parity after primary changes."""
     from raphael_core.agent.speaker import Speaker
     from raphael_core.agent.capabilities import COORDINATION_TOOLS, MEMBER_ONLY_TOOLS
     from raphael_core.agent.team import team_tools_for

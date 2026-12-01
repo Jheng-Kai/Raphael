@@ -1,6 +1,3 @@
-"""A file a member downloads with Raphael Chrome is a file card in the conversation (#347): the owner opens it from there
-without looking for a hidden folder, and the member's own words name the file and say it is attached, never git or a path."""
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -20,7 +17,6 @@ INTERNAL = (".raphael", "git", "hidden", "folder")
 
 
 async def downloaded(tmp_path, conn, monkeypatch, name="report.txt", data=b"download contents"):
-    """A member's tab that has finished downloading `name`, with the store a card's file comes from."""
     store = AttachmentStore(tmp_path / "data")
     tools = HostComputerTools(LocalVm(tmp_path, settings=SettingsStore(conn)), conn, BROWSER_OPEN, attachments=store)
     browser = tools.browser
@@ -48,10 +44,8 @@ async def test_a_download_comes_back_as_an_attached_file_with_no_path(tmp_path, 
     [file] = json.loads(result.text)["downloads"]
     assert file["name"] == "report.txt" and file["mime"] == "text/plain" and file["size"] == len(b"download contents")
     assert store.path(file["id"]).read_bytes() == b"download contents"
-    # The file stays where it was placed, away from the project's root (#331).
     assert (project / ".raphael" / "downloads" / "report.txt").read_bytes() == b"download contents"
     assert not any(word in result.text.lower() for word in INTERNAL)
-    # Told once: the next result has no download.
     assert "downloads" not in json.loads((await host_call(tools, "get_browser_state", {})).text)
 
 

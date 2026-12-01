@@ -1,5 +1,3 @@
-"""Every model call of a run on the owner's desktop reads the prefix the call before it cached: one name for the run's cache at its provider, kept for an hour, on every step."""
-
 import asyncio
 import json
 from dataclasses import replace
@@ -21,12 +19,10 @@ HOUR = {"type": "ephemeral", "ttl": "1h"}
 
 
 def cached(calls):
-    """The cache name and lifetime each model call gave its provider."""
     return [(call.get("session"), call.get("cache_ttl")) for call in calls]
 
 
 def unmarked(message):
-    """A message as the run wrote it, without the cache marker that rode on its content."""
     content = message.get("content")
     if isinstance(content, list) and len(content) == 1 and "cache_control" in content[0]:
         return {**message, "content": content[0]["text"]}
@@ -39,7 +35,6 @@ async def test_every_step_of_a_run_names_one_cache_and_keeps_it_for_an_hour(make
     run = make_run(model)
     _, final = await drive(run, [(True, False)])
     assert final.status == "done"
-    # A run that began in no conversation goes by its own id.
     assert cached(model.calls) == [(f"raphael-computer-0-{run.run_id}", "1h")] * len(LOOK_AND_PRESS_SEVEN)
 
 
@@ -48,7 +43,7 @@ async def test_a_run_the_owner_gave_the_computer_back_to_reads_the_same_cache(ma
     model = FakeModel(*hands_over([reply(content="已上傳。")]))
     run = make_run(model, handback=True)
     run.start()
-    await asyncio.wait_for(run.next_event(), 5)  # the sign-in is the owner's
+    await asyncio.wait_for(run.next_event(), 5)
     before = len(model.calls)
     desktop.signed_in = True
     assert run.give_back()
@@ -58,7 +53,6 @@ async def test_a_run_the_owner_gave_the_computer_back_to_reads_the_same_cache(ma
 
 
 async def test_a_run_begun_in_a_typed_quick_conversation_is_named_after_it(operating, client):
-    # R-PC-01: the run on the owner's desktop begins only in the quick conversation, so that is the one it is named after.
     client.chats.extend([
         chat("", use("computer", {"request": "在小算盤按七"})),
         *PRESS_SEVEN,
@@ -71,7 +65,6 @@ async def test_a_run_begun_in_a_typed_quick_conversation_is_named_after_it(opera
     done = await operating.confirm(asked["confirm"]["id"])
     assert done["status"] == "done"
     calls = cached(client.chat_calls)
-    # The conversation and the run are two prefixes, each with its own name, both kept for an hour.
     assert calls[0] == (f"raphael-0-{main}", "1h")
     assert calls[1:1 + len(PRESS_SEVEN)] == [(f"raphael-computer-0-{main}", "1h")] * len(PRESS_SEVEN)
 
@@ -148,13 +141,11 @@ async def test_each_request_of_a_run_begins_with_the_prefix_the_one_before_it_ca
         _, final = await drive(run, [(True, False)])
     assert final.status == "done" and len(seen) == 4
     bodies = [json.loads(request.content) for request in seen]
-    # Every step goes where the one before it went: the same upstream, never the fastest of the moment.
     assert [request.headers["x-session-id"] for request in seen] == [f"raphael-computer-0-{run.run_id}"] * 4
     assert all(body["provider"] == {"require_parameters": True, "data_collection": "deny"} for body in bodies)
     for body in bodies:
-        assert body["messages"][0]["content"][-1]["cache_control"] == HOUR  # the system prompt keeps the hour
-        assert "cache_control" in body["messages"][-1]["content"][-1]  # what the next call reads up to
-    # Each request starts with all the one before it sent, up to the marker on its last message.
+        assert body["messages"][0]["content"][-1]["cache_control"] == HOUR
+        assert "cache_control" in body["messages"][-1]["content"][-1]
     sent = [[unmarked(message) for message in body["messages"]] for body in bodies]
     for earlier, later in zip(sent, sent[1:]):
         assert later[:len(earlier)] == earlier

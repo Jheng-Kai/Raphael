@@ -1,5 +1,3 @@
-"""Tests for finding a city: the names Open-Meteo's geocoder does not know."""
-
 import pytest
 
 from raphael_core.agent.cities import ALIASES, cities_in, city_key, geocoding_queries
@@ -20,11 +18,10 @@ def test_every_city_of_the_table_is_asked_for_in_english_letters():
     assert ALIASES
     for key, english in ALIASES.items():
         assert english.isascii() and english[0].isupper(), (key, english)
-        assert key == city_key(key), key  # already as lookups make it
+        assert key == city_key(key), key
 
 
 def test_no_spelling_is_given_to_two_cities():
-    # A dict would hide it: count the spellings written in the table against the dict's size.
     from raphael_core.agent import cities
 
     written = [

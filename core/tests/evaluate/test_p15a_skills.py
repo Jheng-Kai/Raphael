@@ -1,7 +1,3 @@
-"""A private skill's trigger, through the production loops of both brains: with the skill on, the member is told when to
-use it and is offered the tool that reads it; once the owner deletes it, the next turn is told nothing of it and is
-offered no such tool, a brain that remembers it and reads it by name gets nothing, and one that was already reading
-it when the owner deleted it gets nothing either. Editing it changes what the next read returns, at once."""
 import pytest
 
 from card_brains import question_of
@@ -42,8 +38,6 @@ async def test_both_brains_create_list_and_reuse_the_same_home_skill(tmp_path, m
 
 
 def act(user, tools, results):
-    """It reads the skill by name whenever it is asked for the summary (offered the tool or not, as a brain that remembers
-    it would) and says only what the skill said."""
     if "整理這串信的摘要" not in question_of(user):
         return "我不確定要怎麼做。", []
     if not results:
@@ -75,7 +69,6 @@ async def test_a_skill_that_is_on_is_told_of_offered_and_read(tmp_path, monkeypa
         result = await owner.ask("on")
         assert "skill_read" in owner.offered[-1] and WHEN in owner.prompts[-1]
         assert "SK-4417" in result["text"]
-        # The owner edits the document: the next turn reads the new one, and its words are the ones the model is told.
         await owner.app.call("members.skills.update", {"member_id": owner.member, "id": owner.skill["id"], "text": EDITED})
         assert "SK-9020" in (await owner.ask("edited"))["text"]
     finally:
@@ -106,7 +99,6 @@ async def test_a_skill_deleted_while_the_model_is_using_it_gives_it_nothing(tmp_
         await owner.setup()
         owner.after_listing(owner.delete)
         result = await owner.ask("in-flight")
-        # It was told of the skill and offered the tool; by the time it read it, the owner had deleted it.
         assert "skill_read" in owner.offered[-1] and WHEN in owner.prompts[-1]
         assert "SK-" not in result["text"] and "沒有可用的技能" in result["text"]
     finally:

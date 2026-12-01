@@ -1,7 +1,3 @@
-"""The cleanup model's review of an edited dictation (`learn_review`), and `dictionary.learn`
-with a revision. The model is a fake: these tests pin what is sent and what is kept of a reply,
-not the model's judgement (that is measured with the real model in evaluate/)."""
-
 import re
 
 import pytest
@@ -21,9 +17,6 @@ from .test_service import KEY, completion, fake_client, keys, clock, make_brain,
 
 PASTED = "Please ask kwor via about the launch plan tomorrow."
 SENT = "Please ask Quorvia about the launch plan tomorrow."
-
-
-# ---------- what is sent ----------
 
 
 def test_an_unchanged_text_has_no_window():
@@ -57,7 +50,6 @@ def test_the_window_works_the_same_in_every_script():
 
 def test_the_prompt_names_the_languages_and_holds_no_words_of_any_one_language():
     template = (learn_review._template())
-    # Every rule and example of the template is ASCII; the languages come in through a field.
     assert template.isascii()
     prompt = build_review_prompt([], [], ["zh-TW", "en-US"], "")
     assert "{" + "languages}" not in prompt and "(empty)" in prompt
@@ -69,10 +61,6 @@ def _rule(number: str) -> str:
 
 
 def test_a_misheard_name_is_asked_for_however_well_known_it_is():
-    # R-LEARN-REVIEW-01: for days every review of the owner's edits answered an empty list, among
-    # them the app's own name written in Chinese characters and a three-letter tool name heard as
-    # three English words. The prompt turned away "a globally famous name or a common acronym",
-    # which is exactly what speech-to-text gets wrong and the dictionary is for.
     assert _rule("2") == (
         "2. The word is a name or a term: of a person, product, app, tool, project, company, place or "
         "account, jargon, an acronym or a coined term. A well-known name counts as much as a rare one: "
@@ -84,8 +72,6 @@ def test_a_misheard_name_is_asked_for_however_well_known_it_is():
 
 
 def test_a_term_written_inside_a_path_or_a_link_still_counts():
-    # The tool name above was written as the first part of a folder path, and the prompt said to
-    # never add file paths, links or code.
     template = learn_review._template()
     assert (
         "A term written inside a path, a link, a command or code still counts: add the term alone, "
@@ -96,8 +82,6 @@ def test_a_term_written_inside_a_path_or_a_link_still_counts():
 
 
 def test_an_empty_list_is_not_the_answer_the_review_leans_to():
-    # "Most edits teach nothing, so an empty list is the usual answer" leaned every unsure case to
-    # nothing; only an edit that may as well be rewording is left out.
     template = learn_review._template()
     assert "usual answer" not in template and "When unsure, add nothing" not in template
     assert "When an edit could be rewording as well as a mishearing, add nothing for it." in template
@@ -136,15 +120,12 @@ def test_the_message_tags_both_texts():
     assert build_review_message("a", "b") == "<pasted>a</pasted>\n<sent>b</sent>"
 
 
-# ---------- what is kept of a reply ----------
-
-
 @pytest.mark.parametrize("item", [
-    {"word": "Quorvia"},  # no misheard
+    {"word": "Quorvia"},
     {"word": "Quorvia", "misheard": 3},
-    {"word": "Elsewhere", "misheard": "kwor via"},  # not in what was sent
-    {"word": "Quorvia", "misheard": "kwor viaa"},  # not in what was pasted
-    {"word": "Quorvia", "misheard": "quorvia"},  # letter case only
+    {"word": "Elsewhere", "misheard": "kwor via"},
+    {"word": "Quorvia", "misheard": "kwor viaa"},
+    {"word": "Quorvia", "misheard": "quorvia"},
     {"word": "Quorvia", "misheard": ""},
     {"word": "a" * 61, "misheard": "kwor via"},
     "Quorvia",
@@ -166,9 +147,6 @@ def test_kept_pairs_are_unique_trimmed_and_limited():
 @pytest.mark.parametrize("data", [None, [], {"words": None}, {"words": "x"}, {}])
 def test_a_reply_without_a_list_keeps_nothing(data):
     assert checked_pairs(data, PASTED, SENT, 3) == []
-
-
-# ---------- dictionary.learn with a revision ----------
 
 
 @pytest.fixture
@@ -194,16 +172,12 @@ async def test_a_reviewed_word_is_learned_and_its_call_is_paid_for(keyed_router,
 
 
 @pytest.mark.parametrize(("pasted", "sent", "word", "misheard"), [
-    # A tool name heard as three English words and written as the start of a folder path.
     ("那個檔案應該在 kel ver projects 裡面才對", "那個檔案應該在  kelvr/projects 裡面才對", "kelvr", "kel ver"),
-    # A product name written in another script by speech-to-text.
     ("這個要跟奇芙蘿一起改", "這個要跟 Kivro一起改", "Kivro", "奇芙蘿"),
 ])
 async def test_a_misheard_term_the_review_names_is_learned_inside_a_path_or_from_another_script(
     keyed_router, fake_client, pasted, sent, word, misheard  # noqa: F811
 ):
-    # R-LEARN-REVIEW-01: nothing after the model stood in the way of the owner's two corrections; the
-    # review's answer was the only thing missing.
     fake_client.next_completion = completion({"words": [{"word": word, "misheard": misheard}]})
     reply = await keyed_router.call("dictionary.learn", {"undoable": True, "revision": {"pasted": pasted, "sent": sent}})
     assert reply["learned"] == [word] and reply["undo"]
@@ -236,7 +210,6 @@ async def test_a_word_the_model_names_that_the_dictionary_knows_is_not_learned_a
     await keyed_router.call("dictionary.add", {"word": "Quorvia"})
     fake_client.next_completion = completion({"words": [{"word": "Quorvia", "misheard": "kwor via"}]})
     reply = await keyed_router.call("dictionary.learn", {"revision": {"pasted": PASTED, "sent": SENT}})
-    # A known word gains the pair as a hint; it is not a new word.
     entries = (await keyed_router.call("dictionary.list", {}))["entries"]
     assert [e["word"] for e in entries] == ["Quorvia"]
     assert "- Quorvia" in fake_client.calls[0]["system"]
@@ -244,7 +217,7 @@ async def test_a_word_the_model_names_that_the_dictionary_knows_is_not_learned_a
 
 
 async def test_a_rule_the_owner_changed_back_is_withdrawn_without_the_model(keyed_router, fake_client):  # noqa: F811
-    for _ in range(2):  # the second sighting makes it a rule
+    for _ in range(2):
         await keyed_router.call(
             "dictionary.learn", {"corrections": [{"word": "Quorvia", "misheard": "kwor via"}]}
         )

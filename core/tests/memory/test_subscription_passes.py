@@ -1,5 +1,3 @@
-"""Real memory adapters consume subscription results, never API fallback."""
-
 import asyncio
 import json
 

@@ -1,15 +1,3 @@
-/**
- * The model of the open conversation, chosen next to where the owner writes. One card stands on the composer and shows
- * one view at a time. First, what is chosen: the provider's mark at the top left, the depth of thought and the model in the
- * middle, the slider below. Pressing the model lists that provider's models, which is what is changed most; pressing the
- * mark lists the connected providers, and 新增供應商 under them leads to Settings. Choosing a model saves it and turns back.
- *
- * Each member answers on its own model, so a member's conversation writes that member's and moves no one else. Raphael's is
- * what Settings writes. Its quick questions (Alt+Space) are answered on 快速提問's model, chosen in Settings, never here.
- * The core holds the choice and every list. This reads them again whenever the core says one changed, which is how a
- * choice made in Settings reaches the button, and how a CLI's models reach it: the core asks the CLI only after the
- * first read, in the background.
- */
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import "./composer-brain.css";
@@ -27,21 +15,17 @@ import { describeError } from "./format";
 import { optionalRead } from "./startup-reads";
 import { findsName } from "./find-match";
 
-/** A list longer than this gets a search above it. */
 const SEARCH_FROM = 12;
 const GROUPS = ["subscriptions", "api", "local"] as const;
-/** How long a signed-in CLI may be silent about its models while the menu is open before this says so. */
 const MODEL_WAIT_TRIES = 20, MODEL_WAIT_MS = 2000;
 const CHANGES: readonly MainEvent["type"][] = ["SettingsChanged", "BrainsChanged", "ProvidersChanged"];
 type View = "now" | "models" | "sources";
 
 export interface ComposerBrainHost {
   onEvent?: (handler: (event: MainEvent) => void) => unknown;
-  /** The answer model was read again: it may have been chosen (or lost) since the page last looked. */
   changed?: () => void;
 }
 
-/** The way to Settings' list of providers to connect, through the notices' own repair (missing.ts bindMissing). */
 const addSourceHTML = (cls: string): string =>
   btn(`${ico("plus")}<span>${esc(t("providers.add"))}</span>`, cls, ' data-missing-repair="models" data-missing-resource="connect"');
 
@@ -70,14 +54,11 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const { model, effort } = chosen();
     const face = buttonFaceHTML(look());
     const levels = model?.reasoning_efforts ?? [];
-    // Drawn every time the roster or the conversation changes, and almost always the same words: then nothing is touched,
-    // so the chip does not flash and its hover stays.
     const stamp = JSON.stringify([face.inner, face.label, effort && levels.length > 1 ? effortText(effort) : ""]);
     if (button.dataset.painted === stamp) return;
     button.dataset.painted = stamp;
     button.innerHTML = face.inner;
     button.setAttribute("aria-label", face.label);
-    // Nothing chosen yet: the chip is the way to choose.
     if (!look().current.split("?effort=")[0]) { const nameEl = button.querySelector(".mp-tname"); if (nameEl) nameEl.textContent = t("models.choose"); }
     if (effort && levels.length > 1) button.querySelector(".mp-tname")?.insertAdjacentHTML("afterend", `<span class="cb-depth">${esc(effortText(effort))}</span>`);
   }
@@ -90,33 +71,27 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
 
   function save(model: string, then?: () => void): void {
-    // A read that began before this choice would put the old one back.
     generation++;
     void write(model).then(() => { then?.(); paintButton(); paintMenu(); }).catch(error => { toaster.info(describeError(error)); void reload(); });
   }
 
-  /** What the owner starred in Settings, in the order they did, of what can answer now. */
   function starred(): CatalogModel[] {
     const all = pickerModelsFor(look());
-    // A model starred under an alias (Claude Code's `opus`) is starred once, whatever the ref it was saved under.
     const seen = new Set<string>();
     return favorites.flatMap(id => all.filter(row => refsOf(row).includes(id) && usableFor(row, "answer"))).filter(row => !seen.has(row.id) && !!seen.add(row.id));
   }
 
-  /** The providers to choose from: those connected, and the one holding what is chosen (chooserSources). */
   function answering(): ChooserSource[] {
     const o = look(), sources = chooserSources(o);
     return GROUPS.flatMap(group => sources.filter(item => item.group === group && (item.cli?.available || item.models.length || holdsCurrent(o, item))));
   }
 
-  /** The provider holding what is chosen; before anything is chosen, the first connected one. */
   function currentSource(sources: ChooserSource[]): ChooserSource | undefined {
     const { model } = chosen();
     const o = look();
     return sources.find(item => holdsCurrent(o, item)) ?? sources.find(item => model && item.models.some(row => row.id === model.id)) ?? (o.current ? undefined : sources[0]);
   }
 
-  /** What the owner starred and what is chosen come first; then a subscription's own order, or the newest of a long list. */
   function rowsOf(item: ChooserSource): CatalogModel[] {
     const now = chosen().model?.id, liked = starred().filter(row => item.models.some(other => other.id === row.id));
     const head = [...liked, ...item.models.filter(row => row.id === now && !liked.some(other => other.id === now))];
@@ -145,7 +120,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   const headHTML = (title: string): string =>
     `<header class="cb-head">${backButton(t("chooser.back"), ' data-cb-act="back"', "cb-back")}<h3>${title}</h3></header>`;
 
-  /** One provider's models: the list changed most, so it is one press from what is chosen. */
   function modelsHTML(sources: ChooserSource[]): string {
     const item = sources.find(row => row.id === source);
     const title = item ? `${sourceMarkHTML(item)}<span>${esc(item.name)}</span>` : `<span>${esc(t("chooser.title"))}</span>`;
@@ -154,7 +128,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       `<div class="cb-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}">${rowsHTML(item)}</div>`;
   }
 
-  /** The connected providers, the one holding what is chosen checked, and the way to connect another. */
   function sourcesHTML(sources: ChooserSource[]): string {
     const now = currentSource(sources)?.id, o = look();
     const rows = sources.map(item => {
@@ -171,7 +144,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     return effortSliderHTML(model?.reasoning_efforts ?? [], effort, !!model);
   }
 
-  /** What is chosen now: the provider's mark to change provider, and above the slider the depth and the model to change model. */
   function nowHTML(sources: ChooserSource[]): string {
     if (!sources.length) {
       return `<div class="cb-none"><b>${esc(t("chooser.noSource"))}</b><small>${esc(t("chooser.noSourceNote"))}</small>${addSourceHTML("pri sm cb-add-first")}</div>`;
@@ -188,7 +160,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       `</button><span class="cb-top-end" aria-hidden="true"></span></div>`;
   }
 
-  /** While the source shown is a signed-in CLI whose models have not come, keep asking, and stop to say so. */
   function waitForModels(sources: ChooserSource[]): void {
     clearTimeout(modelTimer);
     const item = sources.find(row => row.id === source);
@@ -200,7 +171,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (!menu?.isConnected) return;
     const sources = answering();
     if (!sources.some(row => row.id === source)) source = (currentSource(sources) ?? sources[0])?.id ?? "";
-    // A change that arrives while the owner is here must not take the keyboard from them.
     const held = document.activeElement instanceof HTMLElement && menu.contains(document.activeElement) ? document.activeElement : null;
     const heldAt = held instanceof HTMLInputElement ? held.selectionStart : null;
     const heldKey = held?.dataset.cbAct ? `[data-cb-act="${CSS.escape(held.dataset.cbAct)}"]` : held?.matches(".mc-range") ? ".mc-range" : held?.dataset.cbSource !== undefined ? `[data-cb-source="${CSS.escape(held.dataset.cbSource)}"]` : held?.dataset.model !== undefined ? `[data-model="${CSS.escape(held.dataset.model)}"]` : held?.matches(".cb-search") ? ".cb-search" : null;
@@ -211,10 +181,8 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     body.dataset.source = source;
     body.hidden = view === "now";
     menu.querySelector<HTMLElement>(".cb-now")!.hidden = view !== "now";
-    // The same list again (a roster read that changed nothing here) is left as it is under the owner's hand.
     const listing = view === "models" ? modelsHTML(sources) : view === "sources" ? sourcesHTML(sources) : "";
     if (listing !== paintedBody) body.innerHTML = paintedBody = listing;
-    // A list that arrives while the owner drags the slider must not take the slider from under the pointer.
     const who = nowHTML(sources), slider = sources.length ? depthHTML() : "";
     if (who !== paintedWho) menu.querySelector<HTMLElement>(".cb-now-who")!.innerHTML = paintedWho = who;
     if (slider !== paintedDepth) menu.querySelector<HTMLElement>(".cb-depth-slot")!.innerHTML = paintedDepth = slider;
@@ -225,7 +193,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       again?.focus({ preventScroll: true });
       if (again instanceof HTMLInputElement && heldAt !== null) again.setSelectionRange(heldAt, heldAt);
     }
-    // The views differ in size, and the menu keeps standing on the composer.
     placeMenu();
     waitForModels(sources);
   }
@@ -246,11 +213,9 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     menu.addEventListener("change", change);
     paintMenu();
     menu.querySelector<HTMLElement>(".mc-range:not(:disabled), .cb-pick, .cb-add-first")?.focus({ preventScroll: true });
-    // What was read when the app started may be old by now.
     void reload();
   }
 
-  /** The card shows one view at a time, and the keyboard goes where the owner would look next. */
   function turnTo(next: View): void {
     view = next; query = "";
     paintMenu();
@@ -268,7 +233,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
 
   function click(event: Event): void {
-    // 新增供應商 goes to Settings through the notices' repair; the card closes after the press has been heard.
     if ((event.target as Element).closest("[data-missing-repair]")) { setTimeout(closeMenu); return; }
     const target = (event.target as Element).closest<HTMLElement>("[data-cb-source], [data-model], [data-cb-act]");
     if (!target || (target as HTMLButtonElement).disabled) return;
@@ -278,7 +242,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (act === "sources") { parentView = "now"; turnTo("sources"); return; }
     if (act === "retry") { modelTries = 0; paintMenu(); void reload(); return; }
     if (target.dataset.cbSource !== undefined) {
-      // A provider chosen shows its models at once; nothing is saved until a model is chosen.
       source = target.dataset.cbSource; modelTries = 0; parentView = "sources";
       turnTo("models");
       return;
@@ -286,7 +249,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (target.dataset.model === undefined) return;
     const row = pickerModelsFor(look()).find(item => item.id === target.dataset.model);
     if (!row) return;
-    // The depth stays where the owner put it if the new model has that depth; else what the slider will then show.
     const { effort } = chosen(), levels = row.reasoning_efforts ?? [];
     save(modelRefWith(row, levels.includes(effort) ? effort : row.default_effort ?? orderedEfforts(levels)[0] ?? ""), resetMenuViews);
   }
@@ -308,7 +270,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     }
   }
 
-  /** A drag saves where it ends, not at every stop on the way. */
   function change(event: Event): void {
     const field = event.target as HTMLInputElement;
     if (field.matches(".mc-range")) saveDepth(moveEffortSlider(field));
@@ -328,10 +289,8 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     paintMenu();
   }
 
-  /** `quietly`: a read of the app's own accord (start-up, a change); the owner opening the menu reads at once. */
   async function reload(quietly = false): Promise<void> {
     const mine = ++generation;
-    // The two lists wait for the first view and for each other at start-up (startup-reads.ts); the settings are small.
     const optional = <T>(method: string): Promise<T> => quietly ? optionalRead(() => api.core<T>(method)) : api.core<T>(method);
     const [catalogResult, cliResult, settingsResult, providersResult, chatgptResult] = await Promise.allSettled([
       optional<ModelCatalog>("models.catalog"),
@@ -356,7 +315,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
   host.onEvent?.(event => { if (CHANGES.includes(event.type)) void reload(true); });
   draw(); void reload(true);
-  /** Whether Raphael has an answer model: undefined until the settings are read, which says nothing either way. */
   const answerChosen = (): boolean | undefined => settingsRead ? !!answerModel.split("?effort=")[0] : undefined;
   return { draw, reload: () => void reload(), answerChosen };
 }

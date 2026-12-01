@@ -1,7 +1,3 @@
-"""Computer cards through the production card RPCs and a run against a fake shell and a fake model: the card
-follows the run through the owner's turn, the task resumes once when it ends after the owner gave the computer
-back, and Stop, expiry, a restart and a replay resume nothing."""
-
 import asyncio
 import json
 import logging
@@ -38,7 +34,6 @@ class Rig:
         self.desktop = Desktop(shell)
 
     async def hand_over(self, *turns, reason="sign_in", **kwargs):
-        """A run that reaches the sign-in, and the card the service shows for it."""
         run = self.make_run(FakeModel(*hands_over(turns, reason=reason)), handback=True, **kwargs)
         self.runs.begin(run)
         event = await asyncio.wait_for(run.next_event(), 5)
@@ -105,7 +100,6 @@ async def test_a_card_follows_its_run_and_the_task_resumes_once_when_it_ends_aft
     report = rig.resumed[0][1]
     assert "YT-4F2A" in report.text and report.done == (("computer", "d0"),) and report.steps
     assert ("agent.turn", {"turn_id": rig.turn, "member_id": 0}) in rig.events
-    # A replayed 我完成了, before or after the end, gives nothing back and resumes nothing.
     for _ in range(2):
         replay = await rig.done(card)
         assert not replay["done"] and replay["card"]["state"] == "done"
@@ -126,7 +120,6 @@ async def test_while_the_owner_holds_the_computer_the_card_waits_and_the_run_ask
     ops = list(rig.shell.ops())
     await asyncio.sleep(0.05)
     assert rig.shell.ops() == ops and rig.state(card).state == "control" and rig.resumed == []
-    # The owner's own input ends nothing; their input is what this is for.
     rig.runs.interrupt()
     assert not run.done and rig.state(card).state == "control"
 
@@ -149,7 +142,7 @@ async def test_stop_pressed_just_after_done_ends_the_run_and_nothing_resumes(rig
     run, card = await rig.hand_over(reply(content="完成。"))
     rig.desktop.signed_in = True
     await rig.done(card)
-    assert (await rig.stop(card))["stopped"]  # the run was checking the page: Stop ends it
+    assert (await rig.stop(card))["stopped"]
     await rig.settle()
     assert rig.state(card).state == "stopped" and rig.resumed == [] and "act" not in rig.shell.ops()
     assert run.final is not None and run.final.kind == "stopped"
@@ -184,7 +177,7 @@ async def test_a_newer_computer_task_replaces_a_waiting_run_and_its_card_never_r
 
 async def test_the_form_still_there_gives_the_card_back_to_the_owner_who_can_try_again(rig):
     run, card = await rig.hand_over(reply(content="頁面顯示確認碼 YT-4F2A。"))
-    assert (await rig.done(card))["done"]  # too early: the page still asks for the password
+    assert (await rig.done(card))["done"]
 
     async def back():
         return rig.state(card).state == "control" and rig.state(card).note == "still"
@@ -211,7 +204,7 @@ async def test_a_later_hand_over_of_the_same_run_has_a_card_of_its_own(rig):
     first, second = rig.cards.cards_of(rig.turn)
     assert (first.seq, first.state, first.reason) == (1, "done", "sign_in")
     assert (second.seq, second.state, second.reason) == (2, "control", "payment")
-    assert rig.resumed == []  # the task waits for the run's end, not for each hand-over
+    assert rig.resumed == []
     assert (await rig.done(second))["done"]
     await rig.settle()
     assert len(rig.resumed) == 1 and rig.resumed[0][1].reason == "payment"
@@ -249,7 +242,6 @@ async def test_a_run_that_ends_by_itself_while_the_owner_holds_the_computer_resu
 
 async def test_a_restart_while_the_owner_holds_the_computer_fails_the_card_and_resumes_nothing(rig, conn):
     run, card = await rig.hand_over(reply(content="不應該到這裡。"))
-    # The core ends (the run goes with it); a new core finds the card and nothing waiting for it.
     await rig.cards.aclose()
     await rig.runs.aclose()
     restarted = HandbackCards(conn, ComputerRuns(rig.shell.bridge), now_ms=lambda: rig.now[0])

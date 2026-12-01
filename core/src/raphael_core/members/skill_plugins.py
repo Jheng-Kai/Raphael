@@ -1,10 +1,3 @@
-"""Plugin sets in the shared capability store; manifests are data, never code.
-
-Source fields follow installed Claude marketplace/plugin manifests and CLI help:
-relative folders, GitHub repositories, URL and git-subdir sources. Other sources
-remain visible with a refusal reason. GitHub reads are pinned to resolved commits.
-"""
-
 import asyncio
 import hashlib
 import json
@@ -26,7 +19,6 @@ from .skill_errors import oversized_file, oversized_package, too_many_files
 from .skill_library import (SHARED, MAX_ARCHIVE_ENTRIES, MAX_DISCOVERY_DEPTH, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES,
                             MAX_DISCOVERY_ENTRIES, junk, linked, location, roots, stage_files, version_key, walk)
 
-# A manifest or a tree listing is JSON read whole: these only keep a reply that is no manifest from filling memory.
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
 MAX_TREE_BYTES = 64 * 1024 * 1024
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -56,10 +48,8 @@ def json_object(data):
 
 
 def local_files(folder):
-    """Bound the entire set, including hidden manifests, without following links."""
     from .skill_sources import folder_snapshot
 
-    # A link inside the plugin to a file of it is that file's copy; any other is named and left out, never followed.
     return folder_snapshot(folder, byte_limit=MAX_PACKAGE_BYTES, entry_limit=MAX_PACKAGE_FILES, depth_limit=MAX_DISCOVERY_DEPTH,
                            skill_links=True).finish(skill=False)
 
@@ -73,7 +63,6 @@ def local_stamp(folder):
         if count > MAX_ARCHIVE_ENTRIES or len(Path(directory).relative_to(folder).parts) > MAX_DISCOVERY_DEPTH:
             raise MemberError("size", f"{directory} holds more than a plugin can: pick the folder of the plugin itself",
                               reason="scan")
-        # A link is never followed: it is part of the fingerprint by its name, so a link made or removed is a change.
         for name in [*dirs, *names]:
             if linked(Path(directory) / name):
                 entries.append(((Path(directory) / name).relative_to(folder).as_posix() + " ->", 0, 0))
@@ -113,7 +102,6 @@ def manifest_from(files):
     manifest = json_object(data)
     if not isinstance(manifest.get("name"), str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", manifest["name"]):
         raise MemberError("source", "invalid plugin name")
-    # A manifest need not name a version (Claude's own does not): such a plugin has none.
     if not isinstance(manifest.get("version", ""), str) or len(manifest.get("version", "")) > 100:
         raise MemberError("source", "the version of a plugin must be text of at most 100 characters")
     manifest.setdefault("version", "")
@@ -130,20 +118,15 @@ def component_paths(manifest, kind):
 
 
 def folded_path(path):
-    """A path as Windows (and macOS) compare it: separators normalised, case ignored. A GitHub plugin can hold skills/Outer and
-    skills/outer/inner, which both pass the import checks yet share one directory tree there (#313)."""
     return str(path).replace("\\", "/").casefold()
 
 
 def inside_folder(path, folder):
-    """Whether `path` is `folder` or lies under it, compared with folded_path."""
     path, folder = folded_path(path), folded_path(folder)
     return path == folder or path.startswith(folder + "/")
 
 
 def without_skipped(files, parts, gone):
-    """The plugin's files minus those of the skipped parts. A file belongs to the deepest skill folder that holds it, so a
-    skill nested in a skipped one (skills/outer/inner/SKILL.md) keeps its own files (#313). Folders are compared ignoring case."""
     folders = [folded_path(PurePosixPath(part["key"]).parent) for part in parts if part["kind"] == "skill"]
     dropped = {folded_path(PurePosixPath(part["key"]).parent) for part in gone if part["kind"] == "skill"}
     commands = {part["key"] for part in gone if part["kind"] == "command"}
@@ -196,7 +179,6 @@ def plugin_parts(files, *, existing_names=None):
 
 
 def mcp_servers(files, manifest):
-    """Only public settings and secret names reach the owner's existing MCP cards."""
     declarations = []
     if ".mcp.json" in files:
         if len(files[".mcp.json"]) > MAX_MANIFEST_BYTES:
@@ -402,8 +384,6 @@ class PluginSets:
         return self.homes.safe(self.homes.home(SHARED) / row[0])
 
     def unify_library(self):
-        """Plugins made before the library was one folder lived in `skill-sets` beside `skills`: each moves into `skills`, and
-        its row follows it. A move that stopped half way is finished by the next call; nothing is copied."""
         library = self.homes.home(SHARED)
         old, new = library / "skill-sets", library / "skills"
         if not old.is_dir() or not self.conn.execute("SELECT 1 FROM sqlite_master WHERE name='skill_sets'").fetchone():
@@ -416,7 +396,7 @@ class PluginSets:
                 try:
                     self.homes.safe(source).rename(self.homes.safe(target))
                 except OSError:
-                    continue  # something holds the folder now: the plugin stays where it is, and the next start moves it
+                    continue
             if target.is_dir():
                 with self.conn:
                     self.conn.execute("UPDATE skill_sets SET folder=? WHERE id=?", (f"skills/{name}", row["id"]))
@@ -424,7 +404,6 @@ class PluginSets:
             old.rmdir()
 
     def local_plugins(self):
-        """Only manifests and skill documents are opened during discovery."""
         result = {}
         remaining = [MAX_DISCOVERY_ENTRIES]
         for root in roots(self.skill_home)[3:]:
@@ -507,7 +486,6 @@ class PluginSets:
                 except (MemberError, OSError):
                     changed = None
             else:
-                # A plugin from a GitHub link has no folder to compare: whether it moved on is asked of GitHub on an update.
                 changed = None
             result.append({"id": row["id"], "name": row["name"], "version": row["version"], "description": row["description"],
                            "source": row["source"], "skill_count": counts.get("skill", 0), "command_count": counts.get("command", 0),
@@ -515,7 +493,6 @@ class PluginSets:
         return result
 
     def install_set(self, source, files, *, marketplace="", target=None, access=None, expected_id=None, require_new=False, required_skill=None):
-        """Install synchronously through the same plan, writer and transaction."""
         plan = self._plan_set(source, files, marketplace=marketplace, target=target, access=access,
                               expected_id=expected_id, require_new=require_new, required_skill=required_skill)
         folder, info = self._write_set(plan)
@@ -567,8 +544,6 @@ class PluginSets:
         taken = {r[0].casefold() for r in own}
         from .skill_packages import taken_by
 
-        # A new plugin installs what it can: a skill whose name is taken is left out and reported with who holds it (#313).
-        # A refresh keeps its skills as they were, so a clash there still refuses it.
         skipped, refused, left, gone = [], None, [], []
         for part in parts:
             name = stored_skill_name(part["name"], manifest["name"])
@@ -586,8 +561,6 @@ class PluginSets:
         if skipped:
             files = without_skipped(files, parts, gone)
             parts = left
-        # A moved component keeps its switch and id. An in-place rename also keeps
-        # its path identity, unless the old name belongs to another new component.
         by_name = {row["name"].casefold(): row for row in old.values()}
         incoming = {stored_skill_name(part["name"], manifest["name"]).casefold() for part in parts}
         retained = set()
@@ -613,7 +586,6 @@ class PluginSets:
                              source, marketplace, target, access, mcp_servers(files, manifest), self.skill_revision(), skipped, links)
 
     def _write_set(self, plan):
-        # A plugin lives in the one folder the library keeps its skills in, so one mount of it shows them all.
         root = self.homes.safe(self.homes.home(SHARED) / "skills")
         root.mkdir(parents=True, exist_ok=True)
         folder = Path(tempfile.mkdtemp(prefix="set-", dir=root))
@@ -650,11 +622,9 @@ class PluginSets:
                 self.conn.execute("UPDATE skill_sets SET name=?,version=?,source=?,description=?,folder=?,metadata=? WHERE id=?", (*values, identifier))
             else:
                 identifier = self.conn.execute("INSERT INTO skill_sets(name,version,source,description,folder,metadata,identity) VALUES (?,?,?,?,?,?,?)", (*values, plan.identity)).lastrowid
-            # What was imported decides the default, not what is left of it after a taken name was skipped (#313).
             if access is None and not previous and len(plan.components) + len(plan.skipped) == 1:
                 access = "all"
             if previous:
-                # Free both unique names before applying moves and renames in this transaction.
                 self.conn.execute("UPDATE member_skills SET name=char(0)||id,set_key=NULL WHERE set_id=?", (identifier,))
             for part, key, stored, existing in plan.components:
                 if existing:
@@ -704,7 +674,6 @@ class PluginSets:
         elif isinstance(source, str) and source.startswith("local:"):
             source, files, identity = await asyncio.to_thread(self._local_plugin_snapshot, source, set_id is not None)
         elif skill_git.is_address(source):
-            # A Git address (SSH, or https of a forge) is fetched by the system's git, as a GitHub link is by its API.
             where = skill_git.address(source)
             files, identity = await skill_git.fetch_plugin(source, self.folder.parent / "git-fetch")
             source = where.url
@@ -720,10 +689,6 @@ class PluginSets:
                                              enabled=enabled, skill=skill, identity=identity)
 
     def _newest_version(self, source, *, update=True):
-        """The folder a local plugin is read from. The CLIs cache a plugin as cache/<market>/<plugin>/<version>. A version
-        folder that was named is the plugin imported (`update=False`) and is read exactly; an update (`update=True`) follows
-        the cache to its newest version, as does the plugin's own folder, which names none. A folder anywhere else is read
-        as it is."""
         from .skill_sources import local_path
 
         try:
@@ -740,7 +705,6 @@ class PluginSets:
         return max(versions, key=lambda p: (version_key(p.name), p.stat().st_mtime_ns))
 
     async def import_tree(self, tree, *, access=None):
-        """Install a source that is a plugin of any kind (skill_layouts.PluginTree): its whole tree is the set."""
         return await self._install_set_async(tree.source, tree.files, access=access, require_new=True, identity=tree.identity)
 
     def _local_plugin_snapshot(self, source, update=False):
@@ -751,7 +715,6 @@ class PluginSets:
             raise MemberError("not_found" if not folder.exists() else "source",
                               f"{folder} is not a plugin: it has no .claude-plugin/plugin.json",
                               reason="source" if not folder.exists() else "no_manifest", file=str(folder))
-        # The versions a CLI caches are one plugin; a folder anywhere else is a plugin of its own.
         try:
             cached = location(self.skill_home, source)[1].name == "cache"
         except MemberError:

@@ -1,10 +1,3 @@
-"""Tests for the background worker as a whole: a task handed over, carried out by a worker, reported.
-
-The worker is a real `Worker` joined to the host by two queues (no process starts), except in the
-tests that say so. The plugins are real ones; OpenRouter, Open-Meteo and the clock are fakes. No test
-spends money or touches the network.
-"""
-
 import asyncio
 import json
 import logging
@@ -28,15 +21,11 @@ from .test_snapshot import BARE
 
 
 async def look_twice_then_report(rig):
-    """The model asks for `look` once and reports; the plugin is connected at T0."""
     await rig.plugins.connect(look="T0")
     rig.client.replies = [
         turn("Looking.", [use("Notes__look", {"topic": ARGUMENT}, "c1")], cost=0.002),
         report("All looked up.", detail="Two things were found.", cost=0.003),
     ]
-
-
-# --- a task from start to end ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("model", ["@local:text", "@chatgpt:gpt-6.1-terra?effort=high", "@mine:big"])
@@ -54,7 +43,6 @@ async def test_a_task_is_carried_out_step_by_step_and_reported(make_rig, plugins
     await look_twice_then_report(rig)
     task_id = rig.submit()
     [done] = await rig.wait_for_reports()
-    # The member's notify switch rides with the report (R-NOTIFY-01); it is off by default.
     assert done == {"task_id": task_id, "state": "done", "prefix": "Notice", "text": "All looked up.", "notify": False}
 
     task = rig.task(task_id)
@@ -84,7 +72,6 @@ async def test_the_model_is_given_the_task_the_tools_of_the_snapshot_and_the_res
     assert "2026-10-21 14:05" in user["content"]
     assert "Without one, use the interface language." in user["content"]
     assert "English only." not in user["content"]
-    # The fixed list, sorted by name: the connection's tool is found and called through use_tool.
     assert [t["function"]["name"] for t in first["tools"]] == BARE
     assert second["tools"] == first["tools"]
     result = second["messages"][-1]
@@ -129,7 +116,6 @@ async def test_the_app_is_told_of_each_move_and_whether_a_task_is_under_way(make
     assert {c["task_id"] for c in rig.changes()} == {task_id}
     last = rig.changes()[-1]
     assert (last["model_calls"], last["tool_calls"]) == (2, 1)
-    # Nothing but numbers and states: the app is not sent what the task is or says in this message.
     assert TASK_TEXT not in json.dumps(rig.changes()) and "All looked up" not in json.dumps(rig.changes())
 
 
@@ -172,7 +158,6 @@ async def test_retracting_a_running_turn_cannot_write_its_late_report_into_a_reu
     await asyncio.wait_for(entered.wait(), 5)
     await rig.service.cancel_session("s1")
     history.delete(old)
-    # Force the collision that ordinary arrival allocation now prevents.
     new = history.add(session_id="new", question="New", route="chat", prefix="",
                       text="New answer", status="done", place=(old, rig.wall()))
     assert new == old
@@ -289,9 +274,6 @@ async def test_the_context_of_a_task_holds_the_request_that_failed_just_before(m
     assert "Raphael: The reply took too long." not in user
 
 
-# --- the report the model writes ------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("final", "expected"),
     [
@@ -331,11 +313,7 @@ async def test_a_report_with_no_words_is_incomplete_instead_of_claiming_success(
     assert rig.task(task_id).reason == 'missing_terminal'
 
 
-# --- the limits -----------------------------------------------------------------------------------
-
-
 def endless(rig, count=40, **extra):
-    """Model replies that ask for another lookup each time, for a task that would never end."""
     rig.client.replies = [
         turn("", [call("local_time", {"n": n}, f"c{n}")], cost=extra.get("cost", 0.001))
         for n in range(count)
@@ -348,9 +326,9 @@ async def test_at_fifteen_model_calls_the_task_stops_and_says_so_with_a_fixed_li
     task_id = rig.submit()
     [done] = await rig.wait_for_reports()
     assert done["state"] == "limit"
-    assert done["text"] == phrase("en", "worker_limit_model", steps="15")  # the summary it was asked for said nothing
+    assert done["text"] == phrase("en", "worker_limit_model", steps="15")
     assert done["prefix"] == "Notice"
-    assert len(rig.client.chat_calls) == 16  # the fifteenth, then the one call that asks where it stands
+    assert len(rig.client.chat_calls) == 16
     assert rig.client.chat_calls[-1]["tools"] == []
     assert rig.task(task_id).reason == "limit_model"
     assert rig.conn.execute("SELECT count(*) FROM spend").fetchone()[0] == 16
@@ -412,8 +390,6 @@ async def test_a_worker_that_does_not_answer_in_time_is_ended_by_the_core_alone(
     monkeypatch.setattr(module, "TIME_NET_S", 0.3)
 
     class Stuck(WorkerHost):
-        """A worker that never says how the task ended."""
-
         killed = False
 
         async def run(self, run, spec):
@@ -457,10 +433,6 @@ async def test_a_silent_worker_leaves_its_call_in_flight_as_one_that_may_have_be
 async def test_a_worker_that_is_slow_to_start_is_waited_for_as_long_as_its_hello(
     make_rig, monkeypatch
 ):
-    # A worker that takes longer to start than the task's time and the net under it, but not
-    # longer than its hello is given: the core does not give up on it and end it half-started.
-    # The task's time is counted from when it was handed to the host, start included, so this one
-    # has run out by then: the worker reports that, and it is kept for the next task.
     import raphael_core.background.service as module
 
     monkeypatch.setattr(module, "TIME_NET_S", 0.3)
@@ -469,7 +441,7 @@ async def test_a_worker_that_is_slow_to_start_is_waited_for_as_long_as_its_hello
         killed = 0
 
         async def _ensure(self, run=None):
-            await asyncio.sleep(0.8)  # well within the hello it is given
+            await asyncio.sleep(0.8)
             return await super()._ensure(run)
 
         def kill(self):
@@ -482,11 +454,8 @@ async def test_a_worker_that_is_slow_to_start_is_waited_for_as_long_as_its_hello
     rig.submit()
     [done] = await rig.wait_for_reports()
     assert done["state"] == "limit"
-    assert host.killed == 0  # the core did not end it on its own
-    assert len(links.made) == 1 and host.running  # it started, said hello, and stays
-
-
-# --- when the model fails -------------------------------------------------------------------------
+    assert host.killed == 0
+    assert len(links.made) == 1 and host.running
 
 
 @pytest.mark.parametrize(
@@ -512,9 +481,6 @@ async def test_a_model_that_fails_ends_the_task_with_the_reason_in_a_fixed_line(
     assert rig.task(task_id).state == "failed"
 
 
-# --- stopping a task ------------------------------------------------------------------------------
-
-
 async def test_a_task_the_user_stops_ends_at_once_with_what_was_done(make_rig, calls):
     rig = make_rig()
     await rig.plugins.connect(look="T0", slow="T0")
@@ -527,10 +493,9 @@ async def test_a_task_the_user_stops_ends_at_once_with_what_was_done(make_rig, c
     await until(lambda: "slow" in calls)
     assert await rig.rpc.call("worker.cancel", {}) == {"cancelled": True}
     await until(lambda: rig.task(task_id).state == "cancelled")
-    # A stop that was asked for says nothing (R-STOP-01): no report, no count of calls, nothing said on the overlay.
     assert rig.task(task_id).report_text == "" and rig.reports() == []
     assert rig.task(task_id).state == "cancelled" and len(rig.client.chat_calls) == 2
-    assert [s.outcome for s in rig.steps(task_id) if s.kind == "tool"] == ["ok", "cancelled"]  # the cut-off call is a step
+    assert [s.outcome for s in rig.steps(task_id) if s.kind == "tool"] == ["ok", "cancelled"]
 
 
 async def test_a_task_stopped_in_the_middle_of_a_model_call_has_nothing_cut_off(make_rig):
@@ -562,7 +527,6 @@ async def test_the_worker_comes_back_for_the_next_task_after_one_was_stopped(mak
     second = rig.submit()
     await asyncio.wait_for(started.wait(), 5)
     await rig.rpc.call("worker.cancel", {})
-    # The stop is silent (R-STOP-01): only the task that went on says anything.
     [report_done] = await rig.wait_for_reports()
     assert rig.task(first).state == "cancelled" and report_done["state"] == "done"
     assert report_done["text"] == "Second task." and report_done["task_id"] == second
@@ -599,11 +563,11 @@ async def test_a_task_that_waits_can_be_taken_out_of_the_queue(make_rig):
     waiting = rig.submit()
     await asyncio.wait_for(started.wait(), 5)
     assert await rig.rpc.call("worker.cancel", {"task_id": waiting}) == {"cancelled": True}
-    assert rig.task(waiting).state == "cancelled" and rig.reports() == []  # said nothing
-    assert rig.task(waiting).started_at_ms is None  # it never started
+    assert rig.task(waiting).state == "cancelled" and rig.reports() == []
+    assert rig.task(waiting).started_at_ms is None
     await rig.rpc.call("worker.cancel", {})
     await until(lambda: rig.task(running).state == "cancelled")
-    assert len(rig.client.chat_calls) == 1  # only the first task ever asked the model
+    assert len(rig.client.chat_calls) == 1
 
 
 async def test_stopping_with_no_task_does_nothing(make_rig):
@@ -613,9 +577,6 @@ async def test_stopping_with_no_task_does_nothing(make_rig):
     with pytest.raises(RpcError) as error:
         await rig.rpc.call("worker.cancel", {"task_id": "1"})
     assert error.value.code == INVALID_PARAMS
-
-
-# --- the queue ------------------------------------------------------------------------------------
 
 
 async def test_a_members_tasks_wait_in_the_queue_in_order_however_many_there_are(make_rig):
@@ -632,21 +593,16 @@ async def test_a_members_tasks_wait_in_the_queue_in_order_however_many_there_are
         return report("ok")
 
     rig.client.replies = [hold] * 8
-    ids = [rig.submit() for _ in range(8)]  # none is refused
+    ids = [rig.submit() for _ in range(8)]
     await until(lambda: len(rig.client.chat_calls) == 1)
     assert [rig.task(i).state for i in ids] == ["running"] + ["queued"] * 7
     release.set()
     reports = await rig.wait_for_reports(8)
-    assert [r["task_id"] for r in reports] == ids  # in the order they came
-    assert max(most) == 1  # one member never works on two at once
-
-
-# --- a worker that dies ---------------------------------------------------------------------------
+    assert [r["task_id"] for r in reports] == ids
+    assert max(most) == 1
 
 
 def dying(rig):
-    """A model reply during which the worker dies."""
-
     async def die(**kwargs):
         rig.links.last.kill()
         await asyncio.sleep(30)
@@ -664,7 +620,7 @@ async def test_a_worker_that_dies_interrupts_the_task_and_nothing_starts_it_agai
     await asyncio.sleep(0.3)
     assert len(rig.links.made) == 1 and len(rig.client.chat_calls) == 2
     assert rig.task(task_id).state == "interrupted" and rig.task(task_id).tool_calls == 1
-    assert len(rig.reports()) == 1  # reported once
+    assert len(rig.reports()) == 1
 
 
 async def test_after_a_crash_the_next_task_gets_a_new_worker(make_rig):
@@ -711,9 +667,6 @@ async def test_a_worker_that_cannot_start_is_a_failed_task_with_a_plain_line(mak
     assert (done["state"], done["text"]) == ("failed", phrase("en", "error"))
 
 
-# --- the old tasks, the methods of the app --------------------------------------------------------
-
-
 async def test_tasks_left_unfinished_by_the_last_process_are_interrupted_when_the_service_starts(
     make_rig, conn
 ):
@@ -721,13 +674,13 @@ async def test_tasks_left_unfinished_by_the_last_process_are_interrupted_when_th
     running, queued, done = first.submit(), first.submit(), first.submit()
     first.service._store.start(running)
     first.service._store.finish(done, "done", prefix="告", text="x", detail=None, reason=None)
-    first.service._queue.clear()  # the process "ends" with two tasks open
+    first.service._queue.clear()
     first.client.replies = []
     second = make_rig()
     assert second.task(running).state == "interrupted" and second.task(queued).state == "interrupted"
     assert second.task(done).state == "done"
     await asyncio.sleep(0.1)
-    assert second.client.chat_calls == [] and second.notifications == []  # nothing was started again
+    assert second.client.chat_calls == [] and second.notifications == []
 
 
 async def test_the_conversation_shows_a_task_with_its_steps_and_never_its_arguments(make_rig):
@@ -755,7 +708,7 @@ async def test_old_tasks_are_kept_and_go_when_the_history_is_cleared(make_rig):
     rig.wall.now += 400 * 86_400_000
     second = rig.submit()
     await rig.wait_for_reports(2)
-    assert not hasattr(rig.service, "prune")  # part of the one conversation: never pruned by age
+    assert not hasattr(rig.service, "prune")
     assert rig.task(first) is not None and rig.task(second) is not None
     rig.service.clear()
     assert rig.task(first) is None and rig.task(second) is None
@@ -775,8 +728,8 @@ async def test_the_tray_is_told_a_task_runs_while_another_one_waits(make_rig):
     second = rig.submit()
     queued = rig.changes()[-1]
     assert (queued["task_id"], queued["state"]) == (second, "queued")
-    assert queued["running"] is True  # the first is still under way
-    assert (queued["model_calls"], queued["tool_calls"]) == (0, 0)  # the counters are the running task's
+    assert queued["running"] is True
+    assert (queued["model_calls"], queued["tool_calls"]) == (0, 0)
     assert rig.task(first).state == "running"
     release.set()
     await rig.wait_for_reports(2)
@@ -823,27 +776,24 @@ async def test_clearing_the_history_cancels_the_tasks_that_wait_and_the_one_that
     await asyncio.wait_for(started.wait(), 5)
 
     history.clear()
-    rig.service.clear()  # what agent.history.clear does
-    assert all(rig.task(task_id) is None for task_id in waiting)  # gone at once
-    assert rig.task(running).text == ""  # the running one keeps nothing of what was said
-    await until(lambda: rig.task(running) is None)  # and is gone when it has stopped
+    rig.service.clear()
+    assert all(rig.task(task_id) is None for task_id in waiting)
+    assert rig.task(running).text == ""
+    await until(lambda: rig.task(running) is None)
     await until(lambda: rig.changes()[-1]["running"] is False)
     assert rig.steps(running) == []
-    assert rig.reports() == []  # nothing is said about a task the user cleared
-    assert history.get(turn_id) is None  # and nothing is saved to the history
-    assert len(rig.client.chat_calls) == 1  # the ones that waited never started
+    assert rig.reports() == []
+    assert history.get(turn_id) is None
+    assert len(rig.client.chat_calls) == 1
     rig.client.replies = [report("later")]
     rig.submit()
     [later] = await rig.wait_for_reports()
-    assert later["text"] == "later"  # the service goes on
+    assert later["text"] == "later"
 
 
 async def test_the_service_shares_the_one_gate_it_was_given(make_rig):
     rig = make_rig()
     assert rig.service._gate is rig.gate and rig.gate.plugins is rig.plugins.hub
-
-
-# --- the real worker process ----------------------------------------------------------------------
 
 
 async def test_a_task_carried_out_by_a_real_worker_process(make_rig, plugins, calls):
@@ -862,23 +812,16 @@ async def test_a_task_carried_out_by_a_real_worker_process(make_rig, plugins, ca
     assert rig.host.pid is not None and rig.host.pid != __import__("os").getpid()
 
 
-# --- what is logged -------------------------------------------------------------------------------
-
-
 async def test_nothing_of_a_task_is_logged_whichever_way_it_ends(make_rig, caplog, monkeypatch):
     monkeypatch.setattr("raphael_core.failures.RETRY_WAITS", (0, 0, 0))
     rig = make_rig()
     await rig.plugins.connect(look="T0", broken="T0", slow="T0")
     secret_text = "PRIVATE-TASK-TEXT window title: Secret Plans - Notepad"
     scripts = [
-        # done
         [turn("PRIVATE-THOUGHT", [use("Notes__look", {"topic": ARGUMENT}, "c1"), use("Notes__broken", {}, "c2")]),
          report("PRIVATE-REPORT", detail="PRIVATE-DETAIL")],
-        # a model that fails
         [OpenRouterError(500, "server", "Service unavailable")] * 4,
-        # a limit
         [turn("", [call("local_time", {"n": n}, f"c{n}")]) for n in range(16)],
-        # a crash
         [dying(rig)],
     ]
     with caplog.at_level(logging.DEBUG):
@@ -888,7 +831,7 @@ async def test_nothing_of_a_task_is_logged_whichever_way_it_ends(make_rig, caplo
             rig.submit(secret_text)
             await rig.wait_for_reports(before + 1)
     logged = " ".join(record.getMessage() for record in caplog.records)
-    assert logged  # it does log: ids, states, counts
+    assert logged
     for private in ("PRIVATE", ARGUMENT, "Secret Plans", "Notepad", "found", "secret detail", "background worker"):
         assert private not in logged
 
@@ -912,9 +855,9 @@ async def test_closing_the_service_interrupts_the_task_that_runs_and_the_ones_th
     await asyncio.wait_for(rig.service.aclose(), 10)
     assert rig.task(running).state == "interrupted" and rig.task(waiting).state == "interrupted"
     assert rig.task(running).reason == "closing" and rig.task(waiting).reason == "restart"
-    assert rig.reports() == []  # nobody is left to report to
+    assert rig.reports() == []
     assert rig.host.running is False and rig.service.running is False
-    await rig.service.aclose()  # safe twice
+    await rig.service.aclose()
 
 
 async def test_stopping_a_session_stops_only_its_own_tasks(make_rig):
@@ -929,7 +872,7 @@ async def test_stopping_a_session_stops_only_its_own_tasks(make_rig):
     mine = rig.submit(session="other")
     queued = rig.submit(session="telegram:42")
     await asyncio.wait_for(started.wait(), 5)
-    assert await rig.service.cancel_session("telegram:42") is True  # the queued one only
+    assert await rig.service.cancel_session("telegram:42") is True
     assert rig.task(queued).state == "cancelled" and rig.reports() == []
     assert rig.service.running and rig.task(mine).state == "running"
     assert await rig.service.cancel_session("telegram:42") is False

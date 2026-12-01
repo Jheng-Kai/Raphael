@@ -1,16 +1,8 @@
-"""A request that did not finish is part of the conversation: whichever brain answers next is shown the
-owner's words, that the request ended without an answer, and what it had already done, so that
-「try again」 and 「the thing we were just doing」 mean it. The brain that answers does not matter: the
-record is Raphael's own.
-
-These tests read what the models are sent (the prompt of an answer, of the tool-picking call and of a CLI
-brain's turn), with fakes for the models, the CLI and the plugins' servers."""
-
 from raphael_core.agent.steps import Step
 
 from .conftest import tool_plan
-from .test_plugins import plugins, rig, route  # noqa: F401  (fixtures of the plugins' tests)
-from .test_service import make_rig, spoken  # noqa: F401  (make_rig is the fixture the rig uses)
+from .test_plugins import plugins, rig, route  # noqa: F401
+from .test_service import make_rig, spoken  # noqa: F401
 
 
 def tool(name, server="Notes", outcome="ok"):
@@ -18,7 +10,6 @@ def tool(name, server="Notes", outcome="ok"):
 
 
 def fail(rig, question, *, steps=(), model=None, text="The reply took too long.", conversation_id=None):
-    """A request that ended in an error, as the history keeps it."""
     return rig.history.add(
         session_id="failed", question=question, route="answer", prefix="否", text=text, status="error",
         model=model, steps=list(steps), conversation_id=conversation_id or rig.service.conversations.main(0),
@@ -37,7 +28,7 @@ async def test_try_again_reaches_the_answer_and_the_tool_picking_with_the_reques
         assert sent.index("Which pen is better") < sent.index("Collect every receipt")
         assert "did not finish" in sent
         assert "note (Notes) x2" in sent and "4 calls only read" in sent
-        assert "Raphael: The reply took too long." not in sent  # the apology is not an answer
+        assert "Raphael: The reply took too long." not in sent
         assert sent.index("Collect every receipt") < sent.index("<question>")
 
 
@@ -70,7 +61,6 @@ async def test_cross_brain_history_rebuilds_a_legacy_cli_session_once_then_resum
     formal = rig.service.conversations.main()
     model = "cli:codex:deep?effort=high"
     rig.settings.set("agent_model", model)
-    # An answer from one brain, then a request that failed on another: the owner changed brains between them.
     rig.history.add(
         session_id="a", question="Which backup disk should I buy?", route="answer", prefix="答",
         text="Get the 2 TB one.", status="done", model="@chatgpt:gpt-6-sol", conversation_id=formal,
@@ -85,7 +75,7 @@ async def test_cross_brain_history_rebuilds_a_legacy_cli_session_once_then_resum
     })  # fmt: skip
 
     assert result["text"] == "Picking it up again."
-    assert runs[0]["session"] is None  # A legacy mapping has no delivery cursor; rebuild its context once.
+    assert runs[0]["session"] is None
     sent = runs[0]["user"]
     assert sent.index("Which backup disk") < sent.index("Get the 2 TB one.") < sent.index("Move every project note")
     assert sent.index("Move every project note") < sent.index("<question>\ncan you try that again?")

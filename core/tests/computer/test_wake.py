@@ -1,6 +1,3 @@
-"""R-COMP-WAKE-01: a computer wakes when a member's own tool needs it or when the owner starts it, never silently and
-never because a page read short. Docker and the driver are fakes."""
-
 import json
 
 import pytest
@@ -34,9 +31,7 @@ async def test_a_members_tool_that_wakes_the_computer_says_who_and_why_once(desk
     with vm_scope(("turn", 1, 1), woke=lines.append, notice=notices.append, progress=progress.append, language="zh-TW"):
         result = await hub.call(named(hub, "vm_exec").key, {"command": "ls"}, approver="auto")
         assert result.ok and lines == ["小晴為了執行指令喚醒了電腦"]
-        # The computer is awake now: a second call starts nothing and says nothing.
         again = await hub.call(named(hub, "vm_exec").key, {"command": "ls"}, approver="auto")
-    # The quiet line is its own channel: never the notice channel a member's own words (a question to the owner) go through (R-TEXT-08).
     assert again.ok and lines == ["小晴為了執行指令喚醒了電腦"] and notices == [] and progress == []
     assert vm.woken[target.state_key] == {"member": 1, "name": "小晴", "reason": "command"}
     assert sum(args[0] == "start" for args, _ in runtime.calls) == 1

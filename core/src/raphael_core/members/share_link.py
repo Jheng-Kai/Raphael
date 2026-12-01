@@ -1,10 +1,3 @@
-"""A member's template shared by a link (R-SHARE-01): the recipe goes to the owner's share service, which answers with a link
-anyone can open to see the recipe and add it, and a key that only this app keeps, to take the link down again.
-
-The service is the owner's own deployment of share-template/. Until its address is set here, no card offers a link and nothing
-is sent anywhere.
-"""
-
 import json
 import os
 import re
@@ -12,7 +5,6 @@ from urllib.parse import urlsplit
 
 import httpx
 
-# The address of the owner's share service (share-template/README.md), without a trailing slash. Empty: sharing by link is off.
 SHARE_URL = ""
 TIMEOUT_S = 120
 ANSWER_CAP = 16 * 1024
@@ -21,7 +13,6 @@ _TOKEN = re.compile(r"[0-9a-f]{64}")
 
 
 def address():
-    """The share service's root, or "" when none is set. `RAPHAEL_SHARE_URL` stands in for tests and a developer's own service."""
     url = os.environ.get("RAPHAEL_SHARE_URL", SHARE_URL).strip().rstrip("/")
     if not url:
         return ""
@@ -36,7 +27,6 @@ def _client(transport):
 
 
 async def create(template, *, url, transport=None):
-    """The link and its key for one recipe. Raises ValueError when the service is unreachable or answers anything else."""
     try:
         async with _client(transport) as http:
             response = await http.post(f"{url}/v1/slimes", json={"template": template})
@@ -56,7 +46,6 @@ async def create(template, *, url, transport=None):
 
 
 async def remove(link, token, *, url, transport=None):
-    """Takes a link down. A link the service no longer has is down already."""
     identifier = link.rsplit("/", 1)[-1]
     if not link.startswith(f"{url}/s/") or not _ID.fullmatch(identifier):
         raise ValueError("Not a link of this share service")

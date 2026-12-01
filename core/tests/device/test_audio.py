@@ -1,9 +1,3 @@
-"""Tests for microphone capture.
-
-The microphone tests put a fake `sounddevice` in place of the real one: no test opens a real audio
-device, so they run anywhere and never make a sound or record one.
-"""
-
 import logging
 import threading
 import time
@@ -32,7 +26,6 @@ from raphael_core.device.audio import (
 
 
 def write_test_wav(directory: Path, seconds: float = 1.0, rate: int = SAMPLE_RATE) -> Path:
-    """A 16-bit PCM mono sine wave, written with the wave module."""
     count = round(seconds * rate)
     wave_form = 0.5 * np.sin(2 * np.pi * 440 * np.arange(count) / rate)
     path = directory / "tone.wav"
@@ -53,9 +46,6 @@ def wait_for(condition, timeout: float = 5.0) -> bool:
     return condition()
 
 
-# --- rms_level and resample_block ------------------------------------------------------------
-
-
 def test_rms_level_mapping():
     assert rms_level(np.zeros(1600, np.float32)) == 0.0
     assert rms_level(np.full(1600, 10 ** (-36 / 20), np.float32)) == pytest.approx(0.5, abs=0.01)
@@ -74,7 +64,6 @@ def test_rms_is_the_root_mean_square_amplitude():
     assert rms(np.zeros(1600, np.float32)) == 0.0
     assert rms(np.full(1600, 0.25, np.float32)) == pytest.approx(0.25)
     assert rms(np.array([0.3, -0.3, 0.3, -0.3], np.float32)) == pytest.approx(0.3)
-    # a muted wireless headset's hiss: about -96 dBFS
     assert rms(np.full(1600, 1.5e-5, np.float32)) == pytest.approx(1.5e-5)
 
 
@@ -109,9 +98,6 @@ def test_resample_block_gives_one_dimensional_float32_and_keeps_the_tone():
     assert float(np.sqrt(np.mean(middle**2))) == pytest.approx(0.5 / np.sqrt(2), abs=0.02)
 
 
-# --- WavRecorder -----------------------------------------------------------------------------
-
-
 def test_wav_recorder_streams_whole_file(tmp_path):
     path = write_test_wav(tmp_path, seconds=1.0)
     got = []
@@ -123,7 +109,7 @@ def test_wav_recorder_streams_whole_file(tmp_path):
 
 
 def test_wav_recorder_blocks_are_20_ms_float32_copies_of_the_file(tmp_path):
-    path = write_test_wav(tmp_path, seconds=0.105)  # 1680 samples: 5 blocks of 320 and one of 80
+    path = write_test_wav(tmp_path, seconds=0.105)
     got = []
     rec = WavRecorder(got.append, path, realtime=False)
     rec.start()
@@ -133,14 +119,14 @@ def test_wav_recorder_blocks_are_20_ms_float32_copies_of_the_file(tmp_path):
     from raphael_core.device.stt import read_wav
 
     assert np.array_equal(np.concatenate(got), read_wav(path))
-    got[0][:] = 0  # a block is the receiver's own: changing it changes nothing else
+    got[0][:] = 0
     assert np.array_equal(np.concatenate(got[1:]), read_wav(path)[320:])
 
 
 def test_wav_recorder_realtime_delivers_at_the_speed_of_speech(tmp_path):
     path = write_test_wav(tmp_path, seconds=0.2)
     got = []
-    rec = WavRecorder(got.append, path)  # realtime is the default
+    rec = WavRecorder(got.append, path)
     started = time.monotonic()
     rec.start()
     assert wait_for(lambda: sum(len(x) for x in got) == 3200)
@@ -170,7 +156,7 @@ def test_wav_recorder_stop_ends_realtime_early(tmp_path):
     delivered = len(got)
     assert delivered < 250
     time.sleep(0.1)
-    assert len(got) == delivered  # nothing arrives after stop() has returned
+    assert len(got) == delivered
     assert not [t for t in threading.enumerate() if t.name == "raphael-wav-recorder"]
 
 
@@ -212,12 +198,7 @@ def test_wav_recorder_receiver_that_raises_sets_error_and_ends(tmp_path):
     rec.stop()
 
 
-# --- the fake sounddevice --------------------------------------------------------------------
-
-
 class FakeStream:
-    """What sd.InputStream is to the recorder: it can be fed blocks and made to finish."""
-
     def __init__(self, fake, **kwargs):
         self.fake = fake
         self.kwargs = kwargs
@@ -249,20 +230,16 @@ class FakeStream:
         self.closes += 1
 
     def feed(self, block, status=None):
-        """Deliver `block` (1-D) the way PortAudio does: a 2-D view that is reused afterwards."""
         indata = np.asarray(block, dtype=np.float32).reshape(-1, 1)
         status = sounddevice.CallbackFlags() if status is None else status
         return self.callback(indata, indata.shape[0], None, status)
 
     def unplug(self):
-        """The device goes away: the stream finishes without anyone calling stop()."""
         self.active = False
         self.finished_callback()
 
 
 class FakeSd:
-    """A stand-in for the `sounddevice` module with two microphones and some outputs."""
-
     PortAudioError = sounddevice.PortAudioError
     CallbackAbort = sounddevice.CallbackAbort
 
@@ -280,17 +257,17 @@ class FakeSd:
         )
         self.default_input = default_input
         self.default = SimpleNamespace(hostapi=0)
-        self.rates_at_16k = {1: False, 2: False}  # which devices open at 16 kHz as they are
+        self.rates_at_16k = {1: False, 2: False}
         self.streams: list[FakeStream] = []
         self.checked: list[tuple] = []
         self.start_error = None
-        self.before_start = None  # called as a stream starts, on the thread that starts it
+        self.before_start = None
         self.open_error = None
         self.refreshes = 0
         self.after_refresh = None
-        self._initialized = 1  # like sounddevice's: how many times PortAudio is initialised
+        self._initialized = 1
         self.initialize_calls = 0
-        self.initialize_errors: list[Exception] = []  # raised by _initialize, one per call
+        self.initialize_errors: list[Exception] = []
 
     @staticmethod
     def device(index, name, inputs, rate):
@@ -320,7 +297,7 @@ class FakeSd:
         if samplerate == SAMPLE_RATE and not self.rates_at_16k.get(device, False):
             raise sounddevice.PortAudioError("Invalid sample rate")
 
-    def InputStream(self, **kwargs):  # noqa: N802 - mirrors sounddevice's class
+    def InputStream(self, **kwargs):  # noqa: N802
         if self.open_error is not None:
             raise self.open_error
         stream = FakeStream(self, **kwargs)
@@ -344,14 +321,10 @@ class FakeSd:
 def fake_sd(monkeypatch):
     fake = FakeSd()
     monkeypatch.setattr(audio, "sd", fake)
-    # A test that leaves a recorder running must not stop the next one from looking for devices.
     monkeypatch.setattr(audio, "_active", 0)
     monkeypatch.setattr(audio, "_automatic_device", None, raising=False)
     monkeypatch.setattr(audio, "_automatic", AutomaticMicrophone())
     return fake
-
-
-# --- list_input_devices ----------------------------------------------------------------------
 
 
 def test_list_input_devices_lists_each_microphone_once(fake_sd):
@@ -376,9 +349,6 @@ def test_list_input_devices_when_audio_is_unavailable(fake_sd):
     assert list_input_devices() == []
 
 
-# --- MicRecorder -----------------------------------------------------------------------------
-
-
 def test_mic_recorder_opens_at_16k_when_the_device_takes_it(fake_sd):
     fake_sd.rates_at_16k[1] = True
     got = []
@@ -390,7 +360,7 @@ def test_mic_recorder_opens_at_16k_when_the_device_takes_it(fake_sd):
     assert stream.kwargs["channels"] == 1
     assert stream.kwargs["dtype"] == "float32"
     assert stream.kwargs["device"] == 1
-    assert stream.kwargs["blocksize"] == 320  # 20 ms, so the level meter moves 50 times a second
+    assert stream.kwargs["blocksize"] == 320
     assert stream.kwargs["latency"] == "low"
     assert stream.started == 1
 
@@ -400,7 +370,7 @@ def test_mic_recorder_opens_at_16k_when_the_device_takes_it(fake_sd):
     assert got[0].ndim == 1 and got[0].dtype == np.float32
     assert np.array_equal(got[0], block)
     rec.stop()
-    assert len(got) == 1  # no resampler, so no tail
+    assert len(got) == 1
 
 
 def test_mic_recorder_hands_over_a_copy_of_the_buffer(fake_sd):
@@ -410,7 +380,7 @@ def test_mic_recorder_hands_over_a_copy_of_the_buffer(fake_sd):
     rec.start()
     indata = np.full((320, 1), 0.25, np.float32)
     fake_sd.streams[0].callback(indata, 320, None, None)
-    indata[:] = 0.0  # PortAudio reuses its buffer after the callback returns
+    indata[:] = 0.0
     assert np.all(got[0] == 0.25)
     rec.stop()
 
@@ -432,7 +402,7 @@ def test_mic_recorder_falls_back_to_the_default_rate_and_resamples(fake_sd):
     rec.start()
     (stream,) = fake_sd.streams
     assert stream.kwargs["samplerate"] == 44100
-    assert stream.kwargs["blocksize"] == 882  # 20 ms at the device's own rate
+    assert stream.kwargs["blocksize"] == 882
     assert stream.kwargs["latency"] == "low"
     t = np.arange(44100) / 44100
     tone = (0.5 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
@@ -441,7 +411,7 @@ def test_mic_recorder_falls_back_to_the_default_rate_and_resamples(fake_sd):
     rec.stop()
     assert all(x.ndim == 1 and x.dtype == np.float32 for x in got)
     total = sum(len(x) for x in got)
-    assert abs(total - 16000) <= 32  # the resampler's tail is delivered by stop()
+    assert abs(total - 16000) <= 32
 
 
 def test_mic_recorder_falls_back_when_the_rate_check_gives_another_error(fake_sd):
@@ -517,18 +487,18 @@ def test_mic_recorder_failure_to_start_closes_the_stream(fake_sd):
 
 
 def test_mic_recorder_does_not_look_again_while_another_recorder_records(fake_sd):
-    first = MicRecorder(lambda frames: None, device="Array Mic")  # a chosen one reads nothing
+    first = MicRecorder(lambda frames: None, device="Array Mic")
     first.start()
     fake_sd.open_error = sounddevice.PortAudioError("busy")
     with pytest.raises(NoMicrophoneError):
         MicRecorder(lambda frames: None).start()
-    assert fake_sd.refreshes == 0  # re-reading the devices would close the first one's stream
+    assert fake_sd.refreshes == 0
     first.stop()
 
 
 def test_mic_recorder_stop_is_idempotent(fake_sd):
     rec = MicRecorder(lambda frames: None)
-    rec.stop()  # before start: nothing to do
+    rec.stop()
     rec.start()
     rec.stop()
     rec.stop()
@@ -541,7 +511,7 @@ def test_mic_recorder_stop_is_idempotent(fake_sd):
 def test_mic_recorder_stopping_is_not_an_error(fake_sd):
     rec = MicRecorder(lambda frames: None)
     rec.start()
-    rec.stop()  # the stream's finished callback runs inside stop()
+    rec.stop()
     assert rec.error is None
 
 
@@ -551,7 +521,7 @@ def test_mic_recorder_stream_that_finishes_alone_sets_error(fake_sd):
     assert rec.error is None
     fake_sd.streams[0].unplug()
     assert isinstance(rec.error, NoMicrophoneError)
-    rec.stop()  # still safe, and the error stays for the caller to read
+    rec.stop()
     assert isinstance(rec.error, NoMicrophoneError)
 
 
@@ -582,7 +552,7 @@ def test_mic_recorder_late_finish_of_an_old_stream_does_not_poison_the_next(fake
     old = fake_sd.streams[0]
     rec.stop()
     rec.start()
-    old.finished_callback()  # a straggler from the stream that stop() already closed
+    old.finished_callback()
     assert rec.error is None
     rec.stop()
 
@@ -602,7 +572,6 @@ def test_mic_recorder_receiver_that_raises_aborts_the_stream_and_sets_error(fake
 
 
 def test_mic_recorder_does_not_deliver_a_tail_when_the_stream_would_not_stop(fake_sd):
-    """If stop() failed, the callback may still be running; the tail must not race with it."""
     got = []
     rec = MicRecorder(got.append)
     rec.start()
@@ -613,8 +582,8 @@ def test_mic_recorder_does_not_deliver_a_tail_when_the_stream_would_not_stop(fak
     stream.stop_error = sounddevice.PortAudioError("could not stop")
     rec.stop()
     assert len(got) == delivered
-    assert stream.closes == 1  # it is still closed
-    rec.stop()  # and the recorder is finished all the same
+    assert stream.closes == 1
+    rec.stop()
     assert stream.stops == 1
 
 
@@ -630,7 +599,7 @@ def test_mic_recorder_logs_an_input_overflow_at_debug_level(fake_sd, caplog):
         fake_sd.streams[0].feed(np.zeros(320, np.float32))
     overflow = [r for r in caplog.records if "input overflow" in r.getMessage()]
     assert len(overflow) == 1 and overflow[0].levelno == logging.DEBUG
-    assert len(got) == 2  # the audio still arrives
+    assert len(got) == 2
     rec.stop()
 
 
@@ -645,7 +614,7 @@ def test_reading_the_devices_again_restarts_portaudio_if_it_was_left_stopped(fak
     fake_sd.after_refresh = plug_in
     fake_sd.initialize_errors = [sounddevice.PortAudioError("Unanticipated host error")]
     rec = MicRecorder(lambda frames: None)
-    rec.start()  # the first _initialize() failed, the second one worked, and the retry found it
+    rec.start()
     assert fake_sd.initialize_calls == 2
     assert fake_sd._initialized == 1
     assert fake_sd.streams[0].kwargs["device"] == 0
@@ -662,7 +631,7 @@ def test_portaudio_that_will_not_restart_gives_the_original_error(fake_sd):
     ]
     with pytest.raises(NoMicrophoneError, match="no microphone"):
         MicRecorder(lambda frames: None).start()
-    assert fake_sd.initialize_calls == 2  # it tried twice and then gave up
+    assert fake_sd.initialize_calls == 2
 
 
 def test_a_failed_terminate_does_not_start_portaudio_a_second_time(fake_sd):
@@ -675,26 +644,18 @@ def test_a_failed_terminate_does_not_start_portaudio_a_second_time(fake_sd):
     fake_sd._terminate = broken
     with pytest.raises(NoMicrophoneError):
         MicRecorder(lambda frames: None).start()
-    assert fake_sd.initialize_calls == 0  # PortAudio was never stopped, so nothing to restart
+    assert fake_sd.initialize_calls == 0
 
 
 def test_mic_recorder_callback_never_takes_the_recorders_lock(fake_sd):
-    """stop() waits for the callback to finish, so a callback waiting on stop's lock would hang."""
     fake_sd.rates_at_16k[1] = True
     got = []
     rec = MicRecorder(got.append)
     rec.start()
-    with rec._lock:  # as if start() or stop() were running in another thread
+    with rec._lock:
         fake_sd.streams[0].feed(np.zeros(320, np.float32))
     assert len(got) == 1
     rec.stop()
-
-
-# --- following the default microphone --------------------------------------------------------
-#
-# PortAudio reads the devices once and keeps the answer, the system default included. The fake
-# does the same: `after_refresh` is what Windows had changed to by the time the devices are read
-# again.
 
 
 def default_becomes(index):
@@ -713,7 +674,7 @@ def test_the_automatic_microphone_stays_on_the_headset_when_windows_default_is_t
     rec.start()
     rec.stop()
     assert fake_sd.streams[0].kwargs["device"] == 1
-    fake_sd.after_refresh = default_becomes(2)  # Windows now calls the laptop's array the default
+    fake_sd.after_refresh = default_becomes(2)
     for _ in range(3):
         rec.start()
         rec.stop()
@@ -733,9 +694,9 @@ def test_a_start_with_a_stream_open_uses_the_list_it_has(fake_sd):
     first.start()
     assert fake_sd.refreshes == 1
     fake_sd.after_refresh = default_becomes(2)
-    second = MicRecorder(lambda frames: None)  # the settings meter, say, beside a dictation
+    second = MicRecorder(lambda frames: None)
     second.start()
-    assert fake_sd.refreshes == 1  # reading again would close the first one's stream
+    assert fake_sd.refreshes == 1
     assert fake_sd.streams[1].kwargs["device"] == 1
     first.stop()
     second.stop()
@@ -764,8 +725,8 @@ def test_a_chosen_microphone_that_is_still_missing_reads_once_and_uses_the_defau
     fake_sd.after_refresh = default_becomes(2)
     rec = MicRecorder(lambda frames: None, device="Unplugged Mic")
     rec.start()
-    assert fake_sd.refreshes == 1  # once, not once more for the fallback
-    assert fake_sd.streams[0].kwargs["device"] == 1  # the automatic one: the headset
+    assert fake_sd.refreshes == 1
+    assert fake_sd.streams[0].kwargs["device"] == 1
     assert "Unplugged Mic" in caplog.text
     rec.stop()
 
@@ -805,12 +766,10 @@ def test_list_input_devices_leaves_the_devices_alone_while_a_stream_is_open(fake
     assert [d.name for d in list_input_devices()] == ["Headset Mic", "Array Mic"]
     assert fake_sd.refreshes == 0
     rec.stop()
-    assert [d.name for d in list_input_devices()][-1] == "Plugged Mic"  # nothing open: it reads
+    assert [d.name for d in list_input_devices()][-1] == "Plugged Mic"
 
 
 def test_the_devices_are_not_read_again_while_a_stream_is_being_opened(fake_sd):
-    """A recorder that is opening has not counted as recording yet, but a read would still pull
-    the devices from under it."""
     entered = threading.Event()
     release = threading.Event()
     fake_sd.before_start = lambda: (entered.set(), release.wait(5))
@@ -822,12 +781,12 @@ def test_the_devices_are_not_read_again_while_a_stream_is_being_opened(fake_sd):
     lister = threading.Thread(target=lambda: listing.extend(list_input_devices()))
     lister.start()
     time.sleep(0.1)
-    assert fake_sd.refreshes == 0 and not listing  # it waits for the stream to open
+    assert fake_sd.refreshes == 0 and not listing
     release.set()
     opener.join(5)
     lister.join(5)
     assert [d.name for d in listing] == ["Headset Mic", "Array Mic"]
-    assert fake_sd.refreshes == 0  # the stream was open by the time it had its turn
+    assert fake_sd.refreshes == 0
     rec.stop()
 
 
@@ -927,9 +886,9 @@ def test_a_headset_that_was_heard_is_kept_when_it_is_quiet_at_the_next_start(fak
     rec.stop()
     rec.start()
     try:
-        feed_milliseconds(fake_sd.streams[1], 400, 0.0)  # a noise gate: silence until it speaks
+        feed_milliseconds(fake_sd.streams[1], 400, 0.0)
         time.sleep(0.2)
-        assert len(fake_sd.streams) == 2  # nothing else was opened
+        assert len(fake_sd.streams) == 2
         assert audio.automatic_device_name() == "Headset Mic"
     finally:
         rec.stop()
@@ -953,7 +912,6 @@ OWNER_ARRAY = "麥克風排列 (Realtek(R) Audio)"
 
 
 def owner_devices(*, headset=True, number=3):
-    """What MME lists on the owner's laptop, Windows' default being the Sound Mapper entry."""
     names = ["Microsoft Sound Mapper - Input"]
     names += [f"麥克風 ({number}- HyperX Cloud II Core Wi"] if headset else []
     names += [OWNER_MIX, OWNER_ARRAY]
@@ -961,7 +919,6 @@ def owner_devices(*, headset=True, number=3):
 
 
 def started_device(fake, rec):
-    """The name of the microphone a start opened."""
     rec.start()
     try:
         return fake.devices[fake.streams[-1].kwargs["device"]]["name"]
@@ -978,7 +935,6 @@ def test_automatic_opens_the_headset_not_the_sound_mapper_and_stays_on_it(fake_s
 
 
 def recorded_on(fake, rec, milliseconds, amplitude):
-    """Starts, gives the stream it opened `milliseconds` of sound at `amplitude`, stops: the microphone it opened."""
     rec.start()
     try:
         stream = fake.streams[-1]
@@ -989,13 +945,12 @@ def recorded_on(fake, rec, milliseconds, amplitude):
 
 
 def test_automatic_stays_on_a_quiet_headset_at_every_start_and_never_opens_another(fake_sd):
-    # A quiet first moment once sent automatic from a headset to the laptop's array at every start, and back.
     fake_sd.devices = owner_devices()
     fake_sd.default_input = 0
     rec = MicRecorder(lambda frames: None)
     opened = [recorded_on(fake_sd, rec, 300, 0.0) for _ in range(6)]
     assert opened == [OWNER_HEADSET] * 6
-    assert len(fake_sd.streams) == 6  # one stream for each start: nothing else is opened to listen
+    assert len(fake_sd.streams) == 6
     assert audio.automatic_device_name() == OWNER_HEADSET
 
 
@@ -1007,7 +962,7 @@ def test_a_microphone_silent_for_two_whole_recordings_is_tried_after_the_others_
     assert recorded_on(fake_sd, rec, 2100, 0.0) == OWNER_HEADSET
     assert recorded_on(fake_sd, rec, 2100, 0.0) == OWNER_HEADSET
     assert "gave no sound in two recordings" in caplog.text
-    assert recorded_on(fake_sd, rec, 300, 0.01) == OWNER_ARRAY  # the array: Stereo Mix is never a microphone
+    assert recorded_on(fake_sd, rec, 300, 0.01) == OWNER_ARRAY
 
 
 def test_a_heard_microphone_is_never_passed_over_for_silence(fake_sd):
@@ -1043,7 +998,7 @@ def test_unplugging_and_replugging_the_headset_moves_automatic_and_back(fake_sd)
     fake_sd.devices = owner_devices(headset=False)
     assert started_device(fake_sd, rec) == OWNER_ARRAY
     assert started_device(fake_sd, rec) == OWNER_ARRAY
-    fake_sd.devices = owner_devices(number=5)  # back, and Windows numbers it differently
+    fake_sd.devices = owner_devices(number=5)
     assert started_device(fake_sd, rec) == "麥克風 (5- HyperX Cloud II Core Wi"
     assert audio.automatic_device_name() == "麥克風 (5- HyperX Cloud II Core Wi"
 

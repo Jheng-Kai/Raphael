@@ -5,7 +5,6 @@ import { expect, test } from "vitest";
 
 const main = import.meta.dirname;
 
-// Failures and invalid input. A localized failure may include details from the core.
 const failureKeys = [
   "agent.attachTooBig", "agent.attachTooMany", "agent.attachTotal", "agent.attachUnreadable",
   "agent.fileUnavailable", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "bgq.gone", "cal.needsEnd",
@@ -21,30 +20,25 @@ const failureKeys = [
   "skillLib.duplicateBoth", "skillLib.duplicateIn", "skillLib.failed", "store.notOpen", "store.unavailable", "ui.002", "undo.001",
 ];
 
-// The result lives outside the current view, or the message asks the owner to review it.
 const unseenKeys = [
   "chat.quotaLow", "chat.quotaReset", "common.keyPasteHint",
   "conn.revokeInApp", "mail.updated", "mcp.testOk", "picker.replaced",
   "rooms.deleted", "settings.085",
 ];
 
-// Toasts that were removed because they only repeated what the screen shows (R-TOAST-01). Their words stay out of the
-// catalogs and their keys out of the sources: a toast that comes back must be argued for in the lists above, not slip in.
 const removedKeys = [
-  "cards.templateLinkCopied", // the card shows the link and its copy button
-  "conn.connected", "conn.relogged", // the app's own card shows it is connected
-  "keychain.asked", // the press that asked again is its own answer
-  "models.filled", // the choices on screen show the models a connected source filled
-  "page.report.downloads", "page.report.saved", // the file is shown selected in its folder
-  "update.installed", // the About page shows the version
+  "cards.templateLinkCopied",
+  "conn.connected", "conn.relogged",
+  "keychain.asked",
+  "models.filled",
+  "page.report.downloads", "page.report.saved",
+  "update.installed",
 ];
 
-// These notices contain a recovery, navigation or undo action.
 const actionKeys = [
   "agent.title", "conn.lost", "conn.relogin", "dictionary.023", "history.020",
   "keychain.askAgain", "keychain.refused", "models.choose", "reminder.waiting", "ui.001",
 ];
-// These existing lookup tables supply details for those failures and notices.
 const lookupKeys = [
   "card.needsComposioKey", "card.notConfigured", "conn.emptyInstalled",
   "conn.err.auth", "conn.err.denied", "conn.err.error", "conn.err.gone", "conn.err.invalid_request",
@@ -66,9 +60,7 @@ const lookupKeys = [
 ];
 const allowedKeys = new Set([...failureKeys, ...unseenKeys, ...actionKeys, ...lookupKeys]);
 
-// Existing producers for messages whose text depends on a validated error or event.
 const forwarded: Record<string, readonly string[]> = {
-  // Git refuses the branch switch and explains how to recover; the core's own refusals are localized.
   "composer-folder.ts": ["message", "switchFailure(message)"],
   "connection-lost.ts": ["connectionLostHTML(lost.name, lost.id)"],
   "connections.ts": ["text", "failureText(result.error)"],
@@ -97,7 +89,6 @@ const producers: Record<string, readonly string[]> = {
   "skill-library.ts": ["failureText"],
   "template-file.ts": ["templateErrorText"],
 };
-// Fixed maps in the producers above choose localized errors or substitution labels.
 const lookupTables: Record<string, readonly string[]> = {
   "connections.ts": ["FAILURES"],
   "missing.ts": ["messages", "repairMessages", "key"],
@@ -140,7 +131,6 @@ test("toast messages use only the allowlisted keys and existing message producer
     function checkTranslations(node: ts.Node): void {
       if (ts.isCallExpression(node) && ["t", "tr"].includes(node.expression.getText(source))) {
         if (node.arguments[0]) checkKey(node.arguments[0]);
-        // Interpolation can contain shorter translated text that is also shown in the toast.
       }
       ts.forEachChild(node, checkTranslations);
     }
@@ -155,7 +145,6 @@ test("toast messages use only the allowlisted keys and existing message producer
         checkMessage(node.left);
         checkMessage(node.right);
       } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-        // MCP test status appends the tool count or server error.
         checkMessage(node.left);
         checkTranslations(node.right);
       } else if (ts.isCallExpression(node) && node.expression.getText(source) === "describeError") {
@@ -211,7 +200,6 @@ test("the toasts that only repeated what the screen shows stay removed", () => {
   for (const file of files) {
     const code = readFileSync(join(main, file), "utf8");
     for (const key of removedKeys) {
-      // A catalog defines it, or a source names it as a message.
       if (new RegExp(`["'\`]${key.replace(/\./g, "\\.")}["'\`]`).test(code)) comeBack.push(`${file}: ${key}`);
     }
   }

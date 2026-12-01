@@ -1,16 +1,10 @@
-/* 新增角色: the shared confirm shell (members.css `.mb-confirm`: a head and a footer over
-   hairlines) as wide as the slime picker inside it needs and no wider, with the large slime, the name and the picker stacked in its
-   body. It is about 330 x 556, since the picker is six across (slime.css) and keeps its own size. */
 .mb-dialog.mb-confirm.cr-dialog { width: max-content; min-width: min(320px, 100%); max-width: min(440px, 100%); }
-/* A Cancel in the footer hides the confirm shell's ×; this dialog keeps it. */
 .mb-dialog.mb-confirm.cr-dialog .mb-dlg-head .btn.icon[data-dlg="close"] { display: inline-flex; }
 .cr-dialog .mb-dlg-body { gap: var(--sp-3); padding: var(--sp-4); overflow-x: hidden; overflow-y: auto; }
 .cr-face { display: flex; align-items: center; justify-content: center; height: 96px; }
 .cr-name { text-align: center; }
 .cr-dialog .field-error { text-align: center; font-size: var(--fs-sm); }
 .cr-dialog .field-error[hidden] { display: none; }
-/* The picker is the popover's component, stood in the body: only the popover's chrome comes off, and its tabs and slimes reach the
-   body's inner edges as the name field does (the picker pads its own tabs and grid by 6 px). */
 .cr-dialog .menu.mb-avpop.cr-picker:has(.mb-slime-tabs) { position: static; z-index: auto; width: auto; min-width: 0; max-width: none; max-height: none; margin-inline: -6px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 
 .template-gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }

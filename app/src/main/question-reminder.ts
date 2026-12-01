@@ -1,5 +1,3 @@
-// Someone needs the owner's answer and the owner is elsewhere in the app. The overlay says so while the app is not in front; here,
-// a toast says it once with a way there. The row in the sidebar keeps saying it for as long as it waits.
 import * as api from "./api";
 import { openGroupChat } from "./group-chats";
 import { t } from "./i18n";
@@ -11,7 +9,6 @@ import { raphaelName } from "./raphael";
 
 interface Waiting { id: string; member_id: number; notify: boolean; member_name?: string; room_id?: number | null }
 
-/** Long enough for the card of the place on screen to have been read and drawn. */
 const SETTLE_MS = 500;
 
 const onScreen = (id: string): boolean => {
@@ -25,13 +22,12 @@ export function mountQuestionReminder(app: AppContext, memberFace: (id: number, 
   const check = async (): Promise<void> => {
     let waiting: Waiting[];
     try { ({ waiting } = await api.core<{ waiting: Waiting[] }>("background.waiting.list")); }
-    catch { return; } // a core starting up has nothing to remind of yet
+    catch { return; }
     const open = new Set(waiting.map(item => item.id));
     for (const id of told) if (!open.has(id)) told.delete(id);
     for (const item of waiting) {
       if (told.has(item.id)) continue;
       told.add(item.id);
-      // What was already waiting when the app opened is in the sidebar.
       if (item.notify !== true || first || onScreen(item.id)) continue;
       const place = item.room_id ? ` data-question-room="${item.room_id}"` : ` data-question-member="${item.member_id}"`;
       const face = memberFace(item.member_id, 22) || faceHTML({ id: item.member_id, name: item.member_name || "" }, 22);

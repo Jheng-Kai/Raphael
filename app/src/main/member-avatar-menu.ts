@@ -1,5 +1,3 @@
-// The picture picker of a slime's face, shared by the details panel and the member settings page: the slimes, in the
-// slime's colours. Raphael has none: its face is the first blue slime, always.
 import { openAvatarPicker } from "./member-dialogs";
 import { defaultSlimeAvatar } from "./slime";
 import type { Member, MemberPatch } from "./types";

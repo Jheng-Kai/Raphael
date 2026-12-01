@@ -60,7 +60,6 @@ describe("a connector card", () => {
     expect(pending).not.toContain("tile");
     expect(pending).toContain('class="btn sm pri" data-act="card-connect" data-card="c1"');
     expect(visible(pending)).toBe("Gmail 需要你 連結後就能繼續這項工作，隨時可以在設定中斷連結。 連結");
-    // Stopping a sign-in is the card's × (`card_close`); a closed card is its title and pill alone.
     expect(actions(connectorCardHTML(card({ state: "authorizing" })))).toEqual([]);
     expect(connectorCardHTML(card({ state: "authorizing" }))).toContain('data-card-close="c1"');
     expect(actions(connectorCardHTML(card({ state: "cancelled" })))).toEqual([]);
@@ -71,7 +70,6 @@ describe("a connector card", () => {
   });
 
   test("says where the sign-in stands, with the real tool count and a reconnect for an expired grant", () => {
-    // Said once, in the pill beside the title.
     expect(visible(connectorCardHTML(card({ state: "authorizing" }))).split(t("card.authorizing")).length).toBe(2);
     expect(visible(connectorCardHTML(card({ state: "connected", tool_count: 2 })))).toContain("已連結 · 2 個工具");
     const expired = connectorCardHTML(card({ reconnect: true }));
@@ -88,12 +86,11 @@ describe("a connector card", () => {
     expect(visible(pending)).toBe("連結 Acme 等你填入 需要你的 API 金鑰 填入金鑰");
     expect(actions(pending)).toEqual(["card-setup"]);
     expect(pending).toContain('data-toolkit="acme" data-needs="key" data-name="Acme"');
-    expect(pending).not.toContain("<input"); // the key is never asked for in the chat
+    expect(pending).not.toContain("<input");
     const own = connectorCardHTML(card({ app: "orbit", name: "Orbit", needs: "own_app", toolkit: "orbit" }));
     expect(visible(own)).toBe("連結 Orbit 等你填入 需要你自己的開發者應用程式 設定開發者應用程式");
-    // A failure names what is missing and offers the form again, never a bare "retry".
     const rejected = connectorCardHTML({ ...key, state: "failed", error: "key_rejected" });
-    expect(visible(rejected)).toBe("連結 Acme 未能完成 這把金鑰沒有被接受，請再填一次 填入金鑰"); // closed by the × at its top right
+    expect(visible(rejected)).toBe("連結 Acme 未能完成 這把金鑰沒有被接受，請再填一次 填入金鑰");
     expect(actions(rejected)).toEqual(["card-setup"]);
     expect(actions(connectorCardHTML({ ...key, state: "cancelled" }))).toEqual([]);
     expect(actions(connectorCardHTML({ ...key, state: "authorizing" }))).toEqual([]);
@@ -141,7 +138,6 @@ describe("a turn with a card", () => {
 
 describe("a card that did not connect says why", () => {
   const failed = (error: string, over: Partial<ConnectorCard> = {}): ConnectorCard => card({ state: "failed", error, ...over });
-  /** What the card says of how it ended: its one line under the heading. */
   const said = (html: string): string => /<p class="card-body cc-state">([^<]*)<\/p>/.exec(html)?.[1] ?? "";
 
   test.each([
@@ -164,14 +160,11 @@ describe("a card that did not connect says why", () => {
     for (const error of ["refused", "not_found", "not_allowed"]) {
       expect(actions(connectorCardHTML(failed(error, { retry: false, fix: null }))), error).toEqual([]);
     }
-    // The Composio key is put right in Connections.
     const key = connectorCardHTML(failed("key_refused", { retry: false, fix: "settings" }));
     expect(visible(key)).toContain("Composio 沒有接受這把金鑰");
     expect(actions(key)).toEqual(["card-settings"]);
-    // What the card asks for is put right in its own form.
     const form = connectorCardHTML(failed("key_rejected", { needs: "key", toolkit: "acme", retry: false, fix: "form" }));
     expect(actions(form)).toEqual(["card-setup"]);
-    // An older core sends no flags: the old actions stay.
     expect(actions(connectorCardHTML(failed("denied")))).toEqual(["card-connect"]);
     expect(actions(connectorCardHTML(failed("not_configured")))).toEqual(["card-settings"]);
   });
@@ -188,7 +181,6 @@ describe("a card that did not connect says why", () => {
     expect(html).toMatch(/<p class="card-body cc-state">[^<]*無法判斷為什麼沒有連上/);
     expect(html).toContain('<div class="card-detail" id="card-detail-reason-c1" hidden><p class="card-body">gremlin · HTTP 599</p></div>');
     expect(html).toContain("<span>詳細資料</span>");
-    // Only unknown folds a reason; a named cause has its sentence and nothing to unfold.
     expect(connectorCardHTML(failed("network", { detail: "x", retry: true }))).not.toContain("card-detail");
     expect(connectorCardHTML(failed("unknown", { detail: null, retry: true }))).not.toContain("card-detail");
   });
@@ -199,7 +191,6 @@ describe("a card that did not connect says why", () => {
   });
 
   test("every cause the core can name has words in the window", async () => {
-    // A failure seen twice becomes a rule: a cause added to `CAUSES` without words would show only 沒有連上.
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
     const source = readFileSync(resolve(import.meta.dirname, "../../../core/src/raphael_core/connectors/cards.py"), "utf8");

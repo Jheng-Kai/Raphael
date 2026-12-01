@@ -1,19 +1,3 @@
-"""Which words an edit of a pasted dictation teaches the dictionary, as the cleanup model judges.
-
-The app watches the field a dictation was pasted into and hands over the dictated part twice: as
-it was pasted and as the user left it (`dictionary.learn` with a `revision`). Telling a misheard
-term from rewording is a judgement of meaning in whatever language was spoken, so no rule of
-spelling or script makes it here: the cleanup model compares the two, with the dictionary, and
-names the pairs. What it names is only checked for shape (each side is really in its text, short
-and on one line); `DictionaryStore.learn_pair` then applies the dictionary's own rules (dismissed
-words, known words, forms of other words).
-
-Nothing is asked when the two are the same. Only the changed stretch with a little context on
-each side is sent, so a long field costs no more than a short one, and a stretch that was
-rewritten wholesale is no correction and is not sent at all. Any failure of the call learns
-nothing. The words are never logged, only counts.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -49,11 +33,8 @@ REVIEW_SCHEMA = {
     "additionalProperties": False,
 }
 
-# Characters of unchanged text kept on each side of the changed stretch.
 CONTEXT_CHARS = 120
-# A changed stretch longer than this, on either side, was rewritten rather than corrected.
 MAX_CHANGED_CHARS = 400
-# The longest word and misheard form taken from a reply.
 MAX_WORD_CHARS = 60
 REVIEW_TIMEOUT_S = 20.0
 REVIEW_MAX_TOKENS = 300
@@ -66,9 +47,6 @@ def _template() -> str:
 
 
 def changed_window(pasted: str, sent: str, context: int = CONTEXT_CHARS) -> tuple[str, str] | None:
-    """The stretch where `sent` differs from `pasted`, with up to `context` unchanged characters
-    on each side, as `(pasted part, sent part)`; None when nothing changed or the changed stretch
-    is longer than MAX_CHANGED_CHARS on either side."""
     if pasted == sent:
         return None
     start = 0
@@ -89,9 +67,6 @@ def _one_line(text: str) -> str:
 
 
 def dictionary_block(words: Sequence[str], replacements: Sequence[tuple[str, str]], text: str) -> str:
-    """The dictionary as the review reads it: the words that `text` holds in any letter case
-    first, then the others, one line each with the forms they are heard as, cut off as the cleanup
-    prompt's block is (PROMPT_MAX_WORDS, PROMPT_MAX_FORMS, PROMPT_MAX_CHARS)."""
     forms: dict[str, list[str]] = {}
     for misheard, word in replacements:
         if _one_line(misheard):
@@ -130,9 +105,6 @@ def build_review_message(pasted: str, sent: str) -> str:
 
 
 def checked_pairs(data: object, pasted: str, sent: str, limit: int) -> list[tuple[str, str]]:
-    """The `(word, misheard)` pairs of a reply whose word is in `sent` and whose misheard form is
-    in `pasted`, each short, on one line and different from the other in more than letter case;
-    at most `limit`, in the reply's order, without repeats."""
     items = data.get("words") if isinstance(data, dict) else None
     pairs: list[tuple[str, str]] = []
     for item in items if isinstance(items, list) else []:
@@ -161,12 +133,6 @@ def checked_pairs(data: object, pasted: str, sent: str, limit: int) -> list[tupl
 
 
 class LearnReviewer:
-    """Asks the cleanup model which words an edit teaches (see the module's docstring).
-
-    `has_key` says whether the cleanup model can be called at all. Each answer is recorded in the
-    spend, as a cleanup's is, whatever it holds.
-    """
-
     def __init__(
         self,
         client: ModelProvider,
@@ -219,7 +185,7 @@ class LearnReviewer:
         except OpenRouterError as error:
             logger.warning("Learning: the review failed: model=%s kind=%s", model, error.kind)
             return []
-        except Exception as exc:  # anything else the client lets out learns nothing
+        except Exception as exc:
             logger.warning("Learning: the review failed: %s", type(exc).__name__)
             return []
         if not model.startswith("cli:"):
@@ -243,7 +209,7 @@ class LearnReviewer:
                 completion_tokens=completion.completion_tokens,
                 job="dictionary_learn",
             )
-        except Exception as exc:  # a cost it refuses, or a database that fails
+        except Exception as exc:
             logger.warning("Could not record what a learning review cost: %s", type(exc).__name__)
 
 

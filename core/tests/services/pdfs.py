@@ -1,18 +1,14 @@
-"""Small PDFs written by hand for the tests: pages of text, and pages that are only a JPEG (a scan)."""
-
 FAKE_JPEG = b"\xff\xd8\xff\xe0" + b"\x00\x10JFIF\x00" + b"\x00" * 64 + b"\xff\xd9"
 
 
 def make_pdf(pages: list[str | bytes]) -> bytes:
-    """A PDF of these pages: a page that is text shows it in Helvetica, one that is bytes is a
-    picture of those bytes (a JPEG) and nothing else."""
     objects: list[bytes] = []
 
     def add(body: bytes) -> int:
         objects.append(body)
         return len(objects)
 
-    catalog = add(b"")  # filled in at the end
+    catalog = add(b"")
     pages_id = add(b"")
     font = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
     kids = []

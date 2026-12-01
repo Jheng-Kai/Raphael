@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Our own players (R-MEDIA-01): what the browser never draws, and what our controls do.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -14,7 +13,6 @@ test("no page draws the browser's own media player", () => {
   expect(drawn).toEqual([]);
 });
 
-/** A player in the page whose element plays and pauses as a real one would announce it. */
 function mount(html: string): { player: HTMLElement; media: HTMLMediaElement } {
   const host = document.createElement("div");
   host.innerHTML = html;
@@ -63,7 +61,6 @@ test("a press on the picture, Space and the button play and pause a video", asyn
   expect(media.paused).toBe(false);
   player.querySelector<HTMLElement>('[data-mp-act="toggle"]')!.click();
   expect(media.paused).toBe(true);
-  // Space on another button presses that button, as the keyboard always does.
   const mute = player.querySelector<HTMLElement>('[data-mp-act="mute"]')!;
   const event = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
   mute.dispatchEvent(event);
@@ -151,7 +148,6 @@ test("the sound set in full screen is the thread player's sound after it, as the
   box.querySelector<HTMLElement>('[data-lb="close"]')!.click();
   expect(media.volume).toBeCloseTo(0.25);
   expect(media.muted).toBe(false);
-  // Another clip bound before the change plays at the same sound.
   const other = mount(audioPlayerHTML(' src="http://raphael-media.localhost/note.mp3"', "note.mp3"));
   other.media.volume = 1;
   void other.media.play();

@@ -1,5 +1,3 @@
-"""Executable/version discovery is bounded, but login eligibility stays live."""
-
 import threading
 
 import pytest

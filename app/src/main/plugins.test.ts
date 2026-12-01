@@ -58,13 +58,11 @@ function setup() {
   return { c, root, click };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
-/** The store's cards of these sources: n8n, the owner's own server, is always in the store too. */
 const apps = (root: ParentNode): Element[] => [...root.querySelectorAll(".cs-card")].filter(card => !card.querySelector('[data-id="n8n"], [data-id="google"]'));
 
 test("unifies managed, private Google and custom MCP without bridge duplicates", async () => {
   const { c, root, click } = setup(); await c.load();
   expect(c.view().groups).toHaveLength(3);
-  // the one view only has the chip; the connected apps are one list behind it
   expect(root.querySelector(".cs-linked")).toBeNull();
   expect(root.querySelector('[data-conn="connected"]')).not.toBeNull();
   click("connected");
@@ -160,14 +158,12 @@ test("the apps are deduplicated, connected ones stay listed with a check, and th
     categories: [{ id: "other", name: "Other" }, { id: "docs", name: "Documents" }] });
   const { c, root, click } = setup(); await c.load(); await settle();
   expect(root.querySelectorAll('[data-conn="store-group"]')).toHaveLength(10);
-  // The duplicate toolkit is gone; Notion is connected and stays, with its check and no button to connect.
   expect(apps(root)).toHaveLength(3);
   expect(root.querySelectorAll('[data-conn="open-store"][data-id="notion"]')).toHaveLength(1);
   const notion = root.querySelector('[data-conn="open-store"][data-id="notion"]')!.closest(".cs-card")!;
   expect(notion.querySelector(".cs-state")).not.toBeNull();
   expect(notion.querySelector('[data-conn="join"]')).toBeNull();
   expect(root.querySelector('[data-conn="load-more"]')).toBeNull();
-  // the well-known app that is not connected is recommended, once
   expect(root.querySelector(".cs-sec h2")?.textContent).toBe("Recommended for you");
   expect(root.querySelectorAll('[data-conn="join"][data-id="github"]')).toHaveLength(1);
   const requests = api.connectorsCatalog.mock.calls.length;
@@ -180,7 +176,7 @@ test("the apps are deduplicated, connected ones stay listed with a check, and th
   click("store-group", "");
   expect((root.querySelector("#conn-search") as HTMLInputElement | null)?.value ?? "").toBe("");
   c.input({ id: "conn-search", value: "Workspace" } as HTMLInputElement);
-  expect(apps(root)).toHaveLength(3); // the connected one too
+  expect(apps(root)).toHaveLength(3);
   expect(api.connectorsCatalog).toHaveBeenCalledTimes(requests);
   expect(api.connectorsCategories).not.toHaveBeenCalled(); c.reset();
 });
@@ -189,11 +185,10 @@ test("local filters apply to an in-flight full catalog, and reset ignores a late
   let finish!: (value: unknown) => void;
   api.connectorsCatalog.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   const { c, root, click } = setup(); const loaded = c.load(); await settle();
-  // Starting a newer full read supersedes the first; neither filter needs a request.
   click("retry-store"); await settle();
   click("store-group", "other");
   c.input({ id: "conn-search", value: "GitHub" } as HTMLInputElement);
-  expect(apps(root)).toHaveLength(1); // a search is over the whole catalog, whatever chip was chosen
+  expect(apps(root)).toHaveLength(1);
   finish({ items: [], categories: [] }); await loaded;
   expect(apps(root)).toHaveLength(1);
   expect(c.view().composioCatalog).toHaveLength(2);
@@ -218,7 +213,7 @@ test("missing key offers an optional dialog without requesting managed apps", as
   const { c, root, click } = setup(); await c.load();
   expect(root.querySelector("#conn-key")).toBeNull();
   expect(root.querySelector(".cs-composio-setup")).not.toBeNull();
-  expect(root.querySelectorAll(".cs-card").length).toBeGreaterThan(0); // the built-in apps are there without a key
+  expect(root.querySelectorAll(".cs-card").length).toBeGreaterThan(0);
   click("configure-composio");
   expect(root.querySelector<HTMLInputElement>("#conn-key")?.type).toBe("password");
   expect(root.querySelector(".cs-key-form .note")?.textContent).toContain("Settings > Project Settings > API Keys");
@@ -251,7 +246,6 @@ test("one login at a time, connecting state, notification refresh and installed 
   expect(api.connectorsConnect).toHaveBeenCalledTimes(1);
   expect(api.connectorsConnect).toHaveBeenCalledWith("github", undefined, [], false);
   expect(root.querySelector(".cs-card .sub.wait")).not.toBeNull();
-  // a managed sign-in is cancelled like any other: 取消 is live and tells the core
   expect(root.querySelector<HTMLButtonElement>('[data-conn="cancel-login"]')?.disabled).toBe(false);
   click("cancel-login"); expect(api.integrationsConnectCancel).toHaveBeenCalledTimes(1);
   connectors.push({ ...connectors[0]!, id: "composio:github", name: "GitHub", disabled_tools: [] });
@@ -259,7 +253,6 @@ test("one login at a time, connecting state, notification refresh and installed 
   expect(c.view().groups).toHaveLength(4);
   finish({ connected: true }); await settle();
   expect(c.view().screen).toBe("apps"); expect(c.view().login).toBeNull();
-  // the row stays where it was and now says it is connected
   const github = root.querySelector('[data-conn="open-store"][data-id="github"]')!.closest(".cs-card")!;
   expect(github.querySelector(".cs-state")).not.toBeNull();
   expect(github.querySelector('[data-conn="join"], [data-conn="cancel-login"]')).toBeNull();
@@ -288,7 +281,6 @@ test("managed disconnect asks in the red dialog and private Google reconnect use
 test("only trusted remote logos are rendered and they never send a referrer", () => {
   for (const url of ["http://logos.composio.dev/a.svg", "https://composio.dev.evil/a.svg", "https://user@composio.dev/a", "javascript:alert(1)", "https://logos.composio.dev:8443/a.svg"])
     expect(pluginLogoURL(url)).toBeNull();
-  // A service the app does not know shows the catalogue's picture; one it knows (Notion) its own mark.
   const unknown: Toolkit = { ...toolkit, slug: "acmecrm", name: "Acmecrm", logo: "https://logos.composio.dev/acmecrm.svg" };
   const html = connectionsHTML({ ...emptyConnectionsView(), configured: true, catalog: [storePlugin(unknown, []), storePlugin(toolkit, [])] });
   expect(html).toContain('src="https://logos.composio.dev/acmecrm.svg"');
@@ -326,8 +318,8 @@ test("built-in services work without a key, search locally, and use their existi
   api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false });
   api.integrationsConnect.mockReturnValue(new Promise(() => {}));
   const { c, root, click } = setup(); await c.load();
-  expect(apps(root)).toHaveLength(1); // Sentry; n8n and the owner's own Google are in the view as well
-  expect(root.querySelector(".n, .num")).toBeNull(); // and nothing says how many there are
+  expect(apps(root)).toHaveLength(1);
+  expect(root.querySelector(".n, .num")).toBeNull();
   expect(root.querySelector('[data-conn="configure-composio"]')).not.toBeNull();
   c.input({ id: "conn-search", value: "unmatched" } as HTMLInputElement);
   expect(root.querySelectorAll(".cs-card")).toHaveLength(0);
@@ -383,7 +375,6 @@ test.each(["available", "added", "connecting", "needs-key"])("both sources of ap
   };
   const own = render(false), managed = render(true);
   if (!own || !managed) throw new Error("the app has no card");
-  // An app already connected stays in the list, whichever source it came from: with its check, and no button to connect.
   if (state === "added") {
     for (const card of [own, managed]) { expect(card.querySelector(".cs-state")).not.toBeNull(); expect(card.querySelector('[data-conn="join"]')).toBeNull(); }
     expect(managed.outerHTML).toBe(own.outerHTML);
@@ -394,7 +385,6 @@ test.each(["available", "added", "connecting", "needs-key"])("both sources of ap
     expect(managed.querySelector<HTMLButtonElement>('[data-conn="cancel-login"]')!.disabled).toBe(false);
   }
   expect(managed.outerHTML).toBe(own.outerHTML);
-  // What an app asks for is said on its page, not on its row; the button is live and nothing is explained only by a hover title.
   expect(managed.querySelector(".need")).toBeNull();
   if (state === "needs-key") {
     const join = managed.querySelector<HTMLButtonElement>('[data-conn="join"]')!;
@@ -411,9 +401,9 @@ test("加入 on an app that needs a key hands it to Raphael: no form opens here 
   api.connectorsCatalog.mockResolvedValue({ items: [keyApp], categories: [] });
   api.connectorsToolkit.mockResolvedValue(keyPlan);
   const { c, root, click } = setup(); await c.load(); await settle();
-  expect(root.querySelector(".need")).toBeNull(); // the row says nothing of it
+  expect(root.querySelector(".need")).toBeNull();
   click("open-store", "acme");
-  expect(root.querySelector(".cs-needs")).toBeNull(); // nor its page: Raphael explains it in the conversation
+  expect(root.querySelector(".cs-needs")).toBeNull();
   expect(root.querySelector(".cs-info")?.textContent).toContain("API key");
   click("join", "acme"); await settle();
   expect(api.connectorsConnect).not.toHaveBeenCalled();
@@ -432,7 +422,6 @@ test("managed rows open the shared page and connect through their own provider",
   click("join", "github"); await settle();
   expect(api.connectorsConnect).toHaveBeenCalledWith("github", undefined, [], false);
   expect(api.integrationsConnect).not.toHaveBeenCalled();
-  // a sign-in that was cancelled leaves the page as it was, with the button back and no failure told
   expect(root.querySelector(".cs-page")).not.toBeNull();
   expect(root.querySelector(".cs-join .cs-connect")?.getAttribute("data-conn")).toBe("join");
   expect(root.querySelector('.note[role="alert"]')).toBeNull(); c.reset();

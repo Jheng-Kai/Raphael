@@ -1,5 +1,3 @@
-"""Tests for the tasks and steps in the database."""
-
 import pytest
 
 from raphael_core.background.tasks import FINAL_STATES, TaskStore
@@ -128,7 +126,6 @@ def test_tasks_left_unfinished_by_the_last_process_are_interrupted_and_the_rest_
 
 
 def test_the_tasks_are_never_pruned_by_age(store):
-    # They are part of the one conversation, which stays until the user clears it.
     assert not hasattr(store, "prune")
 
 

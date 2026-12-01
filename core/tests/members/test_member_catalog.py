@@ -1,4 +1,3 @@
-"""Offline catalogue authenticity, replay, caching and installation contracts."""
 import base64
 import hashlib
 import json
@@ -53,7 +52,6 @@ def harness(tmp_path):
 
 def clocked_catalog(rig, tmp_path):
     cat, state, transport, pub = harness(tmp_path)
-    # These tests sign their own index; keep its hashes tied to actual checkout bytes.
     for entry in state["index"]["entries"]:
         entry["sha256"] = hashlib.sha256((FIXTURE / entry["package"]).read_bytes()).hexdigest()
     clock = [1_800_000_000]

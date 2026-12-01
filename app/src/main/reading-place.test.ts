@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// keepReadingPlace (reading-place.ts): a scroller that is not drawn (the member settings page over the conversation) keeps the
-// place it had, it does not read as "at the bottom". What stands under the thread growing or shrinking is the thread's one stick
-// to the bottom (message-rich.test.ts).
 import { afterEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,11 +27,9 @@ test("a conversation hidden and drawn again at the same width comes back where i
   scroller.getBoundingClientRect = () => ({ top: 0 } as DOMRect);
   item.getBoundingClientRect = () => ({ top: -view.top + 1180, bottom: -view.top + 1700 } as DOMRect);
   keepReadingPlace(scroller, ".item");
-  // The settings page takes the place: the box has no size, its scroll position is gone, its events fire.
   Object.assign(view, { width: 0, client: 0, height: 0, top: 0 });
   notify();
   listener();
-  // The way back: the box is drawn again, the page puts the place back, then the observer reports the new size.
   Object.assign(view, { width: 800, client: 600, height: 4000, top: 1200 });
   notify();
   expect(scroller.scrollTop).toBe(1200);
@@ -45,7 +40,6 @@ test("a wider, shorter thread clamped to its new end before the width is reporte
   vi.stubGlobal("ResizeObserver", class { constructor() {} observe() {} disconnect() {} });
   vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
   vi.stubGlobal("cancelAnimationFrame", () => {});
-  // 1800 px above the bottom of a 7000 px thread; the line read is 40 px under the view's top.
   const view = { width: 800, client: 600, height: 7000, top: 4600, itemAt: 4640 };
   const scroller = document.createElement("div");
   const added = scroller.addEventListener.bind(scroller);
@@ -65,8 +59,6 @@ test("a wider, shorter thread clamped to its new end before the width is reporte
   item.getBoundingClientRect = () => ({ top: view.itemAt - view.top, bottom: view.itemAt - view.top + 300 } as DOMRect);
   document.body.append(scroller);
   keepReadingPlace(scroller, ".item", 4, false);
-  // The details panel closes: the lines rewrap, the thread is 5100 px, the line now stands at 3400, and the browser clamps the
-  // view to the new end (4500) with a scroll before any size is reported.
   Object.assign(view, { width: 1100, height: 5100, itemAt: 3400 });
   view.top = Math.min(view.top, view.height - view.client);
   listener();
@@ -75,7 +67,6 @@ test("a wider, shorter thread clamped to its new end before the width is reporte
   scroller.remove();
 });
 
-/** A scroller at `top` of a 4000 px thread in a 600 px view, whose ResizeObserver this hands back. */
 function scrollerAt(top: number): { scroller: HTMLElement; view: { width: number; client: number; height: number; top: number }; notify: () => void; tops: number[]; frames: (() => void)[] } {
   let notify: () => void = () => {};
   const frames: (() => void)[] = [];
@@ -95,10 +86,6 @@ function scrollerAt(top: number): { scroller: HTMLElement; view: { width: number
 }
 const frame = (frames: (() => void)[]): void => { frames.splice(0).forEach(run => run()); };
 
-/**
- * A conversation of one text whose lines this lays out: `perLine` characters to a line, `LINE` px to a line, the view `top` px down
- * the thread. The observers the page made hand their callbacks back, in the order they were made.
- */
 const LINE = 20;
 function textIn(scroller: HTMLElement, chars = 2000): { model: { perLine: number; base: number; top: number; client: number; col: number; colLeft: number }; column: HTMLElement; fire(): void; topOf(at: number): number } {
   const callbacks: (() => void)[] = [];
@@ -153,17 +140,14 @@ test("a dragged edge keeps the line read where it stands on the screen while the
   const scroller = document.createElement("div");
   scroller.className = "ra-scroll";
   const at = textIn(scroller);
-  // The view's top is in the middle of the text.
   at.model.top = 160;
   keepReadingPlace(scroller, ".item", 4, false);
   const held: string[] = [];
   scroller.addEventListener("conversation-hold", () => held.push("hold"));
   const letGo = followLines();
-  // The first line whole in view: the character that starts it.
   const line = [...Array(2000).keys()].find(index => at.topOf(index) >= 0)!;
   const stood = at.topOf(line);
   expect(held).toEqual(["hold"]);
-  // The pane is dragged narrower, then wider: each step changes the lines, and the frame's own correction runs once.
   for (const perLine of [19, 17, 14, 11, 12, 15, 18, 20]) {
     at.model.perLine = perLine;
     at.fire();
@@ -189,7 +173,6 @@ test("a dragged edge keeps a conversation at its bottom at its bottom, whatever 
     at.fire();
     expect(scroller.scrollTop, `${perLine}`).toBe(scroller.scrollHeight);
   }
-  // The bottom is not a place the owner holds in the middle: the thread goes on following its newest turn.
   expect(held).toEqual([]);
   letGo();
   scroller.remove();
@@ -205,7 +188,6 @@ test("each frame is measured for its own lines before the line read is put back,
   const order: string[] = [];
   scroller.addEventListener("conversation-measure", () => order.push("measure"));
   const letGo = followLines();
-  // Frames in which the column keeps its width do not measure; the one that crosses a step does.
   at.fire();
   expect(order).toEqual([]);
   at.model.perLine = 15; at.model.col = 552;
@@ -217,7 +199,6 @@ test("each frame is measured for its own lines before the line read is put back,
   expect(order).toEqual([]);
   scroller.remove();
 });
-/** The width changes, the keeper's own frame runs, and what is written from then on is recorded. */
 function widen(at: ReturnType<typeof scrollerAt>, width = 700): void {
   at.view.width = width; at.notify(); frame(at.frames); at.tops.length = 0;
 }
@@ -226,7 +207,6 @@ test("on a Mac, once a width change has settled, the view scrolls up and back in
   vi.useFakeTimers();
   const at = scrollerAt(3400);
   keepReadingPlace(at.scroller, ".item", 4, true);
-  // The details panel is dragged: three widths in a row, the view at the bottom.
   for (const width of [760, 700]) { at.view.width = width; at.notify(); }
   widen(at, 640);
   vi.advanceTimersByTime(SETTLE_MS - 1);
@@ -257,7 +237,6 @@ test("a view at the very top steps down instead, and a thread with nothing to sc
 });
 
 test("a view a few px short of the bottom, where its reader may have stopped on purpose, is not scrolled", () => {
-  // Any scroll there would hand a held place back to following (message-rich.ts readingAnchor).
   vi.useFakeTimers();
   for (const gap of [1, 2, 4]) {
     const at = scrollerAt(3400 - gap);
@@ -292,7 +271,6 @@ test("a scroll of the person's own in the nudge's frame is not taken back", () =
   expect(at.scroller.scrollTop).toBe(2000);
 });
 
-/** A conversation pane as the page builds it: `.mb-chat > .ra-stage > .ra-scroll > .ra-col`. */
 function paneOf(scroller: HTMLElement): HTMLElement {
   const pane = document.createElement("section"), stage = document.createElement("div");
   pane.className = "mb-chat"; stage.className = "ra-stage";
@@ -302,7 +280,6 @@ function paneOf(scroller: HTMLElement): HTMLElement {
 
 test("a dragged edge keeps the column's left edge where it stood in its pane, and gives it back at the release with an ease", () => {
   vi.useFakeTimers();
-  // Conversations of the earlier tests still listen: nothing here draws a frame.
   vi.stubGlobal("requestAnimationFrame", () => 1);
   const scroller = document.createElement("div");
   scroller.className = "ra-scroll";
@@ -312,10 +289,8 @@ test("a dragged edge keeps the column's left edge where it stood in its pane, an
   keepReadingPlace(scroller, ".item", 4, false);
   expect(pane.dataset.dragging).toBeUndefined();
   const letGo = followLines();
-  // The lead of the column in its pane is taken at the press, in whole pixels; the pane holds it for the composer and the draft too.
   expect(pane.dataset.dragging).toBe("");
   expect(pane.style.getPropertyValue("--drag-lead")).toBe("143px");
-  // The pane is dragged: the lead is not written again, whatever the column's width does.
   at.model.col = 500; at.fire();
   at.model.col = 517; at.fire();
   expect(pane.style.getPropertyValue("--drag-lead")).toBe("143px");
@@ -351,13 +326,11 @@ test("a dragged edge gives each turn the height it has, so turns out of view are
 test("the stylesheet skips the layout of turns out of view only while an edge is held", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
-  // Nowhere else is a turn skipped: a turn out of view keeps its layout at rest (find, anchoring and the scroll height depend on it).
   expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.length).toBe(1);
 });
 
 test("a second press before the ease has ended keeps the ease from taking the new drag's lead away", () => {
   vi.useFakeTimers();
-  // Conversations of the earlier tests still listen: nothing here draws a frame.
   vi.stubGlobal("requestAnimationFrame", () => 1);
   const scroller = document.createElement("div");
   scroller.className = "ra-scroll";
@@ -381,11 +354,9 @@ test("the stylesheet keeps the column's left edge and takes the pane's width at 
   const rule = css.match(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col,([^{]*)\{([^}]*)\}/);
   expect(rule, "a rule for the column while an edge is held").not.toBeNull();
   const selector = rule![1], body = rule![2];
-  // The composer and the draft stand between the same two lines as the column.
   expect(selector).toContain("> .ra-dock > :is(.composer, .draft-panel)");
   expect(body).toContain("width: var(--drag-w)");
   expect(body).toContain("--drag-w: min(var(--pa-colw), max(calc(100% - var(--drag-lead, 0px)), min(100%, 360px)))");
-  // Its lead is the one taken at the press, never centred again (`auto`, or half of what the pane leaves) and its width never rounded to a grid.
   expect(body).toMatch(/margin-inline: min\(var\(--drag-lead, 0px\), max\(0px, calc\(100% - var\(--drag-w\)\)\)\) 0;/);
   expect(body).not.toMatch(/round\(|auto|\/ 2/);
   expect(css).not.toMatch(/data-stepping|--step-r/);

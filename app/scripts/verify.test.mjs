@@ -63,9 +63,8 @@ describe("a verify run of only what changed (--changed)", () => {
     expect(related.slice(1, 4)).toEqual(["related", "--run", "--passWithNoTests"]);
     const front = ["src/main/desktop-viewer.ts", "src/main/desktop-viewer.test.ts", "scripts/look/checks.mjs"], at = related.indexOf(front[0]);
     expect(related.slice(at, at + 3)).toEqual(front);
-    // After them, the tests that read one of them as text, which vitest related does not follow.
     expect(related.slice(at + 3)).toEqual(verifyModule.textReaders(front));
-    expect(of([], "rules").args).toEqual(expect.arrayContaining(["run", "src/architecture", "guardian-contract", "feature-map", "scripts/repo-clean"]));
+    expect(of([], "rules").args).toEqual(expect.arrayContaining(["run", "src/architecture", "guardian-contract", "feature-map", "scripts/repo-clean", "scripts/strip-comments"]));
   });
   it("runs the test folder of each changed core package, a changed module's test file and changed test files, once", () => {
     const exists = path => ["tests/members", "tests/computer", "tests/test_app.py", "tests/members/test_service.py", "tests/computer/conftest.py", "tests/agent"].includes(path);
@@ -103,7 +102,6 @@ describe("a verify run of only what changed (--changed)", () => {
     const tests = Object.keys(texts), read = path => texts[path];
     expect(textReaders(["src/main/agent.css"], tests, read)).toEqual(["src/main/agent-sizing.test.ts", "scripts/look/a.test.mjs"]);
     expect(textReaders(["src/main/agent-sizing.test.ts"], tests, read)).toEqual([]);
-    // The real tree: the test that failed only in the whole suite, after a change to agent.css, is run by --changed.
     expect(textReaders(["src/main/agent.css"])).toContain("src/main/agent-sizing.test.ts");
     const related = run(["app/src/main/agent.css"]).find(check => check.name === "related");
     expect(related.args).toContain("src/main/agent-sizing.test.ts");
@@ -118,7 +116,6 @@ describe("a verify run of only what changed (--changed)", () => {
     expect(run(["core/src/raphael_core/agent/persona.py"], ["--changed", "--contract"]).map(check => check.name)).toContain("contract");
     expect(run(["app/src-tauri/src/commands.rs"], ["--changed", "--rust"]).map(check => check.name)).toEqual(expect.arrayContaining(["rustfmt", "cargo", "clippy"]));
     expect(run([]).map(check => check.name)).toEqual(["tsc", "rules", "publish"]);
-    // What the branch would publish is checked from where it left its base.
     expect(of([], "publish").args.slice(-2)).toEqual(["--range", "origin/main"]);
     const based = verifyChecks({ args: ["--changed"], directory: "run", environment: { RAPHAEL_VERIFY_BASE: "fix/base" }, changed: [] });
     expect(based.find(check => check.name === "publish").args.slice(-2)).toEqual(["--range", "fix/base"]);

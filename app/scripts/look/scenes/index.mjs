@@ -95,10 +95,7 @@ for (const scene of scenes) if (['slime-states', 'presence-states-sidebar', 'bus
   scene.steps.splice(freeze < 0 ? scene.steps.length : freeze, 0, { action: 'motion-cost', ...(process.env.LOOK_TRACE==='1'?{measure:{name:'motion-cost',enforce:false}}:{}) });
 }
 scenes.push(...connectApps);
-// R-FLOAT-01: what floats (a dialog, a menu, a popover, a floating card) stands on the floating surface and its edge in every theme.
 const FLOAT_SCENES = new Set(['member-delete-ask', 'member-maker', 'context-menu-member', 'composer-model-small', 'composer-model-sources', 'automations-detail-own', 'automations-create-slot', 'appearance-menu', 'model-choices-answer', 'profile', 'connections-add-menu', 'server-menu', 'connections-delete', 'settings-keys-dialog']);
-// R-FLOAT-02: inside a floating surface an inner card is the surface with a 1 px edge, a control is filled with the control colour: every tab of Settings and every
-// dialog, menu and popover that holds cards, fields, rows and wells.
 export const FLOAT_CARD_SCENES = new Set(['profile', 'appearance', 'models', 'dictation', 'tools', 'safety', 'about', 'usage', 'usage-allowances-chatgpt', 'model-choices-answer', 'model-choices-local', 'chooser-chatgpt-signed-out',
   'quick-model-menu', 'quick-effort-menu', 'cli-account-disconnect-ask', 'member-maker', 'member-maker-chosen', 'slime-picker', 'member-avatar', 'member-delete-ask', 'context-menu-member', 'foot-account-menu', 'foot-usage-submenu', 'foot-usage-two',
   'composer-model-small', 'composer-model-sources', 'composer-model-favorites', 'automations-detail-own', 'automations-create-slot', 'automations-create-time-menu', 'emoji-picker', 'connections', 'connections-add-menu',
@@ -106,8 +103,6 @@ export const FLOAT_CARD_SCENES = new Set(['profile', 'appearance', 'models', 'di
   'template-preview', 'template-review-pages', 'template-export-review', 'details-routine-view', 'room-rename', 'sidebar-owner-crop', 'connections-command', 'connections-edit', 'automations-detail-routine', 'automations-create-button', 'member-template-gallery', 'missing-provider-repair', 'missing-search-repair', 'settings-keys-dialog']);
 for (const scene of scenes) if (FLOAT_CARD_SCENES.has(scene.name)) scene.steps.push({ action: "check", name: "float-cards" });
 for (const scene of scenes) if (FLOAT_SCENES.has(scene.name)) scene.steps.push({ action: "check", name: "float-surface" });
-// Three layers: outside the dialog the window under the scrim, the dialog and its nav, then the cards on it, each lighter than the one outside it.
-// Settings (a pane with its groups) and 連結應用程式 (its list, its connected list and an app's page with its boxes) read the computed colours of the three layers.
 export const DIALOG_LAYER_SCENES = new Set(['profile', 'appearance', 'models', 'usage', 'safety', 'connect-apps', 'connect-apps-connected', 'connect-app-oauth', 'connect-app-connected']);
 for (const scene of scenes) if (DIALOG_LAYER_SCENES.has(scene.name)) scene.steps.push({ action: "check", name: "dialog-layers" });
 scenes.push(...topRow);

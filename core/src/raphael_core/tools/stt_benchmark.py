@@ -42,7 +42,6 @@ async def benchmark(client, fixtures: list[tuple[str, bytes]], models: list[str]
 async def run(args, fixtures):
     client = OpenRouterClient(lambda: os.environ.get("OPENROUTER_API_KEY"))
     try:
-        # Warm once outside the timed calls. Model order is explicit and stays as requested.
         await client.warm_connection()
         rows = await benchmark(client, fixtures, args.models, args.repeats)
         for row in rows:

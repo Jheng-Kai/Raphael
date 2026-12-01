@@ -1,6 +1,3 @@
-/* The window that asks for an app's own key, or the id and secret of a developer app of the owner's own
-   (connection-setup.ts). It is the app's shared dialog (.mb-dialog), with a plain column in it: what is needed,
-   where to get it, the few steps, the fields, and the one line that says Composio keeps what is typed. */
 .mb-dialog.cn-setup-dialog { width: min(520px, 100%); }
 .cn-setup-dialog .mb-dlg-body { gap: var(--sp-4); }
 .cn-setup { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
@@ -23,7 +20,6 @@
 .cn-keep { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--text-2); text-wrap: pretty; }
 .cn-keep > .i { flex: none; margin-top: 2px; color: var(--text-3); }
 .cn-setup .note { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
-/* The line of a failure wraps whole: a sentence that says what to do is never cut off at the dialog's edge. */
 .cn-setup .note .st { flex: 1 1 14em; min-width: 0; align-items: flex-start; white-space: normal; }
 .cn-setup .note .st .dot { margin-top: 0.45em; flex: none; }
 .cn-setup [data-setup-status]:empty { display: none; }

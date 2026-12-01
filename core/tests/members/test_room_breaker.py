@@ -1,6 +1,3 @@
-"""A room thread stops a spiral by itself (a meeting once ran 330 member turns in 70 minutes, 97 of them
-failing for length, and nothing stopped it). After BREAKER_FAILURES replies in a row that failed for one cause the room
-stops asking its members, says so once in the owner's language, and stays stopped until the owner writes there again."""
 import json
 
 import pytest
@@ -14,7 +11,6 @@ from .test_room_turns import end
 
 
 async def crowd(rig, count=5):
-    """A room of the chief and `count` members, and a meeting there: every one speaks in turn."""
     ids = [(await rig.call("members.create", {"name": name, "role": "Engineer"}))["member"]["id"]
            for name in ("Alice", "Bob", "Cara", "Dan", "Eve")[:count]]
     room = (await rig.call("rooms.create", {"name": "Spiral", "member_ids": [0, *ids]}))["room"]
@@ -34,13 +30,12 @@ async def test_a_run_of_overflows_stops_the_room_and_it_says_so_once(rig, exchan
     await meet(rig, exchange, room, ids)
     for _ in range(BREAKER_FAILURES):
         await end(rig, exchange, "failed", "cli_context_overflow")
-    assert len(rig.background.submitted) == BREAKER_FAILURES  # the fourth member was never asked
+    assert len(rig.background.submitted) == BREAKER_FAILURES
     latest = exchange._exchanges.latest(room["id"])
     assert latest["state"] == "stopped" and latest["reason"] == "circuit_open"
     said = notices(rig)
     assert len(said) == 1 and "3 replies in a row failed because they were longer than the model can read" in said[0]
     assert "write here again" in said[0]
-    # Nothing that arrives later asks anyone again, or says it again: a report's digest, a drive.
     await exchange._exchanges.drive(room["id"])
     exchange._exchanges.digest(room["id"], latest["origin_message_id"], "en")
     await exchange.wait_idle()
@@ -68,7 +63,7 @@ async def test_a_pass_is_no_progress_and_does_not_hide_a_run_of_failures(rig, ex
     await end(rig, exchange, "failed", "cli_context_overflow")
     await finish(rig, exchange, "(pass)")
     await end(rig, exchange, "failed", "cli_context_overflow")
-    assert len(rig.background.submitted) == 4 and not notices(rig)  # two failures and a pass: asked on
+    assert len(rig.background.submitted) == 4 and not notices(rig)
     await end(rig, exchange, "failed", "cli_context_overflow")
     assert len(rig.background.submitted) == 4 and len(notices(rig)) == 1
 
@@ -104,7 +99,6 @@ async def test_a_run_of_provider_failures_says_so_in_the_owners_language(rig, ex
 
 
 async def refuse_or_take(rig, exchange, taken):
-    """The reply that runs says something and hands off: the hand-off's step ends as `taken` says."""
     turn = next(turn for _, turn in rig.background.attached if AgentHistory(rig.conn).get(turn).status == "running")
     with rig.conn:
         rig.conn.execute("INSERT INTO agent_steps(turn_id,n,at_ms,kind,tool,server,outcome,ms,reason) VALUES (?,?,?,?,?,?,?,?,?)",

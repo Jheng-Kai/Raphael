@@ -1,13 +1,3 @@
-// The guide in the main window: it takes the place of the pages on a first run, and opens again
-// over them from the settings. flow.ts says which screen is next, screens.ts draws it; this file
-// holds the state and does what the buttons say, through the core and the app. After the welcome the owner
-// dresses and names their first slime (a real member the core makes their chief of staff: `members.create`; Raphael is not it), then
-// has three choices, each done where it is shown and the same way as in Settings:
-// the AI tools (the account controller of Settings > Models and the OpenRouter key), the services
-// (the store of Connect apps), and the abilities the members share (Settings > Tools).
-//
-// Never kept or logged here: the key that is pasted. It is sent once and the field is emptied.
-
 import { bindLayerCancels, bindNavLayer, LayerViews } from "../nav-layers";
 import { onLocaleChange, t } from "../i18n";
 import { Emblem } from "../../overlay/emblem";
@@ -36,12 +26,9 @@ import {
   type ComposioView, DEMOS, abilitiesHTML, demoAsk, demoReply, emptyComposioView, firstFaceHTML, firstSlimeHTML, servicesHTML, servicesListHTML, toolsHTML, toolsListHTML, welcomeHTML,
 } from "./screens";
 
-/** The emblem's diameter on the welcome, in px (its canvas is 1.3 times larger, so that its rays have room). */
 const EMBLEM_PX = 96;
 
-/** What the guide tells whoever opened it when it is over. */
 export interface GuideResult {
-  /** The guide was gone through to its end (a first run then saved `onboarded`). False: it was left. */
   finished: boolean;
 }
 
@@ -49,7 +36,6 @@ export interface GuideOptions {
   onDone: (result: GuideResult) => void;
 }
 
-/** A selector for the element that has focus inside `host`, to give it focus again after a redraw. */
 function focusSelector(host: HTMLElement): string {
   const active = document.activeElement;
   if (!(active instanceof HTMLElement) || !host.contains(active)) return "";
@@ -62,14 +48,11 @@ function focusSelector(host: HTMLElement): string {
 export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: AppContext): void {
   let flow: FlowState = initialState();
   const steps = new LayerViews(flow.step);
-  // Back at the first step does nothing: one stray press must not drop a new person into an app nobody set up (R-NAV-02).
   bindNavLayer(root, () => {}, {
     active: () => !destroyed,
     step: direction => {
       if (finishing) return true;
       const show = (): void => { steps.step(direction, step => { flow = { ...flow, step }; render(); }); };
-      // Forward past the first slime keeps its name and slime first, as the way on does; with no name it stays. A step
-      // meanwhile (back, or back and here again) is a new visit, and the save does not move it on.
       const at = flow;
       if (flow.step === "slime" && direction !== "back") void keepFirst().then(kept => { if (kept && flow === at) show(); });
       else show();
@@ -78,18 +61,12 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   });
   let finishing = false;
   let destroyed = false;
-  /** Every listener on the root ends with the guide: a guide opened again on the same root is a new one. */
   const lifetime = new AbortController();
   const { signal } = lifetime;
 
-  /** What the AI tools' search box holds. */
   let toolsQuery = "";
 
-  /** The look the first slime starts with, until the owner dresses it: the picker's first, the cute blue slime. */
   const START_LOOK = "slime:blue-plain";
-  // The first slime: the name typed and the slime chosen, and what the core last kept of them (read once from the roster:
-  // a name the owner already gave stands in the field; the built-in one never does, the name is theirs to give). It is made on the
-  // way on, once (`firstId` is the member then); going back and on again updates that one.
   let firstName = "";
   let firstSlime = START_LOOK;
   let firstId: number | null = null;
@@ -97,16 +74,13 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let firstRead = false;
   let firstSaving = false;
 
-  // the services
   let services: StoreService[] | "loading" | "failed" = "loading";
   let servicesLoaded = false;
-  /** A read of the store is under way (one that began on the first page is not begun again when the step opens). */
   let servicesReading = false;
   let servicesRead = 0;
   let waitingService: string | null = null;
   let connectFailed: string | null = null;
   let query = "";
-  // Composio's key, typed in its card (never kept here), and an own-server app's address being typed in its tile
   let composio: ComposioView = emptyComposioView();
   let composioError: (() => string) | null = null;
   let serverEntry: { id: string; busy: boolean } | null = null;
@@ -117,10 +91,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     server: serverEntry ? { ...serverEntry, error: serverError?.() ?? null } : null,
   });
 
-  /** Raphael's emblem on the welcome: drawn by the voice screen's renderer, ended with the screen. */
   let emblem: Emblem | null = null;
 
-  // the abilities: the same rows and dialogs as Settings › 工具, and its 看圖片 model picker
   let brain: BrainSettings | null = null;
   let catalog: ModelCatalog | null | "loading" = "loading";
   const abilities = createServices({
@@ -162,7 +134,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     },
   });
 
-  // Every provider of the catalog, with the same editor as Settings › 模型 (providers.ts).
   const providers = createProviders({
     root,
     visible: () => !destroyed && flow.step === "tools",
@@ -172,8 +143,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   });
 
   const device = () => app.device();
-
-  // ---------- drawing ----------
 
   function bodyHTML(): string {
     switch (flow.step) {
@@ -190,20 +159,11 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }
 
-  /** The guide's ability list and the capability pages it shares with Settings. */
   const abilitiesInnerHTML = (): string => onboardingAbilitiesHTML(abilities.view(), modelPickerHTML(visionLook()), brain);
 
-  /** What stopped the last ChatGPT sign-in, in the owner's words (the account controller keeps it). */
   const accountsError = (): string => accounts.view().chatgptError;
 
-  /**
-   * A step's foot is two round buttons together in the middle, the way back at the left and the way on at the right, each
-   * a filled triangle that points where it goes (not two worded pills at the row's ends). Neither
-   * has words, so each is named for assistive tech and in its tooltip. The last step's way on is a check: it finishes, and
-   * nothing comes after it. The welcome has nowhere to go back to and is its one wide pill alone.
-   */
   function footHTML(): string {
-    // The first slime's way on waits for its name: the one thing the guide asks of everyone.
     const waiting = finishing || (flow.step === "slime" && (firstSaving || !cleanName(firstName)));
     const next = ` data-ob="next"${waiting ? " disabled" : ""}`;
     if (flow.step === "welcome") {
@@ -220,7 +180,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (foot) foot.innerHTML = footHTML();
   }
 
-  /** Draws the whole screen. */
   function bindEditors(): void {
     bindLayerCancels(root, '[data-ob="key-cancel"], [data-ob="composio-cancel"], [data-ob="server-cancel"]');
   }
@@ -230,7 +189,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     stopEmblem();
     stopTyping();
     root.dataset.step = flow.step;
-    // The language waits at the window's top left on the welcome, out of the way of what the screen says.
     const language = flow.step === "welcome" ? `<div class="ob-lang">${languageButtonHTML(UI_LANGUAGES, device().ui_language, ' data-ob="lang"')}</div>` : "";
     root.innerHTML =
       `<div class="ob-card">${language}<div class="ob-pane">` +
@@ -249,7 +207,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     emblem = null;
   }
 
-  /** The welcome types an ask a letter at a time, shows Raphael's answer, deletes the ask and types the next one. */
   let typing: ReturnType<typeof setTimeout> | undefined;
   function stopTyping(): void { clearTimeout(typing); typing = undefined; }
   function startTyping(): void {
@@ -277,7 +234,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     later(700, typeNext);
   }
 
-  /** The welcome's emblem appears as it does on the desktop (with reduced motion it just stands there). */
   function showEmblem(): void {
     const canvas = flow.step === "welcome" ? root.querySelector<HTMLCanvasElement>("canvas.ob-emb") : null;
     if (!canvas || typeof canvas.getContext !== "function") return;
@@ -286,16 +242,12 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     emblem.appear();
   }
 
-  /** Draws the part between the bar and the button again, keeping what is typed and where the focus is. */
   function repaintBody(): void {
     const col = root.querySelector<HTMLElement>(".ob-col");
     if (!col) return;
     const typed = Array.from(col.querySelectorAll<HTMLInputElement>("input")).map((input) => [input.id, input.value] as const);
     const focus = focusSelector(col);
     closeMenu();
-    // The abilities' dialog opens and closes over a page that stays as it is: only what the abilities hold is drawn again, by
-    // the swap that Settings uses (a list already shown does not come in again, a switch slides), never the title, the slimes
-    // and the rest, which redrawn whole made the page flash at the open and the close.
     const abilitiesHost = flow.step === "abilities" ? col.querySelector<HTMLElement>("[data-ob-abilities]") : null;
     if (abilitiesHost) swapHTML(abilitiesHost, abilitiesInnerHTML());
     else col.innerHTML = bodyHTML();
@@ -308,7 +260,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     mountVisionPicker();
   }
 
-  /** The 看圖片 picker of 「指定模型」, on the button the dialog drew (only when that page is open). */
   function mountVisionPicker(): void {
     const slot = flow.step === "abilities" ? root.querySelector<HTMLElement>('[data-model-picker="vision"]') : null;
     if (slot) mountModelPicker(slot, { ...visionLook(), onChoose: (id) => void abilities.chooseVision(id) });
@@ -326,7 +277,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         void providers.load();
         break;
       case "services":
-        // The read began with the guide, so the apps are usually there already; it starts here only when none is under way.
         if (services === "failed" || (!servicesLoaded && !servicesReading)) void loadServices();
         break;
       case "abilities":
@@ -335,8 +285,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
     root.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
   }
-
-  // ---------- the flow ----------
 
   function goNext(): void {
     if (destroyed) return;
@@ -356,16 +304,11 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (flow.step === "slime") {
       const at = flow;
       if (!(await keepFirst())) return;
-      // The save took a moment: a step meanwhile (back, or back and here again) is where the owner is now, and this save
-      // does not move it on. Every step is a new flow, so the same one means the same visit.
       if (flow !== at) return;
     }
     goNext();
   }
 
-  // ---------- the first slime ----------
-
-  /** The chief slime as the roster has it, once: a name the owner gave before (the guide shown again) is in the field. */
   async function readFirst(): Promise<void> {
     if (firstRead) return;
     firstRead = true;
@@ -378,22 +321,19 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       if (!firstName && !isMemberNameTaken(first.name, [])) firstName = first.name;
       if (first.avatar?.startsWith("slime:") && firstSlime === START_LOOK) firstSlime = first.avatar;
     } catch {
-      return; // the step works without it: what is typed is sent all the same
+      return;
     }
     if (destroyed || flow.step !== "slime") return;
-    // The redraw keeps what the field holds, so the name read goes into the field first.
     const field = root.querySelector<HTMLInputElement>("#ob-first-name");
     if (field && !field.value) field.value = firstName;
     repaintBody();
     paintFoot();
   }
 
-  /** Makes the first slime with the name and the look chosen (or updates the one made or found); false when the core refused, which was said, and the step stays. */
   async function keepFirst(): Promise<boolean> {
     const name = cleanName(firstName);
     if (!name || firstSaving) return false;
     if (firstKept && firstKept.name === name && (firstKept.avatar || START_LOOK) === firstSlime) return true;
-    // Raphael's name is its own: no slime bears it.
     if (isMemberNameTaken(name, [])) { toaster.info(t("members.nameTaken", { p0: name })); return false; }
     firstSaving = true;
     paintFoot();
@@ -409,7 +349,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       firstSaving = false;
       if (!destroyed && flow.step === "slime") {
         paintFoot();
-        // A visit drawn while the save ran drew the name field closed: it opens again with the save.
         const field = root.querySelector<HTMLInputElement>("#ob-first-name");
         if (field) field.disabled = false;
       }
@@ -454,9 +393,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     root.replaceChildren();
   }
 
-  // ---------- the AI tools ----------
-
-  /** 貼上 sends what the field holds, or else the clipboard; a webview that cannot read it asks for Ctrl+V. */
   async function pasteInto(inputId: string, submit: (text: string) => Promise<void>): Promise<void> {
     const input = root.querySelector<HTMLInputElement>(`#${inputId}`);
     if (input?.value.trim()) {
@@ -467,7 +403,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     try {
       copied = await api.clipboardText();
     } catch {
-      // the webview does not let the page read the clipboard: the field takes Ctrl+V
       input?.focus();
       toaster.info(t("common.keyPasteHint"));
       return;
@@ -480,14 +415,9 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }
 
-  // ---------- the services ----------
-
   async function loadServices(): Promise<void> {
-    // A 重試 starts a new read; an older one that answers late changes nothing.
     const mine = ++servicesRead;
     servicesReading = true;
-    // The apps already known stay on screen while they are read again (a saved Composio key adds its own); only a step with
-    // nothing yet to show waits behind the spinner.
     if (!Array.isArray(services)) {
       services = "loading";
       if (flow.step === "services") repaintBody();
@@ -496,14 +426,12 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       const [builtin, status] = await Promise.allSettled([within(api.integrationsCatalog(), SERVICES_WAIT_MS), within(api.connectorsStatus(), SERVICES_WAIT_MS)]);
       if (destroyed || mine !== servicesRead) return;
       if (builtin.status !== "fulfilled") throw builtin.reason;
-      // Without a word from the core about Composio its card is not offered: only what is known is said.
       composio = { ...composio, configured: status.status === "fulfilled" ? status.value.composio_configured : null };
       let managed: StoreService[] = [];
       if (status.status === "fulfilled" && status.value.composio_configured) {
         try {
           managed = (await within(api.connectorsCatalog(), SERVICES_WAIT_MS)).items.map((item) => storePlugin(item, status.value.connectors));
         } catch {
-          // the managed apps are a bonus: the built-in ones are enough to go on
         }
         if (destroyed || mine !== servicesRead) return;
       }
@@ -525,7 +453,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     repaintBody();
     try {
       const result = entry.source ? await api.connectorsConnect(id) : await api.integrationsConnect({ catalog_id: id });
-      // 取消 already stopped the wait: what the login says afterwards is not shown.
       if (waitingService !== id) return;
       if (result.connected) {
         const serverId = "server" in result ? result.server.id : (result.connector?.id ?? `composio:${id}`);
@@ -541,12 +468,10 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (!destroyed && flow.step === "services") repaintBody();
   }
 
-  /** Marks an app added, under the connection it became. */
   function added(id: string, serverId: string): void {
     if (Array.isArray(services)) services = services.map((s) => (s.id === id ? { ...s, server_id: serverId } : s));
   }
 
-  /** An app that asks for the owner's own key or developer app: the store's own form, then the core adds it. */
   async function setUpService(id: string): Promise<void> {
     const entry = Array.isArray(services) ? services.find((s) => s.id === id) : undefined;
     if (!entry || waitingService || (entry.needs !== "key" && entry.needs !== "own_app")) return;
@@ -564,7 +489,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (!destroyed && flow.step === "services") repaintBody();
   }
 
-  /** An app on the owner's own server (n8n): its address and key, typed in its tile, go to the core in one call. */
   async function addServer(): Promise<void> {
     const entry = serverEntry && Array.isArray(services) ? services.find((s) => s.id === serverEntry!.id) : undefined;
     const form = entry ? ownServerForm(entry.id) : null;
@@ -579,7 +503,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       return;
     }
     const token = tokenInput?.value.trim() ?? "";
-    if (tokenInput) tokenInput.value = ""; // the key goes to the core's vault and stays nowhere in the page
+    if (tokenInput) tokenInput.value = "";
     serverEntry = { ...serverEntry!, busy: true };
     serverError = null;
     repaintBody();
@@ -594,7 +518,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (!destroyed && flow.step === "services") repaintBody();
   }
 
-  /** Composio's key: saved by the core, then the store's apps are read again with Composio's among them. */
   async function submitComposioKey(text: string): Promise<void> {
     const typed = text.trim();
     if (!typed || composio.busy) return;
@@ -614,8 +537,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (!destroyed && flow.step === "services") repaintBody();
   }
 
-  // ---------- the abilities ----------
-
   async function loadAbilities(): Promise<void> {
     const [settings] = await Promise.allSettled([api.settingsGet(), abilities.load()]);
     if (destroyed) return;
@@ -631,8 +552,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }
 
-  // ---------- events ----------
-
   function onAppEvent(event: MainEvent): void {
     if (!destroyed) accounts.followEvent(event);
   }
@@ -646,7 +565,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (language) {
       openLanguagePicker(language, UI_LANGUAGES, device().ui_language, (value) => {
         void app.setDevice({ ui_language: value as "zh-TW" | "en" | "ja" })
-          // What is spoken follows the window's language until the person says otherwise; a core that cannot take it leaves the default.
           .then(() => api.settingsSet("languages", dictationLanguagesFor(value)).catch(() => undefined))
           .catch((err) => toaster.info(describeError(err)));
       });
@@ -654,14 +572,12 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
     if (target.closest(".sel")) return;
 
-    // ChatGPT and the command-line accounts: the same controller, and the same buttons, as Settings > Models.
     if (flow.step === "tools" && target.closest("button[data-chatgpt], button[data-cli], button[data-chatgpt-disconnect], button[data-cli-disconnect]")) {
       void accounts.click(target);
       return;
     }
     if (flow.step === "tools" && providers.click(target)) return;
     if (flow.step === "abilities" && abilities.click(target)) return;
-    // The first slime's picker: a tab shows its group in the place the others stand in; a slime is worn at once.
     const picker = flow.step === "slime" ? target.closest<HTMLElement>(".ob-first-picker") : null;
     if (picker) {
       const press = target.closest<HTMLElement>("button");
@@ -687,7 +603,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         void connectService(button.dataset.service ?? "");
         break;
       case "conn-cancel":
-        // The tile stops waiting at once, whether or not the core's login answers its cancel (a store app has none).
         if (!(Array.isArray(services) && services.find((s) => s.id === waitingService)?.source)) void api.integrationsConnectCancel().catch(() => {});
         waitingService = null;
         connectFailed = null;
@@ -730,20 +645,16 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }, { signal });
 
-  // A slime of the guide that is not a choice (the one being made, the ones floating by a title) is pressed to be squished
-  // and nothing more: the press leaves the focus where it is, a name being typed included (slime.css plays the squish).
   root.addEventListener("mousedown", (e) => {
     if (!destroyed && (e.target as Element | null)?.closest?.(".ob-fl, .ob-first-face")) e.preventDefault();
   }, { signal });
 
-  // The key is sent by Enter or 貼上 only, never by leaving the field (see keyfield.ts).
   root.addEventListener("keydown", (e) => {
     if (destroyed) return;
     if (flow.step === "tools" && providers.key(e)) return;
     if (flow.step === "abilities" && abilities.key(e)) return;
     const picker = flow.step === "slime" ? root.querySelector<HTMLElement>(".ob-first-picker") : null;
     if (picker && slimeKeys(picker, e)) { e.preventDefault(); return; }
-    // Enter in the name goes on, as the way on does.
     if (flow.step === "slime" && e.key === "Enter" && !e.isComposing && (e.target as HTMLElement | null)?.id === "ob-first-name") {
       e.preventDefault();
       void next();
@@ -763,7 +674,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       firstName = e.target.value;
       if (ready !== !!cleanName(firstName)) paintFoot();
     }
-    // The search narrows the tiles where they stand: the field keeps its caret, and the page its place.
     if (flow.step === "tools" && e.target.id === "ob-tools-find") {
       toolsQuery = e.target.value;
       const list = root.querySelector<HTMLElement>("[data-ob-tools]");
@@ -776,7 +686,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }, { signal });
   wireKeyField(root, { inputId: "ob-composio-input", pasteSelector: '[data-ob="composio-paste"]', submit: (value) => void submitComposioKey(value), signal });
-  // Enter in an own-server app's address or key adds it, as its 「連接」 does.
   root.addEventListener("keydown", (e) => {
     const target = e.target as HTMLElement | null;
     if (destroyed || e.key !== "Enter" || e.isComposing || (target?.id !== "ob-server-url" && target?.id !== "ob-server-token")) return;
@@ -796,7 +705,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (focus) root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   });
 
-  // What the services step needs is read in the background from the first page, so that it is there when the owner arrives.
   void loadServices();
   render();
 }

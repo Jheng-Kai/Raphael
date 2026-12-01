@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The skill and command editor the details panel and the template review share (member-profile-resources.ts).
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "./api";
 import { setLocale, t } from "./i18n";
@@ -52,7 +51,6 @@ test("Raphael saves command templates through the ordinary resource editor, whic
   vi.mocked(api.membersSkillsList).mockResolvedValue({ skills: [{ id: 9, name: "writer", description: "Write", source: "local:C:/Synthetic/.claude/skills/writer", enabled: true, shared: true }] });
   const skills = mountMemberResources(root, { memberId: 0, tab: "skills", standalone: true });
   await flush();
-  // A skill the team library gives is switched in the library (R-SKILL-17): no row, no switch here.
   expect(root.querySelector('.mp-resource, [data-res="skill-toggle"], [data-res="skill-menu"]')).toBeNull();
   expect(root.textContent).not.toContain("writer");
   expect(root.textContent).toContain(t("members.profile.noSkills"));

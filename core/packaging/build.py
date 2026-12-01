@@ -1,5 +1,3 @@
-"""Build and audit a locked Windows x64 or macOS core, independent of the caller's working directory."""
-
 from __future__ import annotations
 
 import hashlib
@@ -16,9 +14,6 @@ from notices import ADAPTED_LICENSE_FILES, load_source_manifest, write_notices
 CORE = Path(__file__).resolve().parent.parent
 BUNDLE = CORE / "dist" / "raphael-core"
 
-# Build and development leftovers the core never loads: C++ headers, import and static libraries,
-# CMake and pkg-config files, and executables other than the core itself (the OpenCC wheel ships
-# its command-line tools, headers and opencc.lib / marisa.lib, about 8 MB).
 DEVELOPMENT_SUFFIXES = {".lib", ".exp", ".pdb", ".h", ".hpp", ".cmake", ".pc"}
 
 
@@ -27,12 +22,10 @@ def windows(platform: str | None = None) -> bool:
 
 
 def executable(platform: str | None = None) -> str:
-    """The core's executable in the bundle."""
     return "raphael-core.exe" if windows(platform) else "raphael-core"
 
 
 def native_files(platform: str | None = None) -> list[str]:
-    """The native libraries without which the core cannot listen, transcribe or decode audio."""
     if windows(platform):
         return [
             "_internal/python312.dll",
@@ -57,9 +50,6 @@ def platform_machine() -> str:
 
 
 def prompt_files() -> list[str]:
-    """The cleanup prompt and the worked examples of each language, which the core reads at every
-    dictation: every Markdown file of the prompts package. A bundle without one would clean that
-    language with an error."""
     prompts = CORE / "src" / "raphael_core" / "brain" / "prompts"
     return [f"_internal/raphael_core/brain/prompts/{path.name}" for path in sorted(prompts.glob("*.md"))]
 
@@ -83,9 +73,7 @@ def development_file(relative: PurePosixPath) -> bool:
     return (
         suffix in DEVELOPMENT_SUFFIXES
         or (suffix == ".exe" and relative != PurePosixPath("raphael-core.exe"))
-        # OpenCC's command-line tools, which have no suffix on macOS.
         or relative.parts[:4] == ("_internal", "opencc", "clib", "bin")
-        # NumPy's C test helpers (_multiarray_tests.pyd, ...) are imported only by its own tests.
         or (suffix in {".pyd", ".dll", ".so", ".dylib"} and relative.name.split(".")[0].endswith(("_test", "_tests")))
     )
 

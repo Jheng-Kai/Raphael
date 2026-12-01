@@ -1,5 +1,3 @@
-"""Offline connector contracts. Every outbound request stops at an HTTP double."""
-
 import json
 import asyncio
 import contextlib
@@ -202,7 +200,6 @@ async def test_home_calendar_uses_only_enabled_private_google_tool(tmp_path, con
         ]})
 
     router, service, hub, vault = setup_service(tmp_path, conn, respond)
-    # A configured Composio key must not trigger an account refresh from Home.
     vault.set("connectors:composio:key", "private-key")
     if state != "missing":
         await router.call("connectors.google.configure", {"client_id": "desktop", "gmail": "read", "calendar": "read"})
@@ -612,7 +609,6 @@ async def test_failed_sign_in_restores_prior_session_permissions(tmp_path, conn,
     else:
         result = await task
         assert result.get("connected") is not True
-        # A browser that cannot be opened is a named failure of its own, and its message (it may carry the link) is not in it.
         assert result["error"] == ("toolkit_not_allowed" if outcome == "refused" else "browser" if outcome == "browser-error" else outcome.lower())
         assert "private" not in json.dumps(result)
     assert fake.config == before
@@ -704,7 +700,6 @@ async def test_composio_creates_and_upgrades_sessions_with_explicit_account_sele
     assert json.loads(create.content)["multi_account"] == expected
     assert create.headers["x-api-key"] == "ak_private"
 
-    # Simulate an existing session after opening the saved connections in a new core process.
     fake.config.pop("multi_account")
     reopened = ConnectorsService(tmp_path, vault, hub, transport=httpx.MockTransport(fake))
     assert reopened.store.session_id == "trs_test"
@@ -783,7 +778,6 @@ async def test_the_saved_composio_key_is_revealed_to_the_owner_without_waiting_o
     vault.set("connectors:composio:key", "ak_private")
     with caplog.at_level(logging.DEBUG):
         assert await router.call("connectors.reveal_key", {}) == {"key": "ak_private"}
-        # Showing the key never waits behind another connector operation.
         async with service._lock:
             assert await asyncio.wait_for(router.call("connectors.reveal_key", {}), 1) == {"key": "ak_private"}
         await router.call("connectors.set_key", {"key": ""})
@@ -1215,9 +1209,7 @@ async def test_service_switch_preserves_tools_and_updates_offers_without_restart
 
     async def assert_brain_offers(available):
         for speaker in (Speaker(), Speaker(id=7, tools=frozenset()), Speaker(id=8, tools=frozenset({server}))):
-            # API and CLI receive the same fresh production snapshot on each turn.
             snapshot = take_snapshot(hub, speaker=speaker, interactive=True, max_tier=Tier.T3)
-            # Listed (Composio's router) or found with find_tools (any other connection: decision 2).
             reachable = [tool for tool in (snapshot.pool.by_alias.values() if snapshot.pool else ()) if tool.key.startswith(tool_key(server, ""))]
             assert bool(reachable) is (available and speaker.uses_plugin(tool_key(server, names[0])))
             bridge = RaphaelMcp(lambda: snapshot.definitions, None)
@@ -1236,9 +1228,6 @@ async def test_service_switch_preserves_tools_and_updates_offers_without_restart
 
 
 async def test_a_member_given_composio_apps_is_offered_the_router_and_runs_only_their_tools(tmp_path, conn):
-    """#350: a member's switches in its 工具 and the composer's 應用程式 name a Composio app `composio:<toolkit>` and the
-    owner's Google `google`, while their tools share the servers connectors_composio and connectors_google. A member given
-    an app is offered that server's tools, and one execution through Composio reaches only the apps the member was given."""
     from raphael_core.agent.speaker import Speaker
     from raphael_core.background.snapshot import take_snapshot
 
@@ -1256,10 +1245,8 @@ async def test_a_member_given_composio_apps_is_offered_the_router_and_runs_only_
     assert reaches == [frozenset({"composio:gmail"})]
     assert gmail.apps_outside(reaches) == [] and Speaker(id=11).apps_outside(reaches) == []
     assert sheets.apps_outside(reaches) == ["gmail"]
-    # Any other tool reaches only its own server, which `uses_plugin` already judged.
     assert hub.connections_of_call(tool_key("connectors_composio", "COMPOSIO_SEARCH_TOOLS"), {"queries": []}) == []
     assert hub.connections_of_call(tool_key("notion", "update_page"), {"tools": [{"tool_slug": slug}]}) == []
-    # The owner's own Google is one connection, `google`, on its own server.
     google = tool_key("connectors_google", "gmail_send_email")
     assert Speaker(id=12, tools=frozenset({"google"})).uses_plugin(google) and not gmail.uses_plugin(google)
     assert not Speaker(id=12, tools=frozenset({"google"})).uses_plugin(execute)
@@ -1300,7 +1287,6 @@ async def test_catalog_projection_cache_and_missing_managed_oauth(tmp_path, conn
     assert await router.call("connectors.catalog") == catalog
     assert len(fake.requests) == before
     assert (await router.call("connectors.categories"))["items"][0]["id"] == "productivity"
-    # An OAuth service with no shared login is added with the owner's own developer app: asked for, never a dead end.
     assert (await router.call("connectors.connect", {"toolkit": "xero"}))["error"] == "needs_own_app"
 
 
@@ -1333,7 +1319,7 @@ async def test_store_catalog_pages_cache_expiry_and_failed_refresh_are_atomic(tm
     clock[0], mode[0] = 3600, "failed"
     stale = await router.call("connectors.catalog")
     assert stale == {**first, "stale": True}
-    assert len(requests) == 5  # No partial page is cached; no category fetch after a failed page.
+    assert len(requests) == 5
     mode[0] = "protocol"
     assert await router.call("connectors.catalog") == {**first, "stale": True}
     mode[0] = "good"
@@ -1345,7 +1331,6 @@ async def test_store_catalog_pages_cache_expiry_and_failed_refresh_are_atomic(tm
 
 
 async def test_a_store_catalog_fetched_with_a_replaced_key_is_never_kept(tmp_path, conn):
-    # #320: the owner replaces the Composio key while the list of the old key is still on its way.
     gate, keys = asyncio.Event(), []
     async def response(request):
         key = request.headers.get("x-api-key")
@@ -1361,16 +1346,15 @@ async def test_a_store_catalog_fetched_with_a_replaced_key_is_never_kept(tmp_pat
     await asyncio.sleep(0.05)
     assert await router.call("connectors.set_key", {"key": "new"}) == {"configured": True}
     gate.set()
-    await old  # the one who asked gets what it asked for, and nothing more
+    await old
     assert service._store_catalog is None
     assert not (tmp_path / "connectors-catalog.json").exists()
     fresh = await router.call("connectors.catalog")
     assert [item["slug"] for item in fresh["items"]] == ["new-app"]
-    assert keys.count("new") >= 2  # the probe of the new key, then its own list
+    assert keys.count("new") >= 2
 
 
 async def test_a_store_catalog_saved_while_the_key_is_replaced_leaves_no_file(tmp_path, conn):
-    # #320: the key is replaced while the list of the old key is being written to the disk.
     async def response(request):
         if request.url.path.endswith("/categories"):
             return httpx.Response(200, json={"items": []})
@@ -1379,7 +1363,7 @@ async def test_a_store_catalog_saved_while_the_key_is_replaced_leaves_no_file(tm
     vault.set("connectors:composio:key", "old")
     save = service._save_catalog
     def save_while_replaced(result):
-        service._key_generation += 1  # what set_key does for another key, while this thread writes
+        service._key_generation += 1
         service._catalog_path.unlink(missing_ok=True)
         save(result)
     service._save_catalog = save_while_replaced
@@ -1412,7 +1396,6 @@ async def test_store_catalog_survives_a_restart_on_disk_and_answers_before_any_r
     assert json.loads(saved.read_text(encoding="utf-8"))["result"]["items"] == fetched["items"]
     assert "private" not in saved.read_text(encoding="utf-8")
 
-    # A new run (a new service on the same folder, a monotonic clock that restarted) answers from the file at once.
     requests.clear()
     wall[0] += 600
     router, service, hub, vault = setup_service(tmp_path, conn, _catalog_responder(listed, mode, requests), wall=lambda: wall[0])
@@ -1421,7 +1404,6 @@ async def test_store_catalog_survives_a_restart_on_disk_and_answers_before_any_r
     assert again == fetched and requests == []
     assert await router.call("connectors.catalog") == fetched and requests == []
 
-    # Without the key nothing is answered from the file: the old error stays.
     vault.delete("connectors:composio:key")
     assert (await router.call("connectors.catalog"))["error"] == "missing_key"
 
@@ -1432,15 +1414,15 @@ async def test_an_old_saved_store_catalog_answers_at_once_and_is_renewed_after_i
     router, service, hub, vault = setup_service(tmp_path, conn, _catalog_responder(listed, mode, requests), wall=lambda: wall[0])
     vault.set("connectors:composio:key", "private")
     old = await router.call("connectors.catalog")
-    wall[0] += 7200  # two hours later, in a new run
+    wall[0] += 7200
     listed[:] = ["first", "second"]
     requests.clear()
     router, service, hub, vault = setup_service(tmp_path, conn, _catalog_responder(listed, mode, requests, gate), wall=lambda: wall[0])
     router.set_notifier(lambda method, params: notices.append(method))
     vault.set("connectors:composio:key", "private")
-    answer = await asyncio.wait_for(router.call("connectors.catalog"), 2)  # the provider holds its reply
+    answer = await asyncio.wait_for(router.call("connectors.catalog"), 2)
     assert answer == old
-    assert await asyncio.wait_for(router.call("connectors.catalog"), 2) == old  # no second fetch meanwhile
+    assert await asyncio.wait_for(router.call("connectors.catalog"), 2) == old
     await asyncio.sleep(0.05)
     assert len(requests) == 1 and notices == []
     gate.set()
@@ -1464,7 +1446,7 @@ async def test_an_old_saved_store_catalog_that_cannot_be_renewed_says_so_on_the_
     vault.set("connectors:composio:key", "private")
     assert await router.call("connectors.catalog") == old
     await service._catalog_renewal
-    assert notices == []  # nothing changed, and nothing is hidden: the next ask tries again and reports it
+    assert notices == []
     assert await router.call("connectors.catalog") == {**old, "stale": True}
     await service.aclose()
 
@@ -1585,8 +1567,6 @@ async def test_google_revocation_failure_can_be_retried(tmp_path, conn):
 
 
 async def test_google_disconnect_with_a_token_google_no_longer_knows_still_removes_everything(tmp_path, conn):
-    """A private Google connection whose refresh token is dead (its Testing week ran out, the access was removed in the
-    owner's account) answered every disconnect with revocation_failed and could never be removed: Google answers 400."""
     def response(request):
         return httpx.Response(400, json={"error": "invalid_token"})
 
@@ -1605,11 +1585,9 @@ async def test_rpc_exception_messages_are_value_free(tmp_path, conn, caplog):
 
     router, service, hub, vault = setup_service(tmp_path, conn, Platform(), open_browser=browser)
     await router.call("connectors.set_key", {"key": "ak_private"})
-    # A browser that cannot be opened is named (`browser`), and what it said (it may carry the link) is not in the answer.
     result = await router.call("connectors.connect", {"toolkit": "gmail"})
     assert result["error"] == "browser" and not any(x in json.dumps(result) for x in ("ak_", "Bearer ", "refresh_token", "lt_"))
     assert not any(x in caplog.text for x in ("ak_", "Bearer ", "refresh_token", "lt_"))
-    # Any other failure inside an operation is an internal error whose message holds no value.
     vault.set("connectors:composio:key", "ak_private")
     service.vault.get = lambda name: (_ for _ in ()).throw(RuntimeError("ak_private lt_private Bearer secret refresh_token"))
     with pytest.raises(RpcError) as failure:

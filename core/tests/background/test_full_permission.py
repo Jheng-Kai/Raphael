@@ -1,4 +1,3 @@
-"""全部允許: nothing waits for a yes, and what the owner forbade stays forbidden (R-AG-35)."""
 import asyncio
 
 import pytest

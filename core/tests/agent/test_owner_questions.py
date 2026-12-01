@@ -1,4 +1,3 @@
-"""Production conversation and MCP paths transfer the same turn to a durable wait."""
 import asyncio
 import json
 
@@ -22,8 +21,6 @@ async def wired(make_rig, conn, plugins):
 
 
 def later_turn(agent, text="Lunch is at noon."):
-    """A later turn in the chief's conversation that the owner did not write (a routine's report): a question still waits above it.
-    What the owner writes closes the card instead (test_owner_question_card.py)."""
     return agent.history.add(session_id="later", question="", route="answer", prefix="", text=text, status="done", source="routine",
                              conversation_id=agent.service.conversations.main(0))
 
@@ -77,7 +74,6 @@ async def test_background_discovers_app_then_owner_signs_in_and_same_task_resume
         assert view["connectors"][0]["id"] == card.id
         assert view["scope"] == "private"
         def find_mail(**request):
-            # The app's tools are found, not listed (decision 2), before and after the sign-in alike.
             assert not any(item["function"]["name"].endswith("gmail_search") for item in request["tools"])
             return turn("", [call("find_tools", {"query": "gmail search"}, "find-after-sign-in")])
 
@@ -178,9 +174,6 @@ else:
     await connector.cards.aclose()
 
 
-# A fake Claude Code that records each request (`RECORD`). Its first run makes the calls of `CALLS`; each run asks the
-# owner the next question, one per answer of `ANSWERS`, until a request holds them all. Asking a question a second
-# time ends the task with "Asked the owner again."
 ASKING_BRAIN = '''import json, sys, urllib.request
 from pathlib import Path
 user=json.loads(sys.stdin.readline())["message"]["content"]
@@ -211,13 +204,10 @@ else:
 '''
 
 
-# Each wait below spans a run of the fake CLI, a Python process of its own: on a busy machine one takes seconds.
 CLI_RUN_S = 30
 
 
 async def asked_and_answered(agent, background, tmp_path, path, calls, answers=("Wednesday after lunch",)):
-    """Run a CLI task of `path` that makes `calls`, then asks the owner a question for each of `answers` and goes on
-    after each answer; the requests its CLI received."""
     from members.test_cli_brains import fake_brain
     from test_connect_cards import Rig, GoogleFixture
     connector = Rig(tmp_path, agent.conn, GoogleFixture("cli-continuation"))
@@ -251,14 +241,11 @@ async def asked_and_answered(agent, background, tmp_path, path, calls, answers=(
     return [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
 
 
-# Long lookups before the first question: the continuation outgrows any CLI's budget for one request.
 LONG_LOOKUPS = [("find_app", {"query": f"{number} " + "x" * 15000}) for number in range(12)]
 
 
 @pytest.mark.parametrize("path", ["conversation", "background"])
 async def test_an_over_budget_cli_continuation_keeps_the_owners_answer(wired, tmp_path, path):
-    # Length is never a reason to ask the owner again (harness plan, step 3): over its budget, a continued task starts
-    # afresh from a short work record, and the owner's answer leads it.
     from raphael_core.memory.compression import FRESH_CONTEXT_CHARS
     agent, background = wired
     *_, continuation = await asked_and_answered(agent, background, tmp_path, path, LONG_LOOKUPS)
@@ -268,7 +255,6 @@ async def test_an_over_budget_cli_continuation_keeps_the_owners_answer(wired, tm
 
 
 async def test_a_second_answer_over_budget_keeps_the_first(wired, tmp_path):
-    # Each wait carries the steps before it: the work record after the second answer still holds the first.
     agent, background = wired
     *_, last = await asked_and_answered(agent, background, tmp_path, "background", LONG_LOOKUPS,
                                         answers=("Wednesday after lunch", "Room 3"))
@@ -278,7 +264,6 @@ async def test_a_second_answer_over_budget_keeps_the_first(wired, tmp_path):
 
 @pytest.mark.parametrize("path", ["conversation", "background"])
 async def test_a_continued_cli_task_states_its_rules_and_system_prompt_once(wired, tmp_path, path):
-    # The progress rules reach a CLI task once, and its continuation does not carry its system prompt again.
     from raphael_core.agent.narration import CLI_PROGRESS_RULES
     agent, background = wired
     first, *_, continuation = await asked_and_answered(agent, background, tmp_path, path, [("local_time", {})])
@@ -304,7 +289,6 @@ async def test_a_question_answered_after_the_owner_said_more_continues_at_the_en
     if how == "bring":
         moved = (await background.rpc.call("owner_questions.bring", {"id": question["id"]}))["turn_id"]
         assert moved != asked["id"]
-        # Brought again, it stays where it now is.
         assert (await background.rpc.call("owner_questions.bring", {"id": question["id"]}))["turn_id"] == moved
     background.client.replies = [report("Scheduled for Tuesday.")]
     await background.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "Tuesday"})
@@ -331,7 +315,6 @@ async def test_the_chiefs_pending_question_is_available_outside_the_loaded_page(
     assert tuple(saved) == (0, conversation_id)
     later_turn(agent)
     if stored_member is None:
-        # The current schema writes chief turns as 0; shadow it to exercise nullable compatibility rows.
         agent.conn.execute("CREATE TEMP TABLE agent_turns AS SELECT * FROM main.agent_turns")
         agent.conn.execute("UPDATE agent_turns SET member_id=NULL WHERE id=?", (asked["id"],))
     page = await agent.rpc.call("agent.history.list", {"limit": 1, "member_id": 0, "conversation_id": conversation_id})
@@ -405,8 +388,6 @@ async def test_a_background_report_shows_its_card_without_waiting_for_the_owner(
 
 
 async def test_a_background_page_never_asks_the_owner_whether_they_can_see_it(wired):
-    # A card in the conversation read, in English, "The owner can see the page in this
-    # conversation." above 「我完成了」: the sentence the tool gives the model had become the words of a question card.
     agent, background = wired
     origin = agent.history.add(session_id="job", question="Prepare", route="delegate", prefix="", text="",
                                status="running", conversation_id=agent.service.conversations.main())
@@ -416,9 +397,9 @@ async def test_a_background_page_never_asks_the_owner_whether_they_can_see_it(wi
     page = await agent.service.background_owner_tool(task, "show_page", {"title": "Choose", "html": "<button>Pick</button>"})
     assert page.ok and "owner_card" not in page.data
     assert page.data["note"] == "The page is in the conversation as a card. It needs no word from you about it."
-    [card] = agent.service.pages.store.shown_in([origin])[origin]  # the page itself stands in the thread
+    [card] = agent.service.pages.store.shown_in([origin])[origin]
     assert card["id"] == page.data["page_id"]
-    assert not background.service.owner_questions.for_turn(origin)  # and no question card was made of it
+    assert not background.service.owner_questions.for_turn(origin)
     assert "owner can see" not in json.dumps(agent.service._turn_views([agent.history.get(origin)]), ensure_ascii=False)
     await background.service._cancel({"task_id": task_id})
 
@@ -539,8 +520,6 @@ async def test_allow_all_still_asks_what_only_the_owner_knows(wired, client):
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
 async def test_words_sent_while_the_member_works_are_answered_after_it_asks_the_owner(wired, client, monkeypatch, tmp_path, brain):
-    """The member's turn ends with a question for the owner, its loop parked in the background, and never read what the owner
-    wrote meanwhile: those words are a turn of their own at once, and the card still waits (R-QUEUE-10)."""
     from .test_unread_steering import working_cli
     agent, background = wired
     if brain == "cli":

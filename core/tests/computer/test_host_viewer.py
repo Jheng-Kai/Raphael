@@ -1,5 +1,3 @@
-"""The real loopback relay with fake CDP, plus the opt-in native Chrome journey."""
-
 import asyncio
 import base64
 import json
@@ -93,8 +91,6 @@ async def expect_eventually(predicate):
 async def host_frames(client, base):
     async with client.stream("GET", base + "host-frames") as feed:
         assert feed.status_code == 200
-        # Like the canvas page's reader, keep the iterator alive while sending control and input requests.
-        # Finalizing a one-shot iterator closes the HTTP connection and releases the viewer's lease.
         async with aclosing(feed.aiter_lines()) as lines:
             yield lines
 
@@ -278,7 +274,6 @@ async def test_host_viewer_gate_and_handback_use_the_same_tab(tmp_path):
                 assert viewer.host_peers[next(iter(sockets))][1] is session
                 assert (await viewer.control({**owner, "held": True}))["control"] == "owner"
                 assert (await client.get(base + "control")).json() == {"held": True}
-            # An actual disconnect drops input authority. Only an explicit Done can resume the request.
             await expect_eventually(lambda: not session.sockets and not viewer.owners)
             assert not finished and not browser.held
             async with host_frames(client, base) as lines:
@@ -346,7 +341,6 @@ async def test_idle_screencast_starts_and_restarts_with_a_screenshot(tmp_path):
 
 
 async def test_the_owner_answers_a_dialog_in_the_view_only_while_holding_the_tab(tmp_path):
-    # A headless Chrome never draws a JavaScript dialog: the view shows it, and the owner answers it under the lease (#336).
     viewer, browser = host_viewer(tmp_path)
     cdp = browser.cdp = Cdp(browser)
     cdp.socket = SimpleNamespace(port=12345)
@@ -378,8 +372,6 @@ async def test_the_owner_answers_a_dialog_in_the_view_only_while_holding_the_tab
 
 
 async def test_the_owner_signs_in_and_chooses_files_in_the_view_only_while_holding_the_tab(tmp_path):
-    # Chrome hands over the site's sign-in prompt and the page's file chooser instead of drawing them: the view shows
-    # them, and the owner answers them under the lease, the user name and password going to Chrome alone.
     viewer, browser = host_viewer(tmp_path)
     cdp = browser.cdp = Cdp(browser)
     cdp.socket = SimpleNamespace(port=12345)
@@ -408,7 +400,6 @@ async def test_the_owner_signs_in_and_chooses_files_in_the_view_only_while_holdi
             auth, chooser = model["auth"], model["chooser"]
             assert (auth["origin"], auth["realm"], chooser["mode"]) == ("https://intranet.example.test", "Staff", "single")
             sign_in = {"action": "auth", "auth": auth["auth_id"], "accept": True, "username": "staff", "password": "s3cret"}
-            # Only a name's last part is kept: a path in it never leads out of the folder the copy goes to.
             files = {"action": "upload", "chooser": chooser["chooser_id"],
                      "files": [{"stored_id": "a1b2", "name": "../../Invoice.pdf"}]}
             assert await post(**sign_in) == 403 and await post(**files) == 403
@@ -431,7 +422,6 @@ async def test_the_owner_signs_in_and_chooses_files_in_the_view_only_while_holdi
             assert placed.is_relative_to(browser.profile / "uploads")
             model = (await client.get(base + "host-browser")).json()
             assert "auth" not in model and "chooser" not in model
-            # A chooser the owner closes leaves the page without files.
             browser._event("Page.fileChooserOpened", {"frameId": "f", "mode": "selectMultiple", "backendNodeId": 8},
                            tab.session)
             assert await post(action="chooser", chooser=tab.chooser["chooser_id"]) == 204 and tab.chooser is None
@@ -762,7 +752,7 @@ async def test_native_static_chrome_reconnect_and_toolbar_without_control(tmp_pa
             headers = {"Origin": viewer.origin}
             async with httpx.AsyncClient(trust_env=False, timeout=5) as client:
                 for attempt in ("start", "reconnect"):
-                    await asyncio.sleep(0.5)  # Let the static page finish painting before attachment.
+                    await asyncio.sleep(0.5)
                     before = perf_counter()
                     async with asyncio.timeout(1), host_frames(client, base) as lines:
                         frame = await frame_for(lines, tab, (1280, 900))
@@ -832,7 +822,7 @@ async def test_native_chrome_frames_and_owner_input(tmp_path):
                 await viewer.aclose()
             finally:
                 await browser.aclose()
-                await asyncio.sleep(0.1)  # Chrome's connections to the test site end; their transports close
+                await asyncio.sleep(0.1)
 
 
 @pytest.mark.skipif(chrome_executable() is None or bool(os.environ.get("CI")), reason="Google Chrome is unavailable or this is CI")
@@ -927,7 +917,7 @@ def windows_on_desktop(pid, desktop=None):
             visible.append(window)
         return True
 
-    input_desktop = None if desktop else user.OpenInputDesktop(0, False, 0x0041)  # READOBJECTS | ENUMERATE
+    input_desktop = None if desktop else user.OpenInputDesktop(0, False, 0x0041)
     try:
         assert desktop or input_desktop, c.get_last_error()
         assert user.EnumDesktopWindows(desktop or input_desktop, visit, 0), c.get_last_error()
@@ -938,8 +928,6 @@ def windows_on_desktop(pid, desktop=None):
 
 
 def windows_on_screen(pid):
-    """How many windows macOS shows on a screen for a process. Only each window's owner is read, which needs no screen
-    recording permission."""
     import ctypes as c
     import ctypes.util
 
@@ -954,17 +942,17 @@ def windows_on_screen(pid):
     foundation.CFDictionaryGetValue.restype = c.c_void_p
     foundation.CFDictionaryGetValue.argtypes = [c.c_void_p, c.c_void_p]
     foundation.CFNumberGetValue.restype = c.c_bool
-    foundation.CFNumberGetValue.argtypes = [c.c_void_p, c.c_long, c.c_void_p]  # CFNumberType is a CFIndex
+    foundation.CFNumberGetValue.argtypes = [c.c_void_p, c.c_long, c.c_void_p]
     foundation.CFRelease.argtypes = [c.c_void_p]
     owner = c.c_void_p.in_dll(graphics, "kCGWindowOwnerPID").value
-    windows = graphics.CGWindowListCopyWindowInfo(1, 0)  # kCGWindowListOptionOnScreenOnly
+    windows = graphics.CGWindowListCopyWindowInfo(1, 0)
     assert windows
     try:
         found = 0
         for index in range(foundation.CFArrayGetCount(windows)):
             value = foundation.CFDictionaryGetValue(foundation.CFArrayGetValueAtIndex(windows, index), owner)
             number = c.c_int64()
-            if value and foundation.CFNumberGetValue(value, 4, c.byref(number)) and number.value == pid:  # SInt64
+            if value and foundation.CFNumberGetValue(value, 4, c.byref(number)) and number.value == pid:
                 found += 1
         return found
     finally:
@@ -1001,8 +989,6 @@ async def test_native_headed_chrome_streams_off_the_owner_desktop(tmp_path):
                     interactive, foreground = windows_on_desktop(pid)
                     assert private and not interactive and foreground not in private
                 elif headless_chrome():
-                    # A Mac runs it with no window at all (#308), and the page still sees the ordinary Chrome of a Mac.
-                    # (Chrome's product string says Chrome/ in its headless mode too, so the screen is asked instead.)
                     assert windows_on_screen(browser.process.pid) == 0
                     brands = await browser.command(tab, "Runtime.evaluate", {
                         "expression": "navigator.userAgentData.brands.map(brand => brand.brand).join()", "returnByValue": True})

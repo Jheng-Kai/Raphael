@@ -1,5 +1,3 @@
-"""Bounded, credential-safe HTTP for explicitly selected tool backends."""
-
 import asyncio
 import json
 
@@ -11,7 +9,6 @@ MAX_RESPONSE_BYTES = 24 * 1024 * 1024
 
 
 def response_failure(status, raw=b''):
-    """Classify bounded provider error codes without forwarding remote text or secrets."""
     try:
         error = json.loads(raw).get('error', {})
         code = error.get('code') or error.get('type') if isinstance(error, dict) else None

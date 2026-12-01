@@ -1,5 +1,3 @@
-"""Tests for the policy: which tools may run at once, and what must be answered with a yes first."""
-
 import uuid
 
 import pytest
@@ -48,9 +46,6 @@ def open_one(confirmations, tool="write", session="s1", turn=1, tier=Tier.T2, la
     return confirmations.open(session, turn, Action(tool, {"text": "x"}), tier, language)
 
 
-# --- the tiers -----------------------------------------------------------------------------------
-
-
 def test_the_tiers_run_from_reading_to_what_cannot_be_undone():
     assert [tier.name for tier in Tier] == ["T0", "T1", "T2", "T3"]
     assert Tier.T0 < Tier.T1 < Tier.T2 < Tier.T3
@@ -91,11 +86,8 @@ def test_the_registry_can_be_grown_but_not_a_tool_registered_twice(registry):
     registry.register("copy", Tier.T2)
     assert registry.tier("copy") is Tier.T2
     with pytest.raises(ValueError):
-        registry.register("copy", Tier.T0)  # a tool cannot be made safer by registering it again
+        registry.register("copy", Tier.T0)
     assert registry.tier("copy") is Tier.T2
-
-
-# --- the approval --------------------------------------------------------------------------------
 
 
 def test_an_approval_cannot_be_made_by_hand():
@@ -109,11 +101,11 @@ def test_an_approval_lets_its_own_action_run_and_no_other(registry, confirmation
     pending = open_one(confirmations, "write")
     other = open_one(confirmations, "write", turn=2)
     approval = confirmations.resolve(pending.id, True).approval
-    registry.check(pending.action, approval)  # the action it was given for
+    registry.check(pending.action, approval)
     with pytest.raises(NotApproved):
-        registry.check(other.action, approval)  # not an action that looks the same
+        registry.check(other.action, approval)
     with pytest.raises(NotApproved):
-        registry.check(Action("write", {"text": "x"}), approval)  # nor an equal one made anew
+        registry.check(Action("write", {"text": "x"}), approval)
     with pytest.raises(NotApproved):
         registry.check(Action("burn"), approval)
 
@@ -125,12 +117,9 @@ def test_an_approval_that_is_not_one_is_refused(registry):
         registry.check(Action("write"), True)  # type: ignore[arg-type]
 
 
-# --- opening a confirmation ----------------------------------------------------------------------
-
-
 def test_a_confirmation_has_a_uuid_the_tier_and_ten_minutes(confirmations):
     pending = open_one(confirmations, tier=Tier.T3, session="s9", turn=42, language="ja")
-    assert str(uuid.UUID(pending.id)) == pending.id  # a uuid
+    assert str(uuid.UUID(pending.id)) == pending.id
     assert (pending.session_id, pending.turn_id, pending.tier, pending.language) == (
         "s9",
         42,
@@ -146,16 +135,13 @@ def test_every_confirmation_has_an_id_of_its_own(confirmations):
     assert len(ids) == 50
 
 
-# --- answering it --------------------------------------------------------------------------------
-
-
 def test_yes_approves_the_action_once(confirmations):
     pending = open_one(confirmations)
     result = confirmations.resolve(pending.id, True)
     assert result.outcome is Outcome.APPROVED
     assert result.pending is pending
     assert isinstance(result.approval, Approval)
-    again = confirmations.resolve(pending.id, True)  # a second yes does not run it a second time
+    again = confirmations.resolve(pending.id, True)
     assert again.outcome is Outcome.UNKNOWN and again.approval is None
 
 
@@ -164,7 +150,7 @@ def test_no_denies_it_and_gives_no_approval(confirmations):
     result = confirmations.resolve(pending.id, False)
     assert result.outcome is Outcome.DENIED and result.pending is pending
     assert result.approval is None
-    assert confirmations.resolve(pending.id, True).outcome is Outcome.UNKNOWN  # gone
+    assert confirmations.resolve(pending.id, True).outcome is Outcome.UNKNOWN
 
 
 @pytest.mark.parametrize("confirm_id", ["", "nope", "00000000-0000-0000-0000-000000000000", None, 5])
@@ -181,9 +167,6 @@ def test_a_yes_for_one_confirmation_does_not_approve_another(confirmations):
     assert confirmations.resolve(second.id, False).outcome is Outcome.DENIED
 
 
-# --- ten minutes ------------------------------------------------------------------------------
-
-
 def test_a_yes_within_ten_minutes_counts(confirmations, clock):
     pending = open_one(confirmations)
     clock.now += CONFIRM_TIMEOUT_S - 0.1
@@ -195,9 +178,8 @@ def test_a_yes_after_ten_minutes_is_too_late_and_gives_no_approval(confirmations
     clock.now += CONFIRM_TIMEOUT_S
     result = confirmations.resolve(pending.id, True)
     assert result.outcome is Outcome.EXPIRED
-    assert result.pending is pending  # the language it was asked in is known
+    assert result.pending is pending
     assert result.approval is None
-    # Still too late the second time, and never a yes.
     assert confirmations.resolve(pending.id, True).outcome is Outcome.EXPIRED
 
 
@@ -213,9 +195,9 @@ def test_sweeping_takes_out_the_confirmations_that_ran_out_and_leaves_the_others
     old = open_one(confirmations, turn=1)
     clock.now += CONFIRM_TIMEOUT_S - 10
     young = open_one(confirmations, turn=2)
-    clock.now += 11  # The old question has expired while the new one is still live.
+    clock.now += 11
     assert confirmations.sweep() == [old]
-    assert confirmations.sweep() == []  # once
+    assert confirmations.sweep() == []
     assert confirmations.resolve(old.id, True).outcome is Outcome.EXPIRED
     assert confirmations.resolve(young.id, True).outcome is Outcome.APPROVED
 
@@ -228,10 +210,7 @@ def test_the_confirmations_that_ran_out_are_remembered_only_so_far(confirmations
         open_one(confirmations, turn=number)
         clock.now += CONFIRM_TIMEOUT_S + 1
         confirmations.sweep()
-    assert confirmations.resolve(first.id, True).outcome is Outcome.UNKNOWN  # forgotten, not yes
-
-
-# --- cancelling ----------------------------------------------------------------------------------
+    assert confirmations.resolve(first.id, True).outcome is Outcome.UNKNOWN
 
 
 def test_cancelling_a_session_denies_its_confirmations_and_only_those(confirmations):
@@ -239,7 +218,7 @@ def test_cancelling_a_session_denies_its_confirmations_and_only_those(confirmati
     also_mine = open_one(confirmations, session="s1", turn=2)
     theirs = open_one(confirmations, session="s2", turn=3)
     assert confirmations.cancel_session("s1") == [mine, also_mine]
-    assert confirmations.resolve(mine.id, True).outcome is Outcome.UNKNOWN  # no yes comes late
+    assert confirmations.resolve(mine.id, True).outcome is Outcome.UNKNOWN
     assert confirmations.resolve(theirs.id, True).outcome is Outcome.APPROVED
     assert confirmations.cancel_session("s1") == []
 
@@ -281,15 +260,12 @@ def test_one_yes_lets_an_action_run_once(registry, confirmations):
     approval = confirmations.resolve(pending.id, True).approval
     registry.check(pending.action, approval)
     with pytest.raises(NotApproved):
-        registry.check(pending.action, approval)  # not a second time
-
-
-# --- a yes is for one digest (P08c) --------------------------------------------------------------
+        registry.check(pending.action, approval)
 
 
 def test_the_digest_is_of_the_tool_and_exactly_what_it_is_given():
     one = Action("write", {"to": "a@b.c", "subject": "hi"})
-    assert one.digest == action_digest("write", {"subject": "hi", "to": "a@b.c"})  # the order does not matter
+    assert one.digest == action_digest("write", {"subject": "hi", "to": "a@b.c"})
     assert one.digest != Action("write", {"to": "a@b.c", "subject": "ho"}).digest
     assert one.digest != Action("burn", {"to": "a@b.c", "subject": "hi"}).digest
     assert len(one.digest) == 64 and int(one.digest, 16) >= 0
@@ -306,11 +282,11 @@ def test_inputs_changed_after_the_question_never_use_the_yes(registry, confirmat
     action = Action("write", args)
     pending = confirmations.open("s1", 1, action, Tier.T2, "en")
     approval = confirmations.resolve(pending.id, True).approval
-    args["text"] = "something else"  # the inputs change between the question and the call
+    args["text"] = "something else"
     with pytest.raises(NotApproved):
         registry.check(action, approval)
-    assert approval.spent is False  # refused, not used up
-    args["text"] = "x"  # put back, it is what was said yes to
+    assert approval.spent is False
+    args["text"] = "x"
     registry.check(action, approval)
 
 
@@ -334,7 +310,7 @@ def test_a_replayed_yes_finds_nothing(confirmations, registry):
 def test_a_core_that_started_again_has_no_questions_so_an_old_yes_finds_nothing(clock):
     before = Confirmations(clock)
     pending = open_one(before)
-    after = Confirmations(clock)  # the questions live in memory only
+    after = Confirmations(clock)
     assert after.resolve(pending.id, True, pending.digest).outcome is Outcome.UNKNOWN
 
 
@@ -346,7 +322,7 @@ def test_a_question_nobody_sits_at_waits_thirty_minutes_not_ten(confirmations, c
     assert confirmations.sweep() == [attended]
     clock.now += UNATTENDED_WAIT_S - CONFIRM_TIMEOUT_S - 2
     result = confirmations.resolve(unattended.id, True, unattended.digest)
-    assert result.outcome is Outcome.APPROVED  # 1799 s: still in time
+    assert result.outcome is Outcome.APPROVED
     late = confirmations.open("s1", 3, Action("write", {"text": "y"}), Tier.T2, "en", wait_s=UNATTENDED_WAIT_S)
     clock.now += UNATTENDED_WAIT_S
     expired = confirmations.resolve(late.id, True, late.digest)

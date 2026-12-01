@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// A connection that stopped working (connection-lost.ts, R-ACCT-04): one toast an app, its one button signs in again.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { warnConnectionLost } from "./connection-lost";
 import { setLocale } from "./i18n";

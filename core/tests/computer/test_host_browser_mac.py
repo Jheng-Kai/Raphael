@@ -1,5 +1,3 @@
-"""Raphael's Chrome on a Mac runs with no window (#308): headless, and still the ordinary Chrome of a Mac to a page."""
-
 import asyncio
 import ctypes
 import os
@@ -43,12 +41,10 @@ def test_a_mac_starts_chrome_headless_with_the_user_agent_of_its_ordinary_chrome
     assert version == "136.0.7103.114"
     arguments = window_arguments(version, (1728, 1117))
     assert arguments[0] == "--headless=new"
-    # The Mac's own screen, never headless Chrome's 800 × 600 under a larger window.
     assert arguments[1] == "--screen-info={0,0 1728x1117}"
     assert arguments[2] == ("--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
                             "(KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36")
     assert not any("--window-position" in argument for argument in arguments)
-    # Without a version it is still headless, and the page-side override is skipped.
     assert window_arguments("", (1728, 1117)) == ["--headless=new", "--screen-info={0,0 1728x1117}"]
 
 
@@ -74,7 +70,6 @@ def test_elsewhere_chrome_keeps_its_window_far_off_every_screen(monkeypatch):
     ("linux", None, ["marker", "about:blank"]),
 ])
 def test_only_a_headless_chrome_starts_on_the_marker_page_alone(monkeypatch, system, headed, pages):
-    # Headless Chrome exits at once on two command-line pages; a windowed Chrome keeps its unowned blank tab.
     monkeypatch.setattr(host_browser.sys, "platform", system)
     if headed is None:
         monkeypatch.delenv("RAPHAEL_MAC_HEADED", raising=False)
@@ -86,8 +81,6 @@ def test_only_a_headless_chrome_starts_on_the_marker_page_alone(monkeypatch, sys
 @pytest.mark.skipif(os.name == "nt", reason="Windows starts Chrome on a desktop of its own (DesktopChrome)")
 @pytest.mark.parametrize(("system", "headed", "pages"), [("darwin", None, 1), ("darwin", "1", 2), ("linux", None, 2)])
 async def test_a_headless_chrome_starts_on_one_page_because_it_quits_on_two(monkeypatch, tmp_path, system, headed, pages):
-    # Given two pages, headless Chrome exits at once ("Multiple targets are not supported in headless mode"), so Raphael
-    # Chrome could not start on a Mac. A windowed Chrome keeps its blank tab, which holds it open after the last member tab.
     monkeypatch.setattr(host_browser.sys, "platform", system)
     if headed is None:
         monkeypatch.delenv("RAPHAEL_MAC_HEADED", raising=False)

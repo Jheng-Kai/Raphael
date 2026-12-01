@@ -11,7 +11,6 @@ import {
 const scripts = dirname(fileURLToPath(import.meta.url));
 const fixtureDirectory = join(scripts, "..", ".test-cache", "release-notices-tests");
 const temporaryRoots = [];
-// `rustc --print cfg --target x86_64-pc-windows-msvc`, kept here so the tests need no Rust toolchain.
 const windowsX64Cfg = [
   'debug_assertions', 'panic="unwind"', 'target_abi=""', 'target_arch="x86_64"', 'target_endian="little"',
   'target_env="msvc"', 'target_family="windows"', 'target_feature="sse2"', 'target_has_atomic="64"',
@@ -121,7 +120,6 @@ describe("release notice collection", () => {
 
   it("neither requires nor lists dev-only npm packages, whatever their license files or repository URL", () => {
     const test = fixture();
-    // The jsdom case that blocked a release: a test-only package with no license file and an ssh repository.
     const directory = test.node("dev-only", "1.0.0", {}, { dev: true });
     write(join(directory, "package.json"), JSON.stringify({ name: "dev-only", version: "1.0.0", repository: "ssh://git@github.com/fixture/dev-only.git" }));
     test.node("dev-optional", "1.0.0", {}, { devOptional: true });
@@ -134,7 +132,6 @@ describe("release notice collection", () => {
     expect(result.records).toEqual([]);
     expect(result.text).not.toContain("dev-only");
 
-    // The same package fails closed as soon as it is no longer a dev-only dependency.
     test.lock.packages["node_modules/dev-only"].dev = false;
     test.saveLock();
     expect(() => collectReleaseNotices(test.options)).toThrow("Frontend dev-only@1.0.0");
@@ -146,7 +143,6 @@ describe("release notice collection", () => {
     test.node("rolldown", "1.0.0", {}, { dev: true });
     expect(collectReleaseNotices(test.options).records.map((record) => record.name)).toEqual(["vite"]);
 
-    // The allowlist does not weaken the shipped-package checks: Vite must be installed and licensed.
     rmSync(join(vite, "LICENSE"));
     expect(() => collectReleaseNotices(test.options)).toThrow("Frontend vite@8.3.4: no license text");
     rmSync(vite, { recursive: true });
@@ -160,11 +156,9 @@ describe("release notice collection", () => {
     test.rust("build-only", "1", {}, { depKinds: [{ kind: "build", target: null }] });
     test.rust("dev-only", "1", {}, { depKinds: [{ kind: "dev", target: null }] });
     test.rust("build-and-normal", "1", undefined, { depKinds: [{ kind: "build", target: null }, normal] });
-    // cargo --filter-platform keeps an edge when ANY kind matches: here only the build edge does.
     test.rust("linux-normal-windows-build", "1", {}, { depKinds: [{ kind: null, target: 'cfg(target_os = "linux")' }, { kind: "build", target: "cfg(windows)" }] });
     test.rust("other-triple", "1", {}, { depKinds: [{ kind: null, target: "aarch64-pc-windows-msvc" }] });
     test.rust("this-triple", "1", undefined, { depKinds: [{ kind: null, target: "x86_64-pc-windows-msvc" }] });
-    // A build tool's own normal dependencies are build tools too.
     test.rust("build-tool-child", "1", {}, { connected: false });
     test.metadata.resolve.nodes.find((node) => node.id === "build-only@1").deps.push({ pkg: "build-tool-child@1", dep_kinds: [normal] });
 
@@ -380,8 +374,6 @@ describe("version-pinned upstream license supplements", () => {
       for (const file of entry.files) {
         expect(createHash("sha256").update(readFileSync(join(directory, file.file))).digest("hex")).toBe(file.sha256);
         expect(file.sourceUrl).toMatch(/^https:\/\//);
-        // A text taken from elsewhere (the license steward, or the later upstream commit that added the
-        // missing file) is backed by the license declaration at the published crate's own commit.
         if (!file.sourceUrl.includes(entry.gitCommit)) expect(entry.evidenceUrl).toContain(entry.gitCommit);
       }
     }
@@ -453,19 +445,16 @@ describe("pinned binary and ported components", () => {
         expect(file.sourceUrl).toMatch(/^https:\/\//);
       }
     }
-    // The adapted code has a short attribution; the release manifest retains the pinned revision.
     const handy = manifest.components[0];
     expect(handy.files[0].sourceUrl).toContain("/9e57a0d7929fcc6417ea0d6e54c1b57f62635edd/");
     for (const source of ["clipboard.rs", "windows.rs"]) {
       expect(readFileSync(join(scripts, "..", "src-tauri", "src", "paste", source), "utf8"))
         .toContain("Adapted from Handy (MIT); see app/scripts/release-licenses.");
     }
-    // webview2-com-sys ships the static loader; the pinned SDK is the one its library file comes from.
     const webview = manifest.components[1];
     expect(webview.requiresCrate).toEqual({ name: "webview2-com-sys", version: "0.39.1" });
     expect(webview.files[0].archiveSha256).toMatch(/^[a-f0-9]{64}$/);
     expect(webview.usage).toContain("89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8");
-    // The vendored brand marks are CC0 and pinned to the commit of the release they were taken from.
     const icons = manifest.components[2];
     expect(icons.license).toBe("CC0-1.0");
     expect(icons.usage).toContain("trademarks of their owners");

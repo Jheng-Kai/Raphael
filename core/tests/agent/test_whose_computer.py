@@ -1,12 +1,3 @@
-"""R-COMP-OWN-01: 「用你的電腦開…」 is the member's own computer, never the owner's PC.
-
-Said into the overlay (Alt+Space), 「用你的電腦開…」 meant Raphael's own computer, but the voice
-router took 「開」 as the fixed command that opens things and opened the page on their own PC, with an empty reply. A quick
-request that names the member's computer goes to the member's turn; the shortcut, when it runs, says what it did; a request
-that names neither computer is the owner's PC's, the quick question's default, and asks nothing. Fakes only: no model, no PC,
-no Docker.
-"""
-
 import pytest
 
 from raphael_core.agent.persona import PHRASES
@@ -18,12 +9,8 @@ from raphael_core.agent.device import StartApp
 from .test_service import did, make_rig, site  # noqa: F401
 
 
-# --- the words -------------------------------------------------------------------------------------------------------
-
-
 @pytest.fixture(autouse=True)
 def windows_phrases(monkeypatch):
-    """The questions here are checked in the Windows phrases on any system (a Mac's says "this Mac")."""
     monkeypatch.setattr("raphael_core.system_words.MAC", False)
 
 
@@ -49,24 +36,18 @@ def test_a_request_that_names_the_owners_pc_is_the_owners(text):
     "用電腦開 YouTube", "幫我用電腦打開這個網頁", "open it on the computer", "launch Spotify on a computer", "パソコンでYouTubeを開いて",
 ])
 def test_a_request_that_names_no_ones_computer_is_left_to_the_router(text):
-    # The owner's PC is a quick question's default (R-PC-01): a computer with no one's name on it is that one.
     assert whose_computer(text) is None
-
-
-# --- a quick request ---------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("text", ["用你的電腦開 YouTube", "用你自己的電腦打開 youtube.com", "open YouTube on your own computer"])
 async def test_a_quick_request_for_the_members_computer_skips_the_shortcut_and_the_model_picks(with_own_computer, client, text):
-    # The shortcut can only open things on the owner's PC, so it is skipped; the turn holds both computers and the model
-    # reads the owner's words (R-PC-01): nothing in the code takes the owner's PC away.
     rig, hub = with_own_computer
     await hub.prepare(0)
     client.chats = [chat("Opening it.", ("computer__vm_exec", {"command": "echo opening"})), chat('{"text":"Opened."}')]
     result = await rig.ask(text)
     assert result["status"] == "done" and result["text"] != ""
-    assert client.decide_calls == []  # the fast router was never asked: it could have picked the owner-PC command
-    assert not rig.actions.calls  # nothing was opened on the owner's PC
+    assert client.decide_calls == []
+    assert not rig.actions.calls
     rig.host.execute.assert_not_awaited()
     offered = names(client.chat_calls[0]["tools"])
     assert {"computer__browser_open", "computer__vm_exec", "open", "local__local_exec"} <= offered
@@ -88,14 +69,13 @@ async def test_the_member_that_has_no_computer_says_so_and_still_does_not_borrow
 async def test_the_owners_own_pc_still_opens_the_page_when_the_owner_says_so_and_says_so_back(make_rig, client, actions, text):
     rig = make_rig()
     client.decisions.append(decision("command", "open"))
-    client.replies.append(site("https://youtube.com/", "YouTube"))  # what the model finds for a name the words do not give whole
+    client.replies.append(site("https://youtube.com/", "YouTube"))
     result = await rig.ask(text, language="zh-TW" if "電腦" in text or "打開" in text else "en")
     assert did(actions) == [("open_url", "https://youtube.com/")]
     assert result["status"] == "done" and "youtube" in result["text"].casefold()
 
 
 async def test_a_quick_request_to_the_owner_pc_is_still_the_owners_to_ask_for(make_rig, client, actions):
-    # The rule is unchanged: only a quick question reaches this PC, and nothing here widens it.
     rig = make_rig()
     client.decisions.append(decision("command", "open"))
     client.replies.append(site("https://youtube.com/", "YouTube"))
@@ -111,7 +91,7 @@ async def test_the_shortcut_says_in_one_line_what_it_did(make_rig, client, actio
     result = await rig.ask("open youtube.com", language=language)
     assert result["text"] == line == PHRASES[language].opened.format(target="youtube.com")
     [turn] = await rig.turns()
-    assert turn["text"] == line  # the history says it too, not an empty turn
+    assert turn["text"] == line
 
 
 async def test_an_app_that_was_opened_is_named_as_the_start_menu_names_it(make_rig, client, actions):
@@ -123,12 +103,8 @@ async def test_an_app_that_was_opened_is_named_as_the_start_menu_names_it(make_r
     assert result["text"] == "Opened Calculator on your computer."
 
 
-# --- the default ------------------------------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("text", ["用電腦開 youtube.com", "open youtube.com on the computer"])
 async def test_a_request_that_names_no_ones_computer_opens_on_the_owners_pc_without_a_question(make_rig, client, actions, text):
-    # The owner's PC is a quick question's default for what is seen too (R-PC-01): nothing asks which computer.
     rig = make_rig()
     client.decisions.append(decision("command", "open"))
     client.replies.append(site("https://youtube.com/", "YouTube"))

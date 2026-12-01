@@ -1,5 +1,3 @@
-"""The chat preview RPC uses bounded public fetches and never the browser's cookies."""
-
 import asyncio
 
 import httpx

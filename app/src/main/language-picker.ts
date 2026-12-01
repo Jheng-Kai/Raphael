@@ -1,16 +1,13 @@
-// The window's language, chosen from a short list that searches itself once there are many. Each language says its own name in its own script; its English name helps the search.
 import { t } from "./i18n";
 import { closeMenu, esc, ico, openPopover } from "./ui";
 import { findsName } from "./find-match";
 
 export interface LanguageChoice { value: string; label: string; english?: string }
 
-/** More than this many languages and the list gets a search field. */
 const SEARCH_FROM = 8;
 
 const fold = (text: string): string => text.normalize("NFKC").toLocaleLowerCase();
 
-/** The quiet button that opens the picker: a globe, the language's own name and a chevron. */
 export function languageButtonHTML(languages: readonly LanguageChoice[], current: string, attrs: string): string {
   const shown = languages.find(language => language.value === current) ?? languages[0];
   return `<button type="button" class="btn lang-btn" aria-haspopup="menu" aria-expanded="false"${attrs} aria-label="${esc(`${t("settings.059")}: ${shown?.label ?? ""}`)}">` +

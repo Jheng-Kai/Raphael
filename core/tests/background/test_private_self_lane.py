@@ -1,5 +1,3 @@
-"""Long work starts in the speaker's existing private conversation, on its selected brain."""
-
 import json
 from dataclasses import replace
 
@@ -147,7 +145,6 @@ async def test_private_chat_can_move_video_into_its_own_real_worker_lane(make_ri
     generation = SimpleNamespace(providers=SimpleNamespace(media_choices=lambda kind:
         [{"reference": "@chosen:movie", "media": ["video"]}] if kind == "video" else []),
         make=AsyncMock(return_value={"model": "@chosen:movie", "cost_usd": 0, "id": "synthetic-video"}))
-    # Production places the per-member computer adapter between integrations and media.
     monkeypatch.setattr(rig.plugins.hub, "offered_for", lambda member: rig.plugins.hub.offered(), raising=False)
     tools = GenerationTools(rig.plugins.hub, generation, rig.conn)
     rig.service._gate = ToolGate(tools, conn=rig.conn, now_ms=rig.wall)

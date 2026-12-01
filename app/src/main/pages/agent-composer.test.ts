@@ -13,7 +13,7 @@ describe("the composer", () => {
     expect(sendsOnEnter(key({}))).toBe(true);
     expect(sendsOnEnter(key({ shiftKey: true }))).toBe(false);
     expect(sendsOnEnter(key({ isComposing: true }))).toBe(false);
-    expect(sendsOnEnter(key({ keyCode: 229 }))).toBe(false); // the IME's own Enter
+    expect(sendsOnEnter(key({ keyCode: 229 }))).toBe(false);
     expect(sendsOnEnter(key({ key: "a" }))).toBe(false);
   });
 
@@ -24,7 +24,6 @@ describe("the composer", () => {
     expect(typedQuestion(" \n ")).toBeNull();
     expect(typedQuestion("字".repeat(TYPED_MAX_CHARS))).not.toBeNull();
     expect(typedQuestion("字".repeat(TYPED_MAX_CHARS + 1))).toBeNull();
-    // the app's own limit is the same (commands.rs)
     const commands = readFileSync(path.resolve(import.meta.dirname, "..", "..", "..", "src-tauri", "src", "commands.rs"), "utf8");
     expect(commands).toContain(`pub const TYPED_MAX_CHARS: usize = ${TYPED_MAX_CHARS.toLocaleString("en").replace(/,/g, "_")};`);
   });

@@ -1,6 +1,3 @@
-"""Fixtures for the members' tests: the members' service on the suite's database `conn`, with a
-background worker that notes what it is handed, a real memory and a local folder of its own."""
-
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -12,7 +9,6 @@ from raphael_core.memory.service import MemoryService
 from raphael_core.router import Router as RpcRouter
 
 TZ = timezone(timedelta(hours=8))
-# 23 October 2026, 08:59 in Taipei: a minute before a routine at nine.
 NOW_MS = int(datetime(2026, 10, 23, 8, 59, tzinfo=TZ).timestamp() * 1000)
 
 
@@ -25,9 +21,6 @@ class Wall:
 
 
 class FakeBackground:
-    """The background worker as the members' service uses it: what it was handed, and the tasks
-    written down as the real one writes them (so that a turn can be tied to one)."""
-
     def __init__(self, conn):
         self.conn = conn
         self.store = TaskStore(conn)

@@ -10,12 +10,9 @@ const setup = (texts: string[] = ["third", "second", "first"]) => {
   bindComposerHistory(input, sent);
   return { sent };
 };
-/** The owner typing: the browser changes the words without the page writing them, so no write of the page is involved. */
 const typeText = (value: string, caret = value.length): void => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, value); input.setSelectionRange(caret, caret); input.dispatchEvent(new Event("input", { bubbles: true })); };
-/** A key press; `await flush()` after the first ArrowUp, which reads the history. */
 const press = (key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
   const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
-  // A key an input method handles reports keyCode 229; the constructor of a test DOM does not take it from the init.
   if (init.keyCode !== undefined) Object.defineProperty(event, "keyCode", { value: init.keyCode });
   input.dispatchEvent(event);
   return event;
@@ -91,7 +88,6 @@ test("an input method composing owns the keys, and so do modifiers, a selection 
   expect(press("ArrowUp").defaultPrevented).toBe(false);
   input.setSelectionRange(0, 0);
   openMenu(input, [{ value: "a", label: "a" }], "", () => {});
-  // The menu's own handler takes the arrow: it moves the focus to its last item, and the history is not read.
   press("ArrowUp");
   expect(document.activeElement).not.toBe(input);
   closeMenu();

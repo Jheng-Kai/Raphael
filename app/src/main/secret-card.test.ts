@@ -22,7 +22,6 @@ const turn = (over: Partial<AgentTurn> = {}): AgentTurn => ({
 });
 
 const LOOK: TurnLook = { face: () => "<i></i>" };
-// The words as read: a tag is a space, except between the clauses of a line, which a comma joins.
 const visible = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/(?<=[，、]) /g, "").trim();
 const actions = (html: string): string[] => [...html.matchAll(/data-act="([^"]+)"/g)].map(match => match[1]);
 
@@ -35,7 +34,6 @@ describe("a secret card", () => {
     expect(host.querySelector('[data-act="card-resume"]')).not.toBeNull();
     const footer = host.querySelector("footer.card-actions");
     expect(footer?.querySelector('[data-act="card-resume"]')).not.toBeNull();
-    // Putting it away is the × at the card's top right, not a 「關閉」 beside the action.
     expect(footer?.querySelector("[data-card-failed-close]")).toBeNull();
     expect(host.querySelector(".card-head [data-card-failed-close]")).not.toBeNull();
     expect(host.querySelector("input")).toBeNull();
@@ -50,7 +48,6 @@ describe("a secret card", () => {
     expect(html).toContain('autocomplete="off"');
     expect(html).toContain('class="btn sm pri" data-act="card-save" data-card="k1" disabled');
     expect(html).toContain(">安全儲存</button>");
-    // The field draws no characters: no value is ever put into the markup.
     expect(html).not.toMatch(/\bvalue=/);
     expect(html).toContain(`placeholder="${t("card.keyField")}"`);
   });
@@ -87,7 +84,6 @@ describe("a secret card", () => {
     expect(visible(secretCardHTML(card({ state: "failed", error: "unheard-of" })))).toContain(t("card.keyVault"));
     expect(visible(secretCardHTML(card({ state: "expired" })))).toContain("已逾時，這項工作沒有繼續");
     expect(visible(secretCardHTML(card({ state: "cancelled" })))).toContain("已停止，這項工作沒有繼續");
-    // Left behind when the owner wrote again: its name and a quiet pill, no form.
     const skipped = secretCardHTML(card({ state: "cancelled", error: "skipped" }));
     expect(visible(skipped)).toBe("Notion 未回答");
     expect(skipped).not.toContain("<input");
@@ -145,7 +141,6 @@ describe("a card drawn again", () => {
     expect(fresh.value).toBe("gsk-typed-by-the-test");
     expect(after.querySelector<HTMLButtonElement>('[data-act="card-save"]')!.disabled).toBe(false);
     restore();
-    // Nothing of it is in the markup: the characters live in the field only.
     expect(after.innerHTML).not.toContain("gsk-typed-by-the-test");
     expect(before.innerHTML).not.toContain("gsk-typed-by-the-test");
   });
@@ -221,7 +216,6 @@ describe("a key for a program in a member's computer", () => {
     expect(html).toContain('class="btn sm pri" data-act="card-save" data-card="k1" disabled');
     expect(html).not.toMatch(/\bvalue=/);
     expect(html).toContain("data-key-card");
-    // It is no connection: nothing of a connection's plug or a program's own mark.
     expect(html).not.toContain(t("cards.keyWhy"));
     expect(html).not.toContain("連結");
   });
@@ -230,7 +224,6 @@ describe("a key for a program in a member's computer", () => {
     document.body.innerHTML = secretCardHTML(key());
     expect(document.querySelector("[data-secret-plain], .sc-plain, input[type=checkbox]")).toBeNull();
     expect(document.querySelector("[data-secret-hint]")).toBeNull();
-    // The title says what the key is for, and the purpose is no second line under it.
     expect(visible(secretCardHTML(key())).split("價格腳本要呼叫模型").length).toBe(2);
   });
 
@@ -250,7 +243,6 @@ describe("a key for a program in a member's computer", () => {
     expect(head.lastElementChild?.textContent?.trim()).toBe("");
     expect(document.querySelector(".card-heading .card-status")?.textContent).toBe(t("cards.inputWaiting"));
     expect(document.querySelector(".card-actions")).toBeNull();
-    // A saved key has nothing to take back.
     document.body.innerHTML = secretCardHTML(key({ state: "saved" }), true);
     expect(document.querySelector('[data-act="cancel-secret-turn"]')).toBeNull();
   });
@@ -260,11 +252,9 @@ describe("a key for a program in a member's computer", () => {
     const work = turn({ question: "", route: "worker", source: "worker", status: "running", peer_id: 1, member_id: 1, secrets: [key()], owner_questions: [waiting] });
     document.body.innerHTML = turnHTML(work, emptyTimelineState(), false, LOOK);
     const card = document.querySelector('[data-secret-card="k1"]')!;
-    // The × closes the card in the core, which answers the waiting question too: one press, both settled.
     expect(card.querySelector('.card-head > .btn.icon[data-card-close]')?.getAttribute("data-card-close")).toBe("k1");
     expect(document.querySelector(".cc-actions")).toBeNull();
     expect([...document.querySelectorAll("button")].filter(button => !button.closest(".conversation-card, .message-actions") && button.textContent?.trim())).toEqual([]);
-    // A question whose card this turn does not draw still keeps its own way out.
     document.body.innerHTML = turnHTML({ ...work, secrets: [] }, emptyTimelineState(), false, LOOK);
     expect(document.querySelector('.cc-actions [data-owner-answer="cancel"]')).not.toBeNull();
   });

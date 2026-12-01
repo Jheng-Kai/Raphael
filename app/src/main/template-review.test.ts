@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A template reviewed as separate pages: a first page of who it is and three rows that open
-// pages; a page has a back arrow and its title; each part reads in full.
 import { describe, expect, test } from "vitest";
 import type { MemberTemplate } from "./member-templates";
 import { reviewPageHTML } from "./template-review";

@@ -1,5 +1,3 @@
-"""Offline OAuth, rotating credentials and public Responses through the production loop."""
-
 import asyncio
 import base64
 import hashlib
@@ -127,8 +125,6 @@ class Rig:
             body = json.loads(request.content)
             self.body_checks.append(body)
             assert body["store"] is False and body["stream"] is True
-            # A conversation (no key, or one named by its session, as Codex sends it) keeps its reasoning;
-            # a one-off call with a fixed key does not.
             if "prompt_cache_key" not in body or request.headers.get("session-id"):
                 assert body["include"] == ["reasoning.encrypted_content"]
             else:
@@ -160,7 +156,6 @@ async def rig(conn, signing_key):
 
 
 def sse(output=(), *, event="response.completed", code=None, closing_output=False, input_tokens=10):
-    """The stream as the plan endpoint really sends it (seen live): the items, then an empty `output`."""
     response = {"status": "completed", "model": "chosen-model", "output": list(output) if closing_output else [],
                 "usage": {"input_tokens": input_tokens, "output_tokens": 3}}
     if code:
@@ -235,14 +230,12 @@ async def test_identity_validation_rejects_invalid_claims(rig, claims):
 
 @pytest.mark.parametrize("ahead", [3, 120])
 async def test_a_computer_clock_behind_the_identity_server_still_signs_in(rig, ahead):
-    """A token is issued on OpenAI's clock and read on the owner's: seen live, the owner's ran 3 s behind."""
     rig.claim_changes = {"iat": int(time.time()) + ahead}
     status = await rig.sign_in()
     assert status["signed_in"] and status["plan_scope_granted"]
 
 
 async def test_a_renewal_on_a_clock_behind_keeps_the_account_signed_in(rig):
-    """Seen live: at the start of the app a renewal failed this check and the account was signed out."""
     await rig.sign_in()
     rig.expire()
     rig.refresh_identity = True
@@ -520,9 +513,6 @@ async def test_streamed_tool_round_trip_through_real_narrated_loop(rig):
 
 
 async def test_a_long_job_on_the_plan_shrinks_on_the_plan_with_no_other_key_and_stays_well_formed(rig):
-    """The summary goes to the owner's sign-in, not to OpenRouter. Reasoning goes with the rounds it belongs to,
-    and what is left is what the API takes: no call without its output, no item id bound to a reasoning item
-    that is gone. The stream is scripted: nothing here has met the real API."""
     await rig.sign_in()
     size = 14
 
@@ -543,7 +533,7 @@ async def test_a_long_job_on_the_plan_shrinks_on_the_plan_with_no_other_key_and_
         body = json.loads(request.content)
         rig.body_checks.append(body)
         rig.requests.append(request)
-        if "tools" not in body:  # the summary call: no tools, the same sign-in
+        if "tools" not in body:
             answers["summaries"] += 1
             return sse([message(summary)])
         answers["rounds"] += 1
@@ -816,7 +806,6 @@ async def test_reasoning_continuity_is_kept_only_for_the_guarded_conversation(ri
 
 
 async def test_a_named_conversation_is_its_own_cache_key_and_session_as_codex_sends_them(rig):
-    # Codex (core/src/client.rs, requests/headers.rs): ChatGPT derives cache affinity from the session-id header.
     await rig.sign_in()
     rig.auth.model_rows = [{"id": "chosen-model", "reasoning_efforts": ["low"]}]
     rig.responses = [sse([message("Text")])]
@@ -855,7 +844,6 @@ async def test_a_busy_service_is_asked_again_and_is_not_a_plan_that_cannot_be_ch
         await chat_once(rig)
     failed = classify(error.value)
     assert failed.kind == "server" and failed.transient
-    # The plan's own word that it cannot be checked is still that.
     rig.responses = [httpx.Response(503, json={"error": {"code": "subscription_sharing_usage_unavailable"}})]
     with pytest.raises(OpenRouterError) as error:
         await chat_once(rig)
@@ -915,7 +903,6 @@ async def test_rpc_errors_preserve_safe_protocol_metadata_and_credentials(rig, c
 
 
 def slow_sse(*parts):
-    """A plan stream whose body arrives in parts; a number is a wait, in seconds, before the next part."""
     async def body():
         for part in parts:
             if isinstance(part, (int, float)):
@@ -1034,7 +1021,6 @@ async def test_a_plan_conversation_that_does_not_fit_is_told_apart(rig):
 
 
 async def test_reasoning_items_and_reasoning_written_into_the_answer_are_not_the_reply(rig):
-    """The stream is scripted: nothing here has met the real API."""
     await rig.sign_in()
     thought = "I should check the price before answering."
     summary = {"type": "reasoning", "id": "rs", "summary": [{"type": "summary_text", "text": thought}], "encrypted_content": "enc"}
@@ -1055,7 +1041,6 @@ async def test_reasoning_items_and_reasoning_written_into_the_answer_are_not_the
 
 
 async def test_chatgpts_models_are_listed_from_the_last_reading_until_they_are_read_again(rig):
-    # Signed in and read once, then a new run: the list in memory is empty, the kept one answers at once.
     await rig.router.call("chatgpt.sign_in", {"timeout_s": 2})
     await rig.router.call("chatgpt.models", {})
     rig.auth.model_rows = []

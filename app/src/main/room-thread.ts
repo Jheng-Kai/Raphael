@@ -22,7 +22,6 @@ import type { AppContext, MembersList, RoomMessage } from "./types";
 import { roomOrder } from "./room-order";
 import { copyButton, esc, headerCloseButton, toaster } from "./ui";
 
-/** One side thread, carried by the existing room worker and composer. */
 export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void): Promise<() => void> {
   const opener = document.activeElement;
   const result = await api.core<{ thread_id: number }>("rooms.thread_open", { room_id: roomId, message_id: messageId });
@@ -95,7 +94,6 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     if (!button) return;
     event.stopPropagation();
     if (button.dataset.act === "attachment-open") { void api.openAttachment(button.dataset.id ?? "").catch(error => toaster.info(describeError(error))); return; }
-    // A member's picture is copied as the picture itself (R-UI-156).
     if (button.dataset.act === "copy-picture") {
       const picture = pictureIdAt(button);
       if (picture) void copyButton(button, () => copyPicture(() => api.core<{ mime: string; data: string }>("attachments.get", { id: picture }))).catch(error => toaster.info(describeError(error)));

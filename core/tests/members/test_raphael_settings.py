@@ -1,5 +1,3 @@
-"""The first Bot uses the member settings contract without pinning its localized name."""
-
 import json
 import sqlite3
 from types import SimpleNamespace
@@ -75,7 +73,6 @@ async def test_mixed_request_commits_all_settings_and_one_change_event(rig):
     assert SettingsStore(rig.conn).get("raphael_draft_first") is False
 
 
-# The window may name and dress the first Bot (its name and slime are the owner's); its role is the chief's, never typed there.
 @pytest.mark.parametrize("patch", [{"unexpected": 1}, {"role": "Pinned"}, {"avatar": "file:x.png"}, {"name": "  "}, {"notify": 1}, {"draft_first": "yes"},
     {"tools": "srv-1"}, {"tools": ["bad\x00id"]}, {"instructions": "x" * 2001}, {"personality": "x" * 2001},
     {"cover_position": 20}, {"cover": "pattern:dots", "cover_position": 20}])
@@ -235,7 +232,6 @@ async def test_invalid_cover_positions_preserve_image_and_other_settings(rig, bu
     identifier = 0 if builtin else (await rig.call("members.create", {"name": "Keep"}))["member"]["id"]
     original = (await rig.call("members.set_cover", upload(identifier)))["member"]["cover"]
     with pytest.raises(RpcError) as caught:
-        # Direct handler reaches the cover validator even for non-JSON finite numbers.
         await rig.service._update({"id": identifier, "personality": "Not saved", "cover_position": value})
     assert caught.value.code == INVALID_PARAMS and caught.value.data["kind"] == "cover"
     view = next(item for item in (await rig.call("members.list"))["members"] if item["id"] == identifier)

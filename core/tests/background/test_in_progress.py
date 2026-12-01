@@ -1,6 +1,3 @@
-"""Tests for a call that was under way when the core ended (it leaves a step that says so), the
-tool calls of every earlier attempt of a rerun, and telling the app after it is listening."""
-
 import pytest
 
 from harness_kit import Clock, CrashPoint, InjectedCrash
@@ -162,14 +159,13 @@ async def test_a_plugin_call_is_a_step_from_the_moment_it_is_sent(make_rig, call
     await until(lambda: "slow" in calls)
     tools = [s for s in rig.steps(task_id) if s.kind == "tool"]
     assert [(s.tool, s.server, s.outcome) for s in tools] == [("slow", "Notes", "in_progress")]
-    # the conversation view is not shown a step that has not ended
     rig.service.attach_turn(task_id, 99)
     _, shown = rig.service.tasks_for_turns([99])[99]
     assert [s["outcome"] for s in shown if s["kind"] == "tool"] == []
     await rig.rpc.call("worker.cancel", {})
-    await until(lambda: rig.task(task_id).state == "cancelled")  # a stop says nothing: no report to wait for (R-STOP-01)
+    await until(lambda: rig.task(task_id).state == "cancelled")
     tools = [s for s in rig.steps(task_id) if s.kind == "tool"]
-    assert [s.outcome for s in tools] == ["cancelled"]  # one step, not two
+    assert [s.outcome for s in tools] == ["cancelled"]
 
 
 async def test_a_call_that_ends_updates_its_step(make_rig):
@@ -191,7 +187,7 @@ async def test_a_call_left_in_progress_by_a_crash_is_cut_off_when_the_core_start
     store = first.service._store
     store.start(task_id)
     store.add_step(task_id, kind="tool", tool="send_email", server="Gmail", outcome="in_progress")
-    second = make_rig()  # the process was killed: nothing ended that step
+    second = make_rig()
     assert [s.outcome for s in second.steps(task_id)] == ["cancelled"]
     second.client.replies = [report("Redone.")]
     await second.rpc.call("worker.rerun", {"task_id": task_id})
@@ -292,9 +288,6 @@ async def test_a_loop_in_the_chain_of_reruns_ends(make_rig):
     assert rig.service._earlier_attempt(task) == []
 
 
-# --- telling the app once it listens ------------------------------------------------------------
-
-
 async def test_the_report_of_an_interrupted_task_is_said_when_the_shell_asks_not_at_hello(
     make_rig, conn
 ):
@@ -326,9 +319,9 @@ async def test_a_rerun_may_repeat_a_lookup_but_not_a_call_that_changed_something
     user = rig.client.chat_calls[0]["messages"][1]["content"]
     block = user.split("<previous_attempt>")[1].split("</previous_attempt>")[0]
     assert "Notes / look: ok [read-only]" in block
-    assert "Notes / note: ok\n" in block + "\n"  # a call that changed something has no such mark
-    assert "Elsewhere / mystery: ok\n" in block + "\n"  # a tool not known counts as one that changes
-    assert "read-only" in block.split("Notes / look")[0]  # the model is told what the mark means
+    assert "Notes / note: ok\n" in block + "\n"
+    assert "Elsewhere / mystery: ok\n" in block + "\n"
+    assert "read-only" in block.split("Notes / look")[0]
     assert rig.task(result["task_id"]).rerun_of == first
 
 

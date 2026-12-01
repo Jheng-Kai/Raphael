@@ -1,13 +1,3 @@
-"""R-PC-01, R-PC-02 and R-PC-06: what of the owner's own PC each turn reaches.
-
-A quick question (Alt+Space) has the owner's whole PC, its screen included: the run on the desktop, the fixed commands that
-open, lock, copy and change the volume, the fast router's shortcuts and the local commands, and the member's own computer
-beside them for when the owner's words name it. Every other turn (typed or said into a conversation, Raphael's or a
-member's, a room, a phone, a task, a routine) runs hidden commands on the owner's PC with the card and shows nothing on its
-screen: no desktop, no fixed command, no router, and a command that would open something there is refused in every
-permission mode. Fakes only: no model, no PC, no Docker.
-"""
-
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -55,13 +45,9 @@ def test_a_member_snapshot_never_exposes_desktop_tools_in_api_cli_or_background(
     assert not PC_TOOLS.intersection(snapshot.catalog())
     assert {"local__local_exec", "local__local_job"} <= snapshot.listed()
 
-# What shows things on the owner's screen or drives it: the run on the desktop and the fixed commands.
 PC_TOOLS = {"computer", *COMMANDS}
-# The hidden commands on the owner's PC, every turn's and task's with the card.
 LOCAL = {"local__local_exec", "local__local_job"}
-# Words of the quick question's own rules, which no other prompt carries.
 QUICK_WORDS = ("The owner's PC (quick question)", "default for everything")
-# What every prompt says of the owner's PC.
 HIDDEN = "Commands may run hidden on the owner's PC (local__local_exec) with the owner's approval."
 MODES = ["ask", "direct", "plan", "bypass"]
 
@@ -84,9 +70,6 @@ def rig_with_pc(make_rig, conn, **more):
 
 def ask(rig, session, text="Open Chrome on my computer and check my CPU", **more):
     return rig.call("agent.ask", {"session_id": session, "text": text, "ui_language": "en", "member_id": 0, **more})
-
-
-# --- the lists -----------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("owner_screen", [False, True])
@@ -123,9 +106,6 @@ def test_every_mode_lists_the_hidden_commands_and_nothing_of_the_screen_for_a_ta
         assert not set(snapshot.catalog()) & PC_TOOLS
 
 
-# --- an ordinary turn, whole ---------------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("where", ["typed", "said into a conversation", "telegram"])
 async def test_an_ordinary_turn_has_the_hidden_commands_and_nothing_it_tries_reaches_the_owners_screen(make_rig, client, conn, mode, where):
@@ -144,14 +124,12 @@ async def test_an_ordinary_turn_has_the_hidden_commands_and_nothing_it_tries_rea
     system = prompt_of(first)
     assert HIDDEN in system
     assert not [word for word in QUICK_WORDS if word in system]
-    assert client.decide_calls == []  # no fast router: it could pick a command or a run on the desktop
+    assert client.decide_calls == []
     rig.host.execute.assert_not_awaited()
     assert not rig.actions.calls
     results = [message["content"] for message in client.chat_calls[-1]["messages"] if message["role"] == "tool"]
-    # What the finder returned is nothing of the owner's screen either.
     [finder] = [text for text in results if 'tool="find_tools"' in text]
     assert not [name for name in ("lock_screen", "volume_up", "open_url", '"computer"') if name in finder]
-    # Every try was refused, none of them ran, and the two commands were sent to the member's own computer.
     assert len([text for text in results if 'status="error"' in text]) >= len(tries) - 1
     assert len([text for text in results if "your own computer" in text]) == 2
 
@@ -189,8 +167,6 @@ async def test_a_command_that_would_open_something_is_refused_by_the_door_under_
 
 
 def test_the_local_tools_door_asks_the_services_question():
-    # One question for both doors: a request marked quick that was not asked at this computer (a phone, a resumed task)
-    # never shows anything on the owner's screen, even by a call that names a command under 全部允許.
     from raphael_core.agent.permissions import AT_THIS_COMPUTER
     from raphael_core.agent.service import _AT_THIS_COMPUTER
     from raphael_core.computer.local_tools import ask_context
@@ -202,9 +178,6 @@ def test_the_local_tools_door_asks_the_services_question():
     assert all(ask_context(asked(source))[4] for source in ("voice", "overlay", "app"))
     assert not any(ask_context(request)[4] for request in (asked("telegram"), asked("connector"), asked("discord"),
                                                            asked("app", quick=False), asked("overlay", nested=True)))
-
-
-# --- a quick question -----------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
@@ -240,16 +213,12 @@ async def test_a_quick_question_is_still_routed_by_the_fast_router_and_may_run_a
 
 @pytest.mark.parametrize("mode,runs", [("ask", False), ("direct", False), ("plan", False), ("bypass", True)])
 async def test_a_quick_question_keeps_the_rule_it_had_for_a_local_command(make_rig, client, conn, mode, runs):
-    # Unchanged: no card can be shown in a quick question, so a command runs only where nothing waits for a yes.
     rig = rig_with_pc(make_rig, conn)
     rig.settings.set("action_mode", mode)
     client.chats = [chat("Checking.", ("local__local_exec", {"command": "Get-Process"})), chat('{"text":"Done."}')]
     result = await ask(rig, "quick", source="app", destination="quick", conversation_id=rig.service.conversations.main(0))
     assert result["status"] == "done"
     assert rig.host.execute.await_count == (1 if runs else 0)
-
-
-# --- what is seen goes to the member's own computer -------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -290,8 +259,6 @@ async def test_open_chrome_on_my_computer_in_an_ordinary_thread_goes_to_the_memb
 
 
 async def test_a_quick_question_offers_the_owners_pc_beside_the_members_own_computer(with_own_computer, client):
-    # The owner's PC is the default; the member's own computer is there for when the owner's words name it. Both are
-    # offered and the model picks: nothing in the code matches the words to take one away.
     rig, hub = with_own_computer
     await hub.prepare(0)
     client.chats = [chat('{"text":"Done."}')]

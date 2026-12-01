@@ -1,5 +1,3 @@
-"""The release packaging scripts in core/packaging, without PyInstaller or a frozen build."""
-
 import importlib.util
 import json
 import re
@@ -13,7 +11,6 @@ PACKAGING = Path(__file__).resolve().parents[1] / "packaging"
 
 
 def load_script(name: str):
-    """Import core/packaging/<name>.py under a module name of its own."""
     spec = importlib.util.spec_from_file_location(f"raphael_packaging_{name}", PACKAGING / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -25,9 +22,7 @@ def notices():
     return load_script("notices")
 
 
-# The platforms the core is built on, as sys.platform names them: each has a source manifest of its own.
 SYSTEMS = ("win32", "darwin")
-# What the Windows manifest pins; the macOS one also pins the python-build-standalone release.
 WINDOWS_PINS = {"python", "openssl", "expat", "libmpdec", "opencc", "soxr", "soundfile", "libsndfile"}
 
 
@@ -45,7 +40,6 @@ def test_each_platform_has_its_own_source_manifest(notices):
     assert notices.SOURCE_MANIFESTS == {"win32": "sources.json", "darwin": "sources-macos.json"}
     assert notices.manifest_name("win32") == "sources.json"
     assert notices.manifest_name("darwin") == "sources-macos.json"
-    # Any other platform keeps the Windows manifest, as before there was a macOS one.
     assert notices.manifest_name("linux") == "sources.json"
 
 
@@ -81,7 +75,6 @@ def test_the_shipped_binary_components_have_notices(notices):
     manifest = notices.load_source_manifest("win32")
     components = {item["component"]: item for item in manifest["licenses"] if "component" in item}
     assert {"OpenSSL 3.5.8", "libffi 3.4.2", "Expat 2.8.3", "libmpdec 2.5.1", "marisa-trie 0.3.1"} <= set(components)
-    # The binaries that carry them, so a reader can tell what each text is for.
     assert "libcrypto-3-x64.dll" in components["OpenSSL 3.5.8"]["shipped_in"]
     assert "libffi-8.dll" in components["libffi 3.4.2"]["shipped_in"]
     assert "pyexpat.pyd" in components["Expat 2.8.3"]["shipped_in"]
@@ -92,18 +85,15 @@ def test_the_shipped_binary_components_have_notices(notices):
 def test_the_macos_runtime_and_wheel_components_have_notices(notices):
     manifest = notices.load_source_manifest("darwin")
     components = {item["component"]: item for item in manifest["licenses"] if "component" in item}
-    # python-build-standalone links these into libpython3.12.dylib instead of shipping DLLs and .pyd files.
     runtime = {"OpenSSL 3.5.8", "libffi 3.4.8", "Expat 2.8.4", "libmpdec 4.0.0", "bzip2 1.0.8",
                "liblzma (XZ Utils) 5.8.3", "SQLite 3.53.1"}
     assert runtime <= set(components)
     for name in runtime:
         assert components[name]["shipped_in"].startswith("libpython3.12.dylib, linked in statically"), name
-    # The macOS build of libsndfile carries other codec versions than the Windows DLL.
     assert {"libsndfile 1.2.2", "libopus 1.4", "libogg 1.3.5", "libvorbis 1.3.7", "libFLAC 1.4.3", "LAME 3.100",
             "marisa-trie 0.3.1"} <= set(components)
     assert "_soundfile_data/libsndfile_arm64.dylib" in components["libsndfile 1.2.2"]["shipped_in"]
     assert "opencc_clib.cpython-312-darwin.so" in components["marisa-trie 0.3.1"]["shipped_in"]
-    # Nothing in it names a Windows binary.
     text = json.dumps(manifest)
     assert not re.search(r"\.(?:dll|pyd)\b", text), re.findall(r"\S+\.(?:dll|pyd)\b", text)
 
@@ -173,13 +163,12 @@ def test_the_notice_text_says_where_the_lgpl_source_is(notices, system, manifest
 @pytest.fixture(scope="module")
 def build():
     with pytest.MonkeyPatch.context() as patch:
-        patch.syspath_prepend(str(PACKAGING))  # build.py imports its sibling notices.py by name
+        patch.syspath_prepend(str(PACKAGING))
         return load_script("build")
 
 
 @pytest.fixture
 def bundle(build, tmp_path):
-    """A frozen core that has every required file and nothing else."""
     for name in build.required_files():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -194,7 +183,6 @@ def test_a_bundle_with_the_required_files_passes_the_audit(build, bundle):
 
 
 def test_the_audit_requires_every_pinned_license_text(build, bundle):
-    # The libffi text of this platform's manifest: 3.4.2 on Windows, 3.4.8 on macOS.
     libffi = next(name for name in build.required_files() if name.startswith("_internal/licenses/upstream/libffi-"))
     (bundle / libffi).unlink()
 
@@ -218,8 +206,6 @@ def test_the_audit_requires_every_adapted_code_notice(build, bundle, name):
 
 
 def test_the_audit_requires_the_cleanup_prompt_and_every_language_of_examples(build, bundle):
-    # The cleanup reads these at each dictation: the prompt, and the examples of each language the
-    # settings offer (a bundle without one would clean that language with an error, not silently).
     prompts = PACKAGING.parent / "src" / "raphael_core" / "brain" / "prompts"
     required = {name.rsplit("/", 1)[1] for name in build.required_files() if "/brain/prompts/" in name}
     assert required == {path.name for path in prompts.glob("*.md")}
@@ -231,7 +217,6 @@ def test_the_audit_requires_the_cleanup_prompt_and_every_language_of_examples(bu
 
 @pytest.fixture
 def generated(notices, system, manifest, monkeypatch, tmp_path):
-    """The notices write_notices generates for a platform, from fake distributions and a fake runtime."""
     packaging = tmp_path / "packaging"
     packaging.mkdir()
     monkeypatch.setattr(notices, "__file__", str(packaging / "notices.py"))
@@ -242,7 +227,6 @@ def generated(notices, system, manifest, monkeypatch, tmp_path):
     ))
     python = tmp_path / "python"
     monkeypatch.setattr(notices.sys, "base_prefix", str(python))
-    # Beside python.exe on Windows; python-build-standalone keeps it in lib/python3.12 on macOS.
     license_file = notices.python_license(system)
     assert license_file.relative_to(python).as_posix() == (
         "lib/python3.12/LICENSE.txt" if system == "darwin" else "LICENSE.txt")
@@ -275,7 +259,6 @@ def test_generated_notices_ship_only_the_texts_of_their_own_platform(notices, sy
     assert own in upstream and other not in upstream
     assert listed <= upstream
     assert upstream.isdisjoint(notices.other_platform_files(system))
-    # Everything else in licenses/ still ships, as it did before there was a macOS manifest.
     assert upstream == {path.name for path in notices.LICENSES.iterdir()} - notices.other_platform_files(system)
     for item in manifest["licenses"]:
         assert f"upstream/{item['file']}" in text
@@ -284,7 +267,7 @@ def test_generated_notices_ship_only_the_texts_of_their_own_platform(notices, sy
 
 def test_generated_notices_describe_the_binaries_of_their_platform(generated, system):
     text = (generated / "THIRD_PARTY_NOTICES.txt").read_text(encoding="utf-8")
-    notice = text.split("\n" + "=" * 72, 1)[0]  # what Raphael wrote, before the copied license texts
+    notice = text.split("\n" + "=" * 72, 1)[0]
     if system == "darwin":
         assert "python-build-standalone 20260901" in notice
         assert "libsndfile_arm64.dylib" in notice and "cmake/onnxruntime-osx-arm64.cmake" in notice
@@ -349,7 +332,6 @@ def fake_distributions(notices, monkeypatch, requires):
 
 
 def test_an_extra_that_a_requirement_asks_for_brings_in_what_it_needs(notices, monkeypatch):
-    # mcp asks for "pyjwt[crypto]": pyjwt then needs cryptography, which it does not alone.
     fake_distributions(
         notices,
         monkeypatch,

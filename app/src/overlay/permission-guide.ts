@@ -1,14 +1,12 @@
 import { ICON } from "../main/icon-set";
 import { isUiLocale, setLocale, t } from "../main/i18n";
 
-/** What the native window sends the card: the app's name as System Settings lists it, the owner's language and theme. */
 export interface GuideShown {
   revision: number;
   name: string;
   language: string;
   theme?: string;
 }
-/** The app tile's place in the card, in CSS pixels (points) from the card's top left. */
 export interface GuideTile { x: number; y: number; width: number; height: number }
 export interface GuideActions {
   layout(revision: number, width: number, height: number, tile: GuideTile): Promise<unknown>;
@@ -17,10 +15,6 @@ export interface GuideActions {
 
 const icon = (name: keyof typeof ICON): string => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 
-/**
- * The card under System Settings while the owner gives Raphael a permission (R-PRIV-AX-02). It says to drag the app
- * into the list and turn its switch on, and reports where its tile is: the native window drags the app from there.
- */
 export function permissionGuide(root: HTMLElement, actions: GuideActions) {
   const text = root.querySelector<HTMLElement>(".guide-text")!;
   const name = root.querySelector<HTMLElement>(".guide-name")!;

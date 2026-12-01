@@ -1,4 +1,3 @@
-"""Side thread context includes its root and excludes room and sibling discussions."""
 import pytest
 from raphael_core.protocol import RpcError
 from .test_rooms import rooms, create  # noqa: F401

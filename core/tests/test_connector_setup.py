@@ -1,6 +1,3 @@
-"""Adding an app of the store that asks for more than a sign-in: the owner's own key, or a developer app of
-their own. Every request stops at an HTTP double of Composio; the keys below are made up for the tests."""
-
 import json
 import logging
 
@@ -51,8 +48,6 @@ TOOLKITS = {
 
 
 class Store(Platform):
-    """Composio with a store of several kinds of app, and the key and developer-app paths of adding one."""
-
     def __init__(self, *, reject=False):
         super().__init__(["ACTIVE"])
         self.reject, self.auth_configs, self.accounts, self.deleted, self.linked = reject, {}, {}, [], ""
@@ -96,7 +91,6 @@ class Store(Platform):
             self.accounts[ident] = body
             return httpx.Response(201, json={"id": ident, "status": "ACTIVE"})
         if path == "/connected_accounts" and method == "GET" and self.accounts:
-            # What Composio lists: the accounts made here, each with the time it was made (ca_N, N minutes past ten).
             self.requests.append(request)
             return httpx.Response(200, json={"items": [
                 {"id": ident, "status": "ACTIVE", "created_at": f"2026-11-24T10:{int(ident[3:]):02d}:00Z",
@@ -173,7 +167,6 @@ class Rig:
         return result, self.cards.store.get(card.id)
 
     def seen(self, tmp_path, conn, caplog):
-        """Everything a key could have been written to."""
         return json.dumps(self.events) + caplog.text + json.dumps([list(row) for row in conn.execute("SELECT * FROM connect_cards")]) + \
             "".join(p.read_text() for p in tmp_path.glob("*.json"))
 
@@ -183,7 +176,7 @@ async def test_every_app_of_the_store_can_be_added_and_says_what_it_needs(tmp_pa
     rows = await rig.catalog()
     assert {slug: row["needs"] for slug, row in rows.items()} == {
         "gmail": "sign_in", "acme": "key", "bare": "key", "bigco": "own_app", "dcr": "sign_in"}
-    assert not any("can_connect" in row for row in rows.values())  # nothing is a dead end any more
+    assert not any("can_connect" in row for row in rows.values())
 
 
 async def test_the_toolkit_says_what_is_asked_and_where_to_get_it(tmp_path, conn):
@@ -191,7 +184,6 @@ async def test_the_toolkit_says_what_is_asked_and_where_to_get_it(tmp_path, conn
     acme = await rig.router.call("connectors.toolkit", {"toolkit": "acme"})
     assert acme["needs"] == "key" and acme["guide_url"] == "https://docs.acme.example/keys"
     assert [(f["name"], f["label"], f["secret"], f["required"]) for f in acme["fields"]] == [("generic_api_key", "API Key", True, True)]
-    # No guide of its own: the provider's home page is offered, and the dialog says there is no guide.
     bare = await rig.router.call("connectors.toolkit", {"toolkit": "bare"})
     assert bare["guide_url"] is None and bare["app_url"] == "https://bare.example"
     bigco = await rig.router.call("connectors.toolkit", {"toolkit": "bigco"})
@@ -219,7 +211,6 @@ async def test_a_key_is_given_to_composio_and_the_apps_tools_come_through(tmp_pa
     result = await rig.router.call("connectors.connect", {"toolkit": "acme", "fields": {"generic_api_key": KEY}})
     assert result["connected"] and result["connector"]["status"] == "ACTIVE"
     assert "auth_config_id" not in result["connector"]
-    # The auth config is made first, empty of the key (an API key lives in the account), then the account.
     config = rig.store.auth_configs["ac_1"]
     assert config["toolkit"] == {"slug": "acme"}
     assert config["auth_config"]["type"] == "use_custom_auth" and config["auth_config"]["authScheme"] == "API_KEY"
@@ -228,15 +219,12 @@ async def test_a_key_is_given_to_composio_and_the_apps_tools_come_through(tmp_pa
     assert account["auth_config"] == {"id": "ac_1"}
     assert account["connection"]["user_id"] == rig.connectors.store.user_id
     assert account["connection"]["state"] == {"authScheme": "API_KEY", "val": {"generic_api_key": KEY, "status": "ACTIVE"}}
-    # The session is told which auth config the app uses, so that its tools are really there.
     assert rig.store.config["auth_configs"] == {"acme": "ac_1"}
     assert rig.store.config["toolkits"]["enable"] == ["acme"]
     assert {tool.name for tool in rig.hub.offered()} >= {"COMPOSIO_MULTI_EXECUTE_TOOL"}
-    assert rig.opened == []  # no browser: a key needs none
+    assert rig.opened == []
     assert KEY not in rig.seen(tmp_path, conn, caplog) + json.dumps(result)
     assert rig.connectors.store.connectors["composio:acme"].auth_config_id == "ac_1"
-    # Taking the app away gives the account and the auth config back to Composio, and the session forgets the auth config
-    # (a session update only adds to the auth configs it holds, so it is started again).
     await rig.router.call("connectors.disconnect", {"id": "composio:acme"})
     assert "/connected_accounts/ca_1" in "".join(rig.store.deleted) and "/auth_configs/ac_1" in "".join(rig.store.deleted)
     assert not rig.store.accounts and not rig.store.auth_configs
@@ -261,7 +249,7 @@ async def test_a_key_composio_refuses_is_not_added_and_leaves_nothing_behind(tmp
     result = await rig.router.call("connectors.connect", {"toolkit": "acme", "fields": {"generic_api_key": KEY}})
     assert result["ok"] is False and result["error"] == "key_rejected"
     assert KEY not in json.dumps(result) + rig.seen(tmp_path, conn, caplog)
-    assert not rig.store.auth_configs and not rig.store.accounts  # the auth config made for it was given back
+    assert not rig.store.auth_configs and not rig.store.accounts
     assert "composio:acme" not in rig.connectors.store.connectors
 
 
@@ -317,7 +305,7 @@ async def test_a_card_pressed_without_what_the_app_needs_says_what_and_where(tmp
     for part in ("Acme", "API Key", "Connect apps (sidebar)", "https://docs.acme.example/keys"):
         assert part in said.reason
     assert not rig.store.auth_configs
-    bigco = await rig.card("bigco", rig.new_turn())  # a failure is told once for a turn
+    bigco = await rig.card("bigco", rig.new_turn())
     _, bigco = await rig.press(bigco)
     assert bigco.error == "needs_own_app"
     assert "developer app of their own" in rig.failures[-1].reason and "Client ID" in rig.failures[-1].reason
@@ -365,8 +353,6 @@ async def test_the_card_form_gives_fields_only_as_text(tmp_path, conn):
 
 
 async def test_connecting_an_app_with_a_key_again_gives_the_old_account_back_and_keeps_its_name(tmp_path, conn):
-    """The card of an app that has accounts says `again`: the new key's account takes the old one's place at Composio, and
-    whenever Composio is read again it is the one account (a reconnect used to leave both, and the list hid the old one)."""
     rig = Rig(tmp_path, conn)
     await rig.router.call("connectors.connect", {"toolkit": "acme", "fields": {"generic_api_key": KEY}})
     await rig.router.call("connectors.label", {"id": "composio:acme", "account_id": "ca_1", "label": "Work"})
@@ -395,7 +381,6 @@ async def test_adding_another_account_with_a_key_takes_nobodys_place(tmp_path, c
     result = await rig.router.call("connectors.connect", {"toolkit": "acme", "fields": {"generic_api_key": SECRET}})
     assert [a["id"] for a in result["connector"]["accounts"]] == ["ca_1", "ca_2"] and set(rig.store.accounts) == {"ca_1", "ca_2"}
     assert not any(path.startswith("/connected_accounts/") for path in rig.store.deleted)
-    # Two accounts without an address or a name are told apart by when each was made, and the newest says so.
     status = await rig.router.call("connectors.status")
     accounts = status["connectors"][0]["accounts"]
     assert [a["id"] for a in accounts] == ["ca_1", "ca_2"] and all(a["created_at"] for a in accounts)

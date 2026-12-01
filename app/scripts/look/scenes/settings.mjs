@@ -1,15 +1,12 @@
 import { scene, click, hover, type, wait, waitGone, codexArrives, page, settings, scroll, key, navKey, check, member, rightClick, sideButton, waitCall } from "./steps.mjs";
 
 const connections = settings("connections");
-// A long 關於我: eight sentences, more than the four lines the field shows at rest.
 const aboutLong = Array.from({ length: 8 }, (_, at) => `第 ${at + 1} 句：我在做一個語言學習的產品，希望大家像學母語一樣，透過長時間的環境和使用自然學會一種語言。`).join("");
 const add = [...connections, click('[data-k="conn-add"]')];
 const custom = [...add, click('.menu [data-value="custom"]')];
-// One view (R-APPS-01): the apps are what 連結應用程式 opens on, and the chip at the top right opens the connected ones.
 const linked = [...connections, click('[data-conn="connected"]'), wait('.cs-linked')];
 const serverDetail = [...linked, click('[data-conn="open"][data-id="notes"]'), wait('.cs-page')];
 const store = [...connections, wait('.cs-card')];
-// A key made up for the scenes: it is typed into a masked field and must reach nothing but the one call that adds the app.
 const setupKey = "zk-look-0123456789";
 const usage = [...settings("usage"), wait('[data-usage-tab="overview"][aria-selected="true"]'), wait('[data-row="raphael-spend"]')];
 const analysis = [...usage, click('[data-usage-tab="analysis"]'), wait('[data-ua-card="cost"]')];
@@ -22,14 +19,11 @@ const downloaded = [
   { name: "sensevoice", title: "SenseVoice", languages: ["zh", "en", "ja", "ko", "yue"], note: "fast", size: 163002883, ready: true },
 ];
 const dictation = tab => [page("dictation"), click(`[data-dictation-tab="${tab}"]`), check("dictation-navigation"), ...(tab === "overview" ? [wait('.page-overview .icard'), check("dictation-overview")] : [])];
-// 編輯快捷鍵 (shortcut-editor.ts): the one place where the shortcuts change; Ctrl+F8 is recorded for 貼上上一次.
 const keysDialog = [...settings("dictation"), click('.modal-scrim [data-act="keys-edit"]'), wait('.kd-dialog [data-dlg="record"][data-field="paste_last_keys"]')];
 const pasteRecorded = [...keysDialog, click('.kd-dialog [data-field="paste_last_keys"]'), wait(".kd-dialog [data-recording]"),
   { action: "key", key: "F8", ctrl: true }, waitGone(".kd-dialog [data-recording]")];
-// The first slime (the guide's step 1): the owner names it and dresses it in the red horned slime; its way on waits for the name.
 const pickFirstSlime = [click('.ob-first-picker [data-slime-tab="red"]'), click('.ob-first-picker [data-slime-character="horns-red"]')];
 const named = [click('[data-ob="next"]'), wait('#ob-first-name'), type('#ob-first-name', '小藍'), ...pickFirstSlime, click('[data-ob="next"]')];
-// The same narrow dialog opens on setup from the directory and on models for saved connections.
 const providerEditor = kind => [...settings("models"), click('[data-pv="directory"]'), wait('#pv-dialog'), click(`[data-pv="add"][data-id="${kind}"]`), wait('#pv-dialog[data-pv-view="setup"]')];
 const savedProviderEditor = id => [...settings("models"), wait(`[data-pv="open"][data-id="${id}"]`), click(`[data-pv="open"][data-id="${id}"]`), wait('#pv-dialog .pv-test-status.is-ok'), wait('#pv-dialog .pv-model-list li')];
 const guideEditor = [...named, wait('[data-ob-tools]'), type('#ob-tools-find', 'LM Studio'), wait('[data-ob-tools] [data-pv="add"][data-id="lmstudio"]'), click('[data-ob-tools] [data-pv="add"][data-id="lmstudio"]'), wait('#pv-dialog[data-pv-view="setup"]')];
@@ -49,8 +43,6 @@ export default [
   scene("settings-owner-about-typing", "關於我 being written: no drag handle, and the box grows with every line of a long text", [...settings("general"), wait('[data-owner="owner_about"]'), type('[data-owner="owner_about"]', aboutLong), check('owner-about-typing')]),
   scene("settings-owner-about-rest", "關於我 left with a long text: four lines and its start in sight, the rest folded, the settings under it in reach", [...settings("general"), wait('[data-owner="owner_about"]'), type('[data-owner="owner_about"]', aboutLong), click('[data-owner="owner_name"]'), check('owner-about-rest')]),
   scene("settings-about-brand", "The about tab's mark and name cannot be selected", [...settings("about"), wait('.about-brand'), check('about-brand-unselectable')]),
-  // R-TIDY-01, R-KEYS-EDIT-01: the key that tidies the selected text is listed with the other shortcuts, Right Alt+T by default, and changed
-  // with them in the one 編輯 dialog.
   scene("settings-tidy-key", "The 聽寫 tab lists every shortcut read-only in the order of use, 整理選取文字 third with its key, as wide as the others, and one 編輯 at the section's top right", [...settings("dictation"), wait('.modal-scrim [data-row="tidy-hotkey"]'), check("settings-tidy-key")]),
   scene("settings-keys-dialog", "編輯 opens one dialog whose rows are the list's, with no frame: all five shortcuts in the order of use, a pencil after the caps of each but Esc, 貼上上一次 too; a key recorded waits in it until 儲存", [...pasteRecorded, check("settings-keys-dialog")]),
   scene("settings-keys-recording", "The pencil of a shortcut puts the words that ask for the new keys, and Esc to cancel, where its caps were, still with no frame", [
@@ -59,13 +51,10 @@ export default [
     ...pasteRecorded, click('.kd-dialog [data-dlg="save"]'), waitGone(".kd-dialog"), check("settings-keys-saved")]),
   scene("dictation-keys-dialog", "The 聽寫 overview's 編輯 opens the same dialog over the page", [
     ...dictation("overview"), click('.page-overview .keys-card [data-act="keys-edit"]'), wait('.kd-dialog [data-dlg="record"]'), check("dictation-keys-dialog")]),
-  // R-PRIV-MIC-01: a Mac's meter never opens the microphone before the owner allows it; 測試麥克風 asks macOS, once.
   scene("settings-mic-undecided", "A Mac whose microphone macOS has not asked about: 聽寫 says so with 測試麥克風, and the meter stays closed until it is pressed", [...settings("dictation"), wait('.modal-scrim [data-act="mic-ask"]'), check("settings-mic-undecided")], { microphone: "undecided" }),
   scene("settings-mic-denied", "A Mac whose microphone was refused: 聽寫 says where to allow it, its button opens that pane, and the meter stays closed", [...settings("dictation"), wait('.modal-scrim .missing-note [data-missing-pane]'), check("settings-mic-denied")], { microphone: "denied", mac: true }),
-  // R-PRIV-AX-01: on a Mac without Accessibility no global key is heard, so no paste or tidy fails to say so; 聽寫 says it instead.
   scene("settings-accessibility-off", "A Mac without Accessibility: 聽寫 says so above the shortcuts, and its one button opens the pane", [...settings("dictation"), wait('.modal-scrim .missing-note [data-missing-pane]'), check("settings-accessibility-off")], { accessibility: false }),
   {
-    // The card the note's button puts under System Settings (R-PRIV-AX-02), drawn by its own page as the passive window shows it.
     ...scene("permission-guide-card", "The card under System Settings says to drag Raphael into the list above and turn it on, with the app's tile to drag it from", [check("permission-guide-card")], {
       permissionGuide: [{ revision: 1, name: "Raphael", language: "zh-TW" }],
     }),
@@ -83,8 +72,6 @@ export default [
   member(1), click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), click('.cb-menu [data-model="cli:codex:gpt-6.1"]'), wait('.cb-now:not([hidden]) .cb-pick'), check("member-model-own"),
   click('.composer .cmp-model .mp-trigger'), waitGone('.cb-menu'), member(2), check("member-model-others"), member(1), check("member-model-kept"), ...settings("models"), check("member-model-settings")]),
   scene("settings-chatgpt-row", "A model on the ChatGPT plan has its maker's mark and says it is on the plan", [...settings("models"), wait('.modal-scrim [data-row="quick-model"] .mp-trigger'), check("settings-chatgpt-row")], { chatgptSignedIn: true }),
-  // The models are held back by the mock until the `codex-arrives` step, so the menu is seen in both states whatever the speed of the run:
-  // first "being read" (nothing is known of them yet), then the models in its place, and a menu opened again shows them at once (R-START-05).
   scene("composer-model-arrives", "A CLI's models arrive while its menu is open, with no dead end; once known they are there at once", [click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), check("composer-model-reading"), codexArrives(), wait('.cb-menu [data-model="cli:codex:gpt-6.1"]'), check("composer-model-arrived"), key("Escape"), waitGone('.cb-menu'), click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), check("composer-model-arrived")], { codexLate: true }),
   scene("quick-model-menu", "Quick questions shared model picker in existing model settings", [...settings("models"), click('[data-k="quick-model"]'), wait('.model-chooser'), click('[data-source="openrouter"]'), wait('.model-chooser [data-model="openai/gpt-6-luna"]'), check("price-parts")]),
   scene("quick-effort-menu", "Quick questions pick their effort inside the shared model list, as the answer model does, starting quick (low)", [
@@ -95,11 +82,8 @@ export default [
     click('.model-chooser [data-model="cli:codex:gpt-6.1"]'), { action: "slider-stop", selector: ".model-chooser .mc-range", level: "high" }, click('.model-chooser [data-dlg="use"]'),
     wait('[data-k="quick-model"][aria-label*="GPT-6.1"]'), check("quick-model-row"), check("quick-model-selection")]),
   ...["answer", "cleanup", "stt"].map(role => scene(`model-choices-${role}`, `Spaced ${role} choices with separate metadata and actions`, [...modelChooser(role), check("model-choice-layout"), check("price-parts"), ...(role === "answer" ? [check("model-effort-order")] : role === "cleanup" ? [check("cleanup-no-effort")] : [])])),
-  // A fresh install with nothing connected, not the owner's own setup: no service is named anywhere (R-DEFAULT-05).
   scene("settings-models-fresh", "Nothing connected: every model row is unset, no provider is named, and speech to text offers this computer's models alone", [...settings("models"), check("settings-models-fresh"), click('.modal-scrim [data-model-picker="stt"] .mp-trigger'), wait(".model-chooser [data-source]"), wait(".model-chooser .lm-main"), check("chooser-no-unconnected")], { noSources: true }),
-  // The owner's case: OpenRouter turned off, speech on this computer, an OpenRouter cloud model kept from before.
   scene("chooser-openrouter-off", "A provider turned off is never listed, even when it holds the cloud model kept for later", [...settings("models"), click('.modal-scrim [data-model-picker="stt"] .mp-trigger'), wait(".model-chooser [data-source]"), check("chooser-no-unconnected")], { openrouterOff: true, localSpeech: true }),
-  // 連接其他來源 from speech to text: only the services that turn speech into text, and no subscription (R-DEFAULT-05).
   scene("settings-provider-directory-stt", "Connecting another source from speech to text lists only the services that can do it, says why, and keeps its x in view", [...settings("models"), click('.modal-scrim [data-model-picker="stt"] .mp-trigger'), wait('.model-chooser [data-dlg="sources"]'), click('.model-chooser [data-dlg="sources"]'), wait("#pv-dialog .pv-for"), check("provider-directory-stt")]),
   scene("settings-provider-directory", "新增供應商 lists every way to connect, subscriptions first, each kind saying what it means and what it costs", [...settings("models"), click('[data-pv="directory"]'), wait('#pv-dialog'), check("provider-directory")]),
   scene("settings-provider-editor", "OpenAI setup offers its key page beside the key and one Connect button", [...providerEditor("openai"), type('#pv-openai-key', 'look-synthetic-key'), wait('[data-pv="connect"]:enabled'), check("provider-editor")], { moreProviders: true }),
@@ -119,7 +103,6 @@ export default [
   scene("chooser-claude-models", "Claude Code lists every model it runs with its version in the name and the exact model in each row, in the shape of the Codex list", [
     ...modelChooser("answer"), click('.model-chooser [data-source="cli:claude"]'), wait('.model-chooser [data-model="cli:claude:claude-opus-5-5"]'), check("chooser-claude"),
     click('.model-chooser [data-source="cli:codex"]'), wait('.model-chooser [data-model="cli:codex:gpt-6.1"]'), check("chooser-claude-style"),
-    // the picture ends on the Claude Code tab
     click('.model-chooser [data-source="cli:claude"]'), wait('.model-chooser [data-model="cli:claude:claude-opus-5-5"]'), check("chooser-claude")]),
   scene("chooser-claude-older", "The end of Claude Code's list, its oldest models with their dated ids, still whole in the row at every width", [
     ...modelChooser("answer"), click('.model-chooser [data-source="cli:claude"]'), wait('.model-chooser [data-model="cli:claude:claude-haiku-4-5-20251001"]'),
@@ -129,8 +112,6 @@ export default [
     click('.cb-menu [data-cb-source="cli:claude"]'), wait('.cb-menu [data-model="cli:claude:claude-haiku-5-5"]'), check("composer-claude-alias-row"), check("composer-claude-alias")], { claudeAlias: true }),
   scene("chatgpt-signed-in", "A signed-in ChatGPT account shows its email and its unplug", [...settings("models"), scroll(".cli-accounts"), click('[data-chatgpt="sign-in"]'), wait("[data-chatgpt-disconnect]")]),
   scene("cli-account-disconnect-ask", "A connected CLI's card has the unplugged plug, no ⋯: it asks in the red dialog before it disconnects", [...cliAsk, check("cli-account-disconnect-ask")]),
-  // Settings has no right click: a CLI's card in 模型 opens its menu only from its ⋯.
-  // Settings has no ⋯: a rule's row has its pencil and its trash, and the trash asks in the red dialog (no 復原 toast).
   scene("safety-rules-icons", "Each safety rule has a pencil and a trash on its row, never a ⋯", [...settings("safety"), wait(".rules-row"), scroll(".rules"), check("safety-rules-icons")], { safetyRules: true }),
   scene("safety-rule-delete-dialog", "A rule's trash asks in the red dialog naming the rule; Settings stays open and nothing is deleted yet", [...settings("safety"), wait(".rules-row"), scroll(".rules"), click('.rules-row [data-rule="delete"][data-id="2"]'), wait(".mb-dialog.mb-delete"), check("safety-rule-delete-dialog")], { safetyRules: true }),
   scene("settings-cli-no-right-click", "A right click on a CLI's card in 模型 opens no menu: 中斷連線 is its unplug", [...settings("models"), scroll(".cli-accounts"), rightClick('.cli-card:has([data-cli-disconnect="codex"]) .nm'), check("no-menu-open")]),
@@ -200,7 +181,6 @@ export default [
     ...store, type('#conn-search', 'n8n'), wait('[data-conn="open-store"][data-id="n8n"]'), check("store-n8n"),
     click('[data-conn="join"][data-id="n8n"]'), wait('.page-agent:not([hidden]) .composer'), check("store-in-chat"),
   ]),
-  // R-CONNECT-02: the owner's own Google is reachable where the Google row is; 加入 leaves for the conversation.
   scene("store-google", "The owner's own Google is in the store as one row, like n8n", [
     ...store, type('#conn-search', 'Google'), wait('[data-conn="open-store"][data-id="google"]'), check("store-google"),
   ], { noOwnGoogle: true }),
@@ -283,12 +263,9 @@ export default [
   scene("settings-usage-analytics", "Usage › 分析: 花費紀錄 by purpose with its stacked bars and legend, 誰花最多 with five rows and 顯示更多, 工具使用 and 訊息 lines, and 30 days", [
     ...analysis, check("usage-analytics"), scroll('[data-ua-section="people"]'), click("[data-ua-more]"), wait('.ua-table tbody tr:nth-child(6)'), scroll('[data-ua-section="messages"]'),
     click('[data-ua-messages="source"]'), wait('[data-ua-messages="source"][aria-pressed="true"]'), scroll('[data-ua-section="cost"]'), click('[data-ua-range="30d"]'), wait('.ua-bars[data-n="30"]'), check("usage-analytics-month"),
-    // The picture ends on 工具使用 and 訊息, under the chart and the people the checks read.
     scroll('[data-ua-section="messages"]'),
   ]),
-  // The top of 分析 as it opens: 花費紀錄's bars, legend and 誰花最多, the picture the scene above scrolls past.
   scene("settings-usage-analytics-top", "Usage › 分析 as it opens: 花費紀錄 with its 7 天 bars, legend and the start of 誰花最多", [...analysis, check("usage-analytics")]),
-  // Every chart answers the pointer (R-USE-03): the day under it says its date and each line's value in the app's own tip.
   scene("settings-usage-bar-hover", "Usage › 分析: a bar of 花費紀錄 under the pointer lights, the others step back, and its tip says the day, its total and what each colour cost", [...analysis, hover('[data-ua-card="cost"] .ua-bars'), check("usage-reading-bar")]),
   scene("settings-usage-line-hover", "Usage › 分析: a day of 工具使用 under the pointer shows a guide, a dot on each line and a tip with each line's count", [...analysis, scroll('[data-ua-section="tools"]'), hover('[data-ua-card="tools"] .ua-linebox'), check("usage-reading-line")]),
   scene("settings-usage-people-less", "Usage › 分析: 顯示更多 shows everyone, then the same button says 顯示較少 and folds 誰花最多 back to five, keeping the focus", [
@@ -307,7 +284,6 @@ export default [
   } : {})),
   scene("dictation-keyboard", "Horizontal dictation navigation with keyboard focus", [...dictation("overview"), key("ArrowRight"), wait('[data-dictation-tab="history"][aria-selected="true"]'), key("ArrowLeft"), wait('[data-dictation-tab="overview"][aria-selected="true"]'), key("End"), key("Home"), wait('[data-dictation-tab="overview"][aria-selected="true"]'), key("End"), wait('[data-dictation-tab="dictionary"][aria-selected="true"]'), check("dictation-navigation")]),
   scene("dictation-heat-hover", "A heatmap day under the pointer shows its words above it, outlined; nothing waits for a press", [...dictation("overview"), hover('.heat [data-date="2026-10-24"]'), check("dictation-heat-hover"), check("dictation-right-edge")]),
-  // The first days of a month put its name in the heatmap's last column, and the newest day is at the grid's right end.
   scene("dictation-heat-edge", "In a month's first days its name ends at the heatmap's right edge, and the newest day's words stay inside the window", [...dictation("overview"), hover('.heat [data-date="2026-11-02"]'), check("dictation-heat-hover"), check("dictation-right-edge")], { statsUntil: "2026-11-02" }),
   scene("dictation-notice", "Dictation connection notice", dictation("overview"), { problem: true }),
   scene("conversation-notice", "Conversation connection notice", [], { problem: true }),
@@ -324,7 +300,6 @@ export default [
   scene("onboarding-service-waiting", "A tile waiting for its sign-in keeps its words inside it in every language", [...named, click('[data-ob="next"]'), wait('[data-ob-services] .ob-tile'), click('[data-item="linear"][data-ob="conn-login"]'), wait('[data-item="linear"] [data-ob="conn-cancel"]'), check("onboarding-services")], { onboarding: true, pluginsConnecting: true }),
   scene("onboarding-abilities", "First-run step 4: the abilities in order, each saying what it uses, with its switch", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-svc="toggle"][data-id="read"]'), wait('[data-svc="toggle"][data-id="read"][aria-checked="false"]'), check("onboarding-abilities")], { onboarding: true }),
   scene("onboarding-abilities-choice", "First-run step 4: an ability opens its choice of service in the card, as in Settings", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-svc="open"][data-id="search"]'), wait('.ob-card #svc-dialog .svc-srv'), check("service-alignment")], { onboarding: true }),
-  // Every slime of the guide answers a real press with the sidebar's squish: down under the button, back when it is let go (slime-press).
   { ...scene("onboarding-slime-press", "First-run: every slime of the guide is pushed down by a press and springs back: the one being made, a slime of the picker, and the three floating by the title of every later step; with reduced motion none squishes", [
     click('[data-ob="next"]'), wait('#ob-first-name'), click('.ob-first-picker [data-slime-tab="red"]'), wait('.ob-first-picker [data-slime-character="horns-red"]'),
     { action: "slime-press", selectors: ['.ob-first-face .av', '.ob-first-picker [data-slime-character="horns-red"]'] },
@@ -336,7 +311,6 @@ export default [
     click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'),
     { action: "slime-press", selectors: [1, 2, 3].map(n => `.ob-floaters .ob-fl:nth-child(${n})`) },
   ], { onboarding: true }), motion: true },
-  // Opening an ability's page in place of the list and going back (its back button, then Esc) leaves the page as still as it was.
   { ...scene("onboarding-abilities-still", "First-run step 4: an ability's page opens in place of the list and goes back (its back button, then Esc) on a page that does not move, flash or draw again", [
     ...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), { action: "wait-still" }, check("onboarding-abilities-still-before"),
     click('[data-svc="open"][data-id="vision"]'), wait('.ob-card #svc-dialog'), check("onboarding-abilities-still-open"), check("service-alignment"),

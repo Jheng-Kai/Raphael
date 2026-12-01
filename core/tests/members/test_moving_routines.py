@@ -1,5 +1,3 @@
-"""Short rhythms and monthly dates use the ordinary routine engine."""
-
 from datetime import datetime, timezone
 
 import pytest

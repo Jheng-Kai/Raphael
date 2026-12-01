@@ -1,55 +1,3 @@
-//! The commands the main window calls, and the device settings behind some of them.
-//!
-//! - `core_call` passes a call on to the core, but only the methods the main window needs; the
-//!   dictation methods and the ones that ask Raphael something (`agent.ask`, `agent.confirm`,
-//!   `agent.cancel`) are the controller's alone. The main window may read and clear the record of
-//!   the conversations (`agent.history.`), and stop one background task it names
-//!   (`worker.cancel {task_id}`) or run one that did not finish again (`worker.rerun {task_id}`), the
-//!   way the tray stops the one that runs. It may read, edit and clear a memory document and
-//!   clear the summary of the conversation (`memory.get`, `memory.update`, `memory.clear`,
-//!   `memory.summary_clear`), with its params checked here first; and manage the members of the owner's team, their groups
-//!   and their routines (`members.*`, `groups.*`, `routines.*`, each by its name).
-//! - `agent_ask_text`, `agent_question_open` and `agent_question_answer` are the 拉斐爾 page's own
-//!   way to Raphael, through the dictation controller rather than the core
-//!   ([`crate::dictation::Desk`]): a question typed in its composer (some text, of a bounded
-//!   length), and the YES/NO question that is open, which the page shows on a card and may answer
-//!   by its id, as the overlay's buttons do, while the window has the focus. `agent_page_shown`
-//!   says whether the page is on screen: while it is, and the window is in front, a question to
-//!   Raphael is shown there alone, not on the overlay too.
-//! - `device_settings_get` and `device_settings_set` read and change `device.json`
-//!   ([`crate::device_settings`]). A change takes effect at once: the hotkeys, the microphone,
-//!   autostart, the overlay, the window's theme and the dictation mode are updated, and only then
-//!   is the file written. (A dictation that is under way finishes in the mode it began in.)
-//!   `device_computer_app_remove` takes one app off the always-allowed list of 電腦操作, from the
-//!   list as it is under the settings' lock.
-//! - `keyboard_has_altgr`, `accessibility_access` and `hotkeys_pause` are small helpers of the settings page.
-//! - `owner_clipboard_text` reads the owner's clipboard text, once, for the desktop viewer's paste into a member's
-//!   computer; the page asks only while the owner holds that screen's control.
-//! - `hotkeys_practice` lets the first-run guide's lessons hear the keys without a dictation
-//!   starting; `mic_access` says whether the privacy settings let desktop apps use the microphone.
-//! - `microphone_permission` reads macOS's answer for the microphone without asking, and
-//!   `microphone_ask` asks it when the owner presses 測試麥克風 on the settings page.
-//! - `main_events` is the channel on which the main window hears the core and the app (the
-//!   microphone's loudness, a model's download, a turn of the conversations written or completed, a
-//!   background task that moved on, learning that is limited, the tray's pages, the hotkeys that
-//!   were pressed and where a dictation is).
-//! - `window_hotkey` hands the hotkeys that the main window sees while it has the focus, and the
-//!   keyboard hook may not, to the hotkey service, which treats them as the hook's.
-//!
-//! Except for `floating_controls`, commands here belong to the main window and refuse a call from any other webview
-//! (`require_main`); the overlay page only loads its own files, but it is a webview too.
-//!
-//! [`start`] is called once from `setup` in `lib.rs`. Like the other parts of the app it takes
-//! what it needs from the app state with `try_state`: after a failure to start, the core, the
-//! hotkeys or the overlay may not be there, and the settings page still has to work.
-//!
-//! The window may also read and set the services of Raphael's tools (`services.status`,
-//! `services.set_key`, `services.clear_key`), and a typed question may carry images and PDFs
-//! (`agent_ask_text`'s `attachments`, which go on to `agent.ask` untouched).
-//!
-//! Never log the params of a call: `secrets.set_openrouter_key` carries the OpenRouter key,
-//! `services.set_key` a service's key, and a typed question's attachments the owner's files.
-
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -75,27 +23,13 @@ use crate::overlay::{AskPrompt, ConfirmSender, Confirmation, Overlay};
 use crate::rpc::{CORE_EXITED, Notification, RpcError, TIMEOUT};
 use crate::template_file;
 
-/// What `core_call` says when there is no core to call.
 const CORE_NOT_RUNNING: &str = "Raphael's core is not running";
 
-/// Whether the core is sending the microphone's loudness to the settings page: set by a
-/// successful `audio.monitor` from the page. When the core restarts it is switched on again in
-/// the new core ([`restore_core`]), so the page need not know about restarts.
 static MONITORING: AtomicBool = AtomicBool::new(false);
-/// Whether the first-run guide is practising: the keys are reported to the page (`MainEvent::Hotkey`)
-/// but start no dictation and no question. Set by `hotkeys_practice`; a page that subscribes again
-/// (it was reloaded) ends it, so that a lesson that was lost cannot leave the keys dead.
 static PRACTICE: AtomicBool = AtomicBool::new(false);
-/// Whether the main window shows the 拉斐爾 page, with neither the settings over it nor the
-/// first-run guide in its place. Set by `agent_page_shown` each time that changes; a page that
-/// subscribes again (it was reloaded) starts without it, until it says so. While it is set and the
-/// window is in front, a question to Raphael is shown on that page alone, not on the overlay too
-/// ([`crate::dictation::AppFront`]).
 static AGENT_PAGE: AtomicBool = AtomicBool::new(false);
-/// The task that passes the core's notifications on to the page that last called `main_events`.
 static FORWARDER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 
-/// A page of the main window that the tray's menu can open (`TrayPage` in types.ts).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TrayPage {
@@ -105,15 +39,12 @@ pub enum TrayPage {
     Settings,
 }
 
-/// The one thing the tray's menu asks the page to do once it is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TrayAction {
-    /// The dictionary's fields for a new word open, with the cursor in the word.
     AddWord,
 }
 
-/// A key of Raphael that was pressed, as the first-run guide hears of it (`MainEvent::Hotkey`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HotkeyKind {
@@ -144,83 +75,54 @@ impl From<HotkeyEvent> for HotkeyKind {
     }
 }
 
-/// Where a dictation or a question is, as the first-run guide hears of it (`MainEvent::Dictation`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DictationPhase {
-    /// The microphone is open.
     Listening,
-    /// The key was released and the text is being made.
     Processing,
-    /// The text reached the window that had the focus.
     Pasted,
-    /// The person cancelled it.
     Cancelled,
-    /// It ended without text in the window: an error, silence, or a copy only.
     Failed,
 }
 
-/// What the main window is told about the core, and about the app's own side of learning and
-/// of the tray.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type")]
 pub enum MainEvent {
-    /// The subscribed core has answered hello; safe to retry startup reads.
     CoreReady,
-    /// Fixed prerequisite metadata only, never the service's error text or credentials.
     SetupMissing {
         missing: Value,
     },
-    /// Ephemeral member activity, independent of the conversation currently open.
     MemberActivity {
         member_id: u64,
         state: String,
         label: String,
     },
-    /// A successful dictation delivered to our own process, for in-memory composer learning.
-    /// Never logged or replayed to a later subscriber.
     DictationPasted {
         text: String,
     },
-    /// Loudness of the microphone, 0 to 1, while the microphone is being monitored.
     Level {
         value: f32,
     },
-    /// A speech model is being downloaded.
     ModelProgress {
         name: String,
         done: u64,
         total: u64,
     },
-    /// What an import of Team skills is doing (`fetch`, `read` with `done` of `total` skills, `install`), by the id the window
-    /// gave the import.
     SkillImportProgress {
         import_id: String,
         step: String,
         done: Option<u64>,
         total: Option<u64>,
     },
-    /// Learning from corrections cannot read what the user types in `app`, so it learns less
-    /// there. Sent at most once per `app` and `reason` while the app runs, whenever the main
-    /// window is listening (a window that subscribes later is told then). The identifiers are
-    /// stable: `app` is `vscode`, `cursor`, `vscodium`, `windsurf`, `trae` or `positron`;
-    /// `reason` is `accessibility_off` (the editor's `editor.accessibilitySupport` is off, so
-    /// its text box is empty to other programs, and only ASCII typed on the US layout can be
-    /// followed; setting it to `"on"` fixes that).
     LearnLimited {
         app: String,
         reason: String,
     },
-    /// A tray menu item asks for a page, and perhaps one thing to do there. It is sent before the
-    /// window is shown, so that the window opens on that page. The first-run guide ignores it.
     TrayOpen {
         page: TrayPage,
         #[serde(skip_serializing_if = "Option::is_none")]
         action: Option<TrayAction>,
     },
-    /// A turn of the conversations was written or completed (`agent.turn`): the page of the
-    /// conversations reads it again. Only its id and the thread it is in (`member_id`: 0 is
-    /// Raphael's, and a core from before the members names none): what was said stays in the core.
     AgentTurn {
         turn_id: u64,
         member_id: u64,
@@ -229,9 +131,6 @@ pub enum MainEvent {
         member_id: u64,
     },
     QuotaChanged,
-    /// A subscription window is nine-tenths used (`quota.warning`, told once per window by the core): the window says
-    /// which one, what is left and when it resets (`resets_at`, unix seconds). Only these known identifiers and numbers
-    /// pass, never a provider's words.
     QuotaWarning {
         provider: String,
         period: String,
@@ -240,7 +139,6 @@ pub enum MainEvent {
         resets_at: Option<u64>,
     },
     ActionModeChanged,
-    /// Data changed: the window re-reads it without receiving private content.
     RoutinesChanged {
         member_id: u64,
     },
@@ -250,8 +148,6 @@ pub enum MainEvent {
     },
     MembersChanged,
     ProvidersChanged,
-    /// The owner refused Raphael the macOS Keychain (`keychain.refused`, told at once and at most once a minute after):
-    /// the window says so and offers to be asked again (R-PRIV-KEYCHAIN-01). Nothing else passes.
     KeychainRefused,
     SettingsChanged,
     ConnectionsChanged,
@@ -261,15 +157,11 @@ pub enum MainEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         space: Option<String>,
     },
-    /// A background task moved on (`worker.changed`): a step was taken, or it started or ended.
-    /// `running` is whether any task is under way.
     WorkerChanged {
         task_id: u64,
         state: String,
         running: bool,
     },
-    /// A service is signed in to with a code typed at its own page (`integrations.device_code`):
-    /// the window shows `user_code` and opens `verification_uri`. The code is not logged.
     DeviceCode {
         catalog_id: String,
         name: String,
@@ -277,7 +169,6 @@ pub enum MainEvent {
         verification_uri: String,
         expires_in: u64,
     },
-    /// That sign-in ended, however it ended (`integrations.device_done`): the code goes.
     DeviceDone {
         catalog_id: String,
     },
@@ -288,40 +179,26 @@ pub enum MainEvent {
     ModelMissing {
         role: String,
     },
-    /// A connected app's account stopped working at Composio (`connectors.lost`): the window says so once, with a way
-    /// to sign in again. `id` is the app's (`composio:<slug>`), `name` the name it is shown by.
     ConnectionLost {
         id: String,
         name: String,
     },
-    /// A key of Raphael went down or up, from the global hook or from the window itself. Sent for
-    /// every key event, whether or not the guide is practising; the keys are never named.
     Hotkey {
         kind: HotkeyKind,
     },
-    /// A dictation (`agent: false`) or a question to Raphael (`agent: true`) moved on. Only the
-    /// phase: what was said stays in the core.
     Dictation {
         phase: DictationPhase,
         agent: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         member_id: Option<u64>,
     },
-    /// Raphael asks a YES/NO question, which the overlay shows: the 拉斐爾 page shows it on its card
-    /// too and may answer it (`agent_question_answer`). Its words are shown, never logged.
     AgentQuestion(AskPrompt),
-    /// The question `id` was answered (on the overlay or the page), ran out, or was dropped with
-    /// its session: the card goes.
     AgentQuestionClosed {
         id: String,
     },
-    /// The microphone's loudness, 0 to 1, while a question to Raphael is recorded: the ring around
-    /// the person's picture in the 拉斐爾 page's voice mode follows it. Never a dictation's.
     VoiceLevel {
         value: f32,
     },
-    /// A member template file was opened from the file manager (`template_file`): the window asks for its text with
-    /// `member_template_pending` and shows the import review. The file is not in the event.
     TemplateFile,
 }
 
@@ -334,11 +211,8 @@ impl From<QuestionNews> for MainEvent {
     }
 }
 
-/// The most events kept for a main window that has not subscribed yet.
 const WAITING_MAX: usize = 8;
 
-/// The page that last called `main_events`, and the events the app itself had for the main
-/// window before there was one (they do not come from the core, so no notification waits for it).
 struct Page {
     channel: Option<Channel<MainEvent>>,
     waiting: Vec<MainEvent>,
@@ -352,7 +226,6 @@ impl Page {
         }
     }
 
-    /// Sends the event, or keeps it for the next page when there is none or it is gone.
     fn deliver(&mut self, event: MainEvent) {
         if let Some(channel) = &self.channel {
             if channel.send(event.clone()).is_ok() {
@@ -360,7 +233,6 @@ impl Page {
             }
             self.channel = None;
         }
-        // Dictation text is only for the currently focused composer, never a later page.
         if matches!(event, MainEvent::DictationPasted { .. }) {
             return;
         }
@@ -369,7 +241,6 @@ impl Page {
         }
     }
 
-    /// A page subscribed: it gets what was waiting, and what comes from now on.
     fn subscribe(&mut self, channel: Channel<MainEvent>) {
         for event in std::mem::take(&mut self.waiting) {
             if channel.send(event.clone()).is_err() {
@@ -382,35 +253,25 @@ impl Page {
 
 static PAGE: Mutex<Page> = Mutex::new(Page::new());
 
-/// Tells the main window something that did not come from the core (see [`MainEvent`]).
 pub fn tell_main_window(event: MainEvent) {
     PAGE.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .deliver(event);
 }
 
-/// Whether the guide is practising the keys (see [`PRACTICE`]).
 pub fn practising() -> bool {
     PRACTICE.load(Ordering::SeqCst)
 }
 
-/// What the dictation task does with a key event: tells the main window about it, and says whether
-/// the controller is to act on it. While the guide practises, the keys that would start or end a
-/// dictation, a question or a paste are only reported; Esc always goes on, so that nothing can get
-/// stuck.
 pub fn report_hotkey(event: HotkeyEvent) -> bool {
     tell_main_window(MainEvent::Hotkey { kind: event.into() });
     acts_on(event, practising())
 }
 
-/// Whether the controller acts on `event` while the guide `practising` or not.
 fn acts_on(event: HotkeyEvent, practising: bool) -> bool {
     !practising || matches!(event, HotkeyEvent::Cancel)
 }
 
-// ---------- who may call ----------
-
-/// `Ok` when a webview labelled `label` may call the commands of the window `window`.
 pub(crate) fn ensure_caller(label: &str, window: &str) -> Result<(), String> {
     if label == window {
         Ok(())
@@ -425,7 +286,6 @@ pub(crate) fn require_main(webview: &Webview) -> Result<(), String> {
     ensure_caller(webview.label(), crate::MAIN_WINDOW)
 }
 
-// Only these passive pages may report geometry, and only for their own window.
 const FLOATING_CONTROL_WINDOWS: &[&str] = &[crate::OVERLAY_WINDOW, "learned"];
 fn floating_controls_allowed(label: &str) -> bool {
     FLOATING_CONTROL_WINDOWS.contains(&label)
@@ -449,8 +309,6 @@ pub fn floating_controls(
     mouse.report(revision, rects, held)
 }
 
-// ---------- calls to the core ----------
-
 const ALLOWED_PREFIXES: [&str; 8] = [
     "history.",
     "dictionary.",
@@ -461,17 +319,8 @@ const ALLOWED_PREFIXES: [&str; 8] = [
     "integrations.",
     "toolsets.",
 ];
-// `models.` is no prefix here: it names the speech models of this computer (`models.status`,
-// `models.ensure`, and the catalogue the speech-to-text picker offers: `models.local`,
-// `models.local_use`, `models.local_cancel`, `models.local_delete`) as well as OpenRouter's catalog
-// (`models.catalog`), and each is let through by name, so that a method added there later is not
-// opened to the page by accident.
-// The messaging connections are named one by one, for the same reason. A message that arrives from
-// a messaging app has no way to reach any of them: only this window does.
-// A slice, not a fixed-length array: branches that each add a method merge without a count to fix.
 const ALLOWED_METHODS: &[&str] = &[
     "integrations.proposal",
-    // The owner chose to be asked again after refusing the macOS Keychain (R-PRIV-KEYCHAIN-01).
     "keychain.ask_again",
     "computer.viewer_status",
     "computer.message_paths",
@@ -480,7 +329,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "computer.viewer_renew",
     "computer.viewer_control",
     "computer.viewer_close",
-    // The owner's paste into and copy out of the computer they hold, and a file they hand it (R-PASTE-02, R-COMP-FILE-01).
     "computer.viewer_clipboard",
     "computer.viewer_put_file",
     "computer.lifecycle",
@@ -489,10 +337,8 @@ const ALLOWED_METHODS: &[&str] = &[
     "folders.switch_branch",
     "folders.member",
     "pages.open",
-    // Where a YouTube video plays inside the window on a Mac (the core's page host, `/v/<id>`).
     "pages.video_base",
     "pages.viewing",
-    // What the owner left on a page (its fields, its storage), kept with the page (R-PAGE-14).
     "pages.state",
     "owner_questions.answer",
     "owner_questions.bring",
@@ -537,7 +383,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "chatgpt.models",
     "stats.summary",
     "usage.allowances",
-    // Settings › 用量 › 分析: a read-only period of spending, replies, tools and messages. The export stays closed.
     "usage.analytics",
     "messaging.telegram.status",
     "messaging.telegram.connect",
@@ -577,19 +422,12 @@ const ALLOWED_METHODS: &[&str] = &[
     "vault.preview",
     "vault.cancel",
     "vault.import",
-    // The conversation view stops the task it shows, by its id (`validate_core_call`). The other
-    // methods of the worker stay closed (a task's question is answered by `background.answer`).
     "worker.cancel",
-    // ... and runs one that did not finish again, by its id.
     "worker.rerun",
-    // Raphael's memory, in the settings (`validate_core_call` checks the name and the text). Named
-    // one by one, like the messaging methods: a method added to the memory later stays closed.
     "memory.get",
     "memory.update",
     "memory.clear",
     "memory.summary_clear",
-    // The services of the tools, in the settings: what is chosen and whether each key is stored
-    // (never a key), and a key put in or taken out of the vault. Named one by one as well.
     "services.status",
     "links.preview",
     "attachments.get",
@@ -601,9 +439,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "attachments.info",
     "services.set_key",
     "services.clear_key",
-    // The members of the owner's team, their groups and their routines (the 拉斐爾 page's member
-    // column and details panel). Named one by one as well; the core checks their params. A member
-    // is asked something only by `agent_ask_text`, like Raphael: `agent.ask` stays closed.
     "members.list",
     "conversations.list",
     "conversations.clear",
@@ -620,9 +455,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "members.set_primary",
     "members.set_avatar",
     "members.set_cover",
-    // A member's picture by its revision: the roster names it and does not carry it.
     "members.picture",
-    // One picture candidate from the owner's image model, and what a member delivered (its Library and a file of it).
     "members.avatar_generate",
     "members.library",
     "members.library_file",
@@ -636,7 +469,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "members.skills.delete",
     "skills.library.list",
     "skills.library.import",
-    // Stops the import the window started under its own id (the core ends the clone or the download and keeps nothing).
     "skills.library.cancel_import",
     "skills.library.update",
     "skills.library.delete",
@@ -678,28 +510,19 @@ const ALLOWED_METHODS: &[&str] = &[
     "rooms.stop",
     "rooms.transcribe",
     "rooms.update",
-    // The owner's safety rules, in Settings › 拉斐爾 (the core checks the words and the verdict).
     "safety.rules.list",
     "safety.rules.create",
     "safety.rules.update",
     "safety.rules.delete",
-    // The questions a background task waits on, as the gold card of a thread shows them, and the
-    // owner's answer from that card: the one place such a question is answered
-    // (`validate_core_call` checks it names its task and question and says yes or no).
     "background.questions.list",
     "background.waiting.list",
     "background.answer",
 ];
 
-/// The most a memory document may hold, in characters (the core's limit; it checks it again).
 const MEMORY_DOCUMENT_MAX: usize = 64_000;
 
-/// The longest words the search of the conversation takes, in characters (the core's limit too).
 const HISTORY_QUERY_MAX: usize = 200;
 
-/// The params of `agent.history.search`: a `query` of words (not blank, at most
-/// [`HISTORY_QUERY_MAX`] characters) and, if given, a `limit` that is a whole number of 0 or more
-/// (the core clamps it to its own range).
 fn validate_history_search(params: &Value) -> Result<(), String> {
     let words = params.get("query").and_then(Value::as_str).map(str::trim);
     if !words.is_some_and(|words| (1..=HISTORY_QUERY_MAX).contains(&words.chars().count())) {
@@ -714,8 +537,6 @@ fn validate_history_search(params: &Value) -> Result<(), String> {
     }
 }
 
-/// The params of a memory method: for `memory.update`, the `text` of the document within the limit
-/// and the `revision` of the copy it was made from, if given.
 fn validate_memory_call(method: &str, params: &Value) -> Result<(), String> {
     if method != "memory.update" {
         return Ok(());
@@ -731,16 +552,6 @@ fn validate_memory_call(method: &str, params: &Value) -> Result<(), String> {
     }
 }
 
-/// Whether the main window may call `m` on the core: the history, the dictionary, the brain's
-/// settings (the `languages` setting too), the key, the status, the usage numbers, OpenRouter's
-/// catalog of models with their prices, the list of languages, the record of the conversations
-/// with Raphael, the plugins (the store, the servers the user connects and whether each of their tools is on),
-/// stopping a background task, the owner's safety rules, the questions a background task waits on
-/// and the answer to one, and the few device methods the settings page needs. Everything else
-/// is refused, the dictation methods and the ones that ask Raphael something above all.
-/// The text of a failed call for the window: `[code] message`. A generated picture's failure is acted on (a button to
-/// the image model, the key it needs, try again later), so for that call alone the kind and the place to fix it follow
-/// as JSON, and nothing else the core's handler put in `data`.
 pub fn window_error(method: &str, err: &crate::rpc::RpcError) -> String {
     let text = err.to_string();
     if method == "settings.get" && err.code == 1008 && err.message == "database_recovery" {
@@ -792,18 +603,8 @@ pub fn is_allowed_method(m: &str) -> bool {
             .any(|prefix| m.strip_prefix(prefix).is_some_and(|rest| !rest.is_empty()))
 }
 
-/// Checks a few values of `settings.set` before the core sees them: a monthly limit of 0 or more
-/// and a history retention of at least one day, which the core only type-checks; and a cleanup
-/// model, a background task's cost cap and a speech-to-text engine, which the core checks as well
-/// (each model against OpenRouter's list), so that the settings page gets these refusals in its
-/// own words. `Err` says what is wrong. The window's `worker.cancel` and `worker.rerun` must name
-/// their task, the memory's methods a memory by a name that is one, with a text within the
-/// limits, the search of the conversation its words and a whole limit, and the answer to a question
-/// of the background its task, its question and a yes or a no (`validate_background_answer`). Other
-/// calls pass.
 pub fn validate_core_call(method: &str, params: &Value) -> Result<(), String> {
     if method == "worker.cancel" {
-        // Without an id the core stops whichever task runs: the window stops only the one it shows.
         return match params.get("task_id").and_then(Value::as_u64) {
             Some(_) => Ok(()),
             None => Err("worker.cancel needs the task_id of the task to stop".to_owned()),
@@ -831,10 +632,9 @@ pub fn validate_core_call(method: &str, params: &Value) -> Result<(), String> {
         params.get("key").and_then(Value::as_str),
         params.get("value"),
     ) else {
-        return Ok(()); // the core refuses it
+        return Ok(());
     };
     let fine = match key {
-        // null is 不設上限 (Settings › 用量): no monthly limit at all.
         "monthly_limit_usd" => value.is_null() || value.as_f64().is_some_and(|limit| limit >= 0.0),
         "history_retention_days" => value.as_i64().is_some_and(|days| days >= 1),
         "cleanup_model" => value.as_str().is_some_and(|model| !model.trim().is_empty()),
@@ -861,10 +661,6 @@ pub fn validate_core_call(method: &str, params: &Value) -> Result<(), String> {
     .to_owned())
 }
 
-/// The params of `background.answer`: the task's whole id, the question's id (a short word of
-/// letters, digits, `-` and `_`, as the core makes them: [`is_question_id`]) and `approved`, true
-/// or false. A `source` other than this window's ("app") is refused here as the core refuses it:
-/// the answer to a question of the background is given at this computer, in the app, alone.
 fn validate_background_answer(params: &Value) -> Result<(), String> {
     if params.get("task_id").and_then(Value::as_u64).is_none() {
         return Err("background.answer needs the task_id of the task that waits".to_owned());
@@ -886,8 +682,6 @@ fn validate_background_answer(params: &Value) -> Result<(), String> {
     }
 }
 
-/// Passes `method` on to the core and returns its answer. Fails with the core's own error (code
-/// and message), or with `Raphael's core is not running`.
 #[tauri::command]
 pub async fn core_call(
     app: AppHandle,
@@ -900,8 +694,6 @@ pub async fn core_call(
         return Err(format!("the main window may not call {method}"));
     }
     validate_core_call(&method, &params)?;
-    // macOS: the settings page's meter never opens the microphone before the owner has allowed it, so
-    // macOS's question never comes up while they only change a key (`microphone_ask` asks it).
     #[cfg(target_os = "macos")]
     if method == "audio.monitor"
         && params.get("on").and_then(Value::as_bool) == Some(true)
@@ -922,7 +714,6 @@ pub async fn core_call(
             return Err(CORE_NOT_RUNNING.into());
         }
     }
-    // The window can load before the app has started the core; its first calls wait for it.
     let mut waited = 0;
     let core = loop {
         if let Some(core) = app.try_state::<Arc<CoreProcess>>() {
@@ -935,7 +726,6 @@ pub async fn core_call(
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     };
     let method = if method == "dictionary.correct" {
-        // Learning asks the cleanup model, which costs; only while the owner has it on.
         let on = match app.try_state::<DeviceStore>() {
             Some(store) => store.get().await.auto_learn,
             None => false,
@@ -984,7 +774,6 @@ pub async fn core_call(
     Ok(result)
 }
 
-/// Return only the folder explicitly chosen by the owner; cancelling changes nothing.
 #[tauri::command]
 pub async fn pick_output_folder(
     app: AppHandle,
@@ -1010,9 +799,6 @@ pub async fn pick_output_folder(
     .map_err(|err| format!("a background task failed: {err}"))?
 }
 
-/// The file or folder the owner chose in one panel; cancelling changes nothing. macOS: the system's open panel takes both at
-/// once. Elsewhere the system's dialog takes files or folders, never both, so it takes a file: the core imports the folder that
-/// holds a SKILL.md (or any file of a skill's folder) and opens a ZIP, and a folder is dragged in.
 #[tauri::command]
 pub async fn pick_import_source(
     app: AppHandle,
@@ -1053,7 +839,6 @@ pub async fn pick_import_source(
     }
 }
 
-/// Member recipes cross only an owner-selected file, never a caller-supplied path.
 #[tauri::command]
 pub async fn member_template_file(
     app: AppHandle,
@@ -1100,17 +885,12 @@ pub async fn member_template_file(
     .map_err(|err| format!("a background task failed: {err}"))?
 }
 
-/// The text of the template file the app was opened with, once (`template_file`): what the owner double-clicked in the
-/// file manager. The window shows its import review; it names no path.
 #[tauri::command]
 pub fn member_template_pending(webview: Webview) -> Result<Option<String>, String> {
     require_main(&webview)?;
     Ok(template_file::take())
 }
 
-/// Shows the files of a publish request the app prepared in the file manager, at the owner's press. The window names only
-/// the folder's 16 characters (`folder_id` of the answer to a publish); the core finds the file by them and by nothing else,
-/// so a press never opens a place the window chose.
 #[tauri::command]
 pub async fn show_template_export(
     app: AppHandle,
@@ -1135,23 +915,12 @@ pub async fn show_template_export(
     show_in_folder(found)
 }
 
-// ---------- questions to Raphael from the window ----------
-
-/// The longest question the composer may send, in characters (`TYPED_MAX_CHARS` of
-/// pages/agent.ts, which counts an attached file too). The core takes any length; this only keeps
-/// one message between the window and the app within reason.
 pub const TYPED_MAX_CHARS: usize = 100_000;
 
-/// "拉斐爾現在無法回答問題": there is no controller (the core did not start) or it is gone.
 const AGENT_OFF: &str = "拉斐爾現在無法回答問題";
 
-/// The most images and PDFs one typed question may take (`MAX_ATTACHMENTS` of the core's
-/// services/attachments.py, and `ATTACH_MAX` of pages/agent.ts).
 pub const TYPED_MAX_ATTACHMENTS: usize = 20;
 
-/// A typed question as it is asked: its words without the blanks around them, or why it is not
-/// asked (nothing to ask, or too long). With files (`with_files`), no words at all is a question
-/// too, which the core reads as 「看這個」.
 pub fn typed_question_with(text: &str, with_files: bool) -> Result<&str, String> {
     let text = text.trim();
     if text.is_empty() && !with_files {
@@ -1163,8 +932,6 @@ pub fn typed_question_with(text: &str, with_files: bool) -> Result<&str, String>
     Ok(text)
 }
 
-/// Whether `id` may be the id of one of the core's questions (a UUID today): a short word of
-/// letters, digits, `-` and `_`. Anything else never reaches the controller.
 pub fn is_question_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
@@ -1172,9 +939,6 @@ pub fn is_question_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
-/// The images and PDFs of a typed question as they go on: at most [`TYPED_MAX_ATTACHMENTS`], each
-/// an object of three strings, `name`, `mime` and `data`. Everything else about them (the types,
-/// the sizes, the bytes) is the core's to check; a list that is not even this is refused here.
 pub fn typed_attachments(attachments: Option<Vec<Value>>) -> Result<Vec<Value>, String> {
     let attachments = attachments.unwrap_or_default();
     if attachments.len() > TYPED_MAX_ATTACHMENTS {
@@ -1199,7 +963,6 @@ pub fn typed_attachments(attachments: Option<Vec<Value>>) -> Result<Vec<Value>, 
     Ok(attachments)
 }
 
-/// Whether a question names the quick destination (`agent.ask {destination: "quick"}`): the only one it may name. The page's typed words never do.
 pub fn typed_quick(destination: Option<&str>) -> Result<bool, String> {
     match destination {
         None => Ok(false),
@@ -1208,7 +971,6 @@ pub fn typed_quick(destination: Option<&str>) -> Result<bool, String> {
     }
 }
 
-/// The quote is data, never appended to the owner's question by the shell.
 pub fn typed_quote(quote: Option<Value>) -> Result<Option<Value>, String> {
     let Some(quote) = quote else {
         return Ok(None);
@@ -1227,16 +989,8 @@ pub fn typed_quote(quote: Option<Value>) -> Result<Option<Value>, String> {
     ))
 }
 
-/// Asks Raphael a question typed in the composer, with optional images/PDFs and a selected
-/// passage as separate bounded context (never logged), or, with a `member_id`
-/// that is not 0, the member whose thread it was typed in (a member is reached only this way, with
-/// the source `app`). It goes the way a spoken one goes once its words are heard (`agent.ask` with
-/// the source `app`; the overlay shows the answer and any YES/NO question), and the call settles
-/// when the turn is over, its answer in the history or its failure shown. `destination` is
-/// `"quick"` or none (the page names none: Raphael has one conversation, and the quick ask is the key's). Refused while
-/// Raphael is busy with a recording or another question.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)] // Tauri receives each named argument separately from IPC.
+#[allow(clippy::too_many_arguments)]
 pub async fn agent_ask_text(
     app: AppHandle,
     webview: Webview,
@@ -1276,17 +1030,12 @@ pub async fn agent_ask_text(
             quick,
         })
         .map_err(|_| "拉斐爾正在忙，請稍後再問".to_owned())?;
-    // The page waits for the turn, so that it knows when to stop waiting for its answer.
     if let Err(err) = turn.await {
         log::warn!("a typed question's task ended badly: {err}");
     }
     Ok(())
 }
 
-/// The composer's voice button ends its recording with words, files or a quote in the composer: they
-/// are held for the question being recorded and go to `agent.ask` with the words that are said, the
-/// way [`agent_ask_text`] carries them. Answers whether that recording took them (false: none is
-/// being made in that conversation, and the composer keeps what it holds).
 #[tauri::command]
 pub fn agent_voice_composed(
     app: AppHandle,
@@ -1316,8 +1065,6 @@ pub fn agent_voice_composed(
     ))
 }
 
-/// The YES/NO question that waits for its answer now, if one does (the page's card when the page
-/// opens after it was asked), with the time it has left as its `timeout_ms`.
 #[tauri::command]
 pub fn agent_question_open(app: AppHandle, webview: Webview) -> Result<Option<AskPrompt>, String> {
     require_main(&webview)?;
@@ -1326,7 +1073,6 @@ pub fn agent_question_open(app: AppHandle, webview: Webview) -> Result<Option<As
         .and_then(|desk| desk.0.open_question()))
 }
 
-/// Stop and remove a named owner message, leaving any newer request alone.
 #[tauri::command]
 pub async fn agent_retract(
     app: AppHandle,
@@ -1350,9 +1096,6 @@ pub async fn agent_retract(
         .map_err(|err| err.to_string())
 }
 
-/// The page's card answers the question `id` (YES when `approved`), as the overlay's buttons do:
-/// the controller takes it only for the question that is open now, and the YES to one that cannot
-/// be undone only after the long press. The window must have the focus: the person clicked in it.
 #[tauri::command]
 pub fn agent_question_answer(
     app: AppHandle,
@@ -1384,7 +1127,6 @@ pub fn agent_question_answer(
         .map_err(|_| AGENT_OFF.to_owned())
 }
 
-/// The main window says whether it shows the 拉斐爾 page now (see [`AGENT_PAGE`]).
 #[tauri::command]
 pub fn agent_page_shown(webview: Webview, shown: bool) -> Result<(), String> {
     require_main(&webview)?;
@@ -1392,15 +1134,10 @@ pub fn agent_page_shown(webview: Webview, shown: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether the main window said it shows the 拉斐爾 page (see [`AGENT_PAGE`]). Whether the window
-/// itself is in front is for the caller to find out.
 pub fn agent_page_on_screen() -> bool {
     AGENT_PAGE.load(Ordering::SeqCst)
 }
 
-// ---------- events ----------
-
-/// A whole number out of JSON, which may have written it as 380000000.0.
 fn whole(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| {
         value
@@ -1415,10 +1152,6 @@ fn model_role(value: &serde_json::Value) -> Option<String> {
     matches!(role, "answer" | "quick" | "cleanup" | "stt").then(|| role.to_owned())
 }
 
-/// The event for a notification from the core, if the main window wants it: the loudness of the
-/// microphone while it is monitored, the progress of a model download, a turn of the conversations
-/// and a background task that moved on. The loudness of a dictation (it has a `session_id`) is the
-/// overlay's and not the meter's.
 pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<MainEvent> {
     let params = &notification.params;
     match notification.method.as_str() {
@@ -1597,9 +1330,6 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
     }
 }
 
-/// The page calls this once and receives the events on `channel`. A page that calls it again (it
-/// was reloaded) replaces the one before. Until the core is there the page hears the app's own
-/// events, such as the tray's.
 #[tauri::command]
 pub async fn main_events(
     app: AppHandle,
@@ -1607,22 +1337,17 @@ pub async fn main_events(
     channel: Channel<MainEvent>,
 ) -> Result<(), String> {
     require_main(&webview)?;
-    // A page that subscribes is a new page: a practice of the one before is over, and the page it
-    // showed is gone until the new one says what it shows.
     PRACTICE.store(false, Ordering::SeqCst);
     AGENT_PAGE.store(false, Ordering::SeqCst);
     PAGE.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .subscribe(channel.clone());
-    // Autostart begins hidden; wait until the page has loaded before suspending its webview.
     if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
         let active =
             window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
         crate::webview_power::main_active(&window, active);
     }
     let forwarder = tauri::async_runtime::spawn(async move {
-        // The window can load before the app has started the core. Such a page still has to hear
-        // from it, so wait for the core rather than leave the page deaf until it reloads.
         let core = loop {
             if let Some(core) = app.try_state::<Arc<CoreProcess>>() {
                 break core.inner().clone();
@@ -1639,12 +1364,10 @@ pub async fn main_events(
                             crate::webview_power::startup_trace("CoreReady_sent");
                         }
                         if channel.send(event).is_err() {
-                            break; // the page is gone
+                            break;
                         }
                     }
                 }
-                // The core sends the loudness many times a second, and one of them is as good
-                // as another.
                 Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => break,
             }
@@ -1660,31 +1383,15 @@ pub async fn main_events(
     Ok(())
 }
 
-// ---------- the device settings ----------
-
-/// What changing the device settings does outside the settings file.
 pub trait Effects: Send + Sync {
-    /// Registers new hotkeys. The hotkey thread answers within 2 s, so this must not hold up the
-    /// async runtime.
     fn bindings(&self, bindings: &Bindings) -> impl Future<Output = Result<(), String>> + Send;
-    /// Tells the core which microphone to use (`None`: the system's default).
     fn microphone(&self, name: Option<&str>) -> impl Future<Output = Result<(), String>> + Send;
-    /// Starts Raphael with Windows, or no longer does.
     fn autostart(&self, on: bool) -> Result<(), String>;
-    /// Resizes the overlay's emblem and changes its subtitles and the interface language it is
-    /// told.
     fn overlay(&self, emblem_px: u32, subtitles: Subtitles, language: &str);
-    /// Changes the theme of the main window's frame.
     fn theme(&self, appearance: Appearance);
-    /// Hands the dictation mode to the controller. A dictation that is under way is not touched:
-    /// the new mode applies from the next one.
     fn dictation_mode(&self, mode: DictationMode);
-    /// Hands the interface language to the controller, which shows its notices in it.
     fn ui_language(&self, language: &str);
-    /// Turns the learning from the owner's corrections on or off (`learn::LearnSwitch`).
     fn auto_learn(&self, on: bool);
-    /// Draws the tray menu again: it names the microphone in use and speaks the interface
-    /// language.
     fn tray_menu(&self);
 }
 
@@ -1697,9 +1404,6 @@ fn bindings_of(settings: &DeviceSettings) -> Bindings {
     }
 }
 
-/// Makes `new` happen where it differs from `old`. The steps that can fail come first: if one
-/// does, the ones before it are undone and nothing has changed. (The ones that cannot fail, the
-/// overlay and the theme, come last.)
 pub async fn apply_changes<E: Effects>(
     effects: &E,
     old: &DeviceSettings,
@@ -1757,8 +1461,6 @@ pub async fn apply_changes<E: Effects>(
     Ok(())
 }
 
-/// Changes the device settings by `patch`, applies what changed and saves. Nothing changes if the
-/// patch is wrong or a step fails. The patches are applied one at a time.
 pub async fn set_device_settings<E: Effects>(
     store: &DeviceStore,
     effects: &E,
@@ -1767,9 +1469,6 @@ pub async fn set_device_settings<E: Effects>(
     change_device_settings(store, effects, |_| Ok(patch.clone())).await
 }
 
-/// Changes the device settings by the patch `make` writes from them as they are, while they are
-/// locked: two changes that each build on the settings (an app added to the always-allowed list,
-/// another taken off) never undo each other, as a patch computed from an older read would.
 async fn change_device_settings<E: Effects>(
     store: &DeviceStore,
     effects: &E,
@@ -1785,8 +1484,6 @@ async fn change_device_settings<E: Effects>(
     }
     apply_changes(effects, &old, &new).await?;
     *current = new.clone();
-    // The settings are in force now; if the file cannot be written, they are lost at the next
-    // start, and the page says so.
     new.save(store.path()).map_err(|err| {
         log::error!("could not save {}: {err}", store.path().display());
         format!("設定已經生效，但無法存檔：{err}")
@@ -1794,8 +1491,6 @@ async fn change_device_settings<E: Effects>(
     Ok(new)
 }
 
-/// Changes the microphone exactly as the settings page does (`device_settings_set` with a
-/// `microphone`), for the tray's menu. `None` is the system's default.
 pub async fn set_microphone(app: &AppHandle, name: Option<&str>) -> Result<(), String> {
     let store = app
         .try_state::<DeviceStore>()
@@ -1805,9 +1500,6 @@ pub async fn set_microphone(app: &AppHandle, name: Option<&str>) -> Result<(), S
     Ok(())
 }
 
-/// Adds an app to the ones Raphael may always operate (the 「一律允許」 of the question about it),
-/// as the settings page would with `device_settings_set`, for the shell's half of a run
-/// (`computer`). An app that is on the list already is left as it is.
 pub async fn allow_computer_app(app: &AppHandle, exe: &str, name: &str) -> Result<(), String> {
     let entry = crate::device_settings::ComputerApp {
         exe: exe.to_owned(),
@@ -1832,8 +1524,6 @@ pub async fn allow_computer_app(app: &AppHandle, exe: &str, name: &str) -> Resul
     Ok(())
 }
 
-/// Takes the app `exe` off the ones Raphael may always operate, from the list as it is when the
-/// settings are locked (an app that is not on it changes nothing), and returns the settings.
 pub async fn remove_computer_app<E: Effects>(
     store: &DeviceStore,
     effects: &E,
@@ -1851,9 +1541,6 @@ pub async fn remove_computer_app<E: Effects>(
     .await
 }
 
-/// Takes one app off the always-allowed list of 電腦操作 (its trash button) and returns all the
-/// device settings afterwards. One app at a time, under the settings' lock: a whole list the page
-/// computed could put back an app that another quick removal took away.
 #[tauri::command]
 pub async fn device_computer_app_remove(
     app: AppHandle,
@@ -1865,7 +1552,6 @@ pub async fn device_computer_app_remove(
     remove_computer_app(&store, &AppEffects { app }, &exe).await
 }
 
-/// The device settings as they are now.
 #[tauri::command]
 pub async fn device_settings_get(
     webview: Webview,
@@ -1875,8 +1561,6 @@ pub async fn device_settings_get(
     Ok(store.get().await)
 }
 
-/// Changes some of the device settings (`patch` is an object with the fields to change) and
-/// returns all of them as they are afterwards.
 #[tauri::command]
 pub async fn device_settings_set(
     app: AppHandle,
@@ -1888,13 +1572,11 @@ pub async fn device_settings_set(
     set_device_settings(&store, &AppEffects { app }, &patch).await
 }
 
-/// The effects on the running app.
 struct AppEffects {
     app: AppHandle,
 }
 
 impl AppEffects {
-    /// The hotkey service, if the keyboard hook started.
     fn hotkeys(&self) -> Result<Arc<HotkeyService>, String> {
         self.app
             .try_state::<Arc<HotkeyService>>()
@@ -1907,13 +1589,11 @@ impl Effects for AppEffects {
     async fn bindings(&self, bindings: &Bindings) -> Result<(), String> {
         let hotkeys = self.hotkeys()?;
         let bindings = bindings.clone();
-        // `update_bindings` waits for the hotkey thread's answer, up to 2 s.
         run_blocking(move || hotkeys.update_bindings(&bindings)).await
     }
 
     async fn microphone(&self, name: Option<&str>) -> Result<(), String> {
         let Some(core) = self.app.try_state::<Arc<CoreProcess>>() else {
-            // Nothing to tell: the choice is sent when the core is there.
             log::warn!("the microphone is saved, but the core is not running to be told");
             return Ok(());
         };
@@ -1926,7 +1606,6 @@ impl Effects for AppEffects {
         }
         let launcher = self.app.autolaunch();
         let result = if on {
-            // Always: it writes the path of the exe that is running, which may have moved.
             launcher.enable()
         } else if launcher.is_enabled().unwrap_or(true) {
             launcher.disable()
@@ -1960,7 +1639,6 @@ impl Effects for AppEffects {
         if let Err(err) = window.set_theme(theme) {
             log::warn!("could not set the theme of the main window: {err}");
         }
-        // The colour behind the page follows the theme, so a resize or a show never flashes the other one.
         crate::paint_backdrop(&window);
         if let Some(overlay) = self.app.get_webview_window(crate::OVERLAY_WINDOW)
             && let Err(err) = overlay.set_theme(theme)
@@ -1994,15 +1672,10 @@ impl Effects for AppEffects {
     }
 
     fn tray_menu(&self) {
-        // The redraw reads the settings, so it waits here for this change to be saved.
         crate::tray::refresh(&self.app);
     }
 }
 
-/// What the core's answer to `audio.set_device` means for the settings change. A core that is
-/// down is not a failure: the saved choice is sent when it is back (`watch_core`). A core that
-/// does not answer is one: it may or may not have switched, so the change is refused and the page
-/// says so.
 fn microphone_outcome(reply: Result<Value, RpcError>) -> Result<(), String> {
     match reply {
         Ok(_) => Ok(()),
@@ -2018,8 +1691,6 @@ fn microphone_outcome(reply: Result<Value, RpcError>) -> Result<(), String> {
     }
 }
 
-/// Runs `work` on a thread meant for blocking work, so that waiting for it does not hold up the
-/// async runtime.
 async fn run_blocking<T, F>(work: F) -> Result<T, String>
 where
     T: Send + 'static,
@@ -2030,10 +1701,6 @@ where
         .map_err(|err| format!("a background task failed: {err}"))?
 }
 
-// ---------- hotkeys and the keyboard ----------
-
-/// Focused-main-webview fallback. The worker applies the same pause/cancel state as the hook.
-/// A key-up synthesized on blur is allowed so hold mode cannot get stuck after focus moves.
 #[tauri::command]
 pub fn window_hotkey(
     webview: Webview,
@@ -2057,8 +1724,6 @@ pub fn window_hotkey(
     hotkeys.window_hotkey(kind)
 }
 
-/// Pauses (`true`) or resumes (`false`) the dictation hotkeys, so that the settings page can
-/// record a new one.
 #[tauri::command]
 pub fn hotkeys_pause(app: AppHandle, webview: Webview, paused: bool) -> Result<(), String> {
     require_main(&webview)?;
@@ -2069,9 +1734,6 @@ pub fn hotkeys_pause(app: AppHandle, webview: Webview, paused: bool) -> Result<(
     Ok(())
 }
 
-/// Starts (`true`) or ends (`false`) the first-run guide's practice of the keys: they are reported
-/// as `MainEvent::Hotkey` and start nothing, so that a lesson can show a key being pressed without
-/// recording a thing. Unlike `hotkeys_pause` the keys are still heard.
 #[tauri::command]
 pub fn hotkeys_practice(webview: Webview, on: bool) -> Result<(), String> {
     require_main(&webview)?;
@@ -2079,9 +1741,6 @@ pub fn hotkeys_practice(webview: Webview, on: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// The guided tour's practice of the quick-ask keys, once they all went down: Raphael's emblem appears in its corner and
-/// answers with 《`prefix`。`text`》, then vanishes, exactly as a real answer does. Nothing is recorded and nothing is
-/// asked; the practice keeps the keys from starting a real question meanwhile.
 #[tauri::command]
 pub fn overlay_rehearse(
     app: AppHandle,
@@ -2097,10 +1756,6 @@ pub fn overlay_rehearse(
     Ok(())
 }
 
-/// Whether the privacy settings of Windows let desktop apps use the microphone, and if not, which
-/// switch is off (`system`, `user` or `desktop_apps`). On macOS, whether the person allowed this
-/// app the microphone: `user` when they said no, `system` when a profile forbids it; a question
-/// not answered yet is asked now (the answer counts from the next recording).
 #[tauri::command]
 pub fn mic_access(webview: Webview) -> Result<MicAccess, String> {
     require_main(&webview)?;
@@ -2136,9 +1791,6 @@ pub fn mic_access(webview: Webview) -> Result<MicAccess, String> {
     }
 }
 
-/// The few addresses the main window may open in the browser: the page is not trusted with a
-/// general "open this link". The last ones are the privacy settings' pages: Windows' microphone
-/// page, and macOS's microphone, accessibility, input monitoring and screen recording panes.
 const OPENABLE_LINKS: [&str; 10] = [
     "https://t.me/BotFather",
     "https://api.slack.com/apps",
@@ -2156,7 +1808,6 @@ fn is_openable_link(url: &str) -> bool {
     OPENABLE_LINKS.contains(&url)
 }
 
-/// Provider links must come from the core's registry, never from an arbitrary page address.
 fn is_provider_docs_link(url: &str, registry: &Value) -> bool {
     if url.bytes().any(|c| c <= b' ' || c == 127) {
         return false;
@@ -2178,7 +1829,6 @@ fn is_provider_docs_link(url: &str, registry: &Value) -> bool {
             })
 }
 
-/// Opens a fixed app link or an exact provider documentation URL in the default browser.
 #[tauri::command]
 pub async fn open_link(app: AppHandle, webview: Webview, url: String) -> Result<(), String> {
     require_main(&webview)?;
@@ -2218,7 +1868,6 @@ fn is_external_url(url: &str) -> bool {
         && parsed.password().is_none()
 }
 
-/// Open a stored copy by opaque ID. The core resolves it inside its attachment folder.
 #[tauri::command]
 pub async fn open_attachment(app: AppHandle, webview: Webview, id: String) -> Result<(), String> {
     require_main(&webview)?;
@@ -2236,9 +1885,6 @@ pub async fn open_attachment(app: AppHandle, webview: Webview, id: String) -> Re
     launch_link(path)
 }
 
-/// Put a stored attachment on the clipboard as a file, for the owner's 「複製」 on a file or picture in a message. The core
-/// stays the authority over what an ID is and makes the copy under the name it was sent with (`name` is the one shown,
-/// used when the store kept none); the shell puts only that one file on the clipboard.
 #[tauri::command]
 pub async fn copy_attachment(
     app: AppHandle,
@@ -2279,9 +1925,6 @@ pub async fn copy_attachment(
     }
 }
 
-/// Resolve an opaque stored ID and grant the main window that one file under the `raphael-media`
-/// protocol. The core stays the authority over what an ID is; Rust only serves the exact file and
-/// servable type it named, and the window gets the ID back to build a stable, cacheable URL from.
 #[tauri::command]
 pub async fn attachment_source(
     app: AppHandle,
@@ -2309,8 +1952,6 @@ pub async fn attachment_source(
     Ok(id)
 }
 
-/// Open a checked file at the owner's press. The core resolves team handles and authored paths;
-/// folders and files outside the readable set are revealed in the file manager.
 #[tauri::command]
 pub async fn open_team_file(
     app: AppHandle,
@@ -2341,8 +1982,6 @@ pub async fn open_team_file(
     show_in_folder(found)
 }
 
-/// Open a file a member delivered (its Library) at the owner's press. The core resolves only a handle of that member's
-/// Library to a checked file of a type it opens (`members.library_file`); anything else is refused there.
 #[tauri::command]
 pub async fn open_library_file(
     app: AppHandle,
@@ -2368,13 +2007,8 @@ pub async fn open_library_file(
     launch_link(found)
 }
 
-/// The largest file a report is saved as (`FILE_BYTES` of the core's agent/report_page.py).
 const REPORT_FILE_MAX: usize = 2 * 1024 * 1024;
 
-/// Saves a report the owner shares as one HTML file and shows it selected in its folder.
-/// The window gives the page's id and the document it drew of it; the core checks both, names the file after the page
-/// and writes it in the owner's output folder, or in Downloads (`pages.export`), so no path comes from the window.
-/// The file is saved even where its folder cannot be shown.
 #[tauri::command]
 pub async fn report_save(
     app: AppHandle,
@@ -2423,7 +2057,6 @@ fn show_in_folder(path: &str) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
-        // Finder opens the folder with the file selected.
         std::process::Command::new("/usr/bin/open")
             .arg("-R")
             .arg(path)
@@ -2442,10 +2075,8 @@ fn native_learned_forward_allowed(label: &str, lifecycle_journey: bool) -> bool 
     lifecycle_journey && label == "learned"
 }
 
-/// A sign-in in the browser has finished: the owner's way back is this window coming to the front.
 #[tauri::command]
 pub fn main_window_forward(webview: Webview) -> Result<(), String> {
-    // The isolated lifecycle journey must wake the main page from a webview that never suspends.
     let lifecycle_journey = crate::native_journey()
         && std::env::var_os("RAPHAEL_TEST_NATIVE_WINDOW_LIFECYCLE")
             .is_some_and(|value| value == "1");
@@ -2456,8 +2087,6 @@ pub fn main_window_forward(webview: Webview) -> Result<(), String> {
     Ok(())
 }
 
-/// The text on the clipboard, for a paste button of the main window. WKWebView does not let the
-/// page read the clipboard, so on macOS the page asks the shell; WebView2 lets it read it itself.
 #[tauri::command]
 pub fn clipboard_text(webview: Webview) -> Result<String, String> {
     require_main(&webview)?;
@@ -2471,7 +2100,6 @@ pub fn clipboard_text(webview: Webview) -> Result<String, String> {
     }
 }
 
-/// Open a web address or a mail draft at the main window's request.
 #[tauri::command]
 pub fn open_external_url(webview: Webview, url: String) -> Result<(), String> {
     require_main(&webview)?;
@@ -2492,7 +2120,6 @@ pub(crate) fn launch_link(url: &str) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
-        // `--` keeps an address or a file name from ever being read as an option of `open`.
         std::process::Command::new("/usr/bin/open")
             .arg("--")
             .arg(url)
@@ -2507,9 +2134,6 @@ pub(crate) fn launch_link(url: &str) -> Result<(), String> {
     }
 }
 
-/// macOS: what the owner decided about the microphone for this app, read without asking: `allowed`,
-/// `undecided`, `denied` or `restricted`. `None` on Windows, whose meter opens it as before. The
-/// settings page listens to the microphone only when it is allowed.
 #[tauri::command]
 pub fn microphone_permission(webview: Webview) -> Result<Option<&'static str>, String> {
     require_main(&webview)?;
@@ -2529,10 +2153,6 @@ pub fn microphone_permission(webview: Webview) -> Result<Option<&'static str>, S
     }
 }
 
-/// Whether macOS lets the app use Accessibility (the global keys, pasting and tidying), read without
-/// asking; `None` where there is no such permission (Windows). The settings page shows its note while it
-/// is `false`, the one place the owner finds it again after Deny: without it no global key is heard, so
-/// no paste or tidy fails to say so.
 #[tauri::command]
 pub fn accessibility_access(webview: Webview) -> Result<Option<bool>, String> {
     require_main(&webview)?;
@@ -2546,9 +2166,6 @@ pub fn accessibility_access(webview: Webview) -> Result<Option<bool>, String> {
     }
 }
 
-/// macOS: the settings page's 測試麥克風, pressed by the owner: macOS's own question, once, and its
-/// answer (at most two minutes are waited for). Whether the microphone may be used now. Windows has
-/// no such question: true.
 #[tauri::command]
 pub async fn microphone_ask(webview: Webview) -> Result<bool, String> {
     require_main(&webview)?;
@@ -2566,10 +2183,6 @@ pub async fn microphone_ask(webview: Webview) -> Result<bool, String> {
     }
 }
 
-/// Whether the keyboard layout in use has an AltGr key, which is the Right Alt key. A hotkey on
-/// Right Alt then gets in the way of typing some characters. On macOS, whether the layout needs
-/// Option to type plain characters it has on no other key (`@` on a German keyboard), which a
-/// hotkey on Right Option gets in the way of in the same way.
 #[tauri::command]
 pub fn keyboard_has_altgr(webview: Webview) -> Result<bool, String> {
     require_main(&webview)?;
@@ -2587,12 +2200,8 @@ pub fn keyboard_has_altgr(webview: Webview) -> Result<bool, String> {
     }
 }
 
-/// The most characters of the owner's clipboard the desktop viewer pastes into a member's computer.
 const PASTE_MAX_CHARS: usize = 1_000_000;
 
-/// The text on the owner's clipboard, for the viewer's paste into a member's computer. The page asks only while the owner
-/// holds the screen's control; the text goes back to that page and is neither logged nor kept. `None` when it holds no
-/// text, too much of it, or on a system other than Windows and macOS.
 #[tauri::command]
 pub fn owner_clipboard_text(webview: Webview) -> Result<Option<String>, String> {
     require_main(&webview)?;
@@ -2600,7 +2209,6 @@ pub fn owner_clipboard_text(webview: Webview) -> Result<Option<String>, String> 
     {
         crate::paste::read_clipboard_text(PASTE_MAX_CHARS)
     }
-    // The Mac's general pasteboard, read as text; as on Windows, none when it holds too much.
     #[cfg(target_os = "macos")]
     {
         Ok(crate::macos::pasteboard::text()
@@ -2612,9 +2220,6 @@ pub fn owner_clipboard_text(webview: Webview) -> Result<Option<String>, String> 
     }
 }
 
-/// A number that changes whenever the owner's clipboard does (Windows' clipboard sequence number, the Mac pasteboard's change
-/// count), so the viewer's paste can tell whether they copied anything since the member's computer last had their clipboard:
-/// if not, the computer pastes its own, which may hold a copy made in it. `None` on other systems.
 #[tauri::command]
 pub fn owner_clipboard_sequence(webview: Webview) -> Result<Option<i64>, String> {
     require_main(&webview)?;
@@ -2632,14 +2237,11 @@ pub fn owner_clipboard_sequence(webview: Webview) -> Result<Option<i64>, String>
     }
 }
 
-/// The keyboard layout of the window that has focus: the one the user is typing with.
 #[cfg(windows)]
 fn foreground_layout() -> windows::Win32::UI::Input::KeyboardAndMouse::HKL {
     use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
-    // SAFETY: no pointers are passed; there may be no foreground window, and then the layout of
-    // this thread is the answer.
     unsafe {
         let window = GetForegroundWindow();
         let thread = if window.0.is_null() {
@@ -2651,9 +2253,6 @@ fn foreground_layout() -> windows::Win32::UI::Input::KeyboardAndMouse::HKL {
     }
 }
 
-/// Whether the keyboard layout `hkl` has an AltGr key: whether some key gives a character with
-/// Ctrl and Alt held, which is what Windows does for AltGr (it holds the left Ctrl for it). Layouts
-/// without AltGr give nothing for that, or a control character.
 #[cfg(windows)]
 fn layout_has_altgr(hkl: windows::Win32::UI::Input::KeyboardAndMouse::HKL) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -2662,26 +2261,22 @@ fn layout_has_altgr(hkl: windows::Win32::UI::Input::KeyboardAndMouse::HKL) -> bo
 
     let mut state = [0u8; 256];
     for key in [VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU] {
-        state[usize::from(key.0)] = 0x80; // down
+        state[usize::from(key.0)] = 0x80;
     }
-    // The digits, the letters, and the keys for punctuation.
     let keys = (0x30u32..=0x39)
         .chain(0x41..=0x5A)
         .chain(0xBA..=0xC0)
         .chain(0xDB..=0xDF)
         .chain([0xE2]);
     for key in keys {
-        // SAFETY: both functions only read their arguments; `buffer` is as long as it says.
         let produced = unsafe {
             let scan = MapVirtualKeyExW(key, MAPVK_VK_TO_VSC, Some(hkl));
             let mut buffer = [0u16; 8];
-            // Flag 4: leave the keyboard state alone, which a dead key would change.
             let count = ToUnicodeEx(key, scan, &state, &mut buffer, 4, Some(hkl));
             match usize::try_from(count) {
                 Ok(count) => buffer[..count.min(buffer.len())]
                     .iter()
                     .any(|&unit| unit >= 0x20 && unit != 0x7F),
-                // Negative: a dead key, which is a character too.
                 Err(_) => true,
             }
         };
@@ -2692,12 +2287,6 @@ fn layout_has_altgr(hkl: windows::Win32::UI::Input::KeyboardAndMouse::HKL) -> bo
     false
 }
 
-// ---------- start ----------
-
-/// Reads `device.json` and puts its store in the app state. Called from `setup` before the main
-/// window is made: the window's first read of the device settings must find them. A release
-/// build's page once asked before the store existed, read nothing, and a first run opened on the
-/// pages instead of the guide. Returns the settings as read.
 pub fn load_device_settings(app: &AppHandle) -> DeviceSettings {
     let path = device_settings::settings_path().unwrap_or_else(|err| {
         log::error!("{err}");
@@ -2711,21 +2300,13 @@ pub fn load_device_settings(app: &AppHandle) -> DeviceSettings {
     settings
 }
 
-/// Puts the device settings in force and keeps the core told about the microphone. Called once
-/// from `setup`, after the overlay, the core and the hotkeys have been started. The window may
-/// already have changed some (its fixed settings): the store's settings now are what is applied,
-/// `read` only while a change holds them. It cannot fail: whatever does not work is logged, and
-/// the settings page still opens.
 pub fn start(app: &AppHandle, read: DeviceSettings) {
     let settings = app.state::<DeviceStore>().try_get().unwrap_or(read);
     apply_saved(app, &settings);
-    // The tray's menu was drawn before the settings were known: it names the microphone and
-    // speaks the language they chose.
     crate::tray::refresh(app);
     watch_core(app);
 }
 
-/// Puts the saved settings in force. Only what differs from how the app starts is applied.
 fn apply_saved(app: &AppHandle, settings: &DeviceSettings) {
     let effects = AppEffects { app: app.clone() };
     let fresh = DeviceSettings::default();
@@ -2740,11 +2321,9 @@ fn apply_saved(app: &AppHandle, settings: &DeviceSettings) {
         &fresh.paste_last_keys,
         &fresh.agent_keys,
         &fresh.tidy_keys,
-    )
-        // Startup is not an async context and nothing else is waiting yet, so this blocks.
-        && let Err(err) = effects
-            .hotkeys()
-            .and_then(|hotkeys| hotkeys.update_bindings(&bindings_of(settings)))
+    ) && let Err(err) = effects
+        .hotkeys()
+        .and_then(|hotkeys| hotkeys.update_bindings(&bindings_of(settings)))
     {
         log::error!("could not use the saved hotkeys: {err}");
     }
@@ -2772,7 +2351,6 @@ fn apply_saved(app: &AppHandle, settings: &DeviceSettings) {
     if settings.auto_learn != fresh.auto_learn {
         effects.auto_learn(settings.auto_learn);
     }
-    // A debug build runs from the target folder; it must not put itself in the registry.
     if !cfg!(debug_assertions)
         && let Err(err) = effects.autostart(settings.autostart)
     {
@@ -2780,9 +2358,6 @@ fn apply_saved(app: &AppHandle, settings: &DeviceSettings) {
     }
 }
 
-/// Tells the core which microphone to use, and whether the settings page's meter is on: at
-/// start, and again each time the core restarts (a new core uses the default microphone and does
-/// not monitor). Missed notifications may have held a restart, so they count as one.
 fn watch_core(app: &AppHandle) {
     let Some(core) = app.try_state::<Arc<CoreProcess>>() else {
         return;
@@ -2807,7 +2382,6 @@ fn watch_core(app: &AppHandle) {
     });
 }
 
-/// [`restore_core`] with the saved microphone and [`MONITORING`].
 async fn restore_from(app: &AppHandle) {
     let Some(core) = app.try_state::<Arc<CoreProcess>>() else {
         return;
@@ -2817,15 +2391,9 @@ async fn restore_from(app: &AppHandle) {
         None => None,
     };
     restore_core(core.inner().as_ref(), microphone.as_deref(), &MONITORING).await;
-    // A new core is the first one that can list the microphones for the tray's menu.
     crate::tray::rescan(app);
 }
 
-/// Puts back what a new core does not know. Sends `microphone` (nothing for the default one,
-/// which is what a new core starts with), then `audio.monitor` on if the settings page has its
-/// meter on (`monitoring`). `monitoring` stays the one record of whether the core monitors: it is
-/// cleared if the core refuses, and if the page switched the meter off while the call was on its
-/// way, the core is told to stop again.
 async fn restore_core<C: CoreApi>(core: &C, microphone: Option<&str>, monitoring: &AtomicBool) {
     if let Some(name) = microphone
         && let Err(err) = core.call("audio.set_device", json!({ "name": name })).await
@@ -2847,7 +2415,6 @@ async fn restore_core<C: CoreApi>(core: &C, microphone: Option<&str>, monitoring
     }
 }
 
-/// The scheduler's persistent system-awake request is applied on its own OS thread.
 #[tauri::command]
 pub fn schedule_keep_awake_get(webview: Webview) -> Result<bool, String> {
     require_main(&webview)?;
@@ -2865,8 +2432,6 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::sync::Mutex;
-
-    // ---- which window may call a command ----
 
     #[test]
     fn conversation_setup_and_template_card_methods_are_main_window_only() {
@@ -2924,8 +2489,6 @@ mod tests {
 
     #[test]
     fn every_command_of_the_main_window_checks_who_calls_it() {
-        // The commands cannot be called here without a running app, so read their source: each
-        // `#[tauri::command]` in this file must begin with the check.
         let source = include_str!("commands.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let mut checked = Vec::new();
@@ -3002,8 +2565,6 @@ mod tests {
 
     #[test]
     fn an_attachment_is_granted_to_the_media_protocol_not_the_asset_protocol() {
-        // `attachment_source` still checks its caller (it is in the list above), hands back the ID and not the path,
-        // and no longer opens a disk path to the window through Tauri's asset protocol.
         let source = include_str!("commands.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let body = production
@@ -3020,18 +2581,12 @@ mod tests {
 
     #[test]
     fn a_report_is_saved_through_its_own_command_alone() {
-        // `report_save` gives the core the shell's Downloads folder: the window may not call `pages.export` with a
-        // folder of its own.
         assert!(!is_allowed_method("pages.export"));
         assert!(is_allowed_method("pages.open"));
         assert!(is_allowed_method("pages.video_base"));
-        // The window tells the core which page stands open beside the composer before it sends (a page the member may then change).
         assert!(is_allowed_method("pages.viewing"));
-        // And what the owner left on a page, which the core serves back with it (R-PAGE-14).
         assert!(is_allowed_method("pages.state"));
     }
-
-    // ---- the window's own way to Raphael ----
 
     #[test]
     fn quotes_are_bounded_data_and_do_not_accept_a_malformed_author_or_passage() {
@@ -3068,7 +2623,6 @@ mod tests {
         let longest = "字".repeat(TYPED_MAX_CHARS);
         assert_eq!(typed_question_with(&longest, false), Ok(longest.as_str()));
         assert!(typed_question_with(&format!("{longest}字"), false).is_err());
-        // with files, no words is a question too
         assert_eq!(typed_question_with(" ", true), Ok(""));
         assert!(typed_question_with(&format!("{longest}字"), true).is_err());
     }
@@ -3308,8 +2862,6 @@ mod tests {
         );
     }
 
-    // ---- which methods the window may call ----
-
     #[test]
     fn only_main_window_methods_are_allowed() {
         assert!(is_allowed_method("history.list") && is_allowed_method("audio.monitor"));
@@ -3319,8 +2871,6 @@ mod tests {
     }
 
     #[test]
-    // The owner's Settings reads one entry's values to show them masked behind an eye (vault.reveal); nothing lists or
-    // exports values in bulk.
     fn vault_owner_methods_reveal_one_entry_and_never_export_values() {
         for method in [
             "vault.list",
@@ -3375,7 +2925,6 @@ mod tests {
     fn usage_is_a_named_read_of_the_main_window_only() {
         assert!(is_allowed_method("home.overview"));
         assert!(validate_core_call("home.overview", &json!({"tz": "Asia/Taipei"})).is_ok());
-        // The usage page reads the allowances and, in 用量 › 分析, the analytics; the runs and CSV reads stay closed.
         for retired in ["usage.runs", "usage.export", "usage.clear"] {
             assert!(!is_allowed_method(retired), "{retired}");
         }
@@ -3389,7 +2938,6 @@ mod tests {
 
     #[test]
     fn the_main_window_reads_the_conversations_but_never_asks_raphael() {
-        // The record of the conversations is the main window's to read and clear...
         for method in [
             "agent.history.list",
             "agent.history.search",
@@ -3397,8 +2945,6 @@ mod tests {
         ] {
             assert!(is_allowed_method(method), "{method}");
         }
-        // ...and the questions are the controller's alone: the main window cannot ask, approve
-        // or cancel anything on Raphael's behalf.
         for method in [
             "agent.ask",
             "agent.confirm",
@@ -3476,8 +3022,6 @@ mod tests {
 
     #[test]
     fn the_main_window_may_stop_a_task_and_nothing_else_of_the_worker() {
-        // The conversation view stops the task it shows. A yes to a question of the worker is the
-        // overlay's real click alone, and the tasks are read with the conversations, not here.
         assert!(is_allowed_method("worker.cancel"));
         for method in [
             "worker.list",
@@ -3969,24 +3513,23 @@ mod tests {
             "dictation.start",
             "dictation.stop",
             "dictation.cancel",
-            // the tidy key's own call: only the controller makes it, with what it copied itself
             "dictation.tidy",
             "agent.ask",
             "agent.confirm",
             "agent.cancel",
             "brain.finalize_dictation",
-            "integrations", // the prefix alone is no method
+            "integrations",
             "integrations.",
             "Integrations.catalog",
             "xintegrations.catalog",
-            "toolsets", // the prefix alone is no method
+            "toolsets",
             "toolsets.",
             "Toolsets.list",
             "xtoolsets.list",
-            "audio.set_device", // goes through device_settings_set
+            "audio.set_device",
             "audio.start",
             "speech.",
-            "pricing.get", // gone: models.catalog has every price
+            "pricing.get",
             "core.hello",
             "xhistory.list",
             " history.list",
@@ -3999,8 +3542,6 @@ mod tests {
     #[test]
     fn the_settings_page_reads_the_catalog_of_models_but_no_other_models_method() {
         assert!(is_allowed_method("models.catalog"));
-        // `models.` names the speech models of this computer too: each method is let through by
-        // its name, never by the prefix.
         for method in [
             "models.",
             "models",
@@ -4015,8 +3556,6 @@ mod tests {
             assert!(!is_allowed_method(method), "{method:?}");
         }
     }
-
-    // ---- values the core does not check ----
 
     fn set(key: &str, value: Value) -> Result<(), String> {
         validate_core_call("settings.set", &json!({"key": key, "value": value}))
@@ -4034,7 +3573,6 @@ mod tests {
         assert!(set("monthly_limit_usd", json!(0)).is_ok());
         assert!(set("monthly_limit_usd", json!(10)).is_ok());
         assert!(set("monthly_limit_usd", json!(7.5)).is_ok());
-        // 不設上限 in Settings › 用量 stores null: no limit at all.
         assert!(set("monthly_limit_usd", json!(null)).is_ok());
         assert!(set("monthly_limit_usd", json!(-1)).is_err());
         assert!(set("monthly_limit_usd", json!(-0.01)).is_err());
@@ -4080,7 +3618,6 @@ mod tests {
 
     #[test]
     fn the_local_model_may_be_none_and_the_core_checks_the_rest() {
-        // None is "no local model": the core refuses it only while the engine is local.
         assert!(set("stt_local_model", json!(null)).is_ok());
         assert!(set("stt_local_model", json!("sensevoice")).is_ok());
     }
@@ -4094,7 +3631,6 @@ mod tests {
             Err("語音轉文字只能選雲端或本機".to_owned())
         );
         assert!(set("stt_engine", json!(null)).is_err());
-        // the core checks each model against OpenRouter's list
         assert!(set("stt_cloud_model", json!("openai/gpt-transcribe")).is_ok());
         assert!(set("stt_cloud_model", json!("deepgram/nova-3")).is_ok());
     }
@@ -4123,13 +3659,9 @@ mod tests {
     fn other_calls_pass_through_to_the_core() {
         assert!(validate_core_call("history.list", &json!({"limit": 50})).is_ok());
         assert!(validate_core_call("settings.get", &json!({})).is_ok());
-        // an unknown setting is the core's to refuse
         assert!(set("something_else", json!(1)).is_ok());
-        // a settings.set without a key or value is the core's to refuse too
         assert!(validate_core_call("settings.set", &json!({})).is_ok());
     }
-
-    // ---- what the window hears from the core ----
 
     fn notification(method: &str, params: Value) -> Notification {
         Notification {
@@ -4153,7 +3685,6 @@ mod tests {
         let during_dictation =
             notification("audio.level", json!({"session_id": "abc", "level": 0.5}));
         assert_eq!(main_event_from(&during_dictation, true), None);
-        // a core that leaves the session out is talking about the monitor
         let plain = notification("audio.level", json!({"level": 0.5}));
         assert_eq!(
             main_event_from(&plain, true),
@@ -4313,7 +3844,6 @@ mod tests {
         ] {
             assert_eq!(main_event_from(&broken, true), None, "{:?}", broken.params);
         }
-        // The report says what Raphael said: it is the overlay's, and the page reads the turn.
         let report = notification(
             "worker.report",
             json!({"task_id": 3, "state": "done", "prefix": "告", "text": "x"}),
@@ -4535,7 +4065,6 @@ mod tests {
             .unwrap(),
             r#"{"type":"TrayOpen","page":"history"}"#
         );
-        // A template file that was opened carries no text or path: the window asks for it.
         assert_eq!(
             serde_json::to_string(&MainEvent::TemplateFile).unwrap(),
             r#"{"type":"TemplateFile"}"#
@@ -4625,15 +4154,12 @@ mod tests {
 
     #[test]
     fn the_practice_flag_is_off_until_a_lesson_turns_it_on() {
-        // The only test that touches the flag, so that parallel tests cannot see it change.
         assert!(!practising());
         PRACTICE.store(true, Ordering::SeqCst);
         assert!(practising());
         PRACTICE.store(false, Ordering::SeqCst);
         assert!(!practising());
     }
-
-    // ---- events of the app itself ----
 
     fn limited(app: &str) -> MainEvent {
         MainEvent::LearnLimited {
@@ -4642,7 +4168,6 @@ mod tests {
         }
     }
 
-    /// A page that records the JSON of what it is sent, or refuses everything.
     fn page_channel(refuses: bool) -> (Channel<MainEvent>, Arc<Mutex<Vec<String>>>) {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
@@ -4669,7 +4194,6 @@ mod tests {
             *seen.lock().unwrap(),
             [r#"{"type":"LearnLimited","app":"vscode","reason":"accessibility_off"}"#]
         );
-        // It is not delivered twice.
         let (second, seen_again) = page_channel(false);
         page.subscribe(second);
         assert!(seen_again.lock().unwrap().is_empty());
@@ -4730,10 +4254,6 @@ mod tests {
         assert_eq!(page.waiting.len(), WAITING_MAX);
     }
 
-    // ---- after the core (re)starts ----
-
-    /// A core that records its calls; `audio.monitor` fails if `monitor_fails`, and turns
-    /// `page_turns_off` false while it runs (the page switching the meter off meanwhile).
     #[derive(Default)]
     struct RecordingCore {
         calls: Mutex<Vec<(String, Value)>>,
@@ -4826,14 +4346,10 @@ mod tests {
         assert!(!monitoring.load(Ordering::Relaxed));
     }
 
-    // ---- changing the device settings ----
-
-    /// Records what is done, and fails at the step named in `fail`.
     #[derive(Default)]
     struct Fake {
         log: Mutex<Vec<String>>,
         fail: Option<&'static str>,
-        /// The bindings of the last `bindings` step.
         bound: Mutex<Option<Bindings>>,
     }
 
@@ -4900,8 +4416,6 @@ mod tests {
         }
     }
 
-    // ---- the core's answer to audio.set_device ----
-
     #[test]
     fn a_microphone_the_core_accepted_is_a_success() {
         assert_eq!(microphone_outcome(Ok(json!({}))), Ok(()));
@@ -4927,12 +4441,9 @@ mod tests {
         assert!(err.contains("no such device"), "{err}");
     }
 
-    // ---- blocking work ----
-
     #[tokio::test(flavor = "current_thread")]
     async fn blocking_work_does_not_hold_up_the_runtime() {
         use std::time::{Duration, Instant};
-        // A task on this one-thread runtime. It can only run while this test awaits.
         let ran = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&ran);
         let task = tokio::spawn(async move { flag.store(true, Ordering::SeqCst) });
@@ -4997,7 +4508,6 @@ mod tests {
             ]
         );
 
-        // the answer to "onboarded" is the settings file's alone
         let fake = Fake::default();
         let (old, new) = changed(json!({"onboarded": true}));
         apply_changes(&fake, &old, &new).await.unwrap();
@@ -5021,7 +4531,6 @@ mod tests {
         );
         assert_eq!(bindings_of(&DeviceSettings::default()), Bindings::default());
 
-        // a refused agent key changes nothing else
         let fake = Fake::failing("bindings");
         let (old, new) = changed(json!({"agent_keys": ["F8"], "emblem_size": 194}));
         assert!(apply_changes(&fake, &old, &new).await.is_err());
@@ -5035,7 +4544,6 @@ mod tests {
         apply_changes(&fake, &old, &new).await.unwrap();
         assert_eq!(fake.done(), ["bindings AltRight"]);
         assert_eq!(fake.bound.lock().unwrap().clone().unwrap().tidy, ["F8"]);
-        // no key is handed over as no key
         let fake = Fake::default();
         let (old, new) = changed(json!({"tidy_keys": []}));
         apply_changes(&fake, &old, &new).await.unwrap();
@@ -5060,12 +4568,10 @@ mod tests {
         apply_changes(&fake, &old, &new).await.unwrap();
         assert_eq!(fake.done(), ["dictation_mode hold"]);
 
-        // and back: from Hold to Toggle
         let fake = Fake::default();
         apply_changes(&fake, &new, &old).await.unwrap();
         assert_eq!(fake.done(), ["dictation_mode toggle"]);
 
-        // the same mode again, with something else changed: the controller is left alone
         let fake = Fake::default();
         let (old, new) = changed(json!({"dictation_mode": "toggle", "emblem_size": 194}));
         apply_changes(&fake, &old, &new).await.unwrap();
@@ -5082,13 +4588,11 @@ mod tests {
             ["overlay 150 on ja", "ui_language ja", "tray_menu"]
         );
 
-        // the same language again, with something else changed: the controller is left alone
         let fake = Fake::default();
         let (old, new) = changed(json!({"ui_language": "zh-TW", "emblem_size": 120}));
         apply_changes(&fake, &old, &new).await.unwrap();
         assert_eq!(fake.done(), ["overlay 120 on zh-TW"]);
 
-        // a refused change does not switch the language
         let fake = Fake::failing("autostart");
         let (old, new) = changed(json!({"ui_language": "en", "autostart": false}));
         assert!(apply_changes(&fake, &old, &new).await.is_err());
@@ -5148,13 +4652,11 @@ mod tests {
 
     #[tokio::test]
     async fn the_tray_menu_follows_the_microphone_and_the_language_and_nothing_else() {
-        // It names the microphone in use and speaks the interface language.
         let fake = Fake::default();
         let (old, new) = changed(json!({"microphone": "耳機麥克風"}));
         apply_changes(&fake, &old, &new).await.unwrap();
         assert_eq!(fake.done(), ["microphone 耳機麥克風", "tray_menu"]);
 
-        // and back to the system's
         let fake = Fake::default();
         apply_changes(&fake, &new, &old).await.unwrap();
         assert_eq!(fake.done(), ["microphone default", "tray_menu"]);
@@ -5167,7 +4669,6 @@ mod tests {
             ["overlay 150 on en", "ui_language en", "tray_menu"]
         );
 
-        // both at once: drawn once, after both are in force
         let fake = Fake::default();
         let (old, new) = changed(json!({"ui_language": "ja", "microphone": "x"}));
         apply_changes(&fake, &old, &new).await.unwrap();
@@ -5181,7 +4682,6 @@ mod tests {
             ]
         );
 
-        // a change that fails is undone, and the menu is not drawn for it
         let fake = Fake::failing("autostart");
         let (old, new) =
             changed(json!({"ui_language": "en", "microphone": "x", "autostart": false}));
@@ -5203,7 +4703,6 @@ mod tests {
         };
         let store = DeviceStore::new(path.clone(), settings);
         let fake = Fake::default();
-        // two quick removals: each takes its app off the list as it is when it runs
         let (first, second) = tokio::join!(
             remove_computer_app(&store, &fake, "a.exe"),
             remove_computer_app(&store, &fake, "b.exe"),
@@ -5211,7 +4710,6 @@ mod tests {
         assert!(first.is_ok() && second.is_ok());
         assert_eq!(store.get().await.computer_apps, [app("c.exe")]);
         assert_eq!(DeviceSettings::load(&path).computer_apps, [app("c.exe")]);
-        // an app that is not on the list changes nothing
         let same = remove_computer_app(&store, &fake, "nothing.exe")
             .await
             .unwrap();
@@ -5252,7 +4750,6 @@ mod tests {
         );
         assert_eq!(fake.done(), ["dictation_mode hold"]);
 
-        // a mode that does not exist is refused and changes nothing
         assert!(
             set_device_settings(&store, &fake, &json!({"dictation_mode": "tap"}))
                 .await
@@ -5307,8 +4804,6 @@ mod tests {
         assert_eq!(fake.done(), Vec::<String>::new());
     }
 
-    // ---- AltGr ----
-
     #[cfg(windows)]
     mod altgr {
         use super::super::*;
@@ -5318,11 +4813,8 @@ mod tests {
         use windows::core::w;
 
         fn with_layout(id: windows::core::PCWSTR) -> Option<bool> {
-            // SAFETY: `id` is a NUL-terminated string; the layout is unloaded again below.
             let hkl = unsafe { LoadKeyboardLayoutW(id, KLF_NOTELLSHELL) }.ok()?;
             let has = layout_has_altgr(hkl);
-            // SAFETY: `hkl` came from LoadKeyboardLayoutW above. It fails if the layout is
-            // also one the user has installed, which is fine.
             let _ = unsafe { UnloadKeyboardLayout(hkl) };
             Some(has)
         }
@@ -5330,7 +4822,7 @@ mod tests {
         #[test]
         fn the_us_layout_has_no_altgr() {
             let Some(has) = with_layout(w!("00000409")) else {
-                return; // this machine cannot load the layout
+                return;
             };
             assert!(!has);
         }
@@ -5345,7 +4837,6 @@ mod tests {
 
         #[test]
         fn the_command_answers_for_the_current_layout() {
-            // Whatever the answer is on this machine, asking must not fail.
             let _ = layout_has_altgr(foreground_layout());
         }
     }

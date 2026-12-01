@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// 服務 in Settings › tools: the clean list of capabilities, the switch of each, the page of a
-// capability (opened in the tab in place of the list) with the list of its services and the page of
-// one service, and what its buttons and fields send. The core is faked; a key typed here must leave
-// the field the moment it is sent, and be drawn nowhere.
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
@@ -48,7 +44,6 @@ interface Over {
   enabled?: Partial<Record<Capability, boolean>>;
 }
 
-/** A status of the core: Brave chosen for the search, with no key; Jina for the pages; PDFs read here. */
 function status(over: Over = {}): ServicesStatus {
   const on = (kind: Capability, fallback = true): boolean => over.enabled?.[kind] ?? fallback;
   return {
@@ -116,11 +111,9 @@ const PICKER = '<span class="mp-slot" data-model-picker="vision"></span>';
 const BRAIN = { agent_model: "openai/gpt-6-luna", searxng_url: "https://searx.example" } as BrainSettings;
 const view = (over: Partial<ServicesView> = {}): ServicesView => ({ ...emptyServicesView(), status: status(), ...over });
 const draw = (over: Partial<ServicesView> = {}, brain: BrainSettings | null = BRAIN): string => servicesHTML(view(over), PICKER, brain);
-/** The page of a capability (or of one of its services), which stands in the tab in place of the list. */
 const pageOf = (kind: Capability, service: string | null = null, over: Partial<ServicesView> = {}, brain: BrainSettings | null = BRAIN): string =>
   draw({ open: { kind, service }, ...over }, brain);
 
-/** What a sighted reader sees: the text outside the tags. */
 const visible = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const buttons = (html: string): string[] => [...html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]);
 const flush = async (): Promise<void> => {
@@ -144,7 +137,6 @@ beforeEach(() => {
   dialogs.confirmDelete.mockReset().mockResolvedValue(true);
   vi.mocked(toaster.info).mockReset();
   clearLayerForward();
-  // no movement is asked for: a dialog goes at once
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
 });
 afterEach(() => {
@@ -184,7 +176,6 @@ describe("the list", () => {
     const sol = servicesHTML(view({ status: status({ model: "openai/gpt-6-sol" }) }), PICKER, BRAIN, names);
     expect(sol).toContain(`<div class="d">${t("services.nowUsing", { p0: "GPT-6 Sol" })}</div>`);
     expect(sol).not.toContain("gpt-6-sol");
-    // with no service chosen, the core says "none": the row says it is not set up, and nothing is marked in use
     const none = servicesHTML(view({ status: status({ search: "none" }) }), PICKER, BRAIN);
     expect(none).toContain(`<div class="d">${t("services.nowNone")}</div>`);
     expect(none).not.toContain("正在用 none");
@@ -207,7 +198,6 @@ describe("the list", () => {
     const states = (out: string): string[] => [...out.matchAll(/aria-checked="(true|false)"/g)].map((m) => m[1]);
     expect(states(html)).toEqual(["true", "true", "true", "true", "true"]);
     expect(states(draw({ status: status({ enabled: { search: false, pdf: false } }) }))).toEqual(["false", "true", "true", "false", "true"]);
-    // the settings are the freshest: a switch just turned shows at once, before the status is read again
     expect(states(draw({}, { ...BRAIN, web_read_enabled: false }))).toEqual(["true", "false", "true", "true", "true"]);
   });
 
@@ -237,7 +227,6 @@ describe("the list", () => {
   });
 });
 
-// The previous voice feature stays retired. Fish Audio belongs to Speech output only.
 test("Settings offers no voice service and no Fish Audio", () => {
   expect(CAPABILITIES.map((entry) => entry.kind)).toEqual(["search", "read", "vision", "pdf", "speech"]);
   expect(CAPABILITIES.some((entry) => (entry.kind as string) === "voice")).toBe(false);
@@ -257,7 +246,7 @@ describe("what a capability stands on", () => {
     const search = (over: Over) => serviceRows("search", status(over), BRAIN);
     expect(search({}).map((r) => [r.id, r.usable])).toEqual([["openrouter", true], ["brave", false], ["tavily", false], ["exa", false], ["searxng", false]]);
     expect(search({ braveKey: true, urlSet: true }).filter((r) => r.usable).map((r) => r.id)).toEqual(["openrouter", "brave", "searxng"]);
-    expect(serviceRows("read", status(), BRAIN).find((r) => r.id === "jina")!.usable).toBe(true); // its key is optional
+    expect(serviceRows("read", status(), BRAIN).find((r) => r.id === "jina")!.usable).toBe(true);
   });
 
   test("the vision has 「與回答模型相同」 and 「指定模型」, which is usable once a model is chosen and reads images", () => {
@@ -286,9 +275,7 @@ describe("the page of a capability", () => {
     const html = pageOf("search");
     expect(html).toMatch(/^<section class="svc-page" id="svc-dialog" data-svc-page="search" data-page-forward="search" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">/);
     expect(html).toContain('<h2 class="cs-dlg-name" id="svc-dlg-title">搜尋網路</h2>');
-    // nothing covers the settings and nothing is dimmed
     expect(html).not.toMatch(/cs-scrim|role="dialog"|aria-modal|data-trap|data-dialog/);
-    // the list is not drawn under it: the page takes its place
     expect(html).not.toContain("data-svc-section");
     expect(draw()).not.toContain("svc-page");
   });
@@ -303,16 +290,13 @@ describe("the page of a capability", () => {
   test("has a back button, the icon and name, a switch, and the settings' close that the tab hands it", () => {
     const close = '<button type="button" data-act="close" data-k="settings-close">x</button>';
     const d = servicesHTML(view({ open: { kind: "search", service: null } }), PICKER, BRAIN, undefined, close);
-    // the back button of the list leaves the page: it is what a step back of the tab presses
     expect(d).toMatch(/<div class="svc-view"><div class="cs-dlg-head svc-head"><button type="button" class="btn icon back-button" aria-label="返回" title="返回"[^>]*data-svc="close"[^>]*data-k="svc-close"[^>]*data-page-back>/);
     expect(d).toContain('<span class="ic svc-ic md" aria-hidden="true"><svg');
     expect(d).toMatch(/role="switch" aria-checked="true" aria-label="開啟 搜尋網路" data-svc="toggle" data-id="search" data-k="svc-dlg-toggle"/);
-    // back, then the name, then the switch, then the close of the settings at the end of the same row
     const at = (needle: string): number => d.indexOf(needle);
     expect(at('data-k="svc-close"')).toBeLessThan(at(`id="svc-dlg-title"`));
     expect(at(`id="svc-dlg-title"`)).toBeLessThan(at('data-k="svc-dlg-toggle"'));
     expect(at('data-k="svc-dlg-toggle"')).toBeLessThan(at('data-k="settings-close"'));
-    // without a close handed in, the page has none of its own: only the back button leaves it
     expect(pageOf("search")).not.toContain("close-button");
   });
 
@@ -322,15 +306,13 @@ describe("the page of a capability", () => {
     const rows = d.split('<button type="button" class="btn row row-open svc-srv"').slice(1);
     expect(rows.map((r) => /<span class="nm">([^<]*)/.exec(r)![1])).toEqual(["OpenRouter", "Brave", "Tavily", "Exa", "SearXNG"]);
     expect(rows.map((r) => /<span class="svc-tag">(.*?)<\/span>/.exec(r)?.[1])).toEqual(["共用金鑰", "需要金鑰", "需要金鑰", "需要金鑰", "需要網址"]);
-    // every choice says in one line what it costs and needs
     expect(rows.every((r) => /<span class="d">[^<]{8,}<\/span>/.test(r))).toBe(true);
     expect(rows[0]).toContain("不用另外申請");
     expect(rows[0]).toMatch(/^ data-svc="service" data-service="openrouter" data-k="svc-svc:openrouter">/);
     expect(rows[0]).toContain('class="mono md logo-mono"');
     expect(rows[2]).toContain('class="mono md logo-art"');
-    expect(rows[3]).toContain('class="mono md logo-art"'); // Exa has its own mark
+    expect(rows[3]).toContain('class="mono md logo-art"');
     expect(rows.every((r) => /<span class="chev" aria-hidden="true"><svg/.test(r))).toBe(true);
-    // the check is on Brave, the one in use
     expect(rows.map((r) => r.includes('role="img" aria-label="使用中"'))).toEqual([false, true, false, false, false]);
   });
 
@@ -388,14 +370,12 @@ describe("the page of one service", () => {
     expect(d).toMatch(/<div class="cs-dlg-head svc-head sub"><button type="button" class="btn icon back-button" aria-label="返回" title="返回"[^>]*data-svc="back"[^>]*data-k="svc-back"[^>]*data-page-back>/);
     expect(d).toContain('<h2 class="cs-dlg-name" id="svc-dlg-title">Brave</h2>');
     expect(d).not.toContain("已安裝");
-    // only the list's back button closes the page; this one goes up one level
     expect(d).not.toContain('data-svc="close"');
     const close = '<button type="button" data-act="close" data-k="settings-close">x</button>';
     const withClose = servicesHTML(view({ open: { kind: "search", service: "brave" } }), PICKER, BRAIN, undefined, close);
     expect(withClose.indexOf('data-k="svc-back"')).toBeLessThan(withClose.indexOf('data-k="settings-close"'));
   });
 
-  /** The page's cards in the DOM: each card's rows by their label, and every button of the page. */
   const parsed = (html: string) => {
     const doc = document.createElement("div");
     doc.innerHTML = html;
@@ -412,7 +392,6 @@ describe("the page of one service", () => {
     expect(cards[0]!.rows.map(row => row.label)).toEqual(["API 金鑰"]);
     const control = cards[0]!.rows[0]!.el.querySelector(":scope > .ctl")!;
     expect(control.querySelector(`input#${keyInputId("brave")}`)?.getAttribute("type")).toBe("password");
-    // the save stands beside the field in the same row, as an ordinary button: the page's one primary is the use action
     expect(control.querySelector('button[data-svc="save"][data-service="brave"]')?.className).toBe("btn");
     expect(control.children).toHaveLength(2);
     expect(doc.querySelectorAll(".svc-line")).toHaveLength(0);
@@ -425,14 +404,12 @@ describe("the page of one service", () => {
     expect(control.querySelector(".val")?.textContent).toBe("已設定");
     expect(control.querySelector('[data-svc="replace"]')?.getAttribute("aria-label")).toBe("更換");
     const remove = control.querySelector('[data-svc="clear"][data-service="brave"]')!;
-    // the same icon the connected accounts have, red, named for the service
     const plug = document.createElement("div");
     plug.innerHTML = ico("unplug");
     expect(remove.innerHTML).toBe(plug.innerHTML);
     expect(remove.classList.contains("danger")).toBe(true);
     expect(remove.getAttribute("aria-label")).toBe("移除 Brave");
     expect(doc.querySelector(`#${keyInputId("brave")}`)).toBeNull();
-    // no word button and no bordered pill beside them
     expect(control.querySelectorAll(".btn:not(.icon)")).toHaveLength(0);
     expect(doc.querySelector(".action-destructive")).toBeNull();
   });
@@ -465,7 +442,6 @@ describe("the page of one service", () => {
       for (const option of kind === "vision" ? [{ id: "same" }, { id: "model" }] : status()[kind]!.options) {
         const html = pageOf(kind, option.id);
         const { doc, cards, primaries } = parsed(html);
-        // head, then what the service is, then the cards, then the foot; nothing else stands between
         const order = [...doc.querySelector(".svc-view")!.children].map(child =>
           child.matches(".slist.svc-card") ? "svc-card" : child.classList[0]);
         expect(order[0], `${kind}:${option.id}`).toBe("cs-dlg-head");
@@ -479,12 +455,10 @@ describe("the page of one service", () => {
         for (const card of cards) {
           expect(card.rows.length, `${kind}:${option.id}`).toBeGreaterThan(0);
           for (const row of card.rows) expect(row.el.className.includes("row") || row.el.matches(".svc-tested, .svc-note"), `${kind}:${option.id} ${row.el.className}`).toBe(true);
-          // each row has its label at the left and its control at the right
           for (const row of card.rows.filter(row => row.el.matches(".row"))) {
             expect([...row.el.children].map(child => child.className)).toEqual(["lbl", "ctl"]);
           }
         }
-        // one button style per row, and at most the foot's one primary
         expect(primaries.length, `${kind}:${option.id}`).toBeLessThanOrEqual(1);
         for (const primary of primaries) expect(primary.closest(".svc-acts"), `${kind}:${option.id}`).not.toBeNull();
         expect(doc.querySelectorAll(".svc-acts > *").length, `${kind}:${option.id}`).toBe(1);
@@ -494,14 +468,10 @@ describe("the page of one service", () => {
 
   test("Use is the only primary action and is disabled when the service is unavailable or busy", () => {
     const use = (html: string): string => /<button[^>]*data-svc="use"[^>]*>/.exec(html)![0];
-    // Brave has no key: not usable, so it is not in use either, and its button waits
     expect(use(pageOf("search", "brave"))).toContain(" disabled");
     expect(use(pageOf("search", "brave"))).toContain('class="btn pri"');
-    // Brave with a key but the search is off: it can be used (turns it on)
     expect(use(pageOf("search", "brave", { status: status({ braveKey: true, enabled: { search: false } }) }))).not.toContain(" disabled");
-    // OpenRouter needs nothing: it can be chosen
     expect(use(pageOf("search", "openrouter"))).not.toContain(" disabled");
-    // while something is on its way nothing is pressed twice
     expect(use(pageOf("search", "openrouter", { busy: "switch" }))).toContain(" disabled");
   });
 
@@ -518,7 +488,6 @@ describe("the page of one service", () => {
     const same = pageOf("vision", "same", { status: status({ model: "anthropic/claude-haiku-5.5" }) });
     expect(same).toMatch(/data-svc="use" data-service="same"[^>]*>使用 與回答模型相同</);
     expect(same).toContain('<p class="cs-desc svc-why">');
-    // the one in use says so, quietly
     expect(visible(pageOf("vision", "same"))).toContain("使用中");
     expect(pageOf("vision", "same")).not.toContain('data-svc="use"');
     expect(same).not.toContain("data-model-picker");
@@ -537,7 +506,6 @@ describe("the page of one service", () => {
 });
 
 describe("what the section does", () => {
-  /** The panel as settings.ts holds it: the settings change as `changeSetting` is called, and the page is drawn from them. */
   function mount(settings: Partial<BrainSettings> = {}, changeSetting?: (key: keyof BrainSettings, value: string | boolean) => Promise<void>) {
     const host = document.createElement("div");
     document.body.append(host);
@@ -550,7 +518,6 @@ describe("what the section does", () => {
       root: host,
       visible: () => true,
       redraw: () => {
-        // the panel's drawing, as settings.ts does it: the HTML anew (a field's draft is not kept here), then the tab's pages bound
         host.innerHTML = servicesHTML(panel.view(), PICKER, brain);
         bindTabPages(host, key => panel.showNavView(key));
       },
@@ -562,10 +529,8 @@ describe("what the section does", () => {
     return { host, panel, brain, changeSetting: change };
   }
   const press = (host: HTMLElement, selector: string): void => host.querySelector<HTMLElement>(selector)!.click();
-  /** The page of a capability, while one stands in the tab. */
   const dlg = (host: HTMLElement): HTMLElement | null => host.querySelector("#svc-dialog");
   const titleOf = (host: HTMLElement): string => host.querySelector("#svc-dlg-title")?.textContent ?? "";
-  /** The page opened at `kind`, with the core's status read. */
   async function opened(kind: Capability, over: Over = {}, settings: Partial<BrainSettings> = {}) {
     api.servicesStatus.mockResolvedValue(status(over));
     const m = mount(settings);
@@ -594,7 +559,6 @@ describe("what the section does", () => {
       press(host, target);
       expect(titleOf(host), kind).toBe(title);
       expect(dlg(host)!.getAttribute("data-svc-page")).toBe(kind);
-      // the page stands where the list stood: the rows are gone
       expect(host.querySelector("[data-svc-section]")).toBeNull();
     }
   });
@@ -608,7 +572,6 @@ describe("what the section does", () => {
     expect(titleOf(host)).toBe("Brave");
     pressLayer(input);
     expect(titleOf(host)).toBe("搜尋網路");
-    // from the list the step back leaves the page for the list of the tab
     pressLayer(input);
     expect(dlg(host)).toBeNull();
     expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(5);
@@ -628,7 +591,7 @@ describe("what the section does", () => {
     expect(host.querySelector(".svc-srv")).not.toBeNull();
     press(host, '[data-k="svc-svc:brave"]');
     expect(titleOf(host)).toBe("Brave");
-    expect(host.querySelector(".svc-view")!.className).toBe("svc-view slide-in"); // in the one drawing that follows the click
+    expect(host.querySelector(".svc-view")!.className).toBe("svc-view slide-in");
     expect(host.querySelector(".svc-srv")).toBeNull();
     press(host, '[data-k="svc-back"]');
     expect(titleOf(host)).toBe("搜尋網路");
@@ -678,10 +641,9 @@ describe("what the section does", () => {
     };
     press(host, '[data-k="svc-svc:brave"]');
     expect(esc().defaultPrevented).toBe(true);
-    expect(titleOf(host)).toBe("搜尋網路"); // one level up, the page itself still open
+    expect(titleOf(host)).toBe("搜尋網路");
     expect(esc().defaultPrevented).toBe(true);
     expect(dlg(host)).toBeNull();
-    // with nothing open Esc is left to the settings
     const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     host.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
@@ -695,7 +657,6 @@ describe("what the section does", () => {
     host.querySelector("#svc-dialog")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(titleOf(host)).toBe("Brave");
     expect(document.activeElement).toBe(field);
-    // the back button keeps the edited field the same way
     press(host, '[data-svc="back"]');
     expect(titleOf(host)).toBe("Brave");
   });
@@ -714,7 +675,6 @@ describe("what the section does", () => {
       host.querySelector("#svc-dialog")!.dispatchEvent(event);
       return event;
     };
-    // a menu or dialog over the settings takes the key first: the page leaves it alone
     const above = document.createElement("div");
     document.body.append(above);
     const dropModal = registerDismissal(modal, () => {});
@@ -751,7 +711,6 @@ describe("what the section does", () => {
     expect(drawn.filter((html) => html.includes('data-svc-page="search"'))).toHaveLength(1);
     expect(drawn[drawn.length - 1]).toContain("svc-view slide-in");
     press(host, '[data-svc="close"]');
-    // no timer is waited for: the list is back in the very drawing that follows the press
     expect(dlg(host)).toBeNull();
     expect(host.querySelector(".leaving")).toBeNull();
     expect(drawn[drawn.length - 1]).not.toContain("slide-");
@@ -766,7 +725,7 @@ describe("what the section does", () => {
     await flush();
     expect(changeSetting).toHaveBeenLastCalledWith("web_read_enabled", false);
     expect(host.querySelector('[data-k="svc-toggle:read"]')!.getAttribute("aria-checked")).toBe("false");
-    expect(dlg(host)).toBeNull(); // the switch does not open the page
+    expect(dlg(host)).toBeNull();
     press(host, '[data-k="svc-toggle:read"]');
     await flush();
     expect(changeSetting).toHaveBeenLastCalledWith("web_read_enabled", true);
@@ -787,7 +746,7 @@ describe("what the section does", () => {
   });
 
   test("the switch of a capability that cannot be used yet opens the page on that service's settings instead", async () => {
-    api.servicesStatus.mockResolvedValue(status({ enabled: { search: false } })); // Brave chosen, no key
+    api.servicesStatus.mockResolvedValue(status({ enabled: { search: false } }));
     const { host, panel, changeSetting } = mount();
     await panel.load();
     press(host, '[data-k="svc-toggle:search"]');
@@ -801,13 +760,13 @@ describe("what the section does", () => {
     const { host, changeSetting } = await opened("search", { enabled: { search: false } });
     press(host, '[data-k="svc-dlg-toggle"]');
     await flush();
-    expect(titleOf(host)).toBe("Brave"); // not usable: the page of the service in use
+    expect(titleOf(host)).toBe("Brave");
     expect(changeSetting).not.toHaveBeenCalled();
     const usable = await opened("pdf", { enabled: { pdf: false } });
     press(usable.host, '[data-k="svc-dlg-toggle"]');
     await flush();
     expect(usable.changeSetting).toHaveBeenCalledWith("pdf_enabled", true);
-    expect(titleOf(usable.host)).toBe("讀 PDF"); // it stays on the page
+    expect(titleOf(usable.host)).toBe("讀 PDF");
   });
 
   test("「使用」 makes the service the one in use and turns the capability on", async () => {
@@ -828,7 +787,7 @@ describe("what the section does", () => {
     api.servicesStatus.mockResolvedValue(status({ braveKey: true }));
     await flush();
     changeSetting.mockClear();
-    press(host, '[data-k="svc-use"]'); // now in use and on: the foot says so and holds no button
+    press(host, '[data-k="svc-use"]');
     await flush();
     expect(changeSetting).not.toHaveBeenCalled();
     expect(host.querySelector('[data-svc="use"]')).toBeNull();
@@ -865,7 +824,6 @@ describe("what the section does", () => {
     press(host, '[data-svc="save"][data-service="brave"]');
     expect(api.servicesSetKey).toHaveBeenCalledWith("brave", "BSA-typed-key");
     expect(field.value).toBe("");
-    // the page holds the key nowhere while it is on its way
     expect(host.innerHTML).not.toContain("BSA-typed-key");
     expect(JSON.stringify(panel.view())).not.toContain("BSA-typed-key");
     api.servicesStatus.mockResolvedValue(status({ braveKey: true }));
@@ -874,7 +832,7 @@ describe("what the section does", () => {
     expect(host.querySelector('[data-svc-line="brave"]')!.textContent).toBe("API 金鑰已設定");
     expect(host.innerHTML).not.toContain("BSA-typed-key");
     expect(toaster.info).not.toHaveBeenCalled();
-    expect(titleOf(host)).toBe("Brave"); // it stays on the page of the service
+    expect(titleOf(host)).toBe("Brave");
   });
 
   test("Enter in the field sends it too; nothing typed sends nothing, and a key of any length is sent", async () => {
@@ -885,7 +843,7 @@ describe("what the section does", () => {
     field().value = "   ";
     field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(api.servicesSetKey).not.toHaveBeenCalled();
-    expect(field().value).toBe(""); // even a key that is not sent leaves the field
+    expect(field().value).toBe("");
     field().value = "jina-or-brave";
     field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(api.servicesSetKey).toHaveBeenCalledWith("brave", "jina-or-brave");
@@ -910,7 +868,6 @@ describe("what the section does", () => {
     api.servicesStatus.mockResolvedValue(status());
     press(host, '[data-svc="clear"][data-service="brave"]');
     await flush();
-    // The shared red confirmation names the service and the removal.
     expect(dialogs.confirmDelete).toHaveBeenCalledTimes(1);
     const [name, options] = dialogs.confirmDelete.mock.calls[0]!;
     expect(name).toBe("Brave");
@@ -945,9 +902,9 @@ describe("what the section does", () => {
   test.each(navInputs)("%s: forward after back reopens the page the step closed, one level at a time", async input => {
     const { host } = await opened("search");
     press(host, '[data-k="svc-svc:brave"]');
-    pressLayer(input); // Brave's page to the list
+    pressLayer(input);
     expect(titleOf(host)).toBe("搜尋網路");
-    pressLayer(input); // the list to the tab
+    pressLayer(input);
     expect(dlg(host)).toBeNull();
     pressLayer(input, "forward");
     expect(titleOf(host)).toBe("搜尋網路");
@@ -982,7 +939,6 @@ describe("what the section does", () => {
     press(host, '[data-k="svc-svc:tavily"]');
     pressLayer("mouse");
     expect(titleOf(host)).toBe("搜尋網路");
-    // forward reopens Tavily, the page just left, and nothing of the Brave page that was left before it
     pressLayer("mouse", "forward");
     expect(titleOf(host)).toBe("Tavily");
     expect(() => pressLayer("mouse", "forward")).not.toThrow();
@@ -996,7 +952,6 @@ describe("what the section does", () => {
     press(host, '[data-svc="back"]');
     expect(titleOf(host)).toBe("Brave");
     host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value = "";
-    // forward has nothing to reopen: the page stays
     pressLayer("mouse", "forward");
     expect(titleOf(host)).toBe("Brave");
     pressLayer("mouse");

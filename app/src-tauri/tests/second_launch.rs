@@ -1,6 +1,3 @@
-//! Two launches of the app, as processes of their own (this test executable, started again), with
-//! the app's first plugins on Tauri's mock runtime and an identifier that no other run uses, so
-//! the test never meets an installed or running Raphael.
 #![cfg(windows)]
 
 use std::fs;
@@ -8,20 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Set in the launches: `first` or `second`.
 const LAUNCH: &str = "RAPHAEL_TEST_LAUNCH";
-/// The identifier both launches use, which names the single-instance lock.
 const IDENTIFIER: &str = "RAPHAEL_TEST_LAUNCH_IDENTIFIER";
-/// The folder where the launches leave files that say what they did.
 const MARKS: &str = "RAPHAEL_TEST_LAUNCH_MARKS";
 
-/// One launch: starts the first plugins the way the app does, with a stand-in for the data
-/// migration that says it ran. The first launch then serves its window messages, which is how a
-/// second launch reaches it, until the test is done.
 #[test]
 fn launch_entry() {
     let Ok(launch) = std::env::var(LAUNCH) else {
-        return; // an ordinary test run
+        return;
     };
     let marks = PathBuf::from(std::env::var_os(MARKS).unwrap());
     let mut context = tauri::test::mock_context(tauri::test::noop_assets());
@@ -36,7 +27,6 @@ fn launch_entry() {
     .build(context)
     .unwrap();
     if launch == "second" {
-        // It should have handed over and exited inside `build`.
         std::process::exit(3);
     }
     serve_messages_until(&marks.join("done"));
@@ -51,8 +41,6 @@ fn serve_messages_until(done: &Path) {
     let deadline = Instant::now() + Duration::from_secs(60);
     while !done.exists() && Instant::now() < deadline {
         let mut message = MSG::default();
-        // SAFETY: the message is read into a local and dispatched on this thread, which owns the
-        // windows it can be for.
         while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
             unsafe {
                 let _ = TranslateMessage(&message);
@@ -63,7 +51,6 @@ fn serve_messages_until(done: &Path) {
     }
 }
 
-/// A launch that is killed if the test ends first.
 struct Launch(Child);
 
 impl Drop for Launch {

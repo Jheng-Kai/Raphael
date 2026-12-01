@@ -1,10 +1,3 @@
-"""Tests for the voice activity segmenter.
-
-Most tests put a fake sherpa-onnx detector in place of the real one, so they need no model. The
-tests marked `models` run the real Silero VAD from the models folder: set RAPHAEL_TEST_MODELS=1 to
-include them.
-"""
-
 from types import SimpleNamespace
 
 import numpy as np
@@ -20,13 +13,6 @@ WINDOW = 512
 
 
 class FakeDetector:
-    """A VoiceActivityDetector that records what it is fed and finds the speech it is told to.
-
-    `plan` maps the number of windows accepted so far to the segments (lists of samples) that
-    become available at that point; `flush_plan` is what flush() makes available. `speaking` holds
-    the numbers of the windows after which the detector says it hears speech.
-    """
-
     instances: list["FakeDetector"] = []
     plan: dict[int, list[list[float]]] = {}
     flush_plan: list[list[float]] = []
@@ -136,7 +122,7 @@ def test_audio_goes_in_as_windows_of_512_with_the_rest_kept_for_next_time(
     assert seg.accept(audio[:700]) == []
     assert len(detector.windows) == 1
     assert seg.accept(audio[700:]) == []
-    assert len(detector.windows) == 2  # 1300 samples: two windows and 276 left over
+    assert len(detector.windows) == 2
     assert all(w.size == WINDOW and w.dtype == np.float32 for w in detector.windows)
     assert np.array_equal(np.concatenate(detector.windows), audio[: 2 * WINDOW])
 
@@ -154,7 +140,7 @@ def test_flush_pads_the_last_window_with_zeros_and_flushes(fake_detector, model_
     assert np.all(last[: 600 - WINDOW] == np.float32(0.3))
     assert np.all(last[600 - WINDOW :] == 0.0)
     assert detector.flushed
-    assert detector.resets == 1  # the detector starts afresh for whatever comes next
+    assert detector.resets == 1
 
 
 def test_flush_with_nothing_left_over_adds_no_window(fake_detector, model_file):
@@ -194,7 +180,7 @@ def test_every_segment_waiting_is_taken(fake_detector, model_file):
 def test_a_segment_over_the_limit_is_split_in_equal_pieces(fake_detector, model_file):
     samples = list(np.linspace(-1, 1, 50 * 16000, dtype=np.float32))
     fake_detector.plan = {1: [samples]}
-    seg = Segmenter(model_file)  # 20 s
+    seg = Segmenter(model_file)
     parts = seg.accept(np.zeros(WINDOW, np.float32))
     assert [p.size for p in parts] == [266667, 266667, 266666]
     assert all(p.size <= 20 * 16000 for p in parts)
@@ -225,19 +211,18 @@ def test_speech_seconds_adds_up_the_segments_found(fake_detector, model_file):
     seg.accept(np.zeros(WINDOW, np.float32))
     assert seg.speech_seconds == pytest.approx(1.5)
     seg.flush()
-    assert seg.speech_seconds == pytest.approx(1.75)  # flush does not reset it
+    assert seg.speech_seconds == pytest.approx(1.75)
 
 
 def test_speech_seconds_counts_only_the_current_recording(fake_detector, model_file):
-    """One Segmenter serves many dictations: each reports its own speech, not the sum."""
     fake_detector.plan = {1: [[0.1] * 16000], 3: [[0.1] * 8000]}
     fake_detector.flush_plan = [[0.1] * 4000]
     seg = Segmenter(model_file)
     seg.accept(np.zeros(WINDOW, np.float32))
     seg.flush()
-    assert seg.speech_seconds == pytest.approx(1.25)  # still readable after flush
-    assert seg.speech_seconds == pytest.approx(1.25)  # and reading it changes nothing
-    seg.accept(np.zeros(2 * WINDOW, np.float32))  # a new dictation: windows 2 and 3
+    assert seg.speech_seconds == pytest.approx(1.25)
+    assert seg.speech_seconds == pytest.approx(1.25)
+    seg.accept(np.zeros(2 * WINDOW, np.float32))
     assert seg.speech_seconds == pytest.approx(0.5)
     seg.flush()
     assert seg.speech_seconds == pytest.approx(0.75)
@@ -288,10 +273,8 @@ def test_speech_starts_the_silence_again(fake_detector, model_file):
     seg = Segmenter(model_file, min_silence_s=0.5)
     seg.accept(np.zeros(2 * WINDOW, np.float32))
     assert seg.silence_seconds == pytest.approx(2 * WINDOW_S)
-    seg.accept(np.zeros(3 * WINDOW, np.float32))  # windows 3 to 5: speech
+    seg.accept(np.zeros(3 * WINDOW, np.float32))
     assert seg.silence_seconds == 0.0
-    # The detector says the speech is over once min_silence_s of quiet has gone by: that much
-    # silence is already behind, and the count goes on from there.
     seg.accept(np.zeros(WINDOW, np.float32))
     assert seg.silence_seconds == pytest.approx(0.5)
     seg.accept(np.zeros(2 * WINDOW, np.float32))
@@ -302,9 +285,9 @@ def test_the_silence_of_each_recording_is_its_own(fake_detector, model_file):
     seg = Segmenter(model_file)
     seg.accept(np.zeros(20 * WINDOW, np.float32))
     seg.flush()
-    assert seg.silence_seconds == pytest.approx(20 * WINDOW_S)  # still readable after flush
+    assert seg.silence_seconds == pytest.approx(20 * WINDOW_S)
     fake_detector.speaking = {22}
-    seg.accept(np.zeros(WINDOW, np.float32))  # a new recording: window 21
+    seg.accept(np.zeros(WINDOW, np.float32))
     assert seg.silence_seconds == pytest.approx(WINDOW_S)
     seg.accept(np.zeros(WINDOW, np.float32))
     assert seg.silence_seconds == 0.0
@@ -313,7 +296,7 @@ def test_the_silence_of_each_recording_is_its_own(fake_detector, model_file):
 def test_speech_that_runs_on_keeps_the_silence_at_zero(fake_detector, model_file):
     fake_detector.speaking = set(range(1, 2000))
     seg = Segmenter(model_file)
-    for _ in range(40):  # a minute, as the microphone gives it
+    for _ in range(40):
         seg.accept(np.zeros(24_000, np.float32))
         assert seg.silence_seconds == 0.0
 
@@ -323,7 +306,7 @@ def test_accept_takes_float32_1d_only(fake_detector, model_file):
     with pytest.raises(ValueError):
         seg.accept(np.zeros((2, 512), np.float32))
     assert seg.accept(np.zeros(0, np.float32)) == []
-    assert seg.accept(np.zeros(600, np.float64)) == []  # converted, not rejected
+    assert seg.accept(np.zeros(600, np.float64)) == []
     assert fake_detector.instances[0].windows[0].dtype == np.float32
 
 
@@ -334,12 +317,9 @@ def test_accept_after_flush_starts_clean(fake_detector, model_file):
     seg.flush()
     before = len(detector.windows)
     seg.accept(np.zeros(100, np.float32))
-    assert len(detector.windows) == before  # the 100 samples wait for a full window of their own
+    assert len(detector.windows) == before
     seg.flush()
     assert len(detector.windows) == before + 1
-
-
-# --- with the real model ---------------------------------------------------------------------
 
 
 @pytest.mark.models
@@ -362,9 +342,9 @@ def test_the_real_detector_counts_silence_and_starts_again_at_speech():
     assert seg.silence_seconds == pytest.approx(12.0, abs=WINDOW_S)
     speech_dir = models.dir("sensevoice") / "test_wavs"
     if not (speech_dir / "zh.wav").is_file():
-        return  # no recording of speech to try it with
+        return
     seg.accept(read_wav(speech_dir / "zh.wav"))
-    assert seg.silence_seconds < 1.0  # the end of the clip, at most
+    assert seg.silence_seconds < 1.0
 
 
 @pytest.mark.models
@@ -388,7 +368,7 @@ def test_speech_arriving_in_small_pieces_gives_the_same_segments():
     expected = whole.accept(audio) + whole.flush()
     pieces = Segmenter(path)
     got = []
-    for start in range(0, audio.size, 320):  # 20 ms, as the microphone gives it
+    for start in range(0, audio.size, 320):
         got += pieces.accept(audio[start : start + 320])
     got += pieces.flush()
     assert [p.size for p in got] == [p.size for p in expected]
@@ -406,23 +386,19 @@ def test_a_segmenter_can_be_used_again_after_flush():
     second = seg.accept(audio) + seg.flush()
     assert first and second
     assert [p.size for p in second] == [p.size for p in first]
-    assert seg.speech_seconds == pytest.approx(first_seconds)  # not the sum of the two
-
-
-# --- a limit that changes between recordings (cloud and local speech-to-text) ------------------
+    assert seg.speech_seconds == pytest.approx(first_seconds)
 
 
 def test_a_new_limit_applies_from_the_next_recording(fake_detector, model_file):
     seg = Segmenter(model_file, max_segment_s=3.0)
-    seg.accept(np.zeros(WINDOW, np.float32))  # a recording is under way
+    seg.accept(np.zeros(WINDOW, np.float32))
     seg.set_max_segment_s(10.0)
     fake_detector.plan = {2: [[0.5] * (7 * 16000)]}
-    assert len(seg.accept(np.zeros(WINDOW, np.float32))) == 3  # still 3 s within this recording
+    assert len(seg.accept(np.zeros(WINDOW, np.float32))) == 3
     seg.flush()
 
     fake_detector.plan = {1: [[0.5] * (7 * 16000)]}
     assert [p.size for p in seg.accept(np.zeros(WINDOW, np.float32))] == [7 * 16000]
-    # A fresh detector, built with the new limit, took over at the start of the recording.
     assert len(fake_detector.instances) == 2
     assert fake_detector.instances[-1].config.silero_vad.max_speech_duration == 10.0
 

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A file a member downloaded with Raphael Chrome is a file card in its turn (#347): found in the conversation, opened by its
-// stored id, with the name the page gave it and nothing of the folder it was placed in.
 import { expect, test } from "vitest";
 import { emptyTimelineState, turnHTML } from "./timeline";
 import type { AgentTurn } from "./types";

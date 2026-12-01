@@ -1,20 +1,3 @@
-"""A report page: a page whose content is structured, drawn by the app in its own design (app/src/main/report-page.ts).
-
-A member gives `report` to show_page or update_page instead of HTML. It is checked here and kept as the page's tool_input,
-so it is a page like any other: the same table, revisions, card in the turn and update path. The app draws it natively,
-with every value escaped; no model-written markup or script runs. The page's `html` is a plain rendition of the same
-facts, for the revision history and anything that reads a page as HTML.
-
-A report holds a title, the date the data is as of and the promise that it only
-states recorded facts, a table of contents, findings with coloured status words under a summary box, an overview table
-with tabs, and a team diagram: members as boxes with their colour, labelled arrows between them, notes under it.
-Shared, a report is a file of the app's own drawing: see `checked_file` below.
-A report also holds tiles of figures (`stats`) and
-charts of every common kind (`chart`), drawn by app/src/main/report-chart.ts, and a section may stand at half the width.
-A report also has a summary line under the title, a box that lists the sections, a note
-with an icon, a dropdown over a table and a column of links: `summary`, the `callout` section, a table's link cells and `filter`.
-"""
-
 import html as html_lib
 import math
 import re
@@ -25,20 +8,13 @@ from .pages import PageError, checked_text
 
 KINDS = ("findings", "table", "team", "text", "stats", "chart", "callout")
 STATUSES = ("running", "done", "pending", "waiting", "blocked", "paused", "failed")
-# The charts the app draws (app/src/main/report-chart.ts): lines and areas over time, columns side by side or stacked, bars
-# across for long names, and parts of one whole.
 CHARTS = ("line", "area", "bar", "stacked", "hbar", "pie", "donut")
-# Charts of one whole, and those whose parts add up: no part below zero.
 PARTS = ("stacked", "hbar", "pie", "donut")
-# A daily overview (weather, schedule, investments, projects and members on one page) has more sections
-# than a report; a section may take half the page's width beside another where the page is wide enough.
 SECTIONS_MAX = 12
 SPANS = ("half",)
-# A callout's tone: a tint of the theme's own colour (info is blue, warn amber, ok green).
 TONES = ("info", "warn", "ok")
 NODE_ID = re.compile(r"[A-Za-z0-9_-]{1,24}")
 
-# Characters, not bytes: what fits the design. Each also passes the secret scan.
 TITLE = 40
 CALLOUT = 400
 ITEMS = 12
@@ -49,7 +25,6 @@ COLUMNS = 6
 COLUMN = 24
 ROWS = 100
 CELL = 160
-# What a table's dropdown holds: more values than this is a column to read, not to choose from.
 FILTER_VALUES = 24
 URL = 2048
 SUMMARY = 160
@@ -78,13 +53,10 @@ SERIES = 8
 SERIES_NAME = 24
 UNIT = 8
 CHART_NOTE = 160
-# Big enough for money in any currency. Values are kept as numbers and the kept content is scanned as a whole (a card
-# number given as a value is refused as a secret like any other).
 VALUE_MAX = 1e15
 
 
 def _text(value, where, limit, *, required=False, line=None):
-    """Trimmed text of at most `limit` characters; empty is allowed unless required. Short text is one line (`line`)."""
     if value is None and not required:
         return ""
     if not isinstance(value, str):
@@ -113,7 +85,6 @@ def _list(value, where, limit, *, least=0):
 
 
 def _status(entry, where):
-    """A status key, with an optional short word of the member's own for it."""
     status = entry.get("status")
     if status is None:
         if entry.get("label"):
@@ -145,7 +116,6 @@ def _findings(section, where, exists):
 
 
 def _away(value):
-    """Whether `value` is an https address to follow: a host, no password, no space or quote or bracket in it."""
     try:
         link = urlsplit(value)
         return (link.scheme == "https" and bool(link.hostname) and link.port != 0 and link.username is None and link.password is None
@@ -155,8 +125,6 @@ def _away(value):
 
 
 def _url(value, where):
-    """An https link, kept whole: the app opens it in the owner's browser. It is read for secrets like all the page's text
-    (a key in a link is refused, an ordinary address with words and numbers in its path is not: R-PAGE-05)."""
     if not isinstance(value, str) or not value.strip():
         raise PageError("bad_arguments", f"{where} must be an https link")
     value = value.strip()
@@ -168,7 +136,6 @@ def _url(value, where):
 
 
 def _cell(cell, where):
-    """A cell is text, or a link {text, url}."""
     if isinstance(cell, dict):
         return {"text": _text(cell.get("text"), f"{where}.text", CELL, required=True, line=True), "url": _url(cell.get("url"), f"{where}.url")}
     return _text(cell, where, CELL, line=True)
@@ -196,7 +163,6 @@ def _table(section, where, exists):
             value["member_id"] = _member(row.get("member_id"), f"{at}.member_id", exists)
         rows.append({**value, **_status(row, at)})
     status_title = _text(section.get("status_title"), f"{where}.status_title", LABEL)
-    # A dropdown over one column's values, which the app draws by itself: the column's name stands over it.
     chosen = _text(section.get("filter"), f"{where}.filter", COLUMN)
     if chosen:
         if chosen not in columns:
@@ -217,7 +183,6 @@ def _team(section, where, exists):
         if not isinstance(identifier, str) or not NODE_ID.fullmatch(identifier) or identifier in seen:
             raise PageError("bad_arguments", f"{at}.id must be a unique short id (letters, digits, - or _)")
         seen.add(identifier)
-        # Raphael is member 0, and 0 == False: say each one's absence in its own terms.
         given = {"member_id": node.get("member_id") is not None, "owner": node.get("owner") not in (None, False),
                  "name": node.get("name") not in (None, "")}
         kinds = [key for key, present in given.items() if present]
@@ -253,7 +218,6 @@ def _plain(section, where, exists):
 
 
 def _callout(section, where, exists):
-    """A note in a tone, with an icon and an optional heading of its own (`title` is the section's heading in the contents)."""
     tone = section.get("tone", "info")
     if tone not in TONES:
         raise PageError("bad_arguments", f"{where}.tone must be one of {', '.join(TONES)}")
@@ -263,7 +227,6 @@ def _callout(section, where, exists):
 
 
 def _number(value, where, *, gap=False, parts=False):
-    """A plain number (never a boolean or text), or None where a line may have a gap."""
     if value is None and gap:
         return None
     if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > VALUE_MAX:
@@ -274,8 +237,6 @@ def _number(value, where, *, gap=False, parts=False):
 
 
 def _stats(section, where, exists):
-    """Figures as tiles: what it is, the value and its unit, its change, a few words and a little line of its recent values.
-    A tile's own name is `name`: `label` is a status's word, as elsewhere in a report."""
     tiles = []
     for index, tile in enumerate(_list(section.get("tiles"), f"{where}.tiles", STATS, least=1)):
         at = f"{where}.tiles[{index}]"
@@ -311,7 +272,6 @@ def _chart(section, where, exists):
             raise PageError("bad_arguments", f"{at}.values must have one number for each of the {len(labels)} labels")
         value = {"values": [_number(point, f"{at}.values[{n}]", gap=kind in ("line", "area"), parts=kind in PARTS)
                             for n, point in enumerate(values)]}
-        # One series is named by the section's title; more need a name each, for the legend.
         if name := _text(entry.get("name"), f"{at}.name", SERIES_NAME, required=len(series) > 1):
             value["name"] = name
         if entry.get("member_id") is not None:
@@ -331,8 +291,6 @@ _CHECK = {"findings": _findings, "table": _table, "team": _team, "text": _plain,
 
 
 def checked_report(value, *, exists, as_of_ms):
-    """The report as it is kept: only known fields, trimmed, checked for size and secrets. `exists(member_id)` says
-    whether a member id is real; `as_of_ms` is when the data was read, which the page states."""
     if not isinstance(value, dict):
         raise PageError("bad_arguments", "report must be an object with sections")
     sections = []
@@ -347,11 +305,7 @@ def checked_report(value, *, exists, as_of_ms):
             raise PageError("bad_arguments", f"{where}.span must be {' or '.join(SPANS)}, or left out for the whole width")
         sections.append({"kind": kind, **({"title": title} if title else {}), **({"span": span} if span else {}),
                          **_CHECK[kind](section, where, exists)})
-    # A time as text: thirteen digits of milliseconds pass the card-number check one time in ten, and the kept content is
-    # scanned for secrets as a whole.
     as_of = datetime.fromtimestamp(as_of_ms / 1000, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    # The line under the title. Left out, the page says when its data is from and that it states recorded facts only; given, it
-    # says what the member says (a one-line summary).
     summary = _text(value.get("summary"), "report.summary", SUMMARY, line=True)
     return {"as_of": as_of, **({"summary": summary} if summary else {}), "sections": sections}
 
@@ -363,12 +317,10 @@ def _who(node, names):
 
 
 def _figure(value):
-    """A value as it is written: a whole number without a point."""
     return str(int(value)) if float(value).is_integer() else f"{value:g}"
 
 
 def report_html(title, report, names):
-    """A plain rendition of the same facts. `names(member_id)` gives a member's current name."""
     e = html_lib.escape
     status = lambda entry: f" [{e(entry.get('label') or entry['status'])}]" if entry.get("status") else ""
     cell = lambda value: f'<a href="{e(value["url"])}">{e(value["text"])}</a>' if isinstance(value, dict) else e(value)
@@ -399,7 +351,6 @@ def report_html(title, report, names):
                 + "".join(f" {e(tile[key])}" for key in ("delta", "note") if tile.get(key)) + f"{status(tile)}</li>"
                 for tile in section["tiles"]) + "</ul>")
         elif section["kind"] == "chart":
-            # A chart's values as the table it was drawn from.
             names = [entry.get("name", section.get("title", "")) for entry in section["series"]]
             head = "<th></th>" + "".join(f"<th>{e(name)}</th>" for name in names)
             rows = "".join(f"<tr><td>{e(label)}</td>" + "".join(
@@ -415,7 +366,6 @@ def report_html(title, report, names):
 
 
 def report_fallback(title, report):
-    """At most 1500 characters the card can say when the page cannot be drawn: the title and the first findings."""
     lines = [title, *filter(None, [report.get("summary")])]
     for section in report["sections"]:
         if section["kind"] == "callout":
@@ -429,18 +379,12 @@ def report_fallback(title, report):
     return text if len(text) <= 1500 else text[:1499] + "…"
 
 
-# ---------- the file a report is shared as ----------
-
-# A report is shared as a file: the app's own drawing of the page and its style, as one HTML
-# document any browser opens (app/src/main/report-page.ts `reportFile`). Nothing in it may run or load: its policy stands
-# first in its head, and the rest is held to the elements and attributes that drawing makes, its links within the page.
 FILE_BYTES = 2 * 1024 * 1024
 FILE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
 _FILE_HEAD = re.compile(
     r'<!doctype html><html lang="[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*"><head><meta charset="utf-8">'
     + re.escape(f'<meta http-equiv="Content-Security-Policy" content="{FILE_POLICY}">'
                 '<meta name="viewport" content="width=device-width, initial-scale=1">'))
-# The page's own elements, then the drawing's: the team's arrows and the app's line icons (icon-set.ts).
 _FILE_TAGS = frozenset("html head title body article header h1 h2 p nav a span div section ul li b small "
                        "table thead tbody tr th td dl dt dd svg defs marker path circle ellipse line rect".split())
 _FILE_ATTRIBUTES = frozenset("lang class id href rel style role aria-label aria-hidden scope width height viewbox preserveaspectratio d "
@@ -448,13 +392,10 @@ _FILE_ATTRIBUTES = frozenset("lang class id href rel style role aria-label aria-
 _VALUE = r"(?:\"[^\"]*\"|'[^']*'|[^\s\"'=<>`]+)"
 _TAG = re.compile(rf"<(/?)([A-Za-z][A-Za-z0-9]*)((?:\s+[^\s\"'=<>/]+(?:\s*=\s*{_VALUE})?)*)\s*/?>")
 _ATTRIBUTE = re.compile(rf"([^\s\"'=<>/]+)(?:\s*=\s*({_VALUE}))?")
-# Names Windows keeps for its devices, with any extension.
 _RESERVED = re.compile(r"(?i)(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\..*)?")
 
 
 def checked_file(text):
-    """The file as the app drew it, or why it is refused: its policy first, one style with no markup in it, then only
-    the drawing's elements and attributes."""
     if not isinstance(text, str) or not text:
         raise PageError("bad_arguments", "html must be the report's file")
     if len(text.encode("utf-8")) > FILE_BYTES:
@@ -473,8 +414,6 @@ def checked_file(text):
             name, value = attribute[1].lower(), (attribute[2] or "").strip("\"'")
             if name not in _FILE_ATTRIBUTES and not re.fullmatch(r"data-[a-z0-9-]+", name):
                 raise PageError("bad_arguments", f"the file may not hold the attribute {name[:24]}")
-            # A link goes within the page, or away to an https address a table's link cell names: it loads nothing, the reader
-            # follows it. Anything else (a script, a file, plain http) is not in the drawing.
             if name == "href" and not (value.startswith("#") or _away(html_lib.unescape(value))):
                 raise PageError("bad_arguments", "a link in the file goes within the page, or to an https address")
         end = tag.end()
@@ -484,8 +423,6 @@ def checked_file(text):
 
 
 def file_name(title):
-    """The file's name: the page's title as Windows takes a name (no reserved character, no dot or space at its end, no
-    device's name), or `report`."""
     name = " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", title).split())[:80].rstrip(". ")
     if not name:
         return "report"
@@ -493,8 +430,6 @@ def file_name(title):
 
 
 def save_file(text, name, folders):
-    """Writes the file into the first of `folders` ((place, folder) pairs) that takes it, as `name.html` or, where a
-    file has that name, `name (2).html` and on: never over another file. Returns the place and the path."""
     data = text.encode("utf-8")
     for place, folder in folders:
         try:

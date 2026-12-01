@@ -1,5 +1,3 @@
-"""The importer of Team skills (R-SKILL-26, R-SKILL-28, R-SKILL-33): what imports directly with no model, and what is handed to Raphael."""
-
 import base64
 import gzip
 import io
@@ -21,7 +19,6 @@ PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
 
 @pytest.fixture(autouse=True)
 def work(rig, tmp_path):
-    """Raphael's own folder, where what is handed over is put: the test's, never the owner's."""
     rig.service.member_folders = lambda member: (tmp_path / "work", tmp_path / "team")
     return tmp_path / "work"
 
@@ -33,9 +30,6 @@ def github(monkeypatch):
 
 def files(entries):
     return {"files": [{"path": path, "data": base64.b64encode(data).decode()} for path, data in entries]}
-
-
-# --- what imports directly -------------------------------------------------------------------------------------------
 
 
 async def test_what_follows_the_rules_imports_with_no_model_and_no_agent(rig, tmp_path, github):
@@ -91,9 +85,6 @@ async def test_a_name_with_a_colon_or_a_slash_is_a_label_never_a_path(rig):
     assert answer["package"]["skills"][0]["name"] == "shape"
 
 
-# --- what needs an agent is not done in the dialog ---------------------------------------------------------------------
-
-
 async def handoff(rig, params):
     answer = await rig.call("skills.library.import", params)
     assert set(answer) == {"handoff"}, answer
@@ -115,7 +106,6 @@ async def test_a_web_page_is_handed_over_as_an_address(rig):
 async def test_a_document_is_handed_over_as_the_file_it_is(rig):
     assert await handoff(rig, upload("guide.pdf", PDF)) == {"kind": "file", "label": "guide.pdf"}
     assert await handoff(rig, upload("notes.txt", b"plain notes")) == {"kind": "file", "label": "notes.txt"}
-    # A Word file is a ZIP inside, and still the file it is.
     assert (await handoff(rig, upload("plan.docx", archive([("word/document.xml", b"<w/>")]))))["kind"] == "file"
 
 
@@ -146,7 +136,6 @@ async def test_a_dropped_tree_or_a_folder_of_other_material_is_put_or_read_where
 async def test_a_github_repository_without_a_skill_is_fetched_by_git_or_handed_over_as_a_link(rig, github, monkeypatch, work):
     github.add("owner/docs", {"README.md": b"A repository of documents", "guide/setup.md": b"Setup"})
     monkeypatch.setattr(skill_git.shutil, "which", lambda name: None)
-    # Without git it is a link for Raphael to open: nothing is fetched, nothing is left.
     assert (await handoff(rig, {"text": "owner/docs"}))["kind"] == "link"
     assert not (work / "skill-sources").exists() or not list((work / "skill-sources").iterdir())
     fake = FakeGit(monkeypatch, files={"README.md": b"A repository of documents"})
@@ -185,9 +174,6 @@ async def test_the_background_conversion_is_gone(rig):
         __import__("raphael_core.members.skill_convert")
 
 
-# --- a Git address ------------------------------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("address", [
     "git@gitlab.example.com:group/repo.git", "git@gitlab.example.com: group/repo", "ssh://git@gitlab.example.com/group/repo.git",
     "https://gitlab.example.com/group/repo.git",
@@ -200,7 +186,6 @@ async def test_a_git_repository_of_skills_imports_with_the_system_git_and_is_ref
     assert sorted(s["name"] for s in package["skills"]) == ["other", "tidy"] and package["updatable"] is True
     assert package["source"].endswith("group/repo.git") or package["source"].endswith("group/repo")
     assert "git@gitlab.example.com: " not in package["source"]
-    # The clone was read and removed: nothing is left where Raphael reads.
     assert not list((work / "skill-sources").glob("*"))
     fake.files["skills/third/SKILL.md"] = document("third").encode()
     refreshed = await rig.call("skills.library.update", {"key": package["key"], "refresh": True})
@@ -256,7 +241,6 @@ async def test_a_member_imports_a_git_address_only_with_the_owners_yes(rig):
 
 
 async def test_a_members_import_is_refused_with_its_reason_and_never_handed_over(rig, work):
-    """The hand-off is the window's: a tool that imports material that is no skill is told it is none, and nothing is put anywhere."""
     for params in ({"text": "just some notes"}, upload("guide.pdf", PDF)):
         with pytest.raises(RpcError) as caught:
             await rig.call("skills.library.import", {**params, "handoff": False})

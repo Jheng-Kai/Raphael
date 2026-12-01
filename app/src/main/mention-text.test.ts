@@ -17,8 +17,6 @@ test("finished mention ranges and patterns are reused until the roster version c
   expect(mentionRanges(text, [target("Renamed Member")])).toEqual([]);
 });
 
-// The same table as core/tests/members/test_rooms.py::test_mentions_are_read_from_the_words_exactly_as_the_composer_draws_its_chips:
-// the composer draws a chip for what the core would address and for nothing else.
 test.each<[string, string[]]>([
   ["@Ops Lead ", ["Ops Lead"]],
   ["請 @小森 看一下", ["小森"]],

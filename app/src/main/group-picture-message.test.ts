@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A picture a member sent in a group room stands as a message, with the actions of the room message it belongs to beside it
-// (R-UI-156). The room pane runs for real, with the core and the clipboard faked.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, Member } from "./types";
 const api = vi.hoisted(() => ({ membersList: vi.fn(), roomsCreate: vi.fn(), roomsList: vi.fn(), roomMessages: vi.fn(), roomSend: vi.fn(), roomsDelete: vi.fn(), roomsUpdate: vi.fn(), roomStop: vi.fn(), core: vi.fn(), pagesOpen: vi.fn(), ownerQuestionBring: vi.fn(), openTeamFile: vi.fn().mockResolvedValue(undefined) }));
@@ -49,7 +47,6 @@ test("a member's picture in a room has its message's actions beside it, and its 
   expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
   expect(written).toHaveLength(1);
   expect(await (await written[0]!["image/png"]!).text()).toBe("room picture bytes");
-  // Reply answers the room message the picture belongs to.
   picture.querySelector<HTMLElement>('[data-room-act="reply"]')!.click(); await flush();
   expect(view.el.querySelector<HTMLElement>(".cmp-quote")!.hidden).toBe(false);
   expect(view.el.querySelector(".cmp-quote")!.textContent).toContain("小晴");

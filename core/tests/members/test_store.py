@@ -1,5 +1,3 @@
-"""Tests for the members' tables: groups, members, routines and the unread marks."""
-
 import pytest
 
 from raphael_core.agent.speaker import RAPHAEL_ID
@@ -22,9 +20,6 @@ def kind_of(call):
     return caught.value.kind
 
 
-# --- groups ----------------------------------------------------------------------------------------
-
-
 def test_groups_are_made_in_order_renamed_moved_and_given_sources(store):
     work = store.create_group(" 工作  專案 ")
     home = store.create_group("家")
@@ -34,7 +29,7 @@ def test_groups_are_made_in_order_renamed_moved_and_given_sources(store):
         position=0,
         sources=[
             {"kind": "github", "ref": "https://github.com/octo/repo.git"},
-            {"kind": "github", "ref": "octo/repo"},  # the same one again: kept once
+            {"kind": "github", "ref": "octo/repo"},
             {"kind": "notion", "ref": "0123456789ABCDEF0123456789abcdef"},
             {"kind": "notion", "ref": "https://www.notion.so/team/Plan-0123456789abcdef"},
         ],
@@ -44,7 +39,7 @@ def test_groups_are_made_in_order_renamed_moved_and_given_sources(store):
         Source("notion", "0123456789abcdef0123456789abcdef"),
         Source("notion", "https://www.notion.so/team/Plan-0123456789abcdef"),
     )
-    assert [g.id for g in store.groups()] == [home.id, work.id]  # by position, then id
+    assert [g.id for g in store.groups()] == [home.id, work.id]
     assert store.update_group(work.id, name="Work").name == "Work"
     assert store.group_by_name(" work ").id == work.id
 
@@ -80,9 +75,6 @@ def test_deleting_a_group_moves_its_members_to_no_group(store):
     assert store.delete_group(group.id) is True
     assert store.member(member.id).group_id is None
     assert store.delete_group(group.id) is False
-
-
-# --- members ---------------------------------------------------------------------------------------
 
 
 def test_a_member_is_made_with_what_the_owner_wrote_and_read_back(store):
@@ -121,7 +113,7 @@ def test_names_are_unique_whatever_the_case_and_none_is_raphaels(store):
         assert kind_of(lambda name=name: store.create_member(name=name)) == "taken"
     other = store.create_member(name="Ken")
     assert kind_of(lambda: store.update_member(other.id, name="RYO")) == "taken"
-    assert store.update_member(other.id, name="ken").name == "ken"  # its own name, cased anew
+    assert store.update_member(other.id, name="ken").name == "ken"
 
 
 @pytest.mark.parametrize(
@@ -146,7 +138,6 @@ def test_what_a_member_cannot_be_is_refused(store, fields, kind):
 def test_a_member_is_updated_field_by_field(store):
     member = store.create_member(name="A", role="r", instructions="i")
     updated = store.update_member(member.id, role="新的", position=7)
-    # A place past the end is the last place: the places are numbered again from 0.
     assert (updated.name, updated.role, updated.instructions, updated.position) == ("A", "新的", "i", 0)
     second = store.create_member(name="B")
     assert store.update_member(second.id, position=0).position == 0
@@ -174,9 +165,6 @@ def test_the_speaker_of_zero_is_raphael_and_of_nobody_none(store):
     assert store.exists(0) and not store.exists(42)
 
 
-# --- routines --------------------------------------------------------------------------------------
-
-
 def test_a_routine_is_made_updated_and_deleted(store):
     member = store.create_member(name="A")
     routine = store.create_routine(
@@ -192,12 +180,10 @@ def test_a_routine_is_made_updated_and_deleted(store):
         True,
         100,
     )
-    # Switched off: never due; switched on again: due when the schedule says.
     off = store.update_routine(routine.id, enabled=False, next_run=lambda schedule: 999)
     assert (off.enabled, off.next_run_ms) == (False, None)
     on = store.update_routine(routine.id, enabled=True, next_run=lambda schedule: 555)
     assert (on.enabled, on.next_run_ms) == (True, 555)
-    # A new schedule is due anew; a new title alone leaves the time it is due.
     later = store.update_routine(
         routine.id, schedule={"kind": "every", "hours": 2}, next_run=lambda schedule: 777
     )
@@ -264,9 +250,6 @@ def test_the_routines_that_are_due_are_the_ones_that_are_on_and_past_their_time(
     assert (advanced.next_run_ms, advanced.last_run_ms) == (3_700, 100)
     assert [r.id for r in store.due(100)] == [now.id]
     assert store.advance(999, next_run_ms=1, ran_at_ms=None) is False
-
-
-# --- unread ----------------------------------------------------------------------------------------
 
 
 def test_a_thread_is_unread_until_it_is_read(store):

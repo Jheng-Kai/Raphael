@@ -1,9 +1,3 @@
-"""A routine's precheck: a read tool the scheduler calls with no model before a run; an unchanged result skips the run quietly
-(owner's real use: a member's mail routine, every three hours, found no new mail 39 times and still spent about nine tool steps
-each time). Nothing is named for any one app: the precheck is a tool, its arguments, and a hash of what it returned.
-
-Everything here is the fake connected tool of the event routines' tests; nothing reaches a real service."""
-
 import asyncio
 import json
 
@@ -52,8 +46,7 @@ async def make(rig, **fields):
 
 
 async def due(rig, days=1):
-    """The next time the routine is due, run by the scheduler, with the precheck read to its end."""
-    rig.conn.execute("UPDATE worker_tasks SET state='done'")  # the earlier run is over (the fake worker never ends one)
+    rig.conn.execute("UPDATE worker_tasks SET state='done'")
     rig.wall.now += days * DAY
     ran = rig.service.tick()
     await asyncio.gather(*rig.service._prechecks)
@@ -128,7 +121,7 @@ async def test_a_tool_that_writes_or_is_not_connected_is_no_precheck_and_an_even
 
 async def test_the_first_run_is_made_an_unchanged_result_skips_the_next_quietly_and_a_change_wakes_it_again(rig):
     hub, routine = await make(rig)
-    rig.wall.now += 60_000  # 09:00
+    rig.wall.now += 60_000
     assert rig.service.tick() == [routine["id"]]
     await asyncio.gather(*rig.service._prechecks)
     assert len(rig.background.submitted) == 1 and len(hub.calls) == 1
@@ -137,7 +130,6 @@ async def test_the_first_run_is_made_an_unchanged_result_skips_the_next_quietly_
     assert saved.precheck_hash and saved.last_run_ms == rig.wall.now and saved.last_skipped_ms is None
     turns = rig.conn.execute("SELECT COUNT(*) FROM agent_turns").fetchone()[0]
     notes = len(rig.notes)
-    # The next time, nothing new: no run, no turn, no message, and the routine says when it last did nothing.
     await due(rig)
     assert len(rig.background.submitted) == 1 and len(hub.calls) == 2
     assert rig.conn.execute("SELECT COUNT(*) FROM agent_turns").fetchone()[0] == turns
@@ -147,7 +139,6 @@ async def test_the_first_run_is_made_an_unchanged_result_skips_the_next_quietly_
     assert skipped.last_skipped_ms == rig.wall.now and skipped.last_run_ms == saved.last_run_ms
     assert skipped.precheck_hash == saved.precheck_hash
     assert skipped.next_run_ms > rig.wall.now, "a skipped run is a run that was due and dealt with"
-    # Something new: the model is woken, and what it saw is what the next time is compared with.
     hub.items.append({"id": "m2"})
     await due(rig)
     assert len(rig.background.submitted) == 2
@@ -166,8 +157,8 @@ async def test_a_precheck_that_cannot_be_read_never_holds_the_run_back(rig):
     assert len(rig.background.submitted) == 1
     assert rig.service.store.routine(routine["id"]).precheck_hash is None, "nothing was read, so nothing is remembered"
     hub.ok = True
-    await due(rig)  # read well for the first time: made, and remembered
-    await due(rig)  # the same: skipped
+    await due(rig)
+    await due(rig)
     assert len(rig.background.submitted) == 2
 
 
@@ -177,14 +168,13 @@ async def test_a_precheck_taken_away_or_changed_starts_from_nothing_and_a_manual
     rig.service.tick()
     await asyncio.gather(*rig.service._prechecks)
     await due(rig)
-    assert len(rig.background.submitted) == 1  # skipped
-    # A test run is the owner's own, made at once whatever the precheck says.
+    assert len(rig.background.submitted) == 1
     result = await rig.call("routines.run", {"id": routine["id"]})
     assert result["turn_id"] and len(rig.background.submitted) == 2
     await rig.call("routines.update", {"id": routine["id"], "precheck": {**CHECK, "arguments": {"unread": False}}})
     assert rig.service.store.routine(routine["id"]).precheck_hash is None
     await due(rig)
-    assert len(rig.background.submitted) == 3  # the new precheck's first result is a first
+    assert len(rig.background.submitted) == 3
     await rig.call("routines.update", {"id": routine["id"], "precheck": {}})
     calls = len(hub.calls)
     await due(rig)
@@ -196,11 +186,11 @@ async def test_skipped_runs_do_not_use_up_a_routines_run_count(rig):
     rig.wall.now += 60_000
     rig.service.tick()
     await asyncio.gather(*rig.service._prechecks)
-    await due(rig)  # unchanged: skipped
-    await due(rig)  # unchanged: skipped
+    await due(rig)
+    await due(rig)
     assert len(rig.background.submitted) == 1 and rig.service.store.routine(routine["id"]).enabled
     hub.items.append({"id": "m2"})
-    await due(rig)  # the second and last permitted run
+    await due(rig)
     assert len(rig.background.submitted) == 2
     await due(rig)
     assert len(rig.background.submitted) == 2 and rig.service.store.routine(routine["id"]).next_run_ms is None

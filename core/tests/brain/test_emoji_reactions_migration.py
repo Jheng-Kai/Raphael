@@ -1,4 +1,3 @@
-"""Migration 69 removes only the old emoji CHECK and preserves every reaction."""
 import sqlite3
 
 import pytest
@@ -12,7 +11,6 @@ def legacy(tmp_path, monkeypatch):
     with monkeypatch.context() as old:
         old.setattr(db, 'LATEST_VERSION', 68)
         conn = db.connect(path)
-    # This regression isolates migration 69; later migrations may add unrelated tables.
     monkeypatch.setattr(db, "LATEST_VERSION", 69)
     with conn:
         turn = conn.execute(

@@ -1,5 +1,3 @@
-"""Run the installed seat launcher with startup recovery, without rebuilding layer 14."""
-
 import re
 
 PROFILE_PARTS = (".browser-profiles", "driver", "main")
@@ -12,7 +10,6 @@ def stale_locks(stderr):
     return [match[1] for line in (stderr or "").splitlines() if (match := _STALE_LOCK.fullmatch(line))]
 
 
-# This runs as cua inside the computer. The image owns window attribution, placement and settling.
 LAUNCH = r"""
 import os
 import shlex

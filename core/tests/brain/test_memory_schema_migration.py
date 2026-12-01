@@ -1,5 +1,3 @@
-"""The additive memory schema preserves old turns and shares their existing FTS index."""
-
 from raphael_core.agent.history import AgentHistory
 from raphael_core.brain import db
 

@@ -1,5 +1,3 @@
-"""Phase-one contracts, using copied synthetic data and fake brains only."""
-
 import asyncio
 import hashlib
 import json
@@ -142,7 +140,6 @@ async def test_default_contact_moves_while_management_and_work_tools_stay_equal(
     await rig.call("members.set_primary", {"id": member["id"]})
     assert rig.service.team_context(0, "en")["chief_id"] == member["id"]
     from raphael_core.management import MANAGEMENT_TOOLS, DEFINITIONS
-    # Management and work stay available to both owner-private speakers.
     for speaker in (member["id"], 0):
         assert "team_overview" in dict(definitions_for(rig.service.speaker(speaker)))
         assert (await rig.service.admin_tool(speaker, "team_overview", {}))["members"]
@@ -299,7 +296,6 @@ def test_old_revisions_leave_the_journal_but_each_skills_newest_and_every_recent
 
     assert not any(path.exists() for path in gone)
     assert all(path.exists() for path in kept) and unreadable.exists()
-    # A document written now journals as before, and a revision of today is never trimmed.
     before = set((tmp_path / "bot-state/1/journal").glob("*.json"))
     homes.write(1, "MEMORY.md", "today")
     assert homes.prune_journals(datetime.now().timestamp()) == 0

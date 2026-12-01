@@ -1,48 +1,22 @@
-//! What the dictation key's presses and releases mean, for the mode the person chose.
-//!
-//! There are two modes ([`DictationMode`], set in the settings page), and the key means the same
-//! thing in a mode however long it is held:
-//!
-//! - **Toggle** (the default): a press starts the recording, its release does nothing; the next
-//!   press stops it, and that press's release does nothing either.
-//! - **Hold**: a press starts the recording, the release stops it.
-//!
-//! The controller feeds the key's down and up events to [`HoldTap`] and does what the returned
-//! [`Action`] says. The type has no clock and no threads, so it is plain to test. The agent key
-//! (the one that asks Raphael something) follows the same two modes, with a detector of its own;
-//! in toggle mode the dictation key ends a question too ([`HoldTap::on_stop_key`]).
-//!
-//! The mode is read when a dictation begins (the press that leaves the idle state) and kept until
-//! that dictation is over, so changing the setting during a dictation takes effect from the next
-//! one.
-
 use crate::device_settings::DictationMode;
 
-/// What the controller should do after a key event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     StartRecording,
     StopRecording,
-    /// Nothing to do: the event only moved the detector along.
     None,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum State {
-    /// Not recording, key up.
     #[default]
     Idle,
-    /// Hold mode: key down, recording. The release stops it.
     Held,
-    /// Toggle mode: key down; this press started the recording. Its release changes nothing.
     Starting,
-    /// Toggle mode: recording, key up. The next press stops it.
     Listening,
-    /// Toggle mode: key down; this press stopped the recording. Its release changes nothing.
     Stopping,
 }
 
-/// The state of the dictation key for the controller.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HoldTap {
     state: State,
@@ -57,8 +31,6 @@ impl HoldTap {
         matches!(self.state, State::Held)
     }
 
-    /// The dictation key went down. `mode` is the mode in force now; it decides what this press
-    /// means only if it begins a dictation, and a dictation that is under way keeps its own.
     pub fn on_down(&mut self, mode: DictationMode) -> Action {
         match self.state {
             State::Idle => {
@@ -72,12 +44,10 @@ impl HoldTap {
                 self.state = State::Stopping;
                 Action::StopRecording
             }
-            // A second down without an up in between is key auto-repeat.
             State::Held | State::Starting | State::Stopping => Action::None,
         }
     }
 
-    /// The dictation key came up.
     pub fn on_up(&mut self) -> Action {
         match self.state {
             State::Held => {
@@ -92,17 +62,10 @@ impl HoldTap {
                 self.state = State::Idle;
                 Action::None
             }
-            // An up we have no down for (for example the key was held when the app started, or
-            // the recording was cancelled) is ignored.
             State::Idle | State::Listening => Action::None,
         }
     }
 
-    /// Another key that ends a recording went down: the dictation key ends a question to
-    /// Raphael too. In toggle mode, while recording with this key up, it stops the recording as
-    /// this key's next press would, and the detector is idle again (no release of this key is to
-    /// come). In hold mode, or while this key is still down, it does nothing: this key's release
-    /// decides.
     pub fn on_stop_key(&mut self) -> Action {
         match self.state {
             State::Listening => {
@@ -113,8 +76,6 @@ impl HoldTap {
         }
     }
 
-    /// Forget everything and wait for a fresh press. The controller calls this when a recording
-    /// ends for any reason other than the key (Esc, a core restart, Right Alt+V).
     pub fn reset(&mut self) {
         self.state = State::Idle;
     }
@@ -124,8 +85,6 @@ impl HoldTap {
 mod tests {
     use super::*;
     use DictationMode::{Hold, Toggle};
-
-    // ---------- toggle: press to start, press again to stop ----------
 
     #[test]
     fn toggle_press_starts_and_the_next_press_stops() {
@@ -138,7 +97,6 @@ mod tests {
             Action::None,
             "nor does the release of the stopping press"
         );
-        // and round again
         assert_eq!(h.on_down(Toggle), Action::StartRecording);
         assert_eq!(h.on_up(), Action::None);
         assert_eq!(h.on_down(Toggle), Action::StopRecording);
@@ -148,7 +106,6 @@ mod tests {
     fn toggle_holding_the_key_long_changes_nothing() {
         let mut h = HoldTap::new();
         assert_eq!(h.on_down(Toggle), Action::StartRecording);
-        // a long hold: the keyboard repeats the key down many times
         for _ in 0..50 {
             assert_eq!(h.on_down(Toggle), Action::None);
         }
@@ -210,14 +167,12 @@ mod tests {
 
     #[test]
     fn toggle_reset_returns_to_idle_from_every_state() {
-        // while the starting press is still down
         let mut h = HoldTap::new();
         h.on_down(Toggle);
         h.reset();
         assert_eq!(h.on_up(), Action::None, "the release of a cancelled press");
         assert_eq!(h.on_down(Toggle), Action::StartRecording);
 
-        // while listening: the next press is a start, not a stop
         let mut h = HoldTap::new();
         h.on_down(Toggle);
         h.on_up();
@@ -228,7 +183,6 @@ mod tests {
             "a fresh start, not a stop"
         );
 
-        // while the stopping press is still down
         let mut h = HoldTap::new();
         h.on_down(Toggle);
         h.on_up();
@@ -269,8 +223,6 @@ mod tests {
         assert_eq!(h.on_down(Toggle), Action::StartRecording);
     }
 
-    // ---------- hold: hold to talk, release to stop ----------
-
     #[test]
     fn hold_press_starts_and_release_stops() {
         let mut h = HoldTap::new();
@@ -280,11 +232,9 @@ mod tests {
 
     #[test]
     fn hold_a_quick_press_stops_too_however_short() {
-        // The old detector took a short press for a tap and left the recording running.
         let mut h = HoldTap::new();
         assert_eq!(h.on_down(Hold), Action::StartRecording);
         assert_eq!(h.on_up(), Action::StopRecording);
-        // and the detector is idle again, not latched: the next press is a new start
         assert_eq!(h.on_down(Hold), Action::StartRecording);
         assert_eq!(h.on_up(), Action::StopRecording);
     }
@@ -329,13 +279,10 @@ mod tests {
         assert_eq!(h.on_up(), Action::StopRecording);
     }
 
-    // ---------- the mode is fixed for the dictation under way ----------
-
     #[test]
     fn a_toggle_dictation_keeps_toggle_when_the_setting_changes_meanwhile() {
         let mut h = HoldTap::new();
         assert_eq!(h.on_down(Toggle), Action::StartRecording);
-        // the setting is now Hold; the press that is down and the ones after it go by Toggle
         assert_eq!(h.on_down(Hold), Action::None, "auto-repeat");
         assert_eq!(
             h.on_up(),
@@ -348,7 +295,6 @@ mod tests {
             "the next press stops it"
         );
         assert_eq!(h.on_up(), Action::None);
-        // the next dictation uses the new mode
         assert_eq!(h.on_down(Hold), Action::StartRecording);
         assert_eq!(h.on_up(), Action::StopRecording);
     }
@@ -357,10 +303,8 @@ mod tests {
     fn a_hold_dictation_keeps_hold_when_the_setting_changes_meanwhile() {
         let mut h = HoldTap::new();
         assert_eq!(h.on_down(Hold), Action::StartRecording);
-        // the setting is now Toggle: a repeat is still a repeat, and the release still stops
         assert_eq!(h.on_down(Toggle), Action::None);
         assert_eq!(h.on_up(), Action::StopRecording);
-        // the next dictation uses the new mode
         assert_eq!(h.on_down(Toggle), Action::StartRecording);
         assert_eq!(h.on_up(), Action::None);
         assert_eq!(h.on_down(Toggle), Action::StopRecording);

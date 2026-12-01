@@ -1,6 +1,4 @@
 /// <reference types="node" />
-// The custom window frame is built from index.html and styles.css. There is no browser here, so
-// these tests read the two files and check the rules that keep the frame usable.
 
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
@@ -9,7 +7,6 @@ import path from "node:path";
 const styles = readFileSync(path.join(import.meta.dirname, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const html = readFileSync(path.join(import.meta.dirname, "..", "..", "index.html"), "utf8");
 
-/** The declarations of the rules that name `selector`, in the order they are written. */
 function declarations(selector: string): Array<[string, string]> {
   const found: Array<[string, string]> = [];
   for (const [, selectors, body] of styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -19,7 +16,6 @@ function declarations(selector: string): Array<[string, string]> {
   return found;
 }
 
-/** The value the last declaration of any of `properties` gives. */
 const lastOf = (selector: string, ...properties: string[]): string | undefined =>
   declarations(selector).filter(([property]) => properties.includes(property)).pop()?.[1];
 
@@ -99,7 +95,6 @@ describe("a conversation's header is the window's top row", () => {
     expect(members).toMatch(/\.page-head\.mb-head \{[^}]*z-index: 3;[^}]*height: var\(--pa-top\);[^}]*margin-bottom: calc\(-1 \* var\(--pa-top\)\);/);
     expect(conversations).toMatch(/\.mb-chat \.ra-scroll \{[^}]*mask-image: linear-gradient\(to bottom, transparent calc\(var\(--row-lead\) - 36px\), var\(--text\) var\(--row-lead\)\);[^}]*padding-top: var\(--row-lead\);/);
     expect(report).toMatch(/\.rp-scroll \{[^}]*padding: var\(--pa-top\) var\(--pa-dock-x\) 0;[^}]*mask-image: linear-gradient\(to bottom, transparent calc\(var\(--pa-top\) - 36px\), var\(--text\) var\(--pa-top\)\)/);
-    // An open HTML page's area does not scroll and nothing scrolls under the row, so it has no fade: it is transparent over the frame, which starts at the window's top edge and runs to its foot (R-PAGE-10, R-PAGE-11, R-PAGE-16).
     expect(pages).toMatch(/\.pgv-page \{[^}]*overflow: hidden;[^}]*padding: 0;/);
     expect(pages.match(/\.pgv-page \{[^}]*\}/)![0]).not.toMatch(/mask-image|overflow-y: auto/);
   });
@@ -109,7 +104,6 @@ describe("a conversation's header is the window's top row", () => {
     expect(members).toContain("--row-end: max(0px, calc(var(--pa-top-end) - var(--row-edge)));");
     expect(members).toMatch(/@media \(min-width: 1120px\) \{ \.page-agent\[data-det="open"\]:not\(\.is-room\) \.mb-chat \{ --row-end: 0px; \} \}/);
     expect(members).toMatch(/@media \(min-width: 1100px\) \{ \.au-room-pane\.has-side-thread \{ --row-end: 0px; \} \}/);
-    // The panel's and the side thread's own heads are the rows over them, ended short of the buttons too.
     expect(members).toMatch(/\.mb-det-head \{[^}]*height: var\(--pa-top\);[^}]*padding: 0 var\(--pa-top-end\) 0 var\(--pa-dpad\);/);
     expect(agent).toMatch(/\.room-side-thread > header \{[^}]*height: var\(--pa-top\);[^}]*padding: 0 var\(--pa-top-end\)/);
   });
@@ -119,7 +113,6 @@ describe("a conversation's header is the window's top row", () => {
       expect(source(file), file).toContain(marker);
     expect(styles).toContain(':where(:root[data-window-layout="main"]:not([data-window-modal="true"], [data-desktop-expanded], [data-sidebar-open])) .window-chrome:where([data-conversation-drag]) { pointer-events: none; }');
     expect(styles).toContain(':where(:root[data-window-layout="main"]:not([data-window-modal="true"], [data-desktop-expanded], [data-sidebar-open])) .window-chrome:where([data-conversation-drag]) > :not(.window-drag) { pointer-events: auto; }');
-    // Under 1120 px the details panel lies over the chat and its scrim dims the header: the scrim's top row moves the window instead.
     expect(members).toContain(".mb-det-scrim-row { position: absolute; inset: 0 0 auto; height: var(--pa-top); }");
     expect(source("pages/agent.ts")).toContain('<span class="mb-det-scrim-row" data-window-drag></span>');
   });

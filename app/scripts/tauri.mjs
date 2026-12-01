@@ -1,5 +1,3 @@
-// Runs the installed Tauri CLI directly, so no shell, recursive npm script or network fetch can
-// consume or re-quote its arguments.
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";

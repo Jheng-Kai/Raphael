@@ -1,15 +1,3 @@
-"""A member's file tools on its own computer: Read, Edit, Write, Glob and Grep.
-
-A member changed its files
-through `vm_exec` (`sed`, heredocs): nothing checked that the text it replaced was the text it had read, and a whole
-file had to fit a 16,000-character command. These tools work on exact text: an exact string
-replaced, unique unless `replace_all`; a file read in this run before it is changed and refused when it changed since
-(on a shared computer another member may have edited it);
-a whole file sent over stdin. Each takes the turn's file checkpoint first, so the card of changed files and its undo
-see the change as they see a command's. Files are found and searched with ripgrep, which is in the computer image, with
-Claude Code's options and output modes; a search that finds nothing is an answer, not a failure.
-"""
-
 import base64
 from datetime import datetime, timezone
 import hashlib
@@ -26,31 +14,20 @@ from ..services.lines import read_lines
 from ..work_area import UNCHOSEN_WORDS
 from .vm import GUEST, VmError, exec_args
 
-# How the model of the call that reads an image takes it: (whether it reads images itself, what describes them when it
-# does not: the owner's vision service). Unset, a picture goes to the model as a computer's screenshot does.
 SEE = ContextVar("computer_file_images", default=None)
 
-# The largest file edit_file changes in place: its text travels to the core and back.
 MAX_EDIT_BYTES = 10 * 1024 * 1024
-# A failure's words reach the model whole up to about this many characters; a long old_string is shown in part.
 QUOTE_CHARS = 400
-# How many runs (turns and tasks) keep what they read: a run that ended long ago has nothing to edit.
 KEPT_RUNS = 64
-# What read_file takes from the computer in one read: the text from the line asked for on (the rest of the file is
-# only counted), or a whole picture or PDF. A picture is held to what every model's API takes.
 READ_BYTES = 2 * 1024 * 1024
 IMAGE_BYTES = 5 * 1024 * 1024
 PDF_BYTES = 20 * 1024 * 1024
 PDF_PAGES = 20
 IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
-# Glob's and Grep's bounds: 100 files a glob, 250 entries a search page unless head_limit says.
 GLOB_LIMIT = 100
 HEAD_LIMIT = 250
-# The most of ripgrep's answer read from the computer: a page is cut from it, the rest only counted.
 SEARCH_CHARS = 2_000_000
 SEARCH_SECONDS = 55
-# Folders a search skips: the browser's profile, the core's checkpoints and job logs (size and noise, R-COMP-DISK-01),
-# and git's own. Given after the member's glob, so they win (ripgrep lets the later glob decide).
 SKIPPED = (".git", ".browser-profiles", ".raphael-checkpoints", ".raphael-jobs")
 
 READ_FILE = {
@@ -117,8 +94,6 @@ GREP = {
         "glob": {"type": "string", "minLength": 1, "maxLength": 1000},
         "type": {"type": "string", "pattern": "^[A-Za-z0-9_+-]{1,40}$"},
         "output_mode": {"type": "string", "enum": ["files_with_matches", "content", "count"]},
-        # Claude Code's Grep names these -i, -n, -A, -B and -C. A name that starts with a dash is not one every model
-        # provider takes in a tool's schema, and this list goes with every request of a member with a computer.
         "ignore_case": {"type": "boolean"}, "line_numbers": {"type": "boolean"},
         "after": _COUNT, "before": _COUNT, "context": _COUNT,
         "multiline": {"type": "boolean"},
@@ -131,7 +106,6 @@ FILE_READS = frozenset({"read_file", "glob", "grep"})
 FILE_WRITES = frozenset({"write_file", "edit_file", "file_history"})
 FILE_TOOLS = FILE_READS | FILE_WRITES
 
-# Claude Code's own words where it has them.
 NOT_READ = "File has not been read yet. Read it first before writing to it."
 CHANGED = ("File has been modified since read, either by another member, a program or the owner. Read it again before "
            "attempting to write it.")
@@ -164,8 +138,6 @@ GUEST_WORDS = {"outside_work_area": "This path leads out of your work folder ont
 
 
 def guest_path(path):
-    """A member's path in its computer: absolute, or taken from /home/cua/workspace (and `~` from /home/cua), with `.`
-    and `..` resolved. The same reach as `vm_exec`."""
     if not isinstance(path, str) or "\x00" in path or not path.strip():
         raise VmError("bad_path")
     path = path.strip()
@@ -176,10 +148,6 @@ def guest_path(path):
 
 
 class FileReads:
-    """What each run (a turn, a task) has read or written of each file: the sha256 it saw. A file is changed only over
-    what its run last saw (Claude Code's read-before-edit, with a hash instead of a time: a bind mount's times are
-    coarse)."""
-
     def __init__(self, runs=KEPT_RUNS):
         self.runs, self.limit = OrderedDict(), runs
 
@@ -193,14 +161,10 @@ class FileReads:
             self.runs.popitem(last=False)
 
 
-# --- text in its own encoding ---------------------------------------------------------------------------------------
-
 BOMS = ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
 
 
 def decoded(data):
-    """The text of a file and how to write it back (its byte-order mark and encoding), or None for a file that is not
-    UTF-8 or UTF-16 text."""
     for bom, encoding in BOMS:
         if data.startswith(bom):
             try:
@@ -219,7 +183,6 @@ def encoded(text, form):
 
 
 def numbered(text, first, last):
-    """Lines `first`..`last` (1-based, inclusive) of `text`, as `cat -n` numbers them."""
     lines = text.split("\n")
     return "\n".join(f"{number:6}\t{lines[number - 1].rstrip(chr(13))}"
                      for number in range(max(1, first), min(len(lines), last) + 1))
@@ -236,8 +199,6 @@ class Refused(Exception):
 
 
 def replaced(text, old, new, replace_all):
-    """`text` with `old` replaced by `new`: the new text, how many were replaced, where the first replacement starts and
-    the text put there. A file with CRLF line ends matches an old_string written with LF, and keeps its CRLF."""
     if old == new:
         raise Refused("no_change", SAME)
     count = text.count(old)
@@ -262,10 +223,6 @@ def _guest_failure(answer):
 
 
 class Files:
-    """The file tools of one computer call: `vm.file_request` to the guest, the run's read state and its checkpoint."""
-
-    # Where a path is, and where a file these tools cannot take is sent instead. The owner's computer's file tools
-    # (`owner_files`) read their own paths and have no vm_exec to send a file to.
     place = staticmethod(guest_path)
     BINARY, NOT_TEXT, TOO_LARGE = BINARY, NOT_TEXT, TOO_LARGE
     PICTURE_TOO_LARGE = ("This picture is {size:,} bytes; read_file shows pictures of at most 5 MiB. Make a smaller copy "
@@ -274,13 +231,8 @@ class Files:
 
     def __init__(self, vm, target, reads, run, checkpoint, history=None, allowed=None, refused=None, guard=None):
         self.vm, self.target, self.reads, self.run, self.checkpoint, self.history = vm, target, reads, run, checkpoint, history
-        # What decides a write immediately before it is made, against what is true then (the owner's choices may change while
-        # the call waits): () -> (None or (kind, words) of a refusal, `allowed`, `refused`). Replaces both when given.
         self.guard = guard
-        # The folders of this PC a write may reach, when it was not asked about (`files_guest.confined`); None: any.
         self.allowed = allowed
-        # The folders of this PC no write ever reaches, not even through a link made inside the computer, whatever was said:
-        # the mounts of the owner's projects that are not the member's (`files_guest.confined`); None: none.
         self.refused = refused
 
     async def look(self, path, limit=0, line=1):
@@ -292,8 +244,6 @@ class Files:
         return PluginResult(False, "file_missing", MISSING + (f" Names near it: {', '.join(near)}." if near else ""))
 
     async def read_file(self, arguments):
-        """Claude Code's Read on a file of the computer. A read of a file, whole or a part, is what lets this run change
-        it (`edit_file`, `write_file`): what it saw is the file's sha256."""
         path = self.place(arguments["path"])
         extension = posixpath.splitext(path)[1].lower()
         whole = IMAGE_BYTES if extension in IMAGES else PDF_BYTES if extension == ".pdf" else 0
@@ -314,7 +264,6 @@ class Files:
         if mime is None and answer.get("start_line", 1) == 1:
             mime = next((kind for kind in dict.fromkeys(IMAGES.values()) if sniff_ok(kind, data)), None)
             if (mime or data.startswith(b"%PDF-")) and answer.get("cut"):
-                # A picture or a PDF with a name that did not say so: it is read whole, not from a line on.
                 answer = await self.look(path, IMAGE_BYTES if mime else PDF_BYTES)
                 if "error" in answer or answer.get("kind") != "file":
                     return PluginResult(False, "file_unavailable", "The file changed while it was read. Read it again.")
@@ -332,7 +281,7 @@ class Files:
     def _text(self, data, answer, offset, limit):
         cut = answer.get("cut", False)
         if cut and b"\n" in data:
-            data = data[:data.rindex(b"\n") + 1]  # the last line whole, or not at all
+            data = data[:data.rindex(b"\n") + 1]
         found = decoded_text(data, partial=cut)
         if found is None:
             return PluginResult(False, "not_text", self.BINARY.format(size=answer["size"]))
@@ -349,7 +298,6 @@ class Files:
         words = f"Picture {path} ({mime}, {answer['size']:,} bytes)."
         see = SEE.get()
         if see is not None and not see[0]():
-            # A model that does not read images is told what the owner's vision service sees in it.
             ok, text, kind = await see[1]([Attachment(posixpath.basename(path), mime, data)])
             if not ok:
                 return PluginResult(False, kind or "vision_unavailable",
@@ -387,7 +335,6 @@ class Files:
         return PluginResult(True, text=f"PDF {path}, {count} pages.\n" + "\n\n".join(parts))
 
     def current(self, path, answer):
-        """Refused unless this run read the file as it is now."""
         seen = self.reads.seen(self.run, path)
         if seen is None:
             raise Refused("not_read", NOT_READ)
@@ -397,12 +344,10 @@ class Files:
     async def put(self, path, data, expected):
         allowed, refused = self.allowed, self.refused
         if self.guard is not None and (verdict := self.guard()[0]) is not None:
-            raise Refused(*verdict)  # a refused call makes no checkpoint (R-FILE-03)
+            raise Refused(*verdict)
         await self.checkpoint()
         inside = None
         if self.guard is not None:
-            # Decided again against what is true now (the checkpoint takes time), and once more on the PC itself just before
-            # the bytes are written (`LocalVm.file_request`).
             verdict, allowed, refused, inside = self.guard()
             if verdict is not None:
                 raise Refused(*verdict)
@@ -453,7 +398,6 @@ class Files:
             if not answer["exists"]:
                 if old:
                     return self._missing(answer)
-                # Claude Code's Edit makes a new file from an empty old_string.
                 written, failed = await self.put(path, new.encode("utf-8"), "absent")
                 return _guest_failure(failed) if failed else PluginResult(True, text=f"File created successfully at: {path}")
             if answer["kind"] != "file":
@@ -463,7 +407,7 @@ class Files:
             self.current(path, answer)
             data = base64.b64decode(answer["data"], validate=True)
             if hashlib.sha256(data).hexdigest() != answer["sha256"]:
-                raise Refused("changed_since_read", CHANGED)  # It changed while it was read.
+                raise Refused("changed_since_read", CHANGED)
             text = decoded(data)
             if text is None:
                 raise Refused("not_text", self.NOT_TEXT)
@@ -514,11 +458,6 @@ class Files:
         return PluginResult(True, text=json.dumps(result, ensure_ascii=False))
 
 
-# --- glob and grep, on ripgrep --------------------------------------------------------------------------------------
-
-# In the folder searched (or a file's own folder, with the file named alone), the folder said first, then ripgrep with
-# its paths relative to it: a glob such as src/**/*.ts is matched from there. 3 is a path that
-# does not exist; ripgrep's own 1 is "nothing found" and 2 an error.
 SEARCH = ('if [ -d "$1" ]; then cd "$1" || exit 3; shift; set -- "$@" .; '
           'elif [ -e "$1" ]; then cd "$(dirname "$1")" || exit 3; base=$(basename "$1"); shift; set -- "$@" -- "$base"; '
           'else exit 3; fi; printf "%s\\n" "$PWD"; '
@@ -534,7 +473,6 @@ def _skipping(chosen=None):
 
 
 def grep_flags(arguments):
-    """Claude Code's Grep options as ripgrep's flags."""
     mode = arguments.get("output_mode", "files_with_matches")
     flags = ["--hidden", "--null", "--no-messages", "--color=never"]
     if arguments.get("ignore_case"):
@@ -564,7 +502,6 @@ def _absolute(base, relative):
 
 
 def _paged(entries, offset, limit, cut):
-    """A page of `entries` and the note that says where the next page starts, when there is one."""
     page = entries[offset:offset + limit] if limit else entries[offset:]
     end = offset + len(page)
     if end < len(entries) or cut and page:
@@ -574,15 +511,13 @@ def _paged(entries, offset, limit, cut):
 
 
 class Search:
-    """One ripgrep run in the computer: the folder it ran from and what it printed, the last piece dropped if cut."""
-
     def __init__(self, base, out, cut):
         self.base, self.out, self.cut = base, out, cut
 
     def items(self, separator):
         rows = self.out.split(separator)
         if rows and (self.cut or rows[-1] == ""):
-            rows.pop()  # The empty end after the last separator, or a piece cut off in the middle.
+            rows.pop()
         return [row for row in rows if row]
 
 
@@ -635,7 +570,7 @@ async def grep_files(vm, target, arguments):
         name, separator, rest = row.partition("\0")
         if not separator:
             if mode == "content":
-                rows.append(row)  # ripgrep's "--" between groups of context
+                rows.append(row)
             continue
         where = _absolute(found.base, name)
         if mode == "count":

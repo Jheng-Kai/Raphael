@@ -1,6 +1,3 @@
-"""A long text file is a file a member reads like Claude Code's Read: numbered lines, 2000 a call, a long line cut,
-and the line to go on from (R-ATTACH-RAW-02, R-ATTACH-RAW-03)."""
-
 import base64
 import json
 from dataclasses import replace
@@ -24,7 +21,6 @@ assert len(FONT) == 100_000
 
 
 def page(rules: int) -> str:
-    """The owner's design file: a 100 KB font inside `@font-face` on the first line, then the style, markup and script."""
     style = "".join(f".card-{n}{{font-family:'Brand';padding:{n}px}}\n" for n in range(rules))
     return ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>@font-face{font-family:"Brand";'
             f'src:url(data:font/woff2;base64,{FONT}) format("woff2")}}\n' + style
@@ -38,7 +34,6 @@ def file(source: str | bytes, name: str = "design.html", mime: str = "text/html"
 
 
 def plain(found: dict) -> list[str]:
-    """The lines of a result without their numbers, which are checked to count on from the offset."""
     rows = found["text"].split("\n") if found["text"] else []
     assert [row.split("\t", 1)[0].strip() for row in rows] == [str(n) for n in range(found["offset"], found["offset"] + len(rows))]
     return [row.split("\t", 1)[1] for row in rows]
@@ -49,7 +44,6 @@ def test_a_design_file_with_an_embedded_font_is_read_whole_with_its_style_markup
     assert len(source) > 100_000
     found = read_lines(file(source), number=1)
     lines = plain(found)
-    # The font line keeps what is around the data and shows the data as a marker; every other line is the file's.
     assert lines[0].startswith('<!doctype html><html lang="ja">') and "@font-face{font-family:\"Brand\";src:url(data:font/woff2;base64," in lines[0]
     assert "[98 KB of base64 data elided]) format(\"woff2\")}" in lines[0] and FONT[:200] not in found["text"]
     assert lines[1:] == source.split("\n")[1:-1]
@@ -80,7 +74,6 @@ def test_it_says_when_there_is_more_and_from_which_line_and_each_page_joins_the_
     assert plain(second) == lines[2000:4000] and second["next_offset"] == 4001
     last = read_lines(attachment, number=1, offset=4001)
     assert plain(last) == lines[4000:] and last["end_reached"] is True and "next_offset" not in last and "note" not in last
-    # `limit` is a number of lines.
     few = read_lines(attachment, offset=10, limit=3)
     assert plain(few) == lines[9:12] and few["next_offset"] == 13
 
@@ -104,7 +97,6 @@ def test_the_edges_of_a_file():
     assert read_lines(Attachment("empty.txt", "text/plain", b""))["note"] == "[The file is empty.]"
     short = read_lines(file("a\nb", "t.txt", "text/plain"), offset=5)
     assert short["text"] == "" and short["end_reached"] is True and "offset 5 is past its end" in short["note"]
-    # Windows line ends and a missing final line end give the same lines.
     assert plain(read_lines(file("a\r\nb\r\n", "t.txt", "text/plain"))) == ["a", "b"]
     assert plain(read_lines(file("a\nb", "t.txt", "text/plain"))) == ["a", "b"]
     for encoding in ("utf-8-sig", "utf-16", "big5"):
@@ -144,7 +136,6 @@ async def test_the_read_attachment_tool_reads_the_owners_file_on_and_never_chang
     first = await tools.read_attachment(saved, "", ledger, number=1)
     assert first.ok and first.untrusted and first.data["file"] == 1 and first.data["kind"] == "text"
     assert "[98 KB of base64 data elided]" in first.data["text"] and first.data["end_reached"] is False
-    # 3000 short lines are more than one call carries: it stops where it says and the next call goes on from there.
     seen = plain(first.data)
     rest = await tools.read_attachment(saved, "", ledger, number=1, offset=first.data["next_offset"])
     while not rest.data["end_reached"]:

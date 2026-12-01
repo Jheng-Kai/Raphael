@@ -1,5 +1,3 @@
-"""Both interactive brain adapters enforce the live owner-selected connections."""
-
 from types import SimpleNamespace
 
 import pytest
@@ -31,8 +29,6 @@ async def test_api_dispatch_rechecks_live_member_connections(setup, client, tool
 
 @pytest.mark.parametrize("slug, given", [("GOOGLESHEETS_BATCH_UPDATE", True), ("GMAIL_SEND_EMAIL", False)])
 async def test_api_dispatch_runs_composio_tools_only_of_the_members_apps(setup, client, slug, given):
-    """#350: a member given Google Sheets in the composer's 應用程式 calls Composio's router; a call of a tool of an app it was
-    not given is refused with the app named, and nothing is sent."""
     rig, team = setup
     member = team.members.store.create_member(name="Sheets", role="Write", tools=["composio:googlesheets"])
     from agent.test_gate import FakeHub
@@ -82,20 +78,15 @@ async def test_actual_brain_offers_filter_connections_without_removing_harness(s
     if brain == "api":
         captured = client.chat_calls[0]["tools"]
     names = {item["function"]["name"] for item in captured}
-    # A connection's tools are found, not listed (decision 2); the member's allowlist filters what is found.
     assert not {"Gmail__read", "Notion__read"} & names
     assert {"weather", "find_tools", "use_tool", "ask_owner"} <= names
     assert "Gmail__read" in found[0] and "Notion__read" not in found[0]
 
 
 async def test_native_cli_read_still_opens_a_card_in_allow_all(setup, client, monkeypatch):
-    # A command of the CLI's own runs on the owner's PC, hidden, from a conversation or a quick question (R-PC-02); the data
-    # floor still refuses a write and still asks before a read of Raphael's data, 全部允許 or not, and outside a quick
-    # question one that would open something on the owner's screen is refused without a card (R-PC-06).
     from raphael_core.worker.loop import Stop
     rig, team = setup
     rig.settings.set("action_mode", "bypass")
-    # What a request carries that the command scope reads (the speaker, its turn, what came into it): an owner's own turn.
     turn = dict(nested=False, declined=False, language="en", memory_untrusted=False, attachments=(), steps=[], speaker=SimpleNamespace(id=0),
                 conversation_id=None, scope=None, session_id=None)
     ordinary = SimpleNamespace(source="app", quick=False, **turn)

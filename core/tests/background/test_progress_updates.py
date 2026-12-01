@@ -1,11 +1,3 @@
-"""A task in a member's private conversation tells the owner how it goes (R-PROGRESS-01).
-
-A hand-off task of 37 minutes and 71 calls on Claude Code once wrote 142 steps and not one
-message until the owner stopped it. Two minutes into a task with no message, then five minutes after the last, the next tool
-result asks for a two-sentence update, and what the member writes next reaches the owner as a message through the task's
-`_reply`, on an API brain and on a CLI brain. A routine (its owner reads only its last message) is asked for nothing.
-"""
-
 import json
 
 import pytest
@@ -44,7 +36,6 @@ async def test_an_api_task_is_asked_for_a_word_and_its_update_reaches_the_owner(
     history = AgentHistory(rig.conn)
     turn_id = history.add(session_id="long", question="Read the notes", route="routine" if routine else "delegate",
                           prefix="", text="", status="running")
-    # Each step takes this long, while the model waits for it.
     seconds = [60, 60, 30, 100, 100, 100]
     original = TaskRun.tool
 
@@ -84,7 +75,6 @@ async def test_an_api_task_is_asked_for_a_word_and_its_update_reaches_the_owner(
         assert not any(ASKED in text for text in told)
         assert bodies(rig, turn_id) == ["The comparison is done."]
         return
-    # Results at 60, 120 (asked), 150, 250, 350 and 450 s (asked: five minutes after the update at 120).
     assert [ASKED in text for text in told] == [False, False, True, False, False, False, True]
     assert minutes(told[2]) == 2 and minutes(told[6]) == 5
     assert bodies(rig, turn_id) == [UPDATE, "The comparison is done."]

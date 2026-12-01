@@ -1,5 +1,3 @@
-"""The retired voice chat, per-member voices and generate_audio stay retired."""
-
 import json
 from types import SimpleNamespace
 
@@ -46,12 +44,10 @@ async def test_the_app_offers_no_voice(app, make_rig, client, monkeypatch):  # n
     assert [key for key in DEFAULTS if key.startswith("tts_")] == []
     assert all("voice" not in member for member in (await app.call("members.list", {}))["members"])
 
-    # The background worker's tools: neither listed nor found with find_tools.
     snapshot = take_snapshot(None)
     assert "generate_audio" not in snapshot.refs and "generate_audio" not in snapshot.work
     assert "generate_audio" not in [item["function"]["name"] for item in snapshot.definitions]
 
-    # The API path, then the CLI and MCP path: the tools one request is offered.
     rig = make_rig()
     client.chats = [chat("Checking the time.", ("local_time", {})), chat(json.dumps({"prefix": "Answer", "text": "Now."}))]
     await typed(rig)
@@ -81,7 +77,7 @@ async def test_saved_voice_settings_survive(tmp_path):
             conn.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (key, json.dumps(value)))
     conn.close()
 
-    conn = connect(path)  # opened again by the current code
+    conn = connect(path)
     settings = SettingsStore(conn)
     assert settings.get("agent_model") == DEFAULTS["agent_model"]
     assert not [key for key in settings.all() if key.startswith("tts_")]
@@ -90,9 +86,8 @@ async def test_saved_voice_settings_survive(tmp_path):
             settings.get(key)
         with pytest.raises(KeyError):
             settings.set(key, OLD_VOICE_ROWS[key])
-    settings.set("agent_city", "Taipei")  # an ordinary write beside them
+    settings.set("agent_city", "Taipei")
 
-    # The key of the voice service stays in the vault: nothing here asks for it, reads it or removes it.
     asked = []
     keys = ServiceKeys(lambda service: asked.append(service) or SimpleNamespace(get=lambda: None, clear=lambda: asked.append("cleared")))
     hub = ServiceHub(conn, object(), keys)

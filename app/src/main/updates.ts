@@ -25,7 +25,6 @@ export function updateHTML(view: api.UpdateView | null, automatic: boolean, curr
     : state === "ready" ? "update.ready" : state === "downloading" ? "update.downloading"
     : state === "checking" ? "update.checking" : available ? "update.available" : "update.current");
   const label = t(waiting ? "update.cancel" : available ? state === "ready" ? "update.restart" : "update.install" : "update.check");
-  // No heading over the row that already says 應用程式更新.
   return `<section class="sgroup" data-updates aria-label="${esc(t("update.title"))}"><div class="slist">` +
     row(available ? t("update.found", {p0:view!.version}) : t("update.title"),
       description, btn(label, "", ` data-act="update-${action}"${busy ? " disabled" : ""}`)) +

@@ -1,5 +1,3 @@
-"""Media previews use the safe fetcher and return the shared message contract."""
-
 import pytest
 
 from raphael_core.services.fetch import Fetched

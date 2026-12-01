@@ -1,6 +1,3 @@
-"""Tests for the memory as a service: the RPC methods of the settings page, the tools of the
-assistant, and when the reflection pass and the consolidation run."""
-
 import asyncio
 import json
 import logging
@@ -50,9 +47,6 @@ def rpc(memory):
     return router
 
 
-# --- the RPC methods ------------------------------------------------------------------------------
-
-
 async def test_the_four_methods_are_registered(rpc):
     assert set(rpc.methods()) == {"memory.get", "memory.update", "memory.clear", "memory.summary_clear"}
 
@@ -96,10 +90,7 @@ async def test_an_edit_checks_its_params(rpc, memory, params):
         await rpc.call("memory.update", params)
     assert error.value.code == INVALID_PARAMS
     assert "hunter22" not in str(error.value)
-    assert memory.own(0).read().strip() == "烏龍茶。"  # a refused edit changes nothing
-
-
-# --- the tools of the assistant ------------------------------------------------------------------
+    assert memory.own(0).read().strip() == "烏龍茶。"
 
 
 def test_search_gives_the_turns_with_their_dates_cut_short(memory, history):
@@ -145,7 +136,6 @@ def test_exchange_search_keeps_the_quoted_speaker_when_a_snippet_starts_mid_line
 
 
 def test_a_search_that_finds_a_run_on_the_desktop_is_untrusted(memory, history):
-    # Raphael's line of a run tells what the screen showed: the reply that reads it writes no note.
     add_turn(history, "會議在哪裡", "在三樓。")
     assert not memory.search("會議").untrusted
     add_turn(history, "打開會議通知", "畫面寫著會議改到五樓。", route="operate")
@@ -162,15 +152,10 @@ def test_search_finds_an_owners_request_that_did_not_finish_and_says_so(memory, 
 
 
 def test_search_finds_an_older_turn_behind_the_recent_ones_it_leaves_out(memory, history):
-    # The turns already in the context are left out; twelve of them match best (the newest come
-    # first), more than the most a search gives, and the older match must still be found.
     old = add_turn(history, "上次的會議在哪裡", "在三樓。")
     recent = [add_turn(history, f"會議 {n}", "好。") for n in range(12)]
     found = memory.search("會議", exclude=recent).data["turns"]
     assert [t["turn"] for t in found] == [old]
-
-
-# --- when the background runs --------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("model_id", ["openai/gpt-6-luna", "@local:text"])
@@ -213,7 +198,6 @@ async def test_the_pass_runs_after_ten_turns_and_moves_its_watermark(memory, his
 
 
 async def test_a_long_backlog_is_read_newest_first_within_one_pass_and_the_watermark_moves(memory, history, model):
-    # A pass shown more than a CLI brain's fresh context failed, kept its watermark and stopped learning.
     from raphael_core.memory.reflection import REFLECTION_CHARS
     model.replies.append(PLAN)
     ids = [add_turn(history, f"q{n} " + "long words " * 300) for n in range(REFLECT_AFTER_TURNS * 3)]
@@ -221,7 +205,6 @@ async def test_a_long_backlog_is_read_newest_first_within_one_pass_and_the_water
     await memory.wait_idle()
     shown = model.calls[0]["user"]
     assert len(shown) <= REFLECTION_CHARS
-    # The newest turns are read whole; the oldest are left behind, and the watermark is past all of them.
     assert f"[turn {ids[-1]}," in shown and f"[turn {ids[0]}," not in shown
     assert memory.reflected_through() == ids[-1] and SECRET_WORDS in memory.own(0).read()
 
@@ -229,7 +212,7 @@ async def test_a_long_backlog_is_read_newest_first_within_one_pass_and_the_water
 async def test_the_pass_runs_once_the_conversation_is_quiet(memory, history, model, clock):
     add_turn(history, "我喜歡烏龍茶")
     model.replies.append(PLAN)
-    memory.after_turn()  # arms the quiet timer
+    memory.after_turn()
     assert memory.reflection_due() is False
     clock.advance(seconds=1)
     assert memory.reflection_due() is True
@@ -249,28 +232,25 @@ async def test_a_pass_that_failed_leaves_the_turns_for_later(memory, history, mo
     await memory.run_due()
     assert memory.reflected_through() == 0
     memory._spawn()
-    assert memory._running is None  # waits before it tries again
+    assert memory._running is None
 
 
 def armed_in(memory):
-    """In how many seconds the background's timer fires, or None when none is armed."""
     if memory._timer is None:
         return None
     return memory._timer.when() - asyncio.get_running_loop().time()
 
 
 async def test_a_turn_waiting_at_startup_is_read_once_it_is_quiet_with_no_new_turn(memory, history, model, clock):
-    # One turn waits, and it is not quiet yet when the startup's look comes: the look arms the
-    # timer for when it will be, and the pass runs then, though the owner says nothing more.
     add_turn(history, "我喜歡烏龍茶")
     memory.start()
     assert armed_in(memory) is not None
-    memory._tick()  # the startup's look: nothing is due yet
+    memory._tick()
     assert memory._running is None
     assert armed_in(memory) == pytest.approx(0.05 + 1.0, abs=0.2)
     clock.advance(seconds=1)
     model.replies.append(PLAN)
-    memory._tick()  # the quiet time has come
+    memory._tick()
     await memory.wait_idle()
     assert SECRET_WORDS in memory.own(0).read() and memory.reflection_due() is False
 
@@ -284,7 +264,7 @@ async def test_a_pass_that_failed_is_tried_again_after_its_pause(memory, history
     await memory.run_due()
     assert memory.reflected_through() == 0
     assert armed_in(memory) == pytest.approx(RETRY_S + 1.0, abs=1.0)
-    memory._spawn()  # a turn asks for a pass meanwhile: it waits out the pause, armed for its end
+    memory._spawn()
     assert memory._running is None
     assert armed_in(memory) == pytest.approx(RETRY_S + 1.0, abs=1.0)
     clock.advance(seconds=RETRY_S)
@@ -490,12 +470,11 @@ async def test_a_pass_that_waited_while_the_conversation_was_cleared_moves_nothi
     def clear_while_waiting(**_):
         history.clear()
         memory.forget_turns()
-        add_turn(history, "新的對話")  # turn 1 again
+        add_turn(history, "新的對話")
         return PLAN
 
     model.replies.append(clear_while_waiting)
     await memory.reflect()
-    # The new conversation is still to be read, and nothing came of the one that was cleared.
     assert memory.reflected_through() == 0 and memory.own(0).read() == ""
 
 
@@ -511,7 +490,7 @@ async def test_a_pass_that_waited_while_the_memory_was_cleared_writes_nothing(rp
     model.replies.append(clear_while_waiting)
     applied = await memory.reflect()
     assert applied.changed == 0 and memory.own(0).read() == ""
-    assert memory.reflected_through() > 0  # the turns were read; the clear was of the file, not of them
+    assert memory.reflected_through() > 0
 
 
 async def test_the_memory_logs_no_memory_and_no_turn(memory, history, model, caplog):

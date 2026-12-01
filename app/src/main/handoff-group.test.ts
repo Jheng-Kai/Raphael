@@ -18,7 +18,6 @@ const dom = (html: string): HTMLElement => { const el = document.createElement("
 test.each(["zh-TW", "en", "ja"])("%s counts the messages and names unique people in localized list order", locale => {
   setLocale(locale);
   const el = dom(draw([task(1, 1), task(2, 1), task(3, 2), task(4, 3), task(5, 4)]));
-  // The line is words; only its count opens the conversation, so a press beside it opens nothing.
   const line = el.querySelector<HTMLElement>("[data-handoff-group]")!;
   expect(line.tagName).not.toBe("BUTTON");
   expect(line.hasAttribute("data-act")).toBe(false);
@@ -32,7 +31,6 @@ test.each(["zh-TW", "en", "ja"])("%s counts the messages and names unique people
   const list = new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(["Person 1", "Person 2", "Person 3", t("handoff.groupOthers", { p0: 1 })]);
   expect(line.textContent).toContain(list);
   expect(count.dataset.peerKeys).toBe("1 2 3 4 5");
-  // The line is the whole record in the thread: what was said opens in the conversation between members.
   expect(el.querySelector(".handoff-detail, details")).toBeNull();
 });
 

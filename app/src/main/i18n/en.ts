@@ -1446,7 +1446,6 @@ export const en = {
   "conn.form.trustTitle": "Connect only programs you trust.",
   "conn.form.trustBody": "It can use the passwords you give it and run on your computer; a tool's description is written by the server and may not be reliable.",
   "conn.tryIt": "Try it",
-  // Small words the member settings page shares (the memory words are gone with the memory page)
   "mem.editLabel": "Edit {p0}",
   "skills.learnedNotice": "Learned: {p0}",
   "skills.updatedNotice": "Updated: {p0}",
@@ -1496,7 +1495,6 @@ export const en = {
   "rules.err.too_many": "No more rules can be added",
   "bgq.gone": "This question is over",
   "backend.memoryBody": "This memory is too long",
-  // Messaging apps (Telegram)
   "msg.loadFailed": "The Telegram settings couldn't be read. Open the details again, and restart Raphael if it still fails.",
   "msg.tg.step1": "Send /newbot to BotFather in Telegram, create a bot, then paste its token here and press Connect.",
   "msg.createBot": "Create a bot",
@@ -1529,7 +1527,6 @@ export const en = {
   "msg.tg.disconnectAbout": "Stops receiving messages and deletes this bot's token",
   "msg.tg.disconnectHint": "It stops receiving messages and deletes this bot's token. To connect again, paste the token again.",
   "msg.tg.codeGone": "That code has expired",
-  // Members (the 拉斐爾 page)
   "members.title": "No longer on the team",
   "members.add": "Add",
   "members.sidePickerHint": "Search names",

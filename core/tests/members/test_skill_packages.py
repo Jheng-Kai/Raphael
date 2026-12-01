@@ -1,5 +1,3 @@
-"""The owner imports one bounded package and grants it as a unit."""
-
 import base64
 import io
 import os
@@ -20,7 +18,6 @@ def document(name):
 
 
 async def direct(rig, params):
-    """The importer without the conversion: what the library says of a source, with no slime to turn it into a skill."""
     return await rig.service._import_package(-1, params)
 
 
@@ -113,7 +110,6 @@ async def test_invalid_packages_leave_the_library_and_files_untouched(rig, monke
     with pytest.raises(RpcError) as error:
         await direct(rig, upload("notes.zip", archive(entries)))
     assert error.value.data["kind"] == kind
-    # The window reads the kind from the message, which is all the shell passes it (skill-library.ts failureText).
     assert error.value.message.startswith(f"Invalid params: {kind}: ")
     assert not rig.service.packages.list()
     assert not (rig.service.capabilities.homes.home(-1) / "skills").exists()
@@ -301,7 +297,6 @@ async def test_only_selected_skill_links_are_resolved_and_external_links_are_not
 
 
 def plugin_archive(tar):
-    """A plugin whose skill ships a script marked executable and a plain data file."""
     entries = [(".claude-plugin/plugin.json", b'{"name":"notes","version":"1.0.0"}', 0o644),
                ("skills/notes/SKILL.md", document("read-notes").encode(), 0o644),
                ("skills/notes/run.sh", b"#!/bin/sh\necho hi\n", 0o755), ("skills/notes/data.txt", b"plain", 0o644)]
@@ -349,7 +344,7 @@ async def test_an_imported_plugin_script_is_executable_on_disk(rig, tmp_path, ta
     asked, real = [], os.chmod
     monkeypatch.setattr(os, "chmod", lambda path, mode, **kw: (asked.append((os.path.basename(path), mode)), real(path, mode, **kw))[1])
     await rig.call("skills.library.import", upload("notes.tgz" if tar else "notes.zip", plugin_archive(tar)))
-    assert [name.split(".")[0] for name, mode in asked if mode & stat.S_IXUSR] == ["run"]  # the intent, also where Windows drops the bit
+    assert [name.split(".")[0] for name, mode in asked if mode & stat.S_IXUSR] == ["run"]
     [script] = [path for path in tmp_path.rglob("run.sh")]
     [data] = [path for path in tmp_path.rglob("data.txt")]
     if os.name != "nt":
@@ -383,7 +378,6 @@ def test_local_skill_copies_an_absolute_link_only_within_the_selected_folder(tmp
 
 
 def plugin_folder(tmp_path):
-    """A plugin whose one skill reads the actions beside its skills folder, as a real package lays them out."""
     root = tmp_path / "bundle" / "track"
     files = {
         ".claude-plugin/plugin.json": '{"name":"track","version":"1.0.0"}',
@@ -415,17 +409,14 @@ def test_a_plugin_skill_takes_the_files_it_links_to_in_its_plugin(tmp_path, monk
     files = next(f for f in documents if "<name>" in f["SKILL.md"].decode() or "_plugin/" in f["SKILL.md"].decode())
     text = files["SKILL.md"].decode()
     assert files.plugin_manifest
-    # The links point into the skill's own folder now, where the copies are, and every one of them resolves.
     assert "[report](_plugin/actions/report.md)" in text and "(<_plugin/actions/notes.md#top>)" in text
     assert "_plugin/actions/<name>.md" in text and "`_plugin/README.md`" in text
     assert "(references/own.md)" in text and "(_plugin/skills/other/SKILL.md)" in text
     for link in ("_plugin/actions/report.md", "_plugin/actions/notes.md", "_plugin/README.md", "references/own.md"):
         assert link in files
-    # What those files link to comes with them, relative to each other as in the plugin.
     assert files["_plugin/actions/_common.md"] == b"# Common\nBack to [the skill](../skills/lazy-mode/references/own.md).\n"
     assert files["_plugin/README.md"] == b"the plugin"
     assert not any(name.endswith("outside.md") or name.endswith("big.bin") for name in files)
-    # What cannot come is named, with the reason.
     assert {(item["path"], item["reason"]) for item in files.skipped_references} == {
         ("../../../outside.md", "outside_plugin"), ("actions/big.bin", "too_large"),
         ("skills/lazy-mode/references/own.md", "inside_skill")}
@@ -448,7 +439,6 @@ async def test_the_imported_plugin_skill_reads_its_linked_files_and_the_result_n
     await rig.call("skills.library.update", {"key": package["key"], "access": "all"})
     text = rig.service.skill_read(0, "lazy-mode")
     assert "[report](_plugin/actions/report.md)" in text
-    # The link in the stored skill leads to the stored copy, and the copies keep their links to each other.
     assert rig.service.skill_file(0, "lazy-mode", "_plugin/actions/report.md").startswith("# Report")
     assert rig.service.skill_file(0, "lazy-mode", "_plugin/actions/_common.md").startswith("# Common")
     assert rig.service.skill_file(0, "lazy-mode", "_plugin/README.md") == "the plugin"
@@ -471,7 +461,6 @@ def test_a_skill_outside_a_plugin_takes_the_files_it_links_to_from_the_folder_pi
     [files], _ = skill_sources.local(f"local:{root}")
     assert files["SKILL.md"] == text.replace("../../actions/report.md", "_plugin/actions/report.md").encode()
     assert files["_plugin/actions/report.md"] == b"report" and not files.skipped_references and not files.plugin_manifest
-    # A plugin skill whose folder already uses the shared name copies nothing and says why.
     (root / ".claude-plugin").mkdir()
     (root / ".claude-plugin" / "plugin.json").write_bytes(b"{}")
     (root / "skills" / "notes" / "_plugin").mkdir()
