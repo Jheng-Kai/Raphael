@@ -244,3 +244,19 @@ completed one and fails any other incomplete one. `computer/run.py` does not rea
 `core/tests/brain/test_providers_more.py`, `core/tests/worker/test_stalls.py`, `core/tests/worker/test_context.py`,
 `core/tests/worker/test_runner.py`, `core/tests/background/test_run.py`, `core/tests/agent/test_long_turn.py`.
 
+## Release gates and fault points (R-GATE-01, R-GATE-02)
+
+`evaluate/harness_live.py` scores each `--harness-live` cell from what the run records: `PlanTransport` adds the usage
+of every request from the third of each conversation (its `session`) on to `steady`; `score_scenario` times each
+`agent.ask` or `rooms.send` to the next turn, progress, member, report or room notification (first activity), reads
+`turn_tool_events` for runs of three identical calls and results (`repeated_runs`) and `owner_questions.result`'s
+`by_member` against `worker_tasks.from_member_id` (`wrong_answerers`); `tool_receipts` skips refusals and calls not
+made (`worker/loop.py` `REFUSED`, `NOT_MADE`) and pairs an error with a success of the same tool and scope at most three
+calls later. `measured` sums the run, `missed_thresholds` applies `harness_thresholds.json` and compares with
+`last_report` (the newest earlier `runs/run-*/scorecard.json`), and every scorecard prints the `not_measured` entries
+with their reasons. The default model is `@chatgpt:gpt-6-sol?effort=medium`. `core/tests/architecture/fault_points.json`
+lists each fault point of the standard with its end state and tests, or its open reason, and the tests of each P0
+requirement; `test_fault_points.py` fails on a test that no longer exists. Offline: `core/tests/evaluate/test_harness_live.py`
+(fake run records, a scripted plan model, no account) and `core/tests/architecture/test_fault_points.py`. Not run: a live
+plan run with the new thresholds, which runs by hand before a release.
+
