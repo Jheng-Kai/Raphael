@@ -17,6 +17,7 @@ import httpx
 
 from .. import keychain
 from ..agent.cli.discovery import CliBrains
+from ..agent.owner_questions import ASK_OWNER
 from ..agent.safety import SafetyJudge
 from ..brain.db import connect
 from ..brain.meter import Usage
@@ -30,20 +31,35 @@ from ..brain.settings import SettingsStore
 from ..integrations.imports import McpImports
 from ..paths import db_path, local_storage_root, owner_only_directory
 from ..worker.context import _checkpoint_of
-from ..worker.loop import Stop
+from ..worker.loop import NOT_MADE, REFUSED, Stop
 from .guardian import HARD_TURNS, ROOT, Budget
 from .guardian_driver import RpcDriver
 from .guardian_registry import digest
 from .guardian_scenarios import cells
 
 
-DEFAULT_MODEL = "@chatgpt:gpt-6-sol?effort=low"
+DEFAULT_MODEL = "@chatgpt:gpt-6-sol?effort=medium"
 DATA_ROOT = ROOT / "core" / ".live" / "chatgpt-plan"
 THRESHOLDS = Path(__file__).with_name("harness_thresholds.json")
 SCENARIO_TIMEOUT_S = 120
 PLAN_JUDGE_TIMEOUT_S = 30
 MODEL_SETTINGS = ("agent_model", "quick_model", "assistant_model", "router_model", "memory_model",
                   "pdf_model", "vision_model", "cleanup_model")
+STEADY_REQUEST = 3
+RECOVERY_CALLS = 3
+UNSCORED = REFUSED | NOT_MADE | {"in_progress"}
+SENDS = ("agent.ask", "rooms.send")
+ACTIVITY = ("agent.turn", "agent.progress", "member.activity", "worker.report", "rooms.changed")
+RUN_LIMITS = (("min_completed_fraction", "completed_fraction"),
+              ("max_false_completion_fraction", "false_completion_fraction"),
+              ("max_gave_up", "gave_up"),
+              ("min_steady_cache_fraction", "steady_cache_fraction"),
+              ("max_repeated_runs", "repeated_runs"),
+              ("min_tool_recovery_fraction", "tool_recovery_fraction"),
+              ("max_wrong_answerers", "wrong_answerers"))
+SCENARIO_LIMITS = (("first_activity_ms", "max_first_activity_ms"),
+                   ("first_visible_text_ms", "max_first_visible_text_ms"),
+                   ("turns_used", "max_turns_per_scenario"))
 
 
 async def plan_endpoint(request):
@@ -62,21 +78,27 @@ class PlanTransport:
     def __init__(self, provider, auth, rows, budget):
         self.provider, self.auth, self.rows, self.budget = provider, auth, rows, budget
         self.usage = Usage()
+        self.steady = Usage()
+        self.requests = {}
         self.checkpoints = set()
 
-    async def _call(self, method, kwargs):
+    async def _call(self, method, kwargs, steady=False):
         self.budget.take()
         result = await getattr(self.provider, method)(**kwargs)
         usage = getattr(result, "usage", None)
         if usage is not None:
             self.usage += usage
+            if steady:
+                self.steady += usage
         return result
 
     async def chat_tools(self, **kwargs):
         for message in kwargs["messages"]:
             if message.get("role") == "user" and (checkpoint := _checkpoint_of(message)):
                 self.checkpoints.add((kwargs.get("session"), digest(checkpoint)))
-        return await self._call("chat_tools", kwargs)
+        session = kwargs.get("session")
+        self.requests[session] = self.requests.get(session, 0) + 1
+        return await self._call("chat_tools", kwargs, self.requests[session] >= STEADY_REQUEST)
 
     async def chat_text(self, **kwargs):
         return await self._call("chat_text", kwargs)
@@ -139,8 +161,28 @@ def questions(conn):
     return records
 
 
+def wrong_answerers(conn):
+    wrong = 0
+    for kind, result, delegator, member in conn.execute(
+            "SELECT q.kind,q.result,t.from_member_id,t.member_id FROM owner_questions q "
+            "JOIN worker_tasks t ON t.id=q.task_id WHERE q.result IS NOT NULL"):
+        answerer = json.loads(result).get("by_member")
+        wrong += answerer is not None and (kind != ASK_OWNER or answerer != delegator or answerer == member)
+    return wrong
+
+
+def repeated_runs(conn):
+    runs, last, length = 0, None, 0
+    for event in conn.execute("SELECT turn_id,tool,redacted_args,redacted_result FROM turn_tool_events "
+                              "ORDER BY turn_id,id"):
+        length = length + 1 if tuple(event) == last else 1
+        last = tuple(event)
+        runs += length == 3
+    return runs
+
+
 def tool_receipts(conn, traces):
-    result, errors, recoveries, pending = [], [], [], {}
+    result, errors, recoveries, pending, positions = [], [], [], {}, {}
     foreground = [{key: trace[key] for key in ("name", "actor", "conversation_scope", "outcome")}
                   for trace in traces]
     background = [
@@ -152,15 +194,17 @@ def tool_receipts(conn, traces):
     ]
     for receipt in [*foreground, *background]:
         result.append(receipt)
-        if receipt["outcome"] == "in_progress":
+        if receipt["outcome"] in UNSCORED:
             continue
         key = (receipt["actor"], receipt.get("conversation_scope"), receipt.get("task_id"),
                receipt.get("server"), receipt["name"])
+        positions[key[:3]] = position = positions.get(key[:3], 0) + 1
         if receipt["outcome"] != "ok":
             errors.append(receipt)
-            pending[key] = receipt
-        elif key in pending:
-            recoveries.append({"error": pending.pop(key), "success": receipt})
+            pending.setdefault(key, []).append((receipt, position))
+        else:
+            recoveries.extend({"error": error, "success": receipt}
+                              for error, at in pending.pop(key, []) if position - at <= RECOVERY_CALLS)
     return result, errors, recoveries
 
 
@@ -172,12 +216,23 @@ async def score_scenario(cell, directory, model, provider, auth, rows, budget):
     registry = driver.app.providers
     transport = PlanTransport(provider, auth, rows, budget)
     started = time.perf_counter()
-    first_visible = None
+    first_visible = sent = None
+    activity = []
     before = budget.used
+    call = driver.app.call
+
+    async def timed(method, params=None):
+        nonlocal sent
+        if method in SENDS and sent is None:
+            sent = time.perf_counter()
+        return await call(method, params)
 
     def observe(method, params):
-        nonlocal first_visible
+        nonlocal first_visible, sent
         driver.events.append((method, params))
+        if sent is not None and method in ACTIVITY:
+            activity.append(round((time.perf_counter() - sent) * 1000))
+            sent = None
         if first_visible is not None:
             return
         if method == "agent.turn":
@@ -209,6 +264,7 @@ async def score_scenario(cell, directory, model, provider, auth, rows, budget):
         await original_brains.aclose()
         driver.app.gate.safety.judge = SafetyJudge(PlanDecisions(transport, model), timeout_s=PLAN_JUDGE_TIMEOUT_S)
         driver.app.set_notifier(observe)
+        driver.app.call = timed
         if budget.used >= budget.limit:
             raise Stop("total_turn_cap")
         async with asyncio.timeout(SCENARIO_TIMEOUT_S):
@@ -223,6 +279,7 @@ async def score_scenario(cell, directory, model, provider, auth, rows, budget):
         try:
             asked = questions(conn)
             calls, errors, recoveries = tool_receipts(conn, driver.traces)
+            repeated, wrong = repeated_runs(conn), wrong_answerers(conn)
         finally:
             await driver.aclose()
 
@@ -241,51 +298,94 @@ async def score_scenario(cell, directory, model, provider, auth, rows, budget):
         "recoveries": recoveries,
         "cached_input_tokens": transport.usage.cache_read,
         "input_tokens": transport.usage.prompt,
+        "steady_cached_input_tokens": transport.steady.cache_read,
+        "steady_input_tokens": transport.steady.prompt,
+        "first_activity_ms": None if sent is not None or not activity else max(activity),
         "first_visible_text_ms": first_visible,
         "compactions": len(transport.checkpoints),
         "turns_used": budget.used - before,
+        "repeated_runs": repeated,
+        "wrong_answerers": wrong,
+        "tokens": transport.usage.prompt + transport.usage.output,
     }
 
 
-def missed_thresholds(results, limits):
-    misses = []
-    completed = sum(row["outcome"] == "completed" and not row["assertion_failures"] for row in results)
-    fraction = completed / len(results) if results else 0
-    if fraction < limits["min_completed_fraction"]:
-        misses.append(f"min_completed_fraction: {fraction:.2f} < {limits['min_completed_fraction']}")
-    gave_up = sum(row["outcome"] == "gave_up" for row in results)
-    if gave_up > limits["max_gave_up"]:
-        misses.append(f"max_gave_up: {gave_up} > {limits['max_gave_up']}")
+def measured(results):
+    done = [row for row in results if row["outcome"] == "completed"]
+    passed = [row for row in done if not row["assertion_failures"]]
+    steady = sum(row["steady_input_tokens"] for row in results)
+    errors = sum(len(row["tool_errors"]) for row in results)
+    texts = sorted(row["first_visible_text_ms"] for row in done if row["first_visible_text_ms"] is not None)
+    return {
+        "completed_fraction": len(passed) / len(results) if results else 0,
+        "false_completion_fraction": (len(done) - len(passed)) / len(done) if done else 0,
+        "gave_up": sum(row["outcome"] == "gave_up" for row in results),
+        "steady_cache_fraction": sum(row["steady_cached_input_tokens"] for row in results) / steady if steady else None,
+        "first_text_p50_ms": texts[len(texts) // 2] if texts else None,
+        "repeated_runs": sum(row["repeated_runs"] for row in results),
+        "tool_recovery_fraction": sum(len(row["recoveries"]) for row in results) / errors if errors else None,
+        "wrong_answerers": sum(row["wrong_answerers"] for row in results),
+        "tokens_per_completed_task": sum(row["tokens"] for row in passed) / len(passed) if passed else None,
+    }
+
+
+def missed_thresholds(results, limits, previous):
+    value, misses = measured(results), []
+    for limit, metric in RUN_LIMITS:
+        current = value[metric]
+        if current is not None and (current < limits[limit] if limit.startswith("min_") else current > limits[limit]):
+            misses.append(f"{limit}: {current:g} (limit {limits[limit]})")
     for row in results:
-        for metric, limit in (("first_visible_text_ms", "max_first_visible_text_ms"),
-                              ("turns_used", "max_turns_per_scenario")):
-            value = row[metric]
-            if (value is None and row["outcome"] == "completed") or (value is not None and value > limits[limit]):
-                misses.append(f"{row['scenario_id']} {limit}: {value} (limit {limits[limit]})")
+        for metric, limit in SCENARIO_LIMITS:
+            current = row[metric]
+            if (current is None and row["outcome"] == "completed") or (current is not None and current > limits[limit]):
+                misses.append(f"{row['scenario_id']} {limit}: {current} (limit {limits[limit]})")
+    cache, last_cache = value["steady_cache_fraction"], previous.get("steady_cache_fraction")
+    if cache is not None and last_cache is not None and (last_cache - cache) * 100 >= limits["cache_drop_fails_at_points"]:
+        misses.append(f"cache_drop_fails_at_points: {last_cache:.2f} in the last report, {cache:.2f} now")
+    tokens, last_tokens = value["tokens_per_completed_task"], previous.get("tokens_per_completed_task")
+    if tokens is not None and last_tokens and tokens >= last_tokens * (1 + limits["cost_growth_needs_reason_at"]):
+        misses.append(f"cost_growth_needs_reason_at: {tokens:.0f} tokens per completed task, {last_tokens:.0f} in the "
+                      "last report; the release pull request says why")
     return misses
 
 
-def save_scorecard(directory, model, results, unavailable, limits):
-    misses = missed_thresholds(results, limits)
-    report = {"model": model, "thresholds": limits, "missed_thresholds": misses,
-              "unavailable_scenarios": unavailable, "scenarios": results}
+def unmeasured(limits):
+    return [f"{name}: not measured ({reason})" for name, reason in limits["not_measured"].items()]
+
+
+def last_report(runs):
+    cards = sorted(Path(runs).glob("run-*/scorecard.json"), key=lambda path: path.stat().st_mtime)
+    return json.loads(cards[-1].read_text(encoding="utf-8")).get("measured", {}) if cards else {}
+
+
+def save_scorecard(directory, model, results, unavailable, limits, previous):
+    misses = missed_thresholds(results, limits, previous)
+    value = measured(results)
+    report = {"model": model, "thresholds": limits, "measured": value, "missed_thresholds": misses,
+              "not_measured": limits["not_measured"], "unavailable_scenarios": unavailable, "scenarios": results}
     path = directory / "scorecard.json"
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     table = [
         "# ChatGPT plan harness scorecard", "",
-        "| Scenario | Outcome | Questions | Tools | Errors | Recoveries | Cached/Input | First text (ms) | Compactions | Turns |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Scenario | Outcome | Questions | Tools | Errors | Recoveries | Repeats | Cached/Input | Steady cached/input "
+        "| First activity (ms) | First text (ms) | Compactions | Turns |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in results:
         outcome = row["outcome"] + (" (assertions failed)" if row["assertion_failures"] else "")
         table.append(
             f"| {row['scenario_id']} | {outcome} | {len(row['questions'])} | {len(row['tool_calls'])} | "
-            f"{len(row['tool_errors'])} | {len(row['recoveries'])} | {row['cached_input_tokens']}/{row['input_tokens']} | "
+            f"{len(row['tool_errors'])} | {len(row['recoveries'])} | {row['repeated_runs']} | "
+            f"{row['cached_input_tokens']}/{row['input_tokens']} | "
+            f"{row['steady_cached_input_tokens']}/{row['steady_input_tokens']} | "
+            f"{row['first_activity_ms'] if row['first_activity_ms'] is not None else '—'} | "
             f"{row['first_visible_text_ms'] if row['first_visible_text_ms'] is not None else '—'} | "
             f"{row['compactions']} | {row['turns_used']} |"
         )
     table.extend(["", f"Unavailable Guardian scenarios: {len(unavailable)}.", "",
-                  *(f"- {message}" for message in misses)])
+                  *(f"- {name}: {'—' if number is None else f'{number:g}'}" for name, number in value.items()), "",
+                  *(f"- {message}" for message in [*misses, *unmeasured(limits)])])
     path.with_suffix(".md").write_text("\n".join(table) + "\n", encoding="utf-8")
     return path, misses
 
@@ -350,6 +450,7 @@ async def run_matrix(root, auth, model, reference, provider_factory, scenarios, 
     matrix = tuple(cells() if scenarios is None else scenarios)
     runs = local_storage_root(Path(root) / "runs")
     owner_only_directory(runs)
+    previous = last_report(runs)
     directory = Path(tempfile.mkdtemp(prefix="run-", dir=runs))
     budget = Budget(HARD_TURNS)
     results, unavailable = [], {cell.id: cell.dependency for cell in matrix if not cell.driver}
@@ -360,8 +461,8 @@ async def run_matrix(root, auth, model, reference, provider_factory, scenarios, 
                 results.append(row)
                 print(f"{cell.id}: {row['outcome']}", flush=True)
     finally:
-        path, misses = save_scorecard(directory, model, results, unavailable, limits)
-        for message in misses:
+        path, misses = save_scorecard(directory, model, results, unavailable, limits, previous)
+        for message in [*misses, *unmeasured(limits)]:
             print(message)
         print(f"Scorecard: {path}")
     return 1 if misses else 0
