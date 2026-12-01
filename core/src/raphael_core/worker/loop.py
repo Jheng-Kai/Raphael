@@ -368,11 +368,11 @@ async def _run_task(
         nonlocal model_calls, offered
         check_before("limit_model", model_calls, limits.model_calls)
         max_tokens = keeper.output_room(messages, tools)
-        if max_tokens < MIN_OUTPUT:
+        if max_tokens is not None and max_tokens < MIN_OUTPUT:
             raise Stop("failed", CONTEXT_OVERFLOW)
         options = {"room": room} if room > 1 else {}
         requested = REPLY_TOKENS * room
-        if min(max_tokens, request_output_limit(keeper.window, requested, messages, tools)) < requested:
+        if max_tokens is not None and min(max_tokens, request_output_limit(keeper.known_window, requested, messages, tools)) < requested:
             options["max_tokens"] = max_tokens
         chat = host.chat(messages, tools, **options)
         turn = await _until(chat, cancelled, stall(), clock)
@@ -393,8 +393,10 @@ async def _run_task(
                 messages.extend(pending)
                 retrying = retrying and not pending
             check_before("limit_model", model_calls, limits.model_calls)
-            if not retrying and not await _until(keeper.fit(messages, tools), cancelled, stall(), clock):
-                raise Stop("failed", CONTEXT_OVERFLOW)
+            if not retrying:
+                fits = await _until(keeper.fit(messages, tools), cancelled, stall(), clock)
+                if not fits and keeper.known_window is not None:
+                    raise Stop("failed", CONTEXT_OVERFLOW)
             retrying = False
             try:
                 turn = await ask()
@@ -590,9 +592,9 @@ async def _wrap_up(
         return ""
     asked = [*_settled(messages), {"role": "user", "content": instruction}]
     max_tokens = keeper.output_room(asked)
-    if max_tokens < MIN_OUTPUT:
+    if max_tokens is not None and max_tokens < MIN_OUTPUT:
         return ""
-    limited = min(max_tokens, request_output_limit(keeper.window, REPLY_TOKENS, asked, ())) < REPLY_TOKENS
+    limited = max_tokens is not None and min(max_tokens, request_output_limit(keeper.known_window, REPLY_TOKENS, asked, ())) < REPLY_TOKENS
     options = {"max_tokens": max_tokens} if limited else {}
     try:
         turn = await _until(host.chat(asked, [], **options), cancelled, clock() + WRAP_UP_S, clock)

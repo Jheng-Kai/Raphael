@@ -317,7 +317,9 @@ def reply_reserve(window: int) -> int:
 def request_output_limit(
     window: int | None, requested: int, messages: Sequence[dict], tools: Sequence[dict],
 ) -> int:
-    return min(requested, (window or DEFAULT_WINDOW) - total_tokens(messages) - tool_tokens(tools) - OUTPUT_MARGIN)
+    if not window:
+        return requested
+    return min(requested, window - total_tokens(messages) - tool_tokens(tools) - OUTPUT_MARGIN)
 
 
 def tool_tokens(tools: Sequence[dict]) -> int:
@@ -687,12 +689,16 @@ class ContextKeeper:
         window: int | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self.window = window if isinstance(window, int) and window > 0 else DEFAULT_WINDOW
+        self.known_window = window if isinstance(window, int) and window > 0 else None
         self._summarize, self._clock = summarize, clock
         self._reading: tuple[int, int, int] | None = None
         self._failures, self._paused_until = 0, 0.0
         self._ineffective, self._blocked_until = 0, 0.0
         self._overflows = 0
+
+    @property
+    def window(self) -> int:
+        return self.known_window or DEFAULT_WINDOW
 
     @property
     def trigger(self) -> int:
@@ -731,8 +737,10 @@ class ContextKeeper:
         tokens, then, previous_tools = self._reading
         return max(tokens + now - then + tool_tokens(tools) - previous_tools, 0)
 
-    def output_room(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict] = ()) -> int:
-        return self.window - self.used(messages, tools) - OUTPUT_MARGIN
+    def output_room(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict] = ()) -> int | None:
+        if self.known_window is None:
+            return None
+        return self.known_window - self.used(messages, tools) - OUTPUT_MARGIN
 
     def _room(self, budget: float) -> int:
         """`budget` less what the prompt holds besides the messages (the tools, and whatever else the
@@ -772,8 +780,8 @@ class ContextKeeper:
     async def overflowed(self, messages: MutableSequence[dict[str, Any]], window: int | None = None) -> bool:
         """The provider refused the prompt as too long, and may have said what its window is. Shrink
         harder than `fit`, whatever the pauses say; whether it is worth sending again."""
-        if isinstance(window, int) and 0 < window < self.window:
-            self.window = window
+        if isinstance(window, int) and window > 0 and (self.known_window is None or window < self.known_window):
+            self.known_window = window
         before = total_tokens(messages)
         while self._overflows < len(OVERFLOW_SHARES):
             share = OVERFLOW_SHARES[self._overflows]

@@ -77,7 +77,6 @@ async def test_cancelling_during_a_model_call_leaves_a_waiting_plugin_call_not_c
     "messages", [[{"role": "user", "content": "x"}] * 300, [{"role": "user", "content": "x" * 700_000}]]
 )
 async def test_a_long_conversation_goes_to_the_model_the_window_is_what_bounds_it(rig, messages):
-    rig.run.context_window = 200_000
     rig.client.replies = [turn("Going on.")]
     assert (await rig.chat(messages))["content"] == "Going on."
     assert rig.client.chat_calls[0]["messages"] == messages

@@ -751,6 +751,19 @@ async def test_oversize_initial_message_never_goes_to_provider():
         loop.reply(outcome)
 
 
+async def test_unknown_window_sends_a_large_first_message_with_the_full_reply_budget():
+    loop, calls = narrated([said('{"text":"done"}')], context_window=None)
+    loop.user = "Please review. " + "attachment excerpt " * 8_500
+    assert total_tokens([{"content": loop.user}]) >= 40_000
+
+    outcome = await loop.run()
+
+    assert len(calls) == 1, (outcome.kind, outcome.detail)
+    assert calls[0]["messages"][-1]["content"] == loop.user
+    assert calls[0]["max_tokens"] == loop.max_tokens
+    assert outcome.status == "done"
+
+
 async def test_last_tool_result_leaves_a_shorter_reply_instead_of_stopping():
     async def execute(*_):
         return ToolOutcome(True, content="A short receipt.")

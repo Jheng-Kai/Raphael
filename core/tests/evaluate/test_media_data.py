@@ -11,7 +11,6 @@ import pytest
 
 from p15a_brains import Stage
 from background.conftest import Links, until
-from evaluate.model_catalog import cache_model_window
 from raphael_core.background.host import WorkerHost
 from raphael_core.brain.providers.clients import CompatibleProvider
 from raphael_core.brain.settings import SettingsStore
@@ -97,8 +96,6 @@ async def test_named_dataset_returns_tables_between_member_turns_and_routine(tmp
         return 'DATA-36' if '36' in results[-1] else str(results[-1]), []
     owner = Stage(tmp_path, monkeypatch, brain, act)
     try:
-        if brain == "A":
-            cache_model_window(owner.driver)
         app = owner.app
         app.background._host = WorkerHost(connect=Links(), grace_s=.1)
         member = (await app.call('members.create', {'name':'Analyst'}))['member']['id']
@@ -198,8 +195,6 @@ async def test_allow_all_tools_keep_rules_and_the_selected_brain(tmp_path, monke
         return '', [(name, args)]
     owner = Stage(tmp_path, monkeypatch, brain, act)
     try:
-        if brain == "A":
-            cache_model_window(owner.driver)
         app = owner.app
         SettingsStore(app._conn).set('action_mode', 'bypass')
         SettingsStore(app._conn).set('image_model', 'fake/model')

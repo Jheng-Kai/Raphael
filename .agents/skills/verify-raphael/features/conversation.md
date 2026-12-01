@@ -1951,9 +1951,11 @@ wiring and recall order in `core/tests/agent/test_memory_turns.py`.
 
 API brains only: a turn and a background task keep every tool result while the
 provider's real usage stays under the trigger (at most 75% of the window, 50% from
-512K, with room for a reply and the next ordinary tool result; unknown window: 32K).
-The worker checks each request, including the first, caps the reply to the space
-left, and reports the context limit when the input cannot fit (R-CONTEXT-01).
+512K, with room for a reply and the next ordinary tool result).
+With a known window, the worker checks each request, caps its reply to the space
+left, and reports the context limit when the input cannot fit. With an unknown
+window, 32K guides compaction and the provider gets the usual reply budget
+(R-CONTEXT-01).
 Then old results become one-liners that mark failed and refused
 calls, and if that is not enough a checkpoint replaces the older rounds, inside the
 task's first user message. The checkpoint carries source words and tool evidence for

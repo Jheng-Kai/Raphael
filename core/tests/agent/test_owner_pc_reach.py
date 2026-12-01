@@ -254,14 +254,11 @@ async def test_a_quick_question_keeps_the_rule_it_had_for_a_local_command(make_r
 
 @pytest.fixture
 async def with_own_computer(tmp_path, conn, make_rig):
-    from dataclasses import replace
-
     from computer.test_vm import Runtime, Bridge, EmptyHub, container
     from raphael_core.computer.local_tools import LocalTools
     from raphael_core.computer.vm import LocalVm
     from raphael_core.computer.vm_tools import VmTools
     from raphael_core.services.attachment_store import AttachmentStore
-    from .test_plugin_model import llm
     runtime = Runtime()
     vm = LocalVm(tmp_path, runner=runtime)
 
@@ -271,8 +268,7 @@ async def with_own_computer(tmp_path, conn, make_rig):
     vm.start = AsyncMock(side_effect=start)
     host = AsyncMock()
     hub = LocalTools(VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge), conn, host=host)
-    model = replace(llm("openai/gpt-6-luna"), context_length=128_000)
-    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn), models=lambda: [model])
+    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
     rig.host = host
     return rig, hub
 
