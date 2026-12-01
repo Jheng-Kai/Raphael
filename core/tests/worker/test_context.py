@@ -364,6 +364,27 @@ async def test_identical_results_are_left_to_the_newest_copy():
     assert "same output as a later call" in results[0]
 
 
+def test_read_only_json_results_with_task_fields_can_be_shortened_and_deduplicated():
+    messages = opened(*rounds(6))
+    payload = {"id": "ledger", "status": "found", "path": "report.txt", "files": ["report.txt"]}
+    results = messages[3::2]
+    for index, result in enumerate(results):
+        result["content"] = wrap_untrusted("read_file", json.dumps({
+            **payload, "body": "x" * 4_000 + str(index // 2),
+        }), ok=True)
+    before = total_tokens(messages)
+
+    context_module.shorten_results(messages, len(messages) - 4)
+
+    assert total_tokens(messages) < before // 2
+    assert "same output as a later call" in results[0]["content"]
+    assert "same output as a later call" in results[4]["content"]
+    for result in results[:-1]:
+        kept = context_module._tool_details("read_file", "{}", result["content"])
+        assert kept == payload
+    assert "x" * 4_000 in results[-1]["content"]
+
+
 async def test_the_newest_round_the_model_has_not_read_is_never_cut():
     newest = wrap_untrusted("read_file", "n" * 60_000, ok=True, limit=70_000)
     messages = opened(*rounds(10))

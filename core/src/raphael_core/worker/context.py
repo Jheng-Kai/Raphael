@@ -477,7 +477,7 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     ok, body, _ = _unwrapped(content)
     name, args = called(name, _json_dict(raw_arguments))
     args = args if isinstance(args, dict) else {}
-    values = _json_dict(body)
+    values = _json_dict(body.partition("\n")[2] if body.startswith(SHORTENED) else body)
     details = _detail_fields(values, _TASK_FIELDS)
     if name == "ask_owner" and values.get("state") == "answered" and isinstance(answer := values.get("answer"), str):
         details["answer"] = _clip(answer, OWNER_ANSWER_CHARS)
@@ -552,6 +552,19 @@ def _is_short(content: object) -> bool:
     return len(content) <= SHORT_CHARS or _unwrapped(content)[1].startswith(SHORTENED)
 
 
+def _is_read_only(name: str, arguments: str) -> bool:
+    from .loop import called
+
+    tool, _ = called(name, _json_dict(arguments))
+    return tool.rsplit("__", 1)[-1] in READ_ONLY
+
+
+def _short_result(name: str, text: str, fields: dict, ok: bool, footer: str) -> str:
+    if fields:
+        text += "\n" + scrub(json.dumps(fields, ensure_ascii=False))
+    return wrap_untrusted(name, text, ok=ok, limit=len(text)) + footer
+
+
 def _dedupe_results(messages: Sequence[dict[str, Any]], calls: dict[str, tuple[str, str]]) -> None:
     seen = set()
     for message in reversed(messages):
@@ -560,11 +573,12 @@ def _dedupe_results(messages: Sequence[dict[str, Any]], calls: dict[str, tuple[s
             continue
         name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
         ok, _, footer = _unwrapped(content)
-        if _effect_check(footer) or _tool_details(name, arguments, content):
+        fields = _tool_details(name, arguments, content)
+        if _effect_check(footer) or (fields and not _is_read_only(name, arguments)):
             continue
         digest = hashlib.sha256(content.encode("utf-8", "replace")).digest()
         if digest in seen:
-            message["content"] = wrap_untrusted(name, DUPLICATE, ok=ok) + footer
+            message["content"] = _short_result(name, DUPLICATE, fields, ok, footer)
         seen.add(digest)
 
 
@@ -575,10 +589,13 @@ def shorten_results(messages: Sequence[dict[str, Any]], kept_from: int) -> None:
     for message in older:
         if message.get("role") == "tool" and not _is_short(message.get("content")):
             name, raw_arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
-            ok, _, footer = _unwrapped(message.get("content"))
-            if _effect_check(footer) or _tool_details(name, raw_arguments, message.get("content")):
+            content = message["content"]
+            ok, _, footer = _unwrapped(content)
+            fields = _tool_details(name, raw_arguments, content)
+            if _effect_check(footer) or (fields and not _is_read_only(name, raw_arguments)):
                 continue
-            message["content"] = wrap_untrusted(name, SHORTENED + scrub(one_line(name, raw_arguments, message.get("content"))), ok=ok) + footer
+            text = SHORTENED + scrub(one_line(name, raw_arguments, content))
+            message["content"] = _short_result(name, text, fields, ok, footer)
 
 
 
@@ -872,9 +889,14 @@ class ContextKeeper:
                 if message.get("role") == "tool" and isinstance(message.get("content"), str) and len(message["content"]) > limit:
                     ok, body, footer = _unwrapped(message["content"])
                     name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
-                    if _tool_details(name, arguments, message["content"]):
+                    fields = _tool_details(name, arguments, message["content"])
+                    if _effect_check(footer) or (fields and not _is_read_only(name, arguments)):
                         continue
-                    message["content"] = wrap_untrusted(name, body, ok=ok, limit=limit) + footer
+                    if fields:
+                        text = SHORTENED + scrub(one_line(name, arguments, message["content"]))
+                        message["content"] = _short_result(name, text, fields, ok, footer)
+                    else:
+                        message["content"] = wrap_untrusted(name, body, ok=ok, limit=limit) + footer
             if total_tokens(messages) < before:
                 return True
         return False

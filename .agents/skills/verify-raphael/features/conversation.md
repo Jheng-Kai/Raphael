@@ -1958,9 +1958,10 @@ left, and reports the context limit when the input cannot fit. Dense JSON uses
 2.5 characters per token and 2% of the window covers remaining estimate error.
 With an unknown window, 32K guides compaction and the provider gets the usual
 reply budget (R-CONTEXT-01).
-Then old results become one-liners that mark failed and refused
-calls, and if that is not enough a checkpoint replaces the older rounds, inside the
-task's first user message. The checkpoint retains recent owner corrections and
+Old read-only results can be shortened or deduplicated even when they contain
+structured task fields. The shortened result retains those fields and still marks
+failed and refused calls. A checkpoint can replace older rounds inside the task's
+first user message. The checkpoint retains recent owner corrections and
 structured task fields for questions, cards, plan items, receipts, paths and short
 errors. An answered owner question keeps up to 240 characters of the answer.
 It keeps the newest details within 5% of the input limit. An oversized
