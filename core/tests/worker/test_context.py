@@ -269,6 +269,12 @@ def test_a_failed_call_is_marked_with_why_and_never_reads_as_done():
     assert "FAILED, not done" in line and "timeout" in line and "read https" not in line
 
 
+def test_a_call_held_for_a_changed_tool_is_told_as_not_sent_and_not_as_a_failure():
+    shown = result_text("Notes 1", ToolOutcome(False, "descriptor_changed", "This tool changed since it was approved."))
+    assert "Not sent" in shown and "was not made" in shown
+    assert "Another way" not in shown and "failed" not in shown.lower()
+
+
 @pytest.mark.parametrize("outcome", [ResultClass.OUTCOME_UNKNOWN, ResultClass.DONE_READBACK_FAILED])
 def test_shortened_effect_result_keeps_the_check_and_never_invites_a_retry(outcome):
     result = result_text("mail_send", ToolOutcome(False, content="x" * 300, result_class=outcome))
