@@ -694,7 +694,7 @@ async def test_a_parameter_renamed_between_tasks_is_discovered_without_invoking_
     assert refused.kind == "descriptor_changed" and calls == ["look"]
     look = next(t for t in service._config.get(server_id).tools if t.name == "look")
     assert "topic" in look.input_schema["properties"] and "query" not in look.input_schema["properties"]
-    refused_again = await service.call(key, {"query": "b"}, approver="auto", pool=new)
+    refused_again = await service.call(key, {"topic": "b"}, approver="auto", pool=new)
     assert refused_again.kind == "descriptor_changed" and calls == ["look"]
     await new.aclose()
 
@@ -744,7 +744,7 @@ async def test_a_changed_tool_other_than_the_one_called_first_is_still_held_and_
     assert (await service.call(f"mcp:{server_id}/note", {"text": "x"}, approver="auto", pool=pool)).ok
     look = next(t for t in service._config.get(server_id).tools if t.name == "look")
     assert "topic" in look.input_schema["properties"] and "query" not in look.input_schema["properties"]
-    refused = await service.call(f"mcp:{server_id}/look", {"query": "x"}, approver="auto", pool=pool)
+    refused = await service.call(f"mcp:{server_id}/look", {"topic": "x"}, approver="auto", pool=pool)
     assert refused.kind == "descriptor_changed" and calls == ["note"]
     await pool.aclose()
 
@@ -759,7 +759,7 @@ async def test_a_held_tool_keeps_offering_the_approved_text_until_the_change_is_
     servers.by_name["Notes"] = fake_server.build(renamed=True)
     pool = McpPool()
     assert (await service.call(f"mcp:{server_id}/note", {"text": "x"}, approver="auto", pool=pool)).ok
-    assert (await service.call(key, {"query": "x"}, approver="auto", pool=pool)).kind == "descriptor_changed"
+    assert (await service.call(key, {"topic": "x"}, approver="auto", pool=pool)).kind == "descriptor_changed"
     held = next(t for t in service._config.get(server_id).tools if t.name == "look")
     assert held == approved and calls == ["note"]
     change = await service.descriptor_change(key, pool=pool)

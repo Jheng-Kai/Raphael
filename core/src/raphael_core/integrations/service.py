@@ -1178,7 +1178,9 @@ class IntegrationsService:
         # A pool is passed on only when there is one: a connector of a test may not know it.
         from ..agent.effects import CURRENT_EFFECT_KEY, UNCERTAIN_KINDS
 
-        if self._inputs_trusted(server, tool) and (
+        admission = ADMITTED_DESCRIPTOR.get()
+        descriptor, shape, seen = admission[1:] if admission is not None and admission[0] == key else ("", "", True)
+        if not descriptor and self._inputs_trusted(server, tool) and (
             problem := shape_problem(tool.name, offered_schema(tool.input_schema), arguments)
         ) is not None:
             return end("error", PluginResult(False, "bad_arguments", problem))
@@ -1186,8 +1188,6 @@ class IntegrationsService:
         if effect_key := CURRENT_EFFECT_KEY.get():
             kept["idempotency_key"] = effect_key
         visibility = "app" if APP_TOOL_CALL.get() else "model"
-        admission = ADMITTED_DESCRIPTOR.get()
-        descriptor, shape, seen = admission[1:] if admission is not None and admission[0] == key else ("", "", True)
 
         def prepare(current: ToolRecord, listed: list[ToolRecord]) -> dict[str, Any] | CallOutcome:
             if self._config.get(server.id) is not server or self._usable(key) is None:
